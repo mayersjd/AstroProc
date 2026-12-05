@@ -33,9 +33,9 @@ The tier 1 ideas, best first. Each is described in the section named.
 - **idea (tier 1, effort S-M): a horizon for each site.** Extends the shared site file: named sites,
   each with a horizon profile (an azimuth and altitude table, imported from the plain-text formats
   other planners write, or edited in the site editor), used by astroplan (see there). Local only.
-- **idea: prebuilt programs.** Prebuilt `AstroProc.exe` / `.app` / `AstroProc` as GitHub release files,
-  built on each system by GitHub Actions, so a user needn't build; on macOS they would need signing and
-  notarization to open without a warning. Today setup builds the program on each machine.
+- **idea (tier 3, effort S): signed macOS and Windows downloads.** The release downloads are unsigned, so
+  Windows warns and macOS needs the quarantine mark cleared by hand (see *Getting started*). Signing and
+  notarizing need paid developer certificates; an Intel macOS build needs a second runner.
 - **idea (tier 1, effort S-M): presets and recipes, with compare.** Each run already keeps its options
   in `report.json`, a stamped folder and `compare.jpg`, and `--config` files exist. Missing: naming it.
   Save a run's finish options as a named preset, apply it to another target, export or import it as one
