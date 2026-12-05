@@ -409,7 +409,7 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
                             minutes_from_target=round((s["mid"] - tgt["mid"]) / 60, 2))
                        for s, i in zip(used, info, strict=True)]}
         prog.log(f"    the axis at {p:.0f} degrees in the picture (tilted {g['tilt_deg']:+.1f} towards us); "
-                 f"turns {', '.join(f'{i['turn_deg']:+.0f}' for i in info)} degrees")
+                 "turns " + ", ".join(f"{i['turn_deg']:+.0f}" for i in info) + " degrees")
         Path(out).mkdir(parents=True, exist_ok=True)
         lossy = any(bool((s["res"].get("linear") or {}).get("lossy")) for s in used)
         gw = None if gear is None else dict(gear, mirrored=False)
