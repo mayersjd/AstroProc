@@ -4,12 +4,17 @@
     python dev/release_notes.py                     # since the newest v* tag before this one
     python dev/release_notes.py --previous v1.2.0   # since a given tag
     python dev/release_notes.py --output notes.md
+    python dev/release_notes.py --check             # is AstroProc's version raised enough for this release?
 
 For each tool (a folder of _tools with a CHANGELOG.md and a package with __version__) the version now is
 compared with the version at the previous tag. A tool whose version changed gets every changelog section
 newer than its old version, up to the new one; one that didn't is listed as unchanged; one that didn't
 exist then is new. With no previous tag, each tool's newest section is given. The release workflow
 (.github/workflows/release.yml) puts this under the download notes of the draft release.
+
+--check applies the suite's version rule (CONTRIBUTING.md, *Releases*): AstroProc's version must have risen
+since the previous release by at least the largest step of any tool. Exit 0 when it has, 1 when it hasn't
+(saying which tool needs which step), with a line for each tool either way.
 
 Only the standard library and git are used.
 """
@@ -89,18 +94,69 @@ def changes(changelog: str, old: str | None, new: str) -> list[tuple[str, str]]:
     return picked
 
 
-def notes(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> str:
-    """The release's "what changed" in Markdown."""
-    names = tools(root)
-    current = {n: version_of((root / n / n / "__init__.py").read_text(encoding="utf-8")) for n in names}
+STEPS = ("none", "patch", "minor", "major")
+
+
+def step(old: str | None, new: str) -> str:
+    """How big a version change is: major (X), minor (Y) or patch (Z) of X.Y.Z; none when equal. A tool that
+    is new, or that goes from 0.x to 1.0 (tested on real data, nothing broken), counts as minor."""
+    if old is None:
+        return "minor"
+    a, b = version_key(old), version_key(new)
+    if b <= a:
+        return "none"
+    if b[0] != a[0]:
+        return "minor" if a[0][0] == 0 else "major"
+    if len(b) > 1 and (len(a) < 2 or b[1] != a[1]):
+        return "minor"
+    return "patch"
+
+
+def versions(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> dict[str, tuple[str | None, str]]:
+    """Each tool's (version at the previous tag, version now); None before it existed or with no previous tag."""
     rel = root.relative_to(repo).as_posix()
-    before = {n: (version_of(git("show", f"{previous}:{rel}/{n}/{n}/__init__.py", repo=repo)) if previous else None)
-              for n in names}
-    out, unchanged = [], []
-    for n in names:
-        new, old = current[n], before[n]
+    out = {}
+    for n in tools(root):
+        new = version_of((root / n / n / "__init__.py").read_text(encoding="utf-8"))
         if not new:
             continue
+        old = version_of(git("show", f"{previous}:{rel}/{n}/{n}/__init__.py", repo=repo)) if previous else None
+        out[n] = (old, new)
+    return out
+
+
+def check(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> tuple[bool, list[str]]:
+    """Is AstroProc's step since the previous release at least every tool's? (ok, one line per tool)"""
+    if previous is None:
+        return True, ["No earlier release to compare with: nothing to check."]
+    vs = versions(previous, root, repo)
+    old, new = vs.get(GUI, (None, "0"))
+    suite = step(old, new)
+    lines = [f"AstroProc {old} → {new}: {suite}" if suite != "none" else f"AstroProc {new}: unchanged"]
+    worst, ok = "none", True
+    for n, (o, v) in vs.items():
+        if n == GUI:
+            continue
+        s = step(o, v)
+        if s == "none":
+            continue
+        lines.append(f"{n} {o or '(new)'} → {v}: {s}")
+        if STEPS.index(s) > STEPS.index(worst):
+            worst = s
+    if STEPS.index(suite) < max(STEPS.index(worst), 1):
+        ok = False
+        need = worst if worst != "none" else "patch"
+        lines.append(f"AstroProc must rise by at least a {need} step for this release (the largest step of any tool"
+                     f" since {previous}{'' if worst != 'none' else ', and a release needs a new version'}): raise "
+                     f"__version__ in _tools/astrogui/astrogui/__init__.py and add a CHANGELOG entry, in a PR, then "
+                     f"tag again.")
+    return ok, lines
+
+
+def notes(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> str:
+    """The release's "what changed" in Markdown."""
+    out, unchanged = [], []
+    for n, (old, new) in versions(previous, root, repo).items():
         title = f"AstroProc {new}" if n == GUI else n
         if previous and old == new:
             unchanged.append(f"{title if n != GUI else 'AstroProc'} {new}")
@@ -136,9 +192,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="What changed in a suite release, from the changelogs.")
     ap.add_argument("--previous", default="", help="the previous release's tag (default: the newest v* tag before this)")
     ap.add_argument("--output", default="", help="write to this file instead of the screen")
+    ap.add_argument("--check", action="store_true",
+                    help="check that AstroProc's version rose by at least the largest step of any tool (exit 1 if not)")
     args = ap.parse_args(argv)
     current = version_of((TOOLS / GUI / GUI / "__init__.py").read_text(encoding="utf-8")) or "0"
     previous = args.previous or previous_tag(current)
+    if args.check:
+        ok, lines = check(previous)
+        print(f"Since {previous}:" if previous else "", *lines, sep="\n")
+        return 0 if ok else 1
     text = notes(previous)
     if args.output:
         Path(args.output).write_text(text, encoding="utf-8")

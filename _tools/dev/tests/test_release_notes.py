@@ -76,3 +76,38 @@ def test_notes_without_an_earlier_release(repo):
     assert "- second window" in text and "first window" not in text
     assert "### aproc 0.10.0" in text and "- ten" in text and "nine one" not in text, "only the newest section"
     assert "Unchanged" not in text
+
+
+def test_steps():
+    assert rn.step("1.2.0", "1.2.1") == "patch"
+    assert rn.step("1.2.3", "1.3.0") == "minor"
+    assert rn.step("1.2.3", "2.0.0") == "major"
+    assert rn.step("0.25.7", "0.26.0") == "minor"
+    assert rn.step("0.25.7", "1.0.0") == "minor", "0.x to 1.0 is tested on real data, not a break"
+    assert rn.step(None, "0.1.0") == "minor", "a new tool"
+    assert rn.step("1.0.0", "1.0.0") == "none"
+
+
+def test_check_passes_when_astroproc_rose_enough(repo):
+    ok, lines = rn.check("v1.0.0", root=repo / "_tools", repo=repo)
+    assert ok, lines                                   # AstroProc minor; aproc minor, cproc new (minor)
+    assert "aproc 0.9.0 → 0.10.0: minor" in lines and "cproc (new) → 0.1.0: minor" in lines
+
+
+def test_check_fails_when_a_tool_stepped_further(repo):
+    write_tool(repo / "_tools", "bproc", "3.0.0", "## 3.0.0\n\n- breaking\n\n## 2.0.0\n\n- b\n")
+    ok, lines = rn.check("v1.0.0", root=repo / "_tools", repo=repo)
+    assert not ok and "at least a major step" in lines[-1]
+
+
+def test_check_fails_when_astroproc_did_not_move(repo):
+    write_tool(repo / "_tools", "astrogui", "1.0.0", "## 1.0.0\n\n- first window\n")
+    write_tool(repo / "_tools", "aproc", "0.9.1", "## 0.9.1\n\n- fix\n\n## 0.9.0\n\n- a\n")
+    ok, lines = rn.check("v1.0.0", root=repo / "_tools", repo=repo)
+    assert not ok and "at least a minor step" in lines[-1], "cproc is new: a minor step"
+    import shutil
+    shutil.rmtree(repo / "_tools" / "cproc")
+    ok, lines = rn.check("v1.0.0", root=repo / "_tools", repo=repo)
+    assert not ok and "at least a patch step" in lines[-1], "aproc's fix alone: a patch step"
+    ok, _ = rn.check(None, root=repo / "_tools", repo=repo)
+    assert ok, "no earlier release: nothing to check"
