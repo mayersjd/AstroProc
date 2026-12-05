@@ -503,7 +503,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 2, effort M): screenshot tests of the window**: each tab at a few sizes and UI scales, against
   saved pictures.
 - **idea (tier 2, effort M): a docs site** on GitHub Pages (MkDocs) from the READMEs and the user guide.
-- **idea (tier 2, effort S-M): suite release notes** from the tools' changelogs, under one suite version.
 - **idea (tier 2, effort S): checksums for downloaded and bundled data** (maps, catalogues).
 - **idea (tier 3, effort M): other ways to install** (pip, winget, Flatpak).
 - **idea (tier 2, effort M): a synthetic-night generator for contributors**, to make test data for gear

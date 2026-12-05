@@ -121,23 +121,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release:
-    name: draft release
-    needs: build
-    if: github.ref_type == 'tag'
+  # the draft's text, made on every run so a run by hand (or a pull request) shows it in its summary first
+  notes:
+    name: release notes
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
         with:
-          path: downloads
-          merge-multiple: true
-
+          fetch-depth: 0            # every tag: the notes compare this release with the previous one
       - name: Release notes
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
           {
             echo "## Downloads"
             echo
@@ -147,21 +140,43 @@ jobs:
             echo "unknown developer the first time: see [Getting started](https://github.com/$GITHUB_REPOSITORY#getting-started)."
             echo "The macOS download is for Apple silicon; on an Intel Mac, use the one-click setup from the source."
             echo
-            echo "## AstroProc $VERSION"
-            echo
-            # that version's section of AstroProc's changelog (each tool's own changes are in its CHANGELOG.md)
-            awk -v v="## $VERSION" '$0 == v {on=1; next} on && /^## / {exit} on {print}' _tools/astrogui/CHANGELOG.md
+            # what changed: AstroProc's changelog, and every tool's whose version moved since the previous v* tag
+            python3 _tools/dev/release_notes.py
           } > notes.md
           cat notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: notes.md
+          retention-days: 14
+
+  release:
+    name: draft release
+    needs: [build, notes]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: AstroProc-*
+          path: downloads
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
 
       - name: Draft release with the downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la downloads
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" downloads/* --clobber
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" downloads/* --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$GITHUB_REF_NAME" downloads/* --draft --verify-tag \
+            gh release create "$GITHUB_REF_NAME" downloads/* --draft --verify-tag --repo "$GITHUB_REPOSITORY" \
               --title "AstroProc ${GITHUB_REF_NAME#v}" --notes-file notes.md
           fi
