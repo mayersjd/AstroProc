@@ -24,8 +24,8 @@ captures).
 
 The current direction is a suite that is easy to try and to contribute to. Best first; each is described
 in the section named.
+
 1. **Derotation and rotation timelapses** (*planetproc*).
-1. **All of a planet's captures combined, then derotation** (*planetproc*).
 2. **A synthetic-night generator for contributors** (*Clean-up and optimization*).
 3. **A docs site and a first-run tour** (*Ideas pool*).
 4. **The results gallery, presets and the compare view** (*AstroProc*, *The whole suite*).
