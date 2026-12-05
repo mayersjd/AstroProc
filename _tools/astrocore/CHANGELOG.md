@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- **Fix** ([#15](https://github.com/mayersjd/AstroProc/issues/15)): reusing earlier stages into the folder they came from (`sessions.reuse_earlier_stages`, as eclipseproc's `timelapse --overwrite` does) no longer raises `SameFileError` when copying `manifest.csv` onto itself. A file that is already the destination is left as it is. Nothing changes when the folders differ.
+
 ## 1.1.1
 
 - **Fix** ([#13](https://github.com/mayersjd/AstroProc/issues/13)): the Sun and Moon tools' eclipse handoff (`lucky.disctool.eclipse_of`) no longer goes by the saved site alone. The frames' EXIF GPS is the place when they recorded one (`gps_of`), and an eclipse seen there within 17 h also counts (a camera clock in another zone); a capture in a folder named for an eclipse of the tool's body (`named_for_eclipse`) counts within 17 h of one anywhere. New `sunmoon.eclipse_near` (an eclipse within some hours of a time, anywhere on Earth) and `disctool.eclipse_name`/`eclipse_window` (no more "solar solar eclipse"; a window over two days shows its dates). Results change only for captures taken during an eclipse.
