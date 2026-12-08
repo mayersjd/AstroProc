@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Command-line settings such as `--site` and `--site-name` now override a partial settings file even when it omits the `site` section. Defaults fill the omitted settings, and unknown keys in either the file or command line still produce an error.
+
 ## 1.0.1
 
 - A possible eclipse (found offline) gives the Moon's distance from the ecliptic in degrees as "°", not "deg",
