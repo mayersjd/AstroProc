@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.8
+
+- **Bright motion-animation frames stay finite**: animation images are stored as float32, so values above float16's 65,504 limit no longer become infinity and break colour conversion. This also avoids half-precision quantization in every animation and doubles its in-memory image-array size while stacking, so animation pixels can change.
+
 ## 0.25.7
 
 - Needs astrocore 1.0; its own number readers (`night._f`, `skygeom._f`) are astrocore's `values.to_float`. No change in any result. cometproc stays at 0.x until it has been run on real comet frames.
