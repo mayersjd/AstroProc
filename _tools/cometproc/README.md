@@ -13,7 +13,8 @@ Then it finishes the pictures: a **composite** (sharp stars + sharp comet), the
 images (Larson–Sekanina, 1/ρ, radial), a **chart** with north, east, the
 comet's motion and the direction of the Sun (from JPL Horizons), and a
 **motion animation** (GIF and MP4). The linear layers are kept for your own
-processing. Your original files are only ever read.
+processing. Animation frame data keeps bright calibrated values finite in
+float32. Your original files are only ever read.
 
 Stages: **inventory** (sort, grade, plan calibration) → **calibrate** →
 **locate** (comet and stars, both alignments, JPL Horizons) → **stack** →
