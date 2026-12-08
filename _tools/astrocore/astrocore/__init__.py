@@ -38,9 +38,11 @@ def program() -> str:
 def require(tool: str, minimum: str) -> None:
     """Fail with what to do when this astrocore is older than `minimum` ("0.35") for `tool`.
     Every tool checks once, when it first needs astrocore; _tools always holds a
-    new enough astrocore, so this only fires on a mixed-up copy."""
+    new enough astrocore, so this only fires on a mixed-up copy. Compare all three
+    version parts, treating a missing minor or patch number as zero."""
     def parts(v: str) -> tuple[int, ...]:
-        return tuple(int(x) for x in str(v).split(".")[:2] if x.isdigit())
+        numbers = tuple(int(x) for x in str(v).split(".")[:3] if x.isdigit())
+        return numbers + (0,) * (3 - len(numbers))
     if parts(__version__) < parts(minimum):
         raise ImportError(f"{tool} needs astrocore {minimum} or newer (found {__version__} in "
                           f"{__file__.rsplit('astrocore', 1)[0]}): use the astrocore folder that comes "
