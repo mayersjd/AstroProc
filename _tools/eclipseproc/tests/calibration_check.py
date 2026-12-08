@@ -264,6 +264,9 @@ def check_run_flow(tmp: Path) -> None:
     # --overwrite writes into the newest folder again
     folder2, _ = plan_run_folder(base, ["calibrate"], __version__, overwrite=True)
     assert folder2 == folder, folder2
+    from eclipseproc.cli import _reuse_note
+    assert _reuse_note(folder2, folder) == f"continuing in {folder2}; reusing its earlier stages"
+    assert _reuse_note(folder, new) == f"new run folder; reusing earlier stages from {new}"
     # --out names the folder: the first run writes there, unstamped
     named = tmp / "named_out"
     assert plan_run_folder(named, ["inventory"], __version__, stamp_first=False) == (named, None)
