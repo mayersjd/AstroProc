@@ -218,3 +218,15 @@ def test_iso_times_with_any_number_of_fraction_digits():
     for frac, want in (("5", 0.5), ("25", 0.25), ("250", 0.25), ("2500", 0.25), ("25000", 0.25), ("250000Z", 0.25)):
         assert S.parse_iso_utc(f"2026-11-17T14:00:00.{frac}") == pytest.approx(base + want)
     assert S.parse_iso_utc("") is None and S.parse_iso_utc("not a time") is None
+
+
+def test_capture_settings_read_the_same_on_every_system(tmp_path):
+    """UTF-8 with a byte-order mark, and Windows-1252, both read as written, whatever the system's encoding (#97)."""
+    u = tmp_path / "CameraSettings.txt"
+    u.write_bytes("﻿[ZWO ASI224MC]\nExposure=4.000ms\nTemperature=21.5°C\n".encode("utf-8"))
+    d = S.parse_ini_like(u)
+    assert d["Camera"] == "ZWO ASI224MC"
+    assert d["Temperature"] == "21.5°C"
+    w = tmp_path / "capture.txt"
+    w.write_bytes("Camera=QHY5III462C\nShutter=2.5µs\n".encode("cp1252"))
+    assert S.parse_ini_like(w)["Shutter"] == "2.5µs"
