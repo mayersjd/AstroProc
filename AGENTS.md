@@ -34,7 +34,7 @@ Other key files:
 
 1. **Read the interface before changing a tool's commands, events or outputs.** AstroProc and scripts depend on them. Exit codes: 0 ok, 1 nothing to process, 2 bad arguments or config, 3 paused for review, 4 stage failed.
 2. **Input files are never modified.** A run writes only under `_processed` (or `--out`). Earlier results are never overwritten: every run writes a new folder stamped with its time and version.
-3. **Code that more than one tool needs goes in `astrocore`.** A tool keeps only what is its own. When a tool starts to need a newer astrocore, raise its minimum in three places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc's is in `gearcheck.py`), the comment in its `requirements.txt`, and its `pyproject.toml`.
+3. **Code that more than one tool needs goes in `astrocore`.** A tool keeps only what is its own. When a tool starts to need a newer astrocore, raise its minimum in four places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc's is in `gearcheck.py`), the comment in its `requirements.txt`, its `pyproject.toml`, and the `requires` text in its `info` (`tool_info()`).
 4. **Add a changelog fragment for every tool whose code you change; don't edit its version or `CHANGELOG.md`.**
    - The fragment is `_tools/<tool>/changes/<issue>.<level>.md`, with `<level>` `patch`, `minor` or `major` (CONTRIBUTING, *Version numbers*), and the changelog entry as its text: what a user will notice.
    - The maintainer runs `_tools/dev/bump.py` just before merging, which sets the versions and writes the CHANGELOGs; CI (`bump.py --verify`) fails a code change without a fragment.
@@ -110,6 +110,7 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
   - The sample DSLR frames are lossless-JPEG DNGs written by `dng.py`.
 - **A missing requirement can pass CI.** CI installs every tool's requirements into one environment, so a requirement missing from one tool's `requirements.txt` only fails in that tool's own `.venv`. Add new imports to the right tool's requirements.
 - **New top-level files are ignored by default.** The top of a clone is also where users keep their photo folders, so `.gitignore` ignores everything there except what it lists. A new top-level file needs its own `!/name` line in `.gitignore`.
+- **Start worker processes with `astrocore.workers.pool()`,** never a plain `ProcessPoolExecutor`: on Windows workers are spawned and don't see the readers the main process set up, so a plain pool reads frames differently there than on Linux, where workers are forked and CI runs. `dev/tests/test_sources.py` checks. To try a run as Windows starts workers, force `spawn` (as `astrocore/tests/test_spawned_workers.py` does).
 - **Keep the `--json` event schema stable.** Every tool can emit events with `--json`, and AstroProc parses them. Extra keys are fine; renamed or removed keys break the window.
 - **Memory:** the end-to-end checks of eclipseproc are memory-hungry, so run them one at a time on small machines.
 

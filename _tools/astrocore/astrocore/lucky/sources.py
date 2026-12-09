@@ -126,9 +126,13 @@ class RawAviSource:
         self.bottom_up = False
         self._offsets = []
         self.fps = None
-        self._parse()
-        if not self._offsets:
-            raise ValueError("no raw frames found")
+        try:
+            self._parse()
+            if not self._offsets:
+                raise ValueError("no raw frames found")
+        except BaseException:
+            self._f.close()          # open_source falls back to VideoSource on the same file
+            raise
         self.n_frames = len(self._offsets)
         self.channels = 1
         self.bayer = bayer
@@ -419,10 +423,19 @@ def read_sharpcap_settings(capture_path):
     return None
 
 
+def _settings_text(data: bytes) -> str:
+    """A capture program's settings file as text, the same on every system: UTF-8 (a byte-order mark is
+    dropped), else Windows-1252, which some capture programs write."""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def parse_ini_like(path):
     out = {}
     try:
-        for line in Path(path).read_text(errors="replace").splitlines():
+        for line in _settings_text(Path(path).read_bytes()).splitlines():
             line = line.strip()
             if line.startswith("[") and line.endswith("]"):
                 out.setdefault("Camera", line[1:-1])
