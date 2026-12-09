@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+
+- The eclipse shooting-plan aperture test uses the Dallas site time zone on any host.
+  No change to the command or its output.
+
 ## 1.0.1
 
 - A possible eclipse (found offline) gives the Moon's distance from the ecliptic in degrees as "°", not "deg",
