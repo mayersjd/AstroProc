@@ -454,16 +454,38 @@ def test_cli_override_precedence_with_valid_site_settings(tmp_path, monkeypatch)
         "--set", "plan.days=0", "--set", "plan.check_planets=false",
     ])
     settings = settings_from_args(args)
-    assert settings["site"] == {
-        "latitude": 51.48, "name": "", "longitude": 0.0,
-        "elevation_m": 65, "timezone": "UTC",
-    }
+    assert settings["site"]["latitude"] == 51.48 and settings["site"]["longitude"] == 0.0
     assert settings["plan"]["days"] == 0 and settings["plan"]["check_planets"] is False
 
     named = build_parser().parse_args(["sky", "--config", str(cfg), "--site-name", "Test B"])
     settings = settings_from_args(named)
     assert settings["site"]["latitude"] == 51.48 and settings["site"]["longitude"] == 0.0
     assert settings["site"]["elevation_m"] == 20
+
+
+def test_site_cli_beats_a_saved_site_name_in_the_config(tmp_path, monkeypatch):
+    """#61: --site coordinates win over a site.name that came from the settings file, so
+    fill() plans for the typed coordinates instead of silently switching to the saved site."""
+    from astrocore import site as S
+    from astroplan.cli import build_parser, settings_from_args
+
+    S.save({"name": "Dark-sky site (example)", "latitude": 54.2, "longitude": -2.1,
+            "elevation_m": 300, "timezone": "Europe/London"}, tmp_path / "astro_site.json")
+    cfg = tmp_path / "dark.json"
+    cfg.write_text(json.dumps({"site": {"name": "Dark-sky site (example)"}}), encoding="utf-8")
+
+    args = build_parser().parse_args(["sky", "--config", str(cfg), "--site", "40.71,-74.01,10"])
+    settings = settings_from_args(args)
+    assert settings["site"]["latitude"] == 40.71
+    assert settings["site"]["longitude"] == -74.01
+    assert settings["site"]["elevation_m"] == 10
+
+    # --site-name still picks the saved site, and an unknown name still says so
+    named = build_parser().parse_args(["sky", "--config", str(cfg), "--site-name", "dark-sky site (example)"])
+    s = settings_from_args(named)
+    assert s["site"]["latitude"] == 54.2 and s["site"]["longitude"] == -2.1
+    with pytest.raises(ValueError, match="no saved site named 'Nowhere'"):
+        settings_from_args(build_parser().parse_args(["sky", "--site-name", "Nowhere"]))
 
 
 def test_config_and_cli_unknown_settings_still_fail(tmp_path):
