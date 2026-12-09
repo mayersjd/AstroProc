@@ -3,7 +3,7 @@ ends with (real Qt, offscreen).
 
     python tests/tour_check.py [TOOLS_DIR] [SCREENSHOT_DIR]
 
-TOOLS_DIR is the _tools folder to copy deepskyproc, astrocore and the sample library from (default: the one
+TOOLS_DIR is the _tools folder to copy deepskyproc, astrocore and the sample library from ("" or none: the one
 this AstroProc is in). The sample run needs deepskyproc's requirements in this Python (or its .venv); without
 them that part prints SKIP. Prints SKIP and exits 0 when PySide6 isn't installed.
 """
@@ -34,7 +34,7 @@ def check(cond, what):
         fails.append(what)
 
 
-SRC = (Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parents[1]).resolve()
+SRC = (Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else HERE.parents[1]).resolve()   # "" = this one
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 REPO = SRC.parent
 
