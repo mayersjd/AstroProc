@@ -230,3 +230,20 @@ def test_capture_settings_read_the_same_on_every_system(tmp_path):
     w = tmp_path / "capture.txt"
     w.write_bytes("Camera=QHY5III462C\nShutter=2.5µs\n".encode("cp1252"))
     assert S.parse_ini_like(w)["Shutter"] == "2.5µs"
+
+
+def test_raw_avi_that_fails_to_parse_closes_its_file(tmp_path, monkeypatch):
+    """open_source falls back to VideoSource on the same file: the failed RawAviSource mustn't keep it open (#96)."""
+    p = tmp_path / "not_raw.avi"
+    p.write_bytes(b"RIFF\x04\x00\x00\x00AVI " + bytes(64))
+    opened = []
+
+    def spy(*a, **k):
+        f = open(*a, **k)
+        opened.append(f)
+        return f
+
+    monkeypatch.setattr(S, "open", spy, raising=False)
+    with pytest.raises(ValueError, match="no raw frames"):
+        S.RawAviSource(p)
+    assert opened and all(f.closed for f in opened)
