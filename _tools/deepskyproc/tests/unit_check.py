@@ -86,6 +86,15 @@ def test_workers() -> None:
     check("worker count in range", 1 <= n <= 3, str(n))
 
 
+def test_reuse_note() -> None:
+    from deepskyproc.cli import _reuse_note
+    run = Path("night_processed-1")
+    other = Path("night_processed-2")
+    assert _reuse_note(run, run) == f"continuing in {run}; reusing its earlier stages"
+    assert _reuse_note(other, run) == f"new run folder; reusing earlier stages from {run}"
+    print("reuse note ok")
+
+
 def test_folders() -> None:
     from deepskyproc import calib_library as CL
     from deepskyproc import sessions as S
@@ -229,6 +238,7 @@ if __name__ == "__main__":
     test_integrate_helpers()
     test_astrocore()
     test_folders()
+    test_reuse_note()
     test_cfa()
     test_metadata()
     test_workers()

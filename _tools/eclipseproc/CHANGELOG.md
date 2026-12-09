@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.0.2
+
+- **Fix**: with `--overwrite` a later stage continues in the newest run folder, and the log now says so ("continuing in <folder>; reusing its earlier stages") instead of announcing a new run folder that was the same one. Text only; no result changes.
+
 ## 1.0.1
 
 - **Phase composite: no smeared phases from sparse shooting.** When no frame was within `composite.stack_window_s` of a phase's time (a short burst, or one frame, every few minutes), the phase stacked the three nearest frames even when they were minutes apart; the Moon had moved between them, so its crescent smeared, its edge wasn't found ("Moon edge fit disagrees with the ephemeris"), and the camera clock and angle came out wrong (on the new sample eclipse, a burst of two every 10 minutes: the clock 49 s off and the angle fit 74 deg off; now 4 s and 0.3 deg). Such a phase now stacks only frames within twice the window of the nearest one (its burst, or that frame alone), and a burst that two phase times share makes one phase, not two. Results change only where a phase stacked frames more than a minute apart: `composite_check` and `annular_check` (frames every few seconds) are byte for byte as before; in `timelapse_check` (40 s bursts every 5 minutes) one phase stacked two frames of one burst with a frame 4.3 minutes later, and now leaves that frame out, so the camera clock found moves by 1.2 s and the timelapse's times with it. New `phase_groups_check`.

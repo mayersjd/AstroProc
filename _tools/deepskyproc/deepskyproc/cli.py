@@ -425,6 +425,13 @@ def _cmd_list(root: Path, sessions, rep) -> int:
     return EXIT_OK if sessions else EXIT_NOTHING
 
 
+def _reuse_note(out_dir: Path, source: Path) -> str:
+    """What the log says when earlier stages are reused: a new run folder, or (--overwrite) the same one."""
+    if out_dir == source:
+        return f"continuing in {out_dir}; reusing its earlier stages"
+    return f"new run folder; reusing earlier stages from {source}"
+
+
 def _start_night(sess, these: list[str], missing: str | None, overwrite: bool, rep: Reporter) -> None:
     """The night's run folder (earlier stages reused, hand edits brought along), announced and recorded."""
     # never overwrite earlier results: a new, stamped folder when needed
@@ -446,7 +453,7 @@ def _start_night(sess, these: list[str], missing: str | None, overwrite: bool, r
     if missing:
         rep.info(f"no {missing} results for this night yet: running {', '.join(these)}")
     if reused:
-        rep.info(f"new run folder; reusing earlier stages from {source}")
+        rep.info(_reuse_note(out_dir, source))
     write_session_info(sess, TOOL, __version__, reused, these)
 
 

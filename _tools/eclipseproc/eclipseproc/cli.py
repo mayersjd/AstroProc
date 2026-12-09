@@ -350,6 +350,13 @@ def _resume(args, root: Path, nxt: str, ctx: dict, confirmed: bool) -> str:
 _WARNED: set[str] = set()
 
 
+def _reuse_note(out_dir: Path, source: Path) -> str:
+    """What the log says when earlier stages are reused: a new run folder, or (--overwrite) the same one."""
+    if out_dir == source:
+        return f"continuing in {out_dir}; reusing its earlier stages"
+    return f"new run folder; reusing earlier stages from {source}"
+
+
 def _warn_ignored(rep: Reporter) -> None:
     """Old settings found in a settings file: say once that they're ignored."""
     from .config import IGNORED, RETIRED
@@ -560,7 +567,7 @@ def main(argv: list[str] | None = None) -> int:
             sess.out = out_dir
             rep.session_start(sess.name, sess.source, sess.out, sess.date)
             if reused:
-                rep.info(f"new run folder; reusing earlier stages from {source}")
+                rep.info(_reuse_note(out_dir, source))
             write_session_info(sess, TOOL, __version__, reused, mine)
             # where the photos were taken: the settings' site, or the frames' own GPS
             from .site import session_site
