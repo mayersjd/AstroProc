@@ -38,7 +38,7 @@ def main() -> None:
     finally:
         hdr.load_calibrated = original_load
         hdr.fit_moon_checked = original_fit
-    print("float16 regression: bright comet animation and eclipse retry work remain finite")
+    print("eclipseproc regression: bright HDR values stay finite in the float32 retry work arrays")
 
 
 if __name__ == "__main__":
