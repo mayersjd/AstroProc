@@ -581,7 +581,7 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
             rescued += 1
         else:
             p["moon"]["attempts"] = m2["attempts"]
-        p.pop("work", None)
+        p.pop("work", None)  # free this frame's work arrays now, not only at the end
     for p in prepared.values():
         p.pop("work", None)
     n_ok = sum(p["moon"]["ok"] for p in prepared.values())

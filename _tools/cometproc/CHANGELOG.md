@@ -2,7 +2,7 @@
 
 ## 0.25.8
 
-- **Bright motion-animation frames stay finite**: animation images are stored as float32, so values above float16's 65,504 limit no longer become infinity and break colour conversion. This also avoids half-precision quantization in every animation and doubles its in-memory image-array size while stacking, so animation pixels can change.
+- **Fix** ([#17](https://github.com/mayersjd/AstroProc/issues/17)): bright motion-animation frames stay finite: animation images are stored as float32, so values above float16's 65,504 limit no longer become infinity and break colour conversion. This also avoids half-precision quantization in every animation, so animation pixels can change. What doubles is the stored animation frames — in memory until they're saved, and in `frames.npz` on disk — not the stacking arrays.
 
 ## 0.25.7
 

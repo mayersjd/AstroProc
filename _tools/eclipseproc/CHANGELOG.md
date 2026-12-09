@@ -4,7 +4,7 @@ The versions before 0.15.0 are not listed here.
 
 ## 1.0.2
 
-- **Bright corona signal survives Moon retries**: failed fits keep float32 work luminance, so calibrated values above float16's 65,504 limit remain finite when retried from a neighbouring frame. Retries also avoid half-precision quantization, so alignments can change when it affected a fit. Successful fits no longer retain unused work images.
+- **Fix** ([#17](https://github.com/mayersjd/AstroProc/issues/17)): bright corona signal survives Moon retries: failed fits keep float32 work luminance, so calibrated values above float16's 65,504 limit remain finite when retried from a neighbouring frame. Retries also avoid half-precision quantization, so alignments can change when it affected a fit. Successful fits no longer retain unused work images.
 
 ## 1.0.1
 
