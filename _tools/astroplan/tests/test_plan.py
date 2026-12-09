@@ -471,6 +471,7 @@ def test_site_cli_beats_a_saved_site_name_in_the_config(tmp_path, monkeypatch):
 
     S.save({"name": "Dark-sky site (example)", "latitude": 54.2, "longitude": -2.1,
             "elevation_m": 300, "timezone": "Europe/London"}, tmp_path / "astro_site.json")
+    monkeypatch.setenv("ASTRO_SITE", str(tmp_path / "astro_site.json"))
     cfg = tmp_path / "dark.json"
     cfg.write_text(json.dumps({"site": {"name": "Dark-sky site (example)"}}), encoding="utf-8")
 
