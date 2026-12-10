@@ -2,6 +2,38 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.4.5
+
+- The Help tab lists three new pages after the install guide: **Library folders** (how each tool finds your photos), **Troubleshooting** and the **Glossary**.
+
+## 1.4.4
+
+- The Help tab lists a new page, **Installing AstroProc**, after the README. The documents for contributors (the roadmap, the tool interface spec and the UI style guide) now come after the ones a user needs.
+
+## 1.4.3
+
+- The Run tab's **Workers** box now explains workers for the selected tool, using that tool's own `--workers` help. For planetproc, for example, a worker is one capture processed in parallel. Before, every tool showed deep-sky's stacking note. Tools that take no workers (solarproc, lunarproc) still grey it out and say why.
+
+## 1.4.2
+
+- When AstroProc can't load PySide6, its message now fits the system: it names setup.bat on Windows, setup.command on macOS and ./setup.sh on Linux. A downloaded program is told to download AstroProc again, and on Linux that it needs glibc 2.35 or newer. Before, every system was told to run `py -3.13 -m pip ...`, which exists only on Windows.
+
+## 1.4.1
+
+- Continue and the review text understand the new resume commands, which start with `python -m <tool>`, so a paused run's message still shows without its command line.
+
+## 1.4.0
+
+- **A first-run tour** ([#76](https://github.com/mayersjd/AstroProc/issues/76)). The first time AstroProc starts,
+after the photo library and the set-up offer, a short tour dims the window and lights one part at a time: the tool
+list, each tab and the run panel, each with a few plain sentences and a link to its page on the docs site.
+**Next**, **Back** and **Skip tour** (or the arrow keys and Esc) move through it. Its last step offers **Try the
+sample**: the bundled synthetic library is copied into AstroProc's own folder and Deep-sky processing runs on it
+with the sample's gear and site files, so your photo library, gear and site are not touched; the Results tab opens
+on what it made. **Take the tour**, in the Help tab and in the menu beside the toolbar's **Help**, shows it again
+at any time, and an update that adds steps shows just those once. A run can now carry its own environment
+variables (kept when it is run again or continued), which is how the sample run reads the sample's files.
+
 ## 1.3.0
 
 - **Set up all tools**, for a downloaded release. The program carries its own Python, but the tools don't, and a

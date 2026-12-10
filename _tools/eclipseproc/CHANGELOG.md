@@ -2,6 +2,15 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.0.5
+
+- A paused run's resume command (after a review or a gear check) now starts with the Python that runs eclipseproc, for example `.venv\Scripts\python.exe -m eclipseproc run ...`, so it can be pasted as printed. Before, it started with a bare `eclipseproc`, which the one-click setup does not install. Needs astrocore 1.1.8.
+
+## 1.0.4
+
+- **Fix** ([#98](https://github.com/mayersjd/AstroProc/issues/98)): `info` now lists the `session_start` and
+`session_done` events a run sends, as the pipeline interface asks. Results are unchanged.
+
 ## 1.0.3
 
 - **Fix** ([#17](https://github.com/mayersjd/AstroProc/issues/17)): bright corona signal survives Moon retries. A failed fit keeps its work luminance as float32, so calibrated values above float16's 65,504 limit stay finite when it is retried from a neighbouring frame. Retries also no longer round to half precision, so an alignment can change where that rounding affected the fit. Successful fits no longer keep work images they don't need.

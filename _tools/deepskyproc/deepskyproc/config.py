@@ -21,6 +21,10 @@ LEGACY_SECTIONS = ("camera", "optics", "telescope", "lens")
 LEGACY_KEYS = {"platesolve": ("focal_mm", "pixel_um"), "stack": ("pixel_um", "focal_mm"),
                "finish": ("pixel_um", "focal_mm")}
 IGNORED: list[str] = []
+# Settings that no longer do anything: found in a settings file or --set, they are dropped with one warning each
+RETIRED = {f"{sec}.outputs.jpeg": "the preview JPEGs are always written (AstroProc and the review show them)"
+           for sec in ("stack", "integrate")}
+RETIRED_SEEN: list[str] = []
 
 
 # settings with a fixed set of values (a GUI shows a list to pick from)
@@ -48,6 +52,21 @@ EXTRA_HELP = {
                                "image scale against the gear setup's (pauses when more than 10 % off)",
     "general.target_mode": '"catalogue": target folders are named by a catalogue designation (target_match); '
                            '"any": every top-level library folder with raw files is a target',
+    "general.target_match": "folder names that are targets (regular expressions, case-insensitive): a catalogue "
+                            "designation at the start, e.g. M42, NGC 7000, IC 434, Sh2-155",
+    "general.target_exclude": "folder names that are never targets, even when they match (regular expressions, "
+                              "case-insensitive): comets, eclipses, the Moon, the planets and the Sun, which have "
+                              "tools of their own",
+    "inventory.contact_sheets": "write contact sheets (a thumbnail of every frame with its class) for the review "
+                                "after the inventory",
+    "stack.outputs": "files written for each stack besides the preview JPEGs: float32 (stack_float32.tif, for "
+                     "other programs), fits (stack.fits with its header), tiff16 (preview.tif)",
+    "stack.jpeg_quality": "JPEG quality of the stack's preview pictures (1-100)",
+    "integrate.outputs": "files written for each integration besides the preview JPEGs: float32 "
+                         "(combined_float32.tif), fits (combined.fits), tiff16 (preview.tif)",
+    "integrate.jpeg_quality": "JPEG quality of the integration's preview pictures (1-100)",
+    "finish.tiff16": "also write each finished picture as a 16-bit TIFF beside its JPEG",
+    "finish.jpeg_quality": "JPEG quality of the finished pictures (1-100)",
 }
 
 
@@ -70,6 +89,13 @@ def strip_legacy(cfg: dict) -> list[str]:
                     gone.append(f"{sec}.{k}")
             if not cfg[sec]:
                 cfg.pop(sec)
+    for key in RETIRED:
+        sec, sub_, k = key.split(".")
+        part = cfg.get(sec, {}).get(sub_) if isinstance(cfg.get(sec), dict) else None
+        if isinstance(part, dict) and k in part:
+            part.pop(k)
+            if key not in RETIRED_SEEN:
+                RETIRED_SEEN.append(key)
     return gone
 
 

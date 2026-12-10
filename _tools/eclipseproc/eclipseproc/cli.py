@@ -60,7 +60,7 @@ def tool_info() -> dict:
                        "(total, annular or partial) or a lunar eclipse: HDR corona, ring of fire or HDR Moon, "
                        "phase composites, timelapse videos. The gear comes from the shared gear file "
                        "(AstroProc's Gear tab) and is checked against the frames.",
-        "requires": ["astrocore >= 1.1.3 (next to eclipseproc in _tools)"],
+        "requires": ["astrocore >= 1.1.8 (next to eclipseproc in _tools)"],
         "input": {"kind": "folder", "contains": "camera raw files (CR2, CR3, NEF, ARW, DNG ...)"},
         "default_out": "<library>/_processed/Solar Eclipse/<YYYY-MM-DD>_processed-<YYYYMMDD-HHMM>_v<version>",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
@@ -73,8 +73,8 @@ def tool_info() -> dict:
                             "root": "required", "outputs": "printed only (nothing is written)"}],
         "choose": {"command": "list", "option": "--only", "title": "Choose eclipses",
                    "help": "Tick the eclipses to process."},
-        "events": ["run_start", "stage_start", "progress", "message", "stage_done",
-                   "review_needed", "run_done", "error"],
+        "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done",
+                   "session_done", "review_needed", "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review (or a gear check)", "4": "stage failed"},
         "settings": describe_settings(),
@@ -337,7 +337,7 @@ def _kind(out: Path) -> str:
 
 
 def _resume(args, root: Path, nxt: str, ctx: dict, confirmed: bool) -> str:
-    cmd = f"{TOOL} run --root \"{root}\"" + "".join(f" --session \"{x}\"" for x in (args.session or [])) \
+    cmd = f"{clitools.command(TOOL)} run --root \"{root}\"" + "".join(f" --session \"{x}\"" for x in (args.session or [])) \
         + "".join(f" --only \"{x}\"" for x in (getattr(args, "only", None) or []))
     if args.config:
         cmd += f" --config \"{args.config}\""

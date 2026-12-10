@@ -50,7 +50,7 @@ def tool_info() -> dict:
                        "RegiStax result (a filter fitted to such results, limited by the measured noise). Optional AutoStakkert hand-off. The gear comes from the "
                        "shared gear file (Gear tab) and is checked against each capture: camera model, and the "
                        "planet's measured size against the setup's image scale (pauses when they disagree).",
-        "requires": ["astrocore >= 1.0 (next to planetproc in _tools)"],
+        "requires": ["astrocore >= 1.1.8 (next to planetproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named after a planet (Jupiter, Saturn, Mars ...) holding planetary-camera "
                               "SER/AVI videos, phone or camera videos (MP4, MOV) or image bursts (JPG, PNG, TIF); "
@@ -294,8 +294,18 @@ _WARNED: set = set()
 
 def _warn_ignored(rep) -> None:
     """Gear keys found in a settings file (cameras.X.pixel_um ...): say once that they're ignored."""
-    from .config import IGNORED
+    from .config import IGNORED, RETIRED, RETIRED_SEEN
     clitools.warn_ignored(rep, IGNORED, _WARNED, "settings no longer used: the gear comes only from AstroProc's Gear tab")
+    for k in RETIRED_SEEN:
+        if k not in _WARNED:
+            _WARNED.add(k)
+            rep.warning(f"setting {k} is no longer used: {RETIRED[k]}")
+
+
+def _nothing_found(root: Path, cfg) -> str:
+    """The warning when the library holds nothing to process: what planetproc looks for."""
+    return (f"no planetary captures found under {root} (folders named after a planet: "
+            f"{', '.join(cfg['general']['targets'])})")
 
 
 # --------------------------------------------------------------------------- commands
@@ -418,6 +428,8 @@ def _cmd_list(args, cfg, rep: Reporter) -> int:
         items.append({"id": c["id"], "parent": "/".join(parts[:-1]) or None, "label": parts[-1], "kind": "capture",
                       "detail": ", ".join(b for b in bits if b), "done": Path(c["latest"]).name if c.get("latest") else None,
                       "unticked": c.get("process") == "no"})
+    if not items:                                         # say why the list is empty, as scan does (#121)
+        rep.warning(_nothing_found(root, cfg))
     if rep.json_mode:
         rep.emit("items", root=str(root), items=items)
     else:
@@ -479,8 +491,7 @@ def _cmd_pipeline(args, cfg, rep: Reporter) -> int:
         cat = pipeline.stage_scan(cfg, rep, only)
         outputs["scan"] = {"catalog_csv": str(out_root / "catalog.csv"), "catalog_json": str(out_root / "catalog.json")}
         if not cat["captures"]:
-            rep.warning(f"no planetary captures found under {root} (folders named after a planet: "
-                        f"{', '.join(cfg['general']['targets'])})")
+            rep.warning(_nothing_found(root, cfg))
             rep.run_done("nothing", outputs)
             return EXIT_NOTHING
         # gear check against the captures' headers (camera model, EXIF lens), for the captures to do

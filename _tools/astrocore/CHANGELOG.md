@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.1.11
+
+- `stack.outputs` and `integrate.outputs` in the shared defaults no longer have a `jpeg` switch, which nothing read: the preview JPEGs are always written.
+
+## 1.1.10
+
+- `list` on a library with nothing to process now says so, and what it looks for, as `scan` does: "no Sun captures found under ... (folders named Sun, Solar, ...)". It also emits a warning event with `--json`. Before, solarproc and lunarproc printed only `Running: list` and exited 1.
+
+## 1.1.9
+
+- Capture advice names a planet the way a sentence does: "but Jupiter turns", not "but the Jupiter turns". The Sun and the Moon keep "the".
+
+## 1.1.8
+
+- A paused run's resume command now starts with the Python that runs the tool, for example `.venv\Scripts\python.exe -m planetproc run ...`, so it can be pasted as printed. Before, it started with a bare `planetproc`, which the one-click setup doesn't install. This covers planetproc, solarproc and lunarproc. The new `clitools.command()` gives the other tools the same start.
+
+## 1.1.7
+
+- **Fix** ([#97](https://github.com/mayersjd/AstroProc/issues/97)): a capture program's settings file (SharpCap,
+FireCapture and the like) is read the same on every system: as UTF-8, with a byte-order mark dropped, or else as
+Windows-1252. Before, Windows read it as Windows-1252 and other systems as UTF-8, and a byte-order mark hid
+the camera name on the first line. Results change only where such a file has a byte-order mark or non-ASCII text.
+
+## 1.1.6
+
+- **Fix** ([#96](https://github.com/mayersjd/AstroProc/issues/96)): a raw AVI that can't be read as raw frames (a
+compressed AVI, an unsupported bit depth) no longer leaves its file open while it is read again as a video,
+which on Windows blocks moving or deleting it. Results are unchanged.
+
+## 1.1.5
+
+- **Fix** ([#91](https://github.com/mayersjd/AstroProc/issues/91)): FITS, JPEG/TIFF/PNG and video frames are read
+in worker processes on Windows too. A spawned worker (always on Windows) started without the readers that
+`readers.install()` registers, so inventory marked every FITS frame as unreadable ("File format not
+recognized"), and a deep-sky night of FITS frames, such as the sample library, found no lights.
+`readers.install()` is now noted with the new `frames.note_installer()`, and `workers.pool()` runs the noted
+set-ups in every worker; the inventory, calibration and stacking pools now use `workers.pool()`. Results on
+Linux and macOS (where workers are forked) are unchanged.
+
 ## 1.1.4
 
 - **Fix** ([#46](https://github.com/mayersjd/AstroProc/issues/46)): `require()` now checks the patch number as well as the major and minor numbers, so a tool requiring astrocore 1.1.1 rejects 1.1.0. Two-part versions such as 1.1 still mean 1.1.0. Image-processing results are unchanged.

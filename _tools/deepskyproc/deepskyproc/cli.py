@@ -80,7 +80,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.1.3 (next to deepskyproc in _tools)"],
+        "requires": ["astrocore >= 1.1.8 (next to deepskyproc in _tools)"],
         "gear": {"options": ["--gear-setup", "--gear-confirmed"], "checks": ["inventory", "stack"],
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "settings": describe_settings(),
@@ -300,8 +300,12 @@ _WARNED: set[str] = set()
 
 def _warn_ignored(rep) -> None:
     """Old gear settings (camera.pixel_um, platesolve.focal_mm ...) in a settings file or --set: say once."""
-    from .config import IGNORED
+    from .config import IGNORED, RETIRED, RETIRED_SEEN
     clitools.warn_ignored(rep, IGNORED, _WARNED, "settings no longer used: the gear comes only from AstroProc's Gear tab")
+    for k in RETIRED_SEEN:
+        if k not in _WARNED:
+            _WARNED.add(k)
+            rep.warning(f"setting {k} is no longer used: {RETIRED[k]}")
 
 
 def _confirm_nights(sessions) -> None:
@@ -536,7 +540,7 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
     if gear_pauses and worst in (EXIT_OK, EXIT_NOTHING):
         first = min(STAGES.index(st) for _n, st, _m in gear_pauses)
         nxt = STAGES[first + 1]
-        cmd = f'{TOOL} run --root "{root}" --from {nxt}'
+        cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt}'
         if ctx["gear_setup"].lower() != "auto":
             cmd += f' --gear-setup "{ctx["gear_setup"]}"'
         cmd += " --gear-confirmed" + (" --review" if gen["review"] else "")
@@ -553,7 +557,7 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
         nxt = stages[stages.index(pause_at) + 1]
         what = review_what.get(pause_at, "check the results")
         gs = f' --gear-setup "{ctx["gear_setup"]}"' if ctx["gear_setup"].lower() != "auto" else ""
-        return clitools.paused(rep, f"{what}, then resume with: {TOOL} run --root \"{root}\" --from {nxt}{gs}"
+        return clitools.paused(rep, f"{what}, then resume with: {clitools.command(TOOL)} run --root \"{root}\" --from {nxt}{gs}"
                                     + (" --review" if nxt in gen["review_points"] and nxt != stages[-1] else "")
                                     + calcheck_note(ctx, pause_at),
                                outputs, {name: o for name, o in outputs.items()})

@@ -69,6 +69,7 @@ Then, in a branch of your fork:
 9. **Update the docs**: the tool's README, and [`ROADMAP.md`](_tools/ROADMAP.md) if you change a planned
    item. Take a finished item out of `ROADMAP.md` (the changelog says it is done), leaving anything still
    open there under *Later*.
+   They are also the [docs site](#the-docs-site): a new Markdown page needs its line in the site's nav.
 
 ### Changelog fragments
 
@@ -87,8 +88,9 @@ crashes with `SameFileError`. Results are unchanged.
 ```
 
 Changes to tests, docs or `dev` scripts alone need no fragment. A change to astrocore gets an astrocore
-fragment; a tool that needs the new astrocore gets its own fragment too, and its minimum raised (AGENTS.md
-rule 3).
+fragment; a tool that needs the new astrocore gets its own fragment too, and its minimum raised in all four
+places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc's is in `gearcheck.py`), its
+`pyproject.toml`, the comment in its `requirements.txt`, and the `requires` text in its `info`.
 
 Just before merging, the maintainer brings the branch up to date with `main` and runs, in `_tools`:
 
@@ -139,10 +141,15 @@ ready-made downloads for each system. Each release bundles everything merged sin
   setup). They get fixes only through a release, while a clone gets them with `git pull`;
 - **no release** for documentation, refactors and small fixes alone: they go out with the next one.
 
+**Audit first.** Before every minor or major release, the whole repository is audited and the audit's
+blockers and quick fixes are merged before the tag is pushed. A patch release gets a short audit. What is
+checked, and how findings are sorted and filed, is in [The release audit](_tools/docs/RELEASE-AUDIT.md).
+
 **How** (the maintainer):
 
-1. Merge what goes in. If AstroProc's version hasn't risen by at least the largest step of any tool since
-   the last release ([Version numbers](#version-numbers)), raise it in a pull request of its own, with a
+1. Merge what goes in. For a minor or major release, run the [release audit](_tools/docs/RELEASE-AUDIT.md)
+   and merge its fixes; for a patch release, its short audit.
+   If AstroProc's version hasn't risen by at least the largest step of any tool since the last release ([Version numbers](#version-numbers)), raise it in a pull request of its own, with a
    fragment in `_tools/astrogui/changes/` of that level that says what the release brings (then `dev/bump.py`). A new tool, or one going from 0.x to 1.0, counts as a
    minor step. `python _tools/dev/release_notes.py --check` says whether the version is high enough, and
    `python _tools/dev/release_notes.py` shows the notes the release will get.
@@ -190,6 +197,65 @@ picked up). `run_all_tests.py` fails with a "runner" line when a test file is in
 cannot sit unrun by mistake. A check that can't do part of its work here (no PySide6, no astroplan
 environment) prints a line starting `SKIP:` with the reason and exits 0; the runner shows that step as
 INCOMPLETE and doesn't end with ALL PASSED (`--allow-skips` makes it exit 0 anyway).
+
+### The docs site
+
+The Markdown files are also a website, [mayersjd.github.io/AstroProc](https://mayersjd.github.io/AstroProc/),
+built by [Zensical](https://zensical.org) and published on GitHub Pages. The site keeps no text of its own:
+`_tools/docs/build_site.py` copies the READMEs, the tools' HOW-IT-WORKS pages, the user guide, the changelogs, this file and the rest into
+`_site_src/` (ignored by git), with their links pointed at the pages' new places, and Zensical builds `_site/`
+from there with [`zensical.toml`](zensical.toml). So:
+
+- **Write links as usual,** relative, the way they work on GitHub. A link to a file that isn't a page (a `.py`
+  file, `LICENSE`, a folder) goes to GitHub on the site.
+- **A new Markdown page** (a tool's README, a doc in `_tools/docs`) needs a line in the `nav` of
+  `zensical.toml`; `dev/tests/test_docs_site.py` fails until it has one. A page that isn't one of the
+  globs in `PAGES` in `build_site.py` needs a line there too.
+- **Look at it before you push,** if you changed a page's layout:
+
+  ```
+  python -m pip install -r _tools/docs/requirements-docs.txt
+  python _tools/docs/build_site.py serve      # http://localhost:8000, staged again as you edit
+  python _tools/docs/build_site.py            # the strict build CI runs
+  ```
+
+The *Docs* workflow (`.github/workflows/docs.yml`) runs the strict build on every push that changes a
+Markdown file or the site's own files, and on pull requests from forks: it fails on a link to a missing file
+(with the file and line) or to a missing heading. A push to `main` publishes the site. Links to other
+websites aren't checked.
+
+### Writing docs
+
+Every doc change follows the rules in the
+[documentation audit](_tools/docs/DOCS-AUDIT.md#rules-for-any-doc-change), which checks them before each
+release. In short:
+
+- **The code is the source of truth.** Read it or run it before you describe it.
+- **No version history in guides.** The CHANGELOGs hold it, through changelog fragments.
+- **No capture history.** Describe behaviour, not anyone's nights, targets, gear or results. A measured
+  result comes from synthetic data in the repository and says how to reproduce it.
+- **Quote what a test checks,** not what one run gave.
+- **Define each term** where it first appears, and use one name for one thing.
+- **Give commands for every system,** with the window's way first for readers who don't use a terminal.
+- **Say what success looks like,** and put prerequisites before the step that needs them.
+- **Plain sentences:** one idea each, capitalised, with a parenthesis only for an aside the reader can skip.
+- **Numbers that help a decision** stay in the guide; methods and measurements go on a methods page.
+- **Every setting has help text** in its tool's `info`.
+- **Cite each claim of science or number** with a numbered marker, `[1]`, and a `## References` section at
+  the end of the page. Outside sources get a full, checked reference. A claim about AstroProc itself cites
+  the test that checks it and the code that does it, as GitHub links pinned to a commit.
+- **Give the reason for each method** on a tool's methods page, `<tool>/HOW-IT-WORKS.md`: the problem it solves, why this
+  method, and the main alternatives with why they weren't used, all cited. A reason from AstroProc's own
+  results cites a test or synthetic run in the repository, never someone's captures.
+
+A tool README's settings and options tables are written from the code by
+`python _tools/dev/settings_tables.py`, between markers such as `<!-- settings: start -->` and
+`<!-- settings: end -->` (or `<!-- options run: start -->` for a command's options). Don't edit between the
+markers by hand: run the script, and the dev tests fail when a table is out of date.
+
+`python _tools/dev/docs_audit.py` checks what a script can: flags and settings keys against the code,
+settings without help, capture history, missing files and citation markers without a reference. It also measures version history, parentheses
+and long sentences. Run it on a doc change, and don't add problems.
 
 ### Changes that must not change any result
 
