@@ -4,8 +4,9 @@
 [![Docs](https://github.com/mayersjd/AstroProc/actions/workflows/docs.yml/badge.svg)](https://mayersjd.github.io/AstroProc/)
 
 AstroProc processes astrophotography for you. You point it at the folder that holds your astro photos
-and videos, and it finds them, sorts out the good frames, calibrates and stacks them, and writes
-finished pictures into a `_processed` folder beside them. It never changes your original files, and
+and videos. It finds them, keeps the sharpest frames, corrects for your camera and optics, adds the
+frames together into one cleaner picture, and finishes it. The results go into a `_processed` folder
+beside your photos. It never changes your original files, and
 it never overwrites an earlier result.
 
 It is for anyone who takes pictures of the night sky with a camera or a telescope and would rather

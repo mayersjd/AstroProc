@@ -21,7 +21,8 @@ don't need Python: AstroProc downloads its own.
   ```
 
   To build the program from the source, you also need `binutils` (`sudo apt install binutils`).
-  The download needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36 or later.
+  The download needs glibc 2.35 or newer, the system library that every Linux program uses. Ubuntu
+  22.04, Debian 12, Fedora 36 and later have it; `ldd --version` shows yours.
 - **On macOS**, one step uses Terminal. You'll find it in **Applications → Utilities → Terminal**.
 
 ## The download
@@ -38,8 +39,9 @@ don't need Python: AstroProc downloads its own.
 2. Unpack it where you want your AstroProc folder.
 3. Start it: double-click `AstroProc.exe` on Windows, or `AstroProc.app` on macOS (do the
    [macOS step](#macos) first). On Linux, run `./AstroProc` in the folder.
-4. AstroProc offers **Set up all tools**. Say yes. It gives each tool its own Python environment, and
-   its log shows the progress. It also makes a desktop shortcut on Windows, or an application menu
+4. AstroProc offers **Set up all tools**. Say yes. It gives each tool its own Python environment: a
+   private copy of Python and the libraries that tool needs, in a `.venv` folder inside the tool's
+   folder. Its log shows the progress. It also makes a desktop shortcut on Windows, or an application menu
    entry on Linux.
 
 **When it has worked**, the list on the left shows every tool without a warning icon, and the status
@@ -88,8 +90,8 @@ Your photos, your results and AstroProc's own settings are kept elsewhere, so th
    | macOS | Double-click `setup.command`, or run `./setup.sh` in Terminal |
    | Linux | Run `./setup.sh` in a terminal |
 
-   It installs uv if you don't have it, downloads Python 3.13, gives every tool its own `.venv`
-   folder, builds the AstroProc program, and starts AstroProc. uv's installer comes from `astral.sh`;
+   It installs uv if you don't have it, downloads Python 3.13, gives every tool its own Python
+   environment (a `.venv` folder), builds the AstroProc program, and starts AstroProc. uv's installer comes from `astral.sh`;
    if you'd rather install uv yourself first, the setup uses the one you have.
 
 **When it has worked**, the setup ends by starting AstroProc, and the top of the AstroProc folder has
