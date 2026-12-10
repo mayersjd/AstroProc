@@ -1,5 +1,17 @@
 # planetproc changelog
 
+## 1.2.4
+
+- Every setting now has a line of help, so the Settings tab's About column explains them all. Before, 30 had none, including `general.targets`, `burst.*`, `stack.min_frames`, `stack.local_align`, the timelapse settings, and the known cameras and planets. `stack.sigma_clip` is marked as not used (#147).
+
+## 1.2.3
+
+- `list` on a library with nothing to process now says so, and what it looks for, as `scan` does: "no planetary captures found under ... (folders named after a planet: ...)". It also emits a warning event with `--json`. Before, it printed only `Running: list` and exited 1.
+
+## 1.2.2
+
+- A paused run's resume command now starts with the Python that runs planetproc, for example `.venv\Scripts\python.exe -m planetproc run ...`, so it can be pasted as printed. Before, it started with a bare `planetproc`, which the one-click setup does not install. Needs astrocore 1.1.8.
+
 ## 1.2.1
 
 - **Fix** ([#99](https://github.com/mayersjd/AstroProc/issues/99)): the capture workers start through astrocore's
