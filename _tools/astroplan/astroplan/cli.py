@@ -42,6 +42,7 @@ import argparse
 import datetime as dt
 import json
 import math
+import sys
 import traceback
 from pathlib import Path
 
@@ -237,6 +238,8 @@ def build_parser() -> argparse.ArgumentParser:
     un.add_argument("--dec", type=float, default=0.0, metavar="DEG",
                     help="declination of that part of the sky, in degrees (default 0, the celestial equator: "
                          "the worst case)")
+    un.add_argument("--json", action="store_true",
+                    help="JSON-lines events on stdout, the human lines on stderr")
 
     sv = sub.add_parser("serve", help="the live planner (AstroProc's Planner tab): JSON requests on stdin")
     sv.add_argument("--root", type=Path, default=None, metavar="DIR", help="photo library")
@@ -328,11 +331,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "serve":
         return serve_command(args)
-    if args.command == "untracked":
-        from astrocore.events import Reporter
-        return untracked_command(args, Reporter(TOOL))
     from astrocore.events import Reporter
     rep = Reporter(TOOL, json_mode=args.json)
+    if args.command == "untracked":
+        return untracked_command(args, rep)
     if args.command == "eclipses":
         return eclipses_command(args, rep)
     if args.command == "shoot":
@@ -422,9 +424,15 @@ def untracked_command(args, rep) -> int:
         rep.error(str(e))
         return EXIT_ARGS
     sky_part = "the celestial equator (the worst case)" if not args.dec else f"declination {args.dec:g} deg"
-    print(f"{what}, {sky_part}")
-    print(f"  500 rule: {rule['five_hundred_s']:.1f} s")
-    print(f"  NPF rule: {rule['npf_s']:.1f} s")
+    if rep.json_mode:                             # the two events, and the three lines below on stderr
+        rep.run_start(["untracked"], "", "")      # it writes no files: no root and no output folder
+    human = sys.stderr if rep.json_mode else sys.stdout
+    for line in (f"{what}, {sky_part}",
+                 f"  500 rule: {rule['five_hundred_s']:.1f} s",
+                 f"  NPF rule: {rule['npf_s']:.1f} s"):
+        print(line, file=human, flush=True)
+    if rep.json_mode:
+        rep.run_done("ok", {**rule, "source": what})
     return EXIT_OK
 
 
@@ -460,7 +468,7 @@ def untracked_from_setup(name: str) -> tuple[float, float, float, str]:
     if not s.pixel_um:
         raise ValueError(f"the camera of setup '{s.name}' has no pixel pitch in the gear file: pass --pixel-um")
     focal, pixel = float(s.focal_mm), float(s.pixel_um)
-    f_number = focal / float(s.aperture_mm)
+    f_number = float(s.f_ratio)      # the gear file's own f-number rather than one worked out again here
     return focal, f_number, pixel, f"{s.name}: {focal:g} mm, f/{f_number:.1f}, {pixel:g} um pixels"
 
 

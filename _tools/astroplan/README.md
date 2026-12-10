@@ -150,7 +150,9 @@ usual limits, for a setup from the gear file or for numbers you give:
   NPF rule: 1.1 s
 ```
 
-- The **500 rule** is the old rough one: 500 / focal length, in seconds.
+- The **500 rule** is the old rough one: 500 / focal length, in seconds. That is the full-frame form;
+  with a crop sensor the usual variant is 500 / (crop factor x focal length), which is shorter by the
+  crop factor.
 - The **NPF rule** also uses the aperture and the pixel pitch, (35 x N + 30 x p) / f, so a fine-pitch
   camera behind a fast lens gets a shorter exposure.
 - `--dec DEG` is the declination of that part of the sky: a star there moves cos(declination) times
@@ -160,6 +162,10 @@ usual limits, for a setup from the gear file or for numbers you give:
 Both rules are about a star staying on one pixel. For one particular target, and how much trailing
 you will accept, the plan already works out `max_exp_fixed_s`. `untracked` writes no files: it
 prints the two numbers.
+
+`--json` puts the two exposures in `run_start` and `run_done` events on stdout (as `five_hundred_s`
+and `npf_s`), for AstroProc; the human lines above then go to stderr. `untracked` reads no settings
+file, so it takes no `--config`.
 
 ## Framing preview
 
