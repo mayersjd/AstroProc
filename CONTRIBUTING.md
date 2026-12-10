@@ -241,6 +241,9 @@ release. In short:
 - **Plain sentences:** one idea each, capitalised, with a parenthesis only for an aside the reader can skip.
 - **Numbers that help a decision** stay in the guide; methods and measurements go on a methods page.
 - **Every setting has help text** in its tool's `info`.
+- **Cite each claim of science or number** with a numbered marker, `[1]`, and a `## References` section at
+  the end of the page. Outside sources get a full, checked reference. A claim about AstroProc itself cites
+  the test that checks it and the code that does it, as GitHub links pinned to a commit.
 
 A tool README's settings and options tables are written from the code by
 `python _tools/dev/settings_tables.py`, between markers such as `<!-- settings: start -->` and
@@ -248,7 +251,7 @@ A tool README's settings and options tables are written from the code by
 markers by hand: run the script, and the dev tests fail when a table is out of date.
 
 `python _tools/dev/docs_audit.py` checks what a script can: flags and settings keys against the code,
-settings without help, capture history and missing files. It also measures version history, parentheses
+settings without help, capture history, missing files and citation markers without a reference. It also measures version history, parentheses
 and long sentences. Run it on a doc change, and don't add problems.
 
 ### Changes that must not change any result
