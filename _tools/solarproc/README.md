@@ -17,7 +17,7 @@ capture.
 
 Run `setup.bat` (`setup.command` or `./setup.sh` on macOS and Linux) in the AstroProc folder, or use
 AstroProc's **Set up environment…** for this tool alone. solarproc also needs
-**astrocore 1.1.1 or newer** next to it in `_tools` (`_tools\astrocore`): the Sun and Moon pipeline
+**astrocore 1.2.0 or newer** next to it in `_tools` (`_tools\astrocore`): the Sun and Moon pipeline
 (shared with lunarproc, settings included), the stacker, the frame readers, the gear file, the Sun's ephemeris, disc
 finding and mosaics are astrocore's, shared with planetproc and lunarproc.
 
@@ -95,6 +95,10 @@ Each capture is looked at once: a **whole disc** (the Sun all in the frame) or a
 | contrast | sunspots, faculae and granulation (`finish.contrast`) |
 | colour | `neutral` grey, a warm `solar` tint, or `as-shot` |
 | orientation | `solar` (the Sun's north up, from the P angle), `celestial` (north up, east left) or `as-shot`; north from `finish.camera_pa_deg`, else from the disc's drift with tracking off |
+
+A SER capture cut short in recording (a crash or a full disk) is stacked from the frames its file
+holds, and the log warns with both counts, for example *capture cut short: 14 of 80 frames*;
+`report.json` has it under `warnings`. Only a warning: the stack uses the frames there.
 
 The setup's mirroring (a diagonal, a Herschel wedge) is undone first. The setup's filter decides the
 processing path; with no filter in the setup the picture's colour is looked at. This version

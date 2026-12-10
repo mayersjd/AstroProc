@@ -375,6 +375,9 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
   find its axis; a quiet Mars may give no derotated result [34].
 - **Colour** comes from each planet's published brightness in blue, green and red [35]. To keep the
   camera's own colour, set `post.white_balance` to `none`.
+- A **SER capture cut short** in recording (a crash or a full disk) is stacked from the frames its file
+  holds, and the log and the `report.json` warnings say both counts, for example *capture cut short:
+  14 of 80 frames*. The stack is otherwise unaffected.
 
 ## References
 

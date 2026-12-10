@@ -66,6 +66,7 @@ class SerSource:
         frame_bytes = w * h * planes * bpp
         size = self.path.stat().st_size
         avail = (size - 178) // frame_bytes
+        self.n_frames_header = int(n)          # what the header says, even when the file is short
         if n <= 0 or n > avail:  # truncated / unfinished capture
             n = int(avail)
         self.n_frames = int(n)
@@ -568,6 +569,15 @@ def describe(src):
     out["start_utc"] = float(ts[0]) if ts is not None and len(ts) else getattr(src, "start_utc", None)
     out.update(getattr(src, "meta", None) or {})
     return {k: v for k, v in out.items() if v is not None}
+
+def short_capture(src):
+    """What to warn about a capture that holds fewer frames than its header lists (a recording cut
+    short by a crash or a full disk), or None when it holds them all. Only a warning: the frames in
+    the file are the ones read and stacked."""
+    n_header = getattr(src, "n_frames_header", None)
+    if n_header and n_header > src.n_frames:
+        return f"capture cut short: {src.n_frames} of {n_header} frames"
+    return None
 
 
 # --------------------------------------------------------------------------- camera raw
