@@ -4525,6 +4525,66 @@
    "verified": true
   },
   {
+       "brand": "Sky-Watcher",
+   "model": "FlexTube 400P",
+   "name": "Sky-Watcher FlexTube 400P",
+   "kind": "telescope",
+   "design": "dobsonian",
+   "aperture_mm": 406,
+   "focal_mm": 1800,
+   "f_ratio": 4.4,
+   "source": "https://www.skywatcher.com/product/flextube-400p/",
+   "verified": true
+  },
+  {
+   "brand": "Sky-Watcher",
+   "model": "Stargate 500P",
+   "name": "Sky-Watcher Stargate 500P",
+   "kind": "telescope",
+   "design": "dobsonian",
+   "aperture_mm": 508,
+   "focal_mm": 2000,
+   "f_ratio": 3.9,
+   "source": "https://www.skywatcher.com/product/stargate-500p/",
+   "verified": true
+  },
+  {
+   "brand": "Orion",
+   "model": "SkyQuest XT8",
+   "name": "Orion SkyQuest XT8",
+   "kind": "telescope",
+   "design": "dobsonian",
+   "aperture_mm": 203,
+   "focal_mm": 1200,
+   "f_ratio": 5.9,
+   "source": "https://www.telescope.com/Orion-SkyQuest-XT8-Classic-Dobsonian-Telescope/p/102005.uts",
+   "verified": true
+  },
+  {
+   "brand": "Apertura",
+   "model": "AD8",
+   "name": "Apertura AD8",
+   "kind": "telescope",
+   "design": "dobsonian",
+   "aperture_mm": 203,
+   "focal_mm": 1200,
+   "f_ratio": 5.9,
+   "source": "https://www.highpointscientific.com/apertura-ad8-8-inch-dobsonian-telescope-ad8",
+   "verified": true
+  },
+  {
+   "brand": "Explore Scientific",
+   "model": "10-inch Truss Tube",
+   "name": "Explore Scientific 10-inch Truss Tube",
+   "kind": "telescope",
+   "design": "dobsonian",
+   "aperture_mm": 254,
+   "focal_mm": 1270,
+   "f_ratio": 5.0,
+   "source": "https://explorescientificusa.com/products/10-inch-truss-tube-dobsonian",
+   "verified": true
+  },
+  {
    "brand": "Sky-Watcher",
    "model": "Explorer 150PDS",
    "name": "Sky-Watcher Explorer 150PDS",
