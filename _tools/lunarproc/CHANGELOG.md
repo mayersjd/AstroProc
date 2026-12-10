@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.2.8
+
+- **Fix** ([#109](https://github.com/mayersjd/AstroProc/issues/109)): a SER capture cut short in recording, by a crash or a full disk, is stacked from the frames its file holds, and the log, `report.json` and AstroProc warn with both counts: "capture cut short: 14 of 80 frames". Before, the header's frame count was dropped without a word. Results are unchanged. Needs astrocore 1.2.0.
+
 ## 0.2.7
 
 - **Fix** ([#13](https://github.com/mayersjd/AstroProc/issues/13)): a capture in a folder named for an eclipse ("Lunar Eclipse"; not "Solar") within 17 h of a lunar eclipse goes to eclipseproc, as eclipseproc claims such folders, even when its time falls outside the penumbral contacts (a camera clock in another zone). Needs astrocore 1.1.1.

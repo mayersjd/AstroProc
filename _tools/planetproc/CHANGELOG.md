@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.2.6
+
+- **Fix** ([#109](https://github.com/mayersjd/AstroProc/issues/109)): a SER capture cut short in recording, by a crash or a full disk, is stacked from the frames its file holds, and the log, `report.json` and AstroProc warn with both counts: "capture cut short: 14 of 80 frames". Before, the header's frame count was dropped without a word. Results are unchanged. Needs astrocore 1.2.0.
+
 ## 1.2.5
 
 - The setting `stack.sigma_clip` is gone: the stacker keeps each alignment point's best frames and never read it, so changing it did nothing. A settings file or `--set` that still has it loads as before, with a warning that it is no longer used.

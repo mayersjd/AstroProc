@@ -201,6 +201,24 @@ def test_open_source_by_kind_and_refusals(tmp_path, fake_raw):
         S.open_source([])
 
 
+def test_ser_cut_short_keeps_the_header_count(tmp_path):
+    """A SER cut short (a crash or a full disk while recording) keeps the count its header lists
+    beside the frames there, and the warning names both (#109). A complete SER has no warning."""
+    frames = [np.full((H, W), 100 * (i + 1), np.uint16) for i in range(80)]
+    ser, n = S.write_ser(tmp_path / "full.ser", frames, bayer="RGGB")
+    assert n == 80
+    full = S.open_source(ser)
+    assert (full.n_frames_header, full.n_frames) == (80, 80)
+    assert S.short_capture(full) is None
+    cut = tmp_path / "cut.ser"
+    cut.write_bytes(ser.read_bytes()[:178 + 14 * W * H * 2])
+    src = S.open_source(cut)
+    assert (src.n_frames_header, src.n_frames) == (80, 14)
+    assert src.n_frames_header - src.n_frames == 66
+    assert S.short_capture(src) == "capture cut short: 14 of 80 frames"
+    assert [i for i, _ in src.iter_frames()] == list(range(14))
+    assert np.array_equal(dict(src.iter_frames([13]))[13], frames[13])
+
 def test_fits_is_no_longer_sent_to_opencv():
     assert ".fits" in S.IMAGE_EXTS and ".fits" not in S.STILL_EXTS     # IMAGE_EXTS keeps its 0.9 meaning
     assert S.RAW_EXTS == frames.RAW_EXTS and S.FITS_EXTS == readers.FITS_EXTS

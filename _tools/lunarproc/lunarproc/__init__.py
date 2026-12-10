@@ -8,11 +8,11 @@ the phase, libration and colongitude reported; close-ups taken one after another
 full-disc mosaic; a mono camera's red, green and blue (and luminance or IR) captures combined into
 colour). Frames taken during a lunar eclipse go to eclipseproc. Follows the shared astro-pipeline
 interface (info, --json events, list/--only, review/resume, archival run folders). Needs numpy and
-OpenCV, and astrocore 1.0 or newer next to it in _tools (the shared Sun and Moon pipeline, the stacker,
+OpenCV, and astrocore 1.2.0 or newer next to it in _tools (the shared Sun and Moon pipeline, the stacker,
 the frame sources, the gear file, the Moon's ephemeris, discs, mosaics and colour); `info` works
 without numpy and OpenCV.
 """
-__version__ = "0.2.7"
+__version__ = "0.2.8"
 
 
 def _find_astrocore() -> bool:
@@ -46,6 +46,6 @@ if not _find_astrocore():
 def need_astrocore():
     """astrocore, checked new enough for lunarproc (ImportError saying what to do otherwise)."""
     import astrocore
-    astrocore.require("lunarproc", "1.1.1")
+    astrocore.require("lunarproc", "1.2.0")
     astrocore.set_program("lunarproc")
     return astrocore

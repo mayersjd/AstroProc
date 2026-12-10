@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- **Fix** ([#109](https://github.com/mayersjd/AstroProc/issues/109)): `SerSource` keeps the frame count its SER header lists (`n_frames_header`) beside the frames the file holds, and `lucky.sources.short_capture` gives the warning for a capture cut short: "capture cut short: 14 of 80 frames". Only a warning: the frames in the file are the ones read and stacked, so results are unchanged.
+
 ## 1.1.11
 
 - `stack.outputs` and `integrate.outputs` in the shared defaults no longer have a `jpeg` switch, which nothing read: the preview JPEGs are always written.

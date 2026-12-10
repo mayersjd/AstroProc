@@ -80,6 +80,10 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
         src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
         if src.bayer is None and src.channels == 1 and rec.get("bayer"):
             src.bayer = rec["bayer"]
+        note = sources.short_capture(src)
+        if note:
+            result["warnings"].append(note)
+            prog.log(f"    {note}")
         # ---- calibration
         master = hot = None
         mrec, mkind = calib.find_master(rec, calibration, cfg)
