@@ -2,6 +2,7 @@
 
 The numbers are checked against the two published formulas by hand: the 500 rule is 500 / focal
 length, and the NPF rule is (35 x N + 30 x p) / f divided by cos(declination)."""
+import json
 import sys
 from pathlib import Path
 
@@ -60,6 +61,16 @@ def test_cli_prints_both_rules(capsys):
     assert out[0] == "24 mm, f/2.8, 4.3 um pixels, the celestial equator (the worst case)"
     assert out[1] == "  500 rule: 20.8 s"
     assert out[2] == "  NPF rule: 9.5 s"
+
+
+def test_cli_json_puts_the_two_exposures_in_the_events_and_the_text_on_stderr(capsys):
+    assert main(["untracked", "--focal", "24", "--fnumber", "2.8", "--pixel-um", "4.3", "--json"]) == 0
+    cap = capsys.readouterr()
+    events = [json.loads(line) for line in cap.out.splitlines()]
+    assert [e["event"] for e in events] == ["run_start", "run_done"]
+    assert events[1]["outputs"]["five_hundred_s"] == pytest.approx(500 / 24)
+    assert events[1]["outputs"]["npf_s"] == pytest.approx((35 * 2.8 + 30 * 4.3) / 24)
+    assert "500 rule: 20.8 s" in cap.err
 
 
 def test_cli_takes_a_gear_setup(capsys):
