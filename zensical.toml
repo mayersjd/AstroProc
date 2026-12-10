@@ -40,6 +40,7 @@ nav = [
     { "solarproc: the Sun" = "solarproc/index.md" },
     { "lunarproc: the Moon" = "lunarproc/index.md" },
     { "astroplan: planning" = "astroplan/index.md" },
+    { "astroplan: how it works" = "astroplan/how-it-works.md" },
     { "astrocore: shared code" = "astrocore/index.md" },
   ] },
   { "Contributing" = [
