@@ -242,6 +242,11 @@ release. In short:
 - **Numbers that help a decision** stay in the guide; methods and measurements go on a methods page.
 - **Every setting has help text** in its tool's `info`.
 
+A tool README's settings and options tables are written from the code by
+`python _tools/dev/settings_tables.py`, between markers such as `<!-- settings: start -->` and
+`<!-- settings: end -->` (or `<!-- options run: start -->` for a command's options). Don't edit between the
+markers by hand: run the script, and the dev tests fail when a table is out of date.
+
 `python _tools/dev/docs_audit.py` checks what a script can: flags and settings keys against the code,
 settings without help, capture history and missing files. It also measures version history, parentheses
 and long sentences. Run it on a doc change, and don't add problems.
