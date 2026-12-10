@@ -12,7 +12,7 @@ OpenCV, and astrocore 1.2.0 or newer next to it in _tools (the shared Sun and Mo
 the frame sources, the gear file, the Moon's ephemeris, discs, mosaics and colour); `info` works
 without numpy and OpenCV.
 """
-__version__ = "0.2.7"
+__version__ = "0.2.8"
 
 
 def _find_astrocore() -> bool:
