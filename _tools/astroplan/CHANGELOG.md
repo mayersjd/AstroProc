@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- `--site` and `--site-name` on one command line are refused with exit code 2 and "give --site or --site-name, not both". Before, the run planned for the saved site and dropped the typed coordinates without a word.
+
 ## 1.1.1
 
 - **Fix** ([#177](https://github.com/mayersjd/AstroProc/issues/177)): identify the lunar eclipse shadow enlargement as Chauvenet's convention and document the 1.7-degree candidate limit. Predictions are unchanged.
