@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.12
+
+- **Fix** ([#56](https://github.com/mayersjd/AstroProc/issues/56)): the inventory's flat check takes the lights' dark (or, without one, their bias) out of their background before it compares them with each flat, as it already did for the flats. FITS lights from capture programs that don't write `PEDESTAL` (NINA, SharpCap, ASIAIR) carry the camera offset in their data, which diluted their vignetting: the check then warned "CHECK flat: the lights' background fits no flat at all as well as ..." although the flat was right. The flat scores in `calibration_plan.csv` and `summary.json` change, and so can the warning and which flat is chosen when there are several candidates. Calibration itself already subtracted the dark, so pictures don't change.
+
 ## 1.1.11
 
 - `stack.outputs` and `integrate.outputs` in the shared defaults no longer have a `jpeg` switch, which nothing read: the preview JPEGs are always written.
