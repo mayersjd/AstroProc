@@ -5,3 +5,5 @@ exifread>=3.0
 pillow>=10.0
 opencv-python-headless>=4.8
 tzdata
+# astrocore >= 1.1.8 is not installed from here: cometproc finds it next to itself in _tools
+# (..\astrocore), or in ASTROCORE_PATH.

@@ -1,5 +1,6 @@
 """Every tool's pyproject.toml lists what its requirements.txt installs, and its astrocore minimum
-is the one its code asks for (astrocore.require), so a pip install of a tool gets what setup gives."""
+is the one its code asks for (astrocore.require), so a pip install of a tool gets what setup gives.
+The minimum is the same in the four places AGENTS.md names (#63)."""
 import ast
 import re
 from pathlib import Path
@@ -42,3 +43,24 @@ def test_dependencies_match_requirements(tool):
     need = _required_astrocore(tool)
     core = [d for d in deps if d.startswith("astrocore")]
     assert core == ([f"astrocore>={need}"] if need else [])
+
+
+def _require_calls(tool: str) -> list[str]:
+    return [m.group(1) for f in sorted((TOOLS / tool / tool).glob("*.py"))
+            for m in re.finditer(r'require\("' + tool + r'", "([\d.]+)"\)', f.read_text(encoding="utf-8"))]
+
+
+@pytest.mark.parametrize("tool", WITH_PYPROJECT)
+def test_one_astrocore_minimum_in_the_four_places(tool):
+    """Its require() calls, the comment in its requirements.txt and the `requires` text of its info all
+    name the minimum that pyproject.toml has (checked above): solarproc's info said 1.0 while it refused
+    anything older than 1.1.1, and one of planetproc's require() calls still asked for 1.1."""
+    need = _required_astrocore(tool)
+    if need is None:                   # astrocore itself
+        return
+    assert set(_require_calls(tool)) == {need}, _require_calls(tool)
+    comments = re.findall(r"^#.*astrocore >= ([\d.]+)", (TOOLS / tool / "requirements.txt").read_text(encoding="utf-8"),
+                          re.M)
+    assert comments == [need], (tool, comments)
+    info = re.findall(r'"astrocore >= ([\d.]+) \(next to', (TOOLS / tool / tool / "cli.py").read_text(encoding="utf-8"))
+    assert info == [need], (tool, info)

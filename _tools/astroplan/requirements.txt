@@ -3,3 +3,5 @@ pillow>=10.0
 tzdata
 truststore>=0.9
 certifi
+# astrocore >= 1.0 is not installed from here: astroplan finds it next to itself in _tools
+# (..\astrocore), or in ASTROCORE_PATH.
