@@ -255,6 +255,32 @@ def run_states(tag):
 
 
 run_states("")
+
+
+def planner_fits():
+    """The Planner tab at the smallest window (#103): each view (What's up, Target, Eclipses, Framing), with the
+    rows above it, fits the tab's area, so the tab never scrolls sideways. It needed 549 px of a 490 px area here
+    (568 px where it was found), the Framing view's controls being the widest part. The views are shown as when a
+    planning tool is found (this window has none); they share one stack, so the widest sets the width."""
+    pp = mw.planner_panel
+    pp._show_enabled(True)
+    mw.resize(*MIN_WINDOW)
+    mw.tabs.setCurrentWidget(pp)
+    app.processEvents()
+    area = mw.tabs._outer_of(pp)
+    for i in range(pp.views.count()):
+        pp.views.setCurrentIndex(i)
+        app.processEvents()
+        need, room = pp.minimumSizeHint().width(), area.viewport().width()
+        check(need <= room, "the Planner's %s view fits the smallest window (%d px of %d)"
+              % (pp.views.tabText(i), need, room))
+    pp.views.setCurrentIndex(0)
+    pp._show_enabled(False)
+    mw.resize(*size0)
+    app.processEvents()
+
+
+planner_fits()
 # Text can be larger than on the test machine (another system font, display text scaling): the whole sequence
 # again with a font twice the size. What asks for width must scale down by wrapping, eliding or breaking inside
 # long words, not by chance of a small font.

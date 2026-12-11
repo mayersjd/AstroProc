@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.4.7
+
+- The Planner tab fits the smallest window (720 x 460) again, so it no longer scrolls sideways and the *Update comet/asteroid lists* button isn't cut off. The Framing view's controls ask only for the width they need: its drop-downs no longer insist on their longest entry, and the button that turns the camera to the angle with the fewest panels is now *Use the best angle* (its tooltip says what it does). A form's field moves under its label when the row is too narrow for both. `tests/fit_check.py` checks the Planner's width at the smallest window.
+
 ## 1.4.6
 
 - The window's guide is split in two. [The AstroProc window](README.md) is about using it, one section for each part of the window. [Developing the AstroProc window](DEVELOPING.md) says how tools are found and run, how the program is built, and what the tests check. The Help tab lists the new page, and each tool's "how it works" page beside its README. The tour's links open the section about the part of the window they show.

@@ -41,6 +41,7 @@ NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later
 NEEDS_SITE = (0, 1, 2)                      # the views (What's up, Target, Eclipses) that work only for a site
 NO_SITE = "Needs your site: set it in the Site tab. (Framing works without one for a fixed target.)"
 SLIDER_OFF = "Tick At one time to move through the night."
+BEST_ANGLE = "Use the best angle"                     # the Framing button; the best one needs the fewest panels
 SITE_AUTO = "Site: Auto (your usual site)"           # as the Run tab says it
 NO_ECLIPSES = "No eclipses in this time. Look further ahead (Look ahead, on the left)."
 KIND_LABELS = [("planet", "Planets"), ("moon", "Moon"), ("deep sky", "Deep sky"), ("comet", "Comets"),
@@ -105,6 +106,18 @@ class ImageView(QLabel):
     def mouseDoubleClickEvent(self, ev):  # noqa: N802
         if self.path:
             open_path(Path(self.path), self)
+
+
+class _SideScroll(QScrollArea):
+    """The Framing view's controls, which scroll on their own. It asks for the width its controls need, worked out
+    each time (so it follows the text size), and no more than 520 px. A width fixed when the view was built (320 px)
+    made the Planner tab wider than its area at the smallest window."""
+
+    def minimumSizeHint(self):  # noqa: N802
+        w = self.widget()
+        need = int(w.minimumSizeHint().width()) if w is not None else 0
+        need += int(self.verticalScrollBar().sizeHint().width())
+        return QSize(min(need, 520), super().minimumSizeHint().height())
 
 
 def _table(headers: list[str], key: str = "") -> QTableWidget:
@@ -275,6 +288,7 @@ class PlannerPanel(QWidget):
         left = QWidget()
         lv = QVBoxLayout(left)
         form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         lv.addLayout(form)
         self.at_time = QCheckBox("At one time")
         self.at_time.setToolTip("Off: rate targets over the whole night. On: what's up at the slider's time")
@@ -355,6 +369,7 @@ class PlannerPanel(QWidget):
         left = QWidget()
         lv = QVBoxLayout(left)
         form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)   # the box takes the row
         lv.addLayout(form)
         self.target = QLineEdit()
@@ -418,6 +433,7 @@ class PlannerPanel(QWidget):
         left = QWidget()
         lv = QVBoxLayout(left)
         form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         lv.addLayout(form)
         self.f_target = QLineEdit()
         self.f_target.setPlaceholderText("M 42, NGC 7000, Jupiter, C/2023 A3…")
@@ -429,7 +445,7 @@ class PlannerPanel(QWidget):
         self.f_target.textEdited.connect(lambda _t: self._names_for(self.f_target))
         self.f_target.returnPressed.connect(self._request_frame)
         form.addRow("Target:", self.f_target)
-        self.f_setup = QComboBox()
+        self.f_setup = relax_combo(QComboBox(), 14)      # a long setup name doesn't widen the controls
         self.f_setup.setToolTip("The setup the mosaic and the camera's view are for (the others are drawn too)")
         self.f_setup.currentIndexChanged.connect(self._frame_changed)
         form.addRow("Setup:", self.f_setup)
@@ -461,7 +477,7 @@ class PlannerPanel(QWidget):
         self.f_overlap.setSuffix(" %")
         self.f_overlap.valueChanged.connect(self._frame_changed)
         form.addRow("Overlap:", self.f_overlap)
-        self.f_survey = QComboBox()
+        self.f_survey = relax_combo(QComboBox(), 14)     # nor does "Mellinger panorama (wide fields)"
         for key, label in (("auto", "Automatic (by field size)"), ("panstarrs", "Pan-STARRS colour (small fields)"),
                            ("dss", "DSS2 colour"), ("mellinger", "Mellinger panorama (wide fields)")):
             self.f_survey.addItem(label, key)
@@ -488,7 +504,10 @@ class PlannerPanel(QWidget):
         self.f_busy_tick = QTimer(self)
         self.f_busy_tick.setInterval(1000)
         self.f_busy_tick.timeout.connect(self._frame_busy_text)
-        self.f_best = QPushButton("Use the angle with the fewest panels")
+        # short, so the controls stay narrow at the smallest window ("Use the angle with the fewest panels" was the
+        # widest thing in them); the tooltip says what it does
+        self.f_best = QPushButton(BEST_ANGLE)
+        self.f_best.setToolTip("Turn the camera to the angle that covers the target with the fewest panels")
         set_applies(self.f_best, False, "Frame a target first.")
         self.f_best.clicked.connect(self._use_best_angle)
         save_b = self.f_save = QPushButton("Save to library")
@@ -519,7 +538,7 @@ class PlannerPanel(QWidget):
         split = QSplitter(Qt.Orientation.Horizontal)
         # the controls scroll on their own: with many setups the readouts and warnings under them are taller than the
         # window, and they must not make the pictures beside them taller than it too
-        side = QScrollArea()
+        side = _SideScroll()
         side.setWidgetResizable(True)
         side.setFrameShape(QFrame.Shape.NoFrame)
         side.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -530,8 +549,6 @@ class PlannerPanel(QWidget):
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
         split.setChildrenCollapsible(False)
-        needs = int(left.minimumSizeHint().width()) + int(side.verticalScrollBar().sizeHint().width())
-        side.setMinimumWidth(max(240, min(needs, 520)))
         split.setSizes([330, 900])
         self.f_split = split
         h = QHBoxLayout(w)
@@ -544,6 +561,7 @@ class PlannerPanel(QWidget):
         left = QWidget()
         lv = QVBoxLayout(left)
         form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         lv.addLayout(form)
         self.months = QSpinBox()
         self.months.setRange(1, 240)
@@ -1100,8 +1118,7 @@ class PlannerPanel(QWidget):
         if ba is None:
             set_applies(self.f_best, False, "No best angle was worked out for this framing.")
         self.f_best.setProperty("angle", ba)
-        self.f_best.setText(f"Use angle {ba:.0f}° (fewest panels)" if ba is not None
-                            else "Use the angle with the fewest panels")
+        self.f_best.setText(f"{BEST_ANGLE}: {ba:.0f}°" if ba is not None else BEST_ANGLE)
         sk = res.get("sky_image")
         note = (f"{sk['label']} ({'cached' if sk['source'] == 'cache' else 'downloaded'}). {sk['credit']}. "
                 f"Image cut-out by {sk.get('service') or 'hips2fits (CDS)'}." if sk else
