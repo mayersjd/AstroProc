@@ -209,8 +209,10 @@ def _plane_residual(b: np.ndarray, f: np.ndarray) -> float:
     return s / level if level > 0 else float("inf")
 
 
-def _lowres(files: list[str], n: int, shape: tuple[int, int]) -> np.ndarray | None:
-    """Median of up to n frames, black-subtracted, reduced like the inventory thumbnails (raw ADU)."""
+def _lowres(files: list[str], n: int, shape: tuple[int, int], full_scale: bool = False) -> np.ndarray | None:
+    """Median of up to n frames, black-subtracted, reduced like the inventory thumbnails: in raw ADU, or
+    with full_scale as a fraction of the frame's range above black, the units of the lights' thumbnails
+    (frames.analyze)."""
     imgs = []
     idx = np.linspace(0, len(files) - 1, min(n, len(files))).round().astype(int)
     for i in sorted(set(idx)):
@@ -220,6 +222,8 @@ def _lowres(files: list[str], n: int, shape: tuple[int, int]) -> np.ndarray | No
             continue
         black = float(np.mean(meta["black"]))
         lum = (_frames.superpixel(m, meta["cfa"]) - black).mean(axis=2)
+        if full_scale:
+            lum = lum / max(meta["clip"] - black, 1.0)
         f = max(1, int(round(lum.shape[1] / _frames.THUMB_WIDTH)))
         small = _frames.block_mean(lum, f)[:shape[0], :shape[1]]
         if small.shape == shape:
@@ -228,13 +232,24 @@ def _lowres(files: list[str], n: int, shape: tuple[int, int]) -> np.ndarray | No
 
 
 def flat_check(light_smalls: list[np.ndarray], cands: list[tuple[CL.CalSet, CL.CalSet | None]],
-               n_frames: int, cache: dict) -> dict[str, float]:
+               n_frames: int, cache: dict, lights_under: CL.CalSet | None = None) -> dict[str, float]:
     """Score each candidate flat (lower = explains the lights' vignetting better); also 'none'.
 
-    cands: (flat set, the set that calibrates it: dark flat or bias, or None)."""
+    cands: (flat set, the set that calibrates it: dark flat or bias, or None).
+    lights_under: the dark or bias that calibrates the lights, or None. Its level is taken out of the
+    lights' background first, as each flat's is: a camera offset that the file's header doesn't state
+    (FITS from NINA, SharpCap or ASIAIR carry no PEDESTAL) would otherwise dilute the lights' vignetting,
+    and 'none' could fit better than the right flat (#56)."""
     if not light_smalls:
         return {}
     b = np.median(np.stack([s.mean(axis=2) for s in light_smalls]), axis=0)
+    if lights_under is not None:
+        key = ("lights", lights_under.id)
+        if key not in cache:
+            cache[key] = _lowres(lights_under.files, n_frames, b.shape, full_scale=True)
+        d = cache[key]
+        if d is not None and d.shape == b.shape:
+            b = b - d
     scores = {"none": _plane_residual(b, np.ones_like(b))}
     for flat, under in cands:
         key = (flat.id, under.id if under else "")
@@ -303,7 +318,11 @@ def plan_group(name: str, fs: list[Frame], sets: list[CL.CalSet], night: str, se
             ls = sorted((f for f in lights if f.path in smalls),
                         key=lambda f: -(f.score if math.isfinite(f.score) else 0))[:8]
             pairs = [(fl, under(fl)[0] or under(fl)[1]) for fl in flats[:6]]
-            scores = flat_check([smalls[f.path] for f in ls], pairs, inv["flat_check_frames"], flat_cache)
+            # the lights' own offset comes out first: their dark at this exposure, else their bias,
+            # else the dark that is scaled to it (its offset is right, its dark current small here)
+            lights_under = dark[0] if dark else (bias[0] if bias else near)
+            scores = flat_check([smalls[f.path] for f in ls], pairs, inv["flat_check_frames"], flat_cache,
+                                lights_under)
             ranked = sorted((s for s in flats[:6] if s.id in scores), key=lambda s: scores[s.id])
             if ranked:
                 best = scores[ranked[0].id]
