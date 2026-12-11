@@ -203,7 +203,7 @@ The options of `sky`, written from the tool's own help:
 | `--start YYYY-MM-DD` | The night (default: tonight) |
 | `--time HH:MM` | What's up at this local time (after midnight counts as the same night); default: the whole night |
 | `--site LAT,LON[,ELEV_M]` | Observing site (west negative) |
-| `--site-name NAME` | Use this saved site (a name from AstroProc's Site tab) for this run, over the locked one |
+| `--site-name NAME` | Use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site |
 | `--kind {planet,moon,deep sky,comet,asteroid}` | List only this kind of target (repeatable; default sky.kinds) |
 | `--limit LIMIT` | How many targets sky.txt lists (default sky.limit) |
 | `--min-alt MIN_ALT` | Lowest altitude that counts (default sky.min_altitude_deg) |
@@ -227,7 +227,7 @@ The options of `plan`:
 | `--start YYYY-MM-DD` | First night (default: tonight) |
 | `--days DAYS` | Nights to plan (default plan.days) |
 | `--site LAT,LON[,ELEV_M]` | Observing site (west negative) |
-| `--site-name NAME` | Use this saved site (a name from AstroProc's Site tab) for this run, over the locked one |
+| `--site-name NAME` | Use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site |
 | `--gear NAME` | Compare only this gear setup, by its name (repeatable; from the shared gear file) |
 | `--out DIR` | Folder for the plan (one target only) |
 | `--config FILE` | JSON settings file |
