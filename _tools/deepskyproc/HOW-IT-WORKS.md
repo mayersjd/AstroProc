@@ -58,8 +58,11 @@ no dark of that exposure, the bias plus dark current scaled from the nearest exp
 [12].
 
 **Flats** are chosen by how well each candidate explains the lights' own vignetting: the lights' median
-sky divided by the flat should leave only a smooth plane. "No flat" is scored too. Among flats that fit
-about as well as the best (within 15 %), the one nearest in date wins [13]. The test's library
+sky divided by the flat should leave only a smooth plane. "No flat" is scored too. The lights' dark (or,
+without one, their bias) is subtracted from their sky first, as each flat's own dark flat or bias is
+subtracted from it. Otherwise a camera offset that the file doesn't state, as in FITS files with no
+`PEDESTAL` keyword, would dilute the vignetting, and "no flat" could fit better than the right flat.
+Among flats that fit about as well as the best (within 15 %), the one nearest in date wins [13]. The test's library
 holds a decoy flat closer in date that fits worse, and the matching flat is chosen [14].
 
 **Why darks this way.** Dark current grows with exposure time, so a dark of another exposure can be

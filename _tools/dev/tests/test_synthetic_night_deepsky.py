@@ -1,6 +1,7 @@
 """deepskyproc runs end to end on synthetic nights (an astronomy camera's FITS and a DSLR's raws), and
 what it stacks is the sky the generator says it drew: the stars where the reference frame's known offset
 and rotation put them, and the same picture once the noise is smoothed away. No internet (made-up stars)."""
+import csv
 import json
 import math
 import os
@@ -47,6 +48,12 @@ def test_deepskyproc_stacks_the_sky_the_generator_drew(tmp_path, kind):
     (group,) = gear["groups"].values()
     assert group["setup"] == t["setup"]["name"] and group["mismatches"] == [] and gear["mismatches"] == []
     assert group["how"] == ("telescope focal length" if kind == "fits" else "camera locked")
+    # the flat check: the night's flat explains the lights' vignetting better than no flat. The FITS lights
+    # carry a camera offset and no PEDESTAL, which used to hide their vignetting (#56)
+    (plan,) = csv.DictReader(next((tmp_path / "library" / "_processed").rglob("calibration_plan.csv"))
+                             .open(newline="", encoding="utf-8"))
+    no_flat = float(re.search(r"no flat \(([\d.]+|inf)\)", plan["flat_alternatives"]).group(1))
+    assert float(plan["flat_score"]) < no_flat and "CHECK flat" not in log, (plan, log[-2000:])
     ref = re.search(r"(\d+) frames aligned to (Light_\d+\.\w+)", log)
     assert ref and int(ref.group(1)) >= 5, log[-2000:]
     stack = next((tmp_path / "library" / "_processed").rglob("stacks/*/stack.fits"))
