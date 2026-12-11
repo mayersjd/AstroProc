@@ -42,6 +42,7 @@ with `sky.txt` to read and `sky_map.png` showing where everything is.
 | `frame --target NAME` | **How it sits in the frame:** every setup's field over a colour sky image, with mosaic panels. |
 | `eclipses` | **Eclipses ahead** (`--months`, default 24), as seen from your site, with a chart of each. |
 | `shoot --date DATE` | **A shooting plan for one eclipse:** what to photograph when, the solar filter off and on, and exposures for your gear. |
+| `untracked` | **How long an untracked exposure can be** before the stars trail, by the 500 and NPF rules. |
 | `run` | Plans every target on the watch list. |
 
 Targets can be **comets** (`C/2023 A3`, `12P`, `C2020 F3 NEOWISE`), **planets** (`Jupiter`), **the Moon**,
@@ -118,10 +119,34 @@ the possible eclipses are listed without their details.
 
 > **Safety:** never look at the Sun, or point a camera or telescope at it, without a proper solar filter.
 
+### Untracked exposures
+
+Without a tracking mount a star trails once the exposure is long enough. `untracked` gives the two usual
+limits, for a setup from the gear file (`--setup NAME`) or for numbers you give (`--focal`, `--fnumber`,
+`--pixel-um`) [9]:
+
+| System | Command |
+|---|---|
+| Windows | `.venv\Scripts\python.exe -m astroplan untracked --focal 24 --fnumber 2.8 --pixel-um 4.3 --dec 40` |
+| macOS and Linux | `.venv/bin/python -m astroplan untracked --focal 24 --fnumber 2.8 --pixel-um 4.3 --dec 40` |
+
+- The **500 rule** is 500 divided by the focal length, in seconds. It ignores the camera, so it is a
+  rough limit [10].
+- The **NPF rule** also uses the aperture and the pixel pitch, (35 x N + 30 x p) / f, with N the
+  f-number, p the pixel pitch in micrometres and f the focal length in millimetres, so a fine-pitch camera
+  behind a fast lens gets a shorter exposure [10].
+- `--dec DEG` is the declination of that part of the sky. A star there moves cos(declination) times as
+  fast, so its NPF exposure is that much longer. Without `--dec` the celestial equator is used, which is
+  the worst case. The 500 rule does not use the declination [9].
+
+`untracked` writes no files and reads no settings file, so it takes no `--config`: it prints the two
+numbers. With `--json` they go in the `run_start` and `run_done` events as `five_hundred_s` and `npf_s`,
+and the text goes to stderr [9]. For one particular target, the plan already works out `max_exp_fixed_s`.
+
 ## The Planner tab
 
 The first time you open AstroProc's **Planner** tab, it starts the planner and keeps it running, so a
-change answers in a fraction of a second [9]. It uses the planner's settings profile from the
+change answers in a fraction of a second [11]. It uses the planner's settings profile from the
 Settings tab and your setups from the Gear tab, and starts again when you change either.
 
 - **Top row:** the night, the gear setups to compare, and *Offline* for no downloads.
@@ -323,7 +348,7 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 ## Limits
 
 - **Accurate for planning, not for pointing a mount:** altitudes include the usual refraction, but leave
-  out nutation and aberration, which are under a minute of arc [10].
+  out nutation and aberration, which are under a minute of arc [12].
 - **Comets** are often a magnitude or more off their published brightness law, and their size is guessed
   from their brightness.
 - **Deep-sky sizes** are the full extent in the catalogue, not the bright part; M 42 is listed at 90′.
@@ -365,5 +390,7 @@ licences, are in [`DATA-CREDITS.md`](../../DATA-CREDITS.md) and `astroplan/data/
 6. Code: [`astroplan/framing.py, run_frame`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/astroplan/framing.py#L423) and [`astroplan/discs.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/astroplan/discs.py). Tests: [`astroplan/tests/test_frame.py, test_run_frame_over_a_sky_image`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_frame.py#L129); [`astroplan/tests/test_frame.py, test_moon_map_faces_us_and_is_lit_toward_the_sun`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_frame.py#L267).
 7. Code: [`astroplan/eclipses.py, find`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/astroplan/eclipses.py#L227). Tests: [`astroplan/tests/test_live.py, test_candidates_find_known_eclipses`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_live.py#L96); [`astroplan/tests/test_live.py, test_find_with_stand_in_and_offline`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_live.py#L127).
 8. Code: [`astroplan/shoot.py, make_plan`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/astroplan/shoot.py#L382). Tests: [`astroplan/tests/test_shoot.py, test_total_2024_dallas`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_shoot.py#L95); [`astroplan/tests/test_shoot.py, test_annular_2023_albuquerque_keeps_the_filter_on`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_shoot.py#L126).
-9. Code: [`astroplan/serve.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/astroplan/serve.py). Test: [`astroplan/tests/test_live.py, test_serve_protocol`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_live.py#L160).
-10. Code: [`astroplan/sky.py, refraction`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/astroplan/sky.py#L58). Test: [`astroplan/tests/test_sky.py, test_refraction`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_sky.py#L279).
+9. Code: [`astroplan/untracked.py, npf`](https://github.com/mayersjd/AstroProc/blob/d55c4142ac129599c8da34bee800e27155507c3e/_tools/astroplan/astroplan/untracked.py#L28) and [`five_hundred`](https://github.com/mayersjd/AstroProc/blob/d55c4142ac129599c8da34bee800e27155507c3e/_tools/astroplan/astroplan/untracked.py#L22). Tests: [`astroplan/tests/test_untracked.py, test_npf_matches_the_worked_example`](https://github.com/mayersjd/AstroProc/blob/d55c4142ac129599c8da34bee800e27155507c3e/_tools/astroplan/tests/test_untracked.py#L24); [`astroplan/tests/test_untracked.py, test_npf_at_a_declination_divides_by_cos`](https://github.com/mayersjd/AstroProc/blob/d55c4142ac129599c8da34bee800e27155507c3e/_tools/astroplan/tests/test_untracked.py#L30); [`astroplan/tests/test_untracked.py, test_cli_prints_both_rules`](https://github.com/mayersjd/AstroProc/blob/d55c4142ac129599c8da34bee800e27155507c3e/_tools/astroplan/tests/test_untracked.py#L58).
+10. A. D. Price (2017), "The NPF Rule: A Formula for Sharp Star Photos Every Time", PetaPixel, [petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time](https://petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time): the 500 rule, and the NPF rule (35 x aperture + 30 x pixel pitch) / focal length.
+11. Code: [`astroplan/serve.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/astroplan/serve.py). Test: [`astroplan/tests/test_live.py, test_serve_protocol`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_live.py#L160).
+12. Code: [`astroplan/sky.py, refraction`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/astroplan/sky.py#L58). Test: [`astroplan/tests/test_sky.py, test_refraction`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astroplan/tests/test_sky.py#L279).
