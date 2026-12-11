@@ -489,6 +489,25 @@ def test_site_cli_beats_a_saved_site_name_in_the_config(tmp_path, monkeypatch):
         settings_from_args(build_parser().parse_args(["sky", "--site-name", "Nowhere"]))
 
 
+@pytest.mark.parametrize("command,extra", [("plan", ["--target", "M 42"]), ("run", ["--root", "."]), ("sky", []),
+                                           ("frame", ["--target", "M 42"]), ("eclipses", []),
+                                           ("shoot", ["--date", "2026-08-12"])])
+def test_site_and_site_name_together_are_refused(tmp_path, monkeypatch, capsys, command, extra):
+    """#61: --site and --site-name on one command line name two sites. The run stops with exit 2
+    and says so, where it used to plan for the saved site and drop the coordinates without a word."""
+    from astrocore import site as S
+    from astroplan.cli import build_parser, main, settings_from_args
+
+    S.save({"name": "Dark-sky site (example)", "latitude": 54.2, "longitude": -2.1,
+            "elevation_m": 300, "timezone": "Europe/London"}, tmp_path / "astro_site.json")
+    monkeypatch.setenv("ASTRO_SITE", str(tmp_path / "astro_site.json"))
+    both = [command, *extra, "--site", "40.71,-74.01,10", "--site-name", "Dark-sky site (example)"]
+    with pytest.raises(ValueError, match="give --site or --site-name, not both"):
+        settings_from_args(build_parser().parse_args(both))
+    assert main(both) == 2
+    assert "give --site or --site-name, not both" in capsys.readouterr().err
+
+
 def test_config_and_cli_unknown_settings_still_fail(tmp_path):
     from astroplan.config import load_config
 

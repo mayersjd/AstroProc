@@ -128,7 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="first night (default: tonight)")
         sp.add_argument("--days", type=int, default=None, help="nights to plan (default plan.days)")
         sp.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-        sp.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one")
+        sp.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
         sp.add_argument("--gear", action="append", default=None, metavar="NAME",
                         help="compare only this gear setup, by its name (repeatable; from the shared gear file)")
         sp.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the plan (one target only)")
@@ -152,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     sk.add_argument("--time", default=None, metavar="HH:MM",
                     help="what's up at this local time (after midnight counts as the same night); default: the whole night")
     sk.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    sk.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one")
+    sk.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
     sk.add_argument("--kind", action="append", default=None, choices=SKY_KINDS,
                     help="list only this kind of target (repeatable; default sky.kinds)")
     sk.add_argument("--limit", type=int, default=None, help="how many targets sky.txt lists (default sky.limit)")
@@ -175,7 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
     fr.add_argument("--time", default=None, metavar="HH:MM",
                     help="a moving target's position at this local time (default: its best time that night)")
     fr.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    fr.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one")
+    fr.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
     fr.add_argument("--gear", action="append", default=None, metavar="NAME",
                     help="draw only these gear setups (repeatable; the first is the one the mosaic is for)")
     fr.add_argument("--angle", type=float, default=None, help="camera angle in degrees from north through east (default frame.angle_deg)")
@@ -196,7 +196,7 @@ def build_parser() -> argparse.ArgumentParser:
     ec.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="from this day (default: today)")
     ec.add_argument("--months", type=float, default=24, help="how far ahead (default 24)")
     ec.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    ec.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one")
+    ec.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
     ec.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the list")
     ec.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
     ec.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
@@ -209,7 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
     so.add_argument("--root", type=Path, default=None, metavar="DIR",
                     help="photo library (the plan goes to its _processed\\_plans\\_eclipses\\ folder)")
     so.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
-    so.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one")
+    so.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
     so.add_argument("--gear", default=None, metavar="NAME", help="the gear setup to shoot with (from the shared gear file)")
     so.add_argument("--f-ratio", type=float, default=None, help="focal ratio (default: the setup's focal length / aperture)")
     so.add_argument("--iso", type=float, default=None, help="ISO (default shoot.iso)")
@@ -260,6 +260,10 @@ def build_parser() -> argparse.ArgumentParser:
 def settings_from_args(args, rep=None) -> dict:
     """defaults < --config file < command-line options."""
     over: dict = {}
+    if getattr(args, "site", None) and getattr(args, "site_name", None):
+        # two sites for one run: fill() would plan for the named one and drop the coordinates
+        # without a word (#61), so say so instead of picking one
+        raise ValueError("give --site or --site-name, not both")
     if getattr(args, "site", None):
         parts = [float(v) for v in str(args.site).split(",")]
         if len(parts) < 2:
@@ -267,8 +271,7 @@ def settings_from_args(args, rep=None) -> dict:
         over.setdefault("site", {}).update(latitude=parts[0], longitude=parts[1])
         if len(parts) > 2:
             over["site"]["elevation_m"] = parts[2]
-        if not getattr(args, "site_name", None):
-            over["site"]["name"] = ""   # coordinates on the command line win over a saved-site
+        over["site"]["name"] = ""       # coordinates on the command line win over a saved-site
                                         # name from the settings file (#61): an empty name keeps
                                         # astrocore.site.fill from replacing them with that site's
     if getattr(args, "site_name", None):
