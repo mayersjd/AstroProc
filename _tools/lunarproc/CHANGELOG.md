@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.2.8
+
+- `lunarproc info` says it needs astrocore 1.1.1 or newer, the version it checks for when it starts (it said 1.0). The requirements.txt comment, pyproject.toml and the check agree, and a test in `dev/tests/test_packaging.py` keeps the four in step.
+
 ## 0.2.7
 
 - **Fix** ([#13](https://github.com/mayersjd/AstroProc/issues/13)): a capture in a folder named for an eclipse ("Lunar Eclipse"; not "Solar") within 17 h of a lunar eclipse goes to eclipseproc, as eclipseproc claims such folders, even when its time falls outside the penumbral contacts (a camera clock in another zone). Needs astrocore 1.1.1.
