@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.2.6
+
+- Jupiter turns with its System II period, 9 h 55 m 40.632 s (`planets.Jupiter.rotation_period_h` = 9.928), the period of the clouds and the Great Red Spot that derotation lines up, as the derotation's description already said. The setting was System III's 9.925 h; the difference is about 0.01° an hour, so combined and derotated results change by a fraction of a pixel at most. The guide now says where each period comes from, Saturn's 10.56 h included (its interior's period, from ring seismology).
+
 ## 1.2.5
 
 - The setting `stack.sigma_clip` is gone: the stacker keeps each alignment point's best frames and never read it, so changing it did nothing. A settings file or `--set` that still has it loads as before, with a warning that it is no longer used.
