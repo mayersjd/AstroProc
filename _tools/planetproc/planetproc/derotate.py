@@ -16,7 +16,7 @@ What it needs:
   or Saturn's rings) gives the axis's line, perpendicular to the long axis; which end is north, and on
   a round disc (Mars) the direction itself, is found from the stacks: the direction that lines up the
   derotated stacks' details best. Its tilt towards us is the ephemeris's (astrocore.planets).
-- **The rotation period** (planets.<name>.rotation_period_h; Jupiter's System II).
+- **The rotation period** (planets.<name>.rotation_period_h; Jupiter's System II, Saturn's interior period).
 
 Each derotated stack has a weight per pixel: near its own limb (where it saw the detail at a grazing
 angle) and beyond it (the far side, turned into view since) it has nothing, and there the other
