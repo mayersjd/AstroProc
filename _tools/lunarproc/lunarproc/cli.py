@@ -53,7 +53,7 @@ def tool_info() -> dict:
                        "a full-disc mosaic. Frames taken during a lunar eclipse are left to eclipseproc. The gear "
                        "comes from the shared gear file and is checked against each capture (camera, and the "
                        "Moon's size against the setup's image scale, crescents too).",
-        "requires": ["astrocore >= 1.0 (next to lunarproc in _tools)"],
+        "requires": ["astrocore >= 1.1.1 (next to lunarproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named Moon or Lunar holding SER/AVI/MP4/MOV videos, or bursts of JPEG/TIFF/"
                               "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files; darks, bias and flats in "
