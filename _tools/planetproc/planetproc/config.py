@@ -141,11 +141,15 @@ DEFAULTS: dict = {
         "Mercury": {"rotation_period_h": 1407.5, "wb_target": [1.05, 1.0, 0.90]},
         "Venus": {"rotation_period_h": 96.0, "wb_target": [1.02, 1.0, 0.92]},
         "Mars": {"rotation_period_h": 24.623, "wb_target": [1.40, 1.0, 0.72]},
-        "Jupiter": {"rotation_period_h": 9.925, "wb_target": [1.02, 1.0, 0.95]},
+        # Jupiter: System II, 9 h 55 m 40.632 s, the mid-latitude clouds and the Great Red Spot that derotation
+        # lines up (System III, the magnetic field's 9 h 55 m 29.711 s, was here before)
+        "Jupiter": {"rotation_period_h": 9.928, "wb_target": [1.02, 1.0, 0.95]},
         # max_black: the finish's black point at most this share of the globe's brightness. Saturn's
         # rings are fainter than its globe by a different amount in every capture (ring tilt,
         # exposure); the hand result its reference comes from was cut at 0.45, which erased the
-        # rings of fainter captures: 0.2 keeps them
+        # rings of fainter captures: 0.2 keeps them. The period is the interior's, 10 h 33 m 38 s, from waves in
+        # the rings (Mankovich and others, 2019); Saturn's cloud bands turn in 10 h 14 m (System I) to
+        # 10 h 39 m (System III)
         "Saturn": {"rotation_period_h": 10.56, "wb_target": [1.12, 1.0, 0.86], "max_black": 0.2},
         "Uranus": {"rotation_period_h": 17.24, "wb_target": [0.85, 1.0, 1.05]},
         "Neptune": {"rotation_period_h": 16.11, "wb_target": [0.75, 0.95, 1.15]},

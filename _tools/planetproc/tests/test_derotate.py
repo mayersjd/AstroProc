@@ -19,6 +19,8 @@ from planetproc import config, derotate  # noqa: E402
 from astrocore import scales as S  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 
+JUPITER_H = config.planet_profile(config.load_config(), "Jupiter")["rotation_period_h"]   # the period derotation uses
+
 rng0 = np.random.default_rng(5)
 SPOTS = [(rng0.uniform(-0.9, 0.9), rng0.uniform(-math.pi, math.pi), rng0.uniform(0.05, 0.12),
           rng0.choice([-1.0, 1.0])) for _ in range(60)]
@@ -81,6 +83,17 @@ def test_derotation_map_turns_back_to_the_truth():
     assert (wt[S.disc_mask(truth.shape, d, grow=0.98) > 0.5] < 0.05).mean() > 0.02
 
 
+def test_jupiter_and_saturn_turn_with_the_periods_the_guide_names():
+    """Jupiter turns with System II (9 h 55 m 40.632 s), the clouds and the Great Red Spot that derotation lines
+    up, as derotate.py and the guide say; the setting was System III's 9.925 h (#166). Saturn's is the interior's
+    10 h 33 m 38 s from ring seismology."""
+    cfg = config.load_config()
+    jupiter = config.planet_profile(cfg, "Jupiter")["rotation_period_h"]
+    saturn = config.planet_profile(cfg, "Saturn")["rotation_period_h"]
+    assert abs(jupiter - (9 + 55 / 60 + 40.632 / 3600)) < 0.001, jupiter
+    assert abs(saturn - (10 + 33 / 60 + 38 / 3600)) < 0.001, saturn
+
+
 def _night(pole, tilt, ratio, turns, R=80.0, n=200, noise=0.0, seed=1):
     rng = np.random.default_rng(seed)
     out = []
@@ -91,7 +104,7 @@ def _night(pole, tilt, ratio, turns, R=80.0, n=200, noise=0.0, seed=1):
         if noise:
             img = img + rng.normal(0, noise, img.shape).astype(np.float32)
             nz = rng.normal(0, noise, img.shape).astype(np.float32)
-        out.append(_stack(img, 1.7e9 + a / 360.0 * 9.925 * 3600, noise=nz))
+        out.append(_stack(img, 1.7e9 + a / 360.0 * JUPITER_H * 3600, noise=nz))
     return out
 
 
@@ -103,7 +116,7 @@ def test_the_axis_is_found_from_the_stacks():
         st = _night(pole, tilt, ratio, (-12.0, 0.0, 12.0))
         tgt = st[1]
         for s in st:
-            s["turn"] = (tgt["mid"] - s["mid"]) / (9.925 * 3600) * 360.0
+            s["turn"] = (tgt["mid"] - s["mid"]) / (JUPITER_H * 3600) * 360.0
         g = derotate.globe(tgt["disc"], planet, tgt["mid"])
         g["tilt_deg"] = tilt
         D = math.radians(tilt)
@@ -182,7 +195,7 @@ def test_run_writes_a_derotated_result_and_a_timelapse():
         lib = tmp / "Astrophotography"
         night = lib / "Jupiter" / "2026-01-10"
         for hhmm, mins in (("0300", 0), ("0315", 15), ("0330", 30)):
-            _capture(night, hhmm, alpha=mins * 360.0 / (9.925 * 60))
+            _capture(night, hhmm, alpha=mins * 360.0 / (JUPITER_H * 60))
         r, ev = TC._run("run", "--root", lib, "--json")
         assert r.returncode == 0, r.stderr[-2000:]
         out = lib / "_processed" / "Jupiter" / "2026-01-10"
@@ -194,7 +207,7 @@ def test_run_writes_a_derotated_result_and_a_timelapse():
         dr = rep["derotated"]
         assert abs((dr["pole_deg"] - 70.0 + 180) % 360 - 180) < 4, dr
         turns = [s["turn_deg"] for s in dr["stacks"]]
-        assert np.allclose(np.diff(turns), -15 * 360 / (9.925 * 60), atol=0.2) and min(abs(t) for t in turns) < 0.5, turns
+        assert np.allclose(np.diff(turns), -15 * 360 / (JUPITER_H * 60), atol=0.2) and min(abs(t) for t in turns) < 0.5, turns
         tl = rep["timelapse"]
         assert tl["frames"] == 7 and (found[0] / "timelapse.gif").exists(), tl
         frames = sorted((found[0] / "timelapse").glob("frame_*.png"))
