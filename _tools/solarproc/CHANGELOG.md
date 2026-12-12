@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.2.10
+
+- The burst, calibration, stack and mosaic settings, the same in lunarproc, now come from astrocore (`lucky.discconfig`) instead of a copy here; every setting, default, allowed value and help line is unchanged. Needs astrocore 1.1.15.
+
 ## 0.2.9
 
 - A SER capture cut short by a crash or a full disk while recording is still stacked from the frames it holds, and now says so in its warnings: "capture cut short: 14 of 80 frames". Needs astrocore 1.1.14.
