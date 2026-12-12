@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- Captures whose target is named only in the file name are found: in a folder whose path names no target, the scan looks at the files whose own name names one (`Imaging/2026-01-10/Jupiter_0300.ser`), each as that target's (`lucky.captures.name_target`). A folder name still wins over a file name, so libraries that worked before give the same catalogue. The empty-library message for the Sun and Moon tools now says "folders or files named ...".
+
 ## 1.1.15
 
 - The settings sections solarproc and lunarproc share as they are (burst, calibration, stack and mosaic) and their allowed values now live in `lucky.discconfig` (`SHARED`, `SHARED_CHOICES`), with the comments the settings forms show, and `discconfig.describe_settings` reads the help from there and from the tool. Nothing in any result or setting changes.
