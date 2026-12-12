@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.11.0
+
+- **Export…** in the Settings tab saves a tool's settings as a file (the ones changed from the defaults, marked with the tool), for **Import…** on another computer. Import… now checks a file first: values that don't fit their settings are named and nothing is imported, and a file exported from another tool is asked about (#226).
+
 ## 1.10.0
 
 - After quitting during a run, the next start offers to run the stopped run again from the start, first in the queue, and to carry on with the queue if it was running. Nothing starts until you say yes, and it's asked once. A run left running when AstroProc stopped without quitting is offered too, on its own (#217).
