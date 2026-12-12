@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.15
+
+- The settings sections solarproc and lunarproc share as they are (burst, calibration, stack and mosaic) and their allowed values now live in `lucky.discconfig` (`SHARED`, `SHARED_CHOICES`), with the comments the settings forms show, and `discconfig.describe_settings` reads the help from there and from the tool. Nothing in any result or setting changes.
+
 ## 1.1.14
 
 - A SER capture that ends before its header's frame count (a crash or a full disk while recording) is now reported: sources.cut_short() gives "capture cut short: 14 of 80 frames", and the Sun and Moon tools warn with it.

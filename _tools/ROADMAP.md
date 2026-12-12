@@ -35,10 +35,10 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
 
 ## The whole suite
 
-- **idea (tier 1, effort S-M): a horizon for each site.** Extends the shared site file: named sites,
+- **idea (tier 1, effort S-M): a horizon for each site** (#196). Extends the shared site file: named sites,
   each with a horizon profile (an azimuth and altitude table, imported from the plain-text formats
   other planners write, or edited in the site editor), used by astroplan (see there). Local only.
-- **idea (tier 1, effort S): XISF read and write.** PixInsight's native format: lights saved by
+- **idea (tier 1, effort S): XISF read and write** (#197). PixInsight's native format: lights saved by
   PixInsight-based workflows load, and linear results open there with their metadata. Check the licence
   of any Python reader before adding one, and credit it in `DATA-CREDITS.md`.
 - **idea (tier 2, effort M): a Python interface for scripts.** A documented entry point over the
@@ -49,7 +49,7 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
 - **idea (tier 3, effort S): signed macOS and Windows downloads.** The release downloads are unsigned, so
   Windows warns and macOS needs the quarantine mark cleared by hand (see *Getting started*). Signing and
   notarizing need paid developer certificates; an Intel macOS build needs a second runner.
-- **idea (tier 1, effort S-M): presets and recipes, with compare.** Each run already keeps its options
+- **idea (tier 1, effort S-M): presets and recipes, with compare** (#198). Each run already keeps its options
   in `report.json`, a stamped folder and `compare.jpg`, and `--config` files exist. Missing: naming it.
   Save a run's finish options as a named preset, apply it to another target, export or import it as one
   small file; the built-in `stretch`, `noise_reduction` and star-colour choices ship as the first
@@ -73,7 +73,7 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
 - **idea (tier 2, effort S): disk use by target.** `_processed` only grows, since runs are never
   overwritten. A view of how much space each target and tool takes, with an option to zip older runs of
   a target into one archive file. Nothing is ever deleted by the tools.
-- **idea (tier 1, effort S): a settings comparison between two runs.** Which options differ between two
+- **idea (tier 1, effort S): a settings comparison between two runs** (#199). Which options differ between two
   runs of one target, from the options each `report.json` already lists. Pairs with the compare view and
   with presets.
 - **idea (tier 2, effort S-M): export for posting.** A JPEG sized for sharing plus a caption written from
@@ -182,29 +182,29 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   project file per target with a goal in hours; progress from what `_processed` holds; astroplan says
   when a target you started comes back into a good window. Hours per filter wait for the tools to read
   the filters.
-- **idea (tier 1, effort M): drizzle for deep-sky**, for undersampled DSLR and lens fields (promoted
+- **idea (tier 1, effort M): drizzle for deep-sky** (#200), for undersampled DSLR and lens fields (promoted
   from the *Ideas pool*: PixInsight, Siril, APP and DeepSkyStacker all have it). Bayer drizzle, which
   uses the sub-pixel shifts of dithered frames and the camera's colour filter pattern, keeps the colour
   planes apart and weights each pixel by its coverage. planetproc already has Bayer drizzle for planets
   (`stack.drizzle`) and registration already measures sub-pixel shifts. Needs dithered frames; the
   report says when a night was not dithered enough. Pairs with *fields and focal lengths combined*
   below.
-- **idea (tier 1, effort M): deep-sky deconvolution** (promoted from the *Ideas pool*: PixInsight,
+- **idea (tier 1, effort M): deep-sky deconvolution** (#201) (promoted from the *Ideas pool*: PixInsight,
   Siril, StarTools and ImPPG have it), with the star shape measured in the stack. Richardson-Lucy or
   similar with regularization against ringing, on the linear stack and before noise reduction, with a
   protected star mask. `astrocore.lucky.restore` already holds a deconvolution for planets; the new part
   is a PSF from the stack's own stars, and one that varies across the field when the *field flatness
   map* shows it must.
-- **idea (tier 1, effort M): a frame browser (blink)** (promoted from the *Ideas pool*: PixInsight,
+- **idea (tier 1, effort M): a frame browser (blink)** (#202) (promoted from the *Ideas pool*: PixInsight,
   Siril and Seti Astro Suite have one). Step through subs with their grades and the reason a frame was
   rejected, and override the automatic accept or reject; the override is kept in `manifest.csv` for
   re-runs.
-- **idea (tier 1, effort S-M): subframe weighting by star quality.** Weight each frame by its star size
+- **idea (tier 1, effort S-M): subframe weighting by star quality** (#203). Weight each frame by its star size
   (FWHM), roundness, star count and signal-to-noise as well as 1/noise², with the weights and the
   formula in `report.json`. PixInsight (SubframeSelector, WBPP), Siril, APP and DeepSkyStacker do this.
   The inventory already measures every one of these numbers; the stack uses only the noise today.
   Results change: say so in the changelog. Code in astrocore; cometproc could use it.
-- **idea (tier 1, effort S): more rejection methods.** Winsorized sigma clipping, linear-fit clipping
+- **idea (tier 1, effort S): more rejection methods** (#204). Winsorized sigma clipping, linear-fit clipping
   (for large stacks) and generalized extreme studentized deviate (ESD, for small ones), picked by frame
   count when `stack.rejection` is `auto`. The stacks use leave-one-out sigma clipping with Student-t
   limits today. In PixInsight, Siril and DeepSkyStacker.
@@ -216,7 +216,7 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   plate solve and use it when aligning, so wide lenses and big fields line up to the edges. Siril 1.4
   and APP do this. The WCS is already written into the FITS output; needed by *fields and focal lengths
   combined* (one scale and mosaic) below.
-- **idea (tier 1, effort S): a bad-pixel map beyond hot pixels.** Cold pixels, dead columns and rows
+- **idea (tier 1, effort S): a bad-pixel map beyond hot pixels** (#205). Cold pixels, dead columns and rows
   from the darks, kept per camera and reused on a night with no darks. PixInsight CosmeticCorrection and
   APP's bad pixel mapping. Hot pixels come from the dark (or the lights) today. Pairs with *sensor
   history* in the *Ideas pool*.
@@ -235,7 +235,7 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   a survey image of the same field (hips2fits, which astroplan already uses), so an extended nebula
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with
   its MARS survey data. Optional and cached; offline, the polynomial fit stays.
-- **idea (tier 1, effort S): more stretches.** Generalized hyperbolic stretch (GHS) and a
+- **idea (tier 1, effort S): more stretches** (#206). Generalized hyperbolic stretch (GHS) and a
   colour-preserving arcsinh stretch as `finish.stretch` choices (Siril, PixInsight, Seti Astro Suite),
   with the report naming the parameters.
 - **idea (tier 2, effort M): a noise map steering the noise reduction.** Two half-stacks give a noise
@@ -243,7 +243,7 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   is weak, after the stretch and local contrast have changed it. This is what StarTools' Tracking does,
   without tracking every edit. Results change; compare with a fixed-strength run on the synthetic
   nights.
-- **idea (tier 1, effort S-M): StarNet as an optional engine,** used for starless and stars-only layers
+- **idea (tier 1, effort S-M): StarNet as an optional engine** (#207), used for starless and stars-only layers
   when it is installed and found, the way GraXpert is used for gradients and noise today
   (`finish.engine`). Without it, the classic method from *starless and stars-only layers* in the *Ideas
   pool*. Nothing bundled. In Siril, Seti Astro Suite and PixInsight.
@@ -324,14 +324,14 @@ serve as regression data for telling a comet from a star.
 - **idea: the faithful finish as the default**, or both styles written side by side.
 - **idea: moons and shadows labelled.** Jupiter's moons and their shadow transits from the ephemeris, as
   an overlay; also a check of the image's orientation.
-- **idea (tier 1, effort S): stacks at several keep percentages in one run.** Write the best 10, 25 and
+- **idea (tier 1, effort S): stacks at several keep percentages in one run** (#208). Write the best 10, 25 and
   50 % (or the chosen set) as separate stacks and finishes, with a contact sheet, so the choice can be
   seen. AutoStakkert! offers this. The share kept is a setting today.
-- **idea (tier 1, effort S): central meridian longitudes in the report.** CM in System I and II for
+- **idea (tier 1, effort S): central meridian longitudes in the report** (#209). CM in System I and II for
   Jupiter, the sub-Earth longitude for Mars and Saturn, from the ephemeris, in `report.json`, the index
   and the derotation's labels. WinJUPOS reports them; astrocore's ephemerides already have the pole and
   the rotation.
-- **idea (tier 1, effort S): export the best frames cropped and centred** as a smaller SER (also
+- **idea (tier 1, effort S): export the best frames cropped and centred** (#210) as a smaller SER (also
   solarproc and lunarproc), for stacking in other programs. PIPP does this; planetproc's frame
   extraction and centring already exist.
 - **idea (tier 2, effort M): derotation of the video frames before stacking,** so a long capture stacks
@@ -404,7 +404,7 @@ captures only so far.
 
 - **the field-fill rating as a filter** (#28) in the Planner tab ("fits", "needs a
   mosaic: N panels", "too small"), from the existing rating.
-- **idea (tier 1, effort S-M): your horizon** (trees, houses). From the shared site file's sites (see
+- **idea (tier 1, effort S-M): your horizon** (#211) (trees, houses). From the shared site file's sites (see
   *The whole suite*): `plan` and `sky` grey out the hours a horizon profile blocks.
 - **idea (tier 2, effort M): site conditions: weather, measured sky brightness, Bortle.** (a) A cloud,
   humidity, dew point and seeing forecast in the Planner tab from a free online forecast; optional and
@@ -429,13 +429,13 @@ captures only so far.
   eclipse and planner. Each session shows once (its newest run folder) with a cover picture, and its
   earlier runs are a click away. The cover is the user's choice (kept in AstroProc's settings), else the
   tool's own choice, else a rule for each tool.
-  - **idea (tier 1, effort S): each tool names its cover picture** on disk when a run ends, so the
+  - **idea (tier 1, effort S): each tool names its cover picture** (#212) on disk when a run ends, so the
     gallery doesn't have to guess (an interface change; a minor version for each tool).
 - **open result files inside the window** (#81): one viewer window with a tab for each file. It has a
   JSON tree, an editable CSV table (review files such as `manifest.csv`, with a backup and read-only while
   a run writes), Markdown and logs, TIFF and FITS with a stretch, and GIF and MP4. It replaces opening
   them in other programs.
-- **idea (tier 1, effort S-M): compare view in the results gallery.** Two runs of one target side by
+- **idea (tier 1, effort S-M): compare view in the results gallery** (#213). Two runs of one target side by
   side, with a before/after slider; builds on the gallery and on presets (see *The whole suite*).
 - **idea (effort M): a once-over of the settings screen.** Plain names, one line of help each, the common
   settings first and the rest under "Advanced", presets where several settings are linked.
@@ -443,7 +443,7 @@ captures only so far.
   from its parts (for example "SCT 2000 mm / L-Pro / reducer x0.63 / camera"), updated as parts change
   and editable by hand; a typed name is never overwritten. A rename must update the folder assignments
   with it. **ask:** the order of the parts.
-- **idea (tier 1, effort S-M): command console under the log.** A one-line input that understands
+- **idea (tier 1, effort S-M): command console under the log** (#214). A one-line input that understands
   AstroProc and tool commands only (not a general shell), for example `cometproc run --target "C/2020 F3"
   --from stack`. Enter adds the run to the queue, Shift+Enter runs it now, so every typed run goes through
   the queue. The command is parsed into the same `Job` the Run tab builds, from the tools' own `info` and
@@ -458,7 +458,7 @@ captures only so far.
   OpenAI-compatible local server; nothing bundled, nothing sent online) only phrases them, answers "why"
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
-- **idea (tier 1, effort S): retire gear setups.** A **Retired** tick on a gear setup (and on a camera,
+- **idea (tier 1, effort S): retire gear setups** (#215). A **Retired** tick on a gear setup (and on a camera,
   telescope, filter or accessory) that takes it off the pick lists but keeps it in the gear file: old
   results still name it, and a folder assigned to it still shows it. Automatic matching skips retired
   setups unless a folder is assigned to one or `--gear-setup NAME` names it.
@@ -511,41 +511,41 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 - **keep the computer awake during a run** (#26) (the system's sleep-prevention call),
   so an overnight queue does not stall.
-- **idea (tier 1, effort S): resume the queue at the next start** after quitting mid-run (quitting already
+- **idea (tier 1, effort S): resume the queue at the next start** (#217) after quitting mid-run (quitting already
   asks first).
 - **drag and drop a folder** (#27) onto AstroProc to queue it.
 - **recent and favourite folders** (#30) in the Choose… dialog, and recent targets in the Planner.
-- **idea (tier 1, effort S): settings search**, changed values in bold, and a per-setting reset to the default.
+- **idea (tier 1, effort S): settings search** (#218), changed values in bold, and a per-setting reset to the default.
 - **more keyboard help**: a shortcut list in the user guide (#83); then a shortcut for Continue (idea
-  (tier 1, effort S), no issue yet).
-- **idea (tier 1, effort S): run notes**, a free-text note on a run, kept in `report.json` and shown in Results.
-- **idea (tier 1, effort S): keepers**, star a result and filter the Results tab by stars.
-- **Copy path** (#85) in the Results tab; then (idea (tier 1, effort S)) Copy path on single results and
+  (tier 1, effort S), #216).
+- **idea (tier 1, effort S): run notes** (#219), a free-text note on a run, kept in `report.json` and shown in Results.
+- **idea (tier 1, effort S): keepers** (#220), star a result and filter the Results tab by stars.
+- **Copy path** (#85) in the Results tab; then (idea (tier 1, effort S), #221) Copy path on single results and
   logs, Open folder wherever it is still missing, and copying a result picture to the clipboard.
-- **idea (tier 1, effort S): a space check before a run**, from the output size of earlier runs.
+- **idea (tier 1, effort S): a space check before a run** (#222), from the output size of earlier runs.
 - **idea (tier 2, effort S): an update notice** when `main` has moved on, with a button that pulls and runs
   setup, and a "What's new" page from the changelogs.
 - **idea (tier 2, effort S): a red night mode** for the window, for using the Planner at the telescope.
-- **idea (tier 1, effort S-M): a camera clock check**: the EXIF times against the Sun's, Moon's or a planet's
+- **idea (tier 1, effort S-M): a camera clock check** (#223): the EXIF times against the Sun's, Moon's or a planet's
   measured position, warning when the clock is off and offering the offset (`--clock-offset`).
-- **idea (tier 1, effort S): a duplicate-run guard**, warning when the same inputs, settings and versions have
+- **idea (tier 1, effort S): a duplicate-run guard** (#224), warning when the same inputs, settings and versions have
   already been run.
-- **idea (tier 1, effort S): why a frame was rejected**, on hover over its thumbnail in the contact sheet.
-- **idea (tier 1, effort S): export and import one tool's settings** as a file.
-- **idea (tier 1, effort S): CPU and memory use** in the status bar during a run.
+- **idea (tier 1, effort S): why a frame was rejected** (#225), on hover over its thumbnail in the contact sheet.
+- **idea (tier 1, effort S): export and import one tool's settings** (#226) as a file.
+- **idea (tier 1, effort S): CPU and memory use** (#227) in the status bar during a run.
 - **idea (tier 2, effort S): printable shooting plans**, the eclipse and target plans as a one-page checklist or PDF.
-- **idea (tier 1, effort S): schema checks for hand-edited JSON**: the gear, site and settings files
+- **idea (tier 1, effort S): schema checks for hand-edited JSON** (#228): the gear, site and settings files
   checked field by field, naming the bad entry (a file that won't parse is already reported).
-- **idea (tier 1, effort S): a time limit per stage**: a step running far longer than its usual time is
+- **idea (tier 1, effort S): a time limit per stage** (#229): a step running far longer than its usual time is
   flagged (or stopped), so a hung run doesn't block the queue.
-- **idea (tier 1, effort S): what changed after an update**: the sample library run again and the outputs
+- **idea (tier 1, effort S): what changed after an update** (#230): the sample library run again and the outputs
   that moved shown, before real data meets the new version.
 
 **Medium (effort M)**
 
 - **idea (tier 2, effort M): a calibration library manager**: master darks, flats and bias with age, ISO,
   temperature and where each was used, stale ones flagged; DSLR darks matched by the EXIF sensor temperature.
-- **idea (tier 1, effort S-M): a flats checker**: under- or over-exposed flats against a target level, with
+- **idea (tier 1, effort S-M): a flats checker** (#231): under- or over-exposed flats against a target level, with
   a suggested exposure.
 - **idea (tier 2, effort M): annotated export**: the plate-solved picture with a coordinate grid, compass,
   scale bar and title.
@@ -553,15 +553,15 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 2, effort M): starless and stars-only layers** as extra outputs for editing elsewhere, by
   classic methods (no machine learning).
 - **idea (tier 2, effort M): background extraction preview** with sample points to move by hand.
-- **idea (tier 1, effort S-M): the same target across years**, results side by side by date.
+- **idea (tier 1, effort S-M): the same target across years** (#232), results side by side by date.
 - **idea (tier 2, effort M): an observing log**: a journal per night built from the runs (targets, gear,
   hours, conditions) and your notes, exportable.
-- **idea (tier 1, effort M): focus and temperature trend**: star size against time and the EXIF temperature,
+- **idea (tier 1, effort M): focus and temperature trend** (#233): star size against time and the EXIF temperature,
   suggesting how often to refocus.
 - **idea (tier 2, effort M): a collimation check** from a defocused star's rings.
 - **idea (tier 2, effort S-M): sensor history**: hot-pixel counts per camera over the years.
 - **idea (tier 2, effort S-M): a seeing log for planets**: the measured r0 per capture over nights.
-- **idea (tier 1, effort S-M): gear suggested from EXIF**: an unknown camera or lens offered as new gear and a setup.
+- **idea (tier 1, effort S-M): gear suggested from EXIF** (#234): an unknown camera or lens offered as new gear and a setup.
 - **idea (tier 2, effort M): a library tidy helper**: folder names that match the naming rules suggested
   with a preview; nothing moves without confirmation.
 - **idea (tier 2, effort M): prepare for a trip**: sky images, ephemerides, maps and orbit lists fetched
@@ -570,17 +570,17 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 2, effort M): ISS and satellite transits of the Sun and Moon** in astroplan, from CelesTrak.
 - **idea (tier 2, effort M): lunar occultations and conjunction framing** (two bodies in one field) in astroplan.
 - **idea (tier 2, effort M): eclipse trip planning**: the path and local times for coming eclipses, beyond `shoot`.
-- **idea (tier 1, effort M): pause and resume a running job**, reorder the queue, and start at a set time.
-- **idea (tier 1, effort S-M): stage timings per run**, so slow steps are easy to see.
+- **idea (tier 1, effort M): pause and resume a running job** (#235), reorder the queue, and start at a set time.
+- **idea (tier 1, effort S-M): stage timings per run** (#236), so slow steps are easy to see.
 - **idea (tier 2, effort M): a shared cache of intermediate results** (calibrated frames, registrations)
   keyed by their inputs, built from `reuse_earlier_stages`.
-- **idea (tier 1, effort S-M): an early check for damaged raw and SER files**, before a long run reaches them.
+- **idea (tier 1, effort S-M): an early check for damaged raw and SER files** (#237), before a long run reaches them.
 - **idea (tier 2, effort M): colour-managed output**: embedded ICC profiles (sRGB, Display P3, Adobe RGB) and
   16-bit wide-gamut TIFFs.
-- **idea (tier 1, effort S-M): processing history in XMP** in the finished JPEG and TIFF.
+- **idea (tier 1, effort S-M): processing history in XMP** (#238) in the finished JPEG and TIFF.
 - **idea (tier 2, effort S-M): print and wallpaper export**: sized for a print at a chosen DPI with output
   sharpening, and phone and desktop crops.
-- **idea (tier 1, effort M): a stage gallery**: a before and after picture for each stage of a run, with a
+- **idea (tier 1, effort M): a stage gallery** (#239): a before and after picture for each stage of a run, with a
   line on what it did.
 - **idea (tier 2, effort M): accessibility**: colour-blind-safe palettes and screen-reader labels.
 
@@ -608,12 +608,12 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 **Code and project**
 
-- **idea (tier 1, effort S): lock files** (`uv lock`) so every `.venv` can be rebuilt the same.
+- **idea (tier 1, effort S): lock files** (#240) (`uv lock`) so every `.venv` can be rebuilt the same.
 - **idea (tier 2, effort M): type checking** (pyright or mypy), one tool at a time.
 - **tests of the file readers with damaged files** (#87); then (idea (tier 2, effort S-M)) coverage reports
   and fuzz tests.
 - **idea (tier 2, effort M): speed benchmarks** that flag a slower stack or finish.
-- **idea (tier 1, effort S): crash capture**: a stack trace saved with the run and shown in AstroProc.
+- **idea (tier 1, effort S): crash capture** (#241): a stack trace saved with the run and shown in AstroProc.
 - **idea (tier 2, effort M): screenshot tests of the window**: each tab at a few sizes and UI scales, against
   saved pictures.
 - **idea (tier 3, effort S): check the docs' links to other websites** on a schedule (the docs site's build checks

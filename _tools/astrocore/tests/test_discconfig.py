@@ -76,3 +76,17 @@ def test_non_defaults_site_and_targets():
     assert dc.site_of(cfg) == {"lat": 1.0, "lon": 2.0, "h": 0.0}
     assert dc.site_of(_cfg()) is None
     assert dc.targets_of(cfg, "Sun") == {"Sun": ["Solar"]}
+
+
+def test_the_shared_sections_have_help_and_their_choices():
+    from astrocore.settings import comments
+    helps = comments(Path(dc.__file__))
+    for sec, items in dc.SHARED.items():
+        for key in items:
+            assert helps.get((sec, key)), f"{sec}.{key} has no comment"
+    for key in dc.SHARED_CHOICES:
+        sec, name = key.split(".")
+        assert sec in ("general", "finish") or name in dc.SHARED[sec], key
+    d = {s["key"]: s for s in dc.describe_settings({"mosaic": copy.deepcopy(dc.SHARED["mosaic"])},
+                                                   __file__, dc.SHARED_CHOICES)}
+    assert d["mosaic.blend"]["choices"] == ["multiband", "feather"] and "multiband" in d["mosaic.blend"]["help"]
