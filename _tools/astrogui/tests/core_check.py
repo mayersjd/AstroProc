@@ -263,6 +263,65 @@ if real:
                 if s.flag == "--from":
                     check(bool(s.choices), f"{name} {cmd} --from has choices")
 
+# ---------------------------------------------------------------- positional files (#159)
+from astrogui.core.helpparse import parse_help as _ph  # noqa: E402
+
+FILE_HELP = """usage: planetproc file [-h] [--planet NAME] [--out DIR] [--json]
+                       [--strength X]
+                       FILE [FILE ...]
+
+positional arguments:
+  FILE                  a SER/AVI/MP4/MOV file, or image files of one burst
+
+options:
+  -h, --help            show this help message and exit
+  --planet NAME         the planet
+  --strength X          sharpening strength
+"""
+FIT_HELP = """usage: planetproc fit [-h] --planet NAME [--out FILE] [--name TEXT]
+                      STACK RESULT
+
+Measures one pair.
+
+positional arguments:
+  STACK                 the unsharpened stack (TIF/PNG)
+  RESULT                the picture made from that stack by hand
+
+options:
+  -h, --help            show this help message and exit
+  --planet NAME         the planet
+  --name TEXT           a name for it
+"""
+fs = _ph(FILE_HELP)
+pos = [o for o in fs if o.positional]
+check([o.flag for o in fs][-1] == "FILE" and len(pos) == 1, f"file's FILE parsed, after the options ({[o.flag for o in fs]})")
+check(pos and pos[0].kind == "file" and pos[0].required and pos[0].repeatable and pos[0].label == "Files",
+      f"FILE [FILE ...] is a required file field for several files ({pos[0] if pos else None})")
+check(pos and pos[0].hint == "A SER/AVI/MP4/MOV file, or image files of one burst", "the field's hint is the help")
+fit = [o for o in _ph(FIT_HELP) if o.positional]
+check([(o.flag, o.kind, o.required, o.repeatable, o.label) for o in fit]
+      == [("STACK", "file", True, False, "Stack"), ("RESULT", "file", True, False, "Result")],
+      f"fit's STACK and RESULT are two single file fields, in order ({fit})")
+_opt = next((o for o in _ph(FILE_HELP.replace("FILE [FILE ...]", "[FILE]")) if o.positional), None)
+check(_opt is not None and not _opt.required and not _opt.repeatable, "a bracketed positional is optional")
+
+
+class _Cmd:
+    def __init__(self, specs):
+        self.options = {"file": specs}
+
+    def supports(self, command, flag):
+        return any(flag in o.flags for o in self.options.get(command, []))
+
+
+_files = jobs.option_args(_Cmd(fs), "file", {"FILE": ["D:/a b/j_0300.ser", "D:/j_0301.ser"], "--planet": "Jupiter",
+                                             "--strength": "0.8"})
+check(_files == ["--planet", "Jupiter", "--strength", "0.8", "D:/a b/j_0300.ser", "D:/j_0301.ser"],
+      f"the files come after the options, one argument each ({_files})")
+_fit = jobs.option_args(_Cmd(_ph(FIT_HELP)), "file", {"STACK": "s.tif", "--planet": "Saturn", "RESULT": "r.png"})
+check(_fit[-2:] == ["s.tif", "r.png"] and _fit[:2] == ["--planet", "Saturn"], f"STACK then RESULT, last ({_fit})")
+check(jobs.option_args(_Cmd(fs), "file", {"NOPE": "x"}) == [], "a positional the command doesn't take is dropped")
+
 # ---------------------------------------------------------------- PySide6 missing (#124)
 from astrogui.ui.app import pyside_missing  # noqa: E402
 

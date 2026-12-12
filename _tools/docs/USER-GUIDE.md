@@ -103,8 +103,8 @@ Planetary, solar and lunar processing can process a single video, or a burst of 
 anywhere: it doesn't need to be in your photo library.
 
 1. Pick the tool, and on the **Run** tab choose **Other** and **Process one capture file**.
-2. In **Extra arguments**, type the file's full path in quotes, for example
-   `"D:\Astrophotography\Jupiter\2026-01-10\jupiter_0300.ser"`. For a burst, type each photo's path.
+2. Under **Tool options**, press **Browse…** beside **Files** and choose the file. For a burst,
+   choose all its photos at once. You can also type the paths, separated by `;`.
 3. Press **Run now**.
 
 The results go into a new folder next to the file, such as `planetproc_jupiter_0300_processed-<date and time>_v<version>`. Since the file may not be in your photo library, they don't go into `_processed` [6].

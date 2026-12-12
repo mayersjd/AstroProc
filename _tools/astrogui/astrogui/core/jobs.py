@@ -126,9 +126,17 @@ class Job:
 
 # --------------------------------------------------------------------------- command lines
 def option_args(tool: Tool, command: str, options: dict) -> list[str]:
+    """The options' arguments, then the positional values (a key with no leading "-", such as FILE), in the
+    order the tool's help lists them, after the options (#159)."""
     args: list[str] = []
+    values: list[str] = []
     for flag, val in options.items():
         if not tool.supports(command, flag):
+            continue
+        if not flag.startswith("-"):
+            for v in (val if isinstance(val, list) else [val]):
+                if v not in (None, True, False) and str(v).strip():
+                    values.append(str(v).strip())
             continue
         if val is True:
             args.append(flag)
@@ -140,7 +148,7 @@ def option_args(tool: Tool, command: str, options: dict) -> list[str]:
                     args += [flag, str(v).strip()]
         else:
             args += [flag, str(val)]
-    return args
+    return args + values
 
 
 def build_args(job: Job, tool: Tool, config_path: str | None = None) -> list[str]:

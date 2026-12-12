@@ -34,11 +34,16 @@ class OptionSpec:
     required: bool = False
     repeatable: bool = False
     kind: str = "text"                # switch | choice | dir | file | text
+    positional: bool = False          # a value with no flag (`file FILE [FILE ...]`): flag and flags hold its
+    #                                   metavar, and the job passes it after the options (#159)
 
     @property
     def label(self) -> str:
         """The field's label in the window: the flag's words in sentence case, with the command line's
         shorthand spelt out ("--output-dir" -> "Output folder", "--skip-done" -> "Skip done")."""
+        if self.positional:                # FILE -> "File", or "Files" when it takes several; STACK -> "Stack"
+            text = self.flag.replace("_", " ").lower() + ("s" if self.repeatable and not self.flag.endswith("S") else "")
+            return text[:1].upper() + text[1:]
         if self.flag == "--out":           # its own folder (or file) for the result: "Output" sat beside "Output folder"
             return "Result file" if self.kind == "file" else "Results folder"
         words = [LABEL_WORDS.get(w, w) for w in self.flag.lstrip("-").split("-") if w]
@@ -111,16 +116,45 @@ def _parse_invocation(inv: str):
     return flags, metavar, choices
 
 
+# a positional's help that names a file: `fit STACK RESULT` takes two images, whatever their metavars say
+_FILE_WORDS = re.compile(r"\b(files?|images?|stacks?|pictures?|TIF|PNG|SER|AVI|MP4|MOV|FITS|JSON)\b", re.IGNORECASE)
+
+
+def _positional(inv: str, help_text: str, usage: str) -> OptionSpec | None:
+    """A positional argument (`FILE`, `STACK`): a file field when its metavar or help says it is a file. Several
+    when the usage repeats it (`FILE [FILE ...]`); required unless the usage puts it in brackets."""
+    mv = inv.strip()
+    if not re.fullmatch(r"[A-Za-z][\w-]*", mv):
+        return None
+    bare = usage
+    prev = None
+    while prev != bare:
+        prev = bare
+        bare = re.sub(r"\[[^\[\]]*\]", " ", bare)
+    kind = "file" if mv.upper() in FILE_METAVARS or _FILE_WORDS.search(help_text) else "text"
+    return OptionSpec(flag=mv, flags=[mv], metavar=mv, help=help_text, positional=True, kind=kind,
+                      required=re.search(rf"(?<![\w-]){re.escape(mv)}(?![\w-])", bare) is not None,
+                      repeatable=re.search(rf"{re.escape(mv)}\s+\[{re.escape(mv)}\s+\.\.\.\]", usage) is not None)
+
+
 def parse_help(text: str) -> list[OptionSpec]:
-    """All optional arguments in an argparse help text, in order."""
-    required = _required_flags(_usage_block(text))
+    """All the arguments in an argparse help text, in order: the options, then the positional arguments."""
+    usage = _usage_block(text)
+    required = _required_flags(usage)
     specs: list[OptionSpec] = []
+    positionals: list[OptionSpec] = []
     section = ""
     cur: dict | None = None
 
     def flush():
         nonlocal cur
         if cur is None:
+            return
+        if cur.get("positional"):
+            spec = _positional(cur["inv"], " ".join(cur["help"]).strip(), usage)
+            if spec is not None:
+                positionals.append(spec)
+            cur = None
             return
         flags, metavar, choices = _parse_invocation(cur["inv"])
         if flags:
@@ -151,7 +185,15 @@ def parse_help(text: str) -> list[OptionSpec]:
             flush()
             section = line.lower()
             continue
-        if section == "" or "positional" in section:
+        if section == "":
+            continue
+        if "positional" in section:
+            m = re.match(r"^ {1,4}([A-Za-z]\S*)(?:\s{2,}(.*))?$", line)
+            if m:
+                flush()
+                cur = {"inv": m.group(1), "help": [m.group(2)] if m.group(2) else [], "positional": True}
+            elif cur is not None:
+                cur["help"].append(line.strip())
             continue
         m = _OPT_LINE.match(line)
         if m:
@@ -162,7 +204,7 @@ def parse_help(text: str) -> list[OptionSpec]:
         elif cur is not None:
             cur["help"].append(line.strip())
     flush()
-    return specs
+    return specs + positionals
 
 
 def subcommands(text: str) -> list[str]:
