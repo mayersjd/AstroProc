@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.4.9
+
+- The Run tab shows a field with **Browse…** for the files a command takes, such as **Other** → **Process one capture file** (planetproc, solarproc and lunarproc) and planetproc's **Sharpen a stack** and **Learn a look**. For a burst, Browse… picks several files at once. Before, the file had to be typed into Extra arguments, which still works.
+
 ## 1.4.8
 
 - Removed `GENERIC_METAVARS` from `core/helpparse.py`: nothing used it. No change to the window.
