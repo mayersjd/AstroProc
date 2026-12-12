@@ -13,9 +13,9 @@ How each step works, with its sources and the tests that check it, is in
 
 - **Install AstroProc** and let it set up its tools ([Install](../docs/INSTALL.md)).
 - **Put your captures in a folder named after the planet**, anywhere in your photo library, such as
-  `Jupiter/2026-01-10/`, or name the files after it, such as `Imaging/2026-01-10/Jupiter_0300.ser`. [Library
-  folders](../docs/LIBRARY.md#planets-the-sun-and-the-moon) gives the rules. Darks go in a `Darks` folder near
-  the captures.
+  `Jupiter/2026-01-10/`, or name the files after it, such as `Imaging/2026-01-10/Jupiter_0300.ser`.
+  [Library folders](../docs/LIBRARY.md#planets-the-sun-and-the-moon) gives the rules. Darks go in a `Darks`
+  folder near the captures.
 - **Describe your gear** in AstroProc's **Gear** tab: the camera, the telescope, and any Barlow lens,
   reducer or star diagonal, as a setup. Planetary processing takes the pixel size and the focal length
   only from there [1].
