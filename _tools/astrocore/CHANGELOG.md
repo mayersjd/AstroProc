@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- `astrocore.planets.central_meridian` and `central_meridians`: a planet's central meridian longitude (Jupiter's Systems I and II, Saturn's System III, Mars) at a moment, from its pole and rotation, checked against Meeus's worked examples (#209).
+
 ## 1.2.0
 
 - Captures whose target is named only in the file name are found: in a folder whose path names no target, the scan looks at the files whose own name names one (`Imaging/2026-01-10/Jupiter_0300.ser`), each as that target's (`lucky.captures.name_target`). A folder name still wins over a file name, so libraries that worked before give the same catalogue. The empty-library message for the Sun and Moon tools now says "folders or files named ...".

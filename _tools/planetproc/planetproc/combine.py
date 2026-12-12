@@ -30,7 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, stack
+from . import __version__, ephem, stack
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sources
 from .config import planet_profile
@@ -158,6 +158,9 @@ def run(members, cfg, out, prog, write_outputs, reused=None, prev=None):
                                       "files", "members")}
     result.update(tool=TOOL, version=__version__, output=str(out), base=str(base),
                   previous=str(prev) if prev else None, warnings=[])
+    cm = ephem.central_meridian_mid(planet, rec.get("start_utc"), rec.get("duration_s"))
+    if cm:
+        result["central_meridian"] = cm
     gear = gear_of(members)
     if gear is not None:
         result["gear"] = gear

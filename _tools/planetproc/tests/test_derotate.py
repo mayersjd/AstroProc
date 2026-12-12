@@ -208,8 +208,11 @@ def test_run_writes_a_derotated_result_and_a_timelapse():
         assert abs((dr["pole_deg"] - 70.0 + 180) % 360 - 180) < 4, dr
         turns = [s["turn_deg"] for s in dr["stacks"]]
         assert np.allclose(np.diff(turns), -15 * 360 / (JUPITER_H * 60), atol=0.2) and min(abs(t) for t in turns) < 0.5, turns
+        assert rep["central_meridian"]["at_utc"] == dr["time_utc"]   # at the time derotated to
         tl = rep["timelapse"]
         assert tl["frames"] == 7 and (found[0] / "timelapse.gif").exists(), tl
+        turned = (tl["central_meridian_to"]["system_II"] - tl["central_meridian_from"]["system_II"]) % 360
+        assert abs(turned - tl["turn_deg"]) < 1.5, (tl, turned)
         frames = sorted((found[0] / "timelapse").glob("frame_*.png"))
         assert len(frames) == tl["frames"]
         from PIL import Image

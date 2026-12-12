@@ -20,7 +20,7 @@ from . import __version__
 from . import calibration as calib
 from astrocore.lucky import flats as lflats
 from . import catalog as catmod
-from . import combine, combine_scales, derotate, gearcheck, post, reference, report, runs, stack
+from . import combine, combine_scales, derotate, ephem, gearcheck, post, reference, report, runs, stack
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sources
 from .config import non_defaults, planet_profile
@@ -66,13 +66,18 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
                                       "gain", "exposure_ms", "files")}
     result.update(tool=TOOL, version=__version__, output=str(out), base=str(runs.base_of(out)),
                   previous=str(prev) if prev else None, warnings=[])
+    cm = ephem.central_meridian_mid(rec.get("planet"), rec.get("start_utc"), rec.get("duration_s"))
+    if cm:
+        result["central_meridian"] = cm
     if gear is not None:
         gear = dict(gear, mismatches=list(gear.get("mismatches") or []))
         result["gear"] = gear
     reused = dict(reused or {})
     work = Path(combine_dir) if combine_dir else \
         Path(cfg["general"].get("work_dir") or tempfile.gettempdir()) / f"planetproc_{uuid.uuid4().hex[:10]}"
-    prog.log(f"[{rec['planet']}] {rec['id']}  ({rec.get('n_frames')} frames, {rec.get('camera')})")
+    cm_txt = ephem.central_meridian_text(cm)
+    prog.log(f"[{rec['planet']}] {rec['id']}  ({rec.get('n_frames')} frames, {rec.get('camera')}"
+             + (f", {cm_txt} mid-capture" if cm_txt else "") + ")")
     src = None
     fs = None
     try:
