@@ -481,6 +481,62 @@ def measure_all(files: list[tuple[Path, str]], measure, args: tuple, workers: in
     return results
 
 
+def file_damage(path) -> str | None:
+    """A quick look for the usual damage: an empty file, or a FITS file shorter than its header says (a copy
+    that stopped half way). None when neither shows."""
+    p = Path(path)
+    try:
+        size = p.stat().st_size
+    except OSError as e:
+        return f"can't be opened: {e.strerror or e}"
+    if size == 0:
+        return "an empty file"
+    from .readers import FITS_EXTS, read_fits_header
+    if p.suffix.lower() in FITS_EXTS:
+        try:
+            hdr, off = read_fits_header(p)
+        except (OSError, ValueError):
+            return f"cut short in its header, at {size:,} bytes"
+        try:
+            need = off + abs(int(hdr.get("BITPIX", 8))) // 8 * math.prod(
+                int(hdr.get(f"NAXIS{i}", 0)) for i in range(1, int(hdr.get("NAXIS", 0)) + 1))
+        except (TypeError, ValueError):
+            return None
+        if int(hdr.get("NAXIS", 0)) and size < need:
+            return f"cut short: {size:,} of {need:,} bytes"
+    return None
+
+
+def read_problem(fr) -> str:
+    """Why a frame couldn't be read: what file_damage finds, else the reader's message from its notes
+    ("raw read failed: ..."), without the file's own path."""
+    found = file_damage(fr.path)
+    if found:
+        return found
+    notes = getattr(fr, "notes", "") or ""
+    why = notes.rsplit("raw read failed: ", 1)[1] if "raw read failed: " in notes else notes
+    why = why.split("; ", 1)[0].strip()
+    for prefix in (f"{fr.path}: ", f"{Path(fr.path).name}: "):
+        if why.startswith(prefix):
+            why = why[len(prefix):]
+    if why[:2] in ("b'", 'b"') and why[-1:] == why[1]:          # rawpy's messages are bytes
+        why = why[2:-1]
+    return why or "unreadable"
+
+
+def unreadable_warning(frames: list, shown: int = 5) -> str | None:
+    """The scan's warning for the files that could not be read (a copy cut short, a failed card, an empty
+    file), naming them and why, or None. They are class "error": left out of everything after the scan
+    (#237)."""
+    bad = [f for f in frames if f.cls == "error"]
+    if not bad:
+        return None
+    named = ", ".join(f"{Path(f.path).name} ({read_problem(f)})" for f in bad[:shown])
+    more = f" and {len(bad) - shown} more" if len(bad) > shown else ""
+    return (f"{len(bad)} file(s) could not be read and are left out (damaged or cut short?): {named}{more}; "
+            "they are class error in manifest.csv")
+
+
 def class_hint(fr: Frame, session, inv: dict) -> None:
     """The class a folder name ('bias', 'dark', 'flat' ...) or a FITS file's IMAGETYP gives a frame,
     over the measured one (a note says so)."""
@@ -627,8 +683,8 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
     min_frames = settings["stack"]["min_frames"]
     plan = plan_calibration(groups, sets, session.night, settings, smalls, out, rep, min_frames=min_frames)
     check, warnings = plan_warnings(plan, sets, session.night)
-    if any(f.cls == "error" for f in frames):
-        warnings.append(f"{sum(f.cls == 'error' for f in frames)} file(s) could not be read")
+    if unread := unreadable_warning(frames):
+        warnings.append(unread)
     if not any(f.cls == "light" for f in frames):
         warnings.append("no light frames found; check the contact sheets and set classes by hand")
 

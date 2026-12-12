@@ -558,7 +558,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 1, effort M): pause and resume a running job** (#235), reorder the queue, and start at a set time.
 - **idea (tier 2, effort M): a shared cache of intermediate results** (calibrated frames, registrations)
   keyed by their inputs, built from `reuse_earlier_stages`.
-- **idea (tier 1, effort S-M): an early check for damaged raw and SER files** (#237), before a long run reaches them.
 - **idea (tier 2, effort M): colour-managed output**: embedded ICC profiles (sRGB, Display P3, Adobe RGB) and
   16-bit wide-gamut TIFFs.
 - **idea (tier 1, effort S-M): processing history in XMP** (#238) in the finished JPEG and TIFF.

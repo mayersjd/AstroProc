@@ -645,8 +645,8 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     if window is None and etype not in ("partial", "penumbral") and cfg.kind != "lunar":
         warnings.append(f"no {CENTRE_CLASS[etype]} frames detected; check contact sheets and set classes by hand")
     warnings += [n for n in type_notes if "but at the observing site" in n or "other outing" in n]
-    if any(f.cls == "error" for f in frames):
-        warnings.append(f"{sum(f.cls == 'error' for f in frames)} file(s) could not be read")
+    if unread := _core_inventory.unreadable_warning(frames):
+        warnings.append(unread)
     checks = [f for f in frames if "CHECK:" in f.notes and f.cls in ("bias", "dark")]
     if checks:
         warnings.append(f"{len(checks)} frame(s) with no signal were taken during the eclipse; see CHECK notes in the manifest")
