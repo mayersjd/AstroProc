@@ -608,7 +608,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **tests of the file readers with damaged files** (#87); then (idea (tier 2, effort S-M)) coverage reports
   and fuzz tests.
 - **idea (tier 2, effort M): speed benchmarks** that flag a slower stack or finish.
-- **idea (tier 1, effort S): crash capture** (#241): a stack trace saved with the run and shown in AstroProc.
 - **idea (tier 2, effort M): screenshot tests of the window**: each tab at a few sizes and UI scales, against
   saved pictures.
 - **idea (tier 3, effort S): check the docs' links to other websites** on a schedule (the docs site's build checks
