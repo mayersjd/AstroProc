@@ -49,14 +49,17 @@ unrelated fields would share by chance anywhere in the search, at a false-match 
 
 Warm pixels and dark residue can make a moving field appear stationary. Locate normally removes
 detections that recur at the same sensor positions. On a well-tracked night, real stars can stay
-there too. If removing the pattern leaves fewer than two frames with enough stars for either
-matching method, Locate checks the repeated positions for slow drift [12].
+there too. When few frames would still have enough stars to match, Locate checks for slow
+drift. Over a long run a star can leave its original neighbourhood. Locate follows nearby
+detections across consecutive frames, ignoring empty frames and allowing one missed detection.
+Two stars can then pass through the same spot at different times on separate tracks [12].
 
-For each position, Locate compares an early group of detections with a later one. It looks for
-groups whose spread is smaller than the shift between them and checks that the same shift fits
-several positions. This lets it keep slowly moving stars while removing fixed points. If there
-is no clear drift but the repeated pattern itself could support alignment, Locate keeps the
-detections for the usual matching checks. Position alone cannot distinguish a completely
+Locate compares an early group of detections with a later one. It looks for groups whose spread
+is smaller than the shift between them and checks whether several tracks share that shift.
+Gaps can split a track, so Locate also checks individual neighbourhoods when the tracks leave
+frames out. It keeps the fit that covers more frames. Strong rotation combined with drift can
+still defeat both checks. If the repeated pattern is the only one that could support alignment,
+Locate retains it for the usual matching checks. Position alone cannot distinguish a completely
 stationary star field from a fixed sensor pattern [12].
 
 **On the comet.** The comet's position against the stars over time is fitted as a smooth path. A frame
@@ -192,7 +195,7 @@ fit [43].
 9. Code: [`cometproc/register.py, guided_shift`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/register.py#L167).
 10. Code: [`cometproc/night.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/night.py).
 11. Code: [`cometproc/register.py, chance_limit`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/register.py#L56).
-12. [Slow drift](https://github.com/mayersjd/AstroProc/blob/d162779a7944e91238474223e731f5fa34f891f1/_tools/cometproc/cometproc/register.py#L126), [sensor filter](https://github.com/mayersjd/AstroProc/blob/d162779a7944e91238474223e731f5fa34f891f1/_tools/cometproc/cometproc/register.py#L153), [tracked star field test](https://github.com/mayersjd/AstroProc/blob/d162779a7944e91238474223e731f5fa34f891f1/_tools/cometproc/tests/test_night.py#L120) and [fixed pattern tests](https://github.com/mayersjd/AstroProc/blob/d162779a7944e91238474223e731f5fa34f891f1/_tools/cometproc/tests/test_units.py#L163).
+12. [Slow drift](https://github.com/mayersjd/AstroProc/blob/9ba22c8bf953e8d635dbac1d755e978a72ccf8ac/_tools/cometproc/cometproc/register.py#L127), [sensor filter](https://github.com/mayersjd/AstroProc/blob/9ba22c8bf953e8d635dbac1d755e978a72ccf8ac/_tools/cometproc/cometproc/register.py#L175), [tracked star field test](https://github.com/mayersjd/AstroProc/blob/9ba22c8bf953e8d635dbac1d755e978a72ccf8ac/_tools/cometproc/tests/test_night.py#L122) and [fixed pattern tests](https://github.com/mayersjd/AstroProc/blob/9ba22c8bf953e8d635dbac1d755e978a72ccf8ac/_tools/cometproc/tests/test_units.py#L163).
 13. Code: [`cometproc/register.py, fit_track`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/register.py#L216).
 14. Tests: [`cometproc/tests/test_night.py, test_star_alignment_matches_truth`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_night.py#L174) and [`test_starless_frame_aligned_from_the_path`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_night.py#L188).
 15. Test: [`cometproc/tests/synthetic_check.py, the star alignment and the comet's speed`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L373-L375).
