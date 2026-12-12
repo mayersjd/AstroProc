@@ -137,6 +137,50 @@ def parse_value(text: str, typ: str, default=None):
         return text
 
 
+_KINDS = {"bool": "true or false", "int": "a whole number", "float": "a number", "str": "text", "list": "a list",
+          "dict": "an object", "tuple": "a list"}
+
+
+def check_value(value, spec: dict) -> str:
+    """Whether a value from a settings file fits the setting: "" when it does, else why not, in words. A setting
+    whose default is null (type "number|null") takes anything, as the Settings tab does."""
+    typ = (spec.get("type") or "").lower()
+    kinds = {k for k in re.split(r"[|, ]+", typ) if k and k not in ("null", "none", "nonetype")}
+    if value is None:
+        return "" if ("null" in typ or spec.get("default") is None) else "expected a value, not null"
+    choices = spec.get("choices")
+    if choices and value not in choices:
+        return "expected one of " + ", ".join(format_value(c) for c in choices) + f" (it has {format_value(value)})"
+    if not kinds or not kinds <= set(_KINDS):
+        return ""
+    fits = {"bool": isinstance(value, bool),
+            "int": not isinstance(value, bool) and (isinstance(value, int)
+                                                    or (isinstance(value, float) and value.is_integer())),
+            "float": not isinstance(value, bool) and isinstance(value, (int, float)),
+            "str": isinstance(value, str), "list": isinstance(value, list), "tuple": isinstance(value, list),
+            "dict": isinstance(value, dict)}
+    if any(fits[k] for k in kinds):
+        return ""
+    want = " or ".join(dict.fromkeys(_KINDS[k] for k in sorted(kinds)))
+    return f"expected {want} (it has {json.dumps(value)[:40]})"
+
+
+def check_config(cfg: dict, settings: list[dict]) -> tuple[dict, dict, list[str]]:
+    """A settings file read for import: (its settings as {"section.key": value}, {key: why it doesn't fit} for the
+    values that don't fit their setting, the keys the tool doesn't have)."""
+    flat, _ = flatten(cfg)
+    specs = {s["key"]: s for s in settings}
+    problems = {k: why for k, v in flat.items() if k in specs and (why := check_value(v, specs[k]))}
+    return flat, problems, [k for k in flat if k not in specs]
+
+
+def export_config(values: dict, settings: list[dict], comments: dict | None, tool: str, note: str) -> dict:
+    """A tool's settings as a file to keep or take to another computer: the profile's file (the settings that
+    differ from the defaults, and its comments), marked with the tool it's for and where it came from."""
+    cfg = build_config(values, settings, comments)
+    return {"_tool": tool, "_exported": note, **{k: v for k, v in cfg.items() if k not in ("_tool", "_exported")}}
+
+
 # --------------------------------------------------------------------------- profiles
 TOOL_FOLDER_NAME = "Tool folder settings"
 

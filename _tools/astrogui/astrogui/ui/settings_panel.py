@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, Q
                                QLabel, QLineEdit, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
+from .. import __version__
 from ..core import profiles as P
 from ..core.discovery import Tool
 from ..core.helpparse import LABEL_WORDS
@@ -88,13 +89,16 @@ class SettingsPanel(QWidget):
         self.import_btn.setToolTip("Make a profile from a settings file (JSON), for example one the tool wrote for you "
                                    "or one from another computer")
         self.import_btn.clicked.connect(self.import_file)
+        self.export_btn = QPushButton("Export…")
+        self.export_btn.setToolTip("Save these settings as a file, to keep or to import on another computer")
+        self.export_btn.clicked.connect(self.export_file)
         self.delete_btn = QPushButton("Delete")
         self.delete_btn.setToolTip("Delete this profile (you are asked first)")
         self.delete_btn.clicked.connect(self.delete_profile)
         self.folder_btn = QPushButton("Show file")
         self.folder_btn.setToolTip("Show this profile's file in your file manager")
         self.folder_btn.clicked.connect(self.show_file)
-        for b in (self.save_btn, self.saveas_btn, self.revert_btn, self.reset_btn, self.import_btn,
+        for b in (self.save_btn, self.saveas_btn, self.revert_btn, self.reset_btn, self.import_btn, self.export_btn,
                   self.delete_btn, self.folder_btn):
             top.addWidget(b)
         top.addStretch(1)
@@ -421,7 +425,7 @@ class SettingsPanel(QWidget):
 
     def _set_enabled(self, on: bool, why: str = "Pick a tool on the left.") -> None:
         for w in (self.profile_box, self.save_btn, self.saveas_btn, self.revert_btn, self.reset_btn,
-                  self.import_btn, self.delete_btn, self.folder_btn, self.filter, self.only_changed):
+                  self.import_btn, self.export_btn, self.delete_btn, self.folder_btn, self.filter, self.only_changed):
             set_applies(w, on, why)
         self.tree.setEnabled(on)
 
@@ -532,19 +536,26 @@ class SettingsPanel(QWidget):
         except (OSError, ValueError) as e:
             QMessageBox.warning(self, "Import profile", f"Couldn't read {fn}:\n{e}")
             return
+        meant = cfg.get("_tool")
+        if isinstance(meant, str) and meant != st.tool.name and QMessageBox.question(
+                self, "Import profile", f"{Path(fn).name} holds settings for {meant}, not {tool_title(st.tool)} "
+                                        f"({st.tool.name}). Import it anyway?") != QMessageBox.StandardButton.Yes:
+            return
+        flat, bad, unknown = P.check_config(cfg, st.tool.settings)
+        if bad:                        # checked before it's used: a run would fail on it, or do something else
+            QMessageBox.warning(self, "Import profile",
+                                f"Nothing was imported: these values in {Path(fn).name} don't fit their settings:\n"
+                                + "\n".join(f"{self._name_of(st.tool, k)}: {why}" for k, why in bad.items())
+                                + "\n\nFix them in the file, then import it again.")
+            return
         dest = P.user_profile_dir(st.tool.name) / f"{P.safe_name(Path(fn).stem)}.json"
         if dest.exists() and QMessageBox.question(
                 self, "Import profile", f"There is already a profile called “{dest.stem}”. Replace it with the "
                                         f"imported settings?") != QMessageBox.StandardButton.Yes:
             return                     # Save as… asks; Import replaced a saved profile without a word
-        flat, comments = P.flatten(cfg)
+        _, comments = P.flatten(cfg)
         values = dict(st.defaults)
-        unknown = []
-        for k, v in flat.items():
-            if k in values:
-                values[k] = v
-            else:
-                unknown.append(k)
+        values.update({k: v for k, v in flat.items() if k in values})
         try:
             P.save_profile(dest, values, st.tool.settings, comments)
         except OSError as e:
@@ -559,6 +570,30 @@ class SettingsPanel(QWidget):
         if unknown:
             QMessageBox.information(self, "Import profile", "These keys aren't settings of the tool and were left out:\n"
                                     + "\n".join(unknown))
+
+    def export_file(self) -> None:
+        """These settings as a file (#226): the profile's file, marked with the tool, for Import… elsewhere."""
+        st = self._st()
+        if not st or not self._check_errors(st):
+            return
+        name = f"{st.tool.name} - {P.safe_name(st.profile.display)}.json"
+        fn, _ = QFileDialog.getSaveFileName(self, "Export settings", str(Path.home() / name), "JSON (*.json)")
+        if not fn:
+            return
+        path = Path(fn) if fn.lower().endswith(".json") else Path(fn + ".json")
+        note = (f"AstroProc {__version__}, {st.tool.name} {st.tool.version}, profile {st.profile.display}"
+                + (" with unsaved changes" if st.dirty else ""))
+        cfg = P.export_config(st.values, st.tool.settings, st.comments, st.tool.name, note)
+        try:
+            path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        except OSError as e:
+            QMessageBox.warning(self, "Export settings", f"Couldn't save {path}:\n{e}\n\nPick a folder you can "
+                                "write to, then try again.")
+            return
+        n = len(P.overrides_only(st.values, st.tool.settings))
+        QMessageBox.information(self, "Export settings",
+                                f"Saved {tool_title(st.tool)}'s settings ({n} changed from the defaults) to {path}.\n\n"
+                                f"On another computer, Import… in this tab makes a profile from it.")
 
     def delete_profile(self) -> None:
         st = self._st()

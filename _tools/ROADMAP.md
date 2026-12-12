@@ -523,7 +523,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 1, effort S): a duplicate-run guard** (#224), warning when the same inputs, settings and versions have
   already been run.
 - **idea (tier 1, effort S): why a frame was rejected** (#225), on hover over its thumbnail in the contact sheet.
-- **idea (tier 1, effort S): export and import one tool's settings** (#226) as a file.
 - **idea (tier 1, effort S): CPU and memory use** (#227) in the status bar during a run.
 - **idea (tier 2, effort S): printable shooting plans**, the eclipse and target plans as a one-page checklist or PDF.
 - **idea (tier 1, effort S): schema checks for hand-edited JSON** (#228): the gear, site and settings files

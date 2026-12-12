@@ -235,6 +235,25 @@ try:
 except ValueError:
     check(True, "bad list rejected")
 
+# a settings file checked before Import… uses it (#226)
+spec = {s["key"]: s for s in sett}
+check(all(profiles.check_value(v, spec[k]) == "" for k, v in
+          [("general.workers", 3), ("general.workers", 3.0), ("stack.sigma", 2), ("stack.use_flat", False),
+           ("finish.looks", ["hdr"]), ("finish.path", "anything"), ("finish.path", None), ("stack.method", "mean")]),
+      "values that fit their settings pass (a whole float for a whole number, a number for a decimal one)")
+why = {k: profiles.check_value(v, spec[k]) for k, v in [("general.workers", 2.5), ("stack.sigma", "three"),
+                                                       ("stack.use_flat", 1), ("finish.looks", "hdr"),
+                                                       ("stack.method", None)]}
+check(all(why.values()) and "whole number" in why["general.workers"] and "true or false" in why["stack.use_flat"]
+      and "not null" in why["stack.method"], f"values that don't fit are said in words ({why})")
+flat, bad, unknown = profiles.check_config({"_tool": "fakeproc", "stack": {"sigma": "x", "_c": 1}, "gone": {"k": 1}},
+                                           sett)
+check(list(bad) == ["stack.sigma"] and unknown == ["gone.k"] and "stack._c" not in flat,
+      "a file: what doesn't fit, and what the tool doesn't have; comments aren't settings")
+exp = profiles.export_config(vals, sett, {"": {"_comment": "hi", "_tool": "old"}}, "fakeproc", "note")
+check(exp == {"_tool": "fakeproc", "_exported": "note", "_comment": "hi", "stack": {"sigma": 2.5},
+              "finish": {"looks": ["natural", "hdr"]}}, f"an exported file is the profile, marked with its tool ({exp})")
+
 # ---------------------------------------------------------------- the real tools
 if real:
     for name in ("deepskyproc", "eclipseproc", "cometproc"):
