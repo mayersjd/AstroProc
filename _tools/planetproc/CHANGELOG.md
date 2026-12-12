@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.2.8
+
+- The faithful finish (`post.style` = `faithful`) is marked experimental in its setting's help, which the Settings tab shows, and the README states its limits. No change to results.
+
 ## 1.2.7
 
 - The stacker's own check asks for astrocore 1.1.8, as the tool's does (it still asked for 1.1). A test in `dev/tests/test_packaging.py` keeps the four places that name the oldest astrocore in step.
