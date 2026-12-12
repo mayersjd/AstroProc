@@ -19,6 +19,7 @@ IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
 MAX_DEPTH = 4                      # `_processed/<Object>/<date>/<run>` is 3 deep; combined runs one more
 MAX_FILES = 20000                  # a summary of a huge run stops counting here (and says so)
 STAGE_TIMES = "stage_times.json"  # how long each stage took, written by the tools (astrocore.events)
+NOTE_FILE = "note.txt"             # your note on a run (#219), written by AstroProc's Results tab only
 
 
 @dataclass
@@ -56,6 +57,7 @@ class Summary:
     truncated: bool = False
     gear_warnings: int = 0
     stage_times: list[tuple[str, float]] = field(default_factory=list)   # (stage, seconds), in order
+    note: str = ""                 # the run's note (note.txt), "" when it has none
 
     @property
     def other_files(self) -> int:
@@ -141,6 +143,8 @@ def summarize(folder: Path, processed: Path | None = None) -> Summary:
                     if depth < MAX_DEPTH and not e.name.startswith("."):
                         walk(Path(e.path), depth + 1, in_finished or e.name.lower() == "finished")
                     continue
+                if e.name == NOTE_FILE:          # your note, not something the run produced
+                    continue
                 st = e.stat(follow_symlinks=False)
             except OSError:
                 continue
@@ -161,6 +165,7 @@ def summarize(folder: Path, processed: Path | None = None) -> Summary:
         s.newest = datetime.fromtimestamp(newest)
     if s.run is not None:
         s.stage_times = stage_times(s.run.path)
+        s.note = read_note(s.run.path)
     try:
         from . import gearinfo
         info = gearinfo.find(folder, processed)
@@ -168,6 +173,29 @@ def summarize(folder: Path, processed: Path | None = None) -> Summary:
     except Exception:        # noqa: BLE001 - an odd record must never break the summary
         pass
     return s
+
+
+def read_note(run_folder: Path) -> str:
+    """The note on a run (its note.txt), "" when it has none."""
+    try:
+        return (Path(run_folder) / NOTE_FILE).read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def write_note(run_folder: Path, text: str) -> Path:
+    """Keep a note on a run in its note.txt (a file of its own: the tools write their report.json files again
+    when a run continues, and planetproc's runs are found by theirs). An empty note removes the file.
+    Raises OSError."""
+    path = Path(run_folder) / NOTE_FILE
+    text = (text or "").strip()
+    if not text:
+        path.unlink(missing_ok=True)
+        return path
+    tmp = path.with_suffix(".txt.tmp")
+    tmp.write_text(text + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return path
 
 
 def stage_times(run_folder: Path) -> list[tuple[str, float]]:
