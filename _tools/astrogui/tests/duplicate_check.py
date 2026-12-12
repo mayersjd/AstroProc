@@ -100,8 +100,18 @@ folder = fingerprint._folder(first)
 check(first.status == "done" and first.run_key and first.fingerprint, "a run is fingerprinted when it starts")
 check(not asked(), "a first run isn't asked about")
 check(folder is not None, f"the fake run has a results folder ({first.sessions} {first.outputs})")
-saved = {d["id"]: d for d in json.loads((home / "queue.json").read_text())}.get(first.id, {})
-check(saved.get("fingerprint") == first.fingerprint and saved.get("run_key") == first.run_key,
+
+
+def saved():
+    """The first run as queue.json has it (saved when the run's end reaches the window, a moment after its
+    status changes)."""
+    try:
+        return {d["id"]: d for d in json.loads((home / "queue.json").read_text())}.get(first.id, {})
+    except (OSError, ValueError):
+        return {}
+
+
+check(wait(lambda: saved().get("fingerprint") == first.fingerprint and saved().get("run_key") == first.run_key, 30),
       "the fingerprint is kept with the run in the queue's history")
 again = first.again()
 check(not again.fingerprint and not again.run_key, "Run again starts with no fingerprint (it is made when it starts)")
