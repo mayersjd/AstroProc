@@ -415,7 +415,7 @@ def _capture_end(rep: Reporter, rec, res, out):
     if g is not None:
         summary["gear_setup"] = g.get("setup")
         summary["gear_check"] = gearcheck.status(g)
-    rep.stage_done(summary, outputs)
+    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
     rep.emit("capture_done", capture=rec["id"], status=status, output=str(out))
     rep.session_done({"ok": "ok", "failed": "error", "no_target": "nothing", GEAR_HELD: "paused"}.get(status, status),
                      out)

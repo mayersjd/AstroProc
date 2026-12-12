@@ -878,7 +878,8 @@ def capture_end(T: DiscTool, rep, rid, res, out) -> list:
     if g is not None:
         summary["gear_setup"] = g.get("setup")
         summary["gear_check"] = gearcheck.status(g)
-    rep.stage_done(summary, {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images})
+    rep.stage_done(summary, {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images},
+                   seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
     rep.emit("capture_done", capture=rid, status=status, output=str(out))
     rep.session_done({"ok": "ok", "failed": "error", "no_target": "nothing", GEAR_HELD: "paused",
                       HANDOFF: "nothing"}.get(status, status), out)

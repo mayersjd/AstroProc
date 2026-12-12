@@ -69,6 +69,10 @@ Solar Eclipse\
   (calibration masters) is referenced by path in `session.json` under
   `reused` (e.g. `"reused": {"inventory": "<folder>", "calibration": "<folder>\\calibration"}`).
 - `--overwrite` writes into the newest folder instead.
+- Each run folder keeps `stage_times.json`: how long each stage took, in order
+  (`stage`, `started`, `seconds`; `total_seconds`), written after each stage by
+  `astrocore.events.Reporter`. A run that carries on in the folder keeps the
+  times already there. AstroProc's Results tab shows them.
 - A gallery or catalogue should treat the `<base>_processed-*` folders (and an
   older plain `<base>`) as versions of one session.
 
@@ -201,7 +205,7 @@ One JSON object per line on stdout. Every event has `event`, `tool` and `time`
 | `stage_start` | `stage`, `total` (int or null) |
 | `progress` | `done`, `total`, `message` |
 | `message` | `level` (`info` or `warning`), `message`; a warning may add `items`, a list of strings: its separate points (settings, frames, servers ...), each shown on a line of its own (`Reporter.warning(text, items=[...])`). Put the list in `items`, not joined into `message` |
-| `stage_done` | `summary` (object), `outputs` (paths; may include `images`, a list of finished image files) |
+| `stage_done` | `summary` (object), `outputs` (paths; may include `images`, a list of finished image files), `seconds` (how long the stage took) |
 | `review_needed` | `message`, `outputs`; the run then ends with `run_done` status `paused` |
 | `run_done` | `status` (`ok`, `paused`, `nothing` or `error`), `outputs` |
 | `items` | `root`, `items`: the `list` command's tree (see *Choosing what to process*) |

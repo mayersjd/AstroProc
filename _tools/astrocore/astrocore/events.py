@@ -13,17 +13,26 @@ Event types:
   stage_start    {"stage": str, "total": int|null}
   progress       {"stage": str, "done": int, "total": int, "message": str}
   message        {"level": "info"|"warning", "message": str, "items": [str] (optional, warnings)}
-  stage_done     {"stage": str, "summary": {...}, "outputs": {...}}
+  stage_done     {"stage": str, "summary": {...}, "outputs": {...}, "seconds": float}
   review_needed  {"stage": str, "message": str, "outputs": {...}}
   run_done       {"status": "ok"|"paused"|"error", "outputs": {...}}
   error          {"message": str, "stage": str|null}
+
+Each stage's time (stage_start to stage_done) is in its stage_done event, and a session whose
+output is a run folder keeps them in that folder's stage_times.json (write_stage_times).
 """
 from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import sys
 import time
+from pathlib import Path
+
+STAGE_TIMES = "stage_times.json"
+# a run folder: <base>_processed-YYYYMMDD-HHMM[-n]_v<version> (astrocore.sessions.new_run_folder)
+_RUN_FOLDER = re.compile(r"_processed-\d{8}-\d{4}(?:-\d+)?_v[\w.+-]+$")
 
 
 def clean(o):
@@ -63,6 +72,10 @@ class Reporter:
         self.stage: str | None = None
         self.session: str | None = None
         self._last_progress = 0.0
+        self._stage_t0: float | None = None
+        self._stage_began: str | None = None
+        self._session_out: Path | None = None
+        self.stage_times: list[dict] = []     # this session's stages: stage, started, seconds
 
     # -- low level -----------------------------------------------------------
     def _line(self, rec: dict) -> str:
@@ -92,6 +105,7 @@ class Reporter:
         self.say(f"Running: {' -> '.join(stages)}")
 
     def session_start(self, name: str, source, out, date: str):
+        self._begin_session(out)
         self.session = name
         self.emit("session_start", source=str(source), out=str(out), date=date)
         self.say(f"\n### {name} ({date})\n    source: {source}\n    output: {out}")
@@ -100,7 +114,37 @@ class Reporter:
         self.emit("session_done", status=status, out=str(out))
         self.session = None
 
+    # -- stage timings -----------------------------------------------------------
+    def _begin_session(self, out) -> None:
+        """A new session: its stage times go to its run folder, if `out` is one. A run that carries
+        on in that folder (after --review, or --overwrite) keeps the times already there."""
+        self._session_out = Path(out) if out and _RUN_FOLDER.search(Path(out).name) else None
+        rec = read_stage_times(self._session_out) if self._session_out is not None else None
+        self.stage_times = [st for st in (rec or {}).get("stages", []) if isinstance(st, dict)]
+
+    def _begin_stage(self) -> None:
+        self._stage_t0 = time.monotonic()
+        self._stage_began = dt.datetime.now().isoformat(timespec="seconds")
+
+    def _end_stage(self, seconds: float | None = None) -> float | None:
+        """The seconds since this stage started (or `seconds`, when the work was timed elsewhere),
+        recorded for the session; None outside a stage."""
+        if self._stage_t0 is None:
+            return None
+        sec = round(float(seconds) if seconds is not None else time.monotonic() - self._stage_t0, 1)
+        self._stage_t0 = None
+        rec = {"stage": self.stage, "started": self._stage_began, "seconds": sec}
+        at = [i for i, st in enumerate(self.stage_times) if st.get("stage") == self.stage]
+        if at:
+            self.stage_times[at[0]] = rec          # the stage again (--overwrite, a second try): its new time
+        else:
+            self.stage_times.append(rec)
+        if self._session_out is not None and not self.quiet:
+            write_stage_times(self._session_out, self.tool, self.session, self.stage_times)
+        return sec
+
     def stage_start(self, stage: str, total: int | None = None, text: str | None = None):
+        self._begin_stage()
         self.stage = stage
         self.emit("stage_start", stage=stage, total=total)
         self.say(f"\n== {stage} ==" + (f"  {text}" if text else ""))
@@ -130,8 +174,16 @@ class Reporter:
         self.emit("message", level="warning", message=text, **({"items": items} if items else {}))
         self.say(f"WARNING: {text}" + "".join(f"\n  - {i}" for i in items))
 
-    def stage_done(self, summary: dict | None = None, outputs: dict | None = None):
-        self.emit("stage_done", summary=summary or {}, outputs=outputs or {})
+    def stage_done(self, summary: dict | None = None, outputs: dict | None = None,
+                   seconds: float | None = None):
+        """The end of the current stage. seconds: its time when the work ran elsewhere (a worker
+        process, whose stage_start is reported only when its result comes back); otherwise the
+        time since stage_start."""
+        sec = self._end_stage(seconds)
+        self.emit("stage_done", summary=summary or {}, outputs=outputs or {},
+                  **({"seconds": sec} if sec is not None else {}))
+        if sec is not None and sec >= 1:
+            self.say(f"   ({self.stage} took {duration_text(sec)})")
         self.stage = None
 
     def review_needed(self, message: str, outputs: dict | None = None):
@@ -145,3 +197,41 @@ class Reporter:
         self.emit("error", message=text, stage=self.stage)
         if not self.quiet:
             print(f"ERROR: {text}", file=self.human, flush=True)
+
+
+def duration_text(seconds: float) -> str:
+    """A stage's time for people: "4.2 s", "3 min 05 s", "1 h 02 min"."""
+    s = float(seconds)
+    if s < 60:
+        return f"{s:.1f} s"
+    m, s = divmod(int(round(s)), 60)
+    if m < 60:
+        return f"{m} min {s:02d} s"
+    h, m = divmod(m, 60)
+    return f"{h} h {m:02d} min"
+
+
+def write_stage_times(folder, tool: str, session: str | None, stages: list[dict]) -> None:
+    """stage_times.json in a run folder: how long each stage of this run took, in order. Rewritten
+    after each stage, so a run that stops partway keeps the stages it finished. Never raises: a
+    timing record must not fail a run."""
+    try:
+        folder = Path(folder)
+        if not folder.is_dir():
+            return
+        rec = {"tool": tool, "session": session, "stages": stages,
+               "total_seconds": round(sum(float(s.get("seconds") or 0) for s in stages), 1)}
+        tmp = folder / (STAGE_TIMES + ".tmp")
+        tmp.write_text(json.dumps(clean(rec), indent=2), encoding="utf-8")
+        tmp.replace(folder / STAGE_TIMES)
+    except (OSError, TypeError, ValueError):
+        pass
+
+
+def read_stage_times(folder) -> dict | None:
+    """A run folder's stage_times.json, or None (none written, or unreadable)."""
+    try:
+        rec = json.loads((Path(folder) / STAGE_TIMES).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return rec if isinstance(rec, dict) and isinstance(rec.get("stages"), list) else None

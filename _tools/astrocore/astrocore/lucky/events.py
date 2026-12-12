@@ -91,6 +91,7 @@ class Reporter(_events.Reporter):
         self.say(f"Running: {' -> '.join(stages)}  ({root})")
 
     def session_start(self, name: str, source, out, date: str | None):
+        self._begin_session(out)
         self.session = name
         self.emit("session_start", session=name, source=str(source), out=str(out), date=date)
         self.say(f"\n### {name} ({date or 'undated'})\n    output: {out}")
@@ -100,6 +101,7 @@ class Reporter(_events.Reporter):
         self.session = None
 
     def stage_start(self, stage: str, total: int | None = None, text: str | None = None):
+        self._begin_stage()
         self.stage = stage
         self._last_progress = 0.0
         self.emit("stage_start", stage=stage, total=total)

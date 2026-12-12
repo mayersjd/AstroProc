@@ -73,7 +73,7 @@ VERSION = re.compile(r"\bv?\d+\.\d+\.\d+(?:[.\w-]*)?\b")
 IMAGE = {".tif", ".tiff", ".png", ".jpg", ".jpeg", ".bmp"}
 ARRAYS = {".npy", ".npz"}
 FITS = {".fits", ".fit", ".fts"}
-SKIP_NAMES = {"log.txt"}
+SKIP_NAMES = {"log.txt", "stage_times.json"}      # timings, different every run
 SKIP_SUFFIX = {".log"}
 # what an online service answered when it failed ("vizier.cfa.harvard.edu: IncompleteRead(...)"):
 # the reason changes from one try to the next, so only that it failed, and where, is compared
