@@ -503,7 +503,8 @@ class MainWindow(QMainWindow):
         self.help_panel.show_tool_readme(tool, self)
 
     def _shortcuts(self) -> None:
-        """Keyboard: run or queue the Run tab's run from anywhere, and go to a tab (UI style guide: Keyboard)."""
+        """Keyboard: run or queue the Run tab's run from anywhere, continue a paused run, and go to a tab (UI
+        style guide: Keyboard)."""
         def key(seq, fn):
             sc = QShortcut(QKeySequence(seq), self)
             sc.activated.connect(fn)
@@ -515,6 +516,12 @@ class MainWindow(QMainWindow):
             key(seq, lambda: press(self.run_panel.run_btn))
         for seq in ("Ctrl+Shift+Return", "Ctrl+Shift+Enter"):
             key(seq, lambda: press(self.run_panel.queue_btn))
+        # Continue a paused run from any tab, such as Results while looking over what it made (#216)
+        def resume(btn):
+            if not self.progress.banner.isHidden() and not btn.isHidden() and btn.isEnabled():
+                btn.click()
+        key("F8", lambda: resume(self.progress.cont))
+        key("Shift+F8", lambda: resume(self.progress.cont_nopause))
         for i in range(min(self.tabs.count(), 9)):
             key(f"Ctrl+{i + 1}", lambda i=i: self.tabs.setCurrentIndex(i))
             self.tabs.setTabToolTip(i, f"{self.tabs.tabText(i)} (Ctrl+{i + 1})")

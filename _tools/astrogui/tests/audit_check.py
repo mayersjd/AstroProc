@@ -158,6 +158,17 @@ pp.append_live("a new line", False, 99)
 check("a new line" in pp.log.toPlainText(), "a newer live line is added")
 check(pp.bar.palette().color(QPalette.ColorRole.Highlight).name() == STATUS_COLOUR["paused"],
       "the bar is in the paused colour, not the selection's indigo")
+# F8 continues a paused run, and Shift+F8 continues to the end, from any tab (#216)
+sc = {k.key().toString(): k for k in w.findChildren(QShortcut)}
+check("(F8" in pp.cont.toolTip() and "(Shift+F8)" in pp.cont_nopause.toolTip(), "Continue's shortcuts are in its tooltips")
+went = []
+pp.continue_requested.disconnect()          # only record it: the window would start the run
+pp.continue_requested.connect(lambda j, rv: went.append((j, rv)))
+w.tabs.setCurrentWidget(w.results_panel)
+app.processEvents()
+sc["F8"].activated.emit()
+sc["Shift+F8"].activated.emit()
+check(went == [(job, None), (job, False)], f"F8 and Shift+F8 continue the paused run from the Results tab ({went})")
 
 job.status, job.error = "failed", "stack blew up"
 pp.update_job()
@@ -165,6 +176,9 @@ app.processEvents()
 check(pp.fail_banner.isVisibleTo(pp) and "failed" in pp.fail_lab.text() and "Run again" in pp.fail_lab.text()
       and "stack blew up" in pp.fail_lab.text(), "a failed run says what failed and what to do, with Run again")
 check(pp.bar.palette().color(QPalette.ColorRole.Highlight).name() == STATUS_COLOUR["failed"], "a failed run's bar is red")
+went.clear()
+sc["F8"].activated.emit()
+check(not went, "F8 does nothing when no run is paused")
 again = []
 pp.retry_requested.disconnect()            # only record it: the window would start the run
 pp.retry_requested.connect(again.append)
