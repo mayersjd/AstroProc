@@ -102,7 +102,7 @@ def tool_info() -> dict:
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done", "session_done",
                    "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to plan", "2": "bad arguments", "4": "a target failed"},
-        "requires": ["astrocore >= 1.5.0 (next to astroplan in _tools)"],
+        "requires": ["astrocore >= 1.8.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
     }
 
@@ -457,9 +457,10 @@ def untracked_from_setup(name: str) -> tuple[float, float, float, str]:
     g, where = G.shared_gear()
     if g is None:
         raise ValueError(f"the gear file can't be read: {where}")
-    found = [s for s in shared.setups(g) if s.name.casefold() == str(name).strip().casefold()]
+    every = shared.setups(g, retired=True)               # a retired setup can still be named
+    found = [s for s in every if s.name.casefold() == str(name).strip().casefold()]
     if not found:
-        names = ", ".join(f"'{s.name}'" for s in shared.setups(g)) or "none"
+        names = ", ".join(f"'{s.name}'" for s in every) or "none"
         raise ValueError(f"no setup '{name}' in the gear file ({where}); the setups there: {names}")
     s = found[0]
     if not s.aperture_mm:
@@ -689,11 +690,11 @@ def _shoot_setup(settings: dict) -> tuple[str, float, bool, float | None, tuple[
     --gear, else gear.use's first, else the only one; shoot.f_ratio (--f-ratio) overrides its ratio."""
     from . import gear as G
     f_over = settings["shoot"].get("f_ratio")
+    use = settings["gear"].get("use") or []
     try:
-        all_ = G.all_setups(settings)
+        all_ = G.all_setups(settings, retired=bool(use))      # a retired setup named in --gear still counts
     except G.NoGear:
         all_ = []
-    use = settings["gear"].get("use") or []
     pick = [s for s in all_ if s.name in use][:1] or (all_ if len(all_) == 1 else [])
     if not pick:
         if f_over:

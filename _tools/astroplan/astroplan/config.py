@@ -157,7 +157,7 @@ def check(cfg: dict) -> None:
     if not use:
         return
     from . import gear as G
-    names = {s.name for s in G.all_setups(cfg)}
+    names = {s.name for s in G.all_setups(cfg, retired=True)}
     missing = [u for u in use if u not in names]
     if missing:
         raise ValueError(f"gear.use names setups that don't exist: {', '.join(missing)} "

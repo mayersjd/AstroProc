@@ -500,12 +500,13 @@ class MainWindow(QMainWindow):
         try:
             mod = gearlib.load_module(self.tools_dir)
             g = mod.load(gearlib.gear_file(self.tools_dir))
-            names, note = [s["name"] for s in g.get("setups", [])], ""
+            gone = gearlib.retired_setups(g)
+            names, note = [s["name"] for s in g.get("setups", []) if s["name"] not in gone], ""
         except gearlib.GearUnavailable:
-            names, note = [], "needs astrocore 0.7 in the tools folder"
+            names, note, gone = [], "needs astrocore 0.7 in the tools folder", set()
         except ValueError as e:
-            names, note = [], f"the gear file can't be read: {e}"
-        self.run_panel.set_gear_setups(names, note)
+            names, note, gone = [], f"the gear file can't be read: {e}", set()
+        self.run_panel.set_gear_setups(names, note, retired=gone)
 
     def _tab_changed(self, idx: int) -> None:
         self._apply_settings_tab()

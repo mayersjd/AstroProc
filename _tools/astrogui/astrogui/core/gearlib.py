@@ -43,3 +43,12 @@ def use_tools_dir(tools_dir: str | Path) -> Path:
     p = gear_file(tools_dir)
     set_gear_file(p)
     return p
+
+
+def retired_setups(gear: dict) -> set[str]:
+    """Names of the setups that are retired (the Gear tab's Retired tick) or use a retired camera or
+    telescope/lens: kept in the file for old results, but left out of the pick lists."""
+    def gone(part: str, name) -> bool:
+        return any(x.get("name") == name and x.get("retired") for x in gear.get(part, []))
+    return {s["name"] for s in gear.get("setups", [])
+            if s.get("retired") or gone("cameras", s.get("camera")) or gone("optics", s.get("optic"))}
