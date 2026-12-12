@@ -77,6 +77,10 @@ Every setting the tool reports, with its default [7]:
 - **Profiles:** *Defaults*; the tool's own settings file, if it has one; and your own profiles, kept in
   AstroProc's data folder (`%APPDATA%\AstroProc\profiles\<tool>\` on Windows). **Save as…** makes a
   profile, and **Import…** turns any config file, such as one from `init-config`, into one.
+- **Export…** saves the settings shown as a file (the ones changed from the defaults, marked with the tool), to
+  keep or to take to another computer, where **Import…** makes a profile from it. An imported file is checked
+  first: a value that doesn't fit its setting (text where a number goes, say) is named and nothing is
+  imported, and a file exported from another tool is asked about.
 - If a tool drops a setting, the profile still opens: that setting is listed and left out of runs.
 
 ## The Queue tab

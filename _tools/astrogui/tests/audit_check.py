@@ -420,6 +420,45 @@ ed.setText("3")
 ed.editingFinished.emit()
 check("Can't use" not in sp.note.text(), "and the line goes when it is fixed")
 
+# Settings: Export… and Import… of one tool's settings (#226)
+st = sp.states["fakeproc"]
+st.values["stack.sigma"] = 4.5
+st.values["stack.method"] = "median"
+out = Path(tempfile.mkdtemp()) / "moved"
+QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(out), "JSON (*.json)"))
+MSG.clear()
+sp.export_file()
+exp = json.loads(out.with_suffix(".json").read_text()) if out.with_suffix(".json").exists() else {}
+check(exp.get("_tool") == "fakeproc" and exp.get("stack") == {"sigma": 4.5, "method": "median"}
+      and "AstroProc" in exp.get("_exported", "") and "general" not in exp,
+      f"Export… saves the changed settings as a file, marked with the tool, .json added ({exp})")
+check(MSG and MSG[-1][0] == "information" and "2 changed" in MSG[-1][2], "and says where it went")
+QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (str(out.with_suffix(".json")), "JSON (*.json)"))
+QMessageBox.question = staticmethod(lambda *a, **k: MSG.append(("question", a[1], a[2])) or QMessageBox.StandardButton.Yes)
+MSG.clear()
+sp.import_file()
+check(not MSG and st.profile.display == "moved" and st.values["stack.sigma"] == 4.5
+      and st.values["stack.method"] == "median" and Path(st.profile.path).exists(),
+      "Import… makes a profile from an exported file, with nothing to ask")
+bad = out.with_name("bad.json")
+bad.write_text(json.dumps({"stack": {"sigma": "three", "use_flat": "yes"}, "general": {"workers": 2}}))
+QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (str(bad), "JSON (*.json)"))
+MSG.clear()
+sp.import_file()
+check(MSG and MSG[-1][0] == "warning" and "Nothing was imported" in MSG[-1][2] and "Stack: Sigma" in MSG[-1][2]
+      and "a number" in MSG[-1][2] and "true or false" in MSG[-1][2] and st.profile.display == "moved"
+      and not (Path(st.profile.path).parent / "bad.json").exists(),
+      "an imported file is checked first: values that don't fit are named, and nothing is imported")
+other = out.with_name("other.json")
+other.write_text(json.dumps({"_tool": "cometproc", "stack": {"sigma": 2.0}}))
+QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (str(other), "JSON (*.json)"))
+QMessageBox.question = staticmethod(lambda *a, **k: MSG.append(("question", a[1], a[2])) or QMessageBox.StandardButton.No)
+MSG.clear()
+sp.import_file()
+check(MSG and MSG[-1][0] == "question" and "cometproc" in MSG[-1][2] and st.profile.display == "moved"
+      and not (Path(st.profile.path).parent / "other.json").exists(),
+      "a file exported from another tool is asked about first (No imports nothing)")
+
 # Gear: Save greyed while there are problems; Folders' Remove greyed with nothing selected
 w.tabs.setCurrentWidget(w.gear_panel)
 app.processEvents()
