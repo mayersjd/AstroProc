@@ -8,8 +8,8 @@ from pathlib import Path
 from PySide6.QtCore import QDir, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
 from PySide6.QtGui import QIcon, QImage, QImageReader, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileSystemModel, QFrame, QGraphicsPixmapItem,
-                               QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QPushButton, QSplitter, QTreeView, QVBoxLayout, QWidget)
+                               QGraphicsScene, QGraphicsView, QHBoxLayout, QInputDialog, QLabel, QListWidget,
+                               QListWidgetItem, QMessageBox, QPushButton, QSplitter, QTreeView, QVBoxLayout, QWidget)
 
 from ..core import gearinfo, runs
 from . import look
@@ -203,6 +203,24 @@ class ResultsPanel(QWidget):
         self.sum_lab.setStyleSheet(f"QLabel {{ border: 1px solid {SURFACE['border']}; border-radius: 4px; padding: 4px 8px; }}")
         self.sum_lab.hide()
         trl.addWidget(self.sum_lab)
+        # your note on the run (note.txt in its folder, #219)
+        self.note_box = QFrame()
+        self.note_box.setObjectName("notebox")
+        self.note_box.setStyleSheet(f"QFrame#notebox {{ border: 1px solid {SURFACE['border']}; border-radius: 4px; }}")
+        nbl = QHBoxLayout(self.note_box)
+        nbl.setContentsMargins(8, 4, 8, 4)
+        self.note_lab = WrapLabel()
+        self.note_lab.setTextFormat(Qt.TextFormat.RichText)
+        self.note_lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        nbl.addWidget(self.note_lab, 1)
+        self.note_btn = QPushButton("Add note…")
+        self.note_btn.setToolTip("A note of your own on this run, such as what you changed or how it came out "
+                                 f"(kept in {runs.NOTE_FILE} in the run's folder)")
+        self.note_btn.clicked.connect(self.edit_note)
+        nbl.addWidget(self.note_btn, 0, Qt.AlignmentFlag.AlignTop)
+        self.note_box.hide()
+        self._note_run: Path | None = None
+        trl.addWidget(self.note_box)
         # the gear the run used (gear.json, or "gear" in session.json), when the folder has a record
         self.gear_box = QFrame()
         self.gear_box.setObjectName("gearbox")
@@ -267,6 +285,8 @@ class ResultsPanel(QWidget):
         self.files.clear()
         self.sum_lab.hide()
         self.gear_box.hide()
+        self.note_box.hide()
+        self._note_run = None
         self.tree.hide()
         self.note.setText("")
         self.images_empty.set_text(NO_LIBRARY)
@@ -299,6 +319,7 @@ class ResultsPanel(QWidget):
             self.path_lab.setText(f"No results yet: {processed} appears after the first run.")
             self.latest.clear()
             self.sum_lab.hide()
+            self.note_box.hide()
             self.tree.hide()
             self.images_empty.set_text(NO_RESULTS)
             self.latest_empty.set_text("No runs yet: each tool's newest runs appear here.")
@@ -333,6 +354,7 @@ class ResultsPanel(QWidget):
         self.folder = folder
         self.path_lab.setText(str(folder))
         self._show_summary(folder)
+        self._show_note(folder)
         self._show_gear(folder)
         self.gen += 1
         self.pool.clear()           # thumbnails still queued for the previous folder are not wanted
@@ -382,7 +404,8 @@ class ResultsPanel(QWidget):
         for r in found:
             it = QListWidgetItem(r.short_label)
             it.setData(Qt.ItemDataRole.UserRole, str(r.path))
-            it.setToolTip(str(r.path))
+            note = runs.read_note(r.path)
+            it.setToolTip(str(r.path) + (f"\n\nYour note: {note}" if note else ""))
             self.latest.addItem(it)
         self.latest_empty.set_text("" if found else "No runs yet: each tool's newest runs appear here.")
 
@@ -414,6 +437,43 @@ class ResultsPanel(QWidget):
             head = f"In {html.escape(Path(folder).name)}, all its runs together"
         self.sum_lab.setText(f"<b>{head}</b><br>" + "<br>".join(lines))
         self.sum_lab.show()
+
+    def _show_note(self, folder: Path) -> None:
+        """The note on the run this folder is (or is in), with Add note… or Edit note…; hidden outside a run."""
+        run = runs.run_of(Path(folder), self.root)
+        self._note_run = run.path if run else None
+        if run is None:
+            self.note_box.hide()
+            return
+        text = runs.read_note(run.path)
+        if text:
+            self.note_lab.setText("<b>Your note</b><br>" + html.escape(text, quote=False).replace("\n", "<br>"))
+            self.note_btn.setText("Edit note…")
+        else:
+            self.note_lab.setText(f"<span style='color:{MUTED}'>No note on this run yet.</span>")
+            self.note_btn.setText("Add note…")
+        self.note_box.show()
+
+    def edit_note(self) -> bool:
+        """Add or edit the note on the run shown (an empty note removes it). True when it was saved."""
+        if self._note_run is None:
+            return False
+        run = runs.parse_run(self._note_run, self.root)
+        old = runs.read_note(self._note_run)
+        text, ok = QInputDialog.getMultiLineText(
+            self, "Note on this run", f"Your note on {run.label if run else self._note_run.name}. It is kept in "
+                                      f"{runs.NOTE_FILE} in the run's folder; leave it empty to remove it.", old)
+        if not ok or text.strip() == old:
+            return False
+        try:
+            runs.write_note(self._note_run, text)
+        except OSError as e:
+            QMessageBox.warning(self, "Note on this run", f"Couldn't save the note in {self._note_run}:\n{e}\n\n"
+                                "Check that you can write to the results folder, then try again.")
+            return False
+        self._show_note(self.folder or self._note_run)
+        self.refresh_latest()
+        return True
 
     def _show_gear(self, folder: Path) -> None:
         """The gear the run in this folder (or the one above it) used, from the tool's own record."""

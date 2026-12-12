@@ -105,6 +105,9 @@ stamped with its date, time and version [9].
   in the status bar opens its folder.
 - **This run produced** says when the run was made and with which version, how many pictures it made,
   its other files, its size, how long it took, stage by stage, and how many gear warnings it gave.
+- **Your note**: **Add note…** keeps a note of your own on a run, such as what you changed or how it came
+  out, in `note.txt` in the run's folder. It shows under the summary and in the Latest runs list's
+  tooltip; **Edit note…** changes it, and an empty note removes it.
 - **Thumbnails** show every picture in the folder and below it, `finished` first. Double-click one to
   view it: the mouse wheel zooms, and the arrow keys step through the pictures. Other files, CSV, JSON,
   TIFF, FITS and MP4, open in their usual program.

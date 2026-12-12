@@ -77,6 +77,8 @@ Solar Eclipse\
   the tool, time, session, stage and error, then the stack trace. The same trace
   is in the `error` event, and AstroProc offers to copy it and puts it in a bug
   report.
+- AstroProc keeps the user's note on a run in `note.txt` in its run folder
+  (plain text, written only by AstroProc's Results tab). Tools leave it alone.
 - A gallery or catalogue should treat the `<base>_processed-*` folders (and an
   older plain `<base>`) as versions of one session.
 

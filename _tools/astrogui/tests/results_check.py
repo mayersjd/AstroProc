@@ -98,6 +98,19 @@ check(tl == "Took 1 h 05 min: inventory 12.3 s, stack 3 min 05 s, finish 1 h 02 
 check(runs.summarize(run_b, proc).stage_times == [], "an unreadable stage_times.json is left out")
 (run_b / "stage_times.json").unlink()
 
+# ---------------------------------------------------------------- a note on a run (#219)
+before = runs.summarize(run_a, proc)
+check(runs.read_note(run_a) == "" and before.note == "", "a run has no note to begin with")
+runs.write_note(run_a, "  Tried sigma 2.5; the rings are sharper.\nKeep this one.  ")
+after = runs.summarize(run_a, proc)
+check((run_a / runs.NOTE_FILE).read_text(encoding="utf-8") == "Tried sigma 2.5; the rings are sharper.\nKeep this one.\n"
+      and after.note.startswith("Tried sigma") and runs.summarize(run_a / "finished", proc).note == after.note,
+      "a note is kept in note.txt in the run's folder, and found from inside the run")
+check(after.files == before.files and after.size == before.size and after.newest == before.newest,
+      "the note isn't counted as something the run produced")
+runs.write_note(run_a, "   ")
+check(not (run_a / runs.NOTE_FILE).exists() and runs.read_note(run_a) == "", "an empty note removes the file")
+
 # ---------------------------------------------------------------- the Results link
 top = tmp / "AstroProc"
 (top / "_tools").mkdir(parents=True)
@@ -140,12 +153,30 @@ else:
     txt = panel.sum_lab.text()
     check(not panel.sum_lab.isHidden() and "This run produced" in txt and "3 pictures, 2 of them finished" in txt,
           "the run summary is shown above the pictures")
+    from PySide6.QtWidgets import QInputDialog
+    check(not panel.note_box.isHidden() and panel.note_btn.text() == "Add note…" and "No note" in panel.note_lab.text(),
+          "a run shows Add note… when it has none")
+    QInputDialog.getMultiLineText = staticmethod(lambda *a, **k: ("Clouds after 23:00 & <rings> blurred.", True))
+    check(panel.edit_note() and runs.read_note(run_a) == "Clouds after 23:00 & <rings> blurred.",
+          "Add note… saves the note in the run's folder")
+    check(panel.note_btn.text() == "Edit note…" and "Your note" in panel.note_lab.text()
+          and "&lt;rings&gt;" in panel.note_lab.text(), "the note is shown above the pictures, as text")
+    item = next(panel.latest.item(i) for i in range(panel.latest.count())
+                if panel.latest.item(i).data(0x0100) == str(run_a))
+    check("Your note: Clouds" in item.toolTip(), "and in the Latest runs list's tooltip")
+    asked = []
+    QInputDialog.getMultiLineText = staticmethod(lambda *a, **k: asked.append(a[3]) or ("", True))
+    check(panel.edit_note() and asked == ["Clouds after 23:00 & <rings> blurred."] and runs.read_note(run_a) == ""
+          and panel.note_btn.text() == "Add note…", "Edit note… starts from the note; emptied, the note goes")
+    panel.select_folder(str(proc / "Jupiter"))
+    check(panel.note_box.isHidden() and not panel.edit_note(), "a folder that isn't a run has no note")
     empty = tmp / "lib" / "_processed" / "Empty"
     empty.mkdir()
     panel.select_folder(str(empty))
     check("Nothing produced" in panel.sum_lab.text(), "an empty folder says nothing was produced")
     panel.set_root(tmp / "gone" / "_processed")
-    check(panel.latest.count() == 0 and panel.sum_lab.isHidden(), "no _processed: no list, no summary")
+    check(panel.latest.count() == 0 and panel.sum_lab.isHidden() and panel.note_box.isHidden(),
+          "no _processed: no list, no summary, no note")
 
     j = Job(tool="fakeproc", title="x")
     check(result_folder(None) is None and result_folder(j) is None, "a run that wrote nothing has no results folder")

@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.13.0
+
+- A note of your own on a run: **Add note…** in the Results tab keeps it in `note.txt` in the run's folder, and it shows under the run's summary and in the Latest runs tooltip (#219). It's a file of its own rather than part of `report.json`, which the tools write again when a run continues.
+
 ## 1.12.0
 
 - In the Settings tab, a **Reset** beside each changed setting sets it back to its default (unsaved, like **All defaults**); it also clears a value that won't parse. The filter and the bold changed values were there already (#218).
