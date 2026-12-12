@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3
+
+- An unexpected error in a plan, the sky, a frame, the eclipses or a shooting plan is reported with its stack trace in the error event. Needs astrocore 1.5.0 (#241).
+
 ## 1.1.2
 
 - `--site` and `--site-name` on one command line are refused with exit code 2 and "give --site or --site-name, not both". Before, the run planned for the saved site and dropped the typed coordinates without a word.

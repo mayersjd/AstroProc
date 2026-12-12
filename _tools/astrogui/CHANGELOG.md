@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.6.0
+
+- A run that stops on an unexpected error says so on its banner, keeps the stack trace, and offers **Copy error**: the error and trace, with paths, your name and your site taken out, for a GitHub issue. **Bug report** includes the run's `crash.txt` (#241).
+
 ## 1.5.0
 
 - The Results tab says how long a run took, stage by stage, from its `stage_times.json` (#236).
