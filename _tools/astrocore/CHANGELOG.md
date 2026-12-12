@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0
+
+- Retired gear: `"retired": true` on a setup, camera, telescope or lens, accessory, filter or mount keeps it in the gear file for old results but leaves it out of `setups()` (pass `retired=True` for all of them) and of automatic matching. A setup is retired when it, its camera or its optic is. A folder assigned to a retired setup still uses it, `resolve()` still finds it by name (`--gear-setup`), and `Setup.retired` and the setup record say so (#215).
+
 ## 1.7.0
 
 - The contact sheets come with `contact_sheets/tiles.json`: where each frame's thumbnail is on its sheet and which file it is, so a viewer can show that frame's row of `manifest.csv` (#225).

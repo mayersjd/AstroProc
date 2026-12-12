@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.4
+
+- Retired gear setups (the Gear tab's Retired tick, or one on their camera or optic) are left out of the setups compared, unless `gear.use` (`--gear`) names them; `--setup NAME` for untracked shots still finds them. Needs astrocore 1.8.0 (#215).
+
 ## 1.1.3
 
 - An unexpected error in a plan, the sky, a frame, the eclipses or a shooting plan is reported with its stack trace in the error event. Needs astrocore 1.5.0 (#241).
