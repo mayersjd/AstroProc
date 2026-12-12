@@ -196,6 +196,64 @@ class QueueController(QObject):
             self.job_finished.emit(j)
         self._maybe_next()
 
+    # ---------------------------------------------------------------- after a restart (#217)
+    def resume_point(self) -> dict | None:
+        """What to offer at the next start if AstroProc quits now: the run that would be stopped, and whether the
+        queue was running with runs still waiting. None when nothing would be cut short."""
+        j = self.running_job
+        waiting = self.auto and bool(self.queued())
+        if j is None and not waiting:
+            return None
+        return {"job": j.id if j else None, "queue": waiting}
+
+    def crash_point(self) -> dict | None:
+        """The run AstroProc found running at this start (it stopped without quitting, so there's no resume
+        point): offered again, on its own, as the queue's state isn't known."""
+        ids = [i for i in self.store.interrupted if self.job(i)]
+        return {"job": ids[-1], "queue": False} if ids else None
+
+    def resume_text(self, point: dict | None) -> str:
+        """The question for picking up where AstroProc stopped, or "" when there's nothing left to pick up."""
+        if not point:
+            return ""
+        j = self.job(point.get("job") or "")
+        if j is not None and j.status != STATUS_CANCELLED:
+            j = None
+        n = len(self.queued()) if point.get("queue") else 0
+        if j is None and not n:
+            return ""
+        more = f"{n} more run{'s' if n != 1 else ''}" if n else ""
+        if j is not None:
+            head = f"AstroProc was closed while “{j.describe()}” was running"
+            head += f", with {more} waiting in the queue." if more else "."
+            ask = "Run it again from the start" + (" and carry on with the queue?" if n else "?")
+        else:
+            head = f"AstroProc was closed while the queue was running, with {more} waiting."
+            ask = "Carry on with the queue?"
+        later = ["Not now: nothing starts."]
+        if self.queued():
+            later.append("The waiting runs stay in the Queue tab.")
+        if j is not None:
+            later.append("Run again in the Queue tab runs the stopped run.")
+        return f"{head}\n\n{ask}\n\n" + " ".join(later)
+
+    def resume(self, point: dict | None) -> Job | None:
+        """Pick up where AstroProc stopped: the stopped run again, first in the queue, then the queue if it was
+        running. Returns the new run, if there is one."""
+        if not point:
+            return None
+        old = self.job(point.get("job") or "")
+        new = None
+        if old is not None and old.status == STATUS_CANCELLED:
+            new = old.again()
+            self.add(new, front=True)
+        if point.get("queue") and self.queued():
+            self.start_queue()
+        elif new is not None:
+            self._one_shot = new.id
+            self._maybe_next()
+        return new
+
     def shutdown(self) -> None:
         if self.current and self.current.running:
             self.current.cancel()

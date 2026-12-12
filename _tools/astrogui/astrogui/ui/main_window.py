@@ -72,6 +72,7 @@ class MainWindow(QMainWindow):
         self.tools: dict[str, Tool] = {}
         self._loading = False
         self._setup_all_offered = False     # asked once per start (a release's first start)
+        self._resume_offered = False        # picking up after quitting mid-run: asked once per start (#217)
         self.queue = QueueController(self)
         self.queue.stop_long_stages = bool(self.app_settings.get("stop_long_stages", False))
         self.doctor_dialog: DoctorDialog | None = None
@@ -403,6 +404,9 @@ class MainWindow(QMainWindow):
             self._setup_all_offered = True
             if offer_setup_all(tools, self.tools_dir):
                 QTimer.singleShot(0, self.offer_setup_all)
+        if not self._resume_offered:
+            self._resume_offered = True
+            QTimer.singleShot(0, self._offer_resume_when_free)
         if self._tour_pending:
             QTimer.singleShot(300, self._start_due_tour)        # after the set-up question, if there is one
 
@@ -427,6 +431,29 @@ class MainWindow(QMainWindow):
                 return False
         job = Job(tool=SETUP_ALL, command=SETUP_ALL, root=str(self.tools_dir))
         self.queue.add(job, front=True, start=True)
+        return True
+
+    def _offer_resume_when_free(self) -> None:
+        if QApplication.activeModalWidget() is not None:       # the set-up question is still open
+            QTimer.singleShot(500, self._offer_resume_when_free)
+            return
+        self.offer_resume()
+
+    def offer_resume(self, ask: bool = True) -> bool:
+        """At start, after quitting mid-run (or AstroProc stopping without quitting): offer to run the stopped run
+        again and carry on with the queue. Asked once; nothing runs without a yes. True when it picked up."""
+        point = self.app_settings.get("resume_queue") or self.queue.crash_point()
+        if self.app_settings.get("resume_queue") is not None:
+            self.app_settings.set("resume_queue", None)        # offered once, whatever the answer
+            self.app_settings.save()
+        text = self.queue.resume_text(point)
+        if not text:
+            return False
+        if ask:
+            r = QMessageBox.question(self, "Pick up where you left off", text)
+            if r != QMessageBox.StandardButton.Yes:
+                return False
+        self.queue.resume(point)
         return True
 
     def _tool_selected(self, item, _prev) -> None:
@@ -845,13 +872,15 @@ class MainWindow(QMainWindow):
             return
         j = self.queue.running_job
         if j:
-            r = QMessageBox.question(self, "Quit AstroProc", f"“{j.describe()}” is still running. Stop it and quit?")
+            r = QMessageBox.question(self, "Quit AstroProc", f"“{j.describe()}” is still running. Stop it and quit?\n\n"
+                                     f"At the next start, AstroProc offers to run it again.")
             if r != QMessageBox.StandardButton.Yes:
                 ev.ignore()
                 return
         if self.doctor_dialog is not None:
             self.doctor_dialog.stop()
         self.run_panel.remember()
+        self.app_settings.set("resume_queue", self.queue.resume_point())     # offered at the next start (#217)
         self.app_settings.set("geometry", self.saveGeometry().toBase64().data().decode())
         self.app_settings.save()
         self.queue.shutdown()

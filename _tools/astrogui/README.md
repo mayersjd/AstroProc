@@ -86,7 +86,10 @@ Every setting the tool reports, with its default [7]:
   next run.
 - **Run selected next**, the arrows to reorder, **Run again** and **Log**. Click a run to see its log.
 
-Closing AstroProc stops a running job; queued runs are kept for next time [8].
+Closing AstroProc stops a running job; queued runs are kept for next time [8]. At the next start, AstroProc
+offers to run the stopped run again from the start, first in the queue, and to carry on with the queue if it
+was running. Nothing starts until you say yes, and it asks once; **Not now** leaves the runs in the Queue tab,
+where **Run again** runs the stopped one.
 
 ## The Results tab
 
