@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0
+
+- The scan's warning for files that can't be read now names each one and why ("Light_003.fits (cut short: 128,160 of 254,880 bytes)", "an empty file"), up to five, instead of only counting them; they are still left out as class `error`. New `inventory.file_damage` (an empty file, or a FITS file shorter than its header says) and `inventory.unreadable_warning` (#237).
+
 ## 1.5.0
 
 - Crash capture: `Reporter.crash(e)` reports an unexpected error with its stack trace in the `error` event (`traceback`), saves it as `crash.txt` in the session's run folder (`crash_file`) and prints it in the readable output; `Reporter.crashed(message, trace)` does the same for a trace caught in a worker process. `clitools.failed` uses it, so deepskyproc's and eclipseproc's unexpected errors are saved too (#241).

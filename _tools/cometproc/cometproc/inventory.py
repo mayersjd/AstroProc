@@ -234,6 +234,8 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
     plan = _inv.plan_calibration(groups, sets, session.night, dsk_settings, smalls, out, rep,
                                  hand_flat_alternatives=False)
     check, warnings = _inv.plan_warnings(plan, sets, session.night)
+    if unread := _inv.unreadable_warning(frames):
+        warnings.append(unread)
     n_starlike = sum(1 for f in frames if comets[f.path].get("star_like") and f.cls != "light")
     if n_starlike:
         warnings.append(f"{n_starlike} frame(s) show no comet-like object: their brightest object fades like a "

@@ -106,7 +106,9 @@ more than 1 % over the night gives a warning [11].
 A run has five **stages** [12]:
 
 1. **Inventory** sorts every frame, finds the comet in it, grades it, and plans the calibration. A frame
-   whose only bright object is a star, from aiming at a bright star or losing the comet, is rejected.
+   whose only bright object is a star, from aiming at a bright star or losing the comet, is rejected. A
+   file that can't be read, such as an empty file or a copy cut short, is left out, and the warning
+   names it and why.
 2. **Calibrate** builds the master bias, dark and flat frames, as deep-sky processing does.
 3. **Locate** finds the comet and the stars in every frame, aligns every frame twice, on the stars and on
    the comet, and checks against JPL Horizons and the plate solve.
