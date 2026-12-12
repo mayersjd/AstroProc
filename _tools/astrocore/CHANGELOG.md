@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.14
+
+- A SER capture that ends before its header's frame count (a crash or a full disk while recording) is now reported: sources.cut_short() gives "capture cut short: 14 of 80 frames", and the Sun and Moon tools warn with it.
+
 ## 1.1.13
 
 - Frame records share astrocore's add_note and time, from a new FrameBase that eclipseproc's Frame builds on too; frame fields and manifest columns are unchanged.

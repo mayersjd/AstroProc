@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -157,3 +158,33 @@ def test_list_on_an_empty_library_says_what_it_looks_for(tmp_path):
     warn = [e["message"] for e in ev if e["event"] == "message" and e.get("level") == "warning"]
     assert warn and "no Moon captures found" in warn[0], ev
     assert next(e for e in ev if e["event"] == "items")["items"] == []
+
+
+SAMPLE_SER = HERE.parents[1] / "sample_data" / "library" / "Moon/2026-05-26/moon_0200.ser"
+
+
+def _cut_short(ser: Path, dst: Path, keep: int) -> Path:
+    """A copy of a SER that ends after `keep` frames, its header still giving the full count (#109)."""
+    import struct
+    data = ser.read_bytes()
+    head = data[:178]
+    _lu, color, _le, w, h, depth, _n = struct.unpack("<7i", head[14:42])
+    frame = w * h * (3 if color in (100, 101) else 1) * (2 if depth > 8 else 1)
+    dst.write_bytes(data[:178 + keep * frame])
+    return dst
+
+
+def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path):
+    """A SER that ends before its header's frame count, as after a crash or a full disk (#109): the
+    frames that are there are stacked, and the report and the log say the capture was cut short."""
+    short = _cut_short(SAMPLE_SER, tmp_path / "cut.ser", 12)
+    out = tmp_path / "out"
+    env = dict(os.environ, ASTRO_GEAR=str(HERE.parents[1] / "sample_data" / "sample_gear.json"),
+               ASTRO_SITE=str(HERE.parents[1] / "sample_data" / "sample_site.json"), PYTHONUTF8="1")
+    r = subprocess.run([sys.executable, "-m", "lunarproc", "file", str(short), "--out", str(out), "--overwrite"],
+                       capture_output=True, text=True, env=env, cwd=str(HERE.parent))
+    assert r.returncode == 0, r.stderr[-2000:]
+    want = "capture cut short: 12 of 30 frames"
+    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert any(w.startswith(want) for w in report["warnings"]), report["warnings"]
+    assert want in r.stdout + r.stderr

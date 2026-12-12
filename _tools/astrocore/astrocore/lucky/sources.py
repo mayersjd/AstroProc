@@ -66,6 +66,7 @@ class SerSource:
         frame_bytes = w * h * planes * bpp
         size = self.path.stat().st_size
         avail = (size - 178) // frame_bytes
+        self.n_frames_header = int(n)      # what the header says, for cut_short(): 0 while still recording
         if n <= 0 or n > avail:  # truncated / unfinished capture
             n = int(avail)
         self.n_frames = int(n)
@@ -784,6 +785,16 @@ def _kind_of(ext):
         return "images"
     if ext in VIDEO_EXTS:
         return "video"
+    return None
+
+
+def cut_short(src) -> str | None:
+    """A warning when a capture holds fewer frames than its header says (a crash or a full disk while
+    recording, #109): "capture cut short: 14 of 80 frames". The frames that are there are read as usual.
+    None for a whole capture, one whose header gives no count, and any kind without a header count."""
+    said = getattr(src, "n_frames_header", 0) or 0
+    if said > src.n_frames:
+        return f"capture cut short: {src.n_frames} of {said} frames (the file ends early; the {src.n_frames} are stacked)"
     return None
 
 

@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.2.9
+
+- A SER capture cut short by a crash or a full disk while recording is still stacked from the frames it holds, and now says so in its warnings: "capture cut short: 14 of 80 frames". Needs astrocore 1.1.14.
+
 ## 0.2.8
 
 - `lunarproc info` says it needs astrocore 1.1.1 or newer, the version it checks for when it starts (it said 1.0). The requirements.txt comment, pyproject.toml and the check agree, and a test in `dev/tests/test_packaging.py` keeps the four in step.
