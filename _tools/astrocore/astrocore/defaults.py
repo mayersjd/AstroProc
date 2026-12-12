@@ -65,6 +65,10 @@ DEFAULTS: dict = {
         "flat_min_level": 0.10,       # flat below this fraction of its peak = outside the image circle
         "hot_sigma": 8.0,             # hot pixels: this many robust sigmas above the master dark's median
         "hot_from_lights": True,      # no dark at all: find hot pixels from the median of the lights
+        "cold_sigma": 10.0,           # cold pixels: this many robust sigmas below the master dark's median
+        "cold_flat_level": 0.5,       # cold pixels: below this fraction of their neighbours in the flat (0 = off)
+        "bad_line_fraction": 0.5,     # a row or column with more than this share of bad pixels is dead
+        "keep_bad_pixel_maps": True,  # keep each camera's bad-pixel map; a night with no darks uses it
         "share_library_masters": True,     # masters from the calibration library are built once and shared
         "workers": 0,                 # 0 = min(4, CPU count - 1); each worker holds ~0.5 GB
     },

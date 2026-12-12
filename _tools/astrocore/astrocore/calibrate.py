@@ -8,7 +8,9 @@ masters each light group needs:
              each light from the hot/warm-pixel pattern (dark optimisation), else the exposure ratio)
   flat       calibrated by its dark flat (else bias, else the black level), each Bayer
              channel normalised to 1.0 at its 95th percentile, plus a mask of the usable field
-  hot        hot pixels, from the dark (else from the lights themselves)
+  hot        the bad-pixel map: hot pixels, cold pixels and dead rows and columns, from the dark
+             (and the flat); a night with no dark uses the camera's stored map (else the hot
+             pixels from the lights themselves)
 
 Each master is a sigma-clipped mean, computed in two streaming passes so
 memory stays bounded however many frames there are. Masters from the
@@ -21,13 +23,18 @@ the stack stage calibrates each frame in memory as it loads it.
 Files (in <out>/calibration/):
   calibration.json      for each light group: the masters it uses; plus every master's statistics
   previews/*.png        stretched views of each master, for checking by eye
-  *.npy                 masters built from this night's own frames, hot-pixel maps
+  *.npy                 masters built from this night's own frames, bad-pixel maps
+
+Bad-pixel maps are also kept per camera (and sensor size) beside the shared masters
+(..\\<SHARED_CALIBRATION_DIR>\\bad_pixel_maps\\), the one from the newest darks, so a night
+with no darks still has its cold pixels and dead lines repaired.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import warnings
 from concurrent.futures import as_completed
 from pathlib import Path
 
@@ -265,7 +272,9 @@ def _highpass_at(x: np.ndarray, idx: np.ndarray) -> np.ndarray:
 
 
 def fix_hot(img: np.ndarray, hot: np.ndarray, cfa) -> np.ndarray:
-    """Replace hot pixels by the median of their same-colour neighbours (in place)."""
+    """Replace bad pixels (hot, cold, dead lines) by the median of their good same-colour
+    neighbours in a 5x5 block of that colour (in place). Bad neighbours are left out, so a dead
+    column is filled from the columns beside it."""
     if hot is None or not hot.any():
         return img
     for _, sl in channel_slices(cfa).items():
@@ -274,8 +283,140 @@ def fix_hot(img: np.ndarray, hot: np.ndarray, cfa) -> np.ndarray:
             if not h.any():
                 continue
             plane = img[s]
-            plane[h] = ndimage.median_filter(plane, size=3, mode="nearest")[h]
+            ys, xs = np.nonzero(h)
+            vals, ok = [], []
+            for dy in (-2, -1, 0, 1, 2):
+                for dx in (-2, -1, 0, 1, 2):
+                    if dy == 0 and dx == 0:
+                        continue
+                    y = ys + dy
+                    x = xs + dx
+                    inside = (y >= 0) & (y < plane.shape[0]) & (x >= 0) & (x < plane.shape[1])
+                    yc, xc = np.clip(y, 0, plane.shape[0] - 1), np.clip(x, 0, plane.shape[1] - 1)
+                    vals.append(plane[yc, xc])
+                    ok.append(inside & ~h[yc, xc])
+            v = np.where(np.stack(ok, 1), np.stack(vals, 1), np.nan)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)       # all neighbours bad: left as it is
+                rep = np.nanmedian(v, axis=1)
+            good = np.isfinite(rep)
+            plane[ys[good], xs[good]] = rep[good]
     return img
+
+
+fix_bad = fix_hot
+
+
+# --------------------------------------------------------------------------- bad pixels (#205)
+
+BAD_MAP_DIR = "bad_pixel_maps"
+
+
+def cold_from_dark(dark: np.ndarray, cfa, sigma: float) -> np.ndarray:
+    """Pixels whose dark signal stands far below the rest of their colour (dead or stuck low)."""
+    cold = np.zeros(dark.shape, bool)
+    for _, sl in channel_slices(cfa).items():
+        for s in sl:
+            d = dark[s]
+            med = float(np.median(d[::3, ::3]))
+            mad = 1.4826 * float(np.median(np.abs(d[::3, ::3] - med))) or 1.0
+            cold[s] |= d < med - sigma * mad
+    return cold
+
+
+def cold_from_flat(flat: np.ndarray, cfa, level: float, mask: np.ndarray | None = None) -> np.ndarray:
+    """Pixels that answer light far less than their same-colour neighbours: below `level` times
+    the median of the 5x5 block of their colour. Dust shadows are wide and shallow, so they stay;
+    the edge of the image circle (outside the flat's usable field, eroded) is left alone."""
+    cold = np.zeros(flat.shape, bool)
+    inside = np.ones(flat.shape, bool) if mask is None else ndimage.binary_erosion(mask, iterations=8)
+    for _, sl in channel_slices(cfa).items():
+        for s in sl:
+            p = flat[s]
+            local = ndimage.median_filter(p, size=5, mode="nearest")
+            cold[s] |= inside[s] & (local > 0) & (p < level * local)
+    return cold
+
+
+def dead_lines(bad: np.ndarray, fraction: float) -> tuple[list[int], list[int]]:
+    """Rows and columns where more than `fraction` of the pixels are bad: dead lines."""
+    if not 0 < fraction < 1:
+        return [], []
+    rows = np.flatnonzero(bad.mean(axis=1) > fraction)
+    cols = np.flatnonzero(bad.mean(axis=0) > fraction)
+    return [int(r) for r in rows], [int(c) for c in cols]
+
+
+def bad_pixel_map(cfa, cs: dict, thermal: np.ndarray | None = None, flat: np.ndarray | None = None,
+                  flat_mask: np.ndarray | None = None) -> dict:
+    """Hot and cold pixels and dead rows and columns from a master dark (its dark signal, the bias
+    taken off where there is one) and/or a master flat: {"map", "hot", "cold", "rows", "cols"}."""
+    shape = (thermal if thermal is not None else flat).shape
+    hot = np.zeros(shape, bool)
+    cold = np.zeros(shape, bool)
+    if thermal is not None:
+        hot |= hot_from_dark(thermal, cfa, cs["hot_sigma"])
+        cold |= cold_from_dark(thermal, cfa, cs.get("cold_sigma", 10.0))
+    if flat is not None and cs.get("cold_flat_level", 0.5) > 0:
+        cold |= cold_from_flat(flat, cfa, cs.get("cold_flat_level", 0.5), flat_mask) & ~hot
+    bad = hot | cold
+    rows, cols = dead_lines(bad, cs.get("bad_line_fraction", 0.5))
+    bad[rows, :] = True
+    bad[:, cols] = True
+    return {"map": bad, "hot": int(hot.sum()), "cold": int(cold.sum()), "rows": rows, "cols": cols}
+
+
+def bad_map_path(maps_dir: Path, camera: str, shape) -> Path:
+    return Path(maps_dir) / f"{_slug(camera or 'camera')}_{int(shape[0])}x{int(shape[1])}.npy"
+
+
+def store_bad_map(maps_dir: Path, camera: str, bad: dict, date: str, source: str) -> Path | None:
+    """Keep a camera's bad-pixel map (from darks) for nights with none. The map from the newest
+    darks wins: an older night run later doesn't replace it. Returns the stored map, or None."""
+    path = bad_map_path(maps_dir, camera, bad["map"].shape)
+    meta = path.with_suffix(".json")
+    if meta.exists() and path.exists():
+        try:
+            old = json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            old = {}
+        if str(old.get("date") or "") > str(date or ""):
+            return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.stem + ".partial.npy")
+    np.save(tmp, bad["map"].astype(np.uint8))
+    os.replace(tmp, path)
+    write_json(meta, {"camera": camera, "shape": list(bad["map"].shape), "date": date or "", "from": source,
+                      "hot": bad["hot"], "cold": bad["cold"], "rows": bad["rows"], "cols": bad["cols"]})
+    return path
+
+
+def load_bad_map(maps_dir: Path, camera: str, shape) -> tuple[np.ndarray, dict] | None:
+    """The camera's stored bad-pixel map for this sensor size, with its description; None if none."""
+    path = bad_map_path(maps_dir, camera, shape)
+    meta = path.with_suffix(".json")
+    if not (path.exists() and meta.exists()):
+        return None
+    try:
+        m = np.load(path).astype(bool)
+        info = json.loads(meta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if m.shape != tuple(shape):
+        return None
+    return m, info
+
+
+def describe_bad(b: dict) -> str:
+    parts = [f"{b.get('hot', 0)} hot", f"{b.get('cold', 0)} cold"]
+    rows, cols = b.get("rows") or [], b.get("cols") or []
+    if rows:
+        parts.append(("dead row " if len(rows) == 1 else "dead rows ") + ", ".join(map(str, rows[:8]))
+                     + (" ..." if len(rows) > 8 else ""))
+    if cols:
+        parts.append(("dead column " if len(cols) == 1 else "dead columns ") + ", ".join(map(str, cols[:8]))
+                     + (" ..." if len(cols) > 8 else ""))
+    return ", ".join(parts)
 
 
 # --------------------------------------------------------------------------- stage
@@ -291,6 +432,7 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     plan = read_plan(out / "calibration_plan.csv")
     sets = {s["id"]: s for s in json.loads((out / "calibration_sets.json").read_text(encoding="utf-8"))["sets"]}
     shared = library / settings["general"]["output_dirname"] / "_calibration" / SHARED_CALIBRATION_DIR / "masters"
+    maps_dir = shared.parent / BAD_MAP_DIR
     from .resources import workers_for
     workers = cs["workers"] or workers_for(0.5, 4)
 
@@ -360,7 +502,7 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     for row in plan:
         g = row["group"]
         info = {"bias": None, "dark": None, "dark_scale": None, "flat": None, "flat_mask": None,
-                "hot": None, "dark_optimise": bool(cs.get("dark_optimise", True)), "notes": [],
+                "hot": None, "bad_pixels": None, "dark_optimise": bool(cs.get("dark_optimise", True)), "notes": [],
                 "sets": {r: row.get(r, "none") for r in ("bias", "dark", "flat")}}
         b, d, f = row.get("bias", "none"), row.get("dark", "none"), row.get("flat", "none")
         if b in entries:
@@ -375,22 +517,60 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
         if f in entries:
             info["flat"] = entries[f]["file"]
             info["flat_mask"] = entries[f].get("mask_file")
-        # hot pixels
+        # bad pixels: hot, cold and dead lines from the dark (and flat); else the camera's stored map
         hot = None
+        flat_img = np.load(info["flat"]) if info["flat"] else None
+        flat_mask = np.load(info["flat_mask"]).astype(bool) if info["flat_mask"] else None
+        camera = row.get("camera") or ""
         if info["dark"]:
             dk = np.load(info["dark"])
             cfa = entries[d]["cfa"]
-            hot = hot_from_dark(dk - (np.load(info["bias"]) if info["bias"] else 0.0), cfa, cs["hot_sigma"])
-            info["notes"].append(f"hot pixels from the dark: {int(hot.sum())}")
-        elif cs["hot_from_lights"]:
-            lights = _group_lights(out, g)
-            if lights:
+            thermal = dk - (np.load(info["bias"]) if info["bias"] else 0.0)
+            bp = bad_pixel_map(cfa, cs, thermal=thermal,
+                               flat=flat_img if flat_img is not None and flat_img.shape == dk.shape else None,
+                               flat_mask=flat_mask)
+            hot = bp["map"]
+            stored = None
+            if cs.get("keep_bad_pixel_maps", True) and camera:
+                stored = store_bad_map(maps_dir, camera, bp, sets[d].get("date") or row.get("night") or "",
+                                       f"darks {d}")
+            info["bad_pixels"] = {"from": "this night's dark", "map": str(stored) if stored else None,
+                                  **{k: bp[k] for k in ("hot", "cold", "rows", "cols")}}
+            info["notes"].append(f"bad pixels from the dark: {describe_bad(bp)}")
+        else:
+            shape = flat_img.shape if flat_img is not None else None
+            lights = _group_lights(out, g) if (shape is None or cs["hot_from_lights"]) else []
+            if shape is None and lights:
+                try:
+                    shape = _frames.read_mosaic(Path(lights[0]))[0].shape
+                except Exception:  # noqa: BLE001 - an unreadable light: no stored map, the lights decide
+                    shape = None
+            got = load_bad_map(maps_dir, camera, shape) if (shape and camera and cs.get("keep_bad_pixel_maps", True)) \
+                else None
+            if got is not None:
+                hot, mi = got
+                info["bad_pixels"] = {"from": f"stored map for {camera}"
+                                      + (f" (darks of {mi['date']})" if mi.get("date") else ""),
+                                      "map": str(bad_map_path(maps_dir, camera, shape)),
+                                      **{k: mi.get(k) for k in ("hot", "cold", "rows", "cols")}}
+                info["notes"].append(f"bad pixels from {info['bad_pixels']['from']}: {describe_bad(mi)}")
+            if flat_img is not None and cs.get("cold_flat_level", 0.5) > 0:
+                cfa_f = entries[f]["cfa"]
+                fb = bad_pixel_map(cfa_f, cs, flat=flat_img, flat_mask=flat_mask)
+                if fb["map"].any():
+                    hot = fb["map"] if hot is None else (hot | fb["map"])
+                    info["notes"].append(f"cold pixels from the flat: {describe_bad(fb)}")
+                    if not info["bad_pixels"]:
+                        info["bad_pixels"] = {"from": "the flat", "map": None,
+                                              **{k: fb[k] for k in ("hot", "cold", "rows", "cols")}}
+            if cs["hot_from_lights"] and lights:
                 calib = Calibrator(cal, info_override={g: info})
                 m0, meta0 = _frames.read_mosaic(Path(lights[0]))
-                hot = hot_from_lights(lights, lambda m, meta: calib.apply(m, g, meta, cosmetic=False)[0],  # noqa: B023 (used in this iteration)
-                                      meta0["cfa"], cs["hot_sigma"])
-                if hot is not None:
-                    info["notes"].append(f"hot pixels from the lights (no dark): {int(hot.sum())}")
+                hl = hot_from_lights(lights, lambda m, meta: calib.apply(m, g, meta, cosmetic=False)[0],  # noqa: B023 (used in this iteration)
+                                     meta0["cfa"], cs["hot_sigma"])
+                if hl is not None:
+                    info["notes"].append(f"hot pixels from the lights (no dark): {int(hl.sum())}")
+                    hot = hl if hot is None or hot.shape != hl.shape else (hot | hl)
         if hot is not None:
             hp = cal / f"hot_{_slug(g)}.npy"
             np.save(hp, hot.astype(np.uint8))
@@ -401,7 +581,8 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
         rep.info(f"{g}: bias {'yes' if info['bias'] else 'no'}, dark "
                  f"{('scaled x%.3g' % info['dark_scale']) if info['dark_scale'] else ('yes' if info['dark'] else 'no')}, "
                  f"flat {'yes' if info['flat'] else 'no'}"
-                 + (f", {int(np.load(info['hot']).sum())} hot pixels" if info["hot"] else ""))
+                 + (f", {int(np.load(info['hot']).sum())} bad pixels"
+                    + (f" ({info['bad_pixels']['from']})" if info.get("bad_pixels") else "") if info["hot"] else ""))
 
     index = {"version": 1, "groups": groups,
              "masters": {sid: {k: v for k, v in e.items() if k != "sources"} for sid, e in entries.items()}}
@@ -409,10 +590,11 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     return {"status": "ok", "masters": len(entries),
             "by_kind": {k: sum(e["kind"] == k for e in entries.values()) for k in ("bias", "dark", "flat")},
             "reused": sum(bool(e.get("reused")) for e in entries.values()),
-            "groups": {g: {"bias": bool(i["bias"]), "dark": bool(i["dark"]), "flat": bool(i["flat"])}
+            "groups": {g: {"bias": bool(i["bias"]), "dark": bool(i["dark"]), "flat": bool(i["flat"]),
+                           "bad_pixels": (i.get("bad_pixels") or {}).get("from")}
                        for g, i in groups.items()},
             "outputs": {"calibration": str(cal / "calibration.json"), "previews": str(cal / "previews"),
-                        "shared_masters": str(shared)}}
+                        "shared_masters": str(shared), "bad_pixel_maps": str(maps_dir)}}
 
 
 def _group_lights(out: Path, group: str) -> list[str]:

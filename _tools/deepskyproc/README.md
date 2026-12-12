@@ -88,7 +88,10 @@ A run has five **stages**:
    content, grades the lights, rejects the poor ones, and plans each light group's calibration
    [16]. A file that can't be read, such as an empty file or a copy cut short, is left out, and
    the warning names it and why.
-2. **Calibrate** builds the master bias, dark and flat frames [16].
+2. **Calibrate** builds the master bias, dark and flat frames [16]. It also maps the bad pixels: hot and
+   cold pixels and dead rows and columns, from the dark and the flat. Each camera's map is kept, so a
+   night with no darks still has them repaired; `calibration/calibration.json` says which map each
+   light group used.
 3. **Stack** aligns and stacks each light group of each night [16].
 4. **Integrate** combines all nights of a target, per optics. Mixing exposure lengths gives a
    high-dynamic-range result [16].
