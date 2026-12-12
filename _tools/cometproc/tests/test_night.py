@@ -112,12 +112,14 @@ def night():
     return (*run_steps(res, meta), truth)
 
 
-@pytest.mark.parametrize("drift, stars, fixed, guided", [
-    (0.0, 30, 0, 3), (0.1, 30, 0, 3), (1.3, 30, 0, 3),
-    (0.1, 8, 20, 3), (1.3, 8, 20, 3),
-    (2.0, 10, 20, 12),  # Only the unguided matcher can use the moving stars.
+@pytest.mark.parametrize("frames, drift, stars, fixed, jitter, guided", [
+    (12, 0.0, 30, 0, 0, 3), (12, 0.1, 30, 0, 0, 3), (12, 1.3, 30, 0, 0, 3),
+    (12, 0.1, 8, 20, 0.02, 3), (12, 1.3, 8, 20, 0.02, 3),
+    (12, 2.0, 10, 20, 0.02, 12),  # Only the unguided matcher can use the moving stars.
+    (45, 0.125, 8, 20, 0, 3),     # A single neighbourhood covers only part of each track.
+    (45, 0.125, 8, 20, 0.02, 3),
 ])
-def test_tracking_the_stars_without_dithering(monkeypatch, drift, stars, fixed, guided):
+def test_tracking_the_stars_without_dithering(monkeypatch, frames, drift, stars, fixed, jitter, guided):
     """The star alignment follows the sky even when stationary detections outnumber the stars."""
     monkeypatch.setitem(DEFAULTS["locate"], "min_matches_guided", guided)
     rng = np.random.default_rng(16)
@@ -125,12 +127,12 @@ def test_tracking_the_stars_without_dithering(monkeypatch, drift, stars, fixed, 
     sensor = rng.uniform([50, 50], [1100, 740], (fixed, 2))
     flux = rng.uniform(50, 2000, stars + fixed)
     res, meta = {}, {}
-    for i in range(12):
+    for i in range(frames):
         p = f"tracked_{i:02d}.cr2"
         offset = np.array([i * drift, 0.0])
         xy = np.vstack([sky + offset, sensor])
-        if fixed:
-            xy += rng.normal(0, 0.02, xy.shape)               # centroid noise in both populations
+        if jitter:
+            xy += rng.normal(0, jitter, xy.shape)             # centroid noise in both populations
         res[p] = _measurement(p, xy, flux, np.eye(2, 3), C0 + V * i + offset)
         meta[p] = {"timestamp": (T0 + dt.timedelta(minutes=i)).isoformat(), "exposure_s": "30"}
 
