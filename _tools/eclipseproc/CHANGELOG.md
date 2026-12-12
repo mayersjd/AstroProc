@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.0.8
+
+- The warning for frames that can't be read names each file and why (an empty file, a copy cut short), from astrocore's `unreadable_warning` (#237).
+
 ## 1.0.7
 
 - The frame record builds on astrocore's for add_note and time, keeping its own fields, so manifest.csv is unchanged.

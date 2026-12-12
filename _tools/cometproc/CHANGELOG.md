@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.14
+
+- Frames that can't be read (an empty file, a copy cut short) were left out without a word; the inventory now warns and names each file and why (#237).
+
 ## 0.25.13
 
 - An unexpected error in a stage or the light curve is reported with its stack trace, and a night's is saved as `crash.txt` in its run folder. Needs astrocore 1.5.0 (#241).
