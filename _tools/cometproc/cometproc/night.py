@@ -70,11 +70,14 @@ class Night:
         r0 = res[good[0]]
         self.shape_half = (r0["shape"][0] // 2, r0["shape"][1] // 2)
         self.st = {p: _st(res[p]["stars"]) for p in good}
-        self.n_art = drop_sensor_artifacts(self.st, good)
+        self.order = sorted(good, key=lambda p: self.tmin[p])
+        self.unguided_min = max(self.ls["min_matches"], 8)
+        # Either matching method can establish a moving field.
+        minimum = min(max(2, self.ls["min_matches_guided"]), self.unguided_min)
+        self.n_art = drop_sensor_artifacts(self.st, self.order, min_matches=minimum)
         self.sxy = {p: np.column_stack([self.st[p]["x"], self.st[p]["y"]]) if self.st[p]["count"] else np.zeros((0, 2))
                     for p in good}
         self.nuc = {p: np.array([res[p]["comet"]["x"], res[p]["comet"]["y"]]) for p in good}
-        self.order = sorted(good, key=lambda p: self.tmin[p])
         self.tol, self.mm = self.ls["match_tol_px"], self.ls["min_matches"]
         self.notes: list[str] = []
         self.chance_rejected: set[frozenset] = set()     # frame pairs whose match was no better than chance
@@ -119,7 +122,7 @@ class Night:
                     self._beats_chance(p, q, m1, guided_trials(win, tol, len(rots), self.shape_half)):
                 return m1, int(n1)
         if st[p]["count"] >= 3 and st[q]["count"] >= 3:
-            r = _stars.match(st[p], st[q], tol_px=tol, min_matches=max(self.mm, 8), scale_range=(0.97, 1.03))
+            r = _stars.match(st[p], st[q], tol_px=tol, min_matches=self.unguided_min, scale_range=(0.97, 1.03))
             if r["ok"] and self._beats_chance(p, q, r["m"], unguided_trials(self.shape_half, tol)):
                 return r["m"], int(r["matches"])
         return None, 0
