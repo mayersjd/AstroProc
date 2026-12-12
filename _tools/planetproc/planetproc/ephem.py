@@ -18,6 +18,7 @@ from astrocore.planets import (  # noqa: F401
     SATURN_POLE,
     SATURN_RING_RATIO,
     builtin,
+    central_meridians,
     geocentric,
     saturn_ring_tilt,
     sub_earth_latitude,
@@ -64,3 +65,37 @@ def angular_diameter(planet: str, start: dt.datetime, stop: dt.datetime | None =
     if planet == "Saturn":
         out["ring_tilt"] = round(saturn_ring_tilt(mid), 2)
     return out
+
+
+CM_NAMES = {"system_I": "I", "system_II": "II", "system_III": "III", "longitude": ""}
+
+
+def central_meridian_at(planet: str, when: dt.datetime | None) -> dict | None:
+    """The planet's central meridian longitudes (deg, west) at `when` (UTC), rounded to 0.1 deg, with
+    the time: {"at_utc", "system_I", "system_II"} for Jupiter, {"at_utc", "system_III"} for Saturn,
+    {"at_utc", "longitude"} for Mars; None for the other planets or with no time."""
+    if when is None:
+        return None
+    cm = central_meridians(planet, when)
+    if not cm:
+        return None
+    return {"at_utc": when.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            **{k: round(v, 1) for k, v in cm.items()}}
+
+
+def central_meridian_mid(planet: str, start_utc: str | None, duration_s=None) -> dict | None:
+    """central_meridian_at the middle of a capture that started at `start_utc` (ISO, UTC) and lasted
+    `duration_s`; None when the start time isn't known (a date alone says nothing of the longitude)."""
+    try:
+        start = dt.datetime.strptime(str(start_utc)[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return None
+    return central_meridian_at(planet, start + dt.timedelta(seconds=float(duration_s or 0) / 2.0))
+
+
+def central_meridian_text(cm: dict | None) -> str:
+    """"CM I 268.1°, II 72.7°" (Jupiter), "CM III 12.3°" (Saturn), "CM 111.5°" (Mars); "" for None."""
+    if not cm:
+        return ""
+    parts = [f"{CM_NAMES[k]} {v:.1f}°".strip() for k, v in cm.items() if k in CM_NAMES]
+    return "CM " + ", ".join(parts)

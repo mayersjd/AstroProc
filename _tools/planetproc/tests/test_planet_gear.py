@@ -55,6 +55,21 @@ def test_saturn_ring_tilt():
     assert 13 < abs(ephem.saturn_ring_tilt(dt.datetime(2022, 10, 22, tzinfo=UTC))) < 17
 
 
+def test_central_meridian_in_the_middle_of_a_capture():
+    cm = ephem.central_meridian_mid("Jupiter", "2026-01-10T03:00:00Z", 120)
+    assert cm["at_utc"] == "2026-01-10T03:01:00Z" and set(cm) == {"at_utc", "system_I", "system_II"}
+    whole = ephem.central_meridians("Jupiter", dt.datetime(2026, 1, 10, 3, 1, tzinfo=UTC))
+    assert all(abs(cm[k] - whole[k]) < 0.06 for k in whole)
+    assert ephem.central_meridian_text(cm) == f"CM I {cm['system_I']:.1f}°, II {cm['system_II']:.1f}°"
+    assert set(ephem.central_meridian_mid("Saturn", "2026-01-10T03:00:00", 0)) == {"at_utc", "system_III"}
+    assert ephem.central_meridian_text({"at_utc": "x", "longitude": 111.5}) == "CM 111.5°"
+    # a date alone says nothing of the longitude, and Venus has no surface details to measure from
+    assert ephem.central_meridian_mid("Jupiter", "2026-01-10", 0) is None
+    assert ephem.central_meridian_mid("Jupiter", None, 0) is None
+    assert ephem.central_meridian_mid("Venus", "2026-01-10T03:00:00Z", 0) is None
+    assert ephem.central_meridian_text(None) == ""
+
+
 def test_angular_diameter_offline_uses_builtin():
     r = ephem.angular_diameter("Jupiter", dt.datetime(2022, 10, 21, 2, 12, tzinfo=UTC))
     assert r["source"] == "built-in ephemeris" and abs(r["ang_diam"] - 48.73) < 0.2

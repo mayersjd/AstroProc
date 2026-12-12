@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, combine
+from . import __version__, combine, ephem
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore import scales as S
 from astrocore.lucky import sources
@@ -246,6 +246,9 @@ def run(group_stacks, cfg, out, prog, write_outputs, prev=None):
                                       "files", "members")}
     result.update(tool=TOOL, version=__version__, output=str(out), base=rec["output"],
                   previous=str(prev) if prev else None, warnings=[])
+    cm = ephem.central_meridian_mid(planet, rec.get("start_utc"), rec.get("duration_s"))
+    if cm:
+        result["central_meridian"] = cm
     gear = tgt["res"].get("gear")
     if gear is not None:
         result["gear"] = dict(gear, mismatches=list(gear.get("mismatches") or []))

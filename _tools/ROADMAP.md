@@ -327,10 +327,6 @@ serve as regression data for telling a comet from a star.
 - **idea (tier 1, effort S): stacks at several keep percentages in one run** (#208). Write the best 10, 25 and
   50 % (or the chosen set) as separate stacks and finishes, with a contact sheet, so the choice can be
   seen. AutoStakkert! offers this. The share kept is a setting today.
-- **idea (tier 1, effort S): central meridian longitudes in the report** (#209). CM in System I and II for
-  Jupiter, the sub-Earth longitude for Mars and Saturn, from the ephemeris, in `report.json`, the index
-  and the derotation's labels. WinJUPOS reports them; astrocore's ephemerides already have the pole and
-  the rotation.
 - **idea (tier 1, effort S): export the best frames cropped and centred** (#210) as a smaller SER (also
   solarproc and lunarproc), for stacking in other programs. PIPP does this; planetproc's frame
   extraction and centring already exist.

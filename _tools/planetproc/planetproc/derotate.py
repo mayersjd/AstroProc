@@ -46,7 +46,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import __version__, combine_scales
+from . import __version__, combine_scales, ephem
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore import planets
 from astrocore import scales as S
@@ -375,6 +375,9 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
                                       "files", "members")}
     result.update(tool=TOOL, version=__version__, output=str(out), base=rec["output"],
                   previous=str(prev) if prev else None, warnings=[])
+    cm = ephem.central_meridian_at(planet, dt.datetime.fromtimestamp(tgt["mid"], dt.timezone.utc))
+    if cm:                                           # at the time the stacks are derotated to
+        result["central_meridian"] = cm
     gear = tgt["res"].get("gear")
     if gear is not None:
         result["gear"] = dict(gear, mismatches=list(gear.get("mismatches") or []))
@@ -382,8 +385,10 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
         shape = tgt["image"].shape
         g = globe(tgt["disc"], planet, tgt["mid"])
         span = (max(s["mid"] for s in used) - min(s["mid"] for s in used)) / 60.0
+        cm_txt = ephem.central_meridian_text(result.get("central_meridian"))
         prog.log(f"[{planet}] {rec['id']}  ({len(used)} stacks over {span:.0f} min, derotated to "
-                 f"{_iso(tgt['mid'])[11:16]} UTC, the time of {tgt['rec']['id']})")
+                 f"{_iso(tgt['mid'])[11:16]} UTC, the time of {tgt['rec']['id']}"
+                 + (f", {cm_txt}" if cm_txt else "") + ")")
         others = [s for s in used if s is not tgt]
         # the limb darkening first, with the outline's axis (on a round disc any: mu doesn't depend on it)
         g["limb_k"] = limb_darkening(tgt["image"], g, (-g["long_axis_deg"] + 90.0) % 360.0)
@@ -464,8 +469,13 @@ def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, l
         prog_frames(k + 1, n)
     gif = out / "timelapse.gif"
     write_gif(gif, pics, fps=float(dc["timelapse_fps"]))
-    return {"frames": n, "step_deg": round(total / max(n - 1, 1), 2), "from_utc": _iso(t_first), "to_utc": _iso(t_last),
+    out_ = {"frames": n, "step_deg": round(total / max(n - 1, 1), 2), "from_utc": _iso(t_first), "to_utc": _iso(t_last),
             "turn_deg": round(total, 1), "gif": gif.name, "folder": frames_dir.name}
+    for key, t in (("from", t_first), ("to", t_last)):
+        cm = ephem.central_meridian_at(planet, dt.datetime.fromtimestamp(t, dt.timezone.utc))
+        if cm:
+            out_[f"central_meridian_{key}"] = {k: v for k, v in cm.items() if k != "at_utc"}
+    return out_
 
 
 def _crop(img, cx, cy, half):
