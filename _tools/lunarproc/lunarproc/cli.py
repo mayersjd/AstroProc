@@ -53,10 +53,11 @@ def tool_info() -> dict:
                        "a full-disc mosaic. Frames taken during a lunar eclipse are left to eclipseproc. The gear "
                        "comes from the shared gear file and is checked against each capture (camera, and the "
                        "Moon's size against the setup's image scale, crescents too).",
-        "requires": ["astrocore >= 1.1.15 (next to lunarproc in _tools)"],
+        "requires": ["astrocore >= 1.2.0 (next to lunarproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named Moon or Lunar holding SER/AVI/MP4/MOV videos, or bursts of JPEG/TIFF/"
-                              "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files; darks, bias and flats in "
+                              "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files, or such files named Moon or Lunar in "
+                              "any folder; darks, bias and flats in "
                               "folders named so (or Cameras\\), or marked by SharpCap's frame type or IMAGETYP"},
         "default_out": "<library>/_processed/Moon/<date>/<capture>_processed-<YYYYMMDD-HHMM>_v<version> "
                        "(catalog.csv and catalog.json in <library>/_processed/Moon)",

@@ -128,7 +128,7 @@ def library(T: D.DiscTool, cfg, root: Path):
 # --------------------------------------------------------------------------- commands
 def nothing_found(T: D.DiscTool, root: Path, cfg) -> str:
     """The warning when the library holds nothing to process: what the tool looks for."""
-    return f"no {T.target} captures found under {root} (folders named {', '.join(cfg['general']['targets'])})"
+    return f"no {T.target} captures found under {root} (folders or files named {', '.join(cfg['general']['targets'])})"
 
 
 def cmd_list(T: D.DiscTool, args, cfg, rep) -> int:

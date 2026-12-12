@@ -49,10 +49,11 @@ def tool_info() -> dict:
                        "one after another are assembled into a full-disc mosaic. Frames taken during a solar "
                        "eclipse are left to eclipseproc. The gear comes from the shared gear file and is checked "
                        "against each capture (camera, and the disc's size against the setup's image scale).",
-        "requires": ["astrocore >= 1.1.15 (next to solarproc in _tools)"],
+        "requires": ["astrocore >= 1.2.0 (next to solarproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named Sun or Solar holding SER/AVI/MP4/MOV videos, or bursts of JPEG/TIFF/"
-                              "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files; darks, bias and flats in "
+                              "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files, or such files named Sun or Solar in "
+                              "any folder; darks, bias and flats in "
                               "folders named so (or Cameras\\), or marked by SharpCap's frame type or IMAGETYP"},
         "default_out": "<library>/_processed/Sun/<date>/<capture>_processed-<YYYYMMDD-HHMM>_v<version> "
                        "(catalog.csv and catalog.json in <library>/_processed/Sun)",

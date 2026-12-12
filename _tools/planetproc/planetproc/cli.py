@@ -50,11 +50,11 @@ def tool_info() -> dict:
                        "RegiStax result (a filter fitted to such results, limited by the measured noise). Optional AutoStakkert hand-off. The gear comes from the "
                        "shared gear file (Gear tab) and is checked against each capture: camera model, and the "
                        "planet's measured size against the setup's image scale (pauses when they disagree).",
-        "requires": ["astrocore >= 1.1.14 (next to planetproc in _tools)"],
+        "requires": ["astrocore >= 1.2.0 (next to planetproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named after a planet (Jupiter, Saturn, Mars ...) holding planetary-camera "
-                              "SER/AVI videos, phone or camera videos (MP4, MOV) or image bursts (JPG, PNG, TIF); "
-                              "darks/bias in Cameras\\"},
+                              "SER/AVI videos, phone or camera videos (MP4, MOV) or image bursts (JPG, PNG, TIF), "
+                              "or such files named after a planet in any folder; darks/bias in Cameras\\"},
         "default_out": "<library>/_processed/<Planet>/<date folder>/<capture>_processed-<YYYYMMDD-HHMM>_v<version> "
                        "(catalog.csv, catalog.json and index.html in <library>/_processed)",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --skip-done "
@@ -304,7 +304,7 @@ def _warn_ignored(rep) -> None:
 
 def _nothing_found(root: Path, cfg) -> str:
     """The warning when the library holds nothing to process: what planetproc looks for."""
-    return (f"no planetary captures found under {root} (folders named after a planet: "
+    return (f"no planetary captures found under {root} (folders or files named after a planet: "
             f"{', '.join(cfg['general']['targets'])})")
 
 

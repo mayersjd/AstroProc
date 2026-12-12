@@ -62,9 +62,10 @@ Planets/Jupiter/capture.ser
 2026-01-10 Jupiter/capture.ser
 ```
 
-A name only in the **file** name is not enough when you process a whole library:
-`Imaging/2026-01-10/Jupiter_0300.ser` is not found [13]. To process such a file, use the tool's **Process
-one capture file** (the `file` command), which also reads the file name [14].
+When no folder on the way names the target, the **file** name may: `Imaging/2026-01-10/Jupiter_0300.ser`
+is found as a Jupiter capture, by the same words and the same rule [13]. A folder name wins over a file
+name, so `Jupiter/2026-01-10/Saturn_0300.ser` is a Jupiter capture. The tool's **Process one capture file**
+(the `file` command) also reads the file name [14].
 
 - **The date** is the one in a folder name on the path, else the capture's own time (in UTC) [15].
 - **A capture** is one video, or a burst of still photos taken one after another (each within 8 s of
@@ -125,7 +126,7 @@ where there is one, the test that checks it.
 10. [`astrocore/defaults.py`, `target_mode` and `target_include`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/defaults.py#L23-L24); tested with `any` in [`deepskyproc/tests/unit_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/deepskyproc/tests/unit_check.py#L102).
 11. The names: [`planetproc/config.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/planetproc/config.py#L26), [`solarproc/config.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/solarproc/solarproc/config.py#L22) and [`lunarproc/config.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/lunarproc/lunarproc/config.py#L22). The search: [`astrocore/lucky/captures.py`, `detect_target`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/lucky/captures.py#L71-L77).
 12. [`astrocore/lucky/captures.py`, `word_in`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/lucky/captures.py#L67-L68).
-13. Test: [`planetproc/tests/test_list_empty.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/tests/test_list_empty.py#L25).
+13. Code: [`astrocore/lucky/captures.py`, `name_target` and the scan](https://github.com/mayersjd/AstroProc/blob/807e7cc862f3f01e3dfa044721581d785cdabb55/_tools/astrocore/astrocore/lucky/captures.py#L391-L398). Tests: [`astrocore/tests/test_scan_target_in_file_name.py`](https://github.com/mayersjd/AstroProc/blob/807e7cc862f3f01e3dfa044721581d785cdabb55/_tools/astrocore/tests/test_scan_target_in_file_name.py#L26-L44) and [`planetproc/tests/test_list_empty.py`](https://github.com/mayersjd/AstroProc/blob/807e7cc862f3f01e3dfa044721581d785cdabb55/_tools/planetproc/tests/test_list_empty.py#L32).
 14. [`planetproc/cli.py`, the `file` command's `--planet`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/planetproc/cli.py#L193).
 15. [`astrocore/lucky/captures.py`, `capture_date`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/lucky/captures.py#L111-L120).
 16. [`planetproc/config.py`, `burst`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/planetproc/config.py#L39-L40).
