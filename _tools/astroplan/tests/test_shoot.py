@@ -179,6 +179,20 @@ def test_eclipse_not_seen_from_the_site():
 
 # ---- the command ------------------------------------------------------------------------------
 
+def test_sample_eclipse_uses_the_sites_time_zone(tmp_path, monkeypatch):
+    """The end of the eclipse falls on the next day on a computer set to UTC+8."""
+    monkeypatch.syspath_prepend(str(HERE.parents[1] / "sample_data"))
+    import run_samples
+
+    env = run_samples.sample_env()
+    for key in ("ASTRO_SITE", "ASTRO_GEAR"):
+        monkeypatch.setenv(key, env[key])
+    args = next(a for a in run_samples.commands("astroplan", tmp_path) if a[0] == "shoot")
+    settings = cli.settings_from_args(cli.build_parser().parse_args(args))
+    assert settings["site"]["timezone"] == "Atlantic/Reykjavik"
+    assert cli.main(args) == 0
+
+
 def test_command_with_the_gear_file(tmp_path, capsys):
     out = tmp_path / "plan"
     rc = cli.main(["shoot", "--date", "2024-04-08", "--site", "32.7767,-96.7970,131", "--gear", "Mak",
