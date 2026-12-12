@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.10.0
+
+- After quitting during a run, the next start offers to run the stopped run again from the start, first in the queue, and to carry on with the queue if it was running. Nothing starts until you say yes, and it's asked once. A run left running when AstroProc stopped without quitting is offered too, on its own (#217).
+
 ## 1.9.0
 
 - A stage that runs far longer than usual (more than 3 times the median of its earlier runs, and at least 2 minutes) is flagged with a warning in the log and a note beside the progress bar; **Stop a run when a stage runs far longer than usual**, under Runs in AstroProc settings and off by default, stops it there. Each run keeps its stages' times (`stage_seconds`) for the next comparison (#229).
