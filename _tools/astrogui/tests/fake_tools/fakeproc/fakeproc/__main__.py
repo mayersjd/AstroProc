@@ -1,6 +1,7 @@
 """A tiny tool that follows the astro-pipeline interface, for testing AstroProc."""
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -112,8 +113,12 @@ def main():
     print(f"config seen: {json.dumps(cfg)}", file=sys.stderr, flush=True)
     if a.only:
         emit("message", level="info", message=f"only: {a.only}")
+    # FAKEPROC_SLOW="stack=2.5" makes a stage take that many seconds longer (the stage watch's test, #229)
+    slow = dict(kv.split("=", 1) for kv in os.environ.get("FAKEPROC_SLOW", "").split(",") if "=" in kv)
     for st in stages:
         emit("stage_start", session="Fake 2026-11-01", stage=st, total=3)
+        if st in slow:
+            time.sleep(float(slow[st]))
         for i in range(1, 4):
             time.sleep(0.02)
             emit("progress", session="Fake 2026-11-01", stage=st, done=i, total=3, message=f"frame {i}")

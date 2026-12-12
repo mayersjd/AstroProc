@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.9.0
+
+- A stage that runs far longer than usual (more than 3 times the median of its earlier runs, and at least 2 minutes) is flagged with a warning in the log and a note beside the progress bar; **Stop a run when a stage runs far longer than usual**, under Runs in AstroProc settings and off by default, stops it there. Each run keeps its stages' times (`stage_seconds`) for the next comparison (#229).
+
 ## 1.8.0
 
 - **F8** continues a paused run and **Shift+F8** continues it to the end, from any tab; the Continue buttons name them in their tooltips (#216).

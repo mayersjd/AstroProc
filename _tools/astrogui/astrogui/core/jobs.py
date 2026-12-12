@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import os
 import re
+import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -69,6 +70,8 @@ class Job:
     crash_file: str = ""                   # where the tool saved it (crash.txt in the run folder)
     input_bytes: int = 0                   # the input folder's size at the start, for the free-space check (#222)
     output_bytes: int = 0                  # what a finished run wrote: the size of its run folders
+    stage_seconds: dict = field(default_factory=dict)   # stage -> its times in this run, one a session (#229)
+    long_stage: str = ""                   # the warning for a stage that ran far longer than usual
     sessions: dict = field(default_factory=dict)   # session name -> output folder
     outputs: list = field(default_factory=list)    # paths reported by the tool
     images: list = field(default_factory=list)     # finished image files reported by the tool
@@ -111,7 +114,8 @@ class Job:
     # the site and an extra command's title, so a run that failed was run again with other gear)
     RESULT_FIELDS = ("id", "status", "exit_code", "created", "started", "finished", "log_path", "config_path",
                      "argv", "review_message", "continues", "resume_from", "resume_review", "resume_gear_confirmed",
-                     "error", "traceback", "crash_file", "input_bytes", "output_bytes", "sessions", "outputs", "images", "warnings", "parent")
+                     "error", "traceback", "crash_file", "input_bytes", "output_bytes", "stage_seconds", "long_stage",
+                     "sessions", "outputs", "images", "warnings", "parent")
 
     def again(self) -> "Job":
         """The same run again, as a new queued job: every choice it was made with, nothing of how it went."""
@@ -373,6 +377,8 @@ class EventTracker:
         self.total: int | None = None
         self.message = ""
         self.review = False
+        self.stage_t0: float | None = None   # when the running stage started (time.monotonic), for the stage watch
+        self.flag = ""                       # the running stage has run far longer than usual (#229)
         if job.command == "run" and job.start_stage in self.stages:
             for s in self.stages[:self.stages.index(job.start_stage)]:
                 self.stage_state[s] = "skipped"
@@ -417,6 +423,8 @@ class EventTracker:
             return f"    {ev.get('session') or self.session or ''}: {st}"
         if kind == "stage_start":
             self.stage = ev.get("stage")
+            self.stage_t0 = time.monotonic()
+            self.flag = ""
             if self.stage:
                 self.stage_state[self.stage] = "running"
                 if self.stage not in self.stages:
@@ -440,6 +448,13 @@ class EventTracker:
             st = ev.get("stage") or self.stage
             if st:
                 self.stage_state[st] = "done"
+                secs = ev.get("seconds")
+                if not isinstance(secs, (int, float)) and self.stage_t0 is not None:
+                    secs = time.monotonic() - self.stage_t0
+                if isinstance(secs, (int, float)) and secs > 0:
+                    self.job.stage_seconds.setdefault(st, []).append(round(float(secs), 2))
+            self.stage_t0 = None
+            self.flag = ""
             self._add_outputs(ev.get("outputs"))
             self.done = self.total or self.done
             return f"   {st} done"

@@ -9,8 +9,9 @@ import os
 import signal
 import subprocess
 import threading
+import time
 
-from . import diskspace
+from . import diskspace, stagewatch
 from .discovery import Tool, child_env
 from .jobs import (SETUP_ALL, STATUS_FAILED, STATUS_NOTHING, STATUS_RUNNING, EventTracker, Job, build_args, now_iso,
                    quote_cmd, setup_all_steps, setup_steps, status_for_exit, write_config)
@@ -31,9 +32,14 @@ class JobProcess:
     holds once this line is written, so a window that has just read the file can skip a line it already has."""
 
     def __init__(self, job: Job, tool: Tool, on_event=None, on_text=None, on_done=None, on_line=None,
-                 history=None):
+                 history=None, usual: dict | None = None, stop_long: bool = False, watch_every: float = 5.0):
         self.job = job
         self.history = list(history or [])  # earlier runs' (tool, input_bytes, output_bytes), for the space check
+        self.usual = dict(usual or {})       # each stage's usual seconds, for the stage watch (#229)
+        self.stop_long = stop_long           # stop a run whose stage runs far longer than usual
+        self.watch_every = watch_every
+        self._flagged: set = set()           # (stage, start) already flagged
+        self._ev_lock = threading.Lock()
         self.tool = tool
         self.on_event = on_event or (lambda ev: None)
         self.on_text = on_text or (lambda s, err: None)
@@ -171,6 +177,8 @@ class JobProcess:
         self.proc = subprocess.Popen(argv, **kw)
         t_err = threading.Thread(target=self._read_err, args=(self.proc.stderr,), daemon=True)
         t_err.start()
+        if self.usual:
+            threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
         for raw in iter(self.proc.stdout.readline, b""):
             line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
             if not line.strip():
@@ -192,13 +200,44 @@ class JobProcess:
     def _event(self, ev: dict, line: str | None = None) -> None:
         """One event: into the log, the tracker and the window."""
         n = self._write_log("@ " + (line if line is not None else json.dumps(ev)))
-        try:
-            text = self.tracker.handle(ev)
-        except Exception as e:   # noqa: BLE001
-            text = f"(AstroProc couldn't read this event: {type(e).__name__}: {e})"
+        with self._ev_lock:                  # the stage watch adds events from its own thread
+            try:
+                text = self.tracker.handle(ev)
+            except Exception as e:   # noqa: BLE001
+                text = f"(AstroProc couldn't read this event: {type(e).__name__}: {e})"
         self._safe(self.on_event, ev)
         if text:
             self._show(text, ev.get("event") == "error", n)
+
+    def _watch(self, proc) -> None:
+        """While the tool runs: flag a stage that has run far longer than usual, once, and stop the run when
+        the settings ask (#229)."""
+        while proc.poll() is None and not self.cancelled:
+            time.sleep(self.watch_every)
+            try:
+                self._watch_once()
+            except Exception:   # noqa: BLE001 - the watch never stops a run by failing
+                pass
+
+    def _watch_once(self) -> None:
+        t = self.tracker
+        stage, t0 = t.stage, t.stage_t0
+        if not stage or t0 is None or (stage, t0) in self._flagged:
+            return
+        usual = self.usual.get(stage)
+        elapsed = time.monotonic() - t0
+        if not stagewatch.is_long(elapsed, usual):
+            return
+        self._flagged.add((stage, t0))
+        text = stagewatch.long_text(stage, elapsed, usual, self.stop_long)
+        self.job.long_stage = text
+        t.flag = f"The {stage} stage is taking far longer than usual: see the log"
+        self._event({"event": "message", "tool": "astroproc", "level": "warning", "stage": stage,
+                     "message": text})
+        if self.stop_long and not self.cancelled:
+            self.job.error = (f"Stopped: the {stage} stage ran far longer than usual "
+                              f"(more than {stagewatch.MULTIPLE:g} times its usual time)")
+            self.cancel()
 
     def _space_check(self) -> None:
         """Measure the input and warn, as a warning event, when the output may not fit (#222). Never stops

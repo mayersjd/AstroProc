@@ -73,6 +73,7 @@ class MainWindow(QMainWindow):
         self._loading = False
         self._setup_all_offered = False     # asked once per start (a release's first start)
         self.queue = QueueController(self)
+        self.queue.stop_long_stages = bool(self.app_settings.get("stop_long_stages", False))
         self.doctor_dialog: DoctorDialog | None = None
         self.tour: TourOverlay | None = None
         self._tour_pending = False          # the start asked for the tour when it's due (app.py)
@@ -597,9 +598,12 @@ class MainWindow(QMainWindow):
         old_scale = clamp_ui_scale(self.app_settings.get("ui_scale", DEFAULT_UI_SCALE))
         dlg = AppSettingsDialog(self.library, str(self.tools_dir), sorted(self.tools),
                                 dict(self.app_settings.get("python", {}) or {}), self, ui_scale=old_scale,
-                                titles={n: tool_title(t) for n, t in self.tools.items()})
+                                titles={n: tool_title(t) for n, t in self.tools.items()},
+                                stop_long=self.queue.stop_long_stages)
         if not dlg.exec():
             return
+        self.queue.stop_long_stages = dlg.stop_long_stages()
+        self.app_settings.set("stop_long_stages", self.queue.stop_long_stages)
         new_scale = dlg.ui_scale()
         if new_scale != old_scale:
             self.app_settings.set("ui_scale", new_scale)

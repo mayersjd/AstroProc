@@ -331,7 +331,7 @@ class ProgressPanel(QWidget):
                 self.bar.setRange(0, 1000)
                 self.bar.setValue(int(frac * 1000))
                 self.bar.setFormat(f"{t.stage or ''}  {t.done}/{t.total}")
-            self.msg.setText(t.message[:120])
+            self.msg.setText(f"⚠ {t.flag}" if getattr(t, "flag", "") else t.message[:120])
             self.session_lab.setText(t.session or "")
         else:
             self.bar.setRange(0, 1000)
