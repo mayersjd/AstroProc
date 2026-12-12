@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.8.0
+
+- **F8** continues a paused run and **Shift+F8** continues it to the end, from any tab; the Continue buttons name them in their tooltips (#216).
+
 ## 1.7.0
 
 - A free-space check before a run: AstroProc measures the input and estimates the output from the tool's earlier runs (or a rough rule per tool), and when the disk the output goes to is short, the run starts with a warning naming the space needed and free. Each run records `input_bytes` and `output_bytes` for the next estimate (#222).
