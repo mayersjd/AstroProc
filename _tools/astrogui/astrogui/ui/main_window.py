@@ -15,7 +15,7 @@ from .. import __version__
 from ..core.discovery import Tool, discover
 from ..core import jobs as jobs_mod
 from ..core.jobs import SETUP_ALL, STATUS_PAUSED, Job, offer_setup_all
-from ..core import bundle, gearlib, resultslink, sitelib
+from ..core import bundle, fingerprint, gearlib, resultslink, sitelib
 from ..core import tour as tour_core
 from ..core.paths import default_tools_dir, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
@@ -679,6 +679,8 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------------- runs
     def _run_requested(self, job: Job, now: bool) -> None:
+        if not self._new_enough(job):
+            return
         busy = self.queue.running_job is not None
         self.queue.add(job, front=now, start=now)
         if now and busy:
@@ -686,6 +688,32 @@ class MainWindow(QMainWindow):
                                          "(see the Queue tab).", 10000)
         elif not now:
             self.statusBar().showMessage(f"Queued: {job.describe()}. Start the queue in the Queue tab.", 10000)
+
+    def _new_enough(self, job: Job) -> bool:
+        """The duplicate-run guard (#224): when an earlier finished run had the same inputs, settings and
+        versions, and its results are still there, ask first. No shows its results. True to go ahead."""
+        tool = self.tools.get(job.tool)
+        if tool is None or job.overwrite:            # Overwrite already asked, and means to run again
+            return True
+        try:
+            hit = fingerprint.earlier_match(job, self.queue.jobs, tool.version,
+                                            bundle.astrocore_version(Path(tool.folder).parent))
+        except Exception:   # noqa: BLE001 - a guard that can't check never stops a run
+            return True
+        if not hit:
+            return True
+        old, folder = hit
+        when = (old.finished or "").replace("T", " ")[:16]
+        r = QMessageBox.question(
+            self, "Same run again?",
+            f"“{job.describe()}” already ran with the same inputs, settings and versions"
+            + (f" (finished {when})" if when else "") + f". Its results are in\n{folder}\n\nA new run would "
+            f"most likely make the same results again. Run it anyway?\n\nNo: nothing is queued, and the Results "
+            f"tab shows the earlier run.")
+        if r == QMessageBox.StandardButton.Yes:
+            return True
+        self._show_results(folder)
+        return False
 
     def _setup_requested(self, tool: Tool) -> None:
         if self.queue.running_job is not None:

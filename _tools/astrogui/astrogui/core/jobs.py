@@ -72,6 +72,8 @@ class Job:
     output_bytes: int = 0                  # what a finished run wrote: the size of its run folders
     stage_seconds: dict = field(default_factory=dict)   # stage -> its times in this run, one a session (#229)
     long_stage: str = ""                   # the warning for a stage that ran far longer than usual
+    run_key: str = ""                      # its choices and versions (core/fingerprint.py, #224)
+    fingerprint: str = ""                  # ... and what was in the folder it processed, at the start
     sessions: dict = field(default_factory=dict)   # session name -> output folder
     outputs: list = field(default_factory=list)    # paths reported by the tool
     images: list = field(default_factory=list)     # finished image files reported by the tool
@@ -115,7 +117,7 @@ class Job:
     RESULT_FIELDS = ("id", "status", "exit_code", "created", "started", "finished", "log_path", "config_path",
                      "argv", "review_message", "continues", "resume_from", "resume_review", "resume_gear_confirmed",
                      "error", "traceback", "crash_file", "input_bytes", "output_bytes", "stage_seconds", "long_stage",
-                     "sessions", "outputs", "images", "warnings", "parent")
+                     "run_key", "fingerprint", "sessions", "outputs", "images", "warnings", "parent")
 
     def again(self) -> "Job":
         """The same run again, as a new queued job: every choice it was made with, nothing of how it went."""

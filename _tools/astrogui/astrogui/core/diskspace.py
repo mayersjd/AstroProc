@@ -32,16 +32,19 @@ TIME_LIMIT = 5.0             # seconds to spend measuring a folder before giving
 SKIP_DIRS = ("_processed", "_tmp")
 
 
-def tree_size(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) -> int | None:
-    """The bytes in the files under `path`, not following links. Skips hidden folders and, with
-    skip_outputs, the tools' `_processed` output folders and old run folders. None when it can't be read
-    or takes longer than time_limit seconds."""
+def tree_stats(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) -> dict | None:
+    """The files under `path`, not following links: {"files", "bytes", "newest"} (the newest modification
+    time, whole seconds). Skips hidden folders and, with skip_outputs, the tools' `_processed` output folders
+    and old run folders. None when it can't be read or takes longer than time_limit seconds."""
     t_end = time.monotonic() + time_limit
-    total = 0
+    files = total = newest = 0
     stack = [Path(path)]
     try:
         if not stack[0].is_dir():
-            return stack[0].stat().st_size if stack[0].is_file() else None
+            if not stack[0].is_file():
+                return None
+            st = stack[0].stat()
+            return {"files": 1, "bytes": st.st_size, "newest": int(st.st_mtime)}
     except OSError:
         return None
     while stack:
@@ -56,7 +59,10 @@ def tree_size(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) -
                                 continue
                             stack.append(Path(e.path))
                         elif e.is_file(follow_symlinks=False):
-                            total += e.stat(follow_symlinks=False).st_size
+                            st = e.stat(follow_symlinks=False)
+                            files += 1
+                            total += st.st_size
+                            newest = max(newest, int(st.st_mtime))
                     except OSError:
                         continue
         except OSError:
@@ -64,7 +70,13 @@ def tree_size(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) -
                 return None
         if time.monotonic() > t_end:
             return None
-    return total
+    return {"files": files, "bytes": total, "newest": newest}
+
+
+def tree_size(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) -> int | None:
+    """The bytes in the files under `path` (tree_stats), or None."""
+    st = tree_stats(path, time_limit, skip_outputs)
+    return None if st is None else st["bytes"]
 
 
 def output_bytes(sessions: dict, time_limit: float = TIME_LIMIT) -> int | None:

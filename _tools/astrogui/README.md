@@ -52,6 +52,12 @@ hidden. Hold the mouse over it for the reason [3].
 **Run now** starts the run; **Add to queue** queues it. While a run is going, **Run now** is greyed:
 add the next run to the queue instead. AstroProc remembers the last choices for each tool [5].
 
+When an earlier run finished with the same inputs, settings and versions, and its results are still
+there, **Run now** and **Add to queue** ask first and name that run's folder. **No** queues nothing and
+shows the earlier results in the Results tab. The inputs count as the same when the folder has the same
+files, sizes and newest file time; workers, review points, the profile's name and the title don't count.
+**Overwrite the newest results** is never asked about.
+
 ## Review points
 
 When a run pauses, for example deep-sky processing after sorting its frames, a yellow banner shows the
