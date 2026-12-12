@@ -4,6 +4,7 @@ an optional rotation scan), sensor-artifact removal and the comet's path fit in 
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Iterator
 
 import numpy as np
 
@@ -123,28 +124,100 @@ def phase_shift(src: dict, dst: dict, shape: tuple[int, int], tol: float, min_pa
     return best
 
 
-def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: float = 0.2) -> int:
+def _sensor_tracks(own: np.ndarray, neighbours: np.ndarray) -> Iterator[list[int]]:
+    """Follow nearby detections in time, allowing one missed frame.
+
+    Two stars can pass through the same pixel many frames apart. Only link
+    neighbours close in time, and leave ambiguous tracks to the local check.
+    """
+    seen = np.zeros(len(own), bool)
+    for j in range(len(own)):
+        if seen[j]:
+            continue
+        track, pending = [], [j]
+        seen[j] = True
+        while pending:
+            k = pending.pop()
+            track.append(k)
+            for other in neighbours[k]:
+                if not seen[other] and abs(own[other] - own[k]) <= 2:
+                    pending.append(other)
+                    seen[other] = True
+        yield sorted(track)  # detections are stored in frame order
+
+
+def _drifting_detections(xy: np.ndarray, own: np.ndarray, neighbours: Iterable[list[int]], need: int) -> np.ndarray:
+    """Look for a common shift between two independent sightings of each repeated position."""
+    moving = np.zeros(len(xy), bool)
+    seen = np.zeros(len(xy), bool)
+    shifts = []
+    # Start with the fullest neighbourhood, not an end of the track that misses the other end.
+    for nb in sorted(neighbours, key=len, reverse=True):
+        if len(nb) < 2 * need or seen[nb].any():
+            continue
+        if len(set(own[nb].tolist())) != len(nb):
+            continue                                           # ambiguous: two detections from one frame
+        seen[nb] = True
+        # Take enough frames at either end to establish a repeat in its own right.
+        early, late = xy[nb[:need]] - xy[nb[0]], xy[nb[-need:]] - xy[nb[0]]
+        a, b = early.mean(axis=0), late.mean(axis=0)
+        spread = np.linalg.norm(early - a, axis=1).max() + np.linalg.norm(late - b, axis=1).max()
+        if np.linalg.norm(b - a) > spread:                    # the two enclosing circles are disjoint
+            shifts.append((nb, b - a, spread))
+    if shifts:
+        drift = np.median([d for _, d, _ in shifts], axis=0)
+        for nb, d, spread in shifts:
+            if np.linalg.norm(drift) > spread and np.linalg.norm(d - drift) <= spread:
+                moving[nb] = True                             # the common shift brings them together
+    return moving
+
+
+def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: float = 0.2,
+                          min_matches: int = 3) -> int:
     """Remove detections that sit at the same place on the sensor in many frames.
 
     Warm pixels, dark residue and pattern noise stay put on the sensor; stars move across it
     (drift, re-centring, and against a comet that is being followed). With few real stars in
     the field, such artifacts would otherwise win the star matching and tie every frame to the
-    sensor, i.e. to the comet. Returns how many sensor positions were dropped."""
+    sensor, i.e. to the comet. When tracking holds the field nearly still, use the paths
+    in time order to look for slow drift before giving up the repeated positions.
+    Returns how many detections were dropped."""
     from scipy.spatial import cKDTree
     pts, owner = [], []
-    for i, p in enumerate(paths):
+    for p in paths:
         if st[p]["count"]:
             pts.append(np.column_stack([st[p]["x"], st[p]["y"]]))
-            owner.append(np.full(st[p]["count"], i))
+            # Empty frames supply no positions to link or disambiguate.
+            owner.append(np.full(st[p]["count"], len(owner)))
     if len(pts) < 5:
         return 0
     xy, own = np.vstack(pts), np.concatenate(owner)
     tree = cKDTree(xy)
     need = max(4, int(math.ceil(frac * len(paths))))
     bad = np.zeros(len(xy), bool)
-    for j, nb in enumerate(tree.query_ball_point(xy, r=tol)):
+    neighbours = tree.query_ball_point(xy, r=tol, return_sorted=True)
+    for j, nb in enumerate(neighbours):
         if len(nb) >= need and len(set(own[nb].tolist())) >= need:
             bad[j] = True
+
+    def supported_frames(mask: np.ndarray) -> int:
+        return np.count_nonzero(np.bincount(own[mask]) >= min_matches)
+
+    # Slow drift can leave only the ends of a track outside the filter.
+    usable = supported_frames(~bad)
+    if usable < need and supported_frames(bad) >= need:
+        moving = _drifting_detections(xy, own, _sensor_tracks(own, neighbours), need)
+        support = supported_frames(moving)
+        # Clouds can split a short track. Keep the local fit if it recovers
+        # more frames, without pooling detections from different shifts.
+        if support < len(pts):
+            local = _drifting_detections(xy, own, neighbours, need)
+            if supported_frames(local) > support:
+                moving = local
+        if supported_frames(moving) >= need:
+            bad[moving] = False
+        elif usable < 2:
+            return 0
     positions = 0
     start = 0
     for _i, p in enumerate(paths):
