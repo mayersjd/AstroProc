@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.7.0
+
+- A free-space check before a run: AstroProc measures the input and estimates the output from the tool's earlier runs (or a rough rule per tool), and when the disk the output goes to is short, the run starts with a warning naming the space needed and free. Each run records `input_bytes` and `output_bytes` for the next estimate (#222).
+
 ## 1.6.0
 
 - A run that stops on an unexpected error says so on its banner, keeps the stack trace, and offers **Copy error**: the error and trace, with paths, your name and your site taken out, for a GitHub issue. **Bug report** includes the run's `crash.txt` (#241).
