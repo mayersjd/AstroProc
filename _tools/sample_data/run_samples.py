@@ -26,7 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-ECLIPSE_SITE = "Hallgrimskirkja, Reykjavik (the sample eclipse)"   # use the saved time zone too
+ECLIPSE_SITE = (64.1417, -21.9266, 75)          # Hallgrimskirkja, Reykjavik (sample_eclipse.SITE)
 TOOLS = ["deepskyproc", "planetproc", "solarproc", "lunarproc", "eclipseproc", "cometproc", "astroplan"]
 
 
@@ -37,7 +37,7 @@ def commands(tool: str, lib: Path) -> list[list[str]]:
     cfg = ["--root", str(lib), "--config", str(HERE / "sample_astroplan.json")]
     return [["run", "--start", "2026-01-10", *cfg],                       # the watch list
             ["eclipses", "--start", "2026-01-01", "--months", "12", *cfg],
-            ["shoot", "--date", "2026-08-12", "--site-name", ECLIPSE_SITE,
+            ["shoot", "--date", "2026-08-12", "--site", "{},{},{}".format(*ECLIPSE_SITE),
              "--gear", "Sample eclipse", *cfg]]                            # a plan for the sample eclipse
 
 
