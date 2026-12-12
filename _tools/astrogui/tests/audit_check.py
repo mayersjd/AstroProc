@@ -395,6 +395,36 @@ w.library = str(lib)
 w._show_library()
 check(not w.run_panel.lib_box.isVisibleTo(w.run_panel) and rs.history_btn.isEnabled(), "a chosen library clears both")
 
+# Settings: a Reset beside each changed setting (#218)
+w.tool_list.setCurrentRow(0)
+app.processEvents()
+sp = w.settings_panel
+st = sp.states["fakeproc"]
+rb = sp._resets["stack.sigma"]
+check(not rb.isVisibleTo(sp) and "3.0" in rb.toolTip() and rb.accessibleName() == "Reset Sigma",
+      f"a setting at its default has no Reset; its tip names the default ({rb.toolTip()!r}, {rb.accessibleName()!r})")
+ed = sp._editors["stack.sigma"]
+ed.setText("5")
+ed.editingFinished.emit()
+check(rb.isVisibleTo(sp) and sp._items["stack.sigma"].font(0).bold(), "a changed setting is bold, with its Reset shown")
+sp.filter.setText("sigma")
+check(not sp._items["stack.sigma"].isHidden() and sp._items["stack.method"].isHidden(), "typing filters the settings")
+sp.filter.setText("")
+rb.click()
+check(st.values["stack.sigma"] == 3.0 and ed.text() == "3.0" and not rb.isVisibleTo(sp)
+      and not sp._items["stack.sigma"].font(0).bold() and st.dirty,
+      "Reset sets the one setting back to its default (unsaved, like All defaults)")
+cb = sp._editors["stack.use_flat"]
+cb.setChecked(False)
+sp._resets["stack.use_flat"].click()
+check(st.values["stack.use_flat"] is True and cb.isChecked() and cb.text() == "Yes", "and a true/false setting too")
+ed.setText("three")
+ed.editingFinished.emit()
+check(rb.isVisibleTo(sp) and "stack.sigma" in st.errors, "a value that won't parse can be reset too")
+rb.click()
+check(not st.errors and ed.text() == "3.0" and not ed.styleSheet(), "and Reset clears its error")
+sp.revert()
+
 # Settings: Import over a saved profile asks; a bad value is said in words
 from PySide6.QtWidgets import QFileDialog, QInputDialog  # noqa: E402
 w.tool_list.setCurrentRow(0)

@@ -70,8 +70,9 @@ length is about 800 mm". **Continue** carries on with the setup.
 Every setting the tool reports, with its default [7]:
 
 - The **About** column says what each setting does, and settings with a fixed set of values are drop-down
-  lists. Changed values are **bold**. **Only changed** and the filter box, which also searches the
-  descriptions, help you find a setting.
+  lists. Changed values are **bold**, with a **Reset** beside each that sets it back to its default (unsaved,
+  like **All defaults**). **Only changed** and the filter box, which also searches the descriptions, help you
+  find a setting.
 - A run uses the form as it is, unsaved edits included. Only what differs from the defaults goes to the
   tool, as a `--config` file.
 - **Profiles:** *Defaults*; the tool's own settings file, if it has one; and your own profiles, kept in

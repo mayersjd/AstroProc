@@ -509,7 +509,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
   so an overnight queue does not stall.
 - **drag and drop a folder** (#27) onto AstroProc to queue it.
 - **recent and favourite folders** (#30) in the Choose… dialog, and recent targets in the Planner.
-- **idea (tier 1, effort S): settings search** (#218), changed values in bold, and a per-setting reset to the default.
 - **more keyboard help**: a shortcut list in the user guide (#83).
 - **idea (tier 1, effort S): run notes** (#219), a free-text note on a run, kept in `report.json` and shown in Results.
 - **idea (tier 1, effort S): keepers** (#220), star a result and filter the Results tab by stars.

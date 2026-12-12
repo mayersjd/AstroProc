@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.12.0
+
+- In the Settings tab, a **Reset** beside each changed setting sets it back to its default (unsaved, like **All defaults**); it also clears a value that won't parse. The filter and the bold changed values were there already (#218).
+
 ## 1.11.0
 
 - **Export…** in the Settings tab saves a tool's settings as a file (the ones changed from the defaults, marked with the tool), for **Import…** on another computer. Import… now checks a file first: values that don't fit their settings are named and nothing is imported, and a file exported from another tool is asked about (#226).
