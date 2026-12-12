@@ -6,6 +6,7 @@ old sample had almost no fine detail, so the fit sharpened it hard and the limb 
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -63,3 +64,28 @@ def test_sample_jupiter_has_horizontal_belts_and_no_limb_rings():
     assert m["rim"] < 1.15, m                 # the old sample: 1.54
 
 
+def _cut_short(ser: Path, dst: Path, keep: int) -> Path:
+    """A copy of a SER that ends after `keep` frames, its header still giving the full count (#109)."""
+    import struct
+    data = ser.read_bytes()
+    head = data[:178]
+    _lu, color, _le, w, h, depth, _n = struct.unpack("<7i", head[14:42])
+    frame = w * h * (3 if color in (100, 101) else 1) * (2 if depth > 8 else 1)
+    dst.write_bytes(data[:178 + keep * frame])
+    return dst
+
+
+def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path):
+    """A SER that ends before its header's frame count, as after a crash or a full disk (#109): the
+    frames that are there are stacked, and the report and the log say the capture was cut short."""
+    short = _cut_short(SER, tmp_path / "cut.ser", 14)
+    out = tmp_path / "out"
+    env = dict(os.environ, ASTRO_GEAR=str(SAMPLES / "sample_gear.json"),
+               ASTRO_SITE=str(SAMPLES / "sample_site.json"), PYTHONUTF8="1")
+    r = subprocess.run([sys.executable, str(TOOL / "planetproc_main.py"), "file", str(short), "--out", str(out), "--overwrite"],
+                       capture_output=True, text=True, env=env, cwd=str(TOOL))
+    assert r.returncode == 0, r.stderr[-2000:]
+    want = "capture cut short: 14 of 80 frames"
+    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert any(w.startswith(want) for w in report["warnings"]), report["warnings"]
+    assert want in r.stdout + r.stderr

@@ -247,3 +247,22 @@ def test_raw_avi_that_fails_to_parse_closes_its_file(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="no raw frames"):
         S.RawAviSource(p)
     assert opened and all(f.closed for f in opened)
+
+
+def test_a_ser_cut_short_says_so(tmp_path):
+    """A SER whose file ends before its header's frame count (a crash or a full disk while recording,
+    #109): the frames there are read, and cut_short() says how many of how many."""
+    ser, _ = S.write_ser(tmp_path / "t.ser", (np.full((H, W), 100 * (i + 1), np.uint16) for i in range(5)))
+    whole = S.open_source(ser)
+    assert (whole.n_frames, whole.n_frames_header, S.cut_short(whole)) == (5, 5, None)
+    data = ser.read_bytes()
+    cut = tmp_path / "cut.ser"
+    cut.write_bytes(data[:178 + 2 * whole.bytes_per_frame + 7])        # two frames and part of a third
+    s = S.open_source(cut)
+    assert (s.n_frames, s.n_frames_header) == (2, 5)
+    assert S.cut_short(s).startswith("capture cut short: 2 of 5 frames")
+    assert [int(f[0, 0]) for _, f in s.iter_frames()] == [100, 200]
+    rec = tmp_path / "recording.ser"                   # a header still at 0 frames: no count to fall short of
+    rec.write_bytes(data[:38] + (0).to_bytes(4, "little") + data[42:178 + 3 * whole.bytes_per_frame])
+    s0 = S.open_source(rec)
+    assert s0.n_frames == 3 and S.cut_short(s0) is None

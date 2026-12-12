@@ -550,6 +550,10 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
         src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
         if src.bayer is None and src.channels == 1 and rec.get("bayer"):
             src.bayer = rec["bayer"]
+        short = sources.cut_short(src)
+        if short:
+            result["warnings"].append(short)
+            prog.log(f"    {short}")
         master, hot, flat = calibrate(T, rec, src, cfg, calibration, result, prog.log)
         kind = rec.get("frame_kind") or "disc"
         if kind == "surface":
