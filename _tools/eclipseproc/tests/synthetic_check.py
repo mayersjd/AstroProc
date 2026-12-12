@@ -21,6 +21,7 @@ import _testenv  # noqa: E402,F401  (no shared gear file)
 import _spawn  # noqa: E402  (stand-in readers in every worker)
 from eclipseproc import frames as F  # noqa: E402
 from eclipseproc import inventory as I  # noqa: E402
+from astrocore import untouched  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 import os  # noqa: E402
 
@@ -146,6 +147,7 @@ def main():
         for name in SESSION:
             (src / name).write_bytes(b"")
             (src / name.replace(".CR2", ".JPG")).write_bytes(b"")
+        inputs = untouched.snapshot(src, skip=())    # the output folder is beside the source here
         cfg = I.InventoryConfig(source=src, out=out, workers=4, folder_hints=HINTS)
         s = I.run_inventory(cfg)
         I.print_summary(s, file=sys.stdout)
@@ -190,6 +192,9 @@ def main():
         s2 = I.run_inventory(I.InventoryConfig(source=src, out=out, workers=4, folder_hints=HINTS, reporter=Reporter("t", stream_human=open(os.devnull, "w"))))
         assert s2["hand_overrides"] == 1
         print("Override preserved on re-run: yes")
+        moved = untouched.changes(inputs, src, skip=())
+        assert not moved, f"the runs left the source files alone ({moved[:5]})"
+        print("Source files untouched: yes")
         soft = [k for k, r in rows.items() if "soft" in r["notes"]]
         print("Flagged soft:", soft)
         assert soft == ["IMG_0035.CR2"], soft
