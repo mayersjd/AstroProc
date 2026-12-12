@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.15.0
+
+- On a contact sheet in the picture viewer, pointing at a frame shows its class, why it was rejected (one reason a line), whether its class was set by hand, and its notes, read from the run's `manifest.csv` (#225).
+
 ## 1.14.0
 
 - A duplicate-run guard: when an earlier run finished with the same inputs, settings and versions and its results are still there, **Run now** and **Add to queue** ask "Same run again?" and name that run's folder; **No** queues nothing and shows the earlier results. Each run's fingerprint is kept with it in the queue's history (#224).

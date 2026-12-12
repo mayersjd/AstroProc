@@ -9,9 +9,10 @@ from PySide6.QtCore import QDir, QObject, QRunnable, QSize, Qt, QThreadPool, Sig
 from PySide6.QtGui import QIcon, QImage, QImageReader, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileSystemModel, QFrame, QGraphicsPixmapItem,
                                QGraphicsScene, QGraphicsView, QHBoxLayout, QInputDialog, QLabel, QListWidget,
-                               QListWidgetItem, QMessageBox, QPushButton, QSplitter, QTreeView, QVBoxLayout, QWidget)
+                               QListWidgetItem, QMessageBox, QPushButton, QSplitter, QToolTip, QTreeView, QVBoxLayout,
+                               QWidget)
 
-from ..core import gearinfo, runs
+from ..core import contactsheet, gearinfo, runs
 from . import look
 from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, muted, open_path,
                      set_applies, show_in_folder)
@@ -49,9 +50,16 @@ class _ThumbJob(QRunnable):
 
 
 class _ZoomView(QGraphicsView):
+    on_hover = None          # fn(scene point, global point), when the picture has something to say on hover
+
     def wheelEvent(self, ev) -> None:  # noqa: N802 (Qt name)
         f = 1.25 if ev.angleDelta().y() > 0 else 0.8
         self.scale(f, f)
+
+    def mouseMoveEvent(self, ev) -> None:  # noqa: N802 (Qt name)
+        super().mouseMoveEvent(ev)
+        if self.on_hover is not None and not ev.buttons():
+            self.on_hover(self.mapToScene(ev.position().toPoint()), ev.globalPosition().toPoint())
 
 
 NO_LIBRARY = ("No photo library chosen yet. Choose it in AstroProc settings… (toolbar), or press Run now in the "
@@ -74,6 +82,11 @@ class ImageViewer(QDialog):
         self.view = _ZoomView(self.scene)
         self.view.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.view.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.view.setMouseTracking(True)
+        self.view.viewport().setMouseTracking(True)
+        self.view.on_hover = self._hover
+        self.sheet: contactsheet.Sheet | None = None   # a contact sheet's thumbnails (#225), else None
+        self._tip = ""
         lay.addWidget(self.view, 1)
         row = FlowLayout()
         self.lab = ElidedLabel(min_width=80, hint_cap=640)
@@ -107,8 +120,21 @@ class ImageViewer(QDialog):
         self.item = self.scene.addPixmap(pm)
         self.scene.setSceneRect(self.item.boundingRect())
         self.setWindowTitle(Path(p).name)
-        self.lab.setText(f"{p}   ({pm.width()} × {pm.height()})   {self.index + 1} of {len(self.paths)}")
+        self.sheet = contactsheet.load(p)
+        self._tip = ""
+        QToolTip.hideText()
+        hint = "   Point at a frame to see why it was rejected." if self.sheet else ""
+        self.lab.setText(f"{p}   ({pm.width()} × {pm.height()})   {self.index + 1} of {len(self.paths)}{hint}")
         self.fit()
+
+    def _hover(self, at, global_pos) -> None:
+        """On a contact sheet: the frame under the pointer, from manifest.csv (#225)."""
+        text = self.sheet.text_at(at.x(), at.y()) if self.sheet else None
+        if text:
+            QToolTip.showText(global_pos, text, self.view)
+        elif self._tip:
+            QToolTip.hideText()
+        self._tip = text or ""
 
     def step(self, d: int) -> None:
         if self.paths:

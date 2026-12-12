@@ -115,8 +115,10 @@ stamped with its date, time and version [9].
   out, in `note.txt` in the run's folder. It shows under the summary and in the Latest runs list's
   tooltip; **Edit note…** changes it, and an empty note removes it.
 - **Thumbnails** show every picture in the folder and below it, `finished` first. Double-click one to
-  view it: the mouse wheel zooms, and the arrow keys step through the pictures. Other files, CSV, JSON,
-  TIFF, FITS and MP4, open in their usual program.
+  view it: the mouse wheel zooms, and the arrow keys step through the pictures. On a contact sheet,
+  pointing at a frame shows its class and why it was rejected, from the run's `manifest.csv`, so a class
+  you changed there shows as it now is. Other files, CSV, JSON, TIFF, FITS and MP4, open in their usual
+  program.
 - **Gear** shows the gear a run used, as its tool recorded it: the setup and how it was matched, the
   image scale it gives and the one measured, each frame's focal length, and anything that disagreed
   [10]. **Open record** opens the record; **Focal lengths** opens the per-frame list.

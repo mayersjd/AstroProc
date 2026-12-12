@@ -402,8 +402,14 @@ def read_plan(path: Path) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
+TILES_FILE = "tiles.json"
+
+
 def write_contact_sheets(frames: list[Frame], smalls: dict[str, np.ndarray], out_dir: Path,
                          per_page: int = 48, cols: int = 6) -> list[str]:
+    """One sheet per class (pages of `per_page`), and tiles.json beside them: where each frame's thumbnail
+    is on its sheet, so a viewer can show that frame's row of manifest.csv on hover (#225):
+    {"version": 1, "sheets": {"reject.jpg": [{"x", "y", "w", "h", "path", "name"}, ...]}}."""
     from PIL import Image, ImageDraw, ImageFont
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -412,6 +418,7 @@ def write_contact_sheets(frames: list[Frame], smalls: dict[str, np.ndarray], out
     except TypeError:
         font = ImageFont.load_default()
     written = []
+    tiles: dict[str, list[dict]] = {}
     by_cls = defaultdict(list)
     for f in frames:
         if f.path in smalls:
@@ -428,9 +435,13 @@ def write_contact_sheets(frames: list[Frame], smalls: dict[str, np.ndarray], out
             rows = math.ceil(len(chunk) / cols)
             sheet = Image.new("RGB", (cols * (tw + pad) + pad, rows * (th + label_h + pad) + pad), (24, 24, 24))
             draw = ImageDraw.Draw(sheet)
+            name = f"{cls}.jpg" if len(items) <= per_page else f"{cls}_p{page // per_page + 1}.jpg"
+            tiles[name] = []
             for i, f in enumerate(chunk):
                 x = pad + (i % cols) * (tw + pad)
                 y = pad + (i // cols) * (th + label_h + pad)
+                tiles[name].append({"x": x, "y": y, "w": tw, "h": th + label_h, "path": f.path,
+                                    "name": Path(f.path).name})
                 sheet.paste(Image.fromarray(thumbs[f.path]).convert("RGB"), (x, y))
                 clock = f.timestamp[11:19] if f.timestamp else "--:--:--"
                 draw.text((x + 2, y + th + 2), Path(f.path).name, fill=(230, 230, 230), font=font)
@@ -443,9 +454,9 @@ def write_contact_sheets(frames: list[Frame], smalls: dict[str, np.ndarray], out
                         line3 = (f.quality if f.quality and f.quality != "ok" else "set by hand")[:34]
                         colour = (255, 120, 110)
                     draw.text((x + 2, y + th + 34), line3, fill=colour, font=font)
-            name = f"{cls}.jpg" if len(items) <= per_page else f"{cls}_p{page // per_page + 1}.jpg"
             sheet.save(out_dir / name, quality=88)
             written.append(str(out_dir / name))
+    write_json(out_dir / TILES_FILE, {"version": 1, "sheets": tiles})
     return written
 
 

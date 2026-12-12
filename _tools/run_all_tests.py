@@ -97,6 +97,7 @@ SUITES = [
                               ("a stage far longer than usual", ["tests/stagewatch_check.py"], False, False),
                               ("resume the queue after quitting (real Qt)", ["tests/resume_check.py"], False, False),
                               ("same run again? (real Qt)", ["tests/duplicate_check.py"], False, False),
+                              ("contact sheet: why a frame was rejected (real Qt)", ["tests/contactsheet_check.py"], False, False),
                               ("adjustable columns (real Qt)", ["tests/columns_check.py"], False, False),
                               ("Framing picture resizes (real Qt)", ["tests/framing_resize_check.py"], False, False),
                               ("UI polish: fits, idle panel, UI scale (real Qt)", ["tests/polish_check.py"], False,
