@@ -37,6 +37,9 @@ SHARED: dict = {
         "ap_size": "auto",             # alignment-point box in px, or 'auto'
         "drizzle": "auto",             # 1.0, 1.5, 2.0 or 'auto' (1: the camera's own resolution)
         "reference_frames": 25,        # the best frames averaged into the reference the others are aligned to
+        "best_frames": 0,              # also write best_frames.ser: the best frames cropped and centred, in time
+                                       # order with their timestamps, for other stackers. 0 = off; a share (0.25)
+                                       # or percentage ("25%"), or a whole number of frames above 1 (500)
     },
     "mosaic": {
         "enabled": True,               # close-ups taken one after another assembled into a full-disc mosaic
@@ -74,11 +77,38 @@ def check(cfg: dict, choices: dict, non_negative=(), unit=(), more=None) -> None
     for k in unit:
         if not 0 <= float(cfg["finish"][k]) <= 1:
             raise ValueError(f"finish.{k} must be between 0 and 1")
+    best_frames(cfg["stack"].get("best_frames"))
     if more:
         more(cfg)
     g = cfg["general"]
     if (g["site_lat"] is None) != (g["site_lon"] is None):
         raise ValueError("general.site_lat and general.site_lon go together: set both or neither")
+
+
+def best_frames(value) -> tuple[str, float] | None:
+    """stack.best_frames as ("share", 0-1] or ("count", frames), or None when off (0, null, "").
+    A share is a number up to 1 (0.25) or a percentage with its sign ("25%"); a whole number above 1
+    is a count of frames. ValueError for anything else."""
+    if value in (None, "", 0, False):
+        return None
+    v = str(value).strip()
+    try:
+        f = float(v.rstrip("%").strip())
+    except ValueError:
+        raise ValueError(f"stack.best_frames must be 0 (off), a share (0.25), a percentage (\"25%\") or a number "
+                         f"of frames (500), got {value!r}") from None
+    if v.endswith("%"):
+        if not 0 < f <= 100:
+            raise ValueError(f"stack.best_frames must be a percentage above 0 and at most 100, got {value!r}")
+        return "share", f / 100.0
+    if f == 0:
+        return None
+    if 0 < f <= 1:
+        return "share", f
+    if f > 1 and f == int(f):
+        return "count", int(f)
+    raise ValueError(f"stack.best_frames must be 0 (off), a share (0.25), a percentage (\"25%\") or a whole number "
+                     f"of frames (500), got {value!r}")
 
 
 def load_config(defaults: dict, check_fn, path: str | Path | None = None, overrides: dict | None = None) -> dict:

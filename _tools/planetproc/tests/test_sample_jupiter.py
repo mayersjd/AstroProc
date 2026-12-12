@@ -146,3 +146,22 @@ def test_bad_keep_set_is_named(value):
     from planetproc.config import load_config
     with pytest.raises(ValueError, match="keep_set"):
         load_config(None, {"stack": {"keep_set": value}})
+
+
+def test_best_frames_written_as_a_ser(tmp_path):
+    """stack.best_frames (#210): the best 25 % of the frames, cropped and centred on the planet, in time
+    order beside the results as best_frames.ser; the sample has no frame times, so they are spread over
+    the capture as for its other reports."""
+    if not SER.is_file():
+        pytest.skip("no sample library")
+    rep = _run(tmp_path / "out", 'stack.best_frames="25%"')
+    assert rep["best_frames"] == {"file": "best_frames.ser", "frames": 20, "of": 80, "timestamps": True}, rep
+    sys.path.insert(0, str(TOOL.parent / "astrocore"))
+    from astrocore.lucky import sources
+    src = sources.open_source(tmp_path / "out" / "best_frames.ser")
+    t = src.timestamps()
+    assert src.n_frames == 20 and src.width == src.height and src.bayer == "RGGB"
+    assert t is not None and list(t) == sorted(t)
+    fr = next(iter(src.iter_frames([0])))[1].astype(float)
+    ys, xs = np.nonzero(fr > 0.3 * fr.max())
+    assert abs(xs.mean() - src.width / 2) < 0.1 * src.width and abs(ys.mean() - src.height / 2) < 0.1 * src.height

@@ -324,9 +324,6 @@ serve as regression data for telling a comet from a star.
 - **idea: the faithful finish as the default**, or both styles written side by side.
 - **idea: moons and shadows labelled.** Jupiter's moons and their shadow transits from the ephemeris, as
   an overlay; also a check of the image's orientation.
-- **idea (tier 1, effort S): export the best frames cropped and centred** (#210) as a smaller SER (also
-  solarproc and lunarproc), for stacking in other programs. PIPP does this; planetproc's frame
-  extraction and centring already exist.
 - **idea (tier 2, effort M): derotation of the video frames before stacking,** so a long capture stacks
   without smear (and an alt-az mount's field rotation is removed the same way), not only a night's
   stacks as today. WinJUPOS derotates videos.

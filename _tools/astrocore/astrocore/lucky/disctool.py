@@ -606,6 +606,7 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
                     return result
                 result["warnings"].append(f"gear check (confirmed): {msg}")
         out.mkdir(parents=True, exist_ok=True)
+        best_frames_ser(T, fs, cfg, rec, out, result, prog)
         # ---- stack
         sres, sinfo = stack.stack(fs, cfg["stack"], None, prog.log, prog.frames("aligning and stacking"))
         if sres is None:
@@ -652,6 +653,23 @@ def capture_advice(T: DiscTool, fs, result, rec, out, prog) -> dict:
     from .. import advisor
     return advisor.capture(fs, result, rec, out, T.tool, prog.log,
                            T.advice_target(rec) if T.advice_target else T.target)
+
+
+def best_frames_ser(T, fs, cfg, rec, out, result, prog, times=None) -> None:
+    """stack.best_frames: the best frames, cropped and centred, as best_frames.ser beside the results
+    (stack.write_best_ser); result["best_frames"] says what was written. A failure is a warning only."""
+    if times is None and fs.times is None and T.frame_times:
+        times = T.frame_times(rec, fs.n)          # a raw AVI: its frames spread over the capture
+    try:
+        info = stack.write_best_ser(fs, Path(out) / stack.BEST_SER, cfg["stack"].get("best_frames"),
+                                    str(rec.get("camera") or ""), times, T.tool)
+    except Exception as e:  # noqa: BLE001 - the export must not cost the capture its result
+        result["warnings"].append(f"best_frames.ser not written: {type(e).__name__}: {e}")
+        return
+    if info:
+        result["best_frames"] = info
+        prog.log(f"    best {info['frames']} of {info['of']} frames, cropped and centred -> {info['file']}"
+                 + ("" if info["timestamps"] else " (the capture has no frame times)"))
 
 
 def capture_health(T: DiscTool, fs, out, rec, prog) -> dict:

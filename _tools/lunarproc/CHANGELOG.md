@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.2.12
+
+- With astrocore 1.9.0, `stack.best_frames` also writes `best_frames.ser`: the best frames cropped and centred on the disc, in time order with each frame's time, for other stackers (#210).
+
 ## 0.2.11
 
 - The Moon named only in a capture's file name (`2026-05-26/moon_2130.ser`) is found; a folder that says Moon or Lunar still wins over the file name, so libraries that worked before give the same catalogue. Needs astrocore 1.2.0.

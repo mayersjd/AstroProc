@@ -124,6 +124,7 @@ Each capture's folder holds [2]:
 | `session.json` | Where the capture came from, the version, and the settings that differed from the defaults |
 | `session_health.md` | What happened during the capture: cloud, the planet lost or drifting, the seeing changing [23] |
 | `capture_advice.md` | What to change next time: the focal ratio for your pixel size, exposure, frame count, length [24] |
+| `best_frames.ser` | With `stack.best_frames` (a share such as `0.25` or `"25%"`, or a number of frames such as `500`): the best frames, cropped and centred on the planet and calibrated but not debayered, in time order with each frame's time, for AutoStakkert!, RegiStax or WinJUPOS. A capture with no frame times (a raw AVI) gets times spread over its length |
 | `keep/<share>pct/`, `keep_compare.jpg` | With `stack.keep_set` (for example `[10, 25, 50]`): the capture stacked and finished again keeping the best 10, 25 and 50 % of the frames, each in its own folder, and their finished pictures side by side, labelled with the frames each kept. `stack.min_frames` still sets the fewest frames a stack takes. One share in the list works like `stack.keep_fraction` |
 
 `_processed/index.html` shows each capture's newest result, with links to its earlier runs [2].
@@ -302,6 +303,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `stack.drizzle` | `"auto"` | 1.0, 1.5, 2.0 or 'auto' (1.0: the camera's own resolution) |
 | `stack.max_rotation_smear_px` | `0.8` | Limit capture window so planet rotation blurs < this |
 | `stack.reference_frames` | `25` | The best frames averaged into the reference the others are aligned to |
+| `stack.best_frames` | `0` | Also write best_frames.ser: the best frames cropped and centred, in time order with their timestamps, for other stackers and WinJUPOS. 0 = off; a share (0.25) or percentage ("25%"), or a whole number of frames above 1 (500) |
 
 **`combine`**
 
