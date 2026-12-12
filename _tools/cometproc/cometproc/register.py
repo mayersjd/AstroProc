@@ -4,6 +4,7 @@ an optional rotation scan), sensor-artifact removal and the comet's path fit in 
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Iterator
 
 import numpy as np
 
@@ -123,21 +124,42 @@ def phase_shift(src: dict, dst: dict, shape: tuple[int, int], tol: float, min_pa
     return best
 
 
-def _drifting_detections(xy: np.ndarray, own: np.ndarray, neighbours: np.ndarray, need: int) -> np.ndarray:
+def _sensor_tracks(own: np.ndarray, neighbours: np.ndarray) -> Iterator[list[int]]:
+    """Follow nearby detections in time, allowing one missed frame.
+
+    Two stars can pass through the same pixel many frames apart. Only link
+    neighbours close in time, and leave ambiguous tracks to the local check.
+    """
+    seen = np.zeros(len(own), bool)
+    for j in range(len(own)):
+        if seen[j]:
+            continue
+        track, pending = [], [j]
+        seen[j] = True
+        while pending:
+            k = pending.pop()
+            track.append(k)
+            for other in neighbours[k]:
+                if not seen[other] and abs(own[other] - own[k]) <= 2:
+                    pending.append(other)
+                    seen[other] = True
+        yield sorted(track)  # detections are stored in frame order
+
+
+def _drifting_detections(xy: np.ndarray, own: np.ndarray, neighbours: Iterable[list[int]], need: int) -> np.ndarray:
     """Look for a common shift between two independent sightings of each repeated position."""
     moving = np.zeros(len(xy), bool)
     seen = np.zeros(len(xy), bool)
     shifts = []
     # Start with the fullest neighbourhood, not an end of the track that misses the other end.
-    for j in sorted(range(len(xy)), key=lambda j: -len(neighbours[j])):
-        nb = neighbours[j]
-        if len(nb) < 2 * need or seen[j] or seen[nb].any():
+    for nb in sorted(neighbours, key=len, reverse=True):
+        if len(nb) < 2 * need or seen[nb].any():
             continue
         if len(set(own[nb].tolist())) != len(nb):
             continue                                           # ambiguous: two detections from one frame
         seen[nb] = True
         # Take enough frames at either end to establish a repeat in its own right.
-        early, late = xy[nb[:need]] - xy[j], xy[nb[-need:]] - xy[j]
+        early, late = xy[nb[:need]] - xy[nb[0]], xy[nb[-need:]] - xy[nb[0]]
         a, b = early.mean(axis=0), late.mean(axis=0)
         spread = np.linalg.norm(early - a, axis=1).max() + np.linalg.norm(late - b, axis=1).max()
         if np.linalg.norm(b - a) > spread:                    # the two enclosing circles are disjoint
@@ -162,10 +184,11 @@ def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: fl
     Returns how many detections were dropped."""
     from scipy.spatial import cKDTree
     pts, owner = [], []
-    for i, p in enumerate(paths):
+    for p in paths:
         if st[p]["count"]:
             pts.append(np.column_stack([st[p]["x"], st[p]["y"]]))
-            owner.append(np.full(st[p]["count"], i))
+            # Empty frames supply no positions to link or disambiguate.
+            owner.append(np.full(st[p]["count"], len(owner)))
     if len(pts) < 5:
         return 0
     xy, own = np.vstack(pts), np.concatenate(owner)
@@ -176,17 +199,25 @@ def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: fl
     for j, nb in enumerate(neighbours):
         if len(nb) >= need and len(set(own[nb].tolist())) >= need:
             bad[j] = True
-    # If even two frames could still be matched, keep removing the fixed pattern,
-    # however many warm pixels there are. Otherwise give a recurring star field
-    # a chance to pass the normal alignment checks.
-    remaining = np.bincount(own[~bad])
-    if np.count_nonzero(remaining >= min_matches) < 2:
-        recurring = np.bincount(own[bad])
-        if np.count_nonzero(recurring >= min_matches) >= need:
-            moving = _drifting_detections(xy, own, neighbours, need)
-            if np.count_nonzero(np.bincount(own[moving]) >= min_matches) < need:
-                return 0
+
+    def supported_frames(mask: np.ndarray) -> int:
+        return np.count_nonzero(np.bincount(own[mask]) >= min_matches)
+
+    # Slow drift can leave only the ends of a track outside the filter.
+    usable = supported_frames(~bad)
+    if usable < need and supported_frames(bad) >= need:
+        moving = _drifting_detections(xy, own, _sensor_tracks(own, neighbours), need)
+        support = supported_frames(moving)
+        # Clouds can split a short track. Keep the local fit if it recovers
+        # more frames, without pooling detections from different shifts.
+        if support < len(pts):
+            local = _drifting_detections(xy, own, neighbours, need)
+            if supported_frames(local) > support:
+                moving = local
+        if supported_frames(moving) >= need:
             bad[moving] = False
+        elif usable < 2:
+            return 0
     positions = 0
     start = 0
     for _i, p in enumerate(paths):
