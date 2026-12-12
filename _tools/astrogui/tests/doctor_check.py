@@ -75,8 +75,13 @@ shutil.rmtree(twice)
 envs = doctor.tool_envs(tools, overrides)
 check([e.name for e in envs] == ["badproc", "bareproc", "crashproc", "goodproc"],
       "tool folders are found (astrocore, with no requirements of its own to run, isn't one)")
+# the Python running these checks may be newer than setup supports (CI runs 3.14 too, #116), so it counts
+# as supported here; the warning for an unsupported Python is checked below with a stand-in answer
+supported = doctor.PYTHONS_OK
+doctor.PYTHONS_OK = supported + [tuple(sys.version_info[:2])]
 got = by_name(doctor.check_tools(envs, tools))
-check(got["goodproc"].status == "ok", "a tool whose Python has what it needs is ok")
+doctor.PYTHONS_OK = supported
+check(got["goodproc"].status == "ok", f"a tool whose Python has what it needs is ok ({got['goodproc'].detail})")
 check(got["badproc"].status == "fail" and "no-such-package-xyz" in got["badproc"].detail,
       "a missing package fails and is named")
 check(got["crashproc"].status == "fail" and "broken tool" in got["crashproc"].detail,
