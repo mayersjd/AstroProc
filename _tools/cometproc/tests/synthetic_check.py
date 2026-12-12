@@ -34,6 +34,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cometproc  # noqa: E402,F401  (finds astrocore)
 from astrocore import frames as F  # noqa: E402
+from astrocore import untouched  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _fake_raw  # noqa: E402
@@ -308,6 +309,7 @@ def main(fmt: str = "raw") -> int:
         lib = Path(td) / "Astrophotography"
         truth = build(lib)
         print("synthetic library built")
+        inputs = untouched.snapshot(lib)
         base = ["--root", str(lib), "--workers", "2", "--set", "ephemeris.enabled=false"]
         # a stand-in ASTAP (north 30 deg left of up, mirrored), on every system; it also keeps a
         # real ASTAP, if installed, from changing the results
@@ -512,6 +514,8 @@ def main(fmt: str = "raw") -> int:
         check(code == 0 and len(run_folders(nbase)) == len(before) + 1, "--only a night", fails)
         check(cli(["run", *base, "--from", "finish", "--only", "C2099 Z9 Synthetic/2001-01-01"]) == 2,
               "--only a night that isn't there: exit 2", fails)
+        moved = untouched.changes(inputs, lib)
+        check(not moved, f"the runs left the library's files alone and wrote only into _processed ({moved[:5]})", fails)
         # info
         from cometproc.cli import tool_info
         check(tool_info()["category"] == "comet", "info describes the tool", fails)

@@ -35,6 +35,7 @@ NO_GEAR = Path(tempfile.gettempdir()) / "planetproc_test_no_astro_gear.json"
 os.environ["ASTRO_GEAR"] = str(NO_GEAR)
 os.environ["PLANETPROC_OFFLINE"] = "1"
 from planetproc import __version__  # noqa: E402
+from astrocore import untouched  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 
 fails: list[str] = []
@@ -312,6 +313,7 @@ def main() -> int:
     lib = tmp / "Astrophotography"
     build_library(lib)
     out = lib / "_processed"
+    inputs = untouched.snapshot(lib)          # every run below leaves these alone
     try:
         # ---- info / help
         r, _ = tool("info")
@@ -563,6 +565,9 @@ def main() -> int:
         r, ev = tool("process", "--root", lib, "--only", "Pluto/2026-01-01", "--json")
         check(r.returncode == 2 and any("no planet, folder or capture called 'Pluto/2026-01-01'" in e.get("message", "")
                                         for e in ev), f"--only a name that isn't there: exit 2 ({r.returncode})")
+
+        moved = untouched.changes(inputs, lib)
+        check(not moved, f"the runs left the library's files alone and wrote only into _processed ({moved[:5]})")
 
         # ---- the gear check
         gear_checks(tmp)
