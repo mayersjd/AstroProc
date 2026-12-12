@@ -271,10 +271,29 @@ def _highpass_at(x: np.ndarray, idx: np.ndarray) -> np.ndarray:
     return flat[idx] - np.median(neigh, axis=1)
 
 
+def _good_neighbour_median(plane: np.ndarray, bad: np.ndarray, ys: np.ndarray, xs: np.ndarray,
+                           reach: int) -> np.ndarray:
+    """Median of the good pixels within `reach` of each (ys, xs) in one colour plane (NaN if none)."""
+    vals, ok = [], []
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            if dy == 0 and dx == 0:
+                continue
+            y, x = ys + dy, xs + dx
+            inside = (y >= 0) & (y < plane.shape[0]) & (x >= 0) & (x < plane.shape[1])
+            yc, xc = np.clip(y, 0, plane.shape[0] - 1), np.clip(x, 0, plane.shape[1] - 1)
+            vals.append(plane[yc, xc])
+            ok.append(inside & ~bad[yc, xc])
+    v = np.where(np.stack(ok, 1), np.stack(vals, 1), np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)       # no good neighbour: NaN
+        return np.nanmedian(v, axis=1)
+
+
 def fix_hot(img: np.ndarray, hot: np.ndarray, cfa) -> np.ndarray:
     """Replace bad pixels (hot, cold, dead lines) by the median of their good same-colour
-    neighbours in a 5x5 block of that colour (in place). Bad neighbours are left out, so a dead
-    column is filled from the columns beside it."""
+    neighbours (in place): the eight around it, or the 5x5 block of that colour where none of
+    those is good. Bad neighbours are left out, so a dead column is filled from the columns beside it."""
     if hot is None or not hot.any():
         return img
     for _, sl in channel_slices(cfa).items():
@@ -284,21 +303,10 @@ def fix_hot(img: np.ndarray, hot: np.ndarray, cfa) -> np.ndarray:
                 continue
             plane = img[s]
             ys, xs = np.nonzero(h)
-            vals, ok = [], []
-            for dy in (-2, -1, 0, 1, 2):
-                for dx in (-2, -1, 0, 1, 2):
-                    if dy == 0 and dx == 0:
-                        continue
-                    y = ys + dy
-                    x = xs + dx
-                    inside = (y >= 0) & (y < plane.shape[0]) & (x >= 0) & (x < plane.shape[1])
-                    yc, xc = np.clip(y, 0, plane.shape[0] - 1), np.clip(x, 0, plane.shape[1] - 1)
-                    vals.append(plane[yc, xc])
-                    ok.append(inside & ~h[yc, xc])
-            v = np.where(np.stack(ok, 1), np.stack(vals, 1), np.nan)
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", RuntimeWarning)       # all neighbours bad: left as it is
-                rep = np.nanmedian(v, axis=1)
+            rep = _good_neighbour_median(plane, h, ys, xs, 1)
+            far = ~np.isfinite(rep)
+            if far.any():
+                rep[far] = _good_neighbour_median(plane, h, ys[far], xs[far], 2)
             good = np.isfinite(rep)
             plane[ys[good], xs[good]] = rep[good]
     return img
