@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.2.11
+
+- The Sun named only in a capture's file name (`2026-05-01/sun_0930.ser`) is found; a folder that says Sun or Solar still wins over the file name, so libraries that worked before give the same catalogue. Needs astrocore 1.2.0.
+
 ## 0.2.10
 
 - The burst, calibration, stack and mosaic settings, the same in lunarproc, now come from astrocore (`lucky.discconfig`) instead of a copy here; every setting, default, allowed value and help line is unchanged. Needs astrocore 1.1.15.

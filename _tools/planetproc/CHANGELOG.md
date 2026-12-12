@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.2.10
+
+- A planet named only in a capture's file name is found: `Imaging/2026-01-10/Jupiter_0300.ser` was "Found 0 captures". A folder named after a planet still wins over the file name, so libraries that worked before give the same catalogue. Needs astrocore 1.2.0.
+
 ## 1.2.9
 
 - A SER capture cut short by a crash or a full disk while recording is still stacked from the frames it holds, and now says so in its warnings: "capture cut short: 14 of 80 frames". Needs astrocore 1.1.14.

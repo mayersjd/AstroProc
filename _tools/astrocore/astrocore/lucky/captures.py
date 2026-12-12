@@ -4,7 +4,9 @@ and lunarproc): video, still sequences, camera raw and FITS.
 scan() walks a photo library and returns a catalogue {"captures", "calibration", "ignored"}:
 
 * a **target folder** is one whose path names the target (a word of `targets`, e.g. Sun or Solar for
-  solarproc; Moon or Lunar for lunarproc), and everything under it is looked at;
+  solarproc; Moon or Lunar for lunarproc), and everything under it is looked at; in a folder whose path
+  names no target, the files whose own name names one are looked at (`Imaging/2026-01-10/Jupiter_0300.ser`),
+  each as that target's; a folder name always wins over a file name;
 * **videos** (SER, AVI, MP4, MOV ...) are one capture each (a SER is preferred over an AVI or MP4
   of the same name), with SharpCap's or FireCapture's settings file read when it is there;
 * **still files** of one kind (JPEG/TIFF/PNG, camera raw, FITS) in a folder are grouped into bursts:
@@ -75,6 +77,11 @@ def detect_target(rel_path, targets: dict) -> str | None:
             if any(word_in(part, w) for w in [name, *words]):
                 return name
     return None
+
+
+def name_target(file_name, targets: dict) -> str | None:
+    """The target a file's own name (without its extension) names, as detect_target for a folder."""
+    return detect_target(Path(Path(file_name).stem), targets)
 
 
 def cal_type_of(rel_parts) -> str | None:
@@ -380,6 +387,15 @@ def scan(root, targets: dict, out_root=None, *, skip_dirs=(), calibration_dirs=(
             target = detect_target(rel, targets)
             if target or top in cal_roots:
                 todo.append((folder, names, rel, target, top in cal_roots))
+                continue
+            # no folder on the path names a target: the files whose own name names one
+            by_target: dict = {}
+            for n in names:
+                tgt = name_target(n, targets)
+                if tgt:
+                    by_target.setdefault(tgt, []).append(n)
+            for tgt, own in by_target.items():
+                todo.append((folder, own, rel, tgt, False))
     total = sum(len(n) for _, n, _, _, _ in todo) or 1
     done = 0
 
