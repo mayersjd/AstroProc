@@ -44,7 +44,8 @@ hidden. Hold the mouse over it for the reason [3].
 - **Gear setup**, for tools that take `--gear-setup`: one of your setups from the Gear tab, or *Auto*,
   which matches each night by its camera, lens and folder.
 - **Tool options:** built from the tool's `--help`, such as `--target`, `--site` or `--session`.
-  Several values for one option are separated by `;`.
+  Several values for one option are separated by `;`. A command that takes files, such as
+  **Process one capture file**, has a field for them with **Browse…**.
 - **Extra arguments:** anything else, as on the command line, such as `--set finish.sky_level=0.12`.
 - **The command line** that will run is shown at the bottom.
 

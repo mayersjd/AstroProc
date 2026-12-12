@@ -31,7 +31,7 @@ from .helpparse import OptionSpec, parse_help, subcommands
 from .paths import CREATE_NO_WINDOW, IS_WINDOWS, is_frozen, sub_dir
 
 SKIP_FOLDERS = {"astrogui"}
-CACHE_VERSION = 3
+CACHE_VERSION = 4                  # 4: options hold the positional arguments too (#159)
 INFO_TIMEOUT_S = 120
 
 

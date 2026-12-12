@@ -611,6 +611,7 @@ class RunPanel(QWidget):
         self._clear_options()
         self._fields_cmd = cmd
         specs = [o for o in self.tool.options.get(cmd, []) if not (set(o.flags) & MANAGED)]
+        specs.sort(key=lambda o: not o.positional)      # the files a command works on come first (#159)
         saved = self.app_settings.tool_state(self.tool.name).get("options", {}).get(cmd, {})
         for spec in specs:
             f = self._field(spec)
@@ -629,7 +630,8 @@ class RunPanel(QWidget):
                                                f"{self._cmd_words(cmd)}.")
 
     def _field(self, spec: OptionSpec) -> _OptionField:
-        tip = spec.help + (f"\n({spec.flag} {spec.metavar or ''})" if spec.flag else "")
+        tip = spec.help + (f"\n({spec.metavar})" if spec.positional
+                           else f"\n({spec.flag} {spec.metavar or ''})" if spec.flag else "")
         if spec.kind == "switch":
             text = spec.help or spec.label
             cb = WrapCheckBox(text[:1].upper() + text[1:])         # the tool's help as a label: sentence case
@@ -662,7 +664,8 @@ class RunPanel(QWidget):
         h.addWidget(le, 1)
         if spec.kind in ("dir", "file"):
             bb = QPushButton("Browse…")       # its own width: at a fixed 32 px the padding left one dot
-            bb.setToolTip("Choose a folder" if spec.kind == "dir" else "Choose a file")
+            bb.setToolTip("Choose a folder" if spec.kind == "dir" else
+                          "Choose files" if spec.repeatable else "Choose a file")
             bb.clicked.connect(lambda _=False, e=le, s=spec: self._browse_for(e, s))
             h.addWidget(bb)
 
@@ -717,6 +720,11 @@ class RunPanel(QWidget):
             if d:
                 d = str(Path(d))
                 le.setText(f"{le.text().strip()}; {d}" if spec.repeatable and le.text().strip() else d)
+        elif spec.repeatable:              # a burst: several files at once, added to those already there
+            fs, _ = QFileDialog.getOpenFileNames(self, spec.label, start)
+            if fs:
+                have = [x.strip() for x in le.text().split(";") if x.strip()]
+                le.setText("; ".join(have + [str(Path(f)) for f in fs]))
         else:
             f, _ = QFileDialog.getOpenFileName(self, spec.label, start)
             if f:
@@ -784,7 +792,9 @@ class RunPanel(QWidget):
             QMessageBox.warning(self, title, f"The folder to process doesn't exist:\n{job.root}\n\nChoose another with "
                                 "Browse…, or press Whole library.")
             return
-        missing = [f.spec.label for f in self._fields if f.spec.required and f.get() in (None, "", [])]
+        # a file typed in Extra arguments, as the guide once said, still counts for a positional one
+        missing = [f.spec.label for f in self._fields if f.spec.required and f.get() in (None, "", [])
+                   and not (f.spec.positional and job.extra.strip())]
         if missing:
             QMessageBox.warning(self, title, f"Fill in {', '.join(missing)} under Tool options, then press "
                                 f"{'Run now' if now else 'Add to queue'} again.")

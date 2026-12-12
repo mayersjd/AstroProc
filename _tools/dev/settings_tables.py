@@ -105,7 +105,7 @@ def options_table(help_text: str) -> str:
     for name, text in positionals(help_text):
         rows.append(f"| `{cell(name)}` | {help_sentence(text)} |")
     for spec in parse_help(help_text):
-        if spec.flag in MANAGED_ALWAYS:
+        if spec.flag in MANAGED_ALWAYS or spec.positional:      # positionals: listed above, as the usage has them
             continue
         flag = spec.flag + (f" {spec.metavar}" if spec.metavar else "")
         what = help_sentence(spec.help)
