@@ -49,9 +49,11 @@ class AppSettings:
 class QueueStore:
     def __init__(self, path: Path | None = None):
         self.path = path or (app_dir() / "queue.json")
+        self.interrupted: list[str] = []         # ids of runs that were running when AstroProc last stopped
 
     def load(self) -> list[Job]:
         jobs = []
+        self.interrupted = []
         for d in _read(self.path, []):
             try:
                 j = Job.from_dict(d)
@@ -60,6 +62,7 @@ class QueueStore:
             if j.status == STATUS_RUNNING:         # AstroProc was closed while it ran
                 j.status = "cancelled"
                 j.error = j.error or "AstroProc was closed while this was running"
+                self.interrupted.append(j.id)
             jobs.append(j)
         return jobs
 

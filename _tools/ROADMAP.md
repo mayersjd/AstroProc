@@ -507,8 +507,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 - **keep the computer awake during a run** (#26) (the system's sleep-prevention call),
   so an overnight queue does not stall.
-- **idea (tier 1, effort S): resume the queue at the next start** (#217) after quitting mid-run (quitting already
-  asks first).
 - **drag and drop a folder** (#27) onto AstroProc to queue it.
 - **recent and favourite folders** (#30) in the Choose… dialog, and recent targets in the Planner.
 - **idea (tier 1, effort S): settings search** (#218), changed values in bold, and a per-setting reset to the default.
