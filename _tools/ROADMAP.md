@@ -518,7 +518,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 1, effort S): keepers** (#220), star a result and filter the Results tab by stars.
 - **Copy path** (#85) in the Results tab; then (idea (tier 1, effort S), #221) Copy path on single results and
   logs, Open folder wherever it is still missing, and copying a result picture to the clipboard.
-- **idea (tier 1, effort S): a space check before a run** (#222), from the output size of earlier runs.
 - **idea (tier 2, effort S): an update notice** when `main` has moved on, with a button that pulls and runs
   setup, and a "What's new" page from the changelogs.
 - **idea (tier 2, effort S): a red night mode** for the window, for using the Planner at the telescope.

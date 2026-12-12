@@ -161,10 +161,12 @@ class QueueController(QObject):
             return
         jid = job.id
         b = self._bridge
+        history = [(j.tool, j.input_bytes, j.output_bytes) for j in self.jobs
+                   if j is not job and j.input_bytes and j.output_bytes]
         self.current = JobProcess(job, tool,
                                   on_event=lambda ev: b.event.emit(jid, ev),
                                   on_line=lambda s, err, n: b.text.emit(jid, s, err, n),
-                                  on_done=lambda j: b.done.emit(jid))
+                                  on_done=lambda j: b.done.emit(jid), history=history)
         self.current.start()
         self._save()
         self.job_started.emit(job)

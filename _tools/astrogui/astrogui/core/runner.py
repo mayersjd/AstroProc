@@ -10,6 +10,7 @@ import signal
 import subprocess
 import threading
 
+from . import diskspace
 from .discovery import Tool, child_env
 from .jobs import (SETUP_ALL, STATUS_FAILED, STATUS_NOTHING, STATUS_RUNNING, EventTracker, Job, build_args, now_iso,
                    quote_cmd, setup_all_steps, setup_steps, status_for_exit, write_config)
@@ -29,8 +30,10 @@ class JobProcess:
     on_line(str, is_error, n), when given, is called instead of on_text: n is how many lines the log file
     holds once this line is written, so a window that has just read the file can skip a line it already has."""
 
-    def __init__(self, job: Job, tool: Tool, on_event=None, on_text=None, on_done=None, on_line=None):
+    def __init__(self, job: Job, tool: Tool, on_event=None, on_text=None, on_done=None, on_line=None,
+                 history=None):
         self.job = job
+        self.history = list(history or [])  # earlier runs' (tool, input_bytes, output_bytes), for the space check
         self.tool = tool
         self.on_event = on_event or (lambda ev: None)
         self.on_text = on_text or (lambda s, err: None)
@@ -123,6 +126,8 @@ class JobProcess:
                 job.config_path = write_config(job, run_dir)
                 steps = [self.tool.argv(build_args(job, self.tool, job.config_path))]
             job.argv = steps[-1]
+            if job.command not in ("setup", SETUP_ALL):
+                self._space_check()
             (run_dir / "job.json").write_text(json.dumps(job.to_dict(), indent=2), encoding="utf-8")
             for argv in steps:
                 if self.cancelled:
@@ -142,6 +147,8 @@ class JobProcess:
         if job.status == "failed" and not job.error and code not in (None, -1):
             job.error = f"exit code {code}"
         job.finished = now_iso()
+        if job.status in ("done", "paused") and job.input_bytes:
+            job.output_bytes = diskspace.output_bytes(job.sessions) or 0
         self._text(f"Finished: {job.status} (exit {code})", job.status == "failed")
         try:
             (run_dir / "job.json").write_text(json.dumps(job.to_dict(), indent=2), encoding="utf-8")
@@ -175,19 +182,38 @@ class JobProcess:
                 except ValueError:
                     ev = None
             if isinstance(ev, dict) and "event" in ev:
-                n = self._write_log("@ " + line)
-                try:
-                    text = self.tracker.handle(ev)
-                except Exception as e:   # noqa: BLE001
-                    text = f"(AstroProc couldn't read this event: {type(e).__name__}: {e})"
-                self._safe(self.on_event, ev)
-                if text:
-                    self._show(text, ev.get("event") == "error", n)
+                self._event(ev, line)
             else:
                 self._text(line, False)
         code = self.proc.wait()
         t_err.join(5)
         return code
+
+    def _event(self, ev: dict, line: str | None = None) -> None:
+        """One event: into the log, the tracker and the window."""
+        n = self._write_log("@ " + (line if line is not None else json.dumps(ev)))
+        try:
+            text = self.tracker.handle(ev)
+        except Exception as e:   # noqa: BLE001
+            text = f"(AstroProc couldn't read this event: {type(e).__name__}: {e})"
+        self._safe(self.on_event, ev)
+        if text:
+            self._show(text, ev.get("event") == "error", n)
+
+    def _space_check(self) -> None:
+        """Measure the input and warn, as a warning event, when the output may not fit (#222). Never stops
+        the run."""
+        job = self.job
+        if not job.root:
+            return
+        try:
+            job.input_bytes = diskspace.tree_size(job.root) or 0
+            text = diskspace.warning(job.tool, job.input_bytes, self.history,
+                                     diskspace.free_bytes(diskspace.output_place(job.root, job.options)))
+        except Exception:   # noqa: BLE001 - a check that can't be made never holds up a run
+            return
+        if text:
+            self._event({"event": "message", "tool": "astroproc", "level": "warning", "message": text})
 
     def _read_err(self, stream) -> None:
         for raw in iter(stream.readline, b""):
