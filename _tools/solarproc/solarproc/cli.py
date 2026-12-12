@@ -52,7 +52,8 @@ def tool_info() -> dict:
         "requires": ["astrocore >= 1.1.15 (next to solarproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named Sun or Solar holding SER/AVI/MP4/MOV videos, or bursts of JPEG/TIFF/"
-                              "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files; darks, bias and flats in "
+                              "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files, or such files named Sun or Solar in "
+                              "any folder; darks, bias and flats in "
                               "folders named so (or Cameras\\), or marked by SharpCap's frame type or IMAGETYP"},
         "default_out": "<library>/_processed/Sun/<date>/<capture>_processed-<YYYYMMDD-HHMM>_v<version> "
                        "(catalog.csv and catalog.json in <library>/_processed/Sun)",

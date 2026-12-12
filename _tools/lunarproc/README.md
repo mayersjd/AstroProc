@@ -13,9 +13,10 @@ How each step works, with its sources and the tests that check it, is in
 ## Before you start
 
 - **Install AstroProc** and let it set up its tools ([Install](../docs/INSTALL.md)).
-- **Put your captures in a folder whose name says Moon or Lunar**, anywhere in your photo library, such
-  as `Moon/2026-05-26/`. [Library folders](../docs/LIBRARY.md#planets-the-sun-and-the-moon) gives the
-  rules. Darks and flats go in folders named so near the captures.
+- **Put your captures in a folder whose name says Moon or Lunar**, anywhere in your photo library, such as
+  `Moon/2026-05-26/`, or say it in the files' names, such as `2026-05-26/moon_2130.ser`. [Library
+  folders](../docs/LIBRARY.md#planets-the-sun-and-the-moon) gives the rules. Darks and flats go in folders
+  named so near the captures.
 - **Describe your gear** in AstroProc's **Gear** tab: the camera, the telescope or lens, any filters, and
   any Barlow lens, reducer or star diagonal, as a setup. Lunar processing takes the gear only from there,
   and checks it against every capture [1].
