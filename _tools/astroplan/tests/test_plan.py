@@ -143,6 +143,20 @@ def test_gear_settings_checks(tmp_path):
     assert [x.name for x in G.setups(s)] == ["Mak", "200 mm lens"]
 
 
+
+def test_retired_setup_is_left_out_unless_named():
+    """A setup with the Gear tab's Retired tick is not compared, unless gear.use (--gear) names it (#215)."""
+    import os
+    from astrocore import gear as shared
+    from astroplan.cli import untracked_from_setup
+    g = shared.load(os.environ["ASTRO_GEAR"])
+    g["setups"][1]["retired"] = True
+    shared.save(g, os.environ["ASTRO_GEAR"])
+    assert [x.name for x in G.setups(load_config(None, {}))] == ["Mak"]
+    assert [x.name for x in G.all_setups(None, retired=True)] == ["Mak", "200 mm lens"]
+    assert [x.name for x in G.setups(load_config(None, {"gear": {"use": ["200 mm lens"]}}))] == ["200 mm lens"]
+    assert untracked_from_setup("Mak")[0] == 1250
+
 # --------------------------------------------------------------------------- stand-in Horizons
 
 def fake_table(start: dt.datetime, stop: dt.datetime, step_min: int, ra0=70.5, dec0=16.0, dra=0.2, ddec=2.0,

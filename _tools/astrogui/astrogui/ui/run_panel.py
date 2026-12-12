@@ -312,8 +312,9 @@ class RunPanel(QWidget):
         fl.addLayout(btns)
 
     # ---------------------------------------------------------------- tool
-    def set_gear_setups(self, names: list[str], note: str = "") -> None:
-        """The setups in the shared gear file (Gear tab), offered for runs of tools that take --gear-setup."""
+    def set_gear_setups(self, names: list[str], note: str = "", retired: set[str] | frozenset = frozenset()) -> None:
+        """The setups in the shared gear file (Gear tab), offered for runs of tools that take --gear-setup.
+        Retired setups are not offered, unless the tool was last run with one."""
         cur = self.gear_box.currentData() or "auto"
         if self.tool and self.tool.ok:
             cur = self.app_settings.tool_state(self.tool.name).get("gear_setup") or cur
@@ -323,7 +324,7 @@ class RunPanel(QWidget):
         for n in names:
             self.gear_box.addItem(n, n)
         if cur not in ("auto", *names):
-            self.gear_box.addItem(f"{cur} (not in the gear file)", cur)
+            self.gear_box.addItem(f"{cur} ({'retired' if cur in retired else 'not in the gear file'})", cur)
         self.gear_box.setCurrentIndex(max(self.gear_box.findData(cur), 0))
         self.gear_box.blockSignals(False)
         self.gear_note.setText(note or ("" if names else "no setups yet: add your gear in the Gear tab"))

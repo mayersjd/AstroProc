@@ -1,6 +1,6 @@
 """astroplan: when and how to photograph a target (comets, asteroids, planets, the Moon, deep-sky
 objects) from your site with your gear. Built on astrocore; the planner began as cometproc's."""
-__version__ = "1.1.3"
+__version__ = "1.1.4"
 
 
 def _find_astrocore() -> bool:
@@ -32,5 +32,5 @@ if not _find_astrocore():
 
 import astrocore as _astrocore  # noqa: E402
 
-_astrocore.require("astroplan", "1.5.0")
+_astrocore.require("astroplan", "1.8.0")
 _astrocore.set_program("astroplan")     # default reporter name

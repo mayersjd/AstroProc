@@ -16,7 +16,8 @@ How each part works, with its sources and the tests that check it, is in
 - **Describe your gear** in AstroProc's **Gear** tab: cameras, telescopes and lenses, reducers and
   Barlows, mounts, and setups built from them. The planner compares those setups, and takes gear only
   from there; with no setups, `plan` and `sky` stop and say so [2]. A mount that doesn't track counts
-  as a fixed tripod.
+  as a fixed tripod. A setup ticked **Retired** (or on a retired camera or optic) is left out, unless
+  `--gear` names it.
 
 ## Quick start
 

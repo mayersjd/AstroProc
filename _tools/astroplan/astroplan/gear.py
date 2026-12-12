@@ -83,22 +83,24 @@ def from_shared(s) -> Setup:
                  "fixed" if s.tracking is False else "tracking", note)
 
 
-def all_setups(settings: dict | None = None) -> list[Setup]:
-    """Every setup in the shared gear file (the only place gear comes from)."""
+def all_setups(settings: dict | None = None, retired: bool = False) -> list[Setup]:
+    """Every setup in the shared gear file (the only place gear comes from); retired ones (the Gear
+    tab's Retired tick) only with retired=True."""
     from astrocore import gear as shared
     g, where = shared_gear(settings)
     if g is None:
         raise NoGear(f"the gear file can't be read: {where}")
-    return [from_shared(s) for s in shared.setups(g)]
+    return [from_shared(s) for s in shared.setups(g, retired=retired)]
 
 
 def setups(settings: dict) -> list[Setup]:
-    """The setups to compare: gear.use (names), else all of them. Raises NoGear when there are none."""
-    all_ = all_setups(settings)
+    """The setups to compare: gear.use (names; a retired setup named there counts), else every setup
+    that is not retired. Raises NoGear when there are none."""
+    use = settings["gear"].get("use") or []
+    all_ = all_setups(settings, retired=bool(use))
     if not all_:
         raise NoGear(f"no gear setups yet: add your camera, telescope or lens and a setup in AstroProc's Gear tab "
                      f"({shared_gear()[1]})")
-    use = settings["gear"].get("use") or []
     return [s for s in all_ if s.name in use] if use else all_
 
 

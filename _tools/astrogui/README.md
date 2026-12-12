@@ -167,6 +167,10 @@ Your gear, in one file every tool reads [14]:
   - **Move up** and **Move down** (Alt+Up, Alt+Down) set the order of the pick lists, which also decides
     between two lens setups that fit a frame equally well.
   - **Mirrored** marks a setup with a star diagonal.
+- **Retired** on a setup, camera, optic, accessory, filter or mount keeps it in the file for old results but
+  takes it off the pick lists, and the tools no longer match captures to it. A setup on a retired camera
+  or optic counts as retired too. A folder tied to a retired setup still uses it, and so does a run that
+  names it with `--gear-setup`.
 - **Folders:** every capture under a folder uses one setup, when the automatic match would be wrong.
 - **Save** checks the file and lists anything to fix. Renaming a camera or optic keeps the setups pointing
   at it.

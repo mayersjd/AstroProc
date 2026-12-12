@@ -28,6 +28,12 @@ and the log and the record say so. None within PICK_TOLERANCE chooses nothing, w
 and every candidate's scale for the message. When the scale can't be measured at all, first_listed
 takes the first of the camera's setups, in the Gear tab's order.
 
+Retired gear ("retired": true on a setup, camera, telescope or lens, accessory, filter or mount) stays
+in the file, so old results still name it, but is left out of the pick lists and of automatic
+matching: setups(gear) skips a setup that is retired or uses a retired camera or optic (pass
+retired=True for every setup), and match() never picks one, except through a folder assigned to it.
+resolve() by name still finds it, so a tool's --gear-setup NAME can use it.
+
 Filters are a part of their own ("filters"). A setup lists the ones always in the light path
 ("filters": a solar film, a continuum filter, an IR-pass, ND plus polariser) and, for a camera
 behind a filter wheel, the ones you choose between ("wheel"). The setup works out what the light
@@ -106,6 +112,17 @@ def _is_locked(s: dict) -> bool:
     return bool(s["locked"] if "locked" in s else s.get("default"))
 
 
+def is_retired(gear: dict, setup: str | dict) -> bool:
+    """A setup that is retired itself, or uses a retired camera or telescope/lens."""
+    s = _by_name(gear, "setups", setup) if isinstance(setup, str) else setup
+    if not s:
+        return False
+    if s.get("retired"):
+        return True
+    return any((_by_name(gear, part, s.get(key)) or {}).get("retired")
+               for part, key in (("cameras", "camera"), ("optics", "optic")))
+
+
 def normalise(data: dict) -> dict:
     g = empty()
     for k in PARTS + ("setups",):
@@ -119,6 +136,10 @@ def normalise(data: dict) -> dict:
             x.pop("default")
         if "locked" in x and not x["locked"]:
             x.pop("locked")
+    for k in PARTS + ("setups",):
+        for x in g[k]:
+            if "retired" in x and x["retired"] is False:
+                x.pop("retired")
     g["folders"] = {str(k): str(v) for k, v in (data.get("folders") or {}).items() if str(v).strip()}
     for k, v in data.items():
         if k not in g:
@@ -173,6 +194,10 @@ def validate(gear: dict) -> list[str]:
         if dup:
             out.append(f"{part}: the name{'s' if len(dup) > 1 else ''} {', '.join(dup)} "
                        f"{'are' if len(dup) > 1 else 'is'} used twice")
+    for part in PARTS + ("setups",):
+        for x in g.get(part, []):
+            if "retired" in x and not isinstance(x["retired"], bool):
+                out.append(f"{part} {x.get('name')}: retired must be true or false")
     for c in g.get("cameras", []):
         if camera_pixel_um(c) is None:
             out.append(f"camera {c['name']}: needs a pixel size (or sensor size and pixel count)")
@@ -388,6 +413,7 @@ class Setup:
     pixel_um: float | None = None
     sensor_mm: tuple[float, float] | None = None
     locked: bool = False               # forced for the camera's frames: the automatic match never overrules it
+    retired: bool = False              # kept for old results; left out of setups() and automatic matching
     mirrored: bool = False
     note: str = ""
     zoom: tuple[float, float] | None = None   # a zoom lens not fixed at one focal length in the setup
@@ -529,7 +555,7 @@ class Setup:
                 "pixel_um": self.pixel_um, "sensor_mm": list(self.sensor_mm) if self.sensor_mm else None,
                 "scale_arcsec_px": round(self.scale_arcsec_px, 3) if self.scale_arcsec_px else None,
                 "field_deg": [round(x, 3) for x in f] if f else None, "tracking": self.tracking,
-                "locked": self.locked, "mirrored": self.mirrored,
+                "locked": self.locked, "retired": self.retired, "mirrored": self.mirrored,
                 "filters": [f.get("name") for f in self.filters], "wheel": [f.get("name") for f in self.wheel],
                 "light": self.light, "solar_filter": self.solar_filter, "adc": self.adc,
                 "transmission": round(self.transmission, 6) if self.transmission is not None else None}
@@ -563,11 +589,12 @@ def resolve(gear: dict, setup: str | dict) -> Setup | None:
                  focal_mm=native * factor, native_focal_mm=native, aperture_mm=ap,
                  pixel_um=camera_pixel_um(cam), sensor_mm=camera_sensor_mm(cam),
                  locked=_is_locked(s), mirrored=mirrored, note=str(s.get("note", "")), zoom=zoom,
-                 filters=flts, wheel=wheel)
+                 filters=flts, wheel=wheel, retired=is_retired(gear, s))
 
 
-def setups(gear: dict) -> list[Setup]:
-    return [r for r in (resolve(gear, s) for s in gear.get("setups", [])) if r]
+def setups(gear: dict, retired: bool = False) -> list[Setup]:
+    """Your setups, worked out, in the Gear tab's order; retired ones only with retired=True."""
+    return [r for r in (resolve(gear, s) for s in gear.get("setups", [])) if r and (retired or not r.retired)]
 
 
 # --------------------------------------------------------------------------- matching captures
@@ -679,7 +706,7 @@ def match(gear: dict, exif_camera: str | None, exif_focal_mm: float | None = Non
     cams = {c["name"] for c in camera_for_model(gear, exif_camera or "")}
     if not cams:
         return None
-    mine = [s for s in setups(gear) if s.camera_name in cams]
+    mine = [s for s in setups(gear) if s.camera_name in cams]          # retired setups are not matched
     focal = _num(exif_focal_mm)
     if focal and focal > 0:
         fits = sorted(((d, i, s) for i, s in enumerate(mine) if s.is_lens

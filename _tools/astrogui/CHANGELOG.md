@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.16.0
+
+- A Retired tick for each setup, camera, telescope or lens, accessory, filter and mount in the Gear tab. Retired gear stays in the gear file for old results but is marked "(retired)" in the lists and left out of the pick lists: the setup form's camera, optic, accessory, filter and mount choices (unless the setup shown uses it), the folder list's setups and the Run tab's gear setups. A folder already tied to a retired setup keeps it (#215).
+
 ## 1.15.0
 
 - On a contact sheet in the picture viewer, pointing at a frame shows its class, why it was rejected (one reason a line), whether its class was set by hand, and its notes, read from the run's `manifest.csv` (#225).

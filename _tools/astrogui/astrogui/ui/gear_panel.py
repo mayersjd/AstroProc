@@ -51,6 +51,7 @@ FIELDS = {
         ("pixels", "Pixels", "pair_int", "width x height"),
         ("pixel_um", "Pixel size (µm)", "float", "0 = from sensor and pixels"),
         ("colour", "Colour sensor", "bool", None),
+        ("retired", "Retired", "bool", "kept for old results, but left out of the pick lists and of automatic matching"),
         ("note", "Note", "text", None),
     ],
     "optics": [
@@ -62,6 +63,7 @@ FIELDS = {
         ("focal_min_mm", "Zoom from (mm)", "float", "zoom lenses only"),
         ("focal_max_mm", "Zoom to (mm)", "float", None),
         ("design", "Design", "text", None),
+        ("retired", "Retired", "bool", "kept for old results, but left out of the pick lists and of automatic matching"),
         ("note", "Note", "text", None),
     ],
     "accessories": [
@@ -70,6 +72,7 @@ FIELDS = {
                                     "filter_wheel", "extension", "other"]),
         ("factor", "Focal length ×", "float", "0.63 reducer, 2 Barlow, 1 flattener"),
         ("mirrors", "Mirrors the image", "bool", None),
+        ("retired", "Retired", "bool", "kept for old results, but left out of the pick lists and of automatic matching"),
         ("note", "Note", "text", None),
     ],
     "filters": [
@@ -86,6 +89,7 @@ FIELDS = {
         ("transmission", "Transmission (0-1)", "float", "0.9 = 90 %"),
         ("position", "Where it sits", "choice?", ["front", "rear", "other"]),
         ("fits", "Names in FILTER headers", "list", "what a frame's FILTER header or a folder name calls it; separate several names with ;"),
+        ("retired", "Retired", "bool", "kept for old results, but left out of the pick lists and of automatic matching"),
         ("note", "Note", "text", None),
     ],
     "mounts": [
@@ -93,6 +97,7 @@ FIELDS = {
         ("kind", "Type", "choice", ["equatorial", "tracker", "altaz", "fixed"]),
         ("tracking", "Tracks the sky", "bool", None),
         ("payload_kg", "Payload (kg)", "float", None),
+        ("retired", "Retired", "bool", "kept for old results, but left out of the pick lists and of automatic matching"),
         ("note", "Note", "text", None),
     ],
     "setups": [
@@ -107,6 +112,7 @@ FIELDS = {
         ("locked", "Lock to this camera", "bool", "force this setup for the camera's telescope frames (no lens focal length); "
                                                   "leave unticked and the measured image scale chooses"),
         ("mirrored", "Mirrored image", "bool", None),
+        ("retired", "Retired", "bool", "kept for old results, but left out of the pick lists and of automatic matching"),
         ("note", "Note", "text", None),
     ],
 }
@@ -351,15 +357,16 @@ class PartEditor(QWidget):
                 f"or press Add custom.")
 
     def _label(self, x: dict) -> str:
+        gone = " (retired)" if x.get("retired") else ""
         if self.part == "setups":
             r = self.panel.resolve(x)
             star = " (locked)" if x.get("locked") else ""
-            return f"{x['name']}{star}" + (f"   ({r.focal_mm:.0f} mm)" if r else "   (incomplete)")
-        if self.part == "cameras":
-            return x["name"]
+            if not gone and x["name"] in gearlib.retired_setups(self.panel.gear):
+                gone = " (retired gear)"
+            return f"{x['name']}{star}{gone}" + (f"   ({r.focal_mm:.0f} mm)" if r else "   (incomplete)")
         if self.part == "optics":
-            return f"{x['name']}   ({float(x.get('focal_mm') or 0):.0f} mm)"
-        return x["name"]
+            return f"{x['name']}{gone}   ({float(x.get('focal_mm') or 0):.0f} mm)"
+        return x["name"] + gone
 
     def fill_db(self, db: dict) -> None:
         if self.db_combo is None:
@@ -375,21 +382,28 @@ class PartEditor(QWidget):
         self.db_combo.setCompleter(comp)
 
     def _refs(self) -> None:
-        """Fill the setup form's camera / optic / accessory / mount choices."""
+        """Fill the setup form's camera / optic / accessory / mount choices. Retired gear is left out,
+        unless the setup shown already uses it."""
         g = self.panel.gear
+        cur = self.current() or {}
         for key, _label, kind, part in FIELDS[self.part]:
             w = self.widgets[key]
+            if kind not in ("ref", "ref?", "refs"):
+                continue
+            have = cur.get(key) or []
+            have = set(have) if isinstance(have, list) else {have}
+            names = [x["name"] for x in g.get(part, []) if not x.get("retired") or x["name"] in have]
             if kind in ("ref", "ref?"):
                 w.blockSignals(True)
                 w.clear()
                 if kind == "ref?":
                     w.addItem(NONE)
-                w.addItems([x["name"] for x in g.get(part, [])])
+                w.addItems(names)
                 w.blockSignals(False)
             elif kind == "refs":
                 w.blockSignals(True)
                 w.clear()
-                for x in g.get(part, []):
+                for x in [y for y in g.get(part, []) if y["name"] in names]:
                     it = QListWidgetItem(x["name"])
                     it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                     it.setCheckState(Qt.CheckState.Unchecked)
@@ -541,7 +555,7 @@ class PartEditor(QWidget):
             for y in self.items():          # one locked setup per camera
                 if y is not x and y.get("camera") == x.get("camera"):
                     y.pop("locked", None)
-        if self.part != "setups" and key not in ("note", "exif", "kind"):
+        if self.part != "setups" and key not in ("note", "exif", "kind", "retired"):
             x.pop("from_database", None)          # your numbers now, not the list's
             x.pop("source", None)
         self.panel.mark_dirty()
@@ -743,7 +757,8 @@ class FoldersEditor(QWidget):
 
     def refresh(self) -> None:
         folders = self.panel.gear.get("folders") or {}
-        names = [s["name"] for s in self.panel.gear.get("setups", [])]
+        gone = gearlib.retired_setups(self.panel.gear)          # a folder already on one keeps it
+        names = [s["name"] for s in self.panel.gear.get("setups", []) if s["name"] not in gone]
         self.table.setRowCount(0)
         self.empty.set_text("" if folders else FOLDERS_EMPTY)
         for folder, setup in sorted(folders.items()):
@@ -765,9 +780,11 @@ class FoldersEditor(QWidget):
         self.panel.mark_dirty()
 
     def add(self) -> None:
-        names = [s["name"] for s in self.panel.gear.get("setups", [])]
+        gone = gearlib.retired_setups(self.panel.gear)
+        names = [s["name"] for s in self.panel.gear.get("setups", []) if s["name"] not in gone]
         if not names:
-            QMessageBox.information(self, "Add folder", "Make a setup first, in the Setups tab: a folder is tied to one.")
+            QMessageBox.information(self, "Add folder", "Make a setup first, in the Setups tab: a folder is tied to one "
+                                                        "(retired setups are not offered).")
             return
         d = QFileDialog.getExistingDirectory(self, "Captures in this folder use one setup", self.panel.library or "")
         if not d:

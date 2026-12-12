@@ -454,10 +454,6 @@ captures only so far.
   OpenAI-compatible local server; nothing bundled, nothing sent online) only phrases them, answers "why"
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
-- **idea (tier 1, effort S): retire gear setups** (#215). A **Retired** tick on a gear setup (and on a camera,
-  telescope, filter or accessory) that takes it off the pick lists but keeps it in the gear file: old
-  results still name it, and a folder assigned to it still shows it. Automatic matching skips retired
-  setups unless a folder is assigned to one or `--gear-setup NAME` names it.
 - **idea: greying that depends on a setting.** A setting that does nothing because of another one stays
   usable today: a tool's `info` doesn't say which settings depend on which. A `depends_on` in the
   settings `info` reports would let the Settings tab grey the row with the reason.

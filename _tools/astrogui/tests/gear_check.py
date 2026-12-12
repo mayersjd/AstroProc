@@ -246,6 +246,60 @@ check("To fix" in p.problems.text(), "problems listed before saving: " + p.probl
 check(not p.save() and answers, "save refused with the reasons")
 p.revert()
 check(len(p.gear["setups"]) == 3 and not p.dirty, "revert reloads the file")
+
+# Retired: kept in the file, left out of the pick lists and of automatic matching (#215)
+p.tabs.setCurrentWidget(sets)
+names = lambda: [sets.list.item(i).text().split("   ")[0] for i in range(sets.list.count())]  # noqa: E731
+sets.list.setCurrentRow([x["name"] for x in p.gear["setups"]].index("Mak reduced"))
+sets.widgets["retired"].setChecked(True)
+check(sets.current().get("retired") is True, "a setup's Retired tick is kept")
+check("Mak reduced (retired)" in names(), "the list marks it retired: %s" % names())
+lens = [x["name"] for x in p.gear["optics"]].index("200 mm lens")
+p.tabs.setCurrentWidget(opts)
+opts.list.setCurrentRow(lens)
+opts.widgets["retired"].setChecked(True)
+check("(retired)" in opts.list.item(lens).text(), "a retired lens is marked: " + opts.list.item(lens).text())
+db_cam = next(c for c in p.gear["cameras"] if c.get("from_database"))
+p.tabs.setCurrentWidget(cams)
+cams.list.setCurrentRow(p.gear["cameras"].index(db_cam))
+cams.widgets["retired"].setChecked(True)
+cams.widgets["retired"].setChecked(False)
+check(db_cam.get("from_database") and db_cam.get("retired") is False, "ticking Retired keeps the built-in list's numbers")
+p.tabs.setCurrentWidget(sets)
+check("20D lens (retired gear)" in names(), "a setup on a retired lens is marked: %s" % names())
+sets.list.setCurrentRow([x["name"] for x in p.gear["setups"]].index("Mak"))
+optic_names = [sets.widgets["optic"].itemText(i) for i in range(sets.widgets["optic"].count())]
+check("200 mm lens" not in optic_names, "another setup isn't offered the retired lens: %s" % optic_names)
+sets.list.setCurrentRow([x["name"] for x in p.gear["setups"]].index("20D lens"))
+check(sets.widgets["optic"].currentText() == "200 mm lens", "the setup that uses it still shows it")
+p.gear["folders"] = {"/captures/old": "Mak reduced"}
+p.folders.refresh()
+fc = p.folders.table.cellWidget(0, 1)
+fnames = [fc.itemText(i) for i in range(fc.count())]
+check(fc.currentText() == "Mak reduced" and fnames.count("Mak reduced") == 1 and "20D lens" not in fnames,
+      "a folder keeps its retired setup; other retired setups aren't offered: %s" % fnames)
+check(p.save(), "saved with retired gear")
+data = json.loads((tools / "astro_gear.json").read_text())
+check(next(x for x in data["setups"] if x["name"] == "Mak reduced").get("retired") is True, "the file has retired: true")
+check("retired" not in data["cameras"][p.gear["cameras"].index(db_cam)], "an unticked Retired is left out of the file")
+g = p.mod.load(p.path)
+check([x.name for x in p.mod.setups(g)] == ["Mak"], "setups() leaves the retired ones out: %s" % [x.name for x in p.mod.setups(g)])
+check(len(p.mod.setups(g, retired=True)) == 3, "setups(retired=True) has them all")
+check(p.mod.match(g, "Canon EOS 20D", 200) is None, "automatic matching skips a setup on a retired lens")
+m = p.mod.match(g, "Canon EOS 20D", 200, folder="/captures/old/M42")
+check(m and m.setup.name == "Mak reduced" and m.how == "folder", "a folder assigned to a retired setup still uses it")
+r = p.mod.resolve(g, "20D lens")
+check(r is not None and r.retired, "a retired setup is still found by name (--gear-setup)")
+mw = MainWindow()
+mw._refresh_gear_choices()
+picks = [mw.run_panel.gear_box.itemText(i) for i in range(mw.run_panel.gear_box.count())]
+check(picks[1:] == ["Mak"], "the Run tab doesn't offer retired setups: %s" % picks)
+mw.close()
+p.gear["folders"] = {}
+for part in ("setups", "optics"):
+    for x in p.gear[part]:
+        x.pop("retired", None)
+check(p.save(), "un-retired again")
 if shots:
     shots.mkdir(parents=True, exist_ok=True)
     p.tabs.setCurrentWidget(sets)
