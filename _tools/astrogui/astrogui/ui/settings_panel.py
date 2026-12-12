@@ -1,6 +1,7 @@
 """Settings tab: a form built from the tool's `info` settings, saved as reusable profiles."""
 from __future__ import annotations
 
+import copy
 import html
 import json
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog,
-                               QLabel, QLineEdit, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem,
+                               QLabel, QLineEdit, QMessageBox, QPushButton, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 from .. import __version__
@@ -137,6 +138,7 @@ class SettingsPanel(QWidget):
         self.tree.currentItemChanged.connect(self._show_about)
         self._items: dict[str, QTreeWidgetItem] = {}
         self._editors: dict[str, QWidget] = {}
+        self._resets: dict[str, QToolButton] = {}      # each setting's Reset, shown while it's changed (#218)
         self._set_enabled(False)
 
     def _show_empty(self, text: str) -> None:
@@ -284,6 +286,7 @@ class SettingsPanel(QWidget):
         self.tree.clear()
         self._items.clear()
         self._editors.clear()
+        self._resets.clear()
         sections: dict[str, QTreeWidgetItem] = {}
         bold = QFont()
         bold.setBold(True)
@@ -309,7 +312,7 @@ class SettingsPanel(QWidget):
             parent.addChild(item)
             self._items[key] = item
             ed = self._editor(s, st.values.get(key))
-            self.tree.setItemWidget(item, 1, ed)
+            self.tree.setItemWidget(item, 1, self._with_reset(key, label, s, ed))
             self._editors[key] = ed
             self._style_item(st, key)
         self.sections = sections                  # by key ("general"): their rows show readable names
@@ -327,6 +330,58 @@ class SettingsPanel(QWidget):
         about = about[:1].upper() + about[1:] + ("" if about.rstrip()[-1:] in ".!?" else ".")
         self.about.setText(f"<b>{html.escape(item.text(0))}</b> ({html.escape(key)}): {html.escape(about)} "
                            f"Default: {html.escape(default_text(spec.get('default'), spec.get('type') or '') or '(none)')}.")
+
+    def _with_reset(self, key: str, label: str, s: dict, ed: QWidget) -> QWidget:
+        """The value's field with a Reset button beside it, shown while the value differs from the default (#218)."""
+        box = QWidget()
+        lay = QHBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        lay.addWidget(ed, 1)
+        b = QToolButton()
+        b.setText("Reset")
+        b.setAutoRaise(True)
+        dflt = default_text(s.get("default"), s.get("type") or "") or "(none)"
+        b.setToolTip(f"Set {label} back to its default ({dflt})")
+        b.setAccessibleName(f"Reset {label}")
+        b.clicked.connect(lambda *_, k=key: self.reset_one(k))
+        lay.addWidget(b)
+        self._resets[key] = b
+        return box
+
+    def reset_one(self, key: str) -> None:
+        """One setting back to the tool's default (not saved until you Save, like All defaults)."""
+        st = self._st()
+        if not st or key not in st.defaults:
+            return
+        v = copy.deepcopy(st.defaults[key])
+        st.values[key] = v
+        st.errors.pop(key, None)
+        ed = self._editors.get(key)
+        spec = next((x for x in st.tool.settings if x["key"] == key), {})
+        self._loading = True
+        try:
+            if isinstance(ed, QCheckBox):
+                ed.setChecked(bool(v))
+                ed.setText("Yes" if v else "No")
+            elif isinstance(ed, QComboBox):
+                idx = next((i for i in range(ed.count()) if ed.itemData(i) == v), -1)
+                if idx < 0:
+                    ed.addItem(P.format_value(v), v)
+                    idx = ed.count() - 1
+                ed.setCurrentIndex(idx)
+            elif isinstance(ed, QLineEdit):
+                ed.setText(P.format_value(v, spec.get("type") or ""))
+                ed.setCursorPosition(0)
+                ed.setStyleSheet("")
+                ed.setToolTip(ed.text() if len(ed.text()) > 30 else "")
+        finally:
+            self._loading = False
+        st.dirty = True
+        self._style_item(st, key)
+        self._update_note(st)
+        self._apply_filter()
+        self.changed.emit(st.tool.name)
 
     def _editor(self, s: dict, value) -> QWidget:
         key, typ = s["key"], (s.get("type") or "")
@@ -368,11 +423,13 @@ class SettingsPanel(QWidget):
             st.errors[key] = str(e)
             w.setStyleSheet(f"border: 1px solid {STATUS_COLOUR['failed']};")
             w.setToolTip(str(e))
+            self._style_item(st, key)
             self._update_note(st)
             self.changed.emit(st.tool.name)
             return
         had = st.errors.pop(key, None)
         if had:
+            self._style_item(st, key)
             self._update_note(st)
         w.setStyleSheet("")
         w.setToolTip(w.text() if len(w.text()) > 30 else "")
@@ -393,9 +450,13 @@ class SettingsPanel(QWidget):
         item = self._items.get(key)
         if not item:
             return
+        changed = key in P.overrides_only({key: st.values.get(key)}, st.tool.settings)
         f = item.font(0)
-        f.setBold(key in P.overrides_only({key: st.values.get(key)}, st.tool.settings))
+        f.setBold(changed)
         item.setFont(0, f)
+        b = self._resets.get(key)
+        if b is not None:
+            b.setVisible(changed or key in st.errors)
 
     def _apply_filter(self, *_):
         text = self.filter.text().strip().lower()
