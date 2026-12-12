@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox,
                                QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                                QVBoxLayout, QWidget)
 
@@ -58,7 +58,8 @@ def ask_for_library(parent: QWidget, start: str) -> str:
 
 class AppSettingsDialog(QDialog):
     def __init__(self, library: str, tools_dir: str, tool_names: list[str], overrides: dict[str, str],
-                 parent=None, ui_scale: int = DEFAULT_UI_SCALE, titles: dict[str, str] | None = None):
+                 parent=None, ui_scale: int = DEFAULT_UI_SCALE, titles: dict[str, str] | None = None,
+                 stop_long: bool = False):
         super().__init__(parent)
         self.setWindowTitle("AstroProc settings")
         self.resize(760, 480)
@@ -106,6 +107,19 @@ class AppSettingsDialog(QDialog):
                             "Applies when AstroProc starts again (you are asked whether to restart now)."))
         lay.addWidget(g3)
 
+        g4 = QGroupBox("Runs")
+        f4 = QVBoxLayout(g4)
+        self.stop_long = QCheckBox("Stop a run when a stage runs far longer than usual")
+        self.stop_long.setChecked(bool(stop_long))
+        self.stop_long.setToolTip("A stage that has run more than 3 times its usual time (from earlier runs) is "
+                                  "always flagged in the log. Tick this to stop the run there too, so a stuck run "
+                                  "doesn't hold up the queue.")
+        f4.addWidget(self.stop_long)
+        f4.addWidget(muted("A stage's usual time comes from its earlier runs; a stage is flagged only after "
+                           "running more than 3 times that, and at least 2 minutes. Off: the run is flagged and "
+                           "carries on."))
+        lay.addWidget(g4)
+
         row = QHBoxLayout()
         b = QPushButton("Open AstroProc's data folder")
         b.setToolTip("Profiles, run logs, the queue and this window's settings")
@@ -140,6 +154,10 @@ class AppSettingsDialog(QDialog):
     def values(self) -> tuple[str, str, dict[str, str]]:
         return (self.library.text().strip(), self.tools_dir.text().strip(),
                 {k: le.text().strip() for k, le in self.overrides.items() if le.text().strip()})
+
+    def stop_long_stages(self) -> bool:
+        """Stop a run whose stage runs far longer than usual (#229)."""
+        return self.stop_long.isChecked()
 
     def ui_scale(self) -> int:
         """The UI scale picked, in percent."""

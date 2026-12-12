@@ -94,6 +94,7 @@ SUITES = [
                               ("setup check (doctor)", ["tests/doctor_check.py"], False, False),
                               ("bug-report bundle", ["tests/bundle_check.py"], False, False),
                               ("free-space check before a run", ["tests/diskspace_check.py"], False, False),
+                              ("a stage far longer than usual", ["tests/stagewatch_check.py"], False, False),
                               ("adjustable columns (real Qt)", ["tests/columns_check.py"], False, False),
                               ("Framing picture resizes (real Qt)", ["tests/framing_resize_check.py"], False, False),
                               ("UI polish: fits, idle panel, UI scale (real Qt)", ["tests/polish_check.py"], False,

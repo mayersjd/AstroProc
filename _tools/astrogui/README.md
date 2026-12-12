@@ -187,6 +187,11 @@ tool's earlier runs (the median of the newest five, as output per input byte), o
 before there are any. If the disk the output goes to has less free space than that, the run starts with a
 warning naming both. It still runs; free some space if it stops on a full disk.
 
+A stage that has run for more than 3 times its usual time (the median of its earlier runs), and at least
+2 minutes, is flagged: a warning in the log, and a note beside the progress bar. The run carries on unless
+**Stop a run when a stage runs far longer than usual** is ticked in AstroProc settings (off at first), so a
+stuck run doesn't hold up the queue.
+
 **Bug report**, beside the log and in the Queue tab, zips one run for a GitHub issue: its log, its
 settings, the reports it wrote, and the versions [21].
 
@@ -224,7 +229,8 @@ changed or installed. The same check runs without the window, from the `_tools` 
 
 In the toolbar: the photo library, the tools folder, a different Python for one tool if needed, and the
 **UI scale**, from 80 % to 200 %, which makes everything bigger or smaller together. The UI scale applies
-when AstroProc starts again, and it offers to restart [23].
+when AstroProc starts again, and it offers to restart [23]. Under **Runs**, a run can be stopped when a
+stage runs far longer than usual (see *The progress and the log*).
 
 **About AstroProc**, in the menu beside **Help**, shows AstroProc's version, each tool's version, the
 licence, and links to the guides.

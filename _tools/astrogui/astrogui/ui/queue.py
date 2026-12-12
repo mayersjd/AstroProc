@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
+from ..core import stagewatch
 from ..core.discovery import Tool
 from ..core.jobs import (FINISHED, SETUP_ALL, STATUS_CANCELLED, STATUS_PAUSED, STATUS_QUEUED, STATUS_RESUMED, Job,
                          setup_all_tool)
@@ -34,6 +35,7 @@ class QueueController(QObject):
         self.tools: dict[str, Tool] = {}
         self.current: JobProcess | None = None
         self.auto = False                    # keep starting queued jobs
+        self.stop_long_stages = False        # AstroProc settings: stop a stage that runs far longer than usual
         self._one_shot: str | None = None    # id of a job started with "Run now" while the queue is stopped
         self._bridge = _Bridge()
         self._bridge.event.connect(self._on_event)
@@ -166,7 +168,10 @@ class QueueController(QObject):
         self.current = JobProcess(job, tool,
                                   on_event=lambda ev: b.event.emit(jid, ev),
                                   on_line=lambda s, err, n: b.text.emit(jid, s, err, n),
-                                  on_done=lambda j: b.done.emit(jid), history=history)
+                                  on_done=lambda j: b.done.emit(jid), history=history,
+                                  usual=stagewatch.usual_times(job.tool, [(j.tool, j.stage_seconds) for j in self.jobs
+                                                                          if j is not job and j.stage_seconds]),
+                                  stop_long=self.stop_long_stages)
         self.current.start()
         self._save()
         self.job_started.emit(job)
