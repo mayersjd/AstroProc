@@ -49,7 +49,7 @@ def tool_info() -> dict:
                        "one after another are assembled into a full-disc mosaic. Frames taken during a solar "
                        "eclipse are left to eclipseproc. The gear comes from the shared gear file and is checked "
                        "against each capture (camera, and the disc's size against the setup's image scale).",
-        "requires": ["astrocore >= 1.1.15 (next to solarproc in _tools)"],
+        "requires": ["astrocore >= 1.2.0 (next to solarproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named Sun or Solar holding SER/AVI/MP4/MOV videos, or bursts of JPEG/TIFF/"
                               "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files, or such files named Sun or Solar in "
