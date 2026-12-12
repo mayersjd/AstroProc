@@ -100,7 +100,6 @@ check(saved == {"job": slow.id, "queue": True}, f"the stopped run and the runnin
 st = {j.id: j.status for j in QueueStore().load()}
 check(st[slow.id] == "cancelled" and all(st[j.id] == "queued" for j in rest),
       "the stopped run is cancelled and the waiting runs stay queued")
-del w
 
 # ---------------------------------------------------------------- the next start: Not now
 ANSWER["r"] = QMessageBox.StandardButton.No
@@ -131,7 +130,6 @@ check(wait(lambda: w.queue.running_job is None and not w.queue.queued(), 60), "a
 check(w.queue.resume_point() is None, "with nothing running, quitting leaves nothing to offer")
 w.close()
 check(AppSettings().get("resume_queue") is None, "so nothing is kept for the next start")
-del w
 
 # ---------------------------------------------------------------- a run found running at a start (no quit)
 q = json.loads((home / "queue.json").read_text())
@@ -147,7 +145,6 @@ check("was running." in text and "queue" not in text.split("\n\n")[1] and "waiti
       f"on its own: the queue's state isn't known ({text!r})")
 check(w.queue.job(lone.id).status == "cancelled" and w.queue.running_job is None, "and nothing runs on No")
 w.close()
-del w
 
 if fails:
     print(f"\n{len(fails)} FAILED")
