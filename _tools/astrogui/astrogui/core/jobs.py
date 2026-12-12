@@ -67,6 +67,8 @@ class Job:
     error: str = ""
     traceback: str = ""                    # the stack trace of a crash, from the tool's error event (#241)
     crash_file: str = ""                   # where the tool saved it (crash.txt in the run folder)
+    input_bytes: int = 0                   # the input folder's size at the start, for the free-space check (#222)
+    output_bytes: int = 0                  # what a finished run wrote: the size of its run folders
     sessions: dict = field(default_factory=dict)   # session name -> output folder
     outputs: list = field(default_factory=list)    # paths reported by the tool
     images: list = field(default_factory=list)     # finished image files reported by the tool
@@ -109,7 +111,7 @@ class Job:
     # the site and an extra command's title, so a run that failed was run again with other gear)
     RESULT_FIELDS = ("id", "status", "exit_code", "created", "started", "finished", "log_path", "config_path",
                      "argv", "review_message", "continues", "resume_from", "resume_review", "resume_gear_confirmed",
-                     "error", "traceback", "crash_file", "sessions", "outputs", "images", "warnings", "parent")
+                     "error", "traceback", "crash_file", "input_bytes", "output_bytes", "sessions", "outputs", "images", "warnings", "parent")
 
     def again(self) -> "Job":
         """The same run again, as a new queued job: every choice it was made with, nothing of how it went."""

@@ -182,6 +182,11 @@ At the bottom: the stage chips, the progress bar, the warnings and the full log.
 in AstroProc's data folder (`%APPDATA%\AstroProc\runs\<id>\` on Windows), with the exact settings and
 command used [20].
 
+Before a run starts, AstroProc measures its input folder and estimates what the run will write: from the
+tool's earlier runs (the median of the newest five, as output per input byte), or a rough rule per tool
+before there are any. If the disk the output goes to has less free space than that, the run starts with a
+warning naming both. It still runs; free some space if it stops on a full disk.
+
 **Bug report**, beside the log and in the Queue tab, zips one run for a GitHub issue: its log, its
 settings, the reports it wrote, and the versions [21].
 
