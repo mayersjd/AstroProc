@@ -24,8 +24,29 @@ JPEG_EXTS = {".jpg", ".jpeg"}
 THUMB_WIDTH = 240
 
 
+class FrameBase:
+    """What every tool's frame has whatever it measures: notes added along the way, and its time.
+
+    astrocore's Frame and eclipseproc's (which measures other things) both build on it. It has no
+    fields, so each keeps its own, and its own manifest.csv columns; a subclass has `notes` and
+    `timestamp`.
+    """
+    notes: str
+    timestamp: str
+
+    def add_note(self, text: str) -> None:
+        self.notes = f"{self.notes}; {text}" if self.notes else text
+
+    @property
+    def time(self) -> dt.datetime | None:
+        try:
+            return dt.datetime.fromisoformat(self.timestamp) if self.timestamp else None
+        except ValueError:
+            return None
+
+
 @dataclass
-class Frame:
+class Frame(FrameBase):
     path: str
     jpeg_pair: str = ""
     camera: str = ""
@@ -53,16 +74,6 @@ class Frame:
     quality: str = ""               # "ok" or the rejection reasons
     score: float = float("nan")     # 0..1 rank within the light group (1 = best)
     notes: str = ""
-
-    def add_note(self, text: str) -> None:
-        self.notes = f"{self.notes}; {text}" if self.notes else text
-
-    @property
-    def time(self) -> dt.datetime | None:
-        try:
-            return dt.datetime.fromisoformat(self.timestamp) if self.timestamp else None
-        except ValueError:
-            return None
 
 
 def night_of(timestamp: str, split_hour: int = 12) -> str:

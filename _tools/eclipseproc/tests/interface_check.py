@@ -9,7 +9,9 @@ Checks:
   * options in `run --help` and each stage's `--help`: paths use the metavars
     DIR / FILE, repeatable options say "(repeatable)", `--from` has choices;
   * the settings profile in the tool folder (eclipseproc_settings.json) loads,
-    holds only known keys, and differs from the defaults.
+    holds only known keys, and differs from the defaults;
+  * the frame record builds on astrocore's (add_note, time) and keeps its own fields,
+    which are manifest.csv's columns.
 The review message's resume command is checked in calibration_check.py.
 
 Run from the repository root:  python tests/interface_check.py
@@ -27,6 +29,15 @@ import _testenv  # noqa: E402,F401  (no shared gear file)
 import _spawn  # noqa: E402,F401  (stand-in readers in every worker)
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# manifest.csv's columns, in order (users edit `cls` there; a change here changes every manifest)
+MANIFEST_COLUMNS = [
+    "path", "jpeg_pair", "camera", "focal_mm", "timestamp", "exposure_s", "iso", "width", "height",
+    "black", "clip", "mean", "median", "noise", "p99_9", "peak", "sat_frac", "lit_frac",
+    "p1_over_median", "hole_frac", "hole_r_px", "ring_edge", "blob_cx", "blob_cy", "sharpness",
+    "peak_snr", "lit_area", "edge_max", "sun_r_px", "sun_span_deg", "sun_limb_rms", "auto_class",
+    "cls", "t_rel_s", "group", "run", "sharp_rank", "notes",
+]
 
 
 def sh(*args: str) -> str:
@@ -127,6 +138,22 @@ def main() -> None:
     else:
         os.environ["ASTRO_SITE"] = old
     print("shared site file: fills an empty site, the settings' own site wins")
+
+    # --- the frame record (#106): add_note and time are astrocore's; the fields, which are
+    #     manifest.csv's columns in this order, stay eclipseproc's own
+    import dataclasses
+    import datetime as dt
+    from astrocore.frames import FrameBase
+    from eclipseproc.frames import Frame
+    assert issubclass(Frame, FrameBase)
+    assert [f.name for f in dataclasses.fields(Frame)] == MANIFEST_COLUMNS, [f.name for f in dataclasses.fields(Frame)]
+    fr = Frame(path="x.cr2", timestamp="2024-04-08T18:20:05")
+    fr.add_note("first")
+    fr.add_note("second")
+    assert fr.notes == "first; second" and fr.time == dt.datetime(2024, 4, 8, 18, 20, 5), (fr.notes, fr.time)
+    assert Frame(path="x.cr2").time is None and Frame(path="x.cr2", timestamp="no clock").time is None
+    assert Frame(path="x.cr2").focal_mm != Frame(path="x.cr2").focal_mm     # still NaN: no lens data
+    print("frame record: astrocore's add_note and time; manifest columns unchanged")
     print("interface check passed")
 
 

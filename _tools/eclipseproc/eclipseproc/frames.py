@@ -10,8 +10,6 @@ All brightness values are normalised so that 0 = black level and
 from __future__ import annotations
 
 import dataclasses
-
-import datetime as dt
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,7 +28,8 @@ SHARP_CROP = 512       # half-res crop used for the sharpness score (px)
 
 
 @dataclass
-class Frame:
+class Frame(_core.FrameBase):
+    """One raw frame's eclipse measurements; add_note and time are astrocore's (#106)."""
     path: str
     jpeg_pair: str = ""
     camera: str = ""
@@ -70,16 +69,6 @@ class Frame:
     run: str = ""                   # exposure run ID (totality/contact)
     sharp_rank: float = float("nan")
     notes: str = ""
-
-    def add_note(self, text: str) -> None:
-        self.notes = f"{self.notes}; {text}" if self.notes else text
-
-    @property
-    def time(self) -> dt.datetime | None:
-        try:
-            return dt.datetime.fromisoformat(self.timestamp) if self.timestamp else None
-        except ValueError:
-            return None
 
 
 # --------------------------------------------------------------------------- EXIF
