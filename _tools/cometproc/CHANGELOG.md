@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.15
+
+- Cold pixels and dead rows and columns are repaired too, with the camera's stored map on a night with no darks (#205). Needs astrocore 1.10.0
+
 ## 0.25.14
 
 - Frames that can't be read (an empty file, a copy cut short) were left out without a word; the inventory now warns and names each file and why (#237).
