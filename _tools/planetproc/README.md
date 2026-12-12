@@ -124,6 +124,7 @@ Each capture's folder holds [2]:
 | `session.json` | Where the capture came from, the version, and the settings that differed from the defaults |
 | `session_health.md` | What happened during the capture: cloud, the planet lost or drifting, the seeing changing [23] |
 | `capture_advice.md` | What to change next time: the focal ratio for your pixel size, exposure, frame count, length [24] |
+| `keep/<share>pct/`, `keep_compare.jpg` | With `stack.keep_set` (for example `[10, 25, 50]`): the capture stacked and finished again keeping the best 10, 25 and 50 % of the frames, each in its own folder, and their finished pictures side by side, labelled with the frames each kept. `stack.min_frames` still sets the fewest frames a stack takes. One share in the list works like `stack.keep_fraction` |
 
 `_processed/index.html` shows each capture's newest result, with links to its earlier runs [2].
 For Jupiter, Saturn and Mars, `report.json`, the log and the index give the **central meridian
@@ -292,6 +293,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `stack.backend` | `"builtin"` | 'builtin' \| 'autostakkert'. Choices: `"builtin"`, `"autostakkert"`. |
 | `stack.preselect_fraction` | `0.6` | Globally best fraction kept for local ranking |
 | `stack.keep_fraction` | `"auto"` | Share of frames each point keeps: 'auto' (by the frame count, more when the seeing was even), or a share (0.5) or percentage (50) to set it |
+| `stack.keep_set` | `[]` | Also stack and finish at each of these shares (e.g. [10, 25, 50]: the best 10, 25 and 50 %), each in keep/<share>pct/, with keep_compare.jpg side by side; empty = one stack, at keep_fraction; one share = keep_fraction |
 | `stack.min_frames` | `20` | At least this many frames stacked (of a capture that has them) |
 | `stack.max_frames` | `1500` | At most this many frames stacked per alignment point |
 | `stack.local_align` | `true` | Alignment points over the disc (true: when the disc is 60 px or more; 'force': always; false: one shift per frame) |

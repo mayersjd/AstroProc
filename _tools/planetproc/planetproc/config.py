@@ -56,6 +56,9 @@ DEFAULTS: dict = {
         "preselect_fraction": 0.6,     # globally best fraction kept for local ranking
         "keep_fraction": "auto",       # share of frames each point keeps: 'auto' (by the frame count, more when
                                        # the seeing was even), or a share (0.5) or percentage (50) to set it
+        "keep_set": [],                # also stack and finish at each of these shares (e.g. [10, 25, 50]: the best
+                                       # 10, 25 and 50 %), each in keep/<share>pct/, with keep_compare.jpg side by
+                                       # side; empty = one stack, at keep_fraction; one share = keep_fraction
         "min_frames": 20,              # at least this many frames stacked (of a capture that has them)
         "max_frames": 1500,            # at most this many frames stacked per alignment point
         "local_align": True,           # alignment points over the disc (true: when the disc is 60 px or more;
@@ -279,6 +282,7 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
         _WHERE[0] = "settings"
     if str(cfg["post"].get("sharpen")).lower() in ("both", "wavelet", "deconv"):
         cfg["post"]["sharpen"] = "auto"           # the older sharpening methods: there is one sharpening now
+    cfg["stack"]["keep_set"] = keep_set(cfg["stack"].get("keep_set"))
     for key, allowed in CHOICES.items():
         section, name = key.split(".", 1)
         val = cfg.get(section, {}).get(name)
@@ -286,6 +290,29 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
         if val is not None and str(val).lower() not in ok:
             raise ValueError(f"Setting '{key}' must be one of {', '.join(map(str, allowed))}, got '{val}'")
     return cfg
+
+
+def keep_set(value) -> list[float]:
+    """stack.keep_set as shares 0-1, smallest first, without repeats: a list of shares (0.1) or
+    percentages (10, "10%"), or the same as text separated by commas. ValueError names a bad entry."""
+    if value in (None, "", []):
+        return []
+    items = [x for x in str(value).split(",") if x.strip()] if isinstance(value, str) else value
+    if not isinstance(items, (list, tuple)):
+        raise ValueError(f"Setting 'stack.keep_set' must be a list of shares or percentages, got {value!r}")
+    out = []
+    for x in items:
+        try:
+            v = str(x).strip()
+            f = float(v.rstrip("%").strip())
+            if v.endswith("%") or f > 1:
+                f /= 100.0
+        except ValueError:
+            raise ValueError(f"Setting 'stack.keep_set': {x!r} is not a share (0.1) or a percentage (10)") from None
+        if not 0 < f <= 1:
+            raise ValueError(f"Setting 'stack.keep_set': {x!r} must be above 0 and at most 100 %")
+        out.append(round(f, 6))
+    return sorted(set(out))
 
 
 def write_default_config(path: str | Path) -> Path:

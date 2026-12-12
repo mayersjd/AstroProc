@@ -89,3 +89,60 @@ def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path):
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert any(w.startswith(want) for w in report["warnings"]), report["warnings"]
     assert want in r.stdout + r.stderr
+
+
+def _run(out: Path, *sets: str) -> dict:
+    env = dict(os.environ, ASTRO_GEAR=str(SAMPLES / "sample_gear.json"),
+               ASTRO_SITE=str(SAMPLES / "sample_site.json"), PYTHONUTF8="1")
+    cmd = [sys.executable, str(TOOL / "planetproc_main.py"), "file", str(SER), "--out", str(out), "--overwrite"]
+    for s in sets:
+        cmd += ["--set", s]
+    subprocess.run(cmd, check=True, capture_output=True, env=env, cwd=str(TOOL))
+    return json.loads((out / "report.json").read_text(encoding="utf-8"))
+
+
+def test_keep_set_stacks_each_share_with_a_comparison_sheet(tmp_path):
+    """stack.keep_set (#208): one stack and finish per share in keep/<share>pct/, keep_compare.jpg with
+    them side by side, and the main result as it was."""
+    if not SER.is_file():
+        pytest.skip("no sample library")
+    rep = _run(tmp_path / "out", "stack.keep_set=[25, 50]")
+    rows = rep["keep_set"]
+    assert [r["share"] for r in rows] == [0.25, 0.5] and all(r["status"] == "ok" for r in rows), rows
+    for r in rows:
+        for f in ("final.png", "final.tif", "stack_linear.tif", "preview.jpg"):
+            assert (tmp_path / "out" / r["folder"] / f).is_file(), (r, f)
+    assert rows[1]["frames_contributing"] >= rows[0]["frames_contributing"]
+    sheet = cv2.imread(str(tmp_path / "out" / "keep_compare.jpg"))
+    assert sheet is not None and sheet.shape[1] > 1.8 * sheet.shape[0]       # two pictures side by side
+    assert str(tmp_path / "out" / "keep_compare.jpg") in rep["images"]
+    assert (tmp_path / "out" / "final.png").is_file()
+
+
+def test_one_keep_share_is_the_usual_single_stack(tmp_path):
+    """stack.keep_set with one share gives today's output, as stack.keep_fraction would."""
+    if not SER.is_file():
+        pytest.skip("no sample library")
+    one = _run(tmp_path / "one", "stack.keep_set=[50]")
+    frac = _run(tmp_path / "frac", "stack.keep_fraction=0.5")
+    assert "keep_set" not in one and not (tmp_path / "one" / "keep").exists()
+    assert not (tmp_path / "one" / "keep_compare.jpg").exists()
+    assert one["stack"]["frames_contributing"] == frac["stack"]["frames_contributing"]
+    a = cv2.imread(str(tmp_path / "one" / "final.tif"), cv2.IMREAD_UNCHANGED)
+    b = cv2.imread(str(tmp_path / "frac" / "final.tif"), cv2.IMREAD_UNCHANGED)
+    assert a.shape == b.shape and np.abs(a.astype(int) - b.astype(int)).max() <= 1
+
+
+@pytest.mark.parametrize("value, want", [([], []), ([10, "25%", 0.5, 10], [0.1, 0.25, 0.5]), ("50, 10", [0.1, 0.5])])
+def test_keep_set_values(value, want):
+    sys.path.insert(0, str(TOOL))
+    from planetproc.config import keep_set
+    assert keep_set(value) == want
+
+
+@pytest.mark.parametrize("value", [[0], [150], ["lots"], {"a": 1}])
+def test_bad_keep_set_is_named(value):
+    sys.path.insert(0, str(TOOL))
+    from planetproc.config import load_config
+    with pytest.raises(ValueError, match="keep_set"):
+        load_config(None, {"stack": {"keep_set": value}})
