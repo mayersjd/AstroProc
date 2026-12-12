@@ -535,6 +535,46 @@ def keep_share(value):
     return f
 
 
+BEST_SER = "best_frames.ser"
+
+
+def best_frame_indices(fs, setting) -> tuple[np.ndarray, int]:
+    """The frames stack.best_frames asks for (see discconfig.best_frames): the best graded of the
+    usable frames, in time order; and how many were usable."""
+    from .discconfig import best_frames
+    want = best_frames(setting)
+    valid = np.nonzero(np.asarray(fs.ok) & (np.asarray(fs.quality) > 0))[0]
+    if want is None or valid.size == 0:
+        return np.zeros(0, int), int(valid.size)
+    kind, v = want
+    n = int(round(valid.size * v)) if kind == "share" else int(v)
+    n = min(max(n, 1), valid.size)
+    best = valid[np.argsort(-np.asarray(fs.quality)[valid], kind="stable")[:n]]
+    return np.sort(best), int(valid.size)
+
+
+def write_best_ser(fs, path, setting, instrument="", times=None, tool="astrocore") -> dict | None:
+    """stack.best_frames: the best frames, cropped and centred on the disc as Stage A followed it,
+    calibrated (dark, hot pixels, flat) but not debayered, in time order, with each frame's timestamp
+    when the capture has them (fs.times, else `times`), written as a SER for other stackers (AutoStakkert,
+    RegiStax) and WinJUPOS. None when the setting is off; else {"file", "frames", "of", "timestamps"}."""
+    idx, usable = best_frame_indices(fs, setting)
+    if idx.size == 0:
+        return None
+    t = fs.times if fs.times is not None else times
+    t = None if t is None or len(t) < fs.n else np.asarray(t, np.float64)[idx]
+    dtype = np.uint16 if fs.max_value > 255 else np.uint8
+
+    def frames():
+        for i in idx:
+            a = prepare(fs, int(i), as_cfa=True)
+            yield np.clip(np.rint(a * fs.max_value), 0, fs.max_value).astype(dtype)
+
+    from .sources import write_ser
+    p, n = write_ser(path, frames(), bayer=fs.bayer, instrument=instrument or "", times=t, observer=tool)
+    return {"file": Path(p).name, "frames": int(n), "of": usable, "timestamps": t is not None}
+
+
 def grade_spread(q):
     """How unevenly the frames' grades spread: their 90th percentile over their 10th (1: all alike)."""
     q = np.asarray(q, np.float64)

@@ -165,6 +165,7 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
                     return result
                 result["warnings"].append(f"gear check (confirmed): {msg}")
         out.mkdir(parents=True, exist_ok=True)
+        D.best_frames_ser(SPEC, fs, cfg, rec, out, result, prog)
         ccfg, warns = _cfg_for_capture(cfg, fs.info)
         result["warnings"] += warns
         backend = ccfg["stack"]["backend"]

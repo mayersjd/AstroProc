@@ -121,10 +121,14 @@ _processed/Moon/<date>/<capture>_processed-<date and time>_v<version>/
                                                      libration and colongitude
     session_health.md, .json                         what happened during the capture
     capture_advice.md, .json                         what to change next time
+    best_frames.ser                                  with stack.best_frames: the best frames, cropped
 _processed/Moon/<date>/mosaic_HHMM-HHMM_processed-…/  a mosaic, with coverage.png
 _processed/Moon/<date>/colour_HHMM-HHMM_processed-…/  a colour set
 ```
 
+- **`stack.best_frames`** (a share such as `0.25` or `"25%"`, or a number of frames such as `500`) also
+  writes `best_frames.ser`: the best frames, cropped and centred on the Moon's disc and calibrated but not
+  debayered, in time order with each frame's time, for AutoStakkert! or RegiStax.
 - **The session health report** follows each capture from its frames: cloud passing, frames where the
   Moon was lost, the seeing getting worse, and drift across the frame [11]. A close-up has no disc to
   follow, so it gets no drift. It only reports.
@@ -226,6 +230,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `stack.ap_size` | `"auto"` | Alignment-point box in px, or 'auto' |
 | `stack.drizzle` | `"auto"` | 1.0, 1.5, 2.0 or 'auto' (1: the camera's own resolution). Choices: `"auto"`, `1.0`, `1.5`, `2.0`. |
 | `stack.reference_frames` | `25` | The best frames averaged into the reference the others are aligned to |
+| `stack.best_frames` | `0` | Also write best_frames.ser: the best frames cropped and centred, in time order with their timestamps, for other stackers. 0 = off; a share (0.25) or percentage ("25%"), or a whole number of frames above 1 (500) |
 
 **`finish`**
 

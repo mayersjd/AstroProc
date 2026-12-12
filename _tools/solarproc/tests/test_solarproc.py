@@ -187,3 +187,23 @@ def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path):
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert any(w.startswith(want) for w in report["warnings"]), report["warnings"]
     assert want in r.stdout + r.stderr
+
+
+def test_best_frames_written_as_a_ser(tmp_path):
+    """stack.best_frames (#210): the best frames, cropped and centred, beside the results as
+    best_frames.ser, which astrocore's reader opens with each frame's time."""
+    if not SAMPLE_SER.is_file():
+        pytest.skip("no sample library")
+    out = tmp_path / "out"
+    env = dict(os.environ, ASTRO_GEAR=str(HERE.parents[1] / "sample_data" / "sample_gear.json"),
+               ASTRO_SITE=str(HERE.parents[1] / "sample_data" / "sample_site.json"), PYTHONUTF8="1")
+    r = subprocess.run([sys.executable, "-m", "solarproc", "file", str(SAMPLE_SER), "--out", str(out), "--overwrite",
+                        "--set", "stack.best_frames=10"], capture_output=True, text=True, env=env, cwd=str(HERE.parent))
+    assert r.returncode == 0, r.stderr[-2000:]
+    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert report["best_frames"]["frames"] == 10 and report["best_frames"]["file"] == "best_frames.ser", report
+    from astrocore.lucky import sources
+    src = sources.open_source(out / "best_frames.ser")
+    t = src.timestamps()
+    assert src.n_frames == 10 and t is not None and list(t) == sorted(t)
+    assert src.width == src.height                                  # the square crop that follows the disc

@@ -506,8 +506,9 @@ def parse_iso_utc(s):
 _SER_COLOR_ID = {None: 0, "RGGB": 8, "GRBG": 9, "GBRG": 10, "BGGR": 11}
 
 
-def write_ser(path, frames, bayer=None, instrument="planetproc", times=None):
-    """Write an iterable of equally-sized uint8/uint16 frames (mono/CFA or BGR) to a SER file."""
+def write_ser(path, frames, bayer=None, instrument="planetproc", times=None, observer="planetproc"):
+    """Write an iterable of equally-sized uint8/uint16 frames (mono/CFA or BGR) to a SER file, with
+    each frame's time (UNIX seconds, one per frame) in its trailer when `times` is given."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     n = 0
@@ -526,7 +527,8 @@ def write_ser(path, frames, bayer=None, instrument="planetproc", times=None):
             f.write((np.asarray(times, np.float64) * 1e7 + _NET_EPOCH_TICKS).astype("<i8").tobytes())
         f.seek(0)
         hdr = b"LUCAM-RECORDER" + struct.pack("<7i", 0, color or 0, 0, w or 0, h or 0, depth or 8, n)
-        hdr += b"planetproc".ljust(40, b"\0") + instrument.encode("latin1")[:40].ljust(40, b"\0")
+        hdr += observer.encode("latin1", "replace")[:40].ljust(40, b"\0") + \
+            instrument.encode("latin1", "replace")[:40].ljust(40, b"\0")
         hdr += b"".ljust(40, b"\0")
         t0 = int(times[0] * 1e7 + _NET_EPOCH_TICKS) if times is not None and n else 0
         hdr += struct.pack("<2q", t0, t0)
