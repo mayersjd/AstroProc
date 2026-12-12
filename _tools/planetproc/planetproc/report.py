@@ -46,6 +46,19 @@ def preview(best, stacked, final, path, height=360):
     imwrite(path, np.hstack(tiles))
 
 
+def keep_sheet(finals, path, height=360):
+    """keep_compare.jpg: the finished pictures stacked at several keep shares, side by side, each
+    labelled ("best 10 %: 512 frames"). finals = [(final image 0-1, label)]."""
+    tiles = []
+    for im, name in finals:
+        d = to_uint8(np.atleast_3d(im) if im.ndim == 3 else cv2.cvtColor(im.astype(np.float32), cv2.COLOR_GRAY2BGR))
+        s = height / d.shape[0]
+        d = cv2.resize(d, (int(round(d.shape[1] * s)), height), interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
+        tiles.append(_label(d, name))
+    if tiles:
+        imwrite(path, np.hstack(tiles))
+
+
 def quality_plot(quality, valid, used, path, times=None, w=760, h=220):
     img = np.full((h, w, 3), 24, np.uint8)
     n = len(quality)

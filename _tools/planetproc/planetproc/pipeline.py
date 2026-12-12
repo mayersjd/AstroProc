@@ -27,7 +27,9 @@ from .config import non_defaults, planet_profile
 from .events import TOOL, Reporter, write_json
 from astrocore.lucky.imgutil import to_uint16, to_uint8
 
-IMAGE_FILES = ("final.png", "preview.jpg", "quality.png", "timelapse.gif")
+IMAGE_FILES = ("final.png", "preview.jpg", "quality.png", "timelapse.gif", "keep_compare.jpg")
+KEEP_DIR = "keep"                 # stack.keep_set: one stack and finish per share, in keep/<share>pct/
+KEEP_SHEET = "keep_compare.jpg"   # ... and their finished pictures side by side
 NOISE_FILE = "noise_linear.tif"
 GEAR_HELD = "gear_check"          # status of a capture held back by the gear check (nothing written)
 PAUSE_FILE = "gear_pause.json"    # the captures a gear pause held back (resume with --gear-confirmed)
@@ -166,6 +168,9 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
         ccfg, warns = _cfg_for_capture(cfg, fs.info)
         result["warnings"] += warns
         backend = ccfg["stack"]["backend"]
+        shares = ccfg["stack"].get("keep_set") or []
+        if len(shares) == 1:
+            ccfg["stack"]["keep_fraction"] = shares[0]          # one share: the usual single stack, at that share
         if backend == "autostakkert":
             result.update(_autostakkert_handoff(fs, rec, ccfg, out, prog))
             if result.get("status") != "ok":
@@ -186,6 +191,8 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
         lossy = src.kind == "video" or any(str(f).lower().endswith((".jpg", ".jpeg")) for f in rec["files"])
         write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, rec["planet"], lossy, prog)
         result["capture_advice"] = capture_advice(fs, result, rec, out, prog)
+        if len(shares) > 1 and sres is not None:
+            result["keep_set"] = keep_compare(fs, ccfg, rec, out, gear, lossy, shares, prog)
         if combine_dir and sres is not None:
             stack.save_frameset(fs, work, None if fs.times is not None else _frame_times(rec, fs.n))
             result["_combine"] = {
@@ -237,6 +244,42 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     report.preview(best, stacked, final, out / "preview.jpg")
     if sres is not None:
         report.quality_plot(sres["quality"], sres["valid"], sres["used"], out / "quality.png")
+    return final
+
+
+def _pct(share: float) -> str:
+    """0.1 -> "10", 0.125 -> "12.5" (a keep share as a percentage, for names and labels)."""
+    return f"{share * 100:.4g}"
+
+
+def keep_compare(fs, ccfg, rec, out, gear, lossy, shares, prog) -> list[dict]:
+    """stack.keep_set: the capture stacked and finished again at each share, in keep/<share>pct/
+    (stack_linear.tif, final.tif/.png, preview.jpg, quality.png), and keep_compare.jpg with the
+    finished pictures side by side. The main result (keep_fraction) is left as it is."""
+    import copy
+    rows, finals = [], []
+    for k in shares:
+        c = copy.deepcopy(ccfg)
+        c["stack"]["keep_fraction"] = k
+        name = f"{_pct(k)}pct"
+        sres, sinfo = stack.stack(fs, c, planet_profile(c, rec["planet"]), Reporter(quiet=True).log,
+                                  prog.frames(f"stacking the best {_pct(k)} %"))
+        if sres is None:
+            rows.append({"share": k, "status": "failed", "reason": sinfo.get("reason")})
+            prog.log(f"    best {_pct(k)} %: not stacked ({sinfo.get('reason')})")
+            continue
+        d = out / KEEP_DIR / name
+        d.mkdir(parents=True, exist_ok=True)
+        sub: dict = {}
+        final = write_outputs(sub, d, sres["image"], sres["noise"], sres["scale"], sres["best_frame"], sres, gear, c,
+                              rec["planet"], lossy, Reporter(quiet=True))
+        n = int(sinfo["frames_contributing"])
+        rows.append({"share": k, "status": "ok", "folder": f"{KEEP_DIR}/{name}", "frames_contributing": n,
+                     "final": f"{KEEP_DIR}/{name}/final.png"})
+        finals.append((final, f"best {_pct(k)} %: {n} frames"))
+        prog.log(f"    best {_pct(k)} %: {n} frames -> {KEEP_DIR}/{name}")
+    report.keep_sheet(finals, out / KEEP_SHEET)
+    return rows
 
 
 def capture_health(fs, out, rec, prog) -> dict:
