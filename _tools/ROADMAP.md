@@ -567,7 +567,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 2, effort M): lunar occultations and conjunction framing** (two bodies in one field) in astroplan.
 - **idea (tier 2, effort M): eclipse trip planning**: the path and local times for coming eclipses, beyond `shoot`.
 - **idea (tier 1, effort M): pause and resume a running job** (#235), reorder the queue, and start at a set time.
-- **idea (tier 1, effort S-M): stage timings per run** (#236), so slow steps are easy to see.
 - **idea (tier 2, effort M): a shared cache of intermediate results** (calibrated frames, registrations)
   keyed by their inputs, built from `reuse_earlier_stages`.
 - **idea (tier 1, effort S-M): an early check for damaged raw and SER files** (#237), before a long run reaches them.
