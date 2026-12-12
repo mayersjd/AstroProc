@@ -10,8 +10,9 @@ import signal
 import subprocess
 import threading
 import time
+from pathlib import Path
 
-from . import diskspace, stagewatch
+from . import bundle, diskspace, fingerprint, stagewatch
 from .discovery import Tool, child_env
 from .jobs import (SETUP_ALL, STATUS_FAILED, STATUS_NOTHING, STATUS_RUNNING, EventTracker, Job, build_args, now_iso,
                    quote_cmd, setup_all_steps, setup_steps, status_for_exit, write_config)
@@ -240,13 +241,20 @@ class JobProcess:
             self.cancel()
 
     def _space_check(self) -> None:
-        """Measure the input and warn, as a warning event, when the output may not fit (#222). Never stops
-        the run."""
+        """Measure the input: its fingerprint (#224), and a warning event when the output may not fit (#222).
+        Never stops the run."""
         job = self.job
+        try:                                     # the run's fingerprint, for the duplicate-run guard (#224)
+            core = bundle.astrocore_version(Path(self.tool.folder).parent)
+            stats = diskspace.tree_stats(job.root) if job.root else None
+            job.run_key = fingerprint.key(job, self.tool.version, core)
+            job.fingerprint = fingerprint.fingerprint(job, self.tool.version, core, stats)
+        except Exception:   # noqa: BLE001 - never holds up a run
+            stats = None
         if not job.root:
             return
         try:
-            job.input_bytes = diskspace.tree_size(job.root) or 0
+            job.input_bytes = stats["bytes"] if stats else 0
             text = diskspace.warning(job.tool, job.input_bytes, self.history,
                                      diskspace.free_bytes(diskspace.output_place(job.root, job.options)))
         except Exception:   # noqa: BLE001 - a check that can't be made never holds up a run

@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.14.0
+
+- A duplicate-run guard: when an earlier run finished with the same inputs, settings and versions and its results are still there, **Run now** and **Add to queue** ask "Same run again?" and name that run's folder; **No** queues nothing and shows the earlier results. Each run's fingerprint is kept with it in the queue's history (#224).
+
 ## 1.13.0
 
 - A note of your own on a run: **Add note…** in the Results tab keeps it in `note.txt` in the run's folder, and it shows under the run's summary and in the Latest runs tooltip (#219). It's a file of its own rather than part of `report.json`, which the tools write again when a run continues.
