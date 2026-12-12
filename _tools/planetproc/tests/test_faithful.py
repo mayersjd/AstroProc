@@ -191,6 +191,17 @@ def test_the_curve_is_read_at_the_true_diameter():
     assert rep["faithful"]["diameter_px"] > rep["disc_px"], rep["faithful"]
 
 
+def test_the_faithful_finish_says_it_is_experimental():
+    """#134: the Settings tab and the README's table show post.style's help, written from the comment in
+    config.py; it says the faithful finish is experimental and points to its limits in the README."""
+    from astrocore.settings import comments
+
+    text = comments(Path(config.__file__))[("post", "style")]
+    assert "'faithful' (experimental)" in text and "limits are in the README" in text
+    readme = (Path(config.__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "It is experimental." in readme and "Its limits:" in readme
+
+
 if __name__ == "__main__":
     import traceback
     bad = 0
@@ -206,3 +217,4 @@ if __name__ == "__main__":
             traceback.print_exc()
     print("ALL OK" if not bad else f"{bad} FAILED")
     sys.exit(1 if bad else 0)
+

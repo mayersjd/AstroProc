@@ -99,9 +99,10 @@ DEFAULTS: dict = {
     },
     "post": {
         "rgb_align": True,             # line up red and blue on green (atmospheric dispersion)
-        "style": "reference",          # 'reference': look like the hand-made results (below) | 'faithful': the
-                                       # most the data supports, from its measured noise, blur and resolution
-                                       # limit and the planet's true colour (faithful.py), no taste added
+        "style": "reference",          # 'reference': look like the hand-made results (below) | 'faithful'
+                                       # (experimental): the most the data supports, from its measured noise,
+                                       # blur and resolution limit and the planet's true colour (faithful.py),
+                                       # no taste added; its limits are in the README
         "white_balance": "planet",     # 'planet' (the disc's colour set to the planet's true colour, from its
         #                                published albedos; planets.<name>.wb_target for others) |
         #                                'reference' (the reference's, from the hand results) | 'gray' | 'none'

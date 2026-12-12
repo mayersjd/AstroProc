@@ -148,6 +148,15 @@ and RegiStax: the **reference style** [26]. The alternative, the **faithful fini
 detail as the data measurably holds and adds no taste of its own [27]. It is experimental. Choose it
 with the setting `post.style` = `faithful`.
 
+Its limits: how much fine detail it expects comes from Hubble's OPAL maps of each planet, and the
+years of those maps differ by about 2x at fine scales, and by up to 7x for Saturn's globe at some
+scales (its storms and the hexagon). It uses the year nearest the capture when one is within a year,
+else the mean of all years, so its strength at fine scales is uncertain by about that much. Jupiter's
+belts and storms change from year to year, so the year chosen matters there too. The planet's colour
+comes from fixed published albedos, which don't follow those changes. Saturn's blur is measured on its
+limb, except with the rings nearly edge-on, when it falls back on the OPAL maps. Changing the method
+would need real captures with a known answer, which the project doesn't have yet [27].
+
 - **Less sharpening:** `post.sharpen_strength` (`--strength` on the command line); 1 is like the
   reference.
 - **Your own look:** make a reference from one of your stacks and the picture you made of it by hand,
@@ -317,7 +326,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | Setting | Default | What it does |
 |---|---|---|
 | `post.rgb_align` | `true` | Line up red and blue on green (atmospheric dispersion) |
-| `post.style` | `"reference"` | 'reference': look like the hand-made results (below) \| 'faithful': the most the data supports, from its measured noise, blur and resolution limit and the planet's true colour (faithful.py), no taste added. Choices: `"reference"`, `"faithful"`. |
+| `post.style` | `"reference"` | 'reference': look like the hand-made results (below) \| 'faithful' (experimental): the most the data supports, from its measured noise, blur and resolution limit and the planet's true colour (faithful.py), no taste added; its limits are in the README. Choices: `"reference"`, `"faithful"`. |
 | `post.white_balance` | `"planet"` | 'planet' (the disc's colour set to the planet's true colour, from its. Choices: `"planet"`, `"reference"`, `"gray"`, `"none"`. |
 | `post.reference` | `"auto"` | The hand-made results to look like: 'auto' (the built-in ones) \| 'none' \| a reference file made with: planetproc fit STACK RESULT |
 | `post.adapt` | `0.5` | Per-capture fit: how far each capture's sharpening and contrast move from the reference's towards what makes it look like the reference's results (0 = not at all, 1 = fully) |

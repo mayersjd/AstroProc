@@ -214,6 +214,10 @@ The brightness stays linear, with the planet's brightest just below white and no
 What it doesn't do: noise that both half-stacks share, and so the noise image misses, comes out as
 grain. The reference style's grain limit isn't applied here [40].
 
+Why it is experimental: OPAL's years differ by up to about 2x at fine scales, so the blur measured
+against them is uncertain by about that much [50]; the albedos are fixed while the planets' belts and
+storms change [57]; and no real capture with a known answer has tested it yet [40].
+
 **Why.** The faithful finish asks a different question: what the data can show, rather than what looks
 right. Of all linear filters, the Wiener filter gives the least mean square error for a known signal
 spectrum and noise spectrum [40], and here both are measured. Non-linear restorations such as
