@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+
+- Stage times: `Reporter` times each stage and adds `seconds` to its `stage_done` event, and a session whose output is a run folder keeps the times in `stage_times.json` there (`stage`, `started`, `seconds`; `total_seconds`), rewritten after each stage; a run that carries on in the folder keeps the times already there. `stage_done(..., seconds=)` takes a time measured in a worker. The readable output says how long a stage of a second or more took (#236).
+
 ## 1.3.1
 
 - `astrocore.untouched`: snapshot a library's files and list what a run changed, removed or added outside `_processed`; every tool's end-to-end test now checks that its runs leave the input files alone (#161).

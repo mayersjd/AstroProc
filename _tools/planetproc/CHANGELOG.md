@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.3.1
+
+- Each capture's run folder keeps `stage_times.json`, with the capture's own processing time even when it ran in a worker process (#236).
+
 ## 1.3.0
 
 - `report.json` gives the central meridian longitudes in the middle of each capture (Jupiter's Systems I and II, Saturn's System III, Mars's), and of a derotated result at the time it is turned to, with the timelapse's first and last; the log and `_processed/index.html` show them too (#209).
