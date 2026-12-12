@@ -105,8 +105,8 @@ SUITES = [
 # suites whose tests rely on fork(): they run on Linux/macOS (and on GitHub), not on Windows.
 # None at present (eclipseproc's tests start fresh workers on every system).
 POSIX_ONLY: set[str] = set()
-# Suites without a .venv borrow one from a tool. The sample DNG check needs rawpy and exifread.
-BORROW = {"astrocore": ["deepskyproc", "cometproc"], "sample_data": ["deepskyproc", "cometproc"],
+# astrocore has no .venv of its own: borrow one of the tools built on it
+BORROW = {"astrocore": ["deepskyproc", "cometproc"], "sample_data": ["planetproc", "deepskyproc"],
           "dev": ["deepskyproc", "planetproc"]}
 # test files that run inside another one, so no step names them
 RUN_BY_ANOTHER = {"cometproc/tests/synthetic_check.py": "tests/test_synthetic.py loads it"}

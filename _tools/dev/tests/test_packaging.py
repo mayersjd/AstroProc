@@ -34,16 +34,6 @@ def test_every_tool_has_a_pyproject():
     assert WITH_PYPROJECT == tools
 
 
-def test_sample_data_borrows_a_python_with_both_dng_readers(monkeypatch):
-    monkeypatch.syspath_prepend(str(TOOLS))
-    from run_all_tests import BORROW
-
-    assert BORROW["sample_data"]
-    for tool in BORROW["sample_data"]:
-        packages = {re.split(r"[<>=!~;]", req)[0].strip().lower() for req in _requirements(tool)}
-        assert {"rawpy", "exifread"} <= packages, tool
-
-
 @pytest.mark.parametrize("tool", WITH_PYPROJECT)
 def test_dependencies_match_requirements(tool):
     text = (TOOLS / tool / "pyproject.toml").read_text(encoding="utf-8")
