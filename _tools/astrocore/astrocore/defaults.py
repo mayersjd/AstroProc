@@ -52,6 +52,10 @@ DEFAULTS: dict = {
         "reject_background_ratio": 2.5,    # sky 2.5x brighter than the group median: twilight, Moon, cloud glow
         "flat_check": True,           # rank candidate flats by how well they explain the lights' vignetting
         "flat_check_frames": 5,       # frames read per candidate flat for that check
+        "flat_exposure_check": True,  # measure each flat set's level against the target, suggest an exposure
+        "flat_target_level": 0.45,    # flats' target level, as a share of the camera's range (black to clip)
+        "flat_level_low": 0.2,        # flats below this share of the range are under-exposed ...
+        "flat_level_high": 0.75,      # ... and above it over-exposed (the sensor stops being linear)
         "dark_max_lit_adu": 0.3,      # a 'dark' this much brighter (ADU) in the middle than in the corners
                                       # caught light (cover leak, cloud): rejected, not used as a dark
     },

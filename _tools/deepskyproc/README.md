@@ -238,6 +238,8 @@ The tool repairs a lot, but these help most at capture [30]:
   at another temperature work too, because each light's dark current is fitted [32].
 - **Flats every session,** without moving the camera, focus or filter between the lights and the flats:
   dust moves, and a flat from another night leaves dust shadows [30].
+- **Flats at about 45 % of the camera's range:** the inventory measures each flat set and, when it is
+  too dark or too bright, warns with an exposure that would reach it (`inventory.flat_target_level`).
 
 ## Time and memory
 

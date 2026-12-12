@@ -515,8 +515,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 - **idea (tier 2, effort M): a calibration library manager**: master darks, flats and bias with age, ISO,
   temperature and where each was used, stale ones flagged; DSLR darks matched by the EXIF sensor temperature.
-- **idea (tier 1, effort S-M): a flats checker** (#231): under- or over-exposed flats against a target level, with
-  a suggested exposure.
 - **idea (tier 2, effort M): annotated export**: the plate-solved picture with a coordinate grid, compass,
   scale bar and title.
 - **idea (tier 2, effort M): an HDR core for deep-sky**: short subs blended into a burnt-out core (M 42's Trapezium).

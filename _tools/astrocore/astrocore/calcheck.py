@@ -16,6 +16,9 @@ disagree:
   flat_check      a master flat on its own (the lucky-imaging tools' video flats, eclipseproc's
                   masters): its dust spots and its age against the lights, as a warning when the flat
                   is from another session (its dust may have moved since)
+  flat_exposure   deepskyproc and cometproc's inventory: each flat set's level against a target
+                  (as a share of the camera's range, in its brightest colour), with a suggested
+                  exposure when it is under- or over-exposed (#231)
   spots           the detector under all three: smooth dips (dust shadows) or bumps in a map that is
                   1 where the field is even, named by where they are on the frame ("top-left")
 
@@ -197,6 +200,81 @@ def _superpixel_lum(mosaic: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     n = np.isfinite(q).sum(axis=(1, 3))
     lum = np.where(n > 0, np.nansum(q, axis=(1, 3)) / np.maximum(n, 1), 0.0)
     return np.nan_to_num(lum).astype(np.float32), ok
+
+
+# ============================================================================ flats: exposure (#231)
+FLAT_CLIPPED_MAX = 0.001    # a flat with more than this share of its pixels at the clip level is over-exposed
+
+
+def flat_level(img: np.ndarray, meta: dict) -> dict:
+    """How well one raw flat frame is exposed: the median of the middle half of the frame (the least
+    vignetted part) in each Bayer colour, as a share of the camera's range (black to clip), taking
+    the brightest colour (the one that clips first), and the share of pixels at the clip level.
+    {"level", "clipped"}."""
+    black = float(np.mean(meta.get("black") or [0.0]))
+    white = float(meta.get("white") or float(np.max(img)))
+    clip = float(meta.get("clip") or white)
+    # the reader's clip level is the frame's peak when a few pixels share it; on a well-exposed flat
+    # that is only its brightest noise, so the top of the range is the white level unless many clip
+    if clip < white and np.count_nonzero(img >= clip - 0.5) <= FLAT_CLIPPED_MAX * img.size:
+        clip = white
+    span = max(clip - black, 1e-6)
+    h, w = img.shape[:2]
+    mid = img[h // 4: h - h // 4, w // 4: w - w // 4]
+    oy, ox = h // 4 % 2, w // 4 % 2                       # keep the Bayer phase of the full frame
+    levels = []
+    for dy in (0, 1):
+        for dx in (0, 1):
+            ch = mid[(dy + oy) % 2::2, (dx + ox) % 2::2]
+            if ch.size:
+                levels.append((float(np.median(ch[::2, ::2])) - black) / span)
+    clipped = float(np.count_nonzero(img >= clip - 0.5) / max(img.size, 1))
+    return {"level": max(levels) if levels else float("nan"), "clipped": clipped}
+
+
+def _nice(t: float) -> float:
+    """An exposure rounded to two significant figures (0.0123 -> 0.012, 1.57 -> 1.6)."""
+    if not (t > 0 and math.isfinite(t)):
+        return float("nan")
+    return float(f"{t:.2g}")
+
+
+def flat_exposure(measures: list[dict], exposure_s: float, *, flat_name: str = "", groups=(),
+                  target: float = 0.45, low: float = 0.2, high: float = 0.75) -> dict | None:
+    """One flat set's exposure against the target level, from its frames' flat_level measures: a
+    warning (with a suggested exposure) when the median frame is below `low` or above `high` of the
+    camera's range or clips, otherwise an info finding with its level. None without measures."""
+    ms = [m for m in measures if math.isfinite(m.get("level", float("nan")))]
+    if not ms:
+        return None
+    level = float(np.median([m["level"] for m in ms]))
+    clipped = float(np.median([m["clipped"] for m in ms]))
+    who = ", ".join(groups)
+    base = {"kind": "flat_exposure", "group": who, "flat": flat_name, "flat_level": round(level, 3),
+            "target_level": target, "clipped": round(clipped, 5), "frames_measured": len(ms),
+            "exposure_s": exposure_s if math.isfinite(exposure_s or float("nan")) else None,
+            "suggested_exposure_s": None}
+    over = clipped > FLAT_CLIPPED_MAX or level > high
+    under = level < low
+    pct = f"{100 * level:.0f} %"
+    if not (over or under):
+        return {**base, "level": "info",
+                "message": f"{flat_name}: flats at {pct} of the camera's range (target {100 * target:.0f} %)"}
+    exp = base["exposure_s"]
+    suggest = _nice(exp * target / max(level, 1e-3)) if exp else float("nan")
+    if over and clipped > FLAT_CLIPPED_MAX:
+        what = f"over-exposed: {100 * clipped:.1f} % of the pixels clip"
+        if math.isfinite(suggest):
+            suggest = _nice(min(suggest, exp / 2))            # a clipped level understates the light
+    elif over:
+        what = f"over-exposed: {pct} of the camera's range, near where the sensor stops being linear"
+    else:
+        what = f"under-exposed: {pct} of the camera's range, so the flat adds noise"
+    tip = (f"; about {suggest:g} s would reach {100 * target:.0f} % (or change the panel's brightness)"
+           if math.isfinite(suggest) else f"; aim for about {100 * target:.0f} % of the range")
+    return {**base, "level": "warning", "suggested_exposure_s": suggest if math.isfinite(suggest) else None,
+            "message": f"{flat_name}" + (f" (for {who})" if who else "") + f": flats {what}"
+                       + (f" at {exp:g} s" if exp else "") + tip}
 
 
 # ============================================================================ deep-sky: the inventory
