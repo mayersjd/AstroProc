@@ -232,8 +232,9 @@ licence, and links to the guides.
 ## Keyboard
 
 **Ctrl+Enter** runs the Run tab's run now, and **Ctrl+Shift+Enter** adds it to the queue, from any tab.
-**Ctrl+1** to **Ctrl+8** go to the tabs, **F5** reloads the tools, **Ctrl+,** opens AstroProc settings,
-and **F1** the Help tab. The full list is in the
+**F8** continues a paused run, and **Shift+F8** continues it to the end, from any tab, such as Results while
+you look over what it made. **Ctrl+1** to **Ctrl+8** go to the tabs, **F5** reloads the tools, **Ctrl+,**
+opens AstroProc settings, and **F1** the Help tab. The full list is in the
 [UI style guide](../docs/UI-STYLE-GUIDE.md#keyboard-and-accessibility).
 
 ## Limits

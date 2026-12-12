@@ -295,6 +295,7 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 | Ctrl+, | AstroProc settings |
 | Ctrl+Enter | Run now (the Run tab's run, from any tab) |
 | Ctrl+Shift+Enter | Add to queue |
+| F8 / Shift+F8 | Continue a paused run / Continue to the end (from any tab) |
 | Ctrl+1 … Ctrl+8 | the main tabs, in order (shown in each tab's tooltip) |
 | Alt+Up / Alt+Down | move the selected gear setup |
 | Left / Right | the previous / next picture in the picture viewer; the previous / next step of the tour |
