@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.0.7
+
+- The frame record builds on astrocore's for add_note and time, keeping its own fields, so manifest.csv is unchanged.
+
 ## 1.0.6
 
 - The package's description no longer names an old astrocore version (0.39); it points to the check in gearcheck.py, and requirements.txt names the same 1.1.8 as pyproject.toml and `info`. A test in `dev/tests/test_packaging.py` keeps them in step.
