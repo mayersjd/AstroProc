@@ -58,6 +58,7 @@ class ProgressPanel(QWidget):
     show_results = Signal(str)                       # folder
     report_requested = Signal(object)                # Job: make its bug-report bundle
     retry_requested = Signal(object)                 # Job: run it again (the failed run's banner)
+    copy_error_requested = Signal(object)            # Job: copy its crash's error and stack trace (#241)
     idle_changed = Signal(bool)                      # True: no run shown, the panel is one line
 
     def __init__(self, parent=None):
@@ -155,6 +156,11 @@ class ProgressPanel(QWidget):
         self.retry_btn.setToolTip("Queue this run again, with the same folder and settings, and start it")
         self.retry_btn.clicked.connect(lambda: self.job and self.retry_requested.emit(self.job))
         fb.addWidget(self.retry_btn)
+        self.copy_err_btn = QPushButton("Copy error")
+        self.copy_err_btn.setToolTip("Copy the error and its stack trace, with paths and your name taken out, "
+                                     "to paste into a GitHub issue")
+        self.copy_err_btn.clicked.connect(lambda: self.job and self.copy_error_requested.emit(self.job))
+        fb.addWidget(self.copy_err_btn)
         fb.addStretch(1)
         fbl.addLayout(fb)
         lay.addWidget(self.fail_banner)
@@ -360,9 +366,17 @@ class ProgressPanel(QWidget):
             self.fail_lab.setText(
                 f"<b>The run failed{' in ' + html.escape(where) if where else ''}.</b>"
                 f"{' ' + _breakable(why) if why else ''}<br><br>"
-                "The log below says what went wrong (<b>Open log file</b> has all of it). Fix what it points to, "
-                "such as a missing file or a setting, then press <b>Run again</b>. If it looks like a fault in "
-                "the tool, <b>Bug report</b> collects what is needed to report it.")
+                + ("The tool stopped on an unexpected error. If the message doesn't point to something you can "
+                   "fix, such as a full disk or a damaged file, it is most likely a fault in the tool: <b>Copy "
+                   "error</b> copies the error and its stack trace for a GitHub issue, and <b>Bug report</b> "
+                   "collects everything else that is needed to report it."
+                   + (f" The trace is also saved as {html.escape(Path(job.crash_file).name)} in the run's folder."
+                      if job.crash_file else "")
+                   if job.traceback else
+                   "The log below says what went wrong (<b>Open log file</b> has all of it). Fix what it points to, "
+                   "such as a missing file or a setting, then press <b>Run again</b>. If it looks like a fault in "
+                   "the tool, <b>Bug report</b> collects what is needed to report it."))
+            self.copy_err_btn.setVisible(bool(job.traceback))
             self.fail_banner.show()
         else:
             self.fail_banner.hide()

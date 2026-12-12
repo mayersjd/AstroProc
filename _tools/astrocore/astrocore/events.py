@@ -16,7 +16,7 @@ Event types:
   stage_done     {"stage": str, "summary": {...}, "outputs": {...}, "seconds": float}
   review_needed  {"stage": str, "message": str, "outputs": {...}}
   run_done       {"status": "ok"|"paused"|"error", "outputs": {...}}
-  error          {"message": str, "stage": str|null}
+  error          {"message": str, "stage": str|null, "traceback": str (a crash), "crash_file": str (where it was saved)}
 
 Each stage's time (stage_start to stage_done) is in its stage_done event, and a session whose
 output is a run folder keeps them in that folder's stage_times.json (write_stage_times).
@@ -28,9 +28,11 @@ import json
 import re
 import sys
 import time
+import traceback as _traceback
 from pathlib import Path
 
 STAGE_TIMES = "stage_times.json"
+CRASH_FILE = "crash.txt"
 # a run folder: <base>_processed-YYYYMMDD-HHMM[-n]_v<version> (astrocore.sessions.new_run_folder)
 _RUN_FOLDER = re.compile(r"_processed-\d{8}-\d{4}(?:-\d+)?_v[\w.+-]+$")
 
@@ -113,6 +115,7 @@ class Reporter:
     def session_done(self, status: str, out):
         self.emit("session_done", status=status, out=str(out))
         self.session = None
+        self._session_out = None
 
     # -- stage timings -----------------------------------------------------------
     def _begin_session(self, out) -> None:
@@ -193,10 +196,31 @@ class Reporter:
     def run_done(self, status: str, outputs: dict | None = None):
         self.emit("run_done", status=status, outputs=outputs or {})
 
-    def error(self, text: str):
-        self.emit("error", message=text, stage=self.stage)
+    def error(self, text: str, **fields):
+        self.emit("error", message=text, stage=self.stage, **fields)
         if not self.quiet:
             print(f"ERROR: {text}", file=self.human, flush=True)
+
+    def crash(self, e: BaseException, text: str | None = None) -> Path | None:
+        """An unexpected error (a fault in the tool, not a problem with the inputs), as crashed()
+        with its stack trace. Call it in the except block that caught `e`."""
+        trace = "".join(_traceback.format_exception(type(e), e, e.__traceback__))
+        return self.crashed(text or f"{type(e).__name__}: {e}", trace)
+
+    def crashed(self, message: str, trace: str) -> Path | None:
+        """A crash whose stack trace is already text (one caught in a worker process): the error
+        event carries the trace, and it is saved as crash.txt in the session's run folder, when
+        there is one, for a bug report. The readable output prints the trace. Returns crash.txt's
+        path, or None."""
+        saved = None
+        if self._session_out is not None and not self.quiet:
+            saved = write_crash(self._session_out, self.tool, self.session, self.stage, message, trace)
+        self.error(message, traceback=trace, **({"crash_file": str(saved)} if saved else {}))
+        if not self.json_mode and not self.quiet:
+            print(trace.rstrip("\n"), file=self.human, flush=True)
+            if saved:
+                print(f"(saved in {saved})", file=self.human, flush=True)
+        return saved
 
 
 def duration_text(seconds: float) -> str:
@@ -226,6 +250,24 @@ def write_stage_times(folder, tool: str, session: str | None, stages: list[dict]
         tmp.replace(folder / STAGE_TIMES)
     except (OSError, TypeError, ValueError):
         pass
+
+
+def write_crash(folder, tool: str, session: str | None, stage: str | None, message: str,
+                trace: str) -> Path | None:
+    """crash.txt in a run folder: what failed, where, and the stack trace. None when it can't be
+    written (never raises: the error is reported anyway)."""
+    try:
+        folder = Path(folder)
+        if not folder.is_dir():
+            return None
+        head = [f"tool: {tool}", f"time: {dt.datetime.now().isoformat(timespec='seconds')}"]
+        head += [f"session: {session}"] if session else []
+        head += [f"stage: {stage}"] if stage else []
+        path = folder / CRASH_FILE
+        path.write_text("\n".join(head + [f"error: {message}", "", trace]), encoding="utf-8")
+        return path
+    except OSError:
+        return None
 
 
 def read_stage_times(folder) -> dict | None:

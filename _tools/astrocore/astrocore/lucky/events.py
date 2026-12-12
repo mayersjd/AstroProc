@@ -99,6 +99,7 @@ class Reporter(_events.Reporter):
     def session_done(self, status: str, out):
         self.emit("session_done", session=self.session, status=status, out=str(out))
         self.session = None
+        self._session_out = None
 
     def stage_start(self, stage: str, total: int | None = None, text: str | None = None):
         self._begin_stage()

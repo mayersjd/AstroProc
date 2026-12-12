@@ -250,6 +250,7 @@ class MainWindow(QMainWindow):
         self.progress.cancel_requested.connect(self._cancel)
         self.progress.show_results.connect(self._show_results)
         self.progress.report_requested.connect(self.bug_report)
+        self.progress.copy_error_requested.connect(self.copy_error)
         self.progress.retry_requested.connect(lambda j: self.queue.retry(j, start=True))
         self.queue_panel.report_requested.connect(self.bug_report)
 
@@ -568,6 +569,14 @@ class MainWindow(QMainWindow):
                    f"site were taken out. Look through it before you attach it to a GitHub issue: folder and file "
                    f"names inside your library are kept.{notes}", QMessageBox.Icon.Information)
         return made
+
+    def copy_error(self, job: Job) -> str:
+        """Copy a crashed run's error and stack trace, scrubbed, for a bug report (#241). Returns the text."""
+        text = bundle.crash_text(job, self.tools_dir, self.library)
+        if text:
+            QApplication.clipboard().setText(text)
+            self.statusBar().showMessage("Error and stack trace copied, with paths and your name taken out", 8000)
+        return text
 
     def _tell(self, title: str, text: str, icon) -> None:
         """A message that doesn't hold up the window (or a run's progress)."""

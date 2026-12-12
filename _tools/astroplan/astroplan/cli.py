@@ -43,7 +43,6 @@ import datetime as dt
 import json
 import math
 import sys
-import traceback
 from pathlib import Path
 
 from . import __version__
@@ -393,9 +392,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             s = run_plan(t, start, int(settings["plan"]["days"]), settings, out, rep, cache, lib=lib)
         except Exception as e:  # noqa: BLE001
-            rep.error(f"{t.name}: plan failed: {type(e).__name__}: {e}")
-            if not args.json:
-                traceback.print_exc()
+            rep.crash(e, f"{t.name}: plan failed: {type(e).__name__}: {e}")
             rep.stage = None
             rep.session_done("failed", out)
             worst = EXIT_FAILED
@@ -522,9 +519,7 @@ def sky_command(args, rep) -> int:
     try:
         s = run_sky(settings, day, at, lib, out, rep, offline=args.offline)
     except Exception as e:  # noqa: BLE001
-        rep.error(f"sky failed: {type(e).__name__}: {e}")
-        if not args.json:
-            traceback.print_exc()
+        rep.crash(e, f"sky failed: {type(e).__name__}: {e}")
         rep.stage = None
         rep.session_done("failed", out)
         rep.run_done("error", {})
@@ -565,9 +560,7 @@ def frame_command(args, rep) -> int:
     try:
         s = run_frame(t, day, at, settings, out, rep, lib, offline=args.offline, setup_name=first)
     except Exception as e:  # noqa: BLE001
-        rep.error(f"frame failed: {type(e).__name__}: {e}")
-        if not args.json:
-            traceback.print_exc()
+        rep.crash(e, f"frame failed: {type(e).__name__}: {e}")
         rep.stage = None
         rep.session_done("failed", out)
         rep.run_done("error", {})
@@ -678,9 +671,7 @@ def eclipses_command(args, rep) -> int:
         for ln in lines:
             rep.say(ln)
     except Exception as e:  # noqa: BLE001
-        rep.error(f"eclipses failed: {type(e).__name__}: {e}")
-        if not args.json:
-            traceback.print_exc()
+        rep.crash(e, f"eclipses failed: {type(e).__name__}: {e}")
         rep.stage = None
         rep.session_done("failed", out)
         rep.run_done("error", {})
@@ -751,9 +742,7 @@ def shoot_command(args, rep) -> int:
         rep.run_done("error", {})
         return EXIT_NOTHING
     except Exception as e:  # noqa: BLE001
-        rep.error(f"shooting plan failed: {type(e).__name__}: {e}")
-        if not args.json:
-            traceback.print_exc()
+        rep.crash(e, f"shooting plan failed: {type(e).__name__}: {e}")
         rep.stage = None
         rep.session_done("failed", out)
         rep.run_done("error", {})

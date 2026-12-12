@@ -26,7 +26,6 @@ import argparse
 import copy
 import json
 import sys
-import traceback
 from pathlib import Path
 
 from . import __version__
@@ -351,9 +350,7 @@ def main(argv: list[str] | None = None) -> int:
         rep.run_done("error", {})
         return EXIT_FAILED
     except Exception as e:  # noqa: BLE001 - report any failure as an event
-        rep.error(f"{type(e).__name__}: {e}")
-        if not args.json:
-            traceback.print_exc(file=sys.stderr)
+        rep.crash(e)
         rep.run_done("error", {})
         return EXIT_FAILED
 

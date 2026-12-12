@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import traceback
 from pathlib import Path
 
 from . import __version__
@@ -175,7 +174,7 @@ PLAN_MOVED = ("cometproc plan has moved to astroplan (in _tools next to cometpro
               "or use AstroProc's Planner tab.")
 
 
-def _run_stages(mine: list[str], sess, ctx: dict, settings: dict, dsk: dict, rep, library_sets, show_traceback: bool,
+def _run_stages(mine: list[str], sess, ctx: dict, settings: dict, dsk: dict, rep, library_sets,
                 outputs: dict, gear_pauses: list) -> tuple[str, int]:
     """The night's stages in turn, until one pauses for the gear check or fails: (status, worst exit)."""
     from astrocore.sessions import write_session_info
@@ -185,9 +184,7 @@ def _run_stages(mine: list[str], sess, ctx: dict, settings: dict, dsk: dict, rep
         try:
             code, res = run_stage(st, sess, ctx, settings, dsk, rep, library_sets)
         except Exception as e:  # noqa: BLE001
-            rep.error(f"{st} failed: {type(e).__name__}: {e}")
-            if show_traceback:
-                traceback.print_exc()
+            rep.crash(e, f"{st} failed: {type(e).__name__}: {e}")
             code, res = EXIT_FAILED, {}
         if code == EXIT_PAUSED:
             done_st = st
@@ -383,7 +380,7 @@ def main(argv: list[str] | None = None) -> int:
         sess.out = out
         write_session_info(sess, TOOL, __version__, reused, [])
         rep.session_start(sess.name, sess.target, out, sess.night)
-        status, w = _run_stages(mine, sess, ctx, settings, dsk, rep, library_sets, not args.json, outputs,
+        status, w = _run_stages(mine, sess, ctx, settings, dsk, rep, library_sets, outputs,
                                 gear_pauses)
         worst = max(worst, w)
         rep.session_done(status, out)
@@ -404,7 +401,7 @@ def _lightcurve_one(cdir: Path, settings: dict, rep, overwrite: bool, auto: bool
     try:
         res = build(cdir, settings, __version__, rep, overwrite)
     except Exception as e:  # noqa: BLE001
-        rep.error(f"light curve of {cdir.name} failed: {type(e).__name__}: {e}")
+        rep.crash(e, f"light curve of {cdir.name} failed: {type(e).__name__}: {e}")
         rep.session_done("failed", cdir)
         return {"status": "failed"}
     if res["status"] != "ok":
