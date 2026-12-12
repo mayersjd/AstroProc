@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.0
+
+- `stack.best_frames` for the disc tools (solarproc, lunarproc) and `astrocore.lucky.stack.write_best_ser` for planetproc: the best frames of a capture, cropped and centred on the disc as Stage A followed it, calibrated but not debayered, written as `best_frames.ser` in time order with each frame's time, for other stackers. The setting takes a share (`0.25`, `"25%"`) or a number of frames (`500`); 0 is off. `sources.write_ser` takes the observer name (the tool) instead of always writing planetproc (#210).
+
 ## 1.8.0
 
 - Retired gear: `"retired": true` on a setup, camera, telescope or lens, accessory, filter or mount keeps it in the gear file for old results but leaves it out of `setups()` (pass `retired=True` for all of them) and of automatic matching. A setup is retired when it, its camera or its optic is. A folder assigned to a retired setup still uses it, `resolve()` still finds it by name (`--gear-setup`), and `Setup.retired` and the setup record say so (#215).

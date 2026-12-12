@@ -303,6 +303,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `stack.drizzle` | `"auto"` | 1.0, 1.5, 2.0 or 'auto' (1.0: the camera's own resolution) |
 | `stack.max_rotation_smear_px` | `0.8` | Limit capture window so planet rotation blurs < this |
 | `stack.reference_frames` | `25` | The best frames averaged into the reference the others are aligned to |
+| `stack.best_frames` | `0` | Also write best_frames.ser: the best frames cropped and centred, in time order with their timestamps, for other stackers and WinJUPOS. 0 = off; a share (0.25) or percentage ("25%"), or a whole number of frames above 1 (500) |
 
 **`combine`**
 
