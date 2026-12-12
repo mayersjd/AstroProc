@@ -88,7 +88,10 @@ A run has five **stages**:
    content, grades the lights, rejects the poor ones, and plans each light group's calibration
    [16]. A file that can't be read, such as an empty file or a copy cut short, is left out, and
    the warning names it and why.
-2. **Calibrate** builds the master bias, dark and flat frames [16].
+2. **Calibrate** builds the master bias, dark and flat frames [16]. It also maps the bad pixels: hot and
+   cold pixels and dead rows and columns, from the dark and the flat. Each camera's map is kept, so a
+   night with no darks still has them repaired; `calibration/calibration.json` says which map each
+   light group used.
 3. **Stack** aligns and stacks each light group of each night [16].
 4. **Integrate** combines all nights of a target, per optics. Mixing exposure lengths gives a
    high-dynamic-range result [16].
@@ -335,6 +338,10 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle |
 | `calibrate.hot_sigma` | `8.0` | Hot pixels: this many robust sigmas above the master dark's median |
 | `calibrate.hot_from_lights` | `true` | No dark at all: find hot pixels from the median of the lights |
+| `calibrate.cold_sigma` | `10.0` | Cold pixels: this many robust sigmas below the master dark's median |
+| `calibrate.cold_flat_level` | `0.5` | Cold pixels: below this fraction of their neighbours in the flat (0 = off) |
+| `calibrate.bad_line_fraction` | `0.5` | A row or column with more than this share of bad pixels is dead |
+| `calibrate.keep_bad_pixel_maps` | `true` | Keep each camera's bad-pixel map; a night with no darks uses it |
 | `calibrate.share_library_masters` | `true` | Masters from the calibration library are built once and shared |
 | `calibrate.workers` | `0` | 0 = min(4, CPU count - 1); each worker holds ~0.5 GB |
 

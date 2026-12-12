@@ -216,10 +216,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   plate solve and use it when aligning, so wide lenses and big fields line up to the edges. Siril 1.4
   and APP do this. The WCS is already written into the FITS output; needed by *fields and focal lengths
   combined* (one scale and mosaic) below.
-- **idea (tier 1, effort S): a bad-pixel map beyond hot pixels** (#205). Cold pixels, dead columns and rows
-  from the darks, kept per camera and reused on a night with no darks. PixInsight CosmeticCorrection and
-  APP's bad pixel mapping. Hot pixels come from the dark (or the lights) today. Pairs with *sensor
-  history* in the *Ideas pool*.
 - **idea (tier 2, effort S-M): dark scaling.** Scale a master dark when the exposure or temperature does
   not match, with the amp glow handled apart (PixInsight, DeepSkyStacker, Siril). Needs the camera's
   temperature coefficient; pairs with *cooling and sensor mode* in *astrocore*.

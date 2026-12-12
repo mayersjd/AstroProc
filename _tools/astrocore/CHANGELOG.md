@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+
+- Calibration maps the bad pixels: cold pixels and dead rows and columns as well as hot ones, from the dark and the flat; each camera's map is kept and used on a night with no darks, and calibration.json says which map each light group used (#205)
+
 ## 1.9.0
 
 - `stack.best_frames` for the disc tools (solarproc, lunarproc) and `astrocore.lucky.stack.write_best_ser` for planetproc: the best frames of a capture, cropped and centred on the disc as Stage A followed it, calibrated but not debayered, written as `best_frames.ser` in time order with each frame's time, for other stackers. The setting takes a share (`0.25`, `"25%"`) or a number of frames (`500`); 0 is off. `sources.write_ser` takes the observer name (the tool) instead of always writing planetproc (#210).

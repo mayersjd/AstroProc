@@ -75,12 +75,18 @@ shadows; the usual rule is "the flat from the same night" [15]. But a flat can b
 taken with a different setup. Scoring candidates on the lights' own vignetting picks the flat that
 fits, and the date only breaks ties.
 
-### Masters and hot pixels
+### Masters and bad pixels
 
 Masters are sigma-clipped means, made in two streaming passes from at most 64 frames
 [16]. Masters from the library are built once, named by a hash of their inputs, and shared by
 every night that uses them [17]. Hot pixels come from the dark, or from the median of the
 lights when there is no dark, and are replaced by their same-colour neighbours [18].
+
+Cold pixels are those far below the rest of their colour in the dark, or below half their
+neighbours in the flat. A row or column that is more than half bad is dead, and all of it is
+replaced from the good pixels beside it. Each camera's map (per sensor size) is kept beside the
+shared masters, the one from the newest darks; a night with no darks uses it, and the calibration
+index says which map each light group used.
 
 **Why.** A clipped mean keeps most of a mean's lower noise while dropping a cosmic-ray hit or a stray
 bright frame; a median is the common alternative and is noisier for the same frames [15]. A hot
