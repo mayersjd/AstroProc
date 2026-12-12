@@ -70,7 +70,7 @@ class Night:
         r0 = res[good[0]]
         self.shape_half = (r0["shape"][0] // 2, r0["shape"][1] // 2)
         self.st = {p: _st(res[p]["stars"]) for p in good}
-        self.n_art = drop_sensor_artifacts(self.st, good)
+        self.n_art = drop_sensor_artifacts(self.st, good, min_matches=self.ls["min_matches_guided"])
         self.sxy = {p: np.column_stack([self.st[p]["x"], self.st[p]["y"]]) if self.st[p]["count"] else np.zeros((0, 2))
                     for p in good}
         self.nuc = {p: np.array([res[p]["comet"]["x"], res[p]["comet"]["y"]]) for p in good}

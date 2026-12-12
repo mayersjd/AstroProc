@@ -123,13 +123,15 @@ def phase_shift(src: dict, dst: dict, shape: tuple[int, int], tol: float, min_pa
     return best
 
 
-def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: float = 0.2) -> int:
+def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: float = 0.2,
+                          min_matches: int = 3) -> int:
     """Remove detections that sit at the same place on the sensor in many frames.
 
     Warm pixels, dark residue and pattern noise stay put on the sensor; stars move across it
     (drift, re-centring, and against a comet that is being followed). With few real stars in
     the field, such artifacts would otherwise win the star matching and tie every frame to the
-    sensor, i.e. to the comet. Returns how many sensor positions were dropped."""
+    sensor, i.e. to the comet. When tracking holds the whole field still, the repeated
+    positions may be the only stars we can match. Returns how many detections were dropped."""
     from scipy.spatial import cKDTree
     pts, owner = [], []
     for i, p in enumerate(paths):
@@ -145,6 +147,14 @@ def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: fl
     for j, nb in enumerate(tree.query_ball_point(xy, r=tol)):
         if len(nb) >= need and len(set(own[nb].tolist())) >= need:
             bad[j] = True
+    # If even two frames could still be matched, keep removing the fixed pattern,
+    # however many warm pixels there are. Otherwise give a recurring star field
+    # a chance to pass the normal alignment checks.
+    remaining = np.bincount(own[~bad])
+    if np.count_nonzero(remaining >= min_matches) < 2:
+        recurring = np.bincount(own[bad])
+        if np.count_nonzero(recurring >= min_matches) >= need:
+            return 0
     positions = 0
     start = 0
     for _i, p in enumerate(paths):
