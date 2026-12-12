@@ -4,7 +4,9 @@ check and finish, astroplan's planning).
 The positions use JPL's Keplerian elements for 1800-2050 (E. M. Standish, "Approximate Positions of
 the Planets", ssd.jpl.nasa.gov/planets/approx_pos.html). Their distances are good to about 0.1 %.
 Saturn's ring tilt (the latitude of the Earth above the ring plane) comes from the planet's direction
-and its pole (IAU 2015).
+and its pole (IAU 2015). The central meridian longitudes come from the pole and the prime meridian's
+rotation (W = W0 + rate * d, the IAU WGCCRE values; Jupiter's System I and II as the Astronomical
+Almanac gives them), as Meeus works them out (Astronomical Algorithms, chapters 42 and 43).
 """
 from __future__ import annotations
 
@@ -24,6 +26,14 @@ SATURN_POLE = (40.589, 83.537)               # RA, Dec of Saturn's north pole (d
 POLES = {"Mercury": (281.0103, 61.4155), "Venus": (272.76, 67.16), "Mars": (317.269, 54.432),
          "Jupiter": (268.057, 64.495), "Saturn": SATURN_POLE, "Uranus": (257.311, -15.175),
          "Neptune": (299.36, 43.46)}
+# the prime meridian's longitude W0 (deg) at J2000 and its rate (deg per day), west longitudes; IAU
+# WGCCRE 2015 for Mars (its constant terms) and Saturn's System III, the Astronomical Almanac's System I
+# (the equatorial belts) and System II (the rest) for Jupiter
+ROTATION = {"Mars": {"longitude": (176.049863, 350.891982443297)},
+            "Jupiter": {"system_I": (67.1, 877.900), "system_II": (43.3, 870.270)},
+            "Saturn": {"system_III": (38.90, 810.7939024)}}
+TT_MINUS_UTC_S = 69.184          # 37 leap seconds and 32.184 s, the same since 2017
+LIGHT_DAYS_PER_AU = 0.0057755183
 HORIZONS_ID = {"Mercury": "199", "Venus": "299", "Mars": "499", "Jupiter": "599", "Saturn": "699",
                "Uranus": "799", "Neptune": "899"}
 
@@ -108,3 +118,27 @@ def sub_earth_latitude(planet: str, t: dt.datetime) -> float:
     ra, de = (math.radians(v) for v in POLES[planet])
     n = (math.cos(de) * math.cos(ra), math.cos(de) * math.sin(ra), math.sin(de))
     return math.degrees(math.asin(-(n[0] * x + n[1] * y + n[2] * z) / d))
+
+
+def central_meridian(planet: str, t: dt.datetime, system: str) -> float:
+    """The longitude (deg, west, 0-360) of the planet's central meridian, the meridian through the
+    point under the Earth, at `t` (UTC), in one of ROTATION[planet]'s systems. This is the geometric
+    value, as the Astronomical Almanac and Horizons give it; it leaves out the phase (Meeus adds up
+    to about 0.4 deg for Jupiter's illuminated disc)."""
+    x, y, z = geocentric(planet, t)
+    d = math.sqrt(x * x + y * y + z * z)
+    w0, rate = ROTATION[planet][system]
+    days = jd(t) + TT_MINUS_UTC_S / 86400.0 - 2451545.0 - d * LIGHT_DAYS_PER_AU    # as the light left
+    ra, de = (math.radians(v) for v in POLES[planet])
+    n = (math.cos(de) * math.cos(ra), math.cos(de) * math.sin(ra), math.sin(de))
+    q = (-math.sin(ra), math.cos(ra), 0.0)                        # the equator's node on the Earth's equator
+    p = (n[1] * q[2] - n[2] * q[1], n[2] * q[0] - n[0] * q[2], n[0] * q[1] - n[1] * q[0])
+    e = (-x / d, -y / d, -z / d)                                  # from the planet towards the Earth
+    phi = math.degrees(math.atan2(sum(a * b for a, b in zip(e, p, strict=True)),
+                                  sum(a * b for a, b in zip(e, q, strict=True))))
+    return (w0 + rate * days - phi) % 360.0
+
+
+def central_meridians(planet: str, t: dt.datetime) -> dict:
+    """{system: longitude (deg)} for each of the planet's systems in ROTATION; {} for the others."""
+    return {s: central_meridian(planet, t, s) for s in ROTATION.get(planet, {})}

@@ -159,8 +159,11 @@ def test_run_writes_a_combined_result():
         used = [c["frames_used"] for c in rep["combined"]["captures"]]
         assert len(used) == 3 and all(u > 0 for u in used), used
         assert (comb[0] / "final.png").exists() and (comb[0] / "session.json").exists()
+        cm = rep["central_meridian"]                              # in the middle of the combined captures
+        assert set(cm) == {"at_utc", "system_I", "system_II"} and cm["at_utc"].startswith("2026-01-10T03:0"), cm
         singles = [json.loads(p.read_text()) for p in out.glob("2026-01-10-0*_processed-*/report.json")]
         assert len(singles) == 4 and all(s["status"] == "ok" and "_combine" not in s for s in singles)
+        assert all(0 <= s["central_meridian"]["system_II"] < 360 for s in singles)
         assert all(s["stack"]["drizzle"] == 1.0 for s in singles), [s["stack"]["drizzle"] for s in singles]
         best_single = max(s["stack"]["frames_contributing"] for s in singles)
         assert rep["stack"]["frames_contributing"] > best_single, (rep["stack"], best_single)
@@ -173,7 +176,8 @@ def test_run_writes_a_combined_result():
         done = [e for e in ev if e["event"] == "run_done"][0]
         assert done["status"] == "ok"
         assert not list(work.iterdir()), f"frames left behind: {list(work.rglob('*'))}"
-        assert "combined_0300-0304" in (lib / "_processed" / "index.html").read_text(encoding="utf-8")
+        index = (lib / "_processed" / "index.html").read_text(encoding="utf-8")
+        assert "combined_0300-0304" in index and f"CM I {cm['system_I']:.1f}°" in index
         # switched off: no combined result
         r, ev = _run("process", "--root", lib, "--json", "--set", "combine.enabled=false", "--planet", "Jupiter")
         assert r.returncode == 0 and len(sorted(out.glob("combined_0300-0304_processed-*"))) == 1

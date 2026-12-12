@@ -12,6 +12,8 @@ from . import _lucky  # noqa: F401 - astrocore found and new enough, or a clear 
 from astrocore.lucky.imgutil import to_lum, to_uint8
 from astrocore.lucky.sources import imwrite
 
+from . import ephem
+
 
 def _display(img):
     """Quick auto-stretch of a linear image for preview."""
@@ -100,8 +102,10 @@ def gallery(out_root, results):
             vtxt = f"<br>result {len(vers)} of {len(vers)} &middot; earlier: {links}"
         gif = out / "timelapse.gif"
         tl = f'<br><a href="{html.escape(rel(gif))}">rotation timelapse</a>' if gif.exists() else ""
+        cm = ephem.central_meridian_text(r.get("central_meridian"))
+        cm = f" &middot; {html.escape(cm)}" if cm else ""
         rows.append(f"""<figure class="card {html.escape(str(r.get('status','')))}">{img}
-<figcaption><b>{html.escape(str(r.get('planet')))}</b> {html.escape(str(r.get('start_utc') or ''))}<br>
+<figcaption><b>{html.escape(str(r.get('planet')))}</b> {html.escape(str(r.get('start_utc') or ''))}{cm}<br>
 {html.escape(str(r.get('camera') or ''))} &middot; {html.escape(str(r.get('kind') or ''))}<br>
 {st.get('frames_contributing', '–')} of {st.get('frames_total', '–')} frames &middot; {html.escape(str(r.get('status','')))}
 {('<br><span class=w>' + html.escape(warn) + '</span>') if warn else ''}
