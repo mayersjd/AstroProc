@@ -10,7 +10,8 @@
 #   By hand: Actions tab -> Tests -> Run workflow -> suite (quick / full) and system
 #   (linux / windows / both).
 # Python 3.13 (what the tools use on Windows); the quick suite also runs on 3.10 while older
-# environments are still around. All tools share one Python here; on your PC each tool uses
+# environments are still around, and on 3.14, whose Linux workers start by forkserver, not fork
+# (#116; not a required check yet). All tools share one Python here; on your PC each tool uses
 # its own .venv. The tools are in _tools/, so the test steps run there.
 name: Tests
 
@@ -72,8 +73,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the full suite runs on 3.13 only; the quick suite on 3.13 and 3.10
-        python: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'full') && '["3.13"]' || '["3.13", "3.10"]') }}
+        # the full suite runs on 3.13 only; the quick suite on 3.13, 3.10 and 3.14
+        python: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'full') && '["3.13"]' || '["3.13", "3.10", "3.14"]') }}
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.suite == 'full') && 120 || 20 }}
     env:
       FULL: ${{ github.event_name == 'schedule' || inputs.suite == 'full' }}
