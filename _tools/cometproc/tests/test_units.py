@@ -189,6 +189,15 @@ def test_a_lone_fixed_detection_is_not_a_star_field():
     assert all(s["count"] == 0 for s in st.values())
 
 
+def test_centroid_noise_is_not_a_common_drift():
+    """A few stars happen to shift between halves, in different directions."""
+    rng = np.random.default_rng(8)
+    sky = np.indices((15, 10)).reshape(2, -1).T * 40.0
+    st = {str(i): _st(sky + rng.normal(0, 0.02, sky.shape), np.ones(len(sky))) for i in range(8)}
+    assert reg.drop_sensor_artifacts(st, list(st)) == 0
+    assert all(s["count"] == len(sky) for s in st.values())
+
+
 def test_ephemeris_table_and_interpolation():
     rows = ephem.parse(SAMPLE_HORIZONS)
     assert len(rows) == 2 and rows[0]["time"].tzinfo is not None

@@ -112,26 +112,35 @@ def night():
     return (*run_steps(res, meta), truth)
 
 
-@pytest.mark.parametrize("drift", [0.0, 0.1, 1.3])
-def test_tracking_the_stars_without_dithering(drift):
-    """The same sky, stationary, slowly drifting or moving beyond the sensor tolerance."""
+@pytest.mark.parametrize("drift, stars, fixed, guided", [
+    (0.0, 30, 0, 3), (0.1, 30, 0, 3), (1.3, 30, 0, 3),
+    (0.1, 8, 20, 3), (1.3, 8, 20, 3),
+    (2.0, 10, 20, 12),  # Only the unguided matcher can use the moving stars.
+])
+def test_tracking_the_stars_without_dithering(monkeypatch, drift, stars, fixed, guided):
+    """The star alignment follows the sky even when stationary detections outnumber the stars."""
+    monkeypatch.setitem(DEFAULTS["locate"], "min_matches_guided", guided)
     rng = np.random.default_rng(16)
-    sky = rng.uniform([50, 50], [1100, 740], (30, 2))
-    flux = rng.uniform(50, 2000, len(sky))
+    sky = rng.uniform([50, 50], [1100, 740], (stars, 2))
+    sensor = rng.uniform([50, 50], [1100, 740], (fixed, 2))
+    flux = rng.uniform(50, 2000, stars + fixed)
     res, meta = {}, {}
     for i in range(12):
         p = f"tracked_{i:02d}.cr2"
-        m = np.array([[1.0, 0.0, i * drift], [0.0, 1.0, 0.0]])
-        res[p] = _measurement(p, sky, flux, m, C0 + V * i + m[:, 2])
+        offset = np.array([i * drift, 0.0])
+        xy = np.vstack([sky + offset, sensor])
+        if fixed:
+            xy += rng.normal(0, 0.02, xy.shape)               # centroid noise in both populations
+        res[p] = _measurement(p, xy, flux, np.eye(2, 3), C0 + V * i + offset)
         meta[p] = {"timestamp": (T0 + dt.timedelta(minutes=i)).isoformat(), "exposure_s": "30"}
 
     n, _, main, al, track, _, have = run_steps(res, meta)
-    assert n.n_art == 0
     assert len(main["frames"]) == len(res)
     assert track is not None
     motion = n.motion(al, track, have)
     assert motion["vx_px_min"] == pytest.approx(2 * V[0], abs=0.01)
     assert motion["vy_px_min"] == pytest.approx(2 * V[1], abs=0.01)
+    assert n.n_art == len(res) * fixed
 
 
 def test_one_star_system_across_the_recentring(night):
