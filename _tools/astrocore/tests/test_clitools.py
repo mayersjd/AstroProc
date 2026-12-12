@@ -17,6 +17,9 @@ class Rep:
     def error(self, msg):
         self.events.append(("error", msg))
 
+    def crash(self, e, text=None):
+        self.events.append(("crash", text or f"{type(e).__name__}: {e}"))
+
     def warning(self, msg, items=None):
         self.events.append(("warning", msg, items))
 
@@ -74,7 +77,7 @@ def test_settings_root_warn_pause_fail(tmp_path):
     assert rep.events == [("review", "look", {"b": 2}), ("done", "paused", {"a": 1})]
     rep.events.clear()
     assert clitools.failed(rep, KeyError("k"), {}) == clitools.EXIT_FAILED
-    assert rep.events == [("error", "KeyError: 'k'"), ("done", "error", {})]
+    assert rep.events == [("crash", "KeyError: 'k'"), ("done", "error", {})]
 
 
 # --------------------------------------------------------------------------- the resume command (#122)
