@@ -112,6 +112,28 @@ def night():
     return (*run_steps(res, meta), truth)
 
 
+@pytest.mark.parametrize("drift", [0.0, 0.1, 1.3])
+def test_tracking_the_stars_without_dithering(drift):
+    """The same sky, stationary, slowly drifting or moving beyond the sensor tolerance."""
+    rng = np.random.default_rng(16)
+    sky = rng.uniform([50, 50], [1100, 740], (30, 2))
+    flux = rng.uniform(50, 2000, len(sky))
+    res, meta = {}, {}
+    for i in range(12):
+        p = f"tracked_{i:02d}.cr2"
+        m = np.array([[1.0, 0.0, i * drift], [0.0, 1.0, 0.0]])
+        res[p] = _measurement(p, sky, flux, m, C0 + V * i + m[:, 2])
+        meta[p] = {"timestamp": (T0 + dt.timedelta(minutes=i)).isoformat(), "exposure_s": "30"}
+
+    n, _, main, al, track, _, have = run_steps(res, meta)
+    assert n.n_art == 0
+    assert len(main["frames"]) == len(res)
+    assert track is not None
+    motion = n.motion(al, track, have)
+    assert motion["vx_px_min"] == pytest.approx(2 * V[0], abs=0.01)
+    assert motion["vy_px_min"] == pytest.approx(2 * V[1], abs=0.01)
+
+
 def test_one_star_system_across_the_recentring(night):
     n, systems, main_s, al, track, resid, have, truth = night
     assert len(main_s["frames"]) == 13                         # all but the starless frame

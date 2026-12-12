@@ -172,6 +172,23 @@ def test_drop_sensor_artifacts():
     assert all(not np.any(np.hypot(st[p]["x"] - 333, st[p]["y"] - 444) < 0.5) for p in paths)
 
 
+def test_remove_fixed_pattern_even_when_it_outnumbers_moving_stars():
+    fixed = np.column_stack([np.arange(20) * 10.0, np.full(20, 100.0)])
+    st = {}
+    for i in range(12):
+        moving = np.array([[30, 40], [90, 80], [200, 60]]) + [2 * i, 0]
+        xy = np.vstack([moving, fixed])
+        st[str(i)] = _st(xy, np.ones(len(xy)))
+    assert reg.drop_sensor_artifacts(st, list(st)) == 12 * len(fixed)
+    assert all(s["count"] == 3 and (s["y"] < 100).all() for s in st.values())
+
+
+def test_a_lone_fixed_detection_is_not_a_star_field():
+    st = {str(i): _st(np.array([[333.0, 444.0]]), np.array([50.0])) for i in range(12)}
+    assert reg.drop_sensor_artifacts(st, list(st)) == 12
+    assert all(s["count"] == 0 for s in st.values())
+
+
 def test_ephemeris_table_and_interpolation():
     rows = ephem.parse(SAMPLE_HORIZONS)
     assert len(rows) == 2 and rows[0]["time"].tzinfo is not None
