@@ -117,6 +117,15 @@ def test_settings_and_their_checks():
     assert "Moon" in cfg["general"]["targets"] and "Lunar" in cfg["general"]["targets"]
 
 
+def test_the_sections_shared_with_the_other_disc_tool_are_astrocores():
+    from astrocore.lucky import discconfig as dc
+    for sec in ("burst", "calibration", "stack", "mosaic"):
+        assert DEFAULTS[sec] == dc.SHARED[sec] and DEFAULTS[sec] is not dc.SHARED[sec]
+    d = {s["key"]: s for s in describe_settings()}
+    assert d["stack.drizzle"]["choices"] == ["auto", 1.0, 1.5, 2.0]
+    assert "alignment point" in d["stack.keep_fraction"]["help"]
+
+
 def test_info_without_heavy_imports():
     code = ("import sys, json; sys.argv=['lunarproc','info']; from lunarproc.cli import main; main(); "
             "bad=[m for m in ('numpy','cv2','scipy') if m in sys.modules]; sys.stderr.write(json.dumps(bad))")

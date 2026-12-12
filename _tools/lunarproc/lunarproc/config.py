@@ -11,6 +11,7 @@ This module must stay free of heavy imports: `lunarproc info` uses it.
 """
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 from astrocore.lucky import discconfig as _dc
@@ -33,30 +34,9 @@ DEFAULTS: dict = {
         "eclipse_frames": "handoff",   # a capture taken during a lunar eclipse: 'handoff' (not processed here,
                                        # a warning points to eclipseproc) | 'process' (stacked anyway)
     },
-    "burst": {
-        "max_gap_s": 8.0,              # still files further apart than this start a new capture
-        "min_frames": 1,               # fewer files than this in a group are left out (1: a single raw is a capture)
-    },
-    "calibration": {
-        "use_darks": True,             # subtract a dark (or bias) of the same camera, size, gain and exposure
-        "use_flats": True,             # divide by a flat of the same camera and frame size from the session
-        "max_exposure_mismatch": 0.15,  # a dark's exposure within this share of the capture's
-        "flat_max_days": 0.0,          # a flat from another session up to this many days away (0: same session only)
-        "hot_pixel_sigma": 6.0,        # hot pixels in the dark (or the frames' median) this far above their neighbours
-        "max_frames": 200,             # frames combined into a master dark or flat
-    },
-    "stack": {
-        "keep_fraction": "auto",       # share of frames each alignment point keeps: 'auto' (by the frame count,
-                                       # more when the seeing was even), or a share (0.5) or percentage (50)
-        "preselect_fraction": 0.6,     # the globally best share kept for the ranking per alignment point
-        "min_frames": 5,               # at least this many frames stacked (of a capture that has them)
-        "max_frames": 1500,            # at most this many frames stacked per alignment point
-        "local_align": "auto",         # alignment points over the disc (auto: when the disc is 60 px or more)
-        "split_alignment": False,      # Bayer frames: alignment measured on half the pixels, stacked on the other
-        "ap_size": "auto",             # alignment-point box in px, or 'auto'
-        "drizzle": "auto",             # 1.0, 1.5, 2.0 or 'auto' (1: the camera's own resolution)
-        "reference_frames": 25,        # the best frames averaged into the reference the others are aligned to
-    },
+    "burst": copy.deepcopy(_dc.SHARED["burst"]),
+    "calibration": copy.deepcopy(_dc.SHARED["calibration"]),
+    "stack": copy.deepcopy(_dc.SHARED["stack"]),
     "finish": {
         "sharpen": "auto",             # 'auto' (the blur measured at the lit limb undone, as far as the noise
                                        # allows) | 'none'
@@ -81,14 +61,7 @@ DEFAULTS: dict = {
                                        # east), when known; leave empty to measure it
         "margin": 0.08,                # space around a whole disc in the finished picture (share of its diameter)
     },
-    "mosaic": {
-        "enabled": True,               # close-ups taken one after another assembled into a full-disc mosaic
-        "max_gap_min": 15.0,           # panels starting more than this after the one before start a new mosaic
-        "min_panels": 2,               # a mosaic needs at least this many close-ups
-        "rotate": True,                # panels may be turned against each other (alt-az mounts, field rotation)
-        "brightness": "gain_offset",   # 'gain_offset' | 'gradient' | 'none': how each panel is matched
-        "blend": "multiband",          # 'multiband' | 'feather'
-    },
+    "mosaic": copy.deepcopy(_dc.SHARED["mosaic"]),
     "colour_sets": {
         "enabled": True,               # a mono camera's captures through red, green and blue (and luminance or
                                        # IR-pass) filters, one after another, combined into a colour picture
@@ -104,14 +77,10 @@ DEFAULTS: dict = {
 }
 
 CHOICES = {
-    "general.eclipse_frames": ["handoff", "process"],
-    "finish.sharpen": ["auto", "none"],
+    **_dc.SHARED_CHOICES,
     "finish.colour": ["neutral", "natural", "mineral", "as-shot"],
     "finish.orientation": ["lunar", "celestial", "as-shot"],
-    "mosaic.brightness": ["gain_offset", "gradient", "none"],
-    "mosaic.blend": ["multiband", "feather"],
     "colour_sets.colour": ["mineral", "natural"],
-    "stack.drizzle": ["auto", 1.0, 1.5, 2.0],
 }
 
 
@@ -144,10 +113,10 @@ def non_defaults(cfg: dict) -> dict:
 
 
 def describe_settings() -> list[dict]:
-    """Flat list of settings with types, defaults, a help line (the comment after each setting
-    above) and the allowed values, for a GUI to build a form: astrocore.settings'."""
-    from astrocore.settings import describe_settings as _describe
-    return _describe(DEFAULTS, [Path(__file__)], CHOICES)
+    """Flat list of settings with types, defaults, a help line (the comment after each setting, here or,
+    for the shared sections, in astrocore.lucky.discconfig) and the allowed values, for a GUI to build a
+    form: astrocore.settings'."""
+    return _dc.describe_settings(DEFAULTS, __file__, CHOICES)
 
 
 def site_of(cfg: dict) -> dict | None:
