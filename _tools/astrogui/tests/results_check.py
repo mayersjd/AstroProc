@@ -82,6 +82,21 @@ fin = runs.summarize(run_a / "finished", proc)
 check(fin.pictures == 2 and fin.finished == 2, "a finished folder opened on its own counts its pictures as finished")
 check(runs.summarize(tmp / "none", proc).pictures == 0, "a missing folder summarizes to nothing")
 check(runs.human_size(512) == "512 B" and runs.human_size(3 * 1024 * 1024) == "3.0 MB", "sizes read plainly")
+check(s.stage_times == [] and not any(ln.startswith("Took") for ln in lines), "a run with no stage times shows none")
+import json  # noqa: E402
+(run_b / "stage_times.json").write_text(json.dumps({"tool": "planetproc", "session": "x", "total_seconds": 4.2,
+                                                     "stages": [{"stage": "process", "seconds": 4.2}]}))
+sb = runs.summarize(run_b, proc)
+check(sb.stage_times == [("process", 4.2)] and runs.summary_lines(sb)[-1] == "Took process 4.2 s",
+      f"one stage's time ({runs.summary_lines(sb)[-1]})")
+(run_b / "stage_times.json").write_text(json.dumps({"stages": [
+    {"stage": "inventory", "seconds": 12.34}, {"stage": "stack", "seconds": 185}, {"stage": "finish", "seconds": 3725}]}))
+tl = runs.summary_lines(runs.summarize(run_b / "finished", proc))[-1]
+check(tl == "Took 1 h 05 min: inventory 12.3 s, stack 3 min 05 s, finish 1 h 02 min",
+      f"each stage's time and the total, also from a folder inside the run ({tl})")
+(run_b / "stage_times.json").write_text("{not json")
+check(runs.summarize(run_b, proc).stage_times == [], "an unreadable stage_times.json is left out")
+(run_b / "stage_times.json").unlink()
 
 # ---------------------------------------------------------------- the Results link
 top = tmp / "AstroProc"

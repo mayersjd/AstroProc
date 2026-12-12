@@ -7,6 +7,7 @@ odd folders.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -17,6 +18,7 @@ RUN_RE = re.compile(r"^(?P<base>.+?)_processed-(?P<stamp>\d{8}-\d{4})(?:-(?P<n>\
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
 MAX_DEPTH = 4                      # `_processed/<Object>/<date>/<run>` is 3 deep; combined runs one more
 MAX_FILES = 20000                  # a summary of a huge run stops counting here (and says so)
+STAGE_TIMES = "stage_times.json"  # how long each stage took, written by the tools (astrocore.events)
 
 
 @dataclass
@@ -53,6 +55,7 @@ class Summary:
     newest: datetime | None = None # the last file written
     truncated: bool = False
     gear_warnings: int = 0
+    stage_times: list[tuple[str, float]] = field(default_factory=list)   # (stage, seconds), in order
 
     @property
     def other_files(self) -> int:
@@ -156,6 +159,8 @@ def summarize(folder: Path, processed: Path | None = None) -> Summary:
         walk(folder, 0, folder.name.lower() == "finished")
     if newest:
         s.newest = datetime.fromtimestamp(newest)
+    if s.run is not None:
+        s.stage_times = stage_times(s.run.path)
     try:
         from . import gearinfo
         info = gearinfo.find(folder, processed)
@@ -163,6 +168,28 @@ def summarize(folder: Path, processed: Path | None = None) -> Summary:
     except Exception:        # noqa: BLE001 - an odd record must never break the summary
         pass
     return s
+
+
+def stage_times(run_folder: Path) -> list[tuple[str, float]]:
+    """A run's stage times from its stage_times.json: [(stage, seconds)], [] when it has none."""
+    try:
+        rec = json.loads((Path(run_folder) / STAGE_TIMES).read_text(encoding="utf-8"))
+        return [(str(st["stage"]), float(st["seconds"])) for st in rec.get("stages", [])
+                if isinstance(st, dict) and st.get("stage") and st.get("seconds") is not None]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return []
+
+
+def duration_text(seconds: float) -> str:
+    """A stage's time for people: "4.2 s", "3 min 05 s", "1 h 02 min" (as astrocore.events)."""
+    x = float(seconds)
+    if x < 60:
+        return f"{x:.1f} s"
+    m, x = divmod(int(round(x)), 60)
+    if m < 60:
+        return f"{m} min {x:02d} s"
+    h, m = divmod(m, 60)
+    return f"{h} h {m:02d} min"
 
 
 def human_size(n: int) -> str:
@@ -189,4 +216,8 @@ def summary_lines(s: Summary) -> list[str]:
         more = f" and {len(top) - 6} more kinds" if len(top) > 6 else ""
         out.append(f"{s.other_files} other file{'s' if s.other_files != 1 else ''}: {shown}{more}")
     out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
+    if s.stage_times:
+        total = sum(sec for _st, sec in s.stage_times)
+        each = ", ".join(f"{st} {duration_text(sec)}" for st, sec in s.stage_times)
+        out.append(f"Took {duration_text(total)}: {each}" if len(s.stage_times) > 1 else f"Took {each}")
     return out
