@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.4.8
+
+- Removed `GENERIC_METAVARS` from `core/helpparse.py`: nothing used it. No change to the window.
+
 ## 1.4.7
 
 - The Planner tab fits the smallest window (720 x 460) again, so it no longer scrolls sideways and the *Update comet/asteroid lists* button isn't cut off. The Framing view's controls ask only for the width they need: its drop-downs no longer insist on their longest entry, and the button that turns the camera to the angle with the fewest panels is now *Use the best angle* (its tooltip says what it does). A form's field moves under its label when the row is too narrow for both. `tests/fit_check.py` checks the Planner's width at the smallest window.
