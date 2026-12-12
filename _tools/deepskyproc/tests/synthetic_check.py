@@ -334,6 +334,10 @@ def main() -> int:
         check(g30["flat_dark"].endswith("Iso-800_1by50"), f"flat calibrated with the dark flats: {g30['flat_dark']}")
         check(g2["dark_scale"] not in ("", None), f"4 s lights get a scaled dark: {g2['dark']} x{g2['dark_scale']}")
         check((n1 / "contact_sheets" / "light.jpg").exists(), "contact sheets written")
+        tiles = json.loads((n1 / "contact_sheets" / "tiles.json").read_text(encoding="utf-8"))["sheets"]
+        check({t["name"] for t in tiles.get("reject.jpg", [])} == {"IMG_1005.CR2", "IMG_1008.CR2"}
+              and all(t["w"] > 0 and t["h"] > 0 for t in tiles["reject.jpg"]),
+              "tiles.json says where each rejected frame is on its sheet (#225)")
         rows2 = {Path(r["path"]).name: r for r in csv.DictReader(open(n2 / "manifest.csv", encoding="utf-8"))}
         leaks = [rows2[f"IMG_{2100 + i}.CR2"] for i in range(6)]
         check(all(r["cls"] == "reject" and "caught light" in r["notes"] for r in leaks),
