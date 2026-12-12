@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.4.0
+
+- `stack.keep_set`: stack and finish a capture at several keep shares in one run (for example `[10, 25, 50]`), each in `keep/<share>pct/`, with `keep_compare.jpg` showing the finished pictures side by side and `report.json` listing the frames each kept. The main result still uses `stack.keep_fraction`; a single share in the list works like it (#208).
+
 ## 1.3.2
 
 - An unexpected error, in the run or in a capture processed in a worker, is saved with its stack trace as `crash.txt` in the run folder and carried in the error event. Needs astrocore 1.5.0 (#241).
