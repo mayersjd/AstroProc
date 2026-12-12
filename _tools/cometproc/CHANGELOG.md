@@ -1,13 +1,5 @@
 # Changelog
 
-## 0.25.12
-
-- **Fix** ([#16](https://github.com/mayersjd/AstroProc/issues/16)): on a well-tracked night
-without dithering, Locate could mistake every star for a sensor defect. It now tries to align
-the repeated pattern when removing it would leave too few frames to match. On longer runs,
-it follows slowly drifting stars so fixed points are less likely to skew the measured comet
-speed. These nights can now produce a star stack as well as a comet stack.
-
 ## 0.25.11
 
 - A paused run's resume command (after a review or a gear check) now starts with the Python that runs cometproc, for example `.venv\Scripts\python.exe -m cometproc run ...`, so it can be pasted as printed. Before, it started with a bare `cometproc`, which the one-click setup does not install. Needs astrocore 1.1.8.

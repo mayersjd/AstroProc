@@ -172,58 +172,6 @@ def test_drop_sensor_artifacts():
     assert all(not np.any(np.hypot(st[p]["x"] - 333, st[p]["y"] - 444) < 0.5) for p in paths)
 
 
-def test_remove_fixed_pattern_even_when_it_outnumbers_moving_stars():
-    fixed = np.column_stack([np.arange(20) * 10.0, np.full(20, 100.0)])
-    st = {}
-    for i in range(12):
-        moving = np.array([[30, 40], [90, 80], [200, 60]]) + [2 * i, 0]
-        xy = np.vstack([moving, fixed])
-        st[str(i)] = _st(xy, np.ones(len(xy)))
-    assert reg.drop_sensor_artifacts(st, list(st)) == 12 * len(fixed)
-    assert all(s["count"] == 3 and (s["y"] < 100).all() for s in st.values())
-
-
-def test_drifting_stars_cross_the_same_sensor_position_at_different_times():
-    sky = np.array([[20.0, 40.0], [24.0, 40.0], [80.0, 90.0]])
-    st = {}
-    for i in range(45):
-        moving = sky + [i / 8, 0] if i != 22 else sky[:0]  # a single cloudy frame
-        xy = np.vstack([moving, [[100.0, 120.0]]])
-        if i in (17, 18):
-            xy = xy[:0]  # frames with no detections at all
-        st[str(i)] = _st(xy, np.ones(len(xy)))
-    assert reg.drop_sensor_artifacts(st, list(st)) == len(st) - 2
-    for i, stars in enumerate(st.values()):
-        assert stars["count"] == (0 if i in (17, 18, 22) else 3)
-        assert (stars["y"] < 120).all()
-
-
-def test_local_matches_keep_both_sides_of_a_gap_in_a_slow_track():
-    sky = np.array([[20.0, 40.0], [40.0, 60.0], [80.0, 90.0]])
-    st = {}
-    for i in range(24):
-        moving = sky + [i * 0.05, 0] if i not in (9, 10) else sky[:0]
-        xy = np.vstack([moving, [[100.0, 120.0]]])
-        st[str(i)] = _st(xy, np.ones(len(xy)))
-    assert reg.drop_sensor_artifacts(st, list(st)) == len(st)
-    assert all(s["count"] == (0 if i in (9, 10) else 3) for i, s in enumerate(st.values()))
-
-
-def test_a_lone_fixed_detection_is_not_a_star_field():
-    st = {str(i): _st(np.array([[333.0, 444.0]]), np.array([50.0])) for i in range(12)}
-    assert reg.drop_sensor_artifacts(st, list(st)) == 12
-    assert all(s["count"] == 0 for s in st.values())
-
-
-def test_centroid_noise_is_not_a_common_drift():
-    """A few stars happen to shift between halves, in different directions."""
-    rng = np.random.default_rng(8)
-    sky = np.indices((15, 10)).reshape(2, -1).T * 40.0
-    st = {str(i): _st(sky + rng.normal(0, 0.02, sky.shape), np.ones(len(sky))) for i in range(8)}
-    assert reg.drop_sensor_artifacts(st, list(st)) == 0
-    assert all(s["count"] == len(sky) for s in st.values())
-
-
 def test_ephemeris_table_and_interpolation():
     rows = ephem.parse(SAMPLE_HORIZONS)
     assert len(rows) == 2 and rows[0]["time"].tzinfo is not None
