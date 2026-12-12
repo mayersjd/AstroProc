@@ -398,7 +398,10 @@ def _capture_end(rep: Reporter, rec, res, out):
     for w in res.get("warnings", []):
         rep.warning(w)
     if status == "failed":
-        rep.error(f"{rec['id']}: {res.get('reason')}")
+        if res.get("traceback"):        # a fault in the processing: its stack trace goes with the error
+            rep.crashed(f"{rec['id']}: {res.get('reason')}", res["traceback"])
+        else:
+            rep.error(f"{rec['id']}: {res.get('reason')}")
     elif status in ("no_target", "handoff", "waiting"):
         rep.info(f"{rec['id']}: {res.get('reason')}")
     elif status == GEAR_HELD:

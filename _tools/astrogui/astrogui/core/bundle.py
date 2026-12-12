@@ -156,6 +156,32 @@ def make_scrubber(job: Job, tools_dir: Path, library: str) -> Scrubber:
     return s
 
 
+def _learn_site(scrub: Scrubber, tools_dir: Path) -> bool:
+    """Teach the scrubber the site file's names and coordinates. False when it can't be read."""
+    try:
+        text = _read(sitelib.site_file(Path(tools_dir)))
+        if text is not None:
+            scrub.learn(json.loads(text), inside_site=True)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def crash_text(job: Job, tools_dir: Path, library: str) -> str:
+    """A crashed run's error and stack trace, scrubbed like the bundle, to paste into a bug report (#241).
+    "" when the run kept no trace."""
+    if not job.traceback:
+        return ""
+    scrub = make_scrubber(job, tools_dir, library)
+    _learn_site(scrub, tools_dir)
+    scrub.add_site_name(job.site_name)
+    scrub.learn_text(job.traceback)
+    lines = [f"AstroProc {__version__}, {job.tool} ({platform.system()} {platform.release()}, "
+             f"Python {sys.version.split()[0]})",
+             f"Error: {job.error}" if job.error else "", "", job.traceback.rstrip()]
+    return scrub.text("\n".join(ln for i, ln in enumerate(lines) if ln or i == 2)) + "\n"
+
+
 def _entry_name(text: str) -> str:
     return re.sub(r"[^\w.\- ]+", "_", text).strip(" ._") or "run"
 
@@ -218,15 +244,12 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
             reports.append((f"{p.parent.parent.name}/{p.parent.name}", text))
     if not found:
         notes.append("no report.json: the run wrote none (it may have stopped before that)")
+    crash = _read(Path(job.crash_file)) if job.crash_file else None     # the tool's crash.txt (#241)
+    if crash is None and job.traceback:
+        crash = f"Error: {job.error}\n\n{job.traceback}"
 
     # ---- learn what is private, from everything, before writing anything
-    try:
-        site_file = sitelib.site_file(tools_dir)
-        text = _read(site_file)
-        if text is not None:
-            data = json.loads(text)
-            scrub.learn(data, inside_site=True)
-    except (OSError, ValueError):
+    if not _learn_site(scrub, tools_dir):
         notes.append("the site file could not be read: check the bundle for your site with care")
     job_data = job.to_dict()
     # AstroProc names a run after its folder; when that is the library, its name says no more than
@@ -238,7 +261,7 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
         if job_data.get("title"):
             job_data["title"] = title
     scrub.learn(job_data)
-    for text in [job.extra, " ".join(f'"{a}"' if " " in a else a for a in job.argv), log or ""]:
+    for text in [job.extra, " ".join(f'"{a}"' if " " in a else a for a in job.argv), log or "", crash or ""]:
         scrub.learn_text(text)
     scrub.add_site_name(job.site_name)
     for text in [t for _, t in settings + reports] + [ln[2:] for ln in (log or "").splitlines()
@@ -263,6 +286,8 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
     ]
     if log is not None:
         entries.append(("log.txt", scrub.log(log)))
+    if crash is not None:
+        entries.append(("crash.txt", scrub.text(crash)))
     entries += [(name, scrub.json_text(text)) for name, text in settings]
     for i, (name, text) in enumerate(reports, 1):
         where = "_".join(_entry_name(part) for part in scrub.text(name).split("/"))

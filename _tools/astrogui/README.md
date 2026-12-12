@@ -238,6 +238,9 @@ and **F1** the Help tab. The full list is in the
 - **Closing AstroProc stops a running job.** Queued runs are kept.
 - If something goes wrong on your system, the error is shown and saved in `crash.log` in AstroProc's data
   folder.
+- If a tool stops on an unexpected error, the failed run's banner says so, **Copy error** copies the error
+  and its stack trace (with paths and your name taken out) for a GitHub issue, and the tool saves the trace
+  as `crash.txt` in the run's folder. **Bug report** includes it.
 
 ## References
 

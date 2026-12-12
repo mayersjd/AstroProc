@@ -73,6 +73,10 @@ Solar Eclipse\
   (`stage`, `started`, `seconds`; `total_seconds`), written after each stage by
   `astrocore.events.Reporter`. A run that carries on in the folder keeps the
   times already there. AstroProc's Results tab shows them.
+- A run that stops on an unexpected error saves `crash.txt` in its run folder:
+  the tool, time, session, stage and error, then the stack trace. The same trace
+  is in the `error` event, and AstroProc offers to copy it and puts it in a bug
+  report.
 - A gallery or catalogue should treat the `<base>_processed-*` folders (and an
   older plain `<base>`) as versions of one session.
 
@@ -209,7 +213,7 @@ One JSON object per line on stdout. Every event has `event`, `tool` and `time`
 | `review_needed` | `message`, `outputs`; the run then ends with `run_done` status `paused` |
 | `run_done` | `status` (`ok`, `paused`, `nothing` or `error`), `outputs` |
 | `items` | `root`, `items`: the `list` command's tree (see *Choosing what to process*) |
-| `error` | `message`, `stage` |
+| `error` | `message`, `stage`; an unexpected error (a crash) adds `traceback`, its stack trace, and `crash_file`, where it was saved (`Reporter.crash(e)`, or `Reporter.crashed(message, trace)` for a trace caught in a worker) |
 
 Tools may add their own events, e.g. planetproc's `capture_done`, or
 eclipseproc's and deepskyproc's `session_start` (`source`, `out`, `date`) and

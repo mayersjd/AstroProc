@@ -26,7 +26,6 @@ import argparse
 import copy
 import json
 import sys
-import traceback
 from pathlib import Path
 
 from . import __version__
@@ -50,7 +49,7 @@ def tool_info() -> dict:
                        "RegiStax result (a filter fitted to such results, limited by the measured noise). Optional AutoStakkert hand-off. The gear comes from the "
                        "shared gear file (Gear tab) and is checked against each capture: camera model, and the "
                        "planet's measured size against the setup's image scale (pauses when they disagree).",
-        "requires": ["astrocore >= 1.4.0 (next to planetproc in _tools)"],
+        "requires": ["astrocore >= 1.5.0 (next to planetproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named after a planet (Jupiter, Saturn, Mars ...) holding planetary-camera "
                               "SER/AVI videos, phone or camera videos (MP4, MOV) or image bursts (JPG, PNG, TIF), "
@@ -351,9 +350,7 @@ def main(argv: list[str] | None = None) -> int:
         rep.run_done("error", {})
         return EXIT_FAILED
     except Exception as e:  # noqa: BLE001 - report any failure as an event
-        rep.error(f"{type(e).__name__}: {e}")
-        if not args.json:
-            traceback.print_exc(file=sys.stderr)
+        rep.crash(e)
         rep.run_done("error", {})
         return EXIT_FAILED
 

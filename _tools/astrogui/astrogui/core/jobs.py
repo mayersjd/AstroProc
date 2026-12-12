@@ -65,6 +65,8 @@ class Job:
     resume_review: bool = False
     resume_gear_confirmed: bool = False
     error: str = ""
+    traceback: str = ""                    # the stack trace of a crash, from the tool's error event (#241)
+    crash_file: str = ""                   # where the tool saved it (crash.txt in the run folder)
     sessions: dict = field(default_factory=dict)   # session name -> output folder
     outputs: list = field(default_factory=list)    # paths reported by the tool
     images: list = field(default_factory=list)     # finished image files reported by the tool
@@ -107,7 +109,7 @@ class Job:
     # the site and an extra command's title, so a run that failed was run again with other gear)
     RESULT_FIELDS = ("id", "status", "exit_code", "created", "started", "finished", "log_path", "config_path",
                      "argv", "review_message", "continues", "resume_from", "resume_review", "resume_gear_confirmed",
-                     "error", "sessions", "outputs", "images", "warnings", "parent")
+                     "error", "traceback", "crash_file", "sessions", "outputs", "images", "warnings", "parent")
 
     def again(self) -> "Job":
         """The same run again, as a new queued job: every choice it was made with, nothing of how it went."""
@@ -453,6 +455,9 @@ class EventTracker:
             return f"Run finished: {ev.get('status', '')}"
         if kind == "error":
             self.job.error = ev.get("message", "")
+            if ev.get("traceback"):                       # a crash: keep its trace for the banner and bug report
+                self.job.traceback = str(ev["traceback"])
+                self.job.crash_file = str(ev.get("crash_file") or "")
             return f"ERROR{' in ' + ev['stage'] if ev.get('stage') else ''}: {ev.get('message', '')}"
         # unknown or tool-specific events (planetproc's capture_done ...)
         if kind in ("capture_done", "done"):

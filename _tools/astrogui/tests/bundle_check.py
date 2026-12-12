@@ -165,6 +165,37 @@ bare = bundle.make_bundle(Job(tool="gone", log_path=str(base / "nowhere.txt")), 
 check(set(bare.files) == {"README.txt", "versions.json", "job.json"} and len(bare.notes) == 2,
       "a run with no log, tool or report still bundles, and says what is missing")
 
+# ---------------------------------------------------------------- a crash (#241)
+from astrogui.core.jobs import EventTracker  # noqa: E402
+
+trace = (f'Traceback (most recent call last):\n  File "{tools_dir / "fakeproc" / "fakeproc" / "stack.py"}", line 9, '
+         f'in run\n    load("{lib / "M42" / "a.fits"}")\nValueError: no stars at Quarry Hill\n')
+crash_txt = new.parent / "crash.txt"
+crash_txt.write_text(f"tool: fakeproc\nerror: ValueError: no stars\n\n{trace}", encoding="utf-8")
+cjob = Job.from_dict({**job.to_dict(), "status": "failed"})
+tracker = EventTracker(cjob, ["stack"], [])
+tracker.handle({"event": "error", "message": "ValueError: no stars", "stage": "stack", "traceback": trace,
+                "crash_file": str(crash_txt)})
+check(cjob.traceback == trace and cjob.crash_file == str(crash_txt), "a crash's error event keeps its trace on the run")
+tracker.handle({"event": "error", "message": "later, no trace"})
+check(cjob.traceback == trace and cjob.error == "later, no trace", "a later error without a trace keeps the crash's")
+check(cjob.again().traceback == "" and cjob.again().crash_file == "", "Run again starts with no trace")
+copied = bundle.crash_text(cjob, tools_dir, str(lib))
+check("ValueError: no stars at" in copied and "stack.py" in copied and "fakeproc" in copied,
+      "Copy error: the error and the trace")
+gone(copied, [str(base), str(lib), lib.name, "Quarry Hill"], "Copy error: no path or site name")
+check(bundle.crash_text(job, tools_dir, str(lib)) == "", "Copy error: nothing for a run with no trace")
+cm = bundle.make_bundle(cjob, {"fakeproc": tool}, tools_dir, str(lib), folder=out)
+with zipfile.ZipFile(cm.path) as z:
+    cfiles = {n: z.read(n).decode("utf-8") for n in z.namelist()}
+check("crash.txt" in cfiles and "stack.py" in cfiles["crash.txt"], "the bundle has the run's crash.txt")
+gone("\n".join(cfiles.values()), [str(base), str(lib), lib.name, "Quarry Hill"], "the crash's paths and site are gone")
+crash_txt.unlink()
+gone_file = bundle.make_bundle(cjob, {"fakeproc": tool}, tools_dir, str(lib), folder=out)
+with zipfile.ZipFile(gone_file.path) as z:
+    check("_boom" not in z.read("crash.txt").decode() and "stack.py" in z.read("crash.txt").decode(),
+          "with crash.txt gone, the bundle's crash.txt is the trace from the event")
+
 big = base / "big.txt"
 line = f"frame at {lib} 47.6123, -122.3345\n"
 big.write_text(line * (bundle.MAX_LOG // len(line) + 5000), encoding="utf-8")
@@ -231,6 +262,20 @@ else:
     app.processEvents()
     check(len(list(folder.glob("*.zip"))) == 2, "the Queue tab's button makes one too")
     w.message_box.close()
+    w.progress.show_job(Job.from_dict({**cjob.to_dict(), "root": str(ui_lib)}))
+    app.processEvents()
+    check(w.progress.fail_banner.isVisible() and w.progress.copy_err_btn.isVisible()
+          and "unexpected error" in w.progress.fail_lab.text() and "crash.txt" in w.progress.fail_lab.text(),
+          "a crashed run's banner offers Copy error and says where crash.txt is")
+    w.progress.copy_err_btn.click()
+    app.processEvents()
+    pasted = QApplication.clipboard().text()
+    check("ValueError: no stars at" in pasted and "Traceback" in pasted, "Copy error copies the error and the trace")
+    gone(pasted, [str(base), str(Path.home())], "what Copy error copies holds no path")
+    w.progress.show_job(Job.from_dict({**job.to_dict(), "root": str(ui_lib)}))
+    app.processEvents()
+    check(w.progress.fail_banner.isVisible() and not w.progress.copy_err_btn.isVisible()
+          and "Run again" in w.progress.fail_lab.text(), "a run that failed without a crash has no Copy error")
     w.close()
     app.processEvents()
 

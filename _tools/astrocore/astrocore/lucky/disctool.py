@@ -864,7 +864,10 @@ def capture_end(T: DiscTool, rep, rid, res, out) -> list:
     for w in res.get("warnings", []):
         rep.warning(f"{rid}: {w}")
     if status == "failed":
-        rep.error(f"{rid}: {res.get('reason')}")
+        if res.get("traceback"):        # a fault in the processing: its stack trace goes with the error
+            rep.crashed(f"{rid}: {res.get('reason')}", res["traceback"])
+        else:
+            rep.error(f"{rid}: {res.get('reason')}")
     elif status == "no_target":
         rep.info(f"{rid}: {res.get('reason')}")
     elif status == GEAR_HELD:

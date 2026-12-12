@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.3.2
+
+- An unexpected error, in the run or in a capture processed in a worker, is saved with its stack trace as `crash.txt` in the run folder and carried in the error event. Needs astrocore 1.5.0 (#241).
+
 ## 1.3.1
 
 - Each capture's run folder keeps `stage_times.json`, with the capture's own processing time even when it ran in a worker process (#236).

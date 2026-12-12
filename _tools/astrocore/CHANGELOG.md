@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0
+
+- Crash capture: `Reporter.crash(e)` reports an unexpected error with its stack trace in the `error` event (`traceback`), saves it as `crash.txt` in the session's run folder (`crash_file`) and prints it in the readable output; `Reporter.crashed(message, trace)` does the same for a trace caught in a worker process. `clitools.failed` uses it, so deepskyproc's and eclipseproc's unexpected errors are saved too (#241).
+
 ## 1.4.0
 
 - Stage times: `Reporter` times each stage and adds `seconds` to its `stage_done` event, and a session whose output is a run folder keeps the times in `stage_times.json` there (`stage`, `started`, `seconds`; `total_seconds`), rewritten after each stage; a run that carries on in the folder keeps the times already there. `stage_done(..., seconds=)` takes a time measured in a worker. The readable output says how long a stage of a second or more took (#236).

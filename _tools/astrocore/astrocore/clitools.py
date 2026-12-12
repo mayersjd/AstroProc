@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import traceback
 from pathlib import Path
 
 EXIT_OK, EXIT_NOTHING, EXIT_ARGS, EXIT_PAUSED, EXIT_FAILED = 0, 1, 2, 3, 4
@@ -120,9 +119,8 @@ def paused(rep, message: str, outputs: dict, shown: dict | None = None) -> int:
 
 
 def failed(rep, e: BaseException, outputs: dict) -> int:
-    """Any failure as an error event (and the traceback on the console)."""
-    rep.error(f"{type(e).__name__}: {e}")
-    if not rep.json_mode:
-        traceback.print_exc(file=sys.stderr)
+    """Any failure as an error event with its stack trace, saved as crash.txt in the session's run
+    folder (Reporter.crash); the readable output prints the trace."""
+    rep.crash(e)
     rep.run_done("error", outputs)
     return EXIT_FAILED
