@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0
+
+- The contact sheets come with `contact_sheets/tiles.json`: where each frame's thumbnail is on its sheet and which file it is, so a viewer can show that frame's row of `manifest.csv` (#225).
+
 ## 1.6.0
 
 - The scan's warning for files that can't be read now names each one and why ("Light_003.fits (cut short: 128,160 of 254,880 bytes)", "an empty file"), up to five, instead of only counting them; they are still left out as class `error`. New `inventory.file_damage` (an empty file, or a FITS file shorter than its header says) and `inventory.unreadable_warning` (#237).
