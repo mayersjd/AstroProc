@@ -22,9 +22,6 @@ LABEL_WORDS = {"dir": "folder", "out": "output", "id": "ID", "utc": "UTC", "jpl"
                "csv": "CSV", "json": "JSON", "tz": "time zone", "lat": "latitude", "lon": "longitude",
                "alt": "altitude", "min": "minimum", "max": "maximum", "num": "number", "iso": "ISO", "nd": "ND",
                "snr": "SNR", "hdr": "HDR", "ra": "RA", "dec": "Dec", "fits": "FITS", "exif": "EXIF"}
-# metavars that only name a type: the placeholder says what the option is for instead
-GENERIC_METAVARS = DIR_METAVARS | FILE_METAVARS | TEXT_METAVARS | {"N", "NUM", "DAYS", "HOURS", "DEG", "X", "VALUE",
-                                                                  "TEXT", "STR", "INT", "FLOAT", "LIST"}
 
 
 @dataclass
