@@ -224,6 +224,8 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
 ## Conventions
 
 - Never modify input files. Write only under the shared `_processed` folder (or `--out`).
+  Each tool's end-to-end test checks this with `astrocore.untouched`: it records every input
+  file before the runs and fails if one changed or a new file appeared outside `_processed`.
 - Never overwrite earlier results unless `--overwrite` is given (see above).
 - Keep a human-editable record of decisions (e.g. a manifest CSV) that later
   runs respect.

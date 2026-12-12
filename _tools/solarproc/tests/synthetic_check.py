@@ -23,7 +23,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import solarproc  # noqa: E402,F401  (finds astrocore next to it)
-from astrocore import disks, sunmoon  # noqa: E402
+from astrocore import disks, sunmoon, untouched  # noqa: E402
 from astrocore.lucky import sources, synthetic  # noqa: E402
 
 PIXEL_UM, R_PX = 3.0, 110.0
@@ -115,6 +115,7 @@ def main():
     site = ["--set", "general.site_lat=32.7767", "--set", "general.site_lon=-96.7970"]
 
     print("1. run: whole disc, mosaic, eclipse hand-off")
+    inputs = untouched.snapshot(lib)          # every run below leaves these alone
     code, ev = run(["run", "--root", str(lib), *site])
     caps = reports(ev)
     # the locked "Sun" setup is kept whatever the image scale says: the close-ups are held, not re-matched
@@ -220,6 +221,8 @@ def main():
     kinds = {i["kind"] for i in items}
     check({"folder", "capture", "mosaic"} <= kinds, f"list items {sorted(kinds)}")
     check(any(i["id"] == eid and i.get("unticked") for i in items), "the eclipse capture is unticked")
+    moved = untouched.changes(inputs, lib)
+    check(not moved, f"the runs left the library's files alone and wrote only into _processed ({moved[:5]})")
     if "--keep" in sys.argv:          # the outputs, for dev/compare_runs.py check
         shutil.copytree(lib / "_processed", Path(sys.argv[sys.argv.index("--keep") + 1]), dirs_exist_ok=True)
     if os.environ.get("SOLARPROC_KEEP"):

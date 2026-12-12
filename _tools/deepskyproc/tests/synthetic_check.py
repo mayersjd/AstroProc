@@ -42,6 +42,7 @@ import tempfile as _tempfile  # noqa: E402
 # never the user's own gear file: no setups (EXIF + the built-in camera list), like a fresh install
 _os.environ["ASTRO_GEAR"] = _os.path.join(_tempfile.mkdtemp(prefix="dsp_gear_"), "no_astro_gear.json")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from astrocore import untouched  # noqa: E402
 from deepskyproc import frames as F  # noqa: E402
 
 H, W = 800, 1200                      # sensor (Bayer) size
@@ -300,6 +301,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         lib = Path(td) / "Astrophotography"
         truth = build_library(lib)
+        inputs = untouched.snapshot(lib)
         base = ["--root", str(lib), "--workers", "2", "--set", "inventory.flat_check_frames=3"]
 
         code = run_cli(["run", *base, "--review"])
@@ -686,6 +688,8 @@ def main() -> int:
             add(lib, f"M98 - Late Target/IMG_{4000 + i}.CR2", kind="light", iso=800, exposure=60.0,
                 time=t3 + dt.timedelta(seconds=65 * i), m=sim((40, 20), (0.4 * i, 0.3 * i), 1.0).tolist(),
                 transparency=1.0, sky=5.0)
+        late = untouched.snapshot(lib / "M98 - Late Target")     # the test's own new input files
+        inputs.update({f"M98 - Late Target/{k}": v for k, v in late.items()})
         code = run_cli(["run", *base, "--from", "calibrate", "--target", str(lib / "M98 - Late Target"),
                         "--set", "finish.looks=[\"natural\"]"])
         n3 = first_run(lib / "_processed" / "M98 - Late Target" / "2024-02-02")
@@ -733,6 +737,7 @@ def main() -> int:
         for i in range(5):
             add(lib2, f"Calibration/ISO 800 60 sec/IMG_{5100 + i}.CR2", kind="dark", iso=800, exposure=60.0,
                 time=t4 + dt.timedelta(hours=2, seconds=65 * i))
+        inputs2 = untouched.snapshot(lib2)
         code = run_cli(["run", "--root", str(lib2), "--workers", "2", "--set", "general.target_mode=\"any\"",
                         "--set", "finish.looks=[\"natural\"]"])
         n4 = first_run(lib2 / "_processed" / "Backyard try" / "2024-03-05")
@@ -763,6 +768,9 @@ def main() -> int:
             check(abs(diff5) < 3 * noise5, f"satellite trail removed (3 frames, no clipping): on-trail minus beside = "
                                            f"{diff5:.2f} ADU (pixel noise ~{noise5:.2f})")
             check((rep4.parent / "trails.jpg").exists(), "trails.jpg drawn")
+
+        moved = untouched.changes(inputs, lib) + untouched.changes(inputs2, lib2)
+        check(not moved, f"the runs left the library's files alone and wrote only into _processed ({moved[:5]})")
 
         # finishing pieces on their own
         from deepskyproc import finish as FN

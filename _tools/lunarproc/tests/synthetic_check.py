@@ -29,7 +29,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import lunarproc  # noqa: E402,F401  (finds astrocore next to it)
-from astrocore import disks, sunmoon  # noqa: E402
+from astrocore import disks, sunmoon, untouched  # noqa: E402
 from astrocore.lucky import orient, sources, synthetic  # noqa: E402
 
 PIXEL_UM, R_PX = 3.0, 110.0
@@ -165,6 +165,7 @@ def main():
     print("1. run: whole disc, colour camera, mosaic, colour set, eclipse hand-off")
     first = ["Moon/2026-05-26/moon_0200", "Moon/2026-05-26/colour_0205", "Moon/2026-05-26/colour_0230-0233",
              "Lunar Eclipse/2025-03-14/eclipse_0630"]
+    inputs = untouched.snapshot(lib)          # every run below leaves these alone
     code, ev = run(["run", "--root", str(lib), *site, *[a for i in first for a in ("--only", i)]])
     caps = reports(ev)
     check(code == 0, f"exit 0 (got {code})")
@@ -307,6 +308,8 @@ def main():
     code, ev = run(["run", "--root", str(lib), *site, "--overwrite", "--only", "Moon/2026-05-26/pan_1"])
     check(code == 3 and any(e["event"] == "review_needed" for e in ev),
           f"a close-up under the locked 'Moon' setup is held, not re-matched (exit {code})")
+    moved = untouched.changes(inputs, lib)
+    check(not moved, f"the runs left the library's files alone and wrote only into _processed ({moved[:5]})")
     if "--keep" in sys.argv:          # the outputs, for dev/compare_runs.py check
         shutil.copytree(lib / "_processed", Path(sys.argv[sys.argv.index("--keep") + 1]), dirs_exist_ok=True)
     if os.environ.get("LUNARPROC_KEEP"):
