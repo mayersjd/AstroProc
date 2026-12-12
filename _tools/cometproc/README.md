@@ -462,6 +462,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
   at least, and the image is taken as not mirrored unless the gear setup says so [20].
 - **With very few stars** some frames can't be aligned on the stars. They still go into the comet stack,
   aligned on the comet, but not into the star stack [21].
+- **When tracking keeps the stars nearly still**, Locate can use the repeating pattern to
+  align the frames. Check the star stack for warm pixels, which can stay in the same places too [22].
 - **Magnitudes** from a DSLR's green channel are close to, but not, Johnson V: expect about 0.1 to
   0.2 mag.
 
@@ -488,3 +490,4 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 19. Code: [`cometproc/comet.py, detect`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/comet.py#L148).
 20. Code: [`cometproc/skygeom.py, sky_geometry`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/skygeom.py#L148).
 21. Code: [`cometproc/register.py, fit_track`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/register.py#L216).
+22. [Tracked star field test](https://github.com/mayersjd/AstroProc/blob/264dda6d91017c3e41fb671fa1ab5ac4abf34b4c/_tools/cometproc/tests/test_night.py#L116) and [sensor filter](https://github.com/mayersjd/AstroProc/blob/264dda6d91017c3e41fb671fa1ab5ac4abf34b4c/_tools/cometproc/cometproc/register.py#L126).
