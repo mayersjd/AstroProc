@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.2.9
+
+- A SER capture cut short by a crash or a full disk while recording is still stacked from the frames it holds, and now says so in its warnings: "capture cut short: 14 of 80 frames". Needs astrocore 1.1.14.
+
 ## 1.2.8
 
 - The faithful finish (`post.style` = `faithful`) is marked experimental in its setting's help, which the Settings tab shows, and the README states its limits. No change to results.
