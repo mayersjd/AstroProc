@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- `astrocore.untouched`: snapshot a library's files and list what a run changed, removed or added outside `_processed`; every tool's end-to-end test now checks that its runs leave the input files alone (#161).
+
 ## 1.3.0
 
 - `astrocore.planets.central_meridian` and `central_meridians`: a planet's central meridian longitude (Jupiter's Systems I and II, Saturn's System III, Mars) at a moment, from its pole and rotation, checked against Meeus's worked examples (#209).
