@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.2.0
+
+- Under- or over-exposed flats are reported in the inventory, with an exposure that would reach the target level (#231). Needs astrocore 1.11.0
+
 ## 1.1.0
 
 - Cold pixels and dead rows and columns are found in the darks and flats and repaired; each camera's map is kept for nights with no darks, and the calibration index says which map was used (#205). Needs astrocore 1.10.0
