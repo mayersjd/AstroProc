@@ -18,6 +18,9 @@ the working tree as it is, uncommitted changes included. Each version is checked
 temporary git worktree and run with the tools' own .venv from this checkout, one worker, the sample
 gear and site files (or --gear / --site), so only the code differs.
 
+`samples` runs the same commands as sample_data/run_samples.py. cometproc and astroplan may need
+JPL Horizons. Use --only deepskyproc,planetproc,solarproc,lunarproc,eclipseproc for an offline subset.
+
 `run` uses your library in place: its `_processed` folder is renamed to `_processed.compare-hold`
 for the two runs and put back afterwards (also after an error or Ctrl+C), so the runs start from
 nothing and your results are untouched. Nothing else in the library is written.
@@ -48,7 +51,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TOOLS_DIR = HERE.parent
 REPO = TOOLS_DIR.parent
-SAMPLE_TOOLS = ["deepskyproc", "planetproc", "solarproc", "lunarproc"]
+sys.path.insert(0, str(TOOLS_DIR / "sample_data"))
+import run_samples
+
+SAMPLE_TOOLS = run_samples.TOOLS
 ALL_TOOLS = ["astroplan", "cometproc", "deepskyproc", "eclipseproc", "lunarproc", "planetproc", "solarproc"]
 HOLD = "_processed.compare-hold"
 
@@ -463,7 +469,7 @@ def norm_for(co: Checkout, lib: Path | None, tmp: Path, versions: bool) -> Norm:
     return Norm(roots, versions)
 
 
-def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions, tmp) -> dict:
+def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions, tmp, *, samples=False) -> dict:
     """Run one tool at both versions on a library and compare _processed and the events."""
     results, outs, norms = [], {}, {}
     for co in cos:
@@ -476,22 +482,28 @@ def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions
         if processed.exists():
             processed.rename(hold)
         try:
-            args = ["run", "--root", str(lib), "--json", *extra]
-            if takes_workers(co, tool, gear, site) and "--workers" not in extra:
-                args += ["--workers", "1"]
-            print(f"  {tool} at {co.label} ({co.sha}) ...", flush=True)
-            code, out, err = co.run(tool, args, gear, site, timeout)
+            commands = run_samples.commands(tool, lib) if samples else [["run", "--root", str(lib)]]
             dest = keep / co.label / tool
             dest.parent.mkdir(parents=True, exist_ok=True)
+            events = {}
+            for command in commands:
+                name = tool if command[0] == "run" else f"{tool} {command[0]}"
+                args = [*command, "--json", *extra]
+                if command[0] == "run" and takes_workers(co, tool, gear, site) and "--workers" not in extra:
+                    args += ["--workers", "1"]
+                print(f"  {name} at {co.label} ({co.sha}) ...", flush=True)
+                code, out, err = co.run(tool, args, gear, site, timeout)
+                stem = name.replace(" ", ".")
+                (dest.parent / f"{stem}.events.txt").write_text(out, encoding="utf-8")
+                (dest.parent / f"{stem}.stderr.txt").write_text(err, encoding="utf-8")
+                if code != 0:
+                    results.append({"failed": [f"{name} at {co.label}: exit {code}: {err.strip()[-300:]}"]})
+                events[name] = out
             if processed.exists():
                 shutil.move(str(processed), str(dest))
             else:
                 dest.mkdir(parents=True, exist_ok=True)
-            (keep / co.label / f"{tool}.events.txt").write_text(out, encoding="utf-8")
-            (keep / co.label / f"{tool}.stderr.txt").write_text(err, encoding="utf-8")
-            if code != 0:
-                results.append({"failed": [f"{tool} at {co.label}: exit {code}: {err.strip()[-300:]}"]})
-            outs[co.label] = (dest, out)
+            outs[co.label] = (dest, events)
             norms[co.label] = norm_for(co, lib, tmp, versions)
         finally:
             if hold.exists():
@@ -504,7 +516,9 @@ def run_tool_pair(cos, tool, lib_for, extra, gear, site, timeout, keep, versions
     r["differ"] = [{**d, "file": f"{tool}/{d['file']}"} for d in r["differ"]]
     r["only_old"] = [f"{tool}/{x}" for x in r["only_old"]]
     r["only_new"] = [f"{tool}/{x}" for x in r["only_new"]]
-    results += [r, compare_streams(f"{tool} --json events", ea, eb, norms["old"], norms["new"])]
+    results.append(r)
+    for name in ea:
+        results.append(compare_streams(f"{name} --json events", ea[name], eb[name], norms["old"], norms["new"]))
     return merge(results)
 
 
@@ -642,12 +656,14 @@ def main(argv=None) -> int:
                     # and caches are named from the frames' paths, sizes and times, so both runs get the
                     # same ones (copytree keeps the times). Each run starts with no _processed.
                     src = cos[0].tools / "sample_data" / "library"
-                    dst = tmp / f"library-{tool}"
+                    # A root named "library-eclipseproc" is itself an eclipse session,
+                    # so its results would go outside the library we compare.
+                    dst = tmp / tool / "library"
                     if dst.exists():
                         shutil.rmtree(dst)
                     shutil.copytree(src, dst)
                     return dst
-                results.append(run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp))
+                results.append(run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp, samples=True))
             results.append(cli_pair(cos, [t.strip() for t in a.only.split(",") if t.strip()], gear, site, a.versions, tmp))
             res = merge(results)
         elif a.cmd == "run":
