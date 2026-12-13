@@ -196,7 +196,19 @@ def _fits_exif(path: Path) -> dict:
     if hdr.get("FOCALLEN"):
         out["focal_mm"] = float(hdr["FOCALLEN"])
     out["camera"] = str(hdr.get("INSTRUME", "") or "FITS camera").strip()
+    for k in FITS_TEMPERATURE_KEYS:        # the air's first (what moves the focus), then the sensor's (#233)
+        try:
+            v = float(hdr[k])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if TEMPERATURE_RANGE[0] <= v <= TEMPERATURE_RANGE[1]:
+            out["temperature_c"] = round(v, 1)
+            break
     return out
+
+
+FITS_TEMPERATURE_KEYS = ("AMB-TEMP", "AMBTEMP", "AOCAMBT", "FOCTEMP", "FOCUSTEM", "CCD-TEMP")
+TEMPERATURE_RANGE = (-50.0, 80.0)        # as astrocore.frames.TEMPERATURE_RANGE
 
 
 def _fits_mosaic(path: Path) -> tuple[np.ndarray, dict]:

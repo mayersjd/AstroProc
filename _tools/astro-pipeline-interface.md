@@ -266,7 +266,16 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
   each `{"kind", "level": "info", "group", "message", "start", "end", "t_start", "t_end", "frames",
   numbers}` in time order. Kinds: `cloud`, `haze`, `fewer_stars`, `sky`, `trailing`, `soft`,
   `cooling`, `focus_drift`, `gap`, `drift`, `no_dither`, `dithered`, `jump`, `lost`, `seeing`,
-  `seeing_trend`. Only reports; a GUI shows `message` and may phrase it.
+  `seeing_trend`. Only reports; a GUI shows `message` and may phrase it. A night's report also has
+  `focus` (#233, `astrocore.focus`): per light group with at least 8 measured accepted lights over
+  half an hour, `{"group", "frames", "left_out", "span_s", "sharp_px", "median_px", "px_per_hour",
+  "r_time", "fit_time", "temperature", "temp_start", "temp_end", "temp_min", "temp_max",
+  "c_per_hour", "px_per_c", "r_temp", "fit_temp", "refocus_every_min", "refocus_every_c",
+  "steady", "advice", "points"}` (absent numbers left out; `points` are `[t_s, fwhm_px, temp_c,
+  used]`), and `focus_chart`: `session_health_focus.png` beside the report, listed in `outputs` as
+  `session_health_focus_chart`. The temperature is manifest.csv's `temperature_c`: a Canon raw's
+  camera temperature (maker notes), EXIF's AmbientTemperature, or a FITS header's `AMB-TEMP`,
+  `AMBTEMP`, `AOCAMBT`, `FOCTEMP`, `FOCUSTEM` or `CCD-TEMP` (the first present, -50 to 80 °C).
 - **Capture advice** (`astrocore.advisor`): every processing tool writes
   `capture_advice.json` and `capture_advice.md` beside a night's `manifest.csv` (deepskyproc after
   stacking, cometproc after locate, eclipseproc after the inventory) or in each capture's folder

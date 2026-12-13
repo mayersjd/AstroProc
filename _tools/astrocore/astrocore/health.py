@@ -38,6 +38,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import focus as _focus
 from .events import clean, write_json
 from .values import finite_float as _f
 
@@ -424,7 +425,7 @@ def night_rows(out: Path) -> tuple[list[dict], dt.datetime | None, dict]:
         rows.append({"name": name, "group": r.get("group") or "", "cls": r.get("cls"),
                      "t": (_time(r["timestamp"]) - t0).total_seconds(),
                      "stars": _f(r.get("stars")), "fwhm": _f(r.get("fwhm_px")), "elong": _f(r.get("elong")),
-                     "sky": _f(r.get("sky")), **g})
+                     "sky": _f(r.get("sky")), "temp": _f(r.get("temperature_c")), **g})
     counts = {"lights": sum(r["cls"] == "light" for r in lights), "rejected": sum(r["cls"] == "reject" for r in lights),
               "registered": sum(1 for r in rows if "x" in r)}
     return sorted(rows, key=lambda r: r["t"]), t0, counts
@@ -494,13 +495,21 @@ def night_report(out: Path, tool: str, stage: str, title: str = "", settings: di
     findings += gap_findings(np.array([r["t"] for r in rows]), clock)
     findings.sort(key=lambda f: f.get("t_start", 0))
     span = rows[-1]["t"] if rows else 0.0
-    return report(tool, stage, "night", title, findings, groups, {
+    trends = []                                  # focus and temperature (#233), the accepted lights of each group
+    for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        tr = _focus.analyse([r for r in rs if r["cls"] == "light"], g)
+        if tr:
+            trends.append(tr)
+    rep = report(tool, stage, "night", title, findings, groups, {
         "start": t0.isoformat() if t0 else None,
         "end": (t0 + dt.timedelta(seconds=span)).isoformat() if t0 else None,
         "duration_s": round(span, 1), **counts},
         basis=("the inventory's numbers per frame (star count, star size, elongation, sky level)"
                + ("; the registration's drift and the stars' brightness" if counts.get("registered") else
                   "; the drift and the stars' brightness are added once the frames are registered")))
+    if trends:
+        rep["focus"] = clean(trends)
+    return rep
 
 
 # ============================================================================ lucky-imaging captures
@@ -680,6 +689,8 @@ def markdown(rep: dict) -> str:
             lines.append(f"| {g['group']} | {g['frames']} | {g['rejected']} | {g['start']} | {g['end']} | "
                          f"{v('stars', '.0f')} | {v('fwhm_px', '.2f')} | {v('elongation', '.2f')} | {v('sky', '.4f')} |")
         lines.append("")
+    if rep.get("focus"):
+        lines += _focus.markdown(rep["focus"], _focus.FILE_CHART if rep.get("focus_chart") else None)
     lines += [f"From {rep.get('basis')}." if rep.get("basis") else "",
               "Rule-based (astrocore.health); it only reports: no result changes. The same findings are in "
               f"{FILE_JSON}.", ""]
@@ -690,9 +701,19 @@ def write(out_dir: Path, rep: dict) -> dict:
     """Write session_health.json and .md into out_dir; returns their paths (the outputs)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    chart = None
+    if rep.get("focus"):            # the focus and temperature chart (#233); a report without it still stands
+        try:
+            chart = _focus.chart(out_dir / _focus.FILE_CHART, rep["focus"], (rep.get("session") or {}).get("start"))
+        except Exception:  # noqa: BLE001 - a chart must not stop the report
+            chart = None
+        rep["focus_chart"] = _focus.FILE_CHART if chart else None
     write_json(out_dir / FILE_JSON, rep)
     (out_dir / FILE_MD).write_text(markdown(rep), encoding="utf-8")
-    return {"session_health": str(out_dir / FILE_MD), "session_health_json": str(out_dir / FILE_JSON)}
+    out = {"session_health": str(out_dir / FILE_MD), "session_health_json": str(out_dir / FILE_JSON)}
+    if chart:
+        out["session_health_focus_chart"] = chart
+    return out
 
 
 def log(rep: dict, reporter, prefix: str = "") -> None:
@@ -707,6 +728,9 @@ def log(rep: dict, reporter, prefix: str = "") -> None:
             when += f"-{x['end']}"
         grp = f" [{x['group']}]" if x.get("group") and len(rep.get("groups") or []) > 1 else ""
         reporter.info(f"  {when + ' ' if when else ''}{x['message']}{grp}")
+    for tr in rep.get("focus") or []:
+        grp = f" [{tr['group']}]" if tr.get("group") and len(rep.get("groups") or []) > 1 else ""
+        reporter.info(f"  focus: {tr['advice']}{grp}")
 
 
 def night(out: Path, tool: str, stage: str, reporter=None, title: str = "", settings: dict | None = None) -> dict:

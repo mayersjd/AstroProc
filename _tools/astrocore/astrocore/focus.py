@@ -1,0 +1,288 @@
+"""Focus and temperature trend (#233): star size against time and temperature through a night,
+and how often to refocus.
+
+A telescope's focus moves as it cools: the tube shrinks and the stars grow. The inventory measures
+every frame's star size (FWHM) and, from the raw's metadata, the temperature the camera records
+(a Canon's maker notes keep the camera's own temperature; a FITS header may keep the air's, the
+focuser's or the sensor's: astrocore.frames, astrocore.readers). This module fits star size
+against time and against that temperature for one light group, and turns the slope into advice:
+
+  "the stars grew 0.42 px an hour (0.31 px per °C as it cooled): refocus about every 40 minutes,
+   or each time the temperature drops 1.5 °C"
+  "star size held within 6 % all night: one focus was enough"
+
+The allowance is TOLERANCE of the group's sharp size (its 25th percentile): the time (or the
+temperature change) the fitted line takes to grow by that much is the refocus interval. Frames
+far softer than the rest (cloud, wind, a bump: above OUTLIER x the median) are left out of the
+fits, and so is a temperature that barely moved. `chart` draws the frames, the fitted line and
+the temperature on a second axis (Pillow), one panel per light group; astrocore.health puts the
+result in session_health.json and .md and the chart beside them.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+from pathlib import Path
+
+import numpy as np
+
+FILE_CHART = "session_health_focus.png"
+
+MIN_FRAMES = 8              # a group with fewer measured frames gets no trend
+MIN_SPAN_S = 1800           # ... nor one shot over less than half an hour
+OUTLIER = 1.5               # star size above this x the median: left out of the fits
+SHARP_PCT = 25              # the group's sharp size: this percentile of its star sizes
+TOLERANCE = 0.10            # refocus once the stars would grow this share of the sharp size
+TREND_R = 0.5               # a fit counts with at least this correlation
+MIN_TEMP_RANGE = 1.0        # °C the temperature must move for a fit against it
+MIN_EVERY_MIN = 10          # the shortest interval suggested (a steeper drift: refocus often, or fix it)
+MAX_PANELS = 4              # groups drawn in the chart (the largest)
+
+
+def _fit(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
+    """(slope, intercept, correlation) of a straight line of y on x; zeros when it can't be fitted."""
+    ok = np.isfinite(x) & np.isfinite(y)
+    if ok.sum() < 3 or np.ptp(x[ok]) <= 0 or np.std(y[ok]) <= 0:
+        return 0.0, float(np.nanmedian(y)) if np.isfinite(y).any() else 0.0, 0.0
+    b, a = np.polyfit(x[ok], y[ok], 1)
+    return float(b), float(a), float(np.corrcoef(x[ok], y[ok])[0, 1])
+
+
+def _round_min(m: float) -> int:
+    """A refocus interval in whole minutes: to 5 minutes, to 15 past an hour."""
+    step = 15 if m >= 60 else 5
+    return int(max(MIN_EVERY_MIN, step * round(m / step)))
+
+
+def _span(seconds: float) -> str:
+    m = seconds / 60
+    return f"{m:.0f} minutes" if m < 90 else f"{m / 60:.1f} hours"
+
+
+def analyse(rows: list[dict], group: str = "") -> dict | None:
+    """The trend of one light group. rows: {"t" (s from the session's start), "fwhm" (px), "temp" (°C,
+    NaN when the file records none), "cls"}, in time order. None when there are too few frames."""
+    t = np.array([float(r.get("t", float("nan"))) for r in rows], float)
+    fw = np.array([float(r.get("fwhm", float("nan"))) for r in rows], float)
+    temp = np.array([float(r.get("temp", float("nan"))) for r in rows], float)
+    meas = np.isfinite(t) & np.isfinite(fw) & (fw > 0)
+    if meas.sum() < MIN_FRAMES or np.ptp(t[meas]) < MIN_SPAN_S:
+        return None
+    med = float(np.median(fw[meas]))
+    use = meas & (fw <= OUTLIER * med)
+    if use.sum() < MIN_FRAMES:
+        return None
+    sharp = float(np.percentile(fw[use], SHARP_PCT))
+    allow = TOLERANCE * sharp
+    hours = t / 3600.0
+    b_t, a_t, r_t = _fit(hours[use], fw[use])
+    span_s = float(np.ptp(t[use]))
+    res: dict = {"group": group, "frames": int(use.sum()), "left_out": int(meas.sum() - use.sum()),
+                 "span_s": round(span_s, 1), "sharp_px": round(sharp, 3), "median_px": round(med, 3),
+                 "px_per_hour": round(b_t, 4), "r_time": round(r_t, 3), "fit_time": [round(a_t, 4), round(b_t, 4)]}
+
+    # against temperature, when the files record one and it moved
+    has_t = use & np.isfinite(temp)
+    every_c = None
+    if has_t.sum() >= MIN_FRAMES and np.ptp(temp[has_t]) >= MIN_TEMP_RANGE:
+        b_c, a_c, r_c = _fit(temp[has_t], fw[has_t])
+        rate, _, _ = _fit(hours[has_t], temp[has_t])
+        res.update(temp_start=round(float(np.median(temp[has_t][:max(3, has_t.sum() // 8)])), 1),
+                   temp_end=round(float(np.median(temp[has_t][-max(3, has_t.sum() // 8):])), 1),
+                   temp_min=round(float(np.min(temp[has_t])), 1), temp_max=round(float(np.max(temp[has_t])), 1),
+                   c_per_hour=round(rate, 3), px_per_c=round(b_c, 4), r_temp=round(r_c, 3),
+                   fit_temp=[round(a_c, 4), round(b_c, 4)])
+        if abs(r_c) >= TREND_R and abs(b_c) > 0:
+            every_c = allow / abs(b_c)
+    elif has_t.sum() >= MIN_FRAMES:
+        res.update(temp_min=round(float(np.min(temp[has_t])), 1), temp_max=round(float(np.max(temp[has_t])), 1))
+    res["temperature"] = bool(has_t.sum() >= MIN_FRAMES)
+
+    # how often to refocus
+    growth = b_t * span_s / 3600.0                       # px over the night, from the fit
+    every_min = 60.0 * allow / b_t if (b_t > 0 and r_t >= TREND_R) else None
+    if every_min is not None and every_min * 60 < span_s:
+        res["refocus_every_min"] = _round_min(every_min)
+        if every_c is not None:
+            res["refocus_every_c"] = round(max(0.5, every_c), 1) if every_c < 10 else round(every_c)
+        how = f"refocus about every {res['refocus_every_min']} minutes"
+        if "refocus_every_c" in res:
+            how += f", or each time the temperature changes {res['refocus_every_c']:g} °C"
+        cool = ""
+        if "px_per_c" in res and abs(res.get("r_temp", 0)) >= TREND_R:
+            cool = (f" ({abs(res['px_per_c']):.2f} px per °C as it "
+                    f"{'cooled' if res['temp_end'] < res['temp_start'] else 'warmed'})")
+        res["advice"] = (f"the stars grew {b_t:.2f} px an hour{cool}, {growth / sharp:.0%} over {_span(span_s)}: "
+                         f"{how} to keep them within {TOLERANCE:.0%} of their sharpest ({sharp:.1f} px)")
+        res["steady"] = False
+    else:
+        spread = (float(np.percentile(fw[use], 90)) - sharp) / sharp
+        if b_t > 0 and r_t >= TREND_R:
+            res["advice"] = (f"the stars grew slowly, {growth / sharp:.0%} over {_span(span_s)}: one focus at the "
+                             "start lasted the night")
+        else:
+            res["advice"] = (f"no steady growth in star size over {_span(span_s)} (it varied {spread:.0%}, the "
+                             "seeing more than the focus): one focus was enough")
+        res["steady"] = True
+    if not res["temperature"]:
+        res["advice"] += "; the files record no temperature, so the trend is against time only"
+    elif "px_per_c" not in res:
+        res["advice"] += "; the temperature barely moved"
+    res["points"] = [[round(float(t[i]), 1), round(float(fw[i]), 3),
+                      round(float(temp[i]), 1) if math.isfinite(temp[i]) else None, bool(use[i])]
+                     for i in range(len(rows)) if meas[i]]
+    return res
+
+
+# ============================================================================ the chart
+def _font(size: int):
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:                                    # Pillow older than 10.1
+        return ImageFont.load_default()
+
+
+def _nice(lo: float, hi: float, n: int = 5) -> list[float]:
+    """Round axis ticks between lo and hi."""
+    span = max(hi - lo, 1e-9)
+    raw = span / n
+    mag = 10 ** math.floor(math.log10(raw))
+    step = min((s * mag for s in (1, 2, 2.5, 5, 10)), key=lambda s: abs(span / s - n))
+    first = math.ceil(lo / step) * step
+    out, v = [], first
+    while v <= hi + 1e-9:
+        out.append(round(v, 6))
+        v += step
+    return out
+
+
+def chart(path: Path, trends: list[dict], start: str | None = None) -> str | None:
+    """session_health_focus.png: one panel per group (the largest MAX_PANELS): each frame's star size (dots;
+    left out: hollow), the fitted line, the sharp size + TOLERANCE (dashed), the temperature (orange line,
+    right axis). start: the session's first frame (ISO) for clock times, else hours in. Returns the path."""
+    from PIL import Image, ImageDraw
+    trends = [x for x in trends if x and x.get("points")][:MAX_PANELS]
+    if not trends:
+        return None
+    t0 = None
+    if start:
+        try:
+            t0 = dt.datetime.fromisoformat(str(start))
+        except ValueError:
+            t0 = None
+    W, PH, L, R, T, B = 1000, 300, 64, 64, 34, 36
+    img = Image.new("RGB", (W, PH * len(trends)), (14, 16, 24))
+    d = ImageDraw.Draw(img)
+    f, fs = _font(14), _font(12)
+    grey, white, dim, blue, orange = (70, 72, 84), (225, 225, 230), (120, 122, 135), (120, 190, 255), (255, 165, 70)
+    for k, tr in enumerate(trends):
+        y0 = k * PH
+        pts = tr["points"]
+        ts = np.array([p[0] for p in pts], float)
+        fw = np.array([p[1] for p in pts], float)
+        tc = np.array([p[2] if p[2] is not None else np.nan for p in pts], float)
+        used = np.array([p[3] for p in pts], bool)
+        ta, tb = float(ts.min()), float(ts.max())
+        tb = tb if tb > ta else ta + 1
+        flo = min(float(fw[used].min()), tr["sharp_px"]) * 0.9
+        fhi = max(float(fw[used].max()), tr["sharp_px"] * (1 + TOLERANCE)) * 1.08
+        fhi = min(fhi, float(fw.max()) * 1.05) if fhi < float(fw.max()) else fhi
+
+        def X(t):
+            return L + (W - L - R) * (t - ta) / (tb - ta)  # noqa: B023 (this panel's)
+
+        def Y(v):
+            return y0 + T + (PH - T - B) * (1 - (min(max(v, flo), fhi) - flo) / (fhi - flo))  # noqa: B023
+        title = f"{tr['group'] or 'lights'}: star size (blue, px)" + (", temperature (orange, °C)" if
+                                                                        np.isfinite(tc).any() else "")
+        d.text((L, y0 + 8), title, fill=white, font=f)
+        for v in _nice(flo, fhi):
+            d.line([L, Y(v), W - R, Y(v)], fill=grey)
+            d.text((8, Y(v) - 7), f"{v:g}", fill=blue, font=fs)
+        # time ticks: whole hours (clock times when the start is known)
+        hstep = 3600.0 if tb - ta > 2 * 3600 else 1800.0
+        if t0 is not None:
+            first = t0 + dt.timedelta(seconds=ta)
+            nxt = first.replace(minute=0, second=0, microsecond=0)
+            while (nxt - t0).total_seconds() < ta:
+                nxt += dt.timedelta(seconds=hstep)
+            tick = (nxt - t0).total_seconds()
+        else:
+            tick = math.ceil(ta / hstep) * hstep
+        while tick <= tb:
+            x = X(tick)
+            d.line([x, y0 + PH - B, x, y0 + PH - B + 5], fill=white)
+            lab = (t0 + dt.timedelta(seconds=tick)).strftime("%H:%M") if t0 is not None else f"{tick / 3600:g} h"
+            d.text((x - 16, y0 + PH - B + 8), lab, fill=white, font=fs)
+            tick += hstep
+        d.rectangle([L, y0 + T, W - R, y0 + PH - B], outline=dim)
+        # temperature on the right axis
+        if np.isfinite(tc).any():
+            tlo, thi = float(np.nanmin(tc)), float(np.nanmax(tc))
+            if thi - tlo < 2:
+                mid = (thi + tlo) / 2
+                tlo, thi = mid - 1, mid + 1
+
+            def YT(v):
+                return y0 + T + (PH - T - B) * (1 - (v - tlo) / (thi - tlo))  # noqa: B023
+            for v in _nice(tlo, thi, 4):
+                d.text((W - R + 6, YT(v) - 7), f"{v:g}°", fill=orange, font=fs)
+            seg = [(X(a), YT(b)) for a, b in zip(ts, tc, strict=True) if math.isfinite(b)]
+            if len(seg) > 1:
+                d.line(seg, fill=orange, width=2)
+        # the sharp size and the allowance
+        lim = tr["sharp_px"] * (1 + TOLERANCE)
+        x = L
+        while x < W - R:
+            d.line([x, Y(lim), min(x + 8, W - R), Y(lim)], fill=dim)
+            x += 14
+        # the frames
+        for a, b, u in zip(ts, fw, used, strict=True):
+            cx, cy = X(a), Y(b)
+            if u:
+                d.ellipse([cx - 2.5, cy - 2.5, cx + 2.5, cy + 2.5], fill=blue)
+            else:
+                d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], outline=dim)
+        # the fitted line against time
+        a_t, b_t = tr["fit_time"]
+        d.line([X(ta), Y(a_t + b_t * ta / 3600), X(tb), Y(a_t + b_t * tb / 3600)], fill=white, width=2)
+        note = (f"refocus about every {tr['refocus_every_min']} min" if tr.get("refocus_every_min")
+                else "one focus was enough")
+        d.text((W - R - 8 - 7 * len(note), y0 + 8), note, fill=white, font=f)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path)
+    return str(path)
+
+
+def markdown(trends: list[dict], chart_name: str | None = FILE_CHART) -> list[str]:
+    """The "Focus and temperature" section of session_health.md."""
+    trends = [x for x in trends if x]
+    if not trends:
+        return []
+    lines = ["## Focus and temperature", ""]
+    if chart_name:
+        lines += [f"![Star size and temperature through the night]({chart_name})", ""]
+    many = len(trends) > 1
+    for tr in trends:
+        lines.append(f"- {('**' + tr['group'] + '** ') if many and tr.get('group') else ''}{tr['advice'][0].upper()}"
+                     f"{tr['advice'][1:]}.")
+    lines += ["", "| group | frames | sharp (px) | px per hour | temperature (°C) | px per °C | refocus |",
+              "|---|---|---|---|---|---|---|"]
+    for tr in trends:
+        temp = (f"{tr['temp_start']:g} → {tr['temp_end']:g}" if "temp_start" in tr else
+                f"{tr['temp_min']:g}–{tr['temp_max']:g}" if "temp_min" in tr else "–")
+        every = []
+        if tr.get("refocus_every_min"):
+            every.append(f"{tr['refocus_every_min']} min")
+        if tr.get("refocus_every_c"):
+            every.append(f"{tr['refocus_every_c']:g} °C")
+        lines.append(f"| {tr['group']} | {tr['frames']} | {tr['sharp_px']:.2f} | {tr['px_per_hour']:+.2f} | {temp} | "
+                     f"{format(tr['px_per_c'], '+.2f') if 'px_per_c' in tr else '–'} | "
+                     f"{' or '.join(every) if every else 'not needed'} |")
+    lines += ["", f"Refocus intervals keep the fitted star size within {TOLERANCE:.0%} of the group's sharp size "
+              f"(its {SHARP_PCT}th percentile); frames above {OUTLIER}x the median are left out of the fits. "
+              "A camera's own temperature (a DSLR's) runs warmer than the air while it shoots, so it follows the "
+              "night only loosely.", ""]
+    return lines

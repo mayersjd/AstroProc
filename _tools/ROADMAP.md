@@ -497,8 +497,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 1, effort S-M): the same target across years** (#232), results side by side by date.
 - **idea (tier 2, effort M): an observing log**: a journal per night built from the runs (targets, gear,
   hours, conditions) and your notes, exportable.
-- **idea (tier 1, effort M): focus and temperature trend** (#233): star size against time and the EXIF temperature,
-  suggesting how often to refocus.
 - **idea (tier 2, effort M): a collimation check** from a defocused star's rings.
 - **idea (tier 2, effort S-M): sensor history**: hot-pixel counts per camera over the years.
 - **idea (tier 2, effort S-M): a seeing log for planets**: the measured r0 per capture over nights.

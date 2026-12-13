@@ -153,7 +153,7 @@ Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<vers
 | `finished/*_linear_float32.tif` | The comet, the stars and the composite, linear, for your own processing |
 | `track.jpg`, `track.csv`, `locate.json` | Where the comet was in every frame, and how each was aligned |
 | `gear.json`, `focal_lengths.csv` | The gear check and each frame's focal length |
-| `session_health.md`, `capture_advice.md` | What happened during the night; what to change next time |
+| `session_health.md`, `capture_advice.md` | What happened during the night, with how often to refocus (`session_health_focus.png`); what to change next time |
 
 **Every run writes a new folder,** stamped with its date, time and version, and earlier results are never
 overwritten [14]. `--from finish` finishes again with other settings, reusing the stacks.
