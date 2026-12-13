@@ -17,6 +17,9 @@ DEFAULTS = {
         "elevation_m": 0.0,           # height above sea level (m)
         "timezone": "local",          # times in the plans: "local" (this computer's), an IANA name such as
                                       # "America/New_York", or a fixed offset such as "UTC-5"
+        "horizon": [],                # what blocks the sky at the site, [[azimuth, altitude], ...] in degrees
+                                      # (azimuth from north through east): a target below it counts as hidden;
+                                      # empty = the saved site's profile (AstroProc's Site tab), else flat
     },
     "gear": {                         # the setups themselves are in the shared gear file (AstroProc's Gear tab)
         "use": [],                    # which of your gear setups to compare (names); empty = all of them
@@ -137,13 +140,25 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
     if overrides:
         cfg = _merge(cfg, strip_legacy(overrides, "options"))
     from astrocore import site as _site
-    _site.fill(cfg["site"], name=cfg["site"].get("name"))                    # no site of its own: the shared site file (AstroProc's Site tab)
+    name = cfg["site"].get("name")
+    used = _site.fill(cfg["site"], name=name)               # no site of its own: the shared site file (AstroProc's Site tab)
+    if used is not None and (name or not cfg["site"].get("horizon")):
+        cfg["site"]["horizon"] = used.get("horizon") or []  # the saved site's horizon goes with it (#211)
     check(cfg)
     return cfg
 
 
 def check(cfg: dict) -> None:
     """Problems a JSON schema can't see: sky kinds, and gear.use against your gear setups."""
+    from astrocore import site as _site
+    try:
+        hz = _site.normalise_horizon(cfg["site"].get("horizon"))
+    except ValueError as e:
+        raise ValueError(f"site.horizon: {e}") from None
+    problems = _site.horizon_problems(hz)
+    if problems:
+        raise ValueError("site.horizon: " + "; ".join(problems))
+    cfg["site"]["horizon"] = hz or []
     bad = [k for k in cfg["sky"]["kinds"] if k not in SKY_KINDS]
     if bad:
         raise ValueError(f"sky.kinds: unknown {', '.join(map(str, bad))} (choose from {', '.join(SKY_KINDS)})")

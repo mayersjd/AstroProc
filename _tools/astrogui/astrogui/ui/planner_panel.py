@@ -406,8 +406,9 @@ class PlannerPanel(QWidget):
         lv.addStretch(1)
         left.setMaximumWidth(330)
 
-        self.nights_table = _table(["Night", "Hours", "Up (dark)", "Highest", "Towards", "Mag", "Moon",
+        self.nights_table = _table(["Night", "Hours", "Behind horizon", "Up (dark)", "Highest", "Towards", "Mag", "Moon",
                                     "Nearest bright star"])
+        self.nights_table.setColumnHidden(2, True)      # shown when the site has a horizon profile
         self.plan_empty = EmptyOverlay(self.nights_table, PLAN_EMPTY)
         self.plan_text = QPlainTextEdit()
         self.plan_text.setReadOnly(True)
@@ -963,7 +964,10 @@ class PlannerPanel(QWidget):
             self._say("Set your site in the Site tab (or site.latitude / site.longitude in astroplan's "
                                 "settings), then Restart.")
             return
-        self.sky_note.setText(f"Site {_deg(site['latitude'])}, {_deg(site['longitude'])}. Orbit lists: " + "; ".join(parts))
+        hz = (f" Horizon profile: {len(site['horizon'])} points; targets behind it don't count as up."
+              if site.get("horizon") else "")
+        self.sky_note.setText(f"Site {_deg(site['latitude'])}, {_deg(site['longitude'])}.{hz} Orbit lists: "
+                              + "; ".join(parts))
         self._request_sky()
         if self.views.currentIndex() == 2:
             self._request_eclipses()
@@ -1053,7 +1057,9 @@ class PlannerPanel(QWidget):
         n = len(res.get("targets") or [])
         self.sky_note.setText(f"{n} target{'s' if n != 1 else ''} up" + (f" at {res['time'][11:16]}" if at else " tonight") +
                               f" (the best {min(n, lim)} listed). "
-                              "Double-click one to plan it.")
+                              + ("Targets behind your horizon profile are left out. "
+                                 if (res.get("site") or {}).get("horizon") else "")
+                              + "Double-click one to plan it.")
 
     def _sky_selected(self) -> None:
         r = self.sky_table.currentRow()
@@ -1089,11 +1095,16 @@ class PlannerPanel(QWidget):
         rows = []
         for n in res.get("nights") or []:
             nb = next((x for x in n.get("neighbours") or [] if x.get("kind") != "moon"), None)
-            rows.append([n["date"], _f(n.get("hours")), f"{_hm(n.get('obs_from'))}-{_hm(n.get('obs_to'))}"
+            rows.append([n["date"], _f(n.get("hours")), _f(n.get("blocked_hours")), f"{_hm(n.get('obs_from'))}-{_hm(n.get('obs_to'))}"
                          if n.get("obs_from") else "", _f(n.get("alt"), "{:.0f}°"), _compass(n.get("az")),
                          _f(n.get("magnitude")), f"{_f((n.get('moon_illum') or 0) * 100, '{:.0f}')} % "
                          f"{_f(n.get('moon_sep'), '{:.0f}')}°", f"{nb['name']} {nb['sep_deg']:.1f}°" if nb else ""])
         _fill(self.nights_table, rows)
+        hz = bool((res.get("site") or {}).get("horizon"))
+        self.nights_table.setColumnHidden(2, not hz)
+        if hz:
+            self.nights_table.horizontalHeaderItem(2).setToolTip(
+                "Dark hours the target is high enough but behind your site's horizon (trees, buildings)")
         self.plan_empty.set_text("" if rows else "No nights in this time when the target is up in the dark. Try "
                                  "more Nights, or another night to start from.")
         self.plan_text.setPlainText(res.get("text", ""))

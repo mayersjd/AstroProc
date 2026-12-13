@@ -50,6 +50,7 @@ def nights(rows: list[dict], tgt: T.Target, start: dt.date, days: int, site: dic
            planets: dict[str, list[dict]] | None = None) -> list[dict]:
     from astrocore import horizons as hz
     lat, lon = float(site["latitude"]), float(site["longitude"])
+    horizon = site.get("horizon") or []            # what blocks the sky there (#211)
     step = float(ps["step_min"])
     out = []
     for k in range(days):
@@ -65,7 +66,8 @@ def nights(rows: list[dict], tgt: T.Target, start: dt.date, days: int, site: dic
             ma, mr, md = sky.moon_alt(t, lat, lon)
             mr, md = sky.precess(mr, md, t, to_j2000=True)          # the target is J2000
             samples.append({"t": t, "row": r, "alt": ca, "az": caz, "sun": sa, "moon_alt": ma,
-                            "moon_sep": sky.separation(r["ra"], r["dec"], mr, md)})
+                            "moon_sep": sky.separation(r["ra"], r["dec"], mr, md),
+                            "horizon": sky.horizon_alt(horizon, caz)})
             t += dt.timedelta(minutes=step)
         mid = hz.at(rows, (t0 + dt.timedelta(hours=12)).astimezone(dt.timezone.utc))
         mag = mid.get("tmag", float("nan"))
@@ -74,9 +76,11 @@ def nights(rows: list[dict], tgt: T.Target, start: dt.date, days: int, site: dic
         dark = [x for x in samples if x["sun"] < lim]
         if tgt.kind == T.SUN:                                     # the Sun is shot by day, while it is up
             dark = [x for x in samples if x["alt"] > 0]
-        obs = [x for x in dark if x["alt"] >= ps["min_altitude_deg"]]
+        high = [x for x in dark if x["alt"] >= ps["min_altitude_deg"]]
+        obs = [x for x in high if x["alt"] >= x["horizon"]]       # behind trees or houses doesn't count
         n = {"date": day.isoformat(), "darkness": mode, "dark_from": dark[0]["t"] if dark else None,
-             "dark_to": dark[-1]["t"] if dark else None, "hours": len(obs) * step / 60.0, "magnitude": mag}
+             "dark_to": dark[-1]["t"] if dark else None, "hours": len(obs) * step / 60.0, "magnitude": mag,
+             "blocked_hours": (len(high) - len(obs)) * step / 60.0}
         best = max(obs or dark or samples, key=lambda x: x["alt"])
         r = best["row"]
         n.update(best=best["t"], alt=best["alt"], az=best["az"], observable=bool(obs),
@@ -272,6 +276,9 @@ def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path
             if math.isfinite(tgt.maj_arcmin) else "size unknown"
         lines.insert(1, f"catalogue: RA {tgt.ra:.3f}, Dec {tgt.dec:+.3f}, {sz}"
                         + (f", magnitude {tgt.mag:.1f}" if math.isfinite(tgt.mag) else ""))
+    if site.get("horizon"):
+        lines.insert(len(lines) - 1, f"horizon: your site's profile ({len(site['horizon'])} points); hours behind it "
+                                     "don't count")
     lines.append("Gear, best suited first:")
     for i, d in enumerate(ranking, 1):
         lines.append(f"  {i}. {d['setup'].describe()}")
@@ -282,10 +289,14 @@ def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path
     lines.append(f"Nights below are worked out for {best_setup.name}.")
     lines.append("")
     if not ranked:
-        lines.append(f"Not observable in these {days} nights: never above {ps['min_altitude_deg']:.0f} deg in a dark sky "
-                     f"(highest {max(n['alt'] for n in ns):.0f} deg).")
+        hidden = sum(n["blocked_hours"] for n in ns)
+        lines.append(f"Not observable in these {days} nights: never above {ps['min_altitude_deg']:.0f} deg"
+                     + (" and clear of your horizon" if site.get("horizon") else "")
+                     + f" in a dark sky (highest {max(n['alt'] for n in ns):.0f} deg"
+                     + (f"; {hidden:.1f} h in all behind your horizon" if hidden > 0 else "") + ").")
     for i, n in enumerate(ranked[:int(ps["best_nights"])], 1):
         lines += [f"{i}. night of {n['date']}: {n['hours']:.1f} h above {ps['min_altitude_deg']:.0f} deg"
+                  + (f" ({n['blocked_hours']:.1f} h more behind your horizon)" if n["blocked_hours"] > 0 else "")
                   + (f", {n['moonless_hours']:.1f} h of them without the Moon" if tgt.kind not in (T.MOON, T.PLANET) else "")
                   + f" ({_hm(n['obs_from'], tzi)}-{_hm(n['obs_to'], tzi)}, {n['darkness']} dark "
                   f"{_hm(n['dark_from'], tzi)}-{_hm(n['dark_to'], tzi)}); highest {n['alt']:.0f} deg towards "
@@ -393,7 +404,7 @@ def _jsonable(n: dict, tzi) -> dict:
 
 def _write_csv(path: Path, ns: list[dict], tzi) -> None:
     cols = ["date", "observable", "hours", "obs_from", "obs_to", "darkness", "dark_from", "dark_to", "best", "alt",
-            "az", "moonless_hours", "magnitude", "ang_diam", "delta_au", "r_au", "elong", "moon_illum", "moon_alt",
+            "az", "blocked_hours", "moonless_hours", "magnitude", "ang_diam", "delta_au", "r_au", "elong", "moon_illum", "moon_alt",
             "moon_sep", "motion_arcsec_min", "max_exp_tracked_s", "max_exp_fixed_s", "recentre_min", "nearest", "score"]
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)

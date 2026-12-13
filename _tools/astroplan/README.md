@@ -51,6 +51,19 @@ Targets can be **comets** (`C/2023 A3`, `12P`, `C2020 F3 NEOWISE`), **planets** 
 `NGC 7000`, `IC 434`, `Andromeda Galaxy`) or a **position** (`83.82,-5.39`: right ascension and declination
 in degrees) [3].
 
+### Your horizon
+
+Trees, houses or a hill hide part of the sky. Give the site a horizon profile, a list of azimuth and
+altitude points, in AstroProc's Site tab or as `site.horizon` in the settings. A saved site's profile
+comes with it. Between the points the horizon is a straight line, all the way round.
+
+With a profile, `plan` and `sky` count a target as up only while it is above the profile as well as
+above the lowest altitude:
+
+- `plan` gives each night's hours behind your horizon (`blocked_hours` in plan.csv and plan.json), and
+  its altitude chart shades the hidden part of the sky.
+- `sky` leaves out targets that stay behind it, and gives each target's `hours_blocked` in sky.json.
+
 ### What's up
 
 The sky list holds the planets, the Moon, deep-sky objects, comets and asteroids that are up in the dark
@@ -73,7 +86,8 @@ interest.
 
 `plan` works out, night by night [5]:
 
-- the dark hours the target is above `plan.min_altitude_deg`, how high it gets and which way to look;
+- the dark hours the target is above `plan.min_altitude_deg` and clear of your horizon, how high it
+  gets and which way to look;
 - its brightness, size, distances and, for a moving target, its distance from the Sun in the sky;
 - the Moon's light and distance;
 - **which of your setups suits it best**, and how well each is sampled;
@@ -261,6 +275,7 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 | `site.longitude` | `null` | Degrees east (west is negative) |
 | `site.elevation_m` | `0.0` | Height above sea level (m) |
 | `site.timezone` | `"local"` | Times in the plans: "local" (this computer's), an IANA name such as "America/New_York", or a fixed offset such as "UTC-5" |
+| `site.horizon` | `[]` | What blocks the sky at the site, [[azimuth, altitude], ...] in degrees (azimuth from north through east): a target below it counts as hidden; empty = the saved site's profile (AstroProc's Site tab), else flat |
 
 **`gear`**
 
@@ -356,7 +371,8 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 - **Deep-sky sizes** are the full extent in the catalogue, not the bright part; M 42 is listed at 90′.
 - **Faint asteroids:** those fainter than absolute magnitude 11 aren't in the sky list, even during a
   close pass. `plan --target` works for any of them through Horizons.
-- **Your horizon and the weather** aren't known: trees, houses and clouds aren't in the plan.
+- **The weather** isn't known: clouds aren't in the plan. Trees and houses are, once you give the site a
+  horizon profile (below); without one the horizon is flat.
 - **The planets' maps** in the framing preview show the right size, phase and face, but not tonight's
   weather or spots.
 - **The sky images** are survey pictures for framing, not for measuring. They need the internet the

@@ -102,7 +102,7 @@ def tool_info() -> dict:
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done", "session_done",
                    "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to plan", "2": "bad arguments", "4": "a target failed"},
-        "requires": ["astrocore >= 1.8.0 (next to astroplan in _tools)"],
+        "requires": ["astrocore >= 1.13.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
     }
 

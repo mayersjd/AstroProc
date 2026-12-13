@@ -387,8 +387,6 @@ captures only so far.
 
 - **the field-fill rating as a filter** (#28) in the Planner tab ("fits", "needs a
   mosaic: N panels", "too small"), from the existing rating.
-- **idea (tier 1, effort S-M): your horizon** (#211) (trees, houses). From the shared site file's sites (see
-  *The whole suite*): `plan` and `sky` grey out the hours a horizon profile blocks.
 - **idea (tier 2, effort M): site conditions: weather, measured sky brightness, Bortle.** (a) A cloud,
   humidity, dew point and seeing forecast in the Planner tab from a free online forecast; optional and
   cached, so offline still works. (b) Sky brightness in magnitudes per square arcsecond, measured from

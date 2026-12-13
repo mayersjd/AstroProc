@@ -142,7 +142,8 @@ A live view of the planner, astroplan [13]:
   - **What's up:** the whole night, or one moment with the time slider. A ranked table, a sky map,
     altitudes through the night, events such as meteor showers and eclipses, and the selected target's
     details. Double-click a target to plan it.
-  - **Target:** a target's nights, plan, best-night chart and field with your setups.
+  - **Target:** a target's nights, plan, best-night chart and field with your setups. When your site
+    has a horizon profile (the Site tab), a *Behind horizon* column shows the hours it hides.
   - **Eclipses:** the eclipses ahead, with a chart of each one you can see.
   - **Framing:** a target over a colour sky image with every setup's field; turn the camera, and set the
     panels and overlap of a mosaic. The first look at a field downloads its image; after that it is
@@ -196,7 +197,7 @@ Where you observe from, in one file every tool reads; it isn't part of the repos
   points with straight lines all the way round, and with no profile the horizon is flat. **Import…**
   reads the horizon files other programs write, one azimuth and altitude a line: N.I.N.A.'s `.hrz`, and
   the lists Stellarium, Cartes du Ciel and APT use. A line under the box says how many points there are
-  and where the horizon is highest.
+  and where the horizon is highest. The planner counts a target behind the horizon as hidden.
 - A site in a tool's settings profile, or given for one run, still wins.
 - **Save** checks the values first and lists anything to fix.
 - A site file edited by hand is checked when it opens: a wrong type stops it opening, with the site and the
