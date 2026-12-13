@@ -227,8 +227,14 @@ class SettingsPanel(QWidget):
         st.comments, st.unknown, st.errors = {}, [], {}
         try:
             lp = P.load_profile(prof.path, st.tool.settings)
+            specs = {sp["key"]: sp for sp in st.tool.settings}
             for k, v in lp.values.items():
-                if k in st.values:
+                if k not in st.values:
+                    continue
+                why = P.check_value(v, specs[k]) if k in specs else ""
+                if why:                     # a hand-edited value of the wrong type: named, and the default kept (#228)
+                    st.errors[k] = why
+                else:
                     st.values[k] = v
             st.comments, st.unknown = lp.comments, lp.unknown
         except (OSError, ValueError) as e:

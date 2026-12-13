@@ -896,6 +896,7 @@ class GearPanel(QWidget):
                                               f"(Save would replace it):\n{e}")
             self.gear = self.mod.empty()
             note = " (unreadable)"
+        self.file_note = self._file_note()
         self._saved_text = json.dumps(self.gear, sort_keys=True)
         self.dirty = False
         self.title.setText(f"<b>Gear</b>  {breakable(str(self.path))}{note}")
@@ -908,6 +909,24 @@ class GearPanel(QWidget):
     def mark_dirty(self) -> None:
         self.dirty = json.dumps(self.gear, sort_keys=True) != self._saved_text
         self._status()
+
+    def _file_note(self) -> str:
+        """What the gear file on disk has wrong, field by field, with where (#228); "" when nothing (or an
+        older astrocore that can't say)."""
+        if self.mod is None or not hasattr(self.mod, "read_problems"):
+            return ""
+        try:
+            found = self.mod.read_problems(self.path)
+        except (OSError, ValueError):
+            return ""                       # unreadable: load() has said so already
+        bits = []
+        if found["errors"]:
+            bits.append("⚠ In the gear file: " + "; ".join(found["errors"][:8])
+                        + (f" (and {len(found['errors']) - 8} more)" if len(found["errors"]) > 8 else ""))
+        if found["unknown"]:
+            bits.append("Not used by the tools (kept as they are): " + "; ".join(found["unknown"][:8])
+                        + (f" (and {len(found['unknown']) - 8} more)" if len(found["unknown"]) > 8 else ""))
+        return "\n".join(bits)
 
     def _status(self) -> None:
         n = {p: len(self.gear.get(p, [])) for p in ("setups", "cameras", "optics", "filters")}
@@ -925,7 +944,9 @@ class GearPanel(QWidget):
                 set_applies(b, True)
                 if not ok:
                     set_applies(b, False, why)
-        self.problems.setText(("⚠ To fix before saving: " + "; ".join(probs)) if probs else "")
+        text = ("⚠ To fix before saving: " + "; ".join(probs)) if probs else ""
+        note = getattr(self, "file_note", "")
+        self.problems.setText("\n".join(t for t in (text, note) if t))
 
     def resolve(self, setup: dict):
         if self.mod is None:
@@ -989,6 +1010,7 @@ class GearPanel(QWidget):
             return False
         self._saved_text = json.dumps(self.gear, sort_keys=True)
         self.dirty = False
+        self.file_note = self._file_note()      # the saved file, read again
         self.title.setText(f"<b>Gear</b>  {breakable(str(p))}")
         self._status()
         self.saved.emit(str(p))

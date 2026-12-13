@@ -135,6 +135,31 @@ check(doctor.check_site(tools).status == "fail", "a broken site file fails")
 shutil.copy(REAL_TOOLS / "astro_site.example.json", tools / "astro_site.json")
 s = doctor.check_site(tools)
 check(s.status == "ok" and "51." not in s.detail, "a saved site is ok, and its coordinates are never reported")
+# each problem named with its place in the file (#228)
+gear_data = json.loads((REAL_TOOLS / "sample_data" / "sample_gear.json").read_text(encoding="utf-8"))
+gear_data["cameras"][0]["pixle_um"] = 3.76
+(tools / "astro_gear.json").write_text(json.dumps(gear_data))
+g = doctor.check_gear(tools)
+check(g.status == "warn" and "'pixle_um'" in g.detail and "cameras, entry 1" in g.detail,
+      f"a key the tools don't use is a warning that says where it is ({g.detail})")
+gear_data["cameras"][0]["pixel_um"] = "3.76 um"
+(tools / "astro_gear.json").write_text(json.dumps(gear_data))
+g = doctor.check_gear(tools)
+check(g.status == "fail" and "cameras, entry 1" in g.detail and "should be a number" in g.detail,
+      f"a wrong type fails with its place in the file ({g.detail})")
+site_data = json.loads((REAL_TOOLS / "astro_site.example.json").read_text(encoding="utf-8"))
+first = site_data["sites"][0] if "sites" in site_data else site_data
+first["elev"] = 10
+(tools / "astro_site.json").write_text(json.dumps(site_data))
+s = doctor.check_site(tools)
+check(s.status == "warn" and "'elev'" in s.detail, f"an unknown site key is a warning ({s.detail})")
+first["latitude"] = str(first["latitude"])
+(tools / "astro_site.json").write_text(json.dumps(site_data))
+s = doctor.check_site(tools)
+check(s.status == "fail" and "latitude is text" in s.detail and "51." not in s.detail,
+      f"a mistyped latitude fails, named but never shown ({s.detail})")
+shutil.copy(REAL_TOOLS / "sample_data" / "sample_gear.json", tools / "astro_gear.json")
+shutil.copy(REAL_TOOLS / "astro_site.example.json", tools / "astro_site.json")
 
 # ---- ASTAP
 check(doctor.check_astap([], tools, "")[0].status == "skip", "ASTAP isn't looked for without a tool's Python")

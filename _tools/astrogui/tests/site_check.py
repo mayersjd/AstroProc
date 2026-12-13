@@ -146,6 +146,23 @@ p.remove_site()
 check(len(p.sites) == 1 and p.save() and len(json.loads(f.read_text(encoding="utf-8"))["sites"]) == 1,
       "Remove site, then Save")
 
+# hand-edited mistakes, each with its place in the file (#228)
+d = json.loads(f.read_text(encoding="utf-8"))
+d["sites"][0]["elevaton_m"] = 40
+f.write_text(json.dumps(d), encoding="utf-8")
+p.load()
+check("Not used by the tools" in p.problems.text() and "sites, entry 1" in p.problems.text()
+      and "'elevaton_m'" in p.problems.text(), f"an unknown key is named with its place ({p.problems.text()})")
+check(p.save() and "elevaton_m" not in f.read_text(encoding="utf-8") and not p.problems.text(),
+      "saving leaves it out, and the note goes")
+d = json.loads(f.read_text(encoding="utf-8"))
+d["sites"][0]["latitude"] = "fifty"
+f.write_text(json.dumps(d), encoding="utf-8")
+warnings.clear()
+p.load()
+check(warnings and "sites, entry 1" in warnings[0] and "latitude is text" in warnings[0],
+      f"a wrong type is named with its place ({warnings[:1]})")
+
 # a broken file: shown empty with a warning
 f.write_text("{oops", encoding="utf-8")
 warnings.clear()

@@ -438,13 +438,18 @@ def check_gear(tools_dir: Path) -> Check:
             return Check(g, "gear file", WARN, f"none yet ({path}).",
                          "Add your cameras, optics and setups in AstroProc's Gear tab.")
         data = mod.load(path)
-        problems = mod.validate(data)
+        # field by field, with where each is in the file (#228); an older astrocore has only validate()
+        found = mod.read_problems(path) if hasattr(mod, "read_problems") else {"errors": mod.validate(data),
+                                                                                 "unknown": []}
     except Exception as e:  # noqa: BLE001 - unreadable file, broken module
         return Check(g, "gear file", FAIL, f"can't be read: {e}",
                      "Fix the file (the message says where), restore a copy, or update _tools.")
-    if problems:
-        return Check(g, "gear file", FAIL, "; ".join(problems[:5]) + (f" (and {len(problems) - 5} more)"
-                     if len(problems) > 5 else ""), "Correct these in AstroProc's Gear tab and save.")
+    if found["errors"]:
+        return Check(g, "gear file", FAIL, _listed(found["errors"]),
+                     "Correct these in AstroProc's Gear tab and save, or in the file at the places named.")
+    if found["unknown"]:
+        return Check(g, "gear file", WARN, "keys the tools don't use: " + _listed(found["unknown"]),
+                     "Check them for typing mistakes in the gear file; the tools ignore them.")
     n = len(data.get("setups") or [])
     if not n:
         return Check(g, "gear file", WARN, "no gear setups: image scales can't be checked.",
@@ -452,15 +457,26 @@ def check_gear(tools_dir: Path) -> Check:
     return Check(g, "gear file", OK, f"{n} setup{'s' if n != 1 else ''} ({path}).")
 
 
+def _listed(problems: list[str], most: int = 5) -> str:
+    return "; ".join(problems[:most]) + (f" (and {len(problems) - most} more)" if len(problems) > most else "")
+
+
 def check_site(tools_dir: Path) -> Check:
     g = "Gear and site"
     path = Path(os.environ.get("ASTRO_SITE") or tools_dir / "astro_site.json")
+    fix = "Fix it in AstroProc's Site tab, or delete the file and enter your site again."
     try:
         mod = _load_module(tools_dir, "site")
+        # field by field, with where each is in the file (#228); an older astrocore has only load_all()
+        found = mod.read_problems(path) if hasattr(mod, "read_problems") else {"errors": [], "unknown": []}
+        if found["errors"]:
+            return Check(g, "site file", FAIL, _listed(found["errors"]), fix)
         data = mod.load_all(path)
     except Exception as e:  # noqa: BLE001
-        return Check(g, "site file", FAIL, f"can't be read: {e}",
-                     "Fix it in AstroProc's Site tab, or delete the file and enter your site again.")
+        return Check(g, "site file", FAIL, f"can't be read: {e}", fix)
+    if found["unknown"]:
+        return Check(g, "site file", WARN, "keys the tools don't use: " + _listed(found["unknown"]),
+                     "Check them for typing mistakes in the site file; the tools ignore them.")
     sites = [s for s in data["sites"] if s.get("latitude") is not None and s.get("longitude") is not None]
     if not sites:
         return Check(g, "site file", WARN, "no observing site: the planner and the eclipse, Sun and Moon "
