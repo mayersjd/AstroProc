@@ -35,7 +35,7 @@ class _QueueTree(QTreeWidget):
         self.setAcceptDrops(True)
         self.setDropIndicatorShown(True)
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
-        self.invisibleRootItem().setFlags(self.invisibleRootItem().flags() & ~Qt.ItemFlag.ItemIsDropEnabled)
+        self.invisibleRootItem().setFlags(Qt.ItemFlag.ItemIsEnabled)     # no drop between or below the rows
 
     def dropEvent(self, event) -> None:
         src = self.selectedItems()
@@ -214,9 +214,9 @@ class QueuePanel(QWidget):
         it = QTreeWidgetItem([j.describe(), HELD_TEXT if held else STATUS_TEXT.get(j.status, j.status),
                               j.profile or "", _when(j.started), _when(j.finished)])
         it.setData(0, Qt.ItemDataRole.UserRole, j.id)
-        flags = it.flags() & ~(Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled)
+        flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
         if j.status == STATUS_QUEUED:        # only queued runs move, and only among themselves
-            flags |= Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
+            flags = flags | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
         it.setFlags(flags)
         it.setForeground(1, QColor(STATUS_COLOUR.get(shown, MUTED)))
         ic = look.status_icon(shown)
