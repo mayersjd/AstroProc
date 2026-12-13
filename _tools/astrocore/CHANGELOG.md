@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.0
+
+- XISF, PixInsight's format: `readers.install()` registers `.xisf` frames (mono or colour; 8, 16 or 32-bit integers or 32 or 64-bit floats; planar or interleaved; uncompressed or zlib) through the same reader registry as FITS, with their FITS keywords and XISF properties as the header. The new `astrocore.xisf` writes linear images, and `stack.outputs.xisf` and `integrate.outputs.xisf` (off by default) add `stack.xisf` and `combined.xisf` for PixInsight (#197)
+
 ## 1.13.0
 
 - Horizon profiles: a site in the shared site file may carry `"horizon"`, a list of `[azimuth, altitude]` points in degrees, saved sorted by azimuth (a point at 360 is the one at 0). `site.horizon_altitude()` gives the horizon's altitude at any azimuth, joining the points all the way round (flat at 0 with no profile); `site.read_horizon()` reads the plain-text lists N.I.N.A., Stellarium, Cartes du Ciel and APT write, naming the first line that isn't a pair; `site.horizon_text()` writes one. A site without a profile is saved as before, and the file check (`file_problems()`) knows the new field (#196).
