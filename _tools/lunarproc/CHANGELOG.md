@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.3.0
+
+- Names each capture's cover picture in `cover.json`: the finished picture (`final.jpg`); needs astrocore 1.18.0 (#212)
+
 ## 0.2.12
 
 - With astrocore 1.9.0, `stack.best_frames` also writes `best_frames.ser`: the best frames cropped and centred on the disc, in time order with each frame's time, for other stackers (#210).

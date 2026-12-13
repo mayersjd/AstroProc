@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- Names each plan's cover picture in `cover.json`: `best_night.png`; needs astrocore 1.18.0 (#212)
+
 ## 1.2.0
 
 - `plan` and `sky` use the site's horizon profile (`site.horizon`, or the saved site's from the Site tab): a target behind it counts as hidden, plan gives each night's hours behind it (`blocked_hours`) and its altitude chart shades it, and sky gives `hours_blocked`. Needs astrocore 1.13.0 (#211)

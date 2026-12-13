@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.22.0
+
+- Results: the picture a tool named as a run's cover (its `cover.json`) shows first among the run's pictures, marked "(cover)" (#212)
+
 ## 1.21.0
 
 - Results: **Compare settings…** beside a run's note lists the settings that differ between that run and another run of the same target, with both values, from what each run's report recorded (needs astrocore 1.17.0 in the tools folder) (#199)

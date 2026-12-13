@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.6.0
+
+- Names each capture's cover picture in `cover.json`: the finished picture; needs astrocore 1.18.0 (#212)
+
 ## 1.5.0
 
 - `stack.best_frames`: also write `best_frames.ser`, the best frames cropped and centred on the planet, in time order with each frame's time, for AutoStakkert!, RegiStax or WinJUPOS. A share (`0.25`, `"25%"`) or a number of frames (`500`); 0 is off. Needs astrocore 1.9.0 (#210).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.0
+
+- Names each run's cover picture in `cover.json`: the finished composite, else a stack's preview; needs astrocore 1.18.0 (#212)
+
 ## 0.26.0
 
 - Reads XISF frames (`.xisf`, from PixInsight or N.I.N.A.) like FITS frames. Needs astrocore 1.14.0 (#197)
