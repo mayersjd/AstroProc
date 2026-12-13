@@ -193,11 +193,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   Siril and Seti Astro Suite have one). Step through subs with their grades and the reason a frame was
   rejected, and override the automatic accept or reject; the override is kept in `manifest.csv` for
   re-runs.
-- **idea (tier 1, effort S-M): subframe weighting by star quality** (#203). Weight each frame by its star size
-  (FWHM), roundness, star count and signal-to-noise as well as 1/noise², with the weights and the
-  formula in `report.json`. PixInsight (SubframeSelector, WBPP), Siril, APP and DeepSkyStacker do this.
-  The inventory already measures every one of these numbers; the stack uses only the noise today.
-  Results change: say so in the changelog. Code in astrocore; cometproc could use it.
 - **idea (tier 1, effort S): more rejection methods** (#204). Winsorized sigma clipping, linear-fit clipping
   (for large stacks) and generalized extreme studentized deviate (ESD, for small ones), picked by frame
   count when `stack.rejection` is `auto`. The stacks use leave-one-out sigma clipping with Student-t
