@@ -233,7 +233,7 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
     sets = CL.session_sets(frames, session.night) + list(library_sets)
     plan = _inv.plan_calibration(groups, sets, session.night, dsk_settings, smalls, out, rep,
                                  hand_flat_alternatives=False)
-    check, warnings = _inv.plan_warnings(plan, sets, session.night)
+    check, warnings = _inv.plan_warnings(plan, sets, session.night, dsk_settings.get("inventory"))
     if unread := _inv.unreadable_warning(frames):
         warnings.append(unread)
     n_starlike = sum(1 for f in frames if comets[f.path].get("star_like") and f.cls != "light")

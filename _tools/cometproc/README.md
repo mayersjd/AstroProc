@@ -293,6 +293,10 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `inventory.reject_background_ratio` | `2.5` | Sky 2.5x brighter than the group median: twilight, Moon, cloud glow |
 | `inventory.flat_check` | `true` | Rank candidate flats by how well they explain the lights' vignetting |
 | `inventory.flat_check_frames` | `5` | Frames read per candidate flat for that check |
+| `inventory.flat_exposure_check` | `true` | Measure each flat set's level against the target, suggest an exposure |
+| `inventory.flat_target_level` | `0.45` | Flats' target level, as a share of the camera's range (black to clip) |
+| `inventory.flat_level_low` | `0.2` | Flats below this share of the range are under-exposed ... |
+| `inventory.flat_level_high` | `0.75` | ... and above it over-exposed (the sensor stops being linear) |
 | `inventory.dark_max_lit_adu` | `0.3` | A 'dark' this much brighter (ADU) in the middle than in the corners caught light (cover leak, cloud): rejected, not used as a dark |
 | `inventory.comet_min_snr` | `8.0` | A light needs the comet at least this far above the noise (smoothed) |
 | `inventory.star_slope` | `-2.2` | An object whose brightness falls off faster than r^-2.2 outside its core is a star's glare, not a coma (a coma: about r^-1) |

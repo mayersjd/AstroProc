@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.0
+
+- The inventory measures each flat set's level against a target (inventory.flat_target_level, 45 % of the camera's range) and warns about under- or over-exposed flats with a suggested exposure, in the calibration check (#231)
+
 ## 1.10.0
 
 - Calibration maps the bad pixels: cold pixels and dead rows and columns as well as hot ones, from the dark and the flat; each camera's map is kept and used on a night with no darks, and calibration.json says which map each light group used (#205)
