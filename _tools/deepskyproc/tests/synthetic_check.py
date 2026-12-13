@@ -481,7 +481,8 @@ def main() -> int:
               (n1 / "stacks" / "300mm_ISO800_30s" / "stack.fits").stat().st_size > H * W * 12,
               "stack outputs: preview and FITS")
 
-        code = run_cli(["run", *base, "--from", "integrate", "--set", "integrate.outputs.xisf=true"])
+        code = run_cli(["run", *base, "--from", "integrate", "--set",
+                        'integrate.outputs={"tiff16": true, "float32": true, "fits": true, "xisf": true}'])
         check(code == 0, f"integrate finishes (exit {code})")
         cbase = lib / "_processed" / "M99 - Test Nebula" / "combined"
         check(not cbase.exists() and len(runs_of(cbase)) == 1, f"combined is stamped too: {runs_of(cbase)}")
