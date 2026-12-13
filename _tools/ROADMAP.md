@@ -61,9 +61,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
 - **idea (tier 2, effort S): disk use by target.** `_processed` only grows, since runs are never
   overwritten. A view of how much space each target and tool takes, with an option to zip older runs of
   a target into one archive file. Nothing is ever deleted by the tools.
-- **idea (tier 1, effort S): a settings comparison between two runs** (#199). Which options differ between two
-  runs of one target, from the options each `report.json` already lists. Pairs with the compare view and
-  with presets.
 - **idea (tier 2, effort S-M): export for posting.** A JPEG sized for sharing plus a caption written from
   the run (gear, total exposure, dates, tool versions), with the site and any place left out by default.
 - **idea (tier 2, effort S-M): FITS output with plate-solve coordinates.** Linear stacks written as FITS

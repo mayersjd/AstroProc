@@ -185,6 +185,68 @@ else:
     j.sessions = {"s": str(run_a)}
     check(result_folder(j) == str(run_a), "a session folder wins")
 
+# ---------------------------------------------------------------- compare two runs' settings (#199)
+import json  # noqa: E402
+
+from astrogui.core import settingsdiff  # noqa: E402
+
+TOOLS = Path(__file__).resolve().parents[2]
+proc2 = tmp / "lib2" / "_processed"
+m42 = proc2 / "M42"
+cmp_a = m42 / "combined_processed-20261201-2100_v1.4.0"
+cmp_b = m42 / "combined_processed-20261205-2100_v1.5.0"
+cmp_c = m42 / "2026-12-01_processed-20261201-2000_v1.4.0"          # a night's run: no settings recorded
+look = {"stretch": "normal", "noise_reduction": "normal", "saturation": 1.25, "sky_level": None,
+        "looks": ["natural", "hdr"]}
+touch(cmp_a / "optics1" / "finished" / "report.json", json.dumps({"options": look}).encode())
+touch(cmp_b / "optics1" / "finished" / "report.json",
+      json.dumps({"options": {**look, "stretch": "gentle", "saturation": 1.25000, "looks": ["natural"]}}).encode())
+touch(cmp_c / "stacks" / "report.json", json.dumps({"frames": []}).encode())
+res = settingsdiff.compare(TOOLS, cmp_a, cmp_b)
+keys = [d["key"] for d in res["differences"]]
+check(keys == ["finish.looks", "finish.stretch"] and res["same"] == 3,
+      f"two runs' differing settings, by name; equal numbers alike ({keys}, {res['same']} alike)")
+st = next(d for d in res["differences"] if d["key"] == "finish.stretch")
+lk = next(d for d in res["differences"] if d["key"] == "finish.looks")
+check(st["a_text"] == "normal" and st["b_text"] == "gentle" and lk["a_text"] == "natural, hdr",
+      "each value in words")
+none = settingsdiff.compare(TOOLS, cmp_a, cmp_c)
+check(none["b"] == [] and all(not d["in_b"] and d["b_text"] == "default (not recorded)"
+                              for d in none["differences"]), "a run that recorded nothing: its side says so")
+others = settingsdiff.other_runs(proc2, runs.parse_run(cmp_a, proc2))
+check([r.path for r in others] == [cmp_b, cmp_c], "the other runs of the same target, newest first")
+
+try:
+    from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+except ImportError:
+    print("SKIP: PySide6 is not installed (Compare settings)")
+else:
+    from astrogui.ui.results_panel import ResultsPanel
+    app = QApplication.instance() or QApplication([])
+    panel = ResultsPanel()
+    panel.tools_dir = TOOLS
+    panel.set_root(proc2)
+    panel.select_folder(str(cmp_a / "optics1" / "finished"))
+    check(not panel.compare_btn.isHidden() and panel.compare_btn.isVisibleTo(panel.note_box),
+          "a run shows Compare settings… beside its note")
+    QInputDialog.getItem = staticmethod(lambda *a, **k: (a[3][0], True))
+    dlg = panel.compare_settings()
+    check(dlg is not None and dlg.table.rowCount() == 2 and dlg.table.item(1, 0).text() == "finish.stretch"
+          and dlg.table.item(1, 2).text() == "gentle" and "2 settings differ" in dlg.head.text(),
+          "Compare settings… lists what differs from the run picked")
+    dlg.close()
+    same = panel.compare_settings(cmp_a)
+    check(same is not None and same.table.isHidden() and "same recorded settings" in same.head.text(),
+          "a run compared with itself: the same settings")
+    same.close()
+    told = []
+    QMessageBox.information = staticmethod(lambda *a, **k: told.append(a[2]))
+    lone = proc2 / "Jupiter" / "cap_processed-20261201-2000_v1.0.0"
+    touch(lone / "final.png")
+    panel.select_folder(str(lone))
+    check(panel.compare_settings() is None and told and "no other run of Jupiter" in told[0],
+          "a target with one run says there is nothing to compare with")
+
 print()
 print("FAILED: " + "; ".join(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)

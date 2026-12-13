@@ -117,6 +117,11 @@ stamped with its date, time and version [9].
 - **Your note**: **Add note…** keeps a note of your own on a run, such as what you changed or how it came
   out, in `note.txt` in the run's folder. It shows under the summary and in the Latest runs list's
   tooltip; **Edit note…** changes it, and an empty note removes it.
+- **Compare settings…** beside the note lists the settings that differ between the run shown and another
+  run of the same target, with both values: a deep-sky finish's look options (the stretch, the noise
+  reduction, the star colour, the pictures made) and the settings a lucky-imaging run changed from its
+  defaults, as each run's `report.json` recorded them. A run that recorded none, such as a single
+  night's deep-sky stack, says so.
 - **Thumbnails** show every picture in the folder and below it, `finished` first. Double-click one to
   view it: the mouse wheel zooms, and the arrow keys step through the pictures. On a contact sheet,
   pointing at a frame shows its class and why it was rejected, from the run's `manifest.csv`, so a class

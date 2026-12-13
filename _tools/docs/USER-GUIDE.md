@@ -151,6 +151,10 @@ The result folders also hold the stack before any stretching, as a linear TIFF o
 finishing in another program (deep-sky processing writes an XISF copy for PixInsight too when
 `stack.outputs` or `integrate.outputs` has `"xisf": true`), and `report.json` files with everything the tool measured and chose.
 
+To see what you changed between two runs of one target, choose one of them in the **Results** tab and
+press **Compare settings…**. It lists each setting that differs, with both values, from what each run's
+`report.json` recorded.
+
 ### The reports
 
 Each run also writes short reports in plain words, beside its results and in the log. They only
