@@ -122,7 +122,9 @@ stamped with its date, time and version [9].
   reduction, the star colour, the pictures made) and the settings a lucky-imaging run changed from its
   defaults, as each run's `report.json` recorded them. A run that recorded none, such as a single
   night's deep-sky stack, says so.
-- **Thumbnails** show every picture in the folder and below it, `finished` first. Double-click one to
+- **Thumbnails** show every picture in the folder and below it, `finished` first. The run's cover, the
+  picture the tool chose to show what it made (`cover.json` in the run folder), comes before them all,
+  marked *(cover)*. Double-click one to
   view it: the mouse wheel zooms, and the arrow keys step through the pictures. On a contact sheet,
   pointing at a frame shows its class and why it was rejected, from the run's `manifest.csv`, so a class
   you changed there shows as it now is. Other files, CSV, JSON, TIFF, FITS and MP4, open in their usual

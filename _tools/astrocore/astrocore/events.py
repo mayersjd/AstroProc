@@ -21,6 +21,8 @@ Event types:
 
 Each stage's time (stage_start to stage_done) is in its stage_done event, and a session whose
 output is a run folder keeps them in that folder's stage_times.json (write_stage_times).
+A stage that names its run's cover picture (`outputs.cover`, #212) has it kept in the session's
+output folder as cover.json (astrocore.cover).
 """
 from __future__ import annotations
 
@@ -78,6 +80,7 @@ class Reporter:
         self._stage_t0: float | None = None
         self._stage_began: str | None = None
         self._session_out: Path | None = None
+        self._cover_out: Path | None = None    # the session's output folder, for its cover.json
         self.stage_times: list[dict] = []     # this session's stages: stage, started, seconds
 
     # -- low level -----------------------------------------------------------
@@ -117,12 +120,14 @@ class Reporter:
         self.emit("session_done", status=status, out=str(out))
         self.session = None
         self._session_out = None
+        self._cover_out = None
 
     # -- stage timings -----------------------------------------------------------
     def _begin_session(self, out) -> None:
         """A new session: its stage times go to its run folder, if `out` is one. A run that carries
         on in that folder (after --review, or --overwrite) keeps the times already there."""
         self._session_out = Path(out) if out and _RUN_FOLDER.search(Path(out).name) else None
+        self._cover_out = Path(out) if out else None   # where the session's cover.json goes (#212)
         rec = read_stage_times(self._session_out) if self._session_out is not None else None
         self.stage_times = [st for st in (rec or {}).get("stages", []) if isinstance(st, dict)]
 
@@ -184,11 +189,24 @@ class Reporter:
         process, whose stage_start is reported only when its result comes back); otherwise the
         time since stage_start."""
         sec = self._end_stage(seconds)
+        self._keep_cover((outputs or {}).get("cover"))
         self.emit("stage_done", summary=summary or {}, outputs=outputs or {},
                   **({"seconds": sec} if sec is not None else {}))
         if sec is not None and sec >= 1:
             self.say(f"   ({self.stage} took {duration_text(sec)})")
         self.stage = None
+
+    def _keep_cover(self, picture) -> None:
+        """A stage named its cover picture (`outputs.cover`): keep it in the session's folder
+        (cover.json, astrocore.cover) for a gallery to find after the run."""
+        out = self._cover_out
+        if not picture or out is None or self.quiet:
+            return
+        from . import cover
+        try:
+            cover.write(out, picture, self.tool, self.stage)
+        except OSError as e:
+            self.warning(f"cover picture not recorded ({type(e).__name__}: {e})")
 
     def review_needed(self, message: str, outputs: dict | None = None):
         self.emit("review_needed", message=message, outputs=outputs or {})

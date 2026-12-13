@@ -77,6 +77,17 @@ Solar Eclipse\
   the tool, time, session, stage and error, then the stack trace. The same trace
   is in the `error` event, and AstroProc offers to copy it and puts it in a bug
   report.
+- Each tool names its run's cover picture, the one picture that shows what the
+  run made, as `cover` in the `stage_done` outputs of the stage that made it.
+  `astrocore.events.Reporter` keeps it in the session's folder as `cover.json`
+  (`{"tool", "stage", "picture", "written"}`; `picture` is relative to that
+  folder, with `/` between its parts), so it can be found after the run; a
+  later stage's cover replaces it (`astrocore.cover` reads and writes it). The
+  covers: deepskyproc the finished natural look, else a stack's preview;
+  cometproc the finished composite, else a stack's preview; eclipseproc the HDR
+  corona, the ring of fire or the eclipsed Moon, else the composite; planetproc,
+  solarproc and lunarproc the finished picture (`final.jpg`); astroplan
+  `best_night.png`.
 - AstroProc keeps the user's note on a run in `note.txt` in its run folder
   (plain text, written only by AstroProc's Results tab). Tools leave it alone.
 - A gallery or catalogue should treat the `<base>_processed-*` folders (and an
@@ -211,7 +222,7 @@ One JSON object per line on stdout. Every event has `event`, `tool` and `time`
 | `stage_start` | `stage`, `total` (int or null) |
 | `progress` | `done`, `total`, `message` |
 | `message` | `level` (`info` or `warning`), `message`; a warning may add `items`, a list of strings: its separate points (settings, frames, servers ...), each shown on a line of its own (`Reporter.warning(text, items=[...])`). Put the list in `items`, not joined into `message` |
-| `stage_done` | `summary` (object), `outputs` (paths; may include `images`, a list of finished image files), `seconds` (how long the stage took) |
+| `stage_done` | `summary` (object), `outputs` (paths; may include `images`, a list of finished image files, and `cover`, the run's main picture), `seconds` (how long the stage took) |
 | `review_needed` | `message`, `outputs`; the run then ends with `run_done` status `paused` |
 | `run_done` | `status` (`ok`, `paused`, `nothing` or `error`), `outputs` |
 | `items` | `root`, `items`: the `list` command's tree (see *Choosing what to process*) |
@@ -407,6 +418,8 @@ in it when:
   relative to the current folder when it is inside it, and quoted when it has a
   space. The GUI's Continue button reads `--from X` from it; without it, it
   takes the stage after the paused one.
+- **Cover.** The Results tab shows a run's `cover.json` picture first, marked as the
+  run's cover.
 - **Outputs.** `stage_done.outputs.images` lists the finished pictures, and
   `session_start.out` is the folder written (used by the GUI's "Show results").
 - **Live view.** `info.interactive` (`command`, `protocol`, `title`) names a long-running command

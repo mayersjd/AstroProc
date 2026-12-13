@@ -147,6 +147,9 @@ The pictures to look at first:
 | Eclipse | `hdr/` (the corona) and `composite/` (the phases) |
 | Comet | `finished/`: `composite.jpg` (sharp stars and a sharp comet), `comet.jpg`, `hdr.jpg` |
 
+Each tool also picks the one picture that best shows what a run made, its cover. The **Results** tab
+shows it first among a run's pictures, marked *(cover)*.
+
 The result folders also hold the stack before any stretching, as a linear TIFF or FITS file, for
 finishing in another program (deep-sky processing writes an XISF copy for PixInsight too when
 `stack.outputs` or `integrate.outputs` has `"xisf": true`), and `report.json` files with everything the tool measured and chose.

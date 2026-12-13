@@ -21,6 +21,7 @@ from . import calibration as calib
 from astrocore.lucky import flats as lflats
 from . import catalog as catmod
 from . import combine, combine_scales, derotate, ephem, gearcheck, post, reference, report, runs, stack
+from astrocore import cover
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sources
 from .config import non_defaults, planet_profile
@@ -457,6 +458,8 @@ def _capture_end(rep: Reporter, rec, res, out):
     summary = {k: res.get(k) for k in ("status", "reason", "planet", "elapsed_s")}
     summary["frames"] = (res.get("stack") or {}).get("frames_contributing")
     outputs = {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images}
+    if cover.pick(images):
+        outputs["cover"] = cover.pick(images)        # the finished picture (final.jpg first)
     if res.get("autostakkert_input"):
         outputs["autostakkert_input"] = res["autostakkert_input"]
     if g is not None:

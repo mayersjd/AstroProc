@@ -247,6 +247,44 @@ else:
     check(panel.compare_settings() is None and told and "no other run of Jupiter" in told[0],
           "a target with one run says there is nothing to compare with")
 
+# ---------------------------------------------------------------- the tool's cover picture (#212)
+proc3 = tmp / "lib3" / "_processed"
+cov = proc3 / "Saturn" / "cap_processed-20261210-2200_v1.0.0"
+for name in ("a_first.jpg", "final.jpg"):
+    touch(cov / name)
+touch(cov / "finished" / "z_last.png")
+touch(cov / "cover.json", json.dumps({"tool": "planetproc", "picture": "finished/z_last.png"}).encode())
+check(runs.cover_of(cov, proc3) == cov / "finished" / "z_last.png", "a run's cover is the picture its cover.json names")
+check(runs.cover_of(cov / "finished", proc3) == cov / "finished" / "z_last.png",
+      "a folder inside a run shows the run's cover")
+bare = proc3 / "Saturn" / "cap2_processed-20261211-2200_v1.0.0"
+touch(bare / "final.jpg")
+check(runs.cover_of(bare, proc3) is None, "a run that named no cover has none")
+for bad in ({"picture": "../../x.jpg"}, {"picture": "/etc/passwd"}, {"picture": "gone.jpg"}, ["x"]):
+    touch(bare / "cover.json", json.dumps(bad).encode())
+    check(runs.cover_of(bare, proc3) is None, f"no cover from {bad}")
+(bare / "cover.json").unlink()
+
+try:
+    from PySide6.QtWidgets import QApplication  # noqa: F811
+except ImportError:
+    print("SKIP: PySide6 is not installed (cover picture)")
+else:
+    from astrogui.ui.results_panel import ResultsPanel  # noqa: F811
+    app = QApplication.instance() or QApplication([])
+    panel = ResultsPanel()
+    panel.set_root(proc3)
+    panel.select_folder(str(cov))
+    first = panel.images.item(0)
+    check(first is not None and first.text() == "z_last.png (cover)" and "cover" in first.toolTip(),
+          f"the Results tab shows the cover first, marked ({first.text() if first else None})")
+    check(sum(panel.images.item(i).text().endswith("(cover)") for i in range(panel.images.count())) == 1,
+          "only the cover is marked")
+    panel.select_folder(str(bare))
+    check(not any(panel.images.item(i).text().endswith("(cover)") for i in range(panel.images.count())),
+          "a run with no cover marks none")
+    panel.shutdown()
+
 print()
 print("FAILED: " + "; ".join(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)

@@ -20,6 +20,7 @@ MAX_DEPTH = 4                      # `_processed/<Object>/<date>/<run>` is 3 dee
 MAX_FILES = 20000                  # a summary of a huge run stops counting here (and says so)
 STAGE_TIMES = "stage_times.json"  # how long each stage took, written by the tools (astrocore.events)
 NOTE_FILE = "note.txt"             # your note on a run (#219), written by AstroProc's Results tab only
+COVER_FILE = "cover.json"          # the picture a tool named as its run's cover (#212; astrocore.cover)
 
 
 @dataclass
@@ -173,6 +174,29 @@ def summarize(folder: Path, processed: Path | None = None) -> Summary:
     except Exception:        # noqa: BLE001 - an odd record must never break the summary
         pass
     return s
+
+
+def cover_of(folder: Path, processed: Path | None = None) -> Path | None:
+    """The cover picture a tool named for the run `folder` is, or is inside of (its cover.json, written by
+    the tools: astro-pipeline-interface.md), or None: none named, or a picture that is gone. The picture
+    must lie in the folder that names it."""
+    folder = Path(folder)
+    for p in (folder, *folder.parents)[:MAX_DEPTH + 1]:
+        try:
+            rec = json.loads((p / COVER_FILE).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            rec = None
+        except (OSError, ValueError):
+            return None
+        if rec is not None:
+            rel = rec.get("picture") if isinstance(rec, dict) else None
+            if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in rel.split("/"):
+                return None
+            pic = p.joinpath(*rel.split("/"))
+            return pic if pic.is_file() else None
+        if (processed is not None and p == Path(processed)) or parse_run(p, processed):
+            break                   # a run's folder ends the search: a cover above it is not its own
+    return None
 
 
 def read_note(run_folder: Path) -> str:

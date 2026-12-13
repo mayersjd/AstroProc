@@ -40,7 +40,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools
+from astrocore import clitools, cover
 from .config import describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from .sessions import (pick_sessions, plan_run_folder, record_gear, record_session, resolve_calibration, resolve_sessions,
@@ -60,7 +60,7 @@ def tool_info() -> dict:
                        "(total, annular or partial) or a lunar eclipse: HDR corona, ring of fire or HDR Moon, "
                        "phase composites, timelapse videos. The gear comes from the shared gear file "
                        "(AstroProc's Gear tab) and is checked against the frames.",
-        "requires": ["astrocore >= 1.6.0 (next to eclipseproc in _tools)"],
+        "requires": ["astrocore >= 1.18.0 (next to eclipseproc in _tools)"],
         "input": {"kind": "folder", "contains": "camera raw files (CR2, CR3, NEF, ARW, DNG ...)"},
         "default_out": "<library>/_processed/Solar Eclipse/<YYYY-MM-DD>_processed-<YYYYMMDD-HHMM>_v<version>",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
@@ -239,7 +239,8 @@ def stage_hdr(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int
         rep.say(f"{len(s['moments'])} HDR moments; {len(imgs)} pictures in {out / 'lunar'}")
         rep.stage_done({"kind": "lunar", "setups": s["setups"], "moments": len(s["moments"]),
                         "picks": {k: v["cam_time"] for k, v in s["picks"].items()}},
-                       {"lunar": str(out / "lunar"), "images": imgs, "report": str(out / "lunar" / "report.json")})
+                       {"lunar": str(out / "lunar"), "images": imgs, "report": str(out / "lunar" / "report.json"),
+                        **_cover(imgs, "moon_totality_natural", "moon_partial_natural")})
         return EXIT_OK, {"outputs": {"lunar": str(out / "lunar"), "images": imgs}}
     etype = _eclipse_type(out)
     if etype == "partial":
@@ -260,7 +261,8 @@ def stage_hdr(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int
         rep.say(f"Ring of fire from {len(s['ring']['frames'])} frames; {len(imgs)} images in {out / 'ring'}")
         rep.stage_done({"eclipse_type": "annular", "ring_frames": len(s["ring"]["frames"]),
                         "motion": s["motion"], "beads": {k: len(v["frames"]) for k, v in s["beads"].items()}},
-                       {"ring": str(out / "ring"), "images": imgs, "report": str(out / "ring" / "report.json")})
+                       {"ring": str(out / "ring"), "images": imgs, "report": str(out / "ring" / "report.json"),
+                        **_cover(imgs, "ring_natural")})
         return EXIT_OK, {"outputs": {"ring": str(out / "ring"), "images": imgs}}
     from .hdr import run_hdr
 
@@ -273,8 +275,15 @@ def stage_hdr(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int
     rep.say(f"Dynamic range {s['dynamic_range_stops']:.1f} stops; {len(imgs)} images in {out / 'hdr'}")
     rep.stage_done({"frames": s["frames"], "alignment": s["alignment"].get("methods"),
                     "dynamic_range_stops": s["dynamic_range_stops"]},
-                   {"hdr": str(out / "hdr"), "images": imgs, "report": str(out / "hdr" / "report.json")})
+                   {"hdr": str(out / "hdr"), "images": imgs, "report": str(out / "hdr" / "report.json"),
+                    **_cover(imgs, "corona_natural_black-moon")})
     return EXIT_OK, {"outputs": {"hdr": str(out / "hdr"), "images": imgs}}
+
+
+def _cover(images, *prefer) -> dict:
+    """A stage's `cover` output (#212): its main picture (astrocore.cover.pick), or nothing when it made none."""
+    c = cover.pick(images, prefer)
+    return {"cover": c} if c else {}
 
 
 def stage_composite(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int, dict]:
@@ -301,6 +310,7 @@ def stage_composite(root: Path, out: Path, settings: dict, rep: Reporter) -> tup
     rep.say(f"{len(s['phases'])} phases; {len(imgs)} images in {out / 'composite'}")
     rep.stage_done({"phases": len(s["phases"]), "clock": s.get("clock"), "camera_angle": s.get("camera_angle")},
                    {"composite": str(out / "composite"), "images": imgs,
+                    **({} if cover.read(out) else _cover(imgs)),     # the HDR picture stays the cover
                     "report": str(out / "composite" / "report.json")})
     return EXIT_OK, {"outputs": {"composite": str(out / "composite"), "images": imgs}}
 

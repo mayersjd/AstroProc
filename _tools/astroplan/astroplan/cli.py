@@ -46,7 +46,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools
+from astrocore import clitools, cover
 from .config import SKY_KINDS, describe_settings, load_config, write_default_config
 
 TOOL = "astroplan"
@@ -102,7 +102,7 @@ def tool_info() -> dict:
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done", "session_done",
                    "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to plan", "2": "bad arguments", "4": "a target failed"},
-        "requires": ["astrocore >= 1.13.0 (next to astroplan in _tools)"],
+        "requires": ["astrocore >= 1.18.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
     }
 
@@ -404,7 +404,9 @@ def main(argv: list[str] | None = None) -> int:
             worst = EXIT_ARGS if s["status"] == "no_site" else EXIT_FAILED
             continue
         _write_session(out, t, s, settings, start)
-        rep.stage_done({k: s[k] for k in ("target", "kind", "nights", "observable", "best", "best_setup")}, s["outputs"])
+        c = cover.pick(s["outputs"].get("images", []), ("best_night",))       # the run's cover (#212)
+        rep.stage_done({k: s[k] for k in ("target", "kind", "nights", "observable", "best", "best_setup")},
+                       {**s["outputs"], **({"cover": c} if c else {})})
         rep.session_done("ok", out)
         done[t.name] = s["outputs"]
         images += s["outputs"]["images"]

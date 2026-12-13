@@ -396,6 +396,14 @@ class ResultsPanel(QWidget):
         self.files.clear()
         self._items = {}
         imgs, others = self._scan(folder)
+        cover = runs.cover_of(folder, self.root)
+        cover = os.path.normcase(os.path.abspath(cover)) if cover else None
+        if cover:                   # the tool's cover picture for the run comes first (#212)
+            at = [i for i, p in enumerate(imgs) if os.path.normcase(os.path.abspath(p)) == cover]
+            if at:
+                imgs.insert(0, imgs.pop(at[0]))
+            else:
+                cover = None        # not among the pictures shown (a subfolder outside it, say)
         self._paths = imgs
         # a picture's caption is its file name (the folders were repeated under every thumbnail), with the
         # folder it is in when another picture has the same name; the whole path is in the tooltip
@@ -405,9 +413,11 @@ class ResultsPanel(QWidget):
         for p in imgs:
             base = os.path.basename(p)
             parent = os.path.basename(os.path.dirname(p))
-            it = QListWidgetItem(base if names[base] == 1 or not parent else f"{parent} / {base}")
+            caption = base if names[base] == 1 or not parent else f"{parent} / {base}"
+            is_cover = cover is not None and os.path.normcase(os.path.abspath(p)) == cover
+            it = QListWidgetItem(f"{caption} (cover)" if is_cover else caption)
             it.setData(Qt.ItemDataRole.UserRole, p)
-            it.setToolTip(p)
+            it.setToolTip(f"The run's cover: the picture the tool chose to show what it made.\n{p}" if is_cover else p)
             it.setSizeHint(QSize(THUMB + 20, THUMB + 40))
             self.images.addItem(it)
             self._items[p] = it

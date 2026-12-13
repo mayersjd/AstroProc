@@ -32,5 +32,5 @@ if not _find_astrocore():
 
 import astrocore as _astrocore  # noqa: E402
 
-_astrocore.require("astroplan", "1.13.0")
+_astrocore.require("astroplan", "1.18.0")
 _astrocore.set_program("astroplan")     # default reporter name

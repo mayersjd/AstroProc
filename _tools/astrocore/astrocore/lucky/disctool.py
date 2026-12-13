@@ -40,7 +40,7 @@ from typing import Callable
 
 import numpy as np
 
-from .. import disks, sunmoon
+from .. import cover, disks, sunmoon
 from .. import mosaic as M
 from . import calib, captures, flats, gearcheck, lrgb, orient, runs, sources, stack
 from .imgutil import to_lum, to_uint8
@@ -899,8 +899,10 @@ def capture_end(T: DiscTool, rep, rid, res, out) -> list:
     if g is not None:
         summary["gear_setup"] = g.get("setup")
         summary["gear_check"] = gearcheck.status(g)
-    rep.stage_done(summary, {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images},
-                   seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
+    outputs = {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images}
+    if cover.pick(images):
+        outputs["cover"] = cover.pick(images)        # final.jpg (IMAGE_FILES order), the run's picture
+    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
     rep.emit("capture_done", capture=rid, status=status, output=str(out))
     rep.session_done({"ok": "ok", "failed": "error", "no_target": "nothing", GEAR_HELD: "paused",
                       HANDOFF: "nothing"}.get(status, status), out)

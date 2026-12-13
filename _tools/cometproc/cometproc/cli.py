@@ -32,7 +32,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools
+from astrocore import clitools, cover
 from .config import deepsky_settings, describe_settings, load_config, write_default_config
 from .sessions import STAGES, plan_run_folder, resolve_calibration, resolve_stacks, reuse_earlier_stages, \
     run_folders, stage_done
@@ -74,7 +74,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.14.0 (next to cometproc in _tools)"],
+        "requires": ["astrocore >= 1.18.0 (next to cometproc in _tools)"],
         "settings": describe_settings(),
     }
 
@@ -482,6 +482,12 @@ def _history(sess, ctx: dict, settings: dict, rep) -> dict:
                          sess.name, sess.object, sess.night).get("outputs", {})
 
 
+def _cover(images, *prefer) -> dict:
+    """A stage's `cover` output (#212): its main picture (astrocore.cover.pick), or nothing when it made none."""
+    c = cover.pick(images, prefer)
+    return {"cover": c} if c else {}
+
+
 def run_stage(st: str, sess, ctx: dict, settings: dict, dsk: dict, rep, library_sets) -> tuple[int, dict]:
     out = sess.out
     if st == "inventory":
@@ -585,7 +591,8 @@ def run_stage(st: str, sess, ctx: dict, settings: dict, dsk: dict, rep, library_
             rep.stage_done(s, {})
             return EXIT_NOTHING, s
         rep.stage_done({"frames": s["frames"], "star_stack": s["star_stack"], "animation": s["animation"]},
-                       {"stacks": str(out / "stacks"), "images": s["images"]})
+                       {"stacks": str(out / "stacks"), "images": s["images"],
+                        **_cover(s["images"], "preview")})
         return EXIT_OK, s
     if st == "finish":
         from .finish import run_finish
@@ -597,7 +604,8 @@ def run_stage(st: str, sess, ctx: dict, settings: dict, dsk: dict, rep, library_
         s = run_finish(out, sd, settings, rep, sess.object)
         for n in s["notes"]:
             rep.info(n)
-        rep.stage_done({"crop": s["crop"], "notes": s["notes"]}, {"finished": s["out"], "images": s["images"]})
+        rep.stage_done({"crop": s["crop"], "notes": s["notes"]},
+                       {"finished": s["out"], "images": s["images"], **_cover(s["images"], "composite", "comet")})
         if not rep.json_mode:
             print(f"\nFinished pictures: {s['out']}", file=rep.human)
         return EXIT_OK, s

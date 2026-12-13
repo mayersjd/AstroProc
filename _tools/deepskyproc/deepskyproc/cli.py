@@ -37,7 +37,7 @@ import os
 from pathlib import Path
 
 from . import __version__
-from astrocore import clitools
+from astrocore import clitools, cover
 from .config import describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.sessions import (library_root, newest_integrated, night_has, plan_run_folder, resolve_calibration,
@@ -86,7 +86,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error", "presets"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.16.0 (next to deepskyproc in _tools)"],
+        "requires": ["astrocore >= 1.18.0 (next to deepskyproc in _tools)"],
         "gear": {"options": ["--gear-setup", "--gear-confirmed"], "checks": ["inventory", "stack"],
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
@@ -268,6 +268,7 @@ def stage_stack(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, di
     rep.stage_done({"stacks": [{k: v[k] for k in ("group", "frames", "total_exposure_s", "fwhm_px")}
                                for v in s["stacks"]], "skipped": s["skipped"]},
                    {"stacks": s["outputs"]["stacks"], "images": s["images"],
+                    **_cover(s["images"], "preview"),
                     **{k: v for k, v in s["outputs"].items() if k.startswith(("session_health", "capture_advice"))}})
     if s["status"] != "ok":
         return EXIT_NOTHING, s
@@ -350,6 +351,13 @@ def _finished_after_stacks(comb) -> bool:
 
 
 STAGE_FUNCS = {"inventory": stage_inventory, "calibrate": stage_calibrate, "stack": stage_stack}
+FINISHED_COVER = ("natural", "eye", "hdr")   # the finished look a run's cover is, the first there (#212)
+
+
+def _cover(images, *prefer) -> dict:
+    """A stage's `cover` output: its main picture (astrocore.cover.pick), or nothing when it made none."""
+    c = cover.pick(images, prefer)
+    return {"cover": c} if c else {}
 
 
 def stage_integrate(comb, settings: dict, rep: Reporter) -> tuple[int, dict]:
@@ -358,7 +366,8 @@ def stage_integrate(comb, settings: dict, rep: Reporter) -> tuple[int, dict]:
     rep.stage_start("integrate", text="all nights together, per optics")
     s = run_integrate(comb, comb.out, settings, reporter=rep)
     rep.stage_done({"results": s.get("results", []), "notes": s.get("notes", [])},
-                   {"integrate": str(comb.out), "images": s.get("images", [])})
+                   {"integrate": str(comb.out), "images": s.get("images", []),
+                    **_cover(s.get("images", []), "preview")})
     return (EXIT_OK if s["status"] == "ok" else EXIT_NOTHING), s
 
 
@@ -368,7 +377,8 @@ def stage_finish(comb, integrated: Path, ctx: dict, settings: dict, rep: Reporte
     rep.stage_start("finish", text="crop, gradient removal, colour, noise reduction, stretches")
     s = run_finish(comb, integrated, comb.out, settings, ctx["library"], reporter=rep)
     rep.stage_done({"results": s.get("results", []), "integrated": str(integrated)},
-                   {"finish": str(comb.out), "images": s.get("images", [])})
+                   {"finish": str(comb.out), "images": s.get("images", []),
+                    **_cover(s.get("images", []), *FINISHED_COVER)})
     return (EXIT_OK if s["status"] == "ok" else EXIT_NOTHING), s
 
 
