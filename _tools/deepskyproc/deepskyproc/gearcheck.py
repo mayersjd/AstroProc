@@ -155,7 +155,7 @@ def check_stacks(out: Path, info: dict, settings: dict, library: Path | None, ob
             entry["scale_check"] = f"not checked ({e})"
             continue
         binned = int(report.get("binned", 1) or 1)
-        hint = report.get("image_scale_arcsec_px")
+        hint = report.get("stack_scale_arcsec_px") or report.get("image_scale_arcsec_px")
         if not hint and GF.is_pending(entry) and GF.scale_hint(entry):
             hint = GF.scale_hint(entry) * binned          # the candidates' middle scale; a blind try follows
         lum = np.nan_to_num(img.mean(axis=2)).astype(np.float32)
@@ -166,13 +166,15 @@ def check_stacks(out: Path, info: dict, settings: dict, library: Path | None, ob
                 break                          # same for every stack
             continue
         was_pending = GF.is_pending(entry)
-        msg = scale_check(entry, float(w.scale_arcsec), binned)
+        # a drizzled stack's pixels are smaller than the camera's by the drizzle scale
+        dz = float((report.get("drizzle") or {}).get("scale") or 1)
+        msg = scale_check(entry, float(w.scale_arcsec) * dz, binned)
         entry["scale_check"] = ("unsettled" if was_pending and GF.is_pending(entry)
                                 else "disagrees" if msg else "agrees")
         if rep and entry.get("scale_pick_note") and was_pending:
             rep.info(f"{grp}: gear: {entry['scale_pick_note']}")
         if rep:
-            rep.info(f"{grp}: plate solve {w.scale_arcsec:.3f}\"/px"
+            rep.info(f"{grp}: plate solve {w.scale_arcsec * dz:.3f}\"/px"
                      + (f" (gear: {entry['expected_scale_arcsec_px'] * binned:.3f}\"/px)"
                         if entry.get("expected_scale_arcsec_px") else "")
                      + (f", about {entry['implied_focal_mm']} mm" if entry.get("implied_focal_mm") else ""))

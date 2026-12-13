@@ -33,6 +33,8 @@ For every light group with at least stack.min_frames usable frames:
    measured, streaks repeated in several frames dropped as features of the sky or sensor; with
    "mask" (the default) each trail's pixels are left out of its frame before both passes, so even a
    stack too small for the clip (stack.min_clip_frames) has none; "report" only says so.
+   With stack.drizzle (astrocore.drizzle) the stack is Bayer drizzled on a finer grid instead: each
+   raw sample keeps its colour and lands where it falls, with the weights kept per colour.
 
 Outputs per group, in stacks/<group>/:
   stack_float32.tif, stack.fits   linear RGB (ADU of the reference frame) for further processing
@@ -196,6 +198,12 @@ def in_order(futs: list, on_result) -> None:
             nxt += 1
 
 
+def _per_colour(sw: np.ndarray) -> np.ndarray:
+    """Weights for dividing the colour sums: one per pixel (shared by the colours) or, with Bayer
+    drizzle (astrocore.drizzle), one per colour."""
+    return sw if sw.ndim == 3 else sw[..., None]
+
+
 def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tuple[int, int], bands: int,
              work: Path, rep, label: str, keep: tuple[str, ...], first_band: dict | None = None,
              first_keys: tuple[str, ...] = ()) -> dict:
@@ -229,7 +237,7 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
             if bi == 0:
                 out[k] = v
         with np.errstate(invalid="ignore", divide="ignore"):
-            mean1 = np.nan_to_num((tot["swx"] / tot["sw"][..., None]).astype(np.float32))
+            mean1 = np.nan_to_num((tot["swx"] / _per_colour(tot["sw"])).astype(np.float32))
         files = {}
         for key in ("sw", "swx", "swx2"):
             files[f"{key}_file"] = str(work / f"{key}.npy")
@@ -253,8 +261,8 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
                 rep.progress(done, steps, f"{label}: stacking (pass 2{band})", every_s=0)  # noqa: B023 (used in this iteration)
             in_order(futs, add2)
         with np.errstate(invalid="ignore", divide="ignore"):
-            st2 = (tot2["swx"] / tot2["sw"][..., None]).astype(np.float32)
-        out["stack"][y0:y1] = np.where((tot2["sw"] > 0)[..., None], st2, mean1)
+            st2 = (tot2["swx"] / _per_colour(tot2["sw"])).astype(np.float32)
+        out["stack"][y0:y1] = np.where(_per_colour(tot2["sw"]) > 0, st2, mean1)
         out["nrej"][y0:y1] = tot2["nrej"]
         del tot2, st2, mean1
     return out
@@ -895,8 +903,11 @@ def _group_pattern(cal_dir, frames, group, out_dir, ref, rep, shape, ss, workers
     return pattern_file, pattern_info
 
 
-def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, shape, ss, t_mask, workers):
-    """Step 5: the stack, two streaming passes in parallel chunks."""
+def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, shape, ss, t_mask, workers,
+                  dz: float | None = None):
+    """Step 5: the stack, two streaming passes in parallel chunks. shape: the stack's (with Bayer drizzle
+    at scale dz, the drizzled shape). Returns, besides the stack and its maps, per colour where drizzle
+    filled a gap from neighbours (None without drizzle)."""
     # 5. stack: two streaming passes in parallel chunks
     work = out_dir / "_work"
     work.mkdir(exist_ok=True)
@@ -906,11 +917,17 @@ def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep
                 "sat_level": ss["saturation_level"], "interp": ss["interpolation"], "clip_sigma": ss["clip_sigma"],
                 "min_clip_frames": ss["min_clip_frames"], "pattern": str(pattern_file) if pattern_file else None,
                 "deband": bool(ss.get("deband_frames", True)), "trail_mask": t_mask}
-    res = two_pass(accumulate, chunks, {**base_job, "small_maps": False}, shape, bands, work, rep, group,
+    fn = accumulate
+    if dz:
+        from . import drizzle as _drizzle
+        base_job["drizzle"] = dz
+        fn = _drizzle.accumulate
+    res = two_pass(fn, chunks, {**base_job, "small_maps": False}, shape, bands, work, rep, group,
                    keep=("sw", "swcov", "swsat", "ncount") + (("ntrail",) if t_mask else ()),
                    first_band={"small_maps": True}, first_keys=("swtp",))
     stack, sw, cover_w, sat_w, tp_small = res["stack"], res["sw"], res["swcov"], res["swsat"], res.get("swtp")
-    n = res["ncount"].astype(np.float32)
+    n = res["ncount"]
+    n = (n.max(axis=2) if n.ndim == 3 else n).astype(np.float32)
     nrej = res["nrej"]
     ntrail = res.get("ntrail")
     del res
@@ -919,6 +936,10 @@ def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep
         tot = n + ntrail
         trail_frac = np.where(tot > 0, ntrail / np.maximum(tot, 1), 0).astype(np.float32)
         del tot, ntrail
+    filled = None
+    if sw.ndim == 3:                     # Bayer drizzle: weights per colour; gaps filled from neighbours
+        stack, filled = _drizzle.fill_holes(stack, sw, dz)
+        sw = sw.sum(axis=2)
     have = sw > 0
     wsum = float(sum(f["w"] for f in frames))
     covered = cover_w > 0
@@ -931,7 +952,7 @@ def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep
     rej_frac = np.where(n > 0, nrej / np.maximum(n, 1), 0).astype(np.float32)
     del n, nrej, sat_all
     shutil.rmtree(work, ignore_errors=True)
-    return cover_w, covered, rej_frac, sat_frac, stack, tp_small, trail_frac, wsum
+    return cover_w, covered, rej_frac, sat_frac, stack, tp_small, trail_frac, wsum, filled
 
 
 def _calibration_check(frames, group, night_out, out_dir, pattern_file, pattern_info, rep, stack, valid):
@@ -989,10 +1010,14 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     cand = [m for m in ok if m["stars"]["count"] >= 0.7 * np.median(counts) and math.isfinite(m["fwhm"])] or ok
     ref = min(cand, key=lambda m: m["fwhm"] if math.isfinite(m["fwhm"]) else 1e9)
     shape = tuple(ref["shape"])
+    # Bayer drizzle (stack.drizzle): the stack on a finer grid than the sensor's
+    from . import drizzle as _drizzle
+    dz = _drizzle.scale_of(ss.get("drizzle", "off"))
+    st_shape = _drizzle.out_shape(shape, dz) if dz else shape
     # stacking workers and bands of rows from the measured memory (bands only when one worker
-    # wouldn't fit with the frame whole)
+    # wouldn't fit with the frame whole); a drizzle worker holds about twice as much per output pixel
     from . import resources
-    px = int(shape[0] * shape[1])
+    px = int(st_shape[0] * st_shape[1]) * (2 if dz else 1)
     bands, workers = resources.stack_plan(ss.get("bands", "auto"), ss["workers"], px, STACK_MEMORY,
                                           "stack_double", cap=3, reporter=rep, what=f"{group}: stacking")
 
@@ -1014,13 +1039,31 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
 
     pattern_file, pattern_info = _group_pattern(cal_dir, frames, group, out_dir, ref, rep, shape, ss, workers)
 
-    (cover_w, covered, rej_frac, sat_frac, stack, tp_small, trail_frac, wsum) = _stack_passes(
-            bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, shape, ss, t_mask, workers)
+    (cover_w, covered, rej_frac, sat_frac, stack, tp_small, trail_frac, wsum, filled) = _stack_passes(
+            bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, st_shape, ss, t_mask, workers, dz)
 
     # outputs: the maps first, then (with only the stack and its valid pixels left) the pictures
     valid = covered & (cover_w >= 0.5 * wsum)
-    cal_check = _calibration_check(frames, group, night_out, out_dir, pattern_file, pattern_info, rep, stack,
-                                   valid)
+    drizzle_info = None
+    if dz:
+        drizzle_info = {"scale": dz, "dither": _drizzle.dither(frames, shape, dz),
+                        "filled_share": round(float(filled[valid].mean()) if valid.any() else 0.0, 4),
+                        "filled_share_rgb": [round(float(filled[..., c][valid].mean()) if valid.any() else 0.0, 4)
+                                             for c in range(3)]}
+        del filled
+        text, warn = _drizzle.message(group, dz, drizzle_info)
+        drizzle_info["enough_dither"] = not warn
+        (rep.warning if warn else rep.info)(text)
+    if dz:
+        # the check compares with the pattern at the sensor's pixels
+        import cv2
+        small = (shape[1], shape[0])
+        cal_check = _calibration_check(frames, group, night_out, out_dir, pattern_file, pattern_info, rep,
+                                       cv2.resize(stack, small, interpolation=cv2.INTER_AREA),
+                                       cv2.resize(valid.astype(np.uint8), small, interpolation=cv2.INTER_NEAREST) > 0)
+    else:
+        cal_check = _calibration_check(frames, group, night_out, out_dir, pattern_file, pattern_info, rep, stack,
+                                       valid)
     maps = {"coverage": (cover_w / wsum).astype(np.float16), "saturated": sat_frac.astype(np.float16),
             "rejected": rej_frac.astype(np.float16)}
     masked_fraction = None
@@ -1033,7 +1076,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         cw_small = cv2.resize(cover_w, (tp_small.shape[1], tp_small.shape[0]), interpolation=cv2.INTER_AREA)
         with np.errstate(invalid="ignore", divide="ignore"):
             tps = np.where(cw_small > 0, tp_small / np.maximum(cw_small, 1e-9), 0).astype(np.float32)
-        maps["throughput"] = np.clip(cv2.resize(tps, (shape[1], shape[0]), interpolation=cv2.INTER_LINEAR),
+        maps["throughput"] = np.clip(cv2.resize(tps, (st_shape[1], st_shape[0]), interpolation=cv2.INTER_LINEAR),
                                      0, 1.5).astype(np.float16)
     np.savez_compressed(out_dir / "maps.npz", **maps)
     rejected_fraction = float(rej_frac[valid].mean()) if valid.any() else 0.0
@@ -1051,7 +1094,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     times = sorted(r["timestamp"] for r in used_rows if r.get("timestamp"))
     keys = {"OBJECT": object_name or None, "INSTRUME": ref_row.get("camera"),
             "EXPTIME": total_exp, "EXPOSURE": exp, "ISOSPEED": iso, "STACKCNT": len(frames),
-            "FOCALLEN": _gear_focal(gear_info, ref_row), "XPIXSZ": _gear_pixel(gear_info, ref_row),
+            "FOCALLEN": _gear_focal(gear_info, ref_row), "XPIXSZ": _stack_pixel(gear_info, ref_row, dz),
             "TELESCOP": (gear_info or {}).get("setup"), "DATE-OBS": times[0] if times else None,
             "PROGRAM": _program(), "BAYERPAT": "none (demosaiced RGB)"}
     if outs.get("fits", True):
@@ -1064,8 +1107,10 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     pv = previews(stack, valid, settings["render"], out_dir, "preview", ss["jpeg_quality"], outs.get("tiff16", True))
     images += pv["images"]
     # noise in 8x8-pixel blocks (beyond the interpolation's reach), the same way for one frame and the stack
-    sv = _frames.block_mean(valid.astype(np.float32), 8) > 0.99
-    bg_noise = [_stars.robust_noise(np.where(sv, _frames.block_mean(stack[..., c], 8), np.nan)) for c in range(3)]
+    # (a drizzled stack: blocks of the same size on the sky)
+    blk = int(round(8 * dz)) if dz else 8
+    sv = _frames.block_mean(valid.astype(np.float32), blk) > 0.99
+    bg_noise = [_stars.robust_noise(np.where(sv, _frames.block_mean(stack[..., c], blk), np.nan)) for c in range(3)]
     ref_k = next(f["k"] for f in frames if f["path"] == ref["path"])
     one = float(np.median([np.median(meas[f["path"]]["noise8"]) * f["k"] for f in frames])) / ref_k
     binned = int(meas[ref["path"]].get("binned", 1) or 1)
@@ -1077,6 +1122,8 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         "focal_mm": focal, "gear_setup": (gear_info or {}).get("setup"),
         "gear_source": "gear file" if gear_info else "EXIF + built-in camera list",
         "image_scale_arcsec_px": round(scale, 3) if scale else None,
+        "stack_scale_arcsec_px": round(scale / (dz or 1), 3) if scale else None,
+        "drizzle": drizzle_info or {"scale": None},
         "fwhm_arcsec_median": None, "frames_used": len(frames), "left_out": left_out, "fixed_pattern": pattern_info,
         "calibration_check": cal_check,
         "exposure_s": exp, "iso": iso, "total_exposure_s": total_exp,
@@ -1111,7 +1158,8 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
              + (f"; {scale:.2f}\"/px, stars {report['fwhm_arcsec_median']:.1f}\" across" if scale else ""))
     return {"status": "ok", "group": group, "frames": len(frames), "left_out": len(left_out), "iso": iso,
             "exposure_s": exp, "total_exposure_s": total_exp, "optics": ref_row.get("optics", ""),
-            "image_scale_arcsec_px": report["image_scale_arcsec_px"], "gear_setup": report["gear_setup"],
+            "image_scale_arcsec_px": report["image_scale_arcsec_px"],
+            "stack_scale_arcsec_px": report["stack_scale_arcsec_px"], "gear_setup": report["gear_setup"],
             "fwhm_px": report["fwhm_px_median"], "noise": float(np.median(bg_noise)),
             "reference": Path(ref["path"]).name, "images": images, "out": str(out_dir), "calibration_check": cal_check,
             "trails": {k: report["trails"][k] for k in ("mode", "frames_with_trails", "trails", "masked_fraction")},
@@ -1125,6 +1173,12 @@ def _gear_pixel(gear_info: dict | None, row: dict) -> float | None:
     from . import gear as _g
     e = _g.database_camera(row.get("camera", "") or "")
     return float(e["pixel_um"]) if e and e.get("pixel_um") else None
+
+
+def _stack_pixel(gear_info: dict | None, row: dict, dz: float | None) -> float | None:
+    """The stack's pixel size for its header: the camera's, divided by the drizzle scale."""
+    p = _gear_pixel(gear_info, row)
+    return p / dz if (p and dz) else p
 
 
 def _gear_focal(gear_info: dict | None, row: dict) -> float | None:

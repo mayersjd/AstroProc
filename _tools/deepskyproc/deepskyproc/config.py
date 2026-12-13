@@ -34,6 +34,7 @@ CHOICES = {
     "stack.normalise": ["stars", "background"],
     "stack.weights": ["noise", "quality", "equal"],
     "stack.trails": ["mask", "report", "off"],
+    "stack.drizzle": ["off", 1.5, 2],
     "integrate.gradient_match": ["smooth", "quadratic", "plane", "offset"],
     "integrate.colour_match": ["quadratic", "smooth", "plane", "offset"],
     "finish.sky_colour": ["compare", "smooth", "neutral", "keep"],

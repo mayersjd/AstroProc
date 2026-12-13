@@ -197,6 +197,29 @@ When even one stacking worker wouldn't fit in memory with the whole frame, each 
 in bands of rows (`stack.bands`, `auto`). The result is the same as stacking the frame whole, which the
 test checks [41].
 
+### Bayer drizzle (off by default)
+
+With `stack.drizzle` set to 1.5 or 2, the stack is made on a grid that much finer than the sensor's.
+The usual stack fills in each pixel's two missing colours from its neighbours and then resamples the
+frame onto the reference, and both steps blur. Bayer drizzle skips both: every raw sample keeps its own
+colour and is placed where it falls on the finer grid, spread over the four output pixels around it in
+proportion to how close it lands. One frame covers only part of each colour's grid. Frames that were
+dithered, moved by a few pixels and some fraction of a pixel between exposures, land on different parts,
+so together they fill it. The weights are kept per colour, and the outlier clip works on each colour's
+samples. Where no frame put a sample of some colour, the gap is filled from the samples around it, and
+the report gives how much was filled and how many positions within the 2 by 2 colour pattern the frames
+reached. It warns when more than a tenth of the samples were filled or the frames reached fewer than
+half of those positions. The tests in `astrocore/tests/test_drizzle.py` stack a field of undersampled
+stars (about one pixel across) from 24 dithered frames: the stars come out about 30% narrower than in
+the plain stack, with the same sky level, colour and total light, and 8 frames that never moved get the
+warning.
+
+**Why.** A short lens or large pixels can make stars smaller than two pixels, and then the sensor's
+grid, and the colour filter pattern on top of it, set the detail more than the sky does. Dithering
+samples the sky at many sub-pixel positions, and drizzle puts those samples back where they belong.
+It costs noise per output pixel and memory (four times the pixels at 2x), so it is off by default and
+only worth it for undersampled fields with plenty of dithered frames.
+
 ## Combining the nights
 
 All nights' stacks of a target and optics, with `use` set to `yes`, are combined into one image
