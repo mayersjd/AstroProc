@@ -173,7 +173,7 @@ holds [2]:
 |---|---|
 | `combined_float32.tif`, `combined.fits` | All nights combined, linear |
 | `contribution.jpg` | Which night's stack dominates where |
-| `finished/natural.jpg`, `hdr.jpg`, `enhanced.jpg` | The finished pictures, and 16-bit TIFF copies |
+| `finished/natural.jpg`, `hdr.jpg`, `enhanced.jpg` | The finished pictures, and 16-bit TIFF copies. Each carries its processing history as XMP: deepskyproc's version, the look, the finish options and the night stacks behind it, by name only |
 | `finished/linear_calibrated_float32.tif`, `.fits` | Cropped, gradient removed, colour calibrated and noise reduced, still linear: start here to finish by hand |
 | `finished/chart.jpg` | With a plate solve: a sky grid and the catalogued objects in the field |
 | `finished/colour_calibration.jpg` | With photometric colour: each matched star's measured against expected colour |

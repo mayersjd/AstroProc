@@ -566,6 +566,13 @@ def main() -> int:
                                                "linear_calibrated_float32.tif", "compare.jpg",
                                                "background_model.jpg")) and (cdir.parent / "finish.json").exists(),
               "finish outputs: natural, hdr, enhanced, linear calibrated, diagnostics")
+        from astrocore import xmp
+        for f, look in (("natural.jpg", "natural"), ("natural.tif", "natural"), ("hdr.jpg", "hdr")):
+            hx = xmp.read(fdir / f) or {}
+            check(hx.get("tool") == "deepskyproc" and hx.get("step") == "finish" and hx.get("look") == look
+                  and hx.get("inputs", [""])[0] == "combined_float32.tif" and len(hx.get("inputs", [])) > 1
+                  and hx.get("options", {}).get("stretch"),
+                  f"finished/{f} carries its processing history as XMP ({hx.get('event', {}).get('parameters')})")
         with np.load(cdir / "maps.npz") as z:
             wmap = z["weight"].astype(np.float32)
         (r0, r1), (c0, c1) = frep["crop"]["rows"], frep["crop"]["cols"]

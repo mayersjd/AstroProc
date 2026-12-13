@@ -46,6 +46,7 @@ from astrocore import finish as _dfin
 from astrocore import frames as _frames
 from astrocore import stars as _stars
 from astrocore.events import clean, write_json
+from astrocore import xmp as _xmp
 from astrocore.render import load_npz, read_float, write_float, write_jpeg, write_tiff16
 
 
@@ -435,15 +436,17 @@ def _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep
         looks["hdr"], _ = _dfin.stretch_natural(hc, valid, noise, fsn)
     for name, img in looks.items():
         img = np.where(valid[..., None], img, 0)
-        images.append(write_jpeg(fdir / f"{name}.jpg", img, fs["jpeg_quality"]))
+        hist = _xmp.with_look(name)
+        images.append(write_jpeg(fdir / f"{name}.jpg", img, fs["jpeg_quality"], history=hist))
         if fs["tiff16"]:
-            images.append(write_tiff16(fdir / f"{name}.tif", img))
+            images.append(write_tiff16(fdir / f"{name}.tif", img, history=hist))
     lum = comet.mean(axis=2)
     for name, g in structure_images(lum, x, y, r_coma, noise, fs, valid & ~c_hole).items():
         rgb = np.repeat(g[..., None], 3, axis=2)
-        images.append(write_jpeg(fdir / f"{name}.jpg", rgb, fs["jpeg_quality"]))
+        hist = _xmp.with_look(name)
+        images.append(write_jpeg(fdir / f"{name}.jpg", rgb, fs["jpeg_quality"], history=hist))
         if fs["tiff16"]:
-            images.append(write_tiff16(fdir / f"{name}.tif", rgb))
+            images.append(write_tiff16(fdir / f"{name}.tif", rgb, history=hist))
 
     # tail look, and the same turned with the tail (away from the Sun) to the right
     ts = settings["tail"]
@@ -453,11 +456,11 @@ def _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep
             from .tail import sun_right, tail_look, tail_params
             tp = tail_params(comet, valid & ~c_hole, x, y, r_coma, noise, ts)
             tail_img = tail_look(comet, valid, x, y, tp, fs["saturation"])
-            images.append(write_jpeg(fdir / "tail.jpg", tail_img, fs["jpeg_quality"]))
+            images.append(write_jpeg(fdir / "tail.jpg", tail_img, fs["jpeg_quality"], history=_xmp.with_look("tail")))
             anti = (loc.get("sky") or {}).get("antisolar_deg")
             if ts["sun_right"] and anti is not None:
                 images.append(write_jpeg(fdir / "tail_sun_right.jpg", sun_right(tail_img, x, y, float(anti)),
-                                         fs["jpeg_quality"]))
+                                         fs["jpeg_quality"], history=_xmp.with_look("tail_sun_right")))
         except Exception as e:  # noqa: BLE001
             notes.append(f"tail pictures not made ({type(e).__name__}: {e})")
             rep.warning(notes[-1])
@@ -529,6 +532,14 @@ def _animation(colour, fdir, fs, gains, images, noise, notes, r_coma, rep, rx, r
 
 
 def run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: str = "") -> dict:
+    """The finish step. Its pictures carry the processing history as XMP (astrocore.xmp, #238)."""
+    inputs = ["stack_float32.tif (comet)"] + (["stack_float32.tif (stars)"] if (sdir / "stars").is_dir() else [])
+    hist = _xmp.history("cometproc", None, "finish", settings["finish"], inputs, object_name)
+    with _xmp.processing(hist):
+        return _run_finish(out, sdir, settings, reporter, object_name)
+
+
+def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: str = "") -> dict:
     rep = reporter
     fs = settings["finish"]
     t_start = time.time()

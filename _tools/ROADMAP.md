@@ -513,7 +513,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
   keyed by their inputs, built from `reuse_earlier_stages`.
 - **idea (tier 2, effort M): colour-managed output**: embedded ICC profiles (sRGB, Display P3, Adobe RGB) and
   16-bit wide-gamut TIFFs.
-- **idea (tier 1, effort S-M): processing history in XMP** (#238) in the finished JPEG and TIFF.
 - **idea (tier 2, effort S-M): print and wallpaper export**: sized for a print at a chosen DPI with output
   sharpening, and phone and desktop crops.
 - **idea (tier 1, effort M): a stage gallery** (#239): a before and after picture for each stage of a run, with a

@@ -256,6 +256,16 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
 - Long work reports `progress` at least every few seconds.
 - Finished images: 16-bit TIFF + JPEG, plus 32-bit float TIFF for linear data,
   so a GUI can preview the JPEGs.
+- **Processing history in the pictures** (`astrocore.xmp`, #238): a tool wraps its finish step in
+  `xmp.processing(xmp.history(tool, version, step, options, inputs, object))`, and every JPEG and
+  16-bit TIFF that `astrocore.render.write_jpeg` / `write_tiff16` write inside it carries that history as
+  XMP (`history=` on a call gives one picture its own, as each look does with `xmp.with_look(look)`).
+  The packet has `xmp:CreatorTool`, `xmp:CreateDate`, one `xmpMM:History` event (action `produced`,
+  the tool and astrocore versions as `softwareAgent`, the step, look and inputs as `parameters`) and the
+  `astroproc:` namespace (`https://github.com/mayersjd/AstroProc/ns/xmp/1.0/`): `Tool`, `Version`,
+  `AstrocoreVersion`, `Step`, `Look`, `Object`, `Options` (JSON) and `Inputs` (a bag of names).
+  Inputs go in by file name only and options whose value is a path are left out, because pictures get
+  shared. `xmp.read(path)` gives the history back as a dict. deepskyproc and cometproc write it.
 - **Session health report** (`astrocore.health`): every processing tool writes
   `session_health.json` and `session_health.md` beside a night's `manifest.csv` (deepskyproc,
   cometproc, eclipseproc) or in each capture's folder (planetproc, solarproc, lunarproc, also as

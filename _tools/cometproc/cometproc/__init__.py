@@ -34,7 +34,7 @@ if not _find_astrocore():
 import astrocore as _astrocore  # noqa: E402
 from astrocore import readers as _readers  # noqa: E402
 
-_astrocore.require("cometproc", "1.19.0")
+_astrocore.require("cometproc", "1.21.0")
 _astrocore.set_program("cometproc")     # default reporter name and FITS PROGRAM key
 
 _readers.install()                 # FITS, XISF, JPEG/TIFF and video frames for the frame readers
