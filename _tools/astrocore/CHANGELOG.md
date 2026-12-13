@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.0
+
+- finish.deconvolution (off by default: light, normal or strong): Richardson-Lucy on the linear stack with the star shape measured from the stack's own stars, a shape per part of the field when it varies, and guards against rings, sky noise and clipped cores (#201)
+
 ## 1.22.0
 
 - What changed after an update: `sample_data/run_samples.py --compare` runs the sample library and lists the pictures, report values and files that moved against the last run before it, in `_processed/sample_changes.md` (new `astrocore.runcompare`) (#230)
