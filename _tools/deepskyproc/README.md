@@ -205,6 +205,18 @@ bright cores compressed so they keep their structure; and `enhanced`, `hdr` with
 colour. `eye` is `natural` with every star in its true colour, whatever `finish.star_colour` says
 [25].
 
+**Presets:** a look you like can be kept under a name and used on other targets. `deepskyproc preset
+--save "M42 soft" --run FOLDER` keeps the look options of the newest finished run under FOLDER (its
+`report.json`): `stretch`, `noise_reduction`, `saturation`, the star colour and size, `sky_colour`, the
+stretch details and `looks`. `--preset "M42 soft"` then applies them to a run or the `finish` stage;
+give `--preset` more than once to combine presets, the later one winning. Every choice in the table
+above is also a built-in preset: `stretch-gentle`, `noise-strong`, `stars-white` and so on. The order
+is the defaults, then `--config`, then the presets, then `--set`, so a run with a preset is the same
+run as one with its options typed out. `preset --export NAME --to FILE` writes one small file to pass on,
+and `preset --import FILE` adds one. Presets are kept in `astro_presets.json` in the tools folder (or the
+file `ASTRO_PRESETS` names), shared with AstroProc, whose **Run** tab has a **Preset** field and a
+**Finish presets** command.
+
 **GraXpert:** if [GraXpert](https://github.com/Steffenhir/GraXpert) is installed, its background
 extraction and noise reduction are used instead of the built-in ones (`finish.engine` on `auto`). Any
 GraXpert failure falls back to the built-in methods, with a warning [26].
@@ -254,6 +266,9 @@ stacked in bands of rows, which gives the same result and takes longer; the log 
 ## Other commands
 
 - **`list`** shows what a run would process, for picking with `--only`.
+- **`preset`** lists, shows, saves, deletes, exports and imports finish presets (see *Choosing how the
+  pictures look*): `--list`, `--show NAME`, `--save NAME` (with `--run FOLDER` and/or `--option
+  finish.KEY=VALUE`), `--delete NAME`, `--export NAME --to FILE`, `--import FILE` (with `--name` to rename it).
 - **`inventory`**, **`calibrate`**, **`stack`**, **`integrate`** and **`finish`** run one stage.
 - **`init-config FILE`** writes every setting to a file you can edit and pass with `--config FILE`.
 - **`info`** describes the tool as JSON, for AstroProc.
@@ -277,6 +292,7 @@ The options of `run`, written from the tool's own help:
 | `--set SECTION.KEY=VALUE` | Change one setting, e.g. --set stack.clip_sigma=2.5 (repeatable; the value is JSON, else text) |
 | `--gear-setup SETUP` | The gear setup from the shared gear file (AstroProc's Gear tab); auto = the one matching each light group's camera, lens and folder |
 | `--gear-confirmed` | Carry on when the frames or the measured image scale disagree with the gear setup |
+| `--preset NAME` | Apply a named finish preset (repeatable; a later one wins; see the preset command) |
 | `--review` | Pause at the review points (after the inventory, after stacking) |
 | `--from {inventory,calibrate,stack,integrate,finish}` | First stage to run (e.g. resume after a review) |
 <!-- options run: end -->

@@ -34,6 +34,7 @@ dist/
 # _tools/sample_data/sample_gear.json show the formats; AstroProc's Site and Gear tabs make the files)
 astro_site.json
 astro_gear.json
+astro_presets.json
 
 # Results, photos and logs never belong in the repository
 _processed/
