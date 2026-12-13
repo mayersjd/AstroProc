@@ -85,6 +85,7 @@ SUITES = [
                               ("Site tab", ["tests/site_check.py"], False, False),
                               ("wheel over fields (real Qt)", ["tests/wheel_check.py"], False, False),
                               ("log keeps lines (real Qt)", ["tests/log_check.py"], False, False),
+                              ("command line (real Qt)", ["tests/console_check.py"], False, False),
                               ("setup launcher", ["tests/launcher_check.py"], False, False),
                               ("setup builds the program", ["tests/exe_check.py"], False, False),
                               ("a downloaded release sets up its tools", ["tests/release_check.py"], False, False),
