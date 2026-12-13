@@ -174,12 +174,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   (`stack.drizzle`) and registration already measures sub-pixel shifts. Needs dithered frames; the
   report says when a night was not dithered enough. Pairs with *fields and focal lengths combined*
   below.
-- **idea (tier 1, effort M): deep-sky deconvolution** (#201) (promoted from the *Ideas pool*: PixInsight,
-  Siril, StarTools and ImPPG have it), with the star shape measured in the stack. Richardson-Lucy or
-  similar with regularization against ringing, on the linear stack and before noise reduction, with a
-  protected star mask. `astrocore.lucky.restore` already holds a deconvolution for planets; the new part
-  is a PSF from the stack's own stars, and one that varies across the field when the *field flatness
-  map* shows it must.
 - **idea (tier 1, effort S): more rejection methods** (#204). Winsorized sigma clipping, linear-fit clipping
   (for large stacks) and generalized extreme studentized deviate (ESD, for small ones), picked by frame
   count when `stack.rejection` is `auto`. The stacks use leave-one-out sigma clipping with Student-t

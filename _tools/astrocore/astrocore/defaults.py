@@ -147,6 +147,11 @@ DEFAULTS: dict = {
                                       # optics gave on other targets), "image", "equipment", "none"
         "balance_min_stars": 40,      # fewer stars than this: the image's own balance isn't trusted (auto)
         "balance_tolerance": 1.3,     # own balance differs from the equipment's by more than this factor (auto)
+        "deconvolution": "off",       # sharpen with the PSF measured from the stack's own stars (Richardson-Lucy, on
+                                      # the linear picture before noise reduction; clipped stars and the sky's
+                                      # noise are left alone): "off", "light", "normal" or "strong"
+        "deconvolution_iterations": None,  # detailed: Richardson-Lucy iterations; None = from deconvolution
+                                      # (light 6, normal 12, strong 25)
         "noise_reduction": "normal",  # noise reduction: "off", "light", "normal" or "strong" (sets denoise and
                                       # colour_denoise below, unless those are given)
         "denoise": None,              # detailed: luminance noise reduction (0 = off, 1 = normal, 2 = strong); None = from noise_reduction
