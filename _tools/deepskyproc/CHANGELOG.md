@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.10.0
+
+- stack.drizzle (off by default): Bayer drizzle at 1.5x or 2x for undersampled, dithered fields; the report says how well the night was dithered and warns when it was not enough; the gear check and plate solve use the drizzled scale (#200)
+
 ## 1.9.0
 
 - finish.deconvolution: sharpen the linear stack with the star shape measured from its own stars, off by default (#201)
