@@ -405,13 +405,6 @@ captures only so far.
   from its parts (for example "SCT 2000 mm / L-Pro / reducer x0.63 / camera"), updated as parts change
   and editable by hand; a typed name is never overwritten. A rename must update the folder assignments
   with it. **ask:** the order of the parts.
-- **idea (tier 1, effort S-M): command console under the log** (#214). A one-line input that understands
-  AstroProc and tool commands only (not a general shell), for example `cometproc run --target "C/2020 F3"
-  --from stack`. Enter adds the run to the queue, Shift+Enter runs it now, so every typed run goes through
-  the queue. The command is parsed into the same `Job` the Run tab builds, from the tools' own `info` and
-  `--help`. Also: history, tab-completion, and a few helper commands (`queue`, `continue`, `cancel`,
-  `tools`, `help <tool>`). **Not planned:** an embedded general terminal (no terminal widget in PySide6,
-  and a shell can start runs the queue doesn't know about).
 - **idea (tier 2, effort M): watch folder and unattended runs.** AstroProc watches the folder a capture
   program (N.I.N.A., ASIAIR, SharpCap) writes to, runs the inventory on new frames as they land so bad
   ones show with their reasons by morning, and can run the whole pipeline when frames stop arriving.

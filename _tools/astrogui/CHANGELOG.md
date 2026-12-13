@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.24.0
+
+- A command line under the log: type a tool command, Enter adds it to the queue and Shift+Enter runs it now. It is checked against the tool's own commands and options first, with history, Tab completion and `queue`, `continue`, `cancel`, `tools` and `help` (#214)
+
 ## 1.23.0
 
 - **Gear seen in your runs, offered in the Gear tab** (#234): a camera or focal length that the newest runs recorded (`gear.json`, a capture's `session.json` or `report.json`: new `core/gearseen.py`) and that none of your setups matches is offered above the tabs, with **Add** (the camera, lens or telescope and a setup, unsaved, the new setup shown, or the camera when its pixel size is still to type) and **Not now** (hidden until AstroProc starts again). Nothing changes until Add and nothing is written until Save. Needs astrocore 1.20.0 for the offers; with an older one the tab works as before (#234)

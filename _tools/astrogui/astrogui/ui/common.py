@@ -487,6 +487,7 @@ def apply_dark_theme(app: QApplication) -> None:
         QFrame#tourcard { background: #30353e; border: 1px solid #9aa6f2; border-radius: 6px; }
         QFrame#tourcard QLabel { background: transparent; border: none; }
         QLabel#muted { color: #9aa5b1; }
+        QLabel#errortext { color: #ff8a80; }
         QLabel#title { font-size: 15pt; font-weight: bold; }
         QLabel#subtitle { color: #9aa5b1; }
         QLabel#empty { color: #9aa5b1; padding: 18px; }

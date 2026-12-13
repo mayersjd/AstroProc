@@ -258,6 +258,12 @@ class MainWindow(QMainWindow):
         self.queue.job_finished.connect(self._job_finished)
         self.queue_panel.job_selected.connect(self._job_selected)
         self.progress.continue_requested.connect(self._continue)
+        con = self.progress.console
+        con.set_settings(self.app_settings)
+        con.tools_provider = lambda: self.tools
+        con.root_provider = lambda: self.run_panel.root.text().strip() or self.library
+        con.job_requested.connect(self._console_job)
+        con.helper_requested.connect(self._console_helper)
         self.progress.cancel_requested.connect(self._cancel)
         self.progress.show_results.connect(self._show_results)
         self.progress.report_requested.connect(self.bug_report)
@@ -688,9 +694,9 @@ class MainWindow(QMainWindow):
         QApplication.quit()
 
     # ---------------------------------------------------------------- runs
-    def _run_requested(self, job: Job, now: bool) -> None:
+    def _run_requested(self, job: Job, now: bool) -> bool:
         if not self._new_enough(job):
-            return
+            return False
         busy = self.queue.running_job is not None
         self.queue.add(job, front=now, start=now)
         if now and busy:
@@ -698,6 +704,7 @@ class MainWindow(QMainWindow):
                                          "(see the Queue tab).", 10000)
         elif not now:
             self.statusBar().showMessage(f"Queued: {job.describe()}. Start the queue in the Queue tab.", 10000)
+        return True
 
     def _new_enough(self, job: Job) -> bool:
         """The duplicate-run guard (#224): when an earlier finished run had the same inputs, settings and
@@ -821,6 +828,54 @@ class MainWindow(QMainWindow):
             return
         if self.queue.running_job is not None and self.queue.running_job is not nxt:
             self.statusBar().showMessage("Queued to continue after the current run.", 10000)
+
+    # ---------------------------------------------------------------- the command line (#214)
+    def _console_job(self, job: Job, now: bool) -> None:
+        """A typed run: with the tool's settings from the Settings tab, as the Run tab's would have, then queued
+        through the same guard."""
+        tool = self.tools.get(job.tool)
+        if tool is not None:
+            label, cfg, _dirty, problems = self.settings_panel.config_for(tool)
+            if problems:
+                self.progress.console.say(f"{tool_title(tool)}'s settings need fixing first (Settings tab): "
+                                          + "; ".join(problems[:3]), error=True)
+                return
+            job.profile, job.config = label, cfg
+        if job.overwrite and QMessageBox.question(
+                self, "Overwrite results", "Write into the newest existing results folder, replacing what's there?") \
+                != QMessageBox.StandardButton.Yes:
+            self.progress.console.say("Nothing was queued.")
+            return
+        if not self._run_requested(job, now):
+            self.progress.console.say("Nothing was queued.")
+
+    def _console_helper(self, name: str, args: list) -> None:
+        con = self.progress.console
+        if name == "queue":
+            lines = []
+            running = self.queue.running_job
+            if running is not None:
+                lines.append(f"Running: {running.describe()}")
+            lines += [f"{i}. {j.describe()}" for i, j in enumerate(self.queue.queued(), 1)]
+            paused = self._last_paused()
+            if paused is not None:
+                lines.append(f"Paused for review: {paused.describe()} (type continue)")
+            con.say("\n".join(lines) or "The queue is empty.")
+        elif name == "continue":
+            paused = self._last_paused()
+            if paused is None:
+                con.say("No run is waiting for review.", error=True)
+                return
+            con.say(f"Continuing: {paused.describe()}")
+            self._continue(paused, None)
+        elif name == "cancel":
+            if self.queue.running_job is None:
+                con.say("No run is going.", error=True)
+                return
+            self._cancel()
+
+    def _last_paused(self) -> Job | None:
+        return next((j for j in reversed(self.queue.jobs) if j.status == STATUS_PAUSED and j.resume_from), None)
 
     def _cancel(self) -> None:
         j = self.queue.running_job

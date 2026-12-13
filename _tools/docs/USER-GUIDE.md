@@ -115,6 +115,18 @@ To process again from a later stage, for example to finish with other settings, 
 **All stages, starting at**. The earlier stages' results are reused, and the new results go into a
 new folder.
 
+### Typing a run
+
+Under the log is a command line. If you know a tool's commands, you can type a run there as you would
+on a terminal, for example `cometproc run --target "C/2020 F3" --from stack`. **Enter** adds it to the
+queue, and **Shift+Enter** starts it now. It is checked first: a tool, command or option the tool
+doesn't have is refused with the reason, and nothing is queued. With no `--root`, it uses the folder
+chosen on the **Run** tab, and it always uses the tool's settings from the **Settings** tab.
+
+**Tab** completes tools, commands, options and their values, and **Up** and **Down** go through what you
+typed before. It also takes `queue`, `continue` (a run paused for review), `cancel`, `tools` and
+`help`, or `help` and a tool's name for that tool's options.
+
 For deep-sky pictures, a look you like can be kept as a **finish preset**. Choose the **Finish presets**
 command, type a name in **Save** and pick the finished run in **Run**. Then type that name in the
 **Preset** field when you finish another target. Every choice of the stretch, the noise reduction and the

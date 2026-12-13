@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QProgressBar, QPushB
 
 from ..core.jobs import (EXIT_TEXT, STATUS_FAILED, STATUS_NOTHING, STATUS_PAUSED, STATUS_RUNNING, WARN_ITEM, EventTracker, Job,
                          review_text)
+from .console_line import ConsoleLine
 from .common import (BUG_REPORT_TIP, DISABLED_TEXT, LOG_COLOUR, MUTED, NAVY, STATUS_COLOUR, SURFACE, STATUS_TEXT, ChipStrip, ElidedLabel,
                      FlowLayout, WrapLabel, open_path, scaled_font, set_applies, show_in_folder, status_html)
 
@@ -194,6 +195,9 @@ class ProgressPanel(QWidget):
         self.idle_hint = ElidedLabel(IDLE_HINT, min_width=40)      # one line, so the idle panel stays one line
         self.idle_hint.setObjectName("muted")
         lay.addWidget(self.idle_hint)
+        # the command line (#214): always there, idle or not, so a run can be typed at any time
+        self.console = ConsoleLine()
+        lay.addWidget(self.console)
         self._busy_parts = (self.chip_strip, self.bar, self.msg, self.session_lab, self.log, self.results_btn,
                             self.log_btn, self.report_btn, self.cancel_btn)
         self._refresh_buttons()
