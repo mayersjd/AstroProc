@@ -68,6 +68,7 @@ class Frame(FrameBase):
     stars: int = 0
     fwhm_px: float = float("nan")   # median star FWHM, full-resolution pixels
     elong: float = float("nan")     # median star elongation (major/minor axis)
+    temperature_c: float = float("nan")   # the camera's (or the air's) temperature the file records, °C (#233)
     auto_class: str = ""
     cls: str = ""                   # final class (auto unless set by hand)
     group: str = ""                 # light group / calibration set
@@ -336,7 +337,11 @@ def _read_exif_exifread(path: Path, gps: bool = False) -> dict:
     import exifread
 
     with open(path, "rb") as fh:
-        tags = exifread.process_file(fh, details=False)
+        try:            # details: the maker notes too, where a camera keeps its temperature
+            tags = exifread.process_file(fh, details=True, extract_thumbnail=False)
+        except TypeError:   # an exifread without extract_thumbnail
+            fh.seek(0)
+            tags = exifread.process_file(fh, details=True)
 
     def get(*names):
         for n in names:
@@ -376,11 +381,41 @@ def _read_exif_exifread(path: Path, gps: bool = False) -> dict:
     model = get("Image Model")
     if model is not None:
         out["camera"] = str(model.values).strip()
+    temp = temperature_from_tags(tags)
+    if temp is not None:
+        out["temperature_c"] = temp
     if gps:
         where = gps_from_tags(tags)
         if where:
             out["gps"] = where
     return out
+
+
+TEMPERATURE_TAGS = ("MakerNote CameraTemperature", "MakerNote SensorTemperature", "EXIF AmbientTemperature",
+                    "EXIF Tag 0x9400")    # Canon (and Olympus) maker notes; EXIF 2.31's ambient temperature
+TEMPERATURE_RANGE = (-50.0, 80.0)        # outside this a reading is no temperature (a camera that leaves it 0)
+
+
+def temperature_from_tags(tags: dict) -> float | None:
+    """The temperature (°C) an exifread tag set records, or None. Canon's maker note keeps the camera's
+    temperature (exifread shows it as "25 C"); EXIF 2.31 has the air's (AmbientTemperature)."""
+    import re
+    for name in TEMPERATURE_TAGS:
+        tag = tags.get(name)
+        if tag is None:
+            continue
+        vals = getattr(tag, "values", None)
+        try:
+            if isinstance(vals, list) and vals and not isinstance(vals[0], (int, str)):
+                v = _ratio_to_float(vals[0])            # a rational (AmbientTemperature)
+            else:
+                m = re.search(r"-?\d+(?:\.\d+)?", str(getattr(tag, "printable", "") or vals))
+                v = float(m.group(0)) if m else float("nan")
+        except (TypeError, ValueError, ZeroDivisionError):
+            continue
+        if math.isfinite(v) and TEMPERATURE_RANGE[0] <= v <= TEMPERATURE_RANGE[1]:
+            return round(v, 1)
+    return None
 
 
 def gps_from_tags(tags: dict, rounded: bool = True) -> dict | None:

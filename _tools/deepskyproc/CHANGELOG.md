@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.7.0
+
+- **How often to refocus** (#233): `session_health.md` charts star size and temperature through the night (`session_health_focus.png`) and suggests a refocus interval in minutes and degrees; manifest.csv gains `temperature_c`. Needs astrocore 1.19.0 (#233)
+
 ## 1.6.0
 
 - Names each run's cover picture in `cover.json`: the finished natural look, else a stack's preview; needs astrocore 1.18.0 (#212)

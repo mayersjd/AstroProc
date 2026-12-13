@@ -160,7 +160,7 @@ Each night's folder, `_processed/<target>/<date>_processed-<date and time>_v<ver
 | `manifest.csv` | One row per frame: its measurements, class, grade and notes. You can edit it. |
 | `calibration_plan.csv` | Each light group's bias, dark and flat. You can edit it. |
 | `contact_sheets/` | Thumbnails of every frame, by class, and `tiles.json`: where each frame is on its sheet (AstroProc shows why a frame was rejected on hover) |
-| `session_health.md` | What happened during the night, as a timeline |
+| `session_health.md` | What happened during the night, as a timeline, and how often to refocus (star size against time and temperature, charted in `session_health_focus.png`) |
 | `capture_advice.md` | What to change next time: sub length, dithering, sampling |
 | `stacks/<group>/stack_float32.tif`, `stack.fits` | Each light group's linear stack |
 | `stacks/<group>/preview.jpg` | A first look at the stack |

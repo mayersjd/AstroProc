@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.0
+
+- **How often to refocus** (#233): `session_health.md` charts star size and temperature through the night (`session_health_focus.png`) and suggests a refocus interval in minutes and degrees; manifest.csv gains `temperature_c`. Needs astrocore 1.19.0 (#233)
+
 ## 0.27.0
 
 - Names each run's cover picture in `cover.json`: the finished composite, else a stack's preview; needs astrocore 1.18.0 (#212)
