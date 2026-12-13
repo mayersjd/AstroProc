@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QFrame, QLabel, QLayout, QListWidget, QListWidgetItem, QMainWindow,
+from PySide6.QtWidgets import (QApplication, QFrame, QInputDialog, QLabel, QLayout, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QScrollArea, QSplitter, QToolBar, QToolButton, QVBoxLayout,
                                QWidget)
 
@@ -258,6 +258,7 @@ class MainWindow(QMainWindow):
         self.queue.job_finished.connect(self._job_finished)
         self.queue_panel.job_selected.connect(self._job_selected)
         self.progress.continue_requested.connect(self._continue)
+        self.progress.frames_requested.connect(self.open_frames)
         con = self.progress.console
         con.set_settings(self.app_settings)
         con.tools_provider = lambda: self.tools
@@ -829,6 +830,24 @@ class MainWindow(QMainWindow):
         if self.queue.running_job is not None and self.queue.running_job is not nxt:
             self.statusBar().showMessage("Queued to continue after the current run.", 10000)
 
+    def open_frames(self, folders: list):
+        """The frame browser for a paused run's night (#202): the one night, or the night picked from a list."""
+        from ..core import framebrowser
+        from .frames_dialog import FramesDialog
+        found = [(f, framebrowser.manifest_of(f)) for f in folders]
+        found = [(f, m) for f, m in found if m is not None]
+        if not found:
+            return None
+        if len(found) > 1:
+            labels = [Path(f).name for f, _ in found]
+            text, ok = QInputDialog.getItem(self, "Check frames", "Which night's frames?", labels, 0, False)
+            if not ok:
+                return None
+            found = [found[labels.index(text)]]
+        dlg = FramesDialog(found[0][1], self)
+        dlg.show()
+        return dlg
+
     # ---------------------------------------------------------------- the command line (#214)
     def _console_job(self, job: Job, now: bool) -> None:
         """A typed run: with the tool's settings from the Settings tab, as the Run tab's would have, then queued
@@ -850,6 +869,7 @@ class MainWindow(QMainWindow):
             self.progress.console.say("Nothing was queued.")
 
     def _console_helper(self, name: str, args: list) -> None:
+        self.progress.frames_requested.connect(self.open_frames)
         con = self.progress.console
         if name == "queue":
             lines = []

@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileSyste
                                QListWidgetItem, QMessageBox, QPushButton, QSplitter, QToolTip, QTreeView, QVBoxLayout,
                                QWidget)
 
-from ..core import contactsheet, gearinfo, runs
+from ..core import contactsheet, framebrowser, gearinfo, runs
 from . import look
 from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, muted, open_path,
                      set_applies, show_in_folder)
@@ -247,9 +247,14 @@ class ResultsPanel(QWidget):
         self.compare_btn.setToolTip("Which settings differ between this run and another run of the same target, "
                                     "from what each run's report.json recorded")
         self.compare_btn.clicked.connect(self.compare_settings)
+        self.frames_btn = QPushButton("Frames…")
+        self.frames_btn.setToolTip("Step through the run's light frames with their grades and why a frame was "
+                                   "rejected, and accept or reject one by hand (kept in the run's manifest.csv)")
+        self.frames_btn.clicked.connect(lambda: self.open_frames())
         nbtn = QVBoxLayout()
         nbtn.addWidget(self.note_btn)
         nbtn.addWidget(self.compare_btn)
+        nbtn.addWidget(self.frames_btn)
         nbtn.addStretch(1)
         nbl.addLayout(nbtn)
         self.note_box.hide()
@@ -489,6 +494,7 @@ class ResultsPanel(QWidget):
         if run is None:
             self.note_box.hide()
             return
+        self.frames_btn.setVisible(framebrowser.has_frames(run.path))
         text = runs.read_note(run.path)
         if text:
             self.note_lab.setText("<b>Your note</b><br>" + html.escape(text, quote=False).replace("\n", "<br>"))
@@ -518,6 +524,17 @@ class ResultsPanel(QWidget):
         self._show_note(self.folder or self._note_run)
         self.refresh_latest()
         return True
+
+    def open_frames(self):
+        """The frame browser for the run shown (#202); returns the dialog, or None when the run has no frames."""
+        from .frames_dialog import FramesDialog
+        m = framebrowser.manifest_of(self._note_run) if self._note_run is not None else None
+        if m is None:
+            return None
+        dlg = FramesDialog(m, self)
+        dlg.changed.connect(lambda _m: self._show_summary(self.folder) if self.folder else None)
+        dlg.show()
+        return dlg
 
     def compare_settings(self, other: Path | None = None):
         """Compare the settings of the run shown with another run of the same target (chosen from a list unless

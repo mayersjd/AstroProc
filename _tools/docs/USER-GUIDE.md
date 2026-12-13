@@ -111,6 +111,12 @@ The message says what to check, such as which frames it rejected. Press **Contin
 happy. A run can also pause at a **gear check**, when the photos don't match the setup it would use:
 fix the setup in the **Gear** tab and run again, or press **Continue** to use it anyway.
 
+For deep-sky and comet nights, **Check frames…** on a paused run (or **Frames…** on a run in the
+**Results** tab) steps through the night's photos in the order you took them, with each one's grade and
+why it was rejected. Use the arrow keys to blink through them, and press **Accept** or **Reject** to
+overrule the tool, or **Tool's choice** to undo that. Each choice is saved in the run's `manifest.csv` at
+once, so **Continue**, and any later run of that night, uses it.
+
 To process again from a later stage, for example to finish with other settings, choose that stage in
 **All stages, starting at**. The earlier stages' results are reused, and the new results go into a
 new folder.

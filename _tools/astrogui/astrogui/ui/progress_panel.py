@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QProgressBar, QPushB
 
 from ..core.jobs import (EXIT_TEXT, STATUS_FAILED, STATUS_NOTHING, STATUS_PAUSED, STATUS_RUNNING, WARN_ITEM, EventTracker, Job,
                          review_text)
+from ..core import framebrowser
 from .console_line import ConsoleLine
 from .common import (BUG_REPORT_TIP, DISABLED_TEXT, LOG_COLOUR, MUTED, NAVY, STATUS_COLOUR, SURFACE, STATUS_TEXT, ChipStrip, ElidedLabel,
                      FlowLayout, WrapLabel, open_path, scaled_font, set_applies, show_in_folder, status_html)
@@ -60,6 +61,7 @@ class ProgressPanel(QWidget):
     report_requested = Signal(object)                # Job: make its bug-report bundle
     retry_requested = Signal(object)                 # Job: run it again (the failed run's banner)
     copy_error_requested = Signal(object)            # Job: copy its crash's error and stack trace (#241)
+    frames_requested = Signal(list)                  # the run folders with frames to check (#202)
     idle_changed = Signal(bool)                      # True: no run shown, the panel is one line
 
     def __init__(self, parent=None):
@@ -130,8 +132,13 @@ class ProgressPanel(QWidget):
         self.review_show = QPushButton("Look at it in Results")
         self.review_show.setToolTip("The pictures and files so far, in the Results tab")
         self.review_show.clicked.connect(self._show_results)
+        self.review_frames = QPushButton("Check frames…")
+        self.review_frames.setToolTip("Step through the night's light frames with their grades, and accept or reject "
+                                      "one by hand before the run goes on")
+        self.review_frames.clicked.connect(lambda: self.job and self.frames_requested.emit(self.frame_runs(self.job)))
         bb.addWidget(self.review_open)
         bb.addWidget(self.review_show)
+        bb.addWidget(self.review_frames)
         bb.addStretch(1)
         self.cont_nopause = QPushButton("Continue to the end")
         self.cont_nopause.setToolTip("Continue and don't pause at later review points (Shift+F8)")
@@ -207,6 +214,11 @@ class ProgressPanel(QWidget):
 
     def is_idle(self) -> bool:
         return self.job is None
+
+    @staticmethod
+    def frame_runs(job: Job) -> list[str]:
+        """The run's folders (one a night) whose frames can be checked: those with a manifest.csv of lights."""
+        return [str(v) for v in dict.fromkeys(job.sessions.values()) if v and framebrowser.has_frames(v)]
 
     def _set_idle(self, idle: bool) -> None:
         """With no run to show, the panel is one line and a hint, not an empty progress bar and log box that
@@ -360,6 +372,7 @@ class ProgressPanel(QWidget):
                         f"<b>{_breakable(nxt)}</b>{again}.")
             self.banner_lab.setText(
                 f"<b>Paused for review.</b> {_breakable(review_text(job.review_message))}<br><br>{what}")
+            self.review_frames.setVisible(bool(self.frame_runs(job)))
             set_applies(self.cont_nopause, job.resume_review,
                         "There are no later review points: Continue already runs to the end.")
             self.banner.show()
