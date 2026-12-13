@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.0
+
+- What changed after an update: `sample_data/run_samples.py --compare` runs the sample library and lists the pictures, report values and files that moved against the last run before it, in `_processed/sample_changes.md` (new `astrocore.runcompare`) (#230)
+
 ## 1.21.0
 
 - Finished JPEG and TIFF pictures carry their processing history as XMP: the tool and its version, the step and look, the options and the files they were made from, by name only (new `astrocore.xmp`; `render.write_jpeg` and `write_tiff16` take `history=`) (#238)
