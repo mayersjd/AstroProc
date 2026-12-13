@@ -57,6 +57,7 @@ def result_folder(j: Job | None) -> str | None:
 class ProgressPanel(QWidget):
     continue_requested = Signal(object, object)     # Job, review (True/False/None = as the tool says)
     cancel_requested = Signal()
+    hold_requested = Signal()                        # pause the running run, or resume it (#235)
     show_results = Signal(str)                       # folder
     report_requested = Signal(object)                # Job: make its bug-report bundle
     retry_requested = Signal(object)                 # Job: run it again (the failed run's banner)
@@ -96,10 +97,15 @@ class ProgressPanel(QWidget):
         self.report_btn = QPushButton("Bug report")
         self.report_btn.setToolTip(BUG_REPORT_TIP)
         self.report_btn.clicked.connect(lambda: self.job and self.report_requested.emit(self.job))
+        self.held = False
+        self.hold_btn = QPushButton("Pause run")
+        self.hold_btn.setToolTip("Stop this run where it is, to free the computer for a while, and carry on later "
+                                 "from the same point")
+        self.hold_btn.clicked.connect(self.hold_requested.emit)
         self.cancel_btn = QPushButton("Cancel run")
         self.cancel_btn.setToolTip("Stop this run now (you are asked first)")
         self.cancel_btn.clicked.connect(self.cancel_requested.emit)
-        for b in (self.results_btn, self.log_btn, self.report_btn, self.cancel_btn):
+        for b in (self.results_btn, self.log_btn, self.report_btn, self.hold_btn, self.cancel_btn):
             top.addWidget(b)
         lay.addLayout(top)
 
@@ -244,6 +250,7 @@ class ProgressPanel(QWidget):
         was_idle = self.job is None
         self.job = job
         self.tracker = tracker
+        self.held = False
         if was_idle:
             self._set_idle(False)
         self.title.setText(job.describe())
@@ -423,9 +430,16 @@ class ProgressPanel(QWidget):
         pal.setColor(QPalette.ColorRole.HighlightedText, QColor(NAVY))
         self.bar.setPalette(pal)
 
+    def set_held(self, held: bool) -> None:
+        """The shown run has been paused by the user, or carries on (#235)."""
+        self.held = held
+        self._refresh_buttons()
+
     def _refresh_buttons(self) -> None:
         j = self.job
+        self.hold_btn.setText("Resume run" if self.held else "Pause run")
         for b, ok, why in ((self.cancel_btn, bool(j and j.status == STATUS_RUNNING), "This run isn't going."),
+                           (self.hold_btn, bool(j and j.status == STATUS_RUNNING), "This run isn't going."),
                            (self.results_btn, bool(j and self._result_folder()), "This run has written no results yet."),
                            (self.log_btn, bool(j and j.log_path), "This run has no log yet."),
                            (self.report_btn, bool(j and j.log_path), "This run has no log yet.")):
