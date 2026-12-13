@@ -35,9 +35,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
 
 ## The whole suite
 
-- **idea (tier 1, effort S-M): a horizon for each site** (#196). Extends the shared site file: named sites,
-  each with a horizon profile (an azimuth and altitude table, imported from the plain-text formats
-  other planners write, or edited in the site editor), used by astroplan (see there). Local only.
 - **idea (tier 1, effort S): XISF read and write** (#197). PixInsight's native format: lights saved by
   PixInsight-based workflows load, and linear results open there with their metadata. Check the licence
   of any Python reader before adding one, and credit it in `DATA-CREDITS.md`.

@@ -73,7 +73,8 @@ nothing is off, they need to know your equipment and where you are.
   with any reducer, Barlow lens or filter you use. You can add several setups. Each tool works out
   which setup took each set of photos.
 - **Site tab:** add where you observe from. The tools use it to place the Sun, the Moon, the planets
-  and eclipses in your sky.
+  and eclipses in your sky. If trees or houses block part of your sky, add a horizon profile there, typed
+  in or imported from another program's horizon file.
 
 Both are saved in your AstroProc folder (`_tools/astro_gear.json` and `_tools/astro_site.json`),
 and every tool reads them.

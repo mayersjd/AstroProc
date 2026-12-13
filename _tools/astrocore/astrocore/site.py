@@ -16,6 +16,16 @@ can tell (eclipseproc reads the frames' GPS) takes the nearest saved site within
 is locked: a locked site is always used, as a camera's locked gear setup is. An older one-site file
 (version 1, the site's fields at the top level) still loads, as a single unlocked site.
 
+A site may carry a horizon profile, what blocks the sky there (trees, houses), as [azimuth, altitude]
+points in degrees, azimuth from north through east:
+
+        {"name": "Home", ..., "horizon": [[0, 12], [90, 25], [180, 8], [270, 15]]}
+
+horizon_altitude() gives the horizon's altitude at any azimuth, joining the points with straight lines
+all the way round. read_horizon() reads the plain-text lists other programs write (one "azimuth altitude"
+pair a line, as in N.I.N.A.'s .hrz files and Stellarium's horizon_list), and horizon_text() writes one.
+A site without a profile has a flat horizon at 0 degrees.
+
 A tool uses it when its own settings give no site: a site in a tool's settings profile, or one
 given on its command line (--site, --set), always wins. fill() does that for a tool's settings
 section, whatever its keys are called.
@@ -41,6 +51,7 @@ EXAMPLE_NAME = "astro_site.example.json"
 VERSION = 2
 MATCH_KM = 25.0                            # a saved site this close to the frames' GPS is where they were taken
 FIELDS = ("name", "latitude", "longitude", "elevation_m", "timezone")
+HORIZON_MAX = 3600                         # points in one profile: a point every 0.1 degree is plenty
 NO_TIMEZONE = (None, "", "local")          # "local": this computer's zone, which the tools assume anyway
 
 
@@ -87,8 +98,33 @@ def normalise(data: dict) -> dict:
     s["elevation_m"] = 0.0 if h is None else h
     tz = data.get("timezone")
     s["timezone"] = str(tz).strip() if tz not in (None, "") else "local"
+    s.pop("horizon", None)
+    hz = normalise_horizon(data.get("horizon"))
+    if hz:
+        s["horizon"] = hz                  # left out when there is none, so an older file stays as it was
     s["version"] = VERSION
     return s
+
+
+def normalise_horizon(points) -> list[list[float]] | None:
+    """A horizon profile as [[azimuth, altitude], ...] floats, sorted by azimuth; a point at 360 is the one at
+    0 (dropped when the list has both, as lists that go all the way round do). None for no profile. Raises ValueError for something that is not a list of number pairs."""
+    if points is None or points == []:
+        return None
+    if not isinstance(points, (list, tuple)):
+        raise ValueError(f"horizon is not a list of [azimuth, altitude] points: {points!r}")
+    out = []
+    for i, pt in enumerate(points):
+        if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+            raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
+        az, alt = _num(pt[0], f"horizon point {i + 1}'s azimuth"), _num(pt[1], f"horizon point {i + 1}'s altitude")
+        if az is None or alt is None:
+            raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
+        out.append([az, alt])
+    if any(p[0] == 360 for p in out):
+        has_north = any(p[0] == 0 for p in out)
+        out = [p for p in out if p[0] != 360] + ([] if has_north else [[0.0, next(p[1] for p in out if p[0] == 360)]])
+    return sorted(out, key=lambda p: p[0])
 
 
 def validate(site: dict) -> list[str]:
@@ -105,7 +141,76 @@ def validate(site: dict) -> list[str]:
     h = site.get("elevation_m") or 0.0
     if not -500 <= h <= 9000:
         out.append(f"elevation {h} m is not a height on Earth (-500 to 9000 m)")
+    out += horizon_problems(site.get("horizon"))
     return out
+
+
+def horizon_problems(points) -> list[str]:
+    """What is wrong with a (normalised) horizon profile; [] when it is fine or there is none."""
+    if not points:
+        return []
+    out = []
+    if len(points) > HORIZON_MAX:
+        out.append(f"the horizon has {len(points)} points; at most {HORIZON_MAX}")
+    for az, alt in points:
+        if not 0 <= az < 360:
+            out.append(f"horizon point [{az:g}, {alt:g}]: azimuth {az:g} is outside 0 to 360 degrees")
+        if not -90 <= alt <= 90:
+            out.append(f"horizon point [{az:g}, {alt:g}]: altitude {alt:g} is outside -90 to 90 degrees")
+    azs = [p[0] for p in points]
+    dup = sorted({a for a in azs if azs.count(a) > 1})
+    if dup:
+        out.append("the horizon has two altitudes at azimuth " + ", ".join(f"{a:g}" for a in dup))
+    return out
+
+
+def horizon_altitude(points, azimuth: float) -> float:
+    """The horizon's altitude (degrees) at an azimuth (degrees from north through east), joining a
+    (normalised) profile's points with straight lines all the way round; 0 with no profile, and the one
+    altitude everywhere with a single point."""
+    if not points:
+        return 0.0
+    az = azimuth % 360.0
+    if len(points) == 1:
+        return float(points[0][1])
+    for (a0, h0), (a1, h1) in zip(points, points[1:], strict=False):
+        if a0 <= az <= a1:
+            return h0 if a1 == a0 else h0 + (h1 - h0) * (az - a0) / (a1 - a0)
+    (a0, h0), (a1, h1) = points[-1], points[0]      # across north: from the last point round to the first
+    span = a1 + 360.0 - a0
+    t = ((az - a0) % 360.0) / span
+    return h0 + (h1 - h0) * t
+
+
+def read_horizon(text: str) -> list[list[float]]:
+    """A horizon profile from the plain-text lists other programs write: one "azimuth altitude" pair a line,
+    split by spaces, tabs, a comma or a semicolon (N.I.N.A.'s .hrz, Stellarium's horizon_list, Cartes du
+    Ciel's and APT's horizon files). Blank lines and lines starting with #, ; or // are skipped. Raises
+    ValueError naming the first line that isn't a pair, or a profile that is not valid."""
+    points = []
+    for n, line in enumerate(text.splitlines(), 1):
+        t = line.strip().lstrip("\ufeff")
+        if not t or t.startswith(("#", ";", "//")):
+            continue
+        bits = [b for b in re.split(r"[\s,;]+", t) if b]
+        try:
+            if len(bits) != 2:
+                raise ValueError
+            points.append([float(bits[0]), float(bits[1])])
+        except ValueError:
+            raise ValueError(f"line {n} is not an azimuth and an altitude: {line.strip()[:60]!r}") from None
+    if not points:
+        raise ValueError("no azimuth and altitude pairs found")
+    hz = normalise_horizon(points)
+    problems = horizon_problems(hz)
+    if problems:
+        raise ValueError("; ".join(problems))
+    return hz
+
+
+def horizon_text(points) -> str:
+    """A profile as the plain text read_horizon() reads: one "azimuth altitude" line a point."""
+    return "".join(f"{az:g} {alt:g}\n" for az, alt in (points or []))
 
 
 def _site_list(data: dict) -> tuple[list[dict], str | None]:
@@ -304,8 +409,8 @@ def describe(site: dict | None) -> str:
 # --------------------------------------------------------------------------- checking a hand-edited file (#228)
 
 FIELD_TYPES = {"name": "text", "latitude": "number", "longitude": "number", "elevation_m": "number",
-               "timezone": "text"}
-_TYPE_WORDS = {"text": "text", "number": "a number"}
+               "timezone": "text", "horizon": "points"}
+_TYPE_WORDS = {"text": "text", "number": "a number", "points": "a list of [azimuth, altitude] points"}
 
 
 def _shown(value) -> str:
@@ -314,6 +419,12 @@ def _shown(value) -> str:
     except (TypeError, ValueError):
         text = repr(value)
     return text if len(text) <= 40 else text[:37] + "..."
+
+
+def _points_ok(v) -> bool:
+    return isinstance(v, list) and all(
+        isinstance(p, list) and len(p) == 2
+        and all(not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x) for x in p) for p in v)
 
 
 def known_zone(tz: str) -> bool | None:
@@ -368,7 +479,7 @@ def file_problems(data) -> dict:
                 unknown.append(f"{where}: {k!r} is not a site field (not used)")
                 continue
             kind = FIELD_TYPES[k]
-            ok = v is None or (isinstance(v, str) if kind == "text" else
+            ok = v is None or (isinstance(v, str) if kind == "text" else _points_ok(v) if kind == "points" else
                                not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v))
             if not ok:
                 typed = False
