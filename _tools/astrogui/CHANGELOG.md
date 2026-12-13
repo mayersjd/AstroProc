@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.27.0
+
+- Pause and resume a running run, drag queued runs into a new order, and start the queue by itself at a set time (#235)
+
 ## 1.26.0
 
 - **Over time…** in Results: one target's results from every night, side by side in date order, each with its newest run's cover picture (#232)
