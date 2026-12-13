@@ -18,6 +18,8 @@ import math
 from astrocore import planets as _planets
 from astrocore import site as _site
 
+import numpy as np
+
 D2R = math.pi / 180
 
 # --------------------------------------------------------------------------- sky positions
@@ -216,3 +218,13 @@ def tzinfo_for(tz: str):
 
 def hm(t: dt.datetime | None, tzi) -> str:
     return t.astimezone(tzi).strftime("%H:%M") if t else ""
+
+
+def horizon_alt(points, az):
+    """The site's horizon altitude (degrees) at an azimuth or an array of them, from a horizon profile
+    ([[azimuth, altitude], ...] sorted by azimuth, as astrocore.site keeps it): straight lines between the
+    points all the way round, 0 with no profile."""
+    if not points:
+        return 0.0 if np.isscalar(az) else np.zeros(np.shape(az))
+    out = np.interp(az, [p[0] for p in points], [p[1] for p in points], period=360)
+    return float(out) if np.isscalar(az) else out

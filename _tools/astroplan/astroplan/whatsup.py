@@ -258,8 +258,9 @@ def _orbit_lists(cs, fetch, kinds, lib, offline, rep, settings):
     return bodies, lists_note
 
 
-def _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss, step, sun, ts, when):
-    """Each candidate's altitude through the night (fixed positions for the night; the Moon per step)."""
+def _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss, step, sun, ts, when, hz=()):
+    """Each candidate's altitude through the night (fixed positions for the night; the Moon per step).
+    hz is the site's horizon profile ([azimuth, altitude] points): a target behind it doesn't count as up."""
     # ---- altitudes through the night (fixed positions for the night; the Moon per step)
     ra = np.array([c["ra"] for c in cands]) if cands else np.zeros(0)
     dec = np.array([c["dec"] for c in cands]) if cands else np.zeros(0)
@@ -274,8 +275,10 @@ def _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss
         if moon_matters and illum >= 0.05:
             up = moon_alt > 0
             mf = np.where(up, np.maximum(0.1, 1 - 0.8 * illum * np.where(msep[k] < 60, 1.0, 0.6)), 1.0)
-        obs = dark & (alt[k] >= minalt)
+        high = dark & (alt[k] >= minalt)
+        obs = high & (alt[k] >= sky.horizon_alt(hz, az[k])) if hz else high
         c["hours"] = float(obs.sum() * step / 60)
+        c["hours_blocked"] = float((high & ~obs).sum() * step / 60)
         pool = np.where(obs)[0] if obs.any() else (np.where(dark)[0] if dark.any() else np.arange(len(ts)))
         b = int(pool[np.argmax(alt[k][pool])])
         c.update(best=ts[b], max_alt=float(alt[k][b]), best_az=float(az[k][b]), moon_sep=float(msep[k][b]),
@@ -285,7 +288,8 @@ def _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss
             a1, z1 = alt_az_arrays(np.array([c["ra"]]), np.array([c["dec"]]), lat, lon, [when])
             sun_now = sky.sun_alt(when, lat, lon)
             c["now_alt"], c["now_az"] = float(a1[0, 0]), float(z1[0, 0])
-            c["up_now"] = c["now_alt"] >= minalt and sun_now < KIND_DARK.get(kind, -18.0)
+            c["up_now"] = (c["now_alt"] >= minalt and c["now_alt"] >= sky.horizon_alt(hz, c["now_az"])
+                           and sun_now < KIND_DARK.get(kind, -18.0))
             m_now = sky.moon_alt(when, lat, lon)
             msep_now = sky.separation(c["ra"], c["dec"], m_now[1], m_now[2])
             mfn = 1.0 if (not moon_matters or m_now[0] <= 0 or illum < 0.05) else \
@@ -298,10 +302,15 @@ def _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss
         mo = O.moon_position(np.array([j]))
         t = T.Target("Moon", T.MOON, "Moon", "Moon", command=sky.MOON)
         mdark = sun < KIND_DARK[T.MOON]
-        mobs = mdark & (moon_alt >= minalt)
+        mhigh = mdark & (moon_alt >= minalt)
+        mobs = mhigh
+        if hz:
+            maz = np.array([sky.alt_az(*sky.moon_radec(tk)[:2], lat, lon, tk, of_date=True)[1] for tk in ts])
+            mobs = mhigh & (moon_alt >= sky.horizon_alt(hz, maz))
         mc = {"target": t, "ra": float(mo["ra"][0]), "dec": float(mo["dec"][0]), "mag": float(mo["mag"][0]),
               "night": {"ang_diam": float(mo["ang_diam"][0]), "illum": float(mo["illum"][0])},
-              "hours": float(mobs.sum() * step / 60), "moon_sep": 0.0, "alts": moon_alt}
+              "hours": float(mobs.sum() * step / 60), "hours_blocked": float((mhigh & ~mobs).sum() * step / 60),
+              "moon_sep": 0.0, "alts": moon_alt}
         pool = np.where(mobs)[0] if mobs.any() else np.arange(len(ts))
         b = int(pool[np.argmax(moon_alt[pool])])
         mc.update(best=ts[b], max_alt=float(moon_alt[b]), best_az=0.0,
@@ -312,7 +321,8 @@ def _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss
             m_now = sky.moon_alt(when, lat, lon)
             mc["now_alt"] = m_now[0]
             mc["now_az"] = sky.alt_az(m_now[1], m_now[2], lat, lon, when, of_date=True)[1]
-            mc["up_now"] = m_now[0] >= minalt and sky.sun_alt(when, lat, lon) < KIND_DARK[T.MOON]
+            mc["up_now"] = (m_now[0] >= minalt and m_now[0] >= sky.horizon_alt(hz, mc["now_az"])
+                            and sky.sun_alt(when, lat, lon) < KIND_DARK[T.MOON])
             mc["vis"] = math.sin(math.radians(max(m_now[0], 0))) if mc["up_now"] else 0.0
         else:
             mc["vis"] = _session(np.sin(np.radians(moon_alt[mobs])), step, ss)
@@ -392,7 +402,8 @@ def run_sky(settings: dict, day: dt.date, at: dt.time | None, lib: Path, out: Pa
         cands += _small_bodies(bodies.get(T.ASTEROID), j, float(ss["asteroid_max_mag"]))
     have = {(c["target"].kind, c["target"].name): c for c in cands}
     cands += _watch(list(settings["plan"]["targets"] or []), j, bodies, have, rep)
-    minalt = _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss, step, sun, ts, when)
+    hz = site.get("horizon") or []
+    minalt = _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss, step, sun, ts, when, hz)
     # ---- gear and score
     seeing = float(settings["plan"]["seeing_arcsec"])
     for c in cands:
@@ -482,6 +493,8 @@ def _text(day, when, tzi, tzname, site, ts, sun, setups, up, cands, met, conj, m
              f"{hm(moon['set'], tzi) or '-'}; next new Moon {moon['next_new'].astimezone(tzi):%b %d}, full "
              f"{moon['next_full'].astimezone(tzi):%b %d}",
              "gear: " + "; ".join(s.name for s in setups),
+             *([f"horizon: your site's profile ({len(site['horizon'])} points); targets behind it don't count as up"]
+               if site.get("horizon") else []),
              "orbit lists: " + ("; ".join(lists_note) if lists_note else "not used"), ""]
     tonight = [e for e in ecl if e.get("tonight")]
     for e in tonight:
@@ -567,7 +580,8 @@ def _jsonable(d: dict, tzi) -> dict:
 
 def _cand_json(c: dict, tzi, at_time: bool) -> dict:
     t = c["target"]
-    d = {"target": t.to_dict(), "query": t.name, "magnitude": c["mag"], "hours": c["hours"], "highest": c["max_alt"],
+    d = {"target": t.to_dict(), "query": t.name, "magnitude": c["mag"], "hours": c["hours"],
+         "hours_blocked": c.get("hours_blocked", 0.0), "highest": c["max_alt"],
          "best_time": c["best"].astimezone(tzi).isoformat(), "best_az": c["best_az"], "moon_sep": c["moon_sep"],
          "best_setup": c["setup"].name, "fit": c["fit"], "why": c["why"], "score": c["score_pct"],
          "watch": bool(c.get("watch")), "ra": c["ra"], "dec": c["dec"], "night": c["night"]}

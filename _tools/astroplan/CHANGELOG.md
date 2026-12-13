@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- `plan` and `sky` use the site's horizon profile (`site.horizon`, or the saved site's from the Site tab): a target behind it counts as hidden, plan gives each night's hours behind it (`blocked_hours`) and its altitude chart shades it, and sky gives `hours_blocked`. Needs astrocore 1.13.0 (#211)
+
 ## 1.1.4
 
 - Retired gear setups (the Gear tab's Retired tick, or one on their camera or optic) are left out of the setups compared, unless `gear.use` (`--gear`) names them; `--setup NAME` for untracked shots still finds them. Needs astrocore 1.8.0 (#215).

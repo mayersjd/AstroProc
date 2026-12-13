@@ -49,6 +49,12 @@ def altitude_chart(path: Path, n: dict, ps: dict, tzi, title: str, tgt=None) -> 
         d.line([X(t), H - B, X(t), H - B + 5], fill=(200, 200, 200))
         d.text((X(t) - 16, H - B + 8), t.strftime("%H:%M"), fill=(200, 200, 200), font=f)
         t += dt.timedelta(hours=1)
+    shown = [x for x in n["samples"] if ta <= x["t"] <= tb]
+    has_horizon = any(x.get("horizon", 0) > 0 for x in shown)
+    if has_horizon:         # the site's horizon in the target's direction: what it hides is greyed out (#211)
+        edge = [(X(x["t"]), Y(x.get("horizon", 0))) for x in shown]
+        d.polygon(edge + [(edge[-1][0], Y(0)), (edge[0][0], Y(0))], fill=(58, 54, 50))
+        d.line(edge, fill=(140, 130, 115), width=2)
     d.line([L, Y(ps["min_altitude_deg"]), W - R, Y(ps["min_altitude_deg"])], fill=(150, 80, 80), width=1)
     for key, col, w_ in (("moon_alt", (170, 170, 170), 2), ("alt", (120, 255, 140), 3)):
         seg = []
@@ -62,7 +68,8 @@ def altitude_chart(path: Path, n: dict, ps: dict, tzi, title: str, tgt=None) -> 
     what = "target" if tgt is None else {"comet": "comet", "asteroid": "asteroid", "planet": "planet",
                                          "moon": "Moon"}.get(tgt.kind, "object")
     d.text((L, 10), f"{title}: night of {n['date']}  (green: {what}, grey: Moon {n['moon_illum'] * 100:.0f}% lit; "
-                    f"red: {ps['min_altitude_deg']:.0f}° limit)", fill=(230, 230, 230), font=_font(16))
+                    f"red: {ps['min_altitude_deg']:.0f}° limit" + ("; brown: your horizon" if has_horizon else "") + ")",
+           fill=(230, 230, 230), font=_font(16))
     img.save(path)
     return str(path)
 
