@@ -180,10 +180,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   protected star mask. `astrocore.lucky.restore` already holds a deconvolution for planets; the new part
   is a PSF from the stack's own stars, and one that varies across the field when the *field flatness
   map* shows it must.
-- **idea (tier 1, effort M): a frame browser (blink)** (#202) (promoted from the *Ideas pool*: PixInsight,
-  Siril and Seti Astro Suite have one). Step through subs with their grades and the reason a frame was
-  rejected, and override the automatic accept or reject; the override is kept in `manifest.csv` for
-  re-runs.
 - **idea (tier 1, effort S): more rejection methods** (#204). Winsorized sigma clipping, linear-fit clipping
   (for large stacks) and generalized extreme studentized deviate (ESD, for small ones), picked by frame
   count when `stack.rejection` is `auto`. The stacks use leave-one-out sigma clipping with Student-t
