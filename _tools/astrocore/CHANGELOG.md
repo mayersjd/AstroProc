@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.0
+
+- `gear.file_problems()` and `site.file_problems()` (with `read_problems()` for the file on disk) check a hand-edited gear or site file field by field: a wrong type, an entry with no name, an impossible value or a key the tools don't use, each named with its place in the file, such as `cameras, entry 2 (ASI 533)`; a mistyped site position is named by its type, never shown. `site.load_all()` names the place when it refuses a file (#228).
+
 ## 1.11.0
 
 - The inventory measures each flat set's level against a target (inventory.flat_target_level, 45 % of the camera's range) and warns about under- or over-exposed flats with a suggested exposure, in the calibration check (#231)

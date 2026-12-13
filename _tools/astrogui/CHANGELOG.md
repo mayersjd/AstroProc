@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.18.0
+
+- Hand-edited files are checked field by field when they open, each problem named with its place: the Gear and Site tabs list a wrong type or a key the tools don't use under the form, a profile value of the wrong type is named and its default used until it is fixed, and Check setup reports the same for the gear and site files, a key the tools don't use as a warning (#228).
+
 ## 1.17.0
 
 - While a run goes, the status bar shows the CPU and memory the tool and its worker processes use, updated every 3 seconds; pointing at it names the number of workers and the computer's cores and memory. AstroProc now installs psutil for this. An AstroProc environment set up before this version shows nothing there until it is set up again (#227).
