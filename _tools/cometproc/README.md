@@ -49,7 +49,8 @@ Then run the command each pause prints.
 - **Raw files** from any DSLR or mirrorless camera that LibRaw reads, as deep-sky processing does
   [3].
 - **FITS frames** from astronomy cameras (NINA, SharpCap, ASIAIR, KStars), colour or mono. `IMAGETYP`
-  sorts darks, flats and bias; `DATE-OBS` is taken as UTC [3].
+  sorts darks, flats and bias; `DATE-OBS` is taken as UTC [3]. XISF frames (`.xisf`, from PixInsight or
+  N.I.N.A.) are read the same way.
 - **Videos** (SER, AVI, MP4, MOV), averaged into one frame every `video.seconds_per_frame` (5 s)
   [3].
 - **JPEG, TIFF and PNG photos** in a folder with no raw files, turned back into linear light. Expect less

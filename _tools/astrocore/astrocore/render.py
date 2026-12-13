@@ -106,6 +106,14 @@ def write_fits(path: Path, rgb: np.ndarray, header: dict | None = None) -> str:
     return str(path)
 
 
+def write_xisf(path: Path, rgb: np.ndarray, header: dict | None = None) -> str:
+    """32-bit float XISF for PixInsight, top row first, values from 0 (black) to 1 (sensor clipping); the
+    few brighter than clipping (saturated star cores) are clipped to 1, as PixInsight expects of a float
+    image. The header becomes its FITS keywords."""
+    from . import xisf
+    return xisf.write(path, np.clip(np.nan_to_num(rgb), 0, 1).astype(np.float32), header)
+
+
 def read_fits(path: Path) -> np.ndarray:
     """Primary image of a FITS file as float32, (H, W, 3) for colour or (H, W).
 

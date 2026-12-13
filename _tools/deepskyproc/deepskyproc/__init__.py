@@ -67,9 +67,9 @@ _aliases()
 
 import astrocore as _astrocore  # noqa: E402
 
-_astrocore.require("deepskyproc", "1.11.0")
+_astrocore.require("deepskyproc", "1.14.0")
 _astrocore.set_program("deepskyproc")   # default reporter name and FITS PROGRAM key
 
 from astrocore import readers as _readers  # noqa: E402
 
-_readers.install()                 # FITS subs, JPEG/TIFF/PNG-only folders and video frames
+_readers.install()                 # FITS and XISF subs, JPEG/TIFF/PNG-only folders and video frames

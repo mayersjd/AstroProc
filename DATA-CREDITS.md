@@ -78,6 +78,10 @@ field or an orbit is downloaded once.
 - Fred Espenak's eclipse photography guides (NASA Goddard): the exposure values behind
   `astroplan shoot`.
 - Eclipse contact times are checked against published tables for the 2024-04-08 total eclipse.
+- Juan Conejero, *XISF Version 1.0 Specification* (Pleiades Astrophoto,
+  <https://pixinsight.com/doc/docs/XISF-1.0-spec/XISF-1.0-spec.html>): astrocore reads and writes
+  PixInsight's XISF files with its own code, written from this published specification. No third-party
+  XISF library is used.
 
 ## Programs the tools can use (not included)
 

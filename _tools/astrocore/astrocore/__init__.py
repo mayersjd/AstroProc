@@ -13,7 +13,7 @@ calibration masters and caches written before keep working.
 
 Optional formats plug in through registries rather than replacing functions:
 frames.register_reader (by file extension) and sessions.register_file_source (extra places
-frames come from); astrocore.readers.install() registers FITS, JPEG/TIFF/PNG and video.
+frames come from); astrocore.readers.install() registers FITS, XISF, JPEG/TIFF/PNG and video.
 """
 __version__ = "1.13.0"
 

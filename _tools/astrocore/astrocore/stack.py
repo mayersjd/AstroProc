@@ -1001,15 +1001,18 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     if outs.get("float32", True):
         from .render import write_float
         images.append(write_float(out_dir / "stack_float32.tif", stack))
-    if outs.get("fits", True):
-        from .render import write_fits
-        times = sorted(r["timestamp"] for r in used_rows if r.get("timestamp"))
-        images.append(write_fits(out_dir / "stack.fits", stack, {
-            "OBJECT": object_name or None, "INSTRUME": ref_row.get("camera"),
+    times = sorted(r["timestamp"] for r in used_rows if r.get("timestamp"))
+    keys = {"OBJECT": object_name or None, "INSTRUME": ref_row.get("camera"),
             "EXPTIME": total_exp, "EXPOSURE": exp, "ISOSPEED": iso, "STACKCNT": len(frames),
             "FOCALLEN": _gear_focal(gear_info, ref_row), "XPIXSZ": _gear_pixel(gear_info, ref_row),
             "TELESCOP": (gear_info or {}).get("setup"), "DATE-OBS": times[0] if times else None,
-            "PROGRAM": _program(), "BAYERPAT": "none (demosaiced RGB)"}))
+            "PROGRAM": _program(), "BAYERPAT": "none (demosaiced RGB)"}
+    if outs.get("fits", True):
+        from .render import write_fits
+        images.append(write_fits(out_dir / "stack.fits", stack, keys))
+    if outs.get("xisf", False):
+        from .render import write_xisf
+        images.append(write_xisf(out_dir / "stack.xisf", stack, keys))
     from .render import previews
     pv = previews(stack, valid, settings["render"], out_dir, "preview", ss["jpeg_quality"], outs.get("tiff16", True))
     images += pv["images"]

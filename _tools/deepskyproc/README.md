@@ -51,12 +51,15 @@ for all nights together, such as
 - **FITS frames** from astronomy cameras (NINA, SharpCap, ASIAIR, APT). The colour pattern, exposure,
   time, gain, camera and focal length come from the header. `IMAGETYP` says which frames are darks,
   flats or bias when no folder name does [3][5].
+- **XISF frames** (`.xisf`), as PixInsight and N.I.N.A. save them, read like FITS frames: from their FITS
+  keywords, and from the XISF properties where a keyword is missing. lz4- and zstd-compressed files
+  aren't read; save them uncompressed or with zlib.
 - **JPEG, TIFF and PNG photos** in a target folder that holds no raw files, as from a phone, turned back
   into linear light [3][6].
 - **Videos** (SER, AVI, MP4) in a target folder, averaged into frames of `video.seconds_per_frame`
   (10 s) and then processed like FITS frames [7][8].
 
-FITS, JPEG and video frames carry no camera colour matrix, so their colour comes from the stars
+FITS, XISF, JPEG and video frames carry no camera colour matrix, so their colour comes from the stars
 [9].
 
 ## Targets and nights
@@ -373,7 +376,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `stack.trails` | `"mask"` | Satellite and plane trails: "mask" (found in each frame and left out of it before stacking), "report" (found and reported; the clipping alone removes them), "off". Choices: `"mask"`, `"report"`, `"off"`. |
 | `stack.trail_sigma` | `2.5` | Trail pixels: this many x the noise of the slightly smoothed frame |
 | `stack.trail_min_length` | `0.08` | Shortest trail, as a share of the frame's shorter side |
-| `stack.outputs` | `{"tiff16": true, "float32": true, "fits": true}` | The preview JPEGs are always written |
+| `stack.outputs` | `{"tiff16": true, "float32": true, "fits": true, "xisf": false}` | The preview JPEGs are always written; xisf: the linear stack for PixInsight too (stack.xisf) |
 | `stack.jpeg_quality` | `95` | JPEG quality of the stack's preview pictures (1-100) |
 | `stack.workers` | `0` | 0 = from free memory (about 145 bytes per sensor pixel each), at most 3 |
 
@@ -387,7 +390,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `integrate.colour_vignetting` | `true` | Even out each stack's colour from the middle of the field to its edge (a flat that doesn't quite match leaves pink or blue corners) |
 | `integrate.saturation_feather_px` | `6` | Soft hand-over where a long exposure saturates (HDR) |
 | `integrate.edge_feather_px` | `null` | Each stack's weight fades in over this distance from the edge of its field (None = 8% of the width) |
-| `integrate.outputs` | `{"tiff16": true, "float32": true, "fits": true}` | The preview JPEGs are always written |
+| `integrate.outputs` | `{"tiff16": true, "float32": true, "fits": true, "xisf": false}` | The preview JPEGs are always written; xisf: the linear integration for PixInsight too (combined.xisf) |
 | `integrate.jpeg_quality` | `95` | JPEG quality of the integration's preview pictures (1-100) |
 
 **`finish`**
