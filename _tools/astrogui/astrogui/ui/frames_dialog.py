@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QHBoxLayou
                                QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..core import framebrowser as fb
-from .common import WrapLabel
+from .common import MUTED, WrapLabel
 
 PICTURE = QSize(480, 424)            # twice a contact sheet's thumbnail
 COLS = ("#", "Frame", "Class", "Grade", "Why")
@@ -184,7 +184,7 @@ class FramesDialog(QDialog):
         if pm is None:
             self.picture.clear()
             self.picture.setText("No thumbnail: this run wrote no contact sheets")
-            self.picture.setStyleSheet("background: black; color: #9aa5b1;")
+            self.picture.setStyleSheet(f"background: black; color: {MUTED};")
         else:
             self.picture.setPixmap(pm)
         self.details.setText(f.text())
