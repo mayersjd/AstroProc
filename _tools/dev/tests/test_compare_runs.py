@@ -162,3 +162,41 @@ def test_plan_folders_pair_across_versions(tmp_path):
     r = C.compare_trees(a, b, n, n)
     assert len(r["identical"]) == 1 and not r["only_old"] and not r["only_new"]
     assert "plan-2026-12-10-<stamp>" in C.Norm({}, False).text("plan-2026-12-10_20261203-1709_v1.0.0")
+
+
+def test_compare_samples(tmp_path, monkeypatch):
+    """Run every sample offline with stand-ins and catch a change in the middle planner command."""
+    calls = {"old": [], "new": []}
+    (tmp_path / "sample_data" / "library").mkdir(parents=True)
+
+    def checkout(self, ref, tmp, label):
+        self.label, self.sha, self.temp = label, ref, False
+        self.root = self.tools = tmp_path
+
+    def run(self, tool, args, gear, site, timeout):
+        if "--help" in args:
+            return 0, "", ""
+        calls[self.label].append((tool, args[0]))
+        assert "--json" in args
+        if tool == "astroplan":
+            assert Path(args[args.index("--config") + 1]).name == "sample_astroplan.json"
+        lib = Path(args[args.index("--root") + 1])
+        if tool == "eclipseproc":
+            assert lib.name == "library"  # "library-eclipseproc" would be mistaken for an eclipse session
+        folder = lib / "_processed"
+        folder.mkdir(exist_ok=True)
+        (folder / f"{args[0]}.txt").write_text("same")
+        changed = self.label == "new" and args[0] == "eclipses"
+        return 0, json.dumps({"event": "info", "count": 2 if changed else 1}), ""
+
+    monkeypatch.setattr(C.Checkout, "__init__", checkout)
+    monkeypatch.setattr(C.Checkout, "run", run)
+    monkeypatch.setattr(C, "GEAR_SITE", {})
+    report = tmp_path / "report.json"
+    assert C.main(["samples", "--a", "main", "--report", str(report)]) == 1
+    assert calls["old"] == calls["new"]
+    assert {tool for tool, cmd in calls["old"] if cmd == "run"} == set(C.ALL_TOOLS)
+    assert [cmd for tool, cmd in calls["old"] if tool == "astroplan"] == ["run", "eclipses", "shoot"]
+    result = json.loads(report.read_text())
+    assert "astroplan/shoot.txt" in result["identical"]
+    assert [d["file"] for d in result["differ"]] == ["astroplan eclipses --json events"]
