@@ -295,6 +295,22 @@ mw._refresh_gear_choices()
 picks = [mw.run_panel.gear_box.itemText(i) for i in range(mw.run_panel.gear_box.count())]
 check(picks[1:] == ["Mak"], "the Run tab doesn't offer retired setups: %s" % picks)
 mw.close()
+# hand-edited mistakes, each with its place in the file (#228)
+data = json.loads((tools / "astro_gear.json").read_text())
+data["cameras"][0]["pixle_um"] = 4.3
+(tools / "astro_gear.json").write_text(json.dumps(data))
+p.load()
+check("Not used by the tools" in p.problems.text() and "cameras, entry 1" in p.problems.text()
+      and "'pixle_um'" in p.problems.text(), f"an unknown key is named with its place ({p.problems.text()[:160]})")
+data["cameras"][0]["cooled"] = "no"
+(tools / "astro_gear.json").write_text(json.dumps(data))
+p.load()
+check("⚠ In the gear file" in p.problems.text() and "cooled is \"no\", should be true or false" in p.problems.text(),
+      f"a wrong type is named with its place ({p.problems.text()[:160]})")
+p.gear["cameras"][0].pop("pixle_um", None)
+p.gear["cameras"][0]["cooled"] = False
+check(p.save() and "In the gear file" not in p.problems.text() and "Not used" not in p.problems.text(),
+      f"saving the corrected gear clears the note ({p.problems.text()[:200]})")
 p.gear["folders"] = {}
 for part in ("setups", "optics"):
     for x in p.gear[part]:

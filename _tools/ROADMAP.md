@@ -505,8 +505,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 1, effort S-M): a camera clock check** (#223): the EXIF times against the Sun's, Moon's or a planet's
   measured position, warning when the clock is off and offering the offset (`--clock-offset`).
 - **idea (tier 2, effort S): printable shooting plans**, the eclipse and target plans as a one-page checklist or PDF.
-- **idea (tier 1, effort S): schema checks for hand-edited JSON** (#228): the gear, site and settings files
-  checked field by field, naming the bad entry (a file that won't parse is already reported).
 - **idea (tier 1, effort S): what changed after an update** (#230): the sample library run again and the outputs
   that moved shown, before real data meets the new version.
 

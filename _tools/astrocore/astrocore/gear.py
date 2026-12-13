@@ -260,6 +260,132 @@ def validate(gear: dict) -> list[str]:
     return out
 
 
+
+# --------------------------------------------------------------------------- checking a hand-edited file (#228)
+
+# What each field of an entry holds: the Gear tab's fields, an older file's "default", and what an entry copied
+# from the built-in list brings with it (brand, model, where its numbers came from).
+_COMMON = {"name": "text", "note": "text", "retired": "bool", "brand": "text", "model": "text", "source": "text",
+           "from_database": "bool",
+           "verified": "bool"}
+FIELD_TYPES = {
+    "cameras": {"kind": "text", "exif": "texts", "sensor_mm": "pair", "pixels": "pair", "pixel_um": "number",
+                "colour": "bool", "chip": "text", "cooled": "bool"},
+    "optics": {"kind": "text", "focal_mm": "number", "aperture_mm": "number", "f_number": "number",
+               "f_ratio": "number", "focal_min_mm": "number", "focal_max_mm": "number", "design": "text"},
+    "accessories": {"kind": "text", "factor": "number", "mirrors": "bool", "backfocus_mm": "number", "for": "text"},
+    "filters": {"kind": "text", "medium": "text", "band": "text", "centre_nm": "number", "bandwidth_nm": "number",
+                "range_nm": "range", "od": "number", "transmission": "number", "position": "text", "fits": "texts",
+                "size": "text"},
+    "mounts": {"kind": "text", "tracking": "bool", "payload_kg": "number"},
+    "setups": {"camera": "text", "optic": "text", "accessories": "texts", "filters": "texts", "wheel": "texts",
+               "mount": "text", "focal_mm": "number", "locked": "bool", "default": "bool", "mirrored": "bool"},
+}
+_TYPE_WORDS = {"text": "text", "bool": "true or false", "number": "a number", "texts": "a list of names",
+               "pair": "two numbers, [width, height]", "range": "[shortest, longest] in nm"}
+TOP_KEYS = ("version",) + PARTS + ("setups", "folders")
+
+
+def _fits_type(value, kind: str) -> bool:
+    if value is None:
+        return kind not in ("bool", "texts")       # an empty number, text or pair is the same as leaving it out
+    if kind == "text":
+        return isinstance(value, str)
+    if kind == "bool":
+        return isinstance(value, bool)
+    if kind == "number":
+        return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+    if kind == "texts":
+        return isinstance(value, list) and all(isinstance(x, str) for x in value)
+    if kind in ("pair", "range"):
+        if not isinstance(value, list) or len(value) != 2:
+            return False
+        last = (None,) if kind == "range" else ()
+        return all(_fits_type(x, "number") and x is not None for x in value[:1]) and \
+            (value[1] in last or _fits_type(value[1], "number"))
+    return True
+
+
+def _shown(value) -> str:
+    try:
+        text = json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError):
+        text = repr(value)
+    return text if len(text) <= 40 else text[:37] + "..."
+
+
+def entry_place(part: str, i: int, entry) -> str:
+    """Where an entry is in the file, for a person: 'cameras, entry 2 (ASI 533MC Pro)'."""
+    name = entry.get("name") if isinstance(entry, dict) else None
+    return f"{part}, entry {i + 1}" + (f" ({str(name).strip()})" if isinstance(name, str) and name.strip() else "")
+
+
+def file_problems(data) -> dict:
+    """A gear file as read from disk (before load() tidies it), checked field by field: {"errors": [...],
+    "unknown": [...]}, each a sentence that says where in the file. Errors are a wrong type, an entry that
+    load() would drop, and the problems validate() finds (impossible values, names that aren't there);
+    unknown are keys the tools don't use, which are kept but do nothing (a typing mistake, most often)."""
+    errors: list[str] = []
+    unknown: list[str] = []
+    if not isinstance(data, dict):
+        return {"errors": ["the file holds " + type(data).__name__ + ", not a gear file's {...}"], "unknown": []}
+    for k in data:
+        if k not in TOP_KEYS and not str(k).startswith("_"):
+            unknown.append(f"top level: {k!r} is not a part of the gear file (not used)")
+    if "version" in data and not (isinstance(data["version"], int) and not isinstance(data["version"], bool)):
+        errors.append(f"top level: version is {_shown(data['version'])}, not a whole number")
+    for part in PARTS + ("setups",):
+        items = data.get(part)
+        if items is None:
+            continue
+        if not isinstance(items, list):
+            errors.append(f"{part}: should be a list [...] of entries, not {_shown(items)} (left out)")
+            continue
+        types = {**_COMMON, **FIELD_TYPES[part]}
+        for i, x in enumerate(items):
+            where = entry_place(part, i, x)
+            if not isinstance(x, dict):
+                errors.append(f"{where}: is {_shown(x)}, not an entry {{...}} (left out)")
+                continue
+            if not isinstance(x.get("name"), str) or not x["name"].strip():
+                errors.append(f"{where}: has no name, so it is left out")
+            for k, v in x.items():
+                if k == "name" or str(k).startswith("_"):
+                    continue
+                if k not in types:
+                    kind = "accessory" if part == "accessories" else part[:-1]
+                    article = "an" if kind[0] in "aeiou" else "a"
+                    unknown.append(f"{where}: {k!r} is not {article} {kind} field (not used)")
+                elif not _fits_type(v, types[k]):
+                    errors.append(f"{where}: {k} is {_shown(v)}, should be {_TYPE_WORDS[types[k]]}")
+    folders = data.get("folders")
+    if folders is not None:
+        if not isinstance(folders, dict):
+            errors.append(f"folders: should be {{\"folder\": \"setup name\", ...}}, not {_shown(folders)}")
+        else:
+            for k, v in folders.items():
+                if not isinstance(v, str):
+                    errors.append(f"folders, {k}: the setup is {_shown(v)}, should be a setup's name")
+    if not errors:          # the values themselves, once every field has the right type
+        try:
+            errors.extend(validate(normalise(data)))
+        except Exception as e:  # noqa: BLE001 - a check that can't finish says so instead of failing
+            errors.append(f"couldn't check every value: {e}")
+    return {"errors": errors, "unknown": unknown}
+
+
+def read_problems(path: str | Path | None = None) -> dict:
+    """file_problems() of the gear file on disk; both lists empty when there is no file. A file that can't
+    be parsed raises ValueError, as load() does."""
+    p = Path(path) if path else default_path()
+    if not p.is_file():
+        return {"errors": [], "unknown": []}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise ValueError(f"{p}: {e}") from e
+    return file_problems(data)
+
 # --------------------------------------------------------------------------- parts
 
 def camera_pixel_um(c: dict) -> float | None:

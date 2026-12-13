@@ -89,6 +89,9 @@ Every setting the tool reports, with its default [7]:
   first: a value that doesn't fit its setting (text where a number goes, say) is named and nothing is
   imported, and a file exported from another tool is asked about.
 - If a tool drops a setting, the profile still opens: that setting is listed and left out of runs.
+- A profile edited by hand that has a value of the wrong type (text where a number goes, say) still opens: the
+  value is named under the settings and its field is red, and runs use the default until you fix it or press
+  **Reset**.
 
 ## The Queue tab
 
@@ -174,6 +177,9 @@ Your gear, in one file every tool reads [14]:
 - **Folders:** every capture under a folder uses one setup, when the automatic match would be wrong.
 - **Save** checks the file and lists anything to fix. Renaming a camera or optic keeps the setups pointing
   at it.
+- A gear file edited by hand is checked when it opens, field by field: a wrong type (text where a number
+  goes) or an entry with no name is named with its place, such as *cameras, entry 2 (ASI 533)*, and a key
+  the tools don't use, often a typing mistake, is listed too (it is kept as it is).
 
 ## The Site tab
 
@@ -187,6 +193,9 @@ Where you observe from, in one file every tool reads; it isn't part of the repos
 - **Lock to this site** makes every tool use that one.
 - A site in a tool's settings profile, or given for one run, still wins.
 - **Save** checks the values first and lists anything to fix.
+- A site file edited by hand is checked when it opens: a wrong type stops it opening, with the site and the
+  field named (a mistyped position is never shown), and a key the tools don't use is listed and left out
+  when you save.
 
 ## The Help tab and the tour
 
@@ -239,7 +248,8 @@ settings, the reports it wrote, and the versions [21].
 - **Plate solving:** ASTAP and a star database. These are optional, so their absence is only a warning.
 - **Disk and library:** that results can be written, and the free space: a warning under 20 GB, a problem
   under 2 GB.
-- **Gear and site:** both files read and valid, with at least one setup and one site.
+- **Gear and site:** both files read and valid, with at least one setup and one site. A problem is named with
+  its place in the file, and a key the tools don't use is a warning.
 - **Online services:** VizieR, NASA SkyView, CDS hips2fits, JPL Horizons and the Small-Body Database, and
   Helioviewer, each asked with the Python of the tool that uses it. Untick **Check online services** to
   skip them.
