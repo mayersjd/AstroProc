@@ -197,6 +197,10 @@ To see what you changed between two runs of one target, choose one of them in th
 press **Compare settings…**. It lists each setting that differs, with both values, from what each run's
 `report.json` recorded.
 
+To see how a target has come out over the years, choose one of its runs and press **Over time…**. Each
+night you photographed it shows side by side in date order, oldest on the left, with its newest run's
+cover picture. Double-click a night to show that run.
+
 ### The reports
 
 Each run also writes short reports in plain words, beside its results and in the log. They only

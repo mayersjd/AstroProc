@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileSyste
                                QListWidgetItem, QMessageBox, QPushButton, QSplitter, QToolTip, QTreeView, QVBoxLayout,
                                QWidget)
 
-from ..core import contactsheet, framebrowser, gearinfo, runs
+from ..core import contactsheet, framebrowser, gearinfo, overtime, runs
 from . import look
 from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, muted, open_path,
                      set_applies, show_in_folder)
@@ -251,10 +251,14 @@ class ResultsPanel(QWidget):
         self.frames_btn.setToolTip("Step through the run's light frames with their grades and why a frame was "
                                    "rejected, and accept or reject one by hand (kept in the run's manifest.csv)")
         self.frames_btn.clicked.connect(lambda: self.open_frames())
+        self.overtime_btn = QPushButton("Over time…")
+        self.overtime_btn.setToolTip("This target's results from every night, side by side in date order")
+        self.overtime_btn.clicked.connect(lambda: self.open_over_time())
         nbtn = QVBoxLayout()
         nbtn.addWidget(self.note_btn)
         nbtn.addWidget(self.compare_btn)
         nbtn.addWidget(self.frames_btn)
+        nbtn.addWidget(self.overtime_btn)
         nbtn.addStretch(1)
         nbl.addLayout(nbtn)
         self.note_box.hide()
@@ -495,6 +499,7 @@ class ResultsPanel(QWidget):
             self.note_box.hide()
             return
         self.frames_btn.setVisible(framebrowser.has_frames(run.path))
+        self.overtime_btn.setVisible(bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
         text = runs.read_note(run.path)
         if text:
             self.note_lab.setText("<b>Your note</b><br>" + html.escape(text, quote=False).replace("\n", "<br>"))
@@ -533,6 +538,19 @@ class ResultsPanel(QWidget):
             return None
         dlg = FramesDialog(m, self)
         dlg.changed.connect(lambda _m: self._show_summary(self.folder) if self.folder else None)
+        dlg.show()
+        return dlg
+
+    def open_over_time(self, obj: str | None = None):
+        """The target's results from every night, in date order (#232); returns the dialog."""
+        from .overtime_dialog import OverTimeDialog
+        if self.root is None:
+            return None
+        if obj is None:
+            run = runs.parse_run(self._note_run, self.root) if self._note_run is not None else None
+            obj = run.obj if run else ""
+        dlg = OverTimeDialog(self.root, obj, self)
+        dlg.open_run.connect(self.select_folder)
         dlg.show()
         return dlg
 

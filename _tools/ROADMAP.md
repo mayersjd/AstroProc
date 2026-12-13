@@ -481,7 +481,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 2, effort M): starless and stars-only layers** as extra outputs for editing elsewhere, by
   classic methods (no machine learning).
 - **idea (tier 2, effort M): background extraction preview** with sample points to move by hand.
-- **idea (tier 1, effort S-M): the same target across years** (#232), results side by side by date.
 - **idea (tier 2, effort M): an observing log**: a journal per night built from the runs (targets, gear,
   hours, conditions) and your notes, exportable.
 - **idea (tier 2, effort M): a collimation check** from a defocused star's rings.
