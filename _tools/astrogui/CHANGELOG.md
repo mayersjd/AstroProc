@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.26.0
+
+- **Over time…** in Results: one target's results from every night, side by side in date order, each with its newest run's cover picture (#232)
+
 ## 1.25.0
 
 - A frame browser: **Check frames…** on a run paused for review, or **Frames…** on a run in Results, steps through a night's light frames in the order they were taken with their grades and why each was rejected, and accepts or rejects one by hand. The choice is saved in the run's manifest.csv at once, so Continue and later runs of the night use it (#202)
