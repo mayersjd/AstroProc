@@ -46,6 +46,7 @@ CHOICES = {
     "finish.star_reduction": ["off", "light", "strong"],
     "finish.stretch": ["gentle", "normal", "strong"],
     "finish.noise_reduction": ["off", "light", "normal", "strong"],
+    "finish.deconvolution": ["off", "light", "normal", "strong"],
 }
 EXTRA_HELP = {
     "platesolve.check_stacks": "after stacking, plate-solve each stack (when ASTAP is installed) and check its "

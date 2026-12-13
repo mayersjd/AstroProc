@@ -433,6 +433,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.star_white_balance` | `"auto"` | Make the average star white (also removes a filter's tint): "auto" (the image's stars, unless few or unusual -- then the balance this camera and optics gave on other targets), "image", "equipment", "none". Choices: `"auto"`, `"image"`, `"equipment"`, `"none"`. |
 | `finish.balance_min_stars` | `40` | Fewer stars than this: the image's own balance isn't trusted (auto) |
 | `finish.balance_tolerance` | `1.3` | Own balance differs from the equipment's by more than this factor (auto) |
+| `finish.deconvolution` | `"off"` | Sharpen with the PSF measured from the stack's own stars (Richardson-Lucy, on the linear picture before noise reduction; clipped stars and the sky's noise are left alone): "off", "light", "normal" or "strong". Choices: `"off"`, `"light"`, `"normal"`, `"strong"`. |
+| `finish.deconvolution_iterations` | `null` | Detailed: Richardson-Lucy iterations; None = from deconvolution (light 6, normal 12, strong 25) |
 | `finish.noise_reduction` | `"normal"` | Noise reduction: "off", "light", "normal" or "strong" (sets denoise and colour_denoise below, unless those are given). Choices: `"off"`, `"light"`, `"normal"`, `"strong"`. |
 | `finish.denoise` | `null` | Detailed: luminance noise reduction (0 = off, 1 = normal, 2 = strong); None = from noise_reduction |
 | `finish.colour_denoise` | `null` | Detailed: colour-noise reduction (1.5 = normal); None = from noise_reduction |

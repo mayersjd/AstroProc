@@ -1153,6 +1153,13 @@ def resolve_options(fs: dict, warn=None) -> dict:
         out["star_colour_amount"] = max(0.0, float(out.get("star_colour_amount", 1.0)))
     except (TypeError, ValueError):
         out["star_colour_amount"] = 1.0
+    from .deconv import STRENGTHS
+    dc = str(out.get("deconvolution", "off")).lower()
+    if dc not in STRENGTHS:
+        if warn:
+            warn(f"unknown finish.deconvolution '{out.get('deconvolution')}' ({', '.join(STRENGTHS)}): off")
+        dc = "off"
+    out["deconvolution"] = dc
     sr = str(out.get("star_reduction", "off")).lower()
     if sr not in STAR_REDUCTION:
         if warn:
@@ -1236,6 +1243,25 @@ def _background(fs, img, library, rep, valid):
              + (f", polynomial degree {bg['degree']} through {bg['kept']} of {bg['total']} sky cells"
                 if used["background"] == "built-in" else ""))
     return bg, gx, model, used, x
+
+
+def _deconvolve(fs, rep, sat, valid, x):
+    """Step 2a: deconvolution with the PSF of the stack's own stars (finish.deconvolution, off by default; #201),
+    on the linear picture before colour and noise reduction."""
+    from . import deconv
+    n = deconv.iterations(fs)
+    if n <= 0:
+        return x, {"applied": False}
+    noise = _stars.robust_noise(np.where(valid, x.mean(axis=2), np.nan))
+    x, info = deconv.deconvolve(x, valid, noise, n, clipped=sat)
+    if info.get("applied"):
+        parts = " (a PSF for each part of the field: star sizes differ across it)" if info["field_varying"] else ""
+        after = f"; stars {info['fwhm_after_px']:.2f} px after" if info.get("fwhm_after_px") else ""
+        rep.info(f"deconvolution: PSF {info['psf_fwhm_px']:.2f} px FWHM from {info['stars']} stars{parts}, "
+                 f"{n} iterations{after}")
+    else:
+        rep.warning(f"deconvolution skipped: {info.get('why', 'no PSF')}")
+    return x, info
 
 
 def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
@@ -1484,6 +1510,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     band, ca, crop, cs, img, rs, sat, valid = _crop_and_clean(fs, img, rep, src, valid0, weight)
 
     bg, gx, model, used, x = _background(fs, img, library, rep, valid)
+    x, deconv_info = _deconvolve(fs, rep, sat, valid, x)
 
     (balance, cam, gains, n_st, photo, sky, solve_info, wcs, x) = _colour(
             balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
@@ -1540,6 +1567,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
                    "photometric": {k: v for k, v in photo.items() if k != "stars"}},
         "plate_solve": {**solve_info, **({"wcs": wcs.as_dict()} if wcs is not None else {})},
         "chart": {k: v for k, v in chart.items() if k != "path"} if chart else None,
+        "deconvolution": deconv_info,
         "chromatic_aberration": ca,
         "banding": band,
         "star_colour": eye_info,

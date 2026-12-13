@@ -256,6 +256,28 @@ cells that stand above it keeps the nebula from being fitted as sky. The common 
 placing sky samples by hand, and machine-learning models such as GraXpert's [56]. Hand placement
 needs a person; GraXpert is used instead when it is installed (`finish.engine`).
 
+### Deconvolution (off by default)
+
+With `finish.deconvolution` set to `light`, `normal` or `strong` (6, 12 or 25 rounds;
+`finish.deconvolution_iterations` overrides the count), the stack is sharpened right after the gradient
+is removed, while it is still linear. The star shape is measured from the stack's own stars: up to 400
+clean, unclipped stars are cut out around their centres and their median is the star shape. When the
+star size differs by more than a fifth between the parts of a 3 by 3 grid, each part gets its own shape
+and the results are blended smoothly. Richardson-Lucy deconvolution works on the brightness only, and
+each colour is scaled by the same ratio, so colours stay as they were. Three guards stop the usual
+damage: no pixel may fall more than one noise level below its darkest neighbour (no dark rings), the
+result is blended in only where the signal stands 3 to 10 noise levels above the sky (the sky's noise
+is untouched), and the cores of clipped stars are left alone. With fewer than 8 good stars it does
+nothing and the report says why. The tests in `astrocore/tests/test_deconv.py` blur a synthetic field
+with a known star shape and check that the shape is measured, that stars shrink, that the sky noise and
+colours stay, and that no ring forms.
+
+**Why.** The atmosphere and the optics spread each point of light into a small disc, and
+deconvolution undoes part of that when the spread is known. Measuring it from the stack's own stars
+means no separate star or lab measurement is needed. Working on the linear stack, before the stretch
+and noise reduction, is where the blur model holds. It is off by default because it amplifies noise
+on a thin stack.
+
 ### Colour
 
 The camera's own colour matrix and daylight white balance, read from a raw frame, turn camera colour
