@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.0
+
+- Stacking: `stack.weights` can be `"quality"`, which weighs each frame by its sharpness (FWHM), roundness and star count as well as its noise, so soft, trailed or clouded frames count for less; `report.json` gives the weights and the formula under `weighting`. The default stays `"noise"`, so results don't change unless you choose it (#203)
+
 ## 1.14.0
 
 - XISF, PixInsight's format: `readers.install()` registers `.xisf` frames (mono or colour; 8, 16 or 32-bit integers or 32 or 64-bit floats; planar or interleaved; uncompressed or zlib) through the same reader registry as FITS, with their FITS keywords and XISF properties as the header. The new `astrocore.xisf` writes linear images, and `stack.outputs.xisf` and `integrate.outputs.xisf` (off by default) add `stack.xisf` and `combined.xisf` for PixInsight (#197)

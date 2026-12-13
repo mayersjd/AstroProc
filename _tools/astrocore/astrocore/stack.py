@@ -810,9 +810,60 @@ def _register_group(left_out, ok, ref, shape, ss, t_opts):
         frames.append({"path": m["path"], "m": to_full_res(res["m"]).tolist(), "k": k, "bg": m["bg"],
                        "noise_norm": float(np.median(m["noise"])) * k, "matches": res["matches"],
                        "rms_px": 2 * res["rms"], "rotation": res["rotation"], "scale": res["scale"],
-                       "fwhm": m["fwhm"], "stars": int(m["stars"]["count"]), "dark_k": m.get("dark_k"),
+                       "fwhm": m["fwhm"], "elong": m.get("elong"), "stars": int(m["stars"]["count"]),
+                       "dark_k": m.get("dark_k"),
                        "banding": m.get("deband"), **({"trails": m.get("trails", [])} if t_opts else {})})
     return frames
+
+
+WEIGHT_FORMULAS = {
+    "noise": "w = (noise_best / noise)^2",
+    "quality": "w = (noise_best / noise)^2 x (fwhm_best / fwhm)^2 x (elong_best / elong) x min(1, stars / stars_median)",
+    "equal": "w = 1",
+}
+
+
+def frame_weights(frames: list[dict], method: str = "noise") -> tuple[np.ndarray, dict]:
+    """Each frame's weight in the stack, the best frame at 1, and what went into it for report.json.
+
+    frames are dicts with noise_norm (the noise after brightness normalisation) and, for "quality",
+    fwhm (px), elong (major / minor axis) and stars (how many were found).
+    - "noise": 1/noise^2, the weighting that gives the lowest noise for equally sharp frames.
+    - "quality": a faint star's signal-to-noise squared, which is what the stack's depth goes by. The
+      starlight of a star spreads over an area that grows with fwhm^2 x elongation, so its signal-to-
+      noise falls as 1/(noise x fwhm x sqrt(elong)); squared, that is the formula. Frames that lost
+      stars (thin cloud, dew, a passing branch) are weighted down by the share they lost against the
+      group's median.
+    - "equal": every frame alike.
+    A measure a frame lacks (not finite, or 0) counts as the group's median."""
+    n = len(frames)
+    if method not in WEIGHT_FORMULAS:
+        raise ValueError(f"stack.weights: unknown {method!r} (choose from {', '.join(WEIGHT_FORMULAS)})")
+    info: dict = {"method": method, "formula": WEIGHT_FORMULAS[method]}
+    if n == 0:
+        return np.zeros(0), info
+    if method == "equal":
+        return np.ones(n), info
+
+    def col(key, default=float("nan")):
+        a = np.array([float(f.get(key, default) if f.get(key) is not None else default) for f in frames])
+        good = np.isfinite(a) & (a > 0)
+        if not good.any():
+            return np.ones(n)
+        a[~good] = float(np.median(a[good]))
+        return a
+
+    noise = col("noise_norm")
+    w = (noise.min() / noise) ** 2
+    if method == "quality":
+        fwhm, elong, stars = col("fwhm"), np.maximum(col("elong"), 1.0), col("stars")
+        parts = {"noise": w, "sharpness": (fwhm.min() / fwhm) ** 2, "roundness": elong.min() / elong,
+                 "stars": np.minimum(1.0, stars / float(np.median(stars)))}
+        w = parts["noise"] * parts["sharpness"] * parts["roundness"] * parts["stars"]
+        info["parts"] = {k: [round(float(x), 4) for x in v] for k, v in parts.items()}
+    w = w / w.max()
+    info["spread"] = round(float(w.min()), 4)
+    return w, info
 
 
 def _group_pattern(cal_dir, frames, group, out_dir, ref, rep, shape, ss, workers):
@@ -949,11 +1000,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     if len(frames) < ss["min_frames"]:
         return {"status": "nothing", "group": group, "reason": f"only {len(frames)} frames aligned",
                 "left_out": left_out}
-    noise = np.array([f["noise_norm"] for f in frames])
-    if ss["weights"] == "noise":
-        wts = (noise.min() / noise) ** 2
-    else:
-        wts = np.ones(len(frames))
+    wts, weighting = frame_weights(frames, ss["weights"])
     for f, w in zip(frames, wts, strict=True):
         f["w"] = float(w)
     rep.info(f"{group}: {len(frames)} frames aligned to {Path(ref['path']).name}"
@@ -1038,6 +1085,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         "single_frame_noise_8px": one,
         "noise_reduction": float(one / max(np.median(bg_noise), 1e-12)),
         "noise_reduction_ideal": float(np.sqrt(sum(f["w"] for f in frames) ** 2 / sum(f["w"] ** 2 for f in frames))),
+        "weighting": weighting,
         "rejected_fraction": rejected_fraction,
         "saturated_area_fraction": saturated_area_fraction,
         "white_balance_preview": pv["white_balance"],

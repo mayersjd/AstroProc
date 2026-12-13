@@ -32,7 +32,7 @@ CHOICES = {
     "general.target_mode": ["catalogue", "any"],
     "stack.interpolation": ["lanczos", "cubic", "linear"],
     "stack.normalise": ["stars", "background"],
-    "stack.weights": ["noise", "equal"],
+    "stack.weights": ["noise", "quality", "equal"],
     "stack.trails": ["mask", "report", "off"],
     "integrate.gradient_match": ["smooth", "quadratic", "plane", "offset"],
     "integrate.colour_match": ["quadratic", "smooth", "plane", "offset"],

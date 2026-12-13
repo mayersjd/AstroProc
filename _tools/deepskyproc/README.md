@@ -368,7 +368,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `stack.interpolation` | `"lanczos"` | "lanczos", "cubic" or "linear" (resampling when aligning). Choices: `"lanczos"`, `"cubic"`, `"linear"`. |
 | `stack.saturation_level` | `0.85` | Raw level (fraction of clipping) treated as saturated |
 | `stack.normalise` | `"stars"` | "stars" (matched star fluxes) or "background" (noise scale). Choices: `"stars"`, `"background"`. |
-| `stack.weights` | `"noise"` | "noise" (1/noise^2 after normalisation) or "equal". Choices: `"noise"`, `"equal"`. |
+| `stack.weights` | `"noise"` | "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count) or "equal". Choices: `"noise"`, `"quality"`, `"equal"`. |
 | `stack.pattern_removal` | `true` | Measure the fixed sensor pattern from the lights and remove it (stops 'walking noise' streaks when frames drift without dithering) |
 | `stack.pattern_frames` | `24` | Frames used to measure it (memory: ~16 MB each) |
 | `stack.pattern_min_frames` | `10` | Smaller stacks skip it |

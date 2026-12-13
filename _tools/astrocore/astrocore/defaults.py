@@ -88,7 +88,7 @@ DEFAULTS: dict = {
         "interpolation": "lanczos",   # "lanczos", "cubic" or "linear" (resampling when aligning)
         "saturation_level": 0.85,     # raw level (fraction of clipping) treated as saturated
         "normalise": "stars",         # "stars" (matched star fluxes) or "background" (noise scale)
-        "weights": "noise",           # "noise" (1/noise^2 after normalisation) or "equal"
+        "weights": "noise",           # "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count) or "equal"
         "pattern_removal": True,      # measure the fixed sensor pattern from the lights and remove it
                                       # (stops 'walking noise' streaks when frames drift without dithering)
         "pattern_frames": 24,         # frames used to measure it (memory: ~16 MB each)
