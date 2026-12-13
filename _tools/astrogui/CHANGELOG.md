@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.20.0
+
+- The Planner tab uses your site's horizon profile: a Behind horizon column in a target's nights shows the hours it hides, and What's up says when a profile is in use (#211)
+
 ## 1.19.0
 
 - The Site tab has a Horizon box for each site: what blocks the sky there, one azimuth and altitude a line, typed in or read with Import… from another program's horizon file (N.I.N.A.'s `.hrz`, Stellarium, Cartes du Ciel, APT). A line under it sums up the profile, and a line that isn't a pair is named before saving (#196).
