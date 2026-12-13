@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.17.0
+
+- While a run goes, the status bar shows the CPU and memory the tool and its worker processes use, updated every 3 seconds; pointing at it names the number of workers and the computer's cores and memory. AstroProc now installs psutil for this. An AstroProc environment set up before this version shows nothing there until it is set up again (#227).
+
 ## 1.16.0
 
 - A Retired tick for each setup, camera, telescope or lens, accessory, filter and mount in the Gear tab. Retired gear stays in the gear file for old results but is marked "(retired)" in the lists and left out of the pick lists: the setup form's camera, optic, accessory, filter and mount choices (unless the setup shown uses it), the folder list's setups and the Run tab's gear setups. A folder already tied to a retired setup keeps it (#215).

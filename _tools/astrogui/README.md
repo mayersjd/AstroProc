@@ -215,6 +215,10 @@ A stage that has run for more than 3 times its usual time (the median of its ear
 **Stop a run when a stage runs far longer than usual** is ticked in AstroProc settings (off at first), so a
 stuck run doesn't hold up the queue.
 
+While a run goes, the status bar shows the CPU and memory it uses, updated every 3 seconds: the tool and
+its worker processes together, CPU as a share of the whole computer. Pointing at it says how many workers
+there are, and how many cores and how much memory the computer has.
+
 **Bug report**, beside the log and in the Queue tab, zips one run for a GitHub issue: its log, its
 settings, the reports it wrote, and the versions [21].
 

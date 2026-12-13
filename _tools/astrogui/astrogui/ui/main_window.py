@@ -15,7 +15,7 @@ from .. import __version__
 from ..core.discovery import Tool, discover
 from ..core import jobs as jobs_mod
 from ..core.jobs import SETUP_ALL, STATUS_PAUSED, Job, offer_setup_all
-from ..core import bundle, fingerprint, gearlib, resultslink, sitelib
+from ..core import bundle, fingerprint, gearlib, resultslink, sitelib, usage
 from ..core import tour as tour_core
 from ..core.paths import default_tools_dir, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
@@ -43,6 +43,7 @@ from .tour import TourOverlay
 # the window grew by itself when a run finished (a long message in the progress panel) and could be
 # wider than a monitor, spanning two and impossible to shrink (the window-size bugs came back).
 MIN_WINDOW = (720, 460)
+USAGE_EVERY_MS = 3000        # how often the status bar's CPU and memory use is updated during a run (#227)
 
 
 
@@ -90,6 +91,14 @@ class MainWindow(QMainWindow):
         self.results_link.linkActivated.connect(lambda _href: self._show_results(self._last_results))
         self.results_link.hide()
         self.statusBar().addPermanentWidget(self.results_link)
+        # during a run: the CPU and memory the tool and its workers use (#227)
+        self.usage_meter = usage.UsageMeter()
+        self.usage_label = QLabel()
+        self.usage_label.hide()
+        self.statusBar().addPermanentWidget(self.usage_label)
+        self.usage_timer = QTimer(self)
+        self.usage_timer.setInterval(USAGE_EVERY_MS)
+        self.usage_timer.timeout.connect(self._show_usage)
         self.statusBar().showMessage("Looking for tools…")
         last = next((j for j in reversed(self.queue.jobs) if j.started), None)
         if last:
@@ -736,6 +745,33 @@ class MainWindow(QMainWindow):
         tool = self.tools.get(job.tool)
         self.progress.show_job(job, self.queue.tracker(), tool.stages if tool else [])
         self.statusBar().showMessage(f"Running {job.describe()}")
+        if usage.available():
+            self.usage_timer.start()
+            QTimer.singleShot(500, self._show_usage)        # the first figures soon after the start
+
+    def _running_pid(self) -> int | None:
+        """The process id of the running tool's current command, or None."""
+        cur = self.queue.current
+        if cur is None or self.queue.running_job is None:
+            return None
+        proc = getattr(cur, "proc", None)
+        return proc.pid if proc is not None else None
+
+    def _show_usage(self) -> None:
+        u = self.usage_meter.sample(self._running_pid())
+        if u is None:
+            self.usage_label.hide()
+            if self.queue.running_job is None:
+                self._stop_usage()
+            return
+        self.usage_label.setText(u.text())
+        self.usage_label.setToolTip(u.tooltip())
+        self.usage_label.show()
+
+    def _stop_usage(self) -> None:
+        self.usage_timer.stop()
+        self.usage_label.hide()
+        self.usage_meter.reset()
 
     def _job_event(self, job: Job, ev: dict) -> None:
         if self.progress.job is job:
@@ -747,6 +783,8 @@ class MainWindow(QMainWindow):
 
     def _job_finished(self, job: Job) -> None:
         self.run_panel.set_busy(self.queue.running_job is not None)
+        if self.queue.running_job is None:
+            self._stop_usage()          # the next run in the queue starts it again
         if self.progress.job is job:
             self.progress.update_job()
         if job.command in ("setup", SETUP_ALL):

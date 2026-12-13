@@ -1,0 +1,94 @@
+"""CPU and memory use of the running tool and its workers, for the status bar (#227). Qt-free.
+
+A UsageMeter is asked every few seconds for the use of one process tree: the tool's process and every
+process under it (its worker processes, and on Windows the real Python behind a .venv launcher). CPU is
+the share of the whole computer, all cores together, since the meter last looked; memory is the resident
+memory of all of them added up. It needs psutil; without it (an AstroProc set up before #227) sample()
+returns None and nothing is shown.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .runs import human_size
+
+try:
+    import psutil
+except ImportError:          # an older environment: the status bar just shows no use
+    psutil = None
+
+
+@dataclass
+class Usage:
+    cpu: float          # percent of the whole computer, 0 to 100
+    memory: int         # bytes, resident, added up over the processes
+    processes: int      # the tool's process and its workers
+    cores: int          # logical cores
+    total_memory: int   # the computer's memory, bytes
+
+    def text(self) -> str:
+        return f"CPU {self.cpu:.0f} %  ·  Memory {human_size(self.memory)}"
+
+    def tooltip(self) -> str:
+        workers = self.processes - 1
+        who = "The running tool" + (f" and its {workers} worker process{'es' if workers != 1 else ''}"
+                                    if workers > 0 else "")
+        return (f"{who}: {self.cpu:.0f} % of this computer's CPU ({self.cores} cores), and "
+                f"{human_size(self.memory)} of its {human_size(self.total_memory)} of memory.")
+
+
+def available() -> bool:
+    return psutil is not None
+
+
+class UsageMeter:
+    """Keeps each process it has seen, since psutil measures CPU between two looks at the same one."""
+
+    def __init__(self):
+        self._procs: dict[int, object] = {}
+        self._root: int | None = None
+
+    def reset(self) -> None:
+        self._procs.clear()
+        self._root = None
+
+    def _proc(self, pid: int):
+        p = self._procs.get(pid)
+        if p is None:
+            p = psutil.Process(pid)
+            p.cpu_percent(None)          # the first look starts the clock: it always says 0
+            self._procs[pid] = p
+        return p
+
+    def sample(self, pid: int | None) -> Usage | None:
+        """The use of `pid` and everything under it since the last sample; None without psutil, without a
+        pid, or when the process has ended."""
+        if psutil is None or not pid:
+            return None
+        if pid != self._root:            # a new run, or the next command of the same run
+            self.reset()
+            self._root = pid
+        try:
+            root = self._proc(pid)
+            tree = [root] + root.children(recursive=True)
+        except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+            return None
+        cpu = 0.0
+        mem = n = 0
+        alive = set()
+        for p in tree:
+            try:
+                p = self._proc(p.pid)
+                cpu += p.cpu_percent(None)
+                mem += p.memory_info().rss
+            except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+                continue
+            alive.add(p.pid)
+            n += 1
+        for gone in set(self._procs) - alive:       # finished workers are dropped
+            del self._procs[gone]
+        if not n:
+            return None
+        cores = psutil.cpu_count() or 1
+        return Usage(cpu=min(100.0, cpu / cores), memory=mem, processes=n, cores=cores,
+                     total_memory=psutil.virtual_memory().total)
