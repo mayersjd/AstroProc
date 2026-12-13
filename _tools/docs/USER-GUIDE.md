@@ -148,6 +148,11 @@ The pictures to look at first:
 | Eclipse | `hdr/` (the corona) and `composite/` (the phases) |
 | Comet | `finished/`: `composite.jpg` (sharp stars and a sharp comet), `comet.jpg`, `hdr.jpg` |
 
+The deep-sky and comet pictures also carry how they were made, inside the file: the tool and its
+version, the look, the finish options and the stacks they came from (by name, never your folders).
+Photo editors such as Lightroom, darktable and digiKam show it with the picture's other details
+(XMP), so a picture still says where it came from once it has left its run folder.
+
 Each tool also picks the one picture that best shows what a run made, its cover. The **Results** tab
 shows it first among a run's pictures, marked *(cover)*.
 

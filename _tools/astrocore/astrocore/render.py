@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from . import stars as _stars
+from . import xmp as _xmp
 
 
 # --------------------------------------------------------------------------- writers
@@ -26,16 +27,21 @@ def _bgr(rgb):
     return np.ascontiguousarray(rgb[..., ::-1]) if rgb.ndim == 3 else rgb
 
 
-def write_tiff16(path: Path, rgb01: np.ndarray) -> str:
+def write_tiff16(path: Path, rgb01: np.ndarray, history: dict | None = None) -> str:
+    """A 16-bit TIFF. It carries the processing history as XMP (astrocore.xmp): `history`, or the
+    one the tool set with xmp.processing(), when there is one."""
     import cv2
     cv2.imwrite(str(path), _bgr((np.clip(rgb01, 0, 1) * 65535 + 0.5).astype(np.uint16)))
+    _xmp.embed(path, history)
     return str(path)
 
 
-def write_jpeg(path: Path, rgb01: np.ndarray, quality: int = 95) -> str:
+def write_jpeg(path: Path, rgb01: np.ndarray, quality: int = 95, history: dict | None = None) -> str:
+    """A JPEG, with the processing history as XMP like write_tiff16."""
     import cv2
     cv2.imwrite(str(path), _bgr((np.clip(rgb01, 0, 1) * 255 + 0.5).astype(np.uint8)),
                 [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
+    _xmp.embed(path, history)
     return str(path)
 
 

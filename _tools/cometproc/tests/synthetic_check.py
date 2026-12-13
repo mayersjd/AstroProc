@@ -491,6 +491,11 @@ def main(fmt: str = "raw") -> int:
                      "stars_linear_float32.tif"):
             check((fin / name).exists(), f"finished/{name}", fails)
         check((fin / "science.txt").exists(), "finished/science.txt", fails)
+        from astrocore import xmp
+        hx = xmp.read(fin / "comet.jpg") or {}
+        check(hx.get("tool") == "cometproc" and hx.get("step") == "finish" and hx.get("look") == "comet"
+              and "stack_float32.tif (comet)" in hx.get("inputs", []) and "jpeg_quality" in hx.get("options", {}),
+              f"comet.jpg carries its processing history as XMP ({ {k: hx.get(k) for k in ('tool', 'look')} })", fails)
         # finish-only re-run goes to a new archival folder
         code = cli(["run", *base, "--from", "finish"])
         reruns = [p for p in run_folders(nbase) if p not in (nbase, night)]

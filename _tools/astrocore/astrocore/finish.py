@@ -60,6 +60,7 @@ from . import render as _render
 from . import stars as _stars
 from .events import clean, write_json
 from . import program as _program, SHARED_CALIBRATION_DIR
+from . import xmp as _xmp
 
 
 # --------------------------------------------------------------------------- crop
@@ -1458,9 +1459,10 @@ def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, var
         y[~valid] = 0
         looks[look] = y
         params[look] = p
-        images.append(_render.write_jpeg(out_dir / f"{look}.jpg", y, fs["jpeg_quality"]))
+        hist = _xmp.with_look(look)
+        images.append(_render.write_jpeg(out_dir / f"{look}.jpg", y, fs["jpeg_quality"], history=hist))
         if fs["tiff16"]:
-            images.append(_render.write_tiff16(out_dir / f"{look}.tif", y))
+            images.append(_render.write_tiff16(out_dir / f"{look}.tif", y, history=hist))
     if reduction.get("level") != "off":
         rep.info(f"stars reduced ({reduction['level']}): {reduction['stars']} stars, erosion over "
                  f"{reduction['radius_px']} px")
@@ -1679,6 +1681,17 @@ def _reference_stack_report(combined_dir: Path) -> dict | None:
     return None
 
 
+def _stacks_of(combined_dir: Path) -> list[str]:
+    """The night stacks an integration was made from, as "night group (N frames)", for the pictures'
+    processing history (astrocore.xmp)."""
+    try:
+        rep = json.loads((combined_dir / "report.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [f"{s.get('night', '')} {s.get('group', '')} ({s.get('frames', '?')} frames)".strip()
+            for s in rep.get("stacks", []) if isinstance(s, dict)]
+
+
 def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path | None = None, reporter=None) -> dict:
     """Finish every optics of one target's integration (integrated = the folder holding them)."""
     from .events import Reporter
@@ -1703,9 +1716,13 @@ def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path 
                 key = f"{_frames.read_exif(Path(raw)).get('camera', '')}|{d.name}"
             except Exception:  # noqa: BLE001
                 key = f"|{d.name}"
-        r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight, library,
-                       balance_key=key, object_name=comb.object, scale_hint=sr.get("image_scale_arcsec_px"),
-                       sky_agreement=agreement, focal_hint=sr.get("focal_mm"))
+        hist = _xmp.history(_program(), None, "finish", resolve_options(settings["finish"]),
+                            ["combined_float32.tif", *_stacks_of(d)], comb.object, optics=d.name)
+        with _xmp.processing(hist):
+            r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight,
+                           library, balance_key=key, object_name=comb.object,
+                           scale_hint=sr.get("image_scale_arcsec_px"), sky_agreement=agreement,
+                           focal_hint=sr.get("focal_mm"))
         r["optics"] = d.name
         results.append(r)
     summary = {"status": "ok" if results else "nothing", "object": comb.object, "integrated": str(integrated),

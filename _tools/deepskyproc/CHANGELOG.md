@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.8.0
+
+- The finished pictures carry their processing history as XMP (tool, version, look, finish options, the stack and the night stacks behind it), readable in photo editors; needs astrocore 1.21.0 (#238)
+
 ## 1.7.0
 
 - **How often to refocus** (#233): `session_health.md` charts star size and temperature through the night (`session_health_focus.png`) and suggests a refocus interval in minutes and degrees; manifest.csv gains `temperature_c`. Needs astrocore 1.19.0 (#233)
