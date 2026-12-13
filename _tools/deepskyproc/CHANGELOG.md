@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.4.0
+
+- `stack.weights` takes `"quality"`: frames are weighted by sharpness, roundness and star count as well as noise (needs astrocore 1.15.0) (#203)
+
 ## 1.3.0
 
 - Reads XISF frames (`.xisf`, from PixInsight or N.I.N.A.) like FITS frames, and with `stack.outputs.xisf` or `integrate.outputs.xisf` set to true writes the linear stack and integration as XISF for PixInsight too. Needs astrocore 1.14.0 (#197)
