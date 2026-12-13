@@ -130,7 +130,7 @@ sky level by an offset per colour [21]. Frames are weighted by one over their no
 (best elongation / elongation) and the frame's star count against the group's median (at most 1), so
 soft, trailed and clouded frames count for less. A faint star's light spreads over an area that grows as
 FWHM² × elongation, so its signal-to-noise squared, which sets how deep the stack goes, falls by just those
-factors [31]. The weights, the formula and each part of it are in `report.json` under `weighting`.
+factors [27]. The weights, the formula and each part of it are in `report.json` under `weighting`.
 
 The stack is made in two streaming passes, so memory doesn't grow with the frame count. The first pass
 makes each pixel's weighted mean and spread. The second compares each frame's value with the mean and
