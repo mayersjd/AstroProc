@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.25.0
+
+- A frame browser: **Check frames…** on a run paused for review, or **Frames…** on a run in Results, steps through a night's light frames in the order they were taken with their grades and why each was rejected, and accepts or rejects one by hand. The choice is saved in the run's manifest.csv at once, so Continue and later runs of the night use it (#202)
+
 ## 1.24.0
 
 - A command line under the log: type a tool command, Enter adds it to the queue and Shift+Enter runs it now. It is checked against the tool's own commands and options first, with history, Tab completion and `queue`, `continue`, `cancel`, `tools` and `help` (#214)
