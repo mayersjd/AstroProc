@@ -24,6 +24,7 @@ also runs in worker processes; without it only camera raw files are read.
 from __future__ import annotations
 
 import datetime as dt
+import math
 import os
 import re
 import struct
@@ -93,13 +94,30 @@ def read_header(path) -> dict:
 
 def read_fits_data(path: Path) -> tuple[np.ndarray, dict]:
     hdr, off = read_fits_header(path)
-    bitpix, naxis = int(hdr["BITPIX"]), int(hdr.get("NAXIS", 0))
+    try:
+        bitpix, naxis = int(hdr["BITPIX"]), int(hdr.get("NAXIS", 0))
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{path}: invalid FITS image header") from exc
     if naxis < 2:
         raise ValueError(f"{path}: no image in the primary HDU")
-    dims = [int(hdr[f"NAXIS{i}"]) for i in range(1, naxis + 1)]
-    dtype = {8: ">u1", 16: ">i2", 32: ">i4", 64: ">i8", -32: ">f4", -64: ">f8"}[bitpix]
-    n = int(np.prod(dims))
+    try:
+        dims = [int(hdr[f"NAXIS{i}"]) for i in range(1, naxis + 1)]
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{path}: invalid FITS image dimensions") from exc
+    if any(d <= 0 for d in dims):
+        raise ValueError(f"{path}: invalid FITS image dimensions {dims}")
+    try:
+        dtype = {8: ">u1", 16: ">i2", 32: ">i4", 64: ">i8", -32: ">f4", -64: ">f8"}[bitpix]
+    except KeyError as exc:
+        raise ValueError(f"{path}: unsupported FITS BITPIX {bitpix}") from exc
+    n = math.prod(dims)
+    need = n * np.dtype(dtype).itemsize
+    have = max(0, os.path.getsize(path) - off)
+    if have < need:
+        raise OSError(f"{path}: truncated FITS data (need {need} bytes, found {have})")
     data = np.fromfile(path, dtype=dtype, count=n, offset=off).astype(np.float32)
+    if data.size != n:  # the file may have changed between the size check and the read
+        raise OSError(f"{path}: truncated FITS data (need {n} values, found {data.size})")
     data = data.reshape(dims[::-1])                       # (planes,) rows, cols
     data = data * float(hdr.get("BSCALE", 1.0)) + float(hdr.get("BZERO", 0.0))
     return data, hdr
@@ -281,7 +299,14 @@ def read_ser_header(path: Path) -> dict:
         h = fh.read(178)
     if h[:14] != b"LUCAM-RECORDER":
         raise ValueError(f"{path}: not a SER file")
+    if len(h) < 178:
+        raise ValueError(f"{path}: truncated SER header (need 178 bytes, found {len(h)})")
     color, little, w, ht, depth, frames = struct.unpack("<6i", h[18:42])
+    if w <= 0 or ht <= 0 or not 1 <= depth <= 16 or frames < 0:
+        raise ValueError(
+            f"{path}: invalid SER dimensions/count "
+            f"(width={w}, height={ht}, depth={depth}, frames={frames})"
+        )
     instrument, telescope = h[82:122], h[122:162]       # h[42:82] is the observer
     dt_local, dt_utc = struct.unpack("<qq", h[162:178])
     return {"color": color, "width": w, "height": ht, "depth": depth, "frames": frames,
@@ -307,7 +332,10 @@ def ser_frames(path: Path):
     size = hd["width"] * hd["height"] * planes * bpp
     stamps = []
     tail = 178 + size * hd["frames"]
-    if os.path.getsize(path) >= tail + 8 * hd["frames"]:
+    file_size = os.path.getsize(path)
+    if file_size < tail:
+        raise OSError(f"{path}: truncated SER data (need {tail} bytes, found {file_size})")
+    if file_size >= tail + 8 * hd["frames"]:
         with open(path, "rb") as fh:
             fh.seek(tail)
             stamps = [_ticks(t) for t in struct.unpack(f"<{hd['frames']}q", fh.read(8 * hd["frames"]))]
@@ -316,7 +344,10 @@ def ser_frames(path: Path):
     with open(path, "rb") as fh:
         for i in range(hd["frames"]):
             fh.seek(178 + i * size)
-            a = np.frombuffer(fh.read(size), dtype=dtype).astype(np.float32)
+            raw = fh.read(size)
+            if len(raw) != size:
+                raise OSError(f"{path}: truncated SER frame {i} (need {size} bytes, found {len(raw)})")
+            a = np.frombuffer(raw, dtype=dtype).astype(np.float32)
             a = a.reshape(hd["height"], hd["width"], planes) if planes == 3 else a.reshape(hd["height"], hd["width"])
             if hd["color"] == 101:
                 a = a[..., ::-1]

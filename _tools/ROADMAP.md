@@ -522,8 +522,7 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 - **idea (tier 1, effort S): lock files** (#240) (`uv lock`) so every `.venv` can be rebuilt the same.
 - **idea (tier 2, effort M): type checking** (pyright or mypy), one tool at a time.
-- **tests of the file readers with damaged files** (#87); then (idea (tier 2, effort S-M)) coverage reports
-  and fuzz tests.
+- **idea (tier 2, effort S-M): coverage reports and fuzz tests** for the file readers.
 - **idea (tier 2, effort M): speed benchmarks** that flag a slower stack or finish.
 - **idea (tier 2, effort M): screenshot tests of the window**: each tab at a few sizes and UI scales, against
   saved pictures.

@@ -121,6 +121,10 @@ From the `_tools` folder:
 astrocore has no `.venv` of its own, so its tests borrow a tool's [6];
 `python run_all_tests.py --only astrocore` does the same. Every tool's own tests run on astrocore too.
 
+The [damaged-file tests](tests/test_readers_damaged.py) build small files and cut them short or
+change their headers. They check that FITS and SER readers name the file in the error and reject
+missing data before reading the declared image or frames.
+
 ## Licence
 
 MIT: see the suite's [`LICENSE`](../../LICENSE). The object catalogue `data/openngc.csv.gz` is OpenNGC by
