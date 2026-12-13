@@ -167,13 +167,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   project file per target with a goal in hours; progress from what `_processed` holds; astroplan says
   when a target you started comes back into a good window. Hours per filter wait for the tools to read
   the filters.
-- **idea (tier 1, effort M): drizzle for deep-sky** (#200), for undersampled DSLR and lens fields (promoted
-  from the *Ideas pool*: PixInsight, Siril, APP and DeepSkyStacker all have it). Bayer drizzle, which
-  uses the sub-pixel shifts of dithered frames and the camera's colour filter pattern, keeps the colour
-  planes apart and weights each pixel by its coverage. planetproc already has Bayer drizzle for planets
-  (`stack.drizzle`) and registration already measures sub-pixel shifts. Needs dithered frames; the
-  report says when a night was not dithered enough. Pairs with *fields and focal lengths combined*
-  below.
 - **idea (tier 1, effort S): more rejection methods** (#204). Winsorized sigma clipping, linear-fit clipping
   (for large stacks) and generalized extreme studentized deviate (ESD, for small ones), picked by frame
   count when `stack.rejection` is `auto`. The stacks use leave-one-out sigma clipping with Student-t

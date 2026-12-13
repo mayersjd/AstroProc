@@ -1749,7 +1749,7 @@ def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path 
         with _xmp.processing(hist):
             r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight,
                            library, balance_key=key, object_name=comb.object,
-                           scale_hint=sr.get("image_scale_arcsec_px"), sky_agreement=agreement,
+                           scale_hint=sr.get("stack_scale_arcsec_px") or sr.get("image_scale_arcsec_px"), sky_agreement=agreement,
                            focal_hint=sr.get("focal_mm"))
         r["optics"] = d.name
         results.append(r)

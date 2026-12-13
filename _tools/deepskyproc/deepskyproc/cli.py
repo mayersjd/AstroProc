@@ -604,6 +604,12 @@ def main(argv: list[str] | None = None) -> int:
     if settings is None:
         return EXIT_ARGS
     _warn_ignored(rep)
+    try:
+        from astrocore.drizzle import scale_of
+        scale_of(settings["stack"].get("drizzle", "off"))
+    except ValueError as e:
+        rep.error(str(e))
+        return EXIT_ARGS
     root = args.root
     if not clitools.root_or_error(rep, root):
         return EXIT_ARGS

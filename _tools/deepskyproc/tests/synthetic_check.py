@@ -814,6 +814,32 @@ def main() -> int:
               f"colour balance: an unusual field (a blue cluster) uses the camera+optics balance "
               f"({info['source']}), a typical one its own ({info2['source']})")
 
+        # Bayer drizzle (stack.drizzle): the stack on a grid twice as fine, its scale halved, the dither reported
+        code = run_cli(["stack", *base, "--night", "2024-01-10", "--set", "stack.drizzle=2"])
+        dz_runs = runs_of(b1)
+        dz_dir = dz_runs[-1] / "stacks" / "300mm_ISO800_30s"
+        if code == 0 and (dz_dir / "report.json").exists():
+            from deepskyproc.render import read_float
+            r0 = json.loads((n1 / "stacks" / "300mm_ISO800_30s" / "report.json").read_text())
+            rd = json.loads((dz_dir / "report.json").read_text())
+            st0 = read_float(n1 / "stacks" / "300mm_ISO800_30s" / "stack_float32.tif")
+            std = read_float(dz_dir / "stack_float32.tif")
+            dzi = rd.get("drizzle") or {}
+            check(dzi.get("scale") == 2 and std.shape[:2] == (2 * st0.shape[0], 2 * st0.shape[1])
+                  and (rd["image_scale_arcsec_px"] is None and rd["stack_scale_arcsec_px"] is None
+                       or abs(rd["stack_scale_arcsec_px"] * 2 - rd["image_scale_arcsec_px"]) < 0.002)
+                  and r0["drizzle"] == {"scale": None} and "dither" in dzi and 0 <= dzi["filled_share"] < 1,
+                  f"drizzle x2: stack {st0.shape[:2]} -> {std.shape[:2]}, scale {rd.get('stack_scale_arcsec_px')}\"/px "
+                  f"(camera {rd.get('image_scale_arcsec_px')}), dither {dzi.get('dither')}, "
+                  f"filled {dzi.get('filled_share')}")
+            # the same sky: the drizzled stack, binned 2x2, matches the plain one's level
+            sm = std.reshape(st0.shape[0], 2, st0.shape[1], 2, 3).mean(axis=(1, 3))
+            core = (slice(60, -60), slice(60, -60))
+            lvl0, lvld = float(np.median(st0[core])), float(np.median(sm[core]))
+            check(abs(lvld / lvl0 - 1) < 0.05, f"drizzled sky level matches the plain stack's ({lvl0:.4g} vs {lvld:.4g})")
+        else:
+            check(False, f"stack with drizzle ran (exit {code}, {dz_dir})")
+
         # info and config contract
         import io
         import contextlib

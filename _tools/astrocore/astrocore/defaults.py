@@ -86,6 +86,9 @@ DEFAULTS: dict = {
         "clip_sigma": 3.0,            # outlier rejection (satellites, planes, hot pixels, cosmic rays)
         "min_clip_frames": 5,         # rejection only where at least this many frames cover a pixel
         "interpolation": "lanczos",   # "lanczos", "cubic" or "linear" (resampling when aligning)
+        "drizzle": "off",             # Bayer drizzle for undersampled fields (short lenses, big pixels): "off", or the
+                                      # stack's scale, 1.5 or 2 (x the sensor's pixels). Each raw sample keeps its own
+                                      # colour and lands where it falls on the finer grid; needs dithered frames
         "saturation_level": 0.85,     # raw level (fraction of clipping) treated as saturated
         "normalise": "stars",         # "stars" (matched star fluxes) or "background" (noise scale)
         "weights": "noise",           # "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count) or "equal"

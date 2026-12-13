@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.0
+
+- Bayer drizzle for deep-sky stacks (astrocore.drizzle, stack.drizzle: off, 1.5 or 2): each raw sample keeps its colour and lands where it falls on a finer grid, with per-colour weights and clipping, gaps filled from neighbours, and a dither report; the stack report gains stack_scale_arcsec_px (#200)
+
 ## 1.23.0
 
 - finish.deconvolution (off by default: light, normal or strong): Richardson-Lucy on the linear stack with the star shape measured from the stack's own stars, a shape per part of the field when it varies, and guards against rings, sky noise and clipped cores (#201)
