@@ -43,12 +43,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
 - **idea (tier 3, effort S): signed macOS and Windows downloads.** The release downloads are unsigned, so
   Windows warns and macOS needs the quarantine mark cleared by hand (see *Getting started*). Signing and
   notarizing need paid developer certificates; an Intel macOS build needs a second runner.
-- **idea (tier 1, effort S-M): presets and recipes, with compare** (#198). Each run already keeps its options
-  in `report.json`, a stamped folder and `compare.jpg`, and `--config` files exist. Missing: naming it.
-  Save a run's finish options as a named preset, apply it to another target, export or import it as one
-  small file; the built-in `stretch`, `noise_reduction` and star-colour choices ship as the first
-  presets. The compare view (two runs of one target, a before/after slider) is in *AstroProc*. Results
-  are unchanged.
 - **ask (effort M): default processing settings, by target, by gear setup, or both?** Suggestion: both,
   as layers, each overriding the one before: tool defaults, then your own defaults, then the **gear
   setup**, then the **target**, then the run's command line. Gear holds what depends on the equipment

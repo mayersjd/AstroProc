@@ -99,6 +99,12 @@ To process again from a later stage, for example to finish with other settings, 
 **All stages, starting at**. The earlier stages' results are reused, and the new results go into a
 new folder.
 
+For deep-sky pictures, a look you like can be kept as a **finish preset**. Choose the **Finish presets**
+command, type a name in **Save** and pick the finished run in **Run**. Then type that name in the
+**Preset** field when you finish another target. Every choice of the stretch, the noise reduction and the
+star colour is a ready-made preset too, such as `stretch-gentle` or `noise-strong`. **Export** and
+**Import** pass a preset on as one small file.
+
 ## 5. Process one file
 
 Planetary, solar and lunar processing can process a single video, or a burst of photos, from

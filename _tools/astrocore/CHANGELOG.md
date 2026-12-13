@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.16.0
+
+- Named finish presets (`astrocore.presets`): the look options of a finished run kept under a name in `astro_presets.json` (or `ASTRO_PRESETS`), with built-in presets for every `stretch`, `noise_reduction` and `star_colour` choice, export and import as one small file, and the shared `--preset` option and `preset` command for the tools. Results are unchanged (#198)
+
 ## 1.15.0
 
 - Stacking: `stack.weights` can be `"quality"`, which weighs each frame by its sharpness (FWHM), roundness and star count as well as its noise, so soft, trailed or clouded frames count for less; `report.json` gives the weights and the formula under `weighting`. The default stays `"noise"`, so results don't change unless you choose it (#203)

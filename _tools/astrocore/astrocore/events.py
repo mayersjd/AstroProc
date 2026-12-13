@@ -17,6 +17,7 @@ Event types:
   review_needed  {"stage": str, "message": str, "outputs": {...}}
   run_done       {"status": "ok"|"paused"|"error", "outputs": {...}}
   error          {"message": str, "stage": str|null, "traceback": str (a crash), "crash_file": str (where it was saved)}
+  presets        {"items": [{"name", "tool", "finish": {...}, "builtin": bool (built in)}]}   (the preset command)
 
 Each stage's time (stage_start to stage_done) is in its stage_done event, and a session whose
 output is a run folder keeps them in that folder's stage_times.json (write_stage_times).

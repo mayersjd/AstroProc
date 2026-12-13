@@ -55,6 +55,7 @@ from pathlib import Path
 import numpy as np
 
 from . import frames as _frames
+from . import presets
 from . import render as _render
 from . import stars as _stars
 from .events import clean, write_json
@@ -1540,9 +1541,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         "chromatic_aberration": ca,
         "banding": band,
         "star_colour": eye_info,
-        "options": {k: fs[k] for k in ("sky_colour", "stretch", "noise_reduction", "star_colour", "star_colour_amount",
-                                       "star_reduction", "saturation", "sky_level", "stretch_level", "shadows_mad", "denoise",
-                                       "colour_denoise", "looks")},
+        "options": {k: fs[k] for k in presets.LOOK_KEYS},
         "star_reduction": reduction,
         "sky_colour": skyc,
         "sky_cleanup": bgclean,

@@ -67,22 +67,29 @@ def tool_info() -> dict:
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["inventory", "stack"],
-        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list"],
+        "commands": ["info", "init-config", "inventory", "calibrate", "stack", "integrate", "finish", "run", "list", "preset"],
         "extra_commands": [{"name": "list", "title": "List targets and nights",
                             "description": "What a run would process: every target and its nights, and which "
                                            "have results already. Pick some with --only.",
-                            "root": "required", "outputs": "printed only (nothing is written)"}],
+                            "root": "required", "outputs": "printed only (nothing is written)"},
+                           {"name": "preset", "title": "Finish presets",
+                            "description": "Named finish looks: list them, save one from a finished run "
+                                           "(--save NAME with --run), pass one on (--export, --import) or "
+                                           "delete one. Apply one to a run or the finish stage with --preset.",
+                            "root": "none", "outputs": "astro_presets.json in _tools (or ASTRO_PRESETS); "
+                                                       "--export writes the file --to names"}],
         "choose": {"command": "list", "option": "--only",
                    "title": "Choose targets and nights",
                    "help": "Tick whole targets, or single nights; a target with only some nights ticked "
                            "is combined from those nights alone."},
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done",
-                   "review_needed", "session_done", "run_done", "error"],
+                   "review_needed", "session_done", "run_done", "error", "presets"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.15.0 (next to deepskyproc in _tools)"],
+        "requires": ["astrocore >= 1.16.0 (next to deepskyproc in _tools)"],
         "gear": {"options": ["--gear-setup", "--gear-confirmed"], "checks": ["inventory", "stack"],
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
+        "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
         "settings": describe_settings(),
     }
 
@@ -112,6 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
         clitools.add_set_arg(sp, "change one setting, e.g. --set stack.clip_sigma=2.5 (repeatable; the value is "
                                  "JSON, else text)")
         clitools.add_gear_args(sp, "the one matching each light group's camera, lens and folder", "carry on when the frames or the measured image scale disagree with the gear setup")
+        clitools.add_preset_arg(sp)
         return sp
 
     inv = common(sub.add_parser("inventory", help="stage 1: sort and grade frames, plan calibration"))
@@ -127,6 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="pause at the review points (after the inventory, after stacking)")
     run.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0],
                      help="first stage to run (e.g. resume after a review)")
+    clitools.add_preset_parser(sub)
     clitools.add_list_parser(sub, "list the targets and nights a run would process (pick some with --only)",
                              "photo library (target folders are found automatically) or one target folder")
     return p
@@ -143,7 +152,11 @@ def _settings(args) -> dict:
         over.setdefault("inventory", {})["contact_sheets"] = False
     if getattr(args, "review", False):
         over.setdefault("general", {})["review"] = True
+    from astrocore import presets
     from astrocore.settings import apply_sets
+
+    from .config import CHOICES
+    presets.overrides(TOOL, getattr(args, "presets", None), CHOICES, over)
     apply_sets(over, getattr(args, "sets", None))
     return load_config(args.config, over)
 
@@ -572,6 +585,9 @@ def main(argv: list[str] | None = None) -> int:
     code = clitools.info_or_init(args, tool_info, write_default_config)
     if code is not None:
         return code
+    if args.command == "preset":
+        from .config import CHOICES, DEFAULTS
+        return clitools.preset_command(args, TOOL, DEFAULTS["finish"], CHOICES)
 
     rep = Reporter(TOOL, json_mode=args.json)
     settings = clitools.settings_or_error(rep, _settings, args)

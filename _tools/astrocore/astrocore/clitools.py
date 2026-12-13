@@ -60,6 +60,95 @@ def add_site_name_arg(sp) -> None:
                     help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one")
 
 
+def add_preset_arg(sp) -> None:
+    sp.add_argument("--preset", dest="presets", action="append", default=[], metavar="NAME",
+                    help="apply a named finish preset (repeatable; a later one wins; see the preset command)")
+
+
+def add_preset_parser(sub):
+    """The preset command: one of --list, --show, --save, --delete, --export, --import. Options, not
+    sub-commands, so AstroProc's Run tab shows each as a field (and none clashes with the flags it fills
+    in itself, such as --from and --set)."""
+    pr = sub.add_parser("preset", help="named finish presets: list, show, save, delete, export, import")
+    act = pr.add_mutually_exclusive_group(required=True)
+    act.add_argument("--list", action="store_true", help="list the presets, built-in and saved")
+    act.add_argument("--show", metavar="NAME", help="show one preset's options")
+    act.add_argument("--save", metavar="NAME",
+                     help="save a preset under this name, from --run and/or --option")
+    act.add_argument("--delete", metavar="NAME", help="delete a saved preset")
+    act.add_argument("--export", metavar="NAME", help="write a preset to the file --to names, to pass on")
+    act.add_argument("--import", dest="import_file", metavar="FILE", help="add the preset in this file")
+    pr.add_argument("--run", metavar="PATH", default=None,
+                    help="save: a finished run's report.json, or a folder holding one (the newest is used)")
+    pr.add_argument("--option", dest="options", action="append", default=[], metavar="finish.KEY=VALUE",
+                    help="save: one option of the preset (repeatable; with --run, changes the run's)")
+    pr.add_argument("--to", metavar="FILE", default=None, help="export: the file to write")
+    pr.add_argument("--name", dest="new_name", default=None, help="import: keep it under this name")
+    pr.add_argument("--replace", action="store_true", help="save, import: replace a saved preset of that name")
+    pr.add_argument("--presets-file", dest="store", metavar="FILE", default=None,
+                    help="the presets file (default: astro_presets.json in the tools folder, or ASTRO_PRESETS)")
+    pr.add_argument("--json", action="store_true", help="JSON-lines events on stdout (a presets event)")
+    return pr
+
+
+def preset_command(args, tool: str, finish_defaults: dict, choices: dict) -> int:
+    """Run the preset command. Human mode prints the result on stdout; --json gives a presets event
+    with the presets it touched and a run_done."""
+    from . import presets as P
+    from .events import Reporter
+    from .settings import apply_sets
+    rep = Reporter(tool, json_mode=args.json)
+
+    def done(items: list[dict], text: str) -> int:
+        if args.json:
+            rep.emit("presets", items=items)
+            rep.info(text.splitlines()[0] if text else "no presets")
+            rep.run_done("ok", {})
+        else:
+            print(text)
+        return EXIT_OK
+    try:
+        store = args.store
+        if args.list:
+            allp = list(P.every(tool, choices, store).values())
+            return done(allp, "\n".join(P.describe(p) for p in allp))
+        if args.show:
+            p = P.get(tool, args.show, choices, store)
+            return done([p], P.describe(p))
+        if args.save:
+            finish, source = {}, None
+            if args.run:
+                finish, rp = P.from_report(args.run)
+                source = str(rp)
+            over = apply_sets({}, args.options)
+            if set(over) - {"finish"}:
+                raise ValueError("a preset holds only finish options (--option finish.KEY=VALUE)")
+            finish.update(over.get("finish", {}))
+            if not finish:
+                raise ValueError("--save needs --run (a finished run) or --option finish.KEY=VALUE")
+            p = P.save(tool, args.save, finish, finish_defaults, choices, store, args.replace, source)
+            return done([p], "saved " + P.describe(p))
+        if args.delete:
+            if not P.delete(tool, args.delete, store):
+                raise ValueError(f"no saved preset named {args.delete!r} (built-in presets can't be deleted)")
+            return done([], f"deleted {args.delete}")
+        if args.export:
+            if not args.to:
+                raise ValueError("--export needs --to FILE")
+            p = P.get(tool, args.export, choices, store)
+            f = P.export(p, args.to)
+            return done([p], f"wrote {p['name']} to {f}")
+        p = P.read_export(args.import_file, tool)
+        p = P.save(tool, args.new_name or p["name"], p["finish"], finish_defaults, choices, store,
+                   args.replace, str(args.import_file))
+        return done([p], "imported " + P.describe(p))
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        rep.error(f"preset: {e}")
+        if args.json:
+            rep.run_done("error", {})
+        return EXIT_ARGS
+
+
 def add_list_parser(sub, help: str, root_help: str, metavars: bool = False):
     """The list command: --root, --config, --set and --json."""
     m = (lambda v: {"metavar": v}) if metavars else (lambda v: {})

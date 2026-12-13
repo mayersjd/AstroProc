@@ -156,6 +156,27 @@ def test_astrocore():
     check("retired outputs.jpeg dropped with a note, the rest kept",
           "jpeg" not in cfg["stack"]["outputs"] and cfg["stack"]["outputs"]["fits"] is False
           and sorted(config.RETIRED_SEEN) == ["integrate.outputs.jpeg", "stack.outputs.jpeg"], str(config.RETIRED_SEEN))
+    # #198: a preset gives the same settings as its options typed out; --set still wins over a preset
+    from deepskyproc import cli as dcli
+    from astrocore import presets as _presets
+    pfile = Path(tempfile.mkdtemp(prefix="dsp_presets_")) / "astro_presets.json"
+    _os.environ["ASTRO_PRESETS"] = str(pfile)
+    _presets.save("deepskyproc", "soft", {"stretch": "gentle", "saturation": 1.2}, config.DEFAULTS["finish"],
+                  config.CHOICES)
+    common = ["finish", "--root", str(HERE)]
+    by_preset = dcli._settings(dcli.build_parser().parse_args(common + ["--preset", "soft", "--preset", "noise-strong"]))
+    typed = dcli._settings(dcli.build_parser().parse_args(
+        common + ["--set", "finish.stretch=gentle", "--set", "finish.saturation=1.2",
+                  "--set", "finish.noise_reduction=strong"]))
+    check("a preset gives the same settings as its options typed out", by_preset == typed)
+    over = dcli._settings(dcli.build_parser().parse_args(common + ["--preset", "soft", "--set", "finish.stretch=strong"]))
+    check("--set wins over a preset", over["finish"]["stretch"] == "strong" and over["finish"]["saturation"] == 1.2)
+    try:
+        dcli._settings(dcli.build_parser().parse_args(common + ["--preset", "nope"]))
+        check("an unknown preset is refused", False)
+    except ValueError as e:
+        check("an unknown preset is refused, naming the ones there are", "stretch-gentle" in str(e))
+    _os.environ.pop("ASTRO_PRESETS")
     import re
     need = re.search(r'"astrocore>=([\d.]+)"', (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())
     have = tuple(int(x) for x in astrocore.__version__.split("."))
