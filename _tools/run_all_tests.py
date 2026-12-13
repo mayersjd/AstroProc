@@ -95,6 +95,7 @@ SUITES = [
                               ("bug-report bundle", ["tests/bundle_check.py"], False, False),
                               ("free-space check before a run", ["tests/diskspace_check.py"], False, False),
                               ("a stage far longer than usual", ["tests/stagewatch_check.py"], False, False),
+                              ("CPU and memory in the status bar (real Qt)", ["tests/usage_check.py"], False, False),
                               ("resume the queue after quitting (real Qt)", ["tests/resume_check.py"], False, False),
                               ("same run again? (real Qt)", ["tests/duplicate_check.py"], False, False),
                               ("contact sheet: why a frame was rejected (real Qt)", ["tests/contactsheet_check.py"], False, False),

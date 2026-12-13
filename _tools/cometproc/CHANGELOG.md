@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.16
+
+- Under- or over-exposed flats are reported in the inventory, with a suggested exposure (#231). Needs astrocore 1.11.0
+
 ## 0.25.15
 
 - Cold pixels and dead rows and columns are repaired too, with the camera's stored map on a night with no darks (#205). Needs astrocore 1.10.0

@@ -608,7 +608,7 @@ def plan_calibration(groups: dict, sets: list, night: str, settings: dict, small
     return plan
 
 
-def plan_warnings(plan: list[dict], sets: list, night: str) -> tuple[list[dict], list[str]]:
+def plan_warnings(plan: list[dict], sets: list, night: str, inv: dict | None = None) -> tuple[list[dict], list[str]]:
     """(the calibration check's findings, warnings): sets named in the plan that don't exist, the
     plan's own CHECK / no flats / no dark notes, and the calibration check's."""
     warnings = []
@@ -619,7 +619,7 @@ def plan_warnings(plan: list[dict], sets: list, night: str) -> tuple[list[dict],
                 warnings.append(f"{row['group']}: {r} set '{row[r]}' not found (typo in calibration_plan.csv?)")
         if "CHECK" in row["notes"] or "no flats" in row["notes"] or "no dark" in row["notes"]:
             warnings.append(f"{row['group']}: {row['notes']}")
-    check, more = calibration_check(plan, sets, night)
+    check, more = calibration_check(plan, sets, night, inv)
     return check, warnings + more
 
 
@@ -693,7 +693,7 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
     sets = CL.session_sets(frames, session.night) + list(library_sets)
     min_frames = settings["stack"]["min_frames"]
     plan = plan_calibration(groups, sets, session.night, settings, smalls, out, rep, min_frames=min_frames)
-    check, warnings = plan_warnings(plan, sets, session.night)
+    check, warnings = plan_warnings(plan, sets, session.night, inv)
     if unread := unreadable_warning(frames):
         warnings.append(unread)
     if not any(f.cls == "light" for f in frames):
@@ -728,14 +728,46 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
     return clean(summary)
 
 
-def calibration_check(plan: list[dict], sets: list, night: str) -> tuple[list[dict], list[str]]:
-    """The calibration check of each group's flat (astrocore.calcheck.plan_check): (findings,
-    warnings not already among the plan's own notes). Shared by deepskyproc's and cometproc's inventory."""
+def calibration_check(plan: list[dict], sets: list, night: str, inv: dict | None = None) -> tuple[list[dict], list[str]]:
+    """The calibration check of each group's flat (astrocore.calcheck.plan_check) and each flat set's
+    exposure (flat_exposure_check): (findings, warnings not already among the plan's own notes).
+    Shared by deepskyproc's and cometproc's inventory."""
     from . import calcheck
     by_id = {s.id: s for s in sets}
     found = [f for row in plan for f in calcheck.plan_check(row, by_id, night)]
+    if (inv or {}).get("flat_exposure_check", True):
+        found += flat_exposure_check(plan, by_id, inv or {})
     # 'no flat' and 'fits no better than no flat' are in the plan's notes, which are warned already
-    return found, [m for m, _i in calcheck.warnings([f for f in found if f["kind"] == "flat_age"])]
+    return found, [m for m, _i in calcheck.warnings([f for f in found if f["kind"] in ("flat_age", "flat_exposure")])]
+
+
+def flat_exposure_check(plan: list[dict], by_id: dict, inv: dict, n: int = 3) -> list[dict]:
+    """Each flat set the plan uses, once: its level against inventory.flat_target_level, from up to
+    `n` of its frames, with a suggested exposure when it is under- or over-exposed (#231)."""
+    from . import calcheck
+    from .calibrate import _evenly
+    users: dict[str, list[str]] = defaultdict(list)
+    for row in plan:
+        f = row.get("flat") or "none"
+        if f != "none" and f in by_id:
+            users[f].append(row["group"])
+    out = []
+    for sid, groups in users.items():
+        fs = by_id[sid]
+        ms = []
+        for p in _evenly(list(fs.files), n):
+            try:
+                img, meta = _frames.read_mosaic(Path(p))
+            except Exception:  # noqa: BLE001 - an unreadable flat is reported by the inventory itself
+                continue
+            ms.append(calcheck.flat_level(img, meta))
+        f = calcheck.flat_exposure(ms, float(fs.exposure_s), flat_name=sid, groups=groups,
+                                   target=float(inv.get("flat_target_level", 0.45)),
+                                   low=float(inv.get("flat_level_low", 0.2)),
+                                   high=float(inv.get("flat_level_high", 0.75)))
+        if f:
+            out.append(f)
+    return out
 
 
 def _r(x, nd=2):
