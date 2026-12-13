@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.0
+
+- `astrocore.runsettings`: the options a run recorded in its `report.json` files (a finish's look options, the settings a run changed from its defaults) and the ones that differ between two runs, with both values (#199)
+
 ## 1.16.0
 
 - Named finish presets (`astrocore.presets`): the look options of a finished run kept under a name in `astro_presets.json` (or `ASTRO_PRESETS`), with built-in presets for every `stretch`, `noise_reduction` and `star_colour` choice, export and import as one small file, and the shared `--preset` option and `preset` command for the tools. Results are unchanged (#198)

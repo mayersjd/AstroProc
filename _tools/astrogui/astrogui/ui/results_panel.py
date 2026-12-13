@@ -243,7 +243,15 @@ class ResultsPanel(QWidget):
         self.note_btn.setToolTip("A note of your own on this run, such as what you changed or how it came out "
                                  f"(kept in {runs.NOTE_FILE} in the run's folder)")
         self.note_btn.clicked.connect(self.edit_note)
-        nbl.addWidget(self.note_btn, 0, Qt.AlignmentFlag.AlignTop)
+        self.compare_btn = QPushButton("Compare settings…")
+        self.compare_btn.setToolTip("Which settings differ between this run and another run of the same target, "
+                                    "from what each run's report.json recorded")
+        self.compare_btn.clicked.connect(self.compare_settings)
+        nbtn = QVBoxLayout()
+        nbtn.addWidget(self.note_btn)
+        nbtn.addWidget(self.compare_btn)
+        nbtn.addStretch(1)
+        nbl.addLayout(nbtn)
         self.note_box.hide()
         self._note_run: Path | None = None
         trl.addWidget(self.note_box)
@@ -500,6 +508,35 @@ class ResultsPanel(QWidget):
         self._show_note(self.folder or self._note_run)
         self.refresh_latest()
         return True
+
+    def compare_settings(self, other: Path | None = None):
+        """Compare the settings of the run shown with another run of the same target (chosen from a list unless
+        `other` is given); returns the dialog, or None."""
+        from ..core import settingsdiff
+        from .compare_dialog import CompareDialog
+        if self._note_run is None or self.root is None or self.tools_dir is None:
+            return None
+        run = runs.parse_run(self._note_run, self.root)
+        if run is None:
+            return None
+        others = settingsdiff.other_runs(self.root, run)
+        if other is not None:
+            pick = runs.parse_run(Path(other), self.root)
+        elif not others:
+            QMessageBox.information(self, "Compare settings", f"There is no other run of {run.obj} to compare "
+                                    "this one with yet.")
+            return None
+        else:
+            labels = [r.label for r in others]
+            text, ok = QInputDialog.getItem(self, "Compare settings", f"Compare {run.label} with:", labels, 0, False)
+            if not ok:
+                return None
+            pick = others[labels.index(text)]
+        if pick is None:
+            return None
+        dlg = CompareDialog(self.tools_dir, run, pick, self)
+        dlg.show()
+        return dlg
 
     def _show_gear(self, folder: Path) -> None:
         """The gear the run in this folder (or the one above it) used, from the tool's own record."""
