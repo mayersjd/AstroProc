@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.20.0
+
+- **Gear seen in your files, offered to add** (#234): `gear_offers(gear, sightings, dismissed)`: for each camera and focal length the runs recorded that matches none of your setups, what is missing (the camera, from the built-in list when it is there, else named as the file names it with its pixel size still to type; a lens, or for an astronomy camera a telescope, of that focal length when none of your optics gives it; a setup pairing them), most frames first, with a plain sentence; a retired camera, or a camera of yours seen with no focal length, gets none. `apply_offer(gear, offer)` adds them, reusing what an earlier offer added. Nothing is added by `gear_offers` (#234)
+
 ## 1.19.0
 
 - **Focus and temperature trend** (#233), new module `focus`: per light group, star size fitted against time and against the temperature the files record (`analyse`: px per hour, px per °C, the sharp size as the 25th percentile, frames above 1.5x the median left out), and how often to refocus to keep the stars within 10 % of their sharpest (`refocus_every_min`, `refocus_every_c`), else "one focus was enough". `chart` draws `session_health_focus.png` (star size, fitted line, temperature on a second axis; one panel per group). `health.night_report` adds `focus`, `health.write` the chart (output `session_health_focus_chart`), `session_health.md` a "Focus and temperature" section and the log a line per group. `Frame.temperature_c`, a new manifest.csv column: a Canon raw's camera temperature from its maker notes (exifread with `details=True`, no thumbnail), EXIF's AmbientTemperature (`frames.temperature_from_tags`), or a FITS or XISF header's AMB-TEMP, AMBTEMP, AOCAMBT, FOCTEMP, FOCUSTEM or CCD-TEMP (-50 to 80 °C) (#233)

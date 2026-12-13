@@ -316,6 +316,37 @@ for part in ("setups", "optics"):
     for x in p.gear[part]:
         x.pop("retired", None)
 check(p.save(), "un-retired again")
+# gear seen in your runs, offered and added only on Add (#234)
+lib = Path(tempfile.mkdtemp(prefix="lib_"))
+run = lib / "_processed" / "M 42" / "2026-12-01" / "2026-12-01_processed-20261202-0130_v1.7.0"
+run.mkdir(parents=True)
+(run / "gear.json").write_text(json.dumps({"groups": {"g": {"frames": [
+    {"camera": "Canon EOS 6D", "lens_focal_mm": 135.0, "count": 40},
+    {"camera": "Mystery Cam 9", "lens_focal_mm": None, "count": 5}]}}}))
+cap = lib / "_processed" / "Jupiter" / "2026-12-03_processed-20261203-2200_v1.6.0" / "cap1"
+cap.mkdir(parents=True)
+(cap / "session.json").write_text(json.dumps({"gear": {"capture_camera": "ZWO ASI585MC", "lens_focal_mm": None}}))
+before = json.dumps(p.gear, sort_keys=True)
+p.set_tools_dir(str(tools), str(lib))
+app.processEvents()
+keys = [o["key"] for o in p.offers]
+check(p.offers_box.isVisibleTo(p) and len(p.offers) >= 2 and any("6d|135" in k for k in keys)
+      and any("mystery cam 9" == k for k in keys), f"the runs' unknown camera and lens are offered ({keys})")
+check(json.dumps(p.gear, sort_keys=True) == before and not p.dirty, "offering changes nothing")
+check(any("asi585" in k for k in keys), f"a planet capture's camera is read too ({keys})")
+o6 = next(o for o in p.offers if "6d|135" in o["key"])
+check("135 mm lens" in o6["text"] and "built-in list" in o6["text"], o6["text"])
+added = p.add_offer(o6)
+check(added["cameras"] and added["optics"] == ["135 mm lens"] and added["setups"], f"Add adds the camera, lens and setup ({added})")
+check(p.dirty and p.tabs.currentWidget() is sets and sets.current()["name"] == added["setups"][0],
+      "the new setup is shown, unsaved")
+check(not any("6d|135" in o["key"] for o in p.offers), "its offer is gone once added")
+om = next(o for o in p.offers if o["key"] == "mystery cam 9")
+p.dismiss_offer(om)
+check(not any(o["key"] == "mystery cam 9" for o in p.offers), "Not now hides an offer")
+check(p.save(), "the added gear saves")
+p.set_tools_dir(str(tools), "")
+check(not p.offers_box.isVisibleTo(p), "no library: no offers")
 if shots:
     shots.mkdir(parents=True, exist_ok=True)
     p.tabs.setCurrentWidget(sets)

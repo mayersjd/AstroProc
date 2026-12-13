@@ -1071,3 +1071,169 @@ def database_camera(model: str) -> dict | None:
         if key in {norm_model(x) for x in [e.get("name", ""), *(e.get("exif") or [])]}:
             return e
     return None
+
+
+# --------------------------------------------------------------------------- gear seen in your files (#234)
+
+# a camera model with one of these words is an astronomy camera: its focal length (FITS FOCALLEN) is a telescope's
+ASTRO_CAMERA_WORDS = ("asi", "qhy", "zwo", "player one", "touptek", "svbony", "atik", "moravian", "altair", "sbig",
+                      "poseidon", "uranus", "neptune", "mars-c", "apollo")
+
+
+def _covers(optic: dict, focal: float) -> bool:
+    """An optic (a lens's zoom range, or its focal length within FOCAL_TOLERANCE) that gives this focal length."""
+    lo, hi = _num(optic.get("focal_min_mm")), _num(optic.get("focal_max_mm"))
+    if lo and hi and lo * (1 - FOCAL_TOLERANCE) <= focal <= hi * (1 + FOCAL_TOLERANCE):
+        return True
+    f = _num(optic.get("focal_mm"))
+    return bool(f) and abs(focal - f) <= FOCAL_TOLERANCE * f
+
+
+def _unique_name(gear: dict, part: str, base: str) -> str:
+    names = {x.get("name") for x in gear.get(part, [])}
+    if base not in names:
+        return base
+    i = 2
+    while f"{base} ({i})" in names:
+        i += 1
+    return f"{base} ({i})"
+
+
+def _camera_entry(model: str) -> tuple[dict, bool]:
+    """A camera entry for a model seen in a file: the built-in list's (True), else what the file gives (False)."""
+    db = database_camera(model)
+    if db:
+        e = from_database("cameras", db["name"]) or {}
+        for k in ("brand", "model", "from_database"):
+            e.pop(k, None)
+        names = list(e.get("exif") or [])
+        if norm_model(model) not in {norm_model(x) for x in [e.get("name", ""), *names]}:
+            e["exif"] = names + [model]
+        return e, True
+    astro = any(w in model.lower() for w in ASTRO_CAMERA_WORDS)
+    return {"name": model, "kind": "astro" if astro else "dslr", "exif": [model], "colour": True}, False
+
+
+def gear_offers(gear: dict, sightings, dismissed=()) -> list[dict]:
+    """What your files show that your gear lacks, as offers to add (#234). Nothing is added here.
+
+    sightings: what runs recorded, each {"camera" (the model as the file writes it), "focal_mm" (the
+    lens's EXIF focal length or a FITS FOCALLEN; None for a telescope on a T-ring), "count" (frames),
+    "run" (a label)}. A (camera, focal length) that matches one of your setups (match) needs nothing;
+    otherwise the offer holds what is missing: the camera (from the built-in list when it is there, else
+    named as the file names it, its pixel size still to type), a lens or telescope of that focal length
+    when none of your optics gives it, and a setup pairing them. A camera of yours seen with no focal length
+    gets no offer (the files don't say which telescope); nor a retired one. Offers come most frames first;
+    an offer's "key" in `dismissed` is left out.
+
+    Each offer: {"key", "camera", "focal_mm", "frames", "runs", "known_camera" (yours or in the built-in
+    list), "needs" (what you still have to type), "add": {"cameras", "optics", "setups"}: the entries,
+    "text": one plain sentence}."""
+    combos: dict = {}
+    for s in sightings or []:
+        cam = str((s or {}).get("camera") or "").strip()
+        if not cam:
+            continue
+        f = _num(s.get("focal_mm"))
+        f = round(f, 1) if f and f > 0 else None
+        c = combos.setdefault((norm_model(cam), f), {"camera": cam, "focal_mm": f, "frames": 0, "runs": []})
+        try:
+            c["frames"] += int(s.get("count") or 0)
+        except (TypeError, ValueError):
+            pass
+        r = s.get("run")
+        if r and r not in c["runs"]:
+            c["runs"].append(r)
+    dismissed = set(dismissed or ())
+    offers = []
+    for (key_cam, f), c in sorted(combos.items(), key=lambda kv: (-kv[1]["frames"], -len(kv[1]["runs"]))):
+        key = f"{key_cam}|{f:g}" if f else key_cam
+        if key in dismissed:
+            continue
+        cam = c["camera"]
+        try:
+            if match(gear, cam, f) is not None:
+                continue
+        except (TypeError, ValueError, KeyError):
+            continue
+        mine = camera_for_model(gear, cam)
+        if mine and all(m.get("retired") for m in mine):
+            continue
+        mine = [m for m in mine if not m.get("retired")]
+        add: dict = {"cameras": [], "optics": [], "setups": []}
+        bits, needs = [], []
+        if mine:
+            cam_name, astro, known = mine[0]["name"], mine[0].get("kind") == "astro", True
+        else:
+            entry, known = _camera_entry(cam)
+            cam_name, astro = entry["name"], entry.get("kind") == "astro"
+            add["cameras"].append(entry)
+            if known:
+                bits.append("the camera isn't in your gear (the built-in list has it)")
+            else:
+                bits.append("the camera isn't in your gear or the built-in list")
+                needs.append("its pixel size and sensor size (Cameras tab)")
+        if f is None:
+            if mine:
+                continue
+            what = f"{cam}, no focal length in the files (a telescope)"
+        else:
+            opts = [o for o in gear.get("optics", []) if not o.get("retired") and _covers(o, f)]
+            kind = "telescope" if astro else "lens"
+            if opts:
+                optic_name = opts[0]["name"]
+                what = f"{cam} with {optic_name} ({f:g} mm)"
+            else:
+                optic_name = f"{f:g} mm {kind}"
+                add["optics"].append({"name": optic_name, "kind": kind, "focal_mm": f})
+                what = f"{cam} with a {f:g} mm {kind}"
+                bits.append(f"no {kind} of yours is {f:g} mm")
+            add["setups"].append({"name": f"{cam_name} + {optic_name}", "camera": cam_name, "optic": optic_name})
+            if not add["cameras"] and not add["optics"]:
+                bits.append("no setup pairs them")
+        n_runs = len(c["runs"])
+        seen = (f"{c['frames']} frame{'s' if c['frames'] != 1 else ''}" if c["frames"] else "")
+        if n_runs:
+            seen += (" in " if seen else "in ") + f"{n_runs} run{'s' if n_runs != 1 else ''}"
+        text = f"{what}{' (' + seen + ')' if seen else ''}: " + "; ".join(bits)
+        if needs:
+            text += "; after adding, type " + " and ".join(needs)
+        offers.append({"key": key, "camera": cam, "focal_mm": f, "frames": c["frames"], "runs": c["runs"],
+                       "known_camera": known, "needs": needs, "add": add, "text": text})
+    return offers
+
+
+def apply_offer(gear: dict, offer: dict) -> dict:
+    """Add an offer's entries (gear_offers) to gear, in place: a camera or optic already there (added by an
+    earlier offer) is reused, a name taken gets " (2)". Returns {part: [the names added]}."""
+    added: dict = {"cameras": [], "optics": [], "setups": []}
+    rename: dict = {}
+    for part in ("cameras", "optics"):
+        gear.setdefault(part, [])
+        for e in (offer.get("add") or {}).get(part, []):
+            if part == "cameras":
+                have = [c for c in camera_for_model(gear, offer.get("camera") or e.get("name", ""))
+                        if not c.get("retired")]
+            else:
+                have = [o for o in gear[part] if o.get("name") == e.get("name") and o.get("kind") == e.get("kind")
+                        and _num(o.get("focal_mm")) == _num(e.get("focal_mm"))]
+            if have:
+                rename[(part, e["name"])] = have[0]["name"]
+                continue
+            new = json.loads(json.dumps(e))
+            new["name"] = _unique_name(gear, part, e["name"])
+            rename[(part, e["name"])] = new["name"]
+            gear[part].append(new)
+            added[part].append(new["name"])
+    gear.setdefault("setups", [])
+    for s in (offer.get("add") or {}).get("setups", []):
+        new = dict(s)
+        new["camera"] = rename.get(("cameras", s["camera"]), s["camera"])
+        new["optic"] = rename.get(("optics", s["optic"]), s["optic"])
+        if any(x.get("camera") == new["camera"] and x.get("optic") == new["optic"] and not x.get("accessories")
+               for x in gear["setups"]):
+            continue
+        new["name"] = _unique_name(gear, "setups", f"{new['camera']} + {new['optic']}")
+        gear["setups"].append(new)
+        added["setups"].append(new["name"])
+    return added

@@ -500,7 +500,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 2, effort M): a collimation check** from a defocused star's rings.
 - **idea (tier 2, effort S-M): sensor history**: hot-pixel counts per camera over the years.
 - **idea (tier 2, effort S-M): a seeing log for planets**: the measured r0 per capture over nights.
-- **idea (tier 1, effort S-M): gear suggested from EXIF** (#234): an unknown camera or lens offered as new gear and a setup.
 - **idea (tier 2, effort M): a library tidy helper**: folder names that match the naming rules suggested
   with a preview; nothing moves without confirmation.
 - **idea (tier 2, effort M): prepare for a trip**: sky images, ephemerides, maps and orbit lists fetched
