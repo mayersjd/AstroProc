@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.5.0
+
+- Finish presets: `--preset NAME` (repeatable) applies a named look to a run or the finish stage, and the `preset` command lists, shows, saves (from a finished run's report), deletes, exports and imports them; built-in presets such as `stretch-gentle` and `noise-strong` come with it; needs astrocore 1.16.0 (#198)
+
 ## 1.4.0
 
 - `stack.weights` takes `"quality"`: frames are weighted by sharpness, roundness and star count as well as noise (needs astrocore 1.15.0) (#203)
