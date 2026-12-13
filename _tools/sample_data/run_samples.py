@@ -6,6 +6,14 @@ sample_site.json from this folder, so it behaves the same on every computer.
     python sample_data/run_samples.py                    # every tool
     python sample_data/run_samples.py --only eclipseproc,cometproc
     python sample_data/run_samples.py --library D:\\Sample\\library
+    python sample_data/run_samples.py --compare          # after an update: run, then show what moved
+    python sample_data/run_samples.py --compare-only     # what moved between the last two runs
+
+--compare runs the samples and compares each new run with the last run of the same data from before
+it (astrocore.runcompare): the pictures whose pixels moved, the numbers in the reports and tables
+that moved, and the files that are new or gone. The list is printed and written to
+<library>\\_processed\\sample_changes.md (and .json). Run the samples once before you update, and
+once with --compare after, to see what the update changed on known data before it meets your own.
 
 Each tool runs with its own .venv if it has one (after the one-click setup), else with this Python,
 which then needs every tool's requirements. Results go to <library>\\_processed\\<object>\\<date>...
@@ -56,15 +64,81 @@ def sample_env() -> dict:
                 PYTHONUTF8="1")
 
 
+def _runcompare():
+    sys.path.insert(0, str(ROOT / "astrocore"))
+    from astrocore import __version__, runcompare
+    return runcompare, __version__
+
+
+def _can_read_pictures() -> bool:
+    try:
+        import cv2  # noqa: F401
+        import numpy  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def report_changes(lib: Path, before=None) -> int:
+    """Compare the sample runs (see --compare), print the list and write sample_changes.md/.json.
+    Returns how many runs have outputs that moved. Reading the pictures needs numpy and OpenCV: when
+    this Python has neither, the comparison runs in deepskyproc's own Python (after the one-click setup)."""
+    import json
+    if not _can_read_pictures() and python_for("deepskyproc") != sys.executable:
+        cmd = [python_for("deepskyproc"), str(Path(__file__).resolve()), "--library", str(lib), "--compare-only"]
+        if before is not None:
+            import tempfile
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+                json.dump(sorted(str(p) for p in before), f)
+            cmd += ["--before", f.name]
+        try:
+            return subprocess.call(cmd, cwd=ROOT, env=dict(os.environ, PYTHONUTF8="1"))
+        finally:
+            if before is not None:
+                Path(f.name).unlink(missing_ok=True)
+    rc, core = _runcompare()
+    processed = lib / "_processed"
+    results = rc.compare_all(processed, before)
+    out_json = processed / "sample_changes.json"
+    versions = {"astrocore": core}
+    try:
+        prev = json.loads(out_json.read_text(encoding="utf-8")).get("versions", {})
+        if prev.get("astrocore") and prev["astrocore"] != core:
+            versions["_before"] = f"astrocore {prev['astrocore']}"
+    except (OSError, ValueError):
+        pass
+    text = rc.markdown(results, processed, versions)
+    processed.mkdir(parents=True, exist_ok=True)
+    (processed / "sample_changes.md").write_text(text, encoding="utf-8")
+    out_json.write_text(json.dumps({"versions": {"astrocore": core}, "runs": results}, indent=2, default=str),
+                        encoding="utf-8")
+    print("\n" + text)
+    print(f"Written to {processed / 'sample_changes.md'}")
+    return rc.moved(results)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--library", default=str(HERE / "library"))
     ap.add_argument("--only", default=",".join(TOOLS), help="comma-separated tools")
+    ap.add_argument("--compare", action="store_true",
+                    help="after running, show what moved against the last run before this one (after an update)")
+    ap.add_argument("--compare-only", action="store_true",
+                    help="run nothing: show what moved between each sample's last two runs")
+    ap.add_argument("--before", help=argparse.SUPPRESS)      # --compare's runs from before, for a second Python
     a = ap.parse_args()
     lib = Path(a.library).resolve()
     if not lib.is_dir():
         print(f"No sample library at {lib}: run  python sample_data/make_sample_data.py  first.")
         return 2
+    if a.compare_only:
+        before = None
+        if a.before:
+            import json
+            before = set(json.loads(Path(a.before).read_text(encoding="utf-8")))
+        report_changes(lib, before)
+        return 0
+    before = set(_runcompare()[0].runs(lib / "_processed")) if a.compare else None
     env = sample_env()
     failed = []
     for tool in [t.strip() for t in a.only.split(",") if t.strip()]:
@@ -77,6 +151,8 @@ def main() -> int:
             if code != 0:
                 failed.append(f"{tool} {argv[0]} (exit {code})")
     print()
+    if before is not None:
+        report_changes(lib, before)
     if failed:
         print("Did not finish: " + ", ".join(failed))
         return 1
