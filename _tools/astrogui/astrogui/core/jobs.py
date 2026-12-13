@@ -380,6 +380,7 @@ class EventTracker:
         self.message = ""
         self.review = False
         self.stage_t0: float | None = None   # when the running stage started (time.monotonic), for the stage watch
+        self.held_in_stage = 0.0             # seconds the running stage spent paused by the user (#235)
         self.flag = ""                       # the running stage has run far longer than usual (#229)
         if job.command == "run" and job.start_stage in self.stages:
             for s in self.stages[:self.stages.index(job.start_stage)]:
@@ -387,6 +388,12 @@ class EventTracker:
         elif job.command in self.stages:
             for s in self.stages:
                 self.stage_state[s] = "skipped" if s != job.command else "pending"
+
+    def stage_elapsed(self) -> float | None:
+        """Seconds the running stage has been going, leaving out the time it was paused (#235)."""
+        if self.stage_t0 is None:
+            return None
+        return time.monotonic() - self.stage_t0 - self.held_in_stage
 
     def _add_outputs(self, outputs):
         for p in _paths_in(outputs):
@@ -426,6 +433,7 @@ class EventTracker:
         if kind == "stage_start":
             self.stage = ev.get("stage")
             self.stage_t0 = time.monotonic()
+            self.held_in_stage = 0.0
             self.flag = ""
             if self.stage:
                 self.stage_state[self.stage] = "running"
@@ -453,9 +461,12 @@ class EventTracker:
                 secs = ev.get("seconds")
                 if not isinstance(secs, (int, float)) and self.stage_t0 is not None:
                     secs = time.monotonic() - self.stage_t0
+                if isinstance(secs, (int, float)):
+                    secs -= self.held_in_stage       # a pause isn't the stage's time (#235)
                 if isinstance(secs, (int, float)) and secs > 0:
                     self.job.stage_seconds.setdefault(st, []).append(round(float(secs), 2))
             self.stage_t0 = None
+            self.held_in_stage = 0.0
             self.flag = ""
             self._add_outputs(ev.get("outputs"))
             self.done = self.total or self.done

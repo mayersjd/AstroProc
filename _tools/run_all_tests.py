@@ -88,6 +88,7 @@ SUITES = [
                               ("command line (real Qt)", ["tests/console_check.py"], False, False),
                               ("frame browser (real Qt)", ["tests/frames_check.py"], False, False),
                               ("a target over time (real Qt)", ["tests/overtime_check.py"], False, False),
+                              ("pause, reorder and start time (real Qt)", ["tests/hold_check.py"], False, False),
                               ("setup launcher", ["tests/launcher_check.py"], False, False),
                               ("setup builds the program", ["tests/exe_check.py"], False, False),
                               ("a downloaded release sets up its tools", ["tests/release_check.py"], False, False),

@@ -121,6 +121,18 @@ To process again from a later stage, for example to finish with other settings, 
 **All stages, starting at**. The earlier stages' results are reused, and the new results go into a
 new folder.
 
+### The queue
+
+**Add to queue** on the **Run** tab lines runs up in the **Queue** tab, where they go one at a time once
+you press **Start queue**. Drag a queued run up or down to change the order. **Start at…** starts the
+queue by itself at a time you choose, say once you've gone to bed. AstroProc has to be open then; if the
+computer sleeps through it, the queue starts when it wakes.
+
+**Pause** (or **Pause run** above the log) stops the running run where it is, so you can use the
+computer for something else, and **Resume** carries on from the same point. The queue waits with it, and
+the stage's time leaves the pause out. This is not a review point: there's nothing to check, and
+**Cancel run** still stops it for good.
+
 ### Typing a run
 
 Under the log is a command line. If you know a tool's commands, you can type a run there as you would

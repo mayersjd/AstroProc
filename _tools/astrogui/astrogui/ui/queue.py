@@ -1,11 +1,12 @@
 """The run queue: jobs run one at a time, in order."""
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
-from ..core import stagewatch
+from ..core import queuetime, stagewatch
 from ..core.discovery import Tool
 from ..core.jobs import (FINISHED, SETUP_ALL, STATUS_CANCELLED, STATUS_PAUSED, STATUS_QUEUED, STATUS_RESUMED, Job,
                          setup_all_tool)
@@ -27,6 +28,8 @@ class QueueController(QObject):
     job_text = Signal(object, str, bool, int)    # Job, line, is_error, the log file's line count with it
     job_finished = Signal(object)           # Job
     queue_state = Signal(bool)              # running the queue?
+    job_held = Signal(object, bool)         # Job, paused by the user? (#235)
+    start_time_changed = Signal(object)     # datetime or None: when the queue starts by itself (#235)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -41,6 +44,10 @@ class QueueController(QObject):
         self._bridge.event.connect(self._on_event)
         self._bridge.text.connect(self._on_text)
         self._bridge.done.connect(self._on_done)
+        self.start_time: datetime | None = None    # start the queue by itself at this time (#235)
+        self._clock = QTimer(self)
+        self._clock.setInterval(15_000)     # the wall clock is checked, so a computer that slept still starts
+        self._clock.timeout.connect(self.tick)
 
     # ---------------------------------------------------------------- queries
     def set_tools(self, tools: dict[str, Tool]) -> None:
@@ -55,6 +62,11 @@ class QueueController(QObject):
 
     def queued(self) -> list[Job]:
         return [j for j in self.jobs if j.status == STATUS_QUEUED]
+
+    def held(self, job: Job | None = None) -> bool:
+        """Is the running run (or this one) paused by the user?"""
+        cur = self.current
+        return bool(cur and cur.running and cur.held and (job is None or cur.job is job))
 
     # ---------------------------------------------------------------- changes
     def _save(self):
@@ -74,6 +86,8 @@ class QueueController(QObject):
         self._maybe_next()
 
     def start_queue(self) -> None:
+        if self.start_time is not None:
+            self.set_start_time(None)
         self.auto = True
         self.queue_state.emit(True)
         self._maybe_next()
@@ -85,7 +99,54 @@ class QueueController(QObject):
 
     def cancel_current(self) -> None:
         if self.current and self.current.running:
+            was = self.current.held
             self.current.cancel()
+            if was:
+                self.job_held.emit(self.current.job, False)
+
+    # ---------------------------------------------------------------- pause, reorder, start time (#235)
+    def pause_current(self) -> bool:
+        """Stop the running run where it is, until resume_current(). The queue waits with it."""
+        cur = self.current
+        if not (cur and cur.running) or not cur.pause():
+            return False
+        self.job_held.emit(cur.job, True)
+        self.changed.emit()
+        return True
+
+    def resume_current(self) -> bool:
+        cur = self.current
+        if not (cur and cur.running) or not cur.resume():
+            return False
+        self.job_held.emit(cur.job, False)
+        self.changed.emit()
+        return True
+
+    def move_to(self, job: Job, target: Job, after: bool = False) -> bool:
+        """Put a queued run just before (or after) another queued run: dragging in the Queue tab."""
+        if job is target or job.status != STATUS_QUEUED or target.status != STATUS_QUEUED:
+            return False
+        self.jobs.remove(job)
+        i = self.jobs.index(target) + (1 if after else 0)
+        self.jobs.insert(i, job)
+        self._save()
+        return True
+
+    def set_start_time(self, at: datetime | None) -> None:
+        """Start the queue by itself at this time (None: don't). Starting the queue by hand clears it."""
+        self.start_time = at
+        if at is None:
+            self._clock.stop()
+        else:
+            self._clock.start()
+        self.start_time_changed.emit(at)
+
+    def tick(self, now: datetime | None = None) -> None:
+        """Start the queue once its start time has come."""
+        if queuetime.due(self.start_time, now):
+            self.set_start_time(None)
+            if not self.auto:
+                self.start_queue()
 
     def remove(self, job: Job) -> None:
         if self.running_job is job:

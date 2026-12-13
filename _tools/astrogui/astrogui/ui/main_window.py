@@ -266,6 +266,8 @@ class MainWindow(QMainWindow):
         con.job_requested.connect(self._console_job)
         con.helper_requested.connect(self._console_helper)
         self.progress.cancel_requested.connect(self._cancel)
+        self.progress.hold_requested.connect(self._hold)
+        self.queue.job_held.connect(lambda j, held: self.progress.set_held(held) if self.progress.job is j else None)
         self.progress.show_results.connect(self._show_results)
         self.progress.report_requested.connect(self.bug_report)
         self.progress.copy_error_requested.connect(self.copy_error)
@@ -821,6 +823,8 @@ class MainWindow(QMainWindow):
         live = self.queue.running_job is job
         tool = self.tools.get(job.tool)
         self.progress.show_job(job, self.queue.tracker() if live else None, tool.stages if tool else [])
+        if live:
+            self.progress.set_held(self.queue.held(job))
 
     def _continue(self, job: Job, review) -> None:
         nxt = self.queue.continue_job(job, review=review, start=True)
@@ -893,6 +897,14 @@ class MainWindow(QMainWindow):
                 con.say("No run is going.", error=True)
                 return
             self._cancel()
+
+    def _hold(self) -> None:
+        """Pause the running run, or carry on with it (#235)."""
+        if self.queue.held():
+            self.queue.resume_current()
+        elif self.queue.running_job is not None and not self.queue.pause_current():
+            QMessageBox.information(self, "Pause run", "This run can't be paused just now (it is between two "
+                                    "steps, or this computer doesn't allow it). Try again in a moment.")
 
     def _last_paused(self) -> Job | None:
         return next((j for j in reversed(self.queue.jobs) if j.status == STATUS_PAUSED and j.resume_from), None)

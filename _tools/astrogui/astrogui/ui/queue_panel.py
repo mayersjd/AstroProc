@@ -1,11 +1,14 @@
 """Queue tab: jobs waiting, running and done; start/stop the queue, reorder, continue, retry."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QPushButton, QTreeWidget,
-                               QTreeWidgetItem, QVBoxLayout, QWidget)
+from datetime import datetime
 
+from PySide6.QtCore import Qt, QTime, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QLabel, QMessageBox, QPushButton,
+                               QTimeEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+
+from ..core import queuetime
 from ..core.jobs import FINISHED, STATUS_PAUSED, STATUS_QUEUED, STATUS_RUNNING, Job
 from . import look
 from .common import (BUG_REPORT_TIP, MUTED, STATUS_COLOUR, STATUS_TEXT, EmptyOverlay, FlowLayout, adjustable_columns, muted,
@@ -16,6 +19,68 @@ from .queue import QueueController
 def _when(iso: str | None) -> str:
     """A run's time as the window shows times: 2026-01-10 00:26 (the seconds made Finished too wide to read)."""
     return (iso or "").replace("T", " ")[:16]
+
+
+HELD_TEXT = "Paused by you"
+
+
+class _QueueTree(QTreeWidget):
+    """The list, where a queued run can be dragged to a new place among the queued runs (#235). Qt doesn't move
+    the row itself: the queue is reordered and the list drawn again."""
+    dropped = Signal(str, str, bool)     # the dragged run's id, the run it was dropped on, after it?
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDropIndicatorShown(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.invisibleRootItem().setFlags(Qt.ItemFlag.ItemIsEnabled)     # no drop between or below the rows
+
+    def dropEvent(self, event) -> None:
+        src = self.selectedItems()
+        dst = self.itemAt(event.position().toPoint())
+        event.setDropAction(Qt.DropAction.IgnoreAction)
+        event.accept()
+        if not src or dst is None or dst is src[0]:
+            return
+        after = self.dropIndicatorPosition() == QAbstractItemView.DropIndicatorPosition.BelowItem
+        self.dropped.emit(src[0].data(0, Qt.ItemDataRole.UserRole), dst.data(0, Qt.ItemDataRole.UserRole), after)
+
+
+class StartTimeDialog(QDialog):
+    """Pick the time the queue starts by itself, or turn that off."""
+
+    def __init__(self, current: datetime | None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Start the queue at a set time")
+        lay = QVBoxLayout(self)
+        lay.addWidget(QLabel("Start the queue by itself at:"))
+        self.time = QTimeEdit()
+        self.time.setDisplayFormat("HH:mm")
+        t = current or datetime.now().replace(second=0, microsecond=0)
+        self.time.setTime(QTime(t.hour, t.minute))
+        lay.addWidget(self.time)
+        lay.addWidget(muted("The next time the clock shows this, today or tomorrow. AstroProc has to be open "
+                            "then; if the computer sleeps through it, the queue starts when it wakes."))
+        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        self.off_btn = box.addButton("Don't start at a set time", QDialogButtonBox.ButtonRole.DestructiveRole)
+        self.off_btn.setEnabled(current is not None)
+        self.turned_off = False
+        box.accepted.connect(self.accept)
+        box.rejected.connect(self.reject)
+        self.off_btn.clicked.connect(self._off)
+        lay.addWidget(box)
+
+    def _off(self) -> None:
+        self.turned_off = True
+        self.accept()
+
+    def chosen(self, now: datetime | None = None) -> datetime | None:
+        if self.turned_off:
+            return None
+        t = self.time.time()
+        return queuetime.next_at(t.hour(), t.minute(), now)
 
 
 class QueuePanel(QWidget):
@@ -33,6 +98,14 @@ class QueuePanel(QWidget):
                                   "paused (Continue it later) and the queue moves on.")
         self.start_btn.clicked.connect(self._toggle)
         top.addWidget(self.start_btn)
+        self.at_btn = QPushButton("Start at…")
+        self.at_btn.setToolTip("Start the queue by itself at a time you choose, say once you've gone to bed")
+        self.at_btn.clicked.connect(self._start_at)
+        top.addWidget(self.at_btn)
+        self.hold_btn = QPushButton("Pause")
+        self.hold_btn.setToolTip("Stop the running run where it is, to free the computer for a while, and carry "
+                                 "on later from the same point. The queue waits with it.")
+        self.hold_btn.clicked.connect(self._hold)
         self.now_btn = QPushButton("Run selected next")
         self.now_btn.setToolTip("Start the selected queued run as soon as the current one ends, ahead of the others")
         self.now_btn.clicked.connect(self._run_now)
@@ -65,7 +138,7 @@ class QueuePanel(QWidget):
         self.clear_btn.setToolTip("Take the finished runs off the list. A run paused for review stays, so you can "
                                   "still Continue it.")
         self.clear_btn.clicked.connect(queue.clear_finished)
-        for b in (self.now_btn, self.cont_btn, self.retry_btn, self.up_btn, self.down_btn, self.remove_btn,
+        for b in (self.hold_btn, self.now_btn, self.cont_btn, self.retry_btn, self.up_btn, self.down_btn, self.remove_btn,
                   self.log_btn, self.report_btn):
             top.addWidget(b)
         top.addStretch(1)
@@ -73,8 +146,12 @@ class QueuePanel(QWidget):
         lay.addLayout(top)
         self.hint = muted("Add runs from the Run tab with <b>Add to queue</b>. Runs go one at a time.")
         lay.addWidget(self.hint)
+        self.at_label = muted("")
+        self.at_label.setVisible(False)
+        lay.addWidget(self.at_label)
 
-        self.tree = QTreeWidget()
+        self.tree = _QueueTree()
+        self.tree.dropped.connect(self._dropped)
         self.tree.setRootIsDecorated(True)       # a continued run's earlier part folds under it
         self.tree.setColumnCount(5)
         self.tree.setHeaderLabels(["Job", "Status", "Settings", "Started", "Finished"])
@@ -90,8 +167,11 @@ class QueuePanel(QWidget):
         queue.job_started.connect(lambda j: self.refresh())
         queue.job_finished.connect(lambda j: self.refresh())
         queue.queue_state.connect(self._queue_state)
+        queue.job_held.connect(lambda j, held: self.refresh())
+        queue.start_time_changed.connect(self._start_time)
         self.refresh()
         self._queue_state(queue.auto)
+        self._start_time(queue.start_time)
 
     # ---------------------------------------------------------------- list
     def refresh(self) -> None:
@@ -122,17 +202,24 @@ class QueuePanel(QWidget):
                             "Nothing queued yet. In the Run tab, pick a tool and press Add to queue; "
                             "runs then go one at a time.")
         n = len(self.queue.queued())
-        self.hint.setText(f"{n} queued. Runs go one at a time; a run that pauses for review waits for you "
-                          f"to <b>Continue</b> it while the queue moves on." if n else
+        self.hint.setText(f"{n} queued. Runs go one at a time; drag a queued run to change the order. A run "
+                          f"that pauses for review waits for you to <b>Continue</b> it while the queue moves on."
+                          if n else
                           "Add runs from the Run tab with <b>Add to queue</b>. Runs go one at a time.")
         self._buttons()
 
     def _row(self, j: Job, sel_id: str | None) -> QTreeWidgetItem:
-        it = QTreeWidgetItem([j.describe(), STATUS_TEXT.get(j.status, j.status), j.profile or "",
-                              _when(j.started), _when(j.finished)])
+        held = self.queue.held(j)
+        shown = STATUS_PAUSED if held else j.status
+        it = QTreeWidgetItem([j.describe(), HELD_TEXT if held else STATUS_TEXT.get(j.status, j.status),
+                              j.profile or "", _when(j.started), _when(j.finished)])
         it.setData(0, Qt.ItemDataRole.UserRole, j.id)
-        it.setForeground(1, QColor(STATUS_COLOUR.get(j.status, MUTED)))
-        ic = look.status_icon(j.status)
+        flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
+        if j.status == STATUS_QUEUED:        # only queued runs move, and only among themselves
+            flags = flags | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
+        it.setFlags(flags)
+        it.setForeground(1, QColor(STATUS_COLOUR.get(shown, MUTED)))
+        ic = look.status_icon(shown)
         if ic is not None:
             it.setIcon(1, ic)
         tip = self._job_tip(j)
@@ -170,6 +257,12 @@ class QueuePanel(QWidget):
         pick = "Select a run in the list first."
         queued = "Only for a run that is still queued."
         logged = "This run has no log yet." if j else pick
+        held = self.queue.held()
+        self.hold_btn.setText("Resume" if held else "Pause")
+        running = self.queue.running_job
+        set_applies(self.hold_btn, True)
+        if running is None:
+            set_applies(self.hold_btn, False, "No run is going.")
         for b, ok, why in (
                 (self.now_btn, st == STATUS_QUEUED, queued if j else pick),
                 (self.cont_btn, st == STATUS_PAUSED and bool(j and j.resume_from),
@@ -195,6 +288,31 @@ class QueuePanel(QWidget):
         self.start_btn.setText("Stop queue after this run" if running else "Start queue")
 
     # ---------------------------------------------------------------- actions
+    def _start_time(self, at) -> None:
+        self.at_btn.setText("Start time…" if at else "Start at…")
+        self.at_label.setVisible(at is not None)
+        if at is not None:
+            self.at_label.setText(f"The queue starts by itself {queuetime.when_text(at)}. "
+                                  f"<b>Start queue</b> starts it now instead.")
+
+    def _start_at(self) -> None:
+        dlg = StartTimeDialog(self.queue.start_time, self)
+        if dlg.exec():
+            self.queue.set_start_time(dlg.chosen())
+
+    def _hold(self) -> None:
+        if self.queue.held():
+            self.queue.resume_current()
+        elif not self.queue.pause_current() and self.queue.running_job is not None:
+            QMessageBox.information(self, "Pause", "This run can't be paused just now (it is between two steps, "
+                                    "or this computer doesn't allow it). Try again in a moment.")
+
+    def _dropped(self, src_id: str, dst_id: str, after: bool) -> None:
+        src, dst = self.queue.job(src_id), self.queue.job(dst_id)
+        if src and dst:
+            self.queue.move_to(src, dst, after)
+        self.refresh()
+
     def _toggle(self) -> None:
         if self.queue.auto:
             self.queue.stop_queue()

@@ -19,6 +19,48 @@ from .jobs import (SETUP_ALL, STATUS_FAILED, STATUS_NOTHING, STATUS_RUNNING, Eve
 from .paths import CREATE_NO_WINDOW, IS_WINDOWS, sub_dir
 
 
+try:
+    import psutil
+except ImportError:   # an AstroProc set up before #227
+    psutil = None
+
+
+def _hold_tree(proc, hold: bool) -> bool:
+    """Stop (hold) or carry on (release) a tool and every process it started; False when it can't be done here.
+    On Linux and macOS the tool runs in a process group of its own, so one signal reaches them all; Windows has
+    no such signal, so each process is suspended in turn (needs psutil)."""
+    try:
+        if not IS_WINDOWS:
+            os.killpg(os.getpgid(proc.pid), signal.SIGSTOP if hold else signal.SIGCONT)
+            return True
+        if psutil is None:
+            return False
+        top = psutil.Process(proc.pid)
+        procs = [top] + top.children(recursive=True)
+        for p in procs:
+            try:
+                if hold:
+                    p.suspend()
+                else:
+                    p.resume()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        return True
+    except OSError:                      # gone already
+        return False
+    except Exception:   # noqa: BLE001 - psutil's own errors: the run carries on as it was
+        return False
+
+
+def held_text(seconds: float) -> str:
+    """How long a run was paused, for the log: "40 s", "12 min", "1 h 5 min"."""
+    s = int(round(seconds))
+    if s < 60:
+        return f"{s} s"
+    m = s // 60
+    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60} min" if m % 60 else f"{m // 60} h"
+
+
 def _count_lines(path) -> int:
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -54,15 +96,49 @@ class JobProcess:
         self._finished = False
         self._log = None
         self._lock = threading.Lock()
+        self.held = False                    # paused by the user (#235): the tool is stopped where it was
+        self._held_at = 0.0
+        self.held_seconds = 0.0              # all the time this run spent paused
 
     # ---------------------------------------------------------------- public
     def start(self) -> None:
         self._thread = threading.Thread(target=self._main, name=f"job-{self.job.id}", daemon=True)
         self._thread.start()
 
+    def pause(self) -> bool:
+        """Stop the tool where it is, with its files open, until resume(). False when the run isn't at a point
+        that can be paused (between two steps, finished) or this computer can't."""
+        p = self.proc
+        if self.held or self.cancelled or p is None or p.poll() is not None or self._finished:
+            return False
+        if not _hold_tree(p, True):
+            return False
+        self.held = True
+        self._held_at = time.monotonic()
+        self._text("Paused by you: the tool is stopped where it was until you resume it.", False)
+        return True
+
+    def resume(self) -> bool:
+        """Carry on with a run paused by pause()."""
+        if not self.held:
+            return False
+        p = self.proc
+        if p is not None and p.poll() is None:
+            _hold_tree(p, False)
+        held = time.monotonic() - self._held_at
+        self.held = False
+        self.held_seconds += held
+        with self._ev_lock:
+            if self.tracker.stage_t0 is not None:
+                self.tracker.held_in_stage += held
+        self._text(f"Resumed after a pause of {held_text(held)}.", False)
+        return True
+
     def cancel(self) -> None:
         self.cancelled = True
         p = self.proc
+        was_held = self.held
+        self.held = False
         if p and p.poll() is None:
             try:
                 if IS_WINDOWS:
@@ -76,6 +152,8 @@ class JobProcess:
                     p.kill()
                 except OSError:
                     pass
+            if was_held and not IS_WINDOWS:
+                _hold_tree(p, False)     # a stopped process only acts on the stop signal once it carries on
 
     def wait(self, timeout: float | None = None) -> bool:
         if self._thread:
@@ -215,6 +293,8 @@ class JobProcess:
         the settings ask (#229)."""
         while proc.poll() is None and not self.cancelled:
             time.sleep(self.watch_every)
+            if self.held:                    # a paused run isn't slow (#235)
+                continue
             try:
                 self._watch_once()
             except Exception:   # noqa: BLE001 - the watch never stops a run by failing
@@ -226,7 +306,7 @@ class JobProcess:
         if not stage or t0 is None or (stage, t0) in self._flagged:
             return
         usual = self.usual.get(stage)
-        elapsed = time.monotonic() - t0
+        elapsed = t.stage_elapsed() or 0.0
         if not stagewatch.is_long(elapsed, usual):
             return
         self._flagged.add((stage, t0))
