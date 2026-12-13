@@ -191,6 +191,12 @@ Where you observe from, in one file every tool reads; it isn't part of the repos
 - Eclipse processing picks the site nearest the frames' GPS, within 25 km; every other tool uses the
   first in the list, so put your main site first [17].
 - **Lock to this site** makes every tool use that one.
+- **Horizon** (optional) is what blocks the sky at a site, such as trees or houses: one azimuth and
+  altitude a line, in degrees, with the azimuth measured from north through east. The tools join the
+  points with straight lines all the way round, and with no profile the horizon is flat. **Import…**
+  reads the horizon files other programs write, one azimuth and altitude a line: N.I.N.A.'s `.hrz`, and
+  the lists Stellarium, Cartes du Ciel and APT use. A line under the box says how many points there are
+  and where the horizon is highest.
 - A site in a tool's settings profile, or given for one run, still wins.
 - **Save** checks the values first and lists anything to fix.
 - A site file edited by hand is checked when it opens: a wrong type stops it opening, with the site and the

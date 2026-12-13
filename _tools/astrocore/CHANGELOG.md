@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0
+
+- Horizon profiles: a site in the shared site file may carry `"horizon"`, a list of `[azimuth, altitude]` points in degrees, saved sorted by azimuth (a point at 360 is the one at 0). `site.horizon_altitude()` gives the horizon's altitude at any azimuth, joining the points all the way round (flat at 0 with no profile); `site.read_horizon()` reads the plain-text lists N.I.N.A., Stellarium, Cartes du Ciel and APT write, naming the first line that isn't a pair; `site.horizon_text()` writes one. A site without a profile is saved as before, and the file check (`file_problems()`) knows the new field (#196).
+
 ## 1.12.0
 
 - `gear.file_problems()` and `site.file_problems()` (with `read_problems()` for the file on disk) check a hand-edited gear or site file field by field: a wrong type, an entry with no name, an impossible value or a key the tools don't use, each named with its place in the file, such as `cameras, entry 2 (ASI 533)`; a mistyped site position is named by its type, never shown. `site.load_all()` names the place when it refuses a file (#228).

@@ -1,6 +1,8 @@
 """Site tab: the shared site file every tool reads (astro_site.json in the tools folder).
 
-Observing sites: a name, latitude and longitude, height and time zone each. Add as many as you
+Observing sites: a name, latitude and longitude, height and time zone each, and an optional horizon
+profile (what blocks the sky there, as azimuth and altitude points), typed in or imported from another
+program's horizon file. Add as many as you
 observe from. cometproc, astroplan, eclipseproc, solarproc and lunarproc use them when their own
 settings give no site (a site in a tool's settings, or given for one run, still wins). eclipseproc
 picks the saved site nearest the frames' GPS; the other tools use the first site in the list. *Lock to
@@ -15,8 +17,8 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QFormLayout, QLineEdit, QListWidget, QMessageBox, QPushButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QListWidget, QMessageBox,
+                               QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
 from ..core import sitelib
 from . import look
@@ -107,6 +109,27 @@ class SitePanel(QWidget):
             e.textChanged.connect(self._changed)
             self.edits[key] = e
             form.addRow(label + ":", e)
+        # the horizon profile (#196): one "azimuth altitude" line a point, typed or imported
+        self.horizon_box = QWidget()
+        hl = QVBoxLayout(self.horizon_box)
+        hl.setContentsMargins(0, 0, 0, 0)
+        self.horizon_edit = QPlainTextEdit()
+        self.horizon_edit.setPlaceholderText("Optional: what blocks the sky here, one azimuth and altitude a line, in "
+                                             "degrees (azimuth from north through east), e.g.\n0 10\n90 25\n"
+                                             "180 5\nLeave empty for a flat horizon.")
+        self.horizon_edit.setFixedHeight(110)
+        self.horizon_edit.textChanged.connect(self._changed)
+        row = QHBoxLayout()
+        self.import_btn = QPushButton("Import…")
+        self.import_btn.setToolTip("Read a horizon file written by another program (N.I.N.A. .hrz, Stellarium, "
+                                   "Cartes du Ciel or APT: one azimuth and altitude a line)")
+        self.import_btn.clicked.connect(self.import_horizon)
+        self.horizon_summary = muted()
+        row.addWidget(self.import_btn)
+        row.addWidget(self.horizon_summary, 1)
+        hl.addWidget(self.horizon_edit)
+        hl.addLayout(row)
+        form.addRow("Horizon:", self.horizon_box)
         self.problems = WrapLabel()
         self.problems.setStyleSheet(f"color: {STATUS_COLOUR['paused']}")      # the warning colour
         self.placeholder = muted()
@@ -149,17 +172,36 @@ class SitePanel(QWidget):
         for b in (self.save_btn, self.revert_btn, self.add_btn, self.remove_btn, self.lock_btn, self.up_btn,
                   self.down_btn):
             set_applies(b, on, "The site editor can't start: see the message above.")
+        self.horizon_box.setVisible(self._has_horizon())
+
+    def _has_horizon(self) -> bool:
+        """Whether the astrocore in the tools folder knows horizon profiles (an older one doesn't)."""
+        return self.mod is not None and hasattr(self.mod, "read_horizon")
 
     def values(self) -> dict:
-        """What the form holds, as the file would store it (raw text where a number doesn't parse)."""
-        return {k: e.text().strip() for k, e in self.edits.items()}
+        """What the form holds, as text (raw text where a number doesn't parse; the horizon as its lines)."""
+        out = {k: e.text().strip() for k, e in self.edits.items()}
+        out["horizon"] = self.horizon_edit.toPlainText().strip()
+        return out
+
+    def _raw(self, s: dict) -> dict:
+        """A site's form text as the file's fields: the horizon's lines read into points. Raises ValueError
+        naming the site and the line for a horizon that can't be read."""
+        d = {k: v for k, v in s.items() if k != "horizon"}
+        text = (s.get("horizon") or "").strip()
+        if text and self._has_horizon():
+            try:
+                d["horizon"] = self.mod.read_horizon(text)
+            except ValueError as e:
+                raise ValueError(f"{(s.get('name') or '').strip() or 'this site'}: horizon {e}") from None
+        return d
 
     def _parsed(self) -> tuple[list[dict] | None, list[str]]:
         """Every site normalised, and what is wrong with them (raw text where a number doesn't parse)."""
         if self.mod is None:
             return None, []
         try:
-            sites = [self.mod.normalise(s) for s in self.sites]
+            sites = [self.mod.normalise(self._raw(s)) for s in self.sites]
         except ValueError as e:
             return None, [str(e)]
         return sites, self.mod.validate_all(sites, self._locked_name(sites))
@@ -186,6 +228,7 @@ class SitePanel(QWidget):
         self._loading = True
         for k, e in self.edits.items():
             e.setText(_text(self.sites[self.cur].get(k)))
+        self.horizon_edit.setPlainText(self.sites[self.cur].get("horizon") or "")
         self._loading = False
 
     def _state(self) -> str:
@@ -202,7 +245,9 @@ class SitePanel(QWidget):
                                               f"(Save would replace it):\n{e}")
             data = {"sites": [self.mod.empty()], "locked": None}
             note = " (unreadable)"
-        self.sites = [{k: _text(s.get(k)) for k in self.edits} for s in data["sites"]]
+        self.sites = [{**{k: _text(s.get(k)) for k in self.edits},
+                       "horizon": self.mod.horizon_text(s.get("horizon")).strip() if self._has_horizon() else ""}
+                      for s in data["sites"]]
         names = [s["name"] for s in data["sites"]]
         self.locked = names.index(data["locked"]) if data.get("locked") in names else None
         self.cur = self.locked if self.locked is not None else 0
@@ -300,7 +345,8 @@ class SitePanel(QWidget):
 
     def _status(self) -> None:
         sites, probs = self._parsed()
-        mine = self.mod.normalise(self.sites[self.cur]) if self.mod is not None and sites is not None else None
+        mine = sites[self.cur] if sites is not None else None
+        self._horizon_summary(mine)
         unsaved = "   — unsaved changes" if self.dirty else ""
         lock = f"   — locked: every tool uses {self._locked_name()}" if self._locked_name() else ""
         if mine is None and not probs:
@@ -323,6 +369,36 @@ class SitePanel(QWidget):
         text = ("⚠ To fix before saving: " + "; ".join(probs)) if probs else ""
         note = getattr(self, "file_note", "")
         self.problems.setText("\n".join(t for t in (text, note) if t))
+
+    def _horizon_summary(self, site: dict | None) -> None:
+        hz = (site or {}).get("horizon")
+        if not hz:
+            text = "No horizon profile: the tools take the horizon as flat." if site is not None else ""
+        else:
+            az, alt = max(hz, key=lambda p: p[1])
+            text = (f"{len(hz)} point{'s' if len(hz) != 1 else ''}; highest {alt:g}° at azimuth {az:g}°, "
+                    f"lowest {min(p[1] for p in hz):g}°.")
+        self.horizon_summary.setText(text)
+
+    def import_horizon(self, path: str | None = None) -> bool:
+        """Fill the shown site's horizon from another program's horizon file (not saved until Save)."""
+        if not self._has_horizon():
+            return False
+        if not path:
+            start = str(self.path.parent) if self.path else ""
+            path, _ = QFileDialog.getOpenFileName(self, "Import a horizon", start,
+                                                  "Horizon files (*.hrz *.txt *.csv *.hzn);;All files (*)")
+            if not path:
+                return False
+        try:
+            if Path(path).stat().st_size > 2_000_000:
+                raise ValueError("it is over 2 MB, too big for a horizon list")
+            points = self.mod.read_horizon(Path(path).read_text(encoding="utf-8-sig", errors="replace"))
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Import a horizon", f"{Path(path).name} could not be read as a horizon:\n{e}")
+            return False
+        self.horizon_edit.setPlainText(self.mod.horizon_text(points).strip())
+        return True
 
     # ---------------------------------------------------------------- save
     def save(self) -> bool:

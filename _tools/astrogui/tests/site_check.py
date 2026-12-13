@@ -146,6 +146,28 @@ p.remove_site()
 check(len(p.sites) == 1 and p.save() and len(json.loads(f.read_text(encoding="utf-8"))["sites"]) == 1,
       "Remove site, then Save")
 
+# a horizon profile: typed, imported from another program's file, saved and read back (#196)
+p.load()
+check(p.horizon_box.isVisibleTo(p) and "flat" in p.horizon_summary.text(), "no profile: a flat horizon")
+p.horizon_edit.setPlainText("0 10\n90 25\ntrees")
+check("line 3" in p.problems.text() and not p.save(),
+      f"a line that isn't a pair is named ({p.problems.text()[:120]})")
+p.horizon_edit.setPlainText("0 10\n90 25\n180 5\n270 15")
+check("4 points" in p.horizon_summary.text() and "highest 25° at azimuth 90°" in p.horizon_summary.text(),
+      f"the profile is summed up ({p.horizon_summary.text()})")
+check(p.save() and json.loads(f.read_text(encoding="utf-8"))["sites"][0]["horizon"] == [[0, 10], [90, 25], [180, 5], [270, 15]],
+      "Save writes the profile")
+hrz = f.with_name("garden.hrz")
+hrz.write_text("\ufeff0 12\n120 30\n240 8\n360 12\n", encoding="utf-8")
+check(p.import_horizon(str(hrz)) and p.horizon_edit.toPlainText() == "0 12\n120 30\n240 8" and p.dirty,
+      f"Import reads a .hrz file ({p.horizon_edit.toPlainText()!r})")
+bad = f.with_name("bad.hrz")
+bad.write_text("north 12\n", encoding="utf-8")
+warnings.clear()
+check(not p.import_horizon(str(bad)) and warnings and "line 1" in warnings[0], "a bad horizon file is said so")
+p.horizon_edit.setPlainText("")
+check(p.save() and "horizon" not in json.loads(f.read_text(encoding="utf-8"))["sites"][0], "clearing it saves none")
+
 # hand-edited mistakes, each with its place in the file (#228)
 d = json.loads(f.read_text(encoding="utf-8"))
 d["sites"][0]["elevaton_m"] = 40

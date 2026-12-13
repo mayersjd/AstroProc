@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.19.0
+
+- The Site tab has a Horizon box for each site: what blocks the sky there, one azimuth and altitude a line, typed in or read with Import… from another program's horizon file (N.I.N.A.'s `.hrz`, Stellarium, Cartes du Ciel, APT). A line under it sums up the profile, and a line that isn't a pair is named before saving (#196).
+
 ## 1.18.0
 
 - Hand-edited files are checked field by field when they open, each problem named with its place: the Gear and Site tabs list a wrong type or a key the tools don't use under the form, a profile value of the wrong type is named and its default used until it is fixed, and Check setup reports the same for the gear and site files, a key the tools don't use as a warning (#228).

@@ -41,7 +41,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 |---|---|---|
 | `gear` | The shared gear file, with each setup's focal length, focal ratio, image scale and field. It also says which setup took a capture (`match`, `pick_by_scale`), and holds the built-in list of gear (`data/gear_db.json`). | every tool, and the window's Gear tab |
 | `gearframes` | The gear check for tools that work on single frames | deepskyproc, cometproc, eclipseproc |
-| `site` | The shared site file, and which site a run uses | every tool, and the window's Site tab |
+| `site` | The shared site file, which site a run uses, and each site's horizon profile | every tool, and the window's Site tab |
 
 **Calibration, stacking and finishing (deep sky and comets)**
 
