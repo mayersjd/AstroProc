@@ -31,12 +31,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QComplet
                                QMessageBox, QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from ..core import gearlib
+from ..core import gearlib, gearseen, paths
 from . import look
 from .common import (STATUS_COLOUR, EmptyOverlay, FlowLayout, WrapLabel, adjustable_columns, breakable, muted, open_path, relax_combo,
                      set_applies)
 
 NONE = "(none)"
+MAX_OFFERS = 3                                # gear seen in your runs: offers shown at once (#234)
 UNVERIFIED = "  (specs not checked)"          # a model in the built-in list whose numbers no one has checked yet
 SINGULAR = {"cameras": "camera", "optics": "telescope or lens", "accessories": "accessory", "filters": "filter",
             "mounts": "mount", "setups": "setup"}
@@ -845,6 +846,14 @@ class GearPanel(QWidget):
         self.folders = FoldersEditor(self)
         self.tabs.addTab(self.folders, "Folders")
         self.tabs.currentChanged.connect(self._tab_changed)
+        # cameras and focal lengths your runs saw that your gear lacks (#234): offered, added only on Add
+        self.offers_box = QWidget()
+        self.offers_lay = QVBoxLayout(self.offers_box)
+        self.offers_lay.setContentsMargins(0, 0, 0, 0)
+        self.offers: list[dict] = []
+        self.seen: list[dict] = []
+        self.dismissed: set[str] = set()
+        self.offers_box.setVisible(False)
         self.problems = WrapLabel()
         self.problems.setStyleSheet(f"color: {STATUS_COLOUR['paused']}")      # the warning colour
         self.placeholder = muted()
@@ -856,14 +865,18 @@ class GearPanel(QWidget):
                             "processing tools match each capture to one (by camera, lens focal length or folder) "
                             "for its pixel size and focal length."))
         lay.addWidget(self.placeholder)
+        lay.addWidget(self.offers_box)
         lay.addWidget(self.tabs, 1)
         lay.addWidget(self.problems)
         self._enable(False)
 
     # ---------------------------------------------------------------- state
     def set_tools_dir(self, tools_dir: str, library: str = "") -> None:
+        changed = library != self.library
         self.library = library
         if str(tools_dir) == self.tools_dir and self.mod is not None:
+            if changed:
+                self.refresh_offers()
             return
         self.tools_dir = str(tools_dir)
         self.path = gearlib.use_tools_dir(tools_dir)
@@ -905,10 +918,85 @@ class GearPanel(QWidget):
             e.refresh()
         self.folders.refresh()
         self._status()
+        self.refresh_offers()
+
+    # ---------------------------------------------------------------- gear seen in your runs (#234)
+    def refresh_offers(self, rescan: bool = True) -> None:
+        """Offer the cameras and lenses or telescopes the newest runs saw that no setup of yours matches.
+        rescan=False: the runs read last time, against the gear as it is now (redrawn only if the offers changed)."""
+        if rescan:
+            self.seen = []
+            if self.mod is not None and hasattr(self.mod, "gear_offers") and self.library:
+                try:
+                    self.seen = gearseen.sightings(paths.processed_dir(Path(self.library)))
+                except Exception:  # noqa: BLE001 - an odd record must not stop the Gear tab
+                    self.seen = []
+        offers = []
+        if self.seen and self.mod is not None and hasattr(self.mod, "gear_offers"):
+            try:
+                offers = self.mod.gear_offers(self.gear, self.seen, self.dismissed)
+            except Exception:  # noqa: BLE001
+                offers = []
+        if not rescan and [o["key"] for o in offers] == [o["key"] for o in self.offers]:
+            self.offers = offers
+            return
+        while self.offers_lay.count():
+            it = self.offers_lay.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.deleteLater()
+        self.offers = offers
+        self.offers_box.setVisible(bool(self.offers))
+        if not self.offers:
+            return
+        self.offers_lay.addWidget(WrapLabel("<b>Seen in your runs, not in your gear.</b> Add what you own: nothing "
+                                            "changes until you press Add, and nothing is written until Save."))
+        for o in self.offers[:MAX_OFFERS]:
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.addWidget(WrapLabel(o["text"]), 1)
+            add = QPushButton("Add")
+            what = [f"{SINGULAR[p]}: {e['name']}" for p in ("cameras", "optics", "setups") for e in o["add"].get(p, [])]
+            add.setToolTip("Adds " + "; ".join(what) + (". Then type " + " and ".join(o["needs"]) if o["needs"] else ""))
+            add.clicked.connect(lambda _=False, o=o: self.add_offer(o))
+            later = QPushButton("Not now")
+            later.setToolTip("Hide this until AstroProc starts again")
+            later.clicked.connect(lambda _=False, o=o: self.dismiss_offer(o))
+            h.addWidget(add)
+            h.addWidget(later)
+            self.offers_lay.addWidget(row)
+        if len(self.offers) > MAX_OFFERS:
+            self.offers_lay.addWidget(muted(f"and {len(self.offers) - MAX_OFFERS} more"))
+
+    def add_offer(self, offer: dict) -> dict:
+        """Add an offer's camera, lens or telescope and setup to your gear (unsaved), and show what was added."""
+        if self.mod is None:
+            return {}
+        added = self.mod.apply_offer(self.gear, offer)
+        self.mark_dirty()
+        for e in self.editors.values():
+            e.refresh()
+        self.folders.refresh()
+        if offer.get("needs") and added.get("cameras"):
+            part, name = "cameras", added["cameras"][0]        # its pixel size is still to type
+        elif added.get("setups"):
+            part, name = "setups", added["setups"][0]
+        else:
+            part, name = next(((p, v[0]) for p, v in added.items() if v), ("setups", None))
+        self.tabs.setCurrentWidget(self.editors[part])
+        self.editors[part].refresh(select=name)
+        self.refresh_offers(rescan=False)
+        return added
+
+    def dismiss_offer(self, offer: dict) -> None:
+        self.dismissed.add(offer["key"])
+        self.refresh_offers(rescan=False)
 
     def mark_dirty(self) -> None:
         self.dirty = json.dumps(self.gear, sort_keys=True) != self._saved_text
         self._status()
+        self.refresh_offers(rescan=False)      # a camera or setup added by hand settles its offer
 
     def _file_note(self) -> str:
         """What the gear file on disk has wrong, field by field, with where (#228); "" when nothing (or an

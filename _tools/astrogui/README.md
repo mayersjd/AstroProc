@@ -183,6 +183,12 @@ Your gear, in one file every tool reads [14]:
   or optic counts as retired too. A folder tied to a retired setup still uses it, and so does a run that
   names it with `--gear-setup`.
 - **Folders:** every capture under a folder uses one setup, when the automatic match would be wrong.
+- **Seen in your runs, not in your gear:** a camera or focal length that the photo library's newest runs
+  recorded, which none of your setups matches, is offered above the tabs, such as *Canon EOS 4000D with a
+  300 mm lens (240 frames in 2 runs)*. **Add** puts in what is missing: the camera (from the built-in list
+  when it is there, else named as the files name it, for you to type its pixel size), a lens or telescope of
+  that focal length, and a setup pairing them. Nothing changes until you press Add, and nothing is written
+  until Save. **Not now** hides an offer until AstroProc starts again.
 - **Save** checks the file and lists anything to fix. Renaming a camera or optic keeps the setups pointing
   at it.
 - A gear file edited by hand is checked when it opens, field by field: a wrong type (text where a number

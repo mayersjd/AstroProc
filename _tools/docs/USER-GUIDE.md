@@ -71,7 +71,8 @@ nothing is off, they need to know your equipment and where you are.
 
 - **Gear tab:** add your camera and your telescope or lens, then a **setup** that puts them together,
   with any reducer, Barlow lens or filter you use. You can add several setups. Each tool works out
-  which setup took each set of photos.
+  which setup took each set of photos. Once you have processed some photos, the Gear tab offers any
+  camera or lens they show that your gear lacks: press **Add** to take it, then **Save**.
 - **Site tab:** add where you observe from. The tools use it to place the Sun, the Moon, the planets
   and eclipses in your sky. If trees or houses block part of your sky, add a horizon profile there, typed
   in or imported from another program's horizon file. The planner then counts a target behind it as
