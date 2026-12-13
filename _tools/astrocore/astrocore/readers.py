@@ -6,6 +6,9 @@ frames.py reads camera raw files (rawpy) and their EXIF. These readers add:
   SharpCap, ASIAIR, APT): colour (Bayer pattern from BAYERPAT) or mono. Exposure, time,
   gain, camera, focal length, frame type (IMAGETYP: light/dark/flat/bias) and site come
   from the header. DATE-OBS is UTC; DATE-LOC (local) is used when present.
+* **XISF** (.xisf), PixInsight's format (also written by N.I.N.A.): read by astrocore.xisf, with its
+  FITS keywords (and the common XISF properties) standing in for a FITS header, so it is handled
+  exactly like a FITS frame. Its pixels are always stored top row first.
 * **JPEG / TIFF / PNG** (phones, JPEG-only cameras), used only for folders that hold no raw
   or FITS files. The pictures are already demosaiced and gamma-encoded: they are turned
   back into linear light (approximately) and laid out as a colour mosaic so the rest of the
@@ -29,6 +32,7 @@ from pathlib import Path
 import numpy as np
 
 FITS_EXTS = {".fit", ".fits", ".fts"}
+XISF_EXTS = {".xisf"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".tif", ".tiff", ".png"}
 VIDEO_EXTS = {".ser", ".avi", ".mp4", ".mov", ".mkv"}
 VIDEO_DIR = "_video_frames"
@@ -75,6 +79,16 @@ def read_fits_header(path: Path) -> tuple[dict, int]:
                         hdr[key] = float(val.replace("D", "E"))
                     except ValueError:
                         hdr[key] = val
+
+
+def read_header(path) -> dict:
+    """A frame's FITS-style header: a FITS file's primary header, or an XISF file's FITS keywords
+    (with its XISF properties filling the gaps)."""
+    p = Path(path)
+    if p.suffix.lower() in XISF_EXTS:
+        from . import xisf
+        return xisf.header(p)[0]
+    return read_fits_header(p)[0]
 
 
 def read_fits_data(path: Path) -> tuple[np.ndarray, dict]:
@@ -135,7 +149,7 @@ def fits_cfa(hdr: dict) -> list | None:
 def fits_frame_type(path: Path) -> str:
     """'light', 'dark', 'flat', 'bias', 'darkflat' or '' from IMAGETYP / FRAME."""
     try:
-        hdr, _ = read_fits_header(path)
+        hdr = read_header(path)
     except (OSError, ValueError, KeyError):
         return ""
     t = str(hdr.get("IMAGETYP", hdr.get("FRAME", "")) or "").lower()
@@ -150,14 +164,14 @@ def fits_frame_type(path: Path) -> str:
 def fits_clock_is_utc(path: Path) -> bool:
     """FITS times are UTC (DATE-OBS) unless the file also has a local time (DATE-LOC)."""
     try:
-        hdr, _ = read_fits_header(path)
+        hdr = read_header(path)
     except (OSError, ValueError):
         return False
     return "DATE-LOC" not in hdr and "DATE-OBS" in hdr
 
 
 def _fits_exif(path: Path) -> dict:
-    hdr, _ = read_fits_header(path)
+    hdr = read_header(path)
     out: dict = {}
     for k in ("EXPTIME", "EXPOSURE"):
         if k in hdr:
@@ -187,6 +201,20 @@ def _fits_exif(path: Path) -> dict:
 
 def _fits_mosaic(path: Path) -> tuple[np.ndarray, dict]:
     data, hdr = read_fits_data(path)
+    white = float(hdr.get("DATAMAX") or (65535.0 if int(hdr["BITPIX"]) in (16, 8) else float(np.max(data))))
+    return _mosaic(data, hdr, white, float(hdr.get("PEDESTAL") or 0.0), "fits")
+
+
+def _xisf_mosaic(path: Path) -> tuple[np.ndarray, dict]:
+    from . import xisf
+    data, hdr, info = xisf.read(path)
+    hdr = dict(hdr, ROWORDER="TOP-DOWN")                # XISF pixels are always top row first
+    black = float(hdr.get("PEDESTAL") or 0.0) if info["sample_format"] == "UInt16" else 0.0
+    return _mosaic(xisf.to_adu(data, info), hdr, 65535.0, black, "xisf")
+
+
+def _mosaic(data: np.ndarray, hdr: dict, white: float, black: float, fmt: str) -> tuple[np.ndarray, dict]:
+    """A FITS-style image (planes first, or one plane) as a colour mosaic with its levels."""
     if data.ndim == 3:                                   # RGB planes: lay them out as a mosaic
         img = rgb_to_mosaic(np.moveaxis(data[:3], 0, -1))
         cfa = _CFA["RGGB"]
@@ -197,12 +225,10 @@ def _fits_mosaic(path: Path) -> tuple[np.ndarray, dict]:
         img = img[::-1]
         if fits_cfa(hdr):
             cfa = np.array(cfa)[::-1].tolist()
-    white = float(hdr.get("DATAMAX") or (65535.0 if int(hdr["BITPIX"]) in (16, 8) else float(np.max(img))))
-    black = float(hdr.get("PEDESTAL") or 0.0)
     from .frames import _clip_level
     img = img.astype(np.float32)
     return img, {"black": [black] * 4, "white": white, "cfa": cfa, "shape": img.shape,
-                 "clip": _clip_level(img, black, white), "format": "fits"}
+                 "clip": _clip_level(img, black, white), "format": fmt}
 
 
 # --------------------------------------------------------------------------- JPEG / TIFF / PNG
@@ -426,7 +452,7 @@ def image_frames(folder: Path, found: list, limit: int | None, exclude: Path | N
 
 
 def install() -> None:
-    """Register FITS, JPEG/TIFF/PNG and video frames with astrocore's frame readers and file
+    """Register FITS, XISF, JPEG/TIFF/PNG and video frames with astrocore's frame readers and file
     search. Safe to call more than once."""
     global _INSTALLED
     if _INSTALLED:
@@ -434,6 +460,7 @@ def install() -> None:
     from . import frames as F
     from . import sessions as S
     F.register_reader(FITS_EXTS, mosaic=_fits_mosaic, exif=_fits_exif, frame_type=fits_frame_type)
+    F.register_reader(XISF_EXTS, mosaic=_xisf_mosaic, exif=_fits_exif, frame_type=fits_frame_type)
     F.register_reader(IMAGE_EXTS, mosaic=_image_mosaic, exif=_image_exif, frame=False)
     S.register_file_source(video_frames)
     S.register_file_source(image_frames)
@@ -457,7 +484,7 @@ def _deg(v) -> float | None:
 def fits_site(path: str) -> dict | None:
     """Observing site written by the capture program (SITELAT / SITELONG / SITEELEV), if any."""
     try:
-        hdr, _ = read_fits_header(Path(path))
+        hdr = read_header(path)
         lat, lon = _deg(hdr.get("SITELAT")), _deg(hdr.get("SITELONG"))
     except (OSError, ValueError, KeyError):
         return None
@@ -481,6 +508,8 @@ def has_video(target: Path) -> bool:
 
 
 def frame_format(path: str) -> str:
+    """'fits' for a frame with a FITS-style header (FITS or XISF; read it with read_header), 'image' for
+    JPEG/TIFF/PNG, 'raw' for camera raw files."""
     ext = Path(path).suffix.lower()
-    return "fits" if ext in FITS_EXTS else "image" if ext in IMAGE_EXTS else "raw"
+    return "fits" if ext in FITS_EXTS | XISF_EXTS else "image" if ext in IMAGE_EXTS else "raw"
 

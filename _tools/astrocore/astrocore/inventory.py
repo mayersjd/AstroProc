@@ -493,7 +493,7 @@ def measure_all(files: list[tuple[Path, str]], measure, args: tuple, workers: in
 
 
 def file_damage(path) -> str | None:
-    """A quick look for the usual damage: an empty file, or a FITS file shorter than its header says (a copy
+    """A quick look for the usual damage: an empty file, or a FITS or XISF file shorter than its header says (a copy
     that stopped half way). None when neither shows."""
     p = Path(path)
     try:
@@ -502,7 +502,10 @@ def file_damage(path) -> str | None:
         return f"can't be opened: {e.strerror or e}"
     if size == 0:
         return "an empty file"
-    from .readers import FITS_EXTS, read_fits_header
+    from .readers import FITS_EXTS, XISF_EXTS, read_fits_header
+    if p.suffix.lower() in XISF_EXTS:
+        from .xisf import damage
+        return damage(p)
     if p.suffix.lower() in FITS_EXTS:
         try:
             hdr, off = read_fits_header(p)

@@ -390,10 +390,12 @@ def _write_integration(agree, comb, depth, dominant, ins, optics, out_dir, setti
     total_exp = sum(u["total_exposure_s"] for u in used)
     if outs.get("float32", True):
         images.append(_render.write_float(out_dir / "combined_float32.tif", comb))
+    keys = {"OBJECT": settings.get("_object_name"), "EXPTIME": total_exp, "STACKCNT": sum(u["frames"] for u in used),
+            "PROGRAM": "deepskyproc", "NOTE": f"{len(used)} stacks, optics {optics}"}
     if outs.get("fits", True):
-        images.append(_render.write_fits(out_dir / "combined.fits", comb, {
-            "OBJECT": settings.get("_object_name"), "EXPTIME": total_exp, "STACKCNT": sum(u["frames"] for u in used),
-            "PROGRAM": "deepskyproc", "NOTE": f"{len(used)} stacks, optics {optics}"}))
+        images.append(_render.write_fits(out_dir / "combined.fits", comb, keys))
+    if outs.get("xisf", False):
+        images.append(_render.write_xisf(out_dir / "combined.xisf", comb, keys))
     # where the integration is thin (only some stacks cover it): finish crops these away
     with np.errstate(invalid="ignore", divide="ignore"):
         rel = depth / max(float(np.percentile(depth[valid], 99)) if valid.any() else 1.0, 1e-30)

@@ -29,7 +29,8 @@ The *Used by* column names the tools that use a module, directly or through anot
 | Module | What it does | Used by |
 |---|---|---|
 | `frames` | Camera raw files and their metadata, the 2×2 superpixel, and each frame's sky, noise and stars | the frame tools |
-| `readers` | FITS, JPEG, TIFF, PNG and video files, registered with `readers.install()` | the frame tools |
+| `readers` | FITS, XISF, JPEG, TIFF, PNG and video files, registered with `readers.install()` | the frame tools |
+| `xisf` | PixInsight's XISF format: read a frame's pixels and FITS keywords, write a linear image | `readers`, the stacks |
 | `exifcache` | A cache of the files' metadata | deepskyproc, cometproc |
 | `sessions` | The shared `_processed` layout, nights, and run folders stamped with time and version | every tool |
 | `workers` | Process pools that set up every worker alike, on Windows too | every tool that uses workers |
@@ -99,7 +100,7 @@ frames.register_reader([".xyz"], mosaic=read_xyz_mosaic, exif=read_xyz_metadata)
 sessions.register_file_source(extra_frames)   # fn(folder, found, limit, exclude) -> list of paths
 ```
 
-`readers.install()` does this for FITS, JPEG, TIFF, PNG and video [4]. A worker process started
+`readers.install()` does this for FITS, XISF, JPEG, TIFF, PNG and video [4]. A worker process started
 fresh, as Windows always does, has none of these registrations. So a set-up of your own that registers
 readers should call `frames.note_installer(<that function>)`, as `readers.install()` does, and
 `workers.pool()` then runs it again in every worker [5]. Start worker processes with

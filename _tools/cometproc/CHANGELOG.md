@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0
+
+- Reads XISF frames (`.xisf`, from PixInsight or N.I.N.A.) like FITS frames. Needs astrocore 1.14.0 (#197)
+
 ## 0.25.16
 
 - Under- or over-exposed flats are reported in the inventory, with a suggested exposure (#231). Needs astrocore 1.11.0

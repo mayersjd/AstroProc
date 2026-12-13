@@ -35,9 +35,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
 
 ## The whole suite
 
-- **idea (tier 1, effort S): XISF read and write** (#197). PixInsight's native format: lights saved by
-  PixInsight-based workflows load, and linear results open there with their metadata. Check the licence
-  of any Python reader before adding one, and credit it in `DATA-CREDITS.md`.
 - **idea (tier 2, effort M): a Python interface for scripts.** A documented entry point over the
   commands (`astrocore.api`, with the `info` and `--json` events as its types), as Siril's Python
   scripting offers, so people can chain tools and their own steps without parsing output. The reverse of

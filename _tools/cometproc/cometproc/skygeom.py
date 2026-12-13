@@ -158,7 +158,7 @@ def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, libr
     co["mirrored"] = bool(co.get("mirrored"))
     if not pu and readers.frame_format(ref) == "fits":
         try:
-            hdr, _ = readers.read_fits_header(Path(ref))
+            hdr = readers.read_header(ref)
             pu = float(hdr["XPIXSZ"]) if hdr.get("XPIXSZ") else None
         except (OSError, ValueError, KeyError):
             pu = None

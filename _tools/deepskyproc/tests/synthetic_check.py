@@ -481,7 +481,8 @@ def main() -> int:
               (n1 / "stacks" / "300mm_ISO800_30s" / "stack.fits").stat().st_size > H * W * 12,
               "stack outputs: preview and FITS")
 
-        code = run_cli(["run", *base, "--from", "integrate"])
+        code = run_cli(["run", *base, "--from", "integrate", "--set",
+                        'integrate.outputs={"tiff16": true, "float32": true, "fits": true, "xisf": true}'])
         check(code == 0, f"integrate finishes (exit {code})")
         cbase = lib / "_processed" / "M99 - Test Nebula" / "combined"
         check(not cbase.exists() and len(runs_of(cbase)) == 1, f"combined is stamped too: {runs_of(cbase)}")
@@ -550,6 +551,11 @@ def main() -> int:
                                                 "filled from the 4 s stack")
         check((cdir / "preview_hdr.jpg").exists() and (cdir / "contribution.jpg").exists(),
               "integrate outputs: previews and contribution map")
+        from astrocore import xisf as _xisf
+        xa, xh, _xi = _xisf.read(cdir / "combined.xisf")
+        check(xa.shape == (3, *comb.shape[:2]) and np.allclose(xa, np.moveaxis(np.clip(comb, 0, 1), -1, 0), atol=1e-6)
+              and xh.get("PROGRAM") == "deepskyproc" and not (n1 / "stacks" / "300mm_ISO800_30s" / "stack.xisf").exists(),
+              "integrate.outputs.xisf: combined.xisf for PixInsight, the same pixels (stacks keep the default, no XISF)")
 
         # ---- finish (ran after integrate in the same run)
         fdir = cdir / "finished"
