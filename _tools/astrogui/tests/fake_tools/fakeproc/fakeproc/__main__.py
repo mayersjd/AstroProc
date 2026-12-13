@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -115,10 +116,17 @@ def main():
         emit("message", level="info", message=f"only: {a.only}")
     # FAKEPROC_SLOW="stack=2.5" makes a stage take that many seconds longer (the stage watch's test, #229)
     slow = dict(kv.split("=", 1) for kv in os.environ.get("FAKEPROC_SLOW", "").split(",") if "=" in kv)
+    # FAKEPROC_WORKERS=2 runs that many busy worker processes through a slow stage (the CPU and memory test, #227)
+    workers = int(os.environ.get("FAKEPROC_WORKERS", "0") or 0)
     for st in stages:
         emit("stage_start", session="Fake 2026-11-01", stage=st, total=3)
         if st in slow:
+            busy = [subprocess.Popen([sys.executable, "-c", "import time\nend = time.time() + "
+                                      f"{float(slow[st])}\nwhile time.time() < end:\n    pass"])
+                    for _ in range(workers)]
             time.sleep(float(slow[st]))
+            for b in busy:
+                b.wait()
         for i in range(1, 4):
             time.sleep(0.02)
             emit("progress", session="Fake 2026-11-01", stage=st, done=i, total=3, message=f"frame {i}")
