@@ -256,6 +256,13 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
 - Long work reports `progress` at least every few seconds.
 - Finished images: 16-bit TIFF + JPEG, plus 32-bit float TIFF for linear data,
   so a GUI can preview the JPEGs.
+- **What changed between runs** (`astrocore.runcompare`, #230): `pairs(processed, before)` pairs each
+  new run folder with the last run of the same data from before (or each series' last two runs), and
+  `compare(old, new)` lists the pictures whose pixels moved (mean difference over 0.2 % of full scale),
+  the JSON and CSV values that moved (over 0.1 %, by key path or cell; times, folders and versions left
+  out), and the files new or gone. `sample_data/run_samples.py --compare` uses it after an update and
+  writes `_processed/sample_changes.md` and `.json`; anything a tool writes there should keep stable
+  names and values for unchanged code, so that only real changes show.
 - **Processing history in the pictures** (`astrocore.xmp`, #238): a tool wraps its finish step in
   `xmp.processing(xmp.history(tool, version, step, options, inputs, object))`, and every JPEG and
   16-bit TIFF that `astrocore.render.write_jpeg` / `write_tiff16` write inside it carries that history as

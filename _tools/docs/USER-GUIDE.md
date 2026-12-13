@@ -47,6 +47,21 @@ The sample's pictures are small and plain on purpose. They show that each step w
 recovers the shapes that were put into the frames, and the calibration takes out what the camera
 and the optics added.
 
+**What an update changed.** Because the sample never changes, it shows what a new version does
+differently before your own nights meet it. Run the sample once before you update, then once after
+with `--compare`, in the `_tools` folder:
+
+```
+python sample_data/run_samples.py --compare
+```
+
+Each tool's new run is compared with its last run from before: the pictures whose pixels moved, the
+numbers in the reports and tables that moved (a star size, a frame count), and the files that are new
+or gone. Times, folders and version numbers are left out, since they always differ. The list is
+printed and kept in `_tools/sample_data/library/_processed/sample_changes.md`. "Nothing moved" means
+the update left the results as they were; anything listed is worth a look in the changelog.
+`--compare-only` runs nothing and compares each sample's last two runs.
+
 ## 2. Choose your photo library
 
 Your photo library is the folder that holds your astro photos and videos. It can be on any drive, and
