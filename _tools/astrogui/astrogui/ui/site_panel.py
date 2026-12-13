@@ -208,6 +208,7 @@ class SitePanel(QWidget):
         self.cur = self.locked if self.locked is not None else 0
         self._refresh_list()
         self._show()
+        self.file_note = self._file_note()
         self._saved_text = self._state()
         self.dirty = False
         self.title.setText(f"<b>Site</b>  {breakable(str(self.path))}{note}")
@@ -279,6 +280,24 @@ class SitePanel(QWidget):
         self.dirty = self._state() != self._saved_text
         self._status()
 
+    def _file_note(self) -> str:
+        """What the site file on disk has wrong, field by field, with where (#228); "" when nothing (or an
+        older astrocore that can't say)."""
+        if self.mod is None or not hasattr(self.mod, "read_problems"):
+            return ""
+        try:
+            found = self.mod.read_problems(self.path)
+        except (OSError, ValueError):
+            return ""                       # unreadable: load() has said so already
+        bits = []
+        if found["errors"]:
+            bits.append("⚠ In the site file: " + "; ".join(found["errors"][:8])
+                        + (f" (and {len(found['errors']) - 8} more)" if len(found["errors"]) > 8 else ""))
+        if found["unknown"]:
+            bits.append("Not used by the tools (left out when you save): " + "; ".join(found["unknown"][:8])
+                        + (f" (and {len(found['unknown']) - 8} more)" if len(found["unknown"]) > 8 else ""))
+        return "\n".join(bits)
+
     def _status(self) -> None:
         sites, probs = self._parsed()
         mine = self.mod.normalise(self.sites[self.cur]) if self.mod is not None and sites is not None else None
@@ -301,7 +320,9 @@ class SitePanel(QWidget):
             set_applies(b, True)
             if not ok:
                 set_applies(b, False, why)
-        self.problems.setText(("⚠ To fix before saving: " + "; ".join(probs)) if probs else "")
+        text = ("⚠ To fix before saving: " + "; ".join(probs)) if probs else ""
+        note = getattr(self, "file_note", "")
+        self.problems.setText("\n".join(t for t in (text, note) if t))
 
     # ---------------------------------------------------------------- save
     def save(self) -> bool:

@@ -207,6 +207,13 @@ sp.filter.setText("sigma")
 sp._apply_filter()
 sec_hidden = {key: item.isHidden() for key, item in sp.sections.items()}
 check(sec_hidden.get("stack") is False and sec_hidden.get("site") is True, f"filter ({sec_hidden})")
+# a hand-edited profile value of the wrong type is named, and the default used instead (#228)
+prof.write_text(json.dumps({"stack": {"sigma": "two"}, "finish": {"looks": ["natural", "hdr"]}}))
+sp.revert()
+label, cfg, dirty, problems = sp.config_for(w.tools["fakeproc"])
+check(any("Sigma" in p for p in problems) and "sigma" not in (cfg or {}).get("stack", {}),
+      f"a wrong type in the profile file is named and not used ({problems}, {cfg})")
+check("Can't use" in sp.note.text() and "Sigma" in sp.note.text(), "the note under the settings says so")
 sp.delete_profile()
 check(not prof.exists() and sp.config_for(w.tools["fakeproc"])[1] is None, "profile deleted, back to defaults")
 rp._open_readme()

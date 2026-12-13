@@ -154,10 +154,10 @@ def load_all(path: str | Path | None = None) -> dict:
     try:
         sites = [normalise(s) for s in raw] or [empty()]
     except ValueError as e:
-        raise ValueError(f"{p}: {e}") from e
+        raise ValueError(f"{p}: " + "; ".join(file_problems(data)["errors"] or [str(e)])) from e
     problems = validate_all(sites, locked)
-    if problems:
-        raise ValueError(f"{p}: " + "; ".join(problems))
+    if problems:            # said with where each is in the file (#228)
+        raise ValueError(f"{p}: " + "; ".join(file_problems(data)["errors"] or problems))
     return {"sites": sites, "locked": locked}
 
 
@@ -299,6 +299,115 @@ def describe(site: dict | None) -> str:
     name = f"{site['name']}: " if site.get("name") else ""
     return (f"{name}{site['latitude']:.4f}, {site['longitude']:.4f}, {site.get('elevation_m') or 0:.0f} m"
             + (f", {site['timezone']}" if site.get("timezone") not in NO_TIMEZONE else ""))
+
+
+# --------------------------------------------------------------------------- checking a hand-edited file (#228)
+
+FIELD_TYPES = {"name": "text", "latitude": "number", "longitude": "number", "elevation_m": "number",
+               "timezone": "text"}
+_TYPE_WORDS = {"text": "text", "number": "a number"}
+
+
+def _shown(value) -> str:
+    try:
+        text = json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError):
+        text = repr(value)
+    return text if len(text) <= 40 else text[:37] + "..."
+
+
+def known_zone(tz: str) -> bool | None:
+    """Whether a time zone is one the tools understand ('local', UTC+/-H, an IANA name such as Europe/London);
+    None when this computer has no time zone database to tell."""
+    if tz.strip().lower() in [z for z in NO_TIMEZONE if z] or fixed_zone(tz) is not None:
+        return True
+    try:
+        import zoneinfo
+        if not zoneinfo.available_timezones():
+            return None
+        zoneinfo.ZoneInfo(tz.strip())
+        return True
+    except (ImportError, ValueError, OSError):
+        return False
+    except Exception:  # noqa: BLE001 - ZoneInfoNotFoundError and friends
+        return False
+
+
+def file_problems(data) -> dict:
+    """A site file as read from disk, checked field by field: {"errors": [...], "unknown": [...]}, each a
+    sentence that says where in the file. Errors are a wrong type, an impossible value (a latitude past 90,
+    a time zone no tool knows) and what validate_all() finds; unknown are keys the tools don't use (kept,
+    but doing nothing). Never the coordinates themselves for a right-typed value: the report gets pasted."""
+    errors: list[str] = []
+    unknown: list[str] = []
+    if not isinstance(data, dict):
+        return {"errors": ["the file holds " + type(data).__name__ + ", not a site file's {...}"], "unknown": []}
+    if isinstance(data.get("sites"), list) or "sites" in data:
+        for k in data:
+            if k not in ("version", "locked", "sites") and not str(k).startswith("_"):
+                unknown.append(f"top level: {k!r} is not a part of the site file (not used)")
+        if not isinstance(data.get("sites"), list):
+            return {"errors": [f"sites: should be a list [...] of sites, not {_shown(data.get('sites'))}"],
+                    "unknown": unknown}
+        if data.get("locked") is not None and not isinstance(data["locked"], str):
+            errors.append(f"top level: locked is {_shown(data['locked'])}, should be a site's name or null")
+        entries = [(f"sites, entry {i + 1}", x) for i, x in enumerate(data["sites"])]
+    else:
+        entries = [("the site", data)]                 # version 1: the site's fields at the top level
+    for where, x in entries:
+        if not isinstance(x, dict):
+            errors.append(f"{where}: is {_shown(x)}, not a site {{...}} (left out)")
+            continue
+        if isinstance(x.get("name"), str) and x["name"].strip() and where != "the site":
+            where += f" ({x['name'].strip()})"
+        typed = True
+        for k, v in x.items():
+            if str(k).startswith("_") or k == "version":
+                continue
+            if k not in FIELD_TYPES:
+                unknown.append(f"{where}: {k!r} is not a site field (not used)")
+                continue
+            kind = FIELD_TYPES[k]
+            ok = v is None or (isinstance(v, str) if kind == "text" else
+                               not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v))
+            if not ok:
+                typed = False
+                # a position is never shown, not even a mistyped one: the report gets pasted
+                got = {str: "text", list: "a list", dict: "an object", bool: "true or false"}.get(type(v), "not a number") \
+                    if k in ("latitude", "longitude") else _shown(v)
+                errors.append(f"{where}: {k} is {got}, should be {_TYPE_WORDS[kind]}")
+        if not typed:
+            continue
+        try:
+            errors.extend(f"{where}: {m}" for m in validate(normalise(x)))
+        except ValueError as e:
+            errors.append(f"{where}: {e}")
+        tz = x.get("timezone")
+        if isinstance(tz, str) and tz.strip() and known_zone(tz) is False:
+            errors.append(f"{where}: timezone {tz!r} is not a time zone the tools know (an IANA name such as "
+                          f"Europe/London, UTC+2, or local)")
+    if not errors and isinstance(data.get("sites"), list):
+        try:
+            sites = [normalise(x) for x in data["sites"] if isinstance(x, dict)]
+            locked = data.get("locked")
+            locked = locked.strip() or None if isinstance(locked, str) else None
+            errors.extend(validate_all(sites, locked))     # names, the locked site (each site passed above)
+        except ValueError as e:
+            errors.append(str(e))
+    return {"errors": errors, "unknown": unknown}
+
+
+def read_problems(path: str | Path | None = None) -> dict:
+    """file_problems() of the site file on disk; both lists empty when there is no file. A file that can't
+    be parsed raises ValueError."""
+    p = Path(path) if path else default_path()
+    if not p.is_file():
+        return {"errors": [], "unknown": []}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise ValueError(f"{p}: {e}") from e
+    return file_problems(data)
 
 
 # --------------------------------------------------------------------------- time zones
