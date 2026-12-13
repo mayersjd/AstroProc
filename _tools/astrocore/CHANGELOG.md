@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.18.0
+
+- A run's cover picture: a stage names it as `cover` in its `stage_done` outputs, and the reporter keeps it in the session's folder as `cover.json` (`astrocore.cover`: pick, write, read); the Sun and Moon tools' finished picture is named as their cover (#212)
+
 ## 1.17.0
 
 - `astrocore.runsettings`: the options a run recorded in its `report.json` files (a finish's look options, the settings a run changed from its defaults) and the ones that differ between two runs, with both values (#199)

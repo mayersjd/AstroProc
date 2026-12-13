@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.0
+
+- Names each run's cover picture in `cover.json`: the HDR corona, the ring of fire or the eclipsed Moon, else the composite; needs astrocore 1.18.0 (#212)
+
 ## 1.0.8
 
 - The warning for frames that can't be read names each file and why (an empty file, a copy cut short), from astrocore's `unreadable_warning` (#237).

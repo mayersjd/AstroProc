@@ -392,9 +392,7 @@ captures only so far.
 - **a results gallery** (#80). Every tool's results in one place: deep-sky, comet, planetary,
   eclipse and planner. Each session shows once (its newest run folder) with a cover picture, and its
   earlier runs are a click away. The cover is the user's choice (kept in AstroProc's settings), else the
-  tool's own choice, else a rule for each tool.
-  - **idea (tier 1, effort S): each tool names its cover picture** (#212) on disk when a run ends, so the
-    gallery doesn't have to guess (an interface change; a minor version for each tool).
+  tool's own choice (`cover.json` in the run folder), else a rule for each tool.
 - **open result files inside the window** (#81): one viewer window with a tab for each file. It has a
   JSON tree, an editable CSV table (review files such as `manifest.csv`, with a backup and read-only while
   a run writes), Markdown and logs, TIFF and FITS with a stretch, and GIF and MP4. It replaces opening
