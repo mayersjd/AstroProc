@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.0
+
+- Finished JPEG and TIFF pictures carry their processing history as XMP: the tool and its version, the step and look, the options and the files they were made from, by name only (new `astrocore.xmp`; `render.write_jpeg` and `write_tiff16` take `history=`) (#238)
+
 ## 1.20.0
 
 - **Gear seen in your files, offered to add** (#234): `gear_offers(gear, sightings, dismissed)`: for each camera and focal length the runs recorded that matches none of your setups, what is missing (the camera, from the built-in list when it is there, else named as the file names it with its pixel size still to type; a lens, or for an astronomy camera a telescope, of that focal length when none of your optics gives it; a setup pairing them), most frames first, with a plain sentence; a retired camera, or a camera of yours seen with no focal length, gets none. `apply_offer(gear, offer)` adds them, reusing what an earlier offer added. Nothing is added by `gear_offers` (#234)
