@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.2
+
+- The deep-sky stack's per-group step split into smaller functions, with the same results (#104)
+
 ## 1.27.1
 
 - The solar and lunar process stage split into smaller functions, with the same results (#104)
