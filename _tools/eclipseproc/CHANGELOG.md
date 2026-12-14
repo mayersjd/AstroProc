@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.4
+
+- The timelapse's timelines are built by smaller functions; no change in output (#104)
+
 ## 1.1.3
 
 - The corona frames' alignment split into smaller functions, with the same results (#104)
