@@ -37,6 +37,9 @@ SHARED: dict = {
         "ap_size": "auto",             # alignment-point box in px, or 'auto'
         "drizzle": "auto",             # 1.0, 1.5, 2.0 or 'auto' (1: the camera's own resolution)
         "reference_frames": 25,        # the best frames averaged into the reference the others are aligned to
+        "measure_workers": "auto",     # processes that measure one capture's frames (the slowest part of the
+                                       # stack): 'auto' (the cores less one, at most 8; one when captures run
+                                       # side by side), or a number (1: this process only)
         "best_frames": 0,              # also write best_frames.ser: the best frames cropped and centred, in time
                                        # order with their timestamps, for other stackers. 0 = off; a share (0.25)
                                        # or percentage ("25%"), or a whole number of frames above 1 (500)
@@ -78,11 +81,24 @@ def check(cfg: dict, choices: dict, non_negative=(), unit=(), more=None) -> None
         if not 0 <= float(cfg["finish"][k]) <= 1:
             raise ValueError(f"finish.{k} must be between 0 and 1")
     best_frames(cfg["stack"].get("best_frames"))
+    measure_workers(cfg["stack"].get("measure_workers"))
     if more:
         more(cfg)
     g = cfg["general"]
     if (g["site_lat"] is None) != (g["site_lon"] is None):
         raise ValueError("general.site_lat and general.site_lon go together: set both or neither")
+
+
+def measure_workers(value) -> None:
+    """ValueError unless stack.measure_workers is 'auto' (or unset) or a whole number 1 or more."""
+    if value in (None, "", "auto"):
+        return
+    try:
+        ok = not isinstance(value, bool) and float(value) == int(float(value)) and int(float(value)) >= 1
+    except (TypeError, ValueError):
+        ok = False
+    if not ok:
+        raise ValueError(f"stack.measure_workers must be 'auto' or a whole number 1 or more, got {value!r}")
 
 
 def best_frames(value) -> tuple[str, float] | None:

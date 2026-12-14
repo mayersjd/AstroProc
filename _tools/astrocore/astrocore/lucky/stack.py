@@ -20,7 +20,9 @@ the dark (or, with no dark, the pedestal). Without a flat, nothing changes.
 """
 from __future__ import annotations
 
+import contextlib
 import math
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -866,8 +868,171 @@ def _alignment_points(ap, dz, hp, keep_n, local, log, mask, n, pre_n, ref_l, spl
     return local, pts, regs, splat, split
 
 
-def _measure_shifts(ap, fs, hp, local, pre, progress, pts, ref_l, regs, split):
-    """Stage B1: each frame's whole-disc and local shifts and qualities."""
+class _MemmapRef:
+    """A FrameSet's crops (a memmap on disk) by file name, for a worker process: opened there,
+    read-only, so the frames are never copied into the worker."""
+
+    def __init__(self, mm):
+        self.filename, self.dtype, self.shape, self.offset = mm.filename, mm.dtype, mm.shape, mm.offset
+        self._mm = None
+
+    def __getstate__(self):
+        return {k: v for k, v in self.__dict__.items() if k != "_mm"} | {"_mm": None}
+
+    def __getitem__(self, i):
+        if self._mm is None:
+            self._mm = np.memmap(self.filename, dtype=self.dtype, mode="r", shape=self.shape, offset=self.offset)
+        return self._mm[i]
+
+    def __len__(self):
+        return self.shape[0]
+
+
+def _portable(fs):
+    """`fs` (a FrameSet or a Pool) as it can be sent to a worker process without its frames: the
+    crops by their file. None when a crop array isn't a file on disk (it would be copied)."""
+    import copy
+    import dataclasses
+    if isinstance(fs, Pool):
+        members = [_portable(m) for m in fs.members]
+        if any(m is None for m in members):
+            return None
+        out = copy.copy(fs)
+        out.members = members
+        out.crops = _PooledCrops(out)
+        return out
+    if not isinstance(fs.crops, np.memmap) or not fs.crops.filename:
+        return None
+    return dataclasses.replace(fs, crops=_MemmapRef(fs.crops), info={})
+
+
+def measure_workers(setting, n_frames: int) -> int:
+    """How many processes measure a capture's frames (stack.measure_workers, #133): a number, or
+    "auto": this computer's cores less one, at most MEASURE_MAX, but one inside a worker process
+    (captures already processed side by side share the cores) and for a short capture."""
+    import multiprocessing
+    if setting not in (None, "", "auto"):
+        return max(1, int(float(setting)))
+    if multiprocessing.parent_process() is not None or n_frames < MEASURE_MIN_FRAMES:
+        return 1
+    return max(1, min(MEASURE_MAX, (os.cpu_count() or 1) - 1))
+
+
+MEASURE_MAX = 8            # "auto": at most this many processes measure one capture's frames
+MEASURE_MIN_FRAMES = 200   # fewer preselected frames than this: measured in this process (starting workers costs more)
+MEASURE_CHUNK = 25         # frames a worker measures at a time
+_MS: dict = {}             # a measuring worker's state (_measure_init)
+
+
+def _measure_frame(st, k):
+    """Frame k of the preselected ones (st["pre"][k]): its whole-disc shift and quality, then at each
+    alignment point its shift, whether that held, and its sharpness (and each half's, split).
+    Returns (gshift, gq, gsplit, lshift, lshift2, lq, lq2, lok); the split ones None without split."""
+    fs, pts, ap, local, split = st["fs"], st["pts"], st["ap"], st["local"], st["split"]
+    gref, gref_m, regs = st["gref"], st["gref_m"], st["regs"]
+    i = st["pre"][k]
+    m = len(pts)
+    gsplit = np.zeros((2, 2), np.float32) if split else None
+    lshift = np.zeros((m, 2), np.float32)
+    lshift2 = np.zeros((m, 2), np.float32) if split else None
+    lq = np.zeros(m, np.float32)
+    lq2 = np.zeros(m, np.float32) if split else None
+    lok = np.zeros(m, bool)
+    lu = to_lum(prepare(fs, i))
+    dx, dy, qq = gref.shift(lu)
+    ddx, ddy, qq = gref.shift(translate(lu, dx, dy))
+    gshift = np.array((dx + ddx, dy + ddy), np.float32)
+    if local:
+        al = translate(lu, *gshift)
+        lvl = max(float(fs.level[i]) / fs.max_value, 1e-6)
+        half = ap // 2
+        if split:
+            als = []
+            for h_, x in enumerate(_split_lums(prepare(fs, i, as_cfa=True))):
+                dx, dy, _ = gref_m.shift(x)
+                ddx, ddy, _ = gref_m.shift(translate(x, dx, dy))
+                gsplit[h_] = (dx + ddx, dy + ddy)
+                als.append(translate(x, *gsplit[h_]))
+        for j, (cx, cy) in enumerate(pts):
+            patch = al[cy - half:cy + half, cx - half:cx + half]
+            if split:
+                sx, sy, r = regs[j].shift(als[0][cy - half:cy + half, cx - half:cx + half])
+                sx2, sy2, r2 = regs[j].shift(als[1][cy - half:cy + half, cx - half:cx + half])
+                lshift2[j] = (sx2, sy2)
+                ok2 = (abs(sx2) < ap / 4) and (abs(sy2) < ap / 4) and r2 > 4.0
+            else:
+                sx, sy, r = regs[j].shift(patch)
+                ok2 = True
+            lshift[j] = (sx, sy)
+            lok[j] = (abs(sx) < ap / 4) and (abs(sy) < ap / 4) and r > 4.0 and ok2
+            if split:      # each half's sharpness too, to choose the other half's frames by
+                lq[j] = gradient_energy(als[0][cy - half:cy + half, cx - half:cx + half] / lvl, None, sigma=1.0)
+                lq2[j] = gradient_energy(als[1][cy - half:cy + half, cx - half:cx + half] / lvl, None, sigma=1.0)
+            else:
+                lq[j] = gradient_energy(patch / lvl, None, sigma=1.0)
+    return gshift, np.float32(qq), gsplit, lshift, lshift2, lq, lq2, lok
+
+
+_ONE_THREAD = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
+               "NUMEXPR_NUM_THREADS")
+
+
+@contextlib.contextmanager
+def _one_thread_each():
+    """Worker processes started inside this block run their maths libraries on one thread each: the
+    workers already share the cores, and the libraries' own threads (OpenBLAS's, for the small matrix
+    products of the shift measurement) then only wait on each other. A started process reads these
+    when it loads numpy, so they are set here, for the processes the block starts, and put back."""
+    old = {k: os.environ.get(k) for k in _ONE_THREAD}
+    os.environ.update({k: "1" for k in _ONE_THREAD})
+    try:
+        yield
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def _measure_init(st):
+    cv2.setNumThreads(1)        # the worker processes share the cores: OpenCV's own threads would crowd them
+    _MS.clear()
+    _MS.update(st)
+
+
+def _measure_chunk(ks):
+    return [(k, _measure_frame(_MS, k)) for k in ks]
+
+
+def _measure_all(st, n, workers, progress):
+    """(k, result) for every frame k < n: in this process, or `workers` processes (astrocore.workers),
+    MEASURE_CHUNK frames at a time. The same code measures each frame either way, so the results are
+    the same."""
+    if workers > 1 and n > MEASURE_CHUNK:
+        portable = _portable(st["fs"])
+        if portable is not None:
+            from .. import workers as _workers
+            chunks = [range(a, min(a + MEASURE_CHUNK, n)) for a in range(0, n, MEASURE_CHUNK)]
+            done = 0
+            with _one_thread_each(), _workers.pool(max_workers=min(workers, len(chunks)),
+                                                    initializer=_measure_init, initargs=({**st, "fs": portable},),
+                                                    start="spawn") as ex:
+                for res in ex.map(_measure_chunk, chunks):
+                    yield from res
+                    if progress:
+                        progress(done, n)
+                    done += len(res)
+            return
+    for k in range(n):
+        yield k, _measure_frame(st, k)
+        if progress and k % MEASURE_CHUNK == 0:
+            progress(k, n)
+
+
+def _measure_shifts(ap, fs, hp, local, pre, progress, pts, ref_l, regs, split, workers=1):
+    """Stage B1: each frame's whole-disc and local shifts and qualities. Each frame is measured on its
+    own, so `workers` processes can measure them (#133); the results are the same."""
     # ---- Stage B1: measure shifts
     gref = Registrar(ref_l, highpass=hp)
     # split: each half's whole-disc shift too (gsplit[k] = (from the even blocks, from the odd))
@@ -880,42 +1045,14 @@ def _measure_shifts(ap, fs, hp, local, pre, progress, pts, ref_l, regs, split):
     lq = np.zeros((len(pre), len(pts)), np.float32)
     lq2 = np.zeros((len(pre), len(pts)), np.float32) if split else None
     lok = np.zeros((len(pre), len(pts)), bool)
-    for k, i in enumerate(pre):
-        lu = to_lum(prepare(fs, i))
-        dx, dy, qq = gref.shift(lu)
-        ddx, ddy, qq = gref.shift(translate(lu, dx, dy))
-        gshift[k] = (dx + ddx, dy + ddy)
-        gq[k] = qq
+    st = {"fs": fs, "pre": np.asarray(pre), "pts": [tuple(map(int, p)) for p in pts], "ap": ap,
+          "local": local, "split": split, "gref": gref, "gref_m": gref_m, "regs": list(regs)}
+    for k, (g, q_, gs, ls, ls2, l_q, l_q2, ok) in _measure_all(st, len(pre), workers, progress):
+        gshift[k], gq[k], lok[k] = g, q_, ok
         if local:
-            al = translate(lu, *gshift[k])
-            lvl = max(float(fs.level[i]) / fs.max_value, 1e-6)
-            half = ap // 2
-            if split:
-                als = []
-                for h_, x in enumerate(_split_lums(prepare(fs, i, as_cfa=True))):
-                    dx, dy, _ = gref_m.shift(x)
-                    ddx, ddy, _ = gref_m.shift(translate(x, dx, dy))
-                    gsplit[k, h_] = (dx + ddx, dy + ddy)
-                    als.append(translate(x, *gsplit[k, h_]))
-            for j, (cx, cy) in enumerate(pts):
-                patch = al[cy - half:cy + half, cx - half:cx + half]
-                if split:
-                    sx, sy, r = regs[j].shift(als[0][cy - half:cy + half, cx - half:cx + half])
-                    sx2, sy2, r2 = regs[j].shift(als[1][cy - half:cy + half, cx - half:cx + half])
-                    lshift2[k, j] = (sx2, sy2)
-                    ok2 = (abs(sx2) < ap / 4) and (abs(sy2) < ap / 4) and r2 > 4.0
-                else:
-                    sx, sy, r = regs[j].shift(patch)
-                    ok2 = True
-                lshift[k, j] = (sx, sy)
-                lok[k, j] = (abs(sx) < ap / 4) and (abs(sy) < ap / 4) and r > 4.0 and ok2
-                if split:      # each half's sharpness too, to choose the other half's frames by
-                    lq[k, j] = gradient_energy(als[0][cy - half:cy + half, cx - half:cx + half] / lvl, None, sigma=1.0)
-                    lq2[k, j] = gradient_energy(als[1][cy - half:cy + half, cx - half:cx + half] / lvl, None, sigma=1.0)
-                else:
-                    lq[k, j] = gradient_energy(patch / lvl, None, sigma=1.0)
-        if progress and k % 25 == 0:
-            progress(k, len(pre))
+            lshift[k], lq[k] = ls, l_q
+        if split:
+            gsplit[k], lshift2[k], lq2[k] = gs, ls2, l_q2
     # reject global outliers (failed registrations)
     gbad = gq < max(3.0, 0.25 * float(np.median(gq)))
     return gbad, gshift, gsplit, lok, lq, lq2, lshift, lshift2
@@ -1152,7 +1289,8 @@ def stack(fs, sc, window=None, log=print, progress=None):
                                                        splat, split, surface, use_bayer_drizzle)
 
     gbad, gshift, gsplit, lok, lq, lq2, lshift, lshift2 = _measure_shifts(
-            ap, fs, hp, local, pre, progress, pts, ref_l, regs, split)
+            ap, fs, hp, local, pre, progress, pts, ref_l, regs, split,
+            workers=measure_workers(sc.get("measure_workers", "auto"), len(pre)))
 
     (eps_bg, frames_used, glob_sel, gmaps, gsum, lshift, lshift2, shrink, wsel, wsel2) = _frame_weights(
             ap, gbad, gsplit, keep_n, local, lok, lq, lq2, lshift, lshift2, pre, pts, q, ref_l, split)

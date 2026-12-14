@@ -216,6 +216,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `stack.ap_size` | `"auto"` | Alignment-point box in px, or 'auto' |
 | `stack.drizzle` | `"auto"` | 1.0, 1.5, 2.0 or 'auto' (1: the camera's own resolution). Choices: `"auto"`, `1.0`, `1.5`, `2.0`. |
 | `stack.reference_frames` | `25` | The best frames averaged into the reference the others are aligned to |
+| `stack.measure_workers` | `"auto"` | Processes that measure one capture's frames (the slowest part of the stack): 'auto' (the cores less one, at most 8; one when captures run side by side), or a number (1: this process only) |
 | `stack.best_frames` | `0` | Also write best_frames.ser: the best frames cropped and centred, in time order with their timestamps, for other stackers. 0 = off; a share (0.25) or percentage ("25%"), or a whole number of frames above 1 (500) |
 
 **`finish`**

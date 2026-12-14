@@ -13,14 +13,18 @@ from concurrent.futures import ProcessPoolExecutor
 
 
 def pool(max_workers: int | None = None, initializer=None, initargs: tuple = (),
-         setup: tuple = ()) -> ProcessPoolExecutor:
+         setup: tuple = (), start: str | None = None) -> ProcessPoolExecutor:
     """A process pool whose workers first call each function in `setup` (module-level functions,
     no arguments: a tool's test-reader hook, say), then `initializer(*initargs)` if given. The
-    reader set-ups noted in frames.installers() run before `setup`."""
+    reader set-ups noted in frames.installers() run before `setup`. start: "spawn" starts the
+    workers fresh on every system (as Windows always does): needed once this process has run
+    OpenCV's threads, which a forked worker can find locked; None: the system's default."""
+    import multiprocessing
     from . import frames as _frames
     setup = _frames.installers() + tuple(fn for fn in setup if fn not in _frames.installers())
     return ProcessPoolExecutor(max_workers=max_workers, initializer=_init,
-                               initargs=(setup, initializer, initargs))
+                               initargs=(setup, initializer, initargs),
+                               mp_context=multiprocessing.get_context(start) if start else None)
 
 
 def _init(setup: tuple = (), initializer=None, initargs: tuple = ()) -> None:

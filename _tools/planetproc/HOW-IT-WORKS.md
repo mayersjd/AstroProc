@@ -92,6 +92,16 @@ can be larger, so one shift for the whole frame leaves parts of it misaligned. O
 alignment points beat aligning the frame as one [11]. Below 60 px each point would hold too few
 pixels to align on its own, so a small disc is aligned as a whole [17].
 
+**Measuring in several processes.** Measuring every frame's shift, and its shift and sharpness at every
+alignment point, is the slowest part of the stack: tens of thousands of small cross-correlations. The
+frames don't depend on each other, so a capture of 200 frames or more shares them out to several
+worker processes, set by `stack.measure_workers`. On `auto` that is the computer's cores less one, at
+most 8. When `--workers` is above 1 and several captures already run side by side, each capture measures
+in its own process. Each worker reads its frames from the capture's extracted frames on disk, so the
+frames aren't copied into every worker, and runs its maths libraries on one thread, because the workers
+already share the cores. The result is the same, to the bit, as measuring in one process. On a 4-core
+computer a 1,500-frame capture's stack took 21 s instead of 44 s.
+
 ### How many frames are kept
 
 Each alignment point keeps a share of the frames, `stack.keep_fraction`. Left on `auto`, the share

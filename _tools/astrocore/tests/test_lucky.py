@@ -308,3 +308,76 @@ def test_frame_kind_and_saving_a_closeup(tmp_path):
         pass
     else:
         raise AssertionError("a close-up pooled with a disc")
+
+
+def _saved(f, d):
+    d.mkdir()
+    mm = np.memmap(d / "crops.u16", dtype=np.uint16, mode="w+", shape=f.crops.shape)
+    mm[:] = f.crops
+    mm.flush()
+    f.crops = mm
+    stack.save_frameset(f, d)
+    return stack.load_frameset(d)
+
+
+def test_how_many_processes_measure_the_frames(monkeypatch):
+    monkeypatch.setattr(stack.os, "cpu_count", lambda: 6)
+    assert stack.measure_workers(3, 50) == 3 and stack.measure_workers("2", 5000) == 2
+    assert stack.measure_workers(0, 5000) == 1
+    assert stack.measure_workers("auto", stack.MEASURE_MIN_FRAMES - 1) == 1      # a short capture: here
+    assert stack.measure_workers("auto", 5000) == 5                                # the cores less one
+    monkeypatch.setattr(stack.os, "cpu_count", lambda: 64)
+    assert stack.measure_workers(None, 5000) == stack.MEASURE_MAX
+
+
+def test_frames_go_to_a_worker_by_their_file(tmp_path):
+    import pickle
+    a = _saved(_frameset(seed=2), tmp_path / "a")
+    b = _saved(_frameset(n=30, seed=3), tmp_path / "b")
+    for fs in (a, stack.Pool([a, b])):
+        p = stack._portable(fs)
+        sent = pickle.dumps(p)
+        assert len(sent) < fs.crops[0].nbytes * 4                      # the frames aren't in it
+        back = pickle.loads(sent)
+        for i in (0, fs.n - 1):
+            assert np.array_equal(stack.prepare(back, i), stack.prepare(fs, i))
+    assert stack._portable(_frameset()) is None                          # frames in memory: not sent
+
+
+def test_measuring_in_worker_processes_changes_nothing(tmp_path, monkeypatch):
+    started = []
+    from astrocore import workers
+    real = workers.pool
+    monkeypatch.setattr(workers, "pool", lambda **k: started.append(k["max_workers"]) or real(**k))
+    pool = stack.Pool([_saved(_frameset(seed=2), tmp_path / "a"), _saved(_frameset(n=30, seed=3), tmp_path / "b")])
+    one, i1 = stack.stack(pool, {**SETTINGS, "measure_workers": 1}, log=lambda *a: None)
+    two, i2 = stack.stack(pool, {**SETTINGS, "measure_workers": 2}, log=lambda *a: None)
+    assert np.array_equal(one["image"], two["image"]) and np.array_equal(one["used"], two["used"])
+    assert i1["frames_contributing"] == i2["frames_contributing"] and started == [2]
+
+
+def test_a_colour_disc_measured_split_in_worker_processes(tmp_path, monkeypatch):
+    from astrocore import workers
+    from astrocore.lucky import sources, synthetic
+    truth = synthetic.sun(200, 240, 110, 100, 70, seed=1)
+    frames, _b, _s = synthetic.capture(truth, 40, seed=2, drift_px=(0.6, -0.3), bayer="RGGB")
+    sources.write_ser(tmp_path / "sun.ser", frames, bayer="RGGB")
+    fs, st = stack.extract_disc(sources.open_source(tmp_path / "sun.ser"), tmp_path / "work")
+    assert st["status"] == "ok"
+    started = []
+    real = workers.pool
+    monkeypatch.setattr(workers, "pool", lambda **k: started.append(k["max_workers"]) or real(**k))
+    sc = {**SETTINGS, "split_alignment": True, "local_align": True}
+    one, _ = stack.stack(fs, {**sc, "measure_workers": 1}, log=lambda *a: None)
+    two, info = stack.stack(fs, {**sc, "measure_workers": 2}, log=lambda *a: None)
+    assert info["split_alignment"] and started == [2] and np.array_equal(one["image"], two["image"]), info
+
+
+def test_a_bad_number_of_measuring_processes_is_named():
+    import pytest
+    from astrocore.lucky import discconfig
+    for ok in ("auto", None, 1, 4, "3"):
+        discconfig.measure_workers(ok)
+    for bad in (0, -2, 1.5, "many", True):
+        with pytest.raises(ValueError, match="measure_workers"):
+            discconfig.measure_workers(bad)

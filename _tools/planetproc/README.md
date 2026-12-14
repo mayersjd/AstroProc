@@ -56,7 +56,9 @@ A run has two **stages**:
 
 1. **Scan** finds every capture and calibration file and writes the catalogue,
    `_processed/catalog.csv` [6].
-2. **Process** works through the captures, one at a time, or several at once with more workers [7]:
+2. **Process** works through the captures, one at a time, or several at once with more workers [7].
+   One capture's frames are measured for alignment by several processes on their own, so a single
+   video also uses more than one core (`stack.measure_workers`):
    1. **Calibrate:** subtracts a matching dark (or bias) and removes hot pixels; divides by a flat of
       the same camera and session, if there is one [8].
    2. **Find the planet** in every frame, cut out a square around it, and grade each frame's
@@ -198,7 +200,7 @@ The options of `run`, written from the tool's own help:
 | `--out DIR` | Results folder for a single capture (select it with --match); default <library>/_processed/<Planet>/<date>/<capture> |
 | `--output-dir DIR` | Shared output folder: a name inside the library or an absolute path (default _processed) |
 | `--config FILE` | JSON settings file (see init-config) |
-| `--workers N` | Captures processed in parallel (default 1; each needs about 0.5-1.5 GB of memory) |
+| `--workers N` | Captures processed in parallel (default 1; each needs about 0.5-1.5 GB of memory). One capture already uses several cores while it stacks (`stack.measure_workers`) |
 | `--json` | JSON-lines events on stdout (for AstroProc) |
 | `--set SECTION.KEY=VALUE` | Change one setting, e.g. --set post.sharpen_strength=1.3 (repeatable; the value is JSON, else text) |
 | `--skip-done` | Leave out captures that already have a result (by default every run processes them again into a new <capture>_processed-<YYYYMMDD-HHMM>_v<version> folder) |
@@ -303,6 +305,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `stack.drizzle` | `"auto"` | 1.0, 1.5, 2.0 or 'auto' (1.0: the camera's own resolution) |
 | `stack.max_rotation_smear_px` | `0.8` | Limit capture window so planet rotation blurs < this |
 | `stack.reference_frames` | `25` | The best frames averaged into the reference the others are aligned to |
+| `stack.measure_workers` | `"auto"` | Processes that measure one capture's frames (the slowest part of the stack): 'auto' (the cores less one, at most 8; one when captures run side by side, --workers above 1), or a number (1: this process only) |
 | `stack.best_frames` | `0` | Also write best_frames.ser: the best frames cropped and centred, in time order with their timestamps, for other stackers and WinJUPOS. 0 = off; a share (0.25) or percentage ("25%"), or a whole number of frames above 1 (500) |
 
 **`combine`**
