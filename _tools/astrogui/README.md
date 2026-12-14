@@ -122,6 +122,10 @@ stamped with its date, time and version [9].
   reduction, the star colour, the pictures made) and the settings a lucky-imaging run changed from its
   defaults, as each run's `report.json` recorded them. A run that recorded none, such as a single
   night's deep-sky stack, says so.
+- **Stages…** beside the note shows the run stage by stage, from the `stages.json` the tool kept in the run
+  folder: the picture after each stage in the order they ran, with a line on what the stage did, and the
+  chosen stage's before and after side by side. A stage that made no picture says so. Double-click a stage
+  to open its picture.
 - **Thumbnails** show every picture in the folder and below it, `finished` first. The run's cover, the
   picture the tool chose to show what it made (`cover.json` in the run folder), comes before them all,
   marked *(cover)*. Double-click one to

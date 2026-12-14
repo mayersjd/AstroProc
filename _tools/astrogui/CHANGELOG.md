@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.0
+
+- **Stages…** in the Results tab shows a run stage by stage: each stage's picture and what it did, in order, with the chosen stage's before and after side by side (#239)
+
 ## 1.27.0
 
 - Pause and resume a running run, drag queued runs into a new order, and start the queue by itself at a set time (#235)

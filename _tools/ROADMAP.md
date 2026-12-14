@@ -481,8 +481,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
   16-bit wide-gamut TIFFs.
 - **idea (tier 2, effort S-M): print and wallpaper export**: sized for a print at a chosen DPI with output
   sharpening, and phone and desktop crops.
-- **idea (tier 1, effort M): a stage gallery** (#239): a before and after picture for each stage of a run, with a
-  line on what it did.
 - **idea (tier 2, effort M): accessibility**: colour-blind-safe palettes and screen-reader labels.
 
 **Large (effort L)**

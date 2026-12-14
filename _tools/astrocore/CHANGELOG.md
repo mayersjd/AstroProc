@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.0
+
+- Each stage of a run now leaves a small picture and a line on what it did, in the run folder's stages.json and stages/ folder, for AstroProc's stage gallery (#239)
+
 ## 1.25.0
 
 - Starless and stars-only layers of the finished picture (`finish.star_layers`), made with StarNet when it is found and by a classic method otherwise; the two screen back to the picture (#207)

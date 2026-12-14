@@ -254,11 +254,16 @@ class ResultsPanel(QWidget):
         self.overtime_btn = QPushButton("Over time…")
         self.overtime_btn.setToolTip("This target's results from every night, side by side in date order")
         self.overtime_btn.clicked.connect(lambda: self.open_over_time())
+        self.stages_btn = QPushButton("Stages…")
+        self.stages_btn.setToolTip("The run stage by stage: the picture after each stage, in order, with what the "
+                                   "stage did, and each stage's before and after side by side")
+        self.stages_btn.clicked.connect(lambda: self.open_stages())
         nbtn = QVBoxLayout()
         nbtn.addWidget(self.note_btn)
         nbtn.addWidget(self.compare_btn)
         nbtn.addWidget(self.frames_btn)
         nbtn.addWidget(self.overtime_btn)
+        nbtn.addWidget(self.stages_btn)
         nbtn.addStretch(1)
         nbl.addLayout(nbtn)
         self.note_box.hide()
@@ -499,6 +504,7 @@ class ResultsPanel(QWidget):
             self.note_box.hide()
             return
         self.frames_btn.setVisible(framebrowser.has_frames(run.path))
+        self.stages_btn.setVisible(bool(runs.stages_of(run.path)))
         self.overtime_btn.setVisible(bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
         text = runs.read_note(run.path)
         if text:
@@ -538,6 +544,15 @@ class ResultsPanel(QWidget):
             return None
         dlg = FramesDialog(m, self)
         dlg.changed.connect(lambda _m: self._show_summary(self.folder) if self.folder else None)
+        dlg.show()
+        return dlg
+
+    def open_stages(self):
+        """The run shown, stage by stage (#239); returns the dialog, or None when the run has no stage gallery."""
+        from .stages_dialog import StagesDialog
+        if self._note_run is None or not runs.stages_of(self._note_run):
+            return None
+        dlg = StagesDialog(self._note_run, self)
         dlg.show()
         return dlg
 

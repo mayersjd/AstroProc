@@ -81,6 +81,7 @@ class Reporter:
         self._stage_began: str | None = None
         self._session_out: Path | None = None
         self._cover_out: Path | None = None    # the session's output folder, for its cover.json
+        self._stage_text: str | None = None    # the current stage's line, for the stage gallery (#239)
         self.stage_times: list[dict] = []     # this session's stages: stage, started, seconds
 
     # -- low level -----------------------------------------------------------
@@ -131,7 +132,8 @@ class Reporter:
         rec = read_stage_times(self._session_out) if self._session_out is not None else None
         self.stage_times = [st for st in (rec or {}).get("stages", []) if isinstance(st, dict)]
 
-    def _begin_stage(self) -> None:
+    def _begin_stage(self, text: str | None = None) -> None:
+        self._stage_text = text
         self._stage_t0 = time.monotonic()
         self._stage_began = dt.datetime.now().isoformat(timespec="seconds")
 
@@ -153,7 +155,7 @@ class Reporter:
         return sec
 
     def stage_start(self, stage: str, total: int | None = None, text: str | None = None):
-        self._begin_stage()
+        self._begin_stage(text)
         self.stage = stage
         self.emit("stage_start", stage=stage, total=total)
         self.say(f"\n== {stage} ==" + (f"  {text}" if text else ""))
@@ -190,6 +192,7 @@ class Reporter:
         time since stage_start."""
         sec = self._end_stage(seconds)
         self._keep_cover((outputs or {}).get("cover"))
+        self._keep_stage(outputs)
         self.emit("stage_done", summary=summary or {}, outputs=outputs or {},
                   **({"seconds": sec} if sec is not None else {}))
         if sec is not None and sec >= 1:
@@ -207,6 +210,15 @@ class Reporter:
             cover.write(out, picture, self.tool, self.stage)
         except OSError as e:
             self.warning(f"cover picture not recorded ({type(e).__name__}: {e})")
+
+    def _keep_stage(self, outputs) -> None:
+        """The stage's line and a small copy of its picture, in the session's stage gallery
+        (stages.json, astrocore.stagegallery), so AstroProc can show the run stage by stage."""
+        out = self._cover_out
+        if out is None or self.quiet or not self.stage:
+            return
+        from . import stagegallery
+        stagegallery.record(out, self.tool, self.stage, self._stage_text, outputs)
 
     def review_needed(self, message: str, outputs: dict | None = None):
         self.emit("review_needed", message=message, outputs=outputs or {})
