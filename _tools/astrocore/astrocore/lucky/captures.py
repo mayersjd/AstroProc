@@ -362,23 +362,8 @@ def probe(rec: dict) -> dict:
 
 
 # --------------------------------------------------------------------------- the scan
-def scan(root, targets: dict, out_root=None, *, skip_dirs=(), calibration_dirs=("Cameras",),
-         burst_gap_s: float = BURST_GAP_S, min_burst: int = MIN_BURST, singles: bool = True,
-         probe_frames: bool = True, log=None, progress=None, only=None) -> dict:
-    """Catalogue the library `root` (see the module notes). `out_root`: the shared output folder
-    (default <root>/_processed), never scanned; each capture's "output" is its folder there:
-    <out_root>/<rel folder>/<stem>. `only`: look for captures in that folder only (the library's
-    calibration folders are always read)."""
-    root = Path(root)
-    out_root = Path(out_root) if out_root else root / "_processed"
-    log = log or (lambda *a, **k: None)
-    S = _sources()
-    skip = list(skip_dirs) + [out_root.name]
-    cal_roots = [c.lower() for c in calibration_dirs]
-    captures, calibration, ignored = [], [], []
-    walk_roots = [root]
-    if only is not None and Path(only).resolve() != root.resolve():
-        walk_roots = [Path(only)] + [root / c for c in calibration_dirs if (root / c).is_dir()]
+def _scan_todo(root: Path, walk_roots, skip, targets: dict, cal_roots) -> list:
+    """(folder, names, rel, target, is_cal_root) for each folder (or each target's files in it) to read."""
     todo = []
     for wr in walk_roots:
         for folder, names in _walk(wr, skip):
@@ -396,79 +381,130 @@ def scan(root, targets: dict, out_root=None, *, skip_dirs=(), calibration_dirs=(
                     by_target.setdefault(tgt, []).append(n)
             for tgt, own in by_target.items():
                 todo.append((folder, own, rel, tgt, False))
-    total = sum(len(n) for _, n, _, _, _ in todo) or 1
-    done = 0
+    return todo
 
-    def add(rec, rel, stem, target, is_cal_root):
+
+def _folder_videos(folder: Path, names, video_exts, ignored: list) -> dict:
+    """The folder's videos by stem, the best container of each (the others go to `ignored`)."""
+    vids = {}
+    for n in names:
+        p = folder / n
+        ext = p.suffix.lower()
+        if ext in video_exts and not PROCESSED_NAME.search(n):
+            k = p.stem.lower()
+            if k not in vids or RANK.get(ext, 9) < RANK.get(vids[k].suffix.lower(), 9):
+                if k in vids:
+                    ignored.append({"file": str(vids[k]), "reason": f"duplicate of {n}"})
+                vids[k] = p
+            else:
+                ignored.append({"file": str(p), "reason": f"duplicate of {vids[k].name}"})
+    return vids
+
+
+def _group_record(g: dict, rel: Path):
+    """(record, stem) for a group of stills: a cube, a single image or a burst."""
+    m, files = g["meta"], g["files"]
+    first = Path(files[0])
+    if g["cube"]:
+        kind, stem = "cube", first.stem
+    elif len(files) == 1:
+        kind, stem = "single", first.stem
+    else:
+        kind, stem = "burst", f"{first.stem}_burst{len(files)}"
+    t0, t1 = min(g["times"]), max(g["times"])
+    rec = {**m, "files": files, "kind": kind, "relpath": str(rel / first.name),
+           "start_utc": fmt_utc(t0), "duration_s": round(t1 - t0, 3) if len(files) > 1 else None}
+    if not g["cube"]:
+        rec["n_frames"] = len(files)
+    return rec, stem
+
+
+def _probe_captures(captures: list, progress) -> None:
+    for i, c in enumerate(captures):
+        if c.get("error"):
+            continue
+        if progress:
+            progress(i + 1, len(captures), f"looking at {Path(c['files'][0]).name}")
+        try:
+            c.update(probe(c))
+        except Exception as e:  # noqa: BLE001
+            c["probe_error"] = f"{type(e).__name__}: {e}"
+
+
+class _Catalogue:
+    """What scan() gathers: the captures, the calibration frames and what it left out, and its progress."""
+
+    def __init__(self, root: Path, out_root: Path, total: int, log, progress):
+        self.root, self.out_root, self.total = root, out_root, total
+        self.log, self.progress = log, progress
+        self.captures, self.calibration, self.ignored = [], [], []
+        self.done = 0
+
+    def add(self, rec, rel, stem, target, is_cal_root):
         cal = cal_type_of(rel.parts) or frame_type_kind(rec.get("frame_type"))
         if cal or is_cal_root:
             rec["cal_type"] = cal or "unknown"
-            calibration.append(rec)
+            self.calibration.append(rec)
             return
         rec["target"] = target
         rec["id"] = str(rel / stem).replace("\\", "/")
         rec["date"] = capture_date(rel.parts, rec.get("start_utc"))
-        rec["output"] = str(out_root / rel / stem)
-        captures.append(rec)
+        rec["output"] = str(self.out_root / rel / stem)
+        self.captures.append(rec)
 
-    for folder, names, rel, target, is_cal_root in todo:
-        vids = {}
-        for n in names:
-            p = folder / n
-            ext = p.suffix.lower()
-            if ext in S.VIDEO_EXTS and not PROCESSED_NAME.search(n):
-                k = p.stem.lower()
-                if k not in vids or RANK.get(ext, 9) < RANK.get(vids[k].suffix.lower(), 9):
-                    if k in vids:
-                        ignored.append({"file": str(vids[k]), "reason": f"duplicate of {n}"})
-                    vids[k] = p
-                else:
-                    ignored.append({"file": str(p), "reason": f"duplicate of {vids[k].name}"})
+    def read_videos(self, vids: dict, rel, target, is_cal_root):
         for _k, p in sorted(vids.items()):
-            done += 1
-            if progress:
-                progress(done, total, f"reading {p.name}")
-            log(f"  reading {p.relative_to(root)}")
+            self.done += 1
+            if self.progress:
+                self.progress(self.done, self.total, f"reading {p.name}")
+            self.log(f"  reading {p.relative_to(self.root)}")
             rec = video_record(p)
-            rec["relpath"] = str(p.relative_to(root))
-            add(rec, rel, p.stem, target, is_cal_root)
+            rec["relpath"] = str(p.relative_to(self.root))
+            self.add(rec, rel, p.stem, target, is_cal_root)
+
+    def read_stills(self, folder, names, rel, target, is_cal_root, burst_gap_s, min_burst, singles):
         groups, bad = still_groups(folder, names, burst_gap_s)
-        ignored += bad
-        done += sum(len(g["files"]) for g in groups)
-        if progress and groups:
-            progress(min(done, total), total, f"reading {folder.name}")
+        self.ignored += bad
+        self.done += sum(len(g["files"]) for g in groups)
+        if self.progress and groups:
+            self.progress(min(self.done, self.total), self.total, f"reading {folder.name}")
         for g in groups:
-            m, files = g["meta"], g["files"]
-            first = Path(files[0])
-            cal = cal_type_of(rel.parts) or frame_type_kind(m.get("frame_type"))
+            files = g["files"]
+            cal = cal_type_of(rel.parts) or frame_type_kind(g["meta"].get("frame_type"))
             if not g["cube"] and len(files) < min_burst and not singles and not (cal or is_cal_root):
                 for f in files:
-                    ignored.append({"file": f, "reason": "single image (not part of a burst)"})
+                    self.ignored.append({"file": f, "reason": "single image (not part of a burst)"})
                 continue
-            if g["cube"]:
-                kind, stem = "cube", first.stem
-            elif len(files) == 1:
-                kind, stem = "single", first.stem
-            else:
-                kind, stem = "burst", f"{first.stem}_burst{len(files)}"
-            t0, t1 = min(g["times"]), max(g["times"])
-            rec = {**m, "files": files, "kind": kind, "relpath": str(rel / first.name),
-                   "start_utc": fmt_utc(t0), "duration_s": round(t1 - t0, 3) if len(files) > 1 else None}
-            if not g["cube"]:
-                rec["n_frames"] = len(files)
-            add(rec, rel, stem, target, is_cal_root)
+            rec, stem = _group_record(g, rel)
+            self.add(rec, rel, stem, target, is_cal_root)
+
+
+def scan(root, targets: dict, out_root=None, *, skip_dirs=(), calibration_dirs=("Cameras",),
+         burst_gap_s: float = BURST_GAP_S, min_burst: int = MIN_BURST, singles: bool = True,
+         probe_frames: bool = True, log=None, progress=None, only=None) -> dict:
+    """Catalogue the library `root` (see the module notes). `out_root`: the shared output folder
+    (default <root>/_processed), never scanned; each capture's "output" is its folder there:
+    <out_root>/<rel folder>/<stem>. `only`: look for captures in that folder only (the library's
+    calibration folders are always read)."""
+    root = Path(root)
+    out_root = Path(out_root) if out_root else root / "_processed"
+    log = log or (lambda *a, **k: None)
+    S = _sources()
+    skip = list(skip_dirs) + [out_root.name]
+    cal_roots = [c.lower() for c in calibration_dirs]
+    walk_roots = [root]
+    if only is not None and Path(only).resolve() != root.resolve():
+        walk_roots = [Path(only)] + [root / c for c in calibration_dirs if (root / c).is_dir()]
+    todo = _scan_todo(root, walk_roots, skip, targets, cal_roots)
+    cat = _Catalogue(root, out_root, sum(len(n) for _, n, _, _, _ in todo) or 1, log, progress)
+    for folder, names, rel, target, is_cal_root in todo:
+        vids = _folder_videos(folder, names, S.VIDEO_EXTS, cat.ignored)
+        cat.read_videos(vids, rel, target, is_cal_root)
+        cat.read_stills(folder, names, rel, target, is_cal_root, burst_gap_s, min_burst, singles)
     if probe_frames:
-        for i, c in enumerate(captures):
-            if c.get("error"):
-                continue
-            if progress:
-                progress(i + 1, len(captures), f"looking at {Path(c['files'][0]).name}")
-            try:
-                c.update(probe(c))
-            except Exception as e:  # noqa: BLE001
-                c["probe_error"] = f"{type(e).__name__}: {e}"
+        _probe_captures(cat.captures, progress)
     return {"root": str(root), "scanned_utc": fmt_utc(dt.datetime.now(dt.timezone.utc).timestamp()),
-            "captures": captures, "calibration": calibration, "ignored": ignored}
+            "captures": cat.captures, "calibration": cat.calibration, "ignored": cat.ignored}
 
 
 # --------------------------------------------------------------------------- mosaics
