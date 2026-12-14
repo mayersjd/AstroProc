@@ -909,10 +909,9 @@ def capture_end(T: DiscTool, rep, rid, res, out) -> list:
     return images
 
 
-def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", keep_work=False, out_override=None,
-                  gear_choice="auto", gear_confirmed=False, mosaic_select=None):
-    """Process every selected capture, then the mosaics (and colour sets) whose members were all
-    processed. Returns (status, summary, outputs); status ok | nothing | error | paused (gear check)."""
+def _todo(T: DiscTool, cfg, cat, rep, select, mode, out_override, gear_confirmed):
+    """The captures to process, [(record, out, prev)], and those skipped and excluded. Continuing after
+    a gear pause, only the captures it held back."""
     todo, skipped, excluded = plan_captures(T, cat, select, mode, out_override)
     pending = read_pause(T, cfg) if (gear_confirmed and mode != "skip_done") else []
     if pending:
@@ -921,30 +920,34 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
         if before != len(todo):
             rep.info(f"continuing after the gear check: the {len(todo)} captures it held back "
                      f"({before - len(todo)} others already finished)")
-    infos = gear_checks(T, [t[0] for t in todo], gear_choice, gear_confirmed, rep)
+    return todo, skipped, excluded
+
+
+def _hold_back(todo, infos, gear_confirmed, rep):
+    """The captures whose gear disagrees with their files, held back unless confirmed: (todo, held)."""
     held = [(rec, infos[rec["id"]]) for rec, _o, _p in todo if infos[rec["id"]]["mismatches"] and not gear_confirmed]
     if held:
         ids = {r["id"] for r, _i in held}
         todo = [t for t in todo if t[0]["id"] not in ids]
         for line in gearcheck.group_mismatches([(r["id"], i["mismatches"]) for r, i in held]):
             rep.warning(f"gear check, held back: {line}")
-    if excluded:
-        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
-    if skipped:
-        rep.info(f"{len(skipped)} captures already have results (kept)")
-    if not todo and not held:
-        rep.warning("nothing to process")
-        return "nothing", {"processed": 0, "skipped": len(skipped), "excluded": len(excluded)}, {}
-    calibration = cat.get("calibration", [])
+    return todo, held
+
+
+def _groups(T: DiscTool, cat, out_override, mosaic_select):
+    """The mosaics and colour sets to make: (mosaics, colour sets), none for a single capture's --out."""
     mosaics = [m for m in cat.get("mosaics", []) if out_override is None
                and (mosaic_select is None or mosaic_select(m))]
     csets = [s for s in cat.get("colour_sets", []) if T.colour_sets and out_override is None
              and (mosaic_select is None or mosaic_select(s))]
-    in_group = {pid: g["id"] for g in mosaics + csets for pid in g["panels"]}
-    results, images, folders = [], [], {}
+    return mosaics, csets
+
+
+def _process_all(T: DiscTool, todo, cfg, rep, calibration, infos, keep_work, in_group, images, folders):
+    """Every capture of `todo` processed; adds to `images` and `folders`. (results, {id: (record, result)})."""
+    results, by_id = [], {}
     if todo:
         rep.info(f"Processing {len(todo)} captures")
-    by_id = {}
     for k, (rec, out, prev) in enumerate(todo, 1):
         rep.session_start(rec["id"], source_of(rec), out, rec.get("date"))
         if prev:
@@ -961,6 +964,12 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
         if g is not None:
             rec["gear_setup"] = g.get("setup") or ""
             rec["gear_check"] = gearcheck.status(g)
+    return results, by_id
+
+
+def _process_groups(T: DiscTool, mosaics, csets, by_id, cfg, rep, mode, images, folders):
+    """The mosaics and colour sets whose members were all processed; adds to `images` and `folders`.
+    Their results."""
     mres = []
     for kind, groups in (("mosaic", mosaics), ("colour", csets)):
         for m in groups:
@@ -982,14 +991,11 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
             mres.append(res)
             if res.get("status") == "ok":
                 folders[m["id"]] = str(out)
-    for r in results:
-        r.pop("_panel", None)
-    held_all = [(r["id"], i["mismatches"]) for r, i in held] + \
-        [(r["id"], (r.get("gear") or {}).get("mismatches") or [r.get("reason")]) for r in results
-         if r.get("status") == GEAR_HELD]
-    if out_override is None:
-        write_pause(T, cfg, [cid for cid, _m in held_all])
-        save_catalog(T, cat, cfg, log=rep.warning)
+    return mres
+
+
+def _summary(T: DiscTool, results, mres, skipped, excluded, held_all):
+    """(status, summary) of a process stage."""
     counts: dict = {}
     for r in results + mres:
         counts[r.get("status")] = counts.get(r.get("status"), 0) + 1
@@ -1002,7 +1008,6 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
         summary["handed_to_eclipseproc"] = hand
     if held_all:
         summary["gear_held"] = held_all
-    outputs = {"captures": folders, "images": images, "catalog_csv": str(catalog_dir(T, cfg) / "catalog.csv")}
     if held_all:
         status = "paused"
     elif counts.get("failed"):
@@ -1011,4 +1016,37 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
         status = "ok"
     else:
         status = "nothing"
+    return status, summary
+
+
+def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", keep_work=False, out_override=None,
+                  gear_choice="auto", gear_confirmed=False, mosaic_select=None):
+    """Process every selected capture, then the mosaics (and colour sets) whose members were all
+    processed. Returns (status, summary, outputs); status ok | nothing | error | paused (gear check)."""
+    todo, skipped, excluded = _todo(T, cfg, cat, rep, select, mode, out_override, gear_confirmed)
+    infos = gear_checks(T, [t[0] for t in todo], gear_choice, gear_confirmed, rep)
+    todo, held = _hold_back(todo, infos, gear_confirmed, rep)
+    if excluded:
+        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
+    if skipped:
+        rep.info(f"{len(skipped)} captures already have results (kept)")
+    if not todo and not held:
+        rep.warning("nothing to process")
+        return "nothing", {"processed": 0, "skipped": len(skipped), "excluded": len(excluded)}, {}
+    mosaics, csets = _groups(T, cat, out_override, mosaic_select)
+    in_group = {pid: g["id"] for g in mosaics + csets for pid in g["panels"]}
+    images, folders = [], {}
+    results, by_id = _process_all(T, todo, cfg, rep, cat.get("calibration", []), infos, keep_work, in_group,
+                                  images, folders)
+    mres = _process_groups(T, mosaics, csets, by_id, cfg, rep, mode, images, folders)
+    for r in results:
+        r.pop("_panel", None)
+    held_all = [(r["id"], i["mismatches"]) for r, i in held] + \
+        [(r["id"], (r.get("gear") or {}).get("mismatches") or [r.get("reason")]) for r in results
+         if r.get("status") == GEAR_HELD]
+    if out_override is None:
+        write_pause(T, cfg, [cid for cid, _m in held_all])
+        save_catalog(T, cat, cfg, log=rep.warning)
+    status, summary = _summary(T, results, mres, skipped, excluded, held_all)
+    outputs = {"captures": folders, "images": images, "catalog_csv": str(catalog_dir(T, cfg) / "catalog.csv")}
     return status, summary, outputs
