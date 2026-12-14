@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.10
+
+- Split the capture folder scan into smaller helpers; the catalogue is unchanged (#104)
+
 ## 1.27.9
 
 - **Fix** ([#87](https://github.com/mayersjd/AstroProc/issues/87)): damaged FITS and SER files now fail
