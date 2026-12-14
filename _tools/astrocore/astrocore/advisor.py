@@ -518,14 +518,9 @@ def _the(target: str, default: str) -> str:
     return f"the {target}" if target.lower() in ("sun", "moon", "planet", "target") else target
 
 
-def capture_advice(fs=None, result: dict | None = None, rec: dict | None = None, target: str = "") -> list[dict]:
-    """The advice for one capture (planetproc, solarproc, lunarproc). fs: its FrameSet (each
-    frame's level, the camera's full scale); result: the capture's report (gear, extract, stack,
-    post); rec: the catalogue's record (exposure_ms, gain, fps, n_frames, duration_s)."""
-    res, rec = result or {}, rec or {}
-    gear = res.get("gear") or {}
+def _scale_advice(fs, gear: dict) -> tuple[list[dict], float, dict]:
+    """The f-ratio against the pixel size: the advice, the f-ratio and the sampling verdict."""
     out: list[dict] = []
-    # the f-ratio against the pixel size
     pix = _f(gear.get("pixel_um"))
     focal = _f(gear.get("implied_focal_mm"), _f(gear.get("focal_mm")))
     ap = _f(gear.get("aperture_mm"))
@@ -548,7 +543,11 @@ def capture_advice(fs=None, result: dict | None = None, rec: dict | None = None,
         out.append(item("f_ratio", INFO, "image scale",
                         "the f-ratio couldn't be judged: add the telescope's aperture to its optic in the Gear tab",
                         pixel_um=pix))
-    # the seeing the stack measured: did the night need that f-ratio?
+    return out, fr, ls
+
+
+def _seeing_advice(res: dict, fr: float, ls: dict) -> list[dict]:
+    """The seeing the stack measured: did the night need that f-ratio?"""
     post = res.get("post") or res.get("finish") or {}          # planetproc's finish; solarproc's, lunarproc's
     dz = (res.get("stack") or {}).get("drizzle")
     scale = _f((res.get("linear") or {}).get("scale"), _f(dz, 1.0)) or 1.0
@@ -559,22 +558,32 @@ def capture_advice(fs=None, result: dict | None = None, rec: dict | None = None,
             k = TARGET_PX * 1.2 / fw
             msg = (f"the stack's blur spans {fw:.1f} px: the seeing set the detail, not the f-ratio. On a night like "
                    f"this about f/{fr * k:.0f} would hold the same detail with brighter frames and shorter exposures")
-            out.append(item("seeing", INFO, "image scale", msg, blur_fwhm_px=fw, f_ratio=fr, suggested_f=fr * k))
-    # exposure and clipping
+            return [item("seeing", INFO, "image scale", msg, blur_fwhm_px=fw, f_ratio=fr, suggested_f=fr * k)]
+    return []
+
+
+def _frame_level(fs) -> float:
+    """The frames' typical brightness as a share of full scale, or NaN where it can't be judged."""
+    if fs is None:
+        return float("nan")
+    try:
+        ok = np.asarray(fs.ok, bool)
+        lv = np.asarray(fs.level, float)[ok]
+        # a 16-bit container (SER, FITS, TIFF) may hold 12- or 14-bit data: its full scale is
+        # unknown, so the level is judged only where the white level is (8-bit, a camera raw)
+        if lv.size and fs.max_value and int(fs.max_value) != 65535:
+            return float(np.median(lv)) / float(fs.max_value)
+    except (AttributeError, TypeError, ValueError):
+        pass
+    return float("nan")
+
+
+def _exposure_advice(fs, res: dict, rec: dict, target: str, exp_ms: float) -> list[dict]:
+    """Exposure and clipping."""
+    out: list[dict] = []
     ext = res.get("extract") or {}
     sat = _f(ext.get("median_saturated_fraction"), 0.0)
-    exp_ms = _f(rec.get("exposure_ms"), _f(res.get("exposure_ms")))
-    level = float("nan")
-    if fs is not None:
-        try:
-            ok = np.asarray(fs.ok, bool)
-            lv = np.asarray(fs.level, float)[ok]
-            # a 16-bit container (SER, FITS, TIFF) may hold 12- or 14-bit data: its full scale is
-            # unknown, so the level is judged only where the white level is (8-bit, a camera raw)
-            if lv.size and fs.max_value and int(fs.max_value) != 65535:
-                level = float(np.median(lv)) / float(fs.max_value)
-        except (AttributeError, TypeError, ValueError):
-            level = float("nan")
+    level = _frame_level(fs)
     files = [str(f).lower() for f in (rec.get("files") or res.get("files") or [])]
     lossy = any(f.endswith((".mp4", ".mov", ".jpg", ".jpeg", ".m4v")) for f in files)
     if sat > CLIPPED:
@@ -593,13 +602,13 @@ def capture_advice(fs=None, result: dict | None = None, rec: dict | None = None,
                         f"frames of {exp_ms:.0f} ms are long enough for the seeing to blur each one: 5-15 ms with more "
                         "gain freezes it better (the noise of more gain averages out over the frames)",
                         exposure_ms=exp_ms))
-    # frames, frame rate
-    st = res.get("stack") or {}
-    used = int(_f(st.get("frames_contributing"), 0))
-    total = int(_f(st.get("frames_total"), _f(rec.get("n_frames"), 0)))
-    rot = st.get("rotation") or {}
-    window = _f(rot.get("max_window_s"))
-    span = _f(rot.get("capture_span_s"), _f(rec.get("duration_s")))
+    return out
+
+
+def _frames_advice(res: dict, rec: dict, exp_ms: float, used: int, total: int, window: float,
+                   span: float) -> list[dict]:
+    """The frames that went into the stack, and the frame rate."""
+    out: list[dict] = []
     if 0 < used < FEW_FRAMES:
         how = (f"a longer capture (up to {fmt_s(window)} for this target at this scale)" if window > 0 and
                not (span > ROTATION_OVER * window) else "a longer capture")
@@ -616,22 +625,45 @@ def capture_advice(fs=None, result: dict | None = None, rec: dict | None = None,
                             f"the camera ran at {fps:.0f} frames a second with {exp_ms:g} ms exposures (up to {top:.0f} "
                             "would fit): a smaller region of interest, 8-bit capture or a faster USB port gives more "
                             "frames in the same time", fps=fps, exposure_ms=exp_ms))
-    # the rotation limit (planets)
-    if window > 0 and span > 0:
-        nums = dict(capture_span_s=span, max_window_s=window, window_used_s=_f(rot.get("window_used_s")))
-        if span > ROTATION_OVER * window:
-            out.append(item("rotation", CHANGE, "capture length",
-                            f"the capture ran {fmt_s(span)}, but {_the(target, 'planet')} turns enough to smear detail "
-                            f"beyond {fmt_s(window)} at this scale, so only the best {fmt_s(window)} were used: captures "
-                            f"of about {fmt_s(nice_seconds(window, up=False))} (several, to combine) use every frame",
-                            **nums))
-        elif span < ROTATION_SHORT * window and 0 < used < 5 * FEW_FRAMES:
-            out.append(item("rotation", INFO, "capture length",
-                            f"the capture ran {fmt_s(span)} of the {fmt_s(window)} {_the(target, 'planet')}'s rotation "
-                            "allows at this scale: a longer capture gives more frames to choose from", **nums))
-        else:
-            out.append(item("rotation", OK, "capture length",
-                            f"the capture ran {fmt_s(span)}, within the {fmt_s(window)} the rotation allows", **nums))
+    return out
+
+
+def _rotation_advice(rot: dict, used: int, window: float, span: float, target: str) -> list[dict]:
+    """The rotation limit (planets)."""
+    if not (window > 0 and span > 0):
+        return []
+    nums = dict(capture_span_s=span, max_window_s=window, window_used_s=_f(rot.get("window_used_s")))
+    if span > ROTATION_OVER * window:
+        return [item("rotation", CHANGE, "capture length",
+                     f"the capture ran {fmt_s(span)}, but {_the(target, 'planet')} turns enough to smear detail "
+                     f"beyond {fmt_s(window)} at this scale, so only the best {fmt_s(window)} were used: captures "
+                     f"of about {fmt_s(nice_seconds(window, up=False))} (several, to combine) use every frame",
+                     **nums)]
+    if span < ROTATION_SHORT * window and 0 < used < 5 * FEW_FRAMES:
+        return [item("rotation", INFO, "capture length",
+                     f"the capture ran {fmt_s(span)} of the {fmt_s(window)} {_the(target, 'planet')}'s rotation "
+                     "allows at this scale: a longer capture gives more frames to choose from", **nums)]
+    return [item("rotation", OK, "capture length",
+                 f"the capture ran {fmt_s(span)}, within the {fmt_s(window)} the rotation allows", **nums)]
+
+
+def capture_advice(fs=None, result: dict | None = None, rec: dict | None = None, target: str = "") -> list[dict]:
+    """The advice for one capture (planetproc, solarproc, lunarproc). fs: its FrameSet (each
+    frame's level, the camera's full scale); result: the capture's report (gear, extract, stack,
+    post); rec: the catalogue's record (exposure_ms, gain, fps, n_frames, duration_s)."""
+    res, rec = result or {}, rec or {}
+    out, fr, ls = _scale_advice(fs, res.get("gear") or {})
+    out += _seeing_advice(res, fr, ls)
+    exp_ms = _f(rec.get("exposure_ms"), _f(res.get("exposure_ms")))
+    out += _exposure_advice(fs, res, rec, target, exp_ms)
+    st = res.get("stack") or {}
+    used = int(_f(st.get("frames_contributing"), 0))
+    total = int(_f(st.get("frames_total"), _f(rec.get("n_frames"), 0)))
+    rot = st.get("rotation") or {}
+    window = _f(rot.get("max_window_s"))
+    span = _f(rot.get("capture_span_s"), _f(rec.get("duration_s")))
+    out += _frames_advice(res, rec, exp_ms, used, total, window, span)
+    out += _rotation_advice(rot, used, window, span, target)
     return out
 
 
