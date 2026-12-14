@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.11.0
+
+- `finish.star_layers` writes starless.tif and stars.tif for editing elsewhere, with StarNet when it is found (#207)
+
 ## 1.10.0
 
 - stack.drizzle (off by default): Bayer drizzle at 1.5x or 2x for undersampled, dithered fields; the report says how well the night was dithered and warns when it was not enough; the gear check and plate solve use the drizzled scale (#200)

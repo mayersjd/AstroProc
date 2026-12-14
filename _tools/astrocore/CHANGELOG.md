@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.25.0
+
+- Starless and stars-only layers of the finished picture (`finish.star_layers`), made with StarNet when it is found and by a classic method otherwise; the two screen back to the picture (#207)
+
 ## 1.24.0
 
 - Bayer drizzle for deep-sky stacks (astrocore.drizzle, stack.drizzle: off, 1.5 or 2): each raw sample keeps its colour and lands where it falls on a finer grid, with per-colour weights and clipping, gaps filled from neighbours, and a dither report; the stack report gains stack_scale_arcsec_px (#200)

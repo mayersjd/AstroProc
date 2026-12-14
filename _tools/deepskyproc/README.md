@@ -444,6 +444,9 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.star_colour_amount` | `1.0` | How much star colour (0 = white, 1 = as chosen above, 1.5 = stronger) |
 | `finish.star_saturation` | `1.0` | Colour strength of the stars (1 = as painted above; the nebula's is saturation) |
 | `finish.star_reduction` | `"off"` | Make stars smaller so the nebula stands out: "off", "light" or "strong". Choices: `"off"`, `"light"`, `"strong"`. |
+| `finish.star_layers` | `"off"` | Also write a starless and a stars-only picture of the natural look, for editing elsewhere (a screen blend of the two gives the look back): "off", "auto" (StarNet if found, else the classic method), "classic" or "starnet". Choices: `"off"`, `"auto"`, `"classic"`, `"starnet"`. |
+| `finish.starnet_path` | `null` | StarNet's command-line program; None = look in _tools\\StarNet, Program Files, PATH |
+| `finish.starnet_args` | `["{input}", "{output}", "256"]` | StarNet's arguments ({input}/{output}: 16-bit TIFFs) |
 | `finish.eye_reference_k` | `5800` | A star this hot is white: in the eye look (the median star) and in photometric colour (Sun-like); lower = warmer stars |
 | `finish.eye_colour_scale` | `1.0` | Eye: spread of temperatures (1 = as measured; <1 calmer, >1 stronger) |
 | `finish.sky_colour` | `"compare"` | Large colour blotches in the faint sky: "compare" (keep the colour the nights agree on, fade the rest), "smooth" (fade colour where the sky has no brightness to carry it), "neutral" (stronger: only bright nebula keeps its colour) or "keep" (leave as stacked). Choices: `"compare"`, `"smooth"`, `"neutral"`, `"keep"`. |

@@ -202,10 +202,6 @@ After those, the tier 1 ideas first: the field-fill rating as a filter, and your
   is weak, after the stretch and local contrast have changed it. This is what StarTools' Tracking does,
   without tracking every edit. Results change; compare with a fixed-strength run on the synthetic
   nights.
-- **idea (tier 1, effort S-M): StarNet as an optional engine** (#207), used for starless and stars-only layers
-  when it is installed and found, the way GraXpert is used for gradients and noise today
-  (`finish.engine`). Without it, the classic method from *starless and stars-only layers* in the *Ideas
-  pool*. Nothing bundled. In Siril, Seti Astro Suite and PixInsight.
 - **idea (tier 2, effort M): dual-band colour-camera data.** Ha and OIII channels extracted from a
   colour camera shot through a dual-band filter (named in the gear file), a HOO or similar palette, and
   the stars' colour kept natural. Siril, APP and Seti Astro Suite do this. Testable on synthetic data,
@@ -465,8 +461,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 2, effort M): annotated export**: the plate-solved picture with a coordinate grid, compass,
   scale bar and title.
 - **idea (tier 2, effort M): an HDR core for deep-sky**: short subs blended into a burnt-out core (M 42's Trapezium).
-- **idea (tier 2, effort M): starless and stars-only layers** as extra outputs for editing elsewhere, by
-  classic methods (no machine learning).
 - **idea (tier 2, effort M): background extraction preview** with sample points to move by hand.
 - **idea (tier 2, effort M): an observing log**: a journal per night built from the runs (targets, gear,
   hours, conditions) and your notes, exportable.

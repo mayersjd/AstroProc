@@ -1166,6 +1166,8 @@ def resolve_options(fs: dict, warn=None) -> dict:
             warn(f"unknown finish.star_reduction '{out.get('star_reduction')}' ({', '.join(STAR_REDUCTION)}): off")
         sr = "off"
     out["star_reduction"] = sr
+    from .starlayers import mode_of as _layers_mode
+    out["star_layers"] = _layers_mode(out.get("star_layers", "off"), warn)
     from .skycolour import MODES
     sc = str(out.get("sky_colour", "compare")).lower()
     if sc not in MODES:
@@ -1427,7 +1429,7 @@ def _star_colour(fs, out_dir, rep, sat, valid, x):
     wanted = {("true", 1.0) if look == "eye" else (mode, amount) for look in fs["looks"]}
     # "measured" at amount 1 still repaints: each star one colour (its average), which also evens out
     # the red/blue fringes that demosaicing and registration leave on small stars
-    need_stars = bool(wanted) or fs["star_reduction"] != "off"
+    need_stars = bool(wanted) or fs["star_reduction"] != "off" or fs["star_layers"] != "off"
     stars_m = None
     if need_stars:
         from .starcolour import measure_stars, recolour_stars
@@ -1524,6 +1526,12 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
 
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
                                                  variants, x)
+    layers = None
+    if fs["star_layers"] != "off" and looks:
+        from . import starlayers as _layers
+        look = "natural" if "natural" in looks else next(iter(looks))
+        layers, made = _layers.make(looks[look], valid, look, stars_m, fs, library, out_dir, rep, fs["jpeg_quality"])
+        images += made
 
     # diagnostics
     mv = model - np.median(model[valid], axis=0)
@@ -1573,6 +1581,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
         "star_colour": eye_info,
         "options": {k: fs[k] for k in presets.LOOK_KEYS},
         "star_reduction": reduction,
+        "star_layers": layers,
         "sky_colour": skyc,
         "sky_cleanup": bgclean,
         "noise": {"before": nz, "after": nz_after, "reduction": nz / max(nz_after, 1e-12)},

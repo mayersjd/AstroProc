@@ -385,6 +385,25 @@ and a saturation boost make them neon. Painting each star from its temperature k
 the strength natural. The alternatives, the stars' own camera colour (`measured`) or white, are
 settings.
 
+### Starless and stars-only layers (off by default)
+
+With `finish.star_layers` on, the natural look (or the first look made) is also written as two
+16-bit TIFFs, `starless.tif` and `stars.tif`, with JPEGs to look at. Put back together with a screen
+blend, 1 - (1 - starless) x (1 - stars), they give the look exactly, so the nebula can be edited
+elsewhere without its stars and the stars laid back on top.
+
+Two engines make the starless layer. StarNet, a neural network that isn't bundled, is used when its
+command-line program is found (`finish.starnet_path`, else `_tools\StarNet`, Program Files or PATH),
+the way GraXpert is used for the gradient; `finish.starnet_args` gives its arguments. Without it, the
+classic method covers each star that the star colours measured with a soft disc a little larger than
+its halo and fills the disc in from around it, per colour. The starless layer never comes out brighter
+than the picture. `auto` uses StarNet when found and the classic method otherwise; StarNet that fails
+falls back to the classic method, and the report says which engine was used.
+
+**Why.** Star removal is the usual first step of editing a nebula by hand, and doing it on the finished
+look saves a round trip through another program. The classic method needs nothing installed and
+leaves the nebula away from the stars untouched; StarNet does better on stars over bright nebula.
+
 ### Chart and plate solve
 
 With a plate solve, `chart.jpg` draws a grid of right ascension and declination, every NGC, IC and

@@ -166,6 +166,11 @@ DEFAULTS: dict = {
         "star_colour_amount": 1.0,    # how much star colour (0 = white, 1 = as chosen above, 1.5 = stronger)
         "star_saturation": 1.0,       # colour strength of the stars (1 = as painted above; the nebula's is saturation)
         "star_reduction": "off",      # make stars smaller so the nebula stands out: "off", "light" or "strong"
+        "star_layers": "off",         # also write a starless and a stars-only picture of the natural look, for editing
+                                      # elsewhere (a screen blend of the two gives the look back): "off", "auto"
+                                      # (StarNet if found, else the classic method), "classic" or "starnet"
+        "starnet_path": None,         # StarNet's command-line program; None = look in _tools\\StarNet, Program Files, PATH
+        "starnet_args": ["{input}", "{output}", "256"],   # StarNet's arguments ({input}/{output}: 16-bit TIFFs)
         "eye_reference_k": 5800,      # a star this hot is white: in the eye look (the median star) and in
                                       # photometric colour (Sun-like); lower = warmer stars
         "eye_colour_scale": 1.0,      # eye: spread of temperatures (1 = as measured; <1 calmer, >1 stronger)
