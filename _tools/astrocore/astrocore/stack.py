@@ -991,6 +991,96 @@ def _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, r
         report["trails"] = _trails.summary(frames, "off")
 
 
+def _reference_frame(ok: list[dict]) -> dict:
+    """The frame the others are aligned to: the sharpest among those with at least 70% of the median
+    star count."""
+    counts = np.array([m["stars"]["count"] for m in ok])
+    cand = [m for m in ok if m["stars"]["count"] >= 0.7 * np.median(counts) and math.isfinite(m["fwhm"])] or ok
+    return min(cand, key=lambda m: m["fwhm"] if math.isfinite(m["fwhm"]) else 1e9)
+
+
+def _drizzle_info(dz, frames, shape, filled, valid, group, rep) -> dict:
+    """The drizzle's report entry: its scale, the dither, the share of output pixels each colour
+    filled; says (a warning when too little) whether the frames were dithered enough."""
+    from . import drizzle as _drizzle
+    info = {"scale": dz, "dither": _drizzle.dither(frames, shape, dz),
+            "filled_share": round(float(filled[valid].mean()) if valid.any() else 0.0, 4),
+            "filled_share_rgb": [round(float(filled[..., c][valid].mean()) if valid.any() else 0.0, 4)
+                                 for c in range(3)]}
+    text, warn = _drizzle.message(group, dz, info)
+    info["enough_dither"] = not warn
+    (rep.warning if warn else rep.info)(text)
+    return info
+
+
+def _at_sensor(stack, valid, shape, dz):
+    """(stack, valid) at the sensor's pixels, as the calibration check compares them with the
+    pattern: a drizzled stack resized back."""
+    if not dz:
+        return stack, valid
+    import cv2
+    small = (shape[1], shape[0])
+    return (cv2.resize(stack, small, interpolation=cv2.INTER_AREA),
+            cv2.resize(valid.astype(np.uint8), small, interpolation=cv2.INTER_NEAREST) > 0)
+
+
+def _write_maps(out_dir, valid, cover_w, wsum, sat_frac, rej_frac, trail_frac, tp_small, st_shape):
+    """maps.npz (coverage, saturated, rejected, trails, throughput); returns the trail-masked,
+    rejected and saturated shares of the valid area."""
+    maps = {"coverage": (cover_w / wsum).astype(np.float16), "saturated": sat_frac.astype(np.float16),
+            "rejected": rej_frac.astype(np.float16)}
+    masked_fraction = None
+    if trail_frac is not None:
+        maps["trails"] = trail_frac.astype(np.float16)
+        masked_fraction = float(trail_frac[valid].mean()) if valid.any() else 0.0
+    if tp_small is not None and tp_small.any():
+        import cv2
+        cw_small = cv2.resize(cover_w, (tp_small.shape[1], tp_small.shape[0]), interpolation=cv2.INTER_AREA)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            tps = np.where(cw_small > 0, tp_small / np.maximum(cw_small, 1e-9), 0).astype(np.float32)
+        maps["throughput"] = np.clip(cv2.resize(tps, (st_shape[1], st_shape[0]), interpolation=cv2.INTER_LINEAR),
+                                     0, 1.5).astype(np.float16)
+    np.savez_compressed(out_dir / "maps.npz", **maps)
+    rejected_fraction = float(rej_frac[valid].mean()) if valid.any() else 0.0
+    saturated_area_fraction = float((sat_frac[valid] > 0.5).mean()) if valid.any() else 0.0
+    return masked_fraction, rejected_fraction, saturated_area_fraction
+
+
+def _write_stack(out_dir, stack, outs, keys) -> list:
+    """The stack as stack.outputs asks: 32-bit float TIFF, FITS, XISF. The files written."""
+    images = []
+    if outs.get("float32", True):
+        from .render import write_float
+        images.append(write_float(out_dir / "stack_float32.tif", stack))
+    if outs.get("fits", True):
+        from .render import write_fits
+        images.append(write_fits(out_dir / "stack.fits", stack, keys))
+    if outs.get("xisf", False):
+        from .render import write_xisf
+        images.append(write_xisf(out_dir / "stack.xisf", stack, keys))
+    return images
+
+
+def _noise(stack, valid, dz, frames, meas, ref):
+    """The stack's background noise per colour and one frame's, in 8x8-pixel blocks (beyond the
+    interpolation's reach), the same way for both (a drizzled stack: blocks of the same size on the sky)."""
+    blk = int(round(8 * dz)) if dz else 8
+    sv = _frames.block_mean(valid.astype(np.float32), blk) > 0.99
+    bg_noise = [_stars.robust_noise(np.where(sv, _frames.block_mean(stack[..., c], blk), np.nan)) for c in range(3)]
+    ref_k = next(f["k"] for f in frames if f["path"] == ref["path"])
+    one = float(np.median([np.median(meas[f["path"]]["noise8"]) * f["k"] for f in frames])) / ref_k
+    return bg_noise, one
+
+
+def _banding(frames, ss) -> dict:
+    """The report's frame_banding: how many frames had row banding removed (stack.deband_frames)."""
+    if not ss.get("deband_frames", True):
+        return {"enabled": False}
+    bands = [f["banding"] for f in frames if f.get("banding") is not None]
+    return {"enabled": True, "frames_measured": len(bands), "frames_debanded": int(sum(b >= 1.5 for b in bands)),
+            "ratio_median": round(float(np.median(bands)), 2) if bands else None}
+
+
 def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, settings: dict, rep,
                 object_name: str = "", gear_info: dict | None = None, night_out: Path | None = None) -> dict:
     """gear_info: this group's gear from the shared gear file ({"setup", "pixel_um", "focal_mm"}),
@@ -1005,10 +1095,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     if len(ok) < ss["min_frames"]:
         return {"status": "nothing", "group": group, "reason": f"only {len(ok)} readable frames"}
 
-    # 2. reference: sharpest among frames with at least 70% of the median star count
-    counts = np.array([m["stars"]["count"] for m in ok])
-    cand = [m for m in ok if m["stars"]["count"] >= 0.7 * np.median(counts) and math.isfinite(m["fwhm"])] or ok
-    ref = min(cand, key=lambda m: m["fwhm"] if math.isfinite(m["fwhm"]) else 1e9)
+    ref = _reference_frame(ok)
     shape = tuple(ref["shape"])
     # Bayer drizzle (stack.drizzle): the stack on a finer grid than the sensor's
     from . import drizzle as _drizzle
@@ -1044,75 +1131,24 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
 
     # outputs: the maps first, then (with only the stack and its valid pixels left) the pictures
     valid = covered & (cover_w >= 0.5 * wsum)
-    drizzle_info = None
-    if dz:
-        drizzle_info = {"scale": dz, "dither": _drizzle.dither(frames, shape, dz),
-                        "filled_share": round(float(filled[valid].mean()) if valid.any() else 0.0, 4),
-                        "filled_share_rgb": [round(float(filled[..., c][valid].mean()) if valid.any() else 0.0, 4)
-                                             for c in range(3)]}
-        del filled
-        text, warn = _drizzle.message(group, dz, drizzle_info)
-        drizzle_info["enough_dither"] = not warn
-        (rep.warning if warn else rep.info)(text)
-    if dz:
-        # the check compares with the pattern at the sensor's pixels
-        import cv2
-        small = (shape[1], shape[0])
-        cal_check = _calibration_check(frames, group, night_out, out_dir, pattern_file, pattern_info, rep,
-                                       cv2.resize(stack, small, interpolation=cv2.INTER_AREA),
-                                       cv2.resize(valid.astype(np.uint8), small, interpolation=cv2.INTER_NEAREST) > 0)
-    else:
-        cal_check = _calibration_check(frames, group, night_out, out_dir, pattern_file, pattern_info, rep, stack,
-                                       valid)
-    maps = {"coverage": (cover_w / wsum).astype(np.float16), "saturated": sat_frac.astype(np.float16),
-            "rejected": rej_frac.astype(np.float16)}
-    masked_fraction = None
-    if trail_frac is not None:
-        maps["trails"] = trail_frac.astype(np.float16)
-        masked_fraction = float(trail_frac[valid].mean()) if valid.any() else 0.0
-        del trail_frac
-    if tp_small is not None and tp_small.any():
-        import cv2
-        cw_small = cv2.resize(cover_w, (tp_small.shape[1], tp_small.shape[0]), interpolation=cv2.INTER_AREA)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            tps = np.where(cw_small > 0, tp_small / np.maximum(cw_small, 1e-9), 0).astype(np.float32)
-        maps["throughput"] = np.clip(cv2.resize(tps, (st_shape[1], st_shape[0]), interpolation=cv2.INTER_LINEAR),
-                                     0, 1.5).astype(np.float16)
-    np.savez_compressed(out_dir / "maps.npz", **maps)
-    rejected_fraction = float(rej_frac[valid].mean()) if valid.any() else 0.0
-    saturated_area_fraction = float((sat_frac[valid] > 0.5).mean()) if valid.any() else 0.0
-    del maps, cover_w, sat_frac, rej_frac, covered      # (_stack_passes' other maps were freed on its return)
+    drizzle_info = _drizzle_info(dz, frames, shape, filled, valid, group, rep) if dz else None
+    del filled
+    cal_check = _calibration_check(frames, group, night_out, out_dir, pattern_file, pattern_info, rep,
+                                   *_at_sensor(stack, valid, shape, dz))
+    masked_fraction, rejected_fraction, saturated_area_fraction = _write_maps(
+        out_dir, valid, cover_w, wsum, sat_frac, rej_frac, trail_frac, tp_small, st_shape)
+    del cover_w, sat_frac, rej_frac, covered, trail_frac   # (_stack_passes' other maps were freed on its return)
     ref_row = next(r for r in rows if r["path"] == ref["path"])
     exp, iso = _f(ref_row["exposure_s"]), int(_f(ref_row["iso"], 0))
     used_rows = [r for r in rows if r["path"] in {f["path"] for f in frames}]
     total_exp = sum(_f(r["exposure_s"], 0) for r in used_rows)
     outs = settings["stack"]["outputs"]
-    images = []
-    if outs.get("float32", True):
-        from .render import write_float
-        images.append(write_float(out_dir / "stack_float32.tif", stack))
-    times = sorted(r["timestamp"] for r in used_rows if r.get("timestamp"))
-    keys = {"OBJECT": object_name or None, "INSTRUME": ref_row.get("camera"),
-            "EXPTIME": total_exp, "EXPOSURE": exp, "ISOSPEED": iso, "STACKCNT": len(frames),
-            "FOCALLEN": _gear_focal(gear_info, ref_row), "XPIXSZ": _stack_pixel(gear_info, ref_row, dz),
-            "TELESCOP": (gear_info or {}).get("setup"), "DATE-OBS": times[0] if times else None,
-            "PROGRAM": _program(), "BAYERPAT": "none (demosaiced RGB)"}
-    if outs.get("fits", True):
-        from .render import write_fits
-        images.append(write_fits(out_dir / "stack.fits", stack, keys))
-    if outs.get("xisf", False):
-        from .render import write_xisf
-        images.append(write_xisf(out_dir / "stack.xisf", stack, keys))
+    keys = _header_keys(object_name, ref_row, used_rows, total_exp, exp, iso, len(frames), gear_info, dz)
+    images = _write_stack(out_dir, stack, outs, keys)
     from .render import previews
     pv = previews(stack, valid, settings["render"], out_dir, "preview", ss["jpeg_quality"], outs.get("tiff16", True))
     images += pv["images"]
-    # noise in 8x8-pixel blocks (beyond the interpolation's reach), the same way for one frame and the stack
-    # (a drizzled stack: blocks of the same size on the sky)
-    blk = int(round(8 * dz)) if dz else 8
-    sv = _frames.block_mean(valid.astype(np.float32), blk) > 0.99
-    bg_noise = [_stars.robust_noise(np.where(sv, _frames.block_mean(stack[..., c], blk), np.nan)) for c in range(3)]
-    ref_k = next(f["k"] for f in frames if f["path"] == ref["path"])
-    one = float(np.median([np.median(meas[f["path"]]["noise8"]) * f["k"] for f in frames])) / ref_k
+    bg_noise, one = _noise(stack, valid, dz, frames, meas, ref)
     binned = int(meas[ref["path"]].get("binned", 1) or 1)
     cam_px, focal = _gear_pixel(gear_info, ref_row), _gear_focal(gear_info, ref_row)
     scale = 206.265 * cam_px * binned / focal if cam_px and focal else None
@@ -1121,41 +1157,26 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         "camera": ref_row.get("camera", ""), "pixel_um": cam_px, "binned": binned,
         "focal_mm": focal, "gear_setup": (gear_info or {}).get("setup"),
         "gear_source": "gear file" if gear_info else "EXIF + built-in camera list",
-        "image_scale_arcsec_px": round(scale, 3) if scale else None,
-        "stack_scale_arcsec_px": round(scale / (dz or 1), 3) if scale else None,
+        **_scales(scale, dz),
         "drizzle": drizzle_info or {"scale": None},
         "fwhm_arcsec_median": None, "frames_used": len(frames), "left_out": left_out, "fixed_pattern": pattern_info,
         "calibration_check": cal_check,
         "exposure_s": exp, "iso": iso, "total_exposure_s": total_exp,
         "fwhm_px_median": float(np.median([f["fwhm"] for f in frames])),
-        "stack_noise_rgb_8px": [float(x) for x in bg_noise],
-        "single_frame_noise_8px": one,
-        "noise_reduction": float(one / max(np.median(bg_noise), 1e-12)),
-        "noise_reduction_ideal": float(np.sqrt(sum(f["w"] for f in frames) ** 2 / sum(f["w"] ** 2 for f in frames))),
+        **_noise_report(bg_noise, one, frames),
         "weighting": weighting,
         "rejected_fraction": rejected_fraction,
         "saturated_area_fraction": saturated_area_fraction,
         "white_balance_preview": pv["white_balance"],
-        "frames": [{k: (round(v, 5) if isinstance(v, float) else v) for k, v in f.items() if k != "bg"}
-                   for f in frames],
+        "frames": _frame_rows(frames),
         "seconds": round(time.time() - t0, 1),
     }
-    bands = [f["banding"] for f in frames if f.get("banding") is not None]
-    report["frame_banding"] = ({"enabled": True, "frames_measured": len(bands),
-                                "frames_debanded": int(sum(b >= 1.5 for b in bands)),
-                                "ratio_median": round(float(np.median(bands)), 2) if bands else None}
-                               if ss.get("deband_frames", True) else {"enabled": False})
+    report["frame_banding"] = _banding(frames, ss)
     if scale:
         report["fwhm_arcsec_median"] = round(report["fwhm_px_median"] * scale, 2)
     _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, report, ss, t_fixed, t_mode, t_opts)
     write_json(out_dir / "report.json", report)
-    rep.info(f"{group}: {len(frames)} frames, {total_exp / 60:.1f} min; noise down x{report['noise_reduction']:.1f} "
-             f"vs one frame (ideal x{report['noise_reduction_ideal']:.1f}); "
-             f"{report['rejected_fraction'] * 100:.2f}% of pixel values rejected "
-             f"({report['seconds']:.0f} s)"
-             + (f"; row banding removed from {report['frame_banding']['frames_debanded']} of {len(frames)} frames"
-                if report["frame_banding"].get("frames_debanded") else "")
-             + (f"; {scale:.2f}\"/px, stars {report['fwhm_arcsec_median']:.1f}\" across" if scale else ""))
+    rep.info(_summary_line(group, frames, total_exp, report, scale))
     return {"status": "ok", "group": group, "frames": len(frames), "left_out": len(left_out), "iso": iso,
             "exposure_s": exp, "total_exposure_s": total_exp, "optics": ref_row.get("optics", ""),
             "image_scale_arcsec_px": report["image_scale_arcsec_px"],
@@ -1164,6 +1185,48 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
             "reference": Path(ref["path"]).name, "images": images, "out": str(out_dir), "calibration_check": cal_check,
             "trails": {k: report["trails"][k] for k in ("mode", "frames_with_trails", "trails", "masked_fraction")},
             "stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg")}
+
+
+def _header_keys(object_name, ref_row, used_rows, total_exp, exp, iso, n_frames, gear_info, dz) -> dict:
+    """The FITS/XISF header keys of the stack."""
+    times = sorted(r["timestamp"] for r in used_rows if r.get("timestamp"))
+    return {"OBJECT": object_name or None, "INSTRUME": ref_row.get("camera"),
+            "EXPTIME": total_exp, "EXPOSURE": exp, "ISOSPEED": iso, "STACKCNT": n_frames,
+            "FOCALLEN": _gear_focal(gear_info, ref_row), "XPIXSZ": _stack_pixel(gear_info, ref_row, dz),
+            "TELESCOP": (gear_info or {}).get("setup"), "DATE-OBS": times[0] if times else None,
+            "PROGRAM": _program(), "BAYERPAT": "none (demosaiced RGB)"}
+
+
+def _scales(scale, dz) -> dict:
+    """The report's image scale of one frame and of the stack (a drizzled stack's pixels are smaller)."""
+    return {"image_scale_arcsec_px": round(scale, 3) if scale else None,
+            "stack_scale_arcsec_px": round(scale / (dz or 1), 3) if scale else None}
+
+
+def _noise_report(bg_noise, one, frames) -> dict:
+    """The report's noise entries: the stack's, one frame's, and how far the stack brought it down
+    against the ideal for these weights."""
+    return {"stack_noise_rgb_8px": [float(x) for x in bg_noise],
+            "single_frame_noise_8px": one,
+            "noise_reduction": float(one / max(np.median(bg_noise), 1e-12)),
+            "noise_reduction_ideal": float(np.sqrt(sum(f["w"] for f in frames) ** 2
+                                                   / sum(f["w"] ** 2 for f in frames)))}
+
+
+def _frame_rows(frames) -> list[dict]:
+    """The report's frames, rounded, without their background models."""
+    return [{k: (round(v, 5) if isinstance(v, float) else v) for k, v in f.items() if k != "bg"} for f in frames]
+
+
+def _summary_line(group, frames, total_exp, report, scale) -> str:
+    """The log line that sums up a stacked group."""
+    return (f"{group}: {len(frames)} frames, {total_exp / 60:.1f} min; noise down x{report['noise_reduction']:.1f} "
+            f"vs one frame (ideal x{report['noise_reduction_ideal']:.1f}); "
+            f"{report['rejected_fraction'] * 100:.2f}% of pixel values rejected "
+            f"({report['seconds']:.0f} s)"
+            + (f"; row banding removed from {report['frame_banding']['frames_debanded']} of {len(frames)} frames"
+               if report["frame_banding"].get("frames_debanded") else "")
+            + (f"; {scale:.2f}\"/px, stars {report['fwhm_arcsec_median']:.1f}\" across" if scale else ""))
 
 
 def _gear_pixel(gear_info: dict | None, row: dict) -> float | None:
