@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.27.9
+
+- **Fix** ([#87](https://github.com/mayersjd/AstroProc/issues/87)): damaged FITS and SER files now fail
+with a clear, catchable error naming the file instead of leaking low-level reshape, key or struct errors.
+
 ## 1.27.8
 
 - The capture advice is built by smaller functions; no change in output (#104)
