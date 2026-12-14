@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.7
+
+- **Gear list** ([#135](https://github.com/mayersjd/AstroProc/issues/135)): adds five Dobsonian and truss Newtonian telescopes (Sky-Watcher FlexTube 400P and Stargate 500P, Orion SkyQuest XT8, Apertura AD8, Explore Scientific 10" Truss Tube). Results are unchanged.
+
 ## 1.27.6
 
 - The gear file's check split into smaller functions, with the same messages (#104)
