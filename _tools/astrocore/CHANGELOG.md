@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.5
+
+- The deep-sky calibration step split into smaller functions, with the same results (#104)
+
 ## 1.27.4
 
 - The Sun and Moon tools' work on one capture split into smaller functions, with the same results (#104)
