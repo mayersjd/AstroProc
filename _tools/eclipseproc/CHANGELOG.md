@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.1
+
+- The inventory step split into smaller functions, with the same results (#104)
+
 ## 1.1.0
 
 - Names each run's cover picture in `cover.json`: the HDR corona, the ring of fire or the eclipsed Moon, else the composite; needs astrocore 1.18.0 (#212)
