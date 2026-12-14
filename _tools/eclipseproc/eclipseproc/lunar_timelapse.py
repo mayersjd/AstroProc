@@ -49,51 +49,55 @@ def lunar_phase_text(t_utc, ecl: dict) -> str:
     return ""
 
 
-def run_lunar_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
-    rep = reporter or Reporter("eclipseproc")
-    ts, cs, gen, ls = settings["timelapse"], settings["composite"], settings["general"], settings["lunar"]
-    out = session_out / "timelapse"
-    out.mkdir(parents=True, exist_ok=True)
-    ldir, cdir = resolve_lunar(session_out), resolve_composite(session_out)
-    if ldir is None:
-        rep.error("timelapse: no lunar (HDR Moon) results; run the hdr stage first")
-        return {"status": "error"}
-    lrep = json.loads((ldir / "report.json").read_text(encoding="utf-8"))
-    comp = json.loads((cdir / "report.json").read_text(encoding="utf-8")) if cdir else {}
+def _eclipse_times(session_out: Path) -> dict:
     summ = json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
-    ecl = {k: dt.datetime.fromisoformat(v) for k, v in (summ.get("lunar_eclipse") or {}).items()
-           if isinstance(v, str) and v[:2] in ("19", "20")}
-    clock = comp.get("clock") or {}
-    offset = dt.timedelta(seconds=clock["camera_minus_utc_s"]) if clock.get("camera_minus_utc_s") is not None else None
-    tz_h = clock.get("assumed_zone_hours", 0)
-    cam = None
-    if comp.get("camera_angle"):
-        cam = dict(comp["camera_angle"])
-        cam["t0"] = dt.datetime.fromisoformat(cam["t0"])
-    site = None
+    return {k: dt.datetime.fromisoformat(v) for k, v in (summ.get("lunar_eclipse") or {}).items()
+            if isinstance(v, str) and v[:2] in ("19", "20")}
+
+
+def _camera_angle(comp: dict) -> dict | None:
+    if not comp.get("camera_angle"):
+        return None
+    cam = dict(comp["camera_angle"])
+    cam["t0"] = dt.datetime.fromisoformat(cam["t0"])
+    return cam
+
+
+def _site(gen: dict) -> dict | None:
     if gen.get("site_lat") is not None and gen.get("site_lon") is not None:
-        site = {"lat": float(gen["site_lat"]), "lon": float(gen["site_lon"]), "h": float(gen.get("site_height_m") or 0)}
+        return {"lat": float(gen["site_lat"]), "lon": float(gen["site_lon"]), "h": float(gen.get("site_height_m") or 0)}
+    return None
+
+
+def _moments(lrep: dict, comp: dict, ldir: Path, offset) -> list[dict]:
     # one setup (the composite's), every moment
     main = comp.get("setup_used")
     moms = [m for m in lrep["moments"] if main is None or m["setup"] == main]
     if len(moms) < 2:
-        rep.warning("timelapse: fewer than 2 moments; nothing to animate")
-        return {"status": "nothing"}
+        return moms
     for m in moms:
         m["_cam"] = _cam_time(m["cam_time"])
         m["t_utc"] = (m["_cam"] - offset).replace(tzinfo=dt.timezone.utc) if offset is not None else None
         m["store"] = str(ldir / "moments" / Path(m["store"]).name)
     moms.sort(key=lambda m: m["_cam"])
+    return moms
 
-    W, H, fps = int(ts["width"]), int(ts["height"]), int(ts["fps"])
-    r_out = float(ts["sun_radius"]) * H
-    mode = ts["orientation"] if cam else "camera"
-    t_mid = ecl.get("max") or (moms[len(moms) // 2]["t_utc"])
-    q_fix = ephem.moon_sky(t_mid, site["lat"], site["lon"], site["h"])["parallactic_deg"] if (site and t_mid) else 0.0
+
+def _tile_matrix(mode: str, cam, m: dict, site, q_fix: float):
+    if mode == "zenith-fixed":
+        return display_matrix(cam, m["t_utc"], "zenith", q_fix)
+    if mode in ("zenith", "north"):
+        q = ephem.moon_sky(m["t_utc"], site["lat"], site["lon"], site["h"])["parallactic_deg"] if site else 0.0
+        return display_matrix(cam, m["t_utc"], mode, q)
+    return np.eye(2)
+
+
+def _tiles(moms: list[dict], lrep: dict, settings: dict, view: dict) -> list:
+    """Every moment as a video-sized, oriented, tone-mapped tile (the Moon centred)."""
+    cs, ls = settings["composite"], settings["lunar"]
+    W, H, r_out = view["W"], view["H"], view["r_out"]
     wb = np.array(lrep["white_balance"], np.float32)
     true_scale = cs.get("lunar_brightness", "each") == "true"
-
-    # every moment as a video-sized, oriented, tone-mapped tile (the Moon centred)
     tiles = []
     zs = [load_store(m["store"]) for m in moms]
     if true_scale:
@@ -102,84 +106,131 @@ def run_lunar_timelapse(session_out: Path, settings: dict, reporter: Reporter | 
     for m, z in zip(moms, zs, strict=True):
         img = tone(z["rad"], z["centre"], z["r"], wb, float(ls["shadow_level"]), float(ls["saturation"]),
                    **({"hi": g_hi, "lo": g_lo} if true_scale else {}))
-        if mode == "zenith-fixed":
-            mat = display_matrix(cam, m["t_utc"], "zenith", q_fix)
-        elif mode in ("zenith", "north"):
-            q = ephem.moon_sky(m["t_utc"], site["lat"], site["lon"], site["h"])["parallactic_deg"] if site else 0.0
-            mat = display_matrix(cam, m["t_utc"], mode, q)
-        else:
-            mat = np.eye(2)
+        mat = _tile_matrix(view["mode"], view["cam"], m, view["site"], view["q_fix"])
         m["_mat"] = mat
         a = mat * (r_out / z["r"])
         t = np.array([W / 2, H / 2]) - a @ np.array(z["centre"], np.float64)
         tile = cv2.warpAffine(img, np.hstack([a, t[:, None]]).astype(np.float32), (W, H), flags=cv2.INTER_LINEAR,
                               borderMode=cv2.BORDER_CONSTANT)
         tiles.append((np.clip(tile, 0, 1) * 255 + 0.5).astype(np.uint8))       # (memory: 6 MB a tile)
+    return tiles
 
-    def info_at(t_utc, cam_t):
-        if t_utc is None:
-            return {"time": cam_t.strftime("%H:%M:%S") + " (camera)", "phase": ""}
-        return {"time": local_time(t_utc, gen, tz_h).strftime("%H:%M:%S"), "phase": lunar_phase_text(t_utc, ecl)}
 
-    def frame8(rgb):
-        return (np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)[..., ::-1].copy()
+def _info_at(t_utc, cam_t, gen: dict, tz_h, ecl: dict) -> dict:
+    if t_utc is None:
+        return {"time": cam_t.strftime("%H:%M:%S") + " (camera)", "phase": ""}
+    return {"time": local_time(t_utc, gen, tz_h).strftime("%H:%M:%S"), "phase": lunar_phase_text(t_utc, ecl)}
+
+
+def _frame8(rgb):
+    return (np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)[..., ::-1].copy()
+
+
+def _stepping_entries(moms: list[dict], ts: dict, fps: int) -> list[tuple]:
+    entries = []
+    diss = int(ts["step_dissolve_frames"])
+    # few moments: each held longer, so the video lasts about 12 s (at most 1 s a moment)
+    hold = max(int(ts["step_hold_frames"]), min(fps, int(12 * fps / len(moms)) - diss))
+    for i, m in enumerate(moms):
+        for _ in range(max(hold, 1)):
+            entries.append((i, i, 0.0, m["t_utc"], m["_cam"]))
+        if i + 1 < len(moms):
+            for k in range(diss):
+                w = (k + 1) / (diss + 1)
+                tu = None if m["t_utc"] is None else m["t_utc"] + (moms[i + 1]["t_utc"] - m["t_utc"]) * w
+                tc = m["_cam"] + (moms[i + 1]["_cam"] - m["_cam"]) * w
+                entries.append((i, i + 1, w, tu, tc))
+    return entries
+
+
+def _smooth_entries(moms: list[dict], ts: dict, fps: int, offset) -> list[tuple]:
+    entries = []
+    n = max(2, int(round((float(ts["partial_seconds"]) + float(ts["totality_seconds"])) * fps)))
+    c0, c1 = moms[0]["_cam"], moms[-1]["_cam"]
+    cams = [m["_cam"] for m in moms]
+    for k in range(n):
+        tc = c0 + (c1 - c0) * (k / (n - 1))
+        b = next((j for j, c in enumerate(cams) if c >= tc), len(cams) - 1)
+        a_ = max(b - 1, 0)
+        span = (cams[b] - cams[a_]).total_seconds()
+        w = 0.0 if span <= 0 else min(max((tc - cams[a_]).total_seconds() / span, 0.0), 1.0)
+        tu = None if offset is None else (tc - offset).replace(tzinfo=dt.timezone.utc)
+        entries.append((a_, b, w, tu, tc))
+    return entries
+
+
+def _blend(tiles: list, a_: int, b: int, w: float, version: str, ts: dict):
+    if version == "smooth":
+        # each photo held, a quick dissolve around the midpoint to the next: blending
+        # two photos far apart in time would show the shadow's edge twice
+        w = float(np.clip((w - 0.5) / float(ts["lunar_dissolve"]) + 0.5, 0, 1))
+        w = w * w * (3 - 2 * w)
+    if w <= 0 or a_ == b:
+        rgb = tiles[a_].astype(np.float32) / 255
+    elif w >= 1:
+        rgb = tiles[b].astype(np.float32) / 255
+    else:
+        rgb = ((1 - w) * tiles[a_].astype(np.float32) + w * tiles[b].astype(np.float32)) / 255
+    return w, rgb
+
+
+def _write_version(version: str, entries: list[tuple], tiles: list, moms: list[dict], ctx: dict, rep: Reporter):
+    ts, out, W, H, fps = ctx["ts"], ctx["out"], ctx["W"], ctx["H"], ctx["fps"]
+    mp4 = out / f"lunar_timelapse_{version}.mp4" if ts["mp4"] else None
+    gif = out / f"lunar_timelapse_{version}.gif" if ts["gif"] else None
+    sink = VideoSink(mp4, (W, H), fps, gif, int(ts["gif_width"]), int(ts["gif_fps"]),
+                     out / f"frames_{version}" if ts["frame_images"] else None)
+    tl = []
+    for k, (a_, b, w, tu, tc) in enumerate(entries):
+        w, rgb = _blend(tiles, a_, b, w, version, ts)
+        inf = _info_at(tu, tc, ctx["gen"], ctx["tz_h"], ctx["ecl"])
+        img8 = _overlay(_frame8(rgb), inf, ts["overlay"], H)
+        sink.write(img8)
+        tl.append({"frame": k, "moments": [moms[a_]["idx"], moms[b]["idx"]], "w": round(w, 3),
+                   "t": tu.isoformat(timespec="seconds") if tu else None, "camera_time": tc.isoformat(timespec="seconds"),
+                   "text": inf})
+        if k % 50 == 0:
+            rep.progress(k + 1, len(entries), f"writing {version} video", every_s=2)
+    files = ([str(mp4)] if mp4 else []) + sink.close()
+    video = {"frames": len(entries), "seconds": round(len(entries) / fps, 1), "codec": sink.codec}
+    return files, tl, video
+
+
+def run_lunar_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
+    rep = reporter or Reporter("eclipseproc")
+    ts, gen = settings["timelapse"], settings["general"]
+    out = session_out / "timelapse"
+    out.mkdir(parents=True, exist_ok=True)
+    ldir, cdir = resolve_lunar(session_out), resolve_composite(session_out)
+    if ldir is None:
+        rep.error("timelapse: no lunar (HDR Moon) results; run the hdr stage first")
+        return {"status": "error"}
+    lrep = json.loads((ldir / "report.json").read_text(encoding="utf-8"))
+    comp = json.loads((cdir / "report.json").read_text(encoding="utf-8")) if cdir else {}
+    ecl = _eclipse_times(session_out)
+    clock = comp.get("clock") or {}
+    offset = dt.timedelta(seconds=clock["camera_minus_utc_s"]) if clock.get("camera_minus_utc_s") is not None else None
+    cam, site = _camera_angle(comp), _site(gen)
+    moms = _moments(lrep, comp, ldir, offset)
+    if len(moms) < 2:
+        rep.warning("timelapse: fewer than 2 moments; nothing to animate")
+        return {"status": "nothing"}
+
+    W, H, fps = int(ts["width"]), int(ts["height"]), int(ts["fps"])
+    mode = ts["orientation"] if cam else "camera"
+    t_mid = ecl.get("max") or (moms[len(moms) // 2]["t_utc"])
+    q_fix = ephem.moon_sky(t_mid, site["lat"], site["lon"], site["h"])["parallactic_deg"] if (site and t_mid) else 0.0
+    view = {"W": W, "H": H, "r_out": float(ts["sun_radius"]) * H, "mode": mode, "cam": cam, "site": site,
+            "q_fix": q_fix}
+    tiles = _tiles(moms, lrep, settings, view)
+    ctx = {"ts": ts, "out": out, "W": W, "H": H, "fps": fps, "gen": gen, "tz_h": clock.get("assumed_zone_hours", 0),
+           "ecl": ecl}
 
     files, timeline, videos = [], {}, {}
     for version in ts["versions"]:
-        entries = []
-        if version == "stepping":
-            diss = int(ts["step_dissolve_frames"])
-            # few moments: each held longer, so the video lasts about 12 s (at most 1 s a moment)
-            hold = max(int(ts["step_hold_frames"]), min(fps, int(12 * fps / len(moms)) - diss))
-            for i, m in enumerate(moms):
-                for _ in range(max(hold, 1)):
-                    entries.append((i, i, 0.0, m["t_utc"], m["_cam"]))
-                if i + 1 < len(moms):
-                    for k in range(diss):
-                        w = (k + 1) / (diss + 1)
-                        tu = None if m["t_utc"] is None else m["t_utc"] + (moms[i + 1]["t_utc"] - m["t_utc"]) * w
-                        tc = m["_cam"] + (moms[i + 1]["_cam"] - m["_cam"]) * w
-                        entries.append((i, i + 1, w, tu, tc))
-        else:
-            n = max(2, int(round((float(ts["partial_seconds"]) + float(ts["totality_seconds"])) * fps)))
-            c0, c1 = moms[0]["_cam"], moms[-1]["_cam"]
-            cams = [m["_cam"] for m in moms]
-            for k in range(n):
-                tc = c0 + (c1 - c0) * (k / (n - 1))
-                b = next((j for j, c in enumerate(cams) if c >= tc), len(cams) - 1)
-                a_ = max(b - 1, 0)
-                span = (cams[b] - cams[a_]).total_seconds()
-                w = 0.0 if span <= 0 else min(max((tc - cams[a_]).total_seconds() / span, 0.0), 1.0)
-                tu = None if offset is None else (tc - offset).replace(tzinfo=dt.timezone.utc)
-                entries.append((a_, b, w, tu, tc))
-        mp4 = out / f"lunar_timelapse_{version}.mp4" if ts["mp4"] else None
-        gif = out / f"lunar_timelapse_{version}.gif" if ts["gif"] else None
-        sink = VideoSink(mp4, (W, H), fps, gif, int(ts["gif_width"]), int(ts["gif_fps"]),
-                         out / f"frames_{version}" if ts["frame_images"] else None)
-        tl = []
-        for k, (a_, b, w, tu, tc) in enumerate(entries):
-            if version == "smooth":
-                # each photo held, a quick dissolve around the midpoint to the next: blending
-                # two photos far apart in time would show the shadow's edge twice
-                w = float(np.clip((w - 0.5) / float(ts["lunar_dissolve"]) + 0.5, 0, 1))
-                w = w * w * (3 - 2 * w)
-            if w <= 0 or a_ == b:
-                rgb = tiles[a_].astype(np.float32) / 255
-            elif w >= 1:
-                rgb = tiles[b].astype(np.float32) / 255
-            else:
-                rgb = ((1 - w) * tiles[a_].astype(np.float32) + w * tiles[b].astype(np.float32)) / 255
-            inf = info_at(tu, tc)
-            img8 = _overlay(frame8(rgb), inf, ts["overlay"], H)
-            sink.write(img8)
-            tl.append({"frame": k, "moments": [moms[a_]["idx"], moms[b]["idx"]], "w": round(w, 3),
-                       "t": tu.isoformat(timespec="seconds") if tu else None, "camera_time": tc.isoformat(timespec="seconds"),
-                       "text": inf})
-            if k % 50 == 0:
-                rep.progress(k + 1, len(entries), f"writing {version} video", every_s=2)
-        files += ([str(mp4)] if mp4 else []) + sink.close()
-        timeline[version] = tl
-        videos[version] = {"frames": len(entries), "seconds": round(len(entries) / fps, 1), "codec": sink.codec}
+        entries = _stepping_entries(moms, ts, fps) if version == "stepping" else _smooth_entries(moms, ts, fps, offset)
+        vfiles, timeline[version], videos[version] = _write_version(version, entries, tiles, moms, ctx, rep)
+        files += vfiles
         rep.info(f"{version}: {len(entries)} frames ({len(entries) / fps:.1f} s)")
     (out / "timeline.json").write_text(json.dumps(timeline, indent=1), encoding="utf-8")
     report = {"status": "ok", "kind": "lunar", "videos": videos, "files": files, "moments": len(moms),
