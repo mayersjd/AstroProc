@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.4
+
+- The faithful finish's restoration is built from smaller functions; no change in output (#104)
+
 ## 1.7.3
 
 - The scan and run commands are built from smaller functions; no change in behaviour (#104)
