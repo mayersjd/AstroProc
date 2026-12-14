@@ -211,15 +211,7 @@ def _moon_based(theta_deg: float, p_global: np.ndarray, c_frame: np.ndarray) -> 
     return m
 
 
-def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=None) -> dict:
-    """Align all totality frames to one Sun-fixed reference (work-grid coords).
-
-    frames: dicts with keys id, run, t (s), t_eff, reg (img, mask), moon
-            ({ok, cx, cy, r}). Returns {"maps": {id: 3x3 ref->frame},
-            "method": {id: str}, "moon_track": (p0, v, t_mid), "rot_track":
-            (theta0, rate), "ref": id, "report": {...}}.
-    """
-    say = log or (lambda *_: None)
+def _group_runs(frames: list[dict]):
     runs: dict = {}
     for f in frames:
         runs.setdefault(f["run"], []).append(f)
@@ -229,10 +221,10 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
     area = {k: float(np.median([f["reg"][1].sum() for f in fs])) for k, fs in runs.items()}
     order = sorted(runs, key=lambda k: runs[k][0]["t_eff"])
     ref_run = max(order, key=lambda k: area[k])
-    ref_id = run_ref[ref_run]["id"]
-    maps, method, cc_of = {}, {}, {}
+    return runs, run_ref, order, ref_run
 
-    # 1) within runs
+
+def _within_runs(runs: dict, run_ref: dict) -> dict:
     within = {}
     for k, fs in runs.items():
         r = run_ref[k]
@@ -242,11 +234,14 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
                 continue
             res = align_pair(r["reg"], f["reg"])
             within[f["id"]] = (res["m"], res["cc"])
+    return within
 
-    # 2) runs linked to exposure neighbours
+
+def _linked_maps(runs: dict, run_ref: dict, order: list, ref_run, within: dict, min_cc: float):
     def link(a, b):
         return align_pair(run_ref[a]["reg"], run_ref[b]["reg"])
 
+    maps, method, cc_of = {}, {}, {}
     g, link_info = chain_runs(order, ref_run, link)
     for k, fs in runs.items():
         for f in fs:
@@ -255,32 +250,22 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
             ok_link = np.isfinite(link_info[k]["cc"]) and link_info[k]["cc"] >= min_cc
             method[f["id"]] = "ecc" if (np.isfinite(cc) and cc >= min_cc and ok_link) else "pending"
             cc_of[f["id"]] = cc
+    return maps, method, cc_of, link_info
 
-    # 3) Moon and rotation tracks from trusted frames
-    byid = {f["id"]: f for f in frames}
 
-    def tracks(ids):
-        ts, px, py, th = [], [], [], []
-        for i in ids:
-            f = byid[i]
-            if not f["moon"]["ok"]:
-                continue
-            gm = np.linalg.inv(maps[i]) @ np.array([f["moon"]["cx"], f["moon"]["cy"], 1.0])
-            ts.append(f["t"]); px.append(gm[0]); py.append(gm[1]); th.append(rotation_deg(maps[i]))
-        return [np.array(v, float) for v in (ts, px, py, th)]
+def _tracks(ids, byid: dict, maps: dict):
+    ts, px, py, th = [], [], [], []
+    for i in ids:
+        f = byid[i]
+        if not f["moon"]["ok"]:
+            continue
+        gm = np.linalg.inv(maps[i]) @ np.array([f["moon"]["cx"], f["moon"]["cy"], 1.0])
+        ts.append(f["t"]); px.append(gm[0]); py.append(gm[1]); th.append(rotation_deg(maps[i]))
+    return [np.array(v, float) for v in (ts, px, py, th)]
 
-    trusted = [i for i, m in method.items() if m == "ecc"]
-    ts, px, py, th = tracks(trusted)
-    if len(ts) < 4:
-        say("too few well-aligned frames to fit the Moon's track; using direct alignment only")
-        return {"maps": maps, "method": method, "ref": ref_id, "moon_track": None, "rot_track": None,
-                "report": {"link_info": link_info, "trusted": len(ts)}}
-    t_mid = float(np.median(ts))
-    cx, rx = _robust_line(ts - t_mid, px)
-    cy, ry = _robust_line(ts - t_mid, py)
-    ct, _ = _robust_line(ts - t_mid, th)
 
-    # 4) check every frame against the Moon's predicted position
+def _check_against_moon(frames: list[dict], maps: dict, method: dict, track: tuple, moon_tol: float) -> dict:
+    cx, cy, ct, t_mid = track
     resid = {}
     for f in frames:
         i = f["id"]
@@ -296,54 +281,110 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
         if method[i] != "ecc" or resid[i] > moon_tol:
             maps[i] = _moon_based(ct[0] + ct[1] * dt, p, c)
             method[i] = "moon"
-    # 5) frames with no usable Moon (e.g. overexposed even inside the Moon by
-    #    scattered skylight): place them by the mount's drift, interpolated in
-    #    time from the aligned frames, then try to refine each such run against
-    #    the nearest aligned exposure
+    return resid
+
+
+def _drift_map(placed: list, byid: dict, maps: dict):
+    ts_p = np.array([byid[i]["t"] for i in placed])
+    o = np.argsort(ts_p)
+    ts_p = ts_p[o]
+    tx_p = np.array([maps[placed[j]][0, 2] for j in o])
+    ty_p = np.array([maps[placed[j]][1, 2] for j in o])
+    th_p = np.array([rotation_deg(maps[placed[j]]) for j in o])
+
+    def interp_map(t):
+        th = math.radians(float(np.interp(t, ts_p, th_p)))
+        return np.array([[math.cos(th), -math.sin(th), float(np.interp(t, ts_p, tx_p))],
+                         [math.sin(th), math.cos(th), float(np.interp(t, ts_p, ty_p))], [0, 0, 1]])
+
+    return interp_map
+
+
+def _run_by_time(k, r: dict, order: list, run_ref: dict, method: dict, maps: dict, interp_map):
+    """A run with no aligned reference: placed by the drift in time, then refined against the nearest
+    aligned exposure. Returns (map, how, info or None)."""
+    m_ref, how = interp_map(r["t"]), "time"
+    aligned_runs = [j for j in order if j != k and method[run_ref[j]["id"]] in ("ecc", "moon")]
+    if not aligned_runs:
+        return m_ref, how, None
+    j = min(aligned_runs, key=lambda j: abs(math.log(run_ref[j]["t_eff"] / r["t_eff"])))
+    mj = maps[run_ref[j]["id"]]
+    res = align_pair(run_ref[j]["reg"], r["reg"], init=m_ref @ np.linalg.inv(mj))
+    cand = res["m"] @ mj
+    moved = float(np.hypot(cand[0, 2] - m_ref[0, 2], cand[1, 2] - m_ref[1, 2]))
+    if np.isfinite(res["cc"]) and res["cc"] >= 0.3 and moved < 6.0:
+        m_ref, how = cand, "time+ecc"
+    info = {"refined_against": str(j), "cc": (float(res["cc"]) if np.isfinite(res["cc"]) else None), "moved_px": moved,
+            "accepted": how == "time+ecc"}
+    return m_ref, how, info
+
+
+def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float) -> dict:
+    """Frames with no usable Moon (e.g. overexposed even inside the Moon by scattered skylight): place
+    them by the mount's drift, interpolated in time from the aligned frames, then try to refine each such
+    run against the nearest aligned exposure."""
+    runs, run_ref, order, within, byid = ctx["runs"], ctx["run_ref"], ctx["order"], ctx["within"], ctx["byid"]
     placed = [i for i, m_ in method.items() if m_ in ("ecc", "moon")]
     time_info = {}
-    if placed and any(m_ in ("unaligned", "pending") for m_ in method.values()):
-        ts_p = np.array([byid[i]["t"] for i in placed])
-        o = np.argsort(ts_p)
-        ts_p = ts_p[o]
-        tx_p = np.array([maps[placed[j]][0, 2] for j in o])
-        ty_p = np.array([maps[placed[j]][1, 2] for j in o])
-        th_p = np.array([rotation_deg(maps[placed[j]]) for j in o])
-
-        def interp_map(t):
-            th = math.radians(float(np.interp(t, ts_p, th_p)))
-            return np.array([[math.cos(th), -math.sin(th), float(np.interp(t, ts_p, tx_p))],
-                             [math.sin(th), math.cos(th), float(np.interp(t, ts_p, ty_p))], [0, 0, 1]])
-
-        for k, fs in runs.items():
-            todo = [f for f in fs if method[f["id"]] in ("unaligned", "pending")]
-            if not todo:
-                continue
-            r = run_ref[k]
-            if method[r["id"]] in ("ecc", "moon"):
-                m_ref, how = maps[r["id"]], "within-run"
+    if not (placed and any(m_ in ("unaligned", "pending") for m_ in method.values())):
+        return time_info
+    interp_map = _drift_map(placed, byid, maps)
+    for k, fs in runs.items():
+        todo = [f for f in fs if method[f["id"]] in ("unaligned", "pending")]
+        if not todo:
+            continue
+        r = run_ref[k]
+        if method[r["id"]] in ("ecc", "moon"):
+            m_ref, how = maps[r["id"]], "within-run"
+        else:
+            m_ref, how, info = _run_by_time(k, r, order, run_ref, method, maps, interp_map)
+            if info is not None:
+                time_info[str(k)] = info
+        for f in todo:
+            w, cc = within[f["id"]]
+            if f is r:
+                maps[f["id"]] = m_ref
+            elif np.isfinite(cc) and cc >= min_cc:
+                maps[f["id"]] = w @ m_ref
             else:
-                m_ref, how = interp_map(r["t"]), "time"
-                aligned_runs = [j for j in order if j != k and method[run_ref[j]["id"]] in ("ecc", "moon")]
-                if aligned_runs:
-                    j = min(aligned_runs, key=lambda j: abs(math.log(run_ref[j]["t_eff"] / r["t_eff"])))
-                    mj = maps[run_ref[j]["id"]]
-                    res = align_pair(run_ref[j]["reg"], r["reg"], init=m_ref @ np.linalg.inv(mj))
-                    cand = res["m"] @ mj
-                    moved = float(np.hypot(cand[0, 2] - m_ref[0, 2], cand[1, 2] - m_ref[1, 2]))
-                    if np.isfinite(res["cc"]) and res["cc"] >= 0.3 and moved < 6.0:
-                        m_ref, how = cand, "time+ecc"
-                    time_info[str(k)] = {"refined_against": str(j), "cc": (float(res["cc"]) if np.isfinite(res["cc"]) else None), "moved_px": moved,
-                                         "accepted": how == "time+ecc"}
-            for f in todo:
-                w, cc = within[f["id"]]
-                if f is r:
-                    maps[f["id"]] = m_ref
-                elif np.isfinite(cc) and cc >= min_cc:
-                    maps[f["id"]] = w @ m_ref
-                else:
-                    maps[f["id"]] = interp_map(f["t"])
-                method[f["id"]] = how if how != "within-run" else "moon+within"
+                maps[f["id"]] = interp_map(f["t"])
+            method[f["id"]] = how if how != "within-run" else "moon+within"
+    return time_info
+
+
+def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=None) -> dict:
+    """Align all totality frames to one Sun-fixed reference (work-grid coords).
+
+    frames: dicts with keys id, run, t (s), t_eff, reg (img, mask), moon
+            ({ok, cx, cy, r}). Returns {"maps": {id: 3x3 ref->frame},
+            "method": {id: str}, "moon_track": (p0, v, t_mid), "rot_track":
+            (theta0, rate), "ref": id, "report": {...}}.
+    """
+    say = log or (lambda *_: None)
+    runs, run_ref, order, ref_run = _group_runs(frames)
+    ref_id = run_ref[ref_run]["id"]
+    # 1) within runs, 2) runs linked to exposure neighbours
+    within = _within_runs(runs, run_ref)
+    maps, method, cc_of, link_info = _linked_maps(runs, run_ref, order, ref_run, within, min_cc)
+
+    # 3) Moon and rotation tracks from trusted frames
+    byid = {f["id"]: f for f in frames}
+    trusted = [i for i, m in method.items() if m == "ecc"]
+    ts, px, py, th = _tracks(trusted, byid, maps)
+    if len(ts) < 4:
+        say("too few well-aligned frames to fit the Moon's track; using direct alignment only")
+        return {"maps": maps, "method": method, "ref": ref_id, "moon_track": None, "rot_track": None,
+                "report": {"link_info": link_info, "trusted": len(ts)}}
+    t_mid = float(np.median(ts))
+    cx, rx = _robust_line(ts - t_mid, px)
+    cy, ry = _robust_line(ts - t_mid, py)
+    ct, _ = _robust_line(ts - t_mid, th)
+
+    # 4) check every frame against the Moon's predicted position
+    resid = _check_against_moon(frames, maps, method, (cx, cy, ct, t_mid), moon_tol)
+    # 5) frames with no usable Moon
+    ctx = {"runs": runs, "run_ref": run_ref, "order": order, "within": within, "byid": byid}
+    time_info = _place_the_rest(ctx, maps, method, min_cc)
     counts = {m: sum(v == m for v in method.values()) for m in set(method.values())}
     rep = {"ref_run": str(ref_run), "ref_frame": ref_id, "methods": counts, "time_placed_runs": time_info,
            "moon_velocity_px_s": [float(cx[1]), float(cy[1])],
