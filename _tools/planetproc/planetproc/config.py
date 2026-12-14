@@ -70,6 +70,9 @@ DEFAULTS: dict = {
         "drizzle": "auto",             # 1.0, 1.5, 2.0 or 'auto' (1.0: the camera's own resolution)
         "max_rotation_smear_px": 0.8,  # limit capture window so planet rotation blurs < this
         "reference_frames": 25,        # the best frames averaged into the reference the others are aligned to
+        "measure_workers": "auto",     # processes that measure one capture's frames (the slowest part of the
+                                       # stack): 'auto' (the cores less one, at most 8; one when captures run
+                                       # side by side, --workers above 1), or a number (1: this process only)
         "best_frames": 0,              # also write best_frames.ser: the best frames cropped and centred, in time
                                        # order with their timestamps, for other stackers and WinJUPOS. 0 = off; a
                                        # share (0.25) or percentage ("25%"), or a whole number of frames above 1 (500)
@@ -191,7 +194,7 @@ def _ignore(key: str) -> None:
 
 
 # settings that are either 'auto' or a number
-AUTO_NUMBER = {"stack.keep_fraction", "stack.ap_size", "stack.drizzle"}
+AUTO_NUMBER = {"stack.keep_fraction", "stack.ap_size", "stack.drizzle", "stack.measure_workers"}
 
 # the first config files had these at the top level
 _LEGACY_TOP = {"root", "output_dir", "targets", "skip_dirs", "calibration_dirs", "work_dir", "workers"}
@@ -286,8 +289,9 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
     if str(cfg["post"].get("sharpen")).lower() in ("both", "wavelet", "deconv"):
         cfg["post"]["sharpen"] = "auto"           # the older sharpening methods: there is one sharpening now
     cfg["stack"]["keep_set"] = keep_set(cfg["stack"].get("keep_set"))
-    from astrocore.lucky.discconfig import best_frames
+    from astrocore.lucky.discconfig import best_frames, measure_workers
     best_frames(cfg["stack"].get("best_frames"))           # ValueError names a bad value
+    measure_workers(cfg["stack"].get("measure_workers"))
     for key, allowed in CHOICES.items():
         section, name = key.split(".", 1)
         val = cfg.get(section, {}).get(name)

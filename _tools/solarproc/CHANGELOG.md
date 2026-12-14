@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.4.0
+
+- A single capture now uses several cores while it stacks: its frames are measured for alignment in worker processes (`stack.measure_workers`, 'auto'), with the same result; needs astrocore 1.27.0 (#133)
+
 ## 0.3.0
 
 - Names each capture's cover picture in `cover.json`: the finished picture (`final.jpg`); needs astrocore 1.18.0 (#212)
