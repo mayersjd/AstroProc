@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.2
+
+- Split the bug-report bundle maker into smaller helpers; the bundle is unchanged (#104)
+
 ## 1.28.1
 
 - Each job event has its own handler in the event tracker; no change in behaviour (#104)
