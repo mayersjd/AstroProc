@@ -444,60 +444,12 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     from .resources import workers_for
     workers = cs["workers"] or workers_for(0.5, 4)
 
-    def dest_for(sid: str, kind: str, key: str) -> Path:
-        s = sets[sid]
-        if s["source"] == "library" and cs["share_library_masters"]:
-            cam = _slug(s.get("camera") or "camera")
-            return shared / cam / f"{kind}_{_slug(sid.split('/', 2)[-1])}_{key}.npy"
-        return cal / f"{kind}_{_slug(sid)}_{key}.npy"
-
     # which masters: bias/dark first (flats need them), then flats
-    jobs1, jobs2 = {}, {}
-    for row in plan:
-        for role in ("bias", "dark", "flat_dark", "flat_bias"):
-            sid = row.get(role, "none")
-            if sid and sid != "none" and sid in sets:
-                kind = "bias" if role in ("bias", "flat_bias") else "dark"
-                jobs1[sid] = kind
     entries: dict[str, dict] = {}
-
-    def run_jobs(jobs: dict[str, tuple], label: str):
-        todo = []
-        for sid, (kind, under) in jobs.items():
-            paths = _evenly(sets[sid]["files"], cs["max_frames"])
-            key = master_key(kind, paths, cs, under or "")
-            dest = dest_for(sid, kind, key)
-            if dest.exists() and dest.with_suffix(".json").exists():
-                entries[sid] = {**json.loads(dest.with_suffix(".json").read_text(encoding="utf-8")), "reused": True}
-                rep.info(f"{kind} master for {sid}: reusing {dest.name}")
-                continue
-            todo.append((sid, kind, paths, str(dest), under))
-        if not todo:
-            return
-        rep.info(f"building {len(todo)} {label} master(s) from {sum(len(t[2]) for t in todo)} frames")
-        with _workers.pool(max_workers=min(workers, len(todo))) as pool:
-            futs = {pool.submit(_build, kind, paths, dest, cs["clip_sigma"], under, cs["flat_min_level"]): sid
-                    for sid, kind, paths, dest, under in todo}
-            for done, fut in enumerate(as_completed(futs), 1):
-                sid = futs[fut]
-                try:
-                    entries[sid] = fut.result()
-                except Exception as e:  # noqa: BLE001
-                    rep.warning(f"{sid}: master failed ({e})")
-                rep.progress(done, len(todo), f"{label}: {sid}", every_s=0)
-
-    run_jobs({sid: (kind, None) for sid, kind in jobs1.items()}, "bias/dark")
-    for row in plan:
-        sid = row.get("flat", "none")
-        if sid and sid != "none" and sid in sets:
-            under = None
-            for role in ("flat_dark", "flat_bias"):
-                u = row.get(role, "none")
-                if u in entries:
-                    under = entries[u]["file"]
-                    break
-            jobs2[sid] = ("flat", under)
-    run_jobs(jobs2, "flat")
+    where = (sets, cs, shared, cal)
+    _build_masters({sid: (kind, None) for sid, kind in _dark_jobs(plan, sets).items()}, "bias/dark", where,
+                   workers, entries, rep)
+    _build_masters(_flat_jobs(plan, sets, entries), "flat", where, workers, entries, rep)
 
     # previews of every master used
     for sid, e in entries.items():
@@ -509,76 +461,14 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     groups = {}
     for row in plan:
         g = row["group"]
-        info = {"bias": None, "dark": None, "dark_scale": None, "flat": None, "flat_mask": None,
-                "hot": None, "bad_pixels": None, "dark_optimise": bool(cs.get("dark_optimise", True)), "notes": [],
-                "sets": {r: row.get(r, "none") for r in ("bias", "dark", "flat")}}
-        b, d, f = row.get("bias", "none"), row.get("dark", "none"), row.get("flat", "none")
-        if b in entries:
-            info["bias"] = entries[b]["file"]
-        if d in entries:
-            info["dark"] = entries[d]["file"]
-            if row.get("dark_scale"):
-                info["dark_scale"] = float(row["dark_scale"])
-                if not info["bias"]:
-                    info["notes"].append("scaled dark needs a bias; using the dark unscaled")
-                    info["dark_scale"] = None
-        if f in entries:
-            info["flat"] = entries[f]["file"]
-            info["flat_mask"] = entries[f].get("mask_file")
+        info = _group_masters(row, entries, cs)
         # bad pixels: hot, cold and dead lines from the dark (and flat); else the camera's stored map
-        hot = None
         flat_img = np.load(info["flat"]) if info["flat"] else None
         flat_mask = np.load(info["flat_mask"]).astype(bool) if info["flat_mask"] else None
-        camera = row.get("camera") or ""
         if info["dark"]:
-            dk = np.load(info["dark"])
-            cfa = entries[d]["cfa"]
-            thermal = dk - (np.load(info["bias"]) if info["bias"] else 0.0)
-            bp = bad_pixel_map(cfa, cs, thermal=thermal,
-                               flat=flat_img if flat_img is not None and flat_img.shape == dk.shape else None,
-                               flat_mask=flat_mask)
-            hot = bp["map"]
-            stored = None
-            if cs.get("keep_bad_pixel_maps", True) and camera:
-                stored = store_bad_map(maps_dir, camera, bp, sets[d].get("date") or row.get("night") or "",
-                                       f"darks {d}")
-            info["bad_pixels"] = {"from": "this night's dark", "map": str(stored) if stored else None,
-                                  **{k: bp[k] for k in ("hot", "cold", "rows", "cols")}}
-            info["notes"].append(f"bad pixels from the dark: {describe_bad(bp)}")
+            hot = _bad_from_dark(row, info, entries, sets, cs, maps_dir, flat_img, flat_mask)
         else:
-            shape = flat_img.shape if flat_img is not None else None
-            lights = _group_lights(out, g) if (shape is None or cs["hot_from_lights"]) else []
-            if shape is None and lights:
-                try:
-                    shape = _frames.read_mosaic(Path(lights[0]))[0].shape
-                except Exception:  # noqa: BLE001 - an unreadable light: no stored map, the lights decide
-                    shape = None
-            got = load_bad_map(maps_dir, camera, shape) if (shape and camera and cs.get("keep_bad_pixel_maps", True)) \
-                else None
-            if got is not None:
-                hot, mi = got
-                info["bad_pixels"] = {"from": f"stored map for {camera}"
-                                      + (f" (darks of {mi['date']})" if mi.get("date") else ""),
-                                      "map": str(bad_map_path(maps_dir, camera, shape)),
-                                      **{k: mi.get(k) for k in ("hot", "cold", "rows", "cols")}}
-                info["notes"].append(f"bad pixels from {info['bad_pixels']['from']}: {describe_bad(mi)}")
-            if flat_img is not None and cs.get("cold_flat_level", 0.5) > 0:
-                cfa_f = entries[f]["cfa"]
-                fb = bad_pixel_map(cfa_f, cs, flat=flat_img, flat_mask=flat_mask)
-                if fb["map"].any():
-                    hot = fb["map"] if hot is None else (hot | fb["map"])
-                    info["notes"].append(f"cold pixels from the flat: {describe_bad(fb)}")
-                    if not info["bad_pixels"]:
-                        info["bad_pixels"] = {"from": "the flat", "map": None,
-                                              **{k: fb[k] for k in ("hot", "cold", "rows", "cols")}}
-            if cs["hot_from_lights"] and lights:
-                calib = Calibrator(cal, info_override={g: info})
-                m0, meta0 = _frames.read_mosaic(Path(lights[0]))
-                hl = hot_from_lights(lights, lambda m, meta: calib.apply(m, g, meta, cosmetic=False)[0],  # noqa: B023 (used in this iteration)
-                                     meta0["cfa"], cs["hot_sigma"])
-                if hl is not None:
-                    info["notes"].append(f"hot pixels from the lights (no dark): {int(hl.sum())}")
-                    hot = hl if hot is None or hot.shape != hl.shape else (hot | hl)
+            hot = _bad_without_dark(row, info, entries, cs, cal, maps_dir, out, flat_img, flat_mask)
         if hot is not None:
             hp = cal / f"hot_{_slug(g)}.npy"
             np.save(hp, hot.astype(np.uint8))
@@ -586,15 +476,185 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
         if not info["flat"]:
             info["notes"].append("no flat")
         groups[g] = info
-        rep.info(f"{g}: bias {'yes' if info['bias'] else 'no'}, dark "
-                 f"{('scaled x%.3g' % info['dark_scale']) if info['dark_scale'] else ('yes' if info['dark'] else 'no')}, "
-                 f"flat {'yes' if info['flat'] else 'no'}"
-                 + (f", {int(np.load(info['hot']).sum())} bad pixels"
-                    + (f" ({info['bad_pixels']['from']})" if info.get("bad_pixels") else "") if info["hot"] else ""))
+        rep.info(_group_line(g, info))
 
     index = {"version": 1, "groups": groups,
              "masters": {sid: {k: v for k, v in e.items() if k != "sources"} for sid, e in entries.items()}}
     write_json(cal / "calibration.json", index)
+    return _calibrate_summary(entries, groups, cal, shared, maps_dir)
+
+
+def _master_dest(where, sid: str, kind: str, key: str) -> Path:
+    """Where a master is kept: a library set's in the shared folder (calibrate.share_library_masters),
+    else in this run's calibration folder."""
+    sets, cs, shared, cal = where
+    s = sets[sid]
+    if s["source"] == "library" and cs["share_library_masters"]:
+        cam = _slug(s.get("camera") or "camera")
+        return shared / cam / f"{kind}_{_slug(sid.split('/', 2)[-1])}_{key}.npy"
+    return cal / f"{kind}_{_slug(sid)}_{key}.npy"
+
+
+def _dark_jobs(plan, sets) -> dict[str, str]:
+    """The bias and dark masters the plan needs (the lights' and the flats'): {set id: kind}."""
+    jobs = {}
+    for row in plan:
+        for role in ("bias", "dark", "flat_dark", "flat_bias"):
+            sid = row.get(role, "none")
+            if sid and sid != "none" and sid in sets:
+                kind = "bias" if role in ("bias", "flat_bias") else "dark"
+                jobs[sid] = kind
+    return jobs
+
+
+def _flat_jobs(plan, sets, entries) -> dict[str, tuple]:
+    """The flat masters the plan needs, each with the flat dark or flat bias master under it:
+    {set id: ("flat", that master's file or None)}."""
+    jobs = {}
+    for row in plan:
+        sid = row.get("flat", "none")
+        if sid and sid != "none" and sid in sets:
+            under = None
+            for role in ("flat_dark", "flat_bias"):
+                u = row.get(role, "none")
+                if u in entries:
+                    under = entries[u]["file"]
+                    break
+            jobs[sid] = ("flat", under)
+    return jobs
+
+
+def _build_masters(jobs: dict[str, tuple], label: str, where, workers, entries: dict, rep) -> None:
+    """Builds the masters in jobs ({set id: (kind, master under it)}) in worker processes, or reuses
+    one built before with the same frames and settings; each goes into entries."""
+    sets, cs = where[0], where[1]
+    todo = []
+    for sid, (kind, under) in jobs.items():
+        paths = _evenly(sets[sid]["files"], cs["max_frames"])
+        key = master_key(kind, paths, cs, under or "")
+        dest = _master_dest(where, sid, kind, key)
+        if dest.exists() and dest.with_suffix(".json").exists():
+            entries[sid] = {**json.loads(dest.with_suffix(".json").read_text(encoding="utf-8")), "reused": True}
+            rep.info(f"{kind} master for {sid}: reusing {dest.name}")
+            continue
+        todo.append((sid, kind, paths, str(dest), under))
+    if not todo:
+        return
+    rep.info(f"building {len(todo)} {label} master(s) from {sum(len(t[2]) for t in todo)} frames")
+    with _workers.pool(max_workers=min(workers, len(todo))) as pool:
+        futs = {pool.submit(_build, kind, paths, dest, cs["clip_sigma"], under, cs["flat_min_level"]): sid
+                for sid, kind, paths, dest, under in todo}
+        for done, fut in enumerate(as_completed(futs), 1):
+            sid = futs[fut]
+            try:
+                entries[sid] = fut.result()
+            except Exception as e:  # noqa: BLE001
+                rep.warning(f"{sid}: master failed ({e})")
+            rep.progress(done, len(todo), f"{label}: {sid}", every_s=0)
+
+
+def _group_masters(row, entries, cs) -> dict:
+    """A light group's calibration entry: the bias, dark (scaled when the plan says so and there is a
+    bias) and flat masters it uses."""
+    info = {"bias": None, "dark": None, "dark_scale": None, "flat": None, "flat_mask": None,
+            "hot": None, "bad_pixels": None, "dark_optimise": bool(cs.get("dark_optimise", True)), "notes": [],
+            "sets": {r: row.get(r, "none") for r in ("bias", "dark", "flat")}}
+    b, d, f = row.get("bias", "none"), row.get("dark", "none"), row.get("flat", "none")
+    if b in entries:
+        info["bias"] = entries[b]["file"]
+    if d in entries:
+        info["dark"] = entries[d]["file"]
+        if row.get("dark_scale"):
+            info["dark_scale"] = float(row["dark_scale"])
+            if not info["bias"]:
+                info["notes"].append("scaled dark needs a bias; using the dark unscaled")
+                info["dark_scale"] = None
+    if f in entries:
+        info["flat"] = entries[f]["file"]
+        info["flat_mask"] = entries[f].get("mask_file")
+    return info
+
+
+def _bad_from_dark(row, info, entries, sets, cs, maps_dir, flat_img, flat_mask):
+    """Hot, cold and dead lines from this night's dark (and flat), stored as the camera's map for
+    nights without a dark."""
+    d = row.get("dark", "none")
+    camera = row.get("camera") or ""
+    dk = np.load(info["dark"])
+    cfa = entries[d]["cfa"]
+    thermal = dk - (np.load(info["bias"]) if info["bias"] else 0.0)
+    bp = bad_pixel_map(cfa, cs, thermal=thermal,
+                       flat=flat_img if flat_img is not None and flat_img.shape == dk.shape else None,
+                       flat_mask=flat_mask)
+    stored = None
+    if cs.get("keep_bad_pixel_maps", True) and camera:
+        stored = store_bad_map(maps_dir, camera, bp, sets[d].get("date") or row.get("night") or "",
+                               f"darks {d}")
+    info["bad_pixels"] = {"from": "this night's dark", "map": str(stored) if stored else None,
+                          **{k: bp[k] for k in ("hot", "cold", "rows", "cols")}}
+    info["notes"].append(f"bad pixels from the dark: {describe_bad(bp)}")
+    return bp["map"]
+
+
+def _bad_without_dark(row, info, entries, cs, cal, maps_dir, out, flat_img, flat_mask):
+    """No dark: the camera's stored map, cold pixels from the flat, and hot pixels from the lights
+    (calibrate.hot_from_lights), together."""
+    g = row["group"]
+    camera = row.get("camera") or ""
+    hot = None
+    shape = flat_img.shape if flat_img is not None else None
+    lights = _group_lights(out, g) if (shape is None or cs["hot_from_lights"]) else []
+    if shape is None and lights:
+        try:
+            shape = _frames.read_mosaic(Path(lights[0]))[0].shape
+        except Exception:  # noqa: BLE001 - an unreadable light: no stored map, the lights decide
+            shape = None
+    got = load_bad_map(maps_dir, camera, shape) if (shape and camera and cs.get("keep_bad_pixel_maps", True)) \
+        else None
+    if got is not None:
+        hot, mi = got
+        info["bad_pixels"] = {"from": f"stored map for {camera}"
+                              + (f" (darks of {mi['date']})" if mi.get("date") else ""),
+                              "map": str(bad_map_path(maps_dir, camera, shape)),
+                              **{k: mi.get(k) for k in ("hot", "cold", "rows", "cols")}}
+        info["notes"].append(f"bad pixels from {info['bad_pixels']['from']}: {describe_bad(mi)}")
+    if flat_img is not None and cs.get("cold_flat_level", 0.5) > 0:
+        hot = _cold_from_flat(row, info, entries, cs, flat_img, flat_mask, hot)
+    if cs["hot_from_lights"] and lights:
+        calib = Calibrator(cal, info_override={g: info})
+        m0, meta0 = _frames.read_mosaic(Path(lights[0]))
+        hl = hot_from_lights(lights, lambda m, meta: calib.apply(m, g, meta, cosmetic=False)[0],
+                             meta0["cfa"], cs["hot_sigma"])
+        if hl is not None:
+            info["notes"].append(f"hot pixels from the lights (no dark): {int(hl.sum())}")
+            hot = hl if hot is None or hot.shape != hl.shape else (hot | hl)
+    return hot
+
+
+def _cold_from_flat(row, info, entries, cs, flat_img, flat_mask, hot):
+    """Cold pixels from the flat, added to hot."""
+    cfa_f = entries[row.get("flat", "none")]["cfa"]
+    fb = bad_pixel_map(cfa_f, cs, flat=flat_img, flat_mask=flat_mask)
+    if fb["map"].any():
+        hot = fb["map"] if hot is None else (hot | fb["map"])
+        info["notes"].append(f"cold pixels from the flat: {describe_bad(fb)}")
+        if not info["bad_pixels"]:
+            info["bad_pixels"] = {"from": "the flat", "map": None,
+                                  **{k: fb[k] for k in ("hot", "cold", "rows", "cols")}}
+    return hot
+
+
+def _group_line(g, info) -> str:
+    """The log line for a light group: which masters it uses and its bad pixels."""
+    return (f"{g}: bias {'yes' if info['bias'] else 'no'}, dark "
+            f"{('scaled x%.3g' % info['dark_scale']) if info['dark_scale'] else ('yes' if info['dark'] else 'no')}, "
+            f"flat {'yes' if info['flat'] else 'no'}"
+            + (f", {int(np.load(info['hot']).sum())} bad pixels"
+               + (f" ({info['bad_pixels']['from']})" if info.get("bad_pixels") else "") if info["hot"] else ""))
+
+
+def _calibrate_summary(entries, groups, cal, shared, maps_dir) -> dict:
+    """run_calibrate's result: the masters by kind, how many were reused, what each group uses."""
     return {"status": "ok", "masters": len(entries),
             "by_kind": {k: sum(e["kind"] == k for e in entries.values()) for k in ("bias", "dark", "flat")},
             "reused": sum(bool(e.get("reused")) for e in entries.values()),
