@@ -475,6 +475,126 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     return black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl
 
 
+def _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report):
+    """Grain: no grainier than the reference's pictures (a little more is allowed: detail first).
+    Returns (wl, k, cut)."""
+    w2, kf, cut, grep_ = limit_grain(lum, nlum, geo, strength, cut, k, ref["targets"])
+    if grep_:
+        report["grain"] = grep_
+    if w2 is not None:
+        wl, k = w2, k * kf
+    return wl, k, cut
+
+
+def _sharpen_colour(img, noise, lum, nlum, new_lum, par, chroma_ratio, strength, cut, sig, sd, inner, k,
+                    clipped, report):
+    """The colour sharpened on its own (softer), on top of the sharpened brightness."""
+    cs = chroma_ratio * strength
+    cc = cut * par["chroma_cut"] / max(par["cut"], 1e-6)
+    chroma = [img[..., c] - lum for c in range(3)]
+    nchroma = [noise[..., c] - nlum for c in range(3)] if noise is not None else [None] * 3
+    wc = np.minimum(signal_weight(chroma[0], nchroma[0], inner, 2 * k),
+                    signal_weight(chroma[2], nchroma[2], inner, 2 * k))
+    tc = sharpen_transfer(sig, cs, cc, wc)
+    # at the limb the colour is left as stacked: what differs between the channels there is
+    # left-over dispersion and their different sizes, and boosting it paints a coloured rim
+    cfade = np.clip((sd - 0.5 * sig) / (1.5 * sig), 0, 1) if sd is not None else 1.0
+    if clipped:
+        cfade = 0.0
+    new = np.dstack([new_lum + ch + cfade * (radial_filter(ch, tc) - ch) for ch in chroma])
+    report["sharpen"]["colour_weight"] = [round(float(x), 2) for x in wc[::3]]
+    return new
+
+
+def _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig, sd, inner, k, wl, clipped,
+             report):
+    """The look's sharpening: one radial filter on the brightness, a softer one on the colour."""
+    if noise is None:
+        report["noise_from"] = "stack"
+    tl = sharpen_transfer(sig, strength, cut, wl)
+    new_lum = radial_filter(lum, tl)
+    peak_f = _F_CENTERS[int(np.argmax(tl(_F_CENTERS)))]
+    report["sharpen"] = {"strength": round(strength, 2), "cut": round(cut, 2), "sigma_px": round(sig, 2),
+                         "peak_gain": round(float(tl(peak_f)), 1),
+                         "peak_period_px": round(float(1.0 / peak_f), 1),
+                         "signal_weight": [round(float(x), 2) for x in wl[::3]]}
+    if color:
+        new = _sharpen_colour(img, noise, lum, nlum, new_lum, par, chroma_ratio, strength, cut, sig, sd, inner,
+                              k, clipped, report)
+    else:
+        new = new_lum
+    if sd is not None:
+        new = hold_limb(new, img, sd, sig)
+    return np.maximum(new, 0)
+
+
+def _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report):
+    """The faithful style's own sharpening, with the dispersion the alignment measured."""
+    disp = None
+    sh = report.get("rgb_shift_native_px")
+    if sh and sh.get("B") and sh.get("R") and not sh.get("B_from") and not sh.get("R_from"):
+        # the red-blue offset the alignment took out (stack px): the dispersion's size and direction
+        disp = ((sh["B"][0] - sh["R"][0]) * scale, (sh["B"][1] - sh["R"][1]) * scale)
+    img, report["faithful"] = _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, planet,
+                                                disp)
+    report.pop("note", None)
+    if clipped:
+        report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
+    return img
+
+
+def _black_point(img, med, black, geo, color, planet_prof, report):
+    """Take a share of the disc's middle brightness off everything."""
+    black = float(np.clip(black, 0.0, 0.6))
+    if planet_prof.get("max_black") is not None and black > float(planet_prof["max_black"]):
+        report["black_point_capped"] = round(black, 3)
+        black = float(planet_prof["max_black"])
+    if black > 0 and med > 0:
+        if color:      # per channel, so the disc's colour (its median R:G:B) stays what it was
+            meds = np.array([float(np.median(img[..., c][geo["deep"]])) for c in range(3)], np.float32)
+            img = np.maximum(img - black * meds, 0) / (1.0 - black)
+        else:
+            img = np.maximum(img - black * med, 0) / (1.0 - black)
+        report["black_point"] = round(black, 3)
+    return img
+
+
+def _stretch(img, mask, geo, black, color, faithful_style, par, pc, planet_prof, report):
+    """Stretch: linear, like the hand results, with their raised black point: a share of the disc's
+    middle brightness is taken off everything (the limb darkens, belts and zones gain contrast), then
+    the middle of the disc is put at the look's brightness, less if the brightest parts would clip."""
+    lumf = to_lum(img)
+    if mask.any():
+        med = float(np.median(lumf[geo["deep"]]))
+        img = _black_point(img, med, black, geo, color, planet_prof, report)
+        top = float(np.percentile(img[mask > 0].max(axis=-1) if color else img[mask > 0], 99.9))
+        if faithful_style:     # no taste: the brightest of the planet just below white
+            gain = FAITHFUL_TOP / max(top, 1e-6)
+        else:
+            gain = min(par["brightness"] / max(med, 1e-6), 0.98 / max(top, 1e-6))
+        report["stretch_gain"] = round(gain, 3)
+    else:
+        gain = 1.0 / max(float(lumf.max()), 1e-6)
+    img = np.clip(img * gain, 0, 1)
+    if pc["gamma"] and pc["gamma"] != 1.0:
+        img = img ** (1.0 / pc["gamma"])
+    return img
+
+
+def _crop_and_scale(img, mask, pc):
+    """Crop around the planet, then the final scale."""
+    ys, xs = np.nonzero(mask)
+    if len(xs):
+        cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+        ext_ = max(xs.max() - xs.min(), ys.max() - ys.min()) + 1
+        half = int(round(ext_ * pc["pad_factor"] / 2))
+        img = _crop_pad(img, cx, cy, half)
+    if pc["final_scale"] and pc["final_scale"] != 1.0:
+        f = pc["final_scale"]
+        img = cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_LANCZOS4)
+    return np.clip(img, 0, 1).astype(np.float32)
+
+
 def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=False, planet=None,
             params=None, full_frame=False, optics=None):
     """Finish a stack. `planet` (its name) picks the reference; `params` (strength, cut, chroma_strength,
@@ -499,102 +619,23 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
     (black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl) = _sharpening_plan(
             color, core, faithful_style, geo, img, inner, lossy, lum, noise, par, pc, psf, ref, report,
             same_planet)
-    # ---- grain: no grainier than the reference's pictures (a little more is allowed: detail first)
     if (sharpening and strength > 0 and ref is not None and same_planet and params is None
             and ref.get("targets")):
-        w2, kf, cut, grep_ = limit_grain(lum, nlum, geo, strength, cut, k, ref["targets"])
-        if grep_:
-            report["grain"] = grep_
-        if w2 is not None:
-            wl, k = w2, k * kf
-    # ---- sharpen
+        wl, k, cut = _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report)
     if sharpening and strength > 0:
-        if noise is None:
-            report["noise_from"] = "stack"
-        tl = sharpen_transfer(sig, strength, cut, wl)
-        new_lum = radial_filter(lum, tl)
-        peak_f = _F_CENTERS[int(np.argmax(tl(_F_CENTERS)))]
-        report["sharpen"] = {"strength": round(strength, 2), "cut": round(cut, 2), "sigma_px": round(sig, 2),
-                             "peak_gain": round(float(tl(peak_f)), 1),
-                             "peak_period_px": round(float(1.0 / peak_f), 1),
-                             "signal_weight": [round(float(x), 2) for x in wl[::3]]}
-        if color:
-            cs = chroma_ratio * strength
-            cc = cut * par["chroma_cut"] / max(par["cut"], 1e-6)
-            chroma = [img[..., c] - lum for c in range(3)]
-            nchroma = [noise[..., c] - nlum for c in range(3)] if noise is not None else [None] * 3
-            wc = np.minimum(signal_weight(chroma[0], nchroma[0], inner, 2 * k),
-                            signal_weight(chroma[2], nchroma[2], inner, 2 * k))
-            tc = sharpen_transfer(sig, cs, cc, wc)
-            # at the limb the colour is left as stacked: what differs between the channels there is
-            # left-over dispersion and their different sizes, and boosting it paints a coloured rim
-            cfade = np.clip((sd - 0.5 * sig) / (1.5 * sig), 0, 1) if sd is not None else 1.0
-            if clipped:
-                cfade = 0.0
-            new = np.dstack([new_lum + ch + cfade * (radial_filter(ch, tc) - ch) for ch in chroma])
-            report["sharpen"]["colour_weight"] = [round(float(x), 2) for x in wc[::3]]
-        else:
-            new = new_lum
-        if sd is not None:
-            new = hold_limb(new, img, sd, sig)
-        img = np.maximum(new, 0)
+        img = _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig, sd, inner, k, wl,
+                       clipped, report)
     if faithful_sharpen:
-        disp = None
-        sh = report.get("rgb_shift_native_px")
-        if sh and sh.get("B") and sh.get("R") and not sh.get("B_from") and not sh.get("R_from"):
-            # the red-blue offset the alignment took out (stack px): the dispersion's size and direction
-            disp = ((sh["B"][0] - sh["R"][0]) * scale, (sh["B"][1] - sh["R"][1]) * scale)
-        img, report["faithful"] = _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, planet,
-                                                    disp)
-        report.pop("note", None)
-        if clipped:
-            report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
+        img = _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report)
     if faithful_style:
         black = 0.0
     if color and pc["saturation"] != 1.0:
         y = to_lum(img)[..., None]
         img = np.maximum(y + float(pc["saturation"]) * (img - y), 0)
-    # ---- stretch: linear, like the hand results, with their raised black point: a share of the disc's
-    # middle brightness is taken off everything (the limb darkens, belts and zones gain contrast), then
-    # the middle of the disc is put at the look's brightness, less if the brightest parts would clip
-    lumf = to_lum(img)
-    if mask.any():
-        med = float(np.median(lumf[geo["deep"]]))
-        black = float(np.clip(black, 0.0, 0.6))
-        if planet_prof.get("max_black") is not None and black > float(planet_prof["max_black"]):
-            report["black_point_capped"] = round(black, 3)
-            black = float(planet_prof["max_black"])
-        if black > 0 and med > 0:
-            if color:      # per channel, so the disc's colour (its median R:G:B) stays what it was
-                meds = np.array([float(np.median(img[..., c][geo["deep"]])) for c in range(3)], np.float32)
-                img = np.maximum(img - black * meds, 0) / (1.0 - black)
-            else:
-                img = np.maximum(img - black * med, 0) / (1.0 - black)
-            report["black_point"] = round(black, 3)
-        top = float(np.percentile(img[mask > 0].max(axis=-1) if color else img[mask > 0], 99.9))
-        if faithful_style:     # no taste: the brightest of the planet just below white
-            gain = FAITHFUL_TOP / max(top, 1e-6)
-        else:
-            gain = min(par["brightness"] / max(med, 1e-6), 0.98 / max(top, 1e-6))
-        report["stretch_gain"] = round(gain, 3)
-    else:
-        gain = 1.0 / max(float(lumf.max()), 1e-6)
-    img = np.clip(img * gain, 0, 1)
-    if pc["gamma"] and pc["gamma"] != 1.0:
-        img = img ** (1.0 / pc["gamma"])
+    img = _stretch(img, mask, geo, black, color, faithful_style, par, pc, planet_prof, report)
     if full_frame:
         return img.astype(np.float32), report
-    # ---- crop around the planet
-    ys, xs = np.nonzero(mask)
-    if len(xs):
-        cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
-        ext_ = max(xs.max() - xs.min(), ys.max() - ys.min()) + 1
-        half = int(round(ext_ * pc["pad_factor"] / 2))
-        img = _crop_pad(img, cx, cy, half)
-    if pc["final_scale"] and pc["final_scale"] != 1.0:
-        f = pc["final_scale"]
-        img = cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_LANCZOS4)
-    return np.clip(img, 0, 1).astype(np.float32), report
+    return _crop_and_scale(img, mask, pc), report
 
 
 def _crop_pad(img, cx, cy, half):

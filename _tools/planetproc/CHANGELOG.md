@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.5
+
+- Split the finishing step into smaller helpers; the results are unchanged (#104)
+
 ## 1.7.4
 
 - The faithful finish's restoration is built from smaller functions; no change in output (#104)
