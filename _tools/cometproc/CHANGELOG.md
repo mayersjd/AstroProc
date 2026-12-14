@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.2
+
+- Split the frame grader into smaller helpers; grades and scores are unchanged (#104)
+
 ## 0.29.1
 
 - The science step (photometry, Afρ and the dust-tail model) split into smaller functions, with the same results (#104)
