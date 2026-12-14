@@ -577,54 +577,14 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     if not files:
         return {"status": "no_raw_files", "source": str(cfg.source), "unpaired_jpegs": len(unpaired)}
 
-    frames: list[Frame] = []
-    thumbs: dict[str, np.ndarray] = {}
-    done = 0
-    with worker_pool(max_workers=cfg.workers) as pool:
-        futs = [pool.submit(process_file, str(p), j) for p, j in files]
-        for fut in as_completed(futs):
-            d, thumb = fut.result()
-            fr = Frame(**d)
-            frames.append(fr)
-            if thumb is not None:
-                thumbs[fr.path] = thumb
-            done += 1
-            rep.progress(done, len(files), "measured")
-    order = {str(p): i for i, (p, _) in enumerate(files)}
-    frames.sort(key=lambda fr: order.get(fr.path, len(order)))     # as listed, not as the workers finished
-
-    for fr in frames:
-        if fr.auto_class != "error":
-            fr.auto_class = classify_single(fr, cfg.bias_max_exposure)
-            hint = folder_hint(fr.path, cfg.source) if cfg.folder_hints else ""
-            if hint and hint != fr.auto_class:
-                fr.add_note(f"class from folder name (measured: {fr.auto_class})")
-                fr.auto_class = hint
+    frames, thumbs = _measure_all(files, cfg, rep)
+    _classify(frames, cfg)
     frames.sort(key=lambda f: (f.timestamp or "9999", f.path))
     type_notes: list[str] = []
     lunar = None
     if cfg.kind == "lunar":
-        # every frame showing the Moon is a lunar eclipse frame: its phase comes from its
-        # time (once the camera clock is known), not from how it looks
-        for fr in frames:
-            if fr.auto_class in LIGHT_CLASSES:
-                fr.auto_class = "lunar"
-        set_aside_other_days(frames, type_notes)
-        # a bracket's shortest exposure deep in the eclipse can show almost nothing:
-        # taken between Moon frames (and not in a calibration folder) it is one of them
-        moon_t = sorted(f.time for f in frames if f.auto_class == "lunar" and f.time)
-        if moon_t:
-            for fr in frames:
-                if (fr.auto_class in ("dark", "bias") and fr.time and moon_t[0] <= fr.time <= moon_t[-1]
-                        and not _in_calibration_folder(fr, cfg)):
-                    fr.auto_class = "lunar"
-                    fr.add_note("little or no signal, but taken between Moon frames (underexposed bracket frame)")
-        lunar, etype = _lunar_eclipse_of(frames)
-        type_notes.append(f"lunar eclipse ({etype})" if lunar else "lunar session, but no lunar eclipse at these dates")
+        lunar, etype = _lunar_pass(frames, cfg, type_notes)
         window = None
-        for fr in frames:
-            if fr.time:
-                fr.t_rel_s = round((fr.time - min(f.time for f in frames if f.time)).total_seconds(), 3)
     else:
         set_aside_other_days(frames, type_notes)
         etype = eclipse_type(frames, cfg, type_notes)
@@ -641,17 +601,7 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     assign_groups_and_ranks(frames)
     calib, warnings = calibration_report(frames)
     scale = plate_scale(frames, cfg)
-
-    if window is None and etype not in ("partial", "penumbral") and cfg.kind != "lunar":
-        warnings.append(f"no {CENTRE_CLASS[etype]} frames detected; check contact sheets and set classes by hand")
-    warnings += [n for n in type_notes if "but at the observing site" in n or "other outing" in n]
-    if unread := _core_inventory.unreadable_warning(frames):
-        warnings.append(unread)
-    checks = [f for f in frames if "CHECK:" in f.notes and f.cls in ("bias", "dark")]
-    if checks:
-        warnings.append(f"{len(checks)} frame(s) with no signal were taken during the eclipse; see CHECK notes in the manifest")
-    if not any(f.timestamp for f in frames):
-        warnings.append("no timestamps read; timing-based steps disabled")
+    warnings += _inventory_warnings(frames, cfg, window, etype, type_notes)
 
     write_manifest(frames, manifest_path)
     sheets = write_contact_sheets(frames, thumbs, cfg.out / "contact_sheets") if cfg.sheets else []
@@ -667,25 +617,16 @@ def run_inventory(cfg: InventoryConfig) -> dict:
         "cameras": sorted({f.camera for f in frames if f.camera}),
         "counts": {c: n for c in CLASS_ORDER if (n := sum(f.cls == c for f in frames))},
         "hand_overrides": len(overrides),
-        "time_span": {"first": min((f.timestamp for f in frames if f.timestamp), default=None),
-                      "last": max((f.timestamp for f in frames if f.timestamp), default=None),
-                      "clock": "camera clock, not corrected"},
+        "time_span": _time_span(frames),
         "eclipse_kind": cfg.kind,
         "eclipse_type": etype,
-        "lunar_eclipse": None if not lunar else {
-            **{k: (lunar[k].isoformat(timespec="seconds") if lunar[k] else None)
-               for k in ("P1", "U1", "U2", "max", "U3", "U4", "P4")},
-            "umbral_magnitude": round(lunar["umbral_magnitude"], 4),
-            "penumbral_magnitude": round(lunar["penumbral_magnitude"], 4), "clock": "UTC"},
+        "lunar_eclipse": _lunar_summary(lunar),
         "eclipse_type_source": type_notes[0] if type_notes else "",
         "totality_window": window if etype == "total" else None,
         "annular_window": window if etype == "annular" else None,
         "totality_exposures": [fmt_exposure(t) for t in tot_exps],
         "totality_ev_span": ev_span,
-        "exposure_runs": {"count": len(runs),
-                          "style": ("interleaved brackets" if runs and statistics.median(r["frames"] for r in runs) <= 1
-                                    else "exposure ladder (runs of repeated frames)"),
-                          "runs": runs},
+        "exposure_runs": _runs_summary(runs),
         "calibration": calib,
         "plate_scale": scale,
         "warnings": warnings,
@@ -695,6 +636,106 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     with open(cfg.out / "summary.json", "w", encoding="utf-8") as fh:
         json.dump(summary, fh, indent=2)
     return summary
+
+
+def _measure_all(files, cfg: InventoryConfig, rep) -> tuple[list[Frame], dict[str, np.ndarray]]:
+    """Every raw file measured in worker processes: the frames, in the order they were listed, and
+    their thumbnails."""
+    frames: list[Frame] = []
+    thumbs: dict[str, np.ndarray] = {}
+    done = 0
+    with worker_pool(max_workers=cfg.workers) as pool:
+        futs = [pool.submit(process_file, str(p), j) for p, j in files]
+        for fut in as_completed(futs):
+            d, thumb = fut.result()
+            fr = Frame(**d)
+            frames.append(fr)
+            if thumb is not None:
+                thumbs[fr.path] = thumb
+            done += 1
+            rep.progress(done, len(files), "measured")
+    order = {str(p): i for i, (p, _) in enumerate(files)}
+    frames.sort(key=lambda fr: order.get(fr.path, len(order)))     # as listed, not as the workers finished
+    return frames, thumbs
+
+
+def _classify(frames: list[Frame], cfg: InventoryConfig) -> None:
+    """Each readable frame's class from its own measurements, or from its folder's name
+    (folder_hints) where that says otherwise."""
+    for fr in frames:
+        if fr.auto_class != "error":
+            fr.auto_class = classify_single(fr, cfg.bias_max_exposure)
+            hint = folder_hint(fr.path, cfg.source) if cfg.folder_hints else ""
+            if hint and hint != fr.auto_class:
+                fr.add_note(f"class from folder name (measured: {fr.auto_class})")
+                fr.auto_class = hint
+
+
+def _lunar_pass(frames: list[Frame], cfg: InventoryConfig, type_notes: list[str]):
+    """A lunar session: every frame showing the Moon is a lunar eclipse frame (its phase comes from
+    its time, once the camera clock is known, not from how it looks). Returns (the eclipse or None,
+    its type)."""
+    for fr in frames:
+        if fr.auto_class in LIGHT_CLASSES:
+            fr.auto_class = "lunar"
+    set_aside_other_days(frames, type_notes)
+    # a bracket's shortest exposure deep in the eclipse can show almost nothing:
+    # taken between Moon frames (and not in a calibration folder) it is one of them
+    moon_t = sorted(f.time for f in frames if f.auto_class == "lunar" and f.time)
+    if moon_t:
+        for fr in frames:
+            if (fr.auto_class in ("dark", "bias") and fr.time and moon_t[0] <= fr.time <= moon_t[-1]
+                    and not _in_calibration_folder(fr, cfg)):
+                fr.auto_class = "lunar"
+                fr.add_note("little or no signal, but taken between Moon frames (underexposed bracket frame)")
+    lunar, etype = _lunar_eclipse_of(frames)
+    type_notes.append(f"lunar eclipse ({etype})" if lunar else "lunar session, but no lunar eclipse at these dates")
+    for fr in frames:
+        if fr.time:
+            fr.t_rel_s = round((fr.time - min(f.time for f in frames if f.time)).total_seconds(), 3)
+    return lunar, etype
+
+
+def _inventory_warnings(frames, cfg: InventoryConfig, window, etype, type_notes) -> list[str]:
+    """The summary's warnings beyond calibration's: no central phase found, frames from another
+    outing, unreadable files, dark-looking frames during the eclipse, no timestamps."""
+    warnings = []
+    if window is None and etype not in ("partial", "penumbral") and cfg.kind != "lunar":
+        warnings.append(f"no {CENTRE_CLASS[etype]} frames detected; check contact sheets and set classes by hand")
+    warnings += [n for n in type_notes if "but at the observing site" in n or "other outing" in n]
+    if unread := _core_inventory.unreadable_warning(frames):
+        warnings.append(unread)
+    checks = [f for f in frames if "CHECK:" in f.notes and f.cls in ("bias", "dark")]
+    if checks:
+        warnings.append(f"{len(checks)} frame(s) with no signal were taken during the eclipse; see CHECK notes in the manifest")
+    if not any(f.timestamp for f in frames):
+        warnings.append("no timestamps read; timing-based steps disabled")
+    return warnings
+
+
+def _time_span(frames) -> dict:
+    """The first and last frame times, on the camera's clock."""
+    return {"first": min((f.timestamp for f in frames if f.timestamp), default=None),
+            "last": max((f.timestamp for f in frames if f.timestamp), default=None),
+            "clock": "camera clock, not corrected"}
+
+
+def _lunar_summary(lunar) -> dict | None:
+    """The lunar eclipse's contacts (UTC) and magnitudes, for the summary."""
+    if not lunar:
+        return None
+    return {**{k: (lunar[k].isoformat(timespec="seconds") if lunar[k] else None)
+               for k in ("P1", "U1", "U2", "max", "U3", "U4", "P4")},
+            "umbral_magnitude": round(lunar["umbral_magnitude"], 4),
+            "penumbral_magnitude": round(lunar["penumbral_magnitude"], 4), "clock": "UTC"}
+
+
+def _runs_summary(runs) -> dict:
+    """The exposure runs and how they were shot: interleaved brackets or a ladder of repeated frames."""
+    return {"count": len(runs),
+            "style": ("interleaved brackets" if runs and statistics.median(r["frames"] for r in runs) <= 1
+                      else "exposure ladder (runs of repeated frames)"),
+            "runs": runs}
 
 
 def print_summary(s: dict, file=None) -> None:
