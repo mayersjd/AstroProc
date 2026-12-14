@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.6
+
+- The gear file's check split into smaller functions, with the same messages (#104)
+
 ## 1.27.5
 
 - The deep-sky calibration step split into smaller functions, with the same results (#104)
