@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.3
+
+- The corona frames' alignment split into smaller functions, with the same results (#104)
+
 ## 1.1.2
 
 - The lunar timelapse step split into smaller functions, with the same videos (#104)
