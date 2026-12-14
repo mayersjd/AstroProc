@@ -868,9 +868,9 @@ def _totality_frames(H, W, cal, cam, centre, contact, contacts, etype, hs, r_out
     return centre_steps, real_tot, still, tot_seq, tot_track
 
 
-def _timelines(centre_steps, contacts, fps, site, steps, still, t_mid, tot_seq, ts):
-    """Step 3: the stepping and smooth timelines."""
-    # ---- 3. timelines
+def _segment(centre_steps, contacts, t_mid, tot_seq, ts):
+    """The totality (or annularity) segment's start and end: the contacts padded, widened to
+    cover every totality frame and centre step."""
     if contacts.get("C2") and contacts.get("C3"):
         seg_t0 = contacts["C2"] - dt.timedelta(seconds=float(ts["totality_pad_s"]))
         seg_t1 = contacts["C3"] + dt.timedelta(seconds=float(ts["totality_pad_s"]))
@@ -886,107 +886,140 @@ def _timelines(centre_steps, contacts, fps, site, steps, still, t_mid, tot_seq, 
     if centre_steps:
         seg_t0 = min(seg_t0, centre_steps[0]["t"])
         seg_t1 = max(seg_t1, centre_steps[-1]["t"])
+    return seg_t0, seg_t1
 
-    def annular_frames():
-        """(t, kind, payload) for annularity, even clock: each video frame blends the two
-        photographs either side of its time, with the Moon on its smooth path at that time."""
-        n = max(1, int(round(float(ts["totality_seconds"]) * fps)))
-        span = (seg_t1 - seg_t0).total_seconds()
-        times = [s_["t"] for s_ in centre_steps]
-        out_ = []
-        for i in range(n):
-            t = seg_t0 + dt.timedelta(seconds=span * i / max(n - 1, 1))
-            a = max([k for k, tt in enumerate(times) if tt <= t], default=0)
-            b = min(a + 1, len(times) - 1)
-            span_ab = (times[b] - times[a]).total_seconds()
-            w = 0.0 if span_ab <= 0 else min(max((t - times[a]).total_seconds() / span_ab, 0.0), 1.0)
-            out_.append((t, "blend", {"a": centre_steps[a], "b": centre_steps[b], "w": w, "t": t,
-                                      "photo_t": (centre_steps[a] if w < 0.5 else centre_steps[b])["t"]}))
-        return out_
 
-    def totality_frames():
-        """(t, kind, payload) for the totality segment, even clock."""
-        if centre_steps:
-            return annular_frames()
-        n = max(1, int(round(float(ts["totality_seconds"]) * fps)))
-        span = (seg_t1 - seg_t0).total_seconds()
-        if not tot_seq and still is None:
-            return []
-        out_ = []
-        times = [x["t"] for x in tot_seq]
-        for i in range(n):
-            t = seg_t0 + dt.timedelta(seconds=span * i / max(n - 1, 1))
-            if tot_seq:
-                j = int(np.argmin([abs((tt - t).total_seconds()) for tt in times]))
-                gap = abs((times[j] - t).total_seconds())
-                if gap <= max(20.0, span / n * 2) or still is None:
-                    # cross-fade between the frames either side: the Moon moves about a
-                    # pixel between them, so no hold-then-jump between exposure runs
-                    a = max([k for k, tt in enumerate(times) if tt <= t], default=0)
-                    b = min(a + 1, len(times) - 1)
-                    span_ab = (times[b] - times[a]).total_seconds()
-                    w = 0.0 if span_ab <= 0 else min(max((t - times[a]).total_seconds() / span_ab, 0.0), 1.0)
-                    near = tot_seq[a] if w < 0.5 else tot_seq[b]
-                    out_.append((t, "real_tot", {"a": tot_seq[a], "b": tot_seq[b], "w": w, "kind": near["kind"],
-                                                 "photo_t": near["t"]}))
-                    continue
-            if still is not None and contacts.get("C2") and contacts["C2"] <= t <= contacts["C3"]:
-                out_.append((t, "still", None))
-            else:
-                # outside totality, with no frame near: the nearest partial stack (stepping logic)
-                if steps:
-                    k = int(np.argmin([abs((s["t"] - t).total_seconds()) for s in steps]))
-                    out_.append((steps[k]["t"], "step", steps[k]))
-        return out_
+def _either_side(times, t):
+    """The indices of the frames either side of time t, and the blend weight between them."""
+    a = max([k for k, tt in enumerate(times) if tt <= t], default=0)
+    b = min(a + 1, len(times) - 1)
+    span_ab = (times[b] - times[a]).total_seconds()
+    w = 0.0 if span_ab <= 0 else min(max((t - times[a]).total_seconds() / span_ab, 0.0), 1.0)
+    return a, b, w
 
-    seq_tot = totality_frames()
+
+def _annular_frames(centre_steps, seg_t0, seg_t1, n):
+    """(t, kind, payload) for annularity, even clock: each video frame blends the two
+    photographs either side of its time, with the Moon on its smooth path at that time."""
+    span = (seg_t1 - seg_t0).total_seconds()
+    times = [s_["t"] for s_ in centre_steps]
+    out_ = []
+    for i in range(n):
+        t = seg_t0 + dt.timedelta(seconds=span * i / max(n - 1, 1))
+        a, b, w = _either_side(times, t)
+        out_.append((t, "blend", {"a": centre_steps[a], "b": centre_steps[b], "w": w, "t": t,
+                                  "photo_t": (centre_steps[a] if w < 0.5 else centre_steps[b])["t"]}))
+    return out_
+
+
+def _totality_frame(t, tot_seq, times, still, contacts, steps, near_s):
+    """One totality-segment entry at time t: a cross-fade of the real frames, the still, or the
+    nearest partial stack; None when there is nothing to show."""
+    if tot_seq:
+        j = int(np.argmin([abs((tt - t).total_seconds()) for tt in times]))
+        gap = abs((times[j] - t).total_seconds())
+        if gap <= near_s or still is None:
+            # cross-fade between the frames either side: the Moon moves about a
+            # pixel between them, so no hold-then-jump between exposure runs
+            a, b, w = _either_side(times, t)
+            near = tot_seq[a] if w < 0.5 else tot_seq[b]
+            return (t, "real_tot", {"a": tot_seq[a], "b": tot_seq[b], "w": w, "kind": near["kind"],
+                                    "photo_t": near["t"]})
+    if still is not None and contacts.get("C2") and contacts["C2"] <= t <= contacts["C3"]:
+        return (t, "still", None)
+    # outside totality, with no frame near: the nearest partial stack (stepping logic)
+    if steps:
+        k = int(np.argmin([abs((s["t"] - t).total_seconds()) for s in steps]))
+        return (steps[k]["t"], "step", steps[k])
+    return None
+
+
+def _totality_seq(centre_steps, contacts, fps, seg_t0, seg_t1, steps, still, tot_seq, ts):
+    """(t, kind, payload) for the totality segment, even clock."""
+    n = max(1, int(round(float(ts["totality_seconds"]) * fps)))
+    if centre_steps:
+        return _annular_frames(centre_steps, seg_t0, seg_t1, n)
+    span = (seg_t1 - seg_t0).total_seconds()
+    if not tot_seq and still is None:
+        return []
+    times = [x["t"] for x in tot_seq]
+    near_s = max(20.0, span / n * 2)
+    out_ = []
+    for i in range(n):
+        t = seg_t0 + dt.timedelta(seconds=span * i / max(n - 1, 1))
+        entry = _totality_frame(t, tot_seq, times, still, contacts, steps, near_s)
+        if entry is not None:
+            out_.append(entry)
+    return out_
+
+
+def _stepping_timeline(before, after, seq_tot, ts):
+    """Each stack held, then a short dissolve into the next (no hard cuts)."""
+    hold, nd = int(ts["step_hold_frames"]), int(ts["step_dissolve_frames"])
+    tl = []
+    for group in (before, after):
+        for i, s in enumerate(group):
+            tl += [(s["t"], "step", s)] * hold
+            if i + 1 < len(group) and nd > 0:
+                nxt = group[i + 1]
+                for k in range(1, nd + 1):
+                    w = k / (nd + 1)
+                    tb = s["t"] + (nxt["t"] - s["t"]) * w
+                    tl.append((tb, "blend", {"a": s, "b": nxt, "w": w, "t": tb}))
+        if group is before:
+            tl += seq_tot
+    return tl
+
+
+def _even_segment(pool_, a, dur, n, site):
+    """n frames on an even clock from time a over dur seconds: the nearest stack, or a
+    rendered frame where no stack is near."""
+    dt_out = dur / n
+    ptimes = [p["t"] for p in pool_]
+    tl = []
+    for i in range(n):
+        t = a + dt.timedelta(seconds=dt_out * (i + 0.5))
+        k = int(np.argmin([abs((pt - t).total_seconds()) for pt in ptimes]))
+        if abs((ptimes[k] - t).total_seconds()) <= max(0.6 * dt_out, 8.0) or not site:
+            tl.append((t, "step", pool_[k]))
+        else:
+            tl.append((t, "render", None))
+    return tl
+
+
+def _smooth_timeline(before, after, seg_t0, seg_t1, seq_tot, fps, site, ts):
+    """Even clock over each partial segment; totality segment as in _totality_seq."""
+    segs = []
+    if before:
+        segs.append(("before", before, before[0]["t"], seg_t0))
+    if after:
+        segs.append(("after", after, seg_t1, after[-1]["t"]))
+    durs = {name: max((b - a).total_seconds(), 0.0) for name, _p, a, b in segs}
+    total = sum(durs.values()) or 1.0
+    n_total = float(ts["partial_seconds"]) * fps
+    tl = []
+    for name, pool_, a, _b in segs:
+        if name == "after":
+            tl += seq_tot
+        n = max(2, int(round(n_total * durs[name] / total)))
+        tl += _even_segment(pool_, a, durs[name], n, site)
+    if not any(name == "after" for name, *_ in segs):
+        tl += seq_tot
+    return tl
+
+
+def _timelines(centre_steps, contacts, fps, site, steps, still, t_mid, tot_seq, ts):
+    """Step 3: the stepping and smooth timelines."""
+    seg_t0, seg_t1 = _segment(centre_steps, contacts, t_mid, tot_seq, ts)
+    seq_tot = _totality_seq(centre_steps, contacts, fps, seg_t0, seg_t1, steps, still, tot_seq, ts)
     before = [s for s in steps if s["t"] < seg_t0 and not s.get("centre")]
     after = [s for s in steps if s["t"] > seg_t1 and not s.get("centre")]
 
     def stepping_timeline():
-        """Each stack held, then a short dissolve into the next (no hard cuts)."""
-        hold, nd = int(ts["step_hold_frames"]), int(ts["step_dissolve_frames"])
-        tl = []
-        for group in (before, after):
-            for i, s in enumerate(group):
-                tl += [(s["t"], "step", s)] * hold
-                if i + 1 < len(group) and nd > 0:
-                    nxt = group[i + 1]
-                    for k in range(1, nd + 1):
-                        w = k / (nd + 1)
-                        tb = s["t"] + (nxt["t"] - s["t"]) * w
-                        tl.append((tb, "blend", {"a": s, "b": nxt, "w": w, "t": tb}))
-            if group is before:
-                tl += seq_tot
-        return tl
+        return _stepping_timeline(before, after, seq_tot, ts)
 
     def smooth_timeline():
-        """Even clock over each partial segment; totality segment as above."""
-        segs = []
-        if before:
-            segs.append(("before", before, before[0]["t"], seg_t0))
-        if after:
-            segs.append(("after", after, seg_t1, after[-1]["t"]))
-        durs = {name: max((b - a).total_seconds(), 0.0) for name, _p, a, b in segs}
-        total = sum(durs.values()) or 1.0
-        n_total = float(ts["partial_seconds"]) * fps
-        tl = []
-        for name, pool_, a, _b in segs:
-            if name == "after":
-                tl += seq_tot
-            n = max(2, int(round(n_total * durs[name] / total)))
-            dt_out = durs[name] / n
-            ptimes = [p["t"] for p in pool_]
-            for i in range(n):
-                t = a + dt.timedelta(seconds=dt_out * (i + 0.5))
-                k = int(np.argmin([abs((pt - t).total_seconds()) for pt in ptimes]))
-                if abs((ptimes[k] - t).total_seconds()) <= max(0.6 * dt_out, 8.0) or not site:
-                    tl.append((t, "step", pool_[k]))
-                else:
-                    tl.append((t, "render", None))
-        if not any(name == "after" for name, *_ in segs):
-            tl += seq_tot
-        return tl
+        return _smooth_timeline(before, after, seg_t0, seg_t1, seq_tot, fps, site, ts)
     return smooth_timeline, stepping_timeline
 
 
