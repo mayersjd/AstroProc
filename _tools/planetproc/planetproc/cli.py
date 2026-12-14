@@ -100,7 +100,8 @@ def _shared(sp, with_out=True):
                     help="shared output folder: a name inside the library or an absolute path (default _processed)")
     sp.add_argument("--config", metavar="FILE", help="JSON settings file (see init-config)")
     sp.add_argument("--workers", type=int, metavar="N",
-                    help="captures processed in parallel (default 1; each needs about 0.5-1.5 GB of memory)")
+                    help="captures processed in parallel (default 1; each needs about 0.5-1.5 GB of memory). "
+                         "One capture's stack already uses several cores (stack.measure_workers)")
     sp.add_argument("--json", action="store_true", help="JSON-lines events on stdout (for AstroProc)")
     sp.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                     help="change one setting, e.g. --set post.sharpen_strength=1.3 (repeatable; "

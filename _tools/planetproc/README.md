@@ -200,7 +200,7 @@ The options of `run`, written from the tool's own help:
 | `--out DIR` | Results folder for a single capture (select it with --match); default <library>/_processed/<Planet>/<date>/<capture> |
 | `--output-dir DIR` | Shared output folder: a name inside the library or an absolute path (default _processed) |
 | `--config FILE` | JSON settings file (see init-config) |
-| `--workers N` | Captures processed in parallel (default 1; each needs about 0.5-1.5 GB of memory). One capture already uses several cores while it stacks (`stack.measure_workers`) |
+| `--workers N` | Captures processed in parallel (default 1; each needs about 0.5-1.5 GB of memory). One capture's stack already uses several cores (stack.measure_workers) |
 | `--json` | JSON-lines events on stdout (for AstroProc) |
 | `--set SECTION.KEY=VALUE` | Change one setting, e.g. --set post.sharpen_strength=1.3 (repeatable; the value is JSON, else text) |
 | `--skip-done` | Leave out captures that already have a result (by default every run processes them again into a new <capture>_processed-<YYYYMMDD-HHMM>_v<version> folder) |
