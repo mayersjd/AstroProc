@@ -65,16 +65,7 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
     prog = prog or Reporter(quiet=True)
     t0 = time.time()
     out = Path(out or rec["output"])
-    result = {k: rec.get(k) for k in ("id", "planet", "kind", "camera", "date", "start_utc", "duration_s",
-                                      "gain", "exposure_ms", "files")}
-    result.update(tool=TOOL, version=__version__, output=str(out), base=str(runs.base_of(out)),
-                  previous=str(prev) if prev else None, warnings=[])
-    cm = ephem.central_meridian_mid(rec.get("planet"), rec.get("start_utc"), rec.get("duration_s"))
-    if cm:
-        result["central_meridian"] = cm
-    if gear is not None:
-        gear = dict(gear, mismatches=list(gear.get("mismatches") or []))
-        result["gear"] = gear
+    result, gear, cm = _new_result(rec, out, prev, gear)
     reused = dict(reused or {})
     work = Path(combine_dir) if combine_dir else \
         Path(cfg["general"].get("work_dir") or tempfile.gettempdir()) / f"planetproc_{uuid.uuid4().hex[:10]}"
@@ -84,51 +75,11 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
     src = None
     fs = None
     try:
-        files = rec["files"]
-        src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
-        if src.bayer is None and src.channels == 1 and rec.get("bayer"):
-            src.bayer = rec["bayer"]
-        short = sources.cut_short(src)
-        if short:
-            result["warnings"].append(short)
-            prog.log(f"    {short}")
+        src = _open_capture(rec, result, prog)
         # ---- calibration
-        master = hot = None
-        mrec, mkind = calib.find_master(rec, calibration, cfg)
         cal_dir = catmod.out_root_of(cfg) / "_calibration"
-        if mrec:
-            master = calib.build_master(mrec, cal_dir, cfg["calibration"]["max_dark_frames"], prog.log)
-            reused["calibration"] = str(cal_dir)
-            if master.shape != (src.height, src.width):
-                master = None
-            else:
-                hot = calib.hot_pixel_map(master, src.bayer, cfg["calibration"]["hot_pixel_sigma"])
-                result["calibration"] = {"type": mkind, "file": mrec["relpath"], "hot_pixels": int(hot.sum())}
-        if master is None and src.channels == 1 and src.kind in ("ser", "avi_raw"):
-            med = calib.median_of_frames(src, 25)
-            hot = calib.hot_pixel_map(med, src.bayer, cfg["calibration"]["hot_pixel_sigma"] + 2)
-            result["calibration"] = {"type": "hot-pixel map from lights", "hot_pixels": int(hot.sum())}
-        flat = None
-        if cfg["calibration"]["use_flats"] and src.kind in calib.RAW_KINDS:
-            mt = lflats.match(rec, calibration, float(cfg["calibration"]["flat_max_days"]))
-            if mt is not None:
-                try:
-                    flat, frep = calib.build_flat(mt, cal_dir, src.bayer, 0.0,
-                                                  cfg["calibration"]["max_dark_frames"], prog.log)
-                    if flat.shape[:2] != (src.height, src.width):
-                        flat = None
-                    else:
-                        result["flat"] = frep
-                        reused["calibration"] = str(cal_dir)
-                        if mt.get("note"):
-                            prog.log(f"    flat: {mt['note']}")
-                        frep["check"] = lflats.check(flat, mt, src.bayer)      # its dust and age
-                        for f in frep["check"]:
-                            if f["level"] == "warning":
-                                result["warnings"].append(f"flat: {f['message']}")
-                except Exception as e:  # noqa: BLE001
-                    prog.log(f"    the flat could not be used: {type(e).__name__}: {e}")
-                    flat = None
+        master, hot = _dark(rec, calibration, cfg, src, cal_dir, result, reused, prog)
+        flat = _flat(rec, calibration, cfg, src, cal_dir, result, reused, prog)
         # ---- stage A
         fs, st = stack.extract(src, work, cfg, prog.log, prog.frames("extracting frames"))
         if fs is None:
@@ -142,53 +93,19 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
             lflats.attach(fs, flat)
         result["extract"] = fs.info
         # ---- gear check: the planet's measured size against the setup's image scale
-        if gear is not None:
-            try:
-                msg = gearcheck.disc_check(gear, rec, gearcheck.reference_image(fs),
-                                           fs.info.get("median_saturated_fraction", 0.0), horizons_dir,
-                                           bool(cfg["general"].get("use_horizons", True)))
-            except Exception as e:  # noqa: BLE001 - a failed measurement must not stop the capture
-                gear["disc_check"] = f"skipped: {type(e).__name__}: {e}"
-                msg = gearcheck.pending(gear, f"measuring the disc failed ({type(e).__name__}: {e})")
-            if gear.get("scale_pick_note"):
-                prog.log(f"    gear: {gear['scale_pick_note']}")
-            if gear.get("measured_scale_arcsec_px"):
-                prog.log(f"    disc {gear['measured']['px']:.0f} px ({gear['measured']['used']}) for "
-                         f"{gear['planet_diameter_arcsec']:.1f}\" ({gear['ephemeris']}): "
-                         f"{gear['measured_scale_arcsec_px']:.3f}\"/px"
-                         + (f", effective focal length about {gear['implied_focal_mm']} mm"
-                            if gear.get("implied_focal_mm") else ""))
-            if msg:
-                gear["mismatches"].append(msg)
-                if not gear.get("confirmed"):
-                    result.update(status=GEAR_HELD, reason=f"gear check: {msg}")
-                    prog.log(f"    held back: {msg}")
-                    return result
-                result["warnings"].append(f"gear check (confirmed): {msg}")
+        if gear is not None and _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog):
+            return result
         out.mkdir(parents=True, exist_ok=True)
         D.best_frames_ser(SPEC, fs, cfg, rec, out, result, prog)
         ccfg, warns = _cfg_for_capture(cfg, fs.info)
         result["warnings"] += warns
-        backend = ccfg["stack"]["backend"]
         shares = ccfg["stack"].get("keep_set") or []
         if len(shares) == 1:
             ccfg["stack"]["keep_fraction"] = shares[0]          # one share: the usual single stack, at that share
-        if backend == "autostakkert":
-            result.update(_autostakkert_handoff(fs, rec, ccfg, out, prog))
-            if result.get("status") != "ok":
-                return _finish(result, out, t0, rec, cfg, reused)
-            stacked, noise, scale, best, sres = result.pop("_image"), None, 1.0, None, None
-        else:
-            sres, sinfo = stack.stack(fs, ccfg, planet_profile(ccfg, rec["planet"]), prog.log,
-                                      prog.frames("aligning and stacking"))
-            if sres is None:
-                result.update(status="failed", reason=sinfo.get("reason"))
-                return _finish(result, out, t0, rec, cfg, reused)
-            result["stack"] = sinfo
-            result["session_health"] = capture_health(fs, out, rec, prog)
-            stacked, noise, scale, best = sres["image"], sres["noise"], sres["scale"], sres["best_frame"]
-            if sinfo["frames_contributing"] < 30:
-                result["warnings"].append(f"only {sinfo['frames_contributing']} frames stacked; result will be noisy")
+        stacked_ = _stack_capture(fs, rec, ccfg, out, result, prog)
+        if stacked_ is None:
+            return _finish(result, out, t0, rec, cfg, reused)
+        stacked, noise, scale, best, sres = stacked_
         # ---- outputs
         lossy = src.kind == "video" or any(str(f).lower().endswith((".jpg", ".jpeg")) for f in rec["files"])
         write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, rec["planet"], lossy, prog)
@@ -196,13 +113,7 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
         if len(shares) > 1 and sres is not None:
             result["keep_set"] = keep_compare(fs, ccfg, rec, out, gear, lossy, shares, prog)
         if combine_dir and sres is not None:
-            stack.save_frameset(fs, work, None if fs.times is not None else _frame_times(rec, fs.n))
-            result["_combine"] = {
-                "work": str(work), "lossy": lossy, "diameter": fs.diameter,
-                "saturated": fs.info.get("median_saturated_fraction", 0.0),
-                "overexposed": str(result["post"].get("note") or "").startswith("overexposed"),
-                "psf_sigma_native": (result["post"].get("psf_sigma_px") or 0) / max(scale, 1e-6),
-                "frames": (fs.bayer, fs.channels, fs.max_value)}
+            result["_combine"] = _keep_for_combining(fs, work, rec, result, lossy, scale)
         result["status"] = "ok"
         prog.log(f"    done in {time.time() - t0:.0f}s -> {out}")
     except Exception as e:  # noqa: BLE001 - one bad capture must not stop the batch
@@ -216,6 +127,143 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
         if not keep_work and not combine_dir and work.exists():
             shutil.rmtree(work, ignore_errors=True)
     return _finish(result, out, t0, rec, cfg, reused)
+
+
+def _new_result(rec, out, prev, gear):
+    """A capture's result as it starts (the capture's details, the central meridian, its own copy of
+    the gear record); returns (result, gear, central meridian)."""
+    result = {k: rec.get(k) for k in ("id", "planet", "kind", "camera", "date", "start_utc", "duration_s",
+                                      "gain", "exposure_ms", "files")}
+    result.update(tool=TOOL, version=__version__, output=str(out), base=str(runs.base_of(out)),
+                  previous=str(prev) if prev else None, warnings=[])
+    cm = ephem.central_meridian_mid(rec.get("planet"), rec.get("start_utc"), rec.get("duration_s"))
+    if cm:
+        result["central_meridian"] = cm
+    if gear is not None:
+        gear = dict(gear, mismatches=list(gear.get("mismatches") or []))
+        result["gear"] = gear
+    return result, gear, cm
+
+
+def _open_capture(rec, result, prog):
+    """The capture's frames, opened (its Bayer pattern from the scan when the file has none); a file
+    cut short is a warning."""
+    files = rec["files"]
+    src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
+    if src.bayer is None and src.channels == 1 and rec.get("bayer"):
+        src.bayer = rec["bayer"]
+    short = sources.cut_short(src)
+    if short:
+        result["warnings"].append(short)
+        prog.log(f"    {short}")
+    return src
+
+
+def _dark(rec, calibration, cfg, src, cal_dir, result, reused, prog):
+    """(master dark, hot-pixel map): the matching dark's, else for raw video a hot-pixel map from
+    the lights themselves; (None, None) when neither."""
+    master = hot = None
+    mrec, mkind = calib.find_master(rec, calibration, cfg)
+    if mrec:
+        master = calib.build_master(mrec, cal_dir, cfg["calibration"]["max_dark_frames"], prog.log)
+        reused["calibration"] = str(cal_dir)
+        if master.shape != (src.height, src.width):
+            master = None
+        else:
+            hot = calib.hot_pixel_map(master, src.bayer, cfg["calibration"]["hot_pixel_sigma"])
+            result["calibration"] = {"type": mkind, "file": mrec["relpath"], "hot_pixels": int(hot.sum())}
+    if master is None and src.channels == 1 and src.kind in ("ser", "avi_raw"):
+        med = calib.median_of_frames(src, 25)
+        hot = calib.hot_pixel_map(med, src.bayer, cfg["calibration"]["hot_pixel_sigma"] + 2)
+        result["calibration"] = {"type": "hot-pixel map from lights", "hot_pixels": int(hot.sum())}
+    return master, hot
+
+
+def _flat(rec, calibration, cfg, src, cal_dir, result, reused, prog):
+    """The matching flat for a raw capture (calibration.use_flats), with its dust and age checked;
+    None when there is none or it can't be used."""
+    if not (cfg["calibration"]["use_flats"] and src.kind in calib.RAW_KINDS):
+        return None
+    mt = lflats.match(rec, calibration, float(cfg["calibration"]["flat_max_days"]))
+    if mt is None:
+        return None
+    flat = None
+    try:
+        flat, frep = calib.build_flat(mt, cal_dir, src.bayer, 0.0,
+                                      cfg["calibration"]["max_dark_frames"], prog.log)
+        if flat.shape[:2] != (src.height, src.width):
+            flat = None
+        else:
+            result["flat"] = frep
+            reused["calibration"] = str(cal_dir)
+            if mt.get("note"):
+                prog.log(f"    flat: {mt['note']}")
+            frep["check"] = lflats.check(flat, mt, src.bayer)      # its dust and age
+            for f in frep["check"]:
+                if f["level"] == "warning":
+                    result["warnings"].append(f"flat: {f['message']}")
+    except Exception as e:  # noqa: BLE001
+        prog.log(f"    the flat could not be used: {type(e).__name__}: {e}")
+        flat = None
+    return flat
+
+
+def _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog) -> bool:
+    """The planet's measured disc against the gear's image scale. True when they disagree and the gear
+    isn't confirmed: the capture is held back (result's status GEAR_HELD)."""
+    try:
+        msg = gearcheck.disc_check(gear, rec, gearcheck.reference_image(fs),
+                                   fs.info.get("median_saturated_fraction", 0.0), horizons_dir,
+                                   bool(cfg["general"].get("use_horizons", True)))
+    except Exception as e:  # noqa: BLE001 - a failed measurement must not stop the capture
+        gear["disc_check"] = f"skipped: {type(e).__name__}: {e}"
+        msg = gearcheck.pending(gear, f"measuring the disc failed ({type(e).__name__}: {e})")
+    if gear.get("scale_pick_note"):
+        prog.log(f"    gear: {gear['scale_pick_note']}")
+    if gear.get("measured_scale_arcsec_px"):
+        prog.log(f"    disc {gear['measured']['px']:.0f} px ({gear['measured']['used']}) for "
+                 f"{gear['planet_diameter_arcsec']:.1f}\" ({gear['ephemeris']}): "
+                 f"{gear['measured_scale_arcsec_px']:.3f}\"/px"
+                 + (f", effective focal length about {gear['implied_focal_mm']} mm"
+                    if gear.get("implied_focal_mm") else ""))
+    if msg:
+        gear["mismatches"].append(msg)
+        if not gear.get("confirmed"):
+            result.update(status=GEAR_HELD, reason=f"gear check: {msg}")
+            prog.log(f"    held back: {msg}")
+            return True
+        result["warnings"].append(f"gear check (confirmed): {msg}")
+    return False
+
+
+def _stack_capture(fs, rec, ccfg, out, result, prog):
+    """The capture stacked by stack.backend: (stacked, noise, scale, best frame, stack result), or
+    None when it failed (result says why)."""
+    if ccfg["stack"]["backend"] == "autostakkert":
+        result.update(_autostakkert_handoff(fs, rec, ccfg, out, prog))
+        if result.get("status") != "ok":
+            return None
+        return result.pop("_image"), None, 1.0, None, None
+    sres, sinfo = stack.stack(fs, ccfg, planet_profile(ccfg, rec["planet"]), prog.log,
+                              prog.frames("aligning and stacking"))
+    if sres is None:
+        result.update(status="failed", reason=sinfo.get("reason"))
+        return None
+    result["stack"] = sinfo
+    result["session_health"] = capture_health(fs, out, rec, prog)
+    if sinfo["frames_contributing"] < 30:
+        result["warnings"].append(f"only {sinfo['frames_contributing']} frames stacked; result will be noisy")
+    return sres["image"], sres["noise"], sres["scale"], sres["best_frame"], sres
+
+
+def _keep_for_combining(fs, work, rec, result, lossy, scale) -> dict:
+    """Saves the capture's frames in the combine folder; result["_combine"]: how to find and use them."""
+    stack.save_frameset(fs, work, None if fs.times is not None else _frame_times(rec, fs.n))
+    return {"work": str(work), "lossy": lossy, "diameter": fs.diameter,
+            "saturated": fs.info.get("median_saturated_fraction", 0.0),
+            "overexposed": str(result["post"].get("note") or "").startswith("overexposed"),
+            "psf_sigma_native": (result["post"].get("psf_sigma_px") or 0) / max(scale, 1e-6),
+            "frames": (fs.bayer, fs.channels, fs.max_value)}
 
 
 def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, planet, lossy, prog):
