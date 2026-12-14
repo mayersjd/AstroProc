@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.0
+
+- One capture's frames are measured for alignment by several worker processes (`stack.measure_workers`, 'auto': the cores less one, at most 8), so a single video stacks about twice as fast on four cores, with the same result to the bit; `workers.pool` takes a start method (#133)
+
 ## 1.26.0
 
 - Each stage of a run now leaves a small picture and a line on what it did, in the run folder's stages.json and stages/ folder, for AstroProc's stage gallery (#239)

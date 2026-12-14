@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.0
+
+- A single video now uses several cores while it stacks: its frames are measured for alignment in worker processes (`stack.measure_workers`, 'auto'), about twice as fast on four cores, with the same result; needs astrocore 1.27.0 (#133)
+
 ## 1.6.0
 
 - Names each capture's cover picture in `cover.json`: the finished picture; needs astrocore 1.18.0 (#212)
