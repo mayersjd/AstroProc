@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.5
+
+- Split the timelapse totality step into smaller helpers; output is unchanged (#104)
+
 ## 1.1.4
 
 - The timelapse's timelines are built by smaller functions; no change in output (#104)

@@ -709,158 +709,202 @@ def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype
     return band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid
 
 
+def _hdr_geometry(hdr_dir, fmap, centre, contacts, r_out, site, t_mid, totality, utc, view) -> dict:
+    """Where the HDR result sits in the video: its Sun, the reference frame's time and the
+    video -> HDR grid (ref) and video -> linear file (cropped) affines."""
+    hrep = json.loads((hdr_dir / "report.json").read_text(encoding="utf-8"))
+    geo = hrep["geometry"]
+    crop = hrep.get("outputs", {}).get("crop") or [0, 0, 0, 0]
+    wb = hrep.get("outputs", {}).get("white_balance") or [1.0, 1.0, 1.0]
+    grid_full = (fmap or {}).get("grid", hrep.get("resolution", "full")) == "full"
+    ratio = 1.05
+    if site and contacts.get("C2"):
+        cm = ephem.circumstances(t_mid, site["lat"], site["lon"], site["h"])
+        ratio = cm["sd_moon_deg"] / cm["sd_sun_deg"]
+    r_sun_ref = geo["r_moon"] / ratio                    # in the HDR's output grid
+    sun_ref = np.array(geo["sun_center"], np.float64)
+    ref_name = (fmap or {}).get("ref")
+    ref_row = next((r for r in totality if Path(r["path"]).name == ref_name), None)
+    t_ref = utc(ref_row) if ref_row else t_mid
+    Dref = view.D(t_ref) * (r_out / r_sun_ref)
+    # video -> HDR grid (ref) affine, and -> the linear file (cropped)
+    Dinv = np.linalg.inv(Dref)
+    v2ref = np.hstack([Dinv, (sun_ref - Dinv @ np.array(centre))[:, None]])
+    v2lin = v2ref.copy()
+    v2lin[:, 2] -= np.array([crop[2], crop[0]], np.float64)
+    return {"geo": geo, "wb": wb, "grid_full": grid_full, "r_sun_ref": r_sun_ref, "sun_ref": sun_ref, "Dref": Dref,
+            "v2ref": v2ref, "v2lin": v2lin}
+
+
+def _hdr_in_video(hdr_dir, hg: dict, r_out, W, H):
+    """The HDR's linear corona warped into the video frame, or None without the file."""
+    lin = cv2.imread(str(hdr_dir / "corona_linear_float32.tif"), cv2.IMREAD_UNCHANGED)
+    if lin is None:
+        return None
+    v2lin = hg["v2lin"]
+    lin = lin[..., ::-1].astype(np.float32)
+    scale_down = r_out / hg["r_sun_ref"]
+    if scale_down < 0.8:                              # pre-shrink so warping averages, not aliases
+        small = cv2.resize(lin, None, fx=scale_down, fy=scale_down, interpolation=cv2.INTER_AREA)
+        v2s = v2lin.copy()
+        v2s[:, :2] *= scale_down
+        v2s[:, 2] = (v2lin[:, 2] + 0.5) * scale_down - 0.5
+        return cv2.warpAffine(small, v2s.astype(np.float32), (W, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+    return cv2.warpAffine(lin, v2lin.astype(np.float32), (W, H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP)
+
+
+def _corona_fade_radii(dist, centre, r_out, ts, rep):
+    """(f0, f1): where the corona starts and ends fading out, in video pixels."""
+    fade = ts["corona_fade"]
+    if fade == "auto":
+        # round: the largest circle around the Sun where the corona is complete
+        r_full = float(dist[int(round(centre[1])), int(round(centre[0]))])
+        r_full = min(max(r_full, 1.3 * r_out), 2.9 * r_out)
+        rep.info(f"totality: corona complete out to {r_full / r_out:.2f} Sun radii; faded out there")
+        return r_full - 0.3 * r_out, r_full
+    return float(fade[0]) * r_out, float(fade[1]) * r_out
+
+
+def _corona_still(hdr_v, hg: dict, cal, centre, hs, r_out, rep, ts, W, H):
+    """The HDR corona as the still for totality, and the render state the totality frames share.
+    Returns (still, state, Moon's centre in the video, Moon's radius in the video)."""
+    geo, r_sun_ref, sun_ref, Dref = hg["geo"], hg["r_sun_ref"], hg["sun_ref"], hg["Dref"]
+    hv = im.luminance(hdr_v) > 0
+    hv = cv2.erode(hv.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    r_moon_v = geo["r_moon"] * r_out / r_sun_ref
+    rr = rd.radius_map((H, W), centre).astype(np.float32)
+    params = rd.natural_params(hdr_v, hv, hs, centre, r_moon_v)
+    qm = rd.quality_map(im.luminance(hdr_v), hv, r_moon_v, hs, center=centre)
+    # fade the corona out softly. Only the outer edges of the data count (frame
+    # borders, image circle), not the hole the Moon leaves in the HDR: fading
+    # toward that drew a dark band right where the corona is brightest.
+    hv_out = hv | (rr < 1.3 * r_moon_v)
+    dist = cv2.distanceTransform(hv_out.astype(np.uint8), cv2.DIST_L2, 5)
+    f0, f1 = _corona_fade_radii(dist, centre, r_out, ts, rep)
+    alpha = qm["alpha"] * _smooth01(dist / (0.35 * r_out)) * _smooth01((f1 - rr) / max(f1 - f0, 1.0))
+    alpha = alpha.astype(np.float32)
+    moon_mid_v = np.array(centre) + Dref @ (np.array(geo["moon_mid"]) - sun_ref)
+    still = rd.apply_natural(hdr_v, params, rr) * alpha[..., None]
+    still = _soft_moon(still, (moon_mid_v[0], moon_mid_v[1], r_moon_v))
+    state = {"size": (W, H), "cal": cal, "wb": hg["wb"], "hdr": hdr_v, "hdr_valid": hv, "r": rr,
+             "r_moon": r_moon_v, "params": params, "alpha": alpha,
+             "hdr_max": float(np.percentile(im.luminance(hdr_v)[hv], 99.9)) if hv.any() else 1.0}
+    return still, state, moon_mid_v, r_moon_v
+
+
+def _totality_items(totality, fmap, hg: dict, utc):
+    """The totality frames the HDR stage aligned, each with its video -> frame affine, and the
+    Moon fits (time, x, y, radius in the ref grid) for its track."""
+    from .hdr import _f
+    g = 2.0 if hg["grid_full"] else 1.0
+    o = 0.5 if hg["grid_full"] else 0.0
+    known = {f["file"]: f for f in (fmap or {}).get("frames", [])}
+    samples, items = [], []
+    for r in totality:
+        f = known.get(Path(r["path"]).name)
+        if f is None:
+            continue
+        m = np.asarray(f["m"], np.float64)                                 # ref grid -> frame grid
+        if m.shape == (2, 3):                                              # (stored 3x3 by the hdr stage)
+            m = np.vstack([m, [0, 0, 1]])
+        v2f = (m @ np.vstack([hg["v2ref"], [0, 0, 1]]))[:2]
+        v2f[:, :2] /= g
+        v2f[:, 2] = (v2f[:, 2] - o) / g                                    # -> frame superpixels
+        if f.get("moon"):
+            mf = np.array(list(f["moon"][:2]) + [1.0])
+            pr = np.linalg.inv(m) @ mf                                     # frame -> ref
+            samples.append((utc(r), float(pr[0]), float(pr[1]), float(f["moon"][2])))
+        items.append({"key": Path(r["path"]).name, "path": r["path"], "iso": int(_f(r["iso"], 100)),
+                      "exp": _f(r["exposure_s"]), "kind": "totality", "t": utc(r),
+                      "video_to_frame": v2f.tolist(), "moon_video": None})
+    return items, samples
+
+
+def _place_moons(tot_items, samples, hg: dict, centre, r_out, moon_mid_v, r_moon_v, rep):
+    """The Moon in every totality frame from one smooth track: a single frame's fit can be badly
+    off (bright limb, prominences, beads), and a too-small black disc lets the limb glare show
+    through as a grey ring. Returns the track (or None)."""
+    track = _moon_track(samples, float(hg["geo"]["r_moon"]))
+    if track:
+        rep.info(f"totality Moon: one smooth track through {track['used']} frames' fits "
+                 f"({track['rejected']} off fits ignored), radius {track['r']:.1f} px")
+    for x in tot_items:
+        if track:
+            px, py, rm_ = _moon_track_eval(track, x["t"])
+            mvid = np.array(centre) + hg["Dref"] @ (np.array([px, py]) - hg["sun_ref"])
+            x["moon_video"] = [float(mvid[0]), float(mvid[1]), float(rm_ * r_out / hg["r_sun_ref"])]
+        else:
+            x["moon_video"] = [float(moon_mid_v[0]), float(moon_mid_v[1]), float(r_moon_v)]
+    return track
+
+
+def _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep) -> list:
+    """Contact (diamond ring) frames: the Moon fitted in the frame, the Sun placed from the ephemeris."""
+    items = []
+    for r in contact:
+        item = _contact_item(r, cal, view, utc(r), r_sun_sp, centre, r_out)
+        if item is not None:
+            items.append(item)
+    if contact:
+        rep.info(f"contact (diamond ring) frames placed: {len(items)} of {len(contact)}")
+    return items
+
+
+def _render_totality(tot_items, state, workers, rep) -> dict:
+    """Render the totality and contact frames; returns the ready ones by key."""
+    real_tot = {}
+    done = 0
+    with worker_pool(max_workers=workers, initializer=_tot_init, initargs=(state,)) as pool:
+        for res in pool.map(_render_real, tot_items):
+            done += 1
+            rep.progress(done, len(tot_items), "rendering totality frames", every_s=2)
+            if res["ok"]:
+                real_tot[res["key"]] = res
+        # frames too faint (or too saturated) to set their own brightness: the
+        # factor is the same for every frame up to haze, so use the others' median
+        ks = [r_["k"] for r_ in real_tot.values() if r_.get("k")]
+        retry = [dict(x, k_guess=float(np.median(ks))) for x in tot_items
+                 if x["key"] not in real_tot] if ks else []
+        if retry:
+            for res in pool.map(_render_real, retry):
+                if res["ok"]:
+                    real_tot[res["key"]] = res
+    bad = len(tot_items) - len(real_tot)
+    rep.info(f"totality: {len(real_tot)} frames ready" + (f", {bad} skipped" if bad else ""))
+    return real_tot
+
+
 def _totality_frames(H, W, cal, cam, centre, contact, contacts, etype, hs, r_out, r_sun_sp, rep, session_out, site,
                      steps, t_mid, totality, ts, utc, view, workers):
     """Step 2: the totality and contact frames, aligned, HDR-filled and with one tone curve."""
-    from .hdr import _f
-    # ---- 2. totality and contact frames: aligned, HDR-filled, one tone curve
     real_tot = {}
     tot_items = []
     tot_track = None
+    still = None
     hdr_dir = resolve_hdr(session_out)
     fm_path = hdr_dir / "frames.json" if hdr_dir else None
-    still = None
     if etype != "total":
-        hdr_dir = None                       # annular / partial: every frame is a filtered photograph
+        pass                                 # annular / partial: every frame is a filtered photograph
     elif hdr_dir is None:
         rep.warning("timelapse: no HDR result; totality is left out")
     else:
-        hrep = json.loads((hdr_dir / "report.json").read_text(encoding="utf-8"))
-        geo = hrep["geometry"]
-        crop = hrep.get("outputs", {}).get("crop") or [0, 0, 0, 0]
-        wb = hrep.get("outputs", {}).get("white_balance") or [1.0, 1.0, 1.0]
-        lin = cv2.imread(str(hdr_dir / "corona_linear_float32.tif"), cv2.IMREAD_UNCHANGED)
         fmap = json.loads(fm_path.read_text(encoding="utf-8")) if fm_path and fm_path.exists() else None
-        grid_full = (fmap or {}).get("grid", hrep.get("resolution", "full")) == "full"
-        ratio = 1.05
-        if site and contacts.get("C2"):
-            cm = ephem.circumstances(t_mid, site["lat"], site["lon"], site["h"])
-            ratio = cm["sd_moon_deg"] / cm["sd_sun_deg"]
-        r_sun_ref = geo["r_moon"] / ratio                    # in the HDR's output grid
-        sun_ref = np.array(geo["sun_center"], np.float64)
-        ref_name = (fmap or {}).get("ref")
-        ref_row = next((r for r in totality if Path(r["path"]).name == ref_name), None)
-        t_ref = utc(ref_row) if ref_row else t_mid
-        Dref = view.D(t_ref) * (r_out / r_sun_ref)
-        # video -> HDR grid (ref) affine, and -> the linear file (cropped)
-        Dinv = np.linalg.inv(Dref)
-        v2ref = np.hstack([Dinv, (sun_ref - Dinv @ np.array(centre))[:, None]])
-        v2lin = v2ref.copy()
-        v2lin[:, 2] -= np.array([crop[2], crop[0]], np.float64)
-        flags = cv2.INTER_AREA | cv2.WARP_INVERSE_MAP
-        hdr_v = None
-        if lin is not None:
-            lin = lin[..., ::-1].astype(np.float32)
-            scale_down = r_out / r_sun_ref
-            if scale_down < 0.8:                              # pre-shrink so warping averages, not aliases
-                small = cv2.resize(lin, None, fx=scale_down, fy=scale_down, interpolation=cv2.INTER_AREA)
-                v2s = v2lin.copy()
-                v2s[:, :2] *= scale_down
-                v2s[:, 2] = (v2lin[:, 2] + 0.5) * scale_down - 0.5
-                hdr_v = cv2.warpAffine(small, v2s.astype(np.float32), (W, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
-            else:
-                hdr_v = cv2.warpAffine(lin, v2lin.astype(np.float32), (W, H), flags=flags)
-            del lin
+        hg = _hdr_geometry(hdr_dir, fmap, centre, contacts, r_out, site, t_mid, totality, utc, view)
+        hdr_v = _hdr_in_video(hdr_dir, hg, r_out, W, H)
         if hdr_v is None:
             rep.warning("timelapse: corona_linear_float32.tif not found; totality is left out")
         else:
-            hv = im.luminance(hdr_v) > 0
-            hv = cv2.erode(hv.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-            r_moon_v = geo["r_moon"] * r_out / r_sun_ref
-            rr = rd.radius_map((H, W), centre).astype(np.float32)
-            params = rd.natural_params(hdr_v, hv, hs, centre, r_moon_v)
-            qm = rd.quality_map(im.luminance(hdr_v), hv, r_moon_v, hs, center=centre)
-            # fade the corona out softly. Only the outer edges of the data count (frame
-            # borders, image circle), not the hole the Moon leaves in the HDR: fading
-            # toward that drew a dark band right where the corona is brightest.
-            hv_out = hv | (rr < 1.3 * r_moon_v)
-            dist = cv2.distanceTransform(hv_out.astype(np.uint8), cv2.DIST_L2, 5)
-            fade = ts["corona_fade"]
-            if fade == "auto":
-                # round: the largest circle around the Sun where the corona is complete
-                r_full = float(dist[int(round(centre[1])), int(round(centre[0]))])
-                r_full = min(max(r_full, 1.3 * r_out), 2.9 * r_out)
-                f1, f0 = r_full, r_full - 0.3 * r_out
-                rep.info(f"totality: corona complete out to {r_full / r_out:.2f} Sun radii; faded out there")
-            else:
-                f0, f1 = float(fade[0]) * r_out, float(fade[1]) * r_out
-            alpha = qm["alpha"] * _smooth01(dist / (0.35 * r_out)) * _smooth01((f1 - rr) / max(f1 - f0, 1.0))
-            alpha = alpha.astype(np.float32)
-            moon_mid_v = np.array(centre) + Dref @ (np.array(geo["moon_mid"]) - sun_ref)
-            still = rd.apply_natural(hdr_v, params, rr) * alpha[..., None]
-            still = _soft_moon(still, (moon_mid_v[0], moon_mid_v[1], r_moon_v))
-            state = {"size": (W, H), "cal": cal, "wb": wb, "hdr": hdr_v, "hdr_valid": hv, "r": rr,
-                     "r_moon": r_moon_v, "params": params, "alpha": alpha,
-                     "hdr_max": float(np.percentile(im.luminance(hdr_v)[hv], 99.9)) if hv.any() else 1.0}
-            # totality frames: the HDR stage's own alignment
-            g = 2.0 if grid_full else 1.0
-            o = 0.5 if grid_full else 0.0
-            known = {f["file"]: f for f in (fmap or {}).get("frames", [])}
+            still, state, moon_mid_v, r_moon_v = _corona_still(hdr_v, hg, cal, centre, hs, r_out, rep, ts, W, H)
             if fmap is None:
                 rep.warning("timelapse: this HDR result has no frame alignment (made before v0.12); "
                             "totality shows the HDR corona. Re-run the hdr stage for real totality frames")
-            samples = []
-            for r in totality:
-                f = known.get(Path(r["path"]).name)
-                if f is None:
-                    continue
-                m = np.asarray(f["m"], np.float64)                                 # ref grid -> frame grid
-                if m.shape == (2, 3):                                              # (stored 3x3 by the hdr stage)
-                    m = np.vstack([m, [0, 0, 1]])
-                v2f = (m @ np.vstack([v2ref, [0, 0, 1]]))[:2]
-                v2f[:, :2] /= g
-                v2f[:, 2] = (v2f[:, 2] - o) / g                                    # -> frame superpixels
-                if f.get("moon"):
-                    mf = np.array(list(f["moon"][:2]) + [1.0])
-                    pr = np.linalg.inv(m) @ mf                                     # frame -> ref
-                    samples.append((utc(r), float(pr[0]), float(pr[1]), float(f["moon"][2])))
-                tot_items.append({"key": Path(r["path"]).name, "path": r["path"], "iso": int(_f(r["iso"], 100)),
-                                  "exp": _f(r["exposure_s"]), "kind": "totality", "t": utc(r),
-                                  "video_to_frame": v2f.tolist(), "moon_video": None})
-            # the Moon in every totality frame from one smooth track: a single frame's fit can
-            # be badly off (bright limb, prominences, beads), and a too-small black disc lets
-            # the limb glare show through as a grey ring
-            track = tot_track = _moon_track(samples, float(geo["r_moon"]))
-            if track:
-                rep.info(f"totality Moon: one smooth track through {track['used']} frames' fits "
-                         f"({track['rejected']} off fits ignored), radius {track['r']:.1f} px")
-            for x in tot_items:
-                if track:
-                    px, py, rm_ = _moon_track_eval(track, x["t"])
-                    mvid = np.array(centre) + Dref @ (np.array([px, py]) - sun_ref)
-                    x["moon_video"] = [float(mvid[0]), float(mvid[1]), float(rm_ * r_out / r_sun_ref)]
-                else:
-                    x["moon_video"] = [float(moon_mid_v[0]), float(moon_mid_v[1]), float(r_moon_v)]
-            # contact frames: the Moon fitted in the frame, the Sun placed from the ephemeris
+            tot_items, samples = _totality_items(totality, fmap, hg, utc)
+            tot_track = _place_moons(tot_items, samples, hg, centre, r_out, moon_mid_v, r_moon_v, rep)
             if site and cam:
-                n_c = 0
-                for r in contact:
-                    item = _contact_item(r, cal, view, utc(r), r_sun_sp, centre, r_out)
-                    if item is not None:
-                        tot_items.append(item)
-                        n_c += 1
-                if contact:
-                    rep.info(f"contact (diamond ring) frames placed: {n_c} of {len(contact)}")
+                tot_items += _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep)
             tot_items.sort(key=lambda x: x["t"])
             if tot_items:
-                done = 0
-                with worker_pool(max_workers=workers, initializer=_tot_init, initargs=(state,)) as pool:
-                    for res in pool.map(_render_real, tot_items):
-                        done += 1
-                        rep.progress(done, len(tot_items), "rendering totality frames", every_s=2)
-                        if res["ok"]:
-                            real_tot[res["key"]] = res
-                    # frames too faint (or too saturated) to set their own brightness: the
-                    # factor is the same for every frame up to haze, so use the others' median
-                    ks = [r_["k"] for r_ in real_tot.values() if r_.get("k")]
-                    retry = [dict(x, k_guess=float(np.median(ks))) for x in tot_items
-                             if x["key"] not in real_tot] if ks else []
-                    if retry:
-                        for res in pool.map(_render_real, retry):
-                            if res["ok"]:
-                                real_tot[res["key"]] = res
-                bad = len(tot_items) - len(real_tot)
-                rep.info(f"totality: {len(real_tot)} frames ready" + (f", {bad} skipped" if bad else ""))
+                real_tot = _render_totality(tot_items, state, workers, rep)
             del state
 
     tot_seq = [x for x in tot_items if x["key"] in real_tot]
