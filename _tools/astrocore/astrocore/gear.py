@@ -184,10 +184,8 @@ def _pos(x) -> bool:
     return v is not None and v > 0
 
 
-def validate(gear: dict) -> list[str]:
-    """Problems that would make the file useless (empty list = fine)."""
+def _name_problems(g: dict) -> list[str]:
     out: list[str] = []
-    g = gear
     for part in PARTS + ("setups",):
         names = [x.get("name", "") for x in g.get(part, [])]
         dup = sorted({n for n in names if names.count(n) > 1})
@@ -198,54 +196,81 @@ def validate(gear: dict) -> list[str]:
         for x in g.get(part, []):
             if "retired" in x and not isinstance(x["retired"], bool):
                 out.append(f"{part} {x.get('name')}: retired must be true or false")
+    return out
+
+
+def _camera_problems(c: dict) -> list[str]:
+    out: list[str] = []
+    if camera_pixel_um(c) is None:
+        out.append(f"camera {c['name']}: needs a pixel size (or sensor size and pixel count)")
+    if camera_sensor_mm(c) is None:
+        out.append(f"camera {c['name']}: needs a sensor size (or pixel size and pixel count)")
+    return out
+
+
+def _optic_problems(o: dict) -> list[str]:
+    out: list[str] = []
+    if o.get("kind", "telescope") not in OPTIC_KINDS:
+        out.append(f"optic {o['name']}: kind must be telescope or lens")
+    if not _pos(o.get("focal_mm")):
+        out.append(f"optic {o['name']}: needs a focal length")
+    lo, hi = _num(o.get("focal_min_mm")), _num(o.get("focal_max_mm"))
+    if (lo or hi) and not (lo and hi and 0 < lo < hi):
+        out.append(f"optic {o['name']}: a zoom range needs shortest < longest focal length")
+    return out
+
+
+def _accessory_problems(a: dict) -> list[str]:
+    out: list[str] = []
+    if not _pos(a.get("factor", 1.0)):
+        out.append(f"accessory {a['name']}: the focal-length factor must be above 0")
+    if a.get("backfocus_mm") is not None and not _pos(a["backfocus_mm"]):
+        out.append(f"accessory {a['name']}: backfocus_mm (camera-side spacing, mm) must be above 0")
+    return out
+
+
+def _part_problems(g: dict) -> list[str]:
+    out: list[str] = []
     for c in g.get("cameras", []):
-        if camera_pixel_um(c) is None:
-            out.append(f"camera {c['name']}: needs a pixel size (or sensor size and pixel count)")
-        if camera_sensor_mm(c) is None:
-            out.append(f"camera {c['name']}: needs a sensor size (or pixel size and pixel count)")
+        out.extend(_camera_problems(c))
     for o in g.get("optics", []):
-        if o.get("kind", "telescope") not in OPTIC_KINDS:
-            out.append(f"optic {o['name']}: kind must be telescope or lens")
-        if not _pos(o.get("focal_mm")):
-            out.append(f"optic {o['name']}: needs a focal length")
-        lo, hi = _num(o.get("focal_min_mm")), _num(o.get("focal_max_mm"))
-        if (lo or hi) and not (lo and hi and 0 < lo < hi):
-            out.append(f"optic {o['name']}: a zoom range needs shortest < longest focal length")
+        out.extend(_optic_problems(o))
     for a in g.get("accessories", []):
-        if not _pos(a.get("factor", 1.0)):
-            out.append(f"accessory {a['name']}: the focal-length factor must be above 0")
-        if a.get("backfocus_mm") is not None and not _pos(a["backfocus_mm"]):
-            out.append(f"accessory {a['name']}: backfocus_mm (camera-side spacing, mm) must be above 0")
+        out.extend(_accessory_problems(a))
     for f in g.get("filters", []):
         out.extend(check_filter(f))
     for m in g.get("mounts", []):
         if m.get("kind", "equatorial") not in MOUNT_KINDS:
             out.append(f"mount {m['name']}: kind must be one of {', '.join(MOUNT_KINDS)}")
-    cams = {c["name"] for c in g.get("cameras", [])}
-    opts = {o["name"] for o in g.get("optics", [])}
-    accs = {a["name"] for a in g.get("accessories", [])}
-    flts = {f["name"] for f in g.get("filters", [])}
-    mnts = {m["name"] for m in g.get("mounts", [])}
-    for s in g.get("setups", []):
-        n = s["name"]
-        if s.get("camera") not in cams:
-            out.append(f"setup {n}: camera {s.get('camera')!r} is not in your cameras")
-        if s.get("optic") not in opts:
-            out.append(f"setup {n}: optic {s.get('optic')!r} is not in your optics")
-        for a in s.get("accessories") or []:
-            if a not in accs:
-                out.append(f"setup {n}: accessory {a!r} is not in your accessories")
-        for key, what in (("filters", "filters"), ("wheel", "filter wheel")):
-            for f in s.get(key) or []:
-                if f not in flts:
-                    out.append(f"setup {n}: {what} entry {f!r} is not in your filters")
-        both = sorted(set(s.get("filters") or []) & set(s.get("wheel") or []))
-        if both:
-            out.append(f"setup {n}: {', '.join(both)} cannot be both always in the light path and on the wheel")
-        if s.get("mount") and s["mount"] not in mnts:
-            out.append(f"setup {n}: mount {s['mount']!r} is not in your mounts")
-        if s.get("focal_mm") is not None and not _pos(s.get("focal_mm")):
-            out.append(f"setup {n}: the focal length must be above 0")
+    return out
+
+
+def _setup_problems(s: dict, have: dict[str, set]) -> list[str]:
+    out: list[str] = []
+    n = s["name"]
+    if s.get("camera") not in have["cameras"]:
+        out.append(f"setup {n}: camera {s.get('camera')!r} is not in your cameras")
+    if s.get("optic") not in have["optics"]:
+        out.append(f"setup {n}: optic {s.get('optic')!r} is not in your optics")
+    for a in s.get("accessories") or []:
+        if a not in have["accessories"]:
+            out.append(f"setup {n}: accessory {a!r} is not in your accessories")
+    for key, what in (("filters", "filters"), ("wheel", "filter wheel")):
+        for f in s.get(key) or []:
+            if f not in have["filters"]:
+                out.append(f"setup {n}: {what} entry {f!r} is not in your filters")
+    both = sorted(set(s.get("filters") or []) & set(s.get("wheel") or []))
+    if both:
+        out.append(f"setup {n}: {', '.join(both)} cannot be both always in the light path and on the wheel")
+    if s.get("mount") and s["mount"] not in have["mounts"]:
+        out.append(f"setup {n}: mount {s['mount']!r} is not in your mounts")
+    if s.get("focal_mm") is not None and not _pos(s.get("focal_mm")):
+        out.append(f"setup {n}: the focal length must be above 0")
+    return out
+
+
+def _link_problems(g: dict) -> list[str]:
+    out: list[str] = []
     setups_ = {s["name"] for s in g.get("setups", [])}
     for folder, sname in (g.get("folders") or {}).items():
         if sname not in setups_:
@@ -259,6 +284,16 @@ def validate(gear: dict) -> list[str]:
             out.append(f"camera {cam}: only one setup can be locked ({', '.join(names)})")
     return out
 
+
+def validate(gear: dict) -> list[str]:
+    """Problems that would make the file useless (empty list = fine)."""
+    g = gear
+    out = _name_problems(g) + _part_problems(g)
+    have = {part: {x["name"] for x in g.get(part, [])}
+            for part in ("cameras", "optics", "accessories", "filters", "mounts")}
+    for s in g.get("setups", []):
+        out.extend(_setup_problems(s, have))
+    return out + _link_problems(g)
 
 
 # --------------------------------------------------------------------------- checking a hand-edited file (#228)
