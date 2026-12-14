@@ -1151,8 +1151,77 @@ def _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_til
     return files, stats, timelines
 
 
-def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
+def _timed_rows(session_out: Path) -> dict:
+    """The manifest's frames with a camera time, by class, each list in time order."""
     from .hdr import read_rows
+    rows = read_rows(session_out / "manifest.csv")
+    for r in rows:
+        r["_cam"] = _cam_time(r.get("timestamp", ""))
+    classes = {}
+    for c in ("partial", "totality", "contact", "annular"):
+        classes[c] = sorted((r for r in rows if r.get("cls") == c and r["_cam"] is not None), key=lambda r: r["_cam"])
+    return classes
+
+
+def _site_and_clock(comp: dict, rep):
+    """(site, camera minus UTC, assumed zone hours) from the composite stage, or none of them."""
+    site = comp.get("site")
+    clock = comp.get("clock") or {}
+    if site and "camera_minus_utc_s" in clock:
+        return site, dt.timedelta(seconds=float(clock["camera_minus_utc_s"])), int(clock.get("assumed_zone_hours", 0))
+    rep.warning("timelapse: no observing site / clock from the composite stage: camera times, camera "
+                "orientation, and no rendered frames (the smooth version is skipped)")
+    return None, dt.timedelta(0), 0
+
+
+def _contacts(comp: dict) -> dict:
+    """The contact times (UTC), with greatest eclipse as "max"."""
+    contacts = {k: (dt.datetime.fromisoformat(v) if v else None) for k, v in (comp.get("contacts_utc") or {}).items()}
+    greatest = comp.get("greatest_eclipse") or {}
+    if greatest.get("utc"):
+        contacts["max"] = dt.datetime.fromisoformat(greatest["utc"])
+    return contacts
+
+
+def _camera_angle(comp: dict) -> dict | None:
+    """The composite stage's camera angle, with its reference time, or None without one."""
+    cam = comp.get("camera_angle")
+    if not cam:
+        return cam
+    cam = dict(cam)
+    t0 = cam.get("t0") or next((p["utc"] for p in comp["phases"] if p.get("moon_px") and p.get("utc")), None)
+    cam["t0"] = dt.datetime.fromisoformat(t0) if t0 else None
+    return None if cam["t0"] is None else cam
+
+
+def _mid_time(contacts: dict, t_all: list, offset):
+    """Mid-eclipse (UTC): mid-totality, else greatest eclipse, else the middle of the frames."""
+    if contacts.get("C2") and contacts.get("C3"):
+        return contacts["C2"] + (contacts["C3"] - contacts["C2"]) / 2
+    if contacts.get("max"):
+        return contacts["max"]
+    t_mid_cam = min(t_all) + (max(t_all) - min(t_all)) / 2
+    return _as_utc(t_mid_cam, offset)
+
+
+def _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, resid, model, tot_shift, band,
+                      tot_track, W, H, fps) -> dict:
+    return {"status": "ok" if files else "nothing", "videos": stats, "files": files,
+            "bursts": len(bursts), "partial_stacks": len(steps), "totality_frames": len(real_tot),
+            "clean_sun_coverage": round(clean_cov, 3), "orientation": mode,
+            "moon_path_correction_px": [[x[0].isoformat(timespec="seconds"), round(x[1], 2), round(x[2], 2)]
+                                        for x in resid],
+            "moon_path_model": None if not model else {"rms_px": round(model["rms_px"], 2), "used": model["used"],
+                                                        "rejected": model["rejected"]},
+            "recentre_px": {"median": round(float(np.median(tot_shift)), 2), "max": round(max(tot_shift), 2)}
+            if tot_shift else None,
+            "moon_edge_band_px": round(band, 2),
+            "totality_moon_track": None if not tot_track else
+            {"used": tot_track["used"], "rejected": tot_track["rejected"], "radius_px": round(tot_track["r"], 2)},
+            "size": [W, H], "fps": fps}
+
+
+def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
     rep = reporter or Reporter("eclipseproc")
     ts, cs, hs = settings["timelapse"], settings["composite"], settings["hdr"]
     out = session_out / "timelapse"
@@ -1162,12 +1231,8 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     centre = (W / 2.0, H / 2.0)
     r_out = float(ts["sun_radius"]) * H
 
-    rows = read_rows(session_out / "manifest.csv")
-    for r in rows:
-        r["_cam"] = _cam_time(r.get("timestamp", ""))
-    by_cls = lambda c: sorted((r for r in rows if r.get("cls") == c and r["_cam"] is not None),  # noqa: E731
-                              key=lambda r: r["_cam"])
-    partial, totality, contact = by_cls("partial"), by_cls("totality"), by_cls("contact")
+    classes = _timed_rows(session_out)
+    partial, totality, contact = classes["partial"], classes["totality"], classes["contact"]
     if len(partial) < 4 and len(totality) < 4:
         rep.warning("timelapse: too few timed frames; nothing to do")
         return {"status": "nothing"}
@@ -1179,40 +1244,16 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     cal = (cal_dir, settings["calibrate"]["flat_iso_match"], float(hs["min_flat"]),
            settings["calibrate"]["dark_exposure_tolerance"])
     comp = json.loads((comp_dir / "report.json").read_text(encoding="utf-8"))
-    site = comp.get("site")
-    clock = comp.get("clock") or {}
-    if site and "camera_minus_utc_s" in clock:
-        offset = dt.timedelta(seconds=float(clock["camera_minus_utc_s"]))
-        tz_h = int(clock.get("assumed_zone_hours", 0))
-    else:
-        site, offset, tz_h = None, dt.timedelta(0), 0
-        rep.warning("timelapse: no observing site / clock from the composite stage: camera times, camera "
-                    "orientation, and no rendered frames (the smooth version is skipped)")
-    contacts = {k: (dt.datetime.fromisoformat(v) if v else None) for k, v in (comp.get("contacts_utc") or {}).items()}
+    site, offset, tz_h = _site_and_clock(comp, rep)
+    contacts = _contacts(comp)
     etype = comp.get("eclipse_type") or "total"
-    greatest = comp.get("greatest_eclipse") or {}
-    if greatest.get("utc"):
-        contacts["max"] = dt.datetime.fromisoformat(greatest["utc"])
-    centre_rows = by_cls("annular") + contact if etype == "annular" else []
+    centre_rows = classes["annular"] + contact if etype == "annular" else []
     centre_rows.sort(key=lambda r: r["_cam"])
-    cam = comp.get("camera_angle")
-    if cam:
-        cam = dict(cam)
-        t0 = cam.get("t0") or next((p["utc"] for p in comp["phases"] if p.get("moon_px") and p.get("utc")), None)
-        cam["t0"] = dt.datetime.fromisoformat(t0) if t0 else None
-        if cam["t0"] is None:
-            cam = None
+    cam = _camera_angle(comp)
     mode = ts["orientation"]
     if mode in ("zenith-fixed", "zenith", "north") and cam is None:
         mode = "camera"
-    t_all = [r["_cam"] for r in partial + totality + contact + centre_rows]
-    t_mid_cam = min(t_all) + (max(t_all) - min(t_all)) / 2
-    if contacts.get("C2") and contacts.get("C3"):
-        t_mid = contacts["C2"] + (contacts["C3"] - contacts["C2"]) / 2
-    elif contacts.get("max"):
-        t_mid = contacts["max"]
-    else:
-        t_mid = _as_utc(t_mid_cam, offset)
+    t_mid = _mid_time(contacts, [r["_cam"] for r in partial + totality + contact + centre_rows], offset)
     q_fix = ephem.circumstances(t_mid, site["lat"], site["lon"], site["h"])["parallactic_deg"] if site else 0.0
     view = View(cam, mode, q_fix, site, offset, tz_h, contacts, r_out, centre)
     view.etype = etype
@@ -1240,19 +1281,8 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     files, stats, timelines = _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_tile, rep,
                                             site, smooth_timeline, stepping_timeline, still, ts, view)
 
-    report = {"status": "ok" if files else "nothing", "videos": stats, "files": files,
-              "bursts": len(bursts), "partial_stacks": len(steps), "totality_frames": len(real_tot),
-              "clean_sun_coverage": round(clean_cov, 3), "orientation": mode,
-              "moon_path_correction_px": [[x[0].isoformat(timespec="seconds"), round(x[1], 2), round(x[2], 2)]
-                                          for x in resid],
-              "moon_path_model": None if not model else {"rms_px": round(model["rms_px"], 2), "used": model["used"],
-                                                          "rejected": model["rejected"]},
-              "recentre_px": {"median": round(float(np.median(tot_shift)), 2), "max": round(max(tot_shift), 2)}
-              if tot_shift else None,
-              "moon_edge_band_px": round(band, 2),
-              "totality_moon_track": None if not tot_track else
-              {"used": tot_track["used"], "rejected": tot_track["rejected"], "radius_px": round(tot_track["r"], 2)},
-              "size": [W, H], "fps": fps}
+    report = _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, resid, model, tot_shift,
+                               band, tot_track, W, H, fps)
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     (out / "timeline.json").write_text(json.dumps(timelines, indent=0), encoding="utf-8")
     return report
