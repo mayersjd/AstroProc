@@ -521,59 +521,19 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
     t0 = time.time()
     out = Path(out)
     site = T.site_of(cfg)
-    result = {k: rec.get(k) for k in ("id", "kind", "frame_kind", "camera", "filter", "date", "start_utc",
-                                      "duration_s", "n_frames", "gain", "exposure_ms", "files", "mosaic")}
-    if T.colour_sets:
-        result["colour_set"] = rec.get("colour_set")
-    result.update(tool=T.tool, version=T.version, target=T.target, output=str(out), base=str(runs.base_of(out)),
-                  previous=str(prev) if prev else None, warnings=[])
-    if gear is not None:
-        gear = dict(gear, mismatches=list(gear.get("mismatches") or []))
-        result["gear"] = gear
+    result, gear = _new_result(T, rec, out, prev, gear)
     t_mid = capture_time(rec)
     ecl = eclipse_of(T, rec, cfg)
-    if ecl:
-        result["eclipse"] = {k: ecl[k] for k in ("type", "start", "end", "max", "how", "magnitude")}
-        say = (f"taken during the {eclipse_name(T, ecl)} of {ecl['max']:%Y-%m-%d} "
-               f"({ecl['how']}, {eclipse_window(ecl)})")
-        if cfg["general"]["eclipse_frames"] != "process":
-            result.update(status=HANDOFF, reason=f"{say}: {T.handoff_detail}; {T.tool} left them alone (set "
-                                                 f"general.eclipse_frames = process to stack them here anyway)")
-            result["warnings"].append(result["reason"])
-            return finish_result(T, result, out, t0, rec, cfg)
-        result["warnings"].append(f"{say}: {T.anyway_note}")
+    if ecl and _eclipse_handoff(T, ecl, cfg, result):
+        return finish_result(T, result, out, t0, rec, cfg)
     work = Path(cfg["general"].get("work_dir") or tempfile.gettempdir()) / f"{T.tool}_{uuid.uuid4().hex[:10]}"
     prog.log(f"[{T.target}] {rec['id']}  ({rec.get('n_frames')} frames, {rec.get('camera') or 'camera unknown'})")
     src = fs = None
     try:
-        files = rec["files"]
-        src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
-        if src.bayer is None and src.channels == 1 and rec.get("bayer"):
-            src.bayer = rec["bayer"]
-        short = sources.cut_short(src)
-        if short:
-            result["warnings"].append(short)
-            prog.log(f"    {short}")
+        src = _open_capture(rec, result, prog)
         master, hot, flat = calibrate(T, rec, src, cfg, calibration, result, prog.log)
         kind = rec.get("frame_kind") or "disc"
-        if kind == "surface":
-            times = None
-            try:
-                times = src.timestamps()
-            except Exception:  # noqa: BLE001
-                times = None
-            fs = stack.extract_surface(src.iter_frames(), src.n_frames, work, bayer=src.bayer, max_value=src.max_value,
-                                       frame_shape=(src.height, src.width), times=times, path=source_of(rec),
-                                       progress=prog.frames("reading frames"))
-            st = {"status": "ok"}
-            if ecl and T.mask_moon:
-                result["warnings"].append("a close-up during an eclipse: the Moon's limb is not masked (whole-disc "
-                                          "captures only)")
-        else:
-            mfn = moon_mask_fn(moon_ratio(t_mid, site)) if (ecl and T.mask_moon) else None
-            fs, st = stack.extract_disc(src, work, progress=prog.frames("reading frames"), mask_fn=mfn)
-            if mfn is not None:
-                result["moon_masks_found"] = mfn.state["found"]
+        fs, st = _extract(T, src, rec, kind, work, ecl, t_mid, site, result, prog)
         if fs is None:
             result.update(status=st["status"], reason=st.get("reason"))
             prog.log(f"    skipped: {st.get('reason')}")
@@ -586,47 +546,17 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
         result["extract"] = fs.info
         # ---- the gear check: the disc's size against the setup's image scale
         r_hint = fs.disc_radius
-        if gear is not None:
-            try:
-                ref = reference_image(fs)
-                fit = disks.fit_limb(ref, r_range=(0.8 * r_hint, 1.2 * r_hint) if r_hint else None)
-                msg = gearcheck.disc_check(gear, T.body, t_mid, fit, site, fs.info.get("median_saturated_fraction", 0.0))
-            except Exception as e:  # noqa: BLE001
-                msg = None
-                gear["disc_check"] = f"skipped: {type(e).__name__}: {e}"
-            if gear.get("measured_scale_arcsec_px"):
-                prog.log(f"    disc {2 * gear['disc']['radius_px']:.0f} px for {2 * gear['disc']['radius_arcsec']:.0f}\": "
-                         f"{gear['measured_scale_arcsec_px']:.3f}\"/px"
-                         + (f", effective focal length about {gear['implied_focal_mm']} mm" if gear.get("implied_focal_mm") else ""))
-            if msg:
-                gear["mismatches"].append(msg)
-                if not gear.get("confirmed"):
-                    result.update(status=GEAR_HELD, reason=f"gear check: {msg}")
-                    prog.log(f"    held back: {msg}")
-                    return result
-                result["warnings"].append(f"gear check (confirmed): {msg}")
+        if gear is not None and _gear_held(T, gear, fs, r_hint, t_mid, site, result, prog):
+            return result
         out.mkdir(parents=True, exist_ok=True)
         best_frames_ser(T, fs, cfg, rec, out, result, prog)
         # ---- stack
-        sres, sinfo = stack.stack(fs, cfg["stack"], None, prog.log, prog.frames("aligning and stacking"))
-        if sres is None:
-            result.update(status="failed", reason=sinfo.get("reason"))
+        stacked = _stack_capture(T, fs, cfg, rec, out, gear, result, prog)
+        if stacked is None:
             return finish_result(T, result, out, t0, rec, cfg)
-        result["stack"] = sinfo
-        result["session_health"] = capture_health(T, fs, out, rec, prog)
-        img, noise, scale = sres["image"], sres["noise"], float(sres["scale"])
-        if sinfo["frames_contributing"] < 10:
-            result["warnings"].append(f"only {sinfo['frames_contributing']} frames stacked: the result will be noisy")
-        if gear and gear.get("mirrored"):
-            img = np.ascontiguousarray(img[:, ::-1])
-            noise = None if noise is None else np.ascontiguousarray(noise[:, ::-1])
-            result["mirrored_corrected"] = True
-        moon = None
-        if ecl and kind != "surface" and T.mask_moon:
-            lum = to_lum(img)
-            moon, _mf = disks.moon_mask(lum, r_sun=(r_hint or 0) * scale or None, moon_ratio=moon_ratio(t_mid, site),
-                                        grow_px=max(3.0, 0.01 * min(lum.shape)))
-            result["moon_in_stack"] = moon is not None
+        img, noise, scale = stacked
+        moon = _moon_in_stack(img, r_hint, scale, t_mid, site, result) \
+            if (ecl and kind != "surface" and T.mask_moon) else None
         T.finish(T, result, out, img, noise, scale, cfg, gear, kind == "disc", fs, t_mid, site, moon,
                  r_hint * scale if r_hint else None, prog)
         result["capture_advice"] = capture_advice(T, fs, result, rec, out, prog)
@@ -644,6 +574,125 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
         if not keep_work and work.exists():
             shutil.rmtree(work, ignore_errors=True)
     return finish_result(T, result, out, t0, rec, cfg)
+
+
+def _new_result(T: DiscTool, rec, out, prev, gear):
+    """A capture's result as it starts (the capture's details, its own copy of the gear record);
+    returns (result, gear)."""
+    result = {k: rec.get(k) for k in ("id", "kind", "frame_kind", "camera", "filter", "date", "start_utc",
+                                      "duration_s", "n_frames", "gain", "exposure_ms", "files", "mosaic")}
+    if T.colour_sets:
+        result["colour_set"] = rec.get("colour_set")
+    result.update(tool=T.tool, version=T.version, target=T.target, output=str(out), base=str(runs.base_of(out)),
+                  previous=str(prev) if prev else None, warnings=[])
+    if gear is not None:
+        gear = dict(gear, mismatches=list(gear.get("mismatches") or []))
+        result["gear"] = gear
+    return result, gear
+
+
+def _eclipse_handoff(T: DiscTool, ecl, cfg, result) -> bool:
+    """A capture taken during an eclipse: noted in result; True when it is left to eclipseproc
+    (general.eclipse_frames other than process)."""
+    result["eclipse"] = {k: ecl[k] for k in ("type", "start", "end", "max", "how", "magnitude")}
+    say = (f"taken during the {eclipse_name(T, ecl)} of {ecl['max']:%Y-%m-%d} "
+           f"({ecl['how']}, {eclipse_window(ecl)})")
+    if cfg["general"]["eclipse_frames"] != "process":
+        result.update(status=HANDOFF, reason=f"{say}: {T.handoff_detail}; {T.tool} left them alone (set "
+                                             f"general.eclipse_frames = process to stack them here anyway)")
+        result["warnings"].append(result["reason"])
+        return True
+    result["warnings"].append(f"{say}: {T.anyway_note}")
+    return False
+
+
+def _open_capture(rec, result, prog):
+    """The capture's frames, opened (its Bayer pattern from the scan when the file has none); a file
+    cut short is a warning."""
+    files = rec["files"]
+    src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
+    if src.bayer is None and src.channels == 1 and rec.get("bayer"):
+        src.bayer = rec["bayer"]
+    short = sources.cut_short(src)
+    if short:
+        result["warnings"].append(short)
+        prog.log(f"    {short}")
+    return src
+
+
+def _extract(T: DiscTool, src, rec, kind, work, ecl, t_mid, site, result, prog):
+    """The frames read and cropped: a close-up of the surface as it is, a whole disc centred (during
+    an eclipse, with the Moon masked where the tool asks). Returns (frame set or None, status)."""
+    if kind == "surface":
+        times = None
+        try:
+            times = src.timestamps()
+        except Exception:  # noqa: BLE001
+            times = None
+        fs = stack.extract_surface(src.iter_frames(), src.n_frames, work, bayer=src.bayer, max_value=src.max_value,
+                                   frame_shape=(src.height, src.width), times=times, path=source_of(rec),
+                                   progress=prog.frames("reading frames"))
+        if ecl and T.mask_moon:
+            result["warnings"].append("a close-up during an eclipse: the Moon's limb is not masked (whole-disc "
+                                      "captures only)")
+        return fs, {"status": "ok"}
+    mfn = moon_mask_fn(moon_ratio(t_mid, site)) if (ecl and T.mask_moon) else None
+    fs, st = stack.extract_disc(src, work, progress=prog.frames("reading frames"), mask_fn=mfn)
+    if mfn is not None:
+        result["moon_masks_found"] = mfn.state["found"]
+    return fs, st
+
+
+def _gear_held(T: DiscTool, gear, fs, r_hint, t_mid, site, result, prog) -> bool:
+    """The disc's measured size against the gear's image scale. True when they disagree and the gear
+    isn't confirmed: the capture is held back (result's status GEAR_HELD)."""
+    try:
+        ref = reference_image(fs)
+        fit = disks.fit_limb(ref, r_range=(0.8 * r_hint, 1.2 * r_hint) if r_hint else None)
+        msg = gearcheck.disc_check(gear, T.body, t_mid, fit, site, fs.info.get("median_saturated_fraction", 0.0))
+    except Exception as e:  # noqa: BLE001
+        msg = None
+        gear["disc_check"] = f"skipped: {type(e).__name__}: {e}"
+    if gear.get("measured_scale_arcsec_px"):
+        prog.log(f"    disc {2 * gear['disc']['radius_px']:.0f} px for {2 * gear['disc']['radius_arcsec']:.0f}\": "
+                 f"{gear['measured_scale_arcsec_px']:.3f}\"/px"
+                 + (f", effective focal length about {gear['implied_focal_mm']} mm" if gear.get("implied_focal_mm") else ""))
+    if msg:
+        gear["mismatches"].append(msg)
+        if not gear.get("confirmed"):
+            result.update(status=GEAR_HELD, reason=f"gear check: {msg}")
+            prog.log(f"    held back: {msg}")
+            return True
+        result["warnings"].append(f"gear check (confirmed): {msg}")
+    return False
+
+
+def _stack_capture(T: DiscTool, fs, cfg, rec, out, gear, result, prog):
+    """The capture stacked, mirrored back for a mirroring setup: (image, noise, scale), or None when
+    stacking failed (result says why)."""
+    sres, sinfo = stack.stack(fs, cfg["stack"], None, prog.log, prog.frames("aligning and stacking"))
+    if sres is None:
+        result.update(status="failed", reason=sinfo.get("reason"))
+        return None
+    result["stack"] = sinfo
+    result["session_health"] = capture_health(T, fs, out, rec, prog)
+    img, noise, scale = sres["image"], sres["noise"], float(sres["scale"])
+    if sinfo["frames_contributing"] < 10:
+        result["warnings"].append(f"only {sinfo['frames_contributing']} frames stacked: the result will be noisy")
+    if gear and gear.get("mirrored"):
+        img = np.ascontiguousarray(img[:, ::-1])
+        noise = None if noise is None else np.ascontiguousarray(noise[:, ::-1])
+        result["mirrored_corrected"] = True
+    return img, noise, scale
+
+
+def _moon_in_stack(img, r_hint, scale, t_mid, site, result):
+    """During an eclipse: the Moon's disc in the stacked Sun, as a mask (None if not found)."""
+    lum = to_lum(img)
+    moon, _mf = disks.moon_mask(lum, r_sun=(r_hint or 0) * scale or None, moon_ratio=moon_ratio(t_mid, site),
+                                grow_px=max(3.0, 0.01 * min(lum.shape)))
+    result["moon_in_stack"] = moon is not None
+    return moon
 
 
 def capture_advice(T: DiscTool, fs, result, rec, out, prog) -> dict:
