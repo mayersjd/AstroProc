@@ -440,92 +440,98 @@ def _cmd_list(args, cfg, rep: Reporter) -> int:
     return EXIT_OK if items else EXIT_NOTHING
 
 
-def _cmd_pipeline(args, cfg, rep: Reporter) -> int:
+def _pipeline_root(cfg, rep: Reporter):
+    """(--root, the library, the folder inside it or None, the output folder); None when --root is
+    missing or not a folder (the error is reported)."""
     from . import catalog as catmod
-
     root = cfg["general"].get("root")
     if not root:
         rep.error("--root is required (or set general.root in the config)")
         rep.run_done("error", {})
-        return EXIT_ARGS
+        return None
     root = Path(root)
     if not root.is_dir():
         rep.error(f"folder not found: {root}")
         rep.run_done("error", {})
-        return EXIT_ARGS
+        return None
     library = catmod.library_root(root, cfg["general"]["targets"])
     only = root if library != root else None             # --root is a folder inside the library
     cfg["general"]["root"] = str(library)
     out_root = catmod.out_root_of(cfg)
     cfg["general"]["output_dir"] = str(out_root)
-    mode = "overwrite" if args.overwrite else ("skip_done" if args.skip_done else "reprocess")
-    select = _selector(args) if args.command != "scan" else None
-    if only is not None:
-        rep.info(f"library: {library}; captures only from {root}")
-        inner = select
+    return root, library, only, out_root
 
-        def select(c):
-            return any(catmod.within(f, only) for f in c.get("files", [])) and (inner is None or inner(c))
-        select.force = getattr(inner, "force", set())
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
-    review = args.command == "run" and cfg["general"]["review"]
-    pause_at = next((st for st in stages[:-1] if st in cfg["general"]["review_points"]), None) if review else None
 
-    from . import gearcheck, pipeline
-    cat = None
+def _within_only(select, only):
+    """The capture selector limited to captures whose files are inside the folder `only`."""
+    from . import catalog as catmod
+    inner = select
+
+    def select(c):
+        return any(catmod.within(f, only) for f in c.get("files", [])) and (inner is None or inner(c))
+    select.force = getattr(inner, "force", set())
+    return select
+
+
+def _saved_catalog(out_root, cfg):
+    """The catalogue already in the output folder, or None."""
+    from . import catalog as catmod
     if (out_root / "catalog.json").exists():
         try:
-            cat = catmod.load_catalog(out_root, cfg["general"]["targets"])
+            return catmod.load_catalog(out_root, cfg["general"]["targets"])
         except (OSError, ValueError):
-            cat = None
-    known = [c for c in (cat or {}).get("captures", []) if not c.get("error") and (not select or select(c))]
-    rep.run_start(stages, root, out_root,
-                  [{"name": c["id"], "source": pipeline._source_of(c), "date": c.get("date"),
-                    "planet": c.get("planet"), "out": c["output"]} for c in known])
-    _warn_ignored(rep)
+            return None
+    return None
 
-    outputs: dict = {}
-    if "scan" in stages:
-        cat = pipeline.stage_scan(cfg, rep, only)
-        outputs["scan"] = {"catalog_csv": str(out_root / "catalog.csv"), "catalog_json": str(out_root / "catalog.json")}
-        if not cat["captures"]:
-            rep.warning(_nothing_found(root, cfg))
-            rep.run_done("nothing", outputs)
-            return EXIT_NOTHING
-        # gear check against the captures' headers (camera model, EXIF lens), for the captures to do
-        sel = select or (_selector(args) if args.command != "scan" else None)
-        todo, skipped, excluded = pipeline.plan_captures(cat, cfg, sel, mode, getattr(args, "out", None))
-        infos = pipeline.gear_checks([t[0] for t in todo], args.gear_setup, args.gear_confirmed, rep)
-        catmod.save_catalog(cat, out_root, rep.warning)
-        gear_lines = gearcheck.group_mismatches(pipeline.unconfirmed(infos))
-        for i in infos.values():
-            if i.get("mismatches") and i.get("confirmed"):
-                rep.info("gear check (confirmed): " + "; ".join(i["mismatches"]))
-        review_out = {"catalog_csv": str(out_root / "catalog.csv"), "catalog_json": str(out_root / "catalog.json"),
-                      "images": []}
-        if gear_lines or (pause_at == "scan" and args.command == "run"):
-            if gear_lines:
-                msg = _gear_message(gear_lines, args, root)
-            else:
-                again = sum(1 for _r, _o, prev in todo if prev)
-                msg = (f"check {out_root / 'catalog.csv'}: {len(todo)} captures to process"
-                       + (f" ({again} again, into new folders; their earlier results are kept)" if again else "")
-                       + (f", {len(skipped)} already processed (skipped)" if skipped else "")
-                       + ". Set process = no for any capture to leave out, or correct its planet; "
-                       + f"then resume with: {_resume_command(args, root)}")
-            rep.review_needed(msg, review_out)
-            rep.run_done("paused", outputs)
-            return EXIT_PAUSED
-        if args.command == "scan":
-            rep.run_done("ok", outputs)
-            return EXIT_OK
 
-    # ---- process
-    if cat is None:
-        rep.info("no catalogue yet: scanning first")
-        cat = pipeline.stage_scan(cfg, rep, only)
-    else:
-        cat = catmod.load_catalog(out_root, cfg["general"]["targets"])    # with any catalog.csv edits
+def _scan_review_message(todo, skipped, out_root, args, root) -> str:
+    """The review message after a scan: what will be processed, and how to resume."""
+    again = sum(1 for _r, _o, prev in todo if prev)
+    return (f"check {out_root / 'catalog.csv'}: {len(todo)} captures to process"
+            + (f" ({again} again, into new folders; their earlier results are kept)" if again else "")
+            + (f", {len(skipped)} already processed (skipped)" if skipped else "")
+            + ". Set process = no for any capture to leave out, or correct its planet; "
+            + f"then resume with: {_resume_command(args, root)}")
+
+
+def _scan_stage(args, cfg, rep: Reporter, ctx: dict, outputs: dict):
+    """The scan, then the gear check and the review pause. Returns (catalogue, exit code or None
+    to carry on)."""
+    from . import catalog as catmod
+    from . import gearcheck, pipeline
+    root, only, out_root, select, mode = ctx["root"], ctx["only"], ctx["out_root"], ctx["select"], ctx["mode"]
+    cat = pipeline.stage_scan(cfg, rep, only)
+    outputs["scan"] = {"catalog_csv": str(out_root / "catalog.csv"), "catalog_json": str(out_root / "catalog.json")}
+    if not cat["captures"]:
+        rep.warning(_nothing_found(root, cfg))
+        rep.run_done("nothing", outputs)
+        return cat, EXIT_NOTHING
+    # gear check against the captures' headers (camera model, EXIF lens), for the captures to do
+    sel = select or (_selector(args) if args.command != "scan" else None)
+    todo, skipped, excluded = pipeline.plan_captures(cat, cfg, sel, mode, getattr(args, "out", None))
+    infos = pipeline.gear_checks([t[0] for t in todo], args.gear_setup, args.gear_confirmed, rep)
+    catmod.save_catalog(cat, out_root, rep.warning)
+    gear_lines = gearcheck.group_mismatches(pipeline.unconfirmed(infos))
+    for i in infos.values():
+        if i.get("mismatches") and i.get("confirmed"):
+            rep.info("gear check (confirmed): " + "; ".join(i["mismatches"]))
+    review_out = {"catalog_csv": str(out_root / "catalog.csv"), "catalog_json": str(out_root / "catalog.json"),
+                  "images": []}
+    if gear_lines or (ctx["pause_at"] == "scan" and args.command == "run"):
+        msg = (_gear_message(gear_lines, args, root) if gear_lines
+               else _scan_review_message(todo, skipped, out_root, args, root))
+        rep.review_needed(msg, review_out)
+        rep.run_done("paused", outputs)
+        return cat, EXIT_PAUSED
+    if args.command == "scan":
+        rep.run_done("ok", outputs)
+        return cat, EXIT_OK
+    return cat, None
+
+
+def _process_args_problem(args, cat, select, rep: Reporter, outputs: dict) -> int | None:
+    """EXIT_ARGS (reported) when --only names nothing in the catalogue or --out matches other than
+    one capture; None when the arguments are fine."""
     missing = [i for i in only_ids(args) if not any(picked(c["id"], [i]) for c in cat["captures"])]
     if missing:
         rep.error("--only: no planet, folder or capture called " + ", ".join(f"'{m}'" for m in missing)
@@ -538,6 +544,22 @@ def _cmd_pipeline(args, cfg, rep: Reporter) -> int:
             rep.error(f"--out needs exactly one capture, but {len(cands)} match: narrow it with --match")
             rep.run_done("error", outputs)
             return EXIT_ARGS
+    return None
+
+
+def _process_stage(args, cfg, rep: Reporter, ctx: dict, cat, outputs: dict) -> int:
+    """Process the captures (scanning first when there is no catalogue yet)."""
+    from . import catalog as catmod
+    from . import gearcheck, pipeline
+    root, only, out_root, select, mode = ctx["root"], ctx["only"], ctx["out_root"], ctx["select"], ctx["mode"]
+    if cat is None:
+        rep.info("no catalogue yet: scanning first")
+        cat = pipeline.stage_scan(cfg, rep, only)
+    else:
+        cat = catmod.load_catalog(out_root, cfg["general"]["targets"])    # with any catalog.csv edits
+    bad = _process_args_problem(args, cat, select, rep, outputs)
+    if bad is not None:
+        return bad
     status, summary, outs = pipeline.stage_process(cfg, cat, rep, select, mode, args.keep_work, args.out,
                                                    out_root / "catalog.json", limit=args.limit,
                                                    gear_choice=args.gear_setup, gear_confirmed=args.gear_confirmed)
@@ -550,6 +572,35 @@ def _cmd_pipeline(args, cfg, rep: Reporter) -> int:
         return EXIT_PAUSED
     rep.run_done(status, outputs)
     return {"ok": EXIT_OK, "nothing": EXIT_NOTHING}.get(status, EXIT_FAILED)
+
+
+def _cmd_pipeline(args, cfg, rep: Reporter) -> int:
+    from . import pipeline
+    where = _pipeline_root(cfg, rep)
+    if where is None:
+        return EXIT_ARGS
+    root, library, only, out_root = where
+    mode = "overwrite" if args.overwrite else ("skip_done" if args.skip_done else "reprocess")
+    select = _selector(args) if args.command != "scan" else None
+    if only is not None:
+        rep.info(f"library: {library}; captures only from {root}")
+        select = _within_only(select, only)
+    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    review = args.command == "run" and cfg["general"]["review"]
+    pause_at = next((st for st in stages[:-1] if st in cfg["general"]["review_points"]), None) if review else None
+    cat = _saved_catalog(out_root, cfg)
+    known = [c for c in (cat or {}).get("captures", []) if not c.get("error") and (not select or select(c))]
+    rep.run_start(stages, root, out_root,
+                  [{"name": c["id"], "source": pipeline._source_of(c), "date": c.get("date"),
+                    "planet": c.get("planet"), "out": c["output"]} for c in known])
+    _warn_ignored(rep)
+    ctx = {"root": root, "only": only, "out_root": out_root, "select": select, "mode": mode, "pause_at": pause_at}
+    outputs: dict = {}
+    if "scan" in stages:
+        cat, code = _scan_stage(args, cfg, rep, ctx, outputs)
+        if code is not None:
+            return code
+    return _process_stage(args, cfg, rep, ctx, cat, outputs)
 
 
 def _cmd_file(args, cfg, rep: Reporter) -> int:
