@@ -196,6 +196,33 @@ def _when(t, span, clock: Clock, n: int) -> str:
 
 
 # ============================================================================ nights (deep sky, comets)
+class _Night:
+    """One light group's timeline as night_findings reads it: the times, the measurements raw and
+    smoothed, and their clear levels."""
+
+    def __init__(self, t, col, sm, clear, group, clock):
+        self.t, self.col, self.sm, self.group, self.clock = t, col, sm, group, clock
+        self.n = len(t)
+        self.base_s, self.base_f, self.base_e, self.base_k = (clear["stars"], clear["fwhm_px"], clear["elongation"],
+                                                              clear["sky"])
+        self.base_t = _pct(col["transparency"], 80)
+
+    def mask(self, k, test):
+        v = self.sm[k]
+        return np.isfinite(v) & test(v)
+
+    def peak(self, k, span, worst):
+        v = self.sm[k][span[0]:span[1] + 1]
+        v = v[np.isfinite(v)]
+        return float(worst(v)) if v.size else float("nan")
+
+    def when(self, sp) -> str:
+        return _when(self.t, sp, self.clock, self.n)
+
+    def finding(self, kind, msg, sp, **numbers) -> dict:
+        return finding(kind, msg, self.group, self.t, sp, self.clock, **numbers)
+
+
 def night_findings(rows: list[dict], group: str, clock: Clock, limits: dict | None = None) -> tuple[list[dict], dict]:
     """The timeline of one light group. rows: {"t" (s from the session's start), "stars", "fwhm",
     "elong", "sky", and after registration "transparency" (1 = the clearest), "x", "y" (where the
@@ -213,126 +240,165 @@ def night_findings(rows: list[dict], group: str, clock: Clock, limits: dict | No
     if n < MIN_FRAMES:
         return out, clear
 
-    def mask(k, test):
-        v = sm[k]
-        return np.isfinite(v) & test(v)
-
-    base_s, base_f, base_e, base_k = clear["stars"], clear["fwhm_px"], clear["elongation"], clear["sky"]
-    base_t = _pct(col["transparency"], 80)
-    m_stars = mask("stars", lambda v: v < STAR_DROP * base_s) if base_s > 0 else np.zeros(n, bool)
-    m_sky = mask("sky", lambda v: v > SKY_RISE * base_k) if base_k > 0 else np.zeros(n, bool)
-    m_tr = mask("transparency", lambda v: v < TRANSPARENCY_DROP * base_t) if base_t > 0 else np.zeros(n, bool)
-    m_fw = mask("fwhm", lambda v: v > lim["fwhm"] * base_f) if base_f > 0 else np.zeros(n, bool)
-    e_lim = max(lim["elong"], lim["elong_ratio"] * base_e) if math.isfinite(base_e) else lim["elong"]
-    m_el = mask("elong", lambda v: v > e_lim)
-    r_sky, r_tr, r_fw, r_el = runs(m_sky), runs(m_tr), runs(m_fw), runs(m_el)
+    nt = _Night(t, col, sm, clear, group, clock)
+    m_stars, r_sky, r_tr, r_fw, r_el = _night_runs(nt, lim)
     used: set[tuple[str, tuple[int, int]]] = set()
-
-    def peak(k, span, worst):
-        v = sm[k][span[0]:span[1] + 1]
-        v = v[np.isfinite(v)]
-        return float(worst(v)) if v.size else float("nan")
-
-    events: list[tuple[int, dict]] = []
-    for sp in runs(m_stars):
-        fall = 1 - peak("stars", sp, np.min) / base_s
-        sky = [r for r in r_sky if _overlap(r, sp)]
-        tr = [r for r in r_tr if _overlap(r, sp)]
-        el = [r for r in r_el if _overlap(r, sp)]
-        fw = [r for r in r_fw if _overlap(r, sp)]
-        when = _when(t, sp, clock, n)
-        if el:
-            used.update(("elong", r) for r in el)
-            e = peak("elong", sp, np.max)
-            msg = (f"stars elongated (up to {e:.2f}, usually {base_e:.2f}) and {fall:.0%} fewer were found {when}: "
-                   "trailing, wind or a cable snag")
-            events.append((sp[0], finding("trailing", msg, group, t, sp, clock, elongation_max=e, star_fall=fall)))
-            continue
-        if sky or tr:
-            used.update([("sky", r) for r in sky] + [("transparency", r) for r in tr])
-            bits = [f"star count fell {fall:.0%}"]
-            nums = {"star_fall": fall}
-            if sky:
-                rise = peak("sky", sp, np.max) / base_k
-                bits.append(f"the sky rose {rise:.1f}x")
-                nums["sky_rise"] = rise
-            if tr:
-                dim = 1 - peak("transparency", sp, np.min) / base_t
-                bits.append(f"the stars dimmed {dim:.0%}")
-                nums["dimming"] = dim
-            msg = " and ".join([", ".join(bits[:-1]), bits[-1]] if len(bits) > 2 else bits) + f" {when}: cloud or haze"
-            events.append((sp[0], finding("cloud", msg, group, t, sp, clock, **nums)))
-            continue
-        if fw:
-            used.update(("fwhm", r) for r in fw)
-            g = peak("fwhm", sp, np.max) / base_f
-            msg = (f"stars swelled {g:.1f}x and {fall:.0%} fewer were found {when}: the focus slipped, dew on the "
-                   "optics, or poor seeing")
-            events.append((sp[0], finding("soft", msg, group, t, sp, clock, fwhm_rise=g, star_fall=fall)))
-            continue
-        msg = (f"star count fell {fall:.0%} {when}, with the sky unchanged: thin high cloud, dew on the optics, "
-               "or the target sinking low")
-        events.append((sp[0], finding("fewer_stars", msg, group, t, sp, clock, star_fall=fall)))
-    for sp in r_sky:
-        if ("sky", sp) in used:
-            continue
-        rise = peak("sky", sp, np.max) / base_k
-        why = ("dawn, the Moon rising, or a light nearby" if sp[1] == n - 1 else
-               "the Moon, a light nearby, or cloud lit by the town" if sp[0] > 0 else
-               "twilight not yet over, or the Moon setting")
-        msg = (f"the sky brightened {rise:.1f}x {_when(t, sp, clock, n)}: {why}"
-               + (" (frames above 2.5x are rejected)" if rise > SKY_REJECT else ""))
-        events.append((sp[0], finding("sky", msg, group, t, sp, clock, sky_rise=rise)))
-    for sp in r_tr:
-        if ("transparency", sp) in used:
-            continue
-        dim = 1 - peak("transparency", sp, np.min) / base_t
-        msg = f"the stars dimmed {dim:.0%} {_when(t, sp, clock, n)}, the star count holding: thin cloud or haze"
-        events.append((sp[0], finding("haze", msg, group, t, sp, clock, dimming=dim)))
-    for sp in r_el:
-        if ("elong", sp) in used:
-            continue
-        e = peak("elong", sp, np.max)
-        msg = (f"stars elongated {_when(t, sp, clock, n)} (up to {e:.2f}, usually {base_e:.2f}): trailing, wind "
-               "or a cable snag")
-        events.append((sp[0], finding("trailing", msg, group, t, sp, clock, elongation_max=e)))
-    for sp in r_fw:
-        if ("fwhm", sp) in used:
-            continue
-        g = peak("fwhm", sp, np.max) / base_f
-        msg = f"star size up {g:.1f}x {_when(t, sp, clock, n)}: the seeing worsened, the focus slipped, or dew"
-        events.append((sp[0], finding("soft", msg, group, t, sp, clock, fwhm_rise=g)))
+    events = [_star_event(nt, sp, r_sky, r_tr, r_el, r_fw, used) for sp in runs(m_stars)]
+    events += _sky_events(nt, r_sky, used) + _haze_events(nt, r_tr, used)
+    events += _trailing_events(nt, r_el, used) + _soft_events(nt, r_fw, used)
     events.sort(key=lambda e: e[0])
     out += [e for _i, e in events]
     busy = [(f["t_start"], f["t_end"]) for f in out if "t_start" in f]
-
-    # cooling: star size falling over the first part of the night, then settling
-    fw = sm["fwhm"]
-    half = fw[n // 2:]
-    settled = float(np.nanmedian(half)) if np.isfinite(half).any() else float("nan")
-    if math.isfinite(settled) and settled > 0 and math.isfinite(fw[0]) and fw[0] >= COOLING_RATIO * settled:
-        k = next((i for i in range(n) if math.isfinite(fw[i]) and fw[i] <= 1.05 * settled), None)
-        if k is not None and k >= MIN_RUN and k <= 0.6 * n and t[k] - t[0] >= COOLING_MIN_S:
-            msg = (f"star size fell from {fw[0]:.1f} to {settled:.1f} px over the first {duration(t[k] - t[0])}, "
-                   "then settled: the optics were still cooling (set the telescope out an hour earlier, or "
-                   "refocus once it has settled)")
-            out.insert(0, finding("cooling", msg, group, t, (0, k), clock, fwhm_start=float(fw[0]),
-                                  fwhm_settled=settled))
-            busy.append((t[0], t[k]))
-    # focus drift: star size rising steadily, away from the events above
-    keep = np.array([not any(a <= x <= b for a, b in busy) for x in t])
-    if keep.sum() >= MIN_FRAMES and np.ptp(t[keep]) >= FOCUS_MIN_S:
-        rise, r = trend(t[keep], col["fwhm"][keep])
-        if rise >= FOCUS_DRIFT and r >= TREND_R:
-            v = col["fwhm"][keep]
-            msg = (f"star size grew steadily, {rise:.0%} over {duration(np.ptp(t[keep]))}: the focus drifting as the "
-                   "telescope cools; refocus every hour or so, or after the temperature drops a degree or two")
-            out.append(finding("focus_drift", msg, group, t, (int(np.argmax(keep)), n - 1 - int(np.argmax(keep[::-1]))),
-                               clock, rise=rise, correlation=r, fwhm_first=_pct(v[:max(3, len(v) // 5)], 50),
-                               fwhm_last=_pct(v[-max(3, len(v) // 5):], 50)))
+    _cooling(nt, out, busy)
+    out += _focus_drift(nt, busy)
     # drift and dithering (after registration)
     out += drift_findings(rows, group, clock, t)
     return out, clear
+
+
+def _night_runs(nt: _Night, lim: dict):
+    """The frames with too few stars, and the runs of a bright sky, dimmed stars, swollen stars and
+    elongated stars, each against the group's clear level."""
+    n = nt.n
+    base_s, base_f, base_e, base_k, base_t = nt.base_s, nt.base_f, nt.base_e, nt.base_k, nt.base_t
+    m_stars = nt.mask("stars", lambda v: v < STAR_DROP * base_s) if base_s > 0 else np.zeros(n, bool)
+    m_sky = nt.mask("sky", lambda v: v > SKY_RISE * base_k) if base_k > 0 else np.zeros(n, bool)
+    m_tr = nt.mask("transparency", lambda v: v < TRANSPARENCY_DROP * base_t) if base_t > 0 else np.zeros(n, bool)
+    m_fw = nt.mask("fwhm", lambda v: v > lim["fwhm"] * base_f) if base_f > 0 else np.zeros(n, bool)
+    e_lim = max(lim["elong"], lim["elong_ratio"] * base_e) if math.isfinite(base_e) else lim["elong"]
+    m_el = nt.mask("elong", lambda v: v > e_lim)
+    return m_stars, runs(m_sky), runs(m_tr), runs(m_fw), runs(m_el)
+
+
+def _star_event(nt: _Night, sp, r_sky, r_tr, r_el, r_fw, used) -> tuple[int, dict]:
+    """One run of too few stars, named by what came with it: elongated stars, a bright sky or dimmed
+    stars, swollen stars, or nothing else. The runs it explains go into used."""
+    fall = 1 - nt.peak("stars", sp, np.min) / nt.base_s
+    sky = [r for r in r_sky if _overlap(r, sp)]
+    tr = [r for r in r_tr if _overlap(r, sp)]
+    el = [r for r in r_el if _overlap(r, sp)]
+    fw = [r for r in r_fw if _overlap(r, sp)]
+    when = nt.when(sp)
+    if el:
+        used.update(("elong", r) for r in el)
+        e = nt.peak("elong", sp, np.max)
+        msg = (f"stars elongated (up to {e:.2f}, usually {nt.base_e:.2f}) and {fall:.0%} fewer were found {when}: "
+               "trailing, wind or a cable snag")
+        return sp[0], nt.finding("trailing", msg, sp, elongation_max=e, star_fall=fall)
+    if sky or tr:
+        used.update([("sky", r) for r in sky] + [("transparency", r) for r in tr])
+        return sp[0], _cloud(nt, sp, fall, when, sky, tr)
+    if fw:
+        used.update(("fwhm", r) for r in fw)
+        g = nt.peak("fwhm", sp, np.max) / nt.base_f
+        msg = (f"stars swelled {g:.1f}x and {fall:.0%} fewer were found {when}: the focus slipped, dew on the "
+               "optics, or poor seeing")
+        return sp[0], nt.finding("soft", msg, sp, fwhm_rise=g, star_fall=fall)
+    msg = (f"star count fell {fall:.0%} {when}, with the sky unchanged: thin high cloud, dew on the optics, "
+           "or the target sinking low")
+    return sp[0], nt.finding("fewer_stars", msg, sp, star_fall=fall)
+
+
+def _cloud(nt: _Night, sp, fall, when, sky, tr) -> dict:
+    """Fewer stars with a brighter sky or dimmer stars: cloud or haze."""
+    bits = [f"star count fell {fall:.0%}"]
+    nums = {"star_fall": fall}
+    if sky:
+        rise = nt.peak("sky", sp, np.max) / nt.base_k
+        bits.append(f"the sky rose {rise:.1f}x")
+        nums["sky_rise"] = rise
+    if tr:
+        dim = 1 - nt.peak("transparency", sp, np.min) / nt.base_t
+        bits.append(f"the stars dimmed {dim:.0%}")
+        nums["dimming"] = dim
+    msg = " and ".join([", ".join(bits[:-1]), bits[-1]] if len(bits) > 2 else bits) + f" {when}: cloud or haze"
+    return nt.finding("cloud", msg, sp, **nums)
+
+
+def _sky_events(nt: _Night, r_sky, used) -> list[tuple[int, dict]]:
+    """Runs of a brighter sky that no star-count drop explained."""
+    events = []
+    for sp in r_sky:
+        if ("sky", sp) in used:
+            continue
+        rise = nt.peak("sky", sp, np.max) / nt.base_k
+        why = ("dawn, the Moon rising, or a light nearby" if sp[1] == nt.n - 1 else
+               "the Moon, a light nearby, or cloud lit by the town" if sp[0] > 0 else
+               "twilight not yet over, or the Moon setting")
+        msg = (f"the sky brightened {rise:.1f}x {nt.when(sp)}: {why}"
+               + (" (frames above 2.5x are rejected)" if rise > SKY_REJECT else ""))
+        events.append((sp[0], nt.finding("sky", msg, sp, sky_rise=rise)))
+    return events
+
+
+def _haze_events(nt: _Night, r_tr, used) -> list[tuple[int, dict]]:
+    """Runs of dimmer stars with the star count holding."""
+    events = []
+    for sp in r_tr:
+        if ("transparency", sp) in used:
+            continue
+        dim = 1 - nt.peak("transparency", sp, np.min) / nt.base_t
+        msg = f"the stars dimmed {dim:.0%} {nt.when(sp)}, the star count holding: thin cloud or haze"
+        events.append((sp[0], nt.finding("haze", msg, sp, dimming=dim)))
+    return events
+
+
+def _trailing_events(nt: _Night, r_el, used) -> list[tuple[int, dict]]:
+    """Runs of elongated stars with the star count holding."""
+    events = []
+    for sp in r_el:
+        if ("elong", sp) in used:
+            continue
+        e = nt.peak("elong", sp, np.max)
+        msg = (f"stars elongated {nt.when(sp)} (up to {e:.2f}, usually {nt.base_e:.2f}): trailing, wind "
+               "or a cable snag")
+        events.append((sp[0], nt.finding("trailing", msg, sp, elongation_max=e)))
+    return events
+
+
+def _soft_events(nt: _Night, r_fw, used) -> list[tuple[int, dict]]:
+    """Runs of swollen stars with the star count holding."""
+    events = []
+    for sp in r_fw:
+        if ("fwhm", sp) in used:
+            continue
+        g = nt.peak("fwhm", sp, np.max) / nt.base_f
+        msg = f"star size up {g:.1f}x {nt.when(sp)}: the seeing worsened, the focus slipped, or dew"
+        events.append((sp[0], nt.finding("soft", msg, sp, fwhm_rise=g)))
+    return events
+
+
+def _cooling(nt: _Night, out: list[dict], busy: list) -> None:
+    """Cooling: star size falling over the first part of the night, then settling. Put first in out."""
+    t, n, fw = nt.t, nt.n, nt.sm["fwhm"]
+    half = fw[n // 2:]
+    settled = float(np.nanmedian(half)) if np.isfinite(half).any() else float("nan")
+    if not (math.isfinite(settled) and settled > 0 and math.isfinite(fw[0]) and fw[0] >= COOLING_RATIO * settled):
+        return
+    k = next((i for i in range(n) if math.isfinite(fw[i]) and fw[i] <= 1.05 * settled), None)
+    if k is not None and k >= MIN_RUN and k <= 0.6 * n and t[k] - t[0] >= COOLING_MIN_S:
+        msg = (f"star size fell from {fw[0]:.1f} to {settled:.1f} px over the first {duration(t[k] - t[0])}, "
+               "then settled: the optics were still cooling (set the telescope out an hour earlier, or "
+               "refocus once it has settled)")
+        out.insert(0, nt.finding("cooling", msg, (0, k), fwhm_start=float(fw[0]), fwhm_settled=settled))
+        busy.append((t[0], t[k]))
+
+
+def _focus_drift(nt: _Night, busy: list) -> list[dict]:
+    """Focus drift: star size rising steadily, away from the events found before."""
+    t, n, col = nt.t, nt.n, nt.col
+    keep = np.array([not any(a <= x <= b for a, b in busy) for x in t])
+    if keep.sum() < MIN_FRAMES or np.ptp(t[keep]) < FOCUS_MIN_S:
+        return []
+    rise, r = trend(t[keep], col["fwhm"][keep])
+    if not (rise >= FOCUS_DRIFT and r >= TREND_R):
+        return []
+    v = col["fwhm"][keep]
+    msg = (f"star size grew steadily, {rise:.0%} over {duration(np.ptp(t[keep]))}: the focus drifting as the "
+           "telescope cools; refocus every hour or so, or after the temperature drops a degree or two")
+    return [nt.finding("focus_drift", msg, (int(np.argmax(keep)), n - 1 - int(np.argmax(keep[::-1]))),
+                       rise=rise, correlation=r, fwhm_first=_pct(v[:max(3, len(v) // 5)], 50),
+                       fwhm_last=_pct(v[-max(3, len(v) // 5):], 50))]
 
 
 def drift_findings(rows: list[dict], group: str, clock: Clock, t: np.ndarray) -> list[dict]:
