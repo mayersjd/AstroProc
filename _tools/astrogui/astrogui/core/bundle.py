@@ -203,14 +203,7 @@ Inside:
 """
 
 
-def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
-                folder: Path | None = None, now: dt.datetime | None = None) -> Bundle:
-    """Write the bundle for `job` and return it. Raises OSError when the zip can't be written."""
-    tools_dir = Path(tools_dir)
-    scrub = make_scrubber(job, tools_dir, library)
-    notes: list[str] = []
-
-    # ---- gather
+def _gather_log(job: Job, notes: list[str]) -> str | None:
     log = None
     if job.log_path:
         try:
@@ -219,6 +212,11 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
             pass
     if log is None:
         notes.append("no log: the run has not started, or its log file is gone")
+    return log
+
+
+def _gather_settings(job: Job, tools: dict[str, Tool]) -> list[tuple[str, str]]:
+    """The run's own settings file (or the settings it was given) and the tool's settings file."""
     settings: list[tuple[str, str]] = []
     if job.config_path:
         text = _read(Path(job.config_path))
@@ -232,6 +230,11 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
         text = _read(own)
         if text is not None:
             settings.append((f"settings/{own.name}", text))
+    return settings
+
+
+def _gather_reports(job: Job, notes: list[str]) -> list[tuple[str, str]]:
+    """(where, text) for each report.json the run wrote, up to MAX_REPORTS."""
     found = find_reports(job)
     if len(found) > MAX_REPORTS:
         notes.append(f"only the first {MAX_REPORTS} of the report.json files are included")
@@ -244,22 +247,31 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
             reports.append((f"{p.parent.parent.name}/{p.parent.name}", text))
     if not found:
         notes.append("no report.json: the run wrote none (it may have stopped before that)")
+    return reports
+
+
+def _gather_crash(job: Job) -> str | None:
     crash = _read(Path(job.crash_file)) if job.crash_file else None     # the tool's crash.txt (#241)
     if crash is None and job.traceback:
         crash = f"Error: {job.error}\n\n{job.traceback}"
+    return crash
 
-    # ---- learn what is private, from everything, before writing anything
-    if not _learn_site(scrub, tools_dir):
-        notes.append("the site file could not be read: check the bundle for your site with care")
-    job_data = job.to_dict()
-    # AstroProc names a run after its folder; when that is the library, its name says no more than
-    # the path did
+
+def _bundle_title(job: Job, library: str, job_data: dict) -> str:
+    """The run's title. AstroProc names a run after its folder; when that is the library, its name
+    says no more than the path did."""
     title = job.describe()
     if job.root and library and os.path.normcase(os.path.normpath(job.root)) \
             == os.path.normcase(os.path.normpath(library)):
         title = title.replace(f" - {Path(job.root).name}", " - <library>")
         if job_data.get("title"):
             job_data["title"] = title
+    return title
+
+
+def _learn_private(scrub: Scrubber, job: Job, job_data: dict, log: str | None, crash: str | None,
+                   settings: list[tuple[str, str]], reports: list[tuple[str, str]]) -> None:
+    """Learn what is private from everything, before anything is written."""
     scrub.learn(job_data)
     for text in [job.extra, " ".join(f'"{a}"' if " " in a else a for a in job.argv), log or "", crash or ""]:
         scrub.learn_text(text)
@@ -271,7 +283,8 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
         except ValueError:
             scrub.learn_text(text)
 
-    # ---- scrub
+
+def _scrub_job_data(job_data: dict) -> None:
     if job_data.get("site_name") not in ("", "auto"):
         job_data["site_name"] = "<removed>"
     for key in ("argv",):                 # an argument that follows --site or --site-name is the site
@@ -280,8 +293,14 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
             if a in ("--site", "--site-name"):
                 args[i + 1] = "<removed>"
         job_data[key] = args
+
+
+def _bundle_entries(scrub: Scrubber, job: Job, job_data: dict, title: str, versions_data: dict,
+                    log: str | None, crash: str | None, settings: list[tuple[str, str]],
+                    reports: list[tuple[str, str]], notes: list[str]) -> list[tuple[str, str]]:
+    """The scrubbed (name, text) entries of the zip, README first."""
     entries: list[tuple[str, str]] = [
-        ("versions.json", scrub.json_text(json.dumps(versions(tools, tools_dir, job)))),
+        ("versions.json", scrub.json_text(json.dumps(versions_data))),
         ("job.json", scrub.json_text(json.dumps(job_data))),
     ]
     if log is not None:
@@ -299,14 +318,18 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
     readme = README.format(title=scrub.text(title), status=job.status, exit_code=job.exit_code,
                            files=listed)
     entries.insert(0, ("README.txt", readme))
+    return entries
 
-    # ---- write
+
+def _write_zip(entries: list[tuple[str, str]], tool_name: str, folder: Path | None,
+               now: dt.datetime | None) -> Path:
+    """Write the zip (never over an earlier bundle) and return its path."""
     folder = Path(folder) if folder else sub_dir("bug_reports")
     folder.mkdir(parents=True, exist_ok=True)
-    stem = f"astroproc-bug-{_entry_name(job.tool)}-{(now or dt.datetime.now()):%Y%m%d-%H%M%S}"
+    stem = f"astroproc-bug-{_entry_name(tool_name)}-{(now or dt.datetime.now()):%Y%m%d-%H%M%S}"
     path = folder / f"{stem}.zip"
     n = 1
-    while path.exists():                  # never over an earlier bundle
+    while path.exists():
         n += 1
         path = folder / f"{stem}-{n}.zip"
     tmp = path.with_suffix(".zip.tmp")
@@ -318,4 +341,32 @@ def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
     finally:
         if tmp.exists():
             tmp.unlink()
+    return path
+
+
+def make_bundle(job: Job, tools: dict[str, Tool], tools_dir: Path, library: str,
+                folder: Path | None = None, now: dt.datetime | None = None) -> Bundle:
+    """Write the bundle for `job` and return it. Raises OSError when the zip can't be written."""
+    tools_dir = Path(tools_dir)
+    scrub = make_scrubber(job, tools_dir, library)
+    notes: list[str] = []
+
+    # ---- gather
+    log = _gather_log(job, notes)
+    settings = _gather_settings(job, tools)
+    reports = _gather_reports(job, notes)
+    crash = _gather_crash(job)
+
+    # ---- learn what is private, from everything, before writing anything
+    if not _learn_site(scrub, tools_dir):
+        notes.append("the site file could not be read: check the bundle for your site with care")
+    job_data = job.to_dict()
+    title = _bundle_title(job, library, job_data)
+    _learn_private(scrub, job, job_data, log, crash, settings, reports)
+
+    # ---- scrub and write
+    _scrub_job_data(job_data)
+    entries = _bundle_entries(scrub, job, job_data, title, versions(tools, tools_dir, job), log, crash,
+                              settings, reports, notes)
+    path = _write_zip(entries, job.tool, folder, now)
     return Bundle(path, [name for name, _ in entries], notes)
