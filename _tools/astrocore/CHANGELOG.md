@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.1
+
+- The solar and lunar process stage split into smaller functions, with the same results (#104)
+
 ## 1.27.0
 
 - One capture's frames are measured for alignment by several worker processes (`stack.measure_workers`, 'auto': the cores less one, at most 8), so a single video stacks about twice as fast on four cores, with the same result to the bit; `workers.pool` takes a start method (#133)
