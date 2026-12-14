@@ -45,6 +45,7 @@ CHOICES = {
     "finish.star_white_balance": ["auto", "image", "equipment", "none"],
     "finish.star_colour": ["measured", "true", "white"],
     "finish.star_reduction": ["off", "light", "strong"],
+    "finish.star_layers": ["off", "auto", "classic", "starnet"],
     "finish.stretch": ["gentle", "normal", "strong"],
     "finish.noise_reduction": ["off", "light", "normal", "strong"],
     "finish.deconvolution": ["off", "light", "normal", "strong"],
