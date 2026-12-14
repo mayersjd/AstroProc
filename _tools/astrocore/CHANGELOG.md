@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.3
+
+- The deep-sky session health check's night timeline split into smaller functions, with the same findings (#104)
+
 ## 1.27.2
 
 - The deep-sky stack's per-group step split into smaller functions, with the same results (#104)
