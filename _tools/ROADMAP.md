@@ -495,18 +495,19 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
   crater depths from shadow lengths, exoplanet transits, double-star measurement.
 - **idea (tier 3, effort L): a spectroscopy tool**: star spectra from a slitless grating, calibrated in
   wavelength, with lines named.
-- **idea (tier 2, effort L): GPU stacking and finishing, with OpenCL.** The heavy steps run on the graphics
+- **idea (tier 2, effort L): GPU stacking and finishing, with WebGPU.** The heavy steps run on the graphics
   card, as Tachyon Stacker does on Windows: calibration, the warps that align frames, pixel rejection and the
   combine first (the deep-sky, comet and lucky-imaging stacks share this code), then deconvolution and noise
   reduction in the finish. One module in astrocore with a fixed interface and two engines: numpy (today's code,
-  always there) and OpenCL through `pyopencl`, which uses the driver that NVIDIA, AMD and Intel cards already
-  have and adds a few MB, with FFTs from an OpenCL FFT library (pyvkfft or similar). A setting (off or auto)
-  picks it; with no usable card the tools fall back to the CPU and say so in the report. Results match the
-  CPU's within a stated tolerance, checked with `dev/compare_runs.py`. First, a benchmark on the sample
-  library and a large synthetic night, to find where a run's time goes. Chosen over PyTorch (about 2 GB, and a
-  separate install for each card maker) so that any card works with a small download. Apple has deprecated
-  OpenCL on macOS, so Macs may need a Metal engine later, and NVIDIA cards a CUDA one if it proves faster. A
-  new dependency, so optional: installed only when asked for.
+  always there) and WebGPU through `wgpu-py`, whose compute shaders run on NVIDIA, AMD, Intel and Apple cards
+  through Vulkan, DirectX 12 and Metal, with a download of a few MB. A setting (off or auto) picks it; with no
+  usable card the tools fall back to the CPU and say so in the report. Results match the CPU's within a stated
+  tolerance, checked with `dev/compare_runs.py`. First, a benchmark on the sample library and a large synthetic
+  night, to find where a run's time goes. Chosen over OpenCL (deprecated by Apple, so Macs would need a second
+  engine) and PyTorch (about 2 GB, and a separate install for each card maker). What it costs: WebGPU has no
+  FFT library, so deconvolution and noise reduction need one written for it or stay on the CPU at first; it
+  works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
+  its interface can still change. A new dependency, so optional: installed only when asked for.
 - **idea (tier 2, effort L): plugins**: AstroProc finds outside tools that follow the interface spec in a plugins folder.
 - **idea (tier 3, effort L): a local web view**: run progress, results and the Planner on a phone over the
   home network, with optional phone alerts (ntfy).
