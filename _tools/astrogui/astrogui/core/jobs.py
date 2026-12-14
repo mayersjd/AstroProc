@@ -407,93 +407,117 @@ class EventTracker:
         kind = ev.get("event", "")
         if ev.get("session"):
             self.session = ev["session"]
-        if kind == "run_start":
-            if ev.get("stages"):
-                for s in ev["stages"]:
-                    if s not in self.stage_state:
-                        self.stages.append(s)
-                        self.stage_state[s] = "pending"
-                for s in self.stages:
-                    if s not in ev["stages"] and self.stage_state.get(s) == "pending":
-                        self.stage_state[s] = "skipped"
-            n = len(ev.get("sessions") or [])
-            return f"Run started: {' -> '.join(ev.get('stages') or [])}" + (f"  ({n} sessions)" if n else "")
-        if kind == "session_start":
-            name = ev.get("session") or ev.get("source") or "?"
-            if ev.get("out"):
-                self.job.sessions[name] = ev["out"]
-            # a new session goes through the stages again
-            for s in self.stages:
-                if self.stage_state.get(s) == "done":
+        name = self._HANDLERS.get(kind)
+        return getattr(self, name)(ev) if name else None
+
+    def _on_run_start(self, ev: dict) -> str:
+        if ev.get("stages"):
+            for s in ev["stages"]:
+                if s not in self.stage_state:
+                    self.stages.append(s)
                     self.stage_state[s] = "pending"
-            return f"### {name}" + (f"  ->  {ev['out']}" if ev.get("out") else "")
-        if kind == "session_done":
-            st = ev.get("status", "")
-            return f"    {ev.get('session') or self.session or ''}: {st}"
-        if kind == "stage_start":
-            self.stage = ev.get("stage")
-            self.stage_t0 = time.monotonic()
-            self.held_in_stage = 0.0
-            self.flag = ""
-            if self.stage:
-                self.stage_state[self.stage] = "running"
-                if self.stage not in self.stages:
-                    self.stages.append(self.stage)
-            self.done, self.total = 0, ev.get("total")
-            self.message = ""
-            return f"== {self.stage}" + (f" ({self.total})" if self.total else "")
-        if kind == "progress":
-            self.done = ev.get("done") or 0
-            self.total = ev.get("total")
-            self.message = ev.get("message") or ""
-            return None
-        if kind == "message":
-            lvl = ev.get("level", "info")
-            if lvl == "warning":
-                self.job.warnings += 1
-                items = ev.get("items") if isinstance(ev.get("items"), list) else []
-                return "\n".join([f"WARNING: {ev.get('message', '')}"] + [f"{WARN_ITEM}{i}" for i in items])
-            return ev.get("message", "")
-        if kind == "stage_done":
-            st = ev.get("stage") or self.stage
-            if st:
-                self.stage_state[st] = "done"
-                secs = ev.get("seconds")
-                if not isinstance(secs, (int, float)) and self.stage_t0 is not None:
-                    secs = time.monotonic() - self.stage_t0
-                if isinstance(secs, (int, float)):
-                    secs -= self.held_in_stage       # a pause isn't the stage's time (#235)
-                if isinstance(secs, (int, float)) and secs > 0:
-                    self.job.stage_seconds.setdefault(st, []).append(round(float(secs), 2))
-            self.stage_t0 = None
-            self.held_in_stage = 0.0
-            self.flag = ""
-            self._add_outputs(ev.get("outputs"))
-            self.done = self.total or self.done
-            return f"   {st} done"
-        if kind == "review_needed":
-            self.review = True
-            msg = ev.get("message", "")
-            self.job.review_message = msg
-            nxt, rv = parse_resume(msg, ev.get("stage") or self.stage, self.stages, self.review_points)
-            self.job.resume_from, self.job.resume_review = nxt, rv
-            self.job.resume_gear_confirmed = "--gear-confirmed" in msg
-            self._add_outputs(ev.get("outputs"))
-            return f"PAUSED FOR REVIEW: {msg}"
-        if kind == "run_done":
-            self._add_outputs(ev.get("outputs"))
-            return f"Run finished: {ev.get('status', '')}"
-        if kind == "error":
-            self.job.error = ev.get("message", "")
-            if ev.get("traceback"):                       # a crash: keep its trace for the banner and bug report
-                self.job.traceback = str(ev["traceback"])
-                self.job.crash_file = str(ev.get("crash_file") or "")
-            return f"ERROR{' in ' + ev['stage'] if ev.get('stage') else ''}: {ev.get('message', '')}"
-        # unknown or tool-specific events (planetproc's capture_done ...)
-        if kind in ("capture_done", "done"):
-            self._add_outputs({k: v for k, v in ev.items() if k not in ("event", "tool", "time")})
-            return f"   {kind}: {ev.get('status') or ''} {ev.get('output') or ''}".rstrip()
+            for s in self.stages:
+                if s not in ev["stages"] and self.stage_state.get(s) == "pending":
+                    self.stage_state[s] = "skipped"
+        n = len(ev.get("sessions") or [])
+        return f"Run started: {' -> '.join(ev.get('stages') or [])}" + (f"  ({n} sessions)" if n else "")
+
+    def _on_session_start(self, ev: dict) -> str:
+        name = ev.get("session") or ev.get("source") or "?"
+        if ev.get("out"):
+            self.job.sessions[name] = ev["out"]
+        # a new session goes through the stages again
+        for s in self.stages:
+            if self.stage_state.get(s) == "done":
+                self.stage_state[s] = "pending"
+        return f"### {name}" + (f"  ->  {ev['out']}" if ev.get("out") else "")
+
+    def _on_session_done(self, ev: dict) -> str:
+        st = ev.get("status", "")
+        return f"    {ev.get('session') or self.session or ''}: {st}"
+
+    def _on_stage_start(self, ev: dict) -> str:
+        self.stage = ev.get("stage")
+        self.stage_t0 = time.monotonic()
+        self.held_in_stage = 0.0
+        self.flag = ""
+        if self.stage:
+            self.stage_state[self.stage] = "running"
+            if self.stage not in self.stages:
+                self.stages.append(self.stage)
+        self.done, self.total = 0, ev.get("total")
+        self.message = ""
+        return f"== {self.stage}" + (f" ({self.total})" if self.total else "")
+
+    def _on_progress(self, ev: dict) -> None:
+        self.done = ev.get("done") or 0
+        self.total = ev.get("total")
+        self.message = ev.get("message") or ""
         return None
+
+    def _on_message(self, ev: dict) -> str:
+        lvl = ev.get("level", "info")
+        if lvl == "warning":
+            self.job.warnings += 1
+            items = ev.get("items") if isinstance(ev.get("items"), list) else []
+            return "\n".join([f"WARNING: {ev.get('message', '')}"] + [f"{WARN_ITEM}{i}" for i in items])
+        return ev.get("message", "")
+
+    def _record_stage_seconds(self, st: str, ev: dict) -> None:
+        """Keep a finished stage's time, less the time it was paused (#235)."""
+        secs = ev.get("seconds")
+        if not isinstance(secs, (int, float)) and self.stage_t0 is not None:
+            secs = time.monotonic() - self.stage_t0
+        if isinstance(secs, (int, float)):
+            secs -= self.held_in_stage       # a pause isn't the stage's time (#235)
+        if isinstance(secs, (int, float)) and secs > 0:
+            self.job.stage_seconds.setdefault(st, []).append(round(float(secs), 2))
+
+    def _on_stage_done(self, ev: dict) -> str:
+        st = ev.get("stage") or self.stage
+        if st:
+            self.stage_state[st] = "done"
+            self._record_stage_seconds(st, ev)
+        self.stage_t0 = None
+        self.held_in_stage = 0.0
+        self.flag = ""
+        self._add_outputs(ev.get("outputs"))
+        self.done = self.total or self.done
+        return f"   {st} done"
+
+    def _on_review_needed(self, ev: dict) -> str:
+        self.review = True
+        msg = ev.get("message", "")
+        self.job.review_message = msg
+        nxt, rv = parse_resume(msg, ev.get("stage") or self.stage, self.stages, self.review_points)
+        self.job.resume_from, self.job.resume_review = nxt, rv
+        self.job.resume_gear_confirmed = "--gear-confirmed" in msg
+        self._add_outputs(ev.get("outputs"))
+        return f"PAUSED FOR REVIEW: {msg}"
+
+    def _on_run_done(self, ev: dict) -> str:
+        self._add_outputs(ev.get("outputs"))
+        return f"Run finished: {ev.get('status', '')}"
+
+    def _on_error(self, ev: dict) -> str:
+        self.job.error = ev.get("message", "")
+        if ev.get("traceback"):                       # a crash: keep its trace for the banner and bug report
+            self.job.traceback = str(ev["traceback"])
+            self.job.crash_file = str(ev.get("crash_file") or "")
+        return f"ERROR{' in ' + ev['stage'] if ev.get('stage') else ''}: {ev.get('message', '')}"
+
+    def _on_tool_done(self, ev: dict) -> str:
+        """Tool-specific events (planetproc's capture_done ...)."""
+        kind = ev.get("event", "")
+        self._add_outputs({k: v for k, v in ev.items() if k not in ("event", "tool", "time")})
+        return f"   {kind}: {ev.get('status') or ''} {ev.get('output') or ''}".rstrip()
+
+    # each event's handler; unknown events add nothing to the log
+    _HANDLERS = {"run_start": "_on_run_start", "session_start": "_on_session_start",
+                 "session_done": "_on_session_done", "stage_start": "_on_stage_start", "progress": "_on_progress",
+                 "message": "_on_message", "stage_done": "_on_stage_done", "review_needed": "_on_review_needed",
+                 "run_done": "_on_run_done", "error": "_on_error", "capture_done": "_on_tool_done",
+                 "done": "_on_tool_done"}
 
     @property
     def fraction(self) -> float | None:
