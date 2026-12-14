@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.1
+
+- Each job event has its own handler in the event tracker; no change in behaviour (#104)
+
 ## 1.28.0
 
 - **Stages…** in the Results tab shows a run stage by stage: each stage's picture and what it did, in order, with the chosen stage's before and after side by side (#239)
