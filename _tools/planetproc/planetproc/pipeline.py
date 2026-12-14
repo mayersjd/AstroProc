@@ -630,14 +630,9 @@ def stage_derotate(results, combined, cfg, rep: Reporter, mode):
     return done
 
 
-def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_work=False, out_override=None,
-                  catalog_path=None, limit=None, library_outputs=True, gear_choice="auto", gear_confirmed=False):
-    """Process every selected capture that needs it. Returns (status, summary, outputs).
-
-    status: ok | nothing | error | paused (the gear check held captures back: summary["gear_held"]
-    lists them with what disagrees; continue with --gear-confirmed)
-    """
-    out_root = catmod.out_root_of(cfg)
+def _todo(cfg, cat, rep, select, mode, out_override, limit, library_outputs, gear_confirmed):
+    """The captures to process, [(record, out, prev)], and those skipped (results kept) and excluded
+    (process = no). Continuing after a gear pause, only the captures it held back."""
     todo, skipped, excluded = plan_captures(cat, cfg, select, mode, out_override)
     pending = read_pause(cfg) if (gear_confirmed and library_outputs and mode != "skip_done") else []
     if pending:
@@ -650,7 +645,11 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
                      f"({before - len(todo)} others already finished)")
     if limit:
         todo = todo[:limit]
-    infos = gear_checks([t[0] for t in todo], gear_choice, gear_confirmed, rep)
+    return todo, skipped, excluded
+
+
+def _hold_back(todo, infos, gear_confirmed, rep):
+    """The captures whose gear disagrees with their files, held back unless confirmed: (todo, held)."""
     held = [(rec, infos[rec["id"]]) for rec, _o, _p in todo
             if infos[rec["id"]]["mismatches"] and not gear_confirmed]
     if held:
@@ -658,18 +657,12 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
         todo = [t for t in todo if t[0]["id"] not in ids]
         for line in gearcheck.group_mismatches([(r["id"], i["mismatches"]) for r, i in held]):
             rep.warning(f"gear check, held back: {line}")
-    hdir = horizons_cache(cfg) if library_outputs else None
-    if excluded:
-        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
-    if skipped:
-        rep.info(f"{len(skipped)} captures already have results (kept): use --reprocess to process them again "
-                 "into a new folder, or --overwrite to replace the newest result")
-    if not todo and not held:
-        rep.warning("nothing to process")
-        return "nothing", {"processed": 0, "skipped": len(skipped), "excluded": len(excluded)}, {}
-    reused = {"catalog": str(catalog_path)} if catalog_path else {}
-    calibration = cat.get("calibration", [])
-    cdirs, cgroups, croot = _combine_dirs(todo, cfg, library_outputs, out_override)
+    return todo, held
+
+
+def _process_all(todo, cfg, rep, calibration, keep_work, reused, infos, hdir, cdirs):
+    """Every capture of `todo` processed, one at a time or by general.workers processes side by side:
+    (results, images, folders), in the planned order."""
     results, images, folders = [], [], {}
     workers = max(1, int(cfg["general"].get("workers") or 1))
     if todo:
@@ -689,31 +682,37 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
             images += _capture_end(rep, rec, res, out)
             results.append(res)
             folders[rec["id"]] = str(out)
-    else:
-        from concurrent.futures import as_completed
+        return results, images, folders
+    from concurrent.futures import as_completed
 
-        from astrocore import workers as _workers
-        imgs_of: dict[str, list] = {}
-        with _workers.pool(workers) as ex:      # spawned workers (Windows) get the main process's readers too
-            futs = {ex.submit(_worker, (rec, cfg, calibration, keep_work, out, prev, reused, infos[rec["id"]],
-                                        hdir, cdirs.get(rec["id"]))): (rec, out, prev)
-                    for rec, out, prev in todo}
-            for k, fut in enumerate(as_completed(futs), 1):
-                rec, out, prev = futs[fut]
-                try:
-                    res = fut.result()
-                except Exception as e:  # noqa: BLE001 - a crashed worker fails only its capture
-                    res = {"id": rec["id"], "status": "failed", "reason": f"worker crashed: {e}", "warnings": []}
-                begin(k, rec, out, prev)
-                imgs_of[rec["id"]] = _capture_end(rep, rec, res, out)
-                results.append(res)
-                folders[rec["id"]] = str(out)
-                rep.progress(k, len(todo), f"{k} of {len(todo)} captures done")
-        # in the planned order, not the order the workers finished in
-        order = {rec["id"]: i for i, (rec, _, _) in enumerate(todo)}
-        results.sort(key=lambda r: order.get(r.get("id"), len(order)))
-        images += [x for rec, _, _ in todo for x in imgs_of.get(rec["id"], [])]
-        folders = {rec["id"]: folders[rec["id"]] for rec, _, _ in todo if rec["id"] in folders}
+    from astrocore import workers as _workers
+    imgs_of: dict[str, list] = {}
+    with _workers.pool(workers) as ex:      # spawned workers (Windows) get the main process's readers too
+        futs = {ex.submit(_worker, (rec, cfg, calibration, keep_work, out, prev, reused, infos[rec["id"]],
+                                    hdir, cdirs.get(rec["id"]))): (rec, out, prev)
+                for rec, out, prev in todo}
+        for k, fut in enumerate(as_completed(futs), 1):
+            rec, out, prev = futs[fut]
+            try:
+                res = fut.result()
+            except Exception as e:  # noqa: BLE001 - a crashed worker fails only its capture
+                res = {"id": rec["id"], "status": "failed", "reason": f"worker crashed: {e}", "warnings": []}
+            begin(k, rec, out, prev)
+            imgs_of[rec["id"]] = _capture_end(rep, rec, res, out)
+            results.append(res)
+            folders[rec["id"]] = str(out)
+            rep.progress(k, len(todo), f"{k} of {len(todo)} captures done")
+    # in the planned order, not the order the workers finished in
+    order = {rec["id"]: i for i, (rec, _, _) in enumerate(todo)}
+    results.sort(key=lambda r: order.get(r.get("id"), len(order)))
+    images += [x for rec, _, _ in todo for x in imgs_of.get(rec["id"], [])]
+    folders = {rec["id"]: folders[rec["id"]] for rec, _, _ in todo if rec["id"] in folders}
+    return results, images, folders
+
+
+def _combine_all(todo, results, cgroups, croot, cfg, rep, mode, reused, keep_work, library_outputs, out_override):
+    """The results that join captures: combined at one scale (cgroups), across scales and derotated
+    (in the library only). [(record, result, out)]."""
     by_id = {r.get("id"): r for r in results}
     combined = []
     if cgroups:
@@ -729,27 +728,25 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
         one_scale = list(combined)
         combined = combined + stage_scales(pairs, one_scale, cfg, rep, mode)
         combined = combined + stage_derotate(pairs, one_scale, cfg, rep, mode)
-    if combined:
-        for crec, cres, cout in combined:
-            if cres.get("status") == "ok":
-                images += [p for p in cres.get("images", []) if Path(p).exists()]
-                folders[crec["id"]] = str(cout)
-    # the gear record of each processed capture goes into the catalogue
+    return combined
+
+
+def _note_gear(todo, results, held):
+    """Each processed capture's gear record into the catalogue; the captures held by the gear check
+    (before processing or by it), [(id, what disagrees)]."""
+    by_id = {r.get("id"): r for r in results}
     for rec, _o, _p in todo:
         g = (by_id.get(rec["id"]) or {}).get("gear")
         if g is not None:
             rec["gear_setup"] = g.get("setup") or ""
             rec["gear_check"] = gearcheck.status(g)
-    held_all = [(r["id"], i["mismatches"]) for r, i in held] + \
+    return [(r["id"], i["mismatches"]) for r, i in held] + \
         [(r["id"], (r.get("gear") or {}).get("mismatches") or [r.get("reason")]) for r in results
          if r.get("status") == GEAR_HELD]
-    if library_outputs:
-        write_pause(cfg, [cid for cid, _m in held_all])
-    gallery = None
-    if library_outputs:
-        gallery = write_gallery(out_root)
-        catmod.save_catalog(cat, out_root, rep.warning)      # refresh results/latest columns
-        rep.info(f"Gallery: {gallery}")
+
+
+def _summary(results, skipped, excluded, combined, held_all):
+    """(status, summary) of a process stage."""
     counts: dict = {}
     for r in results:
         counts[r.get("status")] = counts.get(r.get("status"), 0) + 1
@@ -759,9 +756,6 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
                                 "output": str(o) if r.get("status") == "ok" else None} for c, r, o in combined]
     if held_all:
         summary["gear_held"] = held_all
-    outputs = {"captures": folders, "images": images}
-    if library_outputs:
-        outputs.update(gallery=str(gallery), catalog_csv=str(out_root / "catalog.csv"))
     if held_all:
         status = "paused"
     elif counts.get("failed"):
@@ -770,6 +764,50 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
         status = "ok"
     else:
         status = "nothing"
+    return status, summary
+
+
+def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_work=False, out_override=None,
+                  catalog_path=None, limit=None, library_outputs=True, gear_choice="auto", gear_confirmed=False):
+    """Process every selected capture that needs it. Returns (status, summary, outputs).
+
+    status: ok | nothing | error | paused (the gear check held captures back: summary["gear_held"]
+    lists them with what disagrees; continue with --gear-confirmed)
+    """
+    out_root = catmod.out_root_of(cfg)
+    todo, skipped, excluded = _todo(cfg, cat, rep, select, mode, out_override, limit, library_outputs, gear_confirmed)
+    infos = gear_checks([t[0] for t in todo], gear_choice, gear_confirmed, rep)
+    todo, held = _hold_back(todo, infos, gear_confirmed, rep)
+    hdir = horizons_cache(cfg) if library_outputs else None
+    if excluded:
+        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
+    if skipped:
+        rep.info(f"{len(skipped)} captures already have results (kept): use --reprocess to process them again "
+                 "into a new folder, or --overwrite to replace the newest result")
+    if not todo and not held:
+        rep.warning("nothing to process")
+        return "nothing", {"processed": 0, "skipped": len(skipped), "excluded": len(excluded)}, {}
+    reused = {"catalog": str(catalog_path)} if catalog_path else {}
+    cdirs, cgroups, croot = _combine_dirs(todo, cfg, library_outputs, out_override)
+    results, images, folders = _process_all(todo, cfg, rep, cat.get("calibration", []), keep_work, reused, infos,
+                                            hdir, cdirs)
+    combined = _combine_all(todo, results, cgroups, croot, cfg, rep, mode, reused, keep_work, library_outputs,
+                            out_override)
+    for crec, cres, cout in combined:
+        if cres.get("status") == "ok":
+            images += [p for p in cres.get("images", []) if Path(p).exists()]
+            folders[crec["id"]] = str(cout)
+    held_all = _note_gear(todo, results, held)
+    gallery = None
+    if library_outputs:
+        write_pause(cfg, [cid for cid, _m in held_all])
+        gallery = write_gallery(out_root)
+        catmod.save_catalog(cat, out_root, rep.warning)      # refresh results/latest columns
+        rep.info(f"Gallery: {gallery}")
+    status, summary = _summary(results, skipped, excluded, combined, held_all)
+    outputs = {"captures": folders, "images": images}
+    if library_outputs:
+        outputs.update(gallery=str(gallery), catalog_csv=str(out_root / "catalog.csv"))
     return status, summary, outputs
 
 
