@@ -158,6 +158,107 @@ FAITHFUL_CHANNEL_BLUR = False   # and each colour's own blur, from its spectrum 
 CHANNEL_UM = {"B": 0.465, "G": 0.535, "R": 0.600}     # where a colour camera's channels are centred
 
 
+def _disc_curve(x, nx, sd, diameter, inner, win):
+    """(SNR curve, shared-noise factor, signal spectrum, noise spectrum) of an image on the disc."""
+    ps = faithful.disc_spectrum(x, sd, diameter, _F_EDGES, inner, win)
+    if nx is not None:
+        pn = faithful.disc_spectrum(nx, sd, diameter, _F_EDGES, inner, win)
+    else:                  # no noise image: the level the stack's spectrum settles at
+        pn = np.full(len(_F_CENTERS), float(np.median(ps[_F_CENTERS > faithful.HIGH_F])))
+    snr, share = faithful.snr_curve(ps, pn, _F_CENTERS)
+    return snr, share, ps, pn * share
+
+
+def _blur_estimate(lum, planet, ps, pn, d_true, optics, fc, sig, diameter):
+    """The stack's blur (its MTF at _F_CENTERS) from the first way that gives one: the planet's
+    known brightness balance, a fit to its limb, else the spectrum. Returns (h, source, limb)."""
+    limb, h, source = None, None, None
+    order = BLUR_ORDER.get(planet, BLUR_ORDER[None]) if FAITHFUL_BLUR == "auto" else (FAITHFUL_BLUR,)
+    for way in order:
+        if way == "balance":
+            h = faithful.blur_from_balance(planet, _F_CENTERS, ps, pn, d_true, optics.get("year"))
+        elif way == "limb":
+            limb = limbfit.measure(lum, planet_region(lum), planet, fc, optics.get("ring_tilt_deg"), sig)
+            h = None if limb is None else np.maximum(limbfit.transfer_at(limb, _F_CENTERS), 1e-6)
+        if h is not None:
+            source = way
+            break
+    if h is None and order:
+        h, source = faithful.blur_from_spectrum(_F_CENTERS, ps, pn, diameter), "spectrum"
+    return h, source, limb
+
+
+def _colour_fade(sd, sig):
+    """How much of the colour's restoration to keep: none at the limb, all inside it."""
+    return np.clip((sd - 0.5 * sig) / (1.5 * sig), 0, 1) if sd is not None else 1.0
+
+
+def _local_colour(img, noise, lum, nlum, new_lum, k: dict, rep: dict):
+    """The colour (each channel less the brightness), restored by its own noise (it has far less
+    signal than the brightness) with each channel's own blur and diffraction limit, and the smear
+    the atmosphere's dispersion leaves inside the channel undone."""
+    out, rep["channels"] = [], {}
+    cfade = _colour_fade(k["sd"], k["sig"])
+    for c, name in enumerate("BGR"):
+        ch, nch = img[..., c], noise[..., c]
+        hc = None
+        if k["source"] == "balance" and FAITHFUL_CHANNELS and FAITHFUL_CHANNEL_BLUR:
+            _, _, cps, cpn = k["curve"](ch, nch)
+            hc = faithful.blur_from_balance(k["planet"], _F_CENTERS, cps, cpn, k["d_true"], k["optics"].get("year"))
+        hc = k["h"] if hc is None else hc
+        fcc = k["fc"] * faithful.WAVELENGTH_UM / CHANNEL_UM[name] if k["fc"] else None
+        chroma, nchroma = ch - lum, nch - nlum
+        csnr = k["curve"](chroma, nchroma)[0]
+        tc = faithful.wiener_transfer(_F_CENTERS, csnr, hc, k["ft"], fc=fcc)
+        length, angle = faithful.dispersion_smear(k["disp"] or (0.0, 0.0), name) if FAITHFUL_CHANNELS \
+            else (0.0, 0.0)
+        corr = faithful.smear_correction(length, angle)
+        rc = faithful.filter2d(chroma, lambda fy, fx, tc=tc, corr=corr: tc(np.hypot(fy, fx)) * corr(fy, fx))
+        out.append(new_lum + chroma + cfade * (rc - chroma))
+        rep["channels"][name] = {"smear_px": round(length, 2),
+                                 "blur_mtf": None if hc is None else [round(float(x), 3) for x in hc[::3]]}
+    return np.dstack(out)
+
+
+def _global_colour(img, noise, lum, nlum, new_lum, k: dict, clipped):
+    """The colour restored with the brightness's blur, one Wiener filter over the whole disc."""
+    chroma = [img[..., c] - lum for c in range(3)]
+    out = []
+    for c in range(3):
+        nch = (noise[..., c] - nlum) if noise is not None else None
+        csnr = k["curve"](chroma[c], nch)[0]
+        tc = faithful.wiener_transfer(_F_CENTERS, csnr, k["h"], k["ft"], fc=k["fc"])
+        if clipped:
+            tc = lambda f: np.ones_like(np.asarray(f, np.float64))  # noqa: E731
+        cfade = _colour_fade(k["sd"], k["sig"])
+        out.append(new_lum + chroma[c] + cfade * (radial_filter(chroma[c], tc) - chroma[c]))
+    return np.dstack(out)
+
+
+def _sharpen_report(halo, source, planet, optics, limb, h, d_true, share, ft, snr, tl, arcsec_px, fc) -> dict:
+    """The faithful restoration's report."""
+    rep = {"halo": halo, "blur_from": source,
+           "balance_year": faithful.balance_curve(planet, optics.get("year"))[1] if source == "balance" else None,
+           "limb_fit": None if limb is None else {k: (round(v, 4) if isinstance(v, float) else v) for k, v in limb.items()},
+           "blur_mtf": None if h is None else [round(float(x), 3) for x in h[::3]],
+           "diameter_px": None if not d_true else round(float(d_true), 1),
+           "shared_noise_factor": round(share, 2), "target_cutoff": round(ft, 3),
+           "snr": [round(float(x), 2) for x in snr[::3]],
+           "peak_gain": round(float(np.max(tl(_F_CENTERS))), 1)}
+    rep.update(faithful.resolution_report(_F_CENTERS, snr, arcsec_px, fc))
+    return rep
+
+
+def _keep_sky(new, img, sd, sig):
+    """Hold the limb, and keep the stack's sky beyond the limb's glow: it holds no detail, so the
+    restoration's faint ripples off the bright limb don't show as rings around the planet."""
+    if sd is not None:
+        new = hold_limb(new, img, sd, sig)
+        w = np.clip((sd + 3.0 * sig) / (2.0 * sig), 0.0, 1.0)
+        new = img + (w[..., None] if new.ndim == 3 else w) * (new - img)
+    return new
+
+
 def _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, planet=None, disp=None):
     """The faithful finish's restoration (faithful.py): a Wiener filter from the measured noise, blur
     and diffraction limit, on the luminance and, with the colour's own noise, on the colour."""
@@ -178,28 +279,10 @@ def _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, plane
     nlum = to_lum(noise) if noise is not None else None
 
     def curve(x, nx):
-        ps = faithful.disc_spectrum(x, sd, geo["diameter"], _F_EDGES, inner, win)
-        if nx is not None:
-            pn = faithful.disc_spectrum(nx, sd, geo["diameter"], _F_EDGES, inner, win)
-        else:                  # no noise image: the level the stack's spectrum settles at
-            pn = np.full(len(_F_CENTERS), float(np.median(ps[_F_CENTERS > faithful.HIGH_F])))
-        snr, share = faithful.snr_curve(ps, pn, _F_CENTERS)
-        return snr, share, ps, pn * share
+        return _disc_curve(x, nx, sd, geo["diameter"], inner, win)
     snr, share, ps, pn = curve(lum, nlum)
     d_true = faithful.true_diameter(planet, geo["diameter"])     # BALANCE's u is per equatorial diameter
-    limb, h, source = None, None, None
-    order = BLUR_ORDER.get(planet, BLUR_ORDER[None]) if FAITHFUL_BLUR == "auto" else (FAITHFUL_BLUR,)
-    for way in order:
-        if way == "balance":
-            h = faithful.blur_from_balance(planet, _F_CENTERS, ps, pn, d_true, optics.get("year"))
-        elif way == "limb":
-            limb = limbfit.measure(lum, planet_region(lum), planet, fc, optics.get("ring_tilt_deg"), sig)
-            h = None if limb is None else np.maximum(limbfit.transfer_at(limb, _F_CENTERS), 1e-6)
-        if h is not None:
-            source = way
-            break
-    if h is None and order:
-        h, source = faithful.blur_from_spectrum(_F_CENTERS, ps, pn, geo["diameter"]), "spectrum"
+    h, source, limb = _blur_estimate(lum, planet, ps, pn, d_true, optics, fc, sig, geo["diameter"])
     ft = faithful.supported_cutoff(_F_CENTERS, snr, fc)
     # restored to a response that falls smoothly past the finest scale the data support (no rings
     # from stopping abruptly), and the Wiener factor where the noise wins
@@ -208,68 +291,19 @@ def _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, plane
         base = tl
         tl = lambda f: 1.0 + 0.35 * (base(f) - 1.0)  # noqa: E731
     new_lum = radial_filter(lum, tl)
-    rep = {"halo": halo, "blur_from": source,
-           "balance_year": faithful.balance_curve(planet, optics.get("year"))[1] if source == "balance" else None,
-           "limb_fit": None if limb is None else {k: (round(v, 4) if isinstance(v, float) else v) for k, v in limb.items()},
-           "blur_mtf": None if h is None else [round(float(x), 3) for x in h[::3]],
-           "diameter_px": None if not d_true else round(float(d_true), 1),
-           "shared_noise_factor": round(share, 2), "target_cutoff": round(ft, 3),
-           "snr": [round(float(x), 2) for x in snr[::3]],
-           "peak_gain": round(float(np.max(tl(_F_CENTERS))), 1)}
-    rep.update(faithful.resolution_report(_F_CENTERS, snr, arcsec_px, fc))
-    local = FAITHFUL_LOCAL and noise is not None and not clipped
-    if local:
+    rep = _sharpen_report(halo, source, planet, optics, limb, h, d_true, share, ft, snr, tl, arcsec_px, fc)
+    k = {"sd": sd, "sig": sig, "curve": curve, "h": h, "ft": ft, "fc": fc, "source": source, "planet": planet,
+         "d_true": d_true, "optics": optics, "disp": disp}
+    if FAITHFUL_LOCAL and noise is not None and not clipped:
         g = faithful.restore_transfer(_F_CENTERS, h, ft, fc=fc)
         new_lum, wts = faithful.local_wiener(radial_filter(lum, g), radial_filter(nlum, g), share)
         rep["local_weight"] = [round(x, 2) for x in wts]
-        if color:
-            # the colour (each channel less the brightness): restored by its own noise (it has far
-            # less signal than the brightness) with each channel's own blur and diffraction limit,
-            # and the smear the atmosphere's dispersion leaves inside the channel undone
-            out, rep["channels"] = [], {}
-            cfade = np.clip((sd - 0.5 * sig) / (1.5 * sig), 0, 1) if sd is not None else 1.0
-            for c, name in enumerate("BGR"):
-                ch, nch = img[..., c], noise[..., c]
-                hc = None
-                if source == "balance" and FAITHFUL_CHANNELS and FAITHFUL_CHANNEL_BLUR:
-                    _, _, cps, cpn = curve(ch, nch)
-                    hc = faithful.blur_from_balance(planet, _F_CENTERS, cps, cpn, d_true, optics.get("year"))
-                hc = h if hc is None else hc
-                fcc = fc * faithful.WAVELENGTH_UM / CHANNEL_UM[name] if fc else None
-                chroma, nchroma = ch - lum, nch - nlum
-                csnr = curve(chroma, nchroma)[0]
-                tc = faithful.wiener_transfer(_F_CENTERS, csnr, hc, ft, fc=fcc)
-                length, angle = faithful.dispersion_smear(disp or (0.0, 0.0), name) if FAITHFUL_CHANNELS \
-                    else (0.0, 0.0)
-                corr = faithful.smear_correction(length, angle)
-                rc = faithful.filter2d(chroma, lambda fy, fx, tc=tc, corr=corr: tc(np.hypot(fy, fx)) * corr(fy, fx))
-                out.append(new_lum + chroma + cfade * (rc - chroma))
-                rep["channels"][name] = {"smear_px": round(length, 2),
-                                         "blur_mtf": None if hc is None else [round(float(x), 3) for x in hc[::3]]}
-            new = np.dstack(out)
-        else:
-            new = new_lum
+        new = _local_colour(img, noise, lum, nlum, new_lum, k, rep) if color else new_lum
     elif color:
-        chroma = [img[..., c] - lum for c in range(3)]
-        out = []
-        for c in range(3):
-            nch = (noise[..., c] - nlum) if noise is not None else None
-            csnr = curve(chroma[c], nch)[0]
-            tc = faithful.wiener_transfer(_F_CENTERS, csnr, h, ft, fc=fc)
-            if clipped:
-                tc = lambda f: np.ones_like(np.asarray(f, np.float64))  # noqa: E731
-            cfade = np.clip((sd - 0.5 * sig) / (1.5 * sig), 0, 1) if sd is not None else 1.0
-            out.append(new_lum + chroma[c] + cfade * (radial_filter(chroma[c], tc) - chroma[c]))
-        new = np.dstack(out)
+        new = _global_colour(img, noise, lum, nlum, new_lum, k, clipped)
     else:
         new = new_lum
-    if sd is not None:
-        new = hold_limb(new, img, sd, sig)
-        # the sky beyond the limb's glow holds no detail: keep the stack's there, so the restoration's
-        # faint ripples off the bright limb don't show as rings around the planet
-        w = np.clip((sd + 3.0 * sig) / (2.0 * sig), 0.0, 1.0)
-        new = img + (w[..., None] if new.ndim == 3 else w) * (new - img)
-    return np.maximum(new, 0), rep
+    return np.maximum(_keep_sky(new, img, sd, sig), 0), rep
 
 
 def adapt_to_reference(lum, geo, weights, par, targets, amount):
