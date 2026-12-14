@@ -224,14 +224,11 @@ def afrho(m: float, r_au: float, delta_au: float, rho_km: float, m_sun: float = 
 
 def run_science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Path, crop: tuple[int, int],
                 look: np.ndarray | None, library: Path | None = None) -> dict:
-    """Photometry, Afρ and the dust-tail model; writes science.json/.txt, photometry CSVs and tail_model.jpg.
-    Photometry, Afρ and the dust-tail model; writes science.json/.txt, photometry CSVs and tail_model.jpg."""
+    """Photometry, Afρ and the dust-tail model; writes science.json/.txt, photometry CSVs and tail_model.jpg."""
     sc = settings["science"]
     report: dict = {"photometry": None, "afrho": None, "tail_model": None, "notes": []}
     if not sc["enabled"]:
         return report
-    from astrocore.render import load_npz, read_float
-    from . import ephem as _ephem
     from astrocore.platesolve import WCS
     sky = loc.get("sky") or {}
     ref = next(f for f in loc["frame_list"] if f["path"] == loc["reference"])
@@ -244,6 +241,31 @@ def run_science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Pat
     wcs = WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"]) if w else None
     scale = sky.get("solved_scale_arcsec_px") or sky.get("measured_scale_arcsec_px")
     delta, r_h = sky.get("delta_au"), sky.get("r_au")
+    phase = _phase_angle(out, sky)
+
+    # --- photometry
+    phot = None
+    if sc["photometry"] and wcs is None:
+        report["notes"].append("photometry needs a plate solve (install ASTAP)")
+    elif sc["photometry"]:
+        phot = _photometry(sdir, fdir, loc, sc, wcs, cache, (cx, cy), delta, r_h, report)
+    report["photometry"] = phot
+
+    # --- dust tail model
+    tm = None
+    if sc["tail_model"] and sky.get("utc_reference") and sky.get("designation") and sky.get("north_deg") is not None \
+            and scale:
+        tm = _tail(sc, sky, settings, hcache, look, fdir, (cx - crop[0], cy - crop[1]), scale, report)
+    report["tail_model"] = tm
+    report["phase_angle_deg"] = phase
+    report["r_au"], report["delta_au"] = r_h, delta
+    _write_science(fdir, report, sky, tm)
+    return report
+
+
+def _phase_angle(out: Path, sky: dict) -> float | None:
+    """The phase angle at the reference time, from the run's ephemeris.json; None if unknown."""
+    from . import ephem as _ephem
     phase = None
     try:
         e = json.loads((out / "ephemeris.json").read_text(encoding="utf-8"))
@@ -253,104 +275,121 @@ def run_science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Pat
         phase = phase if phase is not None and math.isfinite(phase) else None
     except (OSError, KeyError, ValueError, TypeError):
         pass
+    return phase
 
-    # --- photometry
-    phot = None
-    if sc["photometry"] and wcs is None:
-        report["notes"].append("photometry needs a plate solve (install ASTAP)")
-    elif sc["photometry"]:
-        S = read_float(sdir / "stars" / "stack_float32.tif") if (sdir / "stars" / "stack_float32.tif").exists() else None
-        if S is None:
-            report["notes"].append("photometry needs the star stack")
-        else:
-            smaps = load_npz(sdir / "stars" / "maps.npz")
-            s_valid = (smaps["coverage"].astype(np.float32) >= 0.5) & ~smaps["hole"].astype(bool)
-            h, wd = S.shape[:2]
-            centre = wcs.pix2world([wd / 2, h / 2])[0]
-            radius = 0.55 * math.hypot(h, wd) * wcs.scale_arcsec / 3600
-            cat = fetch_catalog(float(centre[0]), float(centre[1]), radius, float(sc["mag_limit"]), cache)
-            if not cat["ok"]:
-                report["notes"].append(cat["error"])
-            else:
-                r_coma = float(loc["comet"]["r_coma_px"])
-                zp = zero_point(S[..., 1], s_valid, smaps["saturated"].astype(np.float32), wcs, cat["stars"],
-                                exclude=(cx, cy, 1.5 * r_coma))
-                if not zp["ok"]:
-                    report["notes"].append(f"no zero point: {zp['error']}")
-                else:
-                    C = read_float(sdir / "comet" / "stack_float32.tif")
-                    cmaps = load_npz(sdir / "comet" / "maps.npz")
-                    use = (cmaps["coverage"].astype(np.float32) > 0) & ~cmaps["hole"].astype(bool)
-                    radii = [(float(a), "arcsec") for a in sc["aperture_arcsec"]]
-                    if delta:
-                        radii += [(float(k) / (KM_PER_ARCSEC_AU * delta), f"{int(k)} km") for k in sc["aperture_km"]]
-                    max_r = 0.2 * min(h, wd) * wcs.scale_arcsec
-                    radii = sorted([(a, lab) for a, lab in radii if a <= max_r], key=lambda t: t[0])
-                    if not radii:
-                        report["notes"].append("all photometry apertures are too large for the field")
-                    else:
-                        cf = comet_fluxes(C[..., 1], use, cx, cy, [a / wcs.scale_arcsec for a, _ in radii])
-                        if not cf["ok"]:
-                            report["notes"].append(cf["error"])
-                        else:
-                            ap = []
-                            for (a, lab), m in zip(radii, cf["apertures"], strict=True):
-                                f = m["flux"]
-                                mag = zp["zp"] - 2.5 * math.log10(f) if f > 0 else float("nan")
-                                err = 1.0857 * m["error"] / f if f > 0 else float("nan")
-                                err = math.hypot(err, zp["error_of_zp"]) if math.isfinite(err) else err
-                                rho_km = a * KM_PER_ARCSEC_AU * delta if delta else None
-                                row = {"aperture": lab, "radius_arcsec": a, "radius_px": m["radius_px"],
-                                       "rho_km": rho_km, "flux": f, "mag_v": mag, "error": err,
-                                       "filled_px": m["filled_px"]}
-                                if rho_km and r_h and math.isfinite(mag):
-                                    row["afrho_cm"] = afrho(mag, r_h, delta, rho_km)
-                                ap.append(row)
-                            sat_core = float(np.asarray(cmaps["saturated"], np.float32)[int(round(cy)), int(round(cx))])
-                            phot = {"zero_point": zp["zp"], "zp_scatter": zp["scatter"], "stars": zp["n"],
-                                    "star_aperture_px": zp["aperture_px"], "catalog": cat["source"],
-                                    "band": "V (camera green, Gaia DR3 G and BP-RP)", "apertures": ap,
-                                    "sky_ring_px": cf["sky_ring_px"], "core_saturated_fraction": sat_core}
-                            good = [r for r in ap if math.isfinite(r["mag_v"]) and r["error"] < 0.1]
-                            if good:
-                                phot["m1_estimate"] = good[-1]["mag_v"]
-                                phot["m1_aperture_arcsec"] = good[-1]["radius_arcsec"]
-                            if sat_core > 0.99:
-                                report["notes"].append("the comet's centre is saturated in every frame: the small-"
-                                                       "aperture magnitudes are too faint (take some short exposures)")
-                            _write_rows(fdir / "photometry_stars.csv", zp["matched"])
-                            _write_rows(fdir / "photometry_comet.csv", ap)
-                            km = [r for r in ap if r.get("afrho_cm")]
-                            if km:
-                                report["afrho"] = {r["aperture"]: r["afrho_cm"] for r in km}
-    report["photometry"] = phot
 
-    # --- dust tail model
-    tm = None
-    if sc["tail_model"] and sky.get("utc_reference") and sky.get("designation") and sky.get("north_deg") is not None \
-            and scale:
-        t_obs = dt.datetime.fromisoformat(sky["utc_reference"])
-        des = sky["designation"]
-        cmd = f"DES={des};CAP;NOFRAG" if not des[:1].isdigit() else f"{des};CAP;NOFRAG"
-        days = float(sc["tail_days"])
-        q = _ephem.vectors(cmd, t_obs - dt.timedelta(days=days), t_obs + dt.timedelta(hours=6), "6 h",
-                           settings["ephemeris"]["timeout_s"], hcache)
-        qe = _ephem.vectors("399", t_obs - dt.timedelta(hours=6), t_obs + dt.timedelta(hours=6), "6 h",
-                            settings["ephemeris"]["timeout_s"], hcache)
-        if not (q["ok"] and qe["ok"]):
-            report["notes"].append(f"no dust-tail model: {(q if not q['ok'] else qe)['error']}")
-        else:
-            earth = min(qe["rows"], key=lambda r: abs((r["time"] - t_obs).total_seconds()))
-            tm = tail_model(q["rows"], earth, t_obs, sc["betas"], sc["synchrone_days"], days)
-            if look is not None:
-                try:
-                    tm["image"] = draw_tail_model(fdir / "tail_model.jpg", look, (cx - crop[0], cy - crop[1]), tm, sky,
-                                                  scale, settings["finish"]["jpeg_quality"])
-                except Exception as e:  # noqa: BLE001
-                    report["notes"].append(f"tail_model.jpg not drawn ({e})")
-    report["tail_model"] = tm
-    report["phase_angle_deg"] = phase
-    report["r_au"], report["delta_au"] = r_h, delta
+def _photometry(sdir, fdir, loc, sc, wcs, cache, cxy, delta, r_h, report) -> dict | None:
+    """The comet's magnitudes in each aperture against Gaia stars in the star stack, and Afρ; writes
+    photometry_stars.csv and photometry_comet.csv. None, with a note in report, when it can't."""
+    from astrocore.render import load_npz, read_float
+    cx, cy = cxy
+    S = read_float(sdir / "stars" / "stack_float32.tif") if (sdir / "stars" / "stack_float32.tif").exists() else None
+    if S is None:
+        report["notes"].append("photometry needs the star stack")
+        return None
+    smaps = load_npz(sdir / "stars" / "maps.npz")
+    s_valid = (smaps["coverage"].astype(np.float32) >= 0.5) & ~smaps["hole"].astype(bool)
+    h, wd = S.shape[:2]
+    centre = wcs.pix2world([wd / 2, h / 2])[0]
+    radius = 0.55 * math.hypot(h, wd) * wcs.scale_arcsec / 3600
+    cat = fetch_catalog(float(centre[0]), float(centre[1]), radius, float(sc["mag_limit"]), cache)
+    if not cat["ok"]:
+        report["notes"].append(cat["error"])
+        return None
+    r_coma = float(loc["comet"]["r_coma_px"])
+    zp = zero_point(S[..., 1], s_valid, smaps["saturated"].astype(np.float32), wcs, cat["stars"],
+                    exclude=(cx, cy, 1.5 * r_coma))
+    if not zp["ok"]:
+        report["notes"].append(f"no zero point: {zp['error']}")
+        return None
+    C = read_float(sdir / "comet" / "stack_float32.tif")
+    cmaps = load_npz(sdir / "comet" / "maps.npz")
+    use = (cmaps["coverage"].astype(np.float32) > 0) & ~cmaps["hole"].astype(bool)
+    radii = _aperture_radii(sc, delta, h, wd, wcs)
+    if not radii:
+        report["notes"].append("all photometry apertures are too large for the field")
+        return None
+    cf = comet_fluxes(C[..., 1], use, cx, cy, [a / wcs.scale_arcsec for a, _ in radii])
+    if not cf["ok"]:
+        report["notes"].append(cf["error"])
+        return None
+    ap = _aperture_rows(radii, cf, zp, delta, r_h)
+    sat_core = float(np.asarray(cmaps["saturated"], np.float32)[int(round(cy)), int(round(cx))])
+    phot = {"zero_point": zp["zp"], "zp_scatter": zp["scatter"], "stars": zp["n"],
+            "star_aperture_px": zp["aperture_px"], "catalog": cat["source"],
+            "band": "V (camera green, Gaia DR3 G and BP-RP)", "apertures": ap,
+            "sky_ring_px": cf["sky_ring_px"], "core_saturated_fraction": sat_core}
+    good = [r for r in ap if math.isfinite(r["mag_v"]) and r["error"] < 0.1]
+    if good:
+        phot["m1_estimate"] = good[-1]["mag_v"]
+        phot["m1_aperture_arcsec"] = good[-1]["radius_arcsec"]
+    if sat_core > 0.99:
+        report["notes"].append("the comet's centre is saturated in every frame: the small-"
+                               "aperture magnitudes are too faint (take some short exposures)")
+    _write_rows(fdir / "photometry_stars.csv", zp["matched"])
+    _write_rows(fdir / "photometry_comet.csv", ap)
+    km = [r for r in ap if r.get("afrho_cm")]
+    if km:
+        report["afrho"] = {r["aperture"]: r["afrho_cm"] for r in km}
+    return phot
+
+
+def _aperture_radii(sc, delta, h, wd, wcs) -> list[tuple[float, str]]:
+    """The photometry apertures (arcsec, label): science.aperture_arcsec, and science.aperture_km
+    when the distance is known; those wider than a fifth of the field left out; smallest first."""
+    radii = [(float(a), "arcsec") for a in sc["aperture_arcsec"]]
+    if delta:
+        radii += [(float(k) / (KM_PER_ARCSEC_AU * delta), f"{int(k)} km") for k in sc["aperture_km"]]
+    max_r = 0.2 * min(h, wd) * wcs.scale_arcsec
+    return sorted([(a, lab) for a, lab in radii if a <= max_r], key=lambda t: t[0])
+
+
+def _aperture_rows(radii, cf, zp, delta, r_h) -> list[dict]:
+    """One row per aperture: flux, V magnitude and its error, and Afρ where the distances are known."""
+    ap = []
+    for (a, lab), m in zip(radii, cf["apertures"], strict=True):
+        f = m["flux"]
+        mag = zp["zp"] - 2.5 * math.log10(f) if f > 0 else float("nan")
+        err = 1.0857 * m["error"] / f if f > 0 else float("nan")
+        err = math.hypot(err, zp["error_of_zp"]) if math.isfinite(err) else err
+        rho_km = a * KM_PER_ARCSEC_AU * delta if delta else None
+        row = {"aperture": lab, "radius_arcsec": a, "radius_px": m["radius_px"],
+               "rho_km": rho_km, "flux": f, "mag_v": mag, "error": err,
+               "filled_px": m["filled_px"]}
+        if rho_km and r_h and math.isfinite(mag):
+            row["afrho_cm"] = afrho(mag, r_h, delta, rho_km)
+        ap.append(row)
+    return ap
+
+
+def _tail(sc, sky, settings, hcache, look, fdir, xy, scale, report) -> dict | None:
+    """The dust-tail model from JPL Horizons vectors, drawn on the finished picture as tail_model.jpg.
+    None, with a note in report, when Horizons can't be reached."""
+    from . import ephem as _ephem
+    t_obs = dt.datetime.fromisoformat(sky["utc_reference"])
+    des = sky["designation"]
+    cmd = f"DES={des};CAP;NOFRAG" if not des[:1].isdigit() else f"{des};CAP;NOFRAG"
+    days = float(sc["tail_days"])
+    q = _ephem.vectors(cmd, t_obs - dt.timedelta(days=days), t_obs + dt.timedelta(hours=6), "6 h",
+                       settings["ephemeris"]["timeout_s"], hcache)
+    qe = _ephem.vectors("399", t_obs - dt.timedelta(hours=6), t_obs + dt.timedelta(hours=6), "6 h",
+                        settings["ephemeris"]["timeout_s"], hcache)
+    if not (q["ok"] and qe["ok"]):
+        report["notes"].append(f"no dust-tail model: {(q if not q['ok'] else qe)['error']}")
+        return None
+    earth = min(qe["rows"], key=lambda r: abs((r["time"] - t_obs).total_seconds()))
+    tm = tail_model(q["rows"], earth, t_obs, sc["betas"], sc["synchrone_days"], days)
+    if look is not None:
+        try:
+            tm["image"] = draw_tail_model(fdir / "tail_model.jpg", look, xy, tm, sky,
+                                          scale, settings["finish"]["jpeg_quality"])
+        except Exception as e:  # noqa: BLE001
+            report["notes"].append(f"tail_model.jpg not drawn ({e})")
+    return tm
+
+
+def _write_science(fdir: Path, report: dict, sky: dict, tm: dict | None) -> None:
+    """science.txt and science.json (the tail model's curves without its picture's pixels)."""
     lines = science_text(report, sky)
     (fdir / "science.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     from astrocore.events import write_json
@@ -358,7 +397,6 @@ def run_science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Pat
                | {"tail_model": None if tm is None else {"syndynes": {str(k): v for k, v in tm["syndynes"].items()},
                                                         "synchrones": {str(k): v for k, v in tm["synchrones"].items()},
                                                         "image": tm.get("image")}})
-    return report
 
 
 def science_text(rep: dict, sky: dict) -> list[str]:
