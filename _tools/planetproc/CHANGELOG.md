@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.1
+
+- The process stage split into smaller functions, with the same results (#104)
+
 ## 1.7.0
 
 - A single video now uses several cores while it stacks: its frames are measured for alignment in worker processes (`stack.measure_workers`, 'auto'), about twice as fast on four cores, with the same result; needs astrocore 1.27.0 (#133)
