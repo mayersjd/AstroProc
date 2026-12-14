@@ -21,6 +21,7 @@ MAX_FILES = 20000                  # a summary of a huge run stops counting here
 STAGE_TIMES = "stage_times.json"  # how long each stage took, written by the tools (astrocore.events)
 NOTE_FILE = "note.txt"             # your note on a run (#219), written by AstroProc's Results tab only
 COVER_FILE = "cover.json"          # the picture a tool named as its run's cover (#212; astrocore.cover)
+STAGES_FILE = "stages.json"        # a picture and a line for each stage of a run (#239; astrocore.stagegallery)
 
 
 @dataclass
@@ -197,6 +198,58 @@ def cover_of(folder: Path, processed: Path | None = None) -> Path | None:
         if (processed is not None and p == Path(processed)) or parse_run(p, processed):
             break                   # a run's folder ends the search: a cover above it is not its own
     return None
+
+
+@dataclass
+class Stage:
+    """One stage of a run in its stage gallery: what it did and the picture after it. `before` is the picture
+    of the last earlier stage that has one."""
+    number: int
+    stage: str
+    text: str
+    picture: Path | None
+    before: Path | None
+
+    @property
+    def caption(self) -> str:
+        return f"{self.number}. {self.stage}" + (f": {self.text}" if self.text else "")
+
+
+def stages_of(run_folder: Path) -> list[Stage]:
+    """The stages of the run in `run_folder`, in the order they ran, from its stages.json (written by the tools:
+    astro-pipeline-interface.md); [] when it has none. A picture that is gone, or would lie outside the folder,
+    counts as none."""
+    folder = Path(run_folder)
+    try:
+        rec = json.loads((folder / STAGES_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    items = rec.get("stages") if isinstance(rec, dict) else None
+    if not isinstance(items, list):
+        return []
+    try:
+        top = folder.resolve()
+    except OSError:
+        return []
+    out: list[Stage] = []
+    last: Path | None = None
+    for s in items:
+        if not isinstance(s, dict) or not isinstance(s.get("stage"), str) or not s["stage"]:
+            continue
+        pic = None
+        rel = s.get("picture")
+        if isinstance(rel, str) and rel and not Path(rel).is_absolute() and ".." not in rel.split("/"):
+            p = folder.joinpath(*rel.split("/"))
+            try:
+                if p.is_file() and p.resolve().is_relative_to(top):
+                    pic = p
+            except OSError:
+                pass
+        text = s.get("text") if isinstance(s.get("text"), str) else ""
+        out.append(Stage(len(out) + 1, s["stage"], text, pic, last))
+        if pic is not None:
+            last = pic
+    return out
 
 
 def read_note(run_folder: Path) -> str:

@@ -285,6 +285,79 @@ else:
           "a run with no cover marks none")
     panel.shutdown()
 
+# ---------------------------------------------------------------- the stage gallery (#239)
+proc4 = tmp / "lib4" / "_processed"
+srun = proc4 / "M31" / "2026-12-01_processed-20261201-2000_v1.0.0"
+try:
+    from PySide6.QtGui import QImage
+except ImportError:
+    QImage = None
+
+
+def picture(p: Path, colour=0xFF336699) -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if QImage is None:
+        return touch(p)
+    img = QImage(64, 48, QImage.Format.Format_RGB32)
+    img.fill(colour)
+    img.save(str(p))
+    return p
+
+
+picture(srun / "stages" / "01_inventory.jpg")
+picture(srun / "stages" / "03_stack.jpg", 0xFF993311)
+touch(srun / "stages.json", json.dumps({"tool": "deepskyproc", "stages": [
+    {"stage": "inventory", "text": "sorting and grading frames", "picture": "stages/01_inventory.jpg"},
+    {"stage": "calibrate", "text": "building master calibration frames", "picture": None},
+    {"stage": "stack", "text": "registering and stacking", "picture": "stages/03_stack.jpg"},
+    {"stage": "finish", "text": "", "picture": "../../outside.jpg"},
+    {"text": "no stage name"}]}).encode())
+got = runs.stages_of(srun)
+check([s.stage for s in got] == ["inventory", "calibrate", "stack", "finish"],
+      f"a run's stages in the order they ran ({[s.stage for s in got]})")
+check(got[0].caption == "1. inventory: sorting and grading frames" and got[3].caption == "4. finish",
+      "each stage is numbered with its line")
+check(got[1].picture is None and got[1].before == srun / "stages" / "01_inventory.jpg"
+      and got[2].before == got[1].before and got[2].picture == srun / "stages" / "03_stack.jpg",
+      "a stage's before is the last earlier stage's picture")
+check(got[3].picture is None and got[3].before == got[2].picture, "a picture outside the run counts as none")
+check(runs.stages_of(bare) == [], "a run with no stages.json has no stage gallery")
+touch(bare / "stages.json", b"not json")
+check(runs.stages_of(bare) == [], "an unreadable stages.json is no stage gallery")
+(bare / "stages.json").unlink()
+
+try:
+    from PySide6.QtWidgets import QApplication  # noqa: F811
+except ImportError:
+    print("SKIP: PySide6 is not installed (stage gallery)")
+else:
+    from astrogui.ui.results_panel import ResultsPanel  # noqa: F811
+    app = QApplication.instance() or QApplication([])
+    panel = ResultsPanel()
+    panel.set_root(proc4)
+    panel.select_folder(str(srun))
+    check(not panel.stages_btn.isHidden(), "a run with a stage gallery has Stages…")
+    dlg = panel.open_stages()
+    check(dlg is not None and dlg.list.count() == 4 and dlg.list.item(0).text().startswith("1. inventory"),
+          "Stages… lists the run's stages in order")
+    check(dlg.list.currentRow() == 2 and dlg.after_lab.text() == "After: 03_stack.jpg"
+          and dlg.before_lab.text() == "Before: 01_inventory.jpg" and "registering and stacking" in dlg.text.text(),
+          "it opens on the last stage with a picture, before and after side by side")
+    dlg.list.setCurrentRow(1)
+    check(dlg.after_pic.text() == "This stage made no picture." and dlg.before_lab.text() == "Before: 01_inventory.jpg",
+          "a stage with no picture says so and still shows what came before")
+    dlg.list.setCurrentRow(0)
+    check(dlg.before_pic.text() == "No picture before this stage.", "the first stage has nothing before it")
+    viewer = dlg.open_after()
+    check(viewer is not None and viewer.index == 0 and len(viewer.paths) == 2, "double-click opens the picture")
+    viewer.close()
+    dlg.close()
+    lone4 = proc4 / "M31" / "2026-12-02_processed-20261202-2000_v1.0.0"
+    touch(lone4 / "final.jpg")
+    panel.select_folder(str(lone4))
+    check(panel.stages_btn.isHidden() and panel.open_stages() is None, "a run with no stage gallery has no Stages…")
+    panel.shutdown()
+
 print()
 print("FAILED: " + "; ".join(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)

@@ -209,6 +209,11 @@ To see what you changed between two runs of one target, choose one of them in th
 press **Compare settings…**. It lists each setting that differs, with both values, from what each run's
 `report.json` recorded.
 
+To see what each stage of a run did, choose the run and press **Stages…**. Each stage shows in the
+order it ran, with the picture it left and a line on what it did, such as the frames sorted and graded,
+the stack, and the finished picture. Pick a stage to see the picture before it and after it side by
+side.
+
 To see how a target has come out over the years, choose one of its runs and press **Over time…**. Each
 night you photographed it shows side by side in date order, oldest on the left, with its newest run's
 cover picture. Double-click a night to show that run.

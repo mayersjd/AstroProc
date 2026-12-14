@@ -88,6 +88,18 @@ Solar Eclipse\
   corona, the ring of fire or the eclipsed Moon, else the composite; planetproc,
   solarproc and lunarproc the finished picture (`final.jpg`); astroplan
   `best_night.png`.
+- `astrocore.events.Reporter` also keeps a stage gallery in the session's folder:
+  after each stage, a small copy (at most 480 pixels a side) of the picture that
+  shows what the stage did, in `stages/NN_<stage>.jpg`, and `stages.json`
+  (`{"tool", "stages": [{"stage", "text", "picture", "source", "written"}]}`,
+  in the order the stages ran; `text` is the `stage_start` text, `picture` is
+  relative to the folder or null when the stage made none, `source` is the
+  picture it was made from). A stage's picture is the `stage_picture` it names in
+  its `stage_done` outputs, else its `cover`, else the first picture among its
+  `images` (a `preview` first), else its light-frame contact sheet
+  (`contact_sheets`). A stage that runs again replaces its entry. Each stage's
+  picture is the "after" of that stage and the "before" of the next stage that
+  has one (`astrocore.stagegallery` reads and writes it).
 - AstroProc keeps the user's note on a run in `note.txt` in its run folder
   (plain text, written only by AstroProc's Results tab). Tools leave it alone.
 - A gallery or catalogue should treat the `<base>_processed-*` folders (and an
@@ -446,6 +458,8 @@ in it when:
   takes the stage after the paused one.
 - **Cover.** The Results tab shows a run's `cover.json` picture first, marked as the
   run's cover.
+- **Stages.** The Results tab's **Stages…** shows a run's `stages.json`: each
+  stage's picture and line in order, and the chosen stage's before and after.
 - **Outputs.** `stage_done.outputs.images` lists the finished pictures, and
   `session_start.out` is the folder written (used by the GUI's "Show results").
 - **Live view.** `info.interactive` (`command`, `protocol`, `title`) names a long-running command

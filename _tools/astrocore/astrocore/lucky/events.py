@@ -103,7 +103,7 @@ class Reporter(_events.Reporter):
         self._cover_out = None
 
     def stage_start(self, stage: str, total: int | None = None, text: str | None = None):
-        self._begin_stage()
+        self._begin_stage(text)
         self.stage = stage
         self._last_progress = 0.0
         self.emit("stage_start", stage=stage, total=total)
