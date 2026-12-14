@@ -84,6 +84,65 @@ def classify(fr: Frame, cm: dict, inv: dict) -> str:
     return _inv.classify_single(fr, inv)
 
 
+def _median(vals) -> float:
+    """The median of the finite values, or NaN without any."""
+    v = [x for x in vals if x is not None and math.isfinite(x)]
+    return statistics.median(v) if v else float("nan")
+
+
+def _group_medians(good: list[Frame], cs: dict[str, dict]) -> dict:
+    """The light group's typical comet (FWHM, elongation, flux), sky and stars."""
+    return {"fwhm": _median(cs[f.path].get("fwhm", float("nan")) for f in good),
+            "elong": _median(cs[f.path].get("elong", float("nan")) for f in good),
+            "flux": _median(cs[f.path].get("flux", float("nan")) for f in good),
+            "sky": _median(f.sky for f in good), "stars": _median(f.stars for f in good),
+            "star_elong": _median(f.elong for f in good if f.stars >= 5)}
+
+
+def _comet_problems(c: dict, m: dict, inv: dict, relative: bool) -> list[str]:
+    """Why the comet in this frame is poor (none: it is fine)."""
+    if not c.get("found"):
+        return ["comet not found"]
+    why = []
+    el, fw, fl = c.get("elong", float("nan")), c.get("fwhm", float("nan")), c.get("flux", float("nan"))
+    lim = max(inv["reject_nucleus_elongation"], inv["reject_nucleus_elongation_ratio"] * m["elong"]) \
+        if relative and math.isfinite(m["elong"]) else inv["reject_nucleus_elongation"]
+    if math.isfinite(el) and el > lim:
+        why.append(f"comet trailed (elongation {el:.2f}, limit {lim:.2f}: tracking/wind?)")
+    if relative and math.isfinite(fw) and math.isfinite(m["fwhm"]) and \
+            fw > inv["reject_nucleus_fwhm_ratio"] * m["fwhm"]:
+        why.append(f"comet soft ({fw:.1f} vs {m['fwhm']:.1f} px)")
+    if relative and math.isfinite(fl) and m["flux"] > 0 and fl < inv["reject_comet_flux_ratio"] * m["flux"]:
+        why.append(f"comet faint ({fl / m['flux']:.2f}x median: cloud/haze?)")
+    return why
+
+
+def _check_stars(f: Frame, c: dict, m: dict, inv: dict) -> None:
+    """Stars, only relative to the group (with hand guiding every frame's stars may trail a little).
+    A big or saturated coma hardly shows a few pixels of trailing, the stars do: the frame still
+    serves the comet stack, but stays out of the star stack."""
+    if math.isfinite(f.elong) and f.stars >= 5 and math.isfinite(m["star_elong"]):
+        lim_s = max(inv["reject_elongation"], inv["reject_elongation_ratio"] * m["star_elong"])
+        if f.elong > lim_s:
+            c["stars_ok"] = False
+            f.add_note(f"stars trailed ({f.elong:.2f}, limit {lim_s:.2f}): comet stack only")
+
+
+def _score(ok: list[Frame], comets: dict[str, dict]) -> None:
+    """Score the good frames 0..1 (1 = best): the mean of their ranks by comet FWHM, elongation and flux."""
+    def ranks(key, reverse):
+        order = sorted(ok, key=key, reverse=reverse)
+        return {id(f): i / (len(order) - 1) for i, f in enumerate(order)}
+    r1 = ranks(lambda f: comets[f.path].get("fwhm", 1e9) if math.isfinite(comets[f.path].get("fwhm", 1e9))
+               else 1e9, True)
+    r2 = ranks(lambda f: comets[f.path].get("elong", 9) if math.isfinite(comets[f.path].get("elong", 9))
+               else 9, True)
+    r3 = ranks(lambda f: comets[f.path].get("flux", 0) if math.isfinite(comets[f.path].get("flux", 0))
+               else 0, False)
+    for f in ok:
+        f.score = round((r1[id(f)] + r2[id(f)] + r3[id(f)]) / 3, 3)
+
+
 def grade(groups: dict[str, list[Frame]], comets: dict[str, dict], inv: dict) -> dict:
     """Mark poor lights as 'reject', relative to their light group; score the rest (1 = best)."""
     medians = {}
@@ -91,60 +150,22 @@ def grade(groups: dict[str, list[Frame]], comets: dict[str, dict], inv: dict) ->
         good = [f for f in fs if f.auto_class == "light"]
         if not good:
             continue
-
-        def med(vals):
-            v = [x for x in vals if x is not None and math.isfinite(x)]
-            return statistics.median(v) if v else float("nan")
         cs = {f.path: comets.get(f.path, {}) for f in good}
-        m = {"fwhm": med(cs[f.path].get("fwhm", float("nan")) for f in good),
-             "elong": med(cs[f.path].get("elong", float("nan")) for f in good),
-             "flux": med(cs[f.path].get("flux", float("nan")) for f in good),
-             "sky": med(f.sky for f in good), "stars": med(f.stars for f in good),
-             "star_elong": med(f.elong for f in good if f.stars >= 5)}
-        medians[name] = m
+        m = medians[name] = _group_medians(good, cs)
         relative = len(good) >= 3
         for f in good:
             c = cs[f.path]
-            why = []
-            if not c.get("found"):
-                why.append("comet not found")
-            else:
-                el, fw, fl = c.get("elong", float("nan")), c.get("fwhm", float("nan")), c.get("flux", float("nan"))
-                lim = max(inv["reject_nucleus_elongation"], inv["reject_nucleus_elongation_ratio"] * m["elong"]) \
-                    if relative and math.isfinite(m["elong"]) else inv["reject_nucleus_elongation"]
-                if math.isfinite(el) and el > lim:
-                    why.append(f"comet trailed (elongation {el:.2f}, limit {lim:.2f}: tracking/wind?)")
-                if relative and math.isfinite(fw) and math.isfinite(m["fwhm"]) and \
-                        fw > inv["reject_nucleus_fwhm_ratio"] * m["fwhm"]:
-                    why.append(f"comet soft ({fw:.1f} vs {m['fwhm']:.1f} px)")
-                if relative and math.isfinite(fl) and m["flux"] > 0 and fl < inv["reject_comet_flux_ratio"] * m["flux"]:
-                    why.append(f"comet faint ({fl / m['flux']:.2f}x median: cloud/haze?)")
+            why = _comet_problems(c, m, inv, relative)
             if relative and m["sky"] > 0 and f.sky > inv["reject_background_ratio"] * m["sky"]:
                 why.append(f"bright sky ({f.sky / m['sky']:.1f}x median)")
-            # stars: only relative to the group (with hand guiding every frame's stars may trail a little)
-            if relative and math.isfinite(f.elong) and f.stars >= 5 and math.isfinite(m["star_elong"]):
-                lim_s = max(inv["reject_elongation"], inv["reject_elongation_ratio"] * m["star_elong"])
-                if f.elong > lim_s:
-                    # a big or saturated coma hardly shows a few pixels of trailing, the stars do: the
-                    # frame still serves the comet stack, but stays out of the star stack
-                    c["stars_ok"] = False
-                    f.add_note(f"stars trailed ({f.elong:.2f}, limit {lim_s:.2f}): comet stack only")
+            if relative:
+                _check_stars(f, c, m, inv)
             f.quality = "; ".join(why) if why else "ok"
             if why:
                 f.auto_class = "reject"
         ok = [f for f in good if f.auto_class == "light"]
         if len(ok) >= 2:
-            def ranks(key, reverse):
-                order = sorted(ok, key=key, reverse=reverse)  # noqa: B023 (used in this iteration)
-                return {id(f): i / (len(order) - 1) for i, f in enumerate(order)}
-            r1 = ranks(lambda f: comets[f.path].get("fwhm", 1e9) if math.isfinite(comets[f.path].get("fwhm", 1e9))
-                       else 1e9, True)
-            r2 = ranks(lambda f: comets[f.path].get("elong", 9) if math.isfinite(comets[f.path].get("elong", 9))
-                       else 9, True)
-            r3 = ranks(lambda f: comets[f.path].get("flux", 0) if math.isfinite(comets[f.path].get("flux", 0))
-                       else 0, False)
-            for f in ok:
-                f.score = round((r1[id(f)] + r2[id(f)] + r3[id(f)]) / 3, 3)
+            _score(ok, comets)
     return medians
 
 
