@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.2
+
+- One capture's processing split into smaller functions, with the same results (#104)
+
 ## 1.7.1
 
 - The process stage split into smaller functions, with the same results (#104)
