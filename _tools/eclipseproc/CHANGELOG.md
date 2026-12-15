@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.7
+
+- Split the command line into smaller helpers; what it runs and reports is unchanged (#104)
+
 ## 1.1.6
 
 - Split the time-lapse runner into smaller helpers; output is unchanged (#104)
