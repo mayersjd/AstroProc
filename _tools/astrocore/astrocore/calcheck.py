@@ -576,33 +576,61 @@ def stack_check(night_out, group: str, pattern: np.ndarray | None, frames: list[
     found = plan_check(row, sets, night) if row else []
     found = [f for f in found if f["kind"] in ("flat_age", "better_flat")]
     if pattern is None:
-        why = (pattern_info or {}).get("reason") or "no fixed pattern measured"
-        found.append({"kind": "dust_not_checked", "level": "info", "group": group,
-                      "message": f"{group}: dust not checked against the lights ({why}; dithering lets the "
-                                 "stack measure what stays put on the sensor)"})
+        found.append(_dust_not_checked(group, pattern_info))
     else:
-        bgs = [float(np.mean(f["bg"])) for f in frames if f.get("bg") is not None]
-        sky = float(np.median(bgs)) if bgs else 0.0
-        offs = np.array([[m[0][2], m[1][2]] for f in frames if (m := f.get("m") or f.get("m_star")) is not None])
-        drift = float(np.ptp(offs, axis=0).max()) if len(offs) > 1 else 0.0
-        excl = bright_mask(stack, valid, sky, drift / 2)        # the drift in the pattern's 2x2 pixels
-        res, sp = residual_check(pattern, sky, group, row, found, exclude=excl)
-        if excl is not None and excl.any():
-            for f in res:
-                f["left_out_share"] = round(float(excl.mean()), 4)
-        found += res
-        if sp and (sp.get("dark") or sp.get("bright")) and picture is not None:
-            try:
-                p = residual_picture(pattern, sky, sp, picture)
-                for f in res:
-                    if f["kind"] in ("dust_uncovered", "flat_dust_extra") and p:
-                        f["picture"] = p
-            except Exception:  # noqa: BLE001  (the picture is a help, not a result)
-                pass
+        found += _dust_findings(pattern, frames, stack, valid, group, row, found, picture)
     if rep is not None:
-        for f in found:
-            if f["level"] == "warning" and f["kind"] != "flat_age":   # the age was warned at the inventory
-                rep.warning(f["message"], items=f.get("items"))
-            elif f["kind"] in ("better_flat", "dust_ok", "dust_not_checked"):
-                rep.info(f["message"])
+        _report_findings(rep, found)
     return found
+
+
+def _dust_not_checked(group: str, pattern_info: dict | None) -> dict:
+    """The finding for a group whose fixed pattern was not measured."""
+    why = (pattern_info or {}).get("reason") or "no fixed pattern measured"
+    return {"kind": "dust_not_checked", "level": "info", "group": group,
+            "message": f"{group}: dust not checked against the lights ({why}; dithering lets the "
+                       "stack measure what stays put on the sensor)"}
+
+
+def _sky_and_drift(frames: list[dict]) -> tuple[float, float]:
+    """The frames' median sky (ADU) and how far the registration moved over them (pixels)."""
+    bgs = [float(np.mean(f["bg"])) for f in frames if f.get("bg") is not None]
+    sky = float(np.median(bgs)) if bgs else 0.0
+    offs = np.array([[m[0][2], m[1][2]] for f in frames if (m := f.get("m") or f.get("m_star")) is not None])
+    drift = float(np.ptp(offs, axis=0).max()) if len(offs) > 1 else 0.0
+    return sky, drift
+
+
+def _dust_findings(pattern: np.ndarray, frames: list[dict], stack, valid, group: str, row, found: list,
+                   picture) -> list[dict]:
+    """The dust left in the fixed pattern (bright objects left out), with the picture when it
+    shows something."""
+    sky, drift = _sky_and_drift(frames)
+    excl = bright_mask(stack, valid, sky, drift / 2)        # the drift in the pattern's 2x2 pixels
+    res, sp = residual_check(pattern, sky, group, row, found, exclude=excl)
+    if excl is not None and excl.any():
+        for f in res:
+            f["left_out_share"] = round(float(excl.mean()), 4)
+    if sp and (sp.get("dark") or sp.get("bright")) and picture is not None:
+        _attach_picture(pattern, sky, sp, picture, res)
+    return res
+
+
+def _attach_picture(pattern: np.ndarray, sky: float, sp: dict, picture, res: list[dict]) -> None:
+    """calibration_check.jpg, named in the dust findings it shows."""
+    try:
+        p = residual_picture(pattern, sky, sp, picture)
+        for f in res:
+            if f["kind"] in ("dust_uncovered", "flat_dust_extra") and p:
+                f["picture"] = p
+    except Exception:  # noqa: BLE001  (the picture is a help, not a result)
+        pass
+
+
+def _report_findings(rep, found: list[dict]) -> None:
+    """Warnings (not the flat's age, warned at the inventory) and the notes worth seeing."""
+    for f in found:
+        if f["level"] == "warning" and f["kind"] != "flat_age":   # the age was warned at the inventory
+            rep.warning(f["message"], items=f.get("items"))
+        elif f["kind"] in ("better_flat", "dust_ok", "dust_not_checked"):
+            rep.info(f["message"])
