@@ -435,86 +435,117 @@ def _sky_positions(times, site, gaps_px, body: str = "sun") -> tuple[np.ndarray,
 
 # --------------------------------------------------------------------------- driver
 
-def _eclipse_timeline(cs, partial, rep, rows, session_out, site, totality):
-    """Step 1: the eclipse type, the camera clock and the eclipse's timeline (contacts, segments)."""
-    # ---- 1. eclipse type, clock and the eclipse's timeline
-    summ = {}
+def _read_summary(session_out) -> dict:
     try:
-        summ = json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
+        return json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        pass
-    etype = summ.get("eclipse_type") or ("total" if totality else "partial")
-    centre_rows = totality if etype == "total" else sorted(
-        (r for r in rows if r.get("cls") == "annular" and r["_cam"] is not None), key=lambda r: r["_cam"])
-    ring_rep = None
+        return {}
+
+
+def _ring_report(etype, session_out):
+    """The ring-of-fire stage's report.json, for an annular eclipse whose ring stage ran."""
     if etype == "annular" and resolve_ring(session_out) is not None:
         try:
-            ring_rep = json.loads((resolve_ring(session_out) / "report.json").read_text(encoding="utf-8"))
+            return json.loads((resolve_ring(session_out) / "report.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            ring_rep = None
-    # camera time of the eclipse's middle: totality's middle, the ring stage's greatest
-    # eclipse, the annular frames' middle, or (partial only) when the frames show least Sun
-    cam_mid, mid_note = None, ""
+            return None
+    return None
+
+
+def _eclipse_middle(etype, ring_rep, centre_rows, partial):
+    """Camera time of the eclipse's middle: totality's middle, the ring stage's greatest eclipse, the annular
+    frames' middle, or (partial only) when the frames show least Sun; and where it came from."""
     if etype == "annular" and ring_rep and (ring_rep.get("camera_times") or {}).get("greatest"):
-        cam_mid, mid_note = _cam_time(ring_rep["camera_times"]["greatest"]), "from the ring of fire's greatest eclipse"
-    elif centre_rows:
+        return _cam_time(ring_rep["camera_times"]["greatest"]), "from the ring of fire's greatest eclipse"
+    if centre_rows:
         cam_mid = centre_rows[0]["_cam"] + (centre_rows[-1]["_cam"] - centre_rows[0]["_cam"]) / 2
-        mid_note = f"from the {'totality' if etype == 'total' else 'annularity'} frames"
-    elif etype == "partial":
-        cam_mid = _least_sun(partial)
-        mid_note = "from when the frames show the least Sun (partial eclipse)"
-    contacts, lc, offset, clock_note, clock_span = {}, None, None, "", 240.0
-    site_ignored = None
-    if site:
-        day = (cam_mid or partial[len(partial) // 2]["_cam"]).date()
-        start = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc) - dt.timedelta(hours=14)
-        lc = ephem.local_circumstances(start, site["lat"], site["lon"], site["h"], hours=52)
-        contacts = {k: lc[k] for k in ("C1", "C2", "C3", "C4")}
-        if etype in ("total", "annular") and lc["type"] != etype:
-            # Totality or a ring of fire can't be photographed where it didn't happen: the site (often
-            # home, with the trip to the eclipse not set) is wrong. Its clock fit, contacts, Moon
-            # positions and sky orientation would all be wrong too, so go on as with no site.
-            rep.warning(f"composite: the frames show a {etype} eclipse, but at the observing site "
-                        f"({site['lat']:.3f}, {site['lon']:.3f}) it was {lc['type'] or 'not seen'}: the site is "
-                        "probably not where you shot, so it is not used (camera times, the camera's view). "
-                        "Set the real site in AstroProc's Site tab and pick it for the run (--site-name).")
-            site_ignored = {"lat": site["lat"], "lon": site["lon"], "type_at_site": lc["type"]}
-            site, lc, contacts = None, None, {}
-        elif lc["type"] and lc["type"] != etype:
-            rep.warning(f"composite: the frames were sorted as a {etype} eclipse, but at the site it is {lc['type']}")
-    if site:
-        if lc["max"] and cam_mid is not None:
-            t_mid_true = (lc["C2"] + (lc["C3"] - lc["C2"]) / 2) if (etype == "total" and lc["C2"] and lc["C3"]) \
-                else lc["max"]
-            offset = cam_mid - t_mid_true.replace(tzinfo=None)
-            clock_note = mid_note
-            if etype == "partial":
-                clock_span = 900.0                                   # a rough start: search wider
-        elif cs.get("camera_utc_offset_hours") is not None:
-            offset = dt.timedelta(hours=float(cs["camera_utc_offset_hours"]))
-            clock_note = "from composite.camera_utc_offset_hours"
-        if cs.get("camera_utc_offset_hours") is not None and offset is not None and lc["max"]:
-            # a stated clock zone wins over the guess (it is only refined below)
-            offset_h = dt.timedelta(hours=float(cs["camera_utc_offset_hours"]))
-            if abs((offset - offset_h).total_seconds()) > 1800:
-                offset, clock_note = offset_h, "from composite.camera_utc_offset_hours"
-        if offset is None or not lc["max"]:
-            rep.warning("composite: no eclipse at this site on this day, or no frames to set the camera clock; "
-                        "set composite.camera_utc_offset_hours; continuing without the ephemeris")
-            site = None
+        return cam_mid, f"from the {'totality' if etype == 'total' else 'annularity'} frames"
+    if etype == "partial":
+        return _least_sun(partial), "from when the frames show the least Sun (partial eclipse)"
+    return None, ""
+
+
+def _site_circumstances(site, cam_mid, partial, etype, rep):
+    """The eclipse at the observing site: (site, local circumstances, contacts, the site left out or None)."""
+    if not site:
+        return site, None, {}, None
+    day = (cam_mid or partial[len(partial) // 2]["_cam"]).date()
+    start = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc) - dt.timedelta(hours=14)
+    lc = ephem.local_circumstances(start, site["lat"], site["lon"], site["h"], hours=52)
+    contacts = {k: lc[k] for k in ("C1", "C2", "C3", "C4")}
+    if etype in ("total", "annular") and lc["type"] != etype:
+        # Totality or a ring of fire can't be photographed where it didn't happen: the site (often
+        # home, with the trip to the eclipse not set) is wrong. Its clock fit, contacts, Moon
+        # positions and sky orientation would all be wrong too, so go on as with no site.
+        rep.warning(f"composite: the frames show a {etype} eclipse, but at the observing site "
+                    f"({site['lat']:.3f}, {site['lon']:.3f}) it was {lc['type'] or 'not seen'}: the site is "
+                    "probably not where you shot, so it is not used (camera times, the camera's view). "
+                    "Set the real site in AstroProc's Site tab and pick it for the run (--site-name).")
+        return None, None, {}, {"lat": site["lat"], "lon": site["lon"], "type_at_site": lc["type"]}
+    if lc["type"] and lc["type"] != etype:
+        rep.warning(f"composite: the frames were sorted as a {etype} eclipse, but at the site it is {lc['type']}")
+    return site, lc, contacts, None
+
+
+def _clock_offset(lc, cam_mid, etype, mid_note, cs):
+    """The camera clock's offset from UTC (a first guess), where it came from, and how wide to search."""
+    offset, clock_note, clock_span = None, "", 240.0
+    if lc["max"] and cam_mid is not None:
+        t_mid_true = (lc["C2"] + (lc["C3"] - lc["C2"]) / 2) if (etype == "total" and lc["C2"] and lc["C3"]) \
+            else lc["max"]
+        offset = cam_mid - t_mid_true.replace(tzinfo=None)
+        clock_note = mid_note
+        if etype == "partial":
+            clock_span = 900.0                                   # a rough start: search wider
+    elif cs.get("camera_utc_offset_hours") is not None:
+        offset = dt.timedelta(hours=float(cs["camera_utc_offset_hours"]))
+        clock_note = "from composite.camera_utc_offset_hours"
+    if cs.get("camera_utc_offset_hours") is not None and offset is not None and lc["max"]:
+        # a stated clock zone wins over the guess (it is only refined below)
+        offset_h = dt.timedelta(hours=float(cs["camera_utc_offset_hours"]))
+        if abs((offset - offset_h).total_seconds()) > 1800:
+            offset, clock_note = offset_h, "from composite.camera_utc_offset_hours"
+    return offset, clock_note, clock_span
+
+
+def _camera_clock(site, lc, cam_mid, etype, mid_note, cs, rep):
+    """(site, offset, clock note, clock span); the site is dropped when the clock can't be set from it."""
+    if not site:
+        return site, None, "", 240.0
+    offset, clock_note, clock_span = _clock_offset(lc, cam_mid, etype, mid_note, cs)
+    if offset is None or not lc["max"]:
+        rep.warning("composite: no eclipse at this site on this day, or no frames to set the camera clock; "
+                    "set composite.camera_utc_offset_hours; continuing without the ephemeris")
+        site = None
+    return site, offset, clock_note, clock_span
+
+
+def _segments(site, lc, etype, offset, partial, centre_rows, cam_mid):
+    """The partial phases before and after the middle, in camera time: from the contacts with a site, else from
+    the frames."""
     if site:
         t_c1, t_c4, t_max = lc["C1"], lc["C4"], lc["max"]
         t_c2, t_c3 = (lc["C2"], lc["C3"]) if etype != "partial" and lc["C2"] else (t_max, t_max)
         to_cam = lambda t: t.replace(tzinfo=None) + offset          # noqa: E731
-        seg_before = (to_cam(t_c1), to_cam(t_c2))
-        seg_after = (to_cam(t_c3), to_cam(t_c4))
-    else:
-        t_lo, t_hi = partial[0]["_cam"], partial[-1]["_cam"]
-        if centre_rows:
-            seg_before, seg_after = (t_lo, centre_rows[0]["_cam"]), (centre_rows[-1]["_cam"], t_hi)
-        else:
-            mid = cam_mid if cam_mid and t_lo < cam_mid < t_hi else t_lo + (t_hi - t_lo) / 2
-            seg_before, seg_after = (t_lo, mid), (mid, t_hi)
+        return (to_cam(t_c1), to_cam(t_c2)), (to_cam(t_c3), to_cam(t_c4))
+    t_lo, t_hi = partial[0]["_cam"], partial[-1]["_cam"]
+    if centre_rows:
+        return (t_lo, centre_rows[0]["_cam"]), (centre_rows[-1]["_cam"], t_hi)
+    mid = cam_mid if cam_mid and t_lo < cam_mid < t_hi else t_lo + (t_hi - t_lo) / 2
+    return (t_lo, mid), (mid, t_hi)
+
+
+def _eclipse_timeline(cs, partial, rep, rows, session_out, site, totality):
+    """Step 1: the eclipse type, the camera clock and the eclipse's timeline (contacts, segments)."""
+    summ = _read_summary(session_out)
+    etype = summ.get("eclipse_type") or ("total" if totality else "partial")
+    centre_rows = totality if etype == "total" else sorted(
+        (r for r in rows if r.get("cls") == "annular" and r["_cam"] is not None), key=lambda r: r["_cam"])
+    ring_rep = _ring_report(etype, session_out)
+    cam_mid, mid_note = _eclipse_middle(etype, ring_rep, centre_rows, partial)
+    site, lc, contacts, site_ignored = _site_circumstances(site, cam_mid, partial, etype, rep)
+    site, offset, clock_note, clock_span = _camera_clock(site, lc, cam_mid, etype, mid_note, cs, rep)
+    seg_before, seg_after = _segments(site, lc, etype, offset, partial, centre_rows, cam_mid)
     return clock_note, clock_span, contacts, etype, lc, offset, ring_rep, seg_after, seg_before, site, site_ignored, summ
 
 
