@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.13
+
+- Split the calibration library scan into smaller helpers, with the same sets (#104)
+
 ## 1.27.12
 
 - Split the solar and lunar list command into smaller helpers, with the same output (#104)
