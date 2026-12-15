@@ -51,33 +51,39 @@ def _quality(crop, bayer, max_value):
     return gradient_energy((lum - bg) / lvl, m, sigma=sig)
 
 
-def extract(src, workdir, cfg, log=print, progress=None):
-    t0 = time.time()
+def _probe(src, dcfg):
+    """Detect the planet in a handful of frames, to size the crop; through the whole clip for a video whose
+    planet the first frames don't show. Returns every detection and the good ones."""
     n_total = src.n_frames
-    bayer = src.bayer
-    dcfg = cfg["detect"]
-    # ---- probe: size the crop from a handful of frames
     probe_idx = list(range(min(40, n_total)))
     if src.kind in ("ser", "avi_raw", "images") and n_total > 80:
         probe_idx = sorted(set(np.linspace(0, n_total - 1, 40).astype(int)))
-    dets = [detect(fr, bayer, src.max_value, dcfg["min_diameter_px"]) for _, fr in src.iter_frames(probe_idx)]
+    dets = [detect(fr, src.bayer, src.max_value, dcfg["min_diameter_px"]) for _, fr in src.iter_frames(probe_idx)]
     good = [d for d in dets if d.ok]
     if len(good) < max(2, len(dets) // 5) and n_total > 80 and src.kind == "video":
         # planet may drift into view later: probe through the whole clip
         probe_idx = sorted(set(np.linspace(0, n_total - 1, 40).astype(int)))
-        dets = [detect(fr, bayer, src.max_value, dcfg["min_diameter_px"]) for _, fr in src.iter_frames(probe_idx)]
+        dets = [detect(fr, src.bayer, src.max_value, dcfg["min_diameter_px"])
+                for _, fr in src.iter_frames(probe_idx)]
         good = [d for d in dets if d.ok]
-    if len(good) < max(2, len(dets) // 5):
-        snr = max([d.snr for d in dets] or [0])
-        return None, {"status": "no_target", "reason": f"planet not found (peak SNR {snr:.1f})"}
+    return dets, good
+
+
+def _crop_size(src, good):
+    """The planet's extent and diameter, and the crop's size; and the failure when it's too large for a planet."""
     ext = float(np.median([max(d.w, d.h) for d in good]))
     diam = float(np.median([d.diameter for d in good]))
     # the crop follows the planet frame by frame, so it only needs the planet plus seeing jitter
     size = even(ext * 1.5 + 40)
     size = min(size, (min(src.width, src.height) // 2) * 2)
     if size > 1200:
-        return None, {"status": "failed", "reason": f"object too large for a planet ({ext:.0f}px); "
-                                                    "check the capture (Moon/Sun or mis-detection)"}
+        return ext, diam, size, {"status": "failed", "reason": f"object too large for a planet ({ext:.0f}px); "
+                                                               "check the capture (Moon/Sun or mis-detection)"}
+    return ext, diam, size, None
+
+
+def _crop_store(src, n_total, size, workdir):
+    """The memmap on disk that holds every frame's crop, or the failure when the temp space is too small."""
     shape = (n_total, size, size) if src.channels == 1 else (n_total, size, size, 3)
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -88,7 +94,52 @@ def extract(src, workdir, cfg, log=print, progress=None):
         return None, {"status": "failed", "reason": f"not enough temp space: need {need / 1e9:.1f} GB, "
                                                     f"{free / 1e9:.1f} GB free in {workdir} (set 'work_dir')"}
     mm_path = workdir / "crops.u8" if dtype == np.uint8 else workdir / "crops.u16"
-    crops = np.memmap(mm_path, dtype=dtype, mode="w+", shape=shape)
+    return np.memmap(mm_path, dtype=dtype, mode="w+", shape=shape), None
+
+
+def _find_planet(fr, prev, half, src, dcfg):
+    """The planet in one frame: in a window round its last position when it's wholly inside (fast), else in
+    the whole frame."""
+    d = None
+    if prev is not None:  # fast path: search a window around the last position
+        rx = max(0, min(int(prev[0]) - half, fr.shape[1] - 2 * half)) & ~1
+        ry = max(0, min(int(prev[1]) - half, fr.shape[0] - 2 * half)) & ~1
+        sub = fr[ry:ry + 2 * half, rx:rx + 2 * half]
+        dd = detect(sub, src.bayer, src.max_value, dcfg["min_diameter_px"])
+        if dd.ok and (dd.cx - dd.w / 2 > 4 and dd.cy - dd.h / 2 > 4 and
+                      dd.cx + dd.w / 2 < sub.shape[1] - 4 and dd.cy + dd.h / 2 < sub.shape[0] - 4):
+            dd.cx += rx
+            dd.cy += ry
+            d = dd
+    if d is None:
+        d = detect(fr, src.bayer, src.max_value, dcfg["min_diameter_px"])
+    return d
+
+
+def _sky_sampling(src, n_total):
+    """Whether to measure the sensor's fixed pattern from the sky around the planet (raw single-plane frames
+    only), and every how many frames."""
+    sky = FPN_SAMPLES and src.channels == 1
+    every = max(1, n_total // FPN_SAMPLES) if sky else 0
+    return sky, every
+
+
+def _add_sky(acc, fr, ox, oy, size):
+    """Add one frame's sky, the planet's crop left out, to the running sum and count in `acc`."""
+    if acc[0] is None:
+        acc[0] = np.zeros(fr.shape, np.float64)
+        acc[1] = np.zeros(fr.shape, np.float32)
+    w = np.ones(fr.shape, np.float32)
+    w[max(oy, 0):oy + size, max(ox, 0):ox + size] = 0.0     # the planet and its margin
+    acc[0] += fr * w
+    acc[1] += w
+
+
+def _track_frames(src, n_total, size, ext, crops, dcfg, progress):
+    """One pass over the capture: each frame's crop into `crops`, and its crop origin, whether it's whole,
+    quality, level, saturation and diameter; also the sky's sum and count for the fixed pattern. Returns the
+    frames seen, those columns and the sky."""
+    bayer = src.bayer
     x0 = np.zeros(n_total, np.int32)
     y0 = np.zeros(n_total, np.int32)
     ok = np.zeros(n_total, bool)
@@ -99,27 +150,13 @@ def extract(src, workdir, cfg, log=print, progress=None):
     n_seen = 0
     prev = None
     half = even(ext * 1.5 + 24) // 2 * 2
-    # the sensor's fixed pattern, from the sky around the planet (raw single-plane frames only)
-    sky = FPN_SAMPLES and src.channels == 1
-    every = max(1, n_total // FPN_SAMPLES) if sky else 0
-    sky_sum = sky_cnt = None
+    sky, every = _sky_sampling(src, n_total)
+    acc = [None, None]
     for i, fr in src.iter_frames():
         if i >= n_total:
             break
         n_seen = i + 1
-        d = None
-        if prev is not None:  # fast path: search a window around the last position
-            rx = max(0, min(int(prev[0]) - half, fr.shape[1] - 2 * half)) & ~1
-            ry = max(0, min(int(prev[1]) - half, fr.shape[0] - 2 * half)) & ~1
-            sub = fr[ry:ry + 2 * half, rx:rx + 2 * half]
-            dd = detect(sub, bayer, src.max_value, dcfg["min_diameter_px"])
-            if dd.ok and (dd.cx - dd.w / 2 > 4 and dd.cy - dd.h / 2 > 4 and
-                          dd.cx + dd.w / 2 < sub.shape[1] - 4 and dd.cy + dd.h / 2 < sub.shape[0] - 4):
-                dd.cx += rx
-                dd.cy += ry
-                d = dd
-        if d is None:
-            d = detect(fr, bayer, src.max_value, dcfg["min_diameter_px"])
+        d = _find_planet(fr, prev, half, src, dcfg)
         if not d.ok:
             prev = None
             continue
@@ -129,13 +166,7 @@ def extract(src, workdir, cfg, log=print, progress=None):
         crop = fr[np.ix_(rows, cols)]
         crops[i] = crop
         if sky and i % every == 0 and fr.ndim == 2:
-            if sky_sum is None:
-                sky_sum = np.zeros(fr.shape, np.float64)
-                sky_cnt = np.zeros(fr.shape, np.float32)
-            w = np.ones(fr.shape, np.float32)
-            w[max(oy, 0):oy + size, max(ox, 0):ox + size] = 0.0     # the planet and its margin
-            sky_sum += fr * w
-            sky_cnt += w
+            _add_sky(acc, fr, ox, oy, size)
         x0[i], y0[i] = ox, oy
         ok[i] = (outx + outy) < 0.15
         q[i] = _quality(crop, bayer, src.max_value)
@@ -144,19 +175,45 @@ def extract(src, workdir, cfg, log=print, progress=None):
         dia[i] = d.diameter
         if progress and i % 50 == 0:
             progress(i, n_total)
-    if n_seen < n_total:  # container overstated the frame count
-        n_total = n_seen
-        ok, q, lvl, sat, x0, y0 = ok[:n_total], q[:n_total], lvl[:n_total], sat[:n_total], x0[:n_total], y0[:n_total]
-        dia = dia[:n_total]
-        crops = crops[:n_total]
-    crops.flush()
-    times = None
+    return n_seen, (ok, q, lvl, sat, x0, y0, dia), acc
+
+
+def _timestamps(src, n_total):
+    """The frames' times from the capture, or None."""
     try:
         times = src.timestamps()
         if times is not None:
             times = np.asarray(times[:n_total], dtype=np.float64)
     except Exception:
         times = None
+    return times
+
+
+def extract(src, workdir, cfg, log=print, progress=None):
+    t0 = time.time()
+    n_total = src.n_frames
+    bayer = src.bayer
+    dcfg = cfg["detect"]
+    # ---- probe: size the crop from a handful of frames
+    dets, good = _probe(src, dcfg)
+    if len(good) < max(2, len(dets) // 5):
+        snr = max([d.snr for d in dets] or [0])
+        return None, {"status": "no_target", "reason": f"planet not found (peak SNR {snr:.1f})"}
+    ext, diam, size, failed = _crop_size(src, good)
+    if failed:
+        return None, failed
+    crops, failed = _crop_store(src, n_total, size, workdir)
+    if failed:
+        return None, failed
+    n_seen, (ok, q, lvl, sat, x0, y0, dia), (sky_sum, sky_cnt) = _track_frames(src, n_total, size, ext, crops,
+                                                                              dcfg, progress)
+    if n_seen < n_total:  # container overstated the frame count
+        n_total = n_seen
+        ok, q, lvl, sat, x0, y0 = ok[:n_total], q[:n_total], lvl[:n_total], sat[:n_total], x0[:n_total], y0[:n_total]
+        dia = dia[:n_total]
+        crops = crops[:n_total]
+    crops.flush()
+    times = _timestamps(src, n_total)
     fpn, fpn_info = (fixed_pattern(sky_sum, sky_cnt, bayer) if sky_sum is not None else (None, None))
     fs = FrameSet(path=str(getattr(src, "path", "")), n=n_total, size=size, bayer=bayer,
                   channels=src.channels, max_value=src.max_value, crops=crops, x0=x0, y0=y0, ok=ok,

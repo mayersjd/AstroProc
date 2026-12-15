@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.6
+
+- Split the frame extraction into smaller helpers, with the same results (#104)
+
 ## 1.7.5
 
 - Split the finishing step into smaller helpers; the results are unchanged (#104)
