@@ -216,7 +216,7 @@ def solar_plan(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict) -> t
     stops = opt["bracket_stops"]
     nd = opt["filter_nd"]
     q_part = partial_q(nd)
-    steps, facts, warn = [], [], []
+    steps, facts = [], []
     c1, c2, c3, c4, tmax = lc["C1"], lc["C2"], lc["C3"], lc["C4"], lc["max"]
     typ = lc["type"]
     partial_exp = bracket(f"Sun through ND {nd:g}", q_part, f_ratio, iso, stops, fastest)
@@ -225,13 +225,7 @@ def solar_plan(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict) -> t
     if c2 and c3:
         d = (c3 - c2).total_seconds()
         facts.append(f"{'totality' if typ == 'total' else 'annularity'} lasts {int(d // 60)} min {d % 60:04.1f} s")
-    for k in ("C1", "C2", "max", "C3", "C4"):
-        alt = lc["sun_alt"].get(k)
-        if alt is not None and alt < 0:
-            warn.append(f"the Sun is below the horizon at {k} ({alt:.1f} deg)")
-        elif alt is not None and alt < 10:
-            warn.append(f"the Sun is low at {k} ({alt:.1f} deg): haze dims it, so lengthen the exposures; "
-                        "check the horizon in that direction")
+    warn = _sun_low_warnings(lc["sun_alt"])
     every = opt["partial_every_min"] * 60
     setup_t = c1 - dt.timedelta(minutes=opt["setup_min"])
     steps.append(Step(setup_t, "before", "Set up: solar filter ON the lens or telescope. Focus on the Sun's "
@@ -246,46 +240,9 @@ def solar_plan(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict) -> t
                           "on", partial_exp, _alt_sun(t, site)))
     if typ == "annular":
         ring = bracket("ring through the filter", q_part, f_ratio, iso, stops, fastest)
-        steps.append(Step(c2, "annular", "C2: the ring forms - burst; FILTER STAYS ON (the ring is the bare Sun)",
-                          "on", ring, _alt_sun(c2, site)))
-        steps.append(Step(tmax, "annular", "maximum: the ring is most even", "on", ring, _alt_sun(tmax, site)))
-        steps.append(Step(c3, "annular", "C3: the ring breaks - burst; filter stays on", "on", ring,
-                          _alt_sun(c3, site)))
+        steps += _annular_steps(lc, site, ring)
     if total:
-        beads = bracket("Baily's beads / diamond ring", SOLAR_Q["beads"], f_ratio, iso, stops, fastest)
-        steps.append(Step(c2 - off_before, "diamond ring",
-                          "FILTER OFF (camera only - your eyes keep their eclipse glasses until C2); "
-                          "diamond ring and Baily's beads coming: burst from C2 - 15 s", "OFF", beads,
-                          _alt_sun(c2, site)))
-        steps.append(Step(c2, "totality", "C2: totality begins - glasses off, look; chromosphere and prominences "
-                          "at the edge where the Sun disappeared", "OFF",
-                          bracket("chromosphere", SOLAR_Q["chromosphere"], f_ratio, iso, 0, fastest)
-                          + bracket("prominences", SOLAR_Q["prominences"], f_ratio, iso, 0, fastest),
-                          _alt_sun(c2, site)))
-        corona = [e for r, q in CORONA_Q for e in bracket(f"corona {r:g} R", q, f_ratio, iso, 0, fastest)]
-        cycle = sum(e.seconds for e in corona) + opt["frame_overhead_s"] * len(corona)
-        usable = (c3 - c2).total_seconds() - 2 * opt["edge_s"]
-        n = max(int(usable // cycle), 0) if cycle > 0 else 0
-        facts.append(f"one corona bracket ({len(corona)} frames, {corona[0].shown} to {corona[-1].shown}) takes "
-                     f"about {cycle:.0f} s with {opt['frame_overhead_s']:g} s per frame: "
-                     f"{n} brackets fit in totality" + ("" if n else " - shorten it (drop the longest)"))
-        start = c2 + dt.timedelta(seconds=opt["edge_s"])
-        for i in range(max(n, 1)):
-            t = start + dt.timedelta(seconds=i * cycle)
-            steps.append(Step(t, "totality", f"corona bracket {i + 1}" + (f" of {n}" if n else ""), "OFF", corona,
-                              _alt_sun(t, site)))
-        steps.append(Step(tmax, "totality", "maximum eclipse (middle of totality): look around - horizon glow, "
-                          "planets, bright stars", "OFF", [], _alt_sun(tmax, site)))
-        steps.append(Step(c3 - dt.timedelta(seconds=opt["edge_s"]), "totality",
-                          "chromosphere and prominences at the edge where the Sun will return", "OFF",
-                          bracket("chromosphere", SOLAR_Q["chromosphere"], f_ratio, iso, 0, fastest)
-                          + bracket("prominences", SOLAR_Q["prominences"], f_ratio, iso, 0, fastest),
-                          _alt_sun(c3, site)))
-        steps.append(Step(c3, "diamond ring", "C3: totality ends - EYES: glasses back on now; camera: "
-                          "Baily's beads and the diamond ring, burst", "OFF", beads, _alt_sun(c3, site)))
-        steps.append(Step(c3 + on_after, "partial", "FILTER BACK ON", "on", partial_exp, _alt_sun(c3 + on_after, site)))
-        for t in _times(c3 + on_after + dt.timedelta(seconds=every), c4, every):
-            steps.append(Step(t, "partial", "partial phase", "on", partial_exp, _alt_sun(t, site)))
+        steps += _totality_steps(lc, site, f_ratio, iso, opt, partial_exp, facts, (every, off_before, on_after))
     elif typ == "partial":
         steps.append(Step(tmax, "partial", f"maximum: {lc['obscuration'] * 100:.0f} % of the Sun covered", "on",
                           partial_exp, _alt_sun(tmax, site)))
@@ -295,6 +252,78 @@ def solar_plan(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict) -> t
         if s.alt_deg is not None and s.alt_deg < 0:
             s.note = "Sun below the horizon"
     return steps, facts, warn
+
+
+def _sun_low_warnings(sun_alt: dict) -> list[str]:
+    """A warning for each contact (C1, C2, max, C3, C4) with the Sun below the horizon or under 10 deg."""
+    warn = []
+    for k in ("C1", "C2", "max", "C3", "C4"):
+        alt = sun_alt.get(k)
+        if alt is not None and alt < 0:
+            warn.append(f"the Sun is below the horizon at {k} ({alt:.1f} deg)")
+        elif alt is not None and alt < 10:
+            warn.append(f"the Sun is low at {k} ({alt:.1f} deg): haze dims it, so lengthen the exposures; "
+                        "check the horizon in that direction")
+    return warn
+
+
+def _annular_steps(lc: dict, site: dict, ring: list) -> list[Step]:
+    """The ring's three steps (forms at C2, most even at maximum, breaks at C3), the filter staying on."""
+    c2, c3, tmax = lc["C2"], lc["C3"], lc["max"]
+    return [Step(c2, "annular", "C2: the ring forms - burst; FILTER STAYS ON (the ring is the bare Sun)",
+                 "on", ring, _alt_sun(c2, site)),
+            Step(tmax, "annular", "maximum: the ring is most even", "on", ring, _alt_sun(tmax, site)),
+            Step(c3, "annular", "C3: the ring breaks - burst; filter stays on", "on", ring,
+                 _alt_sun(c3, site))]
+
+
+def _edge_brackets(f_ratio: float, iso: float, fastest: float) -> list:
+    """The chromosphere and prominences brackets shot at the edge of totality."""
+    return (bracket("chromosphere", SOLAR_Q["chromosphere"], f_ratio, iso, 0, fastest)
+            + bracket("prominences", SOLAR_Q["prominences"], f_ratio, iso, 0, fastest))
+
+
+def _totality_steps(lc: dict, site: dict, f_ratio: float, iso: float, opt: dict, partial_exp: list,
+                    facts: list[str], timing: tuple) -> list[Step]:
+    """Totality's steps: filter off before C2, the diamond ring, the edge, as many corona brackets as fit
+    (the fit goes into `facts`), maximum, the edge and diamond ring again, filter back on and the partial
+    phase to C4. `timing`: the partial phase's step (s), and how long before C2 the filter comes off and
+    after C3 it goes back on."""
+    fastest, stops = opt["fastest_shutter_s"], opt["bracket_stops"]
+    c2, c3, c4, tmax = lc["C2"], lc["C3"], lc["C4"], lc["max"]
+    every, off_before, on_after = timing
+    steps = []
+    beads = bracket("Baily's beads / diamond ring", SOLAR_Q["beads"], f_ratio, iso, stops, fastest)
+    steps.append(Step(c2 - off_before, "diamond ring",
+                      "FILTER OFF (camera only - your eyes keep their eclipse glasses until C2); "
+                      "diamond ring and Baily's beads coming: burst from C2 - 15 s", "OFF", beads,
+                      _alt_sun(c2, site)))
+    steps.append(Step(c2, "totality", "C2: totality begins - glasses off, look; chromosphere and prominences "
+                      "at the edge where the Sun disappeared", "OFF", _edge_brackets(f_ratio, iso, fastest),
+                      _alt_sun(c2, site)))
+    corona = [e for r, q in CORONA_Q for e in bracket(f"corona {r:g} R", q, f_ratio, iso, 0, fastest)]
+    cycle = sum(e.seconds for e in corona) + opt["frame_overhead_s"] * len(corona)
+    usable = (c3 - c2).total_seconds() - 2 * opt["edge_s"]
+    n = max(int(usable // cycle), 0) if cycle > 0 else 0
+    facts.append(f"one corona bracket ({len(corona)} frames, {corona[0].shown} to {corona[-1].shown}) takes "
+                 f"about {cycle:.0f} s with {opt['frame_overhead_s']:g} s per frame: "
+                 f"{n} brackets fit in totality" + ("" if n else " - shorten it (drop the longest)"))
+    start = c2 + dt.timedelta(seconds=opt["edge_s"])
+    for i in range(max(n, 1)):
+        t = start + dt.timedelta(seconds=i * cycle)
+        steps.append(Step(t, "totality", f"corona bracket {i + 1}" + (f" of {n}" if n else ""), "OFF", corona,
+                          _alt_sun(t, site)))
+    steps.append(Step(tmax, "totality", "maximum eclipse (middle of totality): look around - horizon glow, "
+                      "planets, bright stars", "OFF", [], _alt_sun(tmax, site)))
+    steps.append(Step(c3 - dt.timedelta(seconds=opt["edge_s"]), "totality",
+                      "chromosphere and prominences at the edge where the Sun will return", "OFF",
+                      _edge_brackets(f_ratio, iso, fastest), _alt_sun(c3, site)))
+    steps.append(Step(c3, "diamond ring", "C3: totality ends - EYES: glasses back on now; camera: "
+                      "Baily's beads and the diamond ring, burst", "OFF", beads, _alt_sun(c3, site)))
+    steps.append(Step(c3 + on_after, "partial", "FILTER BACK ON", "on", partial_exp, _alt_sun(c3 + on_after, site)))
+    for t in _times(c3 + on_after + dt.timedelta(seconds=every), c4, every):
+        steps.append(Step(t, "partial", "partial phase", "on", partial_exp, _alt_sun(t, site)))
+    return steps
 
 
 def lunar_plan(le: dict, site: dict, f_ratio: float, iso: float, opt: dict, setup_fixed: bool,
