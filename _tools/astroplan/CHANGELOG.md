@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.4
+
+- Split the framing into smaller helpers, with the same pictures and files (#104)
+
 ## 1.3.3
 
 - The observing plan's main function is split into smaller steps; its results are unchanged (#104).
