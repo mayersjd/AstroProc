@@ -333,6 +333,30 @@ def nrgf_profile(e: np.ndarray, sel: np.ndarray, r: np.ndarray, r_moon: float, d
     return mean[k].astype(np.float32), spread[k].astype(np.float32)
 
 
+def _extend_into_disk(e: np.ndarray, w: np.ndarray, mean: np.ndarray, r: np.ndarray,
+                      r_moon: float) -> tuple[np.ndarray, np.ndarray]:
+    """Continue the corona's radial profile into the black disk, for the band-pass blurs only.
+
+    Next to the disk, a blur that ignores the disk averages only the dimmer side of the steep
+    radial falloff, so every band-pass came out positive there and drew a bright ring along the
+    limb. Inside the disk, e is replaced by the profile extended straight in log radius from its
+    slope just outside the limb, with full weight, so the blurs see the falloff continue. The disk
+    is masked in the picture afterwards, so what is drawn there doesn't matter.
+    """
+    u = np.log(np.maximum(r, 1e-3) / r_moon)
+    inner = (r >= r_moon) & (r < 1.005 * r_moon)
+    outer = (r >= 1.03 * r_moon) & (r < 1.035 * r_moon)
+    if not inner.any() or not outer.any():
+        return e, w
+    m0, m1 = float(np.median(mean[inner])), float(np.median(mean[outer]))
+    u0, u1 = float(np.median(u[inner])), float(np.median(u[outer]))
+    slope = (m1 - m0) / max(u1 - u0, 1e-6)
+    disk = r < r_moon
+    e = np.where(disk, m0 + slope * (u - u0), e).astype(np.float32)
+    w = np.where(disk, 1.0, w).astype(np.float32)
+    return e, w
+
+
 def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
                   ratio: np.ndarray | None = None) -> np.ndarray:
     lum = np.maximum(im.luminance(rad_wb), 0)
@@ -348,8 +372,9 @@ def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
     # radial normalisation (NRGF): subtract the typical brightness and divide by
     # its spread at each distance, so faint outer streamers and bright inner
     # loops share one scale (robust, smooth profiles: see nrgf_profile)
-    mean, spread = nrgf_profile(e, good & (r > 1.02 * r_moon), r, r_moon)
+    mean, spread = nrgf_profile(e, good & (r > 1.0 * r_moon), r, r_moon)
     nrgf = (e - mean) / spread
+    e, w = _extend_into_disk(e, w, mean, r, r_moon)
     del mean, spread
     # adaptive multi-scale detail: local-contrast-normalised band-passes of a
     # lightly smoothed image; the contrast floor includes the local noise, so
