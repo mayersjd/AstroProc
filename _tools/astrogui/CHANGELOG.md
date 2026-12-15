@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.3
+
+- The command line's option reading is split into smaller steps, with no change in behaviour (#104)
+
 ## 1.28.2
 
 - Split the bug-report bundle maker into smaller helpers; the bundle is unchanged (#104)
