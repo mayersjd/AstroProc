@@ -487,6 +487,101 @@ def _end_of_run(args, rep: Reporter, root: Path, ctx: dict, stages: list[str], p
     return worst
 
 
+def _sessions_or_error(args, root, settings, rep):
+    """(library, sessions) for the command, or None after saying what is wrong."""
+    try:
+        only = getattr(args, "only", None)
+        library, sessions = resolve_sessions(root, settings, None if only else getattr(args, "out", None),
+                                             getattr(args, "session", None))
+        if getattr(args, "only", None):
+            sessions = pick_sessions(sessions, args.only)
+            if getattr(args, "out", None):
+                if len(sessions) != 1:
+                    raise ValueError("--out can only be used with a single session")
+                sessions[0].out, sessions[0].fixed_out = Path(args.out), True
+    except ValueError as e:
+        rep.error(str(e))
+        return None
+    return library, sessions
+
+
+def _cmd_list(rep, root, sessions) -> int:
+    from . import sessions as S
+    rep.run_start(["list"], root, root, [])
+    items = S.session_items(sessions, lambda s: next(
+        (f.name for f in reversed(S.run_folders(s.out)) if any(S.has_outputs(f, st) for st in STAGES)), None))
+    _emit_items(rep, items, root)
+    rep.run_done("ok" if sessions else "nothing", {})
+    return EXIT_OK if sessions else EXIT_NOTHING
+
+
+def _resume_stages(sess, mine: list[str], rep):
+    """Continuing after a gear check: the stages left for this session, where it stopped (None: all done)."""
+    folders = run_folders(sess.out)
+    done = stages_done(folders[-1], mine) if folders else []
+    if done:
+        last = max(mine.index(st) for st in done)
+        if last == len(mine) - 1:
+            rep.info(f"{sess.name}: already done up to {mine[-1]} in {folders[-1].name}; skipped")
+            return None
+        mine = mine[last + 1:]
+    return mine
+
+
+def _start_session(sess, mine: list[str], args, settings, rep):
+    """Give the session its own run folder (reusing earlier stages) and its site; returns its settings."""
+    # never overwrite earlier results: every run gets its own stamped folder
+    out_dir, source = plan_run_folder(sess.out, mine, __version__, args.overwrite,
+                                      stamp_first=not sess.fixed_out)
+    reused = {}
+    if source is not None and mine[0] != STAGES[0]:
+        reused = reuse_earlier_stages(out_dir, source, mine, STAGES)
+    sess.out = out_dir
+    rep.session_start(sess.name, sess.source, sess.out, sess.date)
+    if reused:
+        rep.info(f"new run folder; reusing earlier stages from {source}")
+    write_session_info(sess, TOOL, __version__, reused, mine)
+    # where the photos were taken: the settings' site, or the frames' own GPS
+    from .site import session_site
+    s_set, site_info = session_site(sess.source, settings, rep)
+    if site_info:
+        record_session(sess.out, "site", site_info)
+    return s_set
+
+
+def _gear_after(st: str, sess, ctx, s_set, rep) -> list[str]:
+    """The gear check after the stages that can tell the gear apart."""
+    if st == "inventory":
+        return _gear_check(sess, ctx, s_set, rep, after="inventory")
+    if st == "hdr" and _kind(sess.out) == "lunar":
+        return _gear_check(sess, ctx, s_set, rep, after="hdr")
+    if st == "composite":
+        return _gear_check(sess, ctx, s_set, rep, after="composite")
+    return []
+
+
+def _run_session(sess, mine: list[str], ctx, s_set, rep, outputs: dict, gear_pauses: list, worst: int):
+    """Run the session's stages; returns (status, worst exit code so far)."""
+    from . import gearcheck
+    for i, st in enumerate(mine):
+        if i == 0 and st != "inventory" and (sess.out / "manifest.csv").exists():
+            new = _gear_again(sess, ctx, s_set, rep)
+            if new:
+                gear_pauses.append((sess.name, STAGES[STAGES.index(st) - 1], new))
+                return "paused", worst
+        code, res = STAGE_FUNCS[st](sess.source, sess.out, s_set, rep)
+        outputs.setdefault(sess.name, {})[st] = res.get("outputs", {})
+        if code != EXIT_OK:
+            return ("error" if code == EXIT_FAILED else "nothing"), max(worst, code)
+        write_session_info(sess, TOOL, __version__, None, [st])
+        msgs = _gear_after(st, sess, ctx, s_set, rep)
+        if msgs and not ctx["confirmed"]:
+            outputs[sess.name][st] = {**outputs[sess.name][st], "gear": str(sess.out / gearcheck.GEAR_JSON)}
+            gear_pauses.append((sess.name, st, msgs))
+            return "paused", worst
+    return "ok", worst
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -501,27 +596,12 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root
     if not clitools.root_or_error(rep, root):
         return EXIT_ARGS
-    try:
-        only = getattr(args, "only", None)
-        library, sessions = resolve_sessions(root, settings, None if only else getattr(args, "out", None),
-                                             getattr(args, "session", None))
-        if getattr(args, "only", None):
-            sessions = pick_sessions(sessions, args.only)
-            if getattr(args, "out", None):
-                if len(sessions) != 1:
-                    raise ValueError("--out can only be used with a single session")
-                sessions[0].out, sessions[0].fixed_out = Path(args.out), True
-    except ValueError as e:
-        rep.error(str(e))
+    found = _sessions_or_error(args, root, settings, rep)
+    if found is None:
         return EXIT_ARGS
+    library, sessions = found
     if args.command == "list":
-        from . import sessions as S
-        rep.run_start(["list"], root, root, [])
-        items = S.session_items(sessions, lambda s: next(
-            (f.name for f in reversed(S.run_folders(s.out)) if any(S.has_outputs(f, st) for st in STAGES)), None))
-        _emit_items(rep, items, root)
-        rep.run_done("ok" if sessions else "nothing", {})
-        return EXIT_OK if sessions else EXIT_NOTHING
+        return _cmd_list(rep, root, sessions)
     stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
     out_base = library / settings["general"]["output_dirname"]
     rep.run_start(stages, root, out_base, [s.as_dict() for s in sessions])
@@ -552,57 +632,11 @@ def main(argv: list[str] | None = None) -> int:
         for sess in sessions:
             mine = list(first_pass)
             if ctx["confirmed"] and args.command == "run" and mine[0] != "inventory":
-                # continuing after a gear check: each session goes on where it stopped
-                folders = run_folders(sess.out)
-                done = stages_done(folders[-1], mine) if folders else []
-                if done:
-                    last = max(mine.index(st) for st in done)
-                    if last == len(mine) - 1:
-                        rep.info(f"{sess.name}: already done up to {mine[-1]} in {folders[-1].name}; skipped")
-                        continue
-                    mine = mine[last + 1:]
-            # never overwrite earlier results: every run gets its own stamped folder
-            out_dir, source = plan_run_folder(sess.out, mine, __version__, args.overwrite,
-                                              stamp_first=not sess.fixed_out)
-            reused = {}
-            if source is not None and mine[0] != STAGES[0]:
-                reused = reuse_earlier_stages(out_dir, source, mine, STAGES)
-            sess.out = out_dir
-            rep.session_start(sess.name, sess.source, sess.out, sess.date)
-            if reused:
-                rep.info(f"new run folder; reusing earlier stages from {source}")
-            write_session_info(sess, TOOL, __version__, reused, mine)
-            # where the photos were taken: the settings' site, or the frames' own GPS
-            from .site import session_site
-            s_set, site_info = session_site(sess.source, settings, rep)
-            if site_info:
-                record_session(sess.out, "site", site_info)
-            status = "ok"
-            for i, st in enumerate(mine):
-                if i == 0 and st != "inventory" and (sess.out / "manifest.csv").exists():
-                    new = _gear_again(sess, ctx, s_set, rep)
-                    if new:
-                        gear_pauses.append((sess.name, STAGES[STAGES.index(st) - 1], new))
-                        status = "paused"
-                        break
-                code, res = STAGE_FUNCS[st](sess.source, sess.out, s_set, rep)
-                outputs.setdefault(sess.name, {})[st] = res.get("outputs", {})
-                if code != EXIT_OK:
-                    worst, status = max(worst, code), ("error" if code == EXIT_FAILED else "nothing")
-                    break
-                write_session_info(sess, TOOL, __version__, None, [st])
-                msgs = []
-                if st == "inventory":
-                    msgs = _gear_check(sess, ctx, s_set, rep, after="inventory")
-                elif st == "hdr" and _kind(sess.out) == "lunar":
-                    msgs = _gear_check(sess, ctx, s_set, rep, after="hdr")
-                elif st == "composite":
-                    msgs = _gear_check(sess, ctx, s_set, rep, after="composite")
-                if msgs and not ctx["confirmed"]:
-                    outputs[sess.name][st] = {**outputs[sess.name][st], "gear": str(sess.out / gearcheck.GEAR_JSON)}
-                    gear_pauses.append((sess.name, st, msgs))
-                    status = "paused"
-                    break
+                mine = _resume_stages(sess, mine, rep)
+                if mine is None:
+                    continue
+            s_set = _start_session(sess, mine, args, settings, rep)
+            status, worst = _run_session(sess, mine, ctx, s_set, rep, outputs, gear_pauses, worst)
             rep.session_done(status, sess.out)
     except Exception as e:  # noqa: BLE001 - report any failure as an event
         return clitools.failed(rep, e, outputs)
