@@ -78,41 +78,69 @@ def tone(img, fc, geo, moon=None) -> tuple[np.ndarray, dict]:
     """Limb flattening, local contrast, black and white points, gamma and colour: 0..1 out."""
     img = np.asarray(img, np.float32)
     lum = to_lum(img)
-    h, w = lum.shape
     fit, ld = geo["fit"], geo["ld"]
     rep: dict = {}
-    sky = float(fit["sky"]) if fit.get("ok") else float(np.percentile(lum, 0.5))
-    disc = _disc_mask(lum.shape, fit, moon) if fit.get("ok") else np.ones((h, w), bool)
-    if moon is not None and fit.get("ok"):
-        disc &= ~moon
+    sky, disc = _sky_and_disc(lum, fit, moon)
     x = img - sky
     lx = lum - sky
     a = float(fc["flatten_limb"])
     if a > 0 and ld is not None:
-        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-        rho2 = ((xx - fit["cx"]) ** 2 + (yy - fit["cy"]) ** 2) / fit["r"] ** 2
-        mu = np.sqrt(np.clip(1 - rho2, 0.1 ** 2, 1))
-        law = np.clip(1 - ld["a"] * (1 - mu) - ld["b"] * (1 - mu) ** 2, 0.05, None)
-        gain = np.where(rho2 < 1, 1.0 / ((1 - a) + a * law), 1.0).astype(np.float32)
-        x = x * (gain[..., None] if x.ndim == 3 else gain)
-        lx = lx * gain
+        x, lx = _flatten_limb(x, lx, fit, ld, a)
         rep["limb_flattened"] = a
     elif a > 0:
         rep["limb_flattened"] = "no (no limb darkening measured)"
     c = float(fc["contrast"])
     if c > 0:
-        s = max(3.0, (fit["r"] / 25.0) if fit.get("ok") else min(h, w) / 50.0)
-        detail = lx - cv2.GaussianBlur(lx, (0, 0), s)
-        # kept off the limb (and the Moon's edge): the step there is no detail, and raising it rings
-        k = int(2 * math.ceil(2 * s) + 1)
-        core = cv2.erode(disc.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
-        wgt = cv2.GaussianBlur(core.astype(np.float32), (0, 0), s)
-        new = lx + CONTRAST_GAIN * c * detail * wgt
-        ratio = np.where(lx > 1e-6, new / np.maximum(lx, 1e-6), 1.0).astype(np.float32)
-        ratio = np.clip(ratio, 0.0, 4.0)
-        x = x * (ratio[..., None] if x.ndim == 3 else ratio)
-        lx = new
+        x, s = _local_contrast(x, lx, fit, disc, c)
         rep["contrast"] = {"strength": c, "scale_px": round(s, 1)}
+    y, white = _to_display(x, disc, fc)
+    g = float(fc["gamma"])
+    colour = fc["colour"]
+    rep.update(black=round(sky, 6), white=round(white + sky, 6), gamma=g, colour=colour)
+    return y.astype(np.float32), rep
+
+
+def _sky_and_disc(lum, fit: dict, moon=None) -> tuple[float, np.ndarray]:
+    """The sky level (the fit's, else the 0.5th percentile) and the Sun's disc less the Moon (the whole
+    frame when no limb was fitted)."""
+    h, w = lum.shape
+    sky = float(fit["sky"]) if fit.get("ok") else float(np.percentile(lum, 0.5))
+    disc = _disc_mask(lum.shape, fit, moon) if fit.get("ok") else np.ones((h, w), bool)
+    if moon is not None and fit.get("ok"):
+        disc &= ~moon
+    return sky, disc
+
+
+def _flatten_limb(x, lx, fit: dict, ld: dict, a: float):
+    """Take a fraction `a` of the measured limb darkening out of the disc (x and its luminance lx)."""
+    h, w = lx.shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    rho2 = ((xx - fit["cx"]) ** 2 + (yy - fit["cy"]) ** 2) / fit["r"] ** 2
+    mu = np.sqrt(np.clip(1 - rho2, 0.1 ** 2, 1))
+    law = np.clip(1 - ld["a"] * (1 - mu) - ld["b"] * (1 - mu) ** 2, 0.05, None)
+    gain = np.where(rho2 < 1, 1.0 / ((1 - a) + a * law), 1.0).astype(np.float32)
+    x = x * (gain[..., None] if x.ndim == 3 else gain)
+    return x, lx * gain
+
+
+def _local_contrast(x, lx, fit: dict, disc, c: float):
+    """Raise the detail at the granules' scale by `c`, kept off the limb; returns x and the scale used."""
+    h, w = lx.shape
+    s = max(3.0, (fit["r"] / 25.0) if fit.get("ok") else min(h, w) / 50.0)
+    detail = lx - cv2.GaussianBlur(lx, (0, 0), s)
+    # kept off the limb (and the Moon's edge): the step there is no detail, and raising it rings
+    k = int(2 * math.ceil(2 * s) + 1)
+    core = cv2.erode(disc.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    wgt = cv2.GaussianBlur(core.astype(np.float32), (0, 0), s)
+    new = lx + CONTRAST_GAIN * c * detail * wgt
+    ratio = np.where(lx > 1e-6, new / np.maximum(lx, 1e-6), 1.0).astype(np.float32)
+    ratio = np.clip(ratio, 0.0, 4.0)
+    return x * (ratio[..., None] if x.ndim == 3 else ratio), s
+
+
+def _to_display(x, disc, fc: dict):
+    """White point (99.95th percentile on the disc), gamma and colour (as shot, grey or the solar tint):
+    0..1, and the white point used."""
     lv = to_lum(x) if x.ndim == 3 else x
     vals = lv[disc] if disc.any() else lv.ravel()
     white = float(np.percentile(vals, 99.95)) if vals.size else 1.0
@@ -126,8 +154,7 @@ def tone(img, fc, geo, moon=None) -> tuple[np.ndarray, dict]:
         y = to_lum(y)
     if colour == "solar":
         y = np.clip(np.dstack([y * t for t in SOLAR_TINT_BGR]), 0, 1)
-    rep.update(black=round(sky, 6), white=round(white + sky, 6), gamma=g, colour=colour)
-    return y.astype(np.float32), rep
+    return y, white
 
 
 def orient_crop(img, geo, rotation_deg, margin) -> tuple[np.ndarray, dict]:
