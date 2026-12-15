@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.28
+
+- Split the mosaic brightness match into smaller helpers; the match is unchanged (#104).
+
 ## 1.27.27
 
 - Split the XISF header reader into smaller helpers; reading is unchanged (#104).
