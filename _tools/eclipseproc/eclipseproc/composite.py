@@ -747,6 +747,80 @@ def _centre_image(cam, clock, contacts, cs, etype, mode, n, offset, phases, rati
     return corona
 
 
+def _layout_gaps(elems: list[dict], corona, cs: dict, R: float) -> tuple[list[float], bool]:
+    """(the gap between each pair of neighbours, whether the corona needs extra room)."""
+    gap = 2 * R * float(cs["spacing"])
+    clear = R * float(cs["corona_clearance"]) + R * float(cs["spacing"])
+    big = corona is not None and corona["kind"] == "corona"     # only the corona needs extra room
+    gaps = [clear if big and (a.get("corona") or b.get("corona")) else gap
+            for a, b in zip(elems[:-1], elems[1:], strict=True)]
+    return gaps, big
+
+
+def _arc_positions(elems: list[dict], cs: dict, R: float) -> tuple[np.ndarray, list, float]:
+    """(positions, outward direction of each ring sun, ring radius) of the arc: the phases on a ring
+    with the corona at its centre."""
+    gap = 2 * R * float(cs["spacing"])
+    ring = [e for e in elems if not e.get("corona")]
+    rho = max(float(cs["arc_radius"]) * R, (len(ring) - 1) * gap / math.radians(300))
+    dth = gap / rho
+    span = dth * (len(ring) - 1)
+    ang = [math.pi / 2 + span / 2 - k * dth for k in range(len(ring))]
+    pts = iter([(rho * math.cos(a), -rho * math.sin(a)) for a in ang])
+    pos = np.array([(0.0, 0.0) if e.get("corona") else next(pts) for e in elems])
+    return pos, [(math.cos(a), -math.sin(a)) for a in ang], rho
+
+
+def _label_spots(elems: list[dict], pos, layout: str, corona, R: float, radial: list) -> list:
+    """Label positions: below each sun on the track; outside the ring on the arc."""
+    out_dir = iter(radial)
+    label_xy = []
+    for e, (x, y) in zip(elems, pos, strict=True):
+        if e.get("corona"):
+            label_xy.append(None if not corona.get("label") else
+                            ((x, y + 1.3 * R) if layout == "sky" else (x, y + 1.35 * R)))
+        elif layout == "arc":
+            ux, uy = next(out_dir)
+            label_xy.append((x + ux * 1.55 * R, y + uy * 1.55 * R))
+        else:
+            label_xy.append((x, y + 1.3 * R))
+    return label_xy
+
+
+def _layout_frame(elems: list[dict], pos, label_xy: list, cs: dict, R: float, big: bool
+                  ) -> tuple[float, float, int, int]:
+    """(left, top, width, height) of the picture that holds every sun and label with a margin."""
+    ext = []
+    for e, (x, y), lxy in zip(elems, pos, label_xy, strict=True):
+        rr = (float(cs["corona_clearance"]) + 0.1 if e.get("corona") and big else 1.15) * R
+        box = [x - rr, y - rr, x + rr, y + rr]
+        if cs["labels"] and lxy is not None:
+            box = [min(box[0], lxy[0] - 0.7 * R), min(box[1], lxy[1] - 0.3 * R),
+                   max(box[2], lxy[0] + 0.7 * R), max(box[3], lxy[1] + 0.3 * R)]
+        ext.append(box)
+    ext = np.array(ext)
+    margin = 0.6 * R
+    x0, y0 = ext[:, 0].min() - margin, ext[:, 1].min() - margin
+    wpx, hpx = int(math.ceil(ext[:, 2].max() + margin - x0)), int(math.ceil(ext[:, 3].max() + margin - y0))
+    return x0, y0, wpx, hpx
+
+
+def _draw_layout(canvas: np.ndarray, elems: list[dict], pos, label_xy: list, corona, cs: dict, R: float,
+                 x0: float, y0: float) -> None:
+    """Place each sun (and the corona) and its label on the canvas."""
+    for e, (x, y), lxy in zip(elems, pos, label_xy, strict=True):
+        dst = (x - x0, y - y0)
+        if e.get("corona"):
+            _place(canvas, corona["img"], corona["centre"], dst, corona["mat"], R / corona["r_sun"])
+            if cs["labels"] and lxy is not None:
+                _label(canvas, corona["label"], (lxy[0] - x0, lxy[1] - y0), 0.32 * R)
+        else:
+            sc = R / e["fit"]["sun"]["r"]
+            _place(canvas, e["img"], (e["fit"]["sun"]["cx"], e["fit"]["sun"]["cy"]), dst, e["mat"], sc)
+            if cs["labels"]:
+                _label(canvas, e["label"], (lxy[0] - x0, lxy[1] - y0), 0.32 * R)
+
+
 def _layouts(R, corona, cs, nb, out, phases, rep, site):
     """Step 7: the layouts (arc, grid and the others chosen)."""
     # ---- 7. layouts
@@ -754,67 +828,25 @@ def _layouts(R, corona, cs, nb, out, phases, rep, site):
     before = [p for p in phases if p["idx"] < nb]
     after = [p for p in phases if p["idx"] >= nb]
     elems = before + ([{"corona": True}] if corona else []) + after
-    gap = 2 * R * float(cs["spacing"])
-    clear = R * float(cs["corona_clearance"]) + R * float(cs["spacing"])
     files = []
     layouts_done = {}
     for layout in cs["layouts"]:
         if layout == "sky" and not site:
             rep.warning("composite: the sky layout needs the observing site; skipped")
             continue
-        gaps = []
-        big = corona is not None and corona["kind"] == "corona"     # only the corona needs extra room
-        for a, b in zip(elems[:-1], elems[1:], strict=True):
-            gaps.append(clear if big and (a.get("corona") or b.get("corona")) else gap)
+        gaps, big = _layout_gaps(elems, corona, cs, R)
         if layout == "sky":
             times = [e["t_utc"] if not e.get("corona") else corona["t_utc"] for e in elems]
             pos, track = _sky_positions(times, site, gaps)
             layouts_done["sky"] = track
+            radial = []
         else:
-            ring = [e for e in elems if not e.get("corona")]
-            rho = max(float(cs["arc_radius"]) * R, (len(ring) - 1) * gap / math.radians(300))
-            dth = gap / rho
-            span = dth * (len(ring) - 1)
-            ang = [math.pi / 2 + span / 2 - k * dth for k in range(len(ring))]
-            pts = iter([(rho * math.cos(a), -rho * math.sin(a)) for a in ang])
-            pos = np.array([(0.0, 0.0) if e.get("corona") else next(pts) for e in elems])
-            radial = iter([(math.cos(a), -math.sin(a)) for a in ang])
+            pos, radial, rho = _arc_positions(elems, cs, R)
             layouts_done["arc"] = {"radius_sun_radii": rho / R}
-        # label positions: below each sun on the track; outside the ring on the arc
-        label_xy = []
-        for e, (x, y) in zip(elems, pos, strict=True):
-            if e.get("corona"):
-                label_xy.append(None if not corona.get("label") else
-                                ((x, y + 1.3 * R) if layout == "sky" else (x, y + 1.35 * R)))
-            elif layout == "arc":
-                ux, uy = next(radial)
-                label_xy.append((x + ux * 1.55 * R, y + uy * 1.55 * R))
-            else:
-                label_xy.append((x, y + 1.3 * R))
-        ext = []
-        for e, (x, y), lxy in zip(elems, pos, label_xy, strict=True):
-            rr = (float(cs["corona_clearance"]) + 0.1 if e.get("corona") and big else 1.15) * R
-            box = [x - rr, y - rr, x + rr, y + rr]
-            if cs["labels"] and lxy is not None:
-                box = [min(box[0], lxy[0] - 0.7 * R), min(box[1], lxy[1] - 0.3 * R),
-                       max(box[2], lxy[0] + 0.7 * R), max(box[3], lxy[1] + 0.3 * R)]
-            ext.append(box)
-        ext = np.array(ext)
-        margin = 0.6 * R
-        x0, y0 = ext[:, 0].min() - margin, ext[:, 1].min() - margin
-        wpx, hpx = int(math.ceil(ext[:, 2].max() + margin - x0)), int(math.ceil(ext[:, 3].max() + margin - y0))
+        label_xy = _label_spots(elems, pos, layout, corona, R, radial)
+        x0, y0, wpx, hpx = _layout_frame(elems, pos, label_xy, cs, R, big)
         canvas = np.zeros((hpx, wpx, 3), np.float32)
-        for e, (x, y), lxy in zip(elems, pos, label_xy, strict=True):
-            dst = (x - x0, y - y0)
-            if e.get("corona"):
-                _place(canvas, corona["img"], corona["centre"], dst, corona["mat"], R / corona["r_sun"])
-                if cs["labels"] and lxy is not None:
-                    _label(canvas, corona["label"], (lxy[0] - x0, lxy[1] - y0), 0.32 * R)
-            else:
-                sc = R / e["fit"]["sun"]["r"]
-                _place(canvas, e["img"], (e["fit"]["sun"]["cx"], e["fit"]["sun"]["cy"]), dst, e["mat"], sc)
-                if cs["labels"]:
-                    _label(canvas, e["label"], (lxy[0] - x0, lxy[1] - y0), 0.32 * R)
+        _draw_layout(canvas, elems, pos, label_xy, corona, cs, R, x0, y0)
         base = out / f"phases_{layout}"
         files.append(write_tiff16(base.with_suffix(".tif"), canvas))
         files.append(write_jpeg(base.with_suffix(".jpg"), canvas, cs["jpeg_quality"]))
