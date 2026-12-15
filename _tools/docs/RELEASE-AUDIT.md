@@ -25,7 +25,7 @@ pushed**. The release is tagged only when the audit's blockers and quick fixes h
 5. **Fix the blockers and quick fixes** in pull requests, one per issue, following the usual rules
    (fragments, `compare_runs.py` for refactors). After they merge, repeat the checks they touched.
 6. **Record the numbers** ([Measurements](#measurements)) in a comment on the tracking issue, so the next
-   audit can compare.
+   audit can compare: `python dev/audit_measure.py --compare v<previous> --coverage` writes most of it.
 7. **Close the tracking issue**, then follow [Releases](../../CONTRIBUTING.md#releases) to tag. Issues
    left for later stay open with the `audit` label.
 
@@ -74,8 +74,9 @@ The rules are in [AGENTS.md](../../AGENTS.md#privacy-nothing-personal-in-the-rep
 - **Dead code:** `vulture` over each tool (`pip install vulture`), checked by hand, because entry points
   and Qt slots look unused to it.
 - **Size and complexity:** functions over 100 lines and over 150 lines, modules over 1,000 lines, and
-  cyclomatic complexity of grade D or worse (`pip install radon`, then `radon cc -s -n D .`). Compare
-  with the last audit's numbers: anything that grew a lot since then is looked at.
+  cyclomatic complexity of grade D or worse, all from `python dev/audit_measure.py --compare v<previous>`.
+  It counts complexity the way `radon cc -s -n D .` does, with nothing to install, and lists the functions
+  that are new at grade D or grew by 5 or more since then: those are looked at.
 - **Duplication:** helpers repeated across tools, which belong in astrocore (rule 3 in AGENTS.md).
   Search for functions with the same name or body in more than one tool. The known, intended copies are
   `_find_astrocore` in each tool and `history._f`.
@@ -110,8 +111,8 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
 
 - The **full** suite, not only the quick one: `python run_all_tests.py`. Every step passes, and any
   `SKIP:` or INCOMPLETE line has a reason that still holds.
-- **Coverage per tool** (`pip install pytest-cov`, then `pytest --cov=<tool> <tool>/tests`), compared
-  with the last audit. Each feature added since the last release has a test on synthetic data with a
+- **Coverage per tool** (`pip install pytest-cov` in each tool's Python, then
+  `python dev/audit_measure.py --coverage`), compared with the last audit. Each feature added since the last release has a test on synthetic data with a
   known answer.
 - Tests that pass by accident: assertions that check nothing, tests that depend on the network without
   skipping offline, tests that depend on the order they run in or on the clock.
@@ -175,17 +176,19 @@ Also check:
 
 ## Measurements
 
-The tracking issue gets one comment with these numbers, so the next audit compares against them:
+The tracking issue gets one comment with these numbers, so the next audit compares against them.
+`python dev/audit_measure.py --compare v<previous> --coverage` prints the first six as that comment, each
+with its change since the last release in brackets; the rest are added by hand.
 
 | Measure | How |
 |---|---|
-| Lines of Python per tool | `find <tool> -name "*.py" -not -path "*/.venv/*" \| xargs wc -l` |
-| Modules over 1,000 lines | the same, sorted |
-| Functions over 100 / over 150 lines | ruff `PLR0915` statistics, or a short `ast` script |
-| Functions at complexity grade D or worse | `radon cc -s -n D .` |
-| Coverage per tool | `pytest --cov` |
+| Lines of Python per tool, code and tests | `dev/audit_measure.py` |
+| Modules over 1,000 lines | `dev/audit_measure.py` |
+| Functions over 100 / over 150 lines | `dev/audit_measure.py` |
+| Functions at complexity grade D or worse | `dev/audit_measure.py` (counted as `radon cc -s -n D .` counts) |
+| Coverage per tool | `dev/audit_measure.py --coverage` (needs pytest-cov in each tool's Python) |
+| Wider ruff rules | `dev/audit_measure.py` (the `--statistics` totals) |
 | vulture findings left on purpose | count |
-| Wider ruff rules | `--statistics` totals |
 | Full suite | steps, passed, time |
 | Docs: problems | `python dev/docs_audit.py`: the count of `PROBLEM` lines, by kind |
 | Docs: version history, parentheses, long sentences per guide | the table `dev/docs_audit.py` prints (`--json` for the figures) |
