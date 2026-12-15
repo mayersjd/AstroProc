@@ -162,7 +162,7 @@ in the **Settings** tab [19]:
 | To change | Setting |
 |---|---|
 | How far out the natural corona keeps its inner structure | `hdr.natural_compression_radius` (in lunar radii) and `hdr.natural_radial_compression` |
-| The enhanced corona's strength and colour | `hdr.enhanced_strength`, `hdr.enhanced_saturation` |
+| The enhanced corona's strength, colour and smoothing | `hdr.enhanced_strength`, `hdr.enhanced_saturation`, `hdr.enhanced_denoise` |
 | Where the corona fades out at the edge of the data | `hdr.fade_snr`, `hdr.fade_edge` |
 | Which pictures, and which Moon | `hdr.looks`, `hdr.moon` |
 | How the phases are laid out and turned | `composite.layouts`, `composite.orientation` (`zenith`, `north` or `camera`) |
