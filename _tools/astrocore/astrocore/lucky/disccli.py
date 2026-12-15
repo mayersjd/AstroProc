@@ -131,43 +131,60 @@ def nothing_found(T: D.DiscTool, root: Path, cfg) -> str:
     return f"no {T.target} captures found under {root} (folders or files named {', '.join(cfg['general']['targets'])})"
 
 
-def cmd_list(T: D.DiscTool, args, cfg, rep) -> int:
+def _list_root(cfg, rep):
+    """The library's root folder, or None after reporting why it can't be used."""
     root = cfg["general"].get("root")
     if not root or not Path(root).is_dir():
         rep.error(f"folder not found: {root}" if root else "--root is required")
         rep.run_done("error", {})
-        return EXIT_ARGS
-    root = Path(root)
-    lib, out_root = library(T, cfg, root)
-    rep.run_start(["list"], root, out_root, [])
-    quiet = type(rep)(T.tool, json_mode=False, quiet=True)
-    quiet.progress = lambda d, t, m="": rep.progress(d, t, m)
-    cat = D.build_catalog(T, cfg, quiet, root if lib != root else None)
-    captures.refresh_versions(cat)
+        return None
+    return Path(root)
+
+
+def _folder_items(cat, parts, seen):
+    """The folders above a capture not listed yet, each with its count of captures."""
+    items = []
+    for depth in range(1, len(parts)):
+        pid = "/".join(parts[:depth])
+        if pid not in seen:
+            seen.add(pid)
+            n = sum(1 for x in cat["captures"] if x["id"].startswith(pid + "/") and not x.get("error"))
+            items.append({"id": pid, "parent": "/".join(parts[:depth - 1]) or None, "label": parts[depth - 1],
+                          "kind": "folder", "detail": f"{n} capture{'s' if n != 1 else ''}", "done": None})
+    return items
+
+
+def _capture_detail(T, c):
+    """One capture's line of detail: kind, frame kind, camera, filter, frames and why it may be left out."""
+    bits = [c.get("kind") or "", c.get("frame_kind") or "", c.get("camera") or ""]
+    if c.get("filter") and T.colour_sets:
+        bits.append(f"filter {c['filter']}")
+    if c.get("n_frames"):
+        bits.append(f"{c['n_frames']} frames")
+    if c.get("eclipse"):
+        bits.append(f"{c['eclipse']}: for eclipseproc")
+    if c.get("process") == "no":
+        bits.append("process = no in catalog.csv")
+    return ", ".join(b for b in bits if b)
+
+
+def _capture_items(T, cat, cfg):
+    """The catalog's captures, sorted, each after the folders above it."""
     items, seen = [], set()
     for c in sorted((c for c in cat["captures"] if not c.get("error")), key=lambda c: c["id"]):
         parts = c["id"].split("/")
-        for depth in range(1, len(parts)):
-            pid = "/".join(parts[:depth])
-            if pid not in seen:
-                seen.add(pid)
-                n = sum(1 for x in cat["captures"] if x["id"].startswith(pid + "/") and not x.get("error"))
-                items.append({"id": pid, "parent": "/".join(parts[:depth - 1]) or None, "label": parts[depth - 1],
-                              "kind": "folder", "detail": f"{n} capture{'s' if n != 1 else ''}", "done": None})
-        bits = [c.get("kind") or "", c.get("frame_kind") or "", c.get("camera") or ""]
-        if c.get("filter") and T.colour_sets:
-            bits.append(f"filter {c['filter']}")
-        if c.get("n_frames"):
-            bits.append(f"{c['n_frames']} frames")
-        if c.get("eclipse"):
-            bits.append(f"{c['eclipse']}: for eclipseproc")
-        if c.get("process") == "no":
-            bits.append("process = no in catalog.csv")
+        items += _folder_items(cat, parts, seen)
         items.append({"id": c["id"], "parent": "/".join(parts[:-1]) or None, "label": parts[-1], "kind": "capture",
-                      "detail": ", ".join(b for b in bits if b),
+                      "detail": _capture_detail(T, c),
                       "done": Path(c["latest"]).name if c.get("latest") else None,
                       "unticked": c.get("process") == "no" or (bool(c.get("eclipse")) and
                                                                cfg["general"]["eclipse_frames"] != "process")})
+    return items
+
+
+def _set_items(T, cat):
+    """The catalog's mosaics, then its colour sets (for a tool that makes them)."""
+    items = []
     for m in cat.get("mosaics", []):
         res = runs.results(Path(m["output"]))
         parts = m["id"].split("/")
@@ -179,16 +196,35 @@ def cmd_list(T: D.DiscTool, args, cfg, rep) -> int:
         items.append({"id": s["id"], "parent": "/".join(parts[:-1]) or None, "label": parts[-1], "kind": "colour",
                       "detail": f"colour set: {'+'.join(c for c in ('L', 'IR', 'R', 'G', 'B') if c in s['channels'])}",
                       "done": res[-1].name if res else None})
+    return items
+
+
+def _print_items(items):
+    """The list as an indented tree, with how to pick from it."""
+    for it in items:
+        done = f"  [done: {it['done']}]" if it.get("done") else ""
+        print(f"{'  ' * it['id'].count('/')}{it['label']}  ({it['detail']}){done}")
+    if items:
+        print(f"\nPick some with --only ID (repeatable), e.g. --only \"{items[-1]['id']}\"")
+
+
+def cmd_list(T: D.DiscTool, args, cfg, rep) -> int:
+    root = _list_root(cfg, rep)
+    if root is None:
+        return EXIT_ARGS
+    lib, out_root = library(T, cfg, root)
+    rep.run_start(["list"], root, out_root, [])
+    quiet = type(rep)(T.tool, json_mode=False, quiet=True)
+    quiet.progress = lambda d, t, m="": rep.progress(d, t, m)
+    cat = D.build_catalog(T, cfg, quiet, root if lib != root else None)
+    captures.refresh_versions(cat)
+    items = _capture_items(T, cat, cfg) + _set_items(T, cat)
     if not items:                                         # say why the list is empty, as scan does (#121)
         rep.warning(nothing_found(T, root, cfg))
     if rep.json_mode:
         rep.emit("items", root=str(root), items=items)
     else:
-        for it in items:
-            done = f"  [done: {it['done']}]" if it.get("done") else ""
-            print(f"{'  ' * it['id'].count('/')}{it['label']}  ({it['detail']}){done}")
-        if items:
-            print(f"\nPick some with --only ID (repeatable), e.g. --only \"{items[-1]['id']}\"")
+        _print_items(items)
     rep.run_done("ok" if items else "nothing", {})
     return EXIT_OK if items else EXIT_NOTHING
 
