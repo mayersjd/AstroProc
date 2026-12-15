@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.2.0
+
+- The HDR corona no longer ends in a hard, ragged edge where the data stops (the telescope's image circle or the frame's border): around the Sun it fades out gradually, over `hdr.fade_edge` (now 0.25 lunar radii, was 0.04) inside a smooth line that follows how far the data reaches in each direction, so the noisy rim of the image circle is left out. Both looks and the timelapse's HDR frames change near the edge of the data
+
 ## 1.1.13
 
 - The enhanced HDR corona no longer draws a bright ring along the black Moon: the radial normalisation is measured from the Moon's edge outward, and the detail filters see the corona's falloff continue into the disk instead of averaging only its dimmer side. The enhanced pictures change within about 5% of a lunar radius of the limb; elsewhere they are unchanged
