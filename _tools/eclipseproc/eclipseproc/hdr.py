@@ -715,7 +715,8 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
                        feather_px=float(hs["edge_feather_px"]) * (1.0 if full else 0.5),
                        gains=gains, small_f=SMALL_F, tapers=tapers)
     lum_rad = im.luminance(rad)
-    dyn = float(np.percentile(lum_rad[valid], 99.9) / max(np.percentile(lum_rad[valid], 1), 1e-12)) if valid.any() else 0
+    from . import render
+    dyn = render.dynamic_range(lum_rad, valid)          # corona above the noise only
 
     # ---- geometry for rendering (output coords)
     geo = {"r_moon": float(np.median([p["moon"]["r"] for p in prepared.values() if p["moon"]["ok"]] or [r_guess])) * s_}

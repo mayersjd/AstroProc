@@ -79,15 +79,12 @@ def _hp_unit() -> float:
     return _HP_UNIT
 
 
-def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, block: int = 8,
-                center=None) -> dict:
-    """Signal-to-noise per pixel, and an alpha that fades out where data gets noisy.
+def block_snr(lum: np.ndarray, valid: np.ndarray, block: int = 8) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Signal-to-noise, mean brightness and a usable flag per block of block x block pixels.
 
-    The noise is measured from the image itself (robust median of the
-    pixel-scale residual in 8x8 blocks), so it also works on any linear file.
-    Near the edge of the image circle only the faint fringe of one or two runs
-    is left; there the SNR drops to ~1 and colour noise takes over. Those areas
-    fade smoothly to black instead of ending in coloured speckle.
+    The noise is the robust median of the pixel-scale residual (the image minus a 1 px blur), scaled
+    to the noise of one pixel, so it is measured from the image itself. A block is usable when more
+    than half its pixels are valid and its noise could be measured.
     """
     h, w = lum.shape
     hb, wb = h // block, w // block
@@ -102,6 +99,40 @@ def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, blo
     lb = im.block_mean(np.where(valid, lum, 0).astype(np.float32), block)[:hb, :wb] / np.maximum(vb, 1e-6)
     ok = (vb > 0.5) & np.isfinite(sig) & (sig > 0)
     snr = np.where(ok, lb / np.where(ok, sig, 1.0), 0.0).astype(np.float32)
+    return snr, lb.astype(np.float32), ok
+
+
+def dynamic_range(lum: np.ndarray, valid: np.ndarray, snr_min: float = 10.0, block: int = 8) -> float:
+    """Brightest corona over the faintest corona still well above the noise.
+
+    The top is the 99.9th percentile of the valid pixels. The bottom is the 1st percentile of the
+    mean brightness of the 8 x 8 blocks whose signal-to-noise is at least snr_min, so noise around
+    zero (behind the Moon's edge, at the image circle) can't set it. 0 when no block qualifies.
+    """
+    if not valid.any():
+        return 0.0
+    snr, lb, ok = block_snr(lum, valid, block)
+    good = ok & (snr >= snr_min) & (lb > 0)
+    if not good.any():
+        return 0.0
+    top = float(np.percentile(lum[valid], 99.9))
+    bottom = float(np.percentile(lb[good], 1))
+    return top / bottom if bottom > 0 else 0.0
+
+
+def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, block: int = 8,
+                center=None) -> dict:
+    """Signal-to-noise per pixel, and an alpha that fades out where data gets noisy.
+
+    The noise is measured from the image itself (robust median of the
+    pixel-scale residual in 8x8 blocks), so it also works on any linear file.
+    Near the edge of the image circle only the faint fringe of one or two runs
+    is left; there the SNR drops to ~1 and colour noise takes over. Those areas
+    fade smoothly to black instead of ending in coloured speckle.
+    """
+    h, w = lum.shape
+    hb, wb = h // block, w // block
+    snr, _, ok = block_snr(lum, valid, block)
     lsnr = np.log10(np.clip(snr, 0.1, 1e5)).astype(np.float32)
     lsnr = nblur(lsnr, ok.astype(np.float32), 2.0)
     lo, hi = (math.log10(max(v, 0.1)) for v in hs.get("fade_snr", [6.0, 25.0]))
