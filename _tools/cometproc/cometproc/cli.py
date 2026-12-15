@@ -240,33 +240,49 @@ def _end_of_run(args, rep, root: Path, ctx: dict, gen: dict, settings: dict, bas
     """The run's last word: a gear check or a review to pause for (and how to go on); else the
     light curves of the comets finished, and done."""
     if gear_pauses and worst in (EXIT_OK, EXIT_NOTHING):
-        first = min(STAGES.index(st) for _n, st, _m in gear_pauses)
-        nxt = STAGES[first + 1]
-        cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt}'
-        if ctx["gear_setup"] and ctx["gear_setup"] != "auto":
-            cmd += f' --gear-setup "{ctx["gear_setup"]}"'
-        cmd += " --gear-confirmed" + (" --review" if gen["review"] else "")
-        what = " | ".join(f"{n} (after {st}): " + "; ".join(m) for n, st, m in gear_pauses)
-        return clitools.paused(rep, f"Gear check: {what}. To use this gear anyway, continue with: {cmd}  -- or run "
-                                    "again with another gear setup (or fix the setup in AstroProc's Gear tab)", outputs)
+        return clitools.paused(rep, _gear_pause_note(root, ctx, gen, gear_pauses), outputs)
     if worst == EXIT_OK and pause_at:
-        nxt = stages[stages.index(pause_at) + 1]
-        cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt} --review'
-        what = {"inventory": "check contact_sheets\\, manifest.csv (cls) and calibration_plan.csv",
-                "locate": "check track.jpg (the comet's path against the stars) and track.csv"}[pause_at]
-        cc = ctx.get("calcheck", {}) if pause_at == "inventory" else {}
-        if cc:
-            what += (" -- calibration check (calibration_check in summary.json): "
-                     + ", ".join(f"{n} {k} warning{'s' if k > 1 else ''}" for n, k in cc.items()))
-        return clitools.paused(rep, f"{what}; then continue with: {cmd}", outputs)
+        return clitools.paused(rep, _review_pause_note(root, ctx, stages, pause_at), outputs)
     if "finish" in todo and settings["lightcurve"]["enabled"]:
-        finished = {Path(s.base).parent for s in sessions if s.name in outputs and "finish" in outputs[s.name]}
-        for cdir in sorted(finished):
-            lc = _lightcurve_one(cdir, base_settings, rep, args.overwrite, auto=True)
-            if lc and lc.get("status") == "ok":
-                outputs.setdefault(f"{cdir.name} light curve", {})["lightcurve"] = lc["outputs"]
+        _auto_lightcurves(args, rep, base_settings, sessions, outputs)
     rep.run_done("ok" if worst == EXIT_OK else ("nothing" if worst == EXIT_NOTHING else "error"), outputs)
     return worst
+
+
+def _gear_pause_note(root: Path, ctx: dict, gen: dict, gear_pauses: list) -> str:
+    """What the gear checks found, and the command that goes on with this gear anyway."""
+    first = min(STAGES.index(st) for _n, st, _m in gear_pauses)
+    nxt = STAGES[first + 1]
+    cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt}'
+    if ctx["gear_setup"] and ctx["gear_setup"] != "auto":
+        cmd += f' --gear-setup "{ctx["gear_setup"]}"'
+    cmd += " --gear-confirmed" + (" --review" if gen["review"] else "")
+    what = " | ".join(f"{n} (after {st}): " + "; ".join(m) for n, st, m in gear_pauses)
+    return (f"Gear check: {what}. To use this gear anyway, continue with: {cmd}  -- or run "
+            "again with another gear setup (or fix the setup in AstroProc's Gear tab)")
+
+
+def _review_pause_note(root: Path, ctx: dict, stages: list[str], pause_at: str) -> str:
+    """What to look at at the review point (with the calibration check's warnings after inventory),
+    and the command that goes on."""
+    nxt = stages[stages.index(pause_at) + 1]
+    cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt} --review'
+    what = {"inventory": "check contact_sheets\\, manifest.csv (cls) and calibration_plan.csv",
+            "locate": "check track.jpg (the comet's path against the stars) and track.csv"}[pause_at]
+    cc = ctx.get("calcheck", {}) if pause_at == "inventory" else {}
+    if cc:
+        what += (" -- calibration check (calibration_check in summary.json): "
+                 + ", ".join(f"{n} {k} warning{'s' if k > 1 else ''}" for n, k in cc.items()))
+    return f"{what}; then continue with: {cmd}"
+
+
+def _auto_lightcurves(args, rep, base_settings: dict, sessions, outputs: dict) -> None:
+    """The light curve of each comet whose sessions were finished in this run."""
+    finished = {Path(s.base).parent for s in sessions if s.name in outputs and "finish" in outputs[s.name]}
+    for cdir in sorted(finished):
+        lc = _lightcurve_one(cdir, base_settings, rep, args.overwrite, auto=True)
+        if lc and lc.get("status") == "ok":
+            outputs.setdefault(f"{cdir.name} light curve", {})["lightcurve"] = lc["outputs"]
 
 
 def _comet_sessions(args, root: Path, dsk: dict, cache, rep):
