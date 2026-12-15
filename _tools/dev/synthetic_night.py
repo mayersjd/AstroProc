@@ -535,75 +535,86 @@ def safe_name(s: str) -> str:
 
 
 # ------------------------------------------------------------------------------ the night
-def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path | None = None) -> dict:
-    """Write the night under `out` and return its truth (also written as truth.json)."""
-    from astrocore import skycat
-    rng = np.random.default_rng(n.seed)
-    gear, setup = night_gear(n, load_gear(gear_file))
+def _night_size(n: Night, setup) -> tuple[int, int]:
+    """The window's size, even and at least 64 pixels each way, no larger than the camera's sensor."""
     w, h = n.size
     if w % 2 or h % 2 or w < 64 or h < 64:
         raise SystemExit("--size must be even and at least 64 x 64")
     full = setup.camera.get("pixels")
     if full and (w > full[0] or h > full[1]):
         w, h = min(w, full[0]) // 2 * 2, min(h, full[1]) // 2 * 2
-    n.size = (w, h)
-    n.area_m2 = aperture_m2(setup)
+    return w, h
+
+
+def _place_target(n: Night, rng) -> tuple[str | None, float | None, float]:
+    """Fill in the target's position when the command gave none; returns its catalogue type, size and angle."""
+    from astrocore import skycat
     sky_type, maj, pa = None, None, 0.0
-    if n.ra is None or n.dec is None:
-        obj = skycat.find(n.target) if n.target != DEFAULT_TARGET else None
-        if obj:
-            n.ra, n.dec, sky_type = obj.ra, obj.dec, obj.type
-            maj = obj.maj_arcmin if obj.maj_arcmin == obj.maj_arcmin else None
-            pa = obj.pa_deg if obj.pa_deg == obj.pa_deg else 0.0
-        else:
-            if n.target != DEFAULT_TARGET:
-                print(f"{n.target!r} isn't in the catalogue: using a made-up position", file=sys.stderr)
-            n.ra, n.dec = float(rng.uniform(0, 360)), float(rng.uniform(-30, 70))
-    p = Pointing(n.ra, n.dec, setup.scale_arcsec_px, n.angle, w, h)
-    kind = object_kind(n, sky_type)
-    arcmin = n.object_arcmin or maj or (min(w, h) * p.scale / 60 / 3)
-    size_px = arcmin * 60 / p.scale
-    stars, source = stars_for(n, p, rng, cache)
-    obj = object_light(kind, n, p, size_px, pa, rng)
+    if n.ra is not None and n.dec is not None:
+        return sky_type, maj, pa
+    obj = skycat.find(n.target) if n.target != DEFAULT_TARGET else None
+    if obj:
+        n.ra, n.dec, sky_type = obj.ra, obj.dec, obj.type
+        maj = obj.maj_arcmin if obj.maj_arcmin == obj.maj_arcmin else None
+        pa = obj.pa_deg if obj.pa_deg == obj.pa_deg else 0.0
+    else:
+        if n.target != DEFAULT_TARGET:
+            print(f"{n.target!r} isn't in the catalogue: using a made-up position", file=sys.stderr)
+        n.ra, n.dec = float(rng.uniform(0, 360)), float(rng.uniform(-30, 70))
+    return sky_type, maj, pa
 
-    ra = np.array([s["ra"] for s in stars]) if stars else np.zeros(0)
-    dec = np.array([s["dec"] for s in stars]) if stars else np.zeros(0)
-    sx, sy = p.to_pixels(ra, dec) if len(ra) else (np.zeros(0), np.zeros(0))
-    rate = mag_rate([s["g"] for s in stars], n.area_m2) if stars else np.zeros(0)
-    rgb_w = star_rgb([s["bprp"] for s in stars]) if stars else np.zeros((0, 3))
-    flux = rate[:, None] * rgb_w                                            # electrons per second, R G B
-    fwhm = n.seeing / p.scale
 
-    truth_sky = obj.copy()
-    render_stars(truth_sky, sx, sy, flux, fwhm)
-    flat = flat_field(p, n, rng)
-    sensor = Sensor(n, setup.camera, p, n.seed)
-    writer = Writer(n, setup, sensor, p)
-    glow = sky_glow(p, n, rng.uniform(0, 2 * math.pi))
-    plan = plan_frames(n, rng)
+def _star_light(stars: list[dict], p: Pointing, n: Night):
+    """Each star's pixel position and its light in electrons per second, R G B."""
+    if not stars:
+        return np.zeros(0), np.zeros(0), np.zeros((0, 3))
+    ra = np.array([s["ra"] for s in stars])
+    dec = np.array([s["dec"] for s in stars])
+    sx, sy = p.to_pixels(ra, dec)
+    rate = mag_rate([s["g"] for s in stars], n.area_m2)
+    rgb_w = star_rgb([s["bprp"] for s in stars])
+    return sx, sy, rate[:, None] * rgb_w
 
-    tdir = safe_name(n.target)
-    night = out / "library" / tdir / n.date
-    t0 = dt.datetime.fromisoformat(n.date).replace(hour=21, tzinfo=dt.timezone.utc)
+
+@dataclass
+class _Scene:
+    """What every light is drawn from: the object, the stars, the sky glow and the flat field."""
+    obj: np.ndarray
+    sx: np.ndarray
+    sy: np.ndarray
+    flux: np.ndarray
+    fwhm: float
+    glow: np.ndarray
+    flat: np.ndarray
+
+
+def _write_lights(n: Night, p: Pointing, sc: _Scene, plan: list[dict], writer: Writer, sensor: Sensor,
+                  night: Path, t0: dt.datetime) -> list[FrameTruth]:
+    """Draw and write each light; returns what each one holds."""
     frames: list[FrameTruth] = []
     for i, f in enumerate(plan):
         frng = np.random.default_rng([n.seed, 1, i])
-        rgb = warp_object(obj, f, p) * f["t"]
-        xs, ys = transform(sx, sy, f, p)
-        elong, ang, fw = 1.0, 0.0, fwhm
+        rgb = warp_object(sc.obj, f, p) * f["t"]
+        xs, ys = transform(sc.sx, sc.sy, f, p)
+        elong, ang, fw = 1.0, 0.0, sc.fwhm
         if "blurred" in f["flags"]:
             elong, ang = float(frng.uniform(1.8, 2.6)), float(frng.uniform(0, math.pi))
-        render_stars(rgb, xs, ys, flux * f["t"], fw, elong, ang)
-        rgb += glow * (1 + 0.5 * (1 - f["t"]))                              # cloud lit by the town
+        render_stars(rgb, xs, ys, sc.flux * f["t"], fw, elong, ang)
+        rgb += sc.glow * (1 + 0.5 * (1 - f["t"]))                           # cloud lit by the town
         if "trail" in f["flags"]:
-            add_trail(rgb, frng, fwhm, 40 * sb_rate(n.sky_mag, p.scale, n))
-        e = mosaic(rgb * flat[None], writer.colour) * n.exposure
+            add_trail(rgb, frng, sc.fwhm, 40 * sb_rate(n.sky_mag, p.scale, n))
+        e = mosaic(rgb * sc.flat[None], writer.colour) * n.exposure
         when = t0 + dt.timedelta(seconds=(n.exposure + 4) * i)
         path = writer.write(night / f"Light_{i:03d}", sensor.read_out(e, n.exposure, frng), "light", when, n.exposure)
         frames.append(FrameTruth(path.name, when.isoformat(), round(f["dx"], 4), round(f["dy"], 4),
                                  round(f["rot"], 5), round(f["t"], 4), round(fw * (elong if elong > 1 else 1), 3),
                                  f["flags"]))
-    end = t0 + dt.timedelta(seconds=(n.exposure + 4) * n.frames + 600)
+    return frames
+
+
+def _write_calibration(n: Night, p: Pointing, flat: np.ndarray, writer: Writer, sensor: Sensor, night: Path,
+                       end: dt.datetime) -> None:
+    """The darks after the lights, then the flats and the bias an hour later."""
     zero = np.zeros((p.h, p.w), np.float32)
     for i in range(n.darks):
         r = np.random.default_rng([n.seed, 2, i])
@@ -620,6 +631,46 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
         r = np.random.default_rng([n.seed, 4, i])
         writer.write(night / "Bias" / f"Bias_{i:03d}", sensor.read_out(zero, 0.0, r), "bias",
                      end + dt.timedelta(hours=1, minutes=5, seconds=i), 0.0)
+
+
+def _truth_stars(stars: list[dict], sc: _Scene, p: Pointing) -> list[dict]:
+    """The stars drawn on or just beside the window."""
+    return [{"x": round(float(x), 3), "y": round(float(y), 3), "ra": round(s["ra"], 7),
+             "dec": round(s["dec"], 7), "g": round(s["g"], 3), "bprp": round(s["bprp"], 3),
+             "e_s": [round(float(v), 3) for v in fl]}
+            for x, y, s, fl in zip(sc.sx, sc.sy, stars, sc.flux, strict=True)
+            if -10 <= x < p.w + 10 and -10 <= y < p.h + 10]
+
+
+def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path | None = None) -> dict:
+    """Write the night under `out` and return its truth (also written as truth.json)."""
+    rng = np.random.default_rng(n.seed)
+    gear, setup = night_gear(n, load_gear(gear_file))
+    w, h = n.size = _night_size(n, setup)
+    n.area_m2 = aperture_m2(setup)
+    sky_type, maj, pa = _place_target(n, rng)
+    p = Pointing(n.ra, n.dec, setup.scale_arcsec_px, n.angle, w, h)
+    kind = object_kind(n, sky_type)
+    arcmin = n.object_arcmin or maj or (min(w, h) * p.scale / 60 / 3)
+    stars, source = stars_for(n, p, rng, cache)
+    obj = object_light(kind, n, p, arcmin * 60 / p.scale, pa, rng)
+    sx, sy, flux = _star_light(stars, p, n)
+    fwhm = n.seeing / p.scale
+
+    truth_sky = obj.copy()
+    render_stars(truth_sky, sx, sy, flux, fwhm)
+    flat = flat_field(p, n, rng)
+    sensor = Sensor(n, setup.camera, p, n.seed)
+    writer = Writer(n, setup, sensor, p)
+    sc = _Scene(obj, sx, sy, flux, fwhm, sky_glow(p, n, rng.uniform(0, 2 * math.pi)), flat)
+    plan = plan_frames(n, rng)
+
+    tdir = safe_name(n.target)
+    night = out / "library" / tdir / n.date
+    t0 = dt.datetime.fromisoformat(n.date).replace(hour=21, tzinfo=dt.timezone.utc)
+    frames = _write_lights(n, p, sc, plan, writer, sensor, night, t0)
+    end = t0 + dt.timedelta(seconds=(n.exposure + 4) * n.frames + 600)
+    _write_calibration(n, p, flat, writer, sensor, night, end)
 
     found = stars_found(night / frames[0].file)
 
@@ -650,11 +701,7 @@ def make_night(n: Night, out: Path, gear_file: Path | None = None, cache: Path |
         "calibration": {"darks": n.darks, "flats": n.flats, "bias": n.bias},
         "stars_source": source,
         "first_light_measured": found,
-        "stars": [{"x": round(float(x), 3), "y": round(float(y), 3), "ra": round(s["ra"], 7),
-                   "dec": round(s["dec"], 7), "g": round(s["g"], 3), "bprp": round(s["bprp"], 3),
-                   "e_s": [round(float(v), 3) for v in fl]}
-                  for x, y, s, fl in zip(sx, sy, stars, flux, strict=True)
-                  if -10 <= x < p.w + 10 and -10 <= y < p.h + 10],
+        "stars": _truth_stars(stars, sc, p),
     }
     tpath.mkdir(parents=True, exist_ok=True)
     (tpath / "truth.json").write_text(json.dumps(truth, indent=1), encoding="utf-8")
