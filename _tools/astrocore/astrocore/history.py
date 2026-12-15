@@ -385,6 +385,71 @@ def _gear_of(gear: dict, group: str) -> dict:
     return ((gear.get("groups") or {}).get(group) or {}) if gear.get("groups") else gear
 
 
+def _light_groups(out: Path) -> dict[str, list[dict]] | None:
+    """manifest.csv's accepted lights by group; None when there is no manifest."""
+    try:
+        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+            man = list(csv.DictReader(fh))
+    except OSError:
+        return None
+    groups: dict[str, list[dict]] = {}
+    for r in man:
+        if r.get("cls") == "light" and r.get("group"):
+            groups.setdefault(r["group"], []).append(r)
+    return groups
+
+
+def _stack_reports(out: Path) -> dict:
+    """Each stack's report.json, by its light group."""
+    stacks = {}
+    for rp in sorted((out / "stacks").glob("*/report.json")):
+        rep = _read_json(rp)
+        stacks[rep.get("group") or rp.parent.name] = rep
+    return stacks
+
+
+def _run_label(out: Path, processed: str | Path | None) -> str:
+    """The run folder's name, or its path under the processed folder when one is given."""
+    if processed is None:
+        return out.name
+    try:
+        return str(out.resolve().relative_to(Path(processed).resolve())).replace(os.sep, "\\")
+    except ValueError:
+        return str(out)
+
+
+def _group_scale(rep: dict, loc: dict, ge: dict) -> float:
+    """The group's image scale: the stack's measured one, else locate's, else the gear's measured or expected."""
+    scale = _f(rep.get("image_scale_arcsec_px"))
+    if not scale > 0 and loc:
+        scale = _f((loc.get("sky") or {}).get("measured_scale_arcsec_px"))
+    for k in ("measured_scale_arcsec_px", "expected_scale_arcsec_px"):
+        if not scale > 0:
+            scale = _f(ge.get(k))
+    return scale
+
+
+def _night_times(times: list, night: str) -> dict:
+    """The night (as given, else the first light's date) and the first and last lights' times."""
+    return {"night": night or (min(times).date().isoformat() if times else ""),
+            "start": min(times).isoformat(timespec="seconds") if times else "",
+            "end": max(times).isoformat(timespec="seconds") if times else ""}
+
+
+def _group_measures(ls: list[dict], ge: dict, scale: float) -> dict:
+    """One light group's gear and the lights' medians."""
+    fwhm = _med(r.get("fwhm_px") for r in ls)
+    cams = [r.get("camera") or "" for r in ls]
+    return {"setup": ge.get("setup") or "", "camera": max(set(cams), key=cams.count) if cams else "",
+            "focal_mm": _f(ge.get("focal_mm"), _med(r.get("focal_mm") for r in ls)),
+            "iso": _med(r.get("iso") for r in ls), "exposure_s": _med(r.get("exposure_s") for r in ls),
+            "frames": float(len(ls)), "fwhm_px": fwhm,
+            "fwhm_arcsec": fwhm * scale if scale > 0 and math.isfinite(fwhm) else float("nan"),
+            "scale_arcsec_px": scale if scale > 0 else float("nan"),
+            "elongation": _med(r.get("elong") for r in ls), "stars": _med(r.get("stars") for r in ls),
+            "sky": _med(r.get("sky") for r in ls)}
+
+
 def night_rows(out: str | Path, tool: str, version: str, target: str, night: str = "",
                site: dict | None = None, processed: str | Path | None = None) -> list[dict]:
     """The rows of one night's run folder: one per light group with at least MIN_FRAMES accepted
@@ -392,28 +457,14 @@ def night_rows(out: str | Path, tool: str, version: str, target: str, night: str
     length, image scale: the measured one, else the setup's), the stacks' or locate's measured star
     size and scale, and the site (altitude, Moon). site: the shared site (None: blank columns)."""
     out = Path(out)
-    try:
-        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
-            man = list(csv.DictReader(fh))
-    except OSError:
+    groups = _light_groups(out)
+    if groups is None:
         return []
-    groups: dict[str, list[dict]] = {}
-    for r in man:
-        if r.get("cls") == "light" and r.get("group"):
-            groups.setdefault(r["group"], []).append(r)
     gear = _read_json(out / "gear.json")
     loc = _read_json(out / "locate.json") if (out / "locate.json").is_file() else {}
-    stacks = {}
-    for rp in sorted((out / "stacks").glob("*/report.json")):
-        rep = _read_json(rp)
-        stacks[rep.get("group") or rp.parent.name] = rep
+    stacks = _stack_reports(out)
     ra, dec = _target_coords(out, target)
-    run = out.name
-    if processed is not None:
-        try:
-            run = str(out.resolve().relative_to(Path(processed).resolve())).replace(os.sep, "\\")
-        except ValueError:
-            run = str(out)
+    run = _run_label(out, processed)
     now = dt.datetime.now().isoformat(timespec="seconds")
     rows = []
     for g, ls in sorted(groups.items()):
@@ -421,28 +472,9 @@ def night_rows(out: str | Path, tool: str, version: str, target: str, night: str
             continue
         times = [t for t in (_time(r.get("timestamp")) for r in ls) if t is not None]
         ge = _gear_of(gear, g)
-        rep = stacks.get(g, {})
-        scale = _f(rep.get("image_scale_arcsec_px"))
-        if not scale > 0 and loc:
-            scale = _f((loc.get("sky") or {}).get("measured_scale_arcsec_px"))
-        for k in ("measured_scale_arcsec_px", "expected_scale_arcsec_px"):
-            if not scale > 0:
-                scale = _f(ge.get(k))
-        fwhm = _med(r.get("fwhm_px") for r in ls)
-        cams = [r.get("camera") or "" for r in ls]
-        row = {"night": night or (min(times).date().isoformat() if times else ""),
-               "start": min(times).isoformat(timespec="seconds") if times else "",
-               "end": max(times).isoformat(timespec="seconds") if times else "",
-               "tool": tool, "version": version, "target": target, "group": g,
-               "setup": ge.get("setup") or "", "camera": max(set(cams), key=cams.count) if cams else "",
-               "focal_mm": _f(ge.get("focal_mm"), _med(r.get("focal_mm") for r in ls)),
-               "iso": _med(r.get("iso") for r in ls), "exposure_s": _med(r.get("exposure_s") for r in ls),
-               "frames": float(len(ls)), "fwhm_px": fwhm,
-               "fwhm_arcsec": fwhm * scale if scale > 0 and math.isfinite(fwhm) else float("nan"),
-               "scale_arcsec_px": scale if scale > 0 else float("nan"),
-               "elongation": _med(r.get("elong") for r in ls), "stars": _med(r.get("stars") for r in ls),
-               "sky": _med(r.get("sky") for r in ls), "site": (site or {}).get("name") or "",
-               "run": run, "updated": now}
+        row = {**_night_times(times, night), "tool": tool, "version": version, "target": target, "group": g,
+               **_group_measures(ls, ge, _group_scale(stacks.get(g, {}), loc, ge)),
+               "site": (site or {}).get("name") or "", "run": run, "updated": now}
         try:
             row.update(sky_at(times, ra, dec, site))
         except Exception:  # noqa: BLE001 - the ephemeris must not lose the row
