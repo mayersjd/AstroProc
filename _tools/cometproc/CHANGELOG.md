@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.8
+
+- Split the light curve chart into smaller helpers. The chart is unchanged (#104).
+
 ## 0.29.7
 
 - Split the command line's main into smaller helpers. Every run, message and exit code is unchanged (#104).
