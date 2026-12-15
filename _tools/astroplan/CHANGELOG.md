@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.5
+
+- Split the field chart into smaller helpers, with the same picture (#104)
+
 ## 1.3.4
 
 - Split the framing into smaller helpers, with the same pictures and files (#104)
