@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.15
+
+- Split the local solar eclipse work into smaller helpers (no change in behaviour).
+
 ## 1.3.14
 
 - The lunar eclipse calculation (`eclipses.lunar`) is split into smaller helpers. Results are unchanged.
