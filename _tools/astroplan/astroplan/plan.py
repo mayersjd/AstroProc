@@ -177,35 +177,21 @@ def advice(n: dict, s: G.Setup, tgt: T.Target, ranking: list[dict] | None = None
     what = {T.COMET: "the comet", T.ASTEROID: "the asteroid"}.get(tgt.kind, tgt.name)
     # bright stars near a faint target are easy to frame by mistake; near any target they are a pointing start
     easy_to_miss = tgt.kind in (T.COMET, T.ASTEROID) or not (math.isfinite(n["magnitude"]) and n["magnitude"] < 6)
-    for nb in n["neighbours"] if faint else []:
-        if nb["kind"] == "moon":
-            continue
-        if nb["sep_deg"] <= 2.5 * diag and (nb["mag"] if math.isfinite(nb["mag"]) else 9) <= 2.1:
-            side = compass(nb["pa_to_target"])
-            dra = (n["ra"] - nb["ra"] + 180) % 360 - 180
-            east = dra * math.cos(nb["dec"] * D2R)
-            north = n["dec"] - nb["dec"]
-            hop = (f"from {nb['name']} go {abs(east):.2f} deg {'east' if east >= 0 else 'west'} and {abs(north):.2f} deg "
-                   f"{'north' if north >= 0 else 'south'} ({what} is {side} of it)")
-            if easy_to_miss:
-                tips.append(f"{nb['name']} (mag {nb['mag']:.1f}) is {nb['sep_deg']:.1f} deg from {what}, more than "
-                            f"your {s.field_deg[0]:.2f} x {s.field_deg[1]:.2f} deg field: don't frame it by mistake. "
-                            f"As a pointing start: {hop}.")
-            else:
-                tips.append(f"pointing start: {nb['name']} (mag {nb['mag']:.1f}), {nb['sep_deg']:.1f} deg away: {hop}")
-            break
+    hop = _pointing_tip(n, s, what, diag, easy_to_miss) if faint else None
+    if hop:
+        tips.append(hop)
     if tgt.kind == T.COMET and math.isfinite(n["magnitude"]) and n["magnitude"] < 7 and max(s.field_deg) < 1.5:
         tips.append("a bright comet's tail often spans more than a degree: a camera lens or a shorter focal length "
                     "shows more of it (keep the long focal length for the coma)")
-    if tgt.kind not in (T.MOON, T.PLANET, T.SUN) and n["moon_illum"] > 0.5 and n["hours"] - n["moonless_hours"] > 0.25 * n["hours"]:
-        near = f", only {n['moon_sep']:.0f} deg away" if n["moon_sep"] < 45 else ""
-        faint_part = {T.COMET: "faint coma and tail", T.DEEPSKY: "faint nebulosity and galaxy arms"}.get(
-            tgt.kind, "faint detail")
-        tips.append(f"the Moon is {n['moon_illum'] * 100:.0f}% lit and up for "
-                    f"{n['hours'] - n['moonless_hours']:.1f} of the {n['hours']:.1f} h{near}: {faint_part} "
-                    "will be washed out" + (f"; {n['moonless_hours']:.1f} h without it" if n["moonless_hours"] else "")
-                    + (" (narrowband filters help emission nebulae)" if tgt.type in ("emission nebula", "supernova remnant",
-                                                                                     "planetary nebula") else ""))
+    moon = _moon_tip(n, tgt)
+    if moon:
+        tips.append(moon)
+    return tips + _closing_tips(n, tgt, faint, ranking)
+
+
+def _closing_tips(n: dict, tgt: T.Target, faint: bool, ranking: list[dict] | None) -> list[str]:
+    """The Sun's safety note, how to shoot planets, a low target and a fixed tripod's exposure limit."""
+    tips = []
     if tgt.kind == T.SUN:
         tips.append("the Sun: only with a certified solar filter covering the front of the lens or telescope (white "
                     "light: optical density 5.0) or a dedicated solar telescope, and the finder capped; never look at "
@@ -219,6 +205,43 @@ def advice(n: dict, s: G.Setup, tgt: T.Target, ranking: list[dict] | None = None
     if ranking and ranking[0]["setup"].mount == "fixed" and tgt.kind != T.PLANET:
         tips.append(f"on a fixed tripod keep exposures under {_fmt_s(n['max_exp_fixed_s'])} and take many")
     return tips
+
+
+def _pointing_tip(n: dict, s: G.Setup, what: str, diag: float, easy_to_miss: bool) -> str | None:
+    """The first bright star (mag 2.1 or brighter) within 2.5 field diagonals of a faint target, as a star hop from
+    it; a warning not to frame it by mistake when the target itself is hard to see. None when there is none."""
+    for nb in n["neighbours"]:
+        if nb["kind"] == "moon":
+            continue
+        if nb["sep_deg"] <= 2.5 * diag and (nb["mag"] if math.isfinite(nb["mag"]) else 9) <= 2.1:
+            side = compass(nb["pa_to_target"])
+            dra = (n["ra"] - nb["ra"] + 180) % 360 - 180
+            east = dra * math.cos(nb["dec"] * D2R)
+            north = n["dec"] - nb["dec"]
+            hop = (f"from {nb['name']} go {abs(east):.2f} deg {'east' if east >= 0 else 'west'} and {abs(north):.2f} deg "
+                   f"{'north' if north >= 0 else 'south'} ({what} is {side} of it)")
+            if easy_to_miss:
+                return (f"{nb['name']} (mag {nb['mag']:.1f}) is {nb['sep_deg']:.1f} deg from {what}, more than "
+                        f"your {s.field_deg[0]:.2f} x {s.field_deg[1]:.2f} deg field: don't frame it by mistake. "
+                        f"As a pointing start: {hop}.")
+            return f"pointing start: {nb['name']} (mag {nb['mag']:.1f}), {nb['sep_deg']:.1f} deg away: {hop}"
+    return None
+
+
+def _moon_tip(n: dict, tgt: T.Target) -> str | None:
+    """How long a bright Moon (over half lit, up for over a quarter of the night) shares the night with a target
+    other than the Moon, a planet or the Sun, and what it washes out. None otherwise."""
+    if not (tgt.kind not in (T.MOON, T.PLANET, T.SUN) and n["moon_illum"] > 0.5
+            and n["hours"] - n["moonless_hours"] > 0.25 * n["hours"]):
+        return None
+    near = f", only {n['moon_sep']:.0f} deg away" if n["moon_sep"] < 45 else ""
+    faint_part = {T.COMET: "faint coma and tail", T.DEEPSKY: "faint nebulosity and galaxy arms"}.get(
+        tgt.kind, "faint detail")
+    return (f"the Moon is {n['moon_illum'] * 100:.0f}% lit and up for "
+            f"{n['hours'] - n['moonless_hours']:.1f} of the {n['hours']:.1f} h{near}: {faint_part} "
+            "will be washed out" + (f"; {n['moonless_hours']:.1f} h without it" if n["moonless_hours"] else "")
+            + (" (narrowband filters help emission nebulae)" if tgt.type in ("emission nebula", "supernova remnant",
+                                                                             "planetary nebula") else ""))
 
 
 def _query_rows(tgt: T.Target, t0, t1, site, ps, settings, cache, fetch, lib=None, rep=None):

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.10
+
+- Split the night advice into smaller helpers; the notes are unchanged (#104).
+
 ## 1.3.9
 
 - The lunar eclipse shooting plan (`shoot.lunar_plan`) is split into smaller helpers (complexity 29 to 8). The plan is unchanged.
