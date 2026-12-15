@@ -242,34 +242,12 @@ def disc_check(info: dict, rec: dict, lum, saturated: float = 0.0, cache_dir=Non
     if meas is None:
         info["disc_check"] = "skipped: the disc could not be measured"
         return pending(info, "the disc could not be measured")
-    # the extent to compare and how many equatorial diameters it spans
-    if planet == "Saturn":
-        b = abs(eph.get("ring_tilt") or 0.0)
-        if b >= SATURN_OPEN_RINGS_DEG:
-            px, k, what = meas["span_major_px"], ephem.SATURN_RING_RATIO, "ring span"
-        else:
-            sb, cb = math.sin(math.radians(b)), math.cos(math.radians(b))
-            k = max(math.sqrt((ephem.POLAR_RATIO["Saturn"] * cb) ** 2 + sb ** 2), ephem.SATURN_RING_RATIO * sb)
-            px, what = meas["span_minor_px"], "polar extent"
-    elif planet in ("Venus", "Mercury"):              # phases: the cusp-to-cusp extent
-        px, k, what = meas["major_px"], 1.0, "disc diameter"
-    else:
-        fit = fit_disc(lum, ephem.POLAR_RATIO.get(planet, 1.0))
-        if fit:
-            meas.update(fit)
-            px, k, what = fit["diameter_px"], 1.0, "disc diameter (fitted)"
-        else:
-            px, k, what = meas["major_px"], 1.0, "disc diameter"
+    px, k, what = _disc_extent(planet, eph, meas, lum)
     info["measured"] = {**meas, "used": what, "px": round(px, 1)}
-    if px < MIN_DISC_PX:
-        info["disc_check"] = f"skipped: the disc is only {px:.0f} px across"
-        return pending(info, f"the disc is only {px:.0f} px across, too small to measure the scale")
-    if meas["touches_edge"]:
-        info["disc_check"] = "skipped: the disc runs off the frame crop"
-        return pending(info, "the disc runs off the frame crop")
-    if saturated > 0.05:
-        info["disc_check"] = f"skipped: {saturated:.0%} of the disc is overexposed, its edge isn't reliable"
-        return pending(info, f"{saturated:.0%} of the disc is overexposed, so its edge isn't reliable")
+    skip = _disc_skip(px, meas, saturated)
+    if skip:
+        info["disc_check"] = skip[0]
+        return pending(info, skip[1])
     measured_scale = ang * k / px
     info["measured_scale_arcsec_px"] = round(measured_scale, 4)
     pu = info.get("pixel_um")
@@ -279,11 +257,54 @@ def disc_check(info: dict, rec: dict, lum, saturated: float = 0.0, cache_dir=Non
     if unsettled:
         info["disc_check"] = "unsettled: the image scale couldn't choose the setup"
         return unsettled
+    return _scale_verdict(info, f"{planet}'s {what}", px, ang * k, measured_scale, picked, pu)
+
+
+def _disc_extent(planet: str, eph: dict, meas: dict, lum) -> tuple[float, float, str]:
+    """The extent to compare, in px, how many equatorial diameters it spans, and what it is: Saturn's ring
+    span (rings open) or polar extent, the cusp-to-cusp extent of Venus and Mercury, and the fitted disc of
+    the others (adds the fit to `meas`), or the measured one when the fit fails."""
+    from . import ephem
+    if planet == "Saturn":
+        b = abs(eph.get("ring_tilt") or 0.0)
+        if b >= SATURN_OPEN_RINGS_DEG:
+            return meas["span_major_px"], ephem.SATURN_RING_RATIO, "ring span"
+        sb, cb = math.sin(math.radians(b)), math.cos(math.radians(b))
+        k = max(math.sqrt((ephem.POLAR_RATIO["Saturn"] * cb) ** 2 + sb ** 2), ephem.SATURN_RING_RATIO * sb)
+        return meas["span_minor_px"], k, "polar extent"
+    if planet in ("Venus", "Mercury"):              # phases: the cusp-to-cusp extent
+        return meas["major_px"], 1.0, "disc diameter"
+    fit = fit_disc(lum, ephem.POLAR_RATIO.get(planet, 1.0))
+    if fit:
+        meas.update(fit)
+        return fit["diameter_px"], 1.0, "disc diameter (fitted)"
+    return meas["major_px"], 1.0, "disc diameter"
+
+
+def _disc_skip(px: float, meas: dict, saturated: float) -> tuple[str, str] | None:
+    """Why the disc can't give the scale (too small, off the crop, overexposed), as the disc_check record
+    and the reason to show; None when it can."""
+    if px < MIN_DISC_PX:
+        return (f"skipped: the disc is only {px:.0f} px across",
+                f"the disc is only {px:.0f} px across, too small to measure the scale")
+    if meas["touches_edge"]:
+        return "skipped: the disc runs off the frame crop", "the disc runs off the frame crop"
+    if saturated > 0.05:
+        return (f"skipped: {saturated:.0%} of the disc is overexposed, its edge isn't reliable",
+                f"{saturated:.0%} of the disc is overexposed, so its edge isn't reliable")
+    return None
+
+
+def _scale_verdict(info: dict, label: str, px: float, size: float, measured_scale: float,
+                   picked: bool, pu) -> str | None:
+    """Compare the measured scale with the setup's: ok within SCALE_TOLERANCE (or PICK_TOLERANCE when the
+    scale picked the setup), else the mismatch message. `label` names the extent, `size` is its arcsec and
+    `pu` the pixel size read before the setup was settled."""
     exp = info.get("expected_scale_arcsec_px")
     if not exp:
         info["disc_check"] = "measured only (no image scale from the gear)"
         return None
-    info["expected_px"] = round(ang * k / exp, 1)
+    info["expected_px"] = round(size / exp, 1)
     off = measured_scale / exp - 1
     info["scale_off"] = round(off, 4)
     if abs(off) <= SCALE_TOLERANCE:
@@ -295,12 +316,10 @@ def disc_check(info: dict, rec: dict, lum, saturated: float = 0.0, cache_dir=Non
         return None
     info["disc_check"] = "mismatch"
     who = f"'{info['setup']}'" if info.get("setup") else "the EXIF focal length"
-    msg = (f"{planet}'s {what} measures {px:.0f} px, but {who} gives {ang * k / exp:.0f} px "
-           f"({ang * k:.1f}\" at {exp:.3f}\"/px): the image scale is {measured_scale:.3f}\"/px, "
+    msg = (f"{label} measures {px:.0f} px, but {who} gives {size / exp:.0f} px "
+           f"({size:.1f}\" at {exp:.3f}\"/px): the image scale is {measured_scale:.3f}\"/px, "
            f"{abs(off) * 100:.0f}% {'coarser' if off > 0 else 'finer'}")
     if pu:
         msg += (f"; the effective focal length is about {206.265 * pu / measured_scale:.0f} mm, not "
                 f"{info.get('focal_mm') or 0:.0f} mm (a Barlow or reducer missing from the setup, or the wrong setup?)")
     return msg + locked_hint(info)
-
-
