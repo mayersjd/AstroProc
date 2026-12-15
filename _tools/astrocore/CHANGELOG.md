@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.12
+
+- Split the solar and lunar list command into smaller helpers, with the same output (#104)
+
 ## 1.27.11
 
 - Split the lucky-imaging pipeline command into smaller helpers; what it does and says is unchanged (#104)
