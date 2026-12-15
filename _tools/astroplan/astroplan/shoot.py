@@ -302,20 +302,8 @@ def lunar_plan(le: dict, site: dict, f_ratio: float, iso: float, opt: dict, setu
     """Steps for a lunar eclipse (contacts the same everywhere; heights from the site)."""
     fastest = opt["fastest_shutter_s"]
     stops = opt["bracket_stops"]
-    steps, facts, warn = [], [], []
-    typ = le["type"]
-    facts.append(f"{typ} lunar eclipse: umbral magnitude {le['umbral_magnitude']:.3f}, penumbral "
-                 f"{le['penumbral_magnitude']:.3f}")
-    if le["U2"] and le["U3"]:
-        d = (le["U3"] - le["U2"]).total_seconds()
-        facts.append(f"totality lasts {int(d // 60)} min {d % 60:02.0f} s")
-    sharp = None
-    if scale_arcsec_px:
-        rate = SIDEREAL_ARCSEC_S if setup_fixed else MOON_RATE_ARCSEC_S
-        sharp = opt["max_trail_px"] * scale_arcsec_px / rate
-        facts.append(f"longest sharp exposure: {shutter(sharp)} ({opt['max_trail_px']:g} px of trail at "
-                     f"{scale_arcsec_px:.2f}\"/px; the Moon moves {rate:g}\"/s "
-                     f"{'across a fixed tripod' if setup_fixed else 'against the stars a tracking mount follows'})")
+    steps = []
+    facts, sharp = _lunar_facts(le, opt, setup_fixed, scale_arcsec_px)
     every = opt["lunar_every_min"] * 60
     first, last = le["P1"], le["P4"]
     t0 = first - dt.timedelta(minutes=opt["setup_min"])
@@ -330,26 +318,57 @@ def lunar_plan(le: dict, site: dict, f_ratio: float, iso: float, opt: dict, setu
     marks = {le[k]: k for k in names if le.get(k)}
     times = sorted(set(_times(first, last, every)) | set(marks))
     for t in times:
-        c = SM.shadow(t)
-        umag = (c["r_umbra"] + c["sd_moon"] - c["sep"]) / (2 * c["sd_moon"])
         k = marks.get(t)
-        inside = c["sep"] <= c["r_umbra"] - c["sd_moon"] + 1e-6 or k in ("U2", "U3")
-        if inside:
-            label, q = f"totality (Danjon L={opt['danjon']})", DANJON_Q[int(opt["danjon"])]
-            ex = [e for L in sorted({max(0, int(opt["danjon"]) - 1), int(opt["danjon"]), min(4, int(opt["danjon"]) + 1)}, reverse=True)
-                  for e in bracket(f"totality L={L}", DANJON_Q[L], f_ratio, iso, 0, fastest, sharp)]
-            phase = "total"
-        elif umag > 0 or k == "U1" or k == "U4":
-            label = "umbral contact" if k in ("U1", "U4") or umag < 0.005 else f"umbral magnitude {umag:.2f}"
-            q = LUNAR_UMBRAL_Q if label == "umbral contact" else lunar_q(umag)
-            ex = bracket(label, q, f_ratio, iso, stops, fastest, sharp)
-            phase = "partial"
-        else:
-            label, q = "penumbral", LUNAR_FULL_Q
-            ex = bracket("Moon in the penumbra", q, f_ratio, iso, stops, fastest, sharp)
-            phase = "penumbral"
+        phase, ex = _lunar_exposures(SM.shadow(t), k, opt, f_ratio, iso, sharp)
         action = names[k] if k else f"{phase} phase"
         steps.append(Step(t, phase, action, "-", ex, _alt_moon(t, site)))
+    warn = _lunar_warnings(le, site, opt, f_ratio, iso, sharp)
+    for s in steps:
+        if s.alt_deg is not None and s.alt_deg < 0:
+            s.note = "Moon below the horizon"
+    return steps, facts, warn
+
+
+def _lunar_facts(le: dict, opt: dict, setup_fixed: bool, scale_arcsec_px: float | None) -> tuple[list[str], float | None]:
+    """The eclipse's magnitudes, how long totality lasts, and the longest exposure that stays sharp
+    (None without an image scale)."""
+    facts = [f"{le['type']} lunar eclipse: umbral magnitude {le['umbral_magnitude']:.3f}, penumbral "
+             f"{le['penumbral_magnitude']:.3f}"]
+    if le["U2"] and le["U3"]:
+        d = (le["U3"] - le["U2"]).total_seconds()
+        facts.append(f"totality lasts {int(d // 60)} min {d % 60:02.0f} s")
+    sharp = None
+    if scale_arcsec_px:
+        rate = SIDEREAL_ARCSEC_S if setup_fixed else MOON_RATE_ARCSEC_S
+        sharp = opt["max_trail_px"] * scale_arcsec_px / rate
+        facts.append(f"longest sharp exposure: {shutter(sharp)} ({opt['max_trail_px']:g} px of trail at "
+                     f"{scale_arcsec_px:.2f}\"/px; the Moon moves {rate:g}\"/s "
+                     f"{'across a fixed tripod' if setup_fixed else 'against the stars a tracking mount follows'})")
+    return facts, sharp
+
+
+def _lunar_exposures(c: dict, k: str | None, opt: dict, f_ratio: float, iso: float, sharp: float | None):
+    """The phase at one moment (total, partial or penumbral) and its bracket of exposures; k is the
+    contact at that moment, if any."""
+    fastest = opt["fastest_shutter_s"]
+    stops = opt["bracket_stops"]
+    umag = (c["r_umbra"] + c["sd_moon"] - c["sep"]) / (2 * c["sd_moon"])
+    inside = c["sep"] <= c["r_umbra"] - c["sd_moon"] + 1e-6 or k in ("U2", "U3")
+    if inside:
+        danjon = int(opt["danjon"])
+        ex = [e for L in sorted({max(0, danjon - 1), danjon, min(4, danjon + 1)}, reverse=True)
+              for e in bracket(f"totality L={L}", DANJON_Q[L], f_ratio, iso, 0, fastest, sharp)]
+        return "total", ex
+    if umag > 0 or k == "U1" or k == "U4":
+        label = "umbral contact" if k in ("U1", "U4") or umag < 0.005 else f"umbral magnitude {umag:.2f}"
+        q = LUNAR_UMBRAL_Q if label == "umbral contact" else lunar_q(umag)
+        return "partial", bracket(label, q, f_ratio, iso, stops, fastest, sharp)
+    return "penumbral", bracket("Moon in the penumbra", LUNAR_FULL_Q, f_ratio, iso, stops, fastest, sharp)
+
+
+def _lunar_warnings(le: dict, site: dict, opt: dict, f_ratio: float, iso: float, sharp: float | None) -> list[str]:
+    """Totality too dim to stay sharp at this ISO, and contacts with the Moon below the horizon."""
+    warn = []
     if le["U2"] and sharp:
         L = int(opt["danjon"])
         t_tot = exposure_s(f_ratio, iso, DANJON_Q[L])
@@ -362,10 +381,7 @@ def lunar_plan(le: dict, site: dict, f_ratio: float, iso: float, opt: dict, setu
             a = _alt_moon(le[k], site)
             if a < 0:
                 warn.append(f"the Moon is below the horizon at {k} ({a:.1f} deg)")
-    for s in steps:
-        if s.alt_deg is not None and s.alt_deg < 0:
-            s.note = "Moon below the horizon"
-    return steps, facts, warn
+    return warn
 
 
 def _iso_step(iso: float) -> str:
