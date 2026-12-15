@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.10
+
+- Split the composite layouts (composite._layouts) into smaller helpers; the pictures are unchanged (#104)
+
 ## 1.1.9
 
 - Split the pass that sorts frames by when they were taken into smaller helpers, with the same classes (#104)
