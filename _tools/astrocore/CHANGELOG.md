@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.33
+
+- The night's capture advice (`advisor.night_report`) is split into smaller helpers. The advice is unchanged.
+
 ## 1.27.32
 
 - The stack stage's calibration check (`calcheck.stack_check`) is split into smaller helpers. Findings and warnings are unchanged.
