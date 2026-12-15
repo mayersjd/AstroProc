@@ -234,41 +234,35 @@ def local_rows(tgt: T.Target, t0, t1, step_min: int, lib=None) -> dict | None:
             "source": "orbit from JPL's small-body list"}
 
 
-def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path, rep, cache_dir: Path | None = None,
-             fetch=None, lib: Path | None = None) -> dict:
-    ps, site = settings["plan"], dict(settings["site"])
-    if site.get("latitude") is None or site.get("longitude") is None:
-        return {"status": "no_site", "error": "the planner needs your site: --site LAT,LON (west negative), "
-                                              "or site.latitude / site.longitude in the settings"}
-    tzi = sky.tzinfo_for(site.get("timezone", "local"))
-    ss = G.setups(settings)
+def _warn_notes(ss: list, rep) -> None:
     for s in ss:
         if s.note:
             rep.warning(f"{s.name}: {s.note}")
-    t0 = dt.datetime(start.year, start.month, start.day, 12, 0, tzinfo=tzi).astimezone(dt.timezone.utc)
-    t1 = t0 + dt.timedelta(days=days)
-    if tgt.moving:
-        rep.info(f"asking JPL Horizons for {tgt.name}, {start.isoformat()} + {days} nights ...")
-    q = _query_rows(tgt, t0, t1, site, ps, settings, cache_dir, fetch, lib, rep)
-    if not q["ok"]:
-        return {"status": "ephemeris_failed", "error": q["error"]}
-    title = tgt.name if tgt.kind == T.DEEPSKY else (q.get("target") or tgt.name)
+
+
+def _bright_planets(ps: dict, t0: dt.datetime, t1: dt.datetime) -> dict:
+    """The planets' rows over the plan, for the bright-neighbour check (worked out here, offline)."""
     planets = {}
-    if ps["check_planets"]:                                   # bright neighbours: worked out here (offline)
+    if ps["check_planets"]:
         from . import orbits as O
         for name in sky.PLANETS:
             planets[name] = O.rows(lambda js, n=name: O.planet(n, js), t0, t1, 360)
-    # the best setup depends on the target's size and brightness on its best night
-    ns = nights(q["rows"], tgt, start, days, site, ps, tzi, ss[0], planets)
+    return planets
+
+
+def _best_gear(rows, tgt: T.Target, start: dt.date, days: int, site: dict, ps: dict, tzi, ss: list, planets: dict):
+    """The nights, the gear ranked for the target on its best night, and the best setup (the target's size and
+    brightness on that night decide it); the nights are worked out again for that setup when it isn't the first."""
+    ns = nights(rows, tgt, start, days, site, ps, tzi, ss[0], planets)
     pick = max(ns, key=lambda n: (n["observable"], n["score"]))
     ranking = G.rank(tgt, ss, pick, float(ps["seeing_arcsec"]))
     best_setup = ranking[0]["setup"]
     if best_setup is not ss[0]:
-        ns = nights(q["rows"], tgt, start, days, site, ps, tzi, best_setup, planets)
-    out.mkdir(parents=True, exist_ok=True)
-    tzname = dt.datetime(start.year, start.month, start.day, 22, tzinfo=tzi).tzname()
-    _write_csv(out / "plan.csv", ns, tzi)
-    ranked = sorted([n for n in ns if n["observable"]], key=lambda n: -n["score"])
+        ns = nights(rows, tgt, start, days, site, ps, tzi, best_setup, planets)
+    return ns, ranking, best_setup
+
+
+def _plan_head(title: str, tgt: T.Target, site: dict, tzname: str) -> list[str]:
     lines = [f"{title} ({tgt.kind}{', ' + tgt.type if tgt.type else ''}): observing plan for "
              f"{site['latitude']:.3f}, {site['longitude']:.3f} (times {tzname})", ""]
     if tgt.kind == T.DEEPSKY:
@@ -279,44 +273,58 @@ def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path
     if site.get("horizon"):
         lines.insert(len(lines) - 1, f"horizon: your site's profile ({len(site['horizon'])} points); hours behind it "
                                      "don't count")
-    lines.append("Gear, best suited first:")
+    return lines
+
+
+def _gear_lines(ranking: list[dict]) -> list[str]:
+    lines = ["Gear, best suited first:"]
     for i, d in enumerate(ranking, 1):
         lines.append(f"  {i}. {d['setup'].describe()}")
         lines.append(f"     fit {d['score'] * 100:.0f}%: {d['why']}")
-    samp = G.sampling_notes(best_setup, tgt, float(ps["seeing_arcsec"]))
-    for txt, adv in samp:
-        lines.append(f"Sampling with {best_setup.name}: {txt}" + (f": {adv}" if adv else ""))
-    lines.append(f"Nights below are worked out for {best_setup.name}.")
+    return lines
+
+
+def _sampling_lines(samp: list, best_setup) -> list[str]:
+    lines = [f"Sampling with {best_setup.name}: {txt}" + (f": {adv}" if adv else "") for txt, adv in samp]
+    return [*lines, f"Nights below are worked out for {best_setup.name}.", ""]
+
+
+def _not_observable(ns: list[dict], days: int, ps: dict, site: dict) -> str:
+    hidden = sum(n["blocked_hours"] for n in ns)
+    return (f"Not observable in these {days} nights: never above {ps['min_altitude_deg']:.0f} deg"
+            + (" and clear of your horizon" if site.get("horizon") else "")
+            + f" in a dark sky (highest {max(n['alt'] for n in ns):.0f} deg"
+            + (f"; {hidden:.1f} h in all behind your horizon" if hidden > 0 else "") + ").")
+
+
+def _best_night_lines(i: int, n: dict, tgt: T.Target, ps: dict, tzi, best_setup, ranking: list[dict]) -> list[str]:
+    lines = [f"{i}. night of {n['date']}: {n['hours']:.1f} h above {ps['min_altitude_deg']:.0f} deg"
+             + (f" ({n['blocked_hours']:.1f} h more behind your horizon)" if n["blocked_hours"] > 0 else "")
+             + (f", {n['moonless_hours']:.1f} h of them without the Moon" if tgt.kind not in (T.MOON, T.PLANET) else "")
+             + f" ({_hm(n['obs_from'], tzi)}-{_hm(n['obs_to'], tzi)}, {n['darkness']} dark "
+             f"{_hm(n['dark_from'], tzi)}-{_hm(n['dark_to'], tzi)}); highest {n['alt']:.0f} deg towards "
+             f"{compass(n['az'])} at {_hm(n['best'], tzi)}",
+             "   " + _facts(n, tgt)]
+    ex = _exposure_line(n, tgt, best_setup)
+    if ex:
+        lines.append("   " + ex)
+    lines += [f"   - {t}" for t in advice(n, best_setup, tgt, ranking)]
     lines.append("")
-    if not ranked:
-        hidden = sum(n["blocked_hours"] for n in ns)
-        lines.append(f"Not observable in these {days} nights: never above {ps['min_altitude_deg']:.0f} deg"
-                     + (" and clear of your horizon" if site.get("horizon") else "")
-                     + f" in a dark sky (highest {max(n['alt'] for n in ns):.0f} deg"
-                     + (f"; {hidden:.1f} h in all behind your horizon" if hidden > 0 else "") + ").")
-    for i, n in enumerate(ranked[:int(ps["best_nights"])], 1):
-        lines += [f"{i}. night of {n['date']}: {n['hours']:.1f} h above {ps['min_altitude_deg']:.0f} deg"
-                  + (f" ({n['blocked_hours']:.1f} h more behind your horizon)" if n["blocked_hours"] > 0 else "")
-                  + (f", {n['moonless_hours']:.1f} h of them without the Moon" if tgt.kind not in (T.MOON, T.PLANET) else "")
-                  + f" ({_hm(n['obs_from'], tzi)}-{_hm(n['obs_to'], tzi)}, {n['darkness']} dark "
-                  f"{_hm(n['dark_from'], tzi)}-{_hm(n['dark_to'], tzi)}); highest {n['alt']:.0f} deg towards "
-                  f"{compass(n['az'])} at {_hm(n['best'], tzi)}",
-                  "   " + _facts(n, tgt)]
-        ex = _exposure_line(n, tgt, best_setup)
-        if ex:
-            lines.append("   " + ex)
-        lines += [f"   - {t}" for t in advice(n, best_setup, tgt, ranking)]
-        lines.append("")
-    lines += ["All nights:", "  date        hours  no Moon  highest  mag   Moon  nearest bright star/planet"]
+    return lines
+
+
+def _all_nights(ns: list[dict]) -> list[str]:
+    lines = ["All nights:", "  date        hours  no Moon  highest  mag   Moon  nearest bright star/planet"]
     for n in ns:
         nb = next((x for x in n["neighbours"] if x["kind"] != "moon"), None)
         lines.append(f"  {n['date']}  {n['hours']:5.1f}  {n['moonless_hours']:7.1f}  {n['alt']:5.0f}°  {n['magnitude']:5.1f}  "
                      f"{n['moon_illum'] * 100:3.0f}%  " + (f"{nb['name']} {nb['sep_deg']:.1f}°" if nb else ""))
     lines.append("")
-    if ranked:
-        lines.append("Every night in detail: plan.csv. Altitudes through the best night: best_night.png; "
-                     "surroundings and your fields: field.png.")
-    (out / "plan.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return lines
+
+
+def _plan_charts(out: Path, ranked: list[dict], ns: list[dict], ranking: list[dict], ps: dict, tzi, title: str,
+                 tgt: T.Target, rep) -> list[str]:
     images = []
     if ranked:
         from . import charts
@@ -325,19 +333,66 @@ def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path
             images.append(charts.field_chart(out / "field.png", ranked[0], ns, ranking, title, tgt))
         except Exception as e:  # noqa: BLE001
             rep.warning(f"charts not drawn ({e})")
-    from astrocore.events import write_json
-    write_json(out / "plan.json", {"target": tgt.to_dict(), "title": title, "site": site,
-                                   "gear": [dict(d["setup"].to_dict(), fit=d["score"], why=d["why"]) for d in ranking],
-                                   "planned_for": best_setup.name, "settings": ps,
-                                   "sampling": [{"readout": t, "advice": a or None} for t, a in samp],
-                                   "nights": [_jsonable(n, tzi) for n in ns],
-                                   "best": [n["date"] for n in ranked[:int(ps["best_nights"])]]})
-    for ln in lines:
-        rep.say(ln)
+    return images
+
+
+def _plan_json(tgt, title, site, ranking, best_setup, ps, samp, ns, ranked, tzi) -> dict:
+    return {"target": tgt.to_dict(), "title": title, "site": site,
+            "gear": [dict(d["setup"].to_dict(), fit=d["score"], why=d["why"]) for d in ranking],
+            "planned_for": best_setup.name, "settings": ps,
+            "sampling": [{"readout": t, "advice": a or None} for t, a in samp],
+            "nights": [_jsonable(n, tzi) for n in ns],
+            "best": [n["date"] for n in ranked[:int(ps["best_nights"])]]}
+
+
+def _plan_result(title, tgt, ns, ranked, ps, best_setup, out: Path, images: list[str]) -> dict:
     return {"status": "ok", "target": title, "kind": tgt.kind, "nights": len(ns), "observable": len(ranked),
             "best": [n["date"] for n in ranked[:int(ps["best_nights"])]], "best_setup": best_setup.name,
             "outputs": {"plan": str(out / "plan.txt"), "csv": str(out / "plan.csv"), "json": str(out / "plan.json"),
                         "images": images}}
+
+
+def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path, rep, cache_dir: Path | None = None,
+             fetch=None, lib: Path | None = None) -> dict:
+    ps, site = settings["plan"], dict(settings["site"])
+    if site.get("latitude") is None or site.get("longitude") is None:
+        return {"status": "no_site", "error": "the planner needs your site: --site LAT,LON (west negative), "
+                                              "or site.latitude / site.longitude in the settings"}
+    tzi = sky.tzinfo_for(site.get("timezone", "local"))
+    ss = G.setups(settings)
+    _warn_notes(ss, rep)
+    t0 = dt.datetime(start.year, start.month, start.day, 12, 0, tzinfo=tzi).astimezone(dt.timezone.utc)
+    t1 = t0 + dt.timedelta(days=days)
+    if tgt.moving:
+        rep.info(f"asking JPL Horizons for {tgt.name}, {start.isoformat()} + {days} nights ...")
+    q = _query_rows(tgt, t0, t1, site, ps, settings, cache_dir, fetch, lib, rep)
+    if not q["ok"]:
+        return {"status": "ephemeris_failed", "error": q["error"]}
+    title = tgt.name if tgt.kind == T.DEEPSKY else (q.get("target") or tgt.name)
+    planets = _bright_planets(ps, t0, t1)
+    ns, ranking, best_setup = _best_gear(q["rows"], tgt, start, days, site, ps, tzi, ss, planets)
+    out.mkdir(parents=True, exist_ok=True)
+    tzname = dt.datetime(start.year, start.month, start.day, 22, tzinfo=tzi).tzname()
+    _write_csv(out / "plan.csv", ns, tzi)
+    ranked = sorted([n for n in ns if n["observable"]], key=lambda n: -n["score"])
+    lines = _plan_head(title, tgt, site, tzname) + _gear_lines(ranking)
+    samp = G.sampling_notes(best_setup, tgt, float(ps["seeing_arcsec"]))
+    lines += _sampling_lines(samp, best_setup)
+    if not ranked:
+        lines.append(_not_observable(ns, days, ps, site))
+    for i, n in enumerate(ranked[:int(ps["best_nights"])], 1):
+        lines += _best_night_lines(i, n, tgt, ps, tzi, best_setup, ranking)
+    lines += _all_nights(ns)
+    if ranked:
+        lines.append("Every night in detail: plan.csv. Altitudes through the best night: best_night.png; "
+                     "surroundings and your fields: field.png.")
+    (out / "plan.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    images = _plan_charts(out, ranked, ns, ranking, ps, tzi, title, tgt, rep)
+    from astrocore.events import write_json
+    write_json(out / "plan.json", _plan_json(tgt, title, site, ranking, best_setup, ps, samp, ns, ranked, tzi))
+    for ln in lines:
+        rep.say(ln)
+    return _plan_result(title, tgt, ns, ranked, ps, best_setup, out, images)
 
 
 def _facts(n: dict, tgt: T.Target) -> str:
