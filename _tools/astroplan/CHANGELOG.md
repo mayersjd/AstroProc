@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.7
+
+- Split the night-by-night plan (plan.nights) into smaller helpers; the plans are unchanged (#104)
+
 ## 1.3.6
 
 - Split the command line's main into smaller helpers; every command, message and exit code is unchanged (#104)

@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.11
+
+- Split the lunar composite's render and layout step into smaller helpers. Pictures, warnings and log lines are unchanged (#104).
+
 ## 1.1.10
 
 - Split the composite layouts (composite._layouts) into smaller helpers; the pictures are unchanged (#104)

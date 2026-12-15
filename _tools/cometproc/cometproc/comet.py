@@ -145,6 +145,104 @@ def cross_extent(lum: np.ndarray, x: float, y: float, angle_deg: float, half_len
     return float(cross[ok].sum()) / den
 
 
+def _search_image(lum: np.ndarray, valid: np.ndarray | None) -> tuple[np.ndarray, np.ndarray | None]:
+    """(the 2x2-binned image with stars median-filtered away and the sky taken off, the binned valid
+    mask or None)."""
+    q = _block2(np.nan_to_num(lum.astype(np.float32)))
+    vq = None
+    if valid is not None:
+        vq = _block2(valid.astype(np.float32)) > 0.99
+    bg = float(np.median(q[vq] if vq is not None else q))
+    m = ndimage.median_filter(q - bg, size=5)                # stars (and trails a few px wide) vanish
+    if vq is not None:
+        m = np.where(vq, m, 0.0)
+    return m, vq
+
+
+def _search_region(shape: tuple[int, int], vq: np.ndarray | None, hint, search_r,
+                   exclude) -> np.ndarray:
+    """Where the comet may be (binned pixels): inside the frame's edge, near the hint, outside the
+    excluded circles."""
+    h, w = shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    region = np.ones((h, w), bool) if vq is None else ndimage.binary_erosion(vq, iterations=4)
+    edge = 6
+    region[:edge] = region[-edge:] = False
+    region[:, :edge] = region[:, -edge:] = False
+    if hint is not None and search_r:
+        hx, hy = (hint[0] - 0.5) / 2, (hint[1] - 0.5) / 2
+        region &= (xx - hx) ** 2 + (yy - hy) ** 2 <= (search_r / 2) ** 2
+    for ex, ey, er in exclude or []:
+        region &= (xx - (ex - 0.5) / 2) ** 2 + (yy - (ey - 0.5) / 2) ** 2 > (er / 2) ** 2
+    return region
+
+
+def _saturated_radius(lum: np.ndarray, res: dict, sat: np.ndarray | None) -> float:
+    """How far the saturated core reaches from the centre (0 when nothing near it is saturated)."""
+    if sat is None:
+        return 0.0
+    near = comet_mask(lum.shape, res["x"], res["y"], res["r_coma"]) & sat
+    if not near.any():
+        return 0.0
+    ys, xs = np.nonzero(near)
+    return float(np.percentile(np.hypot(xs - res["x"], ys - res["y"]), 98)) + 1.0
+
+
+def _halo_colour(lum: np.ndarray, res: dict, r_in: float, mask, rgb: np.ndarray) -> list | None:
+    """The halo's colour against the sky (green = 1), or None when the ring holds too few pixels."""
+    ring = comet_mask(lum.shape, res["x"], res["y"], 2 * r_in) & ~comet_mask(lum.shape, res["x"], res["y"], r_in)
+    if mask is not None:
+        ring &= mask
+    if ring.sum() <= 20:
+        return None
+    sky = np.median(rgb[::4, ::4].reshape(-1, 3), axis=0)
+    hal = np.median(rgb[ring], axis=0) - sky
+    return (hal / max(float(hal[1]), 1e-9)).tolist()
+
+
+def _judge(lum: np.ndarray, cand, valid, sat, mask, rgb, star_slope: float) -> dict | None:
+    """Measure one candidate (snr, x, y, scale in binned pixels) and say whether it looks like a
+    comet; None when it can't be measured."""
+    snr, px, py, s = cand
+    res = measure(lum, 2 * px + 0.5, 2 * py + 0.5, valid=valid, search=max(4.0, 3 * s))
+    if not res.get("ok"):
+        return None
+    r_in = max(1.3 * res["r_half"], _saturated_radius(lum, res, sat) + 2.0, 4.0)
+    slope, reach = profile_slope(lum, res["x"], res["y"], r_in, res["noise"], res["bg"], mask)
+    # comet-like: a halo that reaches well beyond the core (not just a star's own image) and
+    # fades slowly (not a bright star's glare)
+    extended = reach >= max(3.0 * r_in, 12.0)
+    star_like = not (extended and math.isfinite(slope) and slope >= star_slope)
+    # a small, elongated halo that fades like a coma may be a trailed star (a long exposure): it
+    # must also be extended across its trail
+    cross = float("nan")
+    if not star_like and reach < WEAK_REACH and res.get("elong", 1.0) >= TRAIL_ELONG:
+        cross = cross_extent(lum, res["x"], res["y"], res.get("angle", 0.0), max(1.5, res["r_half"]),
+                             r_in, reach, res["bg"], mask)
+        star_like = math.isfinite(cross) and cross < CROSS_MIN
+    res.update(found=True, snr=float(snr), scale=float(s), slope=slope, reach=reach, cross=cross,
+               star_like=star_like)
+    if rgb is not None:
+        colour = _halo_colour(lum, res, r_in, mask, rgb)
+        if colour is not None:
+            res["halo_rgb"] = colour
+    return res
+
+
+def _best_candidate(measured: list[dict]) -> dict:
+    """The strongest comet-like candidate, else the strongest one, with every candidate listed."""
+    # a faint, small comet-like candidate's profile rests on a few noisy rings: it doesn't win
+    # over a star-like source more than 100 times brighter (on real frames of a bright star such
+    # noise blobs in the glare otherwise pass for a coma)
+    top = measured[0]["snr"]
+    comet_like = [r for r in measured if not r["star_like"]
+                  and (r["snr"] >= WEAK_SNR or r["reach"] >= WEAK_REACH or 100 * r["snr"] >= top)]
+    best = dict(comet_like[0] if comet_like else measured[0])
+    best["candidates"] = [{k: r.get(k) for k in ("x", "y", "snr", "slope", "reach", "cross", "star_like")}
+                         for r in measured]
+    return best
+
+
 def detect(lum: np.ndarray, valid: np.ndarray | None = None, hint: tuple[float, float] | None = None,
            search_r: float | None = None, exclude: list[tuple[float, float, float]] | None = None,
            sat: np.ndarray | None = None, rgb: np.ndarray | None = None, n_candidates: int = 5,
@@ -162,78 +260,18 @@ def detect(lum: np.ndarray, valid: np.ndarray | None = None, hint: tuple[float, 
     rgb: half-resolution colour image: the colour of the object's halo is reported.
     Returns {"found", "x", "y", "snr", "scale", "slope", "star_like", "halo_rgb", "candidates",
     ...measure()} in half-res pixels."""
-    q = _block2(np.nan_to_num(lum.astype(np.float32)))
-    vq = None
-    if valid is not None:
-        vq = _block2(valid.astype(np.float32)) > 0.99
-    bg = float(np.median(q[vq] if vq is not None else q))
-    m = ndimage.median_filter(q - bg, size=5)                # stars (and trails a few px wide) vanish
-    if vq is not None:
-        m = np.where(vq, m, 0.0)
-    h, w = q.shape
-    yy, xx = np.mgrid[0:h, 0:w]
-    region = np.ones((h, w), bool) if vq is None else ndimage.binary_erosion(vq, iterations=4)
-    edge = 6
-    region[:edge] = region[-edge:] = False
-    region[:, :edge] = region[:, -edge:] = False
-    if hint is not None and search_r:
-        hx, hy = (hint[0] - 0.5) / 2, (hint[1] - 0.5) / 2
-        region &= (xx - hx) ** 2 + (yy - hy) ** 2 <= (search_r / 2) ** 2
-    for ex, ey, er in exclude or []:
-        region &= (xx - (ex - 0.5) / 2) ** 2 + (yy - (ey - 0.5) / 2) ** 2 > (er / 2) ** 2
+    m, vq = _search_image(lum, valid)
+    region = _search_region(m.shape, vq, hint, search_r, exclude)
     cands = _candidates(m, region, n_candidates, 5.0)
     if not cands:
         return {"found": False, "snr": 0.0}
     mask = None if sat is None else ~sat
     if valid is not None:
         mask = valid if mask is None else (mask & valid)
-    measured = []
-    for snr, px, py, s in cands:
-        res = measure(lum, 2 * px + 0.5, 2 * py + 0.5, valid=valid, search=max(4.0, 3 * s))
-        if not res.get("ok"):
-            continue
-        r_sat = 0.0
-        if sat is not None:
-            near = comet_mask(lum.shape, res["x"], res["y"], res["r_coma"]) & sat
-            if near.any():
-                ys, xs = np.nonzero(near)
-                r_sat = float(np.percentile(np.hypot(xs - res["x"], ys - res["y"]), 98)) + 1.0
-        r_in = max(1.3 * res["r_half"], r_sat + 2.0, 4.0)
-        slope, reach = profile_slope(lum, res["x"], res["y"], r_in, res["noise"], res["bg"], mask)
-        # comet-like: a halo that reaches well beyond the core (not just a star's own image) and
-        # fades slowly (not a bright star's glare)
-        extended = reach >= max(3.0 * r_in, 12.0)
-        star_like = not (extended and math.isfinite(slope) and slope >= star_slope)
-        # a small, elongated halo that fades like a coma may be a trailed star (a long exposure): it
-        # must also be extended across its trail
-        cross = float("nan")
-        if not star_like and reach < WEAK_REACH and res.get("elong", 1.0) >= TRAIL_ELONG:
-            cross = cross_extent(lum, res["x"], res["y"], res.get("angle", 0.0), max(1.5, res["r_half"]),
-                                 r_in, reach, res["bg"], mask)
-            star_like = math.isfinite(cross) and cross < CROSS_MIN
-        res.update(found=True, snr=float(snr), scale=float(s), slope=slope, reach=reach, cross=cross,
-                   star_like=star_like)
-        if rgb is not None:
-            ring = comet_mask(lum.shape, res["x"], res["y"], 2 * r_in) & ~comet_mask(lum.shape, res["x"], res["y"], r_in)
-            if mask is not None:
-                ring &= mask
-            if ring.sum() > 20:
-                sky = np.median(rgb[::4, ::4].reshape(-1, 3), axis=0)
-                hal = np.median(rgb[ring], axis=0) - sky
-                res["halo_rgb"] = (hal / max(float(hal[1]), 1e-9)).tolist()
-        measured.append(res)
+    measured = [r for r in (_judge(lum, c, valid, sat, mask, rgb, star_slope) for c in cands) if r is not None]
     if not measured:
         return {"found": False, "snr": 0.0}
-    # a faint, small comet-like candidate's profile rests on a few noisy rings: it doesn't win
-    # over a star-like source more than 100 times brighter (on real frames of a bright star such
-    # noise blobs in the glare otherwise pass for a coma)
-    top = measured[0]["snr"]
-    comet_like = [r for r in measured if not r["star_like"]
-                  and (r["snr"] >= WEAK_SNR or r["reach"] >= WEAK_REACH or 100 * r["snr"] >= top)]
-    best = dict(comet_like[0] if comet_like else measured[0])
-    best["candidates"] = [{k: r.get(k) for k in ("x", "y", "snr", "slope", "reach", "cross", "star_like")}
-                         for r in measured]
-    return best
+    return _best_candidate(measured)
 
 
 def radial_profile(img: np.ndarray, x: float, y: float, rmax: int, valid: np.ndarray | None = None):
