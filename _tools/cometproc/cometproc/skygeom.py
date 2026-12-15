@@ -145,23 +145,117 @@ def _plate_solve(cal_dir, expected, group, library, out, pre_solve, ref, rep, ro
     return ps_msg, shape, wcs
 
 
-def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, library, rep,
-                 cal_dir=None, comet_xy=None, pre_solve=None) -> dict:
-    """Horizons ephemeris and (with ASTAP) a plate solve; from them, or from the comet's measured
-    motion: the image scale and where north is."""
+def _pixel_um(co: dict, ref) -> float | None:
+    """The camera's pixel size: the gear's, else a FITS frame's XPIXSZ."""
     from astrocore import readers
-    es = settings["ephemeris"]
-    site, out_note_clock = site_and_clock(settings, ref, rep)
-    from . import gearcheck
-    co = gearcheck.read(out)          # the night's gear (gear.json, from the shared gear file)
-    pu, focal = co.get("pixel_um"), co.get("focal_mm") or 0.0
-    co["mirrored"] = bool(co.get("mirrored"))
+    pu = co.get("pixel_um")
     if not pu and readers.frame_format(ref) == "fits":
         try:
             hdr = readers.read_header(ref)
             pu = float(hdr["XPIXSZ"]) if hdr.get("XPIXSZ") else None
         except (OSError, ValueError, KeyError):
             pu = None
+    return pu
+
+
+def _check_comet_place(out_d: dict, wcs, shape, row: dict, comet_xy, settings, target: str, rep) -> None:
+    """Where the ephemeris puts the comet on the solved frame, against the bright object that was tracked."""
+    h, w_ = shape
+    pred = wcs.world2pix([row["ra"], row["dec"]])[0]
+    off = float(np.hypot(*(pred - np.asarray(comet_xy)))) * wcs.scale_arcsec / 60
+    out_d.update(comet_predicted_px=[float(pred[0]), float(pred[1])], comet_offset_arcmin=off)
+    inside = 0 <= pred[0] < w_ and 0 <= pred[1] < h
+    lim = float(settings.get("platesolve", {}).get("max_offset_arcmin", 3))
+    if not inside:
+        msg = (f"{target} should be at pixel ({pred[0]:.0f}, {pred[1]:.0f}), outside this frame "
+               f"({off:.1f}' from the bright object that was tracked): the comet is not in the field")
+        out_d["warning"] = msg
+        rep.warning(msg)
+    elif off > lim:
+        msg = (f"the tracked object is {off:.1f}' from where {target} should be (pixel "
+               f"{pred[0]:.0f}, {pred[1]:.0f}): it is probably not the comet. Check the camera clock "
+               "(site.timezone, site.clock_offset_s) if the comet is faint near that spot")
+        out_d["warning"] = msg
+        rep.warning(msg)
+    else:
+        rep.info(f"{target} is where the ephemeris puts it ({off * 60:.0f}\" off)")
+
+
+def _solved_geometry(out_d: dict, wcs, shape, co: dict, pu, focal: float, expected, row, mo, motion,
+                     comet_xy, settings, target: str, rep) -> None:
+    """Scale and orientation from the plate solve, and whether the comet is where it should be."""
+    h, w_ = shape
+    centre = np.array([w_ / 2.0, h / 2.0])
+    rd = wcs.pix2world(centre)[0]
+    out_d["wcs"] = wcs.as_dict()
+    out_d.update(solved_scale_arcsec_px=wcs.scale_arcsec, field_centre_ra_deg=float(rd[0]),
+                 field_centre_dec_deg=float(rd[1]))
+    msg = (f"plate solved: centre RA {rd[0] / 15:.4f} h, Dec {rd[1]:+.3f} deg, {wcs.scale_arcsec:.3f}\"/px"
+           f"{', mirrored' if wcs.mirrored else ''}")
+    if expected and abs(wcs.scale_arcsec / expected - 1) > 0.1:
+        msg += (f"; {focal:.0f} mm and {pu} um pixels would give {expected:.3f}\"/px: the effective focal "
+                f"length is about {206.265 * pu / wcs.scale_arcsec:.0f} mm")
+    rep.info(msg)
+    if co["mirrored"] != wcs.mirrored:
+        rep.info(f"the plate solve says the image is {'' if wcs.mirrored else 'not '}mirrored "
+                 "(the gear setup's mirroring is overridden)")
+    if row is not None and comet_xy is not None:
+        _check_comet_place(out_d, wcs, shape, row, comet_xy, settings, target, rep)
+    north = wcs.north_deg(comet_xy if comet_xy is not None else centre)
+    _orient(out_d, north, wcs.mirrored, row)
+    out_d["orientation_from"] = "plate solve"
+    if motion and motion["span_min"] >= 5 and mo is not None and motion["speed_px_min"] > 0:
+        out_d["measured_scale_arcsec_px"] = mo["speed_arcsec_min"] / motion["speed_px_min"]
+    else:
+        out_d["measured_scale_arcsec_px"] = wcs.scale_arcsec
+
+
+def _motion_geometry(out_d: dict, co: dict, pu, focal: float, expected, row: dict, mo, motion, target: str,
+                     rep) -> None:
+    """With no plate solve: scale and orientation from the comet's measured motion against the stars."""
+    if expected and motion and motion["span_min"] >= 5:
+        pred = mo["speed_arcsec_min"] / expected
+        out_d["predicted_px_min"] = pred
+        if pred * motion["span_min"] >= 10 and motion["speed_px_min"] < 0.25 * pred:
+            msg = (f"the bright object moves {motion['speed_px_min']:.2f} px/min against the stars, but "
+                   f"{target} should move {pred:.1f} px/min at {expected:.2f}\"/px: these frames may show a "
+                   "bright star or planet, not the comet (or the gear setup's focal length is wrong)")
+            out_d["warning"] = msg
+            rep.warning(msg)
+    if not (motion and motion["speed_px_min"] > 0 and motion["span_min"] >= 5):
+        out_d["note"] = "the comet's motion could not be measured: no scale or orientation"
+        return
+    scale = mo["speed_arcsec_min"] / motion["speed_px_min"]
+    mirrored = co["mirrored"]
+    # angles counter-clockwise from +x on the displayed image; east is 90 deg counter-clockwise
+    # from north (clockwise if the optics mirror the image)
+    sgn = -1.0 if mirrored else 1.0
+    north = (motion["direction_deg"] - sgn * mo["pa_deg"]) % 360
+    out_d["measured_scale_arcsec_px"] = scale
+    _orient(out_d, north, mirrored, row)
+    out_d["orientation_from"] = "comet motion"
+    msg = f"image scale from the comet's motion: {scale:.3f}\"/px"
+    if expected:
+        msg += f" (expected {expected:.3f}\"/px from {pu} um pixels at {focal:.0f} mm)"
+        if abs(scale / expected - 1) > 0.15:
+            rep.warning(msg + ": more than 15% off. Check the gear setup, the camera clock "
+                        "(site.timezone, site.clock_offset_s) or the star alignment (track.jpg)")
+            msg = ""
+    if msg:
+        rep.info(msg)
+
+
+def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, library, rep,
+                 cal_dir=None, comet_xy=None, pre_solve=None) -> dict:
+    """Horizons ephemeris and (with ASTAP) a plate solve; from them, or from the comet's measured
+    motion: the image scale and where north is."""
+    es = settings["ephemeris"]
+    site, out_note_clock = site_and_clock(settings, ref, rep)
+    from . import gearcheck
+    co = gearcheck.read(out)          # the night's gear (gear.json, from the shared gear file)
+    focal = co.get("focal_mm") or 0.0
+    co["mirrored"] = bool(co.get("mirrored"))
+    pu = _pixel_um(co, ref)
     expected = 206.265 * pu / focal if pu and focal else None
     out_d = {"expected_scale_arcsec_px": expected, "pixel_um": pu, "focal_mm": focal or None,
              "clock": out_note_clock, "gear_setup": co.get("setup")}
@@ -172,81 +266,12 @@ def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, libr
     ps_msg, shape, wcs = _plate_solve(cal_dir, expected, group, library, out, pre_solve, ref, rep, row, settings)
     out_d["plate_solve"] = ps_msg
     if wcs is not None:
-        h, w_ = shape
-        centre = np.array([w_ / 2.0, h / 2.0])
-        rd = wcs.pix2world(centre)[0]
-        out_d["wcs"] = wcs.as_dict()
-        out_d.update(solved_scale_arcsec_px=wcs.scale_arcsec, field_centre_ra_deg=float(rd[0]),
-                     field_centre_dec_deg=float(rd[1]))
-        msg = (f"plate solved: centre RA {rd[0] / 15:.4f} h, Dec {rd[1]:+.3f} deg, {wcs.scale_arcsec:.3f}\"/px"
-               f"{', mirrored' if wcs.mirrored else ''}")
-        if expected and abs(wcs.scale_arcsec / expected - 1) > 0.1:
-            msg += (f"; {focal:.0f} mm and {pu} um pixels would give {expected:.3f}\"/px: the effective focal "
-                    f"length is about {206.265 * pu / wcs.scale_arcsec:.0f} mm")
-        rep.info(msg)
-        if co["mirrored"] != wcs.mirrored:
-            rep.info(f"the plate solve says the image is {'' if wcs.mirrored else 'not '}mirrored "
-                     "(the gear setup's mirroring is overridden)")
-        if row is not None and comet_xy is not None:
-            pred = wcs.world2pix([row["ra"], row["dec"]])[0]
-            off = float(np.hypot(*(pred - np.asarray(comet_xy)))) * wcs.scale_arcsec / 60
-            out_d.update(comet_predicted_px=[float(pred[0]), float(pred[1])], comet_offset_arcmin=off)
-            inside = 0 <= pred[0] < w_ and 0 <= pred[1] < h
-            lim = float(settings.get("platesolve", {}).get("max_offset_arcmin", 3))
-            if not inside:
-                msg = (f"{target} should be at pixel ({pred[0]:.0f}, {pred[1]:.0f}), outside this frame "
-                       f"({off:.1f}' from the bright object that was tracked): the comet is not in the field")
-                out_d["warning"] = msg
-                rep.warning(msg)
-            elif off > lim:
-                msg = (f"the tracked object is {off:.1f}' from where {target} should be (pixel "
-                       f"{pred[0]:.0f}, {pred[1]:.0f}): it is probably not the comet. Check the camera clock "
-                       "(site.timezone, site.clock_offset_s) if the comet is faint near that spot")
-                out_d["warning"] = msg
-                rep.warning(msg)
-            else:
-                rep.info(f"{target} is where the ephemeris puts it ({off * 60:.0f}\" off)")
-        north = wcs.north_deg(comet_xy if comet_xy is not None else centre)
-        _orient(out_d, north, wcs.mirrored, row)
-        out_d["orientation_from"] = "plate solve"
-        if motion and motion["span_min"] >= 5 and mo is not None and motion["speed_px_min"] > 0:
-            out_d["measured_scale_arcsec_px"] = mo["speed_arcsec_min"] / motion["speed_px_min"]
-        else:
-            out_d["measured_scale_arcsec_px"] = wcs.scale_arcsec
+        _solved_geometry(out_d, wcs, shape, co, pu, focal, expected, row, mo, motion, comet_xy, settings, target,
+                         rep)
         return out_d
-
     if row is None:
         if es["enabled"] and "ephemeris" in out_d:
             rep.info("no scale or orientation: the chart is left out")
         return out_d
-    if expected and motion and motion["span_min"] >= 5:
-        pred = mo["speed_arcsec_min"] / expected
-        out_d["predicted_px_min"] = pred
-        if pred * motion["span_min"] >= 10 and motion["speed_px_min"] < 0.25 * pred:
-            msg = (f"the bright object moves {motion['speed_px_min']:.2f} px/min against the stars, but "
-                   f"{target} should move {pred:.1f} px/min at {expected:.2f}\"/px: these frames may show a "
-                   "bright star or planet, not the comet (or the gear setup's focal length is wrong)")
-            out_d["warning"] = msg
-            rep.warning(msg)
-    if motion and motion["speed_px_min"] > 0 and motion["span_min"] >= 5:
-        scale = mo["speed_arcsec_min"] / motion["speed_px_min"]
-        mirrored = co["mirrored"]
-        # angles counter-clockwise from +x on the displayed image; east is 90 deg counter-clockwise
-        # from north (clockwise if the optics mirror the image)
-        sgn = -1.0 if mirrored else 1.0
-        north = (motion["direction_deg"] - sgn * mo["pa_deg"]) % 360
-        out_d["measured_scale_arcsec_px"] = scale
-        _orient(out_d, north, mirrored, row)
-        out_d["orientation_from"] = "comet motion"
-        msg = f"image scale from the comet's motion: {scale:.3f}\"/px"
-        if expected:
-            msg += f" (expected {expected:.3f}\"/px from {pu} um pixels at {focal:.0f} mm)"
-            if abs(scale / expected - 1) > 0.15:
-                rep.warning(msg + ": more than 15% off. Check the gear setup, the camera clock "
-                            "(site.timezone, site.clock_offset_s) or the star alignment (track.jpg)")
-                msg = ""
-        if msg:
-            rep.info(msg)
-    else:
-        out_d["note"] = "the comet's motion could not be measured: no scale or orientation"
+    _motion_geometry(out_d, co, pu, focal, expected, row, mo, motion, target, rep)
     return out_d
