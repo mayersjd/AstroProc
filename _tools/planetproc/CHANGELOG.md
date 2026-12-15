@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.10
+
+- Split the planet disc check into smaller helpers; the check is unchanged (#104).
+
 ## 1.7.9
 
 - The capture processing (`pipeline.process_capture`) is split into smaller helpers (complexity 27 to 14). Its results and cleanup are unchanged.
