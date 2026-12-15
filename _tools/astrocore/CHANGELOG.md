@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.26
+
+- Split the session focus chart into smaller helpers; the chart is unchanged (#104).
+
 ## 1.27.25
 
 - The video capture record (`lucky.captures.video_record`) is split into smaller helpers (complexity 33 to 11). Its records are unchanged.

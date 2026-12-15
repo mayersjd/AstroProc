@@ -171,89 +171,111 @@ def chart(path: Path, trends: list[dict], start: str | None = None) -> str | Non
             t0 = dt.datetime.fromisoformat(str(start))
         except ValueError:
             t0 = None
-    W, PH, L, R, T, B = 1000, 300, 64, 64, 34, 36
-    img = Image.new("RGB", (W, PH * len(trends)), (14, 16, 24))
+    img = Image.new("RGB", (_CHART_W, _CHART_PH * len(trends)), (14, 16, 24))
     d = ImageDraw.Draw(img)
-    f, fs = _font(14), _font(12)
-    grey, white, dim, blue, orange = (70, 72, 84), (225, 225, 230), (120, 122, 135), (120, 190, 255), (255, 165, 70)
+    fonts = (_font(14), _font(12))
     for k, tr in enumerate(trends):
-        y0 = k * PH
-        pts = tr["points"]
-        ts = np.array([p[0] for p in pts], float)
-        fw = np.array([p[1] for p in pts], float)
-        tc = np.array([p[2] if p[2] is not None else np.nan for p in pts], float)
-        used = np.array([p[3] for p in pts], bool)
-        ta, tb = float(ts.min()), float(ts.max())
-        tb = tb if tb > ta else ta + 1
-        flo = min(float(fw[used].min()), tr["sharp_px"]) * 0.9
-        fhi = max(float(fw[used].max()), tr["sharp_px"] * (1 + TOLERANCE)) * 1.08
-        fhi = min(fhi, float(fw.max()) * 1.05) if fhi < float(fw.max()) else fhi
-
-        def X(t):
-            return L + (W - L - R) * (t - ta) / (tb - ta)  # noqa: B023 (this panel's)
-
-        def Y(v):
-            return y0 + T + (PH - T - B) * (1 - (min(max(v, flo), fhi) - flo) / (fhi - flo))  # noqa: B023
-        title = f"{tr['group'] or 'lights'}: star size (blue, px)" + (", temperature (orange, °C)" if
-                                                                        np.isfinite(tc).any() else "")
-        d.text((L, y0 + 8), title, fill=white, font=f)
-        for v in _nice(flo, fhi):
-            d.line([L, Y(v), W - R, Y(v)], fill=grey)
-            d.text((8, Y(v) - 7), f"{v:g}", fill=blue, font=fs)
-        # time ticks: whole hours (clock times when the start is known)
-        hstep = 3600.0 if tb - ta > 2 * 3600 else 1800.0
-        if t0 is not None:
-            first = t0 + dt.timedelta(seconds=ta)
-            nxt = first.replace(minute=0, second=0, microsecond=0)
-            while (nxt - t0).total_seconds() < ta:
-                nxt += dt.timedelta(seconds=hstep)
-            tick = (nxt - t0).total_seconds()
-        else:
-            tick = math.ceil(ta / hstep) * hstep
-        while tick <= tb:
-            x = X(tick)
-            d.line([x, y0 + PH - B, x, y0 + PH - B + 5], fill=white)
-            lab = (t0 + dt.timedelta(seconds=tick)).strftime("%H:%M") if t0 is not None else f"{tick / 3600:g} h"
-            d.text((x - 16, y0 + PH - B + 8), lab, fill=white, font=fs)
-            tick += hstep
-        d.rectangle([L, y0 + T, W - R, y0 + PH - B], outline=dim)
-        # temperature on the right axis
-        if np.isfinite(tc).any():
-            tlo, thi = float(np.nanmin(tc)), float(np.nanmax(tc))
-            if thi - tlo < 2:
-                mid = (thi + tlo) / 2
-                tlo, thi = mid - 1, mid + 1
-
-            def YT(v):
-                return y0 + T + (PH - T - B) * (1 - (v - tlo) / (thi - tlo))  # noqa: B023
-            for v in _nice(tlo, thi, 4):
-                d.text((W - R + 6, YT(v) - 7), f"{v:g}°", fill=orange, font=fs)
-            seg = [(X(a), YT(b)) for a, b in zip(ts, tc, strict=True) if math.isfinite(b)]
-            if len(seg) > 1:
-                d.line(seg, fill=orange, width=2)
-        # the sharp size and the allowance
-        lim = tr["sharp_px"] * (1 + TOLERANCE)
-        x = L
-        while x < W - R:
-            d.line([x, Y(lim), min(x + 8, W - R), Y(lim)], fill=dim)
-            x += 14
-        # the frames
-        for a, b, u in zip(ts, fw, used, strict=True):
-            cx, cy = X(a), Y(b)
-            if u:
-                d.ellipse([cx - 2.5, cy - 2.5, cx + 2.5, cy + 2.5], fill=blue)
-            else:
-                d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], outline=dim)
-        # the fitted line against time
-        a_t, b_t = tr["fit_time"]
-        d.line([X(ta), Y(a_t + b_t * ta / 3600), X(tb), Y(a_t + b_t * tb / 3600)], fill=white, width=2)
-        note = (f"refocus about every {tr['refocus_every_min']} min" if tr.get("refocus_every_min")
-                else "one focus was enough")
-        d.text((W - R - 8 - 7 * len(note), y0 + 8), note, fill=white, font=f)
+        _focus_panel(d, k * _CHART_PH, tr, t0, fonts)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     img.save(path)
     return str(path)
+
+
+_CHART_W, _CHART_PH, _CHART_L, _CHART_R, _CHART_T, _CHART_B = 1000, 300, 64, 64, 34, 36   # size, panel, margins
+_GREY, _WHITE, _DIM, _BLUE, _ORANGE = (70, 72, 84), (225, 225, 230), (120, 122, 135), (120, 190, 255), (255, 165, 70)
+
+
+def _focus_panel(d, y0: int, tr: dict, t0, fonts) -> None:
+    """One group's panel, its top at y0: star sizes, the fitted line, the allowance and the temperature."""
+    W, PH, L, R, T, B = _CHART_W, _CHART_PH, _CHART_L, _CHART_R, _CHART_T, _CHART_B
+    f, fs = fonts
+    pts = tr["points"]
+    ts = np.array([p[0] for p in pts], float)
+    fw = np.array([p[1] for p in pts], float)
+    tc = np.array([p[2] if p[2] is not None else np.nan for p in pts], float)
+    used = np.array([p[3] for p in pts], bool)
+    ta, tb = float(ts.min()), float(ts.max())
+    tb = tb if tb > ta else ta + 1
+    flo = min(float(fw[used].min()), tr["sharp_px"]) * 0.9
+    fhi = max(float(fw[used].max()), tr["sharp_px"] * (1 + TOLERANCE)) * 1.08
+    fhi = min(fhi, float(fw.max()) * 1.05) if fhi < float(fw.max()) else fhi
+
+    def X(t):
+        return L + (W - L - R) * (t - ta) / (tb - ta)
+
+    def Y(v):
+        return y0 + T + (PH - T - B) * (1 - (min(max(v, flo), fhi) - flo) / (fhi - flo))
+    title = f"{tr['group'] or 'lights'}: star size (blue, px)" + (", temperature (orange, °C)" if
+                                                                    np.isfinite(tc).any() else "")
+    d.text((L, y0 + 8), title, fill=_WHITE, font=f)
+    for v in _nice(flo, fhi):
+        d.line([L, Y(v), W - R, Y(v)], fill=_GREY)
+        d.text((8, Y(v) - 7), f"{v:g}", fill=_BLUE, font=fs)
+    _focus_time_ticks(d, X, ta, tb, t0, y0, fs)
+    d.rectangle([L, y0 + T, W - R, y0 + PH - B], outline=_DIM)
+    if np.isfinite(tc).any():
+        _focus_temperature(d, X, ts, tc, y0, fs)
+    _focus_marks(d, X, Y, tr["sharp_px"] * (1 + TOLERANCE), ts, fw, used)
+    # the fitted line against time
+    a_t, b_t = tr["fit_time"]
+    d.line([X(ta), Y(a_t + b_t * ta / 3600), X(tb), Y(a_t + b_t * tb / 3600)], fill=_WHITE, width=2)
+    note = (f"refocus about every {tr['refocus_every_min']} min" if tr.get("refocus_every_min")
+            else "one focus was enough")
+    d.text((W - R - 8 - 7 * len(note), y0 + 8), note, fill=_WHITE, font=f)
+
+
+def _focus_marks(d, X, Y, lim: float, ts, fw, used) -> None:
+    """The allowance (sharp size + TOLERANCE) as a dashed line, and each frame's star size as a dot
+    (hollow when left out)."""
+    L, R, W = _CHART_L, _CHART_R, _CHART_W
+    x = L
+    while x < W - R:
+        d.line([x, Y(lim), min(x + 8, W - R), Y(lim)], fill=_DIM)
+        x += 14
+    for a, b, u in zip(ts, fw, used, strict=True):
+        cx, cy = X(a), Y(b)
+        if u:
+            d.ellipse([cx - 2.5, cy - 2.5, cx + 2.5, cy + 2.5], fill=_BLUE)
+        else:
+            d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], outline=_DIM)
+
+
+def _focus_time_ticks(d, X, ta: float, tb: float, t0, y0: int, fs) -> None:
+    """Time ticks along a panel's bottom: whole hours (clock times when the start is known)."""
+    PH, B = _CHART_PH, _CHART_B
+    hstep = 3600.0 if tb - ta > 2 * 3600 else 1800.0
+    if t0 is not None:
+        first = t0 + dt.timedelta(seconds=ta)
+        nxt = first.replace(minute=0, second=0, microsecond=0)
+        while (nxt - t0).total_seconds() < ta:
+            nxt += dt.timedelta(seconds=hstep)
+        tick = (nxt - t0).total_seconds()
+    else:
+        tick = math.ceil(ta / hstep) * hstep
+    while tick <= tb:
+        x = X(tick)
+        d.line([x, y0 + PH - B, x, y0 + PH - B + 5], fill=_WHITE)
+        lab = (t0 + dt.timedelta(seconds=tick)).strftime("%H:%M") if t0 is not None else f"{tick / 3600:g} h"
+        d.text((x - 16, y0 + PH - B + 8), lab, fill=_WHITE, font=fs)
+        tick += hstep
+
+
+def _focus_temperature(d, X, ts, tc, y0: int, fs) -> None:
+    """The temperature on a panel's right axis (orange)."""
+    W, PH, R, T, B = _CHART_W, _CHART_PH, _CHART_R, _CHART_T, _CHART_B
+    tlo, thi = float(np.nanmin(tc)), float(np.nanmax(tc))
+    if thi - tlo < 2:
+        mid = (thi + tlo) / 2
+        tlo, thi = mid - 1, mid + 1
+
+    def YT(v):
+        return y0 + T + (PH - T - B) * (1 - (v - tlo) / (thi - tlo))
+    for v in _nice(tlo, thi, 4):
+        d.text((W - R + 6, YT(v) - 7), f"{v:g}°", fill=_ORANGE, font=fs)
+    seg = [(X(a), YT(b)) for a, b in zip(ts, tc, strict=True) if math.isfinite(b)]
+    if len(seg) > 1:
+        d.line(seg, fill=_ORANGE, width=2)
 
 
 def markdown(trends: list[dict], chart_name: str | None = FILE_CHART) -> list[str]:
