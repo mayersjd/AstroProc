@@ -120,6 +120,40 @@ def dynamic_range(lum: np.ndarray, valid: np.ndarray, snr_min: float = 10.0, blo
     return top / bottom if bottom > 0 else 0.0
 
 
+def _edge_radius(cov: np.ndarray, center, r_moon: float, n_angles: int = 720) -> np.ndarray:
+    """Per pixel, how far from the Sun the covered data reaches in that pixel's direction.
+
+    Along each of n_angles rays from the Sun's centre, the edge is where the coverage first stops
+    beyond 1.1 lunar radii (gaps inside that are the Moon's). Across directions, the edge takes the
+    lowest value within 3 degrees, then is smoothed over 3 degrees, so a ragged or noisy rim can't
+    reach in. Returned as a full-size map of radii (pixels).
+    """
+    h, w = cov.shape
+    cx, cy = float(center[0]), float(center[1])
+    r_max = float(np.hypot(max(cx, w - cx), max(cy, h - cy))) + 2
+    n_r = int(np.ceil(r_max))
+    pol = cv2.warpPolar(cov.astype(np.uint8) * 255, (n_r, n_angles), (cx, cy), r_max,
+                        cv2.WARP_POLAR_LINEAR + cv2.INTER_NEAREST)       # rows: angle, columns: radius
+    r_px = np.arange(n_r) * (r_max / n_r)
+    gap = (pol < 128) & (r_px >= 1.1 * r_moon)[None, :]
+    # the edge is the start of the first gap at least 0.1 lunar radii long: small holes (a
+    # saturated spot) don't end a ray
+    min_len = max(2, int(round(0.1 * r_moon / (r_max / n_r))))
+    run = ndimage.uniform_filter1d(gap.astype(np.float32), min_len, axis=1, origin=-(min_len // 2))
+    long_gap = run > 0.999
+    first = np.where(long_gap.any(axis=1), long_gap.argmax(axis=1), n_r - 1)
+    edge = r_px[first].astype(np.float64)
+    k = max(1, int(round(3.0 / 360.0 * n_angles)))
+    edge = ndimage.minimum_filter1d(edge, 2 * k + 1, mode="wrap")
+    edge = ndimage.gaussian_filter1d(edge, k, mode="wrap")
+    yy, xx = np.mgrid[0:h, 0:w]
+    ang = (np.arctan2(yy - cy, xx - cx) % (2 * np.pi)) * (n_angles / (2 * np.pi))
+    i0 = np.floor(ang).astype(np.int64) % n_angles
+    f = (ang - np.floor(ang)).astype(np.float32)
+    e = edge.astype(np.float32)
+    return (1 - f) * e[i0] + f * e[(i0 + 1) % n_angles]
+
+
 def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, block: int = 8,
                 center=None) -> dict:
     """Signal-to-noise per pixel, and an alpha that fades out where data gets noisy.
@@ -143,9 +177,18 @@ def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, blo
     ls_full = np.zeros((h, w), np.float32)
     ls_full[:hb * block, :wb * block] = up(lsnr)
     # soften the hard edge of the data as well (frame border, image circle)
-    feather = max(4.0, hs.get("fade_edge", 0.04) * r_moon)
-    dist = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5)
-    alpha = (q_full * _smooth01(dist / feather)).astype(np.float32)
+    feather = max(4.0, hs.get("fade_edge", 0.25) * r_moon)
+    if center is None:
+        dist = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5)
+        alpha = (q_full * _smooth01(dist / feather)).astype(np.float32)
+    else:
+        # around the Sun: fade in toward the Sun from a smooth edge that follows the data's reach in
+        # each direction, so the corona doesn't end in the ragged, noisy rim of the image circle
+        edge = _edge_radius(valid & (q_full > 0.5), center, r_moon)
+        rr = radius_map(lum.shape, center)
+        alpha = (q_full * _smooth01((edge - rr) / feather)).astype(np.float32)
+        dist = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5)
+        alpha *= _smooth01(dist / max(4.0, 0.04 * r_moon))        # holes inside the data
     if center is not None:
         # the inner corona is always bright; its steep gradient only looks like
         # noise to the estimate above, so it is never faded

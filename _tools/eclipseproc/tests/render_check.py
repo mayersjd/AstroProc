@@ -55,6 +55,40 @@ def check_enhanced_limb() -> None:
     assert abs(near - beyond) < 0.05, (near, beyond)
 
 
+def check_edge_fade() -> None:
+    """An image circle off the Sun's centre, noisier toward its rim: the corona fades out gradually
+    in every direction, and is fully faded before the data ends."""
+    import cv2
+    from eclipseproc.config import load_config
+    hs = load_config()["hdr"]
+    rng = np.random.default_rng(4)
+    h, w, c, rm = 800, 1100, (600.0, 400.0), 100.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    lum = 50 * (np.maximum(r, rm) / rm) ** -3.0 + rng.normal(0, 0.002, (h, w))
+    d_circle = 420 - np.hypot(xx - 520, yy - 420)                 # image circle, 80 px off the Sun
+    rim = (d_circle >= 0) & (d_circle < 40)
+    k = 1 + 3 * (1 - d_circle / 40)                                # noise grows toward the rim
+    lum = np.where(rim, lum + rng.normal(0, 1, (h, w)) * 0.02 * k ** 2 - (rng.random((h, w)) < 0.02) * 0.5, lum)
+    valid = (d_circle >= 0) & (r > rm)
+    alpha = render.quality_map(lum.astype(np.float32), valid, rm, hs, center=c)["alpha"]
+    radii = np.arange(int(1.2 * rm), 900)
+    widths = []
+    for a in np.radians(np.arange(0, 360, 2)):
+        x = (c[0] + radii * np.cos(a)).astype(int)
+        y = (c[1] + radii * np.sin(a)).astype(int)
+        inside = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+        prof = np.zeros(radii.size, np.float32)
+        prof[inside] = alpha[y[inside], x[inside]]
+        widths.append(radii[np.argmax(prof < 0.1)] - radii[np.argmax(prof < 0.9)])
+    dist = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5)
+    at_edge = float(alpha[valid & (dist < 10) & (r > 1.5 * rm)].max())
+    print(f"edge fade: from 90% to 10% over {min(widths)}-{max(widths)} px (0.1 lunar radii = {0.1 * rm:.0f} px); "
+          f"largest alpha within 10 px of the data's edge {at_edge:.3f}")
+    assert min(widths) >= 0.1 * rm, widths     # no hard edge in any direction
+    assert at_edge < 0.05, at_edge             # the noisy rim is faded out
+
+
 def main() -> int:
     checks = [(n, f) for n, f in sorted(globals().items()) if n.startswith("check_") and callable(f)]
     for name, fn in checks:

@@ -63,7 +63,7 @@ DEFAULTS: dict = {
         "natural_radial_compression": 0.3,   # 0 = pure tone curve; higher evens out the radial falloff
         "natural_compression_radius": 2.2,   # compression stops here (lunar radii); sky stays dark
         "fade_snr": [6.0, 25.0],      # images fade to black as the signal-to-noise falls from 25 to 6
-        "fade_edge": 0.04,            # ...and over this distance (lunar radii) from the edge of the data
+        "fade_edge": 0.25,            # ...and over this distance (lunar radii) inside the edge of the data
         "clip_sigma": 2.5,            # outlier rejection within each exposure run
         "alpha_adu_per_e_iso100": 0.42,   # sensor gain for noise weighting (ADU per electron)
         "natural_softness": 1.0,      # >1 brighter outer corona, <1 more contrast
@@ -192,7 +192,7 @@ HELP: dict = {
     "hdr.natural_radial_compression": "Natural look: 0 = pure tone curve; higher evens out the corona's steep radial falloff.",
     "hdr.natural_compression_radius": "Natural look: the radial compression stops here (lunar radii), so the sky stays dark.",
     "hdr.fade_snr": "Pictures fade to black as the signal-to-noise ratio falls from the 2nd value to the 1st.",
-    "hdr.fade_edge": "...and over this distance (lunar radii) from the edge of the data.",
+    "hdr.fade_edge": "...and over this distance (lunar radii) inside the edge of the data, measured toward the Sun.",
     "hdr.clip_sigma": "Outlier rejection (sigma) within each exposure run (satellites, hot pixels).",
     "hdr.alpha_adu_per_e_iso100": "Sensor gain at ISO 100 (ADU per electron), for noise weighting.",
     "hdr.natural_softness": "Natural look: above 1 brighter outer corona, below 1 more contrast.",
