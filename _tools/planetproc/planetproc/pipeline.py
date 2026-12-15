@@ -72,61 +72,82 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
     cm_txt = ephem.central_meridian_text(cm)
     prog.log(f"[{rec['planet']}] {rec['id']}  ({rec.get('n_frames')} frames, {rec.get('camera')}"
              + (f", {cm_txt} mid-capture" if cm_txt else "") + ")")
-    src = None
-    fs = None
+    held = {"src": None, "fs": None}          # what the cleanup below closes and releases
     try:
-        src = _open_capture(rec, result, prog)
-        # ---- calibration
-        cal_dir = catmod.out_root_of(cfg) / "_calibration"
-        master, hot = _dark(rec, calibration, cfg, src, cal_dir, result, reused, prog)
-        flat = _flat(rec, calibration, cfg, src, cal_dir, result, reused, prog)
-        # ---- stage A
-        fs, st = stack.extract(src, work, cfg, prog.log, prog.frames("extracting frames"))
-        if fs is None:
-            result.update(status=st["status"], reason=st.get("reason"))
-            prog.log(f"    skipped: {st.get('reason')}")
-            return _finish(result, out, t0, rec, cfg, reused)
-        fs.master, fs.hot = master, hot
-        if master is not None:
-            fs.fpn = None              # the dark takes the sensor's pattern out of the frames already
-        if flat is not None:
-            lflats.attach(fs, flat)
-        result["extract"] = fs.info
-        # ---- gear check: the planet's measured size against the setup's image scale
-        if gear is not None and _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog):
-            return result
-        out.mkdir(parents=True, exist_ok=True)
-        D.best_frames_ser(SPEC, fs, cfg, rec, out, result, prog)
-        ccfg, warns = _cfg_for_capture(cfg, fs.info)
-        result["warnings"] += warns
-        shares = ccfg["stack"].get("keep_set") or []
-        if len(shares) == 1:
-            ccfg["stack"]["keep_fraction"] = shares[0]          # one share: the usual single stack, at that share
-        stacked_ = _stack_capture(fs, rec, ccfg, out, result, prog)
-        if stacked_ is None:
-            return _finish(result, out, t0, rec, cfg, reused)
-        stacked, noise, scale, best, sres = stacked_
-        # ---- outputs
-        lossy = src.kind == "video" or any(str(f).lower().endswith((".jpg", ".jpeg")) for f in rec["files"])
-        write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, rec["planet"], lossy, prog)
-        result["capture_advice"] = capture_advice(fs, result, rec, out, prog)
-        if len(shares) > 1 and sres is not None:
-            result["keep_set"] = keep_compare(fs, ccfg, rec, out, gear, lossy, shares, prog)
-        if combine_dir and sres is not None:
-            result["_combine"] = _keep_for_combining(fs, work, rec, result, lossy, scale)
-        result["status"] = "ok"
-        prog.log(f"    done in {time.time() - t0:.0f}s -> {out}")
+        early = _run_capture(held, rec, cfg, calibration, prog, out, result, reused, gear, horizons_dir,
+                             combine_dir, work, t0)
+        if early is not None:
+            return early
     except Exception as e:  # noqa: BLE001 - one bad capture must not stop the batch
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     finally:
-        if src is not None:
-            src.close()
-        if fs is not None:
-            D.release(fs)
-            fs = None
+        if held["src"] is not None:
+            held["src"].close()
+        if held["fs"] is not None:
+            D.release(held["fs"])
+            held["fs"] = None
         if not keep_work and not combine_dir and work.exists():
             shutil.rmtree(work, ignore_errors=True)
     return _finish(result, out, t0, rec, cfg, reused)
+
+
+def _run_capture(held, rec, cfg, calibration, prog, out, result, reused, gear, horizons_dir, combine_dir, work, t0):
+    """process_capture's steps: calibration, frame extraction, the gear check, stacking and the outputs.
+    The opened source and frames go in `held` for the caller's cleanup. Returns the result to hand back
+    early (skipped, held back or not stacked), or None when the capture was processed."""
+    held["src"] = src = _open_capture(rec, result, prog)
+    # ---- calibration
+    cal_dir = catmod.out_root_of(cfg) / "_calibration"
+    master, hot = _dark(rec, calibration, cfg, src, cal_dir, result, reused, prog)
+    flat = _flat(rec, calibration, cfg, src, cal_dir, result, reused, prog)
+    # ---- stage A
+    fs, st = stack.extract(src, work, cfg, prog.log, prog.frames("extracting frames"))
+    held["fs"] = fs
+    if fs is None:
+        result.update(status=st["status"], reason=st.get("reason"))
+        prog.log(f"    skipped: {st.get('reason')}")
+        return _finish(result, out, t0, rec, cfg, reused)
+    _attach_calibration(fs, master, hot, flat)
+    result["extract"] = fs.info
+    # ---- gear check: the planet's measured size against the setup's image scale
+    if gear is not None and _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog):
+        return result
+    out.mkdir(parents=True, exist_ok=True)
+    D.best_frames_ser(SPEC, fs, cfg, rec, out, result, prog)
+    ccfg, warns = _cfg_for_capture(cfg, fs.info)
+    result["warnings"] += warns
+    shares = ccfg["stack"].get("keep_set") or []
+    if len(shares) == 1:
+        ccfg["stack"]["keep_fraction"] = shares[0]          # one share: the usual single stack, at that share
+    stacked_ = _stack_capture(fs, rec, ccfg, out, result, prog)
+    if stacked_ is None:
+        return _finish(result, out, t0, rec, cfg, reused)
+    _capture_outputs(fs, src, rec, ccfg, out, result, gear, shares, combine_dir, work, stacked_, prog)
+    result["status"] = "ok"
+    prog.log(f"    done in {time.time() - t0:.0f}s -> {out}")
+    return None
+
+
+def _attach_calibration(fs, master, hot, flat) -> None:
+    """Give the extracted frames the master dark, hot pixels and flat."""
+    fs.master, fs.hot = master, hot
+    if master is not None:
+        fs.fpn = None              # the dark takes the sensor's pattern out of the frames already
+    if flat is not None:
+        lflats.attach(fs, flat)
+
+
+def _capture_outputs(fs, src, rec, ccfg, out, result, gear, shares, combine_dir, work, stacked_, prog) -> None:
+    """Write the stacked capture's pictures and advice, the keep-share comparison and what combining needs."""
+    stacked, noise, scale, best, sres = stacked_
+    # ---- outputs
+    lossy = src.kind == "video" or any(str(f).lower().endswith((".jpg", ".jpeg")) for f in rec["files"])
+    write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, rec["planet"], lossy, prog)
+    result["capture_advice"] = capture_advice(fs, result, rec, out, prog)
+    if len(shares) > 1 and sres is not None:
+        result["keep_set"] = keep_compare(fs, ccfg, rec, out, gear, lossy, shares, prog)
+    if combine_dir and sres is not None:
+        result["_combine"] = _keep_for_combining(fs, work, rec, result, lossy, scale)
 
 
 def _new_result(rec, out, prev, gear):
