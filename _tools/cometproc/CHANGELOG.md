@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.29.9
+
+- The inventory step (`run_inventory`) is split into smaller helpers (complexity 31 to 4). Its results are unchanged.
+
+## 0.29.8
+
+- Split the light curve chart into smaller helpers. The chart is unchanged (#104).
+
+## 0.29.7
+
+- Split the command line's main into smaller helpers. Every run, message and exit code is unchanged (#104).
+
+## 0.29.6
+
+- Split the stack step's run_one into smaller helpers. Stacks, maps, pictures, reports and log lines are unchanged (#104).
+
+## 0.29.5
+
+- Split the comet finder (comet.detect) into smaller helpers; what it finds is unchanged (#104)
+
 ## 0.29.4
 
 - Split the sky geometry (scale and north from the plate solve or the comet's motion) into smaller helpers, with the same results (#104)

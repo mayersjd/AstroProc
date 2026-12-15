@@ -191,6 +191,86 @@ def summary_text(comet: str, rows: list[dict], law: dict, notes: list[str], afrh
     return L
 
 
+def _axes(d, width: int, panel_h: int, font, small, top, xs, ys, title, xlabel, invert=False, log=False, xticks=None):
+    """One panel's box, title, labels and ticks; returns the data-to-pixel mapping and the x range."""
+    box = (90, top + 40, width - 30, top + panel_h - 40)
+    x0, x1 = min(xs), max(xs)
+    pad = 0.08 * (x1 - x0) or 0.5
+    x0, x1 = x0 - pad, x1 + pad
+    yv = [math.log10(v) if log else v for v in ys]
+    y0, y1 = min(yv), max(yv)
+    ypad = 0.15 * (y1 - y0) or (0.2 if log else 0.3)
+    y0, y1 = y0 - ypad, y1 + ypad
+
+    def px(x, y):
+        y = math.log10(y) if log else y
+        fy = (y - y0) / (y1 - y0)
+        return (box[0] + (x - x0) / (x1 - x0) * (box[2] - box[0]),
+                box[1] + (fy if invert else 1 - fy) * (box[3] - box[1]))
+    d.rectangle(box, outline="black")
+    d.text((box[0], top + 12), title, fill="black", font=font)
+    d.text(((box[0] + box[2]) / 2 - 60, box[3] + 18), xlabel, fill="black", font=small)
+    for k in range(5):
+        yy = y0 + (y1 - y0) * k / 4
+        yl = 10 ** yy if log else yy
+        _, py = px(x0, yl)
+        d.line([(box[0] - 5, py), (box[0], py)], fill="black")
+        d.text((8, py - 8), (f"{yl:.0f}" if log else f"{yl:.2f}"), fill="black", font=small)
+    for xv, lab in (xticks or _nice_ticks)(x0, x1):                # x ticks at round values
+        qx = box[0] + (xv - x0) / (x1 - x0) * (box[2] - box[0])
+        d.line([(qx, box[3]), (qx, box[3] + 5)], fill="black")
+        d.text((qx - 4 * len(lab), box[3] + 6), lab, fill="black", font=small)
+    return px, (x0, x1)
+
+
+def _draw_magnitudes(d, axes, days: list[float], pts: list[dict], law: dict, t0) -> None:
+    """Panel 1: magnitude against date (brighter up), with the law at each night."""
+    px, (x0, x1) = axes(50, days, [r["m1"] for r in pts], "Total magnitude m1 (V) - brighter up",
+                        f"days from {t0:%Y-%m-%d}", invert=True)
+    if law.get("ok"):
+        lp = [(dd, predicted(law, r["r_au"], r["delta_au"])) for dd, r in zip(days, pts, strict=True)
+              if _finite(r.get("r_au")) and _finite(r.get("delta_au"))]
+        if len(lp) > 1:
+            d.line([px(a, b) for a, b in lp], fill=(220, 120, 0), width=2)
+    for dd, r in zip(days, pts, strict=True):
+        a, b = px(dd, r["m1"])
+        e = r["m1_error"] or 0
+        d.line([px(dd, r["m1"] - e), px(dd, r["m1"] + e)], fill=(40, 80, 200), width=2)
+        d.ellipse([a - 5, b - 5, a + 5, b + 5], fill=(40, 80, 200))
+
+
+def _draw_afrho(d, axes, top: int, days: list[float], pts: list[dict], afrho_label: str, t0, font) -> None:
+    """Panel 2: Afρ against date (log scale), or why there is none."""
+    ar = [(dd, r["afrho"][afrho_label]) for dd, r in zip(days, pts, strict=True) if r["afrho"].get(afrho_label)]
+    if ar:
+        px2, _ = axes(top, days, [b for _, b in ar], f"Afrho in a {afrho_label} aperture (cm, log scale)",
+                      f"days from {t0:%Y-%m-%d}", log=True)
+        for a, b in ar:
+            p = px2(a, b)
+            d.ellipse([p[0] - 5, p[1] - 5, p[0] + 5, p[1] + 5], fill=(30, 140, 60))
+    else:
+        d.text((90, top + 60), f"No Afrho in a {afrho_label} aperture (needs JPL Horizons' distances)",
+               fill="black", font=font)
+
+
+def _draw_reduced(d, axes, top: int, pts: list[dict], law: dict, width: int, font) -> None:
+    """Panel 3: reduced magnitude against log r (the law is a straight line)."""
+    rr = [(math.log10(r["r_au"]), r["m1"] - 5 * math.log10(r["delta_au"])) for r in pts
+          if _finite(r.get("r_au")) and _finite(r.get("delta_au")) and r["r_au"] > 0 and r["delta_au"] > 0]
+    if not rr:
+        return
+    px3, (u0, u1) = axes(top, [a for a, _ in rr], [b for _, b in rr],
+                         "Reduced magnitude m1 - 5 log(Delta) - brighter up", "r, distance from the Sun (au)",
+                         invert=True, xticks=_log_r_ticks)
+    if law.get("ok"):
+        d.line([px3(u, law["H"] + 2.5 * law["n"] * u) for u in (u0, u1)], fill=(220, 120, 0), width=2)
+        lbl = (f"H = {law['H']:.2f}, n = {law['n']:.2f}" + ("" if law["n_fitted"] else " (held)"))
+        d.text((width - 330, top + 12), lbl, fill=(220, 120, 0), font=font)
+    for a, b in rr:
+        p = px3(a, b)
+        d.ellipse([p[0] - 5, p[1] - 5, p[0] + 5, p[1] + 5], fill=(40, 80, 200))
+
+
 def draw(path: Path, comet: str, rows: list[dict], law: dict, afrho_label: str, width: int = 1500) -> str | None:
     """lightcurve.png: magnitude and Afρ against date, reduced magnitude against log r."""
     from PIL import Image, ImageDraw, ImageFont
@@ -209,77 +289,11 @@ def draw(path: Path, comet: str, rows: list[dict], law: dict, afrho_label: str, 
     days = [(_t(r) - t0).total_seconds() / 86400 for r in pts]
 
     def axes(top, xs, ys, title, xlabel, invert=False, log=False, xticks=None):
-        box = (90, top + 40, width - 30, top + panel_h - 40)
-        x0, x1 = min(xs), max(xs)
-        pad = 0.08 * (x1 - x0) or 0.5
-        x0, x1 = x0 - pad, x1 + pad
-        yv = [math.log10(v) if log else v for v in ys]
-        y0, y1 = min(yv), max(yv)
-        ypad = 0.15 * (y1 - y0) or (0.2 if log else 0.3)
-        y0, y1 = y0 - ypad, y1 + ypad
+        return _axes(d, width, panel_h, font, small, top, xs, ys, title, xlabel, invert, log, xticks)
 
-        def px(x, y):
-            y = math.log10(y) if log else y
-            fy = (y - y0) / (y1 - y0)
-            return (box[0] + (x - x0) / (x1 - x0) * (box[2] - box[0]),
-                    box[1] + (fy if invert else 1 - fy) * (box[3] - box[1]))
-        d.rectangle(box, outline="black")
-        d.text((box[0], top + 12), title, fill="black", font=font)
-        d.text(((box[0] + box[2]) / 2 - 60, box[3] + 18), xlabel, fill="black", font=small)
-        for k in range(5):
-            yy = y0 + (y1 - y0) * k / 4
-            yl = 10 ** yy if log else yy
-            _, py = px(x0, yl)
-            d.line([(box[0] - 5, py), (box[0], py)], fill="black")
-            d.text((8, py - 8), (f"{yl:.0f}" if log else f"{yl:.2f}"), fill="black", font=small)
-        for xv, lab in (xticks or _nice_ticks)(x0, x1):                # x ticks at round values
-            qx = box[0] + (xv - x0) / (x1 - x0) * (box[2] - box[0])
-            d.line([(qx, box[3]), (qx, box[3] + 5)], fill="black")
-            d.text((qx - 4 * len(lab), box[3] + 6), lab, fill="black", font=small)
-        return px, (x0, x1)
-
-    # 1. magnitude against date (brighter up), with the law at each night
-    px, (x0, x1) = axes(50, days, [r["m1"] for r in pts], "Total magnitude m1 (V) - brighter up",
-                        f"days from {t0:%Y-%m-%d}", invert=True)
-    if law.get("ok"):
-        lp = [(dd, predicted(law, r["r_au"], r["delta_au"])) for dd, r in zip(days, pts, strict=True)
-              if _finite(r.get("r_au")) and _finite(r.get("delta_au"))]
-        if len(lp) > 1:
-            d.line([px(a, b) for a, b in lp], fill=(220, 120, 0), width=2)
-    for dd, r in zip(days, pts, strict=True):
-        a, b = px(dd, r["m1"])
-        e = r["m1_error"] or 0
-        d.line([px(dd, r["m1"] - e), px(dd, r["m1"] + e)], fill=(40, 80, 200), width=2)
-        d.ellipse([a - 5, b - 5, a + 5, b + 5], fill=(40, 80, 200))
-
-    # 2. Afρ against date (log scale)
-    top = 50 + panel_h
-    ar = [(dd, r["afrho"][afrho_label]) for dd, r in zip(days, pts, strict=True) if r["afrho"].get(afrho_label)]
-    if ar:
-        px2, _ = axes(top, days, [b for _, b in ar], f"Afrho in a {afrho_label} aperture (cm, log scale)",
-                      f"days from {t0:%Y-%m-%d}", log=True)
-        for a, b in ar:
-            p = px2(a, b)
-            d.ellipse([p[0] - 5, p[1] - 5, p[0] + 5, p[1] + 5], fill=(30, 140, 60))
-    else:
-        d.text((90, top + 60), f"No Afrho in a {afrho_label} aperture (needs JPL Horizons' distances)",
-               fill="black", font=font)
-
-    # 3. reduced magnitude against log r (the law is a straight line)
-    top = 50 + 2 * panel_h
-    rr = [(math.log10(r["r_au"]), r["m1"] - 5 * math.log10(r["delta_au"])) for r in pts
-          if _finite(r.get("r_au")) and _finite(r.get("delta_au")) and r["r_au"] > 0 and r["delta_au"] > 0]
-    if rr:
-        px3, (u0, u1) = axes(top, [a for a, _ in rr], [b for _, b in rr],
-                             "Reduced magnitude m1 - 5 log(Delta) - brighter up", "r, distance from the Sun (au)",
-                             invert=True, xticks=_log_r_ticks)
-        if law.get("ok"):
-            d.line([px3(u, law["H"] + 2.5 * law["n"] * u) for u in (u0, u1)], fill=(220, 120, 0), width=2)
-            lbl = (f"H = {law['H']:.2f}, n = {law['n']:.2f}" + ("" if law["n_fitted"] else " (held)"))
-            d.text((width - 330, top + 12), lbl, fill=(220, 120, 0), font=font)
-        for a, b in rr:
-            p = px3(a, b)
-            d.ellipse([p[0] - 5, p[1] - 5, p[0] + 5, p[1] + 5], fill=(40, 80, 200))
+    _draw_magnitudes(d, axes, days, pts, law, t0)
+    _draw_afrho(d, axes, 50 + panel_h, days, pts, afrho_label, t0, font)
+    _draw_reduced(d, axes, 50 + 2 * panel_h, pts, law, width, font)
     path.parent.mkdir(parents=True, exist_ok=True)
     im.save(path)
     return str(path)
