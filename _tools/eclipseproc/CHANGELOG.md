@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.3.0
+
+- The enhanced HDR corona is less grainy: where the noise per pixel is above the new `hdr.enhanced_denoise` (0.001 in log brightness), the image is smoothed just enough before the radial normalisation and detail steps, and small dark specks (pixels far below their 5 x 5 neighbourhood) are filled in before both looks. The enhanced pictures change in the faint outer corona; 0 turns the smoothing off
+
 ## 1.2.0
 
 - The HDR corona no longer ends in a hard, ragged edge where the data stops (the telescope's image circle or the frame's border): around the Sun it fades out gradually, over `hdr.fade_edge` (now 0.25 lunar radii, was 0.04) inside a smooth line that follows how far the data reaches in each direction, so the noisy rim of the image circle is left out. Both looks and the timelapse's HDR frames change near the edge of the data

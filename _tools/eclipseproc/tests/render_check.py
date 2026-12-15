@@ -89,6 +89,47 @@ def check_edge_fade() -> None:
     assert at_edge < 0.05, at_edge             # the noisy rim is faded out
 
 
+def check_enhanced_noise() -> None:
+    """A corona with 1 % correlated noise, one faint streamer and dark single-pixel specks: the
+    enhanced look's grain drops by at least a third with the streamer's contrast kept, and the
+    specks are gone."""
+    import cv2
+    from eclipseproc.config import load_config
+    hs = load_config()["hdr"]
+    rng = np.random.default_rng(5)
+    h, w, c, rm = 900, 900, (450.0, 450.0), 150.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    th = np.arctan2(yy - c[1], xx - c[0])
+    shape = np.cos(th - 0.5) ** 40
+    lum = 100 * (np.maximum(r, rm) / rm) ** -3.0 * (1 + 0.08 * shape)
+    noise = cv2.GaussianBlur(rng.standard_normal((h, w)).astype(np.float32), (0, 0), 0.7) * 2.4
+    lum = lum * (1 + 0.01 * noise)                     # 1 % noise, correlated over about a pixel
+    specks = (rng.random((h, w)) < 0.001) & (r > 1.1 * rm)
+    rgb = np.repeat(np.where(specks, lum * 0.2, lum)[..., None], 3, -1).astype(np.float32)
+    valid = r > rm
+    ring = (r > 1.5 * rm) & (r < 2.2 * rm)
+    off = ring & (np.abs(np.cos(th - 0.5)) < 0.3)
+
+    def measure(denoise):
+        hs2 = dict(hs, enhanced_denoise=denoise)
+        qm = render.quality_map(render.im.luminance(rgb), valid, rm, hs2, center=c)
+        clean = render.reject_dark_specks(rgb, valid, qm["log_snr"])
+        y = render.look_enhanced(clean, valid, c, rm, hs2, qm).mean(-1)
+        band = y - cv2.GaussianBlur(y, (0, 0), 2)
+        grain = 1.4826 * float(np.median(np.abs(band[off & ~specks])))
+        contrast = float(y[ring & (shape > 0.5)].mean() - y[ring & (shape < 0.01)].mean())
+        speck = float(np.median((cv2.medianBlur(y.astype(np.float32), 3) - y)[specks]))
+        return grain, contrast, speck
+    g0, c0, _ = measure(0.0)
+    g1, c1, s1 = measure(hs["enhanced_denoise"])
+    print(f"enhanced noise: grain {g0:.4f} -> {g1:.4f}, streamer contrast {c0:.4f} -> {c1:.4f}, "
+          f"specks {s1:.3f} below their neighbours")
+    assert g1 < 0.67 * g0, (g0, g1)
+    assert c1 > 0.95 * c0, (c0, c1)
+    assert s1 < 0.01, s1
+
+
 def main() -> int:
     checks = [(n, f) for n, f in sorted(globals().items()) if n.startswith("check_") and callable(f)]
     for name, fn in checks:

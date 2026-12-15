@@ -72,6 +72,7 @@ DEFAULTS: dict = {
         "enhanced_strength": 1.0,     # fine-structure emphasis
         "enhanced_scales": [2, 6, 18],
         "enhanced_saturation": 0.5,
+        "enhanced_denoise": 0.001,    # smooth the enhanced look where its noise (log) is above this; 0 = off
         "earthshine_runs": 3,         # longest exposure runs used for the earthshine Moon
         "earthshine_levels": [0.02, 0.22],
         "jpeg_quality": 95,
@@ -201,6 +202,7 @@ HELP: dict = {
     "hdr.enhanced_strength": "Enhanced look: how strongly fine structure is brought out.",
     "hdr.enhanced_scales": "Enhanced look: structure sizes (pixels) brought out.",
     "hdr.enhanced_saturation": "Enhanced look: colour saturation (0 = grey).",
+    "hdr.enhanced_denoise": "Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off.",
     "hdr.earthshine_runs": "The longest exposure runs used for the earthshine Moon.",
     "hdr.earthshine_levels": "Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts.",
     "hdr.jpeg_quality": "JPEG quality (1-100).",
