@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- The sky report's text is built in smaller steps, with no change in what it says (#104)
+
 ## 1.3.0
 
 - Names each plan's cover picture in `cover.json`: `best_night.png`; needs astrocore 1.18.0 (#212)
