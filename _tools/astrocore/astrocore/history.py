@@ -252,6 +252,60 @@ def _finding(kind: str, level: str, setup: str, message: str, **numbers) -> dict
     return f
 
 
+def _drift_notes(recent: list[dict], earlier: list[dict]) -> tuple[str, str, float, float]:
+    """(altitude note, Moon note, recent altitude, earlier altitude): what else changed on the
+    newest nights that could explain a finding."""
+    a_r, a_e = _med(r.get("altitude_deg") for r in recent), _med(r.get("altitude_deg") for r in earlier)
+    lower = a_e - a_r if math.isfinite(a_r) and math.isfinite(a_e) else float("nan")
+    alt_note = (f"; the targets were lower than before ({a_r:.0f}° against {a_e:.0f}°), which alone swells stars"
+                if lower >= ALT_LOWER else "")
+    moon = [r for r in recent if _f(r.get("moon_illumination")) > MOON_BRIGHT and _f(r.get("moon_altitude_deg")) > 0]
+    moon_note = "; the Moon was up and bright on the newest nights" if len(moon) == len(recent) else ""
+    return alt_note, moon_note, a_r, a_e
+
+
+def _size_finding(setup: str, s_r: float, s_e: float, unit: str, since: str, over: str, alt_note: str,
+                  nums: dict) -> dict | None:
+    """Star size up (a warning) or down (good news) on the newest nights, or None."""
+    if not (math.isfinite(s_r) and math.isfinite(s_e) and s_e > 0):
+        return None
+    ratio = s_r / s_e
+    if ratio >= SIZE_RISE:
+        return _finding("star_size", "warning", setup,
+                        f"star size up {ratio - 1:.0%} since {since} on this setup ({s_r:.2f}{unit} against "
+                        f"{s_e:.2f}{unit} {over}): check focus, collimation and spacing (or a spell of "
+                        f"poor seeing){alt_note}", ratio=ratio, size_recent=s_r, size_earlier=s_e, **nums)
+    if ratio <= SIZE_FALL:
+        return _finding("star_size", "info", setup,
+                        f"star size down {1 - ratio:.0%} since {since} on this setup ({s_r:.2f}{unit} against "
+                        f"{s_e:.2f}{unit} {over}): sharper than before (better focus or seeing)",
+                        ratio=ratio, size_recent=s_r, size_earlier=s_e, **nums)
+    return None
+
+
+def _elong_finding(setup: str, e_r: float, e_e: float, since: str, over: str, nums: dict) -> dict | None:
+    """Stars less round on the newest nights (a warning), or None."""
+    if math.isfinite(e_r) and math.isfinite(e_e) and e_r >= max(ELONG_MIN, e_e + ELONG_RISE):
+        return _finding("elongation", "warning", setup,
+                        f"stars less round since {since} on this setup (elongation {e_r:.2f} against {e_e:.2f} "
+                        f"{over}): check tilt and collimation, or the tracking and balance if it is the "
+                        "same direction in every frame", elongation_recent=e_r, elongation_earlier=e_e, **nums)
+    return None
+
+
+def _stars_finding(setup: str, recent: list[dict], earlier: list[dict], note: str, nums: dict) -> dict | None:
+    """Fewer stars than before at the same exposure, or None: compare only like with like."""
+    exp_r = _med(r.get("exposure_s") for r in recent)
+    same = [r for r in earlier if math.isfinite(exp_r) and abs(_f(r.get("exposure_s")) - exp_r) <= 0.25 * exp_r]
+    c_r, c_e = _med(r.get("stars") for r in recent), _med(r.get("stars") for r in same)
+    if len(same) >= MIN_EARLIER and math.isfinite(c_r) and c_e > 0 and c_r < STARS_DROP * c_e:
+        return _finding("stars", "info", setup,
+                        f"{1 - c_r / c_e:.0%} fewer stars than on earlier nights at the same exposure "
+                        f"({c_r:.0f} against {c_e:.0f}): dew on the optics, haze or a brighter sky{note}",
+                        stars_recent=c_r, stars_earlier=c_e, **nums)
+    return None
+
+
 def drift(rows: list[dict], setup: str = "") -> list[dict]:
     """What moved on one setup: its newest RECENT nights against the earlier ones (rows: that
     setup's rows, any order; a night's light groups count as one night, see `nights`). Findings
@@ -265,46 +319,17 @@ def drift(rows: list[dict], setup: str = "") -> list[dict]:
         return []
     recent, earlier = rows[-RECENT:], rows[:-RECENT]
     k, unit = size_metric(rows)
-    out: list[dict] = []
     n_e = len(earlier)
     since = month(earlier[-1].get("night", ""))
     over = f"over {n_e} earlier night{'s' if n_e != 1 else ''}"
     s_r, s_e = _med(r.get(k) for r in recent), _med(r.get(k) for r in earlier)
-    a_r, a_e = _med(r.get("altitude_deg") for r in recent), _med(r.get("altitude_deg") for r in earlier)
-    lower = a_e - a_r if math.isfinite(a_r) and math.isfinite(a_e) else float("nan")
-    alt_note = (f"; the targets were lower than before ({a_r:.0f}° against {a_e:.0f}°), which alone swells stars"
-                if lower >= ALT_LOWER else "")
-    moon = [r for r in recent if _f(r.get("moon_illumination")) > MOON_BRIGHT and _f(r.get("moon_altitude_deg")) > 0]
-    moon_note = "; the Moon was up and bright on the newest nights" if len(moon) == len(recent) else ""
+    alt_note, moon_note, a_r, a_e = _drift_notes(recent, earlier)
     nums = dict(recent=[r.get("night") for r in recent], earlier_sessions=n_e, metric=k,
                 altitude_recent=a_r, altitude_earlier=a_e)
-    if math.isfinite(s_r) and math.isfinite(s_e) and s_e > 0:
-        ratio = s_r / s_e
-        if ratio >= SIZE_RISE:
-            out.append(_finding("star_size", "warning", setup,
-                                f"star size up {ratio - 1:.0%} since {since} on this setup ({s_r:.2f}{unit} against "
-                                f"{s_e:.2f}{unit} {over}): check focus, collimation and spacing (or a spell of "
-                                f"poor seeing){alt_note}", ratio=ratio, size_recent=s_r, size_earlier=s_e, **nums))
-        elif ratio <= SIZE_FALL:
-            out.append(_finding("star_size", "info", setup,
-                                f"star size down {1 - ratio:.0%} since {since} on this setup ({s_r:.2f}{unit} against "
-                                f"{s_e:.2f}{unit} {over}): sharper than before (better focus or seeing)",
-                                ratio=ratio, size_recent=s_r, size_earlier=s_e, **nums))
     e_r, e_e = _med(r.get("elongation") for r in recent), _med(r.get("elongation") for r in earlier)
-    if math.isfinite(e_r) and math.isfinite(e_e) and e_r >= max(ELONG_MIN, e_e + ELONG_RISE):
-        out.append(_finding("elongation", "warning", setup,
-                            f"stars less round since {since} on this setup (elongation {e_r:.2f} against {e_e:.2f} "
-                            f"{over}): check tilt and collimation, or the tracking and balance if it is the "
-                            "same direction in every frame", elongation_recent=e_r, elongation_earlier=e_e, **nums))
-    # fewer stars at the same exposure: compare only like with like
-    exp_r = _med(r.get("exposure_s") for r in recent)
-    same = [r for r in earlier if math.isfinite(exp_r) and abs(_f(r.get("exposure_s")) - exp_r) <= 0.25 * exp_r]
-    c_r, c_e = _med(r.get("stars") for r in recent), _med(r.get("stars") for r in same)
-    if len(same) >= MIN_EARLIER and math.isfinite(c_r) and c_e > 0 and c_r < STARS_DROP * c_e:
-        out.append(_finding("stars", "info", setup,
-                            f"{1 - c_r / c_e:.0%} fewer stars than on earlier nights at the same exposure "
-                            f"({c_r:.0f} against {c_e:.0f}): dew on the optics, haze or a brighter sky{moon_note}"
-                            f"{alt_note}", stars_recent=c_r, stars_earlier=c_e, **nums))
+    out = [f for f in (_size_finding(setup, s_r, s_e, unit, since, over, alt_note, nums),
+                       _elong_finding(setup, e_r, e_e, since, over, nums),
+                       _stars_finding(setup, recent, earlier, moon_note + alt_note, nums)) if f]
     if not out and math.isfinite(s_r) and math.isfinite(s_e):
         out.append(_finding("steady", "info", setup,
                             f"steady: star size {s_r:.2f}{unit} on the newest nights against {s_e:.2f}{unit} {over}, "
