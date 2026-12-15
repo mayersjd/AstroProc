@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.4.1
+
+- The finish step's tone stage (`tone`) is split into smaller helpers. Results are unchanged.
+
 ## 0.4.0
 
 - A single capture now uses several cores while it stacks: its frames are measured for alignment in worker processes (`stack.measure_workers`, 'auto'), with the same result; needs astrocore 1.27.0 (#133)
