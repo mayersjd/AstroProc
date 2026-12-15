@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.13
+
+- The per-frame focal length check (`frame_focal`) is split into smaller helpers. Results are unchanged.
+
 ## 0.29.12
 
 - The stacking run (`run_stack`) is split into smaller helpers. Results are unchanged.
