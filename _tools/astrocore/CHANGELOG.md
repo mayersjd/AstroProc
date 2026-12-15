@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.20
+
+- Split the disc tools' catalogue builder (lucky.disctool.build_catalog) into smaller helpers; the catalogue is unchanged (#104)
+
 ## 1.27.19
 
 - Split the night drift check (history.drift) into smaller helpers; its findings are unchanged (#104)
