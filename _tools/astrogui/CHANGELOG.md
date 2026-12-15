@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.5
+
+- Split the gear summary into smaller helpers. The lines it shows are unchanged (#104).
+
 ## 1.28.4
 
 - Split the progress panel's update_job into smaller helpers. What the panel shows is unchanged (#104).
