@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.14
+
+- Split the calibration plan for a light group into smaller helpers, with the same plans (#104)
+
 ## 1.27.13
 
 - Split the calibration library scan into smaller helpers, with the same sets (#104)
