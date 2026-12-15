@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.8
+
+- Split the planner's sky list update into smaller helpers; the list is unchanged (#104).
+
 ## 1.28.7
 
 - Split the console line completion into smaller helpers; completion is unchanged (#104).
