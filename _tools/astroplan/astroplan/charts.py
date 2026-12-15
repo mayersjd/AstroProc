@@ -36,19 +36,13 @@ def altitude_chart(path: Path, n: dict, ps: dict, tzi, title: str, tgt=None) -> 
         return T + (H - T - B) * (1 - max(min(a, 90), 0) / 90)
     for x in n["samples"]:
         if ta <= x["t"] <= tb:
-            sun = x["sun"]
-            c = (10, 12, 20) if sun < -18 else (20, 26, 48) if sun < -12 else (36, 46, 80) if sun < -6 else (70, 90, 130) \
-                if sun < 0 else (110, 130, 170)
+            c = _twilight_colour(x["sun"])
             d.rectangle([X(x["t"]), T, X(x["t"] + dt.timedelta(minutes=float(ps["step_min"]))), H - B], fill=c)
     f = _font(14)
     for a in range(0, 91, 15):
         d.line([L, Y(a), W - R, Y(a)], fill=(60, 60, 70))
         d.text((10, Y(a) - 8), f"{a}°", fill=(200, 200, 200), font=f)
-    t = ta.astimezone(tzi).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
-    while t < tb:
-        d.line([X(t), H - B, X(t), H - B + 5], fill=(200, 200, 200))
-        d.text((X(t) - 16, H - B + 8), t.strftime("%H:%M"), fill=(200, 200, 200), font=f)
-        t += dt.timedelta(hours=1)
+    _hour_ticks(d, X, H - B, ta, tb, tzi, f)
     shown = [x for x in n["samples"] if ta <= x["t"] <= tb]
     has_horizon = any(x.get("horizon", 0) > 0 for x in shown)
     if has_horizon:         # the site's horizon in the target's direction: what it hides is greyed out (#211)
@@ -56,22 +50,46 @@ def altitude_chart(path: Path, n: dict, ps: dict, tzi, title: str, tgt=None) -> 
         d.polygon(edge + [(edge[-1][0], Y(0)), (edge[0][0], Y(0))], fill=(58, 54, 50))
         d.line(edge, fill=(140, 130, 115), width=2)
     d.line([L, Y(ps["min_altitude_deg"]), W - R, Y(ps["min_altitude_deg"])], fill=(150, 80, 80), width=1)
+    _altitude_lines(d, n["samples"], ta, tb, X, Y)
+    d.text((L, 10), _altitude_caption(n, ps, title, tgt, has_horizon), fill=(230, 230, 230), font=_font(16))
+    img.save(path)
+    return str(path)
+
+
+def _twilight_colour(sun: float) -> tuple[int, int, int]:
+    """The sky's shade for the Sun's height: night, astronomical, nautical and civil twilight, day."""
+    return (10, 12, 20) if sun < -18 else (20, 26, 48) if sun < -12 else (36, 46, 80) if sun < -6 else \
+        (70, 90, 130) if sun < 0 else (110, 130, 170)
+
+
+def _hour_ticks(d, X, y0, ta, tb, tzi, f) -> None:
+    """A tick and the local time at each whole hour between ta and tb."""
+    t = ta.astimezone(tzi).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
+    while t < tb:
+        d.line([X(t), y0, X(t), y0 + 5], fill=(200, 200, 200))
+        d.text((X(t) - 16, y0 + 8), t.strftime("%H:%M"), fill=(200, 200, 200), font=f)
+        t += dt.timedelta(hours=1)
+
+
+def _altitude_lines(d, samples: list[dict], ta, tb, X, Y) -> None:
+    """The Moon's and the target's altitude: one line per stretch above the horizon."""
     for key, col, w_ in (("moon_alt", (170, 170, 170), 2), ("alt", (120, 255, 140), 3)):
         seg = []
-        for x in n["samples"] + [None]:                         # one line per stretch above the horizon
+        for x in samples + [None]:
             if x is not None and ta <= x["t"] <= tb and x[key] > 0:
                 seg.append((X(x["t"]), Y(x[key])))
                 continue
             if len(seg) > 1:
                 d.line(seg, fill=col, width=w_)
             seg = []
+
+
+def _altitude_caption(n: dict, ps: dict, title: str, tgt, has_horizon: bool) -> str:
+    """The chart's title line, with what each colour shows."""
     what = "target" if tgt is None else {"comet": "comet", "asteroid": "asteroid", "planet": "planet",
                                          "moon": "Moon"}.get(tgt.kind, "object")
-    d.text((L, 10), f"{title}: night of {n['date']}  (green: {what}, grey: Moon {n['moon_illum'] * 100:.0f}% lit; "
-                    f"red: {ps['min_altitude_deg']:.0f}° limit" + ("; brown: your horizon" if has_horizon else "") + ")",
-           fill=(230, 230, 230), font=_font(16))
-    img.save(path)
-    return str(path)
+    return (f"{title}: night of {n['date']}  (green: {what}, grey: Moon {n['moon_illum'] * 100:.0f}% lit; "
+            f"red: {ps['min_altitude_deg']:.0f}° limit" + ("; brown: your horizon" if has_horizon else "") + ")")
 
 
 SETUP_COLOURS = [(255, 90, 90), (90, 200, 255), (255, 210, 90), (200, 130, 255), (120, 255, 200), (255, 150, 200)]

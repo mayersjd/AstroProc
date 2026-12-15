@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.12
+
+- The night's altitude chart (`altitude_chart`) is split into smaller helpers. The charts are unchanged.
+
 ## 1.3.11
 
 - Split the solar eclipse shooting plan into smaller helpers; the plan is unchanged (#104).
