@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.27
+
+- Split the XISF header reader into smaller helpers; reading is unchanged (#104).
+
 ## 1.27.26
 
 - Split the session focus chart into smaller helpers; the chart is unchanged (#104).
