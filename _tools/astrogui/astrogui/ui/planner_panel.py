@@ -151,6 +151,38 @@ def _fill(t: QTableWidget, rows: list[list[str]], data: list | None = None) -> N
             t.setItem(r, c, it)
     t.columns.fit()             # columns you have not set yet fit the new rows
 
+def _target_size(t: dict) -> str:
+    """A sky table target's size: its catalogue major axis, else its angular diameter that night (in
+    arcminutes for the Moon, arcseconds otherwise); empty without either."""
+    tg = t["target"]
+    if tg.get("maj_arcmin"):
+        return _f(tg["maj_arcmin"], "{:.0f}'")
+    if (t.get("night") or {}).get("ang_diam"):
+        d = t["night"]["ang_diam"]
+        return _f(d / 60, "{:.0f}'") if tg["kind"] == "moon" else _f(d, '{:.0f}"')
+    return ""
+
+
+def _sky_row(i: int, t: dict, at: bool, star) -> list:
+    """One row of the sky table: rank, name (a ★ for a watched target when there is no star icon), kind,
+    magnitude, size, altitude now (`at`) or hours up, highest, best time, Moon distance, score and best setup."""
+    tg = t["target"]
+    size = _target_size(t)
+    return [i, ("★ " if t.get("watch") and star is None else "") + tg["name"], tg["kind"], _f(t.get("magnitude")), size,
+            _f(t.get("now_alt"), "{:.0f}°") if at else _f(t.get("hours")),
+            _f(t.get("highest"), "{:.0f}°"), _hm(t.get("best_time")), _f(t.get("moon_sep"), "{:.0f}°"),
+            _f(t.get("score"), "{:.0f}"), f"{t.get('best_setup')} ({_f((t.get('fit') or 0) * 100, '{:.0f}')} %)"]
+
+
+def _sky_note(res: dict, n: int, lim: int, at: bool) -> str:
+    """The line under the sky table: how many targets are up and when, how many are listed, and whether the
+    horizon profile left some out."""
+    return (f"{n} target{'s' if n != 1 else ''} up" + (f" at {res['time'][11:16]}" if at else " tonight") +
+            f" (the best {min(n, lim)} listed). "
+            + ("Targets behind your horizon profile are left out. "
+               if (res.get("site") or {}).get("horizon") else "")
+            + "Double-click one to plan it.")
+
 
 class PlannerPanel(QWidget):
     run_requested = Signal(object, bool)        # (Job, run now)
@@ -1005,61 +1037,53 @@ class PlannerPanel(QWidget):
 
     def _show_sky(self, res: dict) -> None:
         self.sky = res
-        dark = res.get("dark") or {}
-        if dark.get("sunset") and dark.get("sunrise"):
-            a = dt.datetime.fromisoformat(dark["sunset"]).replace(second=0, microsecond=0)
-            a -= dt.timedelta(minutes=a.minute % 15)
-            b = dt.datetime.fromisoformat(dark["sunrise"])
-            new = (a, b)
-            if self.night_dark != new:
-                old_t = self._slider_time()
-                self.night_dark = new
-                self.slider.blockSignals(True)
-                self.slider.setRange(0, max(1, int((b - a).total_seconds() // 900) + 1))
-                if old_t is not None:
-                    want = int(round(((old_t - a).total_seconds() % 86400) / 900))
-                    self.slider.setValue(min(max(want, 0), self.slider.maximum()))
-                else:
-                    dusk = dt.datetime.fromisoformat(dark["dusk"]) if dark.get("dusk") else a
-                    self.slider.setValue(int((dusk - a).total_seconds() // 900) + 8)
-                self.slider.blockSignals(False)
-                self._slider_moved(self.slider.value())
+        self._set_night(res.get("dark") or {})
         at = res.get("time") is not None
         self.sky_table.horizontalHeaderItem(5).setText("Now" if at else "Hours")
-        rows = []
         star = look.icon("star")
-        watched = []
-        for i, t in enumerate(res.get("targets") or [], 1):
-            tg = t["target"]
-            if t.get("watch"):
-                watched.append(i - 1)
-            size = ""
-            if tg.get("maj_arcmin"):
-                size = _f(tg["maj_arcmin"], "{:.0f}'")
-            elif (t.get("night") or {}).get("ang_diam"):
-                d = t["night"]["ang_diam"]
-                size = _f(d / 60, "{:.0f}'") if tg["kind"] == "moon" else _f(d, '{:.0f}"')
-            rows.append([i, ("★ " if t.get("watch") and star is None else "") + tg["name"], tg["kind"], _f(t.get("magnitude")), size,
-                         _f(t.get("now_alt"), "{:.0f}°") if at else _f(t.get("hours")),
-                         _f(t.get("highest"), "{:.0f}°"), _hm(t.get("best_time")), _f(t.get("moon_sep"), "{:.0f}°"),
-                         _f(t.get("score"), "{:.0f}"), f"{t.get('best_setup')} ({_f((t.get('fit') or 0) * 100, '{:.0f}')} %)"])
+        targets = res.get("targets") or []
+        rows = [_sky_row(i, t, at, star) for i, t in enumerate(targets, 1)]
+        watched = [i for i, t in enumerate(targets) if t.get("watch")]
         lim = self.limit.value()
         _fill(self.sky_table, rows[:lim], (res.get("targets") or [])[:lim])
         if star is not None:
-            for r in watched:
-                if r < lim and self.sky_table.item(r, 1) is not None:
-                    self.sky_table.item(r, 1).setIcon(star)
-                    self.sky_table.item(r, 1).setToolTip("On your watch list")
+            self._mark_watched(watched, lim, star)
         imgs = res.get("images") or {}
         self.sky_map.show_file(imgs.get("sky_map"))
         self.tonight.show_file(imgs.get("tonight"))
         self.events.setPlainText(res.get("text", ""))
-        n = len(res.get("targets") or [])
-        self.sky_note.setText(f"{n} target{'s' if n != 1 else ''} up" + (f" at {res['time'][11:16]}" if at else " tonight") +
-                              f" (the best {min(n, lim)} listed). "
-                              + ("Targets behind your horizon profile are left out. "
-                                 if (res.get("site") or {}).get("horizon") else "")
-                              + "Double-click one to plan it.")
+        self.sky_note.setText(_sky_note(res, len(res.get("targets") or []), lim, at))
+
+    def _set_night(self, dark: dict) -> None:
+        """Set the time slider to the night from sunset (to the quarter hour) to sunrise in 15-minute steps,
+        keeping the chosen time of night when there was one, else starting 2 h after dusk."""
+        if not (dark.get("sunset") and dark.get("sunrise")):
+            return
+        a = dt.datetime.fromisoformat(dark["sunset"]).replace(second=0, microsecond=0)
+        a -= dt.timedelta(minutes=a.minute % 15)
+        b = dt.datetime.fromisoformat(dark["sunrise"])
+        new = (a, b)
+        if self.night_dark == new:
+            return
+        old_t = self._slider_time()
+        self.night_dark = new
+        self.slider.blockSignals(True)
+        self.slider.setRange(0, max(1, int((b - a).total_seconds() // 900) + 1))
+        if old_t is not None:
+            want = int(round(((old_t - a).total_seconds() % 86400) / 900))
+            self.slider.setValue(min(max(want, 0), self.slider.maximum()))
+        else:
+            dusk = dt.datetime.fromisoformat(dark["dusk"]) if dark.get("dusk") else a
+            self.slider.setValue(int((dusk - a).total_seconds() // 900) + 8)
+        self.slider.blockSignals(False)
+        self._slider_moved(self.slider.value())
+
+    def _mark_watched(self, watched: list[int], lim: int, star) -> None:
+        """A star on the listed rows of watched targets."""
+        for r in watched:
+            if r < lim and self.sky_table.item(r, 1) is not None:
+                self.sky_table.item(r, 1).setIcon(star)
+                self.sky_table.item(r, 1).setToolTip("On your watch list")
 
     def _sky_selected(self) -> None:
         r = self.sky_table.currentRow()
