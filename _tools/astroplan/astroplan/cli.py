@@ -325,28 +325,9 @@ def plan_folder(base: Path, start: dt.date, overwrite: bool) -> Path:
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    code = clitools.info_or_init(args, tool_info, write_default_config)
-    if code is not None:
-        return code
-
-    if args.command == "serve":
-        return serve_command(args)
-    from astrocore.events import Reporter
-    rep = Reporter(TOOL, json_mode=args.json)
-    if args.command == "untracked":
-        return untracked_command(args, rep)
-    if args.command == "eclipses":
-        return eclipses_command(args, rep)
-    if args.command == "shoot":
-        return shoot_command(args, rep)
-    if args.command == "sky":
-        return sky_command(args, rep)
-    if args.command == "update":
-        return update_command(args, rep)
-    if args.command == "frame":
-        return frame_command(args, rep)
+def _plan_inputs(args, rep):
+    """(settings, start day, wanted targets) for a plan run, or the exit code when the arguments
+    don't make one."""
     try:
         settings = settings_from_args(args, rep)
         start = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
@@ -365,6 +346,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.out and len(wanted) > 1:
         rep.error("--out takes one target")
         return EXIT_ARGS
+    return settings, start, wanted
+
+
+def _resolve_targets(wanted: list[str]) -> tuple[list, list[str]]:
+    """(the targets found, a message for each name that matched nothing)."""
     from . import targets as T
     resolved, bad = [], []
     for w in wanted:
@@ -372,44 +358,77 @@ def main(argv: list[str] | None = None) -> int:
             resolved.append(T.resolve(w))
         except T.UnknownTarget as e:
             bad.append(str(e))
-    lib = (args.root / settings["general"]["output_dirname"]) if args.root else Path.cwd()
-    cache = lib / "_calibration" / TOOL / "horizons"
-    outs = []
-    for t in resolved:
-        out = args.out or plan_folder(lib / "_plans" / t.folder, start, args.overwrite)
-        outs.append(out)
-    rep.run_start(STAGES, args.root or Path.cwd(), lib / "_plans",
-                  [{"session": t.name, "kind": t.kind, "out": str(o)} for t, o in zip(resolved, outs, strict=True)])
-    for msg in bad:
-        rep.error(msg)
+    return resolved, bad
+
+
+def _plan_one(t, out: Path, start: dt.date, settings: dict, rep, cache: Path, lib: Path):
+    """Plan one target: (None, its outputs) when it worked, else (the exit code, None)."""
     from .plan import run_plan
+    rep.session_start(t.name, t.query, out, start.isoformat())
+    rep.stage_start("plan", text=f"observing plan for {t.name} ({t.kind})")
+    try:
+        s = run_plan(t, start, int(settings["plan"]["days"]), settings, out, rep, cache, lib=lib)
+    except Exception as e:  # noqa: BLE001
+        rep.crash(e, f"{t.name}: plan failed: {type(e).__name__}: {e}")
+        rep.stage = None
+        rep.session_done("failed", out)
+        return EXIT_FAILED, None
+    if s["status"] != "ok":
+        rep.error(f"{t.name}: {s.get('error', s['status'])}")
+        rep.stage = None
+        rep.session_done("failed", out)
+        return (EXIT_ARGS if s["status"] == "no_site" else EXIT_FAILED), None
+    _write_session(out, t, s, settings, start)
+    c = cover.pick(s["outputs"].get("images", []), ("best_night",))       # the run's cover (#212)
+    rep.stage_done({k: s[k] for k in ("target", "kind", "nights", "observable", "best", "best_setup")},
+                   {**s["outputs"], **({"cover": c} if c else {})})
+    rep.session_done("ok", out)
+    return None, s["outputs"]
+
+
+def _plan_all(resolved: list, outs: list[Path], start: dt.date, settings: dict, rep, cache: Path, lib: Path
+              ) -> tuple[int, dict, list[str]]:
+    """Plan each target: (the exit code, each target's outputs, every image made)."""
     worst = EXIT_OK if resolved else EXIT_ARGS
     done: dict = {}
     images: list[str] = []
     for t, out in zip(resolved, outs, strict=True):
-        rep.session_start(t.name, t.query, out, start.isoformat())
-        rep.stage_start("plan", text=f"observing plan for {t.name} ({t.kind})")
-        try:
-            s = run_plan(t, start, int(settings["plan"]["days"]), settings, out, rep, cache, lib=lib)
-        except Exception as e:  # noqa: BLE001
-            rep.crash(e, f"{t.name}: plan failed: {type(e).__name__}: {e}")
-            rep.stage = None
-            rep.session_done("failed", out)
-            worst = EXIT_FAILED
+        failed, outputs = _plan_one(t, out, start, settings, rep, cache, lib)
+        if failed is not None:
+            worst = failed
             continue
-        if s["status"] != "ok":
-            rep.error(f"{t.name}: {s.get('error', s['status'])}")
-            rep.stage = None
-            rep.session_done("failed", out)
-            worst = EXIT_ARGS if s["status"] == "no_site" else EXIT_FAILED
-            continue
-        _write_session(out, t, s, settings, start)
-        c = cover.pick(s["outputs"].get("images", []), ("best_night",))       # the run's cover (#212)
-        rep.stage_done({k: s[k] for k in ("target", "kind", "nights", "observable", "best", "best_setup")},
-                       {**s["outputs"], **({"cover": c} if c else {})})
-        rep.session_done("ok", out)
-        done[t.name] = s["outputs"]
-        images += s["outputs"]["images"]
+        done[t.name] = outputs
+        images += outputs["images"]
+    return worst, done, images
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    code = clitools.info_or_init(args, tool_info, write_default_config)
+    if code is not None:
+        return code
+
+    if args.command == "serve":
+        return serve_command(args)
+    from astrocore.events import Reporter
+    rep = Reporter(TOOL, json_mode=args.json)
+    other = {"untracked": untracked_command, "eclipses": eclipses_command, "shoot": shoot_command,
+             "sky": sky_command, "update": update_command, "frame": frame_command}.get(args.command)
+    if other is not None:
+        return other(args, rep)
+    got = _plan_inputs(args, rep)
+    if isinstance(got, int):
+        return got
+    settings, start, wanted = got
+    resolved, bad = _resolve_targets(wanted)
+    lib = (args.root / settings["general"]["output_dirname"]) if args.root else Path.cwd()
+    cache = lib / "_calibration" / TOOL / "horizons"
+    outs = [args.out or plan_folder(lib / "_plans" / t.folder, start, args.overwrite) for t in resolved]
+    rep.run_start(STAGES, args.root or Path.cwd(), lib / "_plans",
+                  [{"session": t.name, "kind": t.kind, "out": str(o)} for t, o in zip(resolved, outs, strict=True)])
+    for msg in bad:
+        rep.error(msg)
+    worst, done, images = _plan_all(resolved, outs, start, settings, rep, cache, lib)
     if bad and worst == EXIT_OK:
         worst = EXIT_FAILED
     rep.run_done("ok" if worst == EXIT_OK else "error", {"plans": done, "images": images})
