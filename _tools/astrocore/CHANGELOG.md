@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.29
+
+- The lucky-imaging gear check (`check_capture`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.28
 
 - Split the mosaic brightness match into smaller helpers; the match is unchanged (#104).
