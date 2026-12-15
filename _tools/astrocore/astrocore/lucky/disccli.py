@@ -193,87 +193,89 @@ def cmd_list(T: D.DiscTool, args, cfg, rep) -> int:
     return EXIT_OK if items else EXIT_NOTHING
 
 
-def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
+def _pipeline_root(cfg, rep) -> Path | None:
+    """The library folder, or None (after saying why) when it is missing."""
     root = cfg["general"].get("root")
     if not root:
         rep.error("--root is required (or set general.root in the config)")
         rep.run_done("error", {})
-        return EXIT_ARGS
+        return None
     root = Path(root)
     if not root.is_dir():
         rep.error(f"folder not found: {root}")
         rep.run_done("error", {})
-        return EXIT_ARGS
-    lib, out_root = library(T, cfg, root)
-    only = root if lib != root else None
-    mode = "overwrite" if args.overwrite else ("skip_done" if args.skip_done else "reprocess")
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
-    review = args.command == "run" and cfg["general"]["review"]
-    pause_at = next((s for s in stages[:-1] if s in cfg["general"]["review_points"]), None) if review else None
-    folder = D.catalog_dir(T, cfg)
-    cat = None
+        return None
+    return root
+
+
+def _saved_catalog(folder: Path):
+    """The catalogue saved in `folder`, or None (none yet, or unreadable)."""
     if (folder / "catalog.json").exists():
         try:
-            cat = captures.load_catalog(folder)
+            return captures.load_catalog(folder)
         except (OSError, ValueError):
-            cat = None
-    rep.run_start(stages, root, out_root,
-                  [{"name": c["id"], "source": D.source_of(c), "date": c.get("date"), "out": c["output"]}
-                   for c in (cat or {}).get("captures", []) if not c.get("error")])
-    outputs: dict = {}
-    if "scan" in stages:
-        cat = D.stage_scan(T, cfg, rep, only)
-        outputs["scan"] = {"catalog_csv": str(folder / "catalog.csv"), "catalog_json": str(folder / "catalog.json")}
-        if not cat["captures"]:
-            rep.warning(nothing_found(T, root, cfg))
-            rep.run_done("nothing", outputs)
-            return EXIT_NOTHING
-        if args.command == "scan":
-            rep.run_done("ok", outputs)
-            return EXIT_OK
-        select, _ms = selector(args, cat)
-        if only is not None:
-            select = within(select, only)
-        todo, skipped, _ex = D.plan_captures(T, cat, select, mode, getattr(args, "out", None))
-        infos = D.gear_checks(T, [t[0] for t in todo], args.gear_setup, args.gear_confirmed, rep)
-        D.save_catalog(T, cat, cfg, log=rep.warning)
-        gear_lines = gearcheck.group_mismatches(D.unconfirmed(infos))
-        if gear_lines or pause_at == "scan":
-            if gear_lines:
-                msg = gear_message(T, gear_lines, args, root)
-            else:
-                again = sum(1 for _r, _o, prev in todo if prev)
-                ecl = sum(1 for r, _o, _p in todo if r.get("eclipse"))
-                sets = f", {len(cat.get('colour_sets', []))} colour sets" if T.colour_sets else ""
-                msg = (f"check {folder / 'catalog.csv'}: {len(todo)} captures to process"
-                       + (f" ({again} again, into new folders; their earlier results are kept)" if again else "")
-                       + (f", {ecl} of them taken during an eclipse (for eclipseproc)" if ecl else "")
-                       + (f", {len(skipped)} already processed (skipped)" if skipped else "")
-                       + f", {len(cat.get('mosaics', []))} mosaics{sets}. Set process = no for any capture to leave "
-                       + f"out; then resume with: {resume_command(T, args, root)}")
-            rep.review_needed(msg, {"catalog_csv": str(folder / "catalog.csv"), "images": []})
-            rep.run_done("paused", outputs)
-            return EXIT_PAUSED
-    if cat is None:
-        rep.info("no catalogue yet: scanning first")
-        cat = D.stage_scan(T, cfg, rep, only)
+            return None
+    return None
+
+
+def _scan_review_message(T, args, root, folder, cat, todo, skipped) -> str:
+    """What the review after the scan says: how many captures will be processed, and how to resume."""
+    again = sum(1 for _r, _o, prev in todo if prev)
+    ecl = sum(1 for r, _o, _p in todo if r.get("eclipse"))
+    sets = f", {len(cat.get('colour_sets', []))} colour sets" if T.colour_sets else ""
+    return (f"check {folder / 'catalog.csv'}: {len(todo)} captures to process"
+            + (f" ({again} again, into new folders; their earlier results are kept)" if again else "")
+            + (f", {ecl} of them taken during an eclipse (for eclipseproc)" if ecl else "")
+            + (f", {len(skipped)} already processed (skipped)" if skipped else "")
+            + f", {len(cat.get('mosaics', []))} mosaics{sets}. Set process = no for any capture to leave "
+            + f"out; then resume with: {resume_command(T, args, root)}")
+
+
+def _scan_stage(T, args, cfg, rep, root, only, folder, mode, pause_at, outputs):
+    """The scan stage: returns (catalogue, exit code or None to go on)."""
+    cat = D.stage_scan(T, cfg, rep, only)
+    outputs["scan"] = {"catalog_csv": str(folder / "catalog.csv"), "catalog_json": str(folder / "catalog.json")}
+    if not cat["captures"]:
+        rep.warning(nothing_found(T, root, cfg))
+        rep.run_done("nothing", outputs)
+        return cat, EXIT_NOTHING
+    if args.command == "scan":
+        rep.run_done("ok", outputs)
+        return cat, EXIT_OK
+    select, _ms = selector(args, cat)
+    if only is not None:
+        select = within(select, only)
+    todo, skipped, _ex = D.plan_captures(T, cat, select, mode, getattr(args, "out", None))
+    infos = D.gear_checks(T, [t[0] for t in todo], args.gear_setup, args.gear_confirmed, rep)
+    D.save_catalog(T, cat, cfg, log=rep.warning)
+    gear_lines = gearcheck.group_mismatches(D.unconfirmed(infos))
+    if gear_lines or pause_at == "scan":
+        if gear_lines:
+            msg = gear_message(T, gear_lines, args, root)
+        else:
+            msg = _scan_review_message(T, args, root, folder, cat, todo, skipped)
+        rep.review_needed(msg, {"catalog_csv": str(folder / "catalog.csv"), "images": []})
+        rep.run_done("paused", outputs)
+        return cat, EXIT_PAUSED
+    return cat, None
+
+
+def _process_args_problem(T, args, cat, select) -> str | None:
+    """What is wrong with --only or --out for this catalogue, or None."""
     missing = [i for i in only_ids(args) if not any(picked(c["id"], [i]) for c in cat["captures"])
                and not any(m["id"].lower() == i.lower() for m in D.groups_of(cat))]
     if missing:
         what = "folder, capture, mosaic or colour set" if T.colour_sets else "folder, capture or mosaic"
-        rep.error(f"--only: no {what} called " + ", ".join(f"'{m}'" for m in missing)
-                  + " (the list command shows the names)")
-        rep.run_done("error", outputs)
-        return EXIT_ARGS
-    select, group_select = selector(args, cat)
-    if only is not None:
-        select = within(select, only)
+        return (f"--only: no {what} called " + ", ".join(f"'{m}'" for m in missing)
+                + " (the list command shows the names)")
     if args.out:
         cands = [c for c in cat["captures"] if not c.get("error") and c.get("process") != "no" and select(c)]
         if len(cands) != 1:
-            rep.error(f"--out needs exactly one capture, but {len(cands)} match: narrow it with --only")
-            rep.run_done("error", outputs)
-            return EXIT_ARGS
+            return f"--out needs exactly one capture, but {len(cands)} match: narrow it with --only"
+    return None
+
+
+def _process_stage(T, args, cfg, rep, root, cat, folder, select, group_select, mode, outputs) -> int:
     status, summary, outs = D.stage_process(T, cfg, cat, rep, select, mode, args.keep_work, args.out,
                                             args.gear_setup, args.gear_confirmed, group_select)
     outputs["process"] = outs
@@ -285,6 +287,40 @@ def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
         return EXIT_PAUSED
     rep.run_done(status, outputs)
     return {"ok": EXIT_OK, "nothing": EXIT_NOTHING}.get(status, EXIT_FAILED)
+
+
+def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
+    root = _pipeline_root(cfg, rep)
+    if root is None:
+        return EXIT_ARGS
+    lib, out_root = library(T, cfg, root)
+    only = root if lib != root else None
+    mode = "overwrite" if args.overwrite else ("skip_done" if args.skip_done else "reprocess")
+    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    review = args.command == "run" and cfg["general"]["review"]
+    pause_at = next((s for s in stages[:-1] if s in cfg["general"]["review_points"]), None) if review else None
+    folder = D.catalog_dir(T, cfg)
+    cat = _saved_catalog(folder)
+    rep.run_start(stages, root, out_root,
+                  [{"name": c["id"], "source": D.source_of(c), "date": c.get("date"), "out": c["output"]}
+                   for c in (cat or {}).get("captures", []) if not c.get("error")])
+    outputs: dict = {}
+    if "scan" in stages:
+        cat, code = _scan_stage(T, args, cfg, rep, root, only, folder, mode, pause_at, outputs)
+        if code is not None:
+            return code
+    if cat is None:
+        rep.info("no catalogue yet: scanning first")
+        cat = D.stage_scan(T, cfg, rep, only)
+    select, group_select = selector(args, cat)
+    if only is not None:
+        select = within(select, only)
+    problem = _process_args_problem(T, args, cat, select)
+    if problem:
+        rep.error(problem)
+        rep.run_done("error", outputs)
+        return EXIT_ARGS
+    return _process_stage(T, args, cfg, rep, root, cat, folder, select, group_select, mode, outputs)
 
 
 def cmd_file(T: D.DiscTool, args, cfg, rep) -> int:
