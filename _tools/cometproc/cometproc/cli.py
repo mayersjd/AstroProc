@@ -269,6 +269,148 @@ def _end_of_run(args, rep, root: Path, ctx: dict, gen: dict, settings: dict, bas
     return worst
 
 
+def _comet_sessions(args, root: Path, dsk: dict, cache, rep):
+    """The library and its comet sessions, or None after an error has been reported."""
+    from astrocore.sessions import resolve_sessions
+    try:
+        library, sessions, _ = resolve_sessions(root, dsk, cache, getattr(args, "out", None),
+                                                getattr(args, "target", None), getattr(args, "night", None),
+                                                progress=lambda d, t: rep.progress(d, t, "reading dates"),
+                                                only=getattr(args, "only", None))
+    except ValueError as e:
+        rep.error(str(e))
+        return None
+    finally:
+        cache.save()
+    return library, sessions
+
+
+def _pause_point(args, gen: dict, stages: list[str]) -> tuple[str | None, list[str]]:
+    """The review point the run stops at (if any) and the stages up to it."""
+    pause_at = None
+    if args.command == "run" and gen["review"]:
+        pause_at = next((st for st in stages[:-1] if st in gen["review_points"]), None)
+    todo = stages[:stages.index(pause_at) + 1] if pause_at else stages
+    return pause_at, todo
+
+
+def _library_loader(ctx: dict, library: Path, current: dict, cache, rep):
+    """The calibration library's sets, scanned the first time they are needed (with the
+    general settings of the session being run then)."""
+    def library_sets():
+        if ctx["library_sets"] is None:
+            from astrocore.calib_library import scan_library
+            rep.say("Scanning the calibration library ...")
+            ctx["library_sets"], warns = scan_library(library, current["dsk"]["general"], cache,
+                                                      progress=lambda d, t: rep.progress(d, t, "calibration library"))
+            cache.save()
+            for w in warns:
+                rep.warning(w)
+            rep.info(f"calibration library: {len(ctx['library_sets'])} sets")
+        return ctx["library_sets"]
+    return library_sets
+
+
+def _session_settings(args, sess, settings: dict, dsk: dict, rep) -> tuple[dict, dict, bool]:
+    """A night's settings (its folder's settings file over the run's); False after a bad file."""
+    try:
+        fc = folder_config(sess.target)
+        if fc:
+            settings = _settings(args, fc)
+            dsk = deepsky_settings(settings)
+            rep.info(f"{sess.name}: settings from {Path(sess.target) / FOLDER_CONFIG}")
+        _warn_ignored(rep)
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        rep.error(f"bad {FOLDER_CONFIG} in {sess.target}: {e}")
+        return settings, dsk, False
+    return settings, dsk, True
+
+
+def _session_stages(args, sess, todo: list[str], ctx: dict, rep) -> list[str] | None:
+    """The stages a night runs (from an earlier one when its results are missing); None when it is done."""
+    # resuming (--from X): a night without results of an earlier stage runs that stage first
+    mine = list(todo)
+    folders = run_folders(sess.base)
+    latest = folders[-1] if folders else None
+    if ctx["gear_confirmed"] and args.command == "run" and mine[0] != "inventory" and latest is not None \
+            and stage_done(latest, todo[-1]):
+        rep.info(f"{sess.name}: already done up to {todo[-1]} in {latest.name}; skipped")
+        return None
+    if mine[0] != "inventory":
+        for st in STAGES[:STAGES.index(mine[0])]:
+            if latest is None or not stage_done(latest, st):
+                mine = STAGES[STAGES.index(st):STAGES.index(todo[-1]) + 1]
+                rep.info(f"{sess.name}: no {st} results yet, running from {st}")
+                break
+    return mine
+
+
+def _start_session(args, sess, mine: list[str], rep) -> Path:
+    """The night's run folder (with the earlier stages it reuses), recorded and announced."""
+    from astrocore.sessions import write_session_info
+    out, source = plan_run_folder(sess.base, mine, __version__, args.overwrite,
+                                  stamp_first=not getattr(sess, "fixed_out", False))
+    reused = {}
+    if source is not None and out != source and mine[0] != "inventory":
+        reused = reuse_earlier_stages(out, source, mine[0])
+    sess.out = out
+    write_session_info(sess, TOOL, __version__, reused, [])
+    rep.session_start(sess.name, sess.target, out, sess.night)
+    return out
+
+
+def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int:
+    """Every stage of the run (or the one command) for each comet night."""
+    from astrocore.exifcache import ExifCache
+    from astrocore.sessions import library_root
+    lib0 = library_root(root, dsk["general"])
+    cache = ExifCache(lib0 / gen["output_dirname"] / "_calibration" / TOOL / "exif_cache.json")
+    # videos in comet folders become frames (averaged) under _processed\<comet>\_video_frames\
+    from astrocore import readers
+    readers.VIDEO_ROOT = lib0 / gen["output_dirname"]
+    if args.command in ("run", "inventory"):
+        _extract_videos(root, dsk, settings, rep)
+    found = _comet_sessions(args, root, dsk, cache, rep)
+    if found is None:
+        return EXIT_ARGS
+    library, sessions = found
+    if args.command == "list":
+        return _list(root, sessions, rep)
+    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    rep.run_start(stages, root, library / gen["output_dirname"], [s.as_dict() for s in sessions])
+    if not sessions:
+        rep.warning(f"no comet folders with raw files found under {root} (folder names starting with a "
+                    "designation such as 'C2020 F3 NEOWISE' or '12P Pons-Brooks', or listed in general.target_include)")
+        rep.run_done("nothing", {})
+        return EXIT_NOTHING
+    pause_at, todo = _pause_point(args, gen, stages)
+
+    ctx = {"library": library, "library_sets": None, "gear_setup": getattr(args, "gear_setup", "auto"),
+           "gear_confirmed": bool(getattr(args, "gear_confirmed", False))}
+    gear_pauses: list[tuple[str, str, list[str]]] = []     # (session, stage, what disagrees)
+    current = {"dsk": dsk}
+    library_sets = _library_loader(ctx, library, current, cache, rep)
+
+    worst = EXIT_OK
+    outputs: dict = {}
+    base_settings, base_dsk = settings, dsk
+    for sess in sessions:
+        settings, current["dsk"], ok = _session_settings(args, sess, base_settings, base_dsk, rep)
+        if not ok:
+            worst = max(worst, EXIT_ARGS)
+            continue
+        mine = _session_stages(args, sess, todo, ctx, rep)
+        if mine is None:
+            continue
+        out = _start_session(args, sess, mine, rep)
+        status, w = _run_stages(mine, sess, ctx, settings, current["dsk"], rep, library_sets, outputs,
+                                gear_pauses)
+        worst = max(worst, w)
+        rep.session_done(status, out)
+    return _end_of_run(args, rep, root, ctx, gen, settings, base_settings, sessions, stages, todo, pause_at,
+                       gear_pauses, worst, outputs)
+
+
 def main(argv: list[str] | None = None) -> int:
     import sys
     raw = sys.argv[1:] if argv is None else list(argv)
@@ -293,99 +435,7 @@ def main(argv: list[str] | None = None) -> int:
     gen = settings["general"]
     if args.command == "lightcurve":
         return lightcurve_command(args, root, settings, dsk, rep)
-    from astrocore.exifcache import ExifCache
-    from astrocore.sessions import library_root, resolve_sessions, write_session_info
-    lib0 = library_root(root, dsk["general"])
-    cache = ExifCache(lib0 / gen["output_dirname"] / "_calibration" / TOOL / "exif_cache.json")
-    # videos in comet folders become frames (averaged) under _processed\<comet>\_video_frames\
-    from astrocore import readers
-    readers.VIDEO_ROOT = lib0 / gen["output_dirname"]
-    if args.command in ("run", "inventory"):
-        _extract_videos(root, dsk, settings, rep)
-    try:
-        library, sessions, _ = resolve_sessions(root, dsk, cache, getattr(args, "out", None),
-                                                getattr(args, "target", None), getattr(args, "night", None),
-                                                progress=lambda d, t: rep.progress(d, t, "reading dates"),
-                                                only=getattr(args, "only", None))
-    except ValueError as e:
-        rep.error(str(e))
-        return EXIT_ARGS
-    finally:
-        cache.save()
-    if args.command == "list":
-        return _list(root, sessions, rep)
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
-    rep.run_start(stages, root, library / gen["output_dirname"], [s.as_dict() for s in sessions])
-    if not sessions:
-        rep.warning(f"no comet folders with raw files found under {root} (folder names starting with a "
-                    "designation such as 'C2020 F3 NEOWISE' or '12P Pons-Brooks', or listed in general.target_include)")
-        rep.run_done("nothing", {})
-        return EXIT_NOTHING
-    pause_at = None
-    if args.command == "run" and gen["review"]:
-        pause_at = next((st for st in stages[:-1] if st in gen["review_points"]), None)
-    todo = stages[:stages.index(pause_at) + 1] if pause_at else stages
-
-    ctx = {"library": library, "library_sets": None, "gear_setup": getattr(args, "gear_setup", "auto"),
-           "gear_confirmed": bool(getattr(args, "gear_confirmed", False))}
-    gear_pauses: list[tuple[str, str, list[str]]] = []     # (session, stage, what disagrees)
-
-    def library_sets():
-        if ctx["library_sets"] is None:
-            from astrocore.calib_library import scan_library
-            rep.say("Scanning the calibration library ...")
-            ctx["library_sets"], warns = scan_library(library, dsk["general"], cache,
-                                                      progress=lambda d, t: rep.progress(d, t, "calibration library"))
-            cache.save()
-            for w in warns:
-                rep.warning(w)
-            rep.info(f"calibration library: {len(ctx['library_sets'])} sets")
-        return ctx["library_sets"]
-
-    worst = EXIT_OK
-    outputs: dict = {}
-    base_settings, base_dsk = settings, dsk
-    for sess in sessions:
-        settings, dsk = base_settings, base_dsk
-        try:
-            fc = folder_config(sess.target)
-            if fc:
-                settings = _settings(args, fc)
-                dsk = deepsky_settings(settings)
-                rep.info(f"{sess.name}: settings from {Path(sess.target) / FOLDER_CONFIG}")
-            _warn_ignored(rep)
-        except (OSError, ValueError, json.JSONDecodeError) as e:
-            rep.error(f"bad {FOLDER_CONFIG} in {sess.target}: {e}")
-            worst = max(worst, EXIT_ARGS)
-            continue
-        # resuming (--from X): a night without results of an earlier stage runs that stage first
-        mine = list(todo)
-        folders = run_folders(sess.base)
-        latest = folders[-1] if folders else None
-        if ctx["gear_confirmed"] and args.command == "run" and mine[0] != "inventory" and latest is not None \
-                and stage_done(latest, todo[-1]):
-            rep.info(f"{sess.name}: already done up to {todo[-1]} in {latest.name}; skipped")
-            continue
-        if mine[0] != "inventory":
-            for st in STAGES[:STAGES.index(mine[0])]:
-                if latest is None or not stage_done(latest, st):
-                    mine = STAGES[STAGES.index(st):STAGES.index(todo[-1]) + 1]
-                    rep.info(f"{sess.name}: no {st} results yet, running from {st}")
-                    break
-        out, source = plan_run_folder(sess.base, mine, __version__, args.overwrite,
-                                      stamp_first=not getattr(sess, "fixed_out", False))
-        reused = {}
-        if source is not None and out != source and mine[0] != "inventory":
-            reused = reuse_earlier_stages(out, source, mine[0])
-        sess.out = out
-        write_session_info(sess, TOOL, __version__, reused, [])
-        rep.session_start(sess.name, sess.target, out, sess.night)
-        status, w = _run_stages(mine, sess, ctx, settings, dsk, rep, library_sets, outputs,
-                                gear_pauses)
-        worst = max(worst, w)
-        rep.session_done(status, out)
-    return _end_of_run(args, rep, root, ctx, gen, settings, base_settings, sessions, stages, todo, pause_at,
-                       gear_pauses, worst, outputs)
+    return _process(args, root, settings, dsk, gen, rep)
 
 
 def _lightcurve_one(cdir: Path, settings: dict, rep, overwrite: bool, auto: bool = False) -> dict | None:
