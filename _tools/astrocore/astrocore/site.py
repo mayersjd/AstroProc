@@ -444,6 +444,61 @@ def known_zone(tz: str) -> bool | None:
         return False
 
 
+def _site_entries(data: dict, errors: list[str], unknown: list[str]) -> list | None:
+    """The file's sites as (where, entry) pairs: a version 2 file's list, or a version 1 file's one site.
+    None when "sites" is not a list (nothing more can be checked)."""
+    if not (isinstance(data.get("sites"), list) or "sites" in data):
+        return [("the site", data)]                 # version 1: the site's fields at the top level
+    for k in data:
+        if k not in ("version", "locked", "sites") and not str(k).startswith("_"):
+            unknown.append(f"top level: {k!r} is not a part of the site file (not used)")
+    if not isinstance(data.get("sites"), list):
+        return None
+    if data.get("locked") is not None and not isinstance(data["locked"], str):
+        errors.append(f"top level: locked is {_shown(data['locked'])}, should be a site's name or null")
+    return [(f"sites, entry {i + 1}", x) for i, x in enumerate(data["sites"])]
+
+
+def _field_types_ok(where: str, x: dict, errors: list[str], unknown: list[str]) -> bool:
+    """Each field of one site against its type; False when any is the wrong type."""
+    typed = True
+    for k, v in x.items():
+        if str(k).startswith("_") or k == "version":
+            continue
+        if k not in FIELD_TYPES:
+            unknown.append(f"{where}: {k!r} is not a site field (not used)")
+            continue
+        kind = FIELD_TYPES[k]
+        ok = v is None or (isinstance(v, str) if kind == "text" else _points_ok(v) if kind == "points" else
+                           not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v))
+        if not ok:
+            typed = False
+            # a position is never shown, not even a mistyped one: the report gets pasted
+            got = {str: "text", list: "a list", dict: "an object", bool: "true or false"}.get(type(v), "not a number") \
+                if k in ("latitude", "longitude") else _shown(v)
+            errors.append(f"{where}: {k} is {got}, should be {_TYPE_WORDS[kind]}")
+    return typed
+
+
+def _entry_problems(where: str, x, errors: list[str], unknown: list[str]) -> None:
+    """One site's problems: not a site, mistyped fields, impossible values, an unknown time zone."""
+    if not isinstance(x, dict):
+        errors.append(f"{where}: is {_shown(x)}, not a site {{...}} (left out)")
+        return
+    if isinstance(x.get("name"), str) and x["name"].strip() and where != "the site":
+        where += f" ({x['name'].strip()})"
+    if not _field_types_ok(where, x, errors, unknown):
+        return
+    try:
+        errors.extend(f"{where}: {m}" for m in validate(normalise(x)))
+    except ValueError as e:
+        errors.append(f"{where}: {e}")
+    tz = x.get("timezone")
+    if isinstance(tz, str) and tz.strip() and known_zone(tz) is False:
+        errors.append(f"{where}: timezone {tz!r} is not a time zone the tools know (an IANA name such as "
+                      f"Europe/London, UTC+2, or local)")
+
+
 def file_problems(data) -> dict:
     """A site file as read from disk, checked field by field: {"errors": [...], "unknown": [...]}, each a
     sentence that says where in the file. Errors are a wrong type, an impossible value (a latitude past 90,
@@ -453,50 +508,12 @@ def file_problems(data) -> dict:
     unknown: list[str] = []
     if not isinstance(data, dict):
         return {"errors": ["the file holds " + type(data).__name__ + ", not a site file's {...}"], "unknown": []}
-    if isinstance(data.get("sites"), list) or "sites" in data:
-        for k in data:
-            if k not in ("version", "locked", "sites") and not str(k).startswith("_"):
-                unknown.append(f"top level: {k!r} is not a part of the site file (not used)")
-        if not isinstance(data.get("sites"), list):
-            return {"errors": [f"sites: should be a list [...] of sites, not {_shown(data.get('sites'))}"],
-                    "unknown": unknown}
-        if data.get("locked") is not None and not isinstance(data["locked"], str):
-            errors.append(f"top level: locked is {_shown(data['locked'])}, should be a site's name or null")
-        entries = [(f"sites, entry {i + 1}", x) for i, x in enumerate(data["sites"])]
-    else:
-        entries = [("the site", data)]                 # version 1: the site's fields at the top level
+    entries = _site_entries(data, errors, unknown)
+    if entries is None:
+        return {"errors": [f"sites: should be a list [...] of sites, not {_shown(data.get('sites'))}"],
+                "unknown": unknown}
     for where, x in entries:
-        if not isinstance(x, dict):
-            errors.append(f"{where}: is {_shown(x)}, not a site {{...}} (left out)")
-            continue
-        if isinstance(x.get("name"), str) and x["name"].strip() and where != "the site":
-            where += f" ({x['name'].strip()})"
-        typed = True
-        for k, v in x.items():
-            if str(k).startswith("_") or k == "version":
-                continue
-            if k not in FIELD_TYPES:
-                unknown.append(f"{where}: {k!r} is not a site field (not used)")
-                continue
-            kind = FIELD_TYPES[k]
-            ok = v is None or (isinstance(v, str) if kind == "text" else _points_ok(v) if kind == "points" else
-                               not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v))
-            if not ok:
-                typed = False
-                # a position is never shown, not even a mistyped one: the report gets pasted
-                got = {str: "text", list: "a list", dict: "an object", bool: "true or false"}.get(type(v), "not a number") \
-                    if k in ("latitude", "longitude") else _shown(v)
-                errors.append(f"{where}: {k} is {got}, should be {_TYPE_WORDS[kind]}")
-        if not typed:
-            continue
-        try:
-            errors.extend(f"{where}: {m}" for m in validate(normalise(x)))
-        except ValueError as e:
-            errors.append(f"{where}: {e}")
-        tz = x.get("timezone")
-        if isinstance(tz, str) and tz.strip() and known_zone(tz) is False:
-            errors.append(f"{where}: timezone {tz!r} is not a time zone the tools know (an IANA name such as "
-                          f"Europe/London, UTC+2, or local)")
+        _entry_problems(where, x, errors, unknown)
     if not errors and isinstance(data.get("sites"), list):
         try:
             sites = [normalise(x) for x in data["sites"] if isinstance(x, dict)]

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.17
+
+- Split the site file check into smaller helpers, with the same problems reported (#104)
+
 ## 1.27.16
 
 - Split the night history rows into smaller helpers, with the same rows (#104)
