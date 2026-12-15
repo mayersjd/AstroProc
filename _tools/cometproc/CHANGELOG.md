@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.9
+
+- The inventory step (`run_inventory`) is split into smaller helpers (complexity 31 to 4). Its results are unchanged.
+
 ## 0.29.8
 
 - Split the light curve chart into smaller helpers. The chart is unchanged (#104).
