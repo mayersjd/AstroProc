@@ -953,18 +953,10 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
     planetproc result's own stack_linear.tif is finished as the run did: with its noise image, image
     scale and planet from the folder (unless --planet says otherwise)."""
     prog = prog or Reporter(quiet=True)
-    img = sources._imread(image_path)
-    if img is None:
-        raise ValueError(f"cannot read {image_path}")
-    a = img.astype(np.float32) / (65535.0 if img.dtype == np.uint16 else 255.0)
-    if a.ndim == 3 and a.shape[2] == 4:
-        a = a[..., :3]
+    a = _read_stack(image_path)
     noise, res = finish_inputs(image_path)
     lin = res.get("linear") or {}
-    if noise is not None and noise.shape[:2] != a.shape[:2]:
-        noise = None
-    if noise is not None and noise.ndim == 3 and noise.shape[2] == 4:
-        noise = noise[..., :3]
+    noise = _matching_noise(noise, a)
     if (not planet or planet == "Unknown") and res.get("planet"):
         planet = res["planet"]
     scale = float(lin.get("scale") or 1.0)
@@ -972,13 +964,38 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
                               lossy=bool(lin.get("lossy")), planet=planet,
                               optics=optics_of(res.get("gear"), res.get("start_utc") or res.get("date")))
     rep["noise_image"] = noise is not None
-    out_dir = Path(out_dir)
-    stem = Path(image_path).stem
+    png, tif = _post_paths(Path(out_dir), Path(image_path).stem)
+    sources.imwrite(png, to_uint8(final))
+    sources.imwrite(tif, to_uint16(final))
+    return png, rep
+
+
+def _read_stack(image_path):
+    """The stack as 0..1 floats, without an alpha channel."""
+    img = sources._imread(image_path)
+    if img is None:
+        raise ValueError(f"cannot read {image_path}")
+    a = img.astype(np.float32) / (65535.0 if img.dtype == np.uint16 else 255.0)
+    if a.ndim == 3 and a.shape[2] == 4:
+        a = a[..., :3]
+    return a
+
+
+def _matching_noise(noise, a):
+    """The result's noise image when it is the stack's size (without an alpha channel), else None."""
+    if noise is not None and noise.shape[:2] != a.shape[:2]:
+        noise = None
+    if noise is not None and noise.ndim == 3 and noise.shape[2] == 4:
+        noise = noise[..., :3]
+    return noise
+
+
+def _post_paths(out_dir: Path, stem: str):
+    """Where the finished PNG and TIF go: next to the input, with a time and version added when an
+    earlier result is there (never overwritten)."""
     png, tif = out_dir / f"{stem}_planetproc.png", out_dir / f"{stem}_planetproc.tif"
     if png.exists() or tif.exists():                      # never overwrite an earlier result
         stamp = time.strftime("%Y%m%d-%H%M")
         png = out_dir / f"{stem}_planetproc-{stamp}_v{__version__}.png"
         tif = png.with_suffix(".tif")
-    sources.imwrite(png, to_uint8(final))
-    sources.imwrite(tif, to_uint16(final))
-    return png, rep
+    return png, tif
