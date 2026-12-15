@@ -420,38 +420,30 @@ def position(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, re
     return n, None
 
 
-def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, out: Path, rep, lib: Path,
-              offline: bool = False, fetch_sky=None, fetch=None, setup_name: str | None = None) -> dict:
-    """Write the framing pictures, mosaic.csv, frame.txt and frame.json for tgt into out."""
-    from astrocore import skyimage
-    from astrocore.events import write_json
-    fs = settings["frame"]
-    angle = float(fs["angle_deg"]) % 360
-    overlap = min(max(float(fs["overlap_pct"]) / 100.0, 0.0), 0.6)
-    want = parse_panels(fs["panels"])
-    seeing = float(settings["plan"]["seeing_arcsec"])
-    cache_hz = lib / "_calibration" / "astroplan" / "horizons"
-    n, err = position(tgt, day, at, settings, rep, cache_hz, lib, fetch)
-    if n is None:
-        return {"status": "ephemeris_failed", "error": err}
-    if tgt.kind == T.SUN:                                    # the day's picture of the Sun
-        when = n.get("best") or dt.datetime(day.year, day.month, day.day, 12, tzinfo=dt.timezone.utc)
-        n["sun_image"], note = DS.sun_picture(when, lib / "_calibration" / "astroplan" / "sun", offline=offline,
-                                              fetch=fetch_sky, timeout_s=float(fs["timeout_s"]))
-        rep.info(note)
-    ss = G.setups(settings)
-    for s in ss:
-        if s.note:
-            rep.warning(f"{s.name}: {s.note}")
-    ranking = G.rank(tgt, ss, n, seeing)
-    order = [r["setup"] for r in ranking]
-    chosen = 0
-    if setup_name:
-        names = [s.name for s in order]
-        if setup_name not in names:
-            return {"status": "bad_setup", "error": f"no gear setup named '{setup_name}' ({', '.join(names)})"}
-        chosen = names.index(setup_name)
-    ext = target_extent(tgt, n)
+def _sun_picture(tgt: T.Target, n: dict, day: dt.date, lib: Path, fs: dict, rep, offline: bool, fetch_sky) -> None:
+    """For the Sun, the day's picture of it (into n["sun_image"])."""
+    if tgt.kind != T.SUN:
+        return
+    when = n.get("best") or dt.datetime(day.year, day.month, day.day, 12, tzinfo=dt.timezone.utc)
+    n["sun_image"], note = DS.sun_picture(when, lib / "_calibration" / "astroplan" / "sun", offline=offline,
+                                          fetch=fetch_sky, timeout_s=float(fs["timeout_s"]))
+    rep.info(note)
+
+
+def _chosen_setup(order: list, setup_name: str | None) -> tuple[int, dict | None]:
+    """Which setup to frame for (the best fit, or the one named), or the failure for a name that isn't one."""
+    if not setup_name:
+        return 0, None
+    names = [s.name for s in order]
+    if setup_name not in names:
+        return 0, {"status": "bad_setup", "error": f"no gear setup named '{setup_name}' ({', '.join(names)})"}
+    return names.index(setup_name), None
+
+
+def _frame_entries(tgt: T.Target, n: dict, order: list, ranking: list, chosen: int, want, ext, angle: float,
+                   overlap: float, seeing: float) -> tuple[list[dict], list[str]]:
+    """Each setup's panels (the mosaic asked for or needed, for the chosen one), field corners and readouts;
+    and the warnings."""
     entries = []
     warnings: list[str] = []
     for i, s in enumerate(order):
@@ -469,51 +461,46 @@ def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, o
     if tgt.kind == T.SUN:
         warnings.insert(0, "the Sun: only with a certified solar filter over the front of the optics (white light: "
                            "optical density 5.0) and the finder capped")
-    best = entries[chosen]
-    mosaic = best["panels"]
-    # the overview image: big enough for every field (all angles) and the chosen mosaic, and the target
+    return entries, warnings
+
+
+def _overview_half(entries: list[dict], mosaic: list, ext, margin: float) -> float:
+    """Half the overview image's width (tangent plane): big enough for every field (all angles), the chosen
+    mosaic and the target."""
     reach = max(math.hypot(*half_field(e["setup"])) for e in entries)
     reach = max(reach, max(math.hypot(*q) for p in mosaic for q in p["corners"]))
     if ext is not None:
         reach = max(reach, math.tan(ext[0] / 2 * D2R) * 1.1)
-    half = reach * float(fs["margin"])
-    fov = 2 * math.degrees(math.atan(half))
-    sky_cache = lib / "_calibration" / "astroplan" / "sky"
-    endpoints = list(fs["endpoints"]) or None
-    img, notes = skyimage.get(n["ra"], n["dec"], fov, sky_cache, size_px=int(fs["image_px"]), survey=fs["survey"],
-                              endpoints=endpoints, timeout_s=float(fs["timeout_s"]), offline=offline, fetch=fetch_sky,
-                              fallback=bool(fs["fallback"]))
-    for x in notes:
-        rep.info(x)
-    out.mkdir(parents=True, exist_ok=True)
-    title = tgt.name
-    images = [overview(out / "framing.png", n["ra"], n["dec"], img, half, entries, chosen, mosaic, tgt, n, title,
-                       bool(fs["labels"]))]
-    views = {}
-    for _i, e in enumerate(entries):
+    return reach * margin
+
+
+def _camera_views(out: Path, entries: list[dict], img, half: float, sky_get, tgt: T.Target, n: dict, angle: float,
+                  overlap: float, title: str) -> tuple[dict, list]:
+    """Each setup as its camera sees it; a small field gets its own close sky image, so it still has detail
+    (a wide one reuses the overview's). Returns the pictures by setup name, and in order."""
+    views, made = {}, []
+    for e in entries:
         s = e["setup"]
-        # each setup's own close image, so a small field still has detail (a wide one reuses the overview)
         hw, hh = half_field(s)
         W = hw * (e["cols"] - (e["cols"] - 1) * overlap)
         H = hh * (e["rows"] - (e["rows"] - 1) * overlap)
         own_half = math.hypot(W, H) * 1.05
         own = img
         if img is not None and own_half < 0.6 * half:
-            own, more = skyimage.get(n["ra"], n["dec"], 2 * math.degrees(math.atan(own_half)), sky_cache,
-                                     size_px=int(fs["image_px"]), survey=fs["survey"], endpoints=endpoints,
-                                     timeout_s=float(fs["timeout_s"]), offline=offline, fetch=fetch_sky,
-                                     fallback=bool(fs["fallback"]))
+            own, _more = sky_get(2 * math.degrees(math.atan(own_half)))
             if own is None:
                 own = img
         p = camera_view(out / f"camera_{_safe(s.name)}.png", own, s, angle, e["cols"], e["rows"], overlap, tgt, n, title)
         if p:
             views[s.name] = p
-            images.append(p)
-    _write_mosaic_csv(out / "mosaic.csv", best, n, angle, overlap)
-    lines = [f"{title} ({tgt.kind}): framing at {n['when']}, RA {n['ra']:.4f} Dec {n['dec']:+.4f} (J2000)",
-             f"camera angle {angle:.0f}° (the top of the frame, from north through east); overlap {overlap * 100:.0f}%",
-             (f"sky image: {img.label}, {img.fov_deg:.2f}° square ({img.source})" if img else
-              "sky image: none (" + notes[-1] + ")"), ""]
+            made.append(p)
+    return views, made
+
+
+def _setup_lines(entries: list[dict], chosen: int, ext, angle: float, overlap: float) -> list[str]:
+    """frame.txt's lines for each setup: its fit, readouts, mosaic coverage and the angle with fewest panels
+    (also kept on the entry as best_angle)."""
+    lines = []
     for i, e in enumerate(entries):
         s = e["setup"]
         mark = " (chosen)" if i == chosen else ""
@@ -528,6 +515,20 @@ def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, o
             if bn < ca * cr:
                 lines.append(f"   fewest panels for the whole target: {bn} at angle {ba:.0f}° ({ca * cr} at {angle:.0f}°)")
                 e["best_angle"] = ba
+    return lines
+
+
+def _frame_lines(title: str, tgt: T.Target, n: dict, angle: float, overlap: float, img, notes: list, entries: list,
+                 chosen: int, ext, warnings: list[str]) -> list[str]:
+    """frame.txt: the target and framing, each setup, the warnings, the chosen mosaic's panels and the look."""
+    from astrocore import skyimage
+    best = entries[chosen]
+    mosaic = best["panels"]
+    lines = [f"{title} ({tgt.kind}): framing at {n['when']}, RA {n['ra']:.4f} Dec {n['dec']:+.4f} (J2000)",
+             f"camera angle {angle:.0f}° (the top of the frame, from north through east); overlap {overlap * 100:.0f}%",
+             (f"sky image: {img.label}, {img.fov_deg:.2f}° square ({img.source})" if img else
+              "sky image: none (" + notes[-1] + ")"), ""]
+    lines += _setup_lines(entries, chosen, ext, angle, overlap)
     if warnings:
         lines += ["", "Warnings:"] + [f"  - {w}" for w in warnings]
     if len(mosaic) > 1:
@@ -540,16 +541,72 @@ def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, o
         lines += ["", f"{lk.name}: {lk.note}."]
     lines += ["", "framing.png: every setup over the sky (the thick edge is the frame's top); camera_*.png: each as "
               "the camera sees it. Catalogue objects are circled in green to check the image's orientation."]
+    return lines
+
+
+def _frame_json(tgt: T.Target, title: str, n: dict, angle: float, overlap: float, img, notes: list,
+                warnings: list[str], entries: list[dict], best: dict, views: dict) -> dict:
+    """frame.json's content."""
+    return {"target": tgt.to_dict(), "title": title, "when": n["when"], "ra": n["ra"], "dec": n["dec"],
+            "angle_deg": angle, "overlap_pct": overlap * 100, "chosen": best["setup"].name,
+            "sky_image": img.to_dict() if img else None, "notes": notes, "warnings": warnings,
+            "setups": [dict(e["setup"].to_dict(), fit=e["fit"], why=e["why"], lines=e["lines"], cols=e["cols"],
+                            rows=e["rows"], camera_view=views.get(e["setup"].name),
+                            best_angle=e.get("best_angle")) for e in entries],
+            "panels": [_panel_row(p, n) for p in best["panels"]]}
+
+
+def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, out: Path, rep, lib: Path,
+              offline: bool = False, fetch_sky=None, fetch=None, setup_name: str | None = None) -> dict:
+    """Write the framing pictures, mosaic.csv, frame.txt and frame.json for tgt into out."""
+    from astrocore import skyimage
+    from astrocore.events import write_json
+    fs = settings["frame"]
+    angle = float(fs["angle_deg"]) % 360
+    overlap = min(max(float(fs["overlap_pct"]) / 100.0, 0.0), 0.6)
+    want = parse_panels(fs["panels"])
+    seeing = float(settings["plan"]["seeing_arcsec"])
+    cache_hz = lib / "_calibration" / "astroplan" / "horizons"
+    n, err = position(tgt, day, at, settings, rep, cache_hz, lib, fetch)
+    if n is None:
+        return {"status": "ephemeris_failed", "error": err}
+    _sun_picture(tgt, n, day, lib, fs, rep, offline, fetch_sky)
+    ss = G.setups(settings)
+    for s in ss:
+        if s.note:
+            rep.warning(f"{s.name}: {s.note}")
+    ranking = G.rank(tgt, ss, n, seeing)
+    order = [r["setup"] for r in ranking]
+    chosen, failed = _chosen_setup(order, setup_name)
+    if failed:
+        return failed
+    ext = target_extent(tgt, n)
+    entries, warnings = _frame_entries(tgt, n, order, ranking, chosen, want, ext, angle, overlap, seeing)
+    best = entries[chosen]
+    mosaic = best["panels"]
+    half = _overview_half(entries, mosaic, ext, float(fs["margin"]))
+    sky_cache = lib / "_calibration" / "astroplan" / "sky"
+    endpoints = list(fs["endpoints"]) or None
+
+    def sky_get(fov):
+        return skyimage.get(n["ra"], n["dec"], fov, sky_cache, size_px=int(fs["image_px"]), survey=fs["survey"],
+                            endpoints=endpoints, timeout_s=float(fs["timeout_s"]), offline=offline, fetch=fetch_sky,
+                            fallback=bool(fs["fallback"]))
+    img, notes = sky_get(2 * math.degrees(math.atan(half)))
+    for x in notes:
+        rep.info(x)
+    out.mkdir(parents=True, exist_ok=True)
+    title = tgt.name
+    images = [overview(out / "framing.png", n["ra"], n["dec"], img, half, entries, chosen, mosaic, tgt, n, title,
+                       bool(fs["labels"]))]
+    views, made = _camera_views(out, entries, img, half, sky_get, tgt, n, angle, overlap, title)
+    images += made
+    _write_mosaic_csv(out / "mosaic.csv", best, n, angle, overlap)
+    lines = _frame_lines(title, tgt, n, angle, overlap, img, notes, entries, chosen, ext, warnings)
     (out / "frame.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     for w in warnings:
         rep.warning(w)
-    res = {"target": tgt.to_dict(), "title": title, "when": n["when"], "ra": n["ra"], "dec": n["dec"],
-           "angle_deg": angle, "overlap_pct": overlap * 100, "chosen": best["setup"].name,
-           "sky_image": img.to_dict() if img else None, "notes": notes, "warnings": warnings,
-           "setups": [dict(e["setup"].to_dict(), fit=e["fit"], why=e["why"], lines=e["lines"], cols=e["cols"],
-                           rows=e["rows"], camera_view=views.get(e["setup"].name),
-                           best_angle=e.get("best_angle")) for e in entries],
-           "panels": [_panel_row(p, n) for p in mosaic]}
+    res = _frame_json(tgt, title, n, angle, overlap, img, notes, warnings, entries, best, views)
     write_json(out / "frame.json", res)
     return {"status": "ok", "result": res, "text": lines,
             "outputs": {"text": str(out / "frame.txt"), "json": str(out / "frame.json"),
