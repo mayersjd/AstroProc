@@ -197,9 +197,14 @@ def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, blo
         # the inner corona is always bright; its steep gradient only looks like
         # noise to the estimate above, so it is never faded
         rr = radius_map(lum.shape, center) / r_moon
-        alpha = np.where(rr >= 1.0, np.maximum(alpha, 1 - _smooth01((rr - 1.2) / 0.2)), alpha)
+        quality = alpha.copy()
+        alpha = np.maximum(alpha, 1 - _smooth01((rr - 1.2) / 0.2))
     alpha[~valid] = 0
-    return {"alpha": alpha, "log_snr": ls_full, "snr_blocks": snr}
+    if center is None:
+        quality = alpha
+    quality[~valid] = 0
+    # alpha: what the pictures show; quality: the same before the inner corona is forced visible
+    return {"alpha": alpha, "quality": quality, "log_snr": ls_full, "snr_blocks": snr}
 
 
 def chroma(rad_wb: np.ndarray, valid: np.ndarray, log_snr: np.ndarray, alpha: np.ndarray) -> np.ndarray:
@@ -828,7 +833,7 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     disk_r = r
     mode_disk, r_sun = hs.get("moon_disk", "moon"), geo.get("r_sun")
     if mode_disk in ("sun", "prominences") and r_sun and r_sun < r:
-        disk_r = disk_radius(valid & (qm["alpha"] > 0.5), ratio, moon_c, r, r_sun, mode_disk)
+        disk_r = disk_radius(valid & (qm["quality"] > 0.5), ratio, moon_c, r, r_sun, mode_disk)
     del rad_wb, ratio
 
     layer = None
