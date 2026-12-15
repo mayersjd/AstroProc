@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.8
+
+- Split the sky list's altitude pass into smaller helpers. The sky list is unchanged (#104).
+
 ## 1.3.7
 
 - Split the night-by-night plan (plan.nights) into smaller helpers; the plans are unchanged (#104)
