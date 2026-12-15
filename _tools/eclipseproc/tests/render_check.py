@@ -35,6 +35,26 @@ def check_dynamic_range() -> None:
     assert render.dynamic_range(noise_only, valid) == 0.0     # nothing above the noise
 
 
+def check_enhanced_limb() -> None:
+    """A smooth corona with no structure: the enhanced look has no bright ring along the black disk."""
+    from eclipseproc.config import load_config
+    hs = load_config()["hdr"]
+    rng = np.random.default_rng(2)
+    h, w, c, rm = 900, 900, (450.0, 450.0), 200.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    # steep power-law falloff; data reaches a little inside the disk, as near the contacts
+    lum = 1000 * (np.maximum(r, 0.96 * rm) / rm) ** -4.0 * (1 + rng.normal(0, 0.002, (h, w)))
+    rgb = np.repeat(lum[..., None], 3, -1).astype(np.float32)
+    y = render.look_enhanced(rgb, r > 0.96 * rm, c, rm, hs).mean(axis=-1)
+
+    def ring(a, b):
+        return float(y[(r >= rm + a) & (r < rm + b)].mean())
+    near, beyond = ring(0, 4), ring(10, 40)
+    print(f"enhanced look of a smooth corona: {near:.3f} within 4 px of the disk, {beyond:.3f} at 10-40 px")
+    assert abs(near - beyond) < 0.05, (near, beyond)
+
+
 def main() -> int:
     checks = [(n, f) for n, f in sorted(globals().items()) if n.startswith("check_") and callable(f)]
     for name, fn in checks:
