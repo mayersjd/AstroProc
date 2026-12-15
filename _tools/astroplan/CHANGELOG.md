@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.9
+
+- The lunar eclipse shooting plan (`shoot.lunar_plan`) is split into smaller helpers (complexity 29 to 8). The plan is unchanged.
+
 ## 1.3.8
 
 - Split the sky list's altitude pass into smaller helpers. The sky list is unchanged (#104).
