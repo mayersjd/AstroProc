@@ -272,32 +272,24 @@ def eclipse_type(frames: list[Frame], cfg: InventoryConfig, notes: list[str]) ->
     return from_frames
 
 
-def temporal_pass(frames: list[Frame], cfg: InventoryConfig, etype: str = "total") -> dict | None:
-    """Use the time window of ring-shaped frames (totality, or the annular ring of
-    fire) to refine classes. Returns that window, or None (partial-only eclipse)."""
-    centre = CENTRE_CLASS.get(etype)
+def _ring_frames_follow(frames: list[Frame], centre: str | None) -> None:
+    """Ring frames take the eclipse type's ring class; with no ring (a partial eclipse) they're partials."""
     other = {"totality": "annular", "annular": "totality"}
-    for f in frames:                    # the ring frames follow the eclipse type
-        if f.auto_class in other:
-            if centre is None:
-                f.auto_class = "partial"
-                f.add_note("ring around the Moon, but the eclipse is partial here: check")
-            elif f.auto_class != centre:
-                f.auto_class = centre
-    lights = [f for f in frames if f.auto_class in LIGHT_CLASSES and f.time]
-    if not lights:
-        return None
-    t_first = min(f.time for f in lights)
-    t_last = (max(f.time for f in lights) - t_first).total_seconds()
     for f in frames:
-        if f.time:
-            f.t_rel_s = round((f.time - t_first).total_seconds(), 3)
+        if f.auto_class not in other:
+            continue
+        if centre is None:
+            f.auto_class = "partial"
+            f.add_note("ring around the Moon, but the eclipse is partial here: check")
+        elif f.auto_class != centre:
+            f.auto_class = centre
 
-    # Faint lights: frames with no detectable signal, taken during the eclipse
-    # sequence with the same ISO and exposure as clearly detected partials, are
-    # almost certainly thin crescents near the limb rather than darks.
-    # Settings are learned only away from totality, where unringed short
-    # totality exposures could otherwise masquerade as partials.
+
+def _faint_lights(frames: list[Frame], lights: list[Frame], cfg: InventoryConfig, t_last: float) -> None:
+    """Frames with no detectable signal, taken during the eclipse sequence with the same ISO and exposure
+    as clearly detected partials, are almost certainly thin crescents near the limb rather than darks.
+    Settings are learned only away from totality, where unringed short totality exposures could
+    otherwise masquerade as partials."""
     ring_t = [f.t_rel_s for f in lights if f.auto_class == "totality"]
     lo, hi = (min(ring_t) - 60, max(ring_t) + 60) if ring_t else (1.0, 0.0)
     partial_settings = Counter((f.iso, fmt_exposure(f.exposure_s)) for f in lights
@@ -311,31 +303,52 @@ def temporal_pass(frames: list[Frame], cfg: InventoryConfig, etype: str = "total
             else:
                 f.add_note("CHECK: no signal found, but taken during the eclipse sequence")
 
+
+def _in_ring_window(f: Frame, cfg: InventoryConfig, centre: str, t0: float, t1: float) -> None:
+    """One frame's class from when it was taken against the ring window (t0 to t1)."""
+    t = f.t_rel_s
+    # A frame that only looks like a flat (no folder hint) during totality is
+    # an overexposed corona frame: saturated almost everywhere, no clear Moon.
+    if (centre == "totality" and f.auto_class == "flat" and not _in_calibration_folder(f, cfg)
+            and t0 <= t <= t1):
+        f.auto_class = "totality"
+        f.add_note("looked like a flat, but taken during totality (saturated corona?)")
+        return
+    if f.auto_class not in LIGHT_CLASSES:
+        return
+    near_start = t0 - cfg.contact_margin <= t <= t0 + cfg.contact_pad
+    near_end = t1 - cfg.contact_pad <= t <= t1 + cfg.contact_margin
+    if near_start or near_end:
+        f.auto_class = "contact"
+    elif t0 < t < t1 and f.auto_class == "partial":
+        word = "totality" if centre == "totality" else "annularity"
+        f.auto_class = centre
+        f.add_note(f"inside the {word} window but no closed ring found"
+                   + (" (short exposure?)" if centre == "totality" else " (thin ring, beads?)"))
+
+
+def temporal_pass(frames: list[Frame], cfg: InventoryConfig, etype: str = "total") -> dict | None:
+    """Use the time window of ring-shaped frames (totality, or the annular ring of
+    fire) to refine classes. Returns that window, or None (partial-only eclipse)."""
+    centre = CENTRE_CLASS.get(etype)
+    _ring_frames_follow(frames, centre)
+    lights = [f for f in frames if f.auto_class in LIGHT_CLASSES and f.time]
+    if not lights:
+        return None
+    t_first = min(f.time for f in lights)
+    t_last = (max(f.time for f in lights) - t_first).total_seconds()
+    for f in frames:
+        if f.time:
+            f.t_rel_s = round((f.time - t_first).total_seconds(), 3)
+    _faint_lights(frames, lights, cfg, t_last)
+
     ring = [f.t_rel_s for f in lights if f.auto_class == centre] if centre else []
     if not ring:
         return None
     t0, t1 = min(ring), max(ring)
-    word = "totality" if centre == "totality" else "annularity"
     for f in frames:
-        if math.isnan(f.t_rel_s):
-            continue
-        t = f.t_rel_s
-        # A frame that only looks like a flat (no folder hint) during totality is
-        # an overexposed corona frame: saturated almost everywhere, no clear Moon.
-        if (centre == "totality" and f.auto_class == "flat" and not _in_calibration_folder(f, cfg)
-                and t0 <= t <= t1):
-            f.auto_class = "totality"
-            f.add_note("looked like a flat, but taken during totality (saturated corona?)")
-            continue
-        if f.auto_class in LIGHT_CLASSES:
-            near_start = t0 - cfg.contact_margin <= t <= t0 + cfg.contact_pad
-            near_end = t1 - cfg.contact_pad <= t <= t1 + cfg.contact_margin
-            if near_start or near_end:
-                f.auto_class = "contact"
-            elif t0 < t < t1 and f.auto_class == "partial":
-                f.auto_class = centre
-                f.add_note(f"inside the {word} window but no closed ring found"
-                           + (" (short exposure?)" if centre == "totality" else " (thin ring, beads?)"))
+        if not math.isnan(f.t_rel_s):
+            _in_ring_window(f, cfg, centre, t0, t1)
     return {"start_rel_s": t0, "end_rel_s": t1, "duration_s": round(t1 - t0, 1),
             "start": (t_first + _td(t0)).isoformat(timespec="seconds"),
             "end": (t_first + _td(t1)).isoformat(timespec="seconds")}
