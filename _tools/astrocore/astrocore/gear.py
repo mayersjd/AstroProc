@@ -757,25 +757,47 @@ def resolve(gear: dict, setup: str | dict) -> Setup | None:
     opt = _by_name(gear, "optics", s.get("optic"))
     if not cam or not opt:
         return None
-    accs = [a for a in (_by_name(gear, "accessories", n) for n in s.get("accessories") or []) if a]
+    accs = _parts(gear, "accessories", s.get("accessories"))
     mount = _by_name(gear, "mounts", s.get("mount"))
     native = _num(s.get("focal_mm")) or _num(opt.get("focal_mm")) or 0.0
-    factor = 1.0
-    for a in accs:
-        factor *= _num(a.get("factor", 1.0)) or 1.0
-    ap = _num(opt.get("aperture_mm"))
-    if not ap and _pos(opt.get("f_number")) and native:
-        ap = native / float(opt["f_number"])
-    flts = [f for f in (_by_name(gear, "filters", n) for n in s.get("filters") or []) if f]
-    wheel = [f for f in (_by_name(gear, "filters", n) for n in s.get("wheel") or []) if f]
+    factor = _focal_factor(accs)
+    ap = _aperture(opt, native)
+    flts = _parts(gear, "filters", s.get("filters"))
+    wheel = _parts(gear, "filters", s.get("wheel"))
     mirrored = bool(s.get("mirrored")) or any(a.get("mirrors") for a in [*accs, *flts])
-    lo, hi = _num(opt.get("focal_min_mm")), _num(opt.get("focal_max_mm"))
-    zoom = (lo, hi) if opt.get("kind") == "lens" and lo and hi and not _num(s.get("focal_mm")) else None
+    zoom = _zoom_range(s, opt)
     return Setup(name=s["name"], camera=cam, optic=opt, accessories=accs, mount=mount,
                  focal_mm=native * factor, native_focal_mm=native, aperture_mm=ap,
                  pixel_um=camera_pixel_um(cam), sensor_mm=camera_sensor_mm(cam),
                  locked=_is_locked(s), mirrored=mirrored, note=str(s.get("note", "")), zoom=zoom,
                  filters=flts, wheel=wheel, retired=is_retired(gear, s))
+
+
+def _parts(gear: dict, kind: str, names) -> list[dict]:
+    """The named parts of a kind that are in the gear file (names not found are left out)."""
+    return [p for p in (_by_name(gear, kind, n) for n in names or []) if p]
+
+
+def _focal_factor(accs: list[dict]) -> float:
+    """What the accessories (Barlows, reducers) multiply the focal length by."""
+    factor = 1.0
+    for a in accs:
+        factor *= _num(a.get("factor", 1.0)) or 1.0
+    return factor
+
+
+def _aperture(opt: dict, native: float):
+    """The optic's aperture: as given, else from its f-number and the focal length."""
+    ap = _num(opt.get("aperture_mm"))
+    if not ap and _pos(opt.get("f_number")) and native:
+        ap = native / float(opt["f_number"])
+    return ap
+
+
+def _zoom_range(s: dict, opt: dict):
+    """A zoom lens's (shortest, longest) focal length, when the setup doesn't fix one; else None."""
+    lo, hi = _num(opt.get("focal_min_mm")), _num(opt.get("focal_max_mm"))
+    return (lo, hi) if opt.get("kind") == "lens" and lo and hi and not _num(s.get("focal_mm")) else None
 
 
 def setups(gear: dict, retired: bool = False) -> list[Setup]:
