@@ -17,6 +17,7 @@ Classes: light, reject (a light graded out), bias, dark, flat, error.
 from __future__ import annotations
 
 import csv
+import functools
 import math
 import statistics
 import sys
@@ -270,22 +271,17 @@ def flat_check(light_smalls: list[np.ndarray], cands: list[tuple[CL.CalSet, CL.C
 
 # --------------------------------------------------------------------------- calibration plan
 
-def plan_group(name: str, fs: list[Frame], sets: list[CL.CalSet], night: str, settings: dict,
-               smalls: dict[str, np.ndarray], flat_cache: dict) -> dict:
-    inv, cs = settings["inventory"], settings["calibrate"]
-    lights = [f for f in fs if f.cls == "light"] or fs
-    f0 = lights[0]
-    camera, iso, optics = f0.camera, f0.iso, f0.optics
-    exp = statistics.median(f.exposure_s for f in lights if math.isfinite(f.exposure_s)) \
+def _lights_exposure(lights: list[Frame]) -> float:
+    """The lights' median exposure (NaN when none is known)."""
+    return statistics.median(f.exposure_s for f in lights if math.isfinite(f.exposure_s)) \
         if any(math.isfinite(f.exposure_s) for f in lights) else float("nan")
-    tol = cs["dark_exposure_tolerance"]
-    notes = []
-    row = {"group": name, "frames": sum(f.cls == "light" for f in fs), "camera": camera, "iso": iso,
-           "exposure_s": exp, "optics": optics, "dark_scale": "", "flat_score": "", "flat_alternatives": ""}
 
-    bias = CL.candidates(sets, "bias", camera, iso, exp, night)
-    row["bias"] = bias[0].id if bias else "none"
-    dark = CL.candidates(sets, "dark", camera, iso, exp, night, tol=tol)
+
+def _plan_dark(row: dict, notes: list, sets: list[CL.CalSet], camera, iso, exp: float, night: str, cs: dict,
+               bias: list) -> tuple[list, CL.CalSet | None]:
+    """The group's dark: one at its exposure, else a well-averaged one scaled to it, else none (with a note).
+    Fills the row's dark and dark scale; returns the matching darks and the one for scaling."""
+    dark = CL.candidates(sets, "dark", camera, iso, exp, night, tol=cs["dark_exposure_tolerance"])
     few = cs["min_dark_frames"]
     near = CL.nearest_dark_for_scaling(sets, camera, iso, exp, night, few) if cs["scale_darks"] and bias else None
     if dark and len(dark[0].files) < few and near is not None and len(near.files) >= few \
@@ -296,55 +292,91 @@ def plan_group(name: str, fs: list[Frame], sets: list[CL.CalSet], night: str, se
         dark = []
     if dark:
         row["dark"] = dark[0].id
+    elif near is not None:
+        row["dark"] = near.id
+        row["dark_scale"] = f"{exp / near.exposure_s:.4g}"
+        notes.append(f"no {CL.fmt_exposure(exp)} dark at ISO{iso}: dark current scaled from {CL.fmt_exposure(near.exposure_s)}")
     else:
-        if near is not None:
-            row["dark"] = near.id
-            row["dark_scale"] = f"{exp / near.exposure_s:.4g}"
-            notes.append(f"no {CL.fmt_exposure(exp)} dark at ISO{iso}: dark current scaled from {CL.fmt_exposure(near.exposure_s)}")
-        else:
-            row["dark"] = "none"
-            notes.append(f"no dark at ISO{iso}" + (" (bias only)" if bias else " and no bias (camera black level only)"))
+        row["dark"] = "none"
+        notes.append(f"no dark at ISO{iso}" + (" (bias only)" if bias else " and no bias (camera black level only)"))
+    return dark, near
 
-    flats = CL.candidates(sets, "flat", camera, iso, exp, night, optics=optics)
-    if flats:
 
-        def under(fl: CL.CalSet) -> tuple[CL.CalSet | None, CL.CalSet | None]:
-            fd = CL.candidates(sets, "flat_dark", camera, fl.iso, fl.exposure_s, fl.date or night, tol=tol)
-            fb = CL.candidates(sets, "bias", camera, fl.iso, fl.exposure_s, fl.date or night)
-            return (fd[0] if fd else None), (fb[0] if fb else None)
+def _flat_under(sets: list[CL.CalSet], camera, tol: float, night: str,
+                fl: CL.CalSet) -> tuple[CL.CalSet | None, CL.CalSet | None]:
+    """A flat's own dark flat and bias, if there are any."""
+    fd = CL.candidates(sets, "flat_dark", camera, fl.iso, fl.exposure_s, fl.date or night, tol=tol)
+    fb = CL.candidates(sets, "bias", camera, fl.iso, fl.exposure_s, fl.date or night)
+    return (fd[0] if fd else None), (fb[0] if fb else None)
 
-        chosen = flats[0]
-        if inv["flat_check"]:
-            ls = sorted((f for f in lights if f.path in smalls),
-                        key=lambda f: -(f.score if math.isfinite(f.score) else 0))[:8]
-            pairs = [(fl, under(fl)[0] or under(fl)[1]) for fl in flats[:6]]
-            # the lights' own offset comes out first: their dark at this exposure, else their bias,
-            # else the dark that is scaled to it (its offset is right, its dark current small here)
-            lights_under = dark[0] if dark else (bias[0] if bias else near)
-            scores = flat_check([smalls[f.path] for f in ls], pairs, inv["flat_check_frames"], flat_cache,
-                                lights_under)
-            ranked = sorted((s for s in flats[:6] if s.id in scores), key=lambda s: scores[s.id])
-            if ranked:
-                best = scores[ranked[0].id]
-                # among flats that fit about as well as the best, take the one closest in time
-                close = [s for s in ranked if scores[s.id] <= best * 1.15]
-                chosen = min(close, key=lambda s: (s.source != "session", CL._days(s.date, night)))
-                row["flat_score"] = f"{scores[chosen.id]:.4f}"
-                alts = [f"{s.id} ({scores[s.id]:.4f})" for s in ranked if s is not chosen]
-                alts.append(f"no flat ({scores['none']:.4f})")
-                row["flat_alternatives"] = "; ".join(alts)
-                if scores.get("none", float("inf")) <= scores[chosen.id]:
-                    notes.append(f"CHECK flat: the lights' background fits no flat at all as well as {chosen.id} "
-                                 f"({scores['none']:.4f} vs {scores[chosen.id]:.4f})")
-        row["flat"] = chosen.id
-        fd, fb = under(chosen)
-        row["flat_dark"] = fd.id if fd else "none"
-        row["flat_bias"] = fb.id if fb else "none"
-        if not fd and not fb:
-            notes.append("flat has no dark flat or bias: camera black level subtracted")
-    else:
+
+def _checked_flat(row: dict, notes: list, flats: list, under, lights: list[Frame], lights_under, night: str,
+                  inv: dict, smalls: dict, flat_cache: dict) -> CL.CalSet:
+    """The flat that best evens out the lights' background, among those that fit about as well as the best the
+    one closest in time; fills the row's flat score and alternatives. The first flat when none can be checked."""
+    chosen = flats[0]
+    ls = sorted((f for f in lights if f.path in smalls),
+                key=lambda f: -(f.score if math.isfinite(f.score) else 0))[:8]
+    pairs = [(fl, under(fl)[0] or under(fl)[1]) for fl in flats[:6]]
+    scores = flat_check([smalls[f.path] for f in ls], pairs, inv["flat_check_frames"], flat_cache,
+                        lights_under)
+    ranked = sorted((s for s in flats[:6] if s.id in scores), key=lambda s: scores[s.id])
+    if ranked:
+        best = scores[ranked[0].id]
+        # among flats that fit about as well as the best, take the one closest in time
+        close = [s for s in ranked if scores[s.id] <= best * 1.15]
+        chosen = min(close, key=lambda s: (s.source != "session", CL._days(s.date, night)))
+        row["flat_score"] = f"{scores[chosen.id]:.4f}"
+        alts = [f"{s.id} ({scores[s.id]:.4f})" for s in ranked if s is not chosen]
+        alts.append(f"no flat ({scores['none']:.4f})")
+        row["flat_alternatives"] = "; ".join(alts)
+        if scores.get("none", float("inf")) <= scores[chosen.id]:
+            notes.append(f"CHECK flat: the lights' background fits no flat at all as well as {chosen.id} "
+                         f"({scores['none']:.4f} vs {scores[chosen.id]:.4f})")
+    return chosen
+
+
+def _plan_flat(row: dict, notes: list, sets: list[CL.CalSet], lights: list[Frame], night: str, settings: dict,
+               smalls: dict, flat_cache: dict, lights_under) -> None:
+    """The group's flat and the flat's own dark flat and bias, or none (with a note); fills the row."""
+    inv, tol = settings["inventory"], settings["calibrate"]["dark_exposure_tolerance"]
+    f0 = lights[0]
+    camera, optics = f0.camera, f0.optics
+    flats = CL.candidates(sets, "flat", camera, f0.iso, row["exposure_s"], night, optics=optics)
+    if not flats:
         row.update(flat="none", flat_dark="none", flat_bias="none")
         notes.append(f"no flats for optics '{optics}': vignetting and dust will not be corrected")
+        return
+    under = functools.partial(_flat_under, sets, camera, tol, night)
+    chosen = flats[0]
+    if inv["flat_check"]:
+        chosen = _checked_flat(row, notes, flats, under, lights, lights_under(), night, inv, smalls, flat_cache)
+    row["flat"] = chosen.id
+    fd, fb = under(chosen)
+    row["flat_dark"] = fd.id if fd else "none"
+    row["flat_bias"] = fb.id if fb else "none"
+    if not fd and not fb:
+        notes.append("flat has no dark flat or bias: camera black level subtracted")
+
+
+def plan_group(name: str, fs: list[Frame], sets: list[CL.CalSet], night: str, settings: dict,
+               smalls: dict[str, np.ndarray], flat_cache: dict) -> dict:
+    cs = settings["calibrate"]
+    lights = [f for f in fs if f.cls == "light"] or fs
+    f0 = lights[0]
+    camera, iso, optics = f0.camera, f0.iso, f0.optics
+    exp = _lights_exposure(lights)
+    notes = []
+    row = {"group": name, "frames": sum(f.cls == "light" for f in fs), "camera": camera, "iso": iso,
+           "exposure_s": exp, "optics": optics, "dark_scale": "", "flat_score": "", "flat_alternatives": ""}
+
+    bias = CL.candidates(sets, "bias", camera, iso, exp, night)
+    row["bias"] = bias[0].id if bias else "none"
+    dark, near = _plan_dark(row, notes, sets, camera, iso, exp, night, cs, bias)
+    # the lights' own offset comes out first: their dark at this exposure, else their bias,
+    # else the dark that is scaled to it (its offset is right, its dark current small here)
+    _plan_flat(row, notes, sets, lights, night, settings, smalls, flat_cache,
+               lambda: dark[0] if dark else (bias[0] if bias else near))
     row["notes"] = "; ".join(notes)
     for r in PLAN_ROLES:
         row[f"auto_{r}"] = row[r]
