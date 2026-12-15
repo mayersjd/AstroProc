@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.23
+
+- The calibration plan check's `plan_check` is split into smaller helpers (complexity 33 to 10). Its findings are unchanged.
+
 ## 1.27.22
 
 - Split the mosaic's assemble into smaller helpers. Mosaics and their reports are unchanged (#104).
