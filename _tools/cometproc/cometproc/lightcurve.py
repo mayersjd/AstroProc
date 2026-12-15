@@ -94,9 +94,7 @@ def night_rows(comet_dir: Path) -> tuple[list[dict], list[str]]:
 def fit_law(rows: list[dict], n_fixed: float = 4.0, min_nights: int = 3) -> dict:
     """H and n of m = H + 5 log10 Δ + 2.5 n log10 r from the nights' total magnitudes (weighted
     by 1/error², errors floored at 0.05 mag)."""
-    pts = [(r["m1"], max(r["m1_error"] or 0.1, 0.05), r["r_au"], r["delta_au"]) for r in rows
-           if _finite(r.get("m1")) and _finite(r.get("r_au")) and _finite(r.get("delta_au")) and r["r_au"] > 0
-           and r["delta_au"] > 0]
+    pts = _law_points(rows)
     if not pts:
         return {"ok": False, "error": "no night has a magnitude and distances", "nights": 0}
     y = [m - 5 * math.log10(d) for m, _, _, d in pts]                 # reduced magnitude
@@ -104,28 +102,46 @@ def fit_law(rows: list[dict], n_fixed: float = 4.0, min_nights: int = 3) -> dict
     w = [1 / e ** 2 for _, e, _, _ in pts]
     span = (max(x) - min(x)) / 2.5
     if len(pts) >= min_nights and span >= 0.01:
-        sw, sx, sy = sum(w), sum(wi * xi for wi, xi in zip(w, x, strict=True)), sum(wi * yi for wi, yi in zip(w, y, strict=True))
-        sxx = sum(wi * xi * xi for wi, xi in zip(w, x, strict=True))
-        sxy = sum(wi * xi * yi for wi, xi, yi in zip(w, x, y, strict=True))
-        det = sw * sxx - sx * sx
-        n = (sw * sxy - sx * sy) / det
-        h = (sy - n * sx) / sw
-        res = [yi - (h + n * xi) for xi, yi in zip(x, y, strict=True)]
-        dof = max(len(pts) - 2, 1)
-        chi = sum(wi * ri * ri for wi, ri in zip(w, res, strict=True)) / dof
-        scale = max(chi, 1.0)                                          # errors too small for the scatter: widen
-        return {"ok": True, "H": h, "n": n, "H_error": math.sqrt(scale * sxx / det), "n_error": math.sqrt(scale * sw / det),
-                "n_fitted": True, "nights": len(pts), "rms_mag": math.sqrt(sum(ri * ri for ri in res) / len(res)),
-                "log_r_span": span}
+        return _fit_law_free(x, y, w, span)
+    return _fit_law_fixed(x, y, w, span, n_fixed, min_nights)
+
+
+def _law_points(rows: list[dict]) -> list[tuple]:
+    """(magnitude, error floored at 0.05, r, Δ) for each night with a magnitude and both distances."""
+    return [(r["m1"], max(r["m1_error"] or 0.1, 0.05), r["r_au"], r["delta_au"]) for r in rows
+            if _finite(r.get("m1")) and _finite(r.get("r_au")) and _finite(r.get("delta_au")) and r["r_au"] > 0
+            and r["delta_au"] > 0]
+
+
+def _fit_law_free(x: list[float], y: list[float], w: list[float], span: float) -> dict:
+    """The weighted straight-line fit of H and n, errors widened when the scatter is larger than they say."""
+    sw, sx, sy = sum(w), sum(wi * xi for wi, xi in zip(w, x, strict=True)), sum(wi * yi for wi, yi in zip(w, y, strict=True))
+    sxx = sum(wi * xi * xi for wi, xi in zip(w, x, strict=True))
+    sxy = sum(wi * xi * yi for wi, xi, yi in zip(w, x, y, strict=True))
+    det = sw * sxx - sx * sx
+    n = (sw * sxy - sx * sy) / det
+    h = (sy - n * sx) / sw
+    res = [yi - (h + n * xi) for xi, yi in zip(x, y, strict=True)]
+    dof = max(len(x) - 2, 1)
+    chi = sum(wi * ri * ri for wi, ri in zip(w, res, strict=True)) / dof
+    scale = max(chi, 1.0)                                          # errors too small for the scatter: widen
+    return {"ok": True, "H": h, "n": n, "H_error": math.sqrt(scale * sxx / det), "n_error": math.sqrt(scale * sw / det),
+            "n_fitted": True, "nights": len(x), "rms_mag": math.sqrt(sum(ri * ri for ri in res) / len(res)),
+            "log_r_span": span}
+
+
+def _fit_law_fixed(x: list[float], y: list[float], w: list[float], span: float, n_fixed: float,
+                   min_nights: int) -> dict:
+    """H with n held at n_fixed, when there are too few nights or they span too little distance."""
     n = float(n_fixed)
     sw = sum(w)
     h = sum(wi * (yi - n * xi) for wi, xi, yi in zip(w, x, y, strict=True)) / sw
     res = [yi - (h + n * xi) for xi, yi in zip(x, y, strict=True)]
-    why = (f"only {len(pts)} night{'s' if len(pts) != 1 else ''} with a magnitude" if len(pts) < min_nights
+    why = (f"only {len(x)} night{'s' if len(x) != 1 else ''} with a magnitude" if len(x) < min_nights
            else f"the nights span too little distance from the Sun (log r {span:.3f})")
-    return {"ok": True, "H": h, "n": n, "H_error": math.sqrt(1 / sw) if len(pts) == 1 else
+    return {"ok": True, "H": h, "n": n, "H_error": math.sqrt(1 / sw) if len(x) == 1 else
             max(math.sqrt(1 / sw), math.sqrt(sum(ri * ri for ri in res) / max(len(res) - 1, 1) / len(res))),
-            "n_error": None, "n_fitted": False, "nights": len(pts),
+            "n_error": None, "n_fitted": False, "nights": len(x),
             "rms_mag": math.sqrt(sum(ri * ri for ri in res) / len(res)), "log_r_span": span,
             "note": f"n held at {n:g} ({why})"}
 
