@@ -120,8 +120,11 @@ def parse(text: str, tools: dict[str, Tool], default_root: str = "") -> Result:
     return _options(tool, command, rest, default_root)
 
 
-def _options(tool: Tool, command: str, words: list[str], default_root: str = "") -> Result:
-    name = f"{tool.name} {command}"
+class _OptionError(Exception):
+    """A typed command's options can't be used; the message says why."""
+
+
+def _new_job(tool: Tool, command: str) -> Job:
     job = Job(tool=tool.name, command=command)
     ex = tool.extra(command)
     if ex:
@@ -130,7 +133,50 @@ def _options(tool: Tool, command: str, words: list[str], default_root: str = "")
         job.gear_setup = "auto"
     if tool.supports(command, "--site-name"):
         job.site_name = "auto"
-    positionals = [o for o in tool.options.get(command, []) if o.positional]
+    return job
+
+
+def _takes_next(words: list[str], i: int) -> bool:
+    """Whether words[i] is a value and not the next option."""
+    return i < len(words) and not (words[i].startswith("--") or (words[i].startswith("-") and len(words[i]) == 2
+                                                                  and words[i][1].isalpha()))
+
+
+def _option_value(spec: OptionSpec, inline: str, words: list[str], i: int):
+    """(the option's value, the index after it)."""
+    long = spec.flag
+    if spec.metavar is None:
+        if inline:
+            raise _OptionError(f"{long} is a switch: it takes no value.")
+        return True, i
+    if inline:
+        val = inline
+    elif _takes_next(words, i):
+        val = words[i]
+        i += 1
+    else:
+        raise _OptionError(f"{long} needs a value ({spec.metavar or 'a value'}) after it.")
+    if spec.choices and val not in spec.choices:
+        raise _OptionError(f"{long} takes one of {', '.join(spec.choices)}, not {val}.")
+    return val, i
+
+
+def _set_value(inline: str, words: list[str], i: int):
+    """(--set's SECTION.KEY=VALUE, the index after it)."""
+    val = inline or (words[i] if i < len(words) else "")
+    if not val or (not inline and val.startswith("-")):
+        raise _OptionError("--set needs SECTION.KEY=VALUE after it.")
+    return val, i + (0 if inline else 1)
+
+
+def _unknown_option(tool: Tool, command: str, name: str, flag: str) -> str:
+    known = [f for o in tool.options.get(command, []) if not o.positional for f in o.flags]
+    return f"{name} has no option {flag}." + (_near(flag, known) or
+                                               " Type help " + tool.name + " " + command + " for its options.")
+
+
+def _parse_words(job: Job, tool: Tool, command: str, name: str, words: list[str]):
+    """Set the job's options from the typed words; returns (bare values, --set arguments)."""
     extra: list[str] = []
     values: list[str] = []
     i = 0
@@ -142,38 +188,29 @@ def _options(tool: Tool, command: str, words: list[str], default_root: str = "")
             continue
         flag, _, inline = w.partition("=")
         if flag in OWN_FLAGS:
-            return _error(f"Leave out {flag}: {OWN_FLAGS[flag]}.")
+            raise _OptionError(f"Leave out {flag}: {OWN_FLAGS[flag]}.")
         if flag == "--set" and tool.supports(command, "--set"):
-            val = inline or (words[i] if i < len(words) else "")
-            if not val or (not inline and val.startswith("-")):
-                return _error("--set needs SECTION.KEY=VALUE after it.")
-            i += 0 if inline else 1
+            val, i = _set_value(inline, words, i)
             extra += ["--set", val]
             continue
         spec = _spec(tool, command, flag)
         if spec is None:
-            known = [f for o in tool.options.get(command, []) if not o.positional for f in o.flags]
-            return _error(f"{name} has no option {flag}." + (_near(flag, known) or
-                                                             " Type help " + tool.name + " " + command + " for its options."))
-        long = spec.flag
-        if spec.metavar is None:
-            if inline:
-                return _error(f"{long} is a switch: it takes no value.")
-            val = True
-        else:
-            if inline:
-                val = inline
-            elif i < len(words) and not (words[i].startswith("--") or (words[i].startswith("-") and len(words[i]) == 2
-                                                                         and words[i][1].isalpha())):
-                val = words[i]
-                i += 1
-            else:
-                return _error(f"{long} needs a value ({spec.metavar or 'a value'}) after it.")
-            if spec.choices and val not in spec.choices:
-                return _error(f"{long} takes one of {', '.join(spec.choices)}, not {val}.")
-        problem = _set(job, tool, command, long, val, spec)
+            raise _OptionError(_unknown_option(tool, command, name, flag))
+        val, i = _option_value(spec, inline, words, i)
+        problem = _set(job, tool, command, spec.flag, val, spec)
         if problem:
-            return _error(problem)
+            raise _OptionError(problem)
+    return values, extra
+
+
+def _options(tool: Tool, command: str, words: list[str], default_root: str = "") -> Result:
+    name = f"{tool.name} {command}"
+    job = _new_job(tool, command)
+    positionals = [o for o in tool.options.get(command, []) if o.positional]
+    try:
+        values, extra = _parse_words(job, tool, command, name, words)
+    except _OptionError as e:
+        return _error(str(e))
     if values:
         if not positionals:
             return _error(f"{name} takes no {'value' if len(values) == 1 else 'values'} without an option: "
