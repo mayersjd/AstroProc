@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.24
+
+- The whole-disc extraction (`lucky.stack.extract_disc`) is split into smaller helpers (complexity 33 to 11). Its results are unchanged.
+
 ## 1.27.23
 
 - The calibration plan check's `plan_check` is split into smaller helpers (complexity 33 to 10). Its findings are unchanged.
