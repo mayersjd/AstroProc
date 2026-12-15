@@ -465,24 +465,15 @@ class PartEditor(QWidget):
             i = w.findData(str(v)) if v else 0
             w.setCurrentIndex(max(i, 0))
         elif kind in ("ref", "ref?"):
-            i = w.findText(str(v)) if v else -1
-            w.setCurrentIndex(i if i >= 0 else (0 if kind == "ref?" else -1))
+            _set_ref(w, kind, v)
         elif kind == "refs":
-            want = set(v or [])
-            for i in range(w.count()):
-                it = w.item(i)
-                it.setCheckState(Qt.CheckState.Checked if it.text() in want else Qt.CheckState.Unchecked)
+            _set_refs(w, v)
         elif kind == "bool":
-            if v is None and key == "tracking":
-                v = True
-            w.setChecked(bool(v) if v is not None else (key == "colour"))
+            _set_bool(w, v, key)
         elif kind == "float":
             w.setValue(float(v) if isinstance(v, (int, float)) else 0.0)
         elif kind in ("pair_float", "pair_int"):
-            a, b = w.pair
-            vals = v if isinstance(v, (list, tuple)) and len(v) == 2 else (0, 0)
-            a.setValue(type(a.value())(vals[0] or 0))
-            b.setValue(type(b.value())(vals[1] or 0))
+            _set_pair(w, v)
 
     def _get(self, w, kind, key=None):
         if kind == "text":
@@ -744,6 +735,36 @@ class PartEditor(QWidget):
         self.panel.mark_dirty()
         self.refresh()
         self.panel.parts_changed(self.part)
+
+
+def _set_ref(w, kind, v) -> None:
+    """Pick the named part in a part list (none; or the first, for an optional one, "ref?")."""
+    i = w.findText(str(v)) if v else -1
+    w.setCurrentIndex(i if i >= 0 else (0 if kind == "ref?" else -1))
+
+
+def _set_refs(w, v) -> None:
+    """Tick the named parts in a list of parts, and untick the rest."""
+    want = set(v or [])
+    for i in range(w.count()):
+        it = w.item(i)
+        it.setCheckState(Qt.CheckState.Checked if it.text() in want else Qt.CheckState.Unchecked)
+
+
+def _set_bool(w, v, key) -> None:
+    """Tick a box; unset, tracking is on, colour is on and the rest are off."""
+    if v is None and key == "tracking":
+        v = True
+    w.setChecked(bool(v) if v is not None else (key == "colour"))
+
+
+def _set_pair(w, v) -> None:
+    """Fill a pair of number boxes from [a, b] (0, 0 for anything else)."""
+    a, b = w.pair
+    vals = v if isinstance(v, (list, tuple)) and len(v) == 2 else (0, 0)
+    a.setValue(type(a.value())(vals[0] or 0))
+    b.setValue(type(b.value())(vals[1] or 0))
+
 
 
 class FoldersEditor(QWidget):
