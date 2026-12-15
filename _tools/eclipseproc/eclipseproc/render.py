@@ -197,7 +197,7 @@ def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, blo
         # the inner corona is always bright; its steep gradient only looks like
         # noise to the estimate above, so it is never faded
         rr = radius_map(lum.shape, center) / r_moon
-        alpha = np.maximum(alpha, 1 - _smooth01((rr - 1.2) / 0.2))
+        alpha = np.where(rr >= 1.0, np.maximum(alpha, 1 - _smooth01((rr - 1.2) / 0.2)), alpha)
     alpha[~valid] = 0
     return {"alpha": alpha, "log_snr": ls_full, "snr_blocks": snr}
 
@@ -392,18 +392,24 @@ def _extend_into_disk(e: np.ndarray, w: np.ndarray, mean: np.ndarray, r: np.ndar
     slope just outside the limb, with full weight, so the blurs see the falloff continue. The disk
     is masked in the picture afterwards, so what is drawn there doesn't matter.
     """
+    disk = r < r_moon
+    e = np.where(disk, mean, e).astype(np.float32)          # mean is already continued into the disk
+    w = np.where(disk, 1.0, w).astype(np.float32)
+    return e, w
+
+
+def _profile_into_disk(mean: np.ndarray, r: np.ndarray, r_moon: float) -> np.ndarray:
+    """The radial profile inside the Moon's disk, continued straight in log radius from its slope just
+    outside the limb (nrgf_profile has no data there and would hold it flat)."""
     u = np.log(np.maximum(r, 1e-3) / r_moon)
     inner = (r >= r_moon) & (r < 1.005 * r_moon)
     outer = (r >= 1.03 * r_moon) & (r < 1.035 * r_moon)
     if not inner.any() or not outer.any():
-        return e, w
+        return mean
     m0, m1 = float(np.median(mean[inner])), float(np.median(mean[outer]))
     u0, u1 = float(np.median(u[inner])), float(np.median(u[outer]))
     slope = (m1 - m0) / max(u1 - u0, 1e-6)
-    disk = r < r_moon
-    e = np.where(disk, m0 + slope * (u - u0), e).astype(np.float32)
-    w = np.where(disk, 1.0, w).astype(np.float32)
-    return e, w
+    return np.where(r < r_moon, m0 + slope * (u - u0), mean).astype(np.float32)
 
 
 def natural_local_contrast(rad_wb: np.ndarray, valid: np.ndarray, center, r_moon: float, hs: dict,
@@ -498,6 +504,7 @@ def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
     # its spread at each distance, so faint outer streamers and bright inner
     # loops share one scale (robust, smooth profiles: see nrgf_profile)
     mean, spread = nrgf_profile(e, good & (r > 1.0 * r_moon), r, r_moon)
+    mean = _profile_into_disk(mean, r, r_moon)
     nrgf = (e - mean) / spread
     e, w = _extend_into_disk(e, w, mean, r, r_moon)
     del mean, spread
@@ -528,9 +535,54 @@ def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
 # --------------------------------------------------------------------------- Moon
 
 def moon_black(img, center, r) -> np.ndarray:
+    """The black disk of radius r: a number, or a map of radii per pixel (disk_radius). 1 px
+    anti-aliased edge."""
     d = radius_map(img.shape[:2], center)
-    a = np.clip(d - r + 0.5, 0, 1)                       # 1-px anti-aliased edge
+    a = np.clip(d - r + 0.5, 0, 1)
     return img * a[..., None]
+
+
+def disk_radius(cov: np.ndarray, ratio: np.ndarray, center, r_moon: float, r_sun: float, mode: str,
+                n_angles: int = 720, red_min: float = 1.25) -> np.ndarray:
+    """The black disk's radius in each direction, as a full-size map, for hdr.moon_disk.
+
+    "sun": down to where the stack's good data (cov) stops, going inward from the Moon's edge, but
+    not below the solar limb; the contact frames reach under the Moon's edge only on some sides.
+    "prominences": the same, but only in the directions of a prominence (red over luminance above
+    red_min within 5 % of the lunar radius beyond the Moon's edge, grown by 2 degrees); elsewhere the
+    Moon's radius. Across directions the radius is taken as the highest within 1 degree and smoothed
+    over 1 degree, so the edge is smooth."""
+    h, w = cov.shape
+    cx, cy = float(center[0]), float(center[1])
+    th = np.arange(n_angles) * (2 * np.pi / n_angles)
+    radii = np.arange(int(np.floor(r_sun)) - 1, int(np.ceil(r_moon)) + 1, dtype=np.float32)
+    map_x = (cx + np.cos(th)[:, None] * radii[None, :]).astype(np.float32)
+    map_y = (cy + np.sin(th)[:, None] * radii[None, :]).astype(np.float32)
+    pol = cv2.remap(cov.astype(np.uint8) * 255, map_x, map_y, cv2.INTER_NEAREST,
+                    borderMode=cv2.BORDER_CONSTANT, borderValue=0) >= 128
+    # going inward from the Moon's edge: the data ends at the first radius it's missing
+    rev = pol[:, ::-1]
+    missing = ~rev
+    first = np.where(missing.any(axis=1), missing.argmax(axis=1), rev.shape[1])
+    inner = np.clip(radii[::-1][np.clip(first - 1, 0, rev.shape[1] - 1)], r_sun, r_moon).astype(np.float64)
+    inner[first == 0] = r_moon
+    if mode == "prominences":
+        rr_p = r_moon * np.linspace(1.0, 1.05, 6, dtype=np.float32)
+        px = (cx + np.cos(th)[:, None] * rr_p[None, :]).astype(np.float32)
+        py = (cy + np.sin(th)[:, None] * rr_p[None, :]).astype(np.float32)
+        pr = cv2.remap(np.ascontiguousarray(ratio[..., 0], dtype=np.float32), px, py, cv2.INTER_LINEAR)
+        red = (pr > red_min).any(axis=1)
+        red = ndimage.maximum_filter1d(red.astype(np.uint8), 2 * int(round(2.0 / 360 * n_angles)) + 1, mode="wrap") > 0
+        inner = np.where(red, inner, r_moon)
+    k = max(1, int(round(1.0 / 360 * n_angles)))
+    inner = ndimage.maximum_filter1d(inner, 2 * k + 1, mode="wrap")
+    inner = ndimage.gaussian_filter1d(inner, k, mode="wrap")
+    yy, xx = np.mgrid[0:h, 0:w]
+    ang = (np.arctan2(yy - cy, xx - cx) % (2 * np.pi)) * (n_angles / (2 * np.pi))
+    i0 = np.floor(ang).astype(np.int64) % n_angles
+    f = (ang - np.floor(ang)).astype(np.float32)
+    e = inner.astype(np.float32)
+    return (1 - f) * e[i0] + f * e[(i0 + 1) % n_angles]
 
 
 def _stack_moon(args) -> dict:
@@ -773,6 +825,10 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     if "enhanced" in hs["looks"]:
         looks["enhanced"] = look_enhanced(rad_wb, valid, center, r, hs, qm, ratio)
         rep.info("rendered enhanced look")
+    disk_r = r
+    mode_disk, r_sun = hs.get("moon_disk", "moon"), geo.get("r_sun")
+    if mode_disk in ("sun", "prominences") and r_sun and r_sun < r:
+        disk_r = disk_radius(valid & (qm["alpha"] > 0.5), ratio, moon_c, r, r_sun, mode_disk)
     del rad_wb, ratio
 
     layer = None
@@ -797,7 +853,7 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
         for mode in hs["moon"]:
             if mode == "earthshine" and layer is None:
                 continue
-            res = moon_black(img, moon_c, r) if mode == "black" else moon_earthshine(img, moon_c, r, layer)
+            res = moon_black(img, moon_c, disk_r) if mode == "black" else moon_earthshine(img, moon_c, r, layer)
             base = out / f"corona_{look}_{'black-moon' if mode == 'black' else 'earthshine'}"
             res = res[ys, xs]
             if hs["outputs"]["tiff16"]:

@@ -165,7 +165,7 @@ in the **Settings** tab [19]:
 | How much the natural corona brings out streamers and loops | `hdr.natural_local_contrast`, `hdr.natural_local_contrast_scale` (in lunar radii) |
 | The enhanced corona's strength, colour and smoothing | `hdr.enhanced_strength`, `hdr.enhanced_saturation`, `hdr.enhanced_denoise` |
 | Where the corona fades out at the edge of the data | `hdr.fade_snr`, `hdr.fade_edge` |
-| Which pictures, and which Moon | `hdr.looks`, `hdr.moon` |
+| Which pictures, which Moon, and how big the black Moon is | `hdr.looks`, `hdr.moon`, `hdr.moon_disk` |
 | How the phases are laid out and turned | `composite.layouts`, `composite.orientation` (`zenith`, `north` or `camera`) |
 | A lunar eclipse's phases: each toned on its own, or on one scale | `composite.lunar_brightness` (`each` or `true`) |
 | How dark the umbra is beside the sunlit Moon | `lunar.shadow_level` |
@@ -263,6 +263,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.resolution` | `"full"` | Full: demosaiced, full detail. half: 2x2 superpixels, faster and less memory. Choices: `"full"`, `"half"`. |
 | `hdr.looks` | `["natural", "enhanced"]` | Corona pictures to make: natural (as seen) and/or enhanced (fine structure brought out). Choices: `["natural", "enhanced"]`, `["natural"]`, `["enhanced"]`. |
 | `hdr.moon` | `["black", "earthshine"]` | Moon in the corona pictures: black, and/or showing earthshine detail. Choices: `["black", "earthshine"]`, `["black"]`, `["earthshine"]`. |
+| `hdr.moon_disk` | `"moon"` | Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences). Choices: `"moon"`, `"sun"`, `"prominences"`. |
 | `hdr.outputs` | `{"tiff16": true, "jpeg": true, "float32": true}` | File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data). |
 | `hdr.contacts` | `true` | Also make diamond-ring and Baily's-beads pictures from the contact frames. |
 | `hdr.crop` | `"auto"` | Auto: crop to the area with data. none: keep the full frame. Choices: `"auto"`, `"none"`. |
