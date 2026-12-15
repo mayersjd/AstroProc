@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.10
+
+- The gear editor's field setter is split into smaller helpers. The editor behaves the same.
+
 ## 1.28.9
 
 - Split the gear editor's field change into smaller helpers; editing is unchanged (#104).
