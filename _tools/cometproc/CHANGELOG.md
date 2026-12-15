@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.10
+
+- The light curve fit (`lightcurve.fit_law`) is split into smaller helpers (complexity 28 to 7). Its fits are unchanged.
+
 ## 0.29.9
 
 - The inventory step (`run_inventory`) is split into smaller helpers (complexity 31 to 4). Its results are unchanged.
