@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.12
+
+- The HDR report's `dynamic_range` now runs from the brightest corona to the faintest corona clearly above the noise; noise around zero no longer sets the bottom (it could read tens of stops). Pictures are unchanged
+
 ## 1.1.11
 
 - Split the lunar composite's render and layout step into smaller helpers. Pictures, warnings and log lines are unchanged (#104).
