@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.7
+
+- Split the console line completion into smaller helpers; completion is unchanged (#104).
+
 ## 1.28.6
 
 - The settings form value parser (`core.profiles.parse_value`) is split into smaller helpers (complexity 30 to 11). What each typed value becomes is unchanged.

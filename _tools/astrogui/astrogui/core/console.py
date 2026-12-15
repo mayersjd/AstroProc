@@ -282,45 +282,60 @@ def complete(text: str, tools: dict[str, Tool]) -> tuple[str, list[str]]:
         words.append("")
     cur = words[-1]
     before = words[:-1]
-    usable = usable_tools(tools)
-    if not before:
-        pool = sorted(usable) + sorted(HELPERS)
-    elif before[0].lower() == "help":
-        if len(before) == 1:
-            pool = sorted(usable)
-        elif len(before) == 2 and before[1] in usable:
-            pool = runnable_commands(usable[before[1]])
-        else:
-            pool = []
-    elif before[0] in usable:
-        tool = usable[before[0]]
-        commands = runnable_commands(tool)
-        command = before[1] if len(before) > 1 and before[1] in commands else "run"
-        prev = before[-1]
-        spec = _spec(tool, command, prev) if prev.startswith("-") else None
-        if len(before) == 1 and not cur.startswith("-"):
-            pool = commands
-        elif spec is not None and spec.metavar is not None:
-            if prev == "--from":
-                pool = list(tool.stages)
-            else:
-                pool = list(spec.choices or [])
-        else:
-            taken = set(before)
-            pool = [o.flag for o in tool.options.get(command, []) if not o.positional
-                    and o.flag not in OWN_FLAGS and (o.repeatable or o.flag not in taken)]
-    else:
-        pool = []
-    matches = [p for p in pool if p.startswith(cur)]
+    matches = [p for p in _completion_pool(before, cur, usable_tools(tools)) if p.startswith(cur)]
     if not matches:
         return text, []
+    head = text[:len(text) - len(cur)] if cur else text
+    filled = _common_start(matches) + (" " if len(matches) == 1 else "")
+    return head + filled, matches
+
+
+def _common_start(matches: list[str]) -> str:
+    """The longest start all of `matches` share (at least one match)."""
     common = matches[0]
     for m in matches[1:]:
         while not m.startswith(common):
             common = common[:-1]
-    head = text[:len(text) - len(cur)] if cur else text
-    filled = common + (" " if len(matches) == 1 else "")
-    return head + filled, matches
+    return common
+
+
+def _completion_pool(before: list[str], cur: str, usable: dict[str, Tool]) -> list[str]:
+    """What the word being typed could be, given the words before it: a tool or helper first, a tool after
+    help (then its commands), and a tool's commands, option values or options after the tool."""
+    if not before:
+        return sorted(usable) + sorted(HELPERS)
+    if before[0].lower() == "help":
+        if len(before) == 1:
+            return sorted(usable)
+        if len(before) == 2 and before[1] in usable:
+            return runnable_commands(usable[before[1]])
+        return []
+    if before[0] in usable:
+        return _tool_pool(usable[before[0]], before, cur)
+    return []
+
+
+def _tool_pool(tool: Tool, before: list[str], cur: str) -> list[str]:
+    """After a tool's name: its commands, the values of the option just typed (the stages after --from), or
+    the options of the command not yet given (repeatable ones always)."""
+    commands = runnable_commands(tool)
+    command = before[1] if len(before) > 1 and before[1] in commands else "run"
+    prev = before[-1]
+    spec = _spec(tool, command, prev) if prev.startswith("-") else None
+    if len(before) == 1 and not cur.startswith("-"):
+        return commands
+    if spec is not None and spec.metavar is not None:
+        if prev == "--from":
+            return list(tool.stages)
+        return list(spec.choices or [])
+    return _open_flags(tool, command, set(before))
+
+
+def _open_flags(tool: Tool, command: str, taken: set[str]) -> list[str]:
+    """The command's flags the user can still give: not positional, not one AstroProc passes itself, and not
+    already among `taken` unless it may repeat."""
+    return [o.flag for o in tool.options.get(command, []) if not o.positional
+            and o.flag not in OWN_FLAGS and (o.repeatable or o.flag not in taken)]
 
 
 # ============================================================================ the window's own commands
