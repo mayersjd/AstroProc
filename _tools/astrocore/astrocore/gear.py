@@ -470,18 +470,30 @@ def camera_for_model(gear: dict, model: str) -> list[dict]:
 
 # --------------------------------------------------------------------------- filters
 
-def check_filter(f: dict) -> list[str]:
-    """Problems with one filter entry (empty list = fine)."""
-    n, out = f.get("name", "?"), []
+def _filter_kind_problems(f: dict, n: str) -> list[str]:
+    """A filter's kind, medium and colour band, each one of the known words."""
+    out = []
     if f.get("kind", "other") not in FILTER_KINDS:
         out.append(f"filter {n}: kind must be one of {', '.join(FILTER_KINDS)}")
     if f.get("medium") is not None and f["medium"] not in FILTER_MEDIA:
         out.append(f"filter {n}: medium must be one of {', '.join(FILTER_MEDIA)}")
     if f.get("band") and f.get("kind") == "colour" and f["band"] not in COLOUR_BANDS:
         out.append(f"filter {n}: a colour filter's band must be one of {', '.join(COLOUR_BANDS)}")
+    return out
+
+
+def _filter_light_problems(f: dict, n: str) -> list[str]:
+    """A filter's centre wavelength and bandwidth, each above 0."""
+    out = []
     for key in ("centre_nm", "bandwidth_nm"):
         if f.get(key) is not None and not _pos(f[key]):
             out.append(f"filter {n}: {key} must be above 0")
+    return out
+
+
+def _filter_density_problems(f: dict, n: str) -> list[str]:
+    """A filter's optical density and transmission, and whether the two agree."""
+    out = []
     if f.get("od") is not None and (_num(f["od"]) is None or _num(f["od"]) < 0):
         out.append(f"filter {n}: the optical density (od) must be 0 or more")
     t = _num(f.get("transmission")) if f.get("transmission") is not None else None
@@ -489,14 +501,27 @@ def check_filter(f: dict) -> list[str]:
         out.append(f"filter {n}: transmission is a share above 0 and up to 1 (0.9 = 90 %)")
     if f.get("od") is not None and t and _num(f["od"]) is not None and abs(10 ** -_num(f["od"]) - t) > 0.1 * t:
         out.append(f"filter {n}: od {f['od']} and transmission {f['transmission']} disagree (give one)")
-    r = f.get("range_nm")
-    if r is not None:
-        lo = _num(r[0]) if isinstance(r, (list, tuple)) and len(r) == 2 else None
-        hi = _num(r[1]) if isinstance(r, (list, tuple)) and len(r) == 2 and r[1] is not None else None
-        if not (lo and lo > 0) or (isinstance(r, (list, tuple)) and len(r) == 2 and r[1] is not None
-                                   and not (hi and hi > lo)):
-            out.append(f"filter {n}: range_nm is [shortest, longest] in nm (longest may be null: passes everything above)")
     return out
+
+
+def _filter_range_problems(f: dict, n: str) -> list[str]:
+    """A filter's range_nm: [shortest, longest], longest above shortest or null."""
+    r = f.get("range_nm")
+    if r is None:
+        return []
+    pair = isinstance(r, (list, tuple)) and len(r) == 2
+    lo = _num(r[0]) if pair else None
+    hi = _num(r[1]) if pair and r[1] is not None else None
+    if not (lo and lo > 0) or (pair and r[1] is not None and not (hi and hi > lo)):
+        return [f"filter {n}: range_nm is [shortest, longest] in nm (longest may be null: passes everything above)"]
+    return []
+
+
+def check_filter(f: dict) -> list[str]:
+    """Problems with one filter entry (empty list = fine)."""
+    n = f.get("name", "?")
+    return (_filter_kind_problems(f, n) + _filter_light_problems(f, n) + _filter_density_problems(f, n)
+            + _filter_range_problems(f, n))
 
 
 def filter_od(f: dict) -> float | None:

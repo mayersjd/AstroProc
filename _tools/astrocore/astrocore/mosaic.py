@@ -819,6 +819,74 @@ class Mosaic:
     report: dict = field(default_factory=dict)
 
 
+def _solve_panels(P, n: int, *, hints, hint_tol, rotate, min_overlap, min_ncc, coarse_size, sigma, log) -> dict:
+    """Each panel's pose (one panel: where it lies; more: find_pairs then solve_poses)."""
+    if n == 1:
+        return {"poses": [(0.0, 0.0, 0.0)], "used": [0], "left_out": [], "pairs": [], "dropped": [],
+                "rms_px": 0.0, "reference": 0}
+    pairs = find_pairs(P, hints=hints, hint_tol=hint_tol, rotate=rotate, min_overlap=min_overlap,
+                       min_ncc=min_ncc, coarse_size=coarse_size, sigma=sigma, log=log)
+    return solve_poses(n, pairs, rotate=rotate, log=log)
+
+
+def _blend_levels(P, sol: dict, blend_method: str) -> int | None:
+    """Multiband blending's pyramid levels for the mosaic's size (None for other blends)."""
+    if blend_method != "multiband":
+        return None
+    pts = np.vstack([_corners(P[k]["h"], P[k]["w"], sol["poses"][k]) for k in sol["used"]])
+    span = int(min(np.ptp(pts[:, 0]), np.ptp(pts[:, 1]))) + 1
+    return int(max(1, min(6, math.floor(math.log2(max(8, span) / 16)))))
+
+
+def _seam_scale(placed: dict, shape, seams_before: list) -> float | None:
+    """The overlaps' value range that seam steps are measured against (None when no seam was measured)."""
+    if not seams_before:
+        return None
+    S = _samples(placed, shape)
+    if not S:
+        return None
+    allv = np.concatenate([np.r_[s[2].ravel(), s[3].ravel()] for s in S])
+    return float(np.percentile(allv, 99.5) - np.percentile(allv, 0.5)) or 1.0
+
+
+def _coverage(placed: dict, shape) -> np.ndarray:
+    """How many panels cover each pixel."""
+    cov = np.zeros(shape, np.uint16)
+    for p in placed.values():
+        h, w = p["mask"].shape
+        hh, ww = min(h, shape[0] - p["y0"]), min(w, shape[1] - p["x0"])
+        cov[p["y0"]:p["y0"] + hh, p["x0"]:p["x0"] + ww] += p["mask"][:hh, :ww]
+    return cov
+
+
+def _panel_entry(k: int, pose, bright: dict) -> dict:
+    """One panel's line in the report: where it went and its brightness match."""
+    return {"panel": k, "used": pose is not None,
+            "theta_deg": None if pose is None else round(math.degrees(pose[0]), 4),
+            "x": None if pose is None else round(pose[1], 3),
+            "y": None if pose is None else round(pose[2], 3),
+            "brightness": None if k not in bright else {q: [round(v, 6) for v in vals]
+                                                        for q, vals in bright[k].items()}}
+
+
+def _mosaic_report(n: int, poses: list, bright: dict, sol: dict, seams: list, seams_before: list, shape,
+                   rotate, brightness, blend_method) -> dict:
+    """The mosaic's report, in plain JSON values."""
+    before = {(s["i"], s["j"]): s for s in seams_before}
+    return {
+        "panels": [_panel_entry(k, poses[k], bright) for k in range(n)],
+        "reference": sol["reference"], "left_out": sol["left_out"],
+        "pairs": [{q: p[q] for q in ("i", "j", "ncc", "overlap_share", "misfit_px", "misfit_deg")}
+                  for p in sol["pairs"]],
+        "pairs_dropped": [{q: p[q] for q in ("i", "j", "ncc", "misfit_px")} for p in sol["dropped"]],
+        "rms_px": sol["rms_px"],
+        "seams": [dict(s, step_before=before.get((s["i"], s["j"]), {}).get("step")) for s in seams],
+        "seams_flagged": [[s["i"], s["j"]] for s in seams if s["flag"]],
+        "size": [int(shape[1]), int(shape[0])], "rotate": rotate, "brightness_model": brightness,
+        "blend": blend_method,
+    }
+
+
 def assemble(panels, masks=None, weights=None, *, hints=None, hint_tol=None, rotate=True,
              brightness="gain_offset", blend_method="multiband", feather=None, saturation=None,
              min_overlap=MIN_OVERLAP, min_ncc=MIN_NCC, seam_warn=SEAM_WARN, coarse_size=COARSE_SIZE,
@@ -832,59 +900,22 @@ def assemble(panels, masks=None, weights=None, *, hints=None, hint_tol=None, rot
     if n == 0:
         raise ValueError("no panels")
     mono = P[0]["img"].ndim == 2
-    if n == 1:
-        pairs, sol = [], {"poses": [(0.0, 0.0, 0.0)], "used": [0], "left_out": [], "pairs": [], "dropped": [],
-                          "rms_px": 0.0, "reference": 0}
-    else:
-        pairs = find_pairs(P, hints=hints, hint_tol=hint_tol, rotate=rotate, min_overlap=min_overlap,
-                           min_ncc=min_ncc, coarse_size=coarse_size, sigma=sigma, log=log)
-        sol = solve_poses(n, pairs, rotate=rotate, log=log)
-    levels = None
-    if blend_method == "multiband":
-        pts = np.vstack([_corners(P[k]["h"], P[k]["w"], sol["poses"][k]) for k in sol["used"]])
-        span = int(min(np.ptp(pts[:, 0]), np.ptp(pts[:, 1]))) + 1
-        levels = int(max(1, min(6, math.floor(math.log2(max(8, span) / 16)))))
+    sol = _solve_panels(P, n, hints=hints, hint_tol=hint_tol, rotate=rotate, min_overlap=min_overlap,
+                        min_ncc=min_ncc, coarse_size=coarse_size, sigma=sigma, log=log)
+    levels = _blend_levels(P, sol, blend_method)
     placed, shape, (ox, oy) = _place(P, sol["poses"], sol["used"], align=1 << (levels or 0))
     seams_before = seam_report(placed, shape, warn=seam_warn)
     bright = match_brightness(placed, shape, sol["reference"], model=brightness, saturation=saturation, log=log)
     _apply_brightness(placed, shape, bright)
-    scale = None
-    if seams_before:
-        S = _samples(placed, shape)
-        if S:
-            allv = np.concatenate([np.r_[s[2].ravel(), s[3].ravel()] for s in S])
-            scale = float(np.percentile(allv, 99.5) - np.percentile(allv, 0.5)) or 1.0
-    seams = seam_report(placed, shape, warn=seam_warn, scale=scale)
+    seams = seam_report(placed, shape, warn=seam_warn, scale=_seam_scale(placed, shape, seams_before))
     img, covered = blend(placed, shape, method=blend_method, feather=feather,
                          levels=levels if blend_method == "multiband" else None)
-    cov = np.zeros(shape, np.uint16)
-    for p in placed.values():
-        h, w = p["mask"].shape
-        hh, ww = min(h, shape[0] - p["y0"]), min(w, shape[1] - p["x0"])
-        cov[p["y0"]:p["y0"] + hh, p["x0"]:p["x0"] + ww] += p["mask"][:hh, :ww]
+    cov = _coverage(placed, shape)
     img[~covered] = 0
     if mono:
         img = img[..., 0]
     poses = [None if q is None else (q[0], q[1] + ox, q[2] + oy) for q in sol["poses"]]
-    before = {(s["i"], s["j"]): s for s in seams_before}
-    report = {
-        "panels": [{"panel": k, "used": poses[k] is not None,
-                    "theta_deg": None if poses[k] is None else round(math.degrees(poses[k][0]), 4),
-                    "x": None if poses[k] is None else round(poses[k][1], 3),
-                    "y": None if poses[k] is None else round(poses[k][2], 3),
-                    "brightness": None if k not in bright else {q: [round(v, 6) for v in vals]
-                                                                for q, vals in bright[k].items()}}
-                   for k in range(n)],
-        "reference": sol["reference"], "left_out": sol["left_out"],
-        "pairs": [{q: p[q] for q in ("i", "j", "ncc", "overlap_share", "misfit_px", "misfit_deg")}
-                  for p in sol["pairs"]],
-        "pairs_dropped": [{q: p[q] for q in ("i", "j", "ncc", "misfit_px")} for p in sol["dropped"]],
-        "rms_px": sol["rms_px"],
-        "seams": [dict(s, step_before=before.get((s["i"], s["j"]), {}).get("step")) for s in seams],
-        "seams_flagged": [[s["i"], s["j"]] for s in seams if s["flag"]],
-        "size": [int(shape[1]), int(shape[0])], "rotate": rotate, "brightness_model": brightness,
-        "blend": blend_method,
-    }
+    report = _mosaic_report(n, poses, bright, sol, seams, seams_before, shape, rotate, brightness, blend_method)
     if expected_r_px is not None:
         report["disc"] = check_disc(img, covered, expected_r_px, tol=disc_tol)
     if log:

@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.4
+
+- Split the progress panel's update_job into smaller helpers. What the panel shows is unchanged (#104).
+
 ## 1.28.3
 
 - The command line's option reading is split into smaller steps, with no change in behaviour (#104)
