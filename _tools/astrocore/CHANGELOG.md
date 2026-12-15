@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.15
+
+- Split the gear offers (cameras and lenses seen in your files) into smaller helpers, with the same offers (#104)
+
 ## 1.27.14
 
 - Split the calibration plan for a light group into smaller helpers, with the same plans (#104)
