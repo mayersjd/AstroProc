@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.4.0
+
+- The natural HDR corona now brings out streamers and loops a little (new `hdr.natural_local_contrast`, 1.5, over structures up to `hdr.natural_local_contrast_scale`, 0.15 lunar radii), with the same brightness at each distance from the Sun and no halo at the black Moon; 0 gives the plain tone curve as before
+
 ## 1.3.0
 
 - The enhanced HDR corona is less grainy: where the noise per pixel is above the new `hdr.enhanced_denoise` (0.001 in log brightness), the image is smoothed just enough before the radial normalisation and detail steps, and small dark specks (pixels far below their 5 x 5 neighbourhood) are filled in before both looks. The enhanced pictures change in the faint outer corona; 0 turns the smoothing off
