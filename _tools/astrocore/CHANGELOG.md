@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.27.23
+
+- The calibration plan check's `plan_check` is split into smaller helpers (complexity 33 to 10). Its findings are unchanged.
+
+## 1.27.22
+
+- Split the mosaic's assemble into smaller helpers. Mosaics and their reports are unchanged (#104).
+
+## 1.27.21
+
+- Split the gear filter check into smaller helpers. The problems it reports are unchanged (#104).
+
+## 1.27.20
+
+- Split the disc tools' catalogue builder (lucky.disctool.build_catalog) into smaller helpers; the catalogue is unchanged (#104)
+
 ## 1.27.19
 
 - Split the night drift check (history.drift) into smaller helpers; its findings are unchanged (#104)

@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.7
+
+- The list command (`_cmd_list`) is split into smaller helpers (complexity 31 to 8). Its output is unchanged.
+
 ## 1.7.6
 
 - Split the frame extraction into smaller helpers, with the same results (#104)

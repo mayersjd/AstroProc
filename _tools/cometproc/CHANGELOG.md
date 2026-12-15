@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.29.8
+
+- Split the light curve chart into smaller helpers. The chart is unchanged (#104).
+
+## 0.29.7
+
+- Split the command line's main into smaller helpers. Every run, message and exit code is unchanged (#104).
+
+## 0.29.6
+
+- Split the stack step's run_one into smaller helpers. Stacks, maps, pictures, reports and log lines are unchanged (#104).
+
 ## 0.29.5
 
 - Split the comet finder (comet.detect) into smaller helpers; what it finds is unchanged (#104)
