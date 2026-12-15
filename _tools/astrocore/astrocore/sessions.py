@@ -243,6 +243,75 @@ def split_nights(files: list[Path], exif: dict[str, dict], split_hour: int) -> d
     return dict(nights)
 
 
+def _pick_targets(root: Path, gen: dict, only_targets, picked) -> list[Path]:
+    """The target folders to look at: the ones given, or every one under root, narrowed to --only."""
+    targets = [Path(p) for p in only_targets] if only_targets else find_targets(root, gen)
+    if picked is None:
+        return targets
+    missing = sorted(set(picked) - {t.name.lower() for t in targets})
+    if missing:
+        raise ValueError("--only: no target folder called " + ", ".join(f"'{m}'" for m in missing)
+                         + " in " + str(root))
+    return [t for t in targets if t.name.lower() in picked]
+
+
+def _unique_targets(targets: list[Path], warn) -> list[Path]:
+    """Keep one folder per name: two folders with the same name would write to the same output
+    folders, so keep the one nearest the top of the library and say so."""
+    by_name: dict[str, Path] = {}
+    for t in sorted(targets, key=lambda p: (len(p.parts), str(p))):
+        if t.name.lower() in by_name:
+            if warn:
+                warn(f"two target folders named '{t.name}': using {by_name[t.name.lower()]}, leaving out {t} "
+                     "(rename one, or add its folder to general.skip_folders)")
+            continue
+        by_name[t.name.lower()] = t
+    return [t for t in targets if by_name.get(t.name.lower()) == t]
+
+
+def _target_sessions(t: Path, gen: dict, out_base: Path, cache, progress) -> list[Session]:
+    """Every night of one target that is big enough to process, as sessions."""
+    files = raw_files(t, exclude=out_base.resolve())
+    exif = cache.get_many(files, progress)
+    nights = split_nights(files, exif, gen["night_split_hour"])
+    # a target with no full-size night (a handful of frames, or one quick shot) is still
+    # processed when general.small_sets is on: every night it has, with relaxed minimums
+    small = (bool(nights) and gen.get("small_sets", True)
+             and all(len(fs) < gen["min_session_files"] for fs in nights.values()))
+    every = []
+    for night, fs in sorted(nights.items()):
+        if len(fs) < gen["min_session_files"] and not small:
+            continue
+        s = Session(target=t, object=t.name, night=night, files=sorted(fs), small=small)
+        s.out = s.base = out_base / t.name / night
+        every.append(s)
+    return every
+
+
+def _chosen_sessions(t: Path, every: list[Session], mine: list[Session], chosen) -> list[Session]:
+    """Narrow a target's sessions to the nights --only named for it (None: no narrowing)."""
+    if chosen is None:
+        return mine
+    gone = sorted(chosen - {s.night for s in every})
+    if gone:
+        raise ValueError(f"--only: {t.name} has no night " + ", ".join(gone)
+                         + (f" (its nights: {', '.join(s.night for s in every)})" if every else ""))
+    return [s for s in mine if s.night in chosen]
+
+
+def _fix_output(sessions: list[Session], combined: list[Combined], out_override, gen: dict) -> None:
+    """Point the one session (and its target's combined image) at the --out folder."""
+    if len(sessions) != 1:
+        raise ValueError("--out can only be used with a single night (add --night YYYY-MM-DD)")
+    for c in combined:
+        c.sessions = [sessions[0] if x.night == sessions[0].night else x for x in c.sessions]
+    sessions[0].out = sessions[0].base = Path(out_override)
+    sessions[0].fixed_out = True
+    for c in combined:
+        c.out = c.base = Path(out_override) / gen["combined_dirname"]
+        c.fixed_out = True
+
+
 def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | None = None,
                      only_targets: list[Path] | None = None, only_nights: list[str] | None = None,
                      progress=None, warn=None, only: list[str] | None = None
@@ -257,49 +326,13 @@ def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | Non
     gen = settings["general"]
     lib = library_root(root, gen)
     picked = parse_only(only)
-    targets = [Path(p) for p in only_targets] if only_targets else find_targets(root, gen)
-    if picked is not None:
-        missing = sorted(set(picked) - {t.name.lower() for t in targets})
-        if missing:
-            raise ValueError("--only: no target folder called " + ", ".join(f"'{m}'" for m in missing)
-                             + " in " + str(root))
-        targets = [t for t in targets if t.name.lower() in picked]
-    # two folders with the same name would write to the same output folders: keep the one
-    # nearest the top of the library and say so
-    by_name: dict[str, Path] = {}
-    for t in sorted(targets, key=lambda p: (len(p.parts), str(p))):
-        if t.name.lower() in by_name:
-            if warn:
-                warn(f"two target folders named '{t.name}': using {by_name[t.name.lower()]}, leaving out {t} "
-                     "(rename one, or add its folder to general.skip_folders)")
-            continue
-        by_name[t.name.lower()] = t
-    targets = [t for t in targets if by_name.get(t.name.lower()) == t]
+    targets = _unique_targets(_pick_targets(root, gen, only_targets, picked), warn)
     out_base = lib / gen["output_dirname"]
     sessions, combined = [], []
     for t in targets:
-        files = raw_files(t, exclude=out_base.resolve())
-        exif = cache.get_many(files, progress)
-        nights = split_nights(files, exif, gen["night_split_hour"])
-        every = []
-        # a target with no full-size night (a handful of frames, or one quick shot) is still
-        # processed when general.small_sets is on: every night it has, with relaxed minimums
-        small = (bool(nights) and gen.get("small_sets", True)
-                 and all(len(fs) < gen["min_session_files"] for fs in nights.values()))
-        for night, fs in sorted(nights.items()):
-            if len(fs) < gen["min_session_files"] and not small:
-                continue
-            s = Session(target=t, object=t.name, night=night, files=sorted(fs), small=small)
-            s.out = s.base = out_base / t.name / night
-            every.append(s)
-        mine = [s for s in every if not only_nights or s.night in only_nights]
+        every = _target_sessions(t, gen, out_base, cache, progress)
         chosen = picked.get(t.name.lower()) if picked is not None else None
-        if chosen is not None:
-            gone = sorted(chosen - {s.night for s in every})
-            if gone:
-                raise ValueError(f"--only: {t.name} has no night " + ", ".join(gone)
-                                 + (f" (its nights: {', '.join(s.night for s in every)})" if every else ""))
-            mine = [s for s in mine if s.night in chosen]
+        mine = _chosen_sessions(t, every, [s for s in every if not only_nights or s.night in only_nights], chosen)
         sessions += mine
         if mine:
             # the combined image uses every night of the target that has stacks (--night only limits
@@ -308,15 +341,7 @@ def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | Non
             combined.append(Combined(target=t, object=t.name, sessions=mine if chosen is not None else every,
                                      out=cb, base=cb, chosen=chosen is not None))
     if out_override:
-        if len(sessions) != 1:
-            raise ValueError("--out can only be used with a single night (add --night YYYY-MM-DD)")
-        for c in combined:
-            c.sessions = [sessions[0] if x.night == sessions[0].night else x for x in c.sessions]
-        sessions[0].out = sessions[0].base = Path(out_override)
-        sessions[0].fixed_out = True
-        for c in combined:
-            c.out = c.base = Path(out_override) / gen["combined_dirname"]
-            c.fixed_out = True
+        _fix_output(sessions, combined, out_override, gen)
     return lib, sessions, combined
 
 
