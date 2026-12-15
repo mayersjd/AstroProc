@@ -197,10 +197,26 @@ def _frame_focal_lines(ff, prefix: str = "") -> list[GearLine]:
         for name, sub in ff.items():
             out += _frame_focal_lines(sub, prefix + (f"{name}: " if many else ""))
         return out
+    pct, lo, hi, med = _focal_range(ff)
+    text, bits = _focal_text(ff, pct, lo, hi, med, _focal_bits(ff, med))
+    if text is None:
+        return []
+    if bits:
+        text += " (" + ", ".join(bits) + ")"
+    return [GearLine(prefix + text)]
+
+
+def _focal_range(ff: dict) -> tuple[bool, float | None, float | None, float | None]:
+    """Whether the range is 5-95 % of frames (eclipseproc), the range's ends and the median (mm)."""
     pct = ff.get("focal_min_mm") is None and ff.get("focal_p5_mm") is not None   # eclipseproc: 5-95 %
     lo = finite_float(ff.get("focal_p5_mm" if pct else "focal_min_mm"))
     hi = finite_float(ff.get("focal_p95_mm" if pct else "focal_max_mm"))
     med = finite_float(ff.get("focal_median_mm"))
+    return pct, lo, hi, med
+
+
+def _focal_bits(ff: dict, med: float | None) -> list[str]:
+    """The details in brackets: the median, the drift over the night and the frames measured."""
     n, of = ff.get("frames"), ff.get("of_frames")
     bits = []
     if med:
@@ -210,23 +226,24 @@ def _frame_focal_lines(ff, prefix: str = "") -> list[GearLine]:
         bits.append(f"drifting {drift:.1f}% over the night")
     if n:
         bits.append(f"{n} of {of} frames" if of and of != n else f"{n} frames")
+    return bits
+
+
+def _focal_text(ff: dict, pct: bool, lo, hi, med, bits: list[str]) -> tuple[str | None, list[str]]:
+    """The line's text before the brackets (None when there is nothing to say) and the details left
+    for the brackets: a range, one length, the median (then not repeated) or the scale's spread."""
     if lo and hi and round(lo) != round(hi):
-        text = f"per frame: {lo:.0f}-{hi:.0f} mm"
         if pct:
             bits.insert(0, "5-95% of frames")
-    elif lo and hi and not med:
-        text = f"per frame: {lo:.0f} mm"
-    elif med:
-        text = f"per frame: {med:.0f} mm"
-        bits = bits[1:]
-    else:
-        sp = finite_float(ff.get("spread_pct"))
-        if sp is None:
-            return []
-        text = f"per frame: image scale within {sp:.2f}%"
-    if bits:
-        text += " (" + ", ".join(bits) + ")"
-    return [GearLine(prefix + text)]
+        return f"per frame: {lo:.0f}-{hi:.0f} mm", bits
+    if lo and hi and not med:
+        return f"per frame: {lo:.0f} mm", bits
+    if med:
+        return f"per frame: {med:.0f} mm", bits[1:]
+    sp = finite_float(ff.get("spread_pct"))
+    if sp is None:
+        return None, bits
+    return f"per frame: image scale within {sp:.2f}%", bits
 
 
 def _setup_lines(rec: dict, groups) -> list[GearLine]:
