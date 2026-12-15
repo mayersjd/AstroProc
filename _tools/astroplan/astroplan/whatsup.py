@@ -355,6 +355,96 @@ def _night_events(cands, dark_idx, day, hz_fetch, kinds, lat, lib, lon, moon_alt
     return conj, ecl, met, moon_info
 
 
+def _sky_grid(day: dt.date, tzi, lat: float, lon: float, step: float):
+    """The night's times (noon to noon, every step minutes), the Sun's altitude and the Moon's altitude and
+    J2000 position at each."""
+    t0 = dt.datetime(day.year, day.month, day.day, 12, 0, tzinfo=tzi)
+    ts = [t0 + dt.timedelta(minutes=step * k) for k in range(int(24 * 60 / step))]
+    sun = np.array([sky.sun_alt(t, lat, lon) for t in ts])
+    moon = [sky.moon_alt(t, lat, lon) for t in ts]
+    moon_alt = np.array([m[0] for m in moon])
+    moon_ra, moon_dec = np.array([m[1] for m in moon]), np.array([m[2] for m in moon])
+    if len(ts):                                       # to J2000, like the targets (Moon distances)
+        mj = [sky.precess(r, d, ts[len(ts) // 2], to_j2000=True) for r, d in zip(moon_ra, moon_dec, strict=True)]
+        moon_ra, moon_dec = np.array([m[0] for m in mj]), np.array([m[1] for m in mj])
+    return t0, ts, sun, moon_alt, moon_ra, moon_dec
+
+
+def _dark_hours(sun: np.ndarray, ts: list, t0: dt.datetime):
+    """The indices of astronomical darkness (nautical when the night has none) and the middle of it."""
+    dark18 = sun < -18
+    if not dark18.any():
+        dark18 = sun < -12
+    dark_idx = np.where(dark18)[0]
+    mid_t = ts[int(dark_idx[len(dark_idx) // 2])] if len(dark_idx) else t0 + dt.timedelta(hours=12)
+    return dark_idx, mid_t
+
+
+def _clock_time(day: dt.date, at: dt.time | None, tzi) -> dt.datetime | None:
+    """--at as a time of this night: after noon on the day, before noon on the next."""
+    if at is None:
+        return None
+    return dt.datetime.combine(day if at.hour >= 12 else day + dt.timedelta(days=1), at, tzinfo=tzi)
+
+
+def _sky_candidates(kinds: list[str], j: float, ss: dict, bodies: dict, settings: dict, rep) -> list[dict]:
+    cands: list[dict] = []
+    if T.PLANET in kinds:
+        cands += _planets(j)
+    if T.DEEPSKY in kinds:
+        cands += _deep_sky(ss)
+    if T.COMET in kinds:
+        cands += _small_bodies(bodies.get(T.COMET), j, float(ss["comet_max_mag"]))
+    if T.ASTEROID in kinds:
+        cands += _small_bodies(bodies.get(T.ASTEROID), j, float(ss["asteroid_max_mag"]))
+    have = {(c["target"].kind, c["target"].name): c for c in cands}
+    cands += _watch(list(settings["plan"]["targets"] or []), j, bodies, have, rep)
+    return cands
+
+
+def _score(cands: list[dict], setups, seeing: float, when) -> list[dict]:
+    """Rank each candidate's gear and score it; the ones up (now, or tonight) best first."""
+    for c in cands:
+        rk = G.rank(c["target"], setups, c["night"], seeing)
+        c["setup"], c["fit"], c["why"] = rk[0]["setup"], rk[0]["score"], rk[0]["why"]
+        c["bright"] = _bright_factor(c) * (1.0 if c.get("watch") else _interest(c))
+        c["score"] = c["vis"] * c["fit"] * c["bright"]
+    up = [c for c in cands if (c.get("up_now") if when is not None else c["hours"] > 0)]
+    top = max([c["score"] for c in up] + [1e-9])
+    for c in cands:
+        c["score_pct"] = 100 * c["score"] / top
+    up.sort(key=lambda c: -c["score"])
+    return up
+
+
+def _sky_charts(out: Path, ss: dict, up, cands, ref_t, lat, lon, tzi, minalt, illum, ts, sun, moon_alt, day,
+                when, rep) -> list[str]:
+    images = []
+    try:
+        images.append(sky_map(out / "sky_map.png", up[:int(ss["map_labels"])], cands, ref_t, lat, lon, tzi, minalt, illum))
+        images.append(tonight_chart(out / "tonight.png", up[:8], ts, sun, moon_alt, tzi, minalt, day, when))
+    except Exception as e:  # noqa: BLE001
+        rep.warning(f"charts not drawn ({e})")
+    return images
+
+
+def _sky_json(day, when, site, setups, ss, lists_note, moon_info, met, conj, ecl, up, tzi) -> dict:
+    return {
+        "night": day.isoformat(), "time": when.isoformat() if when else None, "site": site,
+        "gear": [s.to_dict() for s in setups], "settings": ss, "lists": lists_note,
+        "moon": {k: (v.astimezone(tzi).isoformat() if isinstance(v, dt.datetime) else v) for k, v in moon_info.items()},
+        "meteor_showers": [_jsonable(m, tzi) for m in met], "conjunctions": conj,
+        "eclipses": [dict(_ecl_json(e, tzi), text=_ecl_text(e, tzi)) for e in ecl],
+        "targets": [_cand_json(c, tzi, when is not None) for c in up]}
+
+
+def _sky_result(day, when, cands, up, out: Path, images: list[str]) -> dict:
+    return {"status": "ok", "night": day.isoformat(), "time": when.isoformat() if when else None,
+            "candidates": len(cands), "up": len(up), "top": [c["target"].name for c in up[:10]],
+            "outputs": {"sky": str(out / "sky.txt"), "csv": str(out / "sky.csv"), "json": str(out / "sky.json"),
+                        "images": images}}
+
+
 def run_sky(settings: dict, day: dt.date, at: dt.time | None, lib: Path, out: Path, rep, offline: bool = False,
             fetch=None, hz_fetch=None) -> dict:
     site, ss, cs = dict(settings["site"]), settings["sky"], settings["catalogs"]
@@ -369,82 +459,31 @@ def run_sky(settings: dict, day: dt.date, at: dt.time | None, lib: Path, out: Pa
     if bad:
         return {"status": "bad_kind", "error": f"sky.kinds: unknown {', '.join(bad)} (choose from {', '.join(KINDS)})"}
     step = float(ss["step_min"])
-    t0 = dt.datetime(day.year, day.month, day.day, 12, 0, tzinfo=tzi)
-    ts = [t0 + dt.timedelta(minutes=step * k) for k in range(int(24 * 60 / step))]
-    sun = np.array([sky.sun_alt(t, lat, lon) for t in ts])
-    moon = [sky.moon_alt(t, lat, lon) for t in ts]
-    moon_alt = np.array([m[0] for m in moon])
-    moon_ra, moon_dec = np.array([m[1] for m in moon]), np.array([m[2] for m in moon])
-    if len(ts):                                       # to J2000, like the targets (Moon distances)
-        mj = [sky.precess(r, d, ts[len(ts) // 2], to_j2000=True) for r, d in zip(moon_ra, moon_dec, strict=True)]
-        moon_ra, moon_dec = np.array([m[0] for m in mj]), np.array([m[1] for m in mj])
-    dark18 = sun < -18
-    if not dark18.any():
-        dark18 = sun < -12
-    dark_idx = np.where(dark18)[0]
-    mid_t = ts[int(dark_idx[len(dark_idx) // 2])] if len(dark_idx) else t0 + dt.timedelta(hours=12)
-    when = None
-    if at is not None:
-        when = dt.datetime.combine(day if at.hour >= 12 else day + dt.timedelta(days=1), at, tzinfo=tzi)
+    t0, ts, sun, moon_alt, moon_ra, moon_dec = _sky_grid(day, tzi, lat, lon, step)
+    dark_idx, mid_t = _dark_hours(sun, ts, t0)
+    when = _clock_time(day, at, tzi)
     ref_t = when or mid_t
     j = O.jd(ref_t)
     illum = sky.moon_illumination(ref_t)
     bodies, lists_note = _orbit_lists(cs, fetch, kinds, lib, offline, rep, settings)
-    # ---- candidates
-    cands: list[dict] = []
-    if T.PLANET in kinds:
-        cands += _planets(j)
-    if T.DEEPSKY in kinds:
-        cands += _deep_sky(ss)
-    if T.COMET in kinds:
-        cands += _small_bodies(bodies.get(T.COMET), j, float(ss["comet_max_mag"]))
-    if T.ASTEROID in kinds:
-        cands += _small_bodies(bodies.get(T.ASTEROID), j, float(ss["asteroid_max_mag"]))
-    have = {(c["target"].kind, c["target"].name): c for c in cands}
-    cands += _watch(list(settings["plan"]["targets"] or []), j, bodies, have, rep)
+    cands = _sky_candidates(kinds, j, ss, bodies, settings, rep)
     hz = site.get("horizon") or []
     minalt = _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss, step, sun, ts, when, hz)
-    # ---- gear and score
-    seeing = float(settings["plan"]["seeing_arcsec"])
-    for c in cands:
-        rk = G.rank(c["target"], setups, c["night"], seeing)
-        c["setup"], c["fit"], c["why"] = rk[0]["setup"], rk[0]["score"], rk[0]["why"]
-        c["bright"] = _bright_factor(c) * (1.0 if c.get("watch") else _interest(c))
-        c["score"] = c["vis"] * c["fit"] * c["bright"]
-    up = [c for c in cands if (c.get("up_now") if when is not None else c["hours"] > 0)]
-    top = max([c["score"] for c in up] + [1e-9])
-    for c in cands:
-        c["score_pct"] = 100 * c["score"] / top
-    up.sort(key=lambda c: -c["score"])
+    up = _score(cands, setups, float(settings["plan"]["seeing_arcsec"]), when)
     conj, ecl, met, moon_info = _night_events(cands, dark_idx, day, hz_fetch, kinds, lat, lib, lon, moon_alt,
                                               offline, ref_t, rep, settings, ss, t0, ts, tzi)
-    # ---- write
     out.mkdir(parents=True, exist_ok=True)
     tzname = ref_t.tzname()
     lines = _text(day, when, tzi, tzname, site, ts, sun, setups, up, cands, met, conj, moon_info, lists_note, ss,
                   minalt, ecl)
     (out / "sky.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     _write_csv(out / "sky.csv", up, tzi, when is not None)
-    images = []
-    try:
-        images.append(sky_map(out / "sky_map.png", up[:int(ss["map_labels"])], cands, ref_t, lat, lon, tzi, minalt, illum))
-        images.append(tonight_chart(out / "tonight.png", up[:8], ts, sun, moon_alt, tzi, minalt, day, when))
-    except Exception as e:  # noqa: BLE001
-        rep.warning(f"charts not drawn ({e})")
+    images = _sky_charts(out, ss, up, cands, ref_t, lat, lon, tzi, minalt, illum, ts, sun, moon_alt, day, when, rep)
     from astrocore.events import write_json
-    write_json(out / "sky.json", {
-        "night": day.isoformat(), "time": when.isoformat() if when else None, "site": site,
-        "gear": [s.to_dict() for s in setups], "settings": ss, "lists": lists_note,
-        "moon": {k: (v.astimezone(tzi).isoformat() if isinstance(v, dt.datetime) else v) for k, v in moon_info.items()},
-        "meteor_showers": [_jsonable(m, tzi) for m in met], "conjunctions": conj,
-        "eclipses": [dict(_ecl_json(e, tzi), text=_ecl_text(e, tzi)) for e in ecl],
-        "targets": [_cand_json(c, tzi, when is not None) for c in up]})
+    write_json(out / "sky.json", _sky_json(day, when, site, setups, ss, lists_note, moon_info, met, conj, ecl, up, tzi))
     for ln in lines[:40]:
         rep.say(ln)
-    return {"status": "ok", "night": day.isoformat(), "time": when.isoformat() if when else None,
-            "candidates": len(cands), "up": len(up), "top": [c["target"].name for c in up[:10]],
-            "outputs": {"sky": str(out / "sky.txt"), "csv": str(out / "sky.csv"), "json": str(out / "sky.json"),
-                        "images": images}}
+    return _sky_result(day, when, cands, up, out, images)
 
 
 def _moon_info(ts, moon_alt, lat, lon, ref_t, tzi) -> dict:

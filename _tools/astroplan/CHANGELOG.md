@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+- The sky list's main function is split into smaller steps; its results are unchanged (#104).
+
 ## 1.3.1
 
 - The sky report's text is built in smaller steps, with no change in what it says (#104)
