@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.22
+
+- Split the mosaic's assemble into smaller helpers. Mosaics and their reports are unchanged (#104).
+
 ## 1.27.21
 
 - Split the gear filter check into smaller helpers. The problems it reports are unchanged (#104).
