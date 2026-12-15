@@ -577,21 +577,11 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
         return {"status": "too_few_frames", "frames": len(frames)}
     ref = next(f for f in frames if f["path"] == loc["reference"])
     from astrocore import frames as F
-    from astrocore import resources
     mosaic, meta0 = F.read_mosaic(Path(ref["path"]))
     shape = mosaic.shape
     cfa = meta0["cfa"]
     del mosaic
-    px = int(shape[0] * shape[1])
-    cap = max(1, min(3, (os.cpu_count() or 2) - 1))
-    prec = resources.sum_precision(ss.get("sum_precision", "auto"), px, ss["workers"] or cap)
-    ss["_precision"] = prec
-    kind = f"stack_{prec}"
-    bands, workers = resources.stack_plan(ss.get("bands", "auto"), ss["workers"], px, STACK_MEMORY[prec], kind,
-                                          cap=cap, reporter=rep, what="stacking")
-    ss["_bands"] = bands
-    if prec == "single":
-        rep.info("memory is short: stacking with single-precision sums")
+    workers = _plan_memory(shape, ss, rep)
     sdir = out / "stacks"
     sdir.mkdir(parents=True, exist_ok=True)
     star_ok = loc.get("star_stack") and all(f["m_star"] is not None for f in frames)
@@ -602,46 +592,14 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     patterns, pinfo = _light_patterns(cal_dir, cfa, frames, ref, rep, sdir, shape, ss, star_ok, workers)
 
     def calibration_checks(star_stack=None, star_valid=None) -> list[dict]:
-        """The calibration check (astrocore.calcheck): dust the flat missed, from each group's
-        pattern, away from bright objects in the star stack."""
-        from astrocore import calcheck
-        found = []
-        by_group: dict[str, list[dict]] = {}
-        for f in frames:
-            by_group.setdefault(f["group"], []).append(f)
-        for g, fs in sorted(by_group.items()):
-            pat = np.load(patterns[g]).astype(np.float32) if patterns.get(g) else None
-            info = pinfo.get(g) or {"used": False, "reason": "stack.pattern_removal is off" if not ss["pattern_removal"]
-                                    else ("no star alignment" if not star_ok else "too few frames")}
-            found += calcheck.stack_check(out, g, pat, fs, sdir / f"calibration_check_{g}.jpg", info, rep,
-                                          star_stack, star_valid)
-            del pat
-        return found
+        return _calibration_checks(out, frames, patterns, pinfo, ss, star_ok, sdir, rep, star_stack, star_valid)
 
     meta = {"object": object_name, "date_obs": min(f["timestamp"] for f in frames),
             "total_exposure_s": sum(f["exposure_s"] for f in frames)}
     anim_n, cal_check, cframes, results, sframes = _star_stack(
             cal_dir, calibration_checks, frames, meta, patterns, ref, rep, scale, sdir, settings, shape, ss,
             star_ok, workers)
-    # ---- tail series: comet-aligned sums over time windows, to follow changes in the tail
-    series_n = 0
-    if ss["tail_series"]:
-        tms = [f["time_min"] for f in cframes]
-        span = max(tms) - min(tms)
-        win = float(ss["tail_series_min"])
-        if span >= 2 * win:
-            series_n = int(math.ceil((span + 1e-6) / win))
-            for f in cframes:
-                f["bin"] = min(series_n - 1, int((f["time_min"] - min(tms)) // win))
-            used = sorted({f["bin"] for f in cframes})
-            remap = {b: i for i, b in enumerate(used)}
-            for f in cframes:
-                f["bin"] = remap[f["bin"]]
-            series_n = len(used)
-        if series_n < 2:
-            series_n = 0
-            for f in cframes:
-                f.pop("bin", None)
+    series_n = _tail_bins(cframes, ss) if ss["tail_series"] else 0
     results["comet"] = run_one("comet", cframes, "m_comet", cal_dir, sdir / "comet", shape, ref, patterns, settings,
                                rep, workers, series_n, meta, anim_scale=float(ss["tail_series_scale"]))
     anim_info, series_info, trails = _stack_records(anim_n, cframes, loc, rep, results, sdir, sframes, ss)
@@ -652,3 +610,62 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     write_json(sdir / "stacks.json", summary)
     summary["images"] = [i for v in results.values() for i in v["images"]]
     return clean(summary)
+
+
+def _plan_memory(shape, ss: dict, rep) -> int:
+    """Pick the sums' precision and the bands for the memory there is (kept in ss as _precision and _bands);
+    returns the number of workers."""
+    from astrocore import resources
+    px = int(shape[0] * shape[1])
+    cap = max(1, min(3, (os.cpu_count() or 2) - 1))
+    prec = resources.sum_precision(ss.get("sum_precision", "auto"), px, ss["workers"] or cap)
+    ss["_precision"] = prec
+    kind = f"stack_{prec}"
+    bands, workers = resources.stack_plan(ss.get("bands", "auto"), ss["workers"], px, STACK_MEMORY[prec], kind,
+                                          cap=cap, reporter=rep, what="stacking")
+    ss["_bands"] = bands
+    if prec == "single":
+        rep.info("memory is short: stacking with single-precision sums")
+    return workers
+
+
+def _calibration_checks(out, frames, patterns, pinfo, ss, star_ok, sdir, rep, star_stack=None,
+                        star_valid=None) -> list[dict]:
+    """The calibration check (astrocore.calcheck): dust the flat missed, from each group's
+    pattern, away from bright objects in the star stack."""
+    from astrocore import calcheck
+    found = []
+    by_group: dict[str, list[dict]] = {}
+    for f in frames:
+        by_group.setdefault(f["group"], []).append(f)
+    for g, fs in sorted(by_group.items()):
+        pat = np.load(patterns[g]).astype(np.float32) if patterns.get(g) else None
+        info = pinfo.get(g) or {"used": False, "reason": "stack.pattern_removal is off" if not ss["pattern_removal"]
+                                else ("no star alignment" if not star_ok else "too few frames")}
+        found += calcheck.stack_check(out, g, pat, fs, sdir / f"calibration_check_{g}.jpg", info, rep,
+                                      star_stack, star_valid)
+        del pat
+    return found
+
+
+def _tail_bins(cframes: list[dict], ss: dict) -> int:
+    """The tail series: number the comet frames (their "bin") by time window, leaving out empty windows.
+    Returns the number of windows, 0 (and no bins) when there would be fewer than two."""
+    series_n = 0
+    tms = [f["time_min"] for f in cframes]
+    span = max(tms) - min(tms)
+    win = float(ss["tail_series_min"])
+    if span >= 2 * win:
+        series_n = int(math.ceil((span + 1e-6) / win))
+        for f in cframes:
+            f["bin"] = min(series_n - 1, int((f["time_min"] - min(tms)) // win))
+        used = sorted({f["bin"] for f in cframes})
+        remap = {b: i for i, b in enumerate(used)}
+        for f in cframes:
+            f["bin"] = remap[f["bin"]]
+        series_n = len(used)
+    if series_n < 2:
+        series_n = 0
+        for f in cframes:
+            f.pop("bin", None)
+    return series_n
