@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.6
+
+- Split the command line's main into smaller helpers; every command, message and exit code is unchanged (#104)
+
 ## 1.3.5
 
 - Split the field chart into smaller helpers, with the same picture (#104)
