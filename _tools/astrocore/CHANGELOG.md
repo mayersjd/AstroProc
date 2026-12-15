@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.18
+
+- Split the session finding (resolve_sessions) into smaller helpers; the sessions found are unchanged (#104)
+
 ## 1.27.17
 
 - Split the site file check into smaller helpers, with the same problems reported (#104)
