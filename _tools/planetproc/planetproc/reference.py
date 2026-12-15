@@ -269,15 +269,7 @@ def fit_pair(stack_path, result_path, planet, cfg, log=print) -> dict:
     stack, result = _read(stack_path), _read(result_path)
     result, valid, offset = align_result(stack, result)
     color = stack.ndim == 3
-    # work on the planet's box only (faster; the sky holds nothing to fit)
-    mask = disc_mask(to_lum(stack), rel=0.12, dilate=0)
-    ys, xs = np.nonzero(mask)
-    if len(xs) < 200:
-        raise ValueError("no planet found in the stack")
-    pad = int(0.3 * max(np.ptp(xs), np.ptp(ys))) + 16
-    y0, y1 = max(0, ys.min() - pad), min(stack.shape[0], ys.max() + pad + 1)
-    x0, x1 = max(0, xs.min() - pad), min(stack.shape[1], xs.max() + pad + 1)
-    stack, result, valid = stack[y0:y1, x0:x1], result[y0:y1, x0:x1], valid[y0:y1, x0:x1]
+    stack, result, valid = _planet_box(stack, result, valid)
     # the stack's geometry, as process() will see it
     lum = to_lum(stack)
     mask = disc_mask(lum, rel=0.12, dilate=0)
@@ -289,10 +281,7 @@ def fit_pair(stack_path, result_path, planet, cfg, log=print) -> dict:
         raise ValueError("too little of the planet's disc is in the result")
     rl = to_lum(result)
     core = (cv2.erode(mask, np.ones((5, 5), np.uint8)) > 0) & valid
-    wb = None
-    if color:
-        med = [float(np.median(result[..., c][core])) for c in range(3)]          # B, G, R
-        wb = [round(med[2] / med[1], 3), 1.0, round(med[0] / med[1], 3)]
+    wb = _white_balance(result, core) if color else None
     brightness = float(np.median(rl[geo["deep"] & valid]))
     prof = dict(planet_profile(cfg, planet))
     base = {"cut": post.FIT["cut"], "chroma_cut": post.FIT["chroma_cut"], "brightness": brightness,
@@ -307,13 +296,55 @@ def fit_pair(stack_path, result_path, planet, cfg, log=print) -> dict:
 
     def cost(q):
         return _difference(finish(q)[0], result, inner)
-    # bounded pattern search: each parameter in turn, steps halved when nothing improves
     q = {"strength": post.FIT["strength"], "cut": post.FIT["cut"],
          "chroma_ratio": post.FIT["chroma_strength"] / post.FIT["strength"], "black": post.FIT["black"]}
     keys = ["strength", "black", "cut", "chroma_ratio"] if color else ["strength", "black", "cut"]
+    q, best, start, n = _pattern_search(cost, q, keys)
+    out, par = finish(q)
+    at_limit = [k2 for k2 in keys if q[k2] in BOUNDS[k2]]
+    log(f"    {Path(result_path).name}: strength {q['strength']:.2f}, cut {q['cut']:.2f}, black point "
+        f"{q['black']:.2f}, colour x{q['chroma_ratio']:.2f}; difference {best:.0%} of the result's contrast "
+        f"(the unfitted look: {start:.0%}; {n} trials)")
+    return {"stack": Path(stack_path).name, "result": Path(result_path).name,
+            "sigma_px": round(geo["sigma"], 2), "disc_px": round(geo["diameter"], 1),
+            "params": {k2: round(float(par[k2]), 4) for k2 in PARAM_KEYS},
+            "look": _rounded(look.metrics(rl, where, geo["diameter"])),
+            "look_of_fit": _rounded(look.metrics(to_lum(out), where, geo["diameter"])),
+            "wb_target": wb, "difference": round(best, 4), "difference_unfitted": round(start, 4),
+            "at_limit": at_limit, "offset_px": [round(offset[0], 2), round(offset[1], 2)]}
+
+
+def _planet_box(stack, result, valid):
+    """The stack, result and valid mask cut to the planet's box (with a 30 % + 16 px margin): faster, and
+    the sky holds nothing to fit. ValueError when the stack shows no planet."""
+    from .detect import disc_mask
+    from astrocore.lucky.imgutil import to_lum
+    mask = disc_mask(to_lum(stack), rel=0.12, dilate=0)
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 200:
+        raise ValueError("no planet found in the stack")
+    pad = int(0.3 * max(np.ptp(xs), np.ptp(ys))) + 16
+    y0, y1 = max(0, ys.min() - pad), min(stack.shape[0], ys.max() + pad + 1)
+    x0, x1 = max(0, xs.min() - pad), min(stack.shape[1], xs.max() + pad + 1)
+    return stack[y0:y1, x0:x1], result[y0:y1, x0:x1], valid[y0:y1, x0:x1]
+
+
+def _white_balance(result, core) -> list[float]:
+    """The result's colour balance on the disc's core: red and blue against green (B, G, R channels)."""
+    med = [float(np.median(result[..., c][core])) for c in range(3)]          # B, G, R
+    return [round(med[2] / med[1], 3), 1.0, round(med[0] / med[1], 3)]
+
+
+def _rounded(metrics: dict | None) -> dict:
+    return {k2: round(v, 5) for k2, v in (metrics or {}).items()}
+
+
+def _pattern_search(cost, q: dict, keys: list[str]) -> tuple[dict, float, float, int]:
+    """Bounded pattern search from `q`: a coarse strength x black point grid (the two that matter most),
+    then each of `keys` in turn from its best, steps halved when nothing improves. Returns the best
+    parameters, their cost, the cost at `q` and the number of trials."""
     step = {"strength": 0.4, "cut": 0.12, "chroma_ratio": 0.4, "black": 0.1}     # log steps but for black, cut
     start = cost(q)
-    # a coarse grid first (strength x black point: the two that matter most), then refine from its best
     trials = [(start, dict(q))]
     for st in (1.0, 1.6, 2.6):
         for bl in (0.05, 0.2, 0.35):
@@ -325,12 +356,7 @@ def fit_pair(stack_path, result_path, planet, cfg, log=print) -> dict:
         moved = False
         for kname in keys:
             for sign in (1, -1):
-                t = dict(q)
-                if kname in ("strength", "chroma_ratio"):
-                    t[kname] = q[kname] * float(np.exp(sign * step[kname]))
-                else:
-                    t[kname] = q[kname] + sign * step[kname]
-                t[kname] = float(np.clip(t[kname], *BOUNDS[kname]))
+                t = _pattern_step(q, kname, sign, step[kname])
                 if t[kname] == q[kname]:
                     continue
                 c = cost(t)
@@ -340,16 +366,15 @@ def fit_pair(stack_path, result_path, planet, cfg, log=print) -> dict:
                     break
         if not moved:
             step = {k2: v / 2 for k2, v in step.items()}
-    out, par = finish(q)
-    at_limit = [k2 for k2 in keys if q[k2] in BOUNDS[k2]]
-    log(f"    {Path(result_path).name}: strength {q['strength']:.2f}, cut {q['cut']:.2f}, black point "
-        f"{q['black']:.2f}, colour x{q['chroma_ratio']:.2f}; difference {best:.0%} of the result's contrast "
-        f"(the unfitted look: {start:.0%}; {n} trials)")
-    return {"stack": Path(stack_path).name, "result": Path(result_path).name,
-            "sigma_px": round(geo["sigma"], 2), "disc_px": round(geo["diameter"], 1),
-            "params": {k2: round(float(par[k2]), 4) for k2 in PARAM_KEYS},
-            "look": {k2: round(v, 5) for k2, v in (look.metrics(rl, where, geo["diameter"]) or {}).items()},
-            "look_of_fit": {k2: round(v, 5) for k2, v in
-                            (look.metrics(to_lum(out), where, geo["diameter"]) or {}).items()},
-            "wb_target": wb, "difference": round(best, 4), "difference_unfitted": round(start, 4),
-            "at_limit": at_limit, "offset_px": [round(offset[0], 2), round(offset[1], 2)]}
+    return q, best, start, n
+
+
+def _pattern_step(q: dict, kname: str, sign: int, step: float) -> dict:
+    """`q` with one parameter moved a step (by a factor for strength and colour), kept within BOUNDS."""
+    t = dict(q)
+    if kname in ("strength", "chroma_ratio"):
+        t[kname] = q[kname] * float(np.exp(sign * step))
+    else:
+        t[kname] = q[kname] + sign * step
+    t[kname] = float(np.clip(t[kname], *BOUNDS[kname]))
+    return t

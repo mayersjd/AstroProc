@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.11
+
+- The per-capture reference fit (`planetproc fit`) is split into smaller helpers. Results are unchanged.
+
 ## 1.7.10
 
 - Split the planet disc check into smaller helpers; the check is unchanged (#104).
