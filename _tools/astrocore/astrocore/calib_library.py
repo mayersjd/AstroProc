@@ -133,11 +133,9 @@ def _exp_bucket(t: float, clusters: dict[float, int]) -> int:
     return clusters.get(t, -1)
 
 
-def scan_library(library: Path, gen: dict, cache, progress=None) -> tuple[list[CalSet], list[str]]:
-    """All calibration sets in the library's calibration folders. Returns (sets, warnings)."""
-    sets: list[CalSet] = []
-    warnings: list[str] = []
-    folders: dict[Path, list[Path]] = defaultdict(list)
+def _calibration_bases(library: Path, gen: dict) -> list[str]:
+    """The calibration folders to look in: the configured ones, then (unless turned off) the library's
+    top-level folders whose names say calibration."""
     bases = list(gen["calibration_dirs"])
     if gen.get("calibration_auto_dirs", True) and library.is_dir():
         from .sessions import is_calibration_name, is_target_name
@@ -145,6 +143,12 @@ def scan_library(library: Path, gen: dict, cache, progress=None) -> tuple[list[C
             if (not d.startswith(("_", ".")) and (library / d).is_dir() and is_calibration_name(d)
                     and not is_target_name(d, gen) and d.lower() not in {b.lower() for b in bases}):
                 bases.append(d)
+    return bases
+
+
+def _frame_folders(library: Path, bases: list[str]) -> dict[Path, list[Path]]:
+    """Every folder under the calibration folders, with the frames in it."""
+    folders: dict[Path, list[Path]] = defaultdict(list)
     for name in bases:
         base = library / name
         if not base.is_dir():
@@ -154,43 +158,72 @@ def scan_library(library: Path, gen: dict, cache, progress=None) -> tuple[list[C
             for f in files:
                 if Path(f).suffix.lower() in _frames.FRAME_EXTS:
                     folders[Path(dirpath)].append(Path(dirpath) / f)
+    return folders
+
+
+def _folder_kind(rel: str, files: list[Path], exif: dict, warnings: list[str]) -> str:
+    """A folder's kind of calibration frame: from its path, else the frames' own type, else their pixels
+    (with a warning); "" when none of those tells (with a warning)."""
+    kind = kind_from_text(rel)
+    if not kind:
+        declared = {_frames.declared_frame_type(p) for p in files[:5]} - {""}
+        kind = declared.pop() if len(declared) == 1 and next(iter(declared)) in CAL_KINDS else ""
+    if not kind:
+        kind = kind_from_pixels(files, exif)
+        if not kind:
+            warnings.append(f"calibration folder without bias/dark/flat in its path, and its frames "
+                            f"don't look like either, skipped: {rel}")
+            return ""
+        warnings.append(f"calibration folder without bias/dark/flat in its path: taken as {kind} "
+                        f"from its frames: {rel}")
+    return kind
+
+
+def _exposure_groups(files: list[Path], exif: dict) -> dict[tuple, list[Path]]:
+    """A folder's readable frames grouped by camera, ISO and exposure."""
+    groups: dict[tuple, list[Path]] = defaultdict(list)
+    clusters = cluster_exposures([exif.get(str(p), {}).get("exposure_s") for p in files])
+    for p in sorted(files):
+        ex = exif.get(str(p), {})
+        if "error" in ex:
+            continue
+        groups[(ex.get("camera", ""), int(ex.get("iso", 0) or 0),
+                _exp_bucket(ex.get("exposure_s", float("nan")), clusters))].append(p)
+    return groups
+
+
+def _folder_sets(folder: Path, rel: str, kind: str, files: list[Path], exif: dict, gen: dict) -> list[CalSet]:
+    """A folder's calibration sets: one, or one per camera, ISO and exposure when it holds several."""
+    sets: list[CalSet] = []
+    tags = tags_from_text(rel)
+    groups = _exposure_groups(files, exif)
+    multi = len(groups) > 1
+    for (camera, iso, _), ps in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2])):
+        exps = [exif[str(p)].get("exposure_s", float("nan")) for p in ps]
+        exps = [e for e in exps if e is not None and math.isfinite(e)]
+        exp = statistics.median(exps) if exps else float("nan")
+        date, first, last = _median_time([exif[str(p)].get("timestamp", "") for p in ps])
+        focal = statistics.median([exif[str(p)].get("focal_mm", 0.0) or 0.0 for p in ps])
+        sid = rel + (f"#ISO{iso}_{exposure_slug(exp)}" if multi else "")
+        sets.append(CalSet(id=sid, kind=kind, camera=camera or _camera_from_path(rel), iso=iso,
+                           exposure_s=exp, files=[str(p) for p in ps], date=date or tags.get("date", ""),
+                           first=first, last=last, optics=_frames.optics_label(focal, gen["telescope_label"]),
+                           tags=tags, source="library", folder=str(folder)))
+    return sets
+
+
+def scan_library(library: Path, gen: dict, cache, progress=None) -> tuple[list[CalSet], list[str]]:
+    """All calibration sets in the library's calibration folders. Returns (sets, warnings)."""
+    sets: list[CalSet] = []
+    warnings: list[str] = []
+    folders = _frame_folders(library, _calibration_bases(library, gen))
     all_files = [p for fs in folders.values() for p in fs]
     exif = cache.get_many(all_files, progress) if all_files else {}
     for folder, files in sorted(folders.items()):
         rel = folder.relative_to(library).as_posix()
-        kind = kind_from_text(rel)
-        if not kind:
-            declared = {_frames.declared_frame_type(p) for p in files[:5]} - {""}
-            kind = declared.pop() if len(declared) == 1 and next(iter(declared)) in CAL_KINDS else ""
-        if not kind:
-            kind = kind_from_pixels(files, exif)
-            if not kind:
-                warnings.append(f"calibration folder without bias/dark/flat in its path, and its frames "
-                                f"don't look like either, skipped: {rel}")
-                continue
-            warnings.append(f"calibration folder without bias/dark/flat in its path: taken as {kind} "
-                            f"from its frames: {rel}")
-        tags = tags_from_text(rel)
-        groups: dict[tuple, list[Path]] = defaultdict(list)
-        clusters = cluster_exposures([exif.get(str(p), {}).get("exposure_s") for p in files])
-        for p in sorted(files):
-            ex = exif.get(str(p), {})
-            if "error" in ex:
-                continue
-            groups[(ex.get("camera", ""), int(ex.get("iso", 0) or 0),
-                    _exp_bucket(ex.get("exposure_s", float("nan")), clusters))].append(p)
-        multi = len(groups) > 1
-        for (camera, iso, _), ps in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2])):
-            exps = [exif[str(p)].get("exposure_s", float("nan")) for p in ps]
-            exps = [e for e in exps if e is not None and math.isfinite(e)]
-            exp = statistics.median(exps) if exps else float("nan")
-            date, first, last = _median_time([exif[str(p)].get("timestamp", "") for p in ps])
-            focal = statistics.median([exif[str(p)].get("focal_mm", 0.0) or 0.0 for p in ps])
-            sid = rel + (f"#ISO{iso}_{exposure_slug(exp)}" if multi else "")
-            sets.append(CalSet(id=sid, kind=kind, camera=camera or _camera_from_path(rel), iso=iso,
-                               exposure_s=exp, files=[str(p) for p in ps], date=date or tags.get("date", ""),
-                               first=first, last=last, optics=_frames.optics_label(focal, gen["telescope_label"]),
-                               tags=tags, source="library", folder=str(folder)))
+        kind = _folder_kind(rel, files, exif, warnings)
+        if kind:
+            sets += _folder_sets(folder, rel, kind, files, exif, gen)
     return sets, warnings
 
 
