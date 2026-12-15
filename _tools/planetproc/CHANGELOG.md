@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.15
+
+- Combining stacks taken at different image scales (`combine_scales.run`) is split into smaller helpers. Results are unchanged.
+
 ## 1.7.14
 
 - Finishing an existing stack (`planetproc post`) is split into smaller helpers. Results are unchanged.
