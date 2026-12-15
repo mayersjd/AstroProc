@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.11
+
+- The tool probe (`discovery.probe`) is split into smaller helpers. What the app finds out about each tool is unchanged.
+
 ## 1.28.10
 
 - The gear editor's field setter is split into smaller helpers. The editor behaves the same.
