@@ -414,43 +414,63 @@ def probe(name: str, folder: Path, package: str | None, launcher: Launcher | Non
         r = _call(tool, ["info"])
         info = _parse_info(_decode(r.stdout)) if r.returncode == 0 else None
         if info is None:
-            err = _decode(r.stderr).strip().splitlines()
-            if "info" not in tool.commands and tool.commands:
-                tool.error = (f"{name} has no 'info' command, so it is older than this AstroProc (it doesn't "
-                              f"follow the shared astro-pipeline interface).")
-            elif any("ModuleNotFoundError" in e or "ImportError" in e for e in err):
-                # what is wrong only: the Run tab's box under it says what to do (it said it twice)
-                tool.error = (f"{name} can't start: {err[-1] if err else 'import error'}. "
-                              f"Its Python is missing packages.")
-            else:
-                tool.error = f"'{name} info' failed (exit {r.returncode}): " + (err[-1] if err else "no output")
-        else:
-            tool.info = info
-            if not tool.commands:
-                tool.commands = list(info.get("commands") or [])
-            # `info` needs no numpy/OpenCV, so a tool on the fallback Python (no .venv) can look fine
-            # and then fail at once on its first run: say so now instead.
-            if launcher.kind != "venv" and launcher.python:
-                gone = missing_packages(launcher.python, folder)
-                if gone:
-                    tool.error = (f"{name} has no .venv, and the Python it would use ({launcher.label}) "
-                                  f"is missing {', '.join(gone)}.")
-                    tool.info = None
-                    return tool
-        live = (tool.info or {}).get("interactive") or {}
-        wanted = [c for c in dict.fromkeys(["run"] + tool.stages + [d["name"] for d in tool.extra_commands]
-                                           + ([live["command"]] if isinstance(live, dict) and live.get("command") else []))
-                  if c in tool.commands]
-        with ThreadPoolExecutor(max_workers=max(1, len(wanted))) as ex:
-            texts = list(ex.map(lambda c: _decode(_call(tool, [c, "--help"]).stdout), wanted))
-        for cmd, text in zip(wanted, texts, strict=True):
-            tool.help_text[cmd] = text
-            tool.options[cmd] = parse_help(text)
+            tool.error = _info_error(tool, name, r)
+        elif not _take_info(tool, info, name, folder, launcher):
+            return tool
+        _read_help(tool, _wanted_commands(tool))
     except subprocess.TimeoutExpired:
         tool.error = f"{name} didn't answer within {INFO_TIMEOUT_S} s."
     except OSError as e:
         tool.error = f"Couldn't start {name}: {e}"
     return tool
+
+
+def _info_error(tool: Tool, name: str, r: subprocess.CompletedProcess) -> str:
+    """What is wrong when `info` gave nothing usable."""
+    err = _decode(r.stderr).strip().splitlines()
+    if "info" not in tool.commands and tool.commands:
+        return (f"{name} has no 'info' command, so it is older than this AstroProc (it doesn't "
+                f"follow the shared astro-pipeline interface).")
+    if any("ModuleNotFoundError" in e or "ImportError" in e for e in err):
+        # what is wrong only: the Run tab's box under it says what to do (it said it twice)
+        return (f"{name} can't start: {err[-1] if err else 'import error'}. "
+                f"Its Python is missing packages.")
+    return f"'{name} info' failed (exit {r.returncode}): " + (err[-1] if err else "no output")
+
+
+def _take_info(tool: Tool, info: dict, name: str, folder: Path, launcher: Launcher) -> bool:
+    """Keep what `info` said; False when the tool's Python lacks packages (the tool then has an error
+    and no info)."""
+    tool.info = info
+    if not tool.commands:
+        tool.commands = list(info.get("commands") or [])
+    # `info` needs no numpy/OpenCV, so a tool on the fallback Python (no .venv) can look fine
+    # and then fail at once on its first run: say so now instead.
+    if launcher.kind != "venv" and launcher.python:
+        gone = missing_packages(launcher.python, folder)
+        if gone:
+            tool.error = (f"{name} has no .venv, and the Python it would use ({launcher.label}) "
+                          f"is missing {', '.join(gone)}.")
+            tool.info = None
+            return False
+    return True
+
+
+def _wanted_commands(tool: Tool) -> list[str]:
+    """The commands whose options the GUI shows: run, the stages, the extra commands and the live one."""
+    live = (tool.info or {}).get("interactive") or {}
+    return [c for c in dict.fromkeys(["run"] + tool.stages + [d["name"] for d in tool.extra_commands]
+                                     + ([live["command"]] if isinstance(live, dict) and live.get("command") else []))
+            if c in tool.commands]
+
+
+def _read_help(tool: Tool, wanted: list[str]) -> None:
+    """Each wanted command's help, asked in parallel, and the options parsed from it."""
+    with ThreadPoolExecutor(max_workers=max(1, len(wanted))) as ex:
+        texts = list(ex.map(lambda c: _decode(_call(tool, [c, "--help"]).stdout), wanted))
+    for cmd, text in zip(wanted, texts, strict=True):
+        tool.help_text[cmd] = text
+        tool.options[cmd] = parse_help(text)
 
 
 # --------------------------------------------------------------------------- discovery with cache

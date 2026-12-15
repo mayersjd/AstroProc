@@ -85,12 +85,34 @@ def frame_focal(out: Path, info: dict, frames: list[dict], rep=None) -> list[str
     if len(meas) < 2:
         info.pop("frame_focal", None)
         return []
+    ref_f, how = _reference_focal(info)
+    sc = np.array([float(f["scale_to_reference"]) for f in meas])
+    foc = ref_f / sc if ref_f else None
+    _write_focal_csv(out, meas, sc, foc)
+    _p5, _p95, drift = GF.drift(1 / sc)
+    summ = _focal_summary(meas, frames, ref_f, how, sc, foc, drift)
+    info["frame_focal"] = summ
+    msgs = []
+    if drift > FOCAL_DRIFT_TOLERANCE:
+        msgs.append(_drift_note(info, summ, sc, foc, drift))
+    if rep:
+        rep.info("per-frame focal length: " + (
+            f"{summ['focal_min_mm']:.1f}-{summ['focal_max_mm']:.1f} mm (median {summ['focal_median_mm']:.1f}, "
+            f"{len(meas)} of {len(frames)} frames; reference from {how})" if foc is not None
+            else f"scale spread {summ['spread_pct']:.2f}% ({len(meas)} of {len(frames)} frames)"))
+    return msgs
+
+
+def _reference_focal(info: dict) -> tuple[float | None, str]:
+    """The reference frame's focal length and where it came from: measured when it was, else the gear setup's."""
     ref_f, how = info.get("implied_focal_mm"), info.get("measured_from") or "the measurement"
     if not ref_f:
         ref_f, how = info.get("focal_mm"), "the gear setup"
-    ref_f = float(ref_f) if ref_f else None
-    sc = np.array([float(f["scale_to_reference"]) for f in meas])
-    foc = ref_f / sc if ref_f else None
+    return (float(ref_f) if ref_f else None), how
+
+
+def _write_focal_csv(out: Path, meas: list[dict], sc, foc) -> None:
+    """focal_lengths.csv: one row per measured frame, in time order (frames with no time last)."""
     rows = [{"frame": Path(f.get("path") or "").name, "time": f.get("timestamp") or "",
              "scale_to_reference": f"{sc[i]:.6f}", "focal_mm": f"{foc[i]:.2f}" if foc is not None else "",
              "stars_matched": f.get("scale_stars") or "", "alignment": f.get("method") or ""}
@@ -100,7 +122,11 @@ def frame_focal(out: Path, info: dict, frames: list[dict], rep=None) -> list[str
                                            "alignment"])
         w.writeheader()
         w.writerows(sorted(rows, key=lambda r: (not r["time"], r["time"], r["frame"])))
-    _p5, _p95, drift = GF.drift(1 / sc)
+
+
+def _focal_summary(meas, frames, ref_f, how, sc, foc, drift) -> dict:
+    """gear.json's "frame_focal": the scales' (and focal lengths') range, spread and drift."""
+    import numpy as np
     summ = {"frames": len(meas), "of_frames": len(frames), "reference_focal_mm": round(ref_f, 1) if ref_f else None,
             "reference_from": how if ref_f else None, "scale_min": round(float(sc.min()), 5),
             "scale_max": round(float(sc.max()), 5), "spread_pct": round(float(sc.max() / sc.min() - 1) * 100, 2),
@@ -108,24 +134,20 @@ def frame_focal(out: Path, info: dict, frames: list[dict], rep=None) -> list[str
     if foc is not None:
         summ.update({"focal_min_mm": round(float(foc.min()), 1), "focal_max_mm": round(float(foc.max()), 1),
                      "focal_median_mm": round(float(np.median(foc)), 1)})
-    info["frame_focal"] = summ
-    msgs = []
-    if drift > FOCAL_DRIFT_TOLERANCE:
-        what = (f"{summ['focal_min_mm']:.0f}-{summ['focal_max_mm']:.0f} mm" if foc is not None
-                else f"scale {sc.min():.4f}-{sc.max():.4f}")
-        msg = (f"the focal length changed by {drift * 100:.1f}% over the night ({what}): refocused, spacing "
-               "slipped, or a zoom lens moved? The frames are still lined up, but stars at the edges of the "
-               "star stack may be softer")
-        msgs.append(msg)
-        notes = info.setdefault("notes", [])
-        if msg not in notes:
-            notes.append(msg)
-    if rep:
-        rep.info("per-frame focal length: " + (
-            f"{summ['focal_min_mm']:.1f}-{summ['focal_max_mm']:.1f} mm (median {summ['focal_median_mm']:.1f}, "
-            f"{len(meas)} of {len(frames)} frames; reference from {how})" if foc is not None
-            else f"scale spread {summ['spread_pct']:.2f}% ({len(meas)} of {len(frames)} frames)"))
-    return msgs
+    return summ
+
+
+def _drift_note(info: dict, summ: dict, sc, foc, drift: float) -> str:
+    """The message for a focal length that changed over the night, added to the notes (once)."""
+    what = (f"{summ['focal_min_mm']:.0f}-{summ['focal_max_mm']:.0f} mm" if foc is not None
+            else f"scale {sc.min():.4f}-{sc.max():.4f}")
+    msg = (f"the focal length changed by {drift * 100:.1f}% over the night ({what}): refocused, spacing "
+           "slipped, or a zoom lens moved? The frames are still lined up, but stars at the edges of the "
+           "star stack may be softer")
+    notes = info.setdefault("notes", [])
+    if msg not in notes:
+        notes.append(msg)
+    return msg
 
 
 def write(out: Path, info: dict) -> None:

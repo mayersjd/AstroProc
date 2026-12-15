@@ -1,5 +1,13 @@
 # planetproc changelog
 
+## 1.7.14
+
+- Finishing an existing stack (`planetproc post`) is split into smaller helpers. Results are unchanged.
+
+## 1.7.13
+
+- The combined stacking run (`combine.run`) is split into smaller helpers. Results are unchanged.
+
 ## 1.7.12
 
 - The derotation run (`derotate.run`) is split into smaller helpers. Results are unchanged.
