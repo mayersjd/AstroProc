@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.6
+
+- The settings form value parser (`core.profiles.parse_value`) is split into smaller helpers (complexity 30 to 11). What each typed value becomes is unchanged.
+
 ## 1.28.5
 
 - Split the gear summary into smaller helpers. The lines it shows are unchanged (#104).
