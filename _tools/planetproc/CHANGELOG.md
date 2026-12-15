@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.9
+
+- The capture processing (`pipeline.process_capture`) is split into smaller helpers (complexity 27 to 14). Its results and cleanup are unchanged.
+
 ## 1.7.8
 
 - The sharpening plan (`post._sharpening_plan`) is split into smaller helpers (complexity 29 to 14). How much each image is sharpened is unchanged.
