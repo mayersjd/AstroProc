@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.16
+
+- Split the night history rows into smaller helpers, with the same rows (#104)
+
 ## 1.27.15
 
 - Split the gear offers (cameras and lenses seen in your files) into smaller helpers, with the same offers (#104)
