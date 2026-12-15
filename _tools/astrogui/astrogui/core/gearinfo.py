@@ -229,12 +229,9 @@ def _frame_focal_lines(ff, prefix: str = "") -> list[GearLine]:
     return [GearLine(prefix + text)]
 
 
-def summary(rec: dict) -> list[GearLine]:
-    """A few plain lines about a gear record of any tool."""
-    if not isinstance(rec, dict):
-        return []
+def _setup_lines(rec: dict, groups) -> list[GearLine]:
+    """The setup, scale, measurement and focal-length lines: per light group (deepskyproc), else the record's."""
     lines: list[GearLine] = []
-    groups = rec.get("groups")
     if isinstance(groups, dict) and groups:                 # deepskyproc: per light group
         for name, e in groups.items():
             if not isinstance(e, dict):
@@ -249,21 +246,40 @@ def summary(rec: dict) -> list[GearLine]:
         lines += _scale_pick_lines(rec)
         lines += _measured_lines(rec)
         lines += _frame_focal_lines(rec.get("frame_focal"))
-    if rec.get("note"):
-        lines.append(GearLine(str(rec["note"])))
+    return lines
+
+
+def _listed_mismatches(rec: dict, groups) -> list[str]:
+    """The record's mismatches, else its light groups' (each once)."""
     mism = [str(m) for m in (rec.get("mismatches") or []) if m]
     if not mism and isinstance(groups, dict):
         # deepskyproc keeps every group's mismatches at the top too; use the groups' only without them
         for e in groups.values():
             if isinstance(e, dict):
                 mism += [str(m) for m in (e.get("mismatches") or []) if m and str(m) not in mism]
+    return mism
+
+
+def _mismatches(rec: dict, groups) -> list[str]:
+    """What disagrees with the gear setup, each said once."""
+    mism = _listed_mismatches(rec, groups)
     # deepskyproc lists a group's mismatch both with and without "<group>: " in front: keep one
     names = list(groups) if isinstance(groups, dict) else []
     prefixed = {m.split(": ", 1)[1] for m in mism if any(m.startswith(f"{n}: ") for n in names)}
     if len(names) <= 1:
-        mism = [m for m in mism if not any(m.startswith(f"{n}: ") for n in names) or m.split(": ", 1)[1] not in mism]
-    else:
-        mism = [m for m in mism if m not in prefixed]
+        return [m for m in mism if not any(m.startswith(f"{n}: ") for n in names) or m.split(": ", 1)[1] not in mism]
+    return [m for m in mism if m not in prefixed]
+
+
+def summary(rec: dict) -> list[GearLine]:
+    """A few plain lines about a gear record of any tool."""
+    if not isinstance(rec, dict):
+        return []
+    groups = rec.get("groups")
+    lines = _setup_lines(rec, groups)
+    if rec.get("note"):
+        lines.append(GearLine(str(rec["note"])))
+    mism = _mismatches(rec, groups)
     for m in mism:
         lines.append(GearLine(m, "warning"))
     if mism:
