@@ -483,58 +483,69 @@ def _ecl_text(e: dict, tzi) -> str:
     return ("TONIGHT: " if e.get("tonight") else "") + E.describe(e, tzi)
 
 
-def _text(day, when, tzi, tzname, site, ts, sun, setups, up, cands, met, conj, moon, lists_note, ss, minalt, ecl=()):
+def _header(day, when, tzi, tzname, site, ts, sun, setups, moon, lists_note) -> list[str]:
     hm = sky.hm
     dark = [t for t, s in zip(ts, sun, strict=True) if s < -18]
-    lines = [f"What's up {'at ' + when.strftime('%Y-%m-%d %H:%M') if when else 'on the night of ' + day.isoformat()} "
-             f"from {site['latitude']:.3f}, {site['longitude']:.3f} (times {tzname})",
-             f"astronomical darkness {hm(dark[0], tzi)}-{hm(dark[-1], tzi)}" if dark else "no astronomical darkness tonight",
-             f"Moon: {moon['phase']}, {moon['illum'] * 100:.0f}% lit; rises {hm(moon['rise'], tzi) or '-'}, sets "
-             f"{hm(moon['set'], tzi) or '-'}; next new Moon {moon['next_new'].astimezone(tzi):%b %d}, full "
-             f"{moon['next_full'].astimezone(tzi):%b %d}",
-             "gear: " + "; ".join(s.name for s in setups),
-             *([f"horizon: your site's profile ({len(site['horizon'])} points); targets behind it don't count as up"]
-               if site.get("horizon") else []),
-             "orbit lists: " + ("; ".join(lists_note) if lists_note else "not used"), ""]
-    tonight = [e for e in ecl if e.get("tonight")]
-    for e in tonight:
-        lines.append("ECLIPSE " + _ecl_text(e, tzi))
-    if tonight:
-        lines.append("")
-    if met or conj:
-        lines.append("Events:")
-        for m in met:
-            if m["rate"] < 1 and abs(m["days_from_peak"]) > 3:
-                continue
-            pk = "PEAK NIGHT" if m["peak_night"] else f"peak {m['peak'].astimezone(tzi):%b %d}"
-            rate = f"about {m['rate']:.0f}/h at best" if m["rate"] >= 1 else "under 1/h"
-            where = (f", {hm(m['best'], tzi)}, radiant {m['radiant_alt']:.0f} deg up" if m["best"] else
-                     ", radiant below the horizon in the dark hours")
-            lines.append(f"  meteors: {m['name']} ({pk}, ZHR {m['zhr']:.0f}): {rate}{where}")
-        for p in conj:
-            lines.append(f"  close pair: {p['a']} and {p['b']}, {p['sep_deg']:.1f} deg apart")
-        lines.append("")
-    if not up:
-        lines.append(f"Nothing above {minalt:.0f} deg in a dark sky" + (" at that time." if when else " tonight."))
-        if ecl:
-            lines += ["", _ecl_heading(ss)]
-            lines += [f"  {_ecl_text(e, tzi)}" for e in ecl]
-        return lines
+    return [f"What's up {'at ' + when.strftime('%Y-%m-%d %H:%M') if when else 'on the night of ' + day.isoformat()} "
+            f"from {site['latitude']:.3f}, {site['longitude']:.3f} (times {tzname})",
+            f"astronomical darkness {hm(dark[0], tzi)}-{hm(dark[-1], tzi)}" if dark else "no astronomical darkness tonight",
+            f"Moon: {moon['phase']}, {moon['illum'] * 100:.0f}% lit; rises {hm(moon['rise'], tzi) or '-'}, sets "
+            f"{hm(moon['set'], tzi) or '-'}; next new Moon {moon['next_new'].astimezone(tzi):%b %d}, full "
+            f"{moon['next_full'].astimezone(tzi):%b %d}",
+            "gear: " + "; ".join(s.name for s in setups),
+            *([f"horizon: your site's profile ({len(site['horizon'])} points); targets behind it don't count as up"]
+              if site.get("horizon") else []),
+            "orbit lists: " + ("; ".join(lists_note) if lists_note else "not used"), ""]
+
+
+def _meteor_line(m: dict, tzi) -> str | None:
+    if m["rate"] < 1 and abs(m["days_from_peak"]) > 3:
+        return None
+    hm = sky.hm
+    pk = "PEAK NIGHT" if m["peak_night"] else f"peak {m['peak'].astimezone(tzi):%b %d}"
+    rate = f"about {m['rate']:.0f}/h at best" if m["rate"] >= 1 else "under 1/h"
+    where = (f", {hm(m['best'], tzi)}, radiant {m['radiant_alt']:.0f} deg up" if m["best"] else
+             ", radiant below the horizon in the dark hours")
+    return f"  meteors: {m['name']} ({pk}, ZHR {m['zhr']:.0f}): {rate}{where}"
+
+
+def _events(met, conj, tzi) -> list[str]:
+    if not (met or conj):
+        return []
+    lines = ["Events:"]
+    lines += [ln for ln in (_meteor_line(m, tzi) for m in met) if ln is not None]
+    lines += [f"  close pair: {p['a']} and {p['b']}, {p['sep_deg']:.1f} deg apart" for p in conj]
+    return lines + [""]
+
+
+def _eclipse_list(ecl, ss, tzi) -> list[str]:
+    if not ecl:
+        return []
+    return ["", _ecl_heading(ss)] + [f"  {_ecl_text(e, tzi)}" for e in ecl]
+
+
+def _target_row(i: int, c: dict, when, tzi) -> str:
+    t = c["target"]
+    name = ("* " if c.get("watch") else "") + t.name
+    mag = f"{c['mag']:5.1f}" if math.isfinite(c["mag"]) else "    -"
+    main = f"{c['now_alt']:4.0f}°" if when else f"{c['hours']:5.1f}"
+    return (f"  {i:3d}  {name[:34]:34} {t.kind[:9]:9} {mag} {_fmt_size(t, c):>6} {main:>6} {c['max_alt']:4.0f}° "
+            f"{sky.hm(c['best'], tzi):>5} {c['moon_sep']:4.0f}°  {c['score_pct']:5.0f}  {c['setup'].name} "
+            f"({c['fit'] * 100:.0f}%)")
+
+
+def _best_table(up, when, tzi, ss) -> list[str]:
     col = "now" if when else "hours"
-    lines += [f"Best targets {'at that time' if when else 'tonight'} (score 100 = the best; fit = how well your best "
-              "setup frames it):",
-              f"  {'#':>3}  {'target':34} {'kind':9} {'mag':>5} {'size':>6} {col:>6} {'high':>5} {'when':>5} {'Moon':>5}  "
-              f"{'score':>5}  best setup (fit)"]
-    for i, c in enumerate(up[:int(ss["limit"])], 1):
-        t = c["target"]
-        name = ("* " if c.get("watch") else "") + t.name
-        mag = f"{c['mag']:5.1f}" if math.isfinite(c["mag"]) else "    -"
-        main = f"{c['now_alt']:4.0f}°" if when else f"{c['hours']:5.1f}"
-        lines.append(f"  {i:3d}  {name[:34]:34} {t.kind[:9]:9} {mag} {_fmt_size(t, c):>6} {main:>6} {c['max_alt']:4.0f}° "
-                     f"{hm(c['best'], tzi):>5} {c['moon_sep']:4.0f}°  {c['score_pct']:5.0f}  {c['setup'].name} "
-                     f"({c['fit'] * 100:.0f}%)")
-    lines.append("")
-    lines.append("By kind:")
+    lines = [f"Best targets {'at that time' if when else 'tonight'} (score 100 = the best; fit = how well your best "
+             "setup frames it):",
+             f"  {'#':>3}  {'target':34} {'kind':9} {'mag':>5} {'size':>6} {col:>6} {'high':>5} {'when':>5} {'Moon':>5}  "
+             f"{'score':>5}  best setup (fit)"]
+    lines += [_target_row(i, c, when, tzi) for i, c in enumerate(up[:int(ss["limit"])], 1)]
+    return lines + [""]
+
+
+def _by_kind(up, cands, ss) -> list[str]:
+    lines = ["By kind:"]
     for kind in KINDS:
         ks = [c for c in up if c["target"].kind == kind][:int(ss["per_kind"])]
         if ks:
@@ -546,9 +557,18 @@ def _text(day, when, tzi, tzname, site, ts, sun, setups, up, cands, met, conj, m
     if down:
         lines.append("  comets bright enough but not up in the dark: " + ", ".join(
             f"{c['target'].name} (mag {c['mag']:.1f}, {c.get('elong', float('nan')):.0f} deg from the Sun)" for c in down))
-    if ecl:
-        lines += ["", _ecl_heading(ss)]
-        lines += [f"  {_ecl_text(e, tzi)}" for e in ecl]
+    return lines
+
+
+def _text(day, when, tzi, tzname, site, ts, sun, setups, up, cands, met, conj, moon, lists_note, ss, minalt, ecl=()):
+    lines = _header(day, when, tzi, tzname, site, ts, sun, setups, moon, lists_note)
+    tonight = [e for e in ecl if e.get("tonight")]
+    lines += ["ECLIPSE " + _ecl_text(e, tzi) for e in tonight] + ([""] if tonight else [])
+    lines += _events(met, conj, tzi)
+    if not up:
+        lines.append(f"Nothing above {minalt:.0f} deg in a dark sky" + (" at that time." if when else " tonight."))
+        return lines + _eclipse_list(ecl, ss, tzi)
+    lines += _best_table(up, when, tzi, ss) + _by_kind(up, cands, ss) + _eclipse_list(ecl, ss, tzi)
     lines += ["", f"{len(up)} targets are up (sky.csv lists them all). * = on your watch list. 'high' is the highest "
               f"point in the dark at 'when'; 'Moon' its distance from the Moon. For one target's nights ahead: "
               f"astroplan plan --target \"NAME\"."]
