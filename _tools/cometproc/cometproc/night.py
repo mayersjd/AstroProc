@@ -272,32 +272,48 @@ class Night:
         to_root = [_EYE.copy() for _ in binfo]            # batch reference -> system reference
         order_b = sorted(range(len(binfo)), key=lambda i: (-len(binfo[i]["frames"]), -binfo[i]["span"]))
         for i in order_b:
-            bi = binfo[i]
-            if len(bi["frames"]) < 2:
+            if len(binfo[i]["frames"]) < 2:
                 continue                                  # single frames: aligned later from the comet's path
             for j in order_b:
                 if j == i or sys_of[j] == sys_of[i] or order_b.index(j) > order_b.index(i) or \
                         len(binfo[j]["frames"]) < 2:
                     continue
-                bj = binfo[j]
-                near_i = sorted(bi["frames"], key=lambda p: min(abs(tmin[p] - tmin[q]) for q in bj["frames"]))[:4]
-                tries = [(bi["ref"], bj["ref"])] + \
-                    [(p, q) for p in near_i for q in sorted(bj["frames"], key=lambda q: abs(tmin[q] - tmin[p]))[:3]]
-                for ti, (p, q) in enumerate(tries):
-                    m, n = self.pair(p, q, scan_rotation=ti < 2)
-                    if m is None:
-                        continue
-                    # p (in batch i) -> q (in batch j) -> batch j's reference -> its system's reference
-                    link_m = to_root[j] @ _h3(bj["mats"][q]) @ _h3(m) @ np.linalg.inv(_h3(bi["mats"][p]))
-                    old, inv_i = sys_of[i], np.linalg.inv(_h3(to_root[i]))
-                    for k in range(len(binfo)):
-                        if sys_of[k] == old:
-                            # batch k -> old system reference -> batch i reference -> the joined system
-                            to_root[k] = (link_m @ inv_i @ _h3(to_root[k]))[:2]
-                            sys_of[k] = sys_of[j]
-                    break
+                self._join_batches(binfo, i, j, sys_of, to_root, tmin)
                 if sys_of[i] == sys_of[j]:
                     break
+        systems = self._gather_systems(binfo, sys_of, to_root)
+        self._finish_systems(systems, binfo, sys_of, tmin)
+        return list(systems.values())
+
+    @staticmethod
+    def _link_tries(tmin: dict, bi: dict, bj: dict) -> list[tuple[str, str]]:
+        """The frame pairs to try for linking batch i to batch j: the references first, then each of
+        batch i's four frames nearest in time to batch j with batch j's three nearest to it."""
+        near_i = sorted(bi["frames"], key=lambda p: min(abs(tmin[p] - tmin[q]) for q in bj["frames"]))[:4]
+        return [(bi["ref"], bj["ref"])] + \
+            [(p, q) for p in near_i for q in sorted(bj["frames"], key=lambda q: abs(tmin[q] - tmin[p]))[:3]]
+
+    def _join_batches(self, binfo: list[dict], i: int, j: int, sys_of: list[int], to_root: list, tmin: dict) -> None:
+        """Batch i's system joins batch j's at the first pair of frames whose stars match."""
+        bi, bj = binfo[i], binfo[j]
+        for ti, (p, q) in enumerate(self._link_tries(tmin, bi, bj)):
+            m, n = self.pair(p, q, scan_rotation=ti < 2)
+            if m is None:
+                continue
+            # p (in batch i) -> q (in batch j) -> batch j's reference -> its system's reference
+            link_m = to_root[j] @ _h3(bj["mats"][q]) @ _h3(m) @ np.linalg.inv(_h3(bi["mats"][p]))
+            old, inv_i = sys_of[i], np.linalg.inv(_h3(to_root[i]))
+            for k in range(len(binfo)):
+                if sys_of[k] == old:
+                    # batch k -> old system reference -> batch i reference -> the joined system
+                    to_root[k] = (link_m @ inv_i @ _h3(to_root[k]))[:2]
+                    sys_of[k] = sys_of[j]
+            return
+
+    @staticmethod
+    def _gather_systems(binfo: list[dict], sys_of: list[int], to_root: list) -> dict[int, dict]:
+        """Each system's batches and its frames' transforms to the system's reference, methods and
+        star match counts."""
         systems: dict[int, dict] = {}
         for i, bi in enumerate(binfo):
             sd = systems.setdefault(sys_of[i], {"batches": [], "mats": {}, "method": {}, "nmatch": {}})
@@ -306,13 +322,17 @@ class Night:
                 sd["mats"][p] = (_h3(to_root[i]) @ _h3(bi["mats"][p]))[:2]
                 sd["method"][p] = bi["method"][p] if bi["method"][p] != "reference" else "stars"
                 sd["nmatch"][p] = bi["nmatch"].get(p, 0)
+        return systems
+
+    def _finish_systems(self, systems: dict[int, dict], binfo: list[dict], sys_of: list[int], tmin: dict) -> None:
+        """Each system's frames in time order, its reference (the first batch's when that batch
+        kept its own system), its span in minutes and the bright object's speed against its stars."""
         for sid, sd in systems.items():
             fr = sorted(sd["mats"], key=lambda p: tmin[p])
             sd["frames"] = fr
             sd["ref"] = binfo[sid]["ref"] if sid < len(binfo) and sys_of[sid] == sid else fr[0]
             sd["span"] = float(tmin[fr[-1]] - tmin[fr[0]])
             sd["speed"], sd["rms"] = self.speed(fr, sd["mats"])
-        return list(systems.values())
 
     def comet_system(self, systems: list[dict]) -> dict:
         """The comet's system: the one whose bright object moves fastest against its stars (a
