@@ -488,125 +488,162 @@ def _cover(images, *prefer) -> dict:
     return {"cover": c} if c else {}
 
 
-def run_stage(st: str, sess, ctx: dict, settings: dict, dsk: dict, rep, library_sets) -> tuple[int, dict]:
+def _stage_inventory(sess, ctx, settings, dsk, rep, library_sets) -> tuple[int, dict]:
+    """Sort and grade the frames and plan the calibration; pauses when the gear doesn't match the frames."""
+    from .inventory import print_summary, run_inventory
     out = sess.out
+    rep.stage_start("inventory", total=len(sess.files), text="sorting and grading frames, planning calibration")
+    s = run_inventory(sess, out, settings, dsk, library_sets(), reporter=rep)
+    if s.get("status") != "ok":
+        rep.warning(f"nothing to process: {s.get('status')}")
+        rep.stage_done(s, {})
+        return EXIT_NOTHING, s
+    if not rep.json_mode:
+        print_summary(s, file=rep.human)
+    for w in s["warnings"]:
+        rep.emit("message", level="warning", message=w)
+    n = sum(f.get("level") == "warning" for f in s.get("calibration_check", []))
+    if n:
+        ctx.setdefault("calcheck", {})[sess.name] = n
+    s["outputs"].update(_health(sess, "inventory", dsk, rep))
+    if not s["counts"].get("light"):
+        rep.stage_done({k: s[k] for k in ("counts", "light_groups", "calibration_plan")}, s["outputs"])
+        return EXIT_NOTHING, s
+    g = _gear(sess, ctx, rep)
+    s["outputs"]["gear"] = str(out / "gear.json")
+    rep.stage_done({**{k: s[k] for k in ("counts", "light_groups", "calibration_plan")},
+                    "gear": {k: g.get(k) for k in ("setup", "how", "focal_mm", "pixel_um",
+                                                   "expected_scale_arcsec_px", "mismatches")}}, s["outputs"])
+    if g["mismatches"] and not ctx["gear_confirmed"]:
+        return EXIT_PAUSED, {**s, "gear_pause": g["mismatches"]}
+    return EXIT_OK, s
+
+
+def _stage_calibrate(sess, ctx, dsk, rep) -> tuple[int, dict]:
+    """Build the master calibration frames from the inventory's plan."""
+    from astrocore.calibrate import run_calibrate
+    out = sess.out
+    for name in ("manifest.csv", "calibration_plan.csv", "calibration_sets.json"):
+        if not (out / name).exists():
+            rep.error(f"no {name} in {out}; run the inventory first")
+            return EXIT_FAILED, {}
+    rep.stage_start("calibrate", text="building master calibration frames")
+    s = run_calibrate(out, ctx["library"], dsk, reporter=rep)
+    rep.stage_done({"masters": s["masters"], "by_kind": s["by_kind"], "reused": s["reused"]}, s["outputs"])
+    return EXIT_OK, s
+
+
+def _locate_gear(out, s, rep):
+    """Check the gear's plate scale against the one the frames gave, and each frame's focal length, and save
+    the gear. Returns the gear and the scale's mismatch ('' when it matches)."""
+    from . import gearcheck
+    sky = s.get("sky") or {}
+    how = {"plate solve": "the plate solve",
+           "comet motion": "the comet's motion and JPL Horizons"}.get(sky.get("orientation_from"), "the frames")
+    g = gearcheck.read(out)
+    msg = gearcheck.scale_check(g, sky.get("measured_scale_arcsec_px"), how)
+    if g.get("scale_pick_note"):
+        rep.info("gear: " + g["scale_pick_note"])
+    if msg:
+        g["mismatches"] = g.get("mismatches", []) + [msg]
+    try:
+        frame_list = json.loads((out / "locate.json").read_text(encoding="utf-8")).get("frame_list") or []
+    except (OSError, ValueError):
+        frame_list = []
+    for m in gearcheck.frame_focal(out, g, frame_list, rep):
+        rep.warning("gear: " + m)
+    gearcheck.write(out, g)
+    return g, msg
+
+
+def _stage_locate(sess, ctx, settings, dsk, rep) -> tuple[int, dict]:
+    """Find the comet and the stars and align the frames; pauses when the gear doesn't match the frames."""
+    from .locate import run_locate
+    out = sess.out
+    cal = resolve_calibration(out)
+    if cal is None:
+        rep.error(f"no calibration for {out}; run the calibrate stage first")
+        return EXIT_FAILED, {}
+    g = _gear(sess, ctx, rep)
+    if g["mismatches"] and not ctx["gear_confirmed"]:      # before locate (resumed with --from)
+        return EXIT_PAUSED, {"gear_pause": g["mismatches"], "gear_pause_before": True,
+                             "outputs": {"gear": str(out / "gear.json")}}
+    rep.stage_start("locate", text="finding the comet and the stars, aligning")
+    s = run_locate(out, cal, settings, rep, sess, ctx["library"])
+    if s.get("status") != "ok":
+        for n in s.get("notes", []):
+            rep.info(n)
+        rep.warning(f"nothing to stack: {s.get('status')}")
+        rep.stage_done(s, {})
+        return EXIT_NOTHING, s
+    for n in s["notes"]:
+        rep.info(n)
+    from . import gearcheck
+    g, msg = _locate_gear(out, s, rep)
+    s["outputs"].update(_health(sess, "locate", dsk, rep))
+    s["outputs"].update(_advice(sess, rep))
+    s["outputs"].update(_history(sess, ctx, settings, rep))
+    rep.stage_done({**{k: s[k] for k in ("frames", "by_method", "star_stack", "motion", "sky", "comet")},
+                    "gear": {k: g.get(k) for k in ("setup", "how", "expected_scale_arcsec_px",
+                                                   "measured_scale_arcsec_px", "implied_focal_mm", "scale_off",
+                                                   "frame_focal", "scale_pick")}},
+                   {**s["outputs"], "gear": str(out / "gear.json"),
+                    **({"focal_lengths": str(out / gearcheck.FOCAL_CSV)} if g.get("frame_focal") else {}),
+                    "images": [s["outputs"]["track_image"]] if s["outputs"]["track_image"] else []})
+    if msg:
+        rep.warning("gear: " + msg)
+        if not ctx["gear_confirmed"]:
+            return EXIT_PAUSED, {**s, "gear_pause": [msg]}
+    return EXIT_OK, s
+
+
+def _stage_stack(sess, settings, rep) -> tuple[int, dict]:
+    """The star-aligned and comet-aligned stacks."""
+    from .stack import run_stack
+    out = sess.out
+    cal = resolve_calibration(out)
+    if cal is None or not (out / "locate.json").exists():
+        rep.error(f"no calibration or locate.json in {out}; run the earlier stages first")
+        return EXIT_FAILED, {}
+    rep.stage_start("stack", text="star-aligned and comet-aligned stacks")
+    s = run_stack(out, cal, settings, rep, sess.object)
+    if s.get("status") != "ok":
+        rep.stage_done(s, {})
+        return EXIT_NOTHING, s
+    rep.stage_done({"frames": s["frames"], "star_stack": s["star_stack"], "animation": s["animation"]},
+                   {"stacks": str(out / "stacks"), "images": s["images"],
+                    **_cover(s["images"], "preview")})
+    return EXIT_OK, s
+
+
+def _stage_finish(sess, settings, rep) -> tuple[int, dict]:
+    """The finished pictures: composite, comet without stars, structure, chart and animation."""
+    from .finish import run_finish
+    out = sess.out
+    sd = resolve_stacks(out)
+    if sd is None or not (out / "locate.json").exists():
+        rep.error(f"no stacks for {out}; run the stack stage first")
+        return EXIT_FAILED, {}
+    rep.stage_start("finish", text="composite, comet without stars, structure, chart, animation")
+    s = run_finish(out, sd, settings, rep, sess.object)
+    for n in s["notes"]:
+        rep.info(n)
+    rep.stage_done({"crop": s["crop"], "notes": s["notes"]},
+                   {"finished": s["out"], "images": s["images"], **_cover(s["images"], "composite", "comet")})
+    if not rep.json_mode:
+        print(f"\nFinished pictures: {s['out']}", file=rep.human)
+    return EXIT_OK, s
+
+
+def run_stage(st: str, sess, ctx: dict, settings: dict, dsk: dict, rep, library_sets) -> tuple[int, dict]:
     if st == "inventory":
-        from .inventory import print_summary, run_inventory
-        rep.stage_start("inventory", total=len(sess.files), text="sorting and grading frames, planning calibration")
-        s = run_inventory(sess, out, settings, dsk, library_sets(), reporter=rep)
-        if s.get("status") != "ok":
-            rep.warning(f"nothing to process: {s.get('status')}")
-            rep.stage_done(s, {})
-            return EXIT_NOTHING, s
-        if not rep.json_mode:
-            print_summary(s, file=rep.human)
-        for w in s["warnings"]:
-            rep.emit("message", level="warning", message=w)
-        n = sum(f.get("level") == "warning" for f in s.get("calibration_check", []))
-        if n:
-            ctx.setdefault("calcheck", {})[sess.name] = n
-        s["outputs"].update(_health(sess, "inventory", dsk, rep))
-        if not s["counts"].get("light"):
-            rep.stage_done({k: s[k] for k in ("counts", "light_groups", "calibration_plan")}, s["outputs"])
-            return EXIT_NOTHING, s
-        g = _gear(sess, ctx, rep)
-        s["outputs"]["gear"] = str(out / "gear.json")
-        rep.stage_done({**{k: s[k] for k in ("counts", "light_groups", "calibration_plan")},
-                        "gear": {k: g.get(k) for k in ("setup", "how", "focal_mm", "pixel_um",
-                                                       "expected_scale_arcsec_px", "mismatches")}}, s["outputs"])
-        if g["mismatches"] and not ctx["gear_confirmed"]:
-            return EXIT_PAUSED, {**s, "gear_pause": g["mismatches"]}
-        return EXIT_OK, s
+        return _stage_inventory(sess, ctx, settings, dsk, rep, library_sets)
     if st == "calibrate":
-        from astrocore.calibrate import run_calibrate
-        for name in ("manifest.csv", "calibration_plan.csv", "calibration_sets.json"):
-            if not (out / name).exists():
-                rep.error(f"no {name} in {out}; run the inventory first")
-                return EXIT_FAILED, {}
-        rep.stage_start("calibrate", text="building master calibration frames")
-        s = run_calibrate(out, ctx["library"], dsk, reporter=rep)
-        rep.stage_done({"masters": s["masters"], "by_kind": s["by_kind"], "reused": s["reused"]}, s["outputs"])
-        return EXIT_OK, s
+        return _stage_calibrate(sess, ctx, dsk, rep)
     if st == "locate":
-        from .locate import run_locate
-        cal = resolve_calibration(out)
-        if cal is None:
-            rep.error(f"no calibration for {out}; run the calibrate stage first")
-            return EXIT_FAILED, {}
-        g = _gear(sess, ctx, rep)
-        if g["mismatches"] and not ctx["gear_confirmed"]:      # before locate (resumed with --from)
-            return EXIT_PAUSED, {"gear_pause": g["mismatches"], "gear_pause_before": True,
-                                 "outputs": {"gear": str(out / "gear.json")}}
-        rep.stage_start("locate", text="finding the comet and the stars, aligning")
-        s = run_locate(out, cal, settings, rep, sess, ctx["library"])
-        if s.get("status") != "ok":
-            for n in s.get("notes", []):
-                rep.info(n)
-            rep.warning(f"nothing to stack: {s.get('status')}")
-            rep.stage_done(s, {})
-            return EXIT_NOTHING, s
-        for n in s["notes"]:
-            rep.info(n)
-        from . import gearcheck
-        sky = s.get("sky") or {}
-        how = {"plate solve": "the plate solve",
-               "comet motion": "the comet's motion and JPL Horizons"}.get(sky.get("orientation_from"), "the frames")
-        g = gearcheck.read(out)
-        msg = gearcheck.scale_check(g, sky.get("measured_scale_arcsec_px"), how)
-        if g.get("scale_pick_note"):
-            rep.info("gear: " + g["scale_pick_note"])
-        if msg:
-            g["mismatches"] = g.get("mismatches", []) + [msg]
-        try:
-            frame_list = json.loads((out / "locate.json").read_text(encoding="utf-8")).get("frame_list") or []
-        except (OSError, ValueError):
-            frame_list = []
-        for m in gearcheck.frame_focal(out, g, frame_list, rep):
-            rep.warning("gear: " + m)
-        gearcheck.write(out, g)
-        s["outputs"].update(_health(sess, "locate", dsk, rep))
-        s["outputs"].update(_advice(sess, rep))
-        s["outputs"].update(_history(sess, ctx, settings, rep))
-        rep.stage_done({**{k: s[k] for k in ("frames", "by_method", "star_stack", "motion", "sky", "comet")},
-                        "gear": {k: g.get(k) for k in ("setup", "how", "expected_scale_arcsec_px",
-                                                       "measured_scale_arcsec_px", "implied_focal_mm", "scale_off",
-                                                       "frame_focal", "scale_pick")}},
-                       {**s["outputs"], "gear": str(out / "gear.json"),
-                        **({"focal_lengths": str(out / gearcheck.FOCAL_CSV)} if g.get("frame_focal") else {}),
-                        "images": [s["outputs"]["track_image"]] if s["outputs"]["track_image"] else []})
-        if msg:
-            rep.warning("gear: " + msg)
-            if not ctx["gear_confirmed"]:
-                return EXIT_PAUSED, {**s, "gear_pause": [msg]}
-        return EXIT_OK, s
+        return _stage_locate(sess, ctx, settings, dsk, rep)
     if st == "stack":
-        from .stack import run_stack
-        cal = resolve_calibration(out)
-        if cal is None or not (out / "locate.json").exists():
-            rep.error(f"no calibration or locate.json in {out}; run the earlier stages first")
-            return EXIT_FAILED, {}
-        rep.stage_start("stack", text="star-aligned and comet-aligned stacks")
-        s = run_stack(out, cal, settings, rep, sess.object)
-        if s.get("status") != "ok":
-            rep.stage_done(s, {})
-            return EXIT_NOTHING, s
-        rep.stage_done({"frames": s["frames"], "star_stack": s["star_stack"], "animation": s["animation"]},
-                       {"stacks": str(out / "stacks"), "images": s["images"],
-                        **_cover(s["images"], "preview")})
-        return EXIT_OK, s
+        return _stage_stack(sess, settings, rep)
     if st == "finish":
-        from .finish import run_finish
-        sd = resolve_stacks(out)
-        if sd is None or not (out / "locate.json").exists():
-            rep.error(f"no stacks for {out}; run the stack stage first")
-            return EXIT_FAILED, {}
-        rep.stage_start("finish", text="composite, comet without stars, structure, chart, animation")
-        s = run_finish(out, sd, settings, rep, sess.object)
-        for n in s["notes"]:
-            rep.info(n)
-        rep.stage_done({"crop": s["crop"], "notes": s["notes"]},
-                       {"finished": s["out"], "images": s["images"], **_cover(s["images"], "composite", "comet")})
-        if not rep.json_mode:
-            print(f"\nFinished pictures: {s['out']}", file=rep.human)
-        return EXIT_OK, s
+        return _stage_finish(sess, settings, rep)
     raise ValueError(st)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.3
+
+- Split the stage runner into one function per stage, with the same results (#104)
+
 ## 0.29.2
 
 - Split the frame grader into smaller helpers; grades and scores are unchanged (#104)
