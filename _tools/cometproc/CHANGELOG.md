@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.5
+
+- Split the comet finder (comet.detect) into smaller helpers; what it finds is unchanged (#104)
+
 ## 0.29.4
 
 - Split the sky geometry (scale and north from the plate solve or the comet's motion) into smaller helpers, with the same results (#104)
