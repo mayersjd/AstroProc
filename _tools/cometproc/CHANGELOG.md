@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.15
+
+- Joining a night's batches into star systems (`Night.star_systems`) is split into smaller helpers. Results are unchanged.
+
 ## 0.29.14
 
 - The end of a run (the gear and review pauses and the automatic light curves) is split into smaller helpers. Messages and results are unchanged.
