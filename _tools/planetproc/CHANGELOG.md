@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.8
+
+- The sharpening plan (`post._sharpening_plan`) is split into smaller helpers (complexity 29 to 14). How much each image is sharpened is unchanged.
+
 ## 1.7.7
 
 - The list command (`_cmd_list`) is split into smaller helpers (complexity 31 to 8). Its output is unchanged.
