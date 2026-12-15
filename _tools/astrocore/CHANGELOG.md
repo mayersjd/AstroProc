@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.11
+
+- Split the lucky-imaging pipeline command into smaller helpers; what it does and says is unchanged (#104)
+
 ## 1.27.10
 
 - Split the capture folder scan into smaller helpers; the catalogue is unchanged (#104)
