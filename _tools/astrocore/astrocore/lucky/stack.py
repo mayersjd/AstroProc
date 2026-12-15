@@ -166,10 +166,58 @@ def extract_disc(src, workdir, size=None, margin=DISC_MARGIN, progress=None, mas
     kept, e.g. the Moon's disc over the Sun in an eclipse (disks.moon_mask). Returns (FrameSet or
     None, {"status", "reason"}); the FrameSet's info has the disc's radius ("disc_radius_px") and
     centre in each frame (x0 + size / 2, ...)."""
-    from .. import disks
     t0 = time.time()
     n_total = src.n_frames
     bayer = src.bayer
+    fits = _probe_disc(src, n_total, bayer)
+    if not fits:
+        return None, {"status": "no_target", "reason": "no disc found in the frames"}
+    disc = _disc_model(fits)
+    r = disc["r"]
+    S = int(size) if size else even(2 * r * (1 + margin))
+    S = max(64, S) & ~1
+    crops = _disc_crop_store(src, workdir, n_total, S)
+    a = _disc_frame_arrays(n_total)
+    inner = None
+    n_seen = 0
+    masked = 0
+    for i, fr in src.iter_frames():
+        if i >= n_total:
+            break
+        n_seen = i + 1
+        lum, _k = _lum_of(fr, bayer)
+        centre = _disc_centre(lum, disc)
+        if centre is None:
+            continue
+        cx, cy = centre
+        ox, oy = int(round(cx - S / 2.0)) & ~1, int(round(cy - S / 2.0)) & ~1
+        crop, rows, cols, outside = _disc_crop(fr, ox, oy, S)
+        masked += _mask_disc_crop(crop, mask_fn, i, lum, fr, rows, cols)
+        crops[i] = crop
+        inner = _record_disc_frame(a, i, crop, inner, disc, src, (ox, oy, cx, cy, outside))
+        if progress and i % 50 == 0:
+            progress(i, n_total)
+    if n_seen < n_total:
+        n_total = n_seen
+        a = {key: v[:n_total] for key, v in a.items()}
+        crops = crops[:n_total]
+    crops.flush()
+    times = _disc_times(src, n_total)
+    if not a["ok"].any():
+        return None, {"status": "no_target", "reason": "the disc was not found in any frame"}
+    fs = FrameSet(path=str(getattr(src, "path", "")), n=n_total, size=S, bayer=bayer, channels=src.channels,
+                  max_value=src.max_value, crops=crops, x0=a["x0"], y0=a["y0"], ok=a["ok"], quality=a["q"],
+                  level=a["lvl"], saturated=a["sat"], diam_frames=a["dia"], diameter=2 * r, extent=2 * r,
+                  times=times, frame_shape=(src.height, src.width), disc_radius=r)
+    fs.info = _disc_info(t0, n_seen, a, S, r, fits, masked)
+    fs.centres = (a["cx"], a["cy"])
+    return fs, {"status": "ok"}
+
+
+def _probe_disc(src, n_total: int, bayer) -> list[dict]:
+    """Fit the limb on a few frames spread through the capture, each with how far the disc's centre
+    sits from the lit part's centroid (dx, dy) and the luminance scale k."""
+    from .. import disks
     probe_idx = sorted(set(np.linspace(0, max(n_total - 1, 0), min(DISC_PROBES, n_total)).astype(int).tolist()))
     fits = []
     for _i, fr in src.iter_frames(probe_idx):
@@ -182,84 +230,99 @@ def extract_disc(src, workdir, size=None, margin=DISC_MARGIN, progress=None, mas
                 f["dx"], f["dy"] = f["cx"] - mo["m10"] / mo["m00"], f["cy"] - mo["m01"] / mo["m00"]
                 f["k"] = k
                 fits.append(f)
-    if not fits:
-        return None, {"status": "no_target", "reason": "no disc found in the frames"}
+    return fits
+
+
+def _disc_model(fits: list[dict]) -> dict:
+    """The disc from the probe fits: radius r (full-frame pixels), scale k, centre offset, sky, level
+    and the lit threshold, with ri the radius in the luminance's pixels."""
     r = float(np.median([f["r"] for f in fits])) * fits[0]["k"]
     k = fits[0]["k"]
     dx, dy = float(np.median([f["dx"] for f in fits])), float(np.median([f["dy"] for f in fits]))
     sky = float(np.median([f["sky"] for f in fits]))
     level = float(np.median([f["level"] for f in fits]))
     thr = sky + 0.3 * (level - sky)
-    S = int(size) if size else even(2 * r * (1 + margin))
-    S = max(64, S) & ~1
-    channels = src.channels
-    shape = (n_total, S, S) if channels == 1 else (n_total, S, S, 3)
+    return {"r": r, "k": k, "dx": dx, "dy": dy, "sky": sky, "thr": thr, "ri": r / k}
+
+
+def _disc_crop_store(src, workdir, n_total: int, S: int) -> np.memmap:
+    """The memory-mapped crops file in workdir, in the capture's native dtype."""
+    shape = (n_total, S, S) if src.channels == 1 else (n_total, S, S, 3)
     dtype = np.uint8 if src.max_value <= 255 else np.uint16
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
-    crops = np.memmap(workdir / ("crops.u8" if dtype == np.uint8 else "crops.u16"), dtype=dtype, mode="w+",
-                      shape=shape)
-    x0 = np.zeros(n_total, np.int32)
-    y0 = np.zeros(n_total, np.int32)
-    ok = np.zeros(n_total, bool)
-    q = np.zeros(n_total, np.float32)
-    lvl = np.zeros(n_total, np.float32)
-    sat = np.zeros(n_total, np.float32)
-    dia = np.zeros(n_total, np.float32)
-    cxs = np.full(n_total, np.nan)
-    cys = np.full(n_total, np.nan)
-    ri = r / k                                   # the radius in the luminance's pixels
-    inner = None
-    n_seen = 0
-    masked = 0
-    for i, fr in src.iter_frames():
-        if i >= n_total:
-            break
-        n_seen = i + 1
-        lum, _k = _lum_of(fr, bayer)
-        m = (cv2.GaussianBlur(lum, (0, 0), 2.0) > thr).astype(np.uint8)
-        mo = cv2.moments(m, binaryImage=True)
-        if mo["m00"] < 0.05 * math.pi * ri * ri:
-            continue
-        cx, cy = (mo["m10"] / mo["m00"] + dx) * k, (mo["m01"] / mo["m00"] + dy) * k
-        ox, oy = int(round(cx - S / 2.0)) & ~1, int(round(cy - S / 2.0)) & ~1
-        rows = np.clip(np.arange(oy, oy + S), 0, fr.shape[0] - 1)
-        cols = np.clip(np.arange(ox, ox + S), 0, fr.shape[1] - 1)
-        crop = np.array(fr[np.ix_(rows, cols)])
-        outside = float(np.mean((np.arange(oy, oy + S) < 0) | (np.arange(oy, oy + S) >= fr.shape[0]))
-                        + np.mean((np.arange(ox, ox + S) < 0) | (np.arange(ox, ox + S) >= fr.shape[1])))
-        if mask_fn is not None:
-            mm = mask_fn(i, lum)
-            if mm is not None:
-                mk = cv2.resize(mm.astype(np.uint8), (fr.shape[1], fr.shape[0]), interpolation=cv2.INTER_NEAREST) \
-                    if mm.shape[:2] != fr.shape[:2] else mm.astype(np.uint8)
-                mk = mk[np.ix_(rows, cols)].astype(bool)
-                crop[mk] = 0
-                masked += 1
-        crops[i] = crop
-        x0[i], y0[i] = ox, oy
-        cl, kk = _lum_of(crop, bayer)
-        if inner is None or inner.shape != cl.shape:
-            hh, ww = cl.shape
-            yy, xx = np.mgrid[0:hh, 0:ww]
-            c0 = (hh - 1) / 2.0
-            inner = ((xx - c0) ** 2 + (yy - c0) ** 2 < (0.85 * ri * k / kk) ** 2).astype(np.uint8)
-        lit = inner & (cl > thr)
-        lv = float(np.median(cl[lit > 0])) - sky if lit.any() else 0.0
-        q[i] = gradient_energy(highpass(cl, SURFACE_HIGHPASS_PX) / max(lv, 1e-6), lit, sigma=1.0) if lv > 0 else 0.0
-        lvl[i] = lv
-        sat[i] = float(np.mean(crop >= src.max_value * 0.98))
-        dia[i] = 2 * r
-        cxs[i], cys[i] = cx, cy
-        ok[i] = outside < 0.15
-        if progress and i % 50 == 0:
-            progress(i, n_total)
-    if n_seen < n_total:
-        n_total = n_seen
-        ok, q, lvl, sat, x0, y0, dia = (a[:n_total] for a in (ok, q, lvl, sat, x0, y0, dia))
-        cxs, cys = cxs[:n_total], cys[:n_total]
-        crops = crops[:n_total]
-    crops.flush()
+    return np.memmap(workdir / ("crops.u8" if dtype == np.uint8 else "crops.u16"), dtype=dtype, mode="w+",
+                     shape=shape)
+
+
+def _disc_frame_arrays(n_total: int) -> dict:
+    """Per-frame results: crop corner, found, quality, level, saturated fraction, diameter, centre."""
+    return {"x0": np.zeros(n_total, np.int32), "y0": np.zeros(n_total, np.int32), "ok": np.zeros(n_total, bool),
+            "q": np.zeros(n_total, np.float32), "lvl": np.zeros(n_total, np.float32),
+            "sat": np.zeros(n_total, np.float32), "dia": np.zeros(n_total, np.float32),
+            "cx": np.full(n_total, np.nan), "cy": np.full(n_total, np.nan)}
+
+
+def _disc_centre(lum: np.ndarray, disc: dict):
+    """The disc's centre in full-frame pixels from the lit part's centroid, or None when too little is lit."""
+    ri, k = disc["ri"], disc["k"]
+    m = (cv2.GaussianBlur(lum, (0, 0), 2.0) > disc["thr"]).astype(np.uint8)
+    mo = cv2.moments(m, binaryImage=True)
+    if mo["m00"] < 0.05 * math.pi * ri * ri:
+        return None
+    return (mo["m10"] / mo["m00"] + disc["dx"]) * k, (mo["m01"] / mo["m00"] + disc["dy"]) * k
+
+
+def _disc_crop(fr: np.ndarray, ox: int, oy: int, S: int):
+    """The S x S crop at (ox, oy), edge pixels repeated past the frame, its rows and columns, and how
+    much of it lies outside the frame."""
+    rows = np.clip(np.arange(oy, oy + S), 0, fr.shape[0] - 1)
+    cols = np.clip(np.arange(ox, ox + S), 0, fr.shape[1] - 1)
+    crop = np.array(fr[np.ix_(rows, cols)])
+    outside = float(np.mean((np.arange(oy, oy + S) < 0) | (np.arange(oy, oy + S) >= fr.shape[0]))
+                    + np.mean((np.arange(ox, ox + S) < 0) | (np.arange(ox, ox + S) >= fr.shape[1])))
+    return crop, rows, cols, outside
+
+
+def _mask_disc_crop(crop, mask_fn, i: int, lum, fr, rows, cols) -> int:
+    """Set the pixels mask_fn gives for this frame to the sky in its crop; 1 if a mask was applied."""
+    if mask_fn is None:
+        return 0
+    mm = mask_fn(i, lum)
+    if mm is None:
+        return 0
+    mk = cv2.resize(mm.astype(np.uint8), (fr.shape[1], fr.shape[0]), interpolation=cv2.INTER_NEAREST) \
+        if mm.shape[:2] != fr.shape[:2] else mm.astype(np.uint8)
+    mk = mk[np.ix_(rows, cols)].astype(bool)
+    crop[mk] = 0
+    return 1
+
+
+def _record_disc_frame(a: dict, i: int, crop, inner, disc: dict, src, place) -> np.ndarray:
+    """Grade frame i's crop on the disc's texture inside the limb and record its results; returns the
+    inner-disc mask, kept for the next frame of the same size."""
+    ox, oy, cx, cy, outside = place
+    r, k, ri, thr = disc["r"], disc["k"], disc["ri"], disc["thr"]
+    a["x0"][i], a["y0"][i] = ox, oy
+    cl, kk = _lum_of(crop, src.bayer)
+    if inner is None or inner.shape != cl.shape:
+        hh, ww = cl.shape
+        yy, xx = np.mgrid[0:hh, 0:ww]
+        c0 = (hh - 1) / 2.0
+        inner = ((xx - c0) ** 2 + (yy - c0) ** 2 < (0.85 * ri * k / kk) ** 2).astype(np.uint8)
+    lit = inner & (cl > thr)
+    lv = float(np.median(cl[lit > 0])) - disc["sky"] if lit.any() else 0.0
+    a["q"][i] = gradient_energy(highpass(cl, SURFACE_HIGHPASS_PX) / max(lv, 1e-6), lit, sigma=1.0) if lv > 0 else 0.0
+    a["lvl"][i] = lv
+    a["sat"][i] = float(np.mean(crop >= src.max_value * 0.98))
+    a["dia"][i] = 2 * r
+    a["cx"][i], a["cy"][i] = cx, cy
+    a["ok"][i] = outside < 0.15
+    return inner
+
+
+def _disc_times(src, n_total: int):
+    """Each kept frame's time from the capture, or None when it has none or they can't be read."""
     times = None
     try:
         times = src.timestamps()
@@ -267,18 +330,16 @@ def extract_disc(src, workdir, size=None, margin=DISC_MARGIN, progress=None, mas
             times = np.asarray(times[:n_total], np.float64)
     except Exception:  # noqa: BLE001
         times = None
-    if not ok.any():
-        return None, {"status": "no_target", "reason": "the disc was not found in any frame"}
-    fs = FrameSet(path=str(getattr(src, "path", "")), n=n_total, size=S, bayer=bayer, channels=channels,
-                  max_value=src.max_value, crops=crops, x0=x0, y0=y0, ok=ok, quality=q, level=lvl, saturated=sat,
-                  diam_frames=dia, diameter=2 * r, extent=2 * r, times=times, frame_shape=(src.height, src.width),
-                  disc_radius=r)
-    fs.info = {"extract_s": round(time.time() - t0, 1), "frames_read": n_seen, "frames_detected": int(ok.sum()),
-               "crop_size": S, "disc_radius_px": round(r, 2), "disc_whole": bool(all(f.get("whole_disc") for f in fits)),
-               "lit_fraction": round(float(np.median([f["lit_fraction"] for f in fits])), 4),
-               "median_saturated_fraction": round(float(np.median(sat[ok])), 4), "frames_masked": masked}
-    fs.centres = (cxs, cys)
-    return fs, {"status": "ok"}
+    return times
+
+
+def _disc_info(t0: float, n_seen: int, a: dict, S: int, r: float, fits: list[dict], masked: int) -> dict:
+    """The FrameSet's info for a disc capture."""
+    ok = a["ok"]
+    return {"extract_s": round(time.time() - t0, 1), "frames_read": n_seen, "frames_detected": int(ok.sum()),
+            "crop_size": S, "disc_radius_px": round(r, 2), "disc_whole": bool(all(f.get("whole_disc") for f in fits)),
+            "lit_fraction": round(float(np.median([f["lit_fraction"] for f in fits])), 4),
+            "median_saturated_fraction": round(float(np.median(a["sat"][ok])), 4), "frames_masked": masked}
 
 
 def fixed_pattern(sky_sum, sky_cnt, bayer):
