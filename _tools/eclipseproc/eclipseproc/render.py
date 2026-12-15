@@ -316,10 +316,12 @@ def apply_natural(rad_wb, p: dict, r: np.ndarray | None = None, ratio: np.ndarra
 
 
 def look_natural(rad_wb, valid, hs, center=None, r_moon=None, qm: dict | None = None,
-                 ratio: np.ndarray | None = None) -> np.ndarray:
+                 ratio: np.ndarray | None = None, gain: np.ndarray | None = None) -> np.ndarray:
+    """The natural look. gain (from natural_local_contrast) multiplies the brightness after the tone
+    curve's black point and range have been measured on the image without it, so the tones match."""
     p = natural_params(rad_wb, valid, hs, center, r_moon, qm)
     r = radius_map(valid.shape, center) if (p["beta"] > 0 and center is not None) else None
-    out = apply_natural(rad_wb, p, r, ratio)
+    out = apply_natural(rad_wb if gain is None else rad_wb * gain[..., None], p, r, ratio)
     out[~valid] = 0
     if qm is not None:
         out *= qm["alpha"][..., None]
@@ -402,6 +404,36 @@ def _extend_into_disk(e: np.ndarray, w: np.ndarray, mean: np.ndarray, r: np.ndar
     e = np.where(disk, m0 + slope * (u - u0), e).astype(np.float32)
     w = np.where(disk, 1.0, w).astype(np.float32)
     return e, w
+
+
+def natural_local_contrast(rad_wb: np.ndarray, valid: np.ndarray, center, r_moon: float, hs: dict,
+                           qm: dict) -> np.ndarray | None:
+    """A brightness gain that brings out the corona's structures (streamers, loops) a little, for the
+    natural look; None when hdr.natural_local_contrast is 0.
+
+    Works in log brightness, less the radial profile (so the steep fall with distance isn't taken
+    for structure, and the limb gets no halo), smoothed like the enhanced look where it is noisy.
+    The structure is what a Gaussian blur of hdr.natural_local_contrast_scale lunar radii takes
+    away; the gain is exp(amount x structure), faded out with the quality map's alpha.
+    """
+    amount = float(hs.get("natural_local_contrast", 0.0))
+    if amount <= 0:
+        return None
+    lum = np.maximum(im.luminance(rad_wb), 0)
+    alpha = qm["alpha"]
+    good = valid & (alpha > 0.7)
+    floor = max(float(np.percentile(lum[good if good.any() else valid], 1)), 1e-9)
+    e = np.log(lum + floor).astype(np.float32)
+    r = radius_map(lum.shape, center)
+    w = (valid & (r > r_moon)).astype(np.float32) * np.maximum(alpha, 0.05)
+    mean, _ = nrgf_profile(e, good & (r > r_moon), r, r_moon)
+    d = denoise_log(e - mean, w, qm["log_snr"], float(hs.get("enhanced_denoise", 0.0)))
+    del mean
+    sigma = max(2.0, float(hs.get("natural_local_contrast_scale", 0.15)) * r_moon)
+    band = (d - nblur(d, w, sigma)) * np.clip(alpha, 0, 1)
+    gain = np.exp(np.clip(amount * band, -1.0, 1.0)).astype(np.float32)
+    gain[r <= r_moon] = 1.0
+    return gain
 
 
 def reject_dark_specks(rgb: np.ndarray, valid: np.ndarray, log_snr: np.ndarray, k: float = 3.0) -> np.ndarray:
@@ -735,7 +767,8 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     rad_wb = reject_dark_specks(rad_wb, valid, qm["log_snr"])          # for the looks; the linear file keeps them
     looks = {}
     if "natural" in hs["looks"]:
-        looks["natural"] = look_natural(rad_wb, valid, hs, center, r, qm, ratio)
+        looks["natural"] = look_natural(rad_wb, valid, hs, center, r, qm, ratio,
+                                        gain=natural_local_contrast(rad_wb, valid, center, r, hs, qm))
         rep.info("rendered natural look")
     if "enhanced" in hs["looks"]:
         looks["enhanced"] = look_enhanced(rad_wb, valid, center, r, hs, qm, ratio)

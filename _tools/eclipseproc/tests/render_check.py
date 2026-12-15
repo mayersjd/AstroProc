@@ -130,6 +130,39 @@ def check_enhanced_noise() -> None:
     assert s1 < 0.01, s1
 
 
+def check_natural_local_contrast() -> None:
+    """A smooth corona with one faint streamer: the natural look's local contrast makes the streamer
+    stand out more, keeps the brightness at each distance, and draws no halo at the black disk."""
+    from eclipseproc.config import load_config
+    hs = load_config()["hdr"]
+    rng = np.random.default_rng(6)
+    h, w, c, rm = 900, 900, (450.0, 450.0), 150.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    shape = np.cos(np.arctan2(yy - c[1], xx - c[0]) - 0.5) ** 400          # a narrow streamer, about 7 degrees
+    lum = 100 * (np.maximum(r, rm) / rm) ** -3.0 * (1 + 0.05 * shape) * (1 + rng.normal(0, 0.002, (h, w)))
+    rgb = np.repeat(lum[..., None], 3, -1).astype(np.float32)
+    valid = r > rm
+    ring = (r > 1.3 * rm) & (r < 2.0 * rm)
+
+    def look(amount):
+        hs2 = dict(hs, natural_local_contrast=amount)
+        qm = render.quality_map(render.im.luminance(rgb), valid, rm, hs2, center=c)
+        gain = render.natural_local_contrast(rgb, valid, c, rm, hs2, qm)
+        return render.look_natural(rgb, valid, hs2, c, rm, qm, gain=gain).mean(-1)
+    y0, y1 = look(0.0), look(hs["natural_local_contrast"])
+    con = [float(y[ring & (shape > 0.5)].mean() - y[ring & (shape < 0.01)].mean()) for y in (y0, y1)]
+    level = [float(y[ring].mean()) for y in (y0, y1)]
+
+    def edge(y):
+        return float(y[(r >= rm) & (r < rm + 4)].mean() - y[(r >= rm + 10) & (r < rm + 40)].mean())
+    print(f"natural local contrast: streamer contrast {con[0]:.4f} -> {con[1]:.4f}, mean level "
+          f"{level[0]:.4f} -> {level[1]:.4f}, limb step {edge(y0):.4f} -> {edge(y1):.4f}")
+    assert con[1] > 1.25 * con[0], con
+    assert abs(level[1] / level[0] - 1) < 0.02, level
+    assert abs(edge(y1) - edge(y0)) < 0.02, (edge(y0), edge(y1))
+
+
 def main() -> int:
     checks = [(n, f) for n, f in sorted(globals().items()) if n.startswith("check_") and callable(f)]
     for name, fn in checks:

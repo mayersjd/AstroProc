@@ -69,6 +69,8 @@ DEFAULTS: dict = {
         "natural_softness": 1.0,      # >1 brighter outer corona, <1 more contrast
         "natural_gamma": 1.0,
         "natural_saturation": 1.0,
+        "natural_local_contrast": 1.5,   # how strongly the natural look brings out streamers and loops; 0 = off
+        "natural_local_contrast_scale": 0.15,   # ...of this size and smaller (lunar radii)
         "enhanced_strength": 1.0,     # fine-structure emphasis
         "enhanced_scales": [2, 6, 18],
         "enhanced_saturation": 0.5,
@@ -199,6 +201,8 @@ HELP: dict = {
     "hdr.natural_softness": "Natural look: above 1 brighter outer corona, below 1 more contrast.",
     "hdr.natural_gamma": "Natural look: gamma on the final tones (above 1 darker midtones, below 1 brighter).",
     "hdr.natural_saturation": "Natural look: colour saturation (0 = grey).",
+    "hdr.natural_local_contrast": "Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve).",
+    "hdr.natural_local_contrast_scale": "Natural look: the largest structures brought out (lunar radii).",
     "hdr.enhanced_strength": "Enhanced look: how strongly fine structure is brought out.",
     "hdr.enhanced_scales": "Enhanced look: structure sizes (pixels) brought out.",
     "hdr.enhanced_saturation": "Enhanced look: colour saturation (0 = grey).",
