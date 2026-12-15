@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.13
+
+- The enhanced HDR corona no longer draws a bright ring along the black Moon: the radial normalisation is measured from the Moon's edge outward, and the detail filters see the corona's falloff continue into the disk instead of averaging only its dimmer side. The enhanced pictures change within about 5% of a lunar radius of the limb; elsewhere they are unchanged
+
 ## 1.1.12
 
 - The HDR report's `dynamic_range` now runs from the brightest corona to the faintest corona clearly above the noise; noise around zero no longer sets the bottom (it could read tens of stops). Pictures are unchanged
