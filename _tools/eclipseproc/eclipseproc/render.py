@@ -723,7 +723,6 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     rad_wb /= max(norm, 1e-12)
     outputs: dict = {"white_balance": wb.tolist()}
     qm = quality_map(im.luminance(rad_wb), valid, r, hs, center=center)
-    rad_wb = reject_dark_specks(rad_wb, valid, qm["log_snr"])
     ratio = chroma(rad_wb, valid, qm["log_snr"], qm["alpha"])
     faded = float(((qm["alpha"] < 0.5) & valid).mean() / max(valid.mean(), 1e-9))
     rep.info(f"faded out {faded * 100:.1f}% of the covered area where the signal is too noisy (edges)")
@@ -733,6 +732,7 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
 
     if hs["outputs"]["float32"]:
         outputs["linear"] = write_float(out / "corona_linear_float32.tif", rad_wb[ys, xs])
+    rad_wb = reject_dark_specks(rad_wb, valid, qm["log_snr"])          # for the looks; the linear file keeps them
     looks = {}
     if "natural" in hs["looks"]:
         looks["natural"] = look_natural(rad_wb, valid, hs, center, r, qm, ratio)
