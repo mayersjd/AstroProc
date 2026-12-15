@@ -212,37 +212,9 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
     if not files:
         return {"status": "no_raw_files", "source": str(session.target)}
 
-    from astrocore import resources
-    try:
-        from astrocore import frames as _F
-        px = int(np.prod(_F.read_mosaic(Path(files[0][0]))[0].shape))
-    except Exception:  # noqa: BLE001
-        px = 24_000_000
-    workers = resources.plan("inventory", px, gen["workers"], cap=max(1, (os.cpu_count() or 2) - 1),
-                             reporter=rep, what="inventory")
-    sat = settings["stack"]["saturation_level"]
-    frames: list[Frame] = []
-    smalls: dict[str, np.ndarray] = {}
-    comets: dict[str, dict] = {}
-    for d, small, cm in _inv.measure_all(files, measure_file, (inv["star_sigma"], sat, gen["night_split_hour"],
-                                                               gen["telescope_label"], inv["star_slope"]), workers, rep):
-        fr = Frame(**d)
-        frames.append(fr)
-        comets[fr.path] = cm
-        if small is not None:
-            smalls[fr.path] = small.astype(np.float32)
-
-    for fr in frames:
-        if fr.auto_class == "error":
-            continue
-        fr.auto_class = classify(fr, comets[fr.path], inv)
-        _inv.class_hint(fr, session, inv)
-        c = comets[fr.path]
-        if fr.auto_class == "reject" and c.get("star_like"):
-            fr.quality = (f"no comet-like object: the brightest one fades like a star's glare (profile slope "
-                          f"{c['slope']:.1f}, a coma is about -1); a bright star or planet?")
-        if fr.auto_class == "light" and c.get("found") and c.get("sat_px", 0) > 0:
-            fr.add_note(f"comet centre saturated ({c['sat_px']} px)")
+    workers = _inventory_workers(files, gen, rep)
+    frames, smalls, comets = _measure_frames(files, settings, workers, rep)
+    _classify_frames(frames, comets, session, inv)
     frames.sort(key=lambda f: (f.timestamp or "9999", f.path))
     _inv.temporal_pass(frames)
     _inv.reject_lit_darks(frames, inv["dark_max_lit_adu"])
@@ -257,6 +229,75 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
     check, warnings = _inv.plan_warnings(plan, sets, session.night, dsk_settings.get("inventory"))
     if unread := _inv.unreadable_warning(frames):
         warnings.append(unread)
+    warnings += _comet_warnings(frames, comets)
+
+    sheets = _inv.write_records(frames, plan, sets, library_sets, smalls, out, manifest_path, inv)
+    write_comets(comets, out / "comet.csv")
+
+    summary = {
+        "status": "ok", "source": str(session.target), "night": session.night,
+        "raw_files": len(files), **_inv.counts_and_span(frames),
+        "hand_overrides": len(overrides),
+        "time_span": _inv.time_span(frames),
+        "light_groups": _light_groups(groups, medians),
+        "calibration_plan": _inv.plan_summary(plan),
+        "calibration_check": check,
+        "warnings": warnings,
+        "outputs": {"manifest": str(manifest_path), "comet": str(out / "comet.csv"),
+                    "summary": str(out / "summary.json"),
+                    "calibration_plan": str(out / "calibration_plan.csv"), "contact_sheets": sheets},
+    }
+    write_json(out / "summary.json", summary)
+    return clean(summary)
+
+
+def _inventory_workers(files: list, gen: dict, rep) -> int:
+    """How many frames to measure at once, sized from the first raw file's pixel count."""
+    from astrocore import resources
+    try:
+        from astrocore import frames as _F
+        px = int(np.prod(_F.read_mosaic(Path(files[0][0]))[0].shape))
+    except Exception:  # noqa: BLE001
+        px = 24_000_000
+    return resources.plan("inventory", px, gen["workers"], cap=max(1, (os.cpu_count() or 2) - 1),
+                          reporter=rep, what="inventory")
+
+
+def _measure_frames(files: list, settings: dict, workers: int, rep) -> tuple[list[Frame], dict, dict]:
+    """Measure every raw file: its Frame, its small preview and its comet measurement, by path."""
+    gen, inv = settings["general"], settings["inventory"]
+    sat = settings["stack"]["saturation_level"]
+    frames: list[Frame] = []
+    smalls: dict[str, np.ndarray] = {}
+    comets: dict[str, dict] = {}
+    for d, small, cm in _inv.measure_all(files, measure_file, (inv["star_sigma"], sat, gen["night_split_hour"],
+                                                               gen["telescope_label"], inv["star_slope"]), workers, rep):
+        fr = Frame(**d)
+        frames.append(fr)
+        comets[fr.path] = cm
+        if small is not None:
+            smalls[fr.path] = small.astype(np.float32)
+    return frames, smalls, comets
+
+
+def _classify_frames(frames: list[Frame], comets: dict, session, inv: dict) -> None:
+    """Give each readable frame its comet class, with a note on star-like rejects and a saturated centre."""
+    for fr in frames:
+        if fr.auto_class == "error":
+            continue
+        fr.auto_class = classify(fr, comets[fr.path], inv)
+        _inv.class_hint(fr, session, inv)
+        c = comets[fr.path]
+        if fr.auto_class == "reject" and c.get("star_like"):
+            fr.quality = (f"no comet-like object: the brightest one fades like a star's glare (profile slope "
+                          f"{c['slope']:.1f}, a coma is about -1); a bright star or planet?")
+        if fr.auto_class == "light" and c.get("found") and c.get("sat_px", 0) > 0:
+            fr.add_note(f"comet centre saturated ({c['sat_px']} px)")
+
+
+def _comet_warnings(frames: list[Frame], comets: dict) -> list[str]:
+    """Warnings on star-like frames, no comet found at all, and a saturated comet centre."""
+    warnings = []
     n_starlike = sum(1 for f in frames if comets[f.path].get("star_like") and f.cls != "light")
     if n_starlike:
         warnings.append(f"{n_starlike} frame(s) show no comet-like object: their brightest object fades like a "
@@ -269,10 +310,11 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
     if n_sat:
         warnings.append(f"the comet's centre is saturated in {n_sat} of {n_light} lights; shorter exposures "
                         "fill it in when stacked (saturated pixels are left out of each frame)")
+    return warnings
 
-    sheets = _inv.write_records(frames, plan, sets, library_sets, smalls, out, manifest_path, inv)
-    write_comets(comets, out / "comet.csv")
 
+def _light_groups(groups: dict, medians: dict) -> list[dict]:
+    """The summary's row for each light group: counts, total exposure and the comet's median measures."""
     light_groups = []
     for name, fs in sorted(groups.items()):
         lights = [f for f in fs if f.cls == "light"]
@@ -282,21 +324,7 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
             "exposure_total_s": round(sum(f.exposure_s for f in lights if math.isfinite(f.exposure_s)), 1),
             "comet_fwhm_px": _inv._r(m.get("fwhm")), "comet_elongation": _inv._r(m.get("elong")),
             "stars": _inv._r(m.get("stars")), "stacked": len(lights) > 0})
-    summary = {
-        "status": "ok", "source": str(session.target), "night": session.night,
-        "raw_files": len(files), **_inv.counts_and_span(frames),
-        "hand_overrides": len(overrides),
-        "time_span": _inv.time_span(frames),
-        "light_groups": light_groups,
-        "calibration_plan": _inv.plan_summary(plan),
-        "calibration_check": check,
-        "warnings": warnings,
-        "outputs": {"manifest": str(manifest_path), "comet": str(out / "comet.csv"),
-                    "summary": str(out / "summary.json"),
-                    "calibration_plan": str(out / "calibration_plan.csv"), "contact_sheets": sheets},
-    }
-    write_json(out / "summary.json", summary)
-    return clean(summary)
+    return light_groups
 
 
 def print_summary(s: dict, file=None) -> None:
