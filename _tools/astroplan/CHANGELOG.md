@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.11
+
+- Split the solar eclipse shooting plan into smaller helpers; the plan is unchanged (#104).
+
 ## 1.3.10
 
 - Split the night advice into smaller helpers; the notes are unchanged (#104).

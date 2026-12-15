@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.11
+
+- Split the comet path fit into smaller helpers; alignment is unchanged (#104).
+
 ## 0.29.10
 
 - The light curve fit (`lightcurve.fit_law`) is split into smaller helpers (complexity 28 to 7). Its fits are unchanged.

@@ -49,6 +49,15 @@ def _rotation(deg: float, scale: float = 1.0) -> np.ndarray:
     th = math.radians(deg)
     return scale * np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])
 
+def _rotation_and_scale(inl: list[str], star_m: dict, tmin: dict) -> tuple:
+    """The star rotation fitted against time over the frames on the path (a constant, their median, when
+    they share one time), their median scale, and their first and last times."""
+    ti = np.array([tmin[p] for p in inl])
+    rot_fit = np.polyfit(ti, [_stars.rotation_of(star_m[p]) for p in inl], 1) if np.ptp(ti) > 0 else \
+        np.array([0.0, float(np.median([_stars.rotation_of(star_m[p]) for p in inl]))])
+    sc_all = float(np.median([_stars.scale_of(star_m[p]) for p in inl]))
+    return rot_fit, sc_all, float(ti.min()), float(ti.max())
+
 
 class Alignment:
     """Each frame's star transform onto the reference frame, and how it was found."""
@@ -406,8 +415,7 @@ class Night:
         get their alignment from the path (stars matched again near where the path puts them).
         Returns the fitted track (or None), each frame's distance from it, the rotation fitted
         against time and the frames used for the fit."""
-        ls, tmin, nuc, star_m, method, nmatch = self.ls, self.tmin, self.nuc, al.star_m, al.method, al.nmatch
-        ref, sxy = al.ref, self.sxy
+        ls, tmin, nuc, star_m, method = self.ls, self.tmin, self.nuc, al.star_m, al.method
         have = [p for p in self.order if p in star_m]
         track = None
         if len(have) >= 3:
@@ -417,46 +425,62 @@ class Night:
         resid: dict[str, float] = {}
         rot_fit = None
         if track is not None:
-            cxp, cyp, use, deg = track
-            for p, u in zip(have, use, strict=True):
-                pp = _stars.apply(star_m[p], nuc[p][None])[0]
-                resid[p] = 2 * float(math.hypot(np.polyval(cxp, tmin[p]) - pp[0], np.polyval(cyp, tmin[p]) - pp[1]))
-                if not u and p != ref:
-                    self.notes.append(f"{Path(p).name}: comet {resid[p]:.1f} px off its path: star alignment replaced")
-                    del star_m[p]
-                    method[p] = "path"
+            resid = self._path_residuals(al, have, track)
             inl = [p for p in have if p in star_m]
-            ti = np.array([tmin[p] for p in inl])
-            rot_fit = np.polyfit(ti, [_stars.rotation_of(star_m[p]) for p in inl], 1) if np.ptp(ti) > 0 else \
-                np.array([0.0, float(np.median([_stars.rotation_of(star_m[p]) for p in inl]))])
-            sc_all = float(np.median([_stars.scale_of(star_m[p]) for p in inl]))
-            t_lo, t_hi = float(ti.min()), float(ti.max())
-            margin = 0.15 * max(t_hi - t_lo, 1.0)
-            for p in self.order:
-                if p in star_m:
-                    continue
-                if not (t_lo - margin <= tmin[p] <= t_hi + margin):
-                    method[p] = "comet only"
-                    continue
-                a = _rotation(float(np.polyval(rot_fit, tmin[p])), sc_all)
-                target = np.array([np.polyval(cxp, tmin[p]), np.polyval(cyp, tmin[p])])
-                m0 = np.hstack([a, (target - a @ nuc[p])[:, None]])
-                # stars again, near where the path puts them
-                m1, n1, _ = refine(sxy[p], sxy[ref], m0, 2 * self.tol, self.mm) if len(sxy[p]) else (None, 0, 0)
-                if m1 is not None:
-                    pp = _stars.apply(m1, nuc[p][None])[0]
-                    if 2 * math.hypot(*(pp - target)) <= ls["track_reject_px"]:
-                        star_m[p], method[p], nmatch[p] = m1, "stars (near path)", n1
-                        continue
-                star_m[p] = m0
-                method[p] = "path"
-                nmatch[p] = 0
+            rot_fit, sc_all, t_lo, t_hi = _rotation_and_scale(inl, star_m, tmin)
+            self._place_on_path(al, track, rot_fit, sc_all, t_lo, t_hi)
         else:
             self.notes.append("too few frames could be aligned on the stars: comet-aligned stack only, no star stack")
         for p in self.order:
             if p not in star_m and method.get(p) != "comet only":
                 method[p] = "comet only"
         return track, resid, rot_fit, have
+
+    def _path_residuals(self, al: Alignment, have: list[str], track) -> dict[str, float]:
+        """Each star-aligned frame's distance from the fitted path (px); a frame the fit rejected (not
+        the reference) loses its star alignment and is placed by the path."""
+        cxp, cyp, use, _deg = track
+        tmin, nuc, star_m, method = self.tmin, self.nuc, al.star_m, al.method
+        resid: dict[str, float] = {}
+        for p, u in zip(have, use, strict=True):
+            pp = _stars.apply(star_m[p], nuc[p][None])[0]
+            resid[p] = 2 * float(math.hypot(np.polyval(cxp, tmin[p]) - pp[0], np.polyval(cyp, tmin[p]) - pp[1]))
+            if not u and p != al.ref:
+                self.notes.append(f"{Path(p).name}: comet {resid[p]:.1f} px off its path: star alignment replaced")
+                del star_m[p]
+                method[p] = "path"
+        return resid
+
+    def _place_on_path(self, al: Alignment, track, rot_fit, sc_all: float, t_lo: float, t_hi: float) -> None:
+        """Align each frame without a star alignment from the path, when its time lies within the fitted
+        frames' (with a 15 % margin); frames outside are comet only."""
+        tmin, star_m, method = self.tmin, al.star_m, al.method
+        margin = 0.15 * max(t_hi - t_lo, 1.0)
+        for p in self.order:
+            if p in star_m:
+                continue
+            if not (t_lo - margin <= tmin[p] <= t_hi + margin):
+                method[p] = "comet only"
+                continue
+            self._path_frame(al, p, track[0], track[1], rot_fit, sc_all)
+
+    def _path_frame(self, al: Alignment, p: str, cxp, cyp, rot_fit, sc_all: float) -> None:
+        """Frame `p`'s alignment from the path: the fitted rotation and scale, the nucleus where the path
+        puts it; stars matched again near there when they land within the track's tolerance."""
+        tmin, nuc, sxy, ref = self.tmin, self.nuc, self.sxy, al.ref
+        a = _rotation(float(np.polyval(rot_fit, tmin[p])), sc_all)
+        target = np.array([np.polyval(cxp, tmin[p]), np.polyval(cyp, tmin[p])])
+        m0 = np.hstack([a, (target - a @ nuc[p])[:, None]])
+        # stars again, near where the path puts them
+        m1, n1, _ = refine(sxy[p], sxy[ref], m0, 2 * self.tol, self.mm) if len(sxy[p]) else (None, 0, 0)
+        if m1 is not None:
+            pp = _stars.apply(m1, nuc[p][None])[0]
+            if 2 * math.hypot(*(pp - target)) <= self.ls["track_reject_px"]:
+                al.star_m[p], al.method[p], al.nmatch[p] = m1, "stars (near path)", n1
+                return
+        al.star_m[p] = m0
+        al.method[p] = "path"
+        al.nmatch[p] = 0
 
     def frame_scales(self, al: Alignment) -> dict[str, tuple[float, int]]:
         """Each frame's own scale against the reference frame, (scale, matched stars): how much its
