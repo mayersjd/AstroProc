@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.32
+
+- The stack stage's calibration check (`calcheck.stack_check`) is split into smaller helpers. Findings and warnings are unchanged.
+
 ## 1.27.31
 
 - The gear setup lookup (`gear.resolve`) is split into smaller helpers. Results are unchanged.
