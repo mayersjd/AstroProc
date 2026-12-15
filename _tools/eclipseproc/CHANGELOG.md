@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.1.9
+
+- Split the pass that sorts frames by when they were taken into smaller helpers, with the same classes (#104)
+
 ## 1.1.8
 
 - Split the composite's eclipse timeline step into smaller helpers, with the same results (#104)
