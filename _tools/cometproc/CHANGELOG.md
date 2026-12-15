@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.12
+
+- The stacking run (`run_stack`) is split into smaller helpers. Results are unchanged.
+
 ## 0.29.11
 
 - Split the comet path fit into smaller helpers; alignment is unchanged (#104).
