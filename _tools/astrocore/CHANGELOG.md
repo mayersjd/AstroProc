@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.30
+
+- The finish step's colour stage is split into smaller helpers. Results are unchanged.
+
 ## 1.27.29
 
 - The lucky-imaging gear check (`check_capture`) is split into smaller helpers. Results are unchanged.
