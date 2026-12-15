@@ -285,6 +285,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.enhanced_strength` | `1.0` | Enhanced look: how strongly fine structure is brought out. |
 | `hdr.enhanced_scales` | `[2, 6, 18]` | Enhanced look: structure sizes (pixels) brought out. |
 | `hdr.enhanced_saturation` | `0.5` | Enhanced look: colour saturation (0 = grey). |
+| `hdr.enhanced_denoise` | `0.001` | Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off. |
 | `hdr.earthshine_runs` | `3` | The longest exposure runs used for the earthshine Moon. |
 | `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. |
 | `hdr.jpeg_quality` | `95` | JPEG quality (1-100). |

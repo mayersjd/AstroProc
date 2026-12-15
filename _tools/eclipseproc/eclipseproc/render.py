@@ -404,6 +404,48 @@ def _extend_into_disk(e: np.ndarray, w: np.ndarray, mean: np.ndarray, r: np.ndar
     return e, w
 
 
+def reject_dark_specks(rgb: np.ndarray, valid: np.ndarray, log_snr: np.ndarray, k: float = 3.0) -> np.ndarray:
+    """Replace pixels far below their 5 x 5 neighbourhood (luminance more than k times the local noise
+    under its median: small dark clusters of one to a few pixels) by the median, in every channel.
+    The enhanced look's log scale and stretch turn them into black specks."""
+    lum = im.luminance(rgb).astype(np.float32)
+    med = cv2.medianBlur(lum, 5)
+    dark = valid & (lum < med - k * np.maximum(med * 10.0 ** (-log_snr), 1e-12))
+    if not dark.any():
+        return rgb
+    out = rgb.copy()
+    for ch in range(rgb.shape[-1]):
+        mc = cv2.medianBlur(np.ascontiguousarray(rgb[..., ch], dtype=np.float32), 5)
+        out[..., ch] = np.where(dark, mc, rgb[..., ch])
+    return out
+
+
+def denoise_log(e: np.ndarray, w: np.ndarray, log_snr: np.ndarray, target: float,
+                sigmas=(1.0, 2.0, 4.0, 8.0)) -> np.ndarray:
+    """Smooth a log-brightness image only where its noise per pixel is above target.
+
+    The noise of a pixel in log space is 1 / its signal-to-noise. A Gaussian blur of sigma s
+    averages about 4 pi s^2 pixels, so it divides white noise by about 2 sqrt(pi) s. Each pixel
+    takes the blur (interpolated between the sigmas given) that brings its noise to target, and no
+    blur where it is already below. target <= 0 turns this off.
+    """
+    if target <= 0:
+        return e
+    need = (10.0 ** (-log_snr)) / target / (2.0 * math.sqrt(math.pi))     # the sigma that would be needed
+    need = np.clip(need, 0.0, sigmas[-1]).astype(np.float32)
+    if not (need > 0.25).any():
+        return e
+    out = e.astype(np.float32).copy()
+    prev_s, prev = 0.0, e
+    for s_ in sigmas:
+        cur = nblur(e, w, s_)
+        t = np.clip((need - prev_s) / (s_ - prev_s), 0.0, 1.0)
+        sel = need > prev_s
+        out = np.where(sel, (1 - t) * prev + t * cur, out)
+        prev_s, prev = s_, cur
+    return out.astype(np.float32)
+
+
 def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
                   ratio: np.ndarray | None = None) -> np.ndarray:
     lum = np.maximum(im.luminance(rad_wb), 0)
@@ -416,6 +458,10 @@ def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
     r = radius_map(lum.shape, center)
     use = valid & (r > 1.0 * r_moon)
     w = use.astype(np.float32) * np.maximum(alpha, 0.05)
+    # NRGF divides by the spread at each distance, which in a smooth, faint stretch is mostly noise:
+    # it would stretch the noise to the same contrast as structure. Smooth the log image where its
+    # noise is above hs["enhanced_denoise"], just enough to bring it down there
+    e = denoise_log(e, w, qm["log_snr"], float(hs.get("enhanced_denoise", 0.0)))
     # radial normalisation (NRGF): subtract the typical brightness and divide by
     # its spread at each distance, so faint outer streamers and bright inner
     # loops share one scale (robust, smooth profiles: see nrgf_profile)
@@ -677,6 +723,7 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     rad_wb /= max(norm, 1e-12)
     outputs: dict = {"white_balance": wb.tolist()}
     qm = quality_map(im.luminance(rad_wb), valid, r, hs, center=center)
+    rad_wb = reject_dark_specks(rad_wb, valid, qm["log_snr"])
     ratio = chroma(rad_wb, valid, qm["log_snr"], qm["alpha"])
     faded = float(((qm["alpha"] < 0.5) & valid).mean() / max(valid.mean(), 1e-9))
     rep.info(f"faded out {faded * 100:.1f}% of the covered area where the signal is too noisy (edges)")
