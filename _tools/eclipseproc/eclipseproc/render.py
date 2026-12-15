@@ -132,9 +132,13 @@ def _edge_radius(cov: np.ndarray, center, r_moon: float, n_angles: int = 720) ->
     cx, cy = float(center[0]), float(center[1])
     r_max = float(np.hypot(max(cx, w - cx), max(cy, h - cy))) + 2
     n_r = int(np.ceil(r_max))
-    pol = cv2.warpPolar(cov.astype(np.uint8) * 255, (n_r, n_angles), (cx, cy), r_max,
-                        cv2.WARP_POLAR_LINEAR + cv2.INTER_NEAREST)       # rows: angle, columns: radius
     r_px = np.arange(n_r) * (r_max / n_r)
+    th = np.arange(n_angles) * (2 * np.pi / n_angles)
+    map_x = (cx + np.cos(th)[:, None] * r_px[None, :]).astype(np.float32)
+    map_y = (cy + np.sin(th)[:, None] * r_px[None, :]).astype(np.float32)
+    # rows: angle, columns: radius (an explicit remap: cv2.warpPolar's output varied from run to run)
+    pol = cv2.remap(cov.astype(np.uint8) * 255, map_x, map_y, cv2.INTER_NEAREST,
+                    borderMode=cv2.BORDER_CONSTANT, borderValue=0)
     gap = (pol < 128) & (r_px >= 1.1 * r_moon)[None, :]
     # the edge is the start of the first gap at least 0.1 lunar radii long: small holes (a
     # saturated spot) don't end a ray
