@@ -504,6 +504,88 @@ def _rel(path: Path) -> str:
         return path.name
 
 
+def _covered(pos: int, prot: list, cites: list) -> bool:
+    """Whether this place in the page is inside protected text or inside a citation that was read."""
+    return any(a <= pos < b for a, b in prot) or any(a <= pos < b for a, b, _ in cites)
+
+
+def _stray_cites(body: str, prot: list, cites: list, rel: str) -> list[str]:
+    """The old numbered citations, and the [@...] that can't be read, outside protected text."""
+    out = []
+    for m in OLD_CITE.finditer(body):
+        if re.match(r":[ \t]+\S", body[m.end():m.end() + 3]) and body[:m.start()].rsplit("\n", 1)[-1].strip() == "":
+            continue                                    # [1]: url, a link definition
+        if not _covered(m.start(), prot, cites):
+            line = body.count("\n", 0, m.start()) + 1
+            out.append(f"{rel}:{line}: [{m.group(1)}] is a number, not a key: cite with [@key]")
+    for m in re.finditer(r"\[\s*@[^\]\n]*\]", body):
+        if not _covered(m.start(), prot, cites):
+            line = body.count("\n", 0, m.start()) + 1
+            out.append(f"{rel}:{line}: can't read the citation {m.group(0)}: a key holds letters, digits "
+                       f"and _ . : - only, and keys are separated by ;")
+    return out
+
+
+def _cite_order(cites: list) -> list:
+    """The keys in the order the page first cites them."""
+    order: list = []
+    for _, _, keys in cites:
+        for k in keys:
+            if k not in order:
+                order.append(k)
+    return order
+
+
+def _numbered_body(body: str, cites: list, number: dict) -> str:
+    """The page's text with each citation written as its numbers, linked to the References list."""
+    out, last = [], 0
+    for a, b, keys in cites:
+        keys = sorted(dict.fromkeys(keys), key=number.get)
+        out.append(body[last:a])
+        out.append("[" + ", ".join(f"[{number[k]}](#{anchor_id(k)})" for k in keys) + "]")
+        last = b
+    out.append(body[last:])
+    return "".join(out)
+
+
+def _ref_entry(k: str, library: dict, default: str, rel: str) -> str:
+    """One key's References entry, or a RefError saying why it can't be written."""
+    if k.startswith(("code:", "test:")):
+        if not default:
+            raise RefError("the library has no @string{pin = ...} for inline code keys")
+        return code_entry(k, default)
+    if k not in library:
+        raise RefError(f"[@{k}] isn't in the library ({LIBRARY.relative_to(REPO).as_posix()})")
+    e = library[k]
+    entry = render(e)
+    commit = e.fields.get("commit") or default
+    if "](pin:" in entry or "](<pin:" in entry:
+        entry = resolve_pins(entry, commit, e.where)
+    entry = relink(entry, rel)
+    if "{{" in entry:
+        raise RefError(f"{e.where}: '{k}' holds an unfilled {{{{...}}}} placeholder, not a link")
+    return entry
+
+
+def _ref_lines(page: Page, order: list, number: dict, library: dict, default: str, rel: str) -> list[str]:
+    """The References list's lines, with a problem noted on the page for each entry that can't be written."""
+    lines = []
+    for k in order:
+        try:
+            entry = _ref_entry(k, library, default, rel)
+        except RefError as err:
+            page.problems.append(f"{rel}: {err}")
+            entry = "?"
+        lines.append(f"{number[k]}. <a id=\"{anchor_id(k)}\"></a>{entry}")
+    return lines
+
+
+def _refs_section(section: str, lines: list[str]) -> str:
+    """The References section rewritten, keeping any words written between the heading and the list."""
+    intro = re.split(r"^\d+\. ", section[len(HEADING):], maxsplit=1, flags=re.M)[0].strip() if section else ""
+    return HEADING + "\n\n" + (intro + "\n\n" if intro else "") + "\n".join(lines) + "\n"
+
+
 def build(path: Path, library: dict, strings: dict) -> Page:
     """The page with its citations numbered and its References list rewritten, and what is wrong with it."""
     raw = path.read_bytes().decode("utf-8")
@@ -513,66 +595,20 @@ def build(path: Path, library: dict, strings: dict) -> Page:
     rel = _rel(path)
     body, section, tail = split_refs(text)
     cites = _cites(body)
-    prot = _protected(body)
-    for m in OLD_CITE.finditer(body):
-        if re.match(r":[ \t]+\S", body[m.end():m.end() + 3]) and body[:m.start()].rsplit("\n", 1)[-1].strip() == "":
-            continue                                    # [1]: url, a link definition
-        if not any(a <= m.start() < b for a, b in prot) and not any(a <= m.start() < b for a, b, _ in cites):
-            line = body.count("\n", 0, m.start()) + 1
-            page.problems.append(f"{rel}:{line}: [{m.group(1)}] is a number, not a key: cite with [@key]")
-    for m in re.finditer(r"\[\s*@[^\]\n]*\]", body):
-        if not any(a <= m.start() < b for a, b in prot) and not any(a <= m.start() < b for a, b, _ in cites):
-            line = body.count("\n", 0, m.start()) + 1
-            page.problems.append(f"{rel}:{line}: can't read the citation {m.group(0)}: a key holds letters, digits "
-                                 f"and _ . : - only, and keys are separated by ;")
+    page.problems.extend(_stray_cites(body, _protected(body), cites, rel))
     if not cites:
         if section:
             page.problems.append(f"{rel}: has a References list but cites nothing")
         page.new = raw
         return page
-    order: list = []
-    for _, _, keys in cites:
-        for k in keys:
-            if k not in order:
-                order.append(k)
+    order = _cite_order(cites)
     number = {k: i for i, k in enumerate(order, 1)}
     page.keys = order
-    out, last = [], 0
-    for a, b, keys in cites:
-        keys = sorted(dict.fromkeys(keys), key=number.get)
-        out.append(body[last:a])
-        out.append("[" + ", ".join(f"[{number[k]}](#{anchor_id(k)})" for k in keys) + "]")
-        last = b
-    out.append(body[last:])
-    body = "".join(out)
-    default = strings.get("pin", "")
-    lines = []
-    for k in order:
-        try:
-            if k.startswith(("code:", "test:")):
-                if not default:
-                    raise RefError("the library has no @string{pin = ...} for inline code keys")
-                entry = code_entry(k, default)
-            elif k not in library:
-                raise RefError(f"[@{k}] isn't in the library ({LIBRARY.relative_to(REPO).as_posix()})")
-            else:
-                e = library[k]
-                entry = render(e)
-                commit = e.fields.get("commit") or default
-                if "](pin:" in entry or "](<pin:" in entry:
-                    entry = resolve_pins(entry, commit, e.where)
-                entry = relink(entry, rel)
-                if "{{" in entry:
-                    raise RefError(f"{e.where}: '{k}' holds an unfilled {{{{...}}}} placeholder, not a link")
-        except RefError as err:
-            page.problems.append(f"{rel}: {err}")
-            entry = "?"
-        lines.append(f"{number[k]}. <a id=\"{anchor_id(k)}\"></a>{entry}")
+    body = _numbered_body(body, cites, number)
+    lines = _ref_lines(page, order, number, library, strings.get("pin", ""), rel)
     if not body.endswith("\n\n"):
         body = body.rstrip("\n") + "\n\n"
-    intro = re.split(r"^\d+\. ", section[len(HEADING):], maxsplit=1, flags=re.M)[0].strip() if section else ""
-    section = HEADING + "\n\n" + (intro + "\n\n" if intro else "") + "\n".join(lines) + "\n"
-    new = body + section + (("\n" + tail) if tail else "")
+    new = body + _refs_section(section, lines) + (("\n" + tail) if tail else "")
     page.new = new.replace("\n", "\r\n") if crlf else new
     return page
 
