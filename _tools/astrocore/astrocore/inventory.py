@@ -625,6 +625,28 @@ def hand_classes(frames: list[Frame], manifest_path: Path, groups: dict, tol: fl
     return overrides, groups
 
 
+def _hand_flat(row: dict, val: str) -> None:
+    """A flat picked by hand in the plan row: the automatic pick joins the alternatives, and the
+    score shown is the hand-picked flat's own, if it was scored."""
+    # show the hand-picked flat's own fit, if it was scored
+    scored = dict(_parse_alt(a) for a in row["flat_alternatives"].split("; ") if a)
+    row["flat_alternatives"] = "; ".join(x for x in [f"{row['flat']} ({row['flat_score']})"
+                                                      if row["flat_score"] else ""] +
+                                         [a for a in row["flat_alternatives"].split("; ")
+                                          if a and _parse_alt(a)[0] != val] if x)
+    row["flat_score"] = scored.get(val, "")
+
+
+def _hand_edits(row: dict, edits: dict, hand_flat_alternatives: bool) -> None:
+    """An earlier calibration_plan.csv's hand edits applied to a group's plan row, each noted."""
+    for role, val in edits.items():
+        if hand_flat_alternatives and role == "flat" and val != row["flat"]:
+            _hand_flat(row, val)
+        row[role] = val
+        if role in PLAN_ROLES:
+            row["notes"] = (row["notes"] + "; " if row["notes"] else "") + f"{role} set by hand"
+
+
 def plan_calibration(groups: dict, sets: list, night: str, settings: dict, smalls: dict, out: Path, rep,
                      min_frames: int | None = None, hand_flat_alternatives: bool = True) -> list[dict]:
     """Each light group's calibration plan row, with the hand edits of an earlier
@@ -640,18 +662,7 @@ def plan_calibration(groups: dict, sets: list, night: str, settings: dict, small
             continue
         rep.progress(len(plan), len(groups), f"planning calibration for {name}", every_s=0)
         row = plan_group(name, fs, sets, night, settings, smalls, flat_cache)
-        for role, val in plan_over.get(name, {}).items():
-            if hand_flat_alternatives and role == "flat" and val != row["flat"]:
-                # show the hand-picked flat's own fit, if it was scored
-                scored = dict(_parse_alt(a) for a in row["flat_alternatives"].split("; ") if a)
-                row["flat_alternatives"] = "; ".join(x for x in [f"{row['flat']} ({row['flat_score']})"
-                                                                  if row["flat_score"] else ""] +
-                                                     [a for a in row["flat_alternatives"].split("; ")
-                                                      if a and _parse_alt(a)[0] != val] if x)
-                row["flat_score"] = scored.get(val, "")
-            row[role] = val
-            if role in PLAN_ROLES:
-                row["notes"] = (row["notes"] + "; " if row["notes"] else "") + f"{role} set by hand"
+        _hand_edits(row, plan_over.get(name, {}), hand_flat_alternatives)
         if min_frames is not None and n_light < min_frames:
             row["notes"] = (row["notes"] + "; " if row["notes"] else "") + \
                 f"only {n_light} frames: not stacked (stack.min_frames = {min_frames})"
