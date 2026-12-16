@@ -2,6 +2,7 @@
 
     python tests/core_check.py [REAL_TOOLS_DIR]
 """
+import dataclasses
 import json
 import os
 import shutil
@@ -283,6 +284,21 @@ exp = profiles.export_config(vals, sett, {"": {"_comment": "hi", "_tool": "old"}
 check(exp == {"_tool": "fakeproc", "_exported": "note", "_comment": "hi", "stack": {"sigma": 2.5},
               "finish": {"looks": ["natural", "hdr"]}}, f"an exported file is the profile, marked with its tool ({exp})")
 
+# ---------------------------------------------------------------- example settings files (#486)
+# each tool's shipped example settings file isn't a profile; your copy under the real name is (#486)
+with tempfile.TemporaryDirectory() as td:
+    for t in ("astroplan", "cometproc", "eclipseproc", "lunarproc", "solarproc"):
+        example = HERE.parent.parent / t / f"{t}_settings.example.json"
+        mine = Path(td) / t
+        mine.mkdir()
+        shutil.copy(example, mine / example.name)
+        tool = dataclasses.replace(fake, name=t, folder=mine)
+        check(example.is_file() and tool.settings_files() == [], f"{t}: the example isn't offered as a profile")
+        shutil.copy(example, mine / f"{t}_settings.json")
+        check([f.name for f in tool.settings_files()] == [f"{t}_settings.json"],
+              f"{t}: your copy, {t}_settings.json, is the tool's own profile")
+
+
 # ---------------------------------------------------------------- the real tools
 if real:
     for name in ("deepskyproc", "eclipseproc", "cometproc"):
@@ -300,11 +316,10 @@ if real:
     check(p is not None and not p.ok and "info" in (p.error or ""), f"planetproc flagged as needing update: {p.error if p else ''}")
     c = tools.get("cometproc")
     if c and c.ok:
-        files = c.settings_files()
-        check(any(f.name == "cometproc_settings.json" for f in files), "cometproc_settings.json offered as profile")
-        lp = profiles.load_profile(files[0], c.settings)
-        check(not lp.unknown, f"cometproc_settings.json keys all known (unknown: {lp.unknown})")
-        print("     cometproc_settings.json ->", json.dumps(profiles.build_config(lp.values, c.settings, lp.comments)))
+        example = c.folder / "cometproc_settings.example.json"
+        lp = profiles.load_profile(example, c.settings)
+        check(not lp.unknown, f"cometproc_settings.example.json keys all known (unknown: {lp.unknown})")
+        print("     cometproc_settings.example.json ->", json.dumps(profiles.build_config(lp.values, c.settings, lp.comments)))
     for name, t in tools.items():
         for cmd, specs in t.options.items():
             for s in specs:

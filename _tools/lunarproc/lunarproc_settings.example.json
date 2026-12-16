@@ -1,0 +1,8 @@
+{
+  "_comment": "An example of a settings file for lunarproc. To use it, copy it to lunarproc_settings.json in this folder and change what you need: AstroProc then offers that copy as a settings profile, and git never touches it. Put your observing site here (it gives the Moon's size, libration and drift as seen from there, about 2 % and a degree closer than from Earth's centre). On the command line, add --config lunarproc_settings.json to use your copy.",
+  "general": {
+    "site_lat": null,
+    "site_lon": null,
+    "site_h": 0.0
+  }
+}
