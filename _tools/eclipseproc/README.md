@@ -162,6 +162,7 @@ in the **Settings** tab [19]:
 | To change | Setting |
 |---|---|
 | How far out the natural corona keeps its inner structure | `hdr.natural_compression_radius` (in lunar radii) and `hdr.natural_radial_compression` |
+| How much the natural corona brings out streamers and loops | `hdr.natural_local_contrast`, `hdr.natural_local_contrast_scale` (in lunar radii) |
 | The enhanced corona's strength, colour and smoothing | `hdr.enhanced_strength`, `hdr.enhanced_saturation`, `hdr.enhanced_denoise` |
 | Where the corona fades out at the edge of the data | `hdr.fade_snr`, `hdr.fade_edge` |
 | Which pictures, and which Moon | `hdr.looks`, `hdr.moon` |
@@ -282,6 +283,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.natural_softness` | `1.0` | Natural look: above 1 brighter outer corona, below 1 more contrast. |
 | `hdr.natural_gamma` | `1.0` | Natural look: gamma on the final tones (above 1 darker midtones, below 1 brighter). |
 | `hdr.natural_saturation` | `1.0` | Natural look: colour saturation (0 = grey). |
+| `hdr.natural_local_contrast` | `1.5` | Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve). |
+| `hdr.natural_local_contrast_scale` | `0.15` | Natural look: the largest structures brought out (lunar radii). |
 | `hdr.enhanced_strength` | `1.0` | Enhanced look: how strongly fine structure is brought out. |
 | `hdr.enhanced_scales` | `[2, 6, 18]` | Enhanced look: structure sizes (pixels) brought out. |
 | `hdr.enhanced_saturation` | `0.5` | Enhanced look: colour saturation (0 = grey). |
