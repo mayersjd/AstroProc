@@ -1,0 +1,1 @@
+- Tidying a gear file as it is read is split into smaller helpers. Results are unchanged.
