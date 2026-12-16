@@ -324,7 +324,7 @@ def _run_by_time(k, r: dict, order: list, run_ref: dict, method: dict, maps: dic
     """A run with no aligned reference: placed by the drift in time, then refined against the nearest
     aligned exposure. Returns (map, how, info or None)."""
     m_ref, how = interp_map(r["t"]), "time"
-    aligned_runs = [j for j in order if j != k and method[run_ref[j]["id"]] in ("ecc", "moon")]
+    aligned_runs = [j for j in order if j != k and method[run_ref[j]["id"]] in ("ecc", "moon", "moon+run")]
     if not aligned_runs:
         return m_ref, how, None
     j = min(aligned_runs, key=lambda j: abs(math.log(run_ref[j]["t_eff"] / r["t_eff"])))
@@ -339,22 +339,23 @@ def _run_by_time(k, r: dict, order: list, run_ref: dict, method: dict, maps: dic
     return m_ref, how, info
 
 
-def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float) -> dict:
+def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float, tol: float = 3.0) -> dict:
     """Frames with no usable Moon (e.g. overexposed even inside the Moon by scattered skylight): place
     them by the mount's drift, interpolated in time from the aligned frames, then try to refine each such
     run against the nearest aligned exposure."""
     runs, run_ref, order, within, byid = ctx["runs"], ctx["run_ref"], ctx["order"], ctx["within"], ctx["byid"]
-    placed = [i for i, m_ in method.items() if m_ in ("ecc", "moon")]
+    placed = [i for i, m_ in method.items() if m_ in ("ecc", "moon", "moon+run")]
     time_info = {}
     if not (placed and any(m_ in ("unaligned", "pending") for m_ in method.values())):
         return time_info
     interp_map = _drift_map(placed, byid, maps)
+    rejected: list = []
     for k, fs in runs.items():
         todo = [f for f in fs if method[f["id"]] in ("unaligned", "pending")]
         if not todo:
             continue
         r = run_ref[k]
-        if method[r["id"]] in ("ecc", "moon"):
+        if method[r["id"]] in ("ecc", "moon", "moon+run"):
             m_ref, how = maps[r["id"]], "within-run"
         else:
             m_ref, how, info = _run_by_time(k, r, order, run_ref, method, maps, interp_map)
@@ -364,18 +365,92 @@ def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float) -> dict:
             w, cc = within[f["id"]]
             if f is r:
                 maps[f["id"]] = m_ref
-            elif np.isfinite(cc) and cc >= min_cc:
+            elif np.isfinite(cc) and cc >= min_cc and _within_plausible(w, m_ref, interp_map, r["t"], f["t"], tol):
                 maps[f["id"]] = w @ m_ref
+            elif np.isfinite(cc) and cc >= min_cc:
+                maps[f["id"]] = _drift_from(m_ref, interp_map, r["t"], f["t"])
+                rejected.append(f["id"])
             else:
                 maps[f["id"]] = interp_map(f["t"])
             method[f["id"]] = how if how != "within-run" else "moon+within"
+    ctx["within_rejected"] = rejected
     return time_info
 
 
-def _run_spread(frames: list[dict], maps: dict, method: dict, byid: dict) -> dict:
+# Field rotation over the seconds of one run is a small fraction of a degree.
+WITHIN_ROT_MAX_DEG = 0.2
+
+
+def _within_plausible(w: np.ndarray, m_ref: np.ndarray, interp_map, t_ref: float, t: float, tol: float) -> bool:
+    """Whether a within-run alignment (reference frame to this frame) agrees with the mount's drift
+    between the two frames' times: its rotation under WITHIN_ROT_MAX_DEG, and the place it gives
+    within tol px of the reference's place moved by that drift. ECC between saturated frames with
+    faint structure can pass its correlation threshold with a wrong rotation and shift."""
+    if abs(rotation_deg(w)) > WITHIN_ROT_MAX_DEG:
+        return False
+    cand = w @ m_ref
+    exp = _drift_from(m_ref, interp_map, t_ref, t)
+    return float(np.hypot(cand[0, 2] - exp[0, 2], cand[1, 2] - exp[1, 2])) <= tol
+
+
+def _drift_from(m_ref: np.ndarray, interp_map, t_ref: float, t: float) -> np.ndarray:
+    """The reference frame's place moved by the mount's drift from t_ref to t."""
+    a, b = interp_map(t_ref), interp_map(t)
+    m = m_ref.copy()
+    m[0, 2] += b[0, 2] - a[0, 2]
+    m[1, 2] += b[1, 2] - a[1, 2]
+    return m
+
+
+def _robust_drift(ts: np.ndarray, vals: np.ndarray, tol: float):
+    """Straight lines in time through a run's placements (one column per parameter), refitted
+    without the points off them by more than tol. Returns (coefficients, inlier mask)."""
+    keep = np.ones(len(ts), bool)
+    t0 = ts.mean()
+    for _ in range(3):
+        coef = [np.polyfit(ts[keep] - t0, vals[keep, d], 1) for d in range(vals.shape[1])]
+        pred = np.stack([np.polyval(c, ts - t0) for c in coef], -1)
+        off = np.hypot(*(vals[:, :2] - pred[:, :2]).T)
+        new = off <= tol
+        if new.sum() < 3 or (new == keep).all():
+            break
+        keep = new
+    return coef, t0, keep
+
+
+def _run_outliers(frames: list[dict], maps: dict, method: dict, byid: dict, tol: float) -> dict:
+    """Frames of a run placed by their Moon fit, but far off the steady drift of the run's other frames:
+    such a fit has found something other than the limb (a short arc of chromosphere fits a circle of
+    the wrong size or place). The pointing changes smoothly over a run, so place them from the drift
+    of the others (method "moon+run"). Needs at least three agreeing frames. Returns {run: [ids]}."""
+    runs: dict = {}
+    for f in frames:
+        if method.get(f["id"]) == "moon":
+            runs.setdefault(f["run"], []).append(f["id"])
+    out = {}
+    for k, ids in runs.items():
+        if len(ids) < 4:
+            continue
+        ts = np.array([byid[i]["t"] for i in ids], float)
+        vals = np.array([[maps[i][0, 2], maps[i][1, 2], rotation_deg(maps[i])] for i in ids], float)
+        coef, t0, keep = _robust_drift(ts, vals, tol)
+        if keep.sum() < 3 or keep.all():
+            continue
+        for i, t, k_ in zip(ids, ts, keep, strict=True):
+            if k_:
+                continue
+            tx, ty, th = (float(np.polyval(c, t - t0)) for c in coef)
+            r = math.radians(th)
+            maps[i] = np.array([[math.cos(r), -math.sin(r), tx], [math.sin(r), math.cos(r), ty], [0, 0, 1]])
+            method[i] = "moon+run"
+            out.setdefault(str(k), []).append(i)
+    return out
+
+
+def _run_spread(frames: list[dict], maps: dict, method: dict, byid: dict, stat=np.median) -> dict:
     """For runs placed by the Moon: how far apart their frames put a point at the reference's centre,
-    after taking out the steady drift within the run (median, px). A large spread means the Moon fits
-    of that run disagree with each other."""
+    after taking out the steady drift within the run (median px by default; np.max for the worst
+    frame). A large spread means the Moon fits of that run disagree with each other."""
     out = {}
     runs: dict = {}
     for f in frames:
@@ -390,7 +465,7 @@ def _run_spread(frames: list[dict], maps: dict, method: dict, byid: dict) -> dic
         for d in range(2):
             coef = np.polyfit(ts - ts.mean(), pos[:, d], 1)
             res.append(pos[:, d] - np.polyval(coef, ts - ts.mean()))
-        out[str(k)] = float(np.median(np.hypot(*res)))
+        out[str(k)] = float(stat(np.hypot(*res)))
     return out
 
 
@@ -431,15 +506,19 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
 
     # 4) check every frame against the Moon's predicted position
     resid = _check_against_moon(frames, maps, method, (cx, cy, ct, t_mid), moon_tol)
+    outliers = _run_outliers(frames, maps, method, byid, 2 * moon_tol)
     # 5) frames with no usable Moon
     ctx = {"runs": runs, "run_ref": run_ref, "order": order, "within": within, "byid": byid}
-    time_info = _place_the_rest(ctx, maps, method, min_cc)
+    time_info = _place_the_rest(ctx, maps, method, min_cc, tol=2 * moon_tol)
     counts = {m: sum(v == m for v in method.values()) for m in set(method.values())}
     rep = {"ref_run": str(ref_run), "ref_frame": ref_id, "methods": counts, "time_placed_runs": time_info,
+           "within_run_rejected": ctx.get("within_rejected", []),
            "moon_velocity_px_s": [float(cx[1]), float(cy[1])],
            "moon_speed_fitted_px_s": speed_fit, "moon_speed_ephemeris_px_s": moon_speed or None,
            "trusted_span_s": [float(ts.min()), float(ts.max())],
            "moon_run_spread_px": _run_spread(frames, maps, method, byid),
+           "moon_run_max_offset_px": _run_spread(frames, maps, method, byid, stat=np.max),
+           "moon_run_outliers": outliers,
            "moon_track_rms_px": float(np.sqrt(np.mean(np.r_[rx, ry] ** 2))),
            "rotation_rate_deg_s": float(ct[1]), "rotation_at_mid_deg": float(ct[0]),
            "residual_px_median": float(np.median(list(resid.values()))) if resid else None,
