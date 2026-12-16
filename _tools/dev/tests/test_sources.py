@@ -65,3 +65,22 @@ def test_worker_processes_start_through_astrocore():
             if plain.search(line.split("#", 1)[0]):
                 bad.append(f"{rel}:{n}: {line.strip()}")
     assert not bad, "start worker processes with astrocore.workers.pool():\n" + "\n".join(bad)
+
+
+def test_pictures_are_read_and_written_through_astrocore():
+    """A tool reads and writes pictures with astrocore.cvfiles, never cv2.imread or cv2.imwrite: on Windows
+    those take a narrow path, so a library path with a character outside the code page loses every picture,
+    and imwrite fails without raising (#463). Tests and maintainer scripts under a tool's tools/ folder are
+    left out."""
+    import re
+    narrow = re.compile(r"\bcv2\.(imread|imwrite)\s*\(")
+    bad = []
+    for p in sorted((ROOT / "_tools").glob("*/*/**/*.py")):
+        rel = p.relative_to(ROOT).as_posix()
+        parts = rel.split("/")
+        if {"tests", ".venv", "tools"} & set(parts) or parts[1] in ("dev", "sample_data"):
+            continue
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            if narrow.search(line.split("#", 1)[0]):
+                bad.append(f"{rel}:{n}: {line.strip()}")
+    assert not bad, "read and write pictures with astrocore.cvfiles:\n" + "\n".join(bad)

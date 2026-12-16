@@ -30,8 +30,8 @@ def _bgr(rgb):
 def write_tiff16(path: Path, rgb01: np.ndarray, history: dict | None = None) -> str:
     """A 16-bit TIFF. It carries the processing history as XMP (astrocore.xmp): `history`, or the
     one the tool set with xmp.processing(), when there is one."""
-    import cv2
-    cv2.imwrite(str(path), _bgr((np.clip(rgb01, 0, 1) * 65535 + 0.5).astype(np.uint16)))
+    from . import cvfiles
+    cvfiles.imwrite(path, _bgr((np.clip(rgb01, 0, 1) * 65535 + 0.5).astype(np.uint16)))
     _xmp.embed(path, history)
     return str(path)
 
@@ -39,15 +39,17 @@ def write_tiff16(path: Path, rgb01: np.ndarray, history: dict | None = None) -> 
 def write_jpeg(path: Path, rgb01: np.ndarray, quality: int = 95, history: dict | None = None) -> str:
     """A JPEG, with the processing history as XMP like write_tiff16."""
     import cv2
-    cv2.imwrite(str(path), _bgr((np.clip(rgb01, 0, 1) * 255 + 0.5).astype(np.uint8)),
-                [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
+
+    from . import cvfiles
+    cvfiles.imwrite(path, _bgr((np.clip(rgb01, 0, 1) * 255 + 0.5).astype(np.uint8)),
+                    [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
     _xmp.embed(path, history)
     return str(path)
 
 
 def write_float(path: Path, rgb: np.ndarray) -> str:
-    import cv2
-    cv2.imwrite(str(path), _bgr(np.nan_to_num(rgb).astype(np.float32)))
+    from . import cvfiles
+    cvfiles.imwrite(path, _bgr(np.nan_to_num(rgb).astype(np.float32)))
     return str(path)
 
 
@@ -70,8 +72,8 @@ def load_npz(path) -> NpzData:
 
 
 def read_float(path: Path) -> np.ndarray:
-    import cv2
-    img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    from . import cvfiles
+    img = cvfiles.imread(path)
     if img is None:
         raise OSError(f"cannot read {path}")
     return img[..., ::-1].astype(np.float32) if img.ndim == 3 else img.astype(np.float32)

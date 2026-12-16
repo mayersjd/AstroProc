@@ -138,15 +138,20 @@ def deband(rgb: np.ndarray, valid: np.ndarray, scale: float = 48.0, threshold: f
         z = m[good] * np.sqrt(n[good])                 # in units of the per-pixel scatter
         return float(np.std(z)) if good.sum() > 20 else 0.0
     for name in ("rows", "columns"):
-        worst = 0.0
+        worst = None
         offs = []
         for k in range(3):
-            ref = 0.5 * (spread(k, "diag") + spread(k, "anti")) or 1e-9
-            worst = max(worst, spread(k, name) / ref)
+            # a channel whose diagonals can't be measured (too few usable pixels along them, as in the red
+            # and blue of a small colour-camera stack) has no yardstick, so it is left out of the decision
+            # rather than compared with nothing (#459)
+            d, a = spread(k, "diag"), spread(k, "anti")
+            if d > 0 and a > 0:
+                ratio = spread(k, name) / (0.5 * (d + a))
+                worst = ratio if worst is None else max(worst, ratio)
             m, n = line_means(k, name)
             offs.append(np.where(n >= 0.25 * (w if name == "rows" else h), m, 0.0))
-        info[f"{name}_ratio"] = round(worst, 2)
-        if worst > threshold:
+        info[f"{name}_ratio"] = None if worst is None else round(worst, 2)     # None: not measured
+        if worst is not None and worst > threshold:
             for k in range(3):
                 o = offs[k][:, None] if name == "rows" else offs[k][None, :]
                 out[..., k] = np.where(valid, out[..., k] - o, out[..., k])
