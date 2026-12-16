@@ -1,1 +1,0 @@
-- The photometric zero point from catalogue stars is split into smaller helpers. Results are unchanged.
