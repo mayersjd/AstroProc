@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.43
+
+- Finding the limb of a bright disc (`disks.limb_circle`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.42
 
 - Finding which mosaic panels overlap (`mosaic.find_pairs`) is split into smaller helpers. Results are unchanged.
