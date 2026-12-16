@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.52
+
+- Star detection (`stars.detect`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.51
 
 - Solving the mosaic panels' poses from their overlaps (`mosaic.solve_poses`) is split into smaller helpers. Results are unchanged.

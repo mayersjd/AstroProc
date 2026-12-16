@@ -98,6 +98,47 @@ def _windowed_moments(cut: np.ndarray, r: int, iters: int = 4):
     l2, l1 = max(ev[0] - 1 / 12, 1e-3), max(ev[1] - 1 / 12, 1e-3)
     return cx, cy, l1, l2
 
+def _detect_noise(res: np.ndarray, valid: np.ndarray | None, noise_in_valid: bool) -> float:
+    """detect's noise of the background-subtracted image (see noise_in_valid there)."""
+    if valid is not None and noise_in_valid:
+        # the noise of the usable part only: with less than half of the image usable (a stack
+        # whose frames were spread over the sky), the zeros outside make it look noiseless
+        return robust_noise(np.where(valid, res, np.nan)) if valid.any() else 0.0
+    return robust_noise(res)
+
+
+def _measure_star(k: int, sl, lab: np.ndarray, sm: np.ndarray, res: np.ndarray, area: float,
+                  shape: tuple[int, int], border: int, noise: float, raw_level: np.ndarray | None,
+                  saturation: float | None) -> tuple | None:
+    """detect's measurement of candidate k (its slice sl in the labels lab): (x, y, flux, peak in
+    noise units, fwhm, elongation, saturated), or None when it is too near the border, too faint,
+    has no shape or is narrower than a pixel."""
+    if sl is None:
+        return None
+    h, w = shape
+    sub = np.where(lab[sl] == k, sm[sl], -np.inf)
+    py, px = np.unravel_index(int(np.argmax(sub)), sub.shape)
+    py += sl[0].start
+    px += sl[1].start
+    r = int(min(15, max(3, round(1.5 * math.sqrt(area / math.pi)) + 2)))
+    if px < border + r or py < border + r or px >= w - border - r or py >= h - border - r:
+        return None
+    cut = res[py - r:py + r + 1, px - r:px + r + 1]
+    pk = float(ndimage.median_filter(cut, size=3)[r, r])
+    if pk <= 3 * noise:
+        return None
+    mom = _windowed_moments(cut, r)
+    if mom is None:
+        return None
+    cx, cy, l1, l2 = mom
+    lev = raw_level[py - 1:py + 2, px - 1:px + 2] if raw_level is not None else cut[r - 1:r + 2, r - 1:r + 2]
+    sat = saturation is not None and float(np.max(lev)) >= saturation
+    fwhm = FWHM_PER_SIGMA * math.sqrt((l1 + l2) / 2)
+    if fwhm < 0.7:                     # narrower than a pixel: hot pixel or cosmic ray
+        return None
+    return (px + cx, py + cy, float(cut.sum()), pk / noise, fwhm, math.sqrt(l1 / l2), sat)
+
+
 def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation: float | None = None,
            raw_level: np.ndarray | None = None, border: int = 6, max_area: int = 1500,
            bg: np.ndarray | None = None, valid: np.ndarray | None = None,
@@ -117,12 +158,7 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     res = img - bg
     if valid is not None:
         res = np.where(valid, res, 0.0)
-    if valid is not None and noise_in_valid:
-        # the noise of the usable part only: with less than half of the image usable (a stack
-        # whose frames were spread over the sky), the zeros outside make it look noiseless
-        noise = robust_noise(np.where(valid, res, np.nan)) if valid.any() else 0.0
-    else:
-        noise = robust_noise(res)
+    noise = _detect_noise(res, valid, noise_in_valid)
     # Detect on a 3x3 median (hot pixels and cosmic rays vanish), smoothed by a
     # Gaussian. Smoothing correlates the noise, so its level is computed, not measured:
     # white noise through a Gaussian of sigma s keeps 1 / (2 sqrt(pi) s) of its std.
@@ -146,30 +182,11 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     h, w = img.shape
     rows = []
     for k in cand:
-        sl = objs[k - 1]
-        if sl is None:
+        row = _measure_star(k, objs[k - 1], lab, sm, res, area[k - 1], (h, w), border, noise,
+                            raw_level, saturation)
+        if row is None:
             continue
-        sub = np.where(lab[sl] == k, sm[sl], -np.inf)
-        py, px = np.unravel_index(int(np.argmax(sub)), sub.shape)
-        py += sl[0].start
-        px += sl[1].start
-        r = int(min(15, max(3, round(1.5 * math.sqrt(area[k - 1] / math.pi)) + 2)))
-        if px < border + r or py < border + r or px >= w - border - r or py >= h - border - r:
-            continue
-        cut = res[py - r:py + r + 1, px - r:px + r + 1]
-        pk = float(ndimage.median_filter(cut, size=3)[r, r])
-        if pk <= 3 * noise:
-            continue
-        mom = _windowed_moments(cut, r)
-        if mom is None:
-            continue
-        cx, cy, l1, l2 = mom
-        lev = raw_level[py - 1:py + 2, px - 1:px + 2] if raw_level is not None else cut[r - 1:r + 2, r - 1:r + 2]
-        sat = saturation is not None and float(np.max(lev)) >= saturation
-        fwhm = FWHM_PER_SIGMA * math.sqrt((l1 + l2) / 2)
-        if fwhm < 0.7:                     # narrower than a pixel: hot pixel or cosmic ray
-            continue
-        rows.append((px + cx, py + cy, float(cut.sum()), pk / noise, fwhm, math.sqrt(l1 / l2), sat))
+        rows.append(row)
         if len(rows) >= max_stars:
             break
     if not rows:
