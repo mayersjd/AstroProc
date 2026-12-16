@@ -126,7 +126,7 @@ a fresh clone to the line-by-line term and claim check. Its findings are sorted 
 **The citation audit** is part of it (DOCS-AUDIT.md, step 7), and is run in full before every release,
 across every document in the repository:
 
-- every claim of science or number in every document has a numbered citation and a reference;
+- every claim of science or number in every document has a citation from the reference library and a reference;
 - every citation is accurate: each outside reference is checked against the source, and each pinned
   link to AstroProc's code or tests still backs its claim on the audited commit (and is re-pinned to it);
 - every claim about AstroProc that has code but no test has an open issue for the test;
@@ -207,7 +207,7 @@ Audited commit: <sha>   Compared with: v<previous>
 - [ ] 3. Structure and code quality (ruff wide, vulture, size, complexity, duplication, boundary, interface, minimums, errors)
 - [ ] 4. Windows and other systems (spawn, paths, encodings, time zones, 3.10, Windows CI)
 - [ ] 5. Tests (full suite, coverage, new features tested)
-- [ ] 6. Docs: DOCS-AUDIT.md (docs_audit.py, settings_tables.py --check, followed literally, structure, clarity, term and claim check, writing, citation audit); site build, READMEs vs --help, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
+- [ ] 6. Docs: DOCS-AUDIT.md (docs_audit.py, settings_tables.py --check, refs.py --check and --unused, followed literally, structure, clarity, term and claim check, writing, citation audit); site build, READMEs vs --help, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
 - [ ] 7. The AstroProc window (style guide, screenshots, keyboard)
 - [ ] 8. Security, dependencies and the release (pip-audit, licences, workflows, release dry run, fresh setup)
 - [ ] 9. Open issues

@@ -1,0 +1,598 @@
+% The literature AstroProc's documents cite: papers, books, standards, software and web pages.
+%
+% One entry per source, cited from any page as [@key]; python _tools/dev/refs.py numbers each page's
+% citations and writes its References list from here (CONTRIBUTING, *Writing docs*). Ordinary BibTeX: an
+% entry exported by ADS, a journal or Zotero can be pasted as it is. Keys are author and year (fried1978),
+% with a letter or a word when that is taken.
+%
+% A page that cites part of a source (a chapter, a table) cites an entry of its own that names the part:
+%     misc entry meeus1998-ch41: crossref = {meeus1998}, note = {chapter 41, ...}
+% `note` is written after ": ", `addendum` after ". ". `urllabel` shortens a long URL's link text. `text`
+% writes the entry as it is, for a source that fits no other shape. Links to files in the repository are
+% written from the top of the repository (DATA-CREDITS.md) and are made relative to each page.
+%
+% Keep the file in key order.
+
+@article{ahearn1984,
+  author = {A'Hearn, M. F. and Schleicher, D. G. and Feldman, P. D. and Millis, R. L. and Thompson, D. T.},
+  title = {Comet Bowell 1980b},
+  journal = {The Astronomical Journal}, volume = {89}, pages = {579--591}, year = {1984},
+  adsurl = {https://ui.adsabs.harvard.edu/abs/1984AJ.....89..579A},
+}
+
+@misc{arxiv2507.17670,
+  title = {Mapping ground-based coronagraphic images to Helioprojective-Cartesian coordinate system by image registration},
+  year = {2025}, eprint = {2507.17670}, archiveprefix = {arXiv},
+  note = {its review of eclipse alignment methods},
+}
+
+@misc{arxiv2610.33167,
+  title = {Empirical brightening model for distant long-period comets},
+  year = {2026}, eprint = {2610.33167}, archiveprefix = {arXiv},
+  note = {the traditional H, n model, which JPL Horizons and the Minor Planet Center fit},
+}
+
+@software{astap,
+  author = {Kleijn, H.},
+  title = {ASTAP}, titleaddon = {astrometric stacking program and plate solver},
+  url = {https://www.hnsky.org/astap.htm},
+}
+
+@misc{astral-uv,
+  text = {Astral, [*uv*](https://docs.astral.sh/uv).},
+}
+
+@book{berry2005,
+  author = {Berry, R. and Burnell, J.},
+  title = {The Handbook of Astronomical Image Processing},
+  edition = {2nd}, publisher = {Willmann-Bell}, year = {2005}, isbn = {978-0-943396-82-8},
+}
+
+@misc{berry2005-basics, crossref = {berry2005},
+  note = {image formation, signal and noise, summing images, and dark and flat frames},
+}
+
+@incollection{bowell1989,
+  author = {Bowell, E. and Hapke, B. and Domingue, D. and Lumme, K. and Peltoniemi, J. and Harris, A. W.},
+  title = {Application of photometric models to asteroids},
+  booktitle = {Asteroids II}, publisher = {University of Arizona Press}, pages = {524--556}, year = {1989},
+}
+
+@article{buades2005,
+  author = {Buades, A. and Coll, B. and Morel, J.-M.},
+  title = {A review of image denoising algorithms, with a new one},
+  journal = {Multiscale Modeling \& Simulation}, volume = {4}, number = {2}, pages = {490--530}, year = {2005},
+  doi = {10.1137/040616024},
+}
+
+@article{burt1983,
+  author = {Burt, P. J. and Adelson, E. H.},
+  title = {A multiresolution spline with application to image mosaics},
+  journal = {ACM Transactions on Graphics}, volume = {2}, number = {4}, pages = {217--236}, year = {1983},
+  doi = {10.1145/245.247},
+}
+
+@article{charette1974,
+  author = {Charette, M. P. and McCord, T. B. and Pieters, C. and Adams, J. B.},
+  title = {Application of remote spectral reflectance measurements to lunar geology classification and determination of titanium content of lunar soils},
+  journal = {Journal of Geophysical Research}, volume = {79}, number = {11}, pages = {1605--1613}, year = {1974},
+  doi = {10.1029/JB079i011p01605},
+}
+
+@article{christensen2001,
+  author = {Christensen, P. R. and others},
+  title = {Mars Global Surveyor Thermal Emission Spectrometer experiment: investigation description and surface science results},
+  journal = {Journal of Geophysical Research}, volume = {106}, number = {E10}, pages = {23823--23871}, year = {2001},
+  doi = {10.1029/2000JE001370},
+}
+
+@inproceedings{debevec1997,
+  author = {Debevec, P. E. and Malik, J.},
+  title = {Recovering high dynamic range radiance maps from photographs},
+  booktitle = {Proceedings of SIGGRAPH 97}, pages = {369--378}, year = {1997},
+  doi = {10.1145/258734.258884},
+}
+
+@misc{deepsky-howitworks,
+  text = {[How deep-sky processing works](_tools/deepskyproc/HOW-IT-WORKS.md), *Stacking* and *Finishing*.},
+}
+
+@article{druckmuller2006,
+  author = {Druckm{\"u}ller, M. and Ru{\v{s}}in, V. and Minarovjech, M.},
+  title = {A new numerical method of total solar eclipse photography processing},
+  journal = {Contributions of the Astronomical Observatory Skalnat{\'e} Pleso}, volume = {36}, pages = {131--148}, year = {2006},
+  adsurl = {https://ui.adsabs.harvard.edu/abs/2006CoSka..36..131D},
+}
+
+@article{druckmuller2009,
+  author = {Druckm{\"u}ller, M.},
+  title = {Phase correlation method for the alignment of total solar eclipse images},
+  journal = {The Astrophysical Journal}, volume = {706}, pages = {1605--1608}, year = {2009},
+  adsurl = {https://ui.adsabs.harvard.edu/abs/2009ApJ...706.1605D},
+}
+
+@article{duda1972,
+  author = {Duda, R. O. and Hart, P. E.},
+  title = {Use of the Hough transformation to detect lines and curves in pictures},
+  journal = {Communications of the ACM}, volume = {15}, number = {1}, pages = {11--15}, year = {1972},
+  doi = {10.1145/361237.361242},
+}
+
+@article{durand2002,
+  author = {Durand, F. and Dorsey, J.},
+  title = {Fast bilateral filtering for the display of high-dynamic-range images},
+  journal = {ACM Transactions on Graphics}, volume = {21}, number = {3}, pages = {257--266}, year = {2002},
+  doi = {10.1145/566654.566574},
+}
+
+@techreport{espenak2004,
+  author = {Espenak, F. and Anderson, J.},
+  title = {Total Solar Eclipse of 2006 March 29},
+  number = {NASA/TP-2004-212762}, year = {2004},
+}
+
+@misc{espenak2004-tab23, crossref = {espenak2004},
+  url = {https://eclipse.gsfc.nasa.gov/SEmono/TSE2006/TSE2006tab/TSE2006-tab23.html}, urllabel = {eclipse.gsfc.nasa.gov},
+  note = {Table 23, solar eclipse exposure guide},
+}
+
+@techreport{espenak2006,
+  author = {Espenak, F. and Meeus, J.},
+  title = {Five Millennium Canon of Solar Eclipses: −1999 to +3000},
+  number = {NASA/TP-2006-214141}, year = {2006},
+  url = {https://ntrs.nasa.gov/citations/20070003587}, urllabel = {NTRS 20070003587},
+}
+
+@techreport{espenak2009,
+  author = {Espenak, F. and Meeus, J.},
+  title = {Five Millennium Canon of Lunar Eclipses: −1999 to +3000},
+  number = {NASA/TP-2009-214172}, year = {2009},
+  url = {https://eclipse.gsfc.nasa.gov/SEpubs/5MCLE.html},
+}
+
+@misc{espenak2009-shadow, crossref = {espenak2009},
+  url = {https://eclipse.gsfc.nasa.gov/LEcat5/shadow.html},
+  note = {"Enlargement of Earth's shadows"},
+}
+
+@misc{espenak-le2025,
+  text = {F. Espenak, NASA/GSFC, [Total Lunar Eclipse of 2025 Mar 14](https://eclipse.gsfc.nasa.gov/LEplot/LEplot2001/LE2025Mar14T.pdf). The offline comparison uses the published UT contacts and umbral magnitude with bundled [NASA/JPL Horizons](https://ssd.jpl.nasa.gov/horizons) samples.},
+}
+
+@article{evangelidis2008,
+  author = {Evangelidis, G. D. and Psarakis, E. Z.},
+  title = {Parametric image alignment using enhanced correlation coefficient maximization},
+  journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence}, volume = {30}, number = {10}, pages = {1858--1865}, year = {2008},
+  doi = {10.1109/TPAMI.2008.113},
+}
+
+@article{finson1968,
+  author = {Finson, M. L. and Probstein, R. F.},
+  title = {A theory of dust comets. I. Model and equations},
+  journal = {The Astrophysical Journal}, volume = {154}, pages = {327--352}, year = {1968},
+  doi = {10.1086/149761},
+}
+
+@article{fischler1981,
+  author = {Fischler, M. A. and Bolles, R. C.},
+  title = {Random sample consensus: a paradigm for model fitting with applications to image analysis and automated cartography},
+  journal = {Communications of the ACM}, volume = {24}, number = {6}, pages = {381--395}, year = {1981},
+  doi = {10.1145/358669.358692},
+}
+
+@article{fried1966,
+  author = {Fried, D. L.},
+  title = {Optical resolution through a randomly inhomogeneous medium for very long and very short exposures},
+  journal = {Journal of the Optical Society of America}, volume = {56}, number = {10}, pages = {1372--1379}, year = {1966},
+  doi = {10.1364/JOSA.56.001372},
+}
+
+@article{fried1978,
+  author = {Fried, D. L.},
+  title = {Probability of getting a lucky short-exposure image through turbulence},
+  journal = {Journal of the Optical Society of America}, volume = {68}, number = {12}, pages = {1651--1658}, year = {1978},
+  doi = {10.1364/JOSA.68.001651},
+}
+
+@article{fried1982,
+  author = {Fried, D. L.},
+  title = {Anisoplanatism in adaptive optics},
+  journal = {Journal of the Optical Society of America}, volume = {72}, number = {1}, pages = {52--61}, year = {1982},
+  doi = {10.1364/JOSA.72.000052},
+}
+
+@article{fruchter2002,
+  author = {Fruchter, A. S. and Hook, R. N.},
+  title = {Drizzle: a method for the linear reconstruction of undersampled images},
+  journal = {Publications of the Astronomical Society of the Pacific}, volume = {114}, pages = {144--152}, year = {2002},
+  doi = {10.1086/338393},
+}
+
+@article{gaia2023,
+  author = {{Gaia Collaboration} and Vallenari, A. and others},
+  title = {Gaia Data Release 3: summary of the content and survey properties},
+  journal = {Astronomy \& Astrophysics}, volume = {674}, pages = {A1}, year = {2023},
+  doi = {10.1051/0004-6361/202243940},
+}
+
+@misc{giorgini1996,
+  author = {Giorgini, J. D. and others},
+  title = {JPL's On-Line Solar System Data Service}, year = {1996},
+  url = {https://ntrs.nasa.gov/citations/20060036597}, urllabel = {NASA Technical Reports Server 20060036597},
+}
+
+@misc{glibc-mapping,
+  text = {Debian 12 has glibc 2.36 and Fedora 36 has 2.35: the GNU C Library, [*Release process*, distribution branch mapping](https://sourceware.org/glibc/wiki/Release).},
+}
+
+@book{gonzalez2018,
+  author = {Gonzalez, R. C. and Woods, R. E.},
+  title = {Digital Image Processing},
+  edition = {4th}, publisher = {Pearson}, year = {2018},
+}
+
+@misc{gonzalez2018-wiener, crossref = {gonzalez2018},
+  note = {chapter 5, minimum mean square error (Wiener) filtering},
+}
+
+@book{goodman2005,
+  author = {Goodman, J. W.},
+  title = {Introduction to Fourier Optics},
+  edition = {3rd}, publisher = {Roberts \& Company}, year = {2005}, isbn = {0-9747077-2-4},
+}
+
+@misc{goodman2005-ch6, crossref = {goodman2005},
+  note = {chapter 6, frequency analysis of optical imaging systems},
+}
+
+@software{graxpert,
+  author = {{S. Hirschmann and contributors}},
+  title = {GraXpert}, titleaddon = {software for background extraction and noise reduction},
+  url = {https://github.com/Steffenhir/GraXpert},
+}
+
+@book{gray2005,
+  author = {Gray, D. F.},
+  title = {The Observation and Analysis of Stellar Photospheres},
+  edition = {3rd}, publisher = {Cambridge University Press}, year = {2005},
+}
+
+@misc{gray2005-limb, crossref = {gray2005},
+  note = {limb darkening},
+}
+
+@article{greisen2002,
+  author = {Greisen, E. W. and Calabretta, M. R.},
+  title = {Representations of world coordinates in FITS},
+  journal = {Astronomy \& Astrophysics}, volume = {395}, pages = {1061--1075}, year = {2002},
+  doi = {10.1051/0004-6361:20021326},
+}
+
+@book{hecht2017,
+  author = {Hecht, E.},
+  title = {Optics},
+  edition = {5th}, publisher = {Pearson}, year = {2017},
+}
+
+@misc{hecht2017-chromatic, crossref = {hecht2017},
+  note = {chromatic aberrations},
+}
+
+@article{henderson2013,
+  author = {Henderson, R.},
+  title = {Avoiding the pitfalls of single particle cryo-electron microscopy: Einstein from noise},
+  journal = {Proceedings of the National Academy of Sciences}, volume = {110}, number = {45}, pages = {18037--18041}, year = {2013},
+  doi = {10.1073/pnas.1314449110},
+}
+
+@article{herald2014,
+  author = {Herald, D. and Sinnott, R. W.},
+  title = {Analysis of lunar crater timings, 1842-2011},
+  journal = {Journal of the British Astronomical Association}, volume = {124}, number = {5}, pages = {247--253}, year = {2014},
+  url = {https://britastro.org/?p=213568}, urllabel = {britastro.org},
+}
+
+@book{howell2006,
+  author = {Howell, S. B.},
+  title = {Handbook of CCD Astronomy},
+  edition = {2nd}, publisher = {Cambridge University Press}, year = {2006},
+}
+
+@misc{howell2006-ch4, crossref = {howell2006},
+  note = {chapter 4, the CCD equation},
+}
+
+@misc{iec61966,
+  text = {International Electrotechnical Commission (1999), IEC 61966-2-1, *Default RGB colour space: sRGB*.},
+}
+
+@misc{imo-calendar,
+  text = {International Meteor Organization, Meteor Shower Calendar and observing methods, [imo.net](https://www.imo.net/resources/calendar/).},
+}
+
+@misc{issue170,
+  text = {Issue [#170](https://github.com/mayersjd/AstroProc/issues/170): tests that show why the keep share and the drizzle default are what they are.},
+}
+
+@inproceedings{knutsson1993,
+  author = {Knutsson, H. and Westin, C.-F.},
+  title = {Normalized and differential convolution},
+  booktitle = {Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition}, pages = {515--523}, year = {1993},
+  doi = {10.1109/CVPR.1993.341081},
+}
+
+@inproceedings{kroeger2016,
+  author = {Kroeger, T. and Timofte, R. and Dai, D. and Van Gool, L.},
+  title = {Fast optical flow using dense inverse search},
+  booktitle = {Computer Vision – ECCV 2016}, series = {Lecture Notes in Computer Science}, volume = {9908}, pages = {471--488}, year = {2016},
+  doi = {10.1007/978-3-319-46493-0_29},
+}
+
+@article{larson1984,
+  author = {Larson, S. M. and Sekanina, Z.},
+  title = {Coma morphology and dust-emission pattern of periodic Comet Halley. I. High-resolution images taken at Mount Wilson in 1910},
+  journal = {The Astronomical Journal}, volume = {89}, pages = {571--578}, year = {1984},
+  adsurl = {https://ui.adsabs.harvard.edu/abs/1984AJ.....89..571L},
+}
+
+@article{law2006,
+  author = {Law, N. M. and Mackay, C. D. and Baldwin, J. E.},
+  title = {Lucky imaging: high angular resolution imaging in the visible from the ground},
+  journal = {Astronomy \& Astrophysics}, volume = {446}, number = {2}, pages = {739--745}, year = {2006},
+  doi = {10.1051/0004-6361:20053695},
+}
+
+@article{lucy1974,
+  author = {Lucy, L. B.},
+  title = {An iterative technique for the rectification of observed distributions},
+  journal = {The Astronomical Journal}, volume = {79}, number = {6}, pages = {745--754}, year = {1974},
+  doi = {10.1086/111605},
+}
+
+@article{lupton2004,
+  author = {Lupton, R. and Blanton, M. R. and Fekete, G. and Hogg, D. W. and O'Mullane, W. and Szalay, A. and Wherry, N.},
+  title = {Preparing red-green-blue images from CCD data},
+  journal = {Publications of the Astronomical Society of the Pacific}, volume = {116}, pages = {133--137}, year = {2004},
+  doi = {10.1086/382245},
+}
+
+@article{mallama2017,
+  author = {Mallama, A. and Krobusek, B. and Pavlov, H.},
+  title = {Comprehensive wide-band magnitudes and albedos for the planets, with applications to exo-planets and Planet Nine},
+  journal = {Icarus}, volume = {282}, pages = {19--33}, year = {2017},
+  doi = {10.1016/j.icarus.2016.09.023},
+}
+
+@article{mallama2018,
+  author = {Mallama, A. and Hilton, J. L.},
+  title = {Computing apparent planetary magnitudes for The Astronomical Almanac},
+  journal = {Astronomy and Computing}, volume = {25}, pages = {10}, year = {2018},
+  eprint = {1808.01973}, archiveprefix = {arXiv},
+}
+
+@misc{mallama2018-bands, crossref = {mallama2018},
+  note = {the bands' effective wavelengths},
+}
+
+@article{mankovich2019,
+  author = {Mankovich, C. and Marley, M. S. and Fortney, J. J. and Movshovitz, N.},
+  title = {Cassini Ring Seismology as a Probe of Saturn's Interior. I. Rigid Rotation},
+  journal = {The Astrophysical Journal}, volume = {871}, number = {1}, pages = {1}, year = {2019},
+  doi = {10.3847/1538-4357/aaf798},
+}
+
+@book{meeus1998,
+  author = {Meeus, J.},
+  title = {Astronomical Algorithms},
+  edition = {2nd}, publisher = {Willmann-Bell}, year = {1998},
+}
+
+@misc{meeus1998-ch25-32-47, crossref = {meeus1998},
+  note = {chapters 25, 32 and 47},
+}
+
+@misc{meeus1998-ch33, crossref = {meeus1998},
+  note = {chapter 33, the magnitude of a comet. The parameters: JPL Small-Body Database Query API, [ssd-api.jpl.nasa.gov/doc/sbdb_query.html](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html)},
+}
+
+@misc{meeus1998-ch41, crossref = {meeus1998},
+  note = {chapter 41, illuminated fraction and magnitude of the planets},
+}
+
+@misc{meeus1998-ch54, crossref = {meeus1998},
+  note = {chapter 54, eclipses},
+}
+
+@online{michaud-npf,
+  author = {Michaud, F.},
+  title = {Règle NPF : temps de pose pour éviter le filé d'étoiles},
+  organization = {Société Astronomique du Havre},
+  url = {http://www.sahavre.fr/tutoriels/astrophoto/34-regle-npf-temps-de-pose-pour-eviter-le-file-d-etoiles}, urllabel = {sahavre.fr},
+}
+
+@article{minnaert1941,
+  author = {Minnaert, M.},
+  title = {The reciprocity principle in lunar photometry},
+  journal = {The Astrophysical Journal}, volume = {93}, pages = {403--410}, year = {1941},
+  doi = {10.1086/144279},
+}
+
+@article{morgan2006,
+  author = {Morgan, H. and Habbal, S. R. and Woo, R.},
+  title = {The depiction of coronal structure in white-light images},
+  journal = {Solar Physics}, volume = {236}, pages = {263--272}, year = {2006},
+  doi = {10.1007/s11207-006-0113-6},
+}
+
+@article{mucciarelli2020,
+  author = {Mucciarelli, A. and Bellazzini, M.},
+  title = {Gaia DR2 colour-temperature relations based on infrared flux method results},
+  journal = {Research Notes of the AAS}, year = {2020},
+  eprint = {2004.06140}, archiveprefix = {arXiv},
+}
+
+@article{neckel1994,
+  author = {Neckel, H. and Labs, D.},
+  title = {Solar limb darkening 1986-1990 (λλ 303 to 1099 nm)},
+  journal = {Solar Physics}, volume = {153}, pages = {91--114}, year = {1994},
+  doi = {10.1007/BF00712494},
+}
+
+@article{november1988,
+  author = {November, L. J. and Simon, G. W.},
+  title = {Precise proper-motion measurement of solar granulation},
+  journal = {The Astrophysical Journal}, volume = {333}, pages = {427--442}, year = {1988},
+  doi = {10.1086/166758},
+}
+
+@misc{opal-maps,
+  text = {The OPAL maps: NASA/ESA Hubble Space Telescope, OPAL program GO13937 (PI A. Simon), archived by the Space Telescope Science Institute, [doi:10.17909/T9G593](https://doi.org/10.17909/T9G593). Credited in [`DATA-CREDITS.md`](DATA-CREDITS.md).},
+}
+
+@software{openngc,
+  author = {Verga, M.},
+  title = {OpenNGC}, titleaddon = {a database of NGC and IC objects, CC BY-SA 4.0},
+  url = {https://github.com/mattiaverga/OpenNGC},
+  addendum = {Credited in [`DATA-CREDITS.md`](DATA-CREDITS.md).},
+}
+
+@online{pds-longitude,
+  author = {{New Mexico State University, PDS Atmospheres Node}},
+  title = {Longitude Systems and Conversion},
+  url = {https://pds-atmospheres.nmsu.edu/education_and_outreach/encyclopedia/longitude.htm}, urllabel = {pds-atmospheres.nmsu.edu},
+}
+
+@article{pence2010,
+  author = {Pence, W. D. and Chiappetti, L. and Page, C. G. and Shaw, R. A. and Stobie, E.},
+  title = {Definition of the Flexible Image Transport System (FITS), version 3.0},
+  journal = {Astronomy \& Astrophysics}, volume = {524}, pages = {A42}, year = {2010},
+  doi = {10.1051/0004-6361/201015362},
+}
+
+@article{pertuz2013,
+  author = {Pertuz, S. and Puig, D. and Garcia, M. A.},
+  title = {Analysis of focus measure operators for shape-from-focus},
+  journal = {Pattern Recognition}, volume = {46}, number = {5}, pages = {1415--1432}, year = {2013},
+  doi = {10.1016/j.patcog.2012.11.011},
+}
+
+@online{price2017,
+  author = {Price, A. D.},
+  title = {The NPF Rule: A Formula for Sharp Star Photos Every Time},
+  organization = {PetaPixel}, year = {2017},
+  url = {https://petapixel.com/2017/04/07/npf-rule-formula-sharp-star-photos-every-time},
+  note = {the 500 rule, and the NPF rule (35 x aperture + 30 x pixel pitch) / focal length},
+}
+
+@misc{pyinstaller,
+  text = {PyInstaller is not a cross-compiler: to make a Windows program it must run on Windows, and so on. PyInstaller, [project page](https://pypi.org/project/pyinstaller/).},
+}
+
+@article{richardson1972,
+  author = {Richardson, W. H.},
+  title = {Bayesian-based iterative method of image restoration},
+  journal = {Journal of the Optical Society of America}, volume = {62}, number = {1}, pages = {55--59}, year = {1972},
+  doi = {10.1364/JOSA.62.000055},
+}
+
+@article{riello2021,
+  author = {Riello, M. and others},
+  title = {Gaia Early Data Release 3: photometric content and validation},
+  journal = {Astronomy \& Astrophysics}, volume = {649}, pages = {A3}, year = {2021},
+  doi = {10.1051/0004-6361/202039587},
+}
+
+@article{shannon1949,
+  author = {Shannon, C. E.},
+  title = {Communication in the presence of noise},
+  journal = {Proceedings of the IRE}, volume = {37}, number = {1}, pages = {10--21}, year = {1949},
+  doi = {10.1109/JRPROC.1949.232969},
+}
+
+@article{simon2015,
+  author = {Simon, A. A. and Wong, M. H. and Orton, G. S.},
+  title = {First results from the Hubble OPAL program: Jupiter in 2015},
+  journal = {The Astrophysical Journal}, volume = {812}, pages = {55}, year = {2015},
+  doi = {10.1088/0004-637X/812/1/55},
+}
+
+@misc{siril-spcc,
+  text = {Siril documentation, *Spectrophotometric Color Calibration*, [siril.readthedocs.io/en/stable/processing/color-calibration/spcc.html](https://siril.readthedocs.io/en/stable/processing/color-calibration/spcc.html).},
+}
+
+@misc{siril-stacking,
+  text = {Siril documentation, *Stacking*: frame filtering, weighting and rejection methods, [siril.readthedocs.io/en/stable/preprocessing/stacking.html](https://siril.readthedocs.io/en/stable/preprocessing/stacking.html).},
+}
+
+@online{standish-kepler,
+  author = {Standish, E. M.},
+  title = {Keplerian elements for approximate positions of the major planets},
+  organization = {JPL Solar System Dynamics},
+  url = {https://ssd.jpl.nasa.gov/planets/approx_pos.html},
+}
+
+@book{starck2006,
+  author = {Starck, J.-L. and Murtagh, F.},
+  title = {Astronomical Image and Data Analysis},
+  edition = {2nd}, publisher = {Springer}, year = {2006},
+  doi = {10.1007/978-3-540-33025-7},
+  note = {the à trous wavelet transform and noise filtering},
+}
+
+@article{starck2002,
+  author = {Starck, J.-L. and Pantin, E. and Murtagh, F.},
+  title = {Deconvolution in astronomy: a review},
+  journal = {Publications of the Astronomical Society of the Pacific}, volume = {114}, pages = {1051--1069}, year = {2002},
+  doi = {10.1086/342606},
+}
+
+@article{szeliski2006,
+  author = {Szeliski, R.},
+  title = {Image alignment and stitching: a tutorial},
+  journal = {Foundations and Trends in Computer Graphics and Vision}, volume = {2}, number = {1}, pages = {1--104}, year = {2006},
+  doi = {10.1561/0600000009},
+}
+
+@book{taylor1997,
+  author = {Taylor, J. R.},
+  title = {An Introduction to Error Analysis},
+  edition = {2nd}, publisher = {University Science Books}, year = {1997},
+  note = {chapter 7, weighted averages},
+}
+
+@online{usno-rst,
+  author = {{U.S. Naval Observatory}},
+  title = {Rise, set, and twilight definitions},
+  url = {https://aa.usno.navy.mil/faq/RST_defs},
+}
+
+@article{valdes1995,
+  author = {Valdes, F. G. and Campusano, L. E. and Velasquez, J. D. and Stetson, P. B.},
+  title = {FOCAS automatic catalog matching algorithms},
+  journal = {Publications of the Astronomical Society of the Pacific}, volume = {107}, pages = {1119--1128}, year = {1995},
+  adsurl = {https://ui.adsabs.harvard.edu/abs/1995PASP..107.1119V},
+}
+
+@misc{valdes1995-groth, crossref = {valdes1995},
+  addendum = {It builds on E. J. Groth (1986), *The Astronomical Journal* 91, 1244.},
+}
+
+@article{vanheel2005,
+  author = {van Heel, M. and Schatz, M.},
+  title = {Fourier shell correlation threshold criteria},
+  journal = {Journal of Structural Biology}, volume = {151}, number = {3}, pages = {250--262}, year = {2005},
+  doi = {10.1016/j.jsb.2005.05.009},
+}
+
+@software{winjupos,
+  author = {Hahn, G.},
+  title = {WinJUPOS}, titleaddon = {software for planetary measurement and derotation},
+  url = {https://jupos.hier-im-netz.de/rWinJupos.htm},
+}
+
+@article{wyman2013,
+  author = {Wyman, C. and Sloan, P.-P. and Shirley, P.},
+  title = {Simple analytic approximations to the CIE XYZ color matching functions},
+  journal = {Journal of Computer Graphics Techniques}, volume = {2}, number = {2}, pages = {1--11}, year = {2013},
+  url = {https://jcgt.org/published/0002/02/01/}, urllabel = {jcgt.org},
+}

@@ -15,6 +15,8 @@ problems (exit 1 when there are any)
   capture history   a line that reads like someone's own nights or gear ("on a real night", "my telescope",
                     "the 2024 data"): AGENTS.md, *Privacy*
   missing file      a backticked file name (`x.py`, `x.json` ...) found nowhere in the repository
+  citations         what `dev/refs.py --check` finds: a key that isn't in the reference library, a pin
+                    that isn't found, a hand-numbered [1], or numbers out of date
 
 measurements (no exit code; the audit compares them with the last release's)
   version history   lines that carry a version's history ("since 0.9", "(0.4; was 90)", "before 1.2")
@@ -100,10 +102,13 @@ def doc_keys(text: str, sections: set[str]) -> set[str]:
 LINK_TARGET = re.compile(r"(\]|<)\([^()\s]*\)")      # the (target) of a Markdown link or image: not prose
 
 
+HTML_TAG = re.compile(r"</?[a-zA-Z][^>\n]*>")            # <a id="ref-..."></a> before a reference: not prose
+
+
 def prose(text: str) -> str:
-    """The text without code blocks and inline code (inline code becomes one word), and without the
-    targets of links and images, whose parentheses a reader never sees."""
-    return LINK_TARGET.sub(r"\1", INLINE_CODE.sub("X", FENCE.sub("", text)))
+    """The text without code blocks and inline code (inline code becomes one word), without the
+    targets of links and images, whose parentheses a reader never sees, and without HTML tags."""
+    return HTML_TAG.sub("", LINK_TARGET.sub(r"\1", INLINE_CODE.sub("X", FENCE.sub("", text))))
 
 
 def measure(text: str) -> dict:
@@ -126,27 +131,13 @@ def capture_lines(text: str) -> list[tuple[int, str]]:
             if CAPTURE_HISTORY.search(ln) and "capture history" not in ln.lower()]
 
 
-CITE = re.compile(r"\[(\d{1,3})\](?!\()")              # a citation marker, not a link's text: [3](x.md)
-REF_ENTRY = re.compile(r"^(\d{1,3})\.\s", re.MULTILINE)
-
-
-def citation_problems(text: str) -> list[str]:
-    """For a page with a `## References` section: markers without an entry, entries never cited, entries not
-    numbered 1, 2, 3 ..., and markers whose first uses are out of order. A page without one is not checked."""
-    head, sep, refs = text.partition("\n## References")
-    if not sep:
+def citation_problems(doc: Path, repo: Path = REPO) -> list[str]:
+    """A page's citation problems from dev/refs.py: keys missing from the library, pins that aren't found,
+    hand-numbered markers, and a page whose numbers are out of date. Only for pages in this repository."""
+    if repo.resolve() != REPO.resolve():
         return []
-    body = INLINE_CODE.sub("X", FENCE.sub("", head))
-    cited = [int(n) for n in CITE.findall(body)]
-    listed = [int(n) for n in REF_ENTRY.findall(refs)]
-    out = [f"marker [{n}] has no reference" for n in sorted(set(cited) - set(listed))]
-    out += [f"reference {n} is never cited" for n in sorted(set(listed) - set(cited))]
-    if listed != list(range(1, len(listed) + 1)):
-        out.append(f"references are not numbered 1 to {len(listed)} in order")
-    first = list(dict.fromkeys(cited))
-    if first != sorted(first):
-        out.append(f"markers are not numbered in the order they are first cited ({', '.join(map(str, first))})")
-    return out
+    import refs
+    return refs.page_problems(doc)
 
 
 def missing_files(text: str, known: set[str], code: str = "") -> list[str]:
@@ -246,9 +237,8 @@ def audit(tools_dir: Path = TOOLS_DIR, repo: Path = REPO, with_info: bool = True
             result["problems"].append(f"{rel}:{i}: reads like capture history: {line[:100]}")
         for name in m["missing_files"]:
             result["problems"].append(f"{rel}: `{name}` is no file in the repository")
-        m["citations"] = citation_problems(text)
-        for what in m["citations"]:
-            result["problems"].append(f"{rel}: {what}")
+        m["citations"] = citation_problems(doc, repo)
+        result["problems"] += m["citations"]                # each starts with the page's path
     return result
 
 

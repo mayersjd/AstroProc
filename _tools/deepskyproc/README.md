@@ -20,7 +20,7 @@ How each step works, with its sources and the tests that check it, is in
   bias frames go.
 - **Describe your gear** in AstroProc's **Gear** tab: the camera, the telescope or lens, and any
   reducer or Barlow lens, as a setup. Deep-sky processing takes the pixel size and the focal length
-  from there [1].
+  from there [[1](#ref-deepskyproc-gearcheck)].
 - **For photometric colour and a sky chart,** install [ASTAP](https://www.hnsky.org/astap.htm) with a
   star database. Without it, colour comes from the stars' average (see [Colour](#colour)).
 
@@ -40,47 +40,47 @@ so that you can check them (see [Review points](#review-points)); press **Contin
 **When it has worked**, each target has a folder under `_processed` with one folder per night and one
 for all nights together, such as
 `_processed/M42 - Great Orion Nebula/combined_processed-<date and time>_v<version>/telescope/finished/natural.jpg`
-[2].
+[[2](#ref-deepskyproc-cli)].
 
 ## What it reads
 
 - **Raw files** from any DSLR or mirrorless camera that LibRaw reads: Canon CR2 and CR3, Nikon NEF,
-  Sony ARW, Fujifilm RAF, Olympus ORF, Panasonic RW2, Pentax PEF and DNG [3]. Fujifilm's X-Trans
+  Sony ARW, Fujifilm RAF, Olympus ORF, Panasonic RW2, Pentax PEF and DNG [[3](#ref-astrocore-readers-2)]. Fujifilm's X-Trans
   frames are binned 3 × 3 into an ordinary colour pattern, so their results are two thirds the size
-  [4].
+  [[4](#ref-deepskyproc-unit_check)].
 - **FITS frames** from astronomy cameras (NINA, SharpCap, ASIAIR, APT). The colour pattern, exposure,
   time, gain, camera and focal length come from the header. `IMAGETYP` says which frames are darks,
-  flats or bias when no folder name does [3][5].
+  flats or bias when no folder name does [[3](#ref-astrocore-readers-2), [5](#ref-deepskyproc-inputs_check)].
 - **XISF frames** (`.xisf`), as PixInsight and N.I.N.A. save them, read like FITS frames: from their FITS
   keywords, and from the XISF properties where a keyword is missing. lz4- and zstd-compressed files
   aren't read; save them uncompressed or with zlib.
 - **JPEG, TIFF and PNG photos** in a target folder that holds no raw files, as from a phone, turned back
-  into linear light [3][6].
+  into linear light [[3](#ref-astrocore-readers-2), [6](#ref-deepskyproc-inputs_check-2)].
 - **Videos** (SER, AVI, MP4) in a target folder, averaged into frames of `video.seconds_per_frame`
-  (10 s) and then processed like FITS frames [7][8].
+  (10 s) and then processed like FITS frames [[7](#ref-astrocore-readers-extract_video), [8](#ref-deepskyproc-inputs_check-3)].
 
 FITS, XISF, JPEG and video frames carry no camera colour matrix, so their colour comes from the stars
-[9].
+[[9](#ref-deepskyproc-inputs_check-4)].
 
 ## Targets and nights
 
 - **Targets** are folders whose names start with a catalogue designation: M, NGC, IC, Sh2, B, LDN,
   LBN, vdB, Mel, Cr, Abell, Arp, UGC, PGC or Caldwell. Planet, Moon, Sun, comet and eclipse folders
-  are left alone [10].
+  are left alone [[10](#ref-astrocore-sessions-is_target_name)].
 - **Other folder names:** add them to `general.target_include`, or set `general.target_mode` to `any`
-  to make every top-level folder with raw files a target [10][11].
+  to make every top-level folder with raw files a target [[10](#ref-astrocore-sessions-is_target_name), [11](#ref-deepskyproc-unit_check-2)].
 - **Your own processing is never read:** folders with "manual", "process", "edit", "export", "final" or
   "backup" in their name, and `Temp`, are skipped (`general.skip_folders`). If two target folders
   share a name, the one nearest the top of the library is used, and the log says which was left out
-  [10][12].
+  [[10](#ref-astrocore-sessions-is_target_name), [12](#ref-deepskyproc-unit_check-3)].
 - **Nights** come from each frame's time, whatever folders the frames are in. A frame taken before noon
-  belongs to the night that began the evening before [13].
+  belongs to the night that began the evening before [[13](#ref-astrocore-frames-night_of)].
 - **Small sets:** a target with fewer than 5 frames a night is still processed, even from one frame
-  (`general.small_sets`) [14].
+  (`general.small_sets`) [[14](#ref-astrocore-sessions)].
 
 To process only some targets or nights, `deepskyproc list --root DIR` shows what a run would process,
 and `--only "M42 - Great Orion Nebula/2025-01-03"` (repeatable) picks exactly those. A target with only
-some of its nights named is combined from those nights alone [15]. In AstroProc, **Choose…** next
+some of its nights named is combined from those nights alone [[15](#ref-deepskyproc-synthetic_check-28)]. In AstroProc, **Choose…** next
 to the folder does the same with tick boxes.
 
 ## What it does
@@ -89,17 +89,17 @@ A run has five **stages**:
 
 1. **Inventory** sorts every frame into lights, darks, flats and bias by its folder name or its own
    content, grades the lights, rejects the poor ones, and plans each light group's calibration
-   [16]. A file that can't be read, such as an empty file or a copy cut short, is left out, and
+   [[16](#ref-deepskyproc-cli-2)]. A file that can't be read, such as an empty file or a copy cut short, is left out, and
    the warning names it and why.
-2. **Calibrate** builds the master bias, dark and flat frames [16]. It also maps the bad pixels: hot and
+2. **Calibrate** builds the master bias, dark and flat frames [[16](#ref-deepskyproc-cli-2)]. It also maps the bad pixels: hot and
    cold pixels and dead rows and columns, from the dark and the flat. Each camera's map is kept, so a
    night with no darks still has them repaired; `calibration/calibration.json` says which map each
    light group used.
-3. **Stack** aligns and stacks each light group of each night [16].
+3. **Stack** aligns and stacks each light group of each night [[16](#ref-deepskyproc-cli-2)].
 4. **Integrate** combines all nights of a target, per optics. Mixing exposure lengths gives a
-   high-dynamic-range result [16].
+   high-dynamic-range result [[16](#ref-deepskyproc-cli-2)].
 5. **Finish** crops, removes the gradient, calibrates the colour, reduces the noise and makes the
-   stretched pictures [16].
+   stretched pictures [[16](#ref-deepskyproc-cli-2)].
 
 ## Review points
 
@@ -114,17 +114,17 @@ With **Pause at the review points** on, the run stops twice.
 - In `calibration_plan.csv`, change a light group's `bias`, `dark` or `flat` to another set's id (from
   `calibration_sets.json` or the `flat_alternatives` column), or to `none`.
 
-Hand edits in both files survive later inventories [17].
+Hand edits in both files survive later inventories [[17](#ref-astrocore-inventory-load_overrides)].
 
 **After stacking**, look at each `stacks/<group>/preview.jpg`. To leave a stack out of the combined
-image, set `use` to `no` in `stacks/stacks.csv` [18].
+image, set `use` to `no` in `stacks/stacks.csv` [[18](#ref-astrocore-stack-load_use_flags)].
 
 Then press **Continue**, or run the command the pause printed.
 
 ## Your gear
 
 Each night's light groups are matched to a gear setup. With `--gear-setup` left on `auto`, the match is,
-in order [19]:
+in order [[19](#ref-deepskyproc-gearcheck-prepare)]:
 
 - the setup you assigned to the folder in the Gear tab;
 - a lens setup whose focal length agrees with the EXIF one;
@@ -135,25 +135,25 @@ in order [19]:
 - with several setups and none locked, the one whose image scale best fits the stack's plate solve,
   within 35 %.
 
-The gear is checked, and the run **pauses** even without review points when it disagrees [20]:
+The gear is checked, and the run **pauses** even without review points when it disagrees [[20](#ref-deepskyproc-gear_check)]:
 
 - **After the inventory:** a different camera; a lens focal length that isn't the setup's; a FITS focal
   length that fits no setup; frames no setup matches.
 - **After stacking**, with ASTAP: each stack is plate-solved and its image scale compared with the
   setup's. More than 10 % off pauses, with the focal length the measurement points to, such as "about
-  1250 mm" [21].
+  1250 mm" [[21](#ref-deepskyproc-gearcheck-scale_check)].
 
 At a gear pause, fix the setup in the Gear tab and run again, or continue with the command it prints,
-which ends in `--gear-confirmed` [20]. Each frame's own focal length, from how much its stars
+which ends in `--gear-confirmed` [[20](#ref-deepskyproc-gear_check)]. Each frame's own focal length, from how much its stars
 had to be scaled, goes in `stacks/focal_lengths.csv`; a change of more than 1 % over the night gives a
-warning [22].
+warning [[22](#ref-deepskyproc-gearcheck-frame_focal)].
 
 With no gear setups at all, the focal length comes from EXIF and the pixel size from the built-in
-camera list, and nothing pauses [23].
+camera list, and nothing pauses [[23](#ref-deepskyproc-gear_check-2)].
 
 ## What it makes
 
-Each night's folder, `_processed/<target>/<date>_processed-<date and time>_v<version>/`, holds [2]:
+Each night's folder, `_processed/<target>/<date>_processed-<date and time>_v<version>/`, holds [[2](#ref-deepskyproc-cli)]:
 
 | File | What it is |
 |---|---|
@@ -167,7 +167,7 @@ Each night's folder, `_processed/<target>/<date>_processed-<date and time>_v<ver
 | `stacks/stacks.csv` | One row per stack; set `use` to `no` to leave one out |
 
 The combined folder, `_processed/<target>/combined_processed-<date and time>_v<version>/<optics>/`,
-holds [2]:
+holds [[2](#ref-deepskyproc-cli)]:
 
 | File | What it is |
 |---|---|
@@ -181,14 +181,14 @@ holds [2]:
 The stack and combined previews are only a first look; the `finished` pictures are the result.
 
 **Every run writes a new folder,** stamped with its date, time and version, and earlier results are
-never overwritten [24]. A run that starts at a later stage (`--from stack`) reuses the earlier
+never overwritten [[24](#ref-deepskyproc-synthetic_check-29)]. A run that starts at a later stage (`--from stack`) reuses the earlier
 stages, including your hand edits. `--overwrite` writes into the newest folder instead.
 
 ## Choosing how the pictures look
 
 These settings change only the finish, so trying one takes about a minute per target, with nothing
 stacked again. Each try goes into a new folder. In AstroProc they are lists in the **Settings** tab; on
-the command line use `--set`, as in `--set finish.stretch=gentle` [25]:
+the command line use `--set`, as in `--set finish.stretch=gentle` [[25](#ref-astrocore-finish-stretch_presets)]:
 
 | To change | Setting | Choices |
 |---|---|---|
@@ -203,7 +203,7 @@ the command line use `--set`, as in `--set finish.stretch=gentle` [25]:
 The three default pictures are `natural`, with a dark sky and stars in their true colour; `hdr`, with
 bright cores compressed so they keep their structure; and `enhanced`, `hdr` with more local contrast and
 colour. `eye` is `natural` with every star in its true colour, whatever `finish.star_colour` says
-[25].
+[[25](#ref-astrocore-finish-stretch_presets)].
 
 **Presets:** a look you like can be kept under a name and used on other targets. `deepskyproc preset
 --save "M42 soft" --run FOLDER` keeps the look options of the newest finished run under FOLDER (its
@@ -219,19 +219,19 @@ file `ASTRO_PRESETS` names), shared with AstroProc, whose **Run** tab has a **Pr
 
 **GraXpert:** if [GraXpert](https://github.com/Steffenhir/GraXpert) is installed, its background
 extraction and noise reduction are used instead of the built-in ones (`finish.engine` on `auto`). Any
-GraXpert failure falls back to the built-in methods, with a warning [26].
+GraXpert failure falls back to the built-in methods, with a warning [[26](#ref-astrocore-finish-find_graxpert)].
 
 ## Colour
 
 With ASTAP installed and an internet connection the first time a field is used, the picture is
 plate-solved and its stars' colours are matched to the Gaia catalogue, so a blue cluster stays blue
-[27]. Without it, the average star on dark sky is made white; a field of unusual stars uses the
-balance the same camera and optics gave on other targets [28]. `finish.colour` on `photometric`
+[[27](#ref-astrocore-photocolour)]. Without it, the average star on dark sky is made white; a field of unusual stars uses the
+balance the same camera and optics gave on other targets [[28](#ref-astrocore-finish-choose_balance-2)]. `finish.colour` on `photometric`
 warns when the photometric colour can't be done; `matrix` always uses the stars' average.
 
 ## Reports about the night
 
-After stacking, three reports sit beside `manifest.csv`. They change no result [29]:
+After stacking, three reports sit beside `manifest.csv`. They change no result [[29](#ref-astrocore-health)]:
 
 - **Session health** tells the night as a timeline: cloud or haze, trailing, soft stars, a brightening
   sky, cooling optics, focus drift, gaps, and drift without dithering.
@@ -243,16 +243,16 @@ After stacking, three reports sit beside `manifest.csv`. They change no result [
 
 ## Better data at the telescope
 
-The tool repairs a lot, but these help most at capture [30]:
+The tool repairs a lot, but these help most at capture [[30](#ref-berry2005)]:
 
 - **Dither:** move the mount 10 to 30 px between exposures in a random direction, and at least 3 star
-  widths. It turns the sensor's fixed pattern into noise that stacking averages away [31].
+  widths. It turns the sensor's fixed pattern into noise that stacking averages away [[31](#ref-astrocore-advisor-dither_min_px)].
 - **Expose the sky well above the read noise.** The capture advice measures this for each night and
-  says which sub length would do [29].
+  says which sub length would do [[29](#ref-astrocore-health)].
 - **Darks:** 15 or more, at about the same temperature, with the optics covered light-tight. Library darks
-  at another temperature work too, because each light's dark current is fitted [32].
+  at another temperature work too, because each light's dark current is fitted [[32](#ref-astrocore-calibrate-fit_dark-2)].
 - **Flats every session,** without moving the camera, focus or filter between the lights and the flats:
-  dust moves, and a flat from another night leaves dust shadows [30].
+  dust moves, and a flat from another night leaves dust shadows [[30](#ref-berry2005)].
 - **Flats at about 45 % of the camera's range:** the inventory measures each flat set and, when it is
   too dark or too bright, warns with an exposure that would reach it (`inventory.flat_target_level`).
 
@@ -260,8 +260,8 @@ The tool repairs a lot, but these help most at capture [30]:
 
 Every frame is read three times while stacking. Each stacking worker needs memory in proportion to the
 camera's pixel count, and the default number of workers allows for the memory free when stacking
-starts; `--workers` sets it by hand [33]. When even one worker wouldn't fit, each light group is
-stacked in bands of rows, which gives the same result and takes longer; the log says so [34].
+starts; `--workers` sets it by hand [[33](#ref-astrocore-stack-stack_memory)]. When even one worker wouldn't fit, each light group is
+stacked in bands of rows, which gives the same result and takes longer; the log says so [[34](#ref-astrocore-test_stack_bands-test_deepsky_bands_equal_the_whole_frame)].
 
 ## Other commands
 
@@ -497,48 +497,48 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 ## Limits
 
 - **Mosaics** of several pointings aren't assembled: every night of a target is aligned to one
-  reference stack, and astrocore's mosaic code serves the Sun and Moon tools for now [35][36].
+  reference stack, and astrocore's mosaic code serves the Sun and Moon tools for now [[35](#ref-deepskyproc-integrate), [36](#ref-astrocore-mosaic)].
 - **Photometric colour** needs ASTAP, a star database and, the first time a field is used, the
-  internet. Gaia answers are cached [27].
+  internet. Gaia answers are cached [[27](#ref-astrocore-photocolour)].
 - **The fixed sensor pattern** is measured only when the frames moved on the sensor by at least 20 px
-  or 4 star widths, whichever is larger; dither to give it room [37].
+  or 4 star widths, whichever is larger; dither to give it room [[37](#ref-astrocore-stack-need)].
 
 ## References
 
-1. Code: [`deepskyproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/gearcheck.py). Test: [`deepskyproc/tests/gear_check.py, the old settings ignored`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L174).
-2. Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/cli.py#L1-L31) and [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L37-L45). Test: [`deepskyproc/tests/synthetic_check.py, the combined folder`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L481).
-3. Code: [`astrocore/readers.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/readers.py) and [`astrocore/frames.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/frames.py).
-4. Test: [`deepskyproc/tests/unit_check.py, X-Trans binning`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/unit_check.py#L53-L64).
-5. Test: [`deepskyproc/tests/inputs_check.py, a FITS target`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/inputs_check.py#L106-L123).
-6. Test: [`deepskyproc/tests/inputs_check.py, a JPEG-only folder`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/inputs_check.py#L138-L139).
-7. Code: [`astrocore/readers.py, extract_video`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/readers.py#L293) and [`the default`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/defaults.py#L187).
-8. Test: [`deepskyproc/tests/inputs_check.py, a SER video`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/inputs_check.py#L143-L148).
-9. Test: [`deepskyproc/tests/inputs_check.py, no camera matrix for FITS`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/inputs_check.py#L132-L133).
-10. Code: [`astrocore/sessions.py, is_target_name`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/sessions.py#L93) and [`find_targets`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/sessions.py#L177); the defaults in [`astrocore/defaults.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/defaults.py#L19).
-11. Test: [`deepskyproc/tests/unit_check.py, any mode`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/unit_check.py#L115) and [`synthetic_check.py, a 3-frame target in any mode`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L743).
-12. Test: [`deepskyproc/tests/unit_check.py, two folders with one name`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/unit_check.py#L111) and [`none in Manual Processing`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/unit_check.py#L103).
-13. Code: [`astrocore/frames.py, night_of`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/frames.py#L68). Test: [`synthetic_check.py, frames after midnight`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L315).
-14. Code: [`astrocore/sessions.py, small sets`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/sessions.py#L286-L288). Test: [`synthetic_check.py, a 3-frame target`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L743).
-15. Test: [`deepskyproc/tests/synthetic_check.py, some nights chosen`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L676-L677).
-16. Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/cli.py#L1-L31). Test: [`synthetic_check.py, the stages`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L800).
-17. Code: [`astrocore/inventory.py, load_overrides`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/inventory.py#L171) and [`load_plan_overrides`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/inventory.py#L341). Test: [`synthetic_check.py, a hand edit kept`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L720-L721).
-18. Code: [`astrocore/stack.py, load_use_flags`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L1088).
-19. Code: [`deepskyproc/gearcheck.py, prepare`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/gearcheck.py#L74) and [`astrocore/gearframes.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/gearframes.py). Tests: [`deepskyproc/tests/gear_check.py, matching`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L104-L108).
-20. Test: [`deepskyproc/tests/gear_check.py, a wrong setup pauses`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L219-L223).
-21. Code: [`deepskyproc/gearcheck.py, scale_check`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/gearcheck.py#L125). Test: [`deepskyproc/tests/gear_check.py, a scale 20 % off`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L256-L258).
-22. Code: [`deepskyproc/gearcheck.py, frame_focal`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/gearcheck.py#L211). Test: [`deepskyproc/tests/gear_check.py, focal lengths`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L150-L154).
-23. Test: [`deepskyproc/tests/gear_check.py, no setups`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L163).
-24. Test: [`deepskyproc/tests/synthetic_check.py, a re-run in a new folder`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L635).
-25. Code: [`astrocore/finish.py, the presets`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L1120) and [`resolve_options`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L1129). Tests: [`astrocore/tests/test_finish_options.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_finish_options.py).
-26. Code: [`astrocore/finish.py, find_graxpert`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L354) and [`run_graxpert`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L377).
-27. Code: [`astrocore/photocolour.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/photocolour.py) and [`astrocore/gaia.py, fetch_catalog`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/gaia.py#L97). Tests: [`astrocore/tests/test_photometric_finish.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_photometric_finish.py).
-28. Code: [`astrocore/finish.py, choose_balance`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L653). Test: [`deepskyproc/tests/synthetic_check.py, the balance`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L788-L790).
-29. Code: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/health.py), [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py) and [`astrocore/history.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/history.py). Test: [`synthetic_check.py, the reports`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L443-L444).
-30. R. Berry and J. Burnell (2005), *The Handbook of Astronomical Image Processing*, 2nd edition, Willmann-Bell, ISBN 978-0-943396-82-8.
-31. Code: [`astrocore/advisor.py, the dither advice`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L65-L67).
-32. Code: [`astrocore/calibrate.py, fit_dark`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/calibrate.py#L465). Test: [`synthetic_check.py, the dark current fitted to a warmer night`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L471-L473).
-33. Code: [`astrocore/stack.py, STACK_MEMORY`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L751) and [`astrocore/resources.py, stack_plan`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/resources.py#L149).
-34. Test: [`astrocore/tests/test_stack_bands.py, test_deepsky_bands_equal_the_whole_frame`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_stack_bands.py#L61).
-35. Code: [`deepskyproc/integrate.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/integrate.py#L1-L31).
-36. Code: [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/mosaic.py#L1-L4).
-37. Code: [`astrocore/stack.py, the movement needed`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L828).
+1. <a id="ref-deepskyproc-gearcheck"></a>Code: [`deepskyproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/gearcheck.py). Test: [`deepskyproc/tests/gear_check.py, the old settings ignored`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L174).
+2. <a id="ref-deepskyproc-cli"></a>Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/cli.py#L1-L31) and [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L37-L45). Test: [`deepskyproc/tests/synthetic_check.py, the combined folder`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L481).
+3. <a id="ref-astrocore-readers-2"></a>Code: [`astrocore/readers.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/readers.py) and [`astrocore/frames.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/frames.py).
+4. <a id="ref-deepskyproc-unit_check"></a>Test: [`deepskyproc/tests/unit_check.py, X-Trans binning`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/unit_check.py#L53-L64).
+5. <a id="ref-deepskyproc-inputs_check"></a>Test: [`deepskyproc/tests/inputs_check.py, a FITS target`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/inputs_check.py#L106-L123).
+6. <a id="ref-deepskyproc-inputs_check-2"></a>Test: [`deepskyproc/tests/inputs_check.py, a JPEG-only folder`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/inputs_check.py#L138-L139).
+7. <a id="ref-astrocore-readers-extract_video"></a>Code: [`astrocore/readers.py, extract_video`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/readers.py#L293) and [`the default`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/defaults.py#L187).
+8. <a id="ref-deepskyproc-inputs_check-3"></a>Test: [`deepskyproc/tests/inputs_check.py, a SER video`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/inputs_check.py#L143-L148).
+9. <a id="ref-deepskyproc-inputs_check-4"></a>Test: [`deepskyproc/tests/inputs_check.py, no camera matrix for FITS`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/inputs_check.py#L132-L133).
+10. <a id="ref-astrocore-sessions-is_target_name"></a>Code: [`astrocore/sessions.py, is_target_name`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/sessions.py#L93) and [`find_targets`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/sessions.py#L177); the defaults in [`astrocore/defaults.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/defaults.py#L19).
+11. <a id="ref-deepskyproc-unit_check-2"></a>Test: [`deepskyproc/tests/unit_check.py, any mode`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/unit_check.py#L115) and [`synthetic_check.py, a 3-frame target in any mode`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L743).
+12. <a id="ref-deepskyproc-unit_check-3"></a>Test: [`deepskyproc/tests/unit_check.py, two folders with one name`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/unit_check.py#L111) and [`none in Manual Processing`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/unit_check.py#L103).
+13. <a id="ref-astrocore-frames-night_of"></a>Code: [`astrocore/frames.py, night_of`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/frames.py#L68). Test: [`synthetic_check.py, frames after midnight`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L315).
+14. <a id="ref-astrocore-sessions"></a>Code: [`astrocore/sessions.py, small sets`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/sessions.py#L286-L288). Test: [`synthetic_check.py, a 3-frame target`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L743).
+15. <a id="ref-deepskyproc-synthetic_check-28"></a>Test: [`deepskyproc/tests/synthetic_check.py, some nights chosen`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L676-L677).
+16. <a id="ref-deepskyproc-cli-2"></a>Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/cli.py#L1-L31). Test: [`synthetic_check.py, the stages`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L800).
+17. <a id="ref-astrocore-inventory-load_overrides"></a>Code: [`astrocore/inventory.py, load_overrides`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/inventory.py#L171) and [`load_plan_overrides`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/inventory.py#L341). Test: [`synthetic_check.py, a hand edit kept`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L720-L721).
+18. <a id="ref-astrocore-stack-load_use_flags"></a>Code: [`astrocore/stack.py, load_use_flags`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L1088).
+19. <a id="ref-deepskyproc-gearcheck-prepare"></a>Code: [`deepskyproc/gearcheck.py, prepare`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/gearcheck.py#L74) and [`astrocore/gearframes.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/gearframes.py). Tests: [`deepskyproc/tests/gear_check.py, matching`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L104-L108).
+20. <a id="ref-deepskyproc-gear_check"></a>Test: [`deepskyproc/tests/gear_check.py, a wrong setup pauses`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L219-L223).
+21. <a id="ref-deepskyproc-gearcheck-scale_check"></a>Code: [`deepskyproc/gearcheck.py, scale_check`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/gearcheck.py#L125). Test: [`deepskyproc/tests/gear_check.py, a scale 20 % off`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L256-L258).
+22. <a id="ref-deepskyproc-gearcheck-frame_focal"></a>Code: [`deepskyproc/gearcheck.py, frame_focal`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/gearcheck.py#L211). Test: [`deepskyproc/tests/gear_check.py, focal lengths`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L150-L154).
+23. <a id="ref-deepskyproc-gear_check-2"></a>Test: [`deepskyproc/tests/gear_check.py, no setups`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/gear_check.py#L163).
+24. <a id="ref-deepskyproc-synthetic_check-29"></a>Test: [`deepskyproc/tests/synthetic_check.py, a re-run in a new folder`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L635).
+25. <a id="ref-astrocore-finish-stretch_presets"></a>Code: [`astrocore/finish.py, the presets`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L1120) and [`resolve_options`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L1129). Tests: [`astrocore/tests/test_finish_options.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_finish_options.py).
+26. <a id="ref-astrocore-finish-find_graxpert"></a>Code: [`astrocore/finish.py, find_graxpert`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L354) and [`run_graxpert`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L377).
+27. <a id="ref-astrocore-photocolour"></a>Code: [`astrocore/photocolour.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/photocolour.py) and [`astrocore/gaia.py, fetch_catalog`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/gaia.py#L97). Tests: [`astrocore/tests/test_photometric_finish.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_photometric_finish.py).
+28. <a id="ref-astrocore-finish-choose_balance-2"></a>Code: [`astrocore/finish.py, choose_balance`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L653). Test: [`deepskyproc/tests/synthetic_check.py, the balance`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L788-L790).
+29. <a id="ref-astrocore-health"></a>Code: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/health.py), [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py) and [`astrocore/history.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/history.py). Test: [`synthetic_check.py, the reports`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L443-L444).
+30. <a id="ref-berry2005"></a>R. Berry and J. Burnell (2005), *The Handbook of Astronomical Image Processing*, 2nd edition, Willmann-Bell, ISBN 978-0-943396-82-8.
+31. <a id="ref-astrocore-advisor-dither_min_px"></a>Code: [`astrocore/advisor.py, the dither advice`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L65-L67).
+32. <a id="ref-astrocore-calibrate-fit_dark-2"></a>Code: [`astrocore/calibrate.py, fit_dark`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/calibrate.py#L465). Test: [`synthetic_check.py, the dark current fitted to a warmer night`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L471-L473).
+33. <a id="ref-astrocore-stack-stack_memory"></a>Code: [`astrocore/stack.py, STACK_MEMORY`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L751) and [`astrocore/resources.py, stack_plan`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/resources.py#L149).
+34. <a id="ref-astrocore-test_stack_bands-test_deepsky_bands_equal_the_whole_frame"></a>Test: [`astrocore/tests/test_stack_bands.py, test_deepsky_bands_equal_the_whole_frame`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_stack_bands.py#L61).
+35. <a id="ref-deepskyproc-integrate"></a>Code: [`deepskyproc/integrate.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/integrate.py#L1-L31).
+36. <a id="ref-astrocore-mosaic"></a>Code: [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/mosaic.py#L1-L4).
+37. <a id="ref-astrocore-stack-need"></a>Code: [`astrocore/stack.py, the movement needed`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L828).

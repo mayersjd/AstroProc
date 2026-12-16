@@ -99,13 +99,14 @@ def test_link_targets_are_not_parentheses():
     assert m["parentheses_per_1000_words"] == round(1000 * 1 / m["words"], 1)
 
 
-def test_citations_match_their_references():
-    """A page with a References section: every marker has an entry, every entry is cited, both in order."""
-    good = "A claim [1] and another [2], and the first again [1]. A [link](x.md) and `code [9]`.\n\n" \
-           "## References\n\n1. One.\n2. Two.\n"
-    assert A.citation_problems(good) == []
-    assert A.citation_problems("No references here [4].\n") == []                  # not checked
-    bad = "Late [2] then early [1] and [5].\n\n## References\n\n1. One.\n2. Two.\n3. Three.\n"
-    probs = A.citation_problems(bad)
-    assert "marker [5] has no reference" in probs and "reference 3 is never cited" in probs
-    assert any("order they are first cited" in p for p in probs)
+def test_html_tags_are_not_prose():
+    """The <a id="ref-..."></a> before each reference is not prose: it adds no words or parentheses."""
+    plain = A.measure("1. D. L. Fried (1978), a paper.\n")
+    tagged = A.measure('1. <a id="ref-fried1978"></a>D. L. Fried (1978), a paper.\n')
+    assert tagged["words"] == plain["words"]
+
+
+def test_citations_come_from_refs():
+    """Citation problems are dev/refs.py's, and only for pages in this repository."""
+    assert A.citation_problems(Path("/elsewhere/README.md"), repo=Path("/elsewhere")) == []
+

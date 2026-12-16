@@ -56,14 +56,15 @@ under *Writing docs*.
    measurements go on a methods page, not in the instructions.
 10. **Every setting has help text,** in the tool's `info`. The window's Settings tab shows it.
 11. **Cite each claim of science or number,** as a research paper does. A method, a published value, a
-    measured result, a number or a stated limit carries a numbered marker, `[1]`, and the page ends with a
-    `## References` section that lists the sources in the order they are first cited. Plain how-to steps
-    need none.
+    measured result, a number or a stated limit carries a citation, and the page ends with a
+    `## References` section that lists the sources in the order they are first cited. Cite by key from the
+    reference library (`[@fried1978]`, in `_tools/docs/references/`) and let `dev/refs.py` number the page
+    (CONTRIBUTING, *Citations*). Plain how-to steps need none.
     - **An outside source** gets a full reference: authors, year, title, journal with volume and pages, or
       publisher, and a DOI, arXiv number or address. Check it against the source itself.
     - **A claim about AstroProc's own behaviour or results** cites the test that checks it and the code
       that does it, as GitHub links pinned to a commit (`…/blob/<commit>/<path>#L10-L20`), so that the
-      lines stay the ones you read. A claim with code but no test says so, and gets an issue for the test.
+      lines stay the ones you read. The library's `astroproc.bib` holds them, with the commit. A claim with code but no test says so, and gets an issue for the test.
 12. **Give the reason for each method,** on a tool's methods page, `<tool>/HOW-IT-WORKS.md`. For each step,
     say what problem it solves and why this method was chosen. Name the one or two common alternatives,
     each with a reference, and say why they weren't used. Cite a reason as rule 11 does.
@@ -119,7 +120,7 @@ settings checks; with `--json` it prints everything for the measurements. It rep
 | `info` didn't run | The tool's settings couldn't be checked |
 | Capture history | A line that reads like someone's own nights or gear. Check each by hand: the pattern can be wrong |
 | Missing file | A backticked file name that is neither in the repository nor named in its code |
-| Citation | A page with a `## References` section where a marker such as `[3]` has no entry, or an entry is never cited |
+| Citation | What `dev/refs.py --check` finds: a key that isn't in the reference library, an anchor that isn't found at its commit, a hand-numbered `[3]`, or a page whose numbers are out of date |
 
 **Measurements.** These are not problems on their own. They are compared with the last audit's figures,
 and a guide whose numbers went up is read again:
@@ -206,9 +207,10 @@ citation work that rules 11 and 12 ask of every change, so that nothing has slip
 
 **Every claim has its citation.** Go through each document line by line, as in step 5, and list every
 claim of science or number: a method, a published value, a measured result, a number, a stated limit.
-Each one needs a marker, `[n]`, and an entry under `## References`. A claim without one is a finding.
-`dev/docs_audit.py` (step 1) already reports markers and entries that don't match; this step finds the
-claims that have no marker at all.
+Each one needs a citation and an entry under `## References`. A claim without one is a finding.
+`dev/docs_audit.py` (step 1) already reports citations that `dev/refs.py` can't resolve; this step finds
+the claims that have no citation at all. `python dev/refs.py --unused` lists library entries that no page
+cites any more: remove them, or cite them where they belong.
 
 **Every citation is accurate.** For each entry under `## References`:
 
@@ -217,8 +219,9 @@ claims that have no marker at all.
   it says. A dead link, a wrong detail or a source that doesn't support the claim is a finding.
 - **AstroProc's own code and tests:** open each pinned link (`…/blob/<commit>/<path>#Lx-Ly`). Check that
   the lines still back the claim at that commit, and that the claim still holds on the commit being
-  audited: the code may have changed since. When it still holds, re-pin the link to the audited commit
-  so that the next audit starts from it. When it no longer holds, the doc is wrong: a finding.
+  audited: the code may have changed since. When it still holds, re-pin its entry to the audited commit
+  so that the next audit starts from it: `python dev/refs.py --repin <commit> --key <key>`, then
+  `python dev/refs.py`. When it no longer holds, the doc is wrong: a finding.
 - **A claim with code but no test** says so in its entry. Check that its issue is still open; when the
   test has been written since, cite it.
 

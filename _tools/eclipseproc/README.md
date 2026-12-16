@@ -21,7 +21,7 @@ How each step works, with its sources and the tests that check it, is in
   [Your site](#your-site)). Without a site the phase composite still runs, but without the Sun's real
   track or exact contact times.
 - **Describe your gear** in AstroProc's **Gear** tab: the camera, the lens or telescope, and any
-  reducer, Barlow lens or star diagonal. The pixel size and focal length come only from there [1].
+  reducer, Barlow lens or star diagonal. The pixel size and focal length come only from there [[1](#ref-eclipseproc-gearcheck-2)].
 
 ## Quick start
 
@@ -38,7 +38,7 @@ With **Pause at the review points** on, the run stops after sorting so that you 
 
 **When it has worked**, each eclipse has a folder such as
 `_processed/Solar Eclipse/2024-04-08_processed-<date and time>_v<version>/`, with `hdr/`, `composite/`
-and `timelapse/` inside [2].
+and `timelapse/` inside [[2](#ref-eclipseproc-cli)].
 
 ## What it finds
 
@@ -46,18 +46,18 @@ and `timelapse/` inside [2].
   - every folder whose name contains "eclipse", but not "lunar", and holds raw files;
   - any other folder whose frames were taken during a solar eclipse and show the Sun, whatever it is
     called, such as `Sun/2024-04-08` or `Backyard`. Daylight photos and night-sky frames from the same
-    day are left alone. `general.solar_by_date` turns this off [3][4].
+    day are left alone. `general.solar_by_date` turns this off [[3](#ref-eclipseproc-sessions-find_sessions-2), [4](#ref-eclipseproc-solar_date_check)].
 - **Lunar eclipses:** any folder of short exposures, 8 s or less, taken during a lunar eclipse. A
   deep-sky folder from the same night, with long exposures, is left alone, and so is a Moon folder from
-  an ordinary night. `general.lunar_sessions` turns this off [3][5].
+  an ordinary night. `general.lunar_sessions` turns this off [[3](#ref-eclipseproc-sessions-find_sessions-2), [5](#ref-eclipseproc-lunar_check-2)].
 - **Subfolders** named like a session's parts (`lights`, `darks`, `flats`, `bias`) belong to it.
 - **Other outings in the same folder,** such as the Sun a week later, are set aside as `other`, with a
-  note. Calibration frames from other days stay, since flats are often taken the next day [6].
+  note. Calibration frames from other days stay, since flats are often taken the next day [[6](#ref-eclipseproc-inventory-set_aside_other_days-2)].
 
 `eclipseproc list --root DIR` shows every eclipse a run would process, and its newest run folder.
 `--only "Solar Eclipse/2024-04-08"` (repeatable) picks eclipses by their results folder;
 `--only "Lunar Eclipse"` picks every lunar eclipse. In AstroProc, **Choose…** next to the folder does the
-same with tick boxes [7].
+same with tick boxes [[7](#ref-eclipseproc-cli-2)].
 
 ## Eclipse types
 
@@ -69,13 +69,13 @@ same with tick boxes [7].
 | The camera clock is set by | the middle of totality | greatest eclipse | the frames showing the least Sun |
 
 The type comes from `general.eclipse_type` when set, else from the ephemeris at your site, else from the
-frames themselves [8]. The tests run the whole tool on a synthetic annular eclipse and a
-partial-only one [9].
+frames themselves [[8](#ref-eclipseproc-inventory)]. The tests run the whole tool on a synthetic annular eclipse and a
+partial-only one [[9](#ref-eclipseproc-annular_check-2)].
 
 ## Your site
 
 The phase composite needs to know where you were, to draw the Sun's track and find the exact contact
-times [10]. In order, the site comes from:
+times [[10](#ref-eclipseproc-composite)]. In order, the site comes from:
 
 1. a site set in a config file or on the command line, such as
    `--set general.site_lat=51.48 --set general.site_lon=0.0` (latitude north positive, longitude east
@@ -83,21 +83,21 @@ times [10]. In order, the site comes from:
 2. a site you locked in AstroProc's **Site** tab;
 3. the saved site nearest the frames' GPS, within 25 km;
 4. the camera's GPS itself, when no site is set;
-5. the first saved site, with a warning to add the place [11].
+5. the first saved site, with a warning to add the place [[11](#ref-eclipseproc-site-session_site)].
 
 When a site is set and the frames' GPS is more than 25 km away, the set site is kept, with a warning
 giving the distance. `general.site_from_gps` changes this: `auto` (the default) as described, `prefer`
-for the GPS over the set site, `off` to ignore the GPS [11][12]. Each eclipse's `session.json`
+for the GPS over the set site, `off` to ignore the GPS [[11](#ref-eclipseproc-site-session_site), [12](#ref-eclipseproc-site_gps_check)]. Each eclipse's `session.json`
 records the site used and where it came from.
 
 ## Your gear
 
 Each eclipse is matched to a gear setup: a folder assigned to it in the Gear tab, else a lens setup for
 the EXIF focal length, else the camera's locked setup, else its only telescope setup. With several and
-none locked, the image scale measured from the eclipse chooses, within 35 % [13]. `--gear-setup`
+none locked, the image scale measured from the eclipse chooses, within 35 % [[13](#ref-eclipseproc-gearcheck-3)]. `--gear-setup`
 names one for a run.
 
-The run **pauses** when the gear and the frames disagree [14]:
+The run **pauses** when the gear and the frames disagree [[14](#ref-eclipseproc-gear_check-2)]:
 
 - **After sorting:** another camera, a lens focal length that isn't the setup's, or frames no setup
   matches; and the image scale. The Moon's radius in totality, or the Sun's in the partial phases,
@@ -105,26 +105,26 @@ The run **pauses** when the gear and the frames disagree [14]:
 - **After stage 3, for a lunar eclipse:** the Moon's size in every frame, the same way.
 - **After the composite:** mirroring. The composite finds from the eclipse's geometry whether the
   pictures are mirrored, as through a star diagonal. Clearly mirrored on a setup not ticked **Mirrored**
-  pauses; clearly not mirrored on one that is ticked only warns [15].
+  pauses; clearly not mirrored on one that is ticked only warns [[15](#ref-eclipseproc-mirror_check)].
 
 The message says what disagrees and the focal length the measurement implies, such as "about 800 mm".
 It ends with the command that carries on anyway, which uses `--gear-confirmed`; AstroProc's **Continue**
 runs it. Or fix the setup in the Gear tab and run again.
 
 Each frame's own focal length, from the Sun's or the Moon's size in it, goes in `focal_lengths.csv`. A
-change of more than 1 % over the session gives a warning [16].
+change of more than 1 % over the session gives a warning [[16](#ref-eclipseproc-frame_focal_check-2)].
 
 ## Review
 
 With `--review`, or **Pause at the review points** in AstroProc, the run stops after sorting. Look at
 `contact_sheets/` in the eclipse's folder. To correct a frame, change its `cls` cell in `manifest.csv`;
 `skip` leaves it out. Then press **Continue**, or run the command the pause printed. Hand edits survive
-sorting again [17].
+sorting again [[17](#ref-eclipseproc-inventory-load_overrides)].
 
 ## What it makes
 
 Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time>_v<version>/`, holds
-[2]:
+[[2](#ref-eclipseproc-cli)]:
 
 | File | What it is |
 |---|---|
@@ -145,10 +145,10 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 
 A lunar eclipse's folder, under `_processed/Lunar Eclipse/`, has `lunar/` in place of `hdr/`:
 `moon_totality_natural.jpg`, `moon_totality_enhanced.jpg`, `moon_partial_*`, and every merged moment in
-`moments/` [2].
+`moments/` [[2](#ref-eclipseproc-cli)].
 
 **Every run writes a new folder,** stamped with its date, time and version, and earlier results are
-never overwritten [18]. A run from a later stage (`--from hdr`) reuses the earlier stages'
+never overwritten [[18](#ref-eclipseproc-calibration_check-2)]. A run from a later stage (`--from hdr`) reuses the earlier stages'
 sorting and calibration masters, and records which folder they came from. `--overwrite` writes into the
 newest folder instead. Calibrated frames are never written to disk; the masters, about 1 GB, are all
 that is kept.
@@ -157,7 +157,7 @@ that is kept.
 
 These settings change only the stage that makes the picture, so rerun from that stage, such as
 `--from hdr`. On the command line use `--set`, as in `--set hdr.natural_gamma=0.9`; in AstroProc they are
-in the **Settings** tab [19]:
+in the **Settings** tab [[19](#ref-eclipseproc-config)]:
 
 | To change | Setting |
 |---|---|
@@ -376,30 +376,30 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 ## Limits
 
 - **The camera clock** is found from the eclipse itself, but a lunar eclipse's is checked only to within
-  a minute, against a solar eclipse's few seconds [20][21].
+  a minute, against a solar eclipse's few seconds [[20](#ref-eclipseproc-lunar_check-3), [21](#ref-eclipseproc-composite_check-2)].
 - **Mirroring** on a central total or annular eclipse can't be told from the photographs: the gear
-  setup's **Mirrored** box decides [15].
+  setup's **Mirrored** box decides [[15](#ref-eclipseproc-mirror_check)].
 
 ## References
 
-1. Code: [`eclipseproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/gearcheck.py). Test: [`eclipseproc/tests/gear_check.py, old camera settings ignored`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/gear_check.py#L184).
-2. Code: [`eclipseproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/cli.py#L1-L31). Test: [`eclipseproc/tests/calibration_check.py, the run folder`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/calibration_check.py#L228).
-3. Code: [`eclipseproc/sessions.py, find_sessions`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/sessions.py#L79), [`solar_session`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/sessions.py#L242) and [`lunar_session`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/sessions.py#L119).
-4. Test: [`eclipseproc/tests/solar_date_check.py, sessions found by date`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/solar_date_check.py#L172-L173).
-5. Test: [`eclipseproc/tests/lunar_check.py, one lunar session among other nights`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/lunar_check.py#L95).
-6. Code: [`eclipseproc/inventory.py, set_aside_other_days`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/inventory.py#L182). Test: [`eclipseproc/tests/mixed_dates_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/mixed_dates_check.py).
-7. Code: [`eclipseproc/cli.py, list and --only`]({{_tools/eclipseproc/eclipseproc/cli.py|"choose": \{"command": "list"}}).
-8. Code: [`eclipseproc/inventory.py, eclipse_type`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/inventory.py#L239).
-9. Test: [`eclipseproc/tests/annular_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/annular_check.py).
-10. Code: [`eclipseproc/composite.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L1-L23).
-11. Code: [`eclipseproc/site.py, session_site`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/site.py#L84).
-12. Test: [`eclipseproc/tests/site_gps_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/site_gps_check.py) and [`site_saved_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/site_saved_check.py).
-13. Code: [`eclipseproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/gearcheck.py) and [`astrocore/gearframes.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/gearframes.py).
-14. Test: [`eclipseproc/tests/gear_check.py, a pause after sorting`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/gear_check.py#L131-L145).
-15. Test: [`eclipseproc/tests/mirror_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/mirror_check.py).
-16. Test: [`eclipseproc/tests/frame_focal_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/frame_focal_check.py).
-17. Code: [`eclipseproc/inventory.py, load_overrides`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/inventory.py#L349). Test: [`eclipseproc/tests/synthetic_check.py, a hand override`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/synthetic_check.py#L191).
-18. Test: [`eclipseproc/tests/calibration_check.py, a re-run in a new folder`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/calibration_check.py#L249).
-19. Code: [`eclipseproc/config.py, the settings' help`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/config.py#L179).
-20. Test: [`eclipseproc/tests/lunar_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/lunar_check.py#L142).
-21. Test: [`eclipseproc/tests/composite_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/composite_check.py#L170).
+1. <a id="ref-eclipseproc-gearcheck-2"></a>Code: [`eclipseproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/gearcheck.py). Test: [`eclipseproc/tests/gear_check.py, old camera settings ignored`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/gear_check.py#L184).
+2. <a id="ref-eclipseproc-cli"></a>Code: [`eclipseproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/cli.py#L1-L31). Test: [`eclipseproc/tests/calibration_check.py, the run folder`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/calibration_check.py#L228).
+3. <a id="ref-eclipseproc-sessions-find_sessions-2"></a>Code: [`eclipseproc/sessions.py, find_sessions`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/sessions.py#L79), [`solar_session`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/sessions.py#L242) and [`lunar_session`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/sessions.py#L119).
+4. <a id="ref-eclipseproc-solar_date_check"></a>Test: [`eclipseproc/tests/solar_date_check.py, sessions found by date`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/solar_date_check.py#L172-L173).
+5. <a id="ref-eclipseproc-lunar_check-2"></a>Test: [`eclipseproc/tests/lunar_check.py, one lunar session among other nights`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/lunar_check.py#L95).
+6. <a id="ref-eclipseproc-inventory-set_aside_other_days-2"></a>Code: [`eclipseproc/inventory.py, set_aside_other_days`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/inventory.py#L182). Test: [`eclipseproc/tests/mixed_dates_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/mixed_dates_check.py).
+7. <a id="ref-eclipseproc-cli-2"></a>Code: [`eclipseproc/cli.py, list and --only`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/cli.py#L74).
+8. <a id="ref-eclipseproc-inventory"></a>Code: [`eclipseproc/inventory.py, eclipse_type`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/inventory.py#L239).
+9. <a id="ref-eclipseproc-annular_check-2"></a>Test: [`eclipseproc/tests/annular_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/annular_check.py).
+10. <a id="ref-eclipseproc-composite"></a>Code: [`eclipseproc/composite.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L1-L23).
+11. <a id="ref-eclipseproc-site-session_site"></a>Code: [`eclipseproc/site.py, session_site`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/site.py#L84).
+12. <a id="ref-eclipseproc-site_gps_check"></a>Test: [`eclipseproc/tests/site_gps_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/site_gps_check.py) and [`site_saved_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/site_saved_check.py).
+13. <a id="ref-eclipseproc-gearcheck-3"></a>Code: [`eclipseproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/gearcheck.py) and [`astrocore/gearframes.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/gearframes.py).
+14. <a id="ref-eclipseproc-gear_check-2"></a>Test: [`eclipseproc/tests/gear_check.py, a pause after sorting`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/gear_check.py#L131-L145).
+15. <a id="ref-eclipseproc-mirror_check"></a>Test: [`eclipseproc/tests/mirror_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/mirror_check.py).
+16. <a id="ref-eclipseproc-frame_focal_check-2"></a>Test: [`eclipseproc/tests/frame_focal_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/frame_focal_check.py).
+17. <a id="ref-eclipseproc-inventory-load_overrides"></a>Code: [`eclipseproc/inventory.py, load_overrides`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/inventory.py#L349). Test: [`eclipseproc/tests/synthetic_check.py, a hand override`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/synthetic_check.py#L191).
+18. <a id="ref-eclipseproc-calibration_check-2"></a>Test: [`eclipseproc/tests/calibration_check.py, a re-run in a new folder`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/calibration_check.py#L249).
+19. <a id="ref-eclipseproc-config"></a>Code: [`eclipseproc/config.py, the settings' help`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/config.py#L179).
+20. <a id="ref-eclipseproc-lunar_check-3"></a>Test: [`eclipseproc/tests/lunar_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/lunar_check.py#L142).
+21. <a id="ref-eclipseproc-composite_check-2"></a>Test: [`eclipseproc/tests/composite_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/composite_check.py#L170).
