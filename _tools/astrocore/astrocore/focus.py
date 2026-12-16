@@ -59,12 +59,8 @@ def _span(seconds: float) -> str:
     return f"{m:.0f} minutes" if m < 90 else f"{m / 60:.1f} hours"
 
 
-def analyse(rows: list[dict], group: str = "") -> dict | None:
-    """The trend of one light group. rows: {"t" (s from the session's start), "fwhm" (px), "temp" (°C,
-    NaN when the file records none), "cls"}, in time order. None when there are too few frames."""
-    t = np.array([float(r.get("t", float("nan"))) for r in rows], float)
-    fw = np.array([float(r.get("fwhm", float("nan"))) for r in rows], float)
-    temp = np.array([float(r.get("temp", float("nan"))) for r in rows], float)
+def _usable(t: np.ndarray, fw: np.ndarray) -> tuple[np.ndarray, float, np.ndarray] | None:
+    """The measured frames, their median star size and the frames kept for the fits; None when too few."""
     meas = np.isfinite(t) & np.isfinite(fw) & (fw > 0)
     if meas.sum() < MIN_FRAMES or np.ptp(t[meas]) < MIN_SPAN_S:
         return None
@@ -72,17 +68,12 @@ def analyse(rows: list[dict], group: str = "") -> dict | None:
     use = meas & (fw <= OUTLIER * med)
     if use.sum() < MIN_FRAMES:
         return None
-    sharp = float(np.percentile(fw[use], SHARP_PCT))
-    allow = TOLERANCE * sharp
-    hours = t / 3600.0
-    b_t, a_t, r_t = _fit(hours[use], fw[use])
-    span_s = float(np.ptp(t[use]))
-    res: dict = {"group": group, "frames": int(use.sum()), "left_out": int(meas.sum() - use.sum()),
-                 "span_s": round(span_s, 1), "sharp_px": round(sharp, 3), "median_px": round(med, 3),
-                 "px_per_hour": round(b_t, 4), "r_time": round(r_t, 3), "fit_time": [round(a_t, 4), round(b_t, 4)]}
+    return meas, med, use
 
-    # against temperature, when the files record one and it moved
-    has_t = use & np.isfinite(temp)
+
+def _temperature_fit(res: dict, has_t: np.ndarray, temp: np.ndarray, hours: np.ndarray, fw: np.ndarray,
+                     allow: float) -> float | None:
+    """Fill the trend against temperature into res; the degrees between refocuses, or None."""
     every_c = None
     if has_t.sum() >= MIN_FRAMES and np.ptp(temp[has_t]) >= MIN_TEMP_RANGE:
         b_c, a_c, r_c = _fit(temp[has_t], fw[has_t])
@@ -97,37 +88,78 @@ def analyse(rows: list[dict], group: str = "") -> dict | None:
     elif has_t.sum() >= MIN_FRAMES:
         res.update(temp_min=round(float(np.min(temp[has_t])), 1), temp_max=round(float(np.max(temp[has_t])), 1))
     res["temperature"] = bool(has_t.sum() >= MIN_FRAMES)
+    return every_c
+
+
+def _refocus_advice(res: dict, b_t: float, every_c: float | None, growth: float, sharp: float,
+                    span_s: float) -> None:
+    """The advice when the stars grew fast enough to need refocusing during the night."""
+    if every_c is not None:
+        res["refocus_every_c"] = round(max(0.5, every_c), 1) if every_c < 10 else round(every_c)
+    how = f"refocus about every {res['refocus_every_min']} minutes"
+    if "refocus_every_c" in res:
+        how += f", or each time the temperature changes {res['refocus_every_c']:g} °C"
+    cool = ""
+    if "px_per_c" in res and abs(res.get("r_temp", 0)) >= TREND_R:
+        cool = (f" ({abs(res['px_per_c']):.2f} px per °C as it "
+                f"{'cooled' if res['temp_end'] < res['temp_start'] else 'warmed'})")
+    res["advice"] = (f"the stars grew {b_t:.2f} px an hour{cool}, {growth / sharp:.0%} over {_span(span_s)}: "
+                     f"{how} to keep them within {TOLERANCE:.0%} of their sharpest ({sharp:.1f} px)")
+    res["steady"] = False
+
+
+def _steady_advice(res: dict, b_t: float, r_t: float, growth: float, sharp: float, span_s: float,
+                   fw_used: np.ndarray) -> None:
+    """The advice when one focus lasted the night."""
+    spread = (float(np.percentile(fw_used, 90)) - sharp) / sharp
+    if b_t > 0 and r_t >= TREND_R:
+        res["advice"] = (f"the stars grew slowly, {growth / sharp:.0%} over {_span(span_s)}: one focus at the "
+                         "start lasted the night")
+    else:
+        res["advice"] = (f"no steady growth in star size over {_span(span_s)} (it varied {spread:.0%}, the "
+                         "seeing more than the focus): one focus was enough")
+    res["steady"] = True
+
+
+def _temperature_note(res: dict) -> None:
+    """Say when the trend could not be set against temperature."""
+    if not res["temperature"]:
+        res["advice"] += "; the files record no temperature, so the trend is against time only"
+    elif "px_per_c" not in res:
+        res["advice"] += "; the temperature barely moved"
+
+
+def analyse(rows: list[dict], group: str = "") -> dict | None:
+    """The trend of one light group. rows: {"t" (s from the session's start), "fwhm" (px), "temp" (°C,
+    NaN when the file records none), "cls"}, in time order. None when there are too few frames."""
+    t = np.array([float(r.get("t", float("nan"))) for r in rows], float)
+    fw = np.array([float(r.get("fwhm", float("nan"))) for r in rows], float)
+    temp = np.array([float(r.get("temp", float("nan"))) for r in rows], float)
+    kept = _usable(t, fw)
+    if kept is None:
+        return None
+    meas, med, use = kept
+    sharp = float(np.percentile(fw[use], SHARP_PCT))
+    allow = TOLERANCE * sharp
+    hours = t / 3600.0
+    b_t, a_t, r_t = _fit(hours[use], fw[use])
+    span_s = float(np.ptp(t[use]))
+    res: dict = {"group": group, "frames": int(use.sum()), "left_out": int(meas.sum() - use.sum()),
+                 "span_s": round(span_s, 1), "sharp_px": round(sharp, 3), "median_px": round(med, 3),
+                 "px_per_hour": round(b_t, 4), "r_time": round(r_t, 3), "fit_time": [round(a_t, 4), round(b_t, 4)]}
+
+    # against temperature, when the files record one and it moved
+    every_c = _temperature_fit(res, use & np.isfinite(temp), temp, hours, fw, allow)
 
     # how often to refocus
     growth = b_t * span_s / 3600.0                       # px over the night, from the fit
     every_min = 60.0 * allow / b_t if (b_t > 0 and r_t >= TREND_R) else None
     if every_min is not None and every_min * 60 < span_s:
         res["refocus_every_min"] = _round_min(every_min)
-        if every_c is not None:
-            res["refocus_every_c"] = round(max(0.5, every_c), 1) if every_c < 10 else round(every_c)
-        how = f"refocus about every {res['refocus_every_min']} minutes"
-        if "refocus_every_c" in res:
-            how += f", or each time the temperature changes {res['refocus_every_c']:g} °C"
-        cool = ""
-        if "px_per_c" in res and abs(res.get("r_temp", 0)) >= TREND_R:
-            cool = (f" ({abs(res['px_per_c']):.2f} px per °C as it "
-                    f"{'cooled' if res['temp_end'] < res['temp_start'] else 'warmed'})")
-        res["advice"] = (f"the stars grew {b_t:.2f} px an hour{cool}, {growth / sharp:.0%} over {_span(span_s)}: "
-                         f"{how} to keep them within {TOLERANCE:.0%} of their sharpest ({sharp:.1f} px)")
-        res["steady"] = False
+        _refocus_advice(res, b_t, every_c, growth, sharp, span_s)
     else:
-        spread = (float(np.percentile(fw[use], 90)) - sharp) / sharp
-        if b_t > 0 and r_t >= TREND_R:
-            res["advice"] = (f"the stars grew slowly, {growth / sharp:.0%} over {_span(span_s)}: one focus at the "
-                             "start lasted the night")
-        else:
-            res["advice"] = (f"no steady growth in star size over {_span(span_s)} (it varied {spread:.0%}, the "
-                             "seeing more than the focus): one focus was enough")
-        res["steady"] = True
-    if not res["temperature"]:
-        res["advice"] += "; the files record no temperature, so the trend is against time only"
-    elif "px_per_c" not in res:
-        res["advice"] += "; the temperature barely moved"
+        _steady_advice(res, b_t, r_t, growth, sharp, span_s, fw[use])
+    _temperature_note(res)
     res["points"] = [[round(float(t[i]), 1), round(float(fw[i]), 3),
                       round(float(temp[i]), 1) if math.isfinite(temp[i]) else None, bool(use[i])]
                      for i in range(len(rows)) if meas[i]]

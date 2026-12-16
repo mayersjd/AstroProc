@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.34
+
+- Split the focus trend analysis into smaller helpers (no change in behaviour).
+
 ## 1.27.33
 
 - The night's capture advice (`advisor.night_report`) is split into smaller helpers. The advice is unchanged.
