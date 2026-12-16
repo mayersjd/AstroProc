@@ -1,0 +1,1 @@
+- Opening a set of FITS frames for the planetary, lunar and solar tools (`lucky.sources.FitsSource`) is split into smaller helpers. Results are unchanged.
