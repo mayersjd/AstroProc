@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.29.1
+
+- Building the AstroProc program during setup shows only PyInstaller's warnings and errors, not hundreds of INFO lines ([#475](https://github.com/mayersjd/AstroProc/issues/475)); `build_exe.py --verbose` shows them all.
+
 ## 1.29.0
 
 - Fixes from the first-time-user audit of the window ([#460](https://github.com/mayersjd/AstroProc/issues/460), [#461](https://github.com/mayersjd/AstroProc/issues/461), [#464](https://github.com/mayersjd/AstroProc/issues/464), [#465](https://github.com/mayersjd/AstroProc/issues/465), [#472](https://github.com/mayersjd/AstroProc/issues/472), [#473](https://github.com/mayersjd/AstroProc/issues/473), [#474](https://github.com/mayersjd/AstroProc/issues/474), [#477](https://github.com/mayersjd/AstroProc/issues/477), [#478](https://github.com/mayersjd/AstroProc/issues/478), [#479](https://github.com/mayersjd/AstroProc/issues/479), [#481](https://github.com/mayersjd/AstroProc/issues/481), [#482](https://github.com/mayersjd/AstroProc/issues/482), [#484](https://github.com/mayersjd/AstroProc/issues/484), [#486](https://github.com/mayersjd/AstroProc/issues/486)):
