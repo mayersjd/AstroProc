@@ -49,6 +49,7 @@ DEFAULTS: dict = {
         "resolution": "full",         # "full" (demosaiced) or "half" (2x2 superpixels, faster)
         "looks": ["natural", "enhanced"],
         "moon": ["black", "earthshine"],
+        "moon_disk": "moon",          # black disk's size: "moon", "sun" (shows the prominences' bases), "prominences"
         "outputs": {"tiff16": True, "jpeg": True, "float32": True},
         "contacts": True,             # diamond ring / beads images
         "crop": "auto",               # "auto" = crop to the area with data, "none" = full frame
@@ -64,15 +65,18 @@ DEFAULTS: dict = {
         "natural_radial_compression": 0.3,   # 0 = pure tone curve; higher evens out the radial falloff
         "natural_compression_radius": 2.2,   # compression stops here (lunar radii); sky stays dark
         "fade_snr": [6.0, 25.0],      # images fade to black as the signal-to-noise falls from 25 to 6
-        "fade_edge": 0.04,            # ...and over this distance (lunar radii) from the edge of the data
+        "fade_edge": 0.25,            # ...and over this distance (lunar radii) inside the edge of the data
         "clip_sigma": 2.5,            # outlier rejection within each exposure run
         "alpha_adu_per_e_iso100": 0.42,   # sensor gain for noise weighting (ADU per electron)
         "natural_softness": 1.0,      # >1 brighter outer corona, <1 more contrast
         "natural_gamma": 1.0,
         "natural_saturation": 1.0,
+        "natural_local_contrast": 1.5,   # how strongly the natural look brings out streamers and loops; 0 = off
+        "natural_local_contrast_scale": 0.15,   # ...of this size and smaller (lunar radii)
         "enhanced_strength": 1.0,     # fine-structure emphasis
         "enhanced_scales": [2, 6, 18],
         "enhanced_saturation": 0.5,
+        "enhanced_denoise": 0.001,    # smooth the enhanced look where its noise (log) is above this; 0 = off
         "earthshine_runs": 3,         # longest exposure runs used for the earthshine Moon
         "earthshine_levels": [0.02, 0.22],
         "jpeg_quality": 95,
@@ -179,6 +183,7 @@ HELP: dict = {
     "hdr.resolution": "full: demosaiced, full detail. half: 2x2 superpixels, faster and less memory.",
     "hdr.looks": "Corona pictures to make: natural (as seen) and/or enhanced (fine structure brought out).",
     "hdr.moon": "Moon in the corona pictures: black, and/or showing earthshine detail.",
+    "hdr.moon_disk": "Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences).",
     "hdr.outputs": "File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data).",
     "hdr.contacts": "Also make diamond-ring and Baily's-beads pictures from the contact frames.",
     "hdr.crop": "auto: crop to the area with data. none: keep the full frame.",
@@ -194,15 +199,18 @@ HELP: dict = {
     "hdr.natural_radial_compression": "Natural look: 0 = pure tone curve; higher evens out the corona's steep radial falloff.",
     "hdr.natural_compression_radius": "Natural look: the radial compression stops here (lunar radii), so the sky stays dark.",
     "hdr.fade_snr": "Pictures fade to black as the signal-to-noise ratio falls from the 2nd value to the 1st.",
-    "hdr.fade_edge": "...and over this distance (lunar radii) from the edge of the data.",
+    "hdr.fade_edge": "...and over this distance (lunar radii) inside the edge of the data, measured toward the Sun.",
     "hdr.clip_sigma": "Outlier rejection (sigma) within each exposure run (satellites, hot pixels).",
     "hdr.alpha_adu_per_e_iso100": "Sensor gain at ISO 100 (ADU per electron), for noise weighting.",
     "hdr.natural_softness": "Natural look: above 1 brighter outer corona, below 1 more contrast.",
     "hdr.natural_gamma": "Natural look: gamma on the final tones (above 1 darker midtones, below 1 brighter).",
     "hdr.natural_saturation": "Natural look: colour saturation (0 = grey).",
+    "hdr.natural_local_contrast": "Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve).",
+    "hdr.natural_local_contrast_scale": "Natural look: the largest structures brought out (lunar radii).",
     "hdr.enhanced_strength": "Enhanced look: how strongly fine structure is brought out.",
     "hdr.enhanced_scales": "Enhanced look: structure sizes (pixels) brought out.",
     "hdr.enhanced_saturation": "Enhanced look: colour saturation (0 = grey).",
+    "hdr.enhanced_denoise": "Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off.",
     "hdr.earthshine_runs": "The longest exposure runs used for the earthshine Moon.",
     "hdr.earthshine_levels": "Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts.",
     "hdr.jpeg_quality": "JPEG quality (1-100).",
@@ -272,6 +280,7 @@ CHOICES: dict = {
     "hdr.resolution": ["full", "half"],
     "hdr.looks": [["natural", "enhanced"], ["natural"], ["enhanced"]],
     "hdr.moon": [["black", "earthshine"], ["black"], ["earthshine"]],
+    "hdr.moon_disk": ["moon", "sun", "prominences"],
     "hdr.crop": ["auto", "none"],
     "ring.colour": [None, "orange", "yellow", "white"],
     "composite.layouts": [["sky", "arc"], ["sky"], ["arc"]],

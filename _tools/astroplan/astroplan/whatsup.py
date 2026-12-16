@@ -258,6 +258,80 @@ def _orbit_lists(cs, fetch, kinds, lib, offline, rep, settings):
     return bodies, lists_note
 
 
+def _moon_factor(moon_matters: bool, illum: float, moon_alt, msep_k, n: int):
+    """How much the Moon's light leaves of a target's view at each step (1 = none lost)."""
+    mf = np.ones(n)
+    if moon_matters and illum >= 0.05:
+        up = moon_alt > 0
+        mf = np.where(up, np.maximum(0.1, 1 - 0.8 * illum * np.where(msep_k < 60, 1.0, 0.6)), 1.0)
+    return mf
+
+
+def _night_window(c: dict, dark, alt_k, az_k, msep_k, minalt: float, hz, step, ts):
+    """A candidate's hours up through the night, its best moment and its window; returns the steps it is up."""
+    high = dark & (alt_k >= minalt)
+    obs = high & (alt_k >= sky.horizon_alt(hz, az_k)) if hz else high
+    c["hours"] = float(obs.sum() * step / 60)
+    c["hours_blocked"] = float((high & ~obs).sum() * step / 60)
+    pool = np.where(obs)[0] if obs.any() else (np.where(dark)[0] if dark.any() else np.arange(len(ts)))
+    b = int(pool[np.argmax(alt_k[pool])])
+    c.update(best=ts[b], max_alt=float(alt_k[b]), best_az=float(az_k[b]), moon_sep=float(msep_k[b]),
+             obs_from=ts[int(np.where(obs)[0][0])] if obs.any() else None,
+             obs_to=ts[int(np.where(obs)[0][-1])] if obs.any() else None, alts=alt_k)
+    return obs
+
+
+def _visible_now(c: dict, kind, moon_matters: bool, illum: float, minalt: float, lat, lon, when, hz) -> None:
+    """A candidate's altitude and direction at `when`, whether it is up then, and how well it shows."""
+    a1, z1 = alt_az_arrays(np.array([c["ra"]]), np.array([c["dec"]]), lat, lon, [when])
+    sun_now = sky.sun_alt(when, lat, lon)
+    c["now_alt"], c["now_az"] = float(a1[0, 0]), float(z1[0, 0])
+    c["up_now"] = (c["now_alt"] >= minalt and c["now_alt"] >= sky.horizon_alt(hz, c["now_az"])
+                   and sun_now < KIND_DARK.get(kind, -18.0))
+    m_now = sky.moon_alt(when, lat, lon)
+    msep_now = sky.separation(c["ra"], c["dec"], m_now[1], m_now[2])
+    mfn = 1.0 if (not moon_matters or m_now[0] <= 0 or illum < 0.05) else \
+        max(0.1, 1 - 0.8 * illum * (1.0 if msep_now < 60 else 0.6))
+    c["vis"] = math.sin(math.radians(max(c["now_alt"], 0))) * mfn if c["up_now"] else 0.0
+
+
+def _moon_now(mc: dict, minalt: float, lat, lon, when, hz) -> None:
+    """The Moon's altitude and direction at `when`, whether it is up then, and how well it shows."""
+    m_now = sky.moon_alt(when, lat, lon)
+    mc["now_alt"] = m_now[0]
+    mc["now_az"] = sky.alt_az(m_now[1], m_now[2], lat, lon, when, of_date=True)[1]
+    mc["up_now"] = (m_now[0] >= minalt and m_now[0] >= sky.horizon_alt(hz, mc["now_az"])
+                    and sky.sun_alt(when, lat, lon) < KIND_DARK[T.MOON])
+    mc["vis"] = math.sin(math.radians(max(m_now[0], 0))) if mc["up_now"] else 0.0
+
+
+def _moon_target(j, sun, moon_alt, minalt: float, lat, lon, ss, step, ts, when, hz) -> dict:
+    """The Moon as a target: its night, best moment and (with `when`) how it shows then."""
+    mo = O.moon_position(np.array([j]))
+    t = T.Target("Moon", T.MOON, "Moon", "Moon", command=sky.MOON)
+    mdark = sun < KIND_DARK[T.MOON]
+    mhigh = mdark & (moon_alt >= minalt)
+    mobs = mhigh
+    if hz:
+        maz = np.array([sky.alt_az(*sky.moon_radec(tk)[:2], lat, lon, tk, of_date=True)[1] for tk in ts])
+        mobs = mhigh & (moon_alt >= sky.horizon_alt(hz, maz))
+    mc = {"target": t, "ra": float(mo["ra"][0]), "dec": float(mo["dec"][0]), "mag": float(mo["mag"][0]),
+          "night": {"ang_diam": float(mo["ang_diam"][0]), "illum": float(mo["illum"][0])},
+          "hours": float(mobs.sum() * step / 60), "hours_blocked": float((mhigh & ~mobs).sum() * step / 60),
+          "moon_sep": 0.0, "alts": moon_alt}
+    pool = np.where(mobs)[0] if mobs.any() else np.arange(len(ts))
+    b = int(pool[np.argmax(moon_alt[pool])])
+    mc.update(best=ts[b], max_alt=float(moon_alt[b]), best_az=0.0,
+              obs_from=ts[int(np.where(mobs)[0][0])] if mobs.any() else None,
+              obs_to=ts[int(np.where(mobs)[0][-1])] if mobs.any() else None)
+    mc["best_az"] = sky.alt_az(*sky.moon_radec(ts[b])[:2], lat, lon, ts[b], of_date=True)[1]
+    if when is not None:
+        _moon_now(mc, minalt, lat, lon, when, hz)
+    else:
+        mc["vis"] = _session(np.sin(np.radians(moon_alt[mobs])), step, ss)
+    return mc
+
+
 def _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss, step, sun, ts, when, hz=()):
     """Each candidate's altitude through the night (fixed positions for the night; the Moon per step).
     hz is the site's horizon profile ([azimuth, altitude] points): a target behind it doesn't count as up."""
@@ -271,62 +345,15 @@ def _altitudes(cands, illum, j, kinds, lat, lon, moon_alt, moon_dec, moon_ra, ss
         kind = c["target"].kind
         dark = sun < KIND_DARK.get(kind, -18.0)
         moon_matters = kind not in (T.PLANET, T.MOON)
-        mf = np.ones(len(ts))
-        if moon_matters and illum >= 0.05:
-            up = moon_alt > 0
-            mf = np.where(up, np.maximum(0.1, 1 - 0.8 * illum * np.where(msep[k] < 60, 1.0, 0.6)), 1.0)
-        high = dark & (alt[k] >= minalt)
-        obs = high & (alt[k] >= sky.horizon_alt(hz, az[k])) if hz else high
-        c["hours"] = float(obs.sum() * step / 60)
-        c["hours_blocked"] = float((high & ~obs).sum() * step / 60)
-        pool = np.where(obs)[0] if obs.any() else (np.where(dark)[0] if dark.any() else np.arange(len(ts)))
-        b = int(pool[np.argmax(alt[k][pool])])
-        c.update(best=ts[b], max_alt=float(alt[k][b]), best_az=float(az[k][b]), moon_sep=float(msep[k][b]),
-                 obs_from=ts[int(np.where(obs)[0][0])] if obs.any() else None,
-                 obs_to=ts[int(np.where(obs)[0][-1])] if obs.any() else None, alts=alt[k])
+        mf = _moon_factor(moon_matters, illum, moon_alt, msep[k], len(ts))
+        obs = _night_window(c, dark, alt[k], az[k], msep[k], minalt, hz, step, ts)
         if when is not None:
-            a1, z1 = alt_az_arrays(np.array([c["ra"]]), np.array([c["dec"]]), lat, lon, [when])
-            sun_now = sky.sun_alt(when, lat, lon)
-            c["now_alt"], c["now_az"] = float(a1[0, 0]), float(z1[0, 0])
-            c["up_now"] = (c["now_alt"] >= minalt and c["now_alt"] >= sky.horizon_alt(hz, c["now_az"])
-                           and sun_now < KIND_DARK.get(kind, -18.0))
-            m_now = sky.moon_alt(when, lat, lon)
-            msep_now = sky.separation(c["ra"], c["dec"], m_now[1], m_now[2])
-            mfn = 1.0 if (not moon_matters or m_now[0] <= 0 or illum < 0.05) else \
-                max(0.1, 1 - 0.8 * illum * (1.0 if msep_now < 60 else 0.6))
-            c["vis"] = math.sin(math.radians(max(c["now_alt"], 0))) * mfn if c["up_now"] else 0.0
+            _visible_now(c, kind, moon_matters, illum, minalt, lat, lon, when, hz)
         else:
             c["vis"] = _session(np.sin(np.radians(alt[k][obs])) * mf[obs], step, ss)
     # the Moon as a target
     if T.MOON in kinds:
-        mo = O.moon_position(np.array([j]))
-        t = T.Target("Moon", T.MOON, "Moon", "Moon", command=sky.MOON)
-        mdark = sun < KIND_DARK[T.MOON]
-        mhigh = mdark & (moon_alt >= minalt)
-        mobs = mhigh
-        if hz:
-            maz = np.array([sky.alt_az(*sky.moon_radec(tk)[:2], lat, lon, tk, of_date=True)[1] for tk in ts])
-            mobs = mhigh & (moon_alt >= sky.horizon_alt(hz, maz))
-        mc = {"target": t, "ra": float(mo["ra"][0]), "dec": float(mo["dec"][0]), "mag": float(mo["mag"][0]),
-              "night": {"ang_diam": float(mo["ang_diam"][0]), "illum": float(mo["illum"][0])},
-              "hours": float(mobs.sum() * step / 60), "hours_blocked": float((mhigh & ~mobs).sum() * step / 60),
-              "moon_sep": 0.0, "alts": moon_alt}
-        pool = np.where(mobs)[0] if mobs.any() else np.arange(len(ts))
-        b = int(pool[np.argmax(moon_alt[pool])])
-        mc.update(best=ts[b], max_alt=float(moon_alt[b]), best_az=0.0,
-                  obs_from=ts[int(np.where(mobs)[0][0])] if mobs.any() else None,
-                  obs_to=ts[int(np.where(mobs)[0][-1])] if mobs.any() else None)
-        mc["best_az"] = sky.alt_az(*sky.moon_radec(ts[b])[:2], lat, lon, ts[b], of_date=True)[1]
-        if when is not None:
-            m_now = sky.moon_alt(when, lat, lon)
-            mc["now_alt"] = m_now[0]
-            mc["now_az"] = sky.alt_az(m_now[1], m_now[2], lat, lon, when, of_date=True)[1]
-            mc["up_now"] = (m_now[0] >= minalt and m_now[0] >= sky.horizon_alt(hz, mc["now_az"])
-                            and sky.sun_alt(when, lat, lon) < KIND_DARK[T.MOON])
-            mc["vis"] = math.sin(math.radians(max(m_now[0], 0))) if mc["up_now"] else 0.0
-        else:
-            mc["vis"] = _session(np.sin(np.radians(moon_alt[mobs])), step, ss)
-        cands.append(mc)
+        cands.append(_moon_target(j, sun, moon_alt, minalt, lat, lon, ss, step, ts, when, hz))
     return minalt
 
 

@@ -162,9 +162,10 @@ in the **Settings** tab [19]:
 | To change | Setting |
 |---|---|
 | How far out the natural corona keeps its inner structure | `hdr.natural_compression_radius` (in lunar radii) and `hdr.natural_radial_compression` |
-| The enhanced corona's strength and colour | `hdr.enhanced_strength`, `hdr.enhanced_saturation` |
+| How much the natural corona brings out streamers and loops | `hdr.natural_local_contrast`, `hdr.natural_local_contrast_scale` (in lunar radii) |
+| The enhanced corona's strength, colour and smoothing | `hdr.enhanced_strength`, `hdr.enhanced_saturation`, `hdr.enhanced_denoise` |
 | Where the corona fades out at the edge of the data | `hdr.fade_snr`, `hdr.fade_edge` |
-| Which pictures, and which Moon | `hdr.looks`, `hdr.moon` |
+| Which pictures, which Moon, and how big the black Moon is | `hdr.looks`, `hdr.moon`, `hdr.moon_disk` |
 | How the phases are laid out and turned | `composite.layouts`, `composite.orientation` (`zenith`, `north` or `camera`) |
 | A lunar eclipse's phases: each toned on its own, or on one scale | `composite.lunar_brightness` (`each` or `true`) |
 | How dark the umbra is beside the sunlit Moon | `lunar.shadow_level` |
@@ -262,6 +263,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.resolution` | `"full"` | Full: demosaiced, full detail. half: 2x2 superpixels, faster and less memory. Choices: `"full"`, `"half"`. |
 | `hdr.looks` | `["natural", "enhanced"]` | Corona pictures to make: natural (as seen) and/or enhanced (fine structure brought out). Choices: `["natural", "enhanced"]`, `["natural"]`, `["enhanced"]`. |
 | `hdr.moon` | `["black", "earthshine"]` | Moon in the corona pictures: black, and/or showing earthshine detail. Choices: `["black", "earthshine"]`, `["black"]`, `["earthshine"]`. |
+| `hdr.moon_disk` | `"moon"` | Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences). Choices: `"moon"`, `"sun"`, `"prominences"`. |
 | `hdr.outputs` | `{"tiff16": true, "jpeg": true, "float32": true}` | File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data). |
 | `hdr.contacts` | `true` | Also make diamond-ring and Baily's-beads pictures from the contact frames. |
 | `hdr.crop` | `"auto"` | Auto: crop to the area with data. none: keep the full frame. Choices: `"auto"`, `"none"`. |
@@ -277,15 +279,18 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.natural_radial_compression` | `0.3` | Natural look: 0 = pure tone curve; higher evens out the corona's steep radial falloff. |
 | `hdr.natural_compression_radius` | `2.2` | Natural look: the radial compression stops here (lunar radii), so the sky stays dark. |
 | `hdr.fade_snr` | `[6.0, 25.0]` | Pictures fade to black as the signal-to-noise ratio falls from the 2nd value to the 1st. |
-| `hdr.fade_edge` | `0.04` | ...and over this distance (lunar radii) from the edge of the data. |
+| `hdr.fade_edge` | `0.25` | ...and over this distance (lunar radii) inside the edge of the data, measured toward the Sun. |
 | `hdr.clip_sigma` | `2.5` | Outlier rejection (sigma) within each exposure run (satellites, hot pixels). |
 | `hdr.alpha_adu_per_e_iso100` | `0.42` | Sensor gain at ISO 100 (ADU per electron), for noise weighting. |
 | `hdr.natural_softness` | `1.0` | Natural look: above 1 brighter outer corona, below 1 more contrast. |
 | `hdr.natural_gamma` | `1.0` | Natural look: gamma on the final tones (above 1 darker midtones, below 1 brighter). |
 | `hdr.natural_saturation` | `1.0` | Natural look: colour saturation (0 = grey). |
+| `hdr.natural_local_contrast` | `1.5` | Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve). |
+| `hdr.natural_local_contrast_scale` | `0.15` | Natural look: the largest structures brought out (lunar radii). |
 | `hdr.enhanced_strength` | `1.0` | Enhanced look: how strongly fine structure is brought out. |
 | `hdr.enhanced_scales` | `[2, 6, 18]` | Enhanced look: structure sizes (pixels) brought out. |
 | `hdr.enhanced_saturation` | `0.5` | Enhanced look: colour saturation (0 = grey). |
+| `hdr.enhanced_denoise` | `0.001` | Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off. |
 | `hdr.earthshine_runs` | `3` | The longest exposure runs used for the earthshine Moon. |
 | `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. |
 | `hdr.jpeg_quality` | `95` | JPEG quality (1-100). |

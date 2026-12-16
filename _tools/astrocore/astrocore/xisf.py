@@ -101,6 +101,21 @@ def header(path) -> tuple[dict, dict]:
     path = Path(path)
     root, size = _xml(path)
     img = _image(root, path)
+    hdr, props, cfa = _image_keywords(img)
+    _fill_from_properties(hdr, props, cfa)
+    w, h, ch = _geometry(img, path)
+    loc = (img.get("location") or "").split(":")
+    info = {"width": w, "height": h, "channels": ch, "sample_format": img.get("sampleFormat", ""),
+            "color_space": img.get("colorSpace", "Gray"), "storage": img.get("pixelStorage", "Planar"),
+            "byte_order": img.get("byteOrder", "little"), "location": loc, "compression": img.get("compression"),
+            "bounds": img.get("bounds"), "cfa": cfa, "size": size, "data_end": _data_end(loc), "properties": props,
+            "element": img}
+    return hdr, info
+
+
+def _image_keywords(img: ET.Element) -> tuple[dict, dict, str | None]:
+    """The image's FITS keywords (the first of each, without COMMENT and HISTORY), its XISF properties
+    (id -> value) and its colour filter array pattern (None without one)."""
     hdr: dict = {}
     props: dict = {}
     cfa = None
@@ -114,6 +129,12 @@ def header(path) -> tuple[dict, dict]:
             props[el.get("id", "")] = el.get("value") if el.get("value") is not None else (el.text or "")
         elif t == "ColorFilterArray":
             cfa = (el.get("pattern") or "").upper() or None
+    return hdr, props, cfa
+
+
+def _fill_from_properties(hdr: dict, props: dict, cfa: str | None) -> None:
+    """Fill keywords the FITS keywords lack from the XISF properties (_PROPS; a number that won't read is
+    left out) and BAYERPAT from a four-letter colour filter array."""
     for pid, (key, factor) in _PROPS.items():
         if key in hdr or pid not in props:
             continue
@@ -126,27 +147,29 @@ def header(path) -> tuple[dict, dict]:
         hdr[key] = v
     if cfa and "BAYERPAT" not in hdr and len(cfa) == 4:
         hdr["BAYERPAT"] = cfa
+
+
+def _geometry(img: ET.Element, path: Path) -> tuple[int, int, int]:
+    """Width, height and channels (1 when not given) from the image's geometry; ValueError when it is
+    missing, unreadable or not positive."""
     try:
         geo = [int(x) for x in (img.get("geometry") or "").split(":")]
     except ValueError:
         geo = []
     if len(geo) < 2 or any(g <= 0 for g in geo):
         raise ValueError(f"{path.name}: the XISF image has no usable geometry ({img.get('geometry')!r})")
-    w, h = geo[0], geo[1]
-    ch = geo[2] if len(geo) > 2 else 1
-    loc = (img.get("location") or "").split(":")
-    data_end = None
+    return geo[0], geo[1], geo[2] if len(geo) > 2 else 1
+
+
+def _data_end(loc: list[str]) -> int | None:
+    """Where an attached image's data ends in the file (position + size); None when it isn't attached or
+    the numbers don't read."""
     if loc[0] == "attachment" and len(loc) >= 3:
         try:
-            data_end = int(loc[1]) + int(loc[2])
+            return int(loc[1]) + int(loc[2])
         except ValueError:
-            data_end = None
-    info = {"width": w, "height": h, "channels": ch, "sample_format": img.get("sampleFormat", ""),
-            "color_space": img.get("colorSpace", "Gray"), "storage": img.get("pixelStorage", "Planar"),
-            "byte_order": img.get("byteOrder", "little"), "location": loc, "compression": img.get("compression"),
-            "bounds": img.get("bounds"), "cfa": cfa, "size": size, "data_end": data_end, "properties": props,
-            "element": img}
-    return hdr, info
+            return None
+    return None
 
 
 def damage(path) -> str | None:

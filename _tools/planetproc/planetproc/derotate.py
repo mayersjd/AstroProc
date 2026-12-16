@@ -371,24 +371,12 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
     planet = rec["planet"]
     prof = planet_profile(cfg, planet)
     dc = cfg["derotate"]
-    result = {k: rec.get(k) for k in ("id", "planet", "kind", "camera", "date", "start_utc", "duration_s",
-                                      "files", "members")}
-    result.update(tool=TOOL, version=__version__, output=str(out), base=rec["output"],
-                  previous=str(prev) if prev else None, warnings=[])
-    cm = ephem.central_meridian_at(planet, dt.datetime.fromtimestamp(tgt["mid"], dt.timezone.utc))
-    if cm:                                           # at the time the stacks are derotated to
-        result["central_meridian"] = cm
+    result = _first_result(rec, tgt, planet, out, prev)
     gear = tgt["res"].get("gear")
-    if gear is not None:
-        result["gear"] = dict(gear, mismatches=list(gear.get("mismatches") or []))
     try:
         shape = tgt["image"].shape
         g = globe(tgt["disc"], planet, tgt["mid"])
-        span = (max(s["mid"] for s in used) - min(s["mid"] for s in used)) / 60.0
-        cm_txt = ephem.central_meridian_text(result.get("central_meridian"))
-        prog.log(f"[{planet}] {rec['id']}  ({len(used)} stacks over {span:.0f} min, derotated to "
-                 f"{_iso(tgt['mid'])[11:16]} UTC, the time of {tgt['rec']['id']}"
-                 + (f", {cm_txt}" if cm_txt else "") + ")")
+        _announce(rec, tgt, used, planet, result, prog)
         others = [s for s in used if s is not tgt]
         # the limb darkening first, with the outline's axis (on a round disc any: mu doesn't depend on it)
         g["limb_k"] = limb_darkening(tgt["image"], g, (-g["long_axis_deg"] + 90.0) % 360.0)
@@ -403,16 +391,7 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
         p = pole["refined"] if pole["refined"] is not None else pole["pole_deg"]
         gains(tgt, used, g, p)
         image, noise, info = at_time(used, g, p, tgt["mid"], prof, planet, float(dc["residual"]), shape)
-        result["derotated"] = {
-            "target": tgt["rec"]["id"], "time_utc": _iso(tgt["mid"]),
-            "rotation_period_h": prof.get("rotation_period_h"), "pole_deg": p,
-            "pole_from": "the disc's outline and the stacks" if (g["polar_ratio"] < FLAT_ENOUGH or planet == "Saturn")
-            else "the stacks", "axis_tilt_deg": round(g["tilt_deg"], 2), "limb_darkening_k": round(g["limb_k"], 3), "fit": pole,
-            "max_turn_deg": dc["max_turn_deg"], "residual": dc["residual"],
-            "stacks": [dict(i, disc_px=round(s["disc"]["diameter"], 1), factor=round(s["factor"], 4),
-                            registered=bool(s["registered"]), gain=[round(float(x), 4) for x in s["gain"]],
-                            minutes_from_target=round((s["mid"] - tgt["mid"]) / 60, 2))
-                       for s, i in zip(used, info, strict=True)]}
+        result["derotated"] = _derotated_record(tgt, used, info, g, p, pole, planet, prof, dc)
         prog.log(f"    the axis at {p:.0f} degrees in the picture (tilted {g['tilt_deg']:+.1f} towards us); "
                  "turns " + ", ".join(f"{i['turn_deg']:+.0f}" for i in info) + " degrees")
         Path(out).mkdir(parents=True, exist_ok=True)
@@ -429,6 +408,45 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     result["elapsed_s"] = round(time.time() - t0, 1)
     return rec, result
+
+
+def _first_result(rec: dict, tgt: dict, planet: str, out, prev) -> dict:
+    """The result's record before derotating: the group's details, the central meridian at the target's
+    time and the target's gear."""
+    result = {k: rec.get(k) for k in ("id", "planet", "kind", "camera", "date", "start_utc", "duration_s",
+                                      "files", "members")}
+    result.update(tool=TOOL, version=__version__, output=str(out), base=rec["output"],
+                  previous=str(prev) if prev else None, warnings=[])
+    cm = ephem.central_meridian_at(planet, dt.datetime.fromtimestamp(tgt["mid"], dt.timezone.utc))
+    if cm:                                           # at the time the stacks are derotated to
+        result["central_meridian"] = cm
+    gear = tgt["res"].get("gear")
+    if gear is not None:
+        result["gear"] = dict(gear, mismatches=list(gear.get("mismatches") or []))
+    return result
+
+
+def _announce(rec: dict, tgt: dict, used: list, planet: str, result: dict, prog) -> None:
+    """Log what is derotated: how many stacks over how long, to which time and central meridian."""
+    span = (max(s["mid"] for s in used) - min(s["mid"] for s in used)) / 60.0
+    cm_txt = ephem.central_meridian_text(result.get("central_meridian"))
+    prog.log(f"[{planet}] {rec['id']}  ({len(used)} stacks over {span:.0f} min, derotated to "
+             f"{_iso(tgt['mid'])[11:16]} UTC, the time of {tgt['rec']['id']}"
+             + (f", {cm_txt}" if cm_txt else "") + ")")
+
+
+def _derotated_record(tgt, used, info, g, p, pole, planet, prof, dc) -> dict:
+    """The result's 'derotated' record: the target, the axis and how it was found, and each stack's turn."""
+    return {
+        "target": tgt["rec"]["id"], "time_utc": _iso(tgt["mid"]),
+        "rotation_period_h": prof.get("rotation_period_h"), "pole_deg": p,
+        "pole_from": "the disc's outline and the stacks" if (g["polar_ratio"] < FLAT_ENOUGH or planet == "Saturn")
+        else "the stacks", "axis_tilt_deg": round(g["tilt_deg"], 2), "limb_darkening_k": round(g["limb_k"], 3), "fit": pole,
+        "max_turn_deg": dc["max_turn_deg"], "residual": dc["residual"],
+        "stacks": [dict(i, disc_px=round(s["disc"]["diameter"], 1), factor=round(s["factor"], 4),
+                        registered=bool(s["registered"]), gain=[round(float(x), 4) for x in s["gain"]],
+                        minutes_from_target=round((s["mid"] - tgt["mid"]) / 60, 2))
+                   for s, i in zip(used, info, strict=True)]}
 
 
 def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, lossy, finish_frame, prog, look=None):

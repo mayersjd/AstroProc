@@ -297,15 +297,8 @@ STACK_MEMORY = {
 }
 
 
-def run_one(name: str, frames: list[dict], transform: str, cal_dir: Path, out_dir: Path, shape, ref: dict,
-            patterns: dict, settings: dict, rep, workers: int, anim_bins: int = 0, meta: dict | None = None,
-            anim_scale: float | None = None) -> dict:
-    ss = settings["stack"]
-    t0 = time.time()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    work = out_dir / "_work"
-    work.mkdir(exist_ok=True)
-    order = sorted(frames, key=lambda f: f["time_min"])
+def _work_chunks(order: list[dict], anim_bins: int, workers: int) -> list[list[dict]]:
+    """The frames each worker takes, in time order (whole animation bins when animating)."""
     if anim_bins:
         # consecutive frames per animation bin (unless the caller binned them, e.g. by time); a worker
         # takes whole bins
@@ -318,28 +311,39 @@ def run_one(name: str, frames: list[dict], transform: str, cal_dir: Path, out_di
         chunks = [[f for f in order if a <= f["bin"] < b] for a, b in zip(split[:-1], split[1:], strict=True)]
     else:
         chunks = [order[i::workers] for i in range(workers)]
-    chunks = [c for c in chunks if c]
-    base = {"cal_dir": str(cal_dir), "shape": list(shape), "ref_bg": ref["bg"], "sat_level": ss["saturation_level"],
+    return [c for c in chunks if c]
+
+
+def _accumulate_options(cal_dir: Path, shape, ref: dict, patterns: dict, transform: str, settings: dict,
+                        frames: list[dict], anim_bins: int, anim_scale: float | None) -> dict:
+    """What every accumulate worker needs to know."""
+    ss = settings["stack"]
+    return {"cal_dir": str(cal_dir), "shape": list(shape), "ref_bg": ref["bg"], "sat_level": ss["saturation_level"],
             "interp": ss["interpolation"], "clip_sigma": ss["clip_sigma"], "min_clip_frames": ss["min_clip_frames"],
             "patterns": patterns, "transform": transform,
             "anim_scale": (anim_scale or ss["animation_scale"]) if anim_bins else None,
             "precision": settings["stack"].get("_precision", "double"),
             "trail_mask": _dstack.trail_mode(ss) == "mask" and _dstack.trail_options(ss) is not None
             and any(f.get("trails") for f in frames)}
-    res = _dstack.two_pass(accumulate, chunks, {**base, "anim_scale": None}, shape, int(ss.get("_bands", 1) or 1),
-                           work, rep, name, keep=("sw", "swcov", "swsat", "swex", "ncount")
-                           + (("ntrail",) if base["trail_mask"] else ()),
-                           first_band={"anim_scale": base["anim_scale"]}, first_keys=("anim",))
+
+
+def _trail_fraction(n: np.ndarray, ntrail) -> np.ndarray | None:
+    """The share of each pixel's values masked as trails (None when trails weren't masked)."""
+    if ntrail is None:
+        return None
+    tot = n + ntrail
+    return np.where(tot > 0, ntrail / np.maximum(tot, 1), 0).astype(np.float32)
+
+
+def _stack_maps(res: dict, frames: list[dict], work: Path, out_dir: Path) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Finish the stack in place, save its maps, and return the stack, its valid pixels and the map figures."""
     stack, sw, cover_w, sat_w, ex_w = res["stack"], res["sw"], res["swcov"], res["swsat"], res["swex"]
-    ncount, nrej, anim, ntrail = res["ncount"], res["nrej"], res.get("anim"), res.get("ntrail")
-    del res
+    ncount, nrej, ntrail = res["ncount"], res["nrej"], res.get("ntrail")
+    res.clear()
     n = ncount.astype(np.float32)
     del ncount
-    trail_frac = None
-    if ntrail is not None:
-        tot = n + ntrail
-        trail_frac = np.where(tot > 0, ntrail / np.maximum(tot, 1), 0).astype(np.float32)
-        del tot, ntrail
+    trail_frac = _trail_fraction(n, ntrail)
+    del ntrail
     have = sw > 0
     wsum = float(sum(f["w"] for f in frames))
     covered = cover_w > 0
@@ -367,12 +371,18 @@ def run_one(name: str, frames: list[dict], transform: str, cal_dir: Path, out_di
                         depth=depth.astype(np.float16), saturated=sat_frac.astype(np.float16),
                         excluded=ex_frac.astype(np.float16), hole=hole, rejected=rej_frac.astype(np.float16), **extra)
     del extra
-    rejected_fraction = float(rej_frac[valid].mean()) if valid.any() else 0
-    hole_fraction = float(hole[covered].mean()) if covered.any() else 0.0
-    saturated_everywhere = int(sat_all.sum())
+    figures = {"rejected_fraction": float(rej_frac[valid].mean()) if valid.any() else 0,
+               "hole_fraction": float(hole[covered].mean()) if covered.any() else 0.0,
+               "saturated_everywhere": int(sat_all.sum()), "masked_fraction": masked_fraction}
     # only the stack and its valid pixels from here on: the maps are saved, and the pictures need
     # memory of their own (a large sensor's main process peaks here)
     del sw, cover_w, sat_w, ex_w, sat_frac, ex_frac, rej_frac, depth, have, covered, hole, sat_all
+    return stack, valid, figures
+
+
+def _stack_images(stack: np.ndarray, valid: np.ndarray, out_dir: Path, frames: list[dict], transform: str,
+                  meta: dict | None) -> tuple[list, list[float]]:
+    """Write the stack's float TIFF, FITS and previews; return the pictures and the background noise."""
     images = [write_float(out_dir / "stack_float32.tif", stack)]
     meta = meta or {}
     images.append(write_fits(out_dir / "stack.fits", stack, {
@@ -384,10 +394,17 @@ def run_one(name: str, frames: list[dict], transform: str, cal_dir: Path, out_di
     images += pv["images"]
     sv = _frames.block_mean(valid.astype(np.float32), 8) > 0.99
     bg_noise = [_stars.robust_noise(np.where(sv, _frames.block_mean(stack[..., c], 8), np.nan)) for c in range(3)]
+    return images, bg_noise
+
+
+def _stack_report(name: str, frames: list[dict], transform: str, ref: dict, patterns: dict, bg_noise: list,
+                  figures: dict, t0: float, out_dir: Path, rep) -> dict:
+    """Write and log the stack's report."""
+    masked_fraction = figures["masked_fraction"]
     report = {"stack": name, "aligned_on": "comet" if transform == "m_comet" else "stars", "frames_used": len(frames),
               "reference": ref["path"], "fixed_pattern": {g: bool(p) for g, p in patterns.items()},
-              "stack_noise_rgb_8px": bg_noise, "rejected_fraction": rejected_fraction,
-              "hole_fraction": hole_fraction, "saturated_everywhere_px": saturated_everywhere,
+              "stack_noise_rgb_8px": bg_noise, "rejected_fraction": figures["rejected_fraction"],
+              "hole_fraction": figures["hole_fraction"], "saturated_everywhere_px": figures["saturated_everywhere"],
               "seconds": round(time.time() - t0, 1)}
     if masked_fraction is not None:
         report["trails_masked_fraction"] = round(masked_fraction, 6)
@@ -395,6 +412,29 @@ def run_one(name: str, frames: list[dict], transform: str, cal_dir: Path, out_di
     rep.info(f"{name}: {len(frames)} frames, {report['rejected_fraction'] * 100:.2f}% of values rejected, "
              f"{report['saturated_everywhere_px']} px saturated in every frame ({report['seconds']:.0f} s)"
              + (f"; {masked_fraction * 100:.2f}% of values masked as trails" if masked_fraction is not None else ""))
+    return report
+
+
+def run_one(name: str, frames: list[dict], transform: str, cal_dir: Path, out_dir: Path, shape, ref: dict,
+            patterns: dict, settings: dict, rep, workers: int, anim_bins: int = 0, meta: dict | None = None,
+            anim_scale: float | None = None) -> dict:
+    ss = settings["stack"]
+    t0 = time.time()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    work = out_dir / "_work"
+    work.mkdir(exist_ok=True)
+    order = sorted(frames, key=lambda f: f["time_min"])
+    chunks = _work_chunks(order, anim_bins, workers)
+    base = _accumulate_options(cal_dir, shape, ref, patterns, transform, settings, frames, anim_bins, anim_scale)
+    res = _dstack.two_pass(accumulate, chunks, {**base, "anim_scale": None}, shape, int(ss.get("_bands", 1) or 1),
+                           work, rep, name, keep=("sw", "swcov", "swsat", "swex", "ncount")
+                           + (("ntrail",) if base["trail_mask"] else ()),
+                           first_band={"anim_scale": base["anim_scale"]}, first_keys=("anim",))
+    anim = res.get("anim")
+    stack, valid, figures = _stack_maps(res, frames, work, out_dir)
+    del res
+    images, bg_noise = _stack_images(stack, valid, out_dir, frames, transform, meta)
+    report = _stack_report(name, frames, transform, ref, patterns, bg_noise, figures, t0, out_dir, rep)
     result = {"stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg"),
               "images": images, "report": report}
     if anim:
@@ -537,21 +577,11 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
         return {"status": "too_few_frames", "frames": len(frames)}
     ref = next(f for f in frames if f["path"] == loc["reference"])
     from astrocore import frames as F
-    from astrocore import resources
     mosaic, meta0 = F.read_mosaic(Path(ref["path"]))
     shape = mosaic.shape
     cfa = meta0["cfa"]
     del mosaic
-    px = int(shape[0] * shape[1])
-    cap = max(1, min(3, (os.cpu_count() or 2) - 1))
-    prec = resources.sum_precision(ss.get("sum_precision", "auto"), px, ss["workers"] or cap)
-    ss["_precision"] = prec
-    kind = f"stack_{prec}"
-    bands, workers = resources.stack_plan(ss.get("bands", "auto"), ss["workers"], px, STACK_MEMORY[prec], kind,
-                                          cap=cap, reporter=rep, what="stacking")
-    ss["_bands"] = bands
-    if prec == "single":
-        rep.info("memory is short: stacking with single-precision sums")
+    workers = _plan_memory(shape, ss, rep)
     sdir = out / "stacks"
     sdir.mkdir(parents=True, exist_ok=True)
     star_ok = loc.get("star_stack") and all(f["m_star"] is not None for f in frames)
@@ -562,46 +592,14 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     patterns, pinfo = _light_patterns(cal_dir, cfa, frames, ref, rep, sdir, shape, ss, star_ok, workers)
 
     def calibration_checks(star_stack=None, star_valid=None) -> list[dict]:
-        """The calibration check (astrocore.calcheck): dust the flat missed, from each group's
-        pattern, away from bright objects in the star stack."""
-        from astrocore import calcheck
-        found = []
-        by_group: dict[str, list[dict]] = {}
-        for f in frames:
-            by_group.setdefault(f["group"], []).append(f)
-        for g, fs in sorted(by_group.items()):
-            pat = np.load(patterns[g]).astype(np.float32) if patterns.get(g) else None
-            info = pinfo.get(g) or {"used": False, "reason": "stack.pattern_removal is off" if not ss["pattern_removal"]
-                                    else ("no star alignment" if not star_ok else "too few frames")}
-            found += calcheck.stack_check(out, g, pat, fs, sdir / f"calibration_check_{g}.jpg", info, rep,
-                                          star_stack, star_valid)
-            del pat
-        return found
+        return _calibration_checks(out, frames, patterns, pinfo, ss, star_ok, sdir, rep, star_stack, star_valid)
 
     meta = {"object": object_name, "date_obs": min(f["timestamp"] for f in frames),
             "total_exposure_s": sum(f["exposure_s"] for f in frames)}
     anim_n, cal_check, cframes, results, sframes = _star_stack(
             cal_dir, calibration_checks, frames, meta, patterns, ref, rep, scale, sdir, settings, shape, ss,
             star_ok, workers)
-    # ---- tail series: comet-aligned sums over time windows, to follow changes in the tail
-    series_n = 0
-    if ss["tail_series"]:
-        tms = [f["time_min"] for f in cframes]
-        span = max(tms) - min(tms)
-        win = float(ss["tail_series_min"])
-        if span >= 2 * win:
-            series_n = int(math.ceil((span + 1e-6) / win))
-            for f in cframes:
-                f["bin"] = min(series_n - 1, int((f["time_min"] - min(tms)) // win))
-            used = sorted({f["bin"] for f in cframes})
-            remap = {b: i for i, b in enumerate(used)}
-            for f in cframes:
-                f["bin"] = remap[f["bin"]]
-            series_n = len(used)
-        if series_n < 2:
-            series_n = 0
-            for f in cframes:
-                f.pop("bin", None)
+    series_n = _tail_bins(cframes, ss) if ss["tail_series"] else 0
     results["comet"] = run_one("comet", cframes, "m_comet", cal_dir, sdir / "comet", shape, ref, patterns, settings,
                                rep, workers, series_n, meta, anim_scale=float(ss["tail_series_scale"]))
     anim_info, series_info, trails = _stack_records(anim_n, cframes, loc, rep, results, sdir, sframes, ss)
@@ -612,3 +610,62 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     write_json(sdir / "stacks.json", summary)
     summary["images"] = [i for v in results.values() for i in v["images"]]
     return clean(summary)
+
+
+def _plan_memory(shape, ss: dict, rep) -> int:
+    """Pick the sums' precision and the bands for the memory there is (kept in ss as _precision and _bands);
+    returns the number of workers."""
+    from astrocore import resources
+    px = int(shape[0] * shape[1])
+    cap = max(1, min(3, (os.cpu_count() or 2) - 1))
+    prec = resources.sum_precision(ss.get("sum_precision", "auto"), px, ss["workers"] or cap)
+    ss["_precision"] = prec
+    kind = f"stack_{prec}"
+    bands, workers = resources.stack_plan(ss.get("bands", "auto"), ss["workers"], px, STACK_MEMORY[prec], kind,
+                                          cap=cap, reporter=rep, what="stacking")
+    ss["_bands"] = bands
+    if prec == "single":
+        rep.info("memory is short: stacking with single-precision sums")
+    return workers
+
+
+def _calibration_checks(out, frames, patterns, pinfo, ss, star_ok, sdir, rep, star_stack=None,
+                        star_valid=None) -> list[dict]:
+    """The calibration check (astrocore.calcheck): dust the flat missed, from each group's
+    pattern, away from bright objects in the star stack."""
+    from astrocore import calcheck
+    found = []
+    by_group: dict[str, list[dict]] = {}
+    for f in frames:
+        by_group.setdefault(f["group"], []).append(f)
+    for g, fs in sorted(by_group.items()):
+        pat = np.load(patterns[g]).astype(np.float32) if patterns.get(g) else None
+        info = pinfo.get(g) or {"used": False, "reason": "stack.pattern_removal is off" if not ss["pattern_removal"]
+                                else ("no star alignment" if not star_ok else "too few frames")}
+        found += calcheck.stack_check(out, g, pat, fs, sdir / f"calibration_check_{g}.jpg", info, rep,
+                                      star_stack, star_valid)
+        del pat
+    return found
+
+
+def _tail_bins(cframes: list[dict], ss: dict) -> int:
+    """The tail series: number the comet frames (their "bin") by time window, leaving out empty windows.
+    Returns the number of windows, 0 (and no bins) when there would be fewer than two."""
+    series_n = 0
+    tms = [f["time_min"] for f in cframes]
+    span = max(tms) - min(tms)
+    win = float(ss["tail_series_min"])
+    if span >= 2 * win:
+        series_n = int(math.ceil((span + 1e-6) / win))
+        for f in cframes:
+            f["bin"] = min(series_n - 1, int((f["time_min"] - min(tms)) // win))
+        used = sorted({f["bin"] for f in cframes})
+        remap = {b: i for i, b in enumerate(used)}
+        for f in cframes:
+            f["bin"] = remap[f["bin"]]
+        series_n = len(used)
+    if series_n < 2:
+        series_n = 0
+        for f in cframes:
+            f.pop("bin", None)
+    return series_n

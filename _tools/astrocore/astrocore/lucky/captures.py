@@ -226,15 +226,7 @@ def video_record(path: Path) -> dict:
     """One video's record: its source, SharpCap/FireCapture settings, frame count and times."""
     S = _sources()
     rec = {"files": [str(path)], "kind": path.suffix.lower().lstrip(".")}
-    settings = S.read_sharpcap_settings(path)
-    summ = S.settings_summary(settings)
-    rec.update({k: summ[k] for k in ("gain", "exposure_ms", "colour_space", "temperature_c", "frame_type")
-                if k in summ})
-    flt = summ.get("filter") or filter_from_name(path.stem)
-    if flt:
-        rec["filter"] = flt
-    if settings:
-        rec["settings_file"] = settings.get("_file")
+    summ = _video_settings(rec, path, S)
     try:
         src = S.open_source(str(path))
     except Exception as e:  # noqa: BLE001 - unreadable or unsupported
@@ -246,34 +238,65 @@ def video_record(path: Path) -> dict:
         inst = getattr(src, "instrument", None)
         rec["camera"] = (inst or summ.get("camera") or "").strip() or None
         rec["camera_model"] = rec["camera"]
-        start, end = S.parse_iso_utc(summ.get("start_utc")), S.parse_iso_utc(summ.get("end_utc"))
-        try:
-            ts = src.timestamps()
-        except Exception:  # noqa: BLE001
-            ts = None
-        if ts is not None and len(ts):
-            start, end = float(ts[0]), float(ts[-1])
-        if start is None:
-            start = getattr(src, "start_utc", None) or S.filename_time(path)
-        if end is None and start is not None:
-            if summ.get("duration_s"):
-                end = start + summ["duration_s"]
-            elif getattr(src, "fps", None):
-                end = start + src.n_frames / src.fps
+        start, end = _video_span(src, summ, path, S)
         rec["start_utc"] = fmt_utc(start)
         rec["duration_s"] = round(end - start, 3) if (start is not None and end is not None) else None
-        fps = getattr(src, "fps", None)
-        rec["fps"] = round(fps, 3) if fps else (round(src.n_frames / (end - start), 2)
-                                                if start is not None and end is not None and end > start else None)
+        rec["fps"] = _video_fps(src, start, end)
         if not rec.get("camera") and src.kind == "video":
-            # a phone or camera video: the camera from a still of the same name beside it (its EXIF)
-            sib = next((path.with_suffix(e) for e in (".jpg", ".JPG", ".jpeg") if path.with_suffix(e).exists()), None)
-            ex = exif_meta(sib) if sib else {}
-            rec["camera"] = ex.get("camera") or f"video {src.width}x{src.height}"
-            rec["camera_model"] = ex.get("camera_model")
+            _video_camera(rec, path, src)
     finally:
         src.close()
     return rec
+
+
+def _video_settings(rec: dict, path: Path, S) -> dict:
+    """Add the capture software's settings beside the video (gain, exposure, filter, ...) to rec;
+    returns their summary."""
+    settings = S.read_sharpcap_settings(path)
+    summ = S.settings_summary(settings)
+    rec.update({k: summ[k] for k in ("gain", "exposure_ms", "colour_space", "temperature_c", "frame_type")
+                if k in summ})
+    flt = summ.get("filter") or filter_from_name(path.stem)
+    if flt:
+        rec["filter"] = flt
+    if settings:
+        rec["settings_file"] = settings.get("_file")
+    return summ
+
+
+def _video_span(src, summ: dict, path: Path, S) -> tuple:
+    """The video's start and end (UTC seconds or None): from its frame times, else the settings, the
+    source or the file name, with the end from the duration or the frame rate."""
+    start, end = S.parse_iso_utc(summ.get("start_utc")), S.parse_iso_utc(summ.get("end_utc"))
+    try:
+        ts = src.timestamps()
+    except Exception:  # noqa: BLE001
+        ts = None
+    if ts is not None and len(ts):
+        start, end = float(ts[0]), float(ts[-1])
+    if start is None:
+        start = getattr(src, "start_utc", None) or S.filename_time(path)
+    if end is None and start is not None:
+        if summ.get("duration_s"):
+            end = start + summ["duration_s"]
+        elif getattr(src, "fps", None):
+            end = start + src.n_frames / src.fps
+    return start, end
+
+
+def _video_fps(src, start, end):
+    """The source's frame rate, or the frame count over the span when it has none."""
+    fps = getattr(src, "fps", None)
+    return round(fps, 3) if fps else (round(src.n_frames / (end - start), 2)
+                                      if start is not None and end is not None and end > start else None)
+
+
+def _video_camera(rec: dict, path: Path, src) -> None:
+    """A phone or camera video: the camera from a still of the same name beside it (its EXIF)."""
+    sib = next((path.with_suffix(e) for e in (".jpg", ".JPG", ".jpeg") if path.with_suffix(e).exists()), None)
+    ex = exif_meta(sib) if sib else {}
+    rec["camera"] = ex.get("camera") or f"video {src.width}x{src.height}"
+    rec["camera_model"] = ex.get("camera_model")
 
 
 def filter_from_name(stem: str) -> str | None:

@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.3.14
+
+- The lunar eclipse calculation (`eclipses.lunar`) is split into smaller helpers. Results are unchanged.
+
+## 1.3.13
+
+- The framing picture (`framing.png`) is drawn by smaller helpers. The picture is unchanged.
+
+## 1.3.12
+
+- The night's altitude chart (`altitude_chart`) is split into smaller helpers. The charts are unchanged.
+
+## 1.3.11
+
+- Split the solar eclipse shooting plan into smaller helpers; the plan is unchanged (#104).
+
+## 1.3.10
+
+- Split the night advice into smaller helpers; the notes are unchanged (#104).
+
+## 1.3.9
+
+- The lunar eclipse shooting plan (`shoot.lunar_plan`) is split into smaller helpers (complexity 29 to 8). The plan is unchanged.
+
+## 1.3.8
+
+- Split the sky list's altitude pass into smaller helpers. The sky list is unchanged (#104).
+
+## 1.3.7
+
+- Split the night-by-night plan (plan.nights) into smaller helpers; the plans are unchanged (#104)
+
 ## 1.3.6
 
 - Split the command line's main into smaller helpers; every command, message and exit code is unchanged (#104)

@@ -1270,16 +1270,8 @@ def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_
             settings, valid, x):
     """Step 3: colour: the plate solve, photometric colour from Gaia (or the camera's), and a neutral sky."""
     # 3. colour
-    cmode = str(fs["colour"]).lower()
-    if cmode not in ("auto", "photometric", "matrix", "none"):
-        rep.warning(f"unknown finish.colour '{fs['colour']}' (auto, photometric, matrix, none): using auto")
-        cmode = "auto"
-    cam = camera_colour(raw_for_colour) if cmode != "none" else \
-        {"source": None, "daylight_wb": [1, 1, 1], "matrix": np.eye(3).tolist(), "note": "colour: none"}
-    if cam.get("note"):
-        rep.warning(cam["note"])
-    elif cam.get("info"):
-        rep.info(cam["info"])
+    cmode = _colour_mode(fs, rep)
+    cam = _camera_matrix(cmode, raw_for_colour, rep)
     x = apply_matrix(x, cam["daylight_wb"], cam["matrix"])
     gains, n_st = (np.ones(3, np.float32), 0)
     balance = {"source": "none"}
@@ -1290,23 +1282,9 @@ def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_
     # 3b. photometric colour: star colours from Gaia
     photo = {"ok": False, "error": "not tried"}
     if cmode in ("auto", "photometric"):
-        if wcs is None:
-            photo = {"ok": False, "error": f"no plate solve ({solve_info['message']})"}
-        else:
-            from . import photocolour as _pc
-            try:
-                photo = _pc.calibrate(x, valid, sat, wcs, settings, _catalog_cache(library, settings, out_dir),
-                                      star_photometry)
-            except Exception as e:  # noqa: BLE001 - never lose the picture over the calibration
-                photo = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        photo = _photometric(cmode, wcs, solve_info, x, valid, sat, settings, library, out_dir, rep)
         if photo["ok"]:
-            gains = np.asarray(photo["gains"], np.float32)
-            n_st = photo["n"]
-            balance = {"source": "photometric", "stars": photo["n"], "matched": photo["matched"],
-                       "catalog": photo.get("catalog"), "scatter": photo["scatter"],
-                       "colour_slope": photo["colour_slope"], "white_k": photo["white_k"]}
-            rep.info(f"photometric colour: {photo['n']} stars matched to Gaia give R x{gains[0]:.3f} "
-                     f"B x{gains[2]:.3f} (a {photo['white_k']:.0f} K star is white)")
+            gains, n_st, balance = _photometric_balance(photo, rep)
         else:
             (rep.warning if cmode == "photometric" else rep.info)(
                 f"photometric colour not possible ({photo['error']}); star white balance instead")
@@ -1315,21 +1293,8 @@ def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_
     if photo["ok"]:
         mode = "none"                                   # the catalogue balance replaces the star balance
     if mode != "none":
-        own, n_st, n_dark = star_balance_ex(x, valid, sat)
-        book = ColourBook(library, settings) if library is not None else None
-        ref = book.reference(balance_key, exclude=object_name) if (book and balance_key) else None
-        if ref is None and book and balance_key:
-            ref = book.camera_reference(balance_key, exclude=object_name)
-        gains, balance = choose_balance(own, n_st, ref, mode, fs, dark_stars=n_dark)
-        if book and balance_key:
-            if balance["source"] == "image" and n_dark >= fs["balance_min_stars"]:
-                book.record(balance_key, object_name, own, n_st, n_dark)
-            elif balance["source"] == "equipment":
-                book.remove(balance_key, object_name)        # an unusual field never becomes the reference
-        if balance.get("note"):
-            rep.warning(balance["note"])
-        elif n_st < 10 and balance["source"] != "equipment":
-            rep.warning(f"only {n_st} usable stars for the white balance; daylight balance kept")
+        gains, balance, n_st = _star_white_balance(mode, fs, x, valid, sat, library, settings, balance_key,
+                                                   object_name, rep)
     x = x * gains
     # neutral sky: each colour's level on the darkest sky -> 0. Measured on a smoothed copy:
     # choosing the darkest pixels one by one would choose them partly by their noise, and the
@@ -1341,6 +1306,85 @@ def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_
     rep.info(f"colour: matrix from {Path(cam['source']).name if cam.get('source') else 'none'}, "
              f"{'photometric' if photo['ok'] else 'star'} balance R x{gains[0]:.3f} B x{gains[2]:.3f} ({n_st} stars)")
     return balance, cam, gains, n_st, photo, sky, solve_info, wcs, x
+
+
+def _colour_mode(fs, rep) -> str:
+    """finish.colour, with a warning and auto for an unknown one."""
+    cmode = str(fs["colour"]).lower()
+    if cmode not in ("auto", "photometric", "matrix", "none"):
+        rep.warning(f"unknown finish.colour '{fs['colour']}' (auto, photometric, matrix, none): using auto")
+        cmode = "auto"
+    return cmode
+
+
+def _camera_matrix(cmode: str, raw_for_colour, rep) -> dict:
+    """The camera's daylight white balance and colour matrix (none: neutral), with its note or info logged."""
+    cam = camera_colour(raw_for_colour) if cmode != "none" else \
+        {"source": None, "daylight_wb": [1, 1, 1], "matrix": np.eye(3).tolist(), "note": "colour: none"}
+    if cam.get("note"):
+        rep.warning(cam["note"])
+    elif cam.get("info"):
+        rep.info(cam["info"])
+    return cam
+
+
+def _photometric(cmode, wcs, solve_info, x, valid, sat, settings, library, out_dir, rep) -> dict:
+    """Photometric colour: the star colours matched to Gaia ({"ok": False, "error": ...} when that can't
+    be done; never raises)."""
+    if wcs is None:
+        return {"ok": False, "error": f"no plate solve ({solve_info['message']})"}
+    from . import photocolour as _pc
+    try:
+        return _pc.calibrate(x, valid, sat, wcs, settings, _catalog_cache(library, settings, out_dir),
+                             star_photometry)
+    except Exception as e:  # noqa: BLE001 - never lose the picture over the calibration
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+
+def _photometric_balance(photo: dict, rep):
+    """The gains, star count and balance record from a photometric calibration that worked, logged."""
+    gains = np.asarray(photo["gains"], np.float32)
+    n_st = photo["n"]
+    balance = {"source": "photometric", "stars": photo["n"], "matched": photo["matched"],
+               "catalog": photo.get("catalog"), "scatter": photo["scatter"],
+               "colour_slope": photo["colour_slope"], "white_k": photo["white_k"]}
+    rep.info(f"photometric colour: {photo['n']} stars matched to Gaia give R x{gains[0]:.3f} "
+             f"B x{gains[2]:.3f} (a {photo['white_k']:.0f} K star is white)")
+    return gains, n_st, balance
+
+
+def _star_white_balance(mode, fs, x, valid, sat, library, settings, balance_key, object_name, rep):
+    """The white balance from the image's stars, or the equipment's (from the colour book) when they are
+    too few or unusual; the book learns from a usual field. Returns (gains, balance, stars used)."""
+    own, n_st, n_dark = star_balance_ex(x, valid, sat)
+    book, ref = _balance_reference(library, settings, balance_key, object_name)
+    gains, balance = choose_balance(own, n_st, ref, mode, fs, dark_stars=n_dark)
+    if book and balance_key:
+        _teach_book(book, balance_key, object_name, balance, own, n_st, n_dark, fs)
+    if balance.get("note"):
+        rep.warning(balance["note"])
+    elif n_st < 10 and balance["source"] != "equipment":
+        rep.warning(f"only {n_st} usable stars for the white balance; daylight balance kept")
+    return gains, balance, n_st
+
+
+def _balance_reference(library, settings, balance_key, object_name):
+    """The colour book (None without a library) and its reference balance for this equipment: the
+    setup's, else the camera's (None when it has neither)."""
+    book = ColourBook(library, settings) if library is not None else None
+    ref = book.reference(balance_key, exclude=object_name) if (book and balance_key) else None
+    if ref is None and book and balance_key:
+        ref = book.camera_reference(balance_key, exclude=object_name)
+    return book, ref
+
+
+def _teach_book(book, balance_key, object_name, balance, own, n_st, n_dark, fs) -> None:
+    """Record a usual field's own balance in the colour book; an unusual one (the equipment's balance was
+    used) is taken out, so it never becomes the reference."""
+    if balance["source"] == "image" and n_dark >= fs["balance_min_stars"]:
+        book.record(balance_key, object_name, own, n_st, n_dark)
+    elif balance["source"] == "equipment":
+        book.remove(balance_key, object_name)        # an unusual field never becomes the reference
 
 
 def _reduce_noise(fs, gx, rep, sky, used, valid, x):

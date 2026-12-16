@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.29.15
+
+- Joining a night's batches into star systems (`Night.star_systems`) is split into smaller helpers. Results are unchanged.
+
+## 0.29.14
+
+- The end of a run (the gear and review pauses and the automatic light curves) is split into smaller helpers. Messages and results are unchanged.
+
+## 0.29.13
+
+- The per-frame focal length check (`frame_focal`) is split into smaller helpers. Results are unchanged.
+
+## 0.29.12
+
+- The stacking run (`run_stack`) is split into smaller helpers. Results are unchanged.
+
+## 0.29.11
+
+- Split the comet path fit into smaller helpers; alignment is unchanged (#104).
+
+## 0.29.10
+
+- The light curve fit (`lightcurve.fit_law`) is split into smaller helpers (complexity 28 to 7). Its fits are unchanged.
+
+## 0.29.9
+
+- The inventory step (`run_inventory`) is split into smaller helpers (complexity 31 to 4). Its results are unchanged.
+
+## 0.29.8
+
+- Split the light curve chart into smaller helpers. The chart is unchanged (#104).
+
+## 0.29.7
+
+- Split the command line's main into smaller helpers. Every run, message and exit code is unchanged (#104).
+
+## 0.29.6
+
+- Split the stack step's run_one into smaller helpers. Stacks, maps, pictures, reports and log lines are unchanged (#104).
+
 ## 0.29.5
 
 - Split the comet finder (comet.detect) into smaller helpers; what it finds is unchanged (#104)

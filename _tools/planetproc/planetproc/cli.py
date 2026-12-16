@@ -390,13 +390,27 @@ def _selector(args):
 def _cmd_list(args, cfg, rep: Reporter) -> int:
     """Every planet, date folder and capture a run would process, for AstroProc's Choose... dialog
     (an `items` event; the astro-pipeline interface's list command). Nothing is written."""
-    from . import catalog as catmod
     root = cfg["general"].get("root")
     if not root or not Path(root).is_dir():
         rep.error(f"folder not found: {root}" if root else "--root is required")
         rep.run_done("error", {})
         return EXIT_ARGS
     root = Path(root)
+    cat = _list_catalog(cfg, root, rep)
+    items = _list_items(cat)
+    if not items:                                         # say why the list is empty, as scan does (#121)
+        rep.warning(_nothing_found(root, cfg))
+    if rep.json_mode:
+        rep.emit("items", root=str(root), items=items)
+    else:
+        _print_items(items)
+    rep.run_done("ok" if items else "nothing", {})
+    return EXIT_OK if items else EXIT_NOTHING
+
+
+def _list_catalog(cfg, root: Path, rep: Reporter) -> dict:
+    """Scan the library for the list command, with catalog.csv edits and versions applied."""
+    from . import catalog as catmod
     library = catmod.library_root(root, cfg["general"]["targets"])
     cfg["general"]["root"] = str(library)
     out_root = catmod.out_root_of(cfg)
@@ -406,6 +420,11 @@ def _cmd_list(args, cfg, rep: Reporter) -> int:
                       only=root if library != root else None)
     catmod.apply_edits(cat, out_root, cfg["general"]["targets"])
     catmod.refresh_versions(cat)
+    return cat
+
+
+def _list_items(cat: dict) -> list[dict]:
+    """The planet and folder rows above each capture, then the capture's own row, in id order."""
     items: list[dict] = []
     seen: set = set()
     for c in sorted((c for c in cat["captures"] if not c.get("error")), key=lambda c: c["id"]):
@@ -414,30 +433,38 @@ def _cmd_list(args, cfg, rep: Reporter) -> int:
             pid = "/".join(parts[:depth])
             if pid not in seen:
                 seen.add(pid)
-                n = sum(1 for x in cat["captures"] if x["id"].startswith(pid + "/") and not x.get("error"))
-                items.append({"id": pid, "parent": "/".join(parts[:depth - 1]) or None, "label": parts[depth - 1],
-                              "kind": "planet" if depth == 1 else "folder",
-                              "detail": f"{n} capture{'s' if n != 1 else ''}", "done": None})
-        bits = [c.get("kind") or "", c.get("camera") or ""]
-        if c.get("n_frames"):
-            bits.append(f"{c['n_frames']} frames")
-        if c.get("process") == "no":
-            bits.append("process = no in catalog.csv")
-        items.append({"id": c["id"], "parent": "/".join(parts[:-1]) or None, "label": parts[-1], "kind": "capture",
-                      "detail": ", ".join(b for b in bits if b), "done": Path(c["latest"]).name if c.get("latest") else None,
-                      "unticked": c.get("process") == "no"})
-    if not items:                                         # say why the list is empty, as scan does (#121)
-        rep.warning(_nothing_found(root, cfg))
-    if rep.json_mode:
-        rep.emit("items", root=str(root), items=items)
-    else:
-        for it in items:
-            done = f"  [done: {it['done']}]" if it.get("done") else ""
-            print(f"{'  ' * it['id'].count('/')}{it['label']}  ({it['detail']}){done}")
-        if items:
-            print(f"\nPick some with --only ID (repeatable), e.g. --only \"{items[-1]['id']}\"")
-    rep.run_done("ok" if items else "nothing", {})
-    return EXIT_OK if items else EXIT_NOTHING
+                items.append(_folder_item(cat, parts, depth, pid))
+        items.append(_capture_item(c, parts))
+    return items
+
+
+def _folder_item(cat: dict, parts: list[str], depth: int, pid: str) -> dict:
+    """The row for a planet (depth 1) or a date folder, with how many good captures it holds."""
+    n = sum(1 for x in cat["captures"] if x["id"].startswith(pid + "/") and not x.get("error"))
+    return {"id": pid, "parent": "/".join(parts[:depth - 1]) or None, "label": parts[depth - 1],
+            "kind": "planet" if depth == 1 else "folder",
+            "detail": f"{n} capture{'s' if n != 1 else ''}", "done": None}
+
+
+def _capture_item(c: dict, parts: list[str]) -> dict:
+    """The row for one capture: its kind, camera, frame count and whether catalog.csv skips it."""
+    bits = [c.get("kind") or "", c.get("camera") or ""]
+    if c.get("n_frames"):
+        bits.append(f"{c['n_frames']} frames")
+    if c.get("process") == "no":
+        bits.append("process = no in catalog.csv")
+    return {"id": c["id"], "parent": "/".join(parts[:-1]) or None, "label": parts[-1], "kind": "capture",
+            "detail": ", ".join(b for b in bits if b), "done": Path(c["latest"]).name if c.get("latest") else None,
+            "unticked": c.get("process") == "no"}
+
+
+def _print_items(items: list[dict]) -> None:
+    """The list as an indented tree for the terminal, with a hint on picking some."""
+    for it in items:
+        done = f"  [done: {it['done']}]" if it.get("done") else ""
+        print(f"{'  ' * it['id'].count('/')}{it['label']}  ({it['detail']}){done}")
+    if items:
+        print(f"\nPick some with --only ID (repeatable), e.g. --only \"{items[-1]['id']}\"")
 
 
 def _pipeline_root(cfg, rep: Reporter):

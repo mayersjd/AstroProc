@@ -219,6 +219,59 @@ def groups_of(cat) -> list[dict]:
 
 
 # =========================================================================== stage: scan
+def _keep_saved(cat: dict, folder: Path, only) -> None:
+    """A scan of one folder (`only`): keep the saved catalogue's captures and calibration from
+    everywhere else."""
+    if only is None or not (folder / "catalog.json").exists():
+        return
+    try:
+        old = json.loads((folder / "catalog.json").read_text(encoding="utf-8"))
+        keep = [c for c in old.get("captures", []) if not any(captures.within(f, only) for f in c.get("files", []))]
+        cat["captures"] = sorted(keep + cat["captures"], key=lambda c: c["id"])
+        kcal = [c for c in old.get("calibration", []) if not any(captures.within(f, only) for f in c.get("files", []))]
+        seen = {tuple(c.get("files") or []) for c in cat["calibration"]}
+        cat["calibration"] += [c for c in kcal if tuple(c.get("files") or []) not in seen]
+    except (OSError, ValueError, KeyError):
+        pass
+
+
+def _mark_mosaics(T: DiscTool, cat: dict, cfg, out_root: Path) -> None:
+    """The mosaics among the captures (none when mosaics are off), and each capture's mosaic."""
+    cat["mosaics"] = []
+    for c in cat["captures"]:
+        c["mosaic"] = ""
+    if not cfg["mosaic"]["enabled"]:
+        return
+    groups = captures.mosaic_groups([c for c in cat["captures"] if not c.get("eclipse")],
+                                    float(cfg["mosaic"]["max_gap_min"]) * 60.0, int(cfg["mosaic"]["min_panels"]),
+                                    same=("camera", "width", "height", "bayer", "filter"))
+    for g in groups:
+        mid = captures.mosaic_id(g)
+        for c in g:
+            c["mosaic"] = mid
+        cat["mosaics"].append({"id": mid, "panels": [c["id"] for c in g], "date": g[0].get("date"),
+                               "output": str(out_root / T.target / (g[0].get("date") or "undated") / Path(mid).name)})
+
+
+def _mark_colour_sets(T: DiscTool, cat: dict, cfg, out_root: Path) -> None:
+    """The colour sets among the captures (none when they are off), and each capture's set."""
+    cat["colour_sets"] = []
+    for c in cat["captures"]:
+        c["colour_set"] = ""
+    if not cfg["colour_sets"]["enabled"]:
+        return
+    for s in lrgb.colour_sets([c for c in cat["captures"] if not c.get("eclipse")],
+                              float(cfg["colour_sets"]["max_gap_min"]) * 60.0):
+        sid = lrgb.set_id(s["members"])
+        for c in s["members"]:
+            c["colour_set"] = sid
+        g0 = s["members"][0]
+        cat["colour_sets"].append({
+            "id": sid, "panels": [c["id"] for c in s["members"]],
+            "channels": {ch: c["id"] for ch, c in s["channels"].items()}, "date": g0.get("date"),
+            "output": str(out_root / T.target / (g0.get("date") or "undated") / Path(sid).name)})
+
+
 def build_catalog(T: DiscTool, cfg, rep, only=None) -> dict:
     """The catalogue of every capture of the body and every calibration capture under the library (or
     only under `only`, a folder inside it: the rest of the saved catalogue is kept), with eclipses,
@@ -230,50 +283,16 @@ def build_catalog(T: DiscTool, cfg, rep, only=None) -> dict:
                         calibration_dirs=gen["calibration_dirs"], burst_gap_s=float(cfg["burst"]["max_gap_s"]),
                         min_burst=int(cfg["burst"]["min_frames"]), singles=int(cfg["burst"]["min_frames"]) <= 1,
                         log=rep.say, progress=lambda d, t, m: rep.progress(d, t, m), only=only)
-    if only is not None and (folder / "catalog.json").exists():
-        try:
-            old = json.loads((folder / "catalog.json").read_text(encoding="utf-8"))
-            keep = [c for c in old.get("captures", []) if not any(captures.within(f, only) for f in c.get("files", []))]
-            cat["captures"] = sorted(keep + cat["captures"], key=lambda c: c["id"])
-            kcal = [c for c in old.get("calibration", []) if not any(captures.within(f, only) for f in c.get("files", []))]
-            seen = {tuple(c.get("files") or []) for c in cat["calibration"]}
-            cat["calibration"] += [c for c in kcal if tuple(c.get("files") or []) not in seen]
-        except (OSError, ValueError, KeyError):
-            pass
+    _keep_saved(cat, folder, only)
     taken: set = set()
     for c in sorted(cat["captures"], key=lambda c: c["id"]):
         c["output"] = _output_for(T, c, out_root, taken)
         e = eclipse_of(T, c, cfg)
         c["eclipse"] = eclipse_name(T, e) if e else ""
     captures.apply_edits(cat, folder)
-    cat["mosaics"] = []
-    for c in cat["captures"]:
-        c["mosaic"] = ""
-    if cfg["mosaic"]["enabled"]:
-        groups = captures.mosaic_groups([c for c in cat["captures"] if not c.get("eclipse")],
-                                        float(cfg["mosaic"]["max_gap_min"]) * 60.0, int(cfg["mosaic"]["min_panels"]),
-                                        same=("camera", "width", "height", "bayer", "filter"))
-        for g in groups:
-            mid = captures.mosaic_id(g)
-            for c in g:
-                c["mosaic"] = mid
-            cat["mosaics"].append({"id": mid, "panels": [c["id"] for c in g], "date": g[0].get("date"),
-                                   "output": str(out_root / T.target / (g[0].get("date") or "undated") / Path(mid).name)})
+    _mark_mosaics(T, cat, cfg, out_root)
     if T.colour_sets:
-        cat["colour_sets"] = []
-        for c in cat["captures"]:
-            c["colour_set"] = ""
-        if cfg["colour_sets"]["enabled"]:
-            for s in lrgb.colour_sets([c for c in cat["captures"] if not c.get("eclipse")],
-                                      float(cfg["colour_sets"]["max_gap_min"]) * 60.0):
-                sid = lrgb.set_id(s["members"])
-                for c in s["members"]:
-                    c["colour_set"] = sid
-                g0 = s["members"][0]
-                cat["colour_sets"].append({
-                    "id": sid, "panels": [c["id"] for c in s["members"]],
-                    "channels": {ch: c["id"] for ch, c in s["channels"].items()}, "date": g0.get("date"),
-                    "output": str(out_root / T.target / (g0.get("date") or "undated") / Path(sid).name)})
+        _mark_colour_sets(T, cat, cfg, out_root)
     return cat
 
 

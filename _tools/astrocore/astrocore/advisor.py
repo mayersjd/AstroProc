@@ -427,52 +427,71 @@ def night_report(out: Path, tool: str, title: str = "") -> dict:
     gear = _read(out / "gear.json")
     rows, _t0, _counts = health.night_rows(out)
     reg = {r["name"]: r for r in rows}
-    advice: list[dict] = []
-    groups: list[dict] = []
     loc = _read(out / "locate.json") if (out / "locate.json").is_file() else {}
     stacks = [] if loc else sorted((out / "stacks").glob("*/report.json"))
     if stacks:                                                # deepskyproc
-        for rp in stacks:
-            rep = _read(rp)
-            g = rep.get("group") or rp.parent.name
-            frames = []
-            for f in rep.get("frames") or []:
-                name = Path(str(f.get("path") or "")).name
-                k = _f(f.get("k"))
-                r = reg.get(name, {})
-                frames.append({"noise": _f(f.get("noise_norm")) / k if k > 0 else float("nan"),
-                               "x": r.get("x"), "y": r.get("y"), "t": r.get("t")})
-            ls = lights.get(g, [])
-            elong = _med(_f(r.get("elong")) for r in ls)
-            fwhm = _f(rep.get("fwhm_px_median"))
-            scale = _scale_of(gear, g, rep)
-            advice += night_group_advice(g, frames, ls, floors.get(g), scale, fwhm, elong)
-            groups.append(_group_summary(g, ls, frames, floors.get(g), scale, fwhm))
-    else:                                                     # cometproc
-        if loc:
-            fl = loc.get("frame_list") or []
-            named = [f.get("group") for f in fl if f.get("group")]
-            g = max(set(named), key=named.count) if named else (max(lights, key=lambda k: len(lights[k])) if lights else "")
-            frames = []
-            for f in fl:
-                if f.get("group") and f.get("group") != g:
-                    continue
-                name = Path(str(f.get("path") or "")).name
-                r = reg.get(name, {})
-                nz = _med(_f(x) for x in (f.get("noise") or [])) if isinstance(f.get("noise"), list) else _f(f.get("noise"))
-                frames.append({"noise": nz if nz > 0 else float("nan"),
-                               "x": r.get("x"), "y": r.get("y"), "t": r.get("t")})
-            ls = lights.get(g, [])
-            fwhm = _f(loc.get("fwhm_px"))
-            if not math.isfinite(fwhm):
-                fwhm = _med(_f(r.get("fwhm_px")) for r in ls)
-            elong = _med(_f(r.get("elong")) for r in ls)
-            scale = _scale_of(gear, g, {"image_scale_arcsec_px": (loc.get("sky") or {}).get("measured_scale_arcsec_px")})
-            advice += night_group_advice(g, frames, ls, floors.get(g), scale, fwhm, elong, loc.get("motion"))
-            groups.append(_group_summary(g, ls, frames, floors.get(g), scale, fwhm))
+        advice, groups = _stacks_advice(stacks, reg, lights, floors, gear)
+    elif loc:                                                 # cometproc
+        advice, groups = _locate_advice(loc, reg, lights, floors, gear)
+    else:
+        advice, groups = [], []
     return report(tool, "night", title, advice, groups,
                   basis=("each calibrated frame's noise against the read noise of the group's master bias or dark, "
                          "the registration's drift, the measured star size and the image scale"))
+
+
+def _stacks_advice(stacks: list[Path], reg: dict, lights: dict, floors: dict, gear) -> tuple[list[dict], list[dict]]:
+    """deepskyproc: the advice and summary of each stack's group, from its report.json."""
+    advice: list[dict] = []
+    groups: list[dict] = []
+    for rp in stacks:
+        rep = _read(rp)
+        g = rep.get("group") or rp.parent.name
+        frames = []
+        for f in rep.get("frames") or []:
+            name = Path(str(f.get("path") or "")).name
+            k = _f(f.get("k"))
+            r = reg.get(name, {})
+            frames.append({"noise": _f(f.get("noise_norm")) / k if k > 0 else float("nan"),
+                           "x": r.get("x"), "y": r.get("y"), "t": r.get("t")})
+        ls = lights.get(g, [])
+        elong = _med(_f(r.get("elong")) for r in ls)
+        fwhm = _f(rep.get("fwhm_px_median"))
+        scale = _scale_of(gear, g, rep)
+        advice += night_group_advice(g, frames, ls, floors.get(g), scale, fwhm, elong)
+        groups.append(_group_summary(g, ls, frames, floors.get(g), scale, fwhm))
+    return advice, groups
+
+
+def _locate_advice(loc: dict, reg: dict, lights: dict, floors: dict, gear) -> tuple[list[dict], list[dict]]:
+    """cometproc: the advice and summary of the comet's group (the one most located frames belong
+    to), from locate.json."""
+    fl = loc.get("frame_list") or []
+    named = [f.get("group") for f in fl if f.get("group")]
+    g = max(set(named), key=named.count) if named else (max(lights, key=lambda k: len(lights[k])) if lights else "")
+    frames = _located_frames(fl, g, reg)
+    ls = lights.get(g, [])
+    fwhm = _f(loc.get("fwhm_px"))
+    if not math.isfinite(fwhm):
+        fwhm = _med(_f(r.get("fwhm_px")) for r in ls)
+    elong = _med(_f(r.get("elong")) for r in ls)
+    scale = _scale_of(gear, g, {"image_scale_arcsec_px": (loc.get("sky") or {}).get("measured_scale_arcsec_px")})
+    return ([*night_group_advice(g, frames, ls, floors.get(g), scale, fwhm, elong, loc.get("motion"))],
+            [_group_summary(g, ls, frames, floors.get(g), scale, fwhm)])
+
+
+def _located_frames(fl: list[dict], g: str, reg: dict) -> list[dict]:
+    """The group's located frames: each one's noise (the median of its colours) and registration."""
+    frames = []
+    for f in fl:
+        if f.get("group") and f.get("group") != g:
+            continue
+        name = Path(str(f.get("path") or "")).name
+        r = reg.get(name, {})
+        nz = _med(_f(x) for x in (f.get("noise") or [])) if isinstance(f.get("noise"), list) else _f(f.get("noise"))
+        frames.append({"noise": nz if nz > 0 else float("nan"),
+                       "x": r.get("x"), "y": r.get("y"), "t": r.get("t")})
+    return frames
 
 
 def _group_summary(g, ls, frames, floor, scale, fwhm) -> dict:

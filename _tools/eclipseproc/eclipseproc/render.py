@@ -79,15 +79,12 @@ def _hp_unit() -> float:
     return _HP_UNIT
 
 
-def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, block: int = 8,
-                center=None) -> dict:
-    """Signal-to-noise per pixel, and an alpha that fades out where data gets noisy.
+def block_snr(lum: np.ndarray, valid: np.ndarray, block: int = 8) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Signal-to-noise, mean brightness and a usable flag per block of block x block pixels.
 
-    The noise is measured from the image itself (robust median of the
-    pixel-scale residual in 8x8 blocks), so it also works on any linear file.
-    Near the edge of the image circle only the faint fringe of one or two runs
-    is left; there the SNR drops to ~1 and colour noise takes over. Those areas
-    fade smoothly to black instead of ending in coloured speckle.
+    The noise is the robust median of the pixel-scale residual (the image minus a 1 px blur), scaled
+    to the noise of one pixel, so it is measured from the image itself. A block is usable when more
+    than half its pixels are valid and its noise could be measured.
     """
     h, w = lum.shape
     hb, wb = h // block, w // block
@@ -102,6 +99,78 @@ def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, blo
     lb = im.block_mean(np.where(valid, lum, 0).astype(np.float32), block)[:hb, :wb] / np.maximum(vb, 1e-6)
     ok = (vb > 0.5) & np.isfinite(sig) & (sig > 0)
     snr = np.where(ok, lb / np.where(ok, sig, 1.0), 0.0).astype(np.float32)
+    return snr, lb.astype(np.float32), ok
+
+
+def dynamic_range(lum: np.ndarray, valid: np.ndarray, snr_min: float = 10.0, block: int = 8) -> float:
+    """Brightest corona over the faintest corona still well above the noise.
+
+    The top is the 99.9th percentile of the valid pixels. The bottom is the 1st percentile of the
+    mean brightness of the 8 x 8 blocks whose signal-to-noise is at least snr_min, so noise around
+    zero (behind the Moon's edge, at the image circle) can't set it. 0 when no block qualifies.
+    """
+    if not valid.any():
+        return 0.0
+    snr, lb, ok = block_snr(lum, valid, block)
+    good = ok & (snr >= snr_min) & (lb > 0)
+    if not good.any():
+        return 0.0
+    top = float(np.percentile(lum[valid], 99.9))
+    bottom = float(np.percentile(lb[good], 1))
+    return top / bottom if bottom > 0 else 0.0
+
+
+def _edge_radius(cov: np.ndarray, center, r_moon: float, n_angles: int = 720) -> np.ndarray:
+    """Per pixel, how far from the Sun the covered data reaches in that pixel's direction.
+
+    Along each of n_angles rays from the Sun's centre, the edge is where the coverage first stops
+    beyond 1.1 lunar radii (gaps inside that are the Moon's). Across directions, the edge takes the
+    lowest value within 3 degrees, then is smoothed over 3 degrees, so a ragged or noisy rim can't
+    reach in. Returned as a full-size map of radii (pixels).
+    """
+    h, w = cov.shape
+    cx, cy = float(center[0]), float(center[1])
+    r_max = float(np.hypot(max(cx, w - cx), max(cy, h - cy))) + 2
+    n_r = int(np.ceil(r_max))
+    r_px = np.arange(n_r) * (r_max / n_r)
+    th = np.arange(n_angles) * (2 * np.pi / n_angles)
+    map_x = (cx + np.cos(th)[:, None] * r_px[None, :]).astype(np.float32)
+    map_y = (cy + np.sin(th)[:, None] * r_px[None, :]).astype(np.float32)
+    # rows: angle, columns: radius (an explicit remap: cv2.warpPolar's output varied from run to run)
+    pol = cv2.remap(cov.astype(np.uint8) * 255, map_x, map_y, cv2.INTER_NEAREST,
+                    borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    gap = (pol < 128) & (r_px >= 1.1 * r_moon)[None, :]
+    # the edge is the start of the first gap at least 0.1 lunar radii long: small holes (a
+    # saturated spot) don't end a ray
+    min_len = max(2, int(round(0.1 * r_moon / (r_max / n_r))))
+    run = ndimage.uniform_filter1d(gap.astype(np.float32), min_len, axis=1, origin=-(min_len // 2))
+    long_gap = run > 0.999
+    first = np.where(long_gap.any(axis=1), long_gap.argmax(axis=1), n_r - 1)
+    edge = r_px[first].astype(np.float64)
+    k = max(1, int(round(3.0 / 360.0 * n_angles)))
+    edge = ndimage.minimum_filter1d(edge, 2 * k + 1, mode="wrap")
+    edge = ndimage.gaussian_filter1d(edge, k, mode="wrap")
+    yy, xx = np.mgrid[0:h, 0:w]
+    ang = (np.arctan2(yy - cy, xx - cx) % (2 * np.pi)) * (n_angles / (2 * np.pi))
+    i0 = np.floor(ang).astype(np.int64) % n_angles
+    f = (ang - np.floor(ang)).astype(np.float32)
+    e = edge.astype(np.float32)
+    return (1 - f) * e[i0] + f * e[(i0 + 1) % n_angles]
+
+
+def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, block: int = 8,
+                center=None) -> dict:
+    """Signal-to-noise per pixel, and an alpha that fades out where data gets noisy.
+
+    The noise is measured from the image itself (robust median of the
+    pixel-scale residual in 8x8 blocks), so it also works on any linear file.
+    Near the edge of the image circle only the faint fringe of one or two runs
+    is left; there the SNR drops to ~1 and colour noise takes over. Those areas
+    fade smoothly to black instead of ending in coloured speckle.
+    """
+    h, w = lum.shape
+    hb, wb = h // block, w // block
+    snr, _, ok = block_snr(lum, valid, block)
     lsnr = np.log10(np.clip(snr, 0.1, 1e5)).astype(np.float32)
     lsnr = nblur(lsnr, ok.astype(np.float32), 2.0)
     lo, hi = (math.log10(max(v, 0.1)) for v in hs.get("fade_snr", [6.0, 25.0]))
@@ -112,16 +181,30 @@ def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, blo
     ls_full = np.zeros((h, w), np.float32)
     ls_full[:hb * block, :wb * block] = up(lsnr)
     # soften the hard edge of the data as well (frame border, image circle)
-    feather = max(4.0, hs.get("fade_edge", 0.04) * r_moon)
-    dist = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5)
-    alpha = (q_full * _smooth01(dist / feather)).astype(np.float32)
+    feather = max(4.0, hs.get("fade_edge", 0.25) * r_moon)
+    if center is None:
+        dist = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5)
+        alpha = (q_full * _smooth01(dist / feather)).astype(np.float32)
+    else:
+        # around the Sun: fade in toward the Sun from a smooth edge that follows the data's reach in
+        # each direction, so the corona doesn't end in the ragged, noisy rim of the image circle
+        edge = _edge_radius(valid & (q_full > 0.5), center, r_moon)
+        rr = radius_map(lum.shape, center)
+        alpha = (q_full * _smooth01((edge - rr) / feather)).astype(np.float32)
+        dist = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5)
+        alpha *= _smooth01(dist / max(4.0, 0.04 * r_moon))        # holes inside the data
     if center is not None:
         # the inner corona is always bright; its steep gradient only looks like
         # noise to the estimate above, so it is never faded
         rr = radius_map(lum.shape, center) / r_moon
+        quality = alpha.copy()
         alpha = np.maximum(alpha, 1 - _smooth01((rr - 1.2) / 0.2))
     alpha[~valid] = 0
-    return {"alpha": alpha, "log_snr": ls_full, "snr_blocks": snr}
+    if center is None:
+        quality = alpha
+    quality[~valid] = 0
+    # alpha: what the pictures show; quality: the same before the inner corona is forced visible
+    return {"alpha": alpha, "quality": quality, "log_snr": ls_full, "snr_blocks": snr}
 
 
 def chroma(rad_wb: np.ndarray, valid: np.ndarray, log_snr: np.ndarray, alpha: np.ndarray) -> np.ndarray:
@@ -238,10 +321,12 @@ def apply_natural(rad_wb, p: dict, r: np.ndarray | None = None, ratio: np.ndarra
 
 
 def look_natural(rad_wb, valid, hs, center=None, r_moon=None, qm: dict | None = None,
-                 ratio: np.ndarray | None = None) -> np.ndarray:
+                 ratio: np.ndarray | None = None, gain: np.ndarray | None = None) -> np.ndarray:
+    """The natural look. gain (from natural_local_contrast) multiplies the brightness after the tone
+    curve's black point and range have been measured on the image without it, so the tones match."""
     p = natural_params(rad_wb, valid, hs, center, r_moon, qm)
     r = radius_map(valid.shape, center) if (p["beta"] > 0 and center is not None) else None
-    out = apply_natural(rad_wb, p, r, ratio)
+    out = apply_natural(rad_wb if gain is None else rad_wb * gain[..., None], p, r, ratio)
     out[~valid] = 0
     if qm is not None:
         out *= qm["alpha"][..., None]
@@ -302,6 +387,108 @@ def nrgf_profile(e: np.ndarray, sel: np.ndarray, r: np.ndarray, r_moon: float, d
     return mean[k].astype(np.float32), spread[k].astype(np.float32)
 
 
+def _extend_into_disk(e: np.ndarray, w: np.ndarray, mean: np.ndarray, r: np.ndarray,
+                      r_moon: float) -> tuple[np.ndarray, np.ndarray]:
+    """Continue the corona's radial profile into the black disk, for the band-pass blurs only.
+
+    Next to the disk, a blur that ignores the disk averages only the dimmer side of the steep
+    radial falloff, so every band-pass came out positive there and drew a bright ring along the
+    limb. Inside the disk, e is replaced by the profile extended straight in log radius from its
+    slope just outside the limb, with full weight, so the blurs see the falloff continue. The disk
+    is masked in the picture afterwards, so what is drawn there doesn't matter.
+    """
+    disk = r < r_moon
+    e = np.where(disk, mean, e).astype(np.float32)          # mean is already continued into the disk
+    w = np.where(disk, 1.0, w).astype(np.float32)
+    return e, w
+
+
+def _profile_into_disk(mean: np.ndarray, r: np.ndarray, r_moon: float) -> np.ndarray:
+    """The radial profile inside the Moon's disk, continued straight in log radius from its slope just
+    outside the limb (nrgf_profile has no data there and would hold it flat)."""
+    u = np.log(np.maximum(r, 1e-3) / r_moon)
+    inner = (r >= r_moon) & (r < 1.005 * r_moon)
+    outer = (r >= 1.03 * r_moon) & (r < 1.035 * r_moon)
+    if not inner.any() or not outer.any():
+        return mean
+    m0, m1 = float(np.median(mean[inner])), float(np.median(mean[outer]))
+    u0, u1 = float(np.median(u[inner])), float(np.median(u[outer]))
+    slope = (m1 - m0) / max(u1 - u0, 1e-6)
+    return np.where(r < r_moon, m0 + slope * (u - u0), mean).astype(np.float32)
+
+
+def natural_local_contrast(rad_wb: np.ndarray, valid: np.ndarray, center, r_moon: float, hs: dict,
+                           qm: dict) -> np.ndarray | None:
+    """A brightness gain that brings out the corona's structures (streamers, loops) a little, for the
+    natural look; None when hdr.natural_local_contrast is 0.
+
+    Works in log brightness, less the radial profile (so the steep fall with distance isn't taken
+    for structure, and the limb gets no halo), smoothed like the enhanced look where it is noisy.
+    The structure is what a Gaussian blur of hdr.natural_local_contrast_scale lunar radii takes
+    away; the gain is exp(amount x structure), faded out with the quality map's alpha.
+    """
+    amount = float(hs.get("natural_local_contrast", 0.0))
+    if amount <= 0:
+        return None
+    lum = np.maximum(im.luminance(rad_wb), 0)
+    alpha = qm["alpha"]
+    good = valid & (alpha > 0.7)
+    floor = max(float(np.percentile(lum[good if good.any() else valid], 1)), 1e-9)
+    e = np.log(lum + floor).astype(np.float32)
+    r = radius_map(lum.shape, center)
+    w = (valid & (r > r_moon)).astype(np.float32) * np.maximum(alpha, 0.05)
+    mean, _ = nrgf_profile(e, good & (r > r_moon), r, r_moon)
+    d = denoise_log(e - mean, w, qm["log_snr"], float(hs.get("enhanced_denoise", 0.0)))
+    del mean
+    sigma = max(2.0, float(hs.get("natural_local_contrast_scale", 0.15)) * r_moon)
+    band = (d - nblur(d, w, sigma)) * np.clip(alpha, 0, 1)
+    gain = np.exp(np.clip(amount * band, -1.0, 1.0)).astype(np.float32)
+    gain[r <= r_moon] = 1.0
+    return gain
+
+
+def reject_dark_specks(rgb: np.ndarray, valid: np.ndarray, log_snr: np.ndarray, k: float = 3.0) -> np.ndarray:
+    """Replace pixels far below their 5 x 5 neighbourhood (luminance more than k times the local noise
+    under its median: small dark clusters of one to a few pixels) by the median, in every channel.
+    The enhanced look's log scale and stretch turn them into black specks."""
+    lum = im.luminance(rgb).astype(np.float32)
+    med = cv2.medianBlur(lum, 5)
+    dark = valid & (lum < med - k * np.maximum(med * 10.0 ** (-log_snr), 1e-12))
+    if not dark.any():
+        return rgb
+    out = rgb.copy()
+    for ch in range(rgb.shape[-1]):
+        mc = cv2.medianBlur(np.ascontiguousarray(rgb[..., ch], dtype=np.float32), 5)
+        out[..., ch] = np.where(dark, mc, rgb[..., ch])
+    return out
+
+
+def denoise_log(e: np.ndarray, w: np.ndarray, log_snr: np.ndarray, target: float,
+                sigmas=(1.0, 2.0, 4.0, 8.0)) -> np.ndarray:
+    """Smooth a log-brightness image only where its noise per pixel is above target.
+
+    The noise of a pixel in log space is 1 / its signal-to-noise. A Gaussian blur of sigma s
+    averages about 4 pi s^2 pixels, so it divides white noise by about 2 sqrt(pi) s. Each pixel
+    takes the blur (interpolated between the sigmas given) that brings its noise to target, and no
+    blur where it is already below. target <= 0 turns this off.
+    """
+    if target <= 0:
+        return e
+    need = (10.0 ** (-log_snr)) / target / (2.0 * math.sqrt(math.pi))     # the sigma that would be needed
+    need = np.clip(need, 0.0, sigmas[-1]).astype(np.float32)
+    if not (need > 0.25).any():
+        return e
+    out = e.astype(np.float32).copy()
+    prev_s, prev = 0.0, e
+    for s_ in sigmas:
+        cur = nblur(e, w, s_)
+        t = np.clip((need - prev_s) / (s_ - prev_s), 0.0, 1.0)
+        sel = need > prev_s
+        out = np.where(sel, (1 - t) * prev + t * cur, out)
+        prev_s, prev = s_, cur
+    return out.astype(np.float32)
+
+
 def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
                   ratio: np.ndarray | None = None) -> np.ndarray:
     lum = np.maximum(im.luminance(rad_wb), 0)
@@ -314,11 +501,17 @@ def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
     r = radius_map(lum.shape, center)
     use = valid & (r > 1.0 * r_moon)
     w = use.astype(np.float32) * np.maximum(alpha, 0.05)
+    # NRGF divides by the spread at each distance, which in a smooth, faint stretch is mostly noise:
+    # it would stretch the noise to the same contrast as structure. Smooth the log image where its
+    # noise is above hs["enhanced_denoise"], just enough to bring it down there
+    e = denoise_log(e, w, qm["log_snr"], float(hs.get("enhanced_denoise", 0.0)))
     # radial normalisation (NRGF): subtract the typical brightness and divide by
     # its spread at each distance, so faint outer streamers and bright inner
     # loops share one scale (robust, smooth profiles: see nrgf_profile)
-    mean, spread = nrgf_profile(e, good & (r > 1.02 * r_moon), r, r_moon)
+    mean, spread = nrgf_profile(e, good & (r > 1.0 * r_moon), r, r_moon)
+    mean = _profile_into_disk(mean, r, r_moon)
     nrgf = (e - mean) / spread
+    e, w = _extend_into_disk(e, w, mean, r, r_moon)
     del mean, spread
     # adaptive multi-scale detail: local-contrast-normalised band-passes of a
     # lightly smoothed image; the contrast floor includes the local noise, so
@@ -347,9 +540,54 @@ def look_enhanced(rad_wb, valid, center, r_moon, hs, qm: dict | None = None,
 # --------------------------------------------------------------------------- Moon
 
 def moon_black(img, center, r) -> np.ndarray:
+    """The black disk of radius r: a number, or a map of radii per pixel (disk_radius). 1 px
+    anti-aliased edge."""
     d = radius_map(img.shape[:2], center)
-    a = np.clip(d - r + 0.5, 0, 1)                       # 1-px anti-aliased edge
+    a = np.clip(d - r + 0.5, 0, 1)
     return img * a[..., None]
+
+
+def disk_radius(cov: np.ndarray, ratio: np.ndarray, center, r_moon: float, r_sun: float, mode: str,
+                n_angles: int = 720, red_min: float = 1.25) -> np.ndarray:
+    """The black disk's radius in each direction, as a full-size map, for hdr.moon_disk.
+
+    "sun": down to where the stack's good data (cov) stops, going inward from the Moon's edge, but
+    not below the solar limb; the contact frames reach under the Moon's edge only on some sides.
+    "prominences": the same, but only in the directions of a prominence (red over luminance above
+    red_min within 5 % of the lunar radius beyond the Moon's edge, grown by 2 degrees); elsewhere the
+    Moon's radius. Across directions the radius is taken as the highest within 1 degree and smoothed
+    over 1 degree, so the edge is smooth."""
+    h, w = cov.shape
+    cx, cy = float(center[0]), float(center[1])
+    th = np.arange(n_angles) * (2 * np.pi / n_angles)
+    radii = np.arange(int(np.floor(r_sun)) - 1, int(np.ceil(r_moon)) + 1, dtype=np.float32)
+    map_x = (cx + np.cos(th)[:, None] * radii[None, :]).astype(np.float32)
+    map_y = (cy + np.sin(th)[:, None] * radii[None, :]).astype(np.float32)
+    pol = cv2.remap(cov.astype(np.uint8) * 255, map_x, map_y, cv2.INTER_NEAREST,
+                    borderMode=cv2.BORDER_CONSTANT, borderValue=0) >= 128
+    # going inward from the Moon's edge: the data ends at the first radius it's missing
+    rev = pol[:, ::-1]
+    missing = ~rev
+    first = np.where(missing.any(axis=1), missing.argmax(axis=1), rev.shape[1])
+    inner = np.clip(radii[::-1][np.clip(first - 1, 0, rev.shape[1] - 1)], r_sun, r_moon).astype(np.float64)
+    inner[first == 0] = r_moon
+    if mode == "prominences":
+        rr_p = r_moon * np.linspace(1.0, 1.05, 6, dtype=np.float32)
+        px = (cx + np.cos(th)[:, None] * rr_p[None, :]).astype(np.float32)
+        py = (cy + np.sin(th)[:, None] * rr_p[None, :]).astype(np.float32)
+        pr = cv2.remap(np.ascontiguousarray(ratio[..., 0], dtype=np.float32), px, py, cv2.INTER_LINEAR)
+        red = (pr > red_min).any(axis=1)
+        red = ndimage.maximum_filter1d(red.astype(np.uint8), 2 * int(round(2.0 / 360 * n_angles)) + 1, mode="wrap") > 0
+        inner = np.where(red, inner, r_moon)
+    k = max(1, int(round(1.0 / 360 * n_angles)))
+    inner = ndimage.maximum_filter1d(inner, 2 * k + 1, mode="wrap")
+    inner = ndimage.gaussian_filter1d(inner, k, mode="wrap")
+    yy, xx = np.mgrid[0:h, 0:w]
+    ang = (np.arctan2(yy - cy, xx - cx) % (2 * np.pi)) * (n_angles / (2 * np.pi))
+    i0 = np.floor(ang).astype(np.int64) % n_angles
+    f = (ang - np.floor(ang)).astype(np.float32)
+    e = inner.astype(np.float32)
+    return (1 - f) * e[i0] + f * e[(i0 + 1) % n_angles]
 
 
 def _stack_moon(args) -> dict:
@@ -583,13 +821,19 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
 
     if hs["outputs"]["float32"]:
         outputs["linear"] = write_float(out / "corona_linear_float32.tif", rad_wb[ys, xs])
+    rad_wb = reject_dark_specks(rad_wb, valid, qm["log_snr"])          # for the looks; the linear file keeps them
     looks = {}
     if "natural" in hs["looks"]:
-        looks["natural"] = look_natural(rad_wb, valid, hs, center, r, qm, ratio)
+        looks["natural"] = look_natural(rad_wb, valid, hs, center, r, qm, ratio,
+                                        gain=natural_local_contrast(rad_wb, valid, center, r, hs, qm))
         rep.info("rendered natural look")
     if "enhanced" in hs["looks"]:
         looks["enhanced"] = look_enhanced(rad_wb, valid, center, r, hs, qm, ratio)
         rep.info("rendered enhanced look")
+    disk_r = r
+    mode_disk, r_sun = hs.get("moon_disk", "moon"), geo.get("r_sun")
+    if mode_disk in ("sun", "prominences") and r_sun and r_sun < r:
+        disk_r = disk_radius(valid & (qm["quality"] > 0.5), ratio, moon_c, r, r_sun, mode_disk)
     del rad_wb, ratio
 
     layer = None
@@ -614,7 +858,7 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
         for mode in hs["moon"]:
             if mode == "earthshine" and layer is None:
                 continue
-            res = moon_black(img, moon_c, r) if mode == "black" else moon_earthshine(img, moon_c, r, layer)
+            res = moon_black(img, moon_c, disk_r) if mode == "black" else moon_earthshine(img, moon_c, r, layer)
             base = out / f"corona_{look}_{'black-moon' if mode == 'black' else 'earthshine'}"
             res = res[ys, xs]
             if hs["outputs"]["tiff16"]:

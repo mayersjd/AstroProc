@@ -154,31 +154,14 @@ def run(members, cfg, out, prog, write_outputs, reused=None, prev=None):
     rec = record(members, rid, base)
     planet = rec["planet"]
     prof = planet_profile(cfg, planet)
-    result = {k: rec.get(k) for k in ("id", "planet", "kind", "camera", "date", "start_utc", "duration_s",
-                                      "files", "members")}
-    result.update(tool=TOOL, version=__version__, output=str(out), base=str(base),
-                  previous=str(prev) if prev else None, warnings=[])
-    cm = ephem.central_meridian_mid(planet, rec.get("start_utc"), rec.get("duration_s"))
-    if cm:
-        result["central_meridian"] = cm
-    gear = gear_of(members)
-    if gear is not None:
-        result["gear"] = gear
+    result, gear = _first_result(members, rec, base, planet, out, prev)
     fsets = []
     try:
         fsets = [stack.load_frameset(m[1]["_combine"]["work"]) for m in members]
         pool = stack.Pool(fsets)
         blur, sigma = rotation_blur_px(members, cfg)
         win = window_minutes(members, cfg)
-        import copy
-        ccfg = copy.deepcopy(cfg)
-        ccfg["stack"]["max_rotation_smear_px"] = blur
-        if ccfg["stack"]["keep_fraction"] in (None, "auto"):
-            # as many frames as the captures kept on their own (the automatic share falls as a
-            # capture gets longer, which would otherwise throw away half the noise gain)
-            kn = [(float((m[1].get("stack") or {}).get("keep_fraction") or 0), f.n) for m, f in zip(members, fsets, strict=True)]
-            if all(k > 0 for k, _ in kn):
-                ccfg["stack"]["keep_fraction"] = sum(k * n for k, n in kn) / max(sum(n for _, n in kn), 1)
+        ccfg = _combine_config(cfg, members, fsets, blur)
         prog.log(f"[{planet}] {rid}  ({len(members)} captures, {pool.n} frames; frames from a window of up to "
                  + (f"{win:.1f} min" if win else "any length")
                  + f": rotation {blur:.1f} px at most, {cfg['combine']['max_rotation_blur']:g} of the blur's "
@@ -189,12 +172,7 @@ def run(members, cfg, out, prog, write_outputs, reused=None, prev=None):
             return result
         used = np.asarray(sres["used"], int)
         per = np.bincount(pool.member_of[used], minlength=len(members))
-        result["combined"] = {
-            "captures": [{"id": m[0]["id"], "frames_used": int(per[k]), "frames": int(fsets[k].n),
-                          "output": m[1].get("output")} for k, m in enumerate(members)],
-            "rotation_blur_allowed_px": round(blur, 2), "blur_sigma_px": round(sigma, 2),
-            "max_rotation_blur": cfg["combine"]["max_rotation_blur"],
-            "window_allowed_min": round(win, 2) if win else None}
+        result["combined"] = _combined_record(members, fsets, per, blur, sigma, win, cfg)
         result["stack"] = sinfo
         if int((per > 0).sum()) < 2:
             only = members[int(np.argmax(per))][0]["id"]
@@ -214,6 +192,46 @@ def run(members, cfg, out, prog, write_outputs, reused=None, prev=None):
             D.release(f)
         result["elapsed_s"] = round(time.time() - t0, 1)
     return result
+
+
+def _first_result(members, rec: dict, base, planet: str, out, prev) -> tuple[dict, dict | None]:
+    """The result's record before stacking (the group's details, the central meridian at mid-capture,
+    the gear) and the gear."""
+    result = {k: rec.get(k) for k in ("id", "planet", "kind", "camera", "date", "start_utc", "duration_s",
+                                      "files", "members")}
+    result.update(tool=TOOL, version=__version__, output=str(out), base=str(base),
+                  previous=str(prev) if prev else None, warnings=[])
+    cm = ephem.central_meridian_mid(planet, rec.get("start_utc"), rec.get("duration_s"))
+    if cm:
+        result["central_meridian"] = cm
+    gear = gear_of(members)
+    if gear is not None:
+        result["gear"] = gear
+    return result, gear
+
+
+def _combine_config(cfg: dict, members, fsets, blur: float) -> dict:
+    """The settings for the combined stack: the rotation smear allowed, and (for an automatic keep share)
+    as many frames as the captures kept on their own (the automatic share falls as a capture gets
+    longer, which would otherwise throw away half the noise gain)."""
+    import copy
+    ccfg = copy.deepcopy(cfg)
+    ccfg["stack"]["max_rotation_smear_px"] = blur
+    if ccfg["stack"]["keep_fraction"] in (None, "auto"):
+        kn = [(float((m[1].get("stack") or {}).get("keep_fraction") or 0), f.n) for m, f in zip(members, fsets, strict=True)]
+        if all(k > 0 for k, _ in kn):
+            ccfg["stack"]["keep_fraction"] = sum(k * n for k, n in kn) / max(sum(n for _, n in kn), 1)
+    return ccfg
+
+
+def _combined_record(members, fsets, per, blur: float, sigma: float, win, cfg: dict) -> dict:
+    """The result's "combined": the frames each capture gave, and the rotation blur and window allowed."""
+    return {
+        "captures": [{"id": m[0]["id"], "frames_used": int(per[k]), "frames": int(fsets[k].n),
+                      "output": m[1].get("output")} for k, m in enumerate(members)],
+        "rotation_blur_allowed_px": round(blur, 2), "blur_sigma_px": round(sigma, 2),
+        "max_rotation_blur": cfg["combine"]["max_rotation_blur"],
+        "window_allowed_min": round(win, 2) if win else None}
 
 
 def cleanup(dirs, keep=False):

@@ -2,6 +2,38 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.6.0
+
+- The HDR alignment places the frames it can't align on the corona (often the runs near second and third contact) with the Moon's track at the ephemeris speed when the site is known (new `hdr.moon_speed`: `auto`, `fit` or lunar radii per second), instead of a speed fitted only to the frames aligned in mid-totality; the report gains the fitted and ephemeris speeds, the time span of the trusted frames and each Moon-placed run's spread
+
+## 1.5.0
+
+- New `hdr.moon_disk` for the black-Moon HDR pictures: `moon` (as before), `sun` (the black disk goes down to the solar limb wherever the stack has data there, from the frames near the contacts) or `prominences` (the same, only under prominences), so a prominence's base hidden by the Moon at mid-totality can be shown. The report's geometry gains `r_sun`
+
+## 1.4.0
+
+- The natural HDR corona now brings out streamers and loops a little (new `hdr.natural_local_contrast`, 1.5, over structures up to `hdr.natural_local_contrast_scale`, 0.15 lunar radii), with the same brightness at each distance from the Sun and no halo at the black Moon; 0 gives the plain tone curve as before
+
+## 1.3.0
+
+- The enhanced HDR corona is less grainy: where the noise per pixel is above the new `hdr.enhanced_denoise` (0.001 in log brightness), the image is smoothed just enough before the radial normalisation and detail steps, and small dark specks (pixels far below their 5 x 5 neighbourhood) are filled in before both looks. The enhanced pictures change in the faint outer corona; 0 turns the smoothing off
+
+## 1.2.0
+
+- The HDR corona no longer ends in a hard, ragged edge where the data stops (the telescope's image circle or the frame's border): around the Sun it fades out gradually, over `hdr.fade_edge` (now 0.25 lunar radii, was 0.04) inside a smooth line that follows how far the data reaches in each direction, so the noisy rim of the image circle is left out. Both looks and the timelapse's HDR frames change near the edge of the data
+
+## 1.1.13
+
+- The enhanced HDR corona no longer draws a bright ring along the black Moon: the radial normalisation is measured from the Moon's edge outward, and the detail filters see the corona's falloff continue into the disk instead of averaging only its dimmer side. The enhanced pictures change within about 5% of a lunar radius of the limb; elsewhere they are unchanged
+
+## 1.1.12
+
+- The HDR report's `dynamic_range` now runs from the brightest corona to the faintest corona clearly above the noise; noise around zero no longer sets the bottom (it could read tens of stops). Pictures are unchanged
+
+## 1.1.11
+
+- Split the lunar composite's render and layout step into smaller helpers. Pictures, warnings and log lines are unchanged (#104).
+
 ## 1.1.10
 
 - Split the composite layouts (composite._layouts) into smaller helpers; the pictures are unchanged (#104)

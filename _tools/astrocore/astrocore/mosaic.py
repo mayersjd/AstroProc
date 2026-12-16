@@ -517,8 +517,7 @@ def match_brightness(placed, shape, ref, *, model="gain_offset", saturation=None
     Returns {panel: {"gain": [per colour], "offset": [...], "grad_u": [...], "grad_v": [...]}}."""
     keys = sorted(placed)
     nc = 1 if placed[keys[0]]["img"].ndim == 2 else placed[keys[0]]["img"].shape[2]
-    ident = {k: {"gain": [1.0] * nc, "offset": [0.0] * nc, "grad_u": [0.0] * nc, "grad_v": [0.0] * nc}
-             for k in keys}
+    ident = _unchanged(keys, nc)
     if model == "none" or len(keys) < 2:
         return ident
     if model not in ("gain_offset", "gradient"):
@@ -529,74 +528,123 @@ def match_brightness(placed, shape, ref, *, model="gain_offset", saturation=None
     others = [k for k in keys if k != ref]
     col = {k: c for c, k in enumerate(others)}
     npar = 4 if model == "gradient" else 2
-    out = {k: dict(ident[k]) for k in keys}
-    for k in keys:
-        out[k] = {q: list(v) for q, v in ident[k].items()}
+    out = _unchanged(keys, nc)
     for c in range(nc):
-        allv = np.concatenate([np.r_[s[2][:, c], s[3][:, c]] for s in S])
-        scale = float(np.percentile(allv, 99.5) - np.percentile(allv, 0.5)) or 1.0
-        keep = [np.ones(len(s[4]), bool) for s in S]
-        for _ in range(3):
-            rows, rhs, wts = [], [], []
-            for (i, j, vi, vj, u, v), kp in zip(S, keep, strict=True):
-                a, b = vi[:, c] / scale, vj[:, c] / scale
-                ok = kp.copy()
-                if saturation is not None:
-                    ok &= (vi[:, c] < saturation) & (vj[:, c] < saturation)
-                if ok.sum() < 8:
-                    continue
-                a, b, uu, vv = a[ok], b[ok], u[ok], v[ok]
-                N = len(a)
-                A = np.zeros((N, npar * len(others)))
-                y = np.zeros(N)
-                # g_i a + o_i (+ gu_i u + gv_i v) - (g_j b + o_j + ...) = 0
-                for k, val, sign in ((i, a, 1.0), (j, b, -1.0)):
-                    if k == ref:
-                        y -= sign * val
-                    else:
-                        base = npar * col[k]
-                        A[:, base] += sign * val
-                        A[:, base + 1] += sign
-                        if npar == 4:
-                            A[:, base + 2] += sign * uu
-                            A[:, base + 3] += sign * vv
-                rows.append(A)
-                rhs.append(y)
-                wts.append(np.full(N, 1.0 / math.sqrt(N)))
-            if not rows:
-                break
-            A = np.vstack(rows)
-            y = np.concatenate(rhs)
-            w = np.concatenate(wts)
-            # ridge towards "unchanged" (gain 1, no offset or gradient): settles what the overlaps
-            # can't (an overlap all at one level can't tell a gain from an offset)
-            lam = ridge * math.sqrt(len(rows))       # each pair weighs about 1 in all
-            prior = np.zeros(A.shape[1])
-            prior[0::npar] = 1.0
-            Ar = np.vstack([A * w[:, None], lam * np.eye(A.shape[1])])
-            yr = np.r_[y * w, lam * prior]
-            sol, *_ = np.linalg.lstsq(Ar, yr, rcond=None)
-            # robust: each pair's own outliers out
-            new_keep = []
-            for (i, j, vi, vj, u, v), kp in zip(S, keep, strict=True):
-                gi, oi, ui, wi = _params(sol, col, i, ref, npar)
-                gj, oj, uj, wj = _params(sol, col, j, ref, npar)
-                r = (gi * vi[:, c] / scale + oi + ui * u + wi * v) - (gj * vj[:, c] / scale + oj + uj * u + wj * v)
-                med = np.median(r[kp]) if kp.any() else 0.0
-                mad = 1.4826 * np.median(np.abs(r[kp] - med)) if kp.any() else 0.0
-                new_keep.append(np.abs(r - med) <= max(4 * mad, 1e-4))
-            keep = new_keep
-        for k in others:
-            g, o, gu, gv = _params(sol, col, k, ref, npar)
-            out[k]["gain"][c] = float(g)
-            out[k]["offset"][c] = float(o * scale)
-            out[k]["grad_u"][c] = float(gu * scale)
-            out[k]["grad_v"][c] = float(gv * scale)
+        scale = _colour_scale(S, c)
+        fitted = _fit_colour(S, c, scale, (ref, col, npar), saturation, ridge)
+        if fitted is not None:
+            sol = fitted          # a colour with no usable overlap keeps the previous colour's fit
+        _store_colour(out, sol, c, scale, (ref, col, npar))
     if log:
-        for k in others:
-            log(f"mosaic: panel {k} brightness x{np.mean(out[k]['gain']):.3f} "
-                f"{np.mean(out[k]['offset']):+.4g}")
+        _log_brightness(out, others, log)
     return out
+
+
+def _unchanged(keys: list, nc: int) -> dict:
+    """Gain 1 and no offset or gradient for every panel and colour."""
+    return {k: {"gain": [1.0] * nc, "offset": [0.0] * nc, "grad_u": [0.0] * nc, "grad_v": [0.0] * nc}
+            for k in keys}
+
+
+def _colour_scale(S, c: int) -> float:
+    """The spread of colour c's overlap samples (0.5 to 99.5 percentile; 1 when flat), to fit in."""
+    allv = np.concatenate([np.r_[s[2][:, c], s[3][:, c]] for s in S])
+    return float(np.percentile(allv, 99.5) - np.percentile(allv, 0.5)) or 1.0
+
+
+def _store_colour(out: dict, sol, c: int, scale: float, layout: tuple) -> None:
+    """Colour c's fitted gain, offset and gradient (back in image units) for each panel but the reference."""
+    ref, col, npar = layout
+    for k in col:
+        g, o, gu, gv = _params(sol, col, k, ref, npar)
+        out[k]["gain"][c] = float(g)
+        out[k]["offset"][c] = float(o * scale)
+        out[k]["grad_u"][c] = float(gu * scale)
+        out[k]["grad_v"][c] = float(gv * scale)
+
+
+def _log_brightness(out: dict, others: list, log) -> None:
+    for k in others:
+        log(f"mosaic: panel {k} brightness x{np.mean(out[k]['gain']):.3f} "
+            f"{np.mean(out[k]['offset']):+.4g}")
+
+
+def _fit_colour(S, c: int, scale: float, layout: tuple, saturation, ridge: float):
+    """Colour c's parameters (gain, offset and the gradient per panel but `ref`, in `layout` = (ref,
+    column of each panel, parameters per panel)) over three robust passes; the last pass with any usable
+    pair's solution, or None when the first has none."""
+    keep = [np.ones(len(s[4]), bool) for s in S]
+    sol = None
+    for _ in range(3):
+        rows, rhs, wts = _pair_rows(S, keep, c, scale, layout, saturation)
+        if not rows:
+            break
+        sol = _ridge_solve(rows, rhs, wts, ridge, layout[2])
+        keep = _robust_keep(S, keep, sol, c, scale, layout)
+    return sol
+
+
+def _pair_rows(S, keep: list, c: int, scale: float, layout: tuple, saturation) -> tuple[list, list, list]:
+    """One block of equations per overlap with 8 or more usable samples (kept, below `saturation`):
+    g_i a + o_i (+ gu_i u + gv_i v) - (g_j b + o_j + ...) = 0, the reference's side moved to the right,
+    and its weights (each pair weighs about 1 in all)."""
+    ref, col, npar = layout
+    rows, rhs, wts = [], [], []
+    for (i, j, vi, vj, u, v), kp in zip(S, keep, strict=True):
+        a, b = vi[:, c] / scale, vj[:, c] / scale
+        ok = kp.copy()
+        if saturation is not None:
+            ok &= (vi[:, c] < saturation) & (vj[:, c] < saturation)
+        if ok.sum() < 8:
+            continue
+        a, b, uu, vv = a[ok], b[ok], u[ok], v[ok]
+        N = len(a)
+        A = np.zeros((N, npar * len(col)))
+        y = np.zeros(N)
+        for k, val, sign in ((i, a, 1.0), (j, b, -1.0)):
+            if k == ref:
+                y -= sign * val
+            else:
+                base = npar * col[k]
+                A[:, base] += sign * val
+                A[:, base + 1] += sign
+                if npar == 4:
+                    A[:, base + 2] += sign * uu
+                    A[:, base + 3] += sign * vv
+        rows.append(A)
+        rhs.append(y)
+        wts.append(np.full(N, 1.0 / math.sqrt(N)))
+    return rows, rhs, wts
+
+
+def _ridge_solve(rows: list, rhs: list, wts: list, ridge: float, npar: int) -> np.ndarray:
+    """The weighted least-squares solution of the stacked equations with a ridge towards "unchanged"
+    (gain 1, no offset or gradient): it settles what the overlaps can't (an overlap all at one level
+    can't tell a gain from an offset)."""
+    A = np.vstack(rows)
+    y = np.concatenate(rhs)
+    w = np.concatenate(wts)
+    lam = ridge * math.sqrt(len(rows))       # each pair weighs about 1 in all
+    prior = np.zeros(A.shape[1])
+    prior[0::npar] = 1.0
+    Ar = np.vstack([A * w[:, None], lam * np.eye(A.shape[1])])
+    yr = np.r_[y * w, lam * prior]
+    sol, *_ = np.linalg.lstsq(Ar, yr, rcond=None)
+    return sol
+
+
+def _robust_keep(S, keep: list, sol, c: int, scale: float, layout: tuple) -> list:
+    """Each pair's samples within 4 MADs (at least 1e-4) of its median residual under `sol`."""
+    ref, col, npar = layout
+    new_keep = []
+    for (i, j, vi, vj, u, v), kp in zip(S, keep, strict=True):
+        gi, oi, ui, wi = _params(sol, col, i, ref, npar)
+        gj, oj, uj, wj = _params(sol, col, j, ref, npar)
+        r = (gi * vi[:, c] / scale + oi + ui * u + wi * v) - (gj * vj[:, c] / scale + oj + uj * u + wj * v)
+        med = np.median(r[kp]) if kp.any() else 0.0
+        mad = 1.4826 * np.median(np.abs(r[kp] - med)) if kp.any() else 0.0
+        new_keep.append(np.abs(r - med) <= max(4 * mad, 1e-4))
+    return new_keep
 
 
 def _params(sol, col, k, ref, npar):
@@ -819,6 +867,74 @@ class Mosaic:
     report: dict = field(default_factory=dict)
 
 
+def _solve_panels(P, n: int, *, hints, hint_tol, rotate, min_overlap, min_ncc, coarse_size, sigma, log) -> dict:
+    """Each panel's pose (one panel: where it lies; more: find_pairs then solve_poses)."""
+    if n == 1:
+        return {"poses": [(0.0, 0.0, 0.0)], "used": [0], "left_out": [], "pairs": [], "dropped": [],
+                "rms_px": 0.0, "reference": 0}
+    pairs = find_pairs(P, hints=hints, hint_tol=hint_tol, rotate=rotate, min_overlap=min_overlap,
+                       min_ncc=min_ncc, coarse_size=coarse_size, sigma=sigma, log=log)
+    return solve_poses(n, pairs, rotate=rotate, log=log)
+
+
+def _blend_levels(P, sol: dict, blend_method: str) -> int | None:
+    """Multiband blending's pyramid levels for the mosaic's size (None for other blends)."""
+    if blend_method != "multiband":
+        return None
+    pts = np.vstack([_corners(P[k]["h"], P[k]["w"], sol["poses"][k]) for k in sol["used"]])
+    span = int(min(np.ptp(pts[:, 0]), np.ptp(pts[:, 1]))) + 1
+    return int(max(1, min(6, math.floor(math.log2(max(8, span) / 16)))))
+
+
+def _seam_scale(placed: dict, shape, seams_before: list) -> float | None:
+    """The overlaps' value range that seam steps are measured against (None when no seam was measured)."""
+    if not seams_before:
+        return None
+    S = _samples(placed, shape)
+    if not S:
+        return None
+    allv = np.concatenate([np.r_[s[2].ravel(), s[3].ravel()] for s in S])
+    return float(np.percentile(allv, 99.5) - np.percentile(allv, 0.5)) or 1.0
+
+
+def _coverage(placed: dict, shape) -> np.ndarray:
+    """How many panels cover each pixel."""
+    cov = np.zeros(shape, np.uint16)
+    for p in placed.values():
+        h, w = p["mask"].shape
+        hh, ww = min(h, shape[0] - p["y0"]), min(w, shape[1] - p["x0"])
+        cov[p["y0"]:p["y0"] + hh, p["x0"]:p["x0"] + ww] += p["mask"][:hh, :ww]
+    return cov
+
+
+def _panel_entry(k: int, pose, bright: dict) -> dict:
+    """One panel's line in the report: where it went and its brightness match."""
+    return {"panel": k, "used": pose is not None,
+            "theta_deg": None if pose is None else round(math.degrees(pose[0]), 4),
+            "x": None if pose is None else round(pose[1], 3),
+            "y": None if pose is None else round(pose[2], 3),
+            "brightness": None if k not in bright else {q: [round(v, 6) for v in vals]
+                                                        for q, vals in bright[k].items()}}
+
+
+def _mosaic_report(n: int, poses: list, bright: dict, sol: dict, seams: list, seams_before: list, shape,
+                   rotate, brightness, blend_method) -> dict:
+    """The mosaic's report, in plain JSON values."""
+    before = {(s["i"], s["j"]): s for s in seams_before}
+    return {
+        "panels": [_panel_entry(k, poses[k], bright) for k in range(n)],
+        "reference": sol["reference"], "left_out": sol["left_out"],
+        "pairs": [{q: p[q] for q in ("i", "j", "ncc", "overlap_share", "misfit_px", "misfit_deg")}
+                  for p in sol["pairs"]],
+        "pairs_dropped": [{q: p[q] for q in ("i", "j", "ncc", "misfit_px")} for p in sol["dropped"]],
+        "rms_px": sol["rms_px"],
+        "seams": [dict(s, step_before=before.get((s["i"], s["j"]), {}).get("step")) for s in seams],
+        "seams_flagged": [[s["i"], s["j"]] for s in seams if s["flag"]],
+        "size": [int(shape[1]), int(shape[0])], "rotate": rotate, "brightness_model": brightness,
+        "blend": blend_method,
+    }
+
+
 def assemble(panels, masks=None, weights=None, *, hints=None, hint_tol=None, rotate=True,
              brightness="gain_offset", blend_method="multiband", feather=None, saturation=None,
              min_overlap=MIN_OVERLAP, min_ncc=MIN_NCC, seam_warn=SEAM_WARN, coarse_size=COARSE_SIZE,
@@ -832,59 +948,22 @@ def assemble(panels, masks=None, weights=None, *, hints=None, hint_tol=None, rot
     if n == 0:
         raise ValueError("no panels")
     mono = P[0]["img"].ndim == 2
-    if n == 1:
-        pairs, sol = [], {"poses": [(0.0, 0.0, 0.0)], "used": [0], "left_out": [], "pairs": [], "dropped": [],
-                          "rms_px": 0.0, "reference": 0}
-    else:
-        pairs = find_pairs(P, hints=hints, hint_tol=hint_tol, rotate=rotate, min_overlap=min_overlap,
-                           min_ncc=min_ncc, coarse_size=coarse_size, sigma=sigma, log=log)
-        sol = solve_poses(n, pairs, rotate=rotate, log=log)
-    levels = None
-    if blend_method == "multiband":
-        pts = np.vstack([_corners(P[k]["h"], P[k]["w"], sol["poses"][k]) for k in sol["used"]])
-        span = int(min(np.ptp(pts[:, 0]), np.ptp(pts[:, 1]))) + 1
-        levels = int(max(1, min(6, math.floor(math.log2(max(8, span) / 16)))))
+    sol = _solve_panels(P, n, hints=hints, hint_tol=hint_tol, rotate=rotate, min_overlap=min_overlap,
+                        min_ncc=min_ncc, coarse_size=coarse_size, sigma=sigma, log=log)
+    levels = _blend_levels(P, sol, blend_method)
     placed, shape, (ox, oy) = _place(P, sol["poses"], sol["used"], align=1 << (levels or 0))
     seams_before = seam_report(placed, shape, warn=seam_warn)
     bright = match_brightness(placed, shape, sol["reference"], model=brightness, saturation=saturation, log=log)
     _apply_brightness(placed, shape, bright)
-    scale = None
-    if seams_before:
-        S = _samples(placed, shape)
-        if S:
-            allv = np.concatenate([np.r_[s[2].ravel(), s[3].ravel()] for s in S])
-            scale = float(np.percentile(allv, 99.5) - np.percentile(allv, 0.5)) or 1.0
-    seams = seam_report(placed, shape, warn=seam_warn, scale=scale)
+    seams = seam_report(placed, shape, warn=seam_warn, scale=_seam_scale(placed, shape, seams_before))
     img, covered = blend(placed, shape, method=blend_method, feather=feather,
                          levels=levels if blend_method == "multiband" else None)
-    cov = np.zeros(shape, np.uint16)
-    for p in placed.values():
-        h, w = p["mask"].shape
-        hh, ww = min(h, shape[0] - p["y0"]), min(w, shape[1] - p["x0"])
-        cov[p["y0"]:p["y0"] + hh, p["x0"]:p["x0"] + ww] += p["mask"][:hh, :ww]
+    cov = _coverage(placed, shape)
     img[~covered] = 0
     if mono:
         img = img[..., 0]
     poses = [None if q is None else (q[0], q[1] + ox, q[2] + oy) for q in sol["poses"]]
-    before = {(s["i"], s["j"]): s for s in seams_before}
-    report = {
-        "panels": [{"panel": k, "used": poses[k] is not None,
-                    "theta_deg": None if poses[k] is None else round(math.degrees(poses[k][0]), 4),
-                    "x": None if poses[k] is None else round(poses[k][1], 3),
-                    "y": None if poses[k] is None else round(poses[k][2], 3),
-                    "brightness": None if k not in bright else {q: [round(v, 6) for v in vals]
-                                                                for q, vals in bright[k].items()}}
-                   for k in range(n)],
-        "reference": sol["reference"], "left_out": sol["left_out"],
-        "pairs": [{q: p[q] for q in ("i", "j", "ncc", "overlap_share", "misfit_px", "misfit_deg")}
-                  for p in sol["pairs"]],
-        "pairs_dropped": [{q: p[q] for q in ("i", "j", "ncc", "misfit_px")} for p in sol["dropped"]],
-        "rms_px": sol["rms_px"],
-        "seams": [dict(s, step_before=before.get((s["i"], s["j"]), {}).get("step")) for s in seams],
-        "seams_flagged": [[s["i"], s["j"]] for s in seams if s["flag"]],
-        "size": [int(shape[1]), int(shape[0])], "rotate": rotate, "brightness_model": brightness,
-        "blend": blend_method,
-    }
+    report = _mosaic_report(n, poses, bright, sol, seams, seams_before, shape, rotate, brightness, blend_method)
     if expected_r_px is not None:
         report["disc"] = check_disc(img, covered, expected_r_px, tol=disc_tol)
     if log:
