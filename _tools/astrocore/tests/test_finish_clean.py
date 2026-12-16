@@ -150,3 +150,17 @@ def test_deband_rows_that_change_along_the_row():
     assert info_g["rows"] and info_l["rows"] and info_l["rows_local"]["applied"]
     assert residual(loc) < 0.6 * residual(g) < 0.8 * before
     assert not info_l["columns"]
+
+
+def test_deband_without_a_yardstick_does_nothing():
+    """A frame too short for any diagonal to reach 200 usable pixels has nothing to compare its rows
+    with: the ratio is reported as not measured and nothing is removed, instead of a ratio against
+    zero that looked like enormous banding (#459)."""
+    rng = np.random.default_rng(4)
+    h, w = 150, 900
+    img = rng.normal(0, 1.0, (h, w, 3)).astype(np.float32) + 10
+    img += rng.normal(0, 0.5, h).astype(np.float32)[:, None, None]       # real row banding
+    out, info = F.deband(img, np.ones((h, w), bool), local=False)
+    assert info["rows_ratio"] is None and info["columns_ratio"] is None
+    assert not info["rows"] and not info["columns"] and info["strength"] == 0.0
+    assert np.array_equal(out, img)

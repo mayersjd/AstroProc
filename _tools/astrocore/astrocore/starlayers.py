@@ -73,8 +73,8 @@ def find_starnet(fs: dict, library: Path | None) -> str | None:
 
 
 def _read_tiff(path: Path) -> np.ndarray:
-    import cv2
-    img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    from . import cvfiles
+    img = cvfiles.imread(path)
     if img is None:
         raise ValueError("not a picture OpenCV can read")
     if img.ndim == 2:
@@ -91,10 +91,10 @@ def run_starnet(exe: str, y01: np.ndarray, args: list[str] | None = None, timeou
                 log=None) -> np.ndarray | None:
     """StarNet on a stretched picture (0..1); the starless picture, or None if anything goes wrong
     (the caller falls back). It runs in its own folder, where it keeps its weights."""
-    import cv2
+    from . import cvfiles
     with tempfile.TemporaryDirectory(prefix="astrocore_sn_") as td:
         src, out = Path(td) / "in.tif", Path(td) / "starless.tif"
-        cv2.imwrite(str(src), (np.clip(y01, 0, 1)[..., ::-1] * 65535 + 0.5).astype(np.uint16))
+        cvfiles.imwrite(src, (np.clip(y01, 0, 1)[..., ::-1] * 65535 + 0.5).astype(np.uint16))
         cmd = [exe] + [str(a).replace("{input}", str(src)).replace("{output}", str(out))
                        for a in (args or DEFAULT_ARGS)]
         try:

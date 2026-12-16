@@ -278,8 +278,8 @@ def rgb_to_mosaic(rgb: np.ndarray) -> np.ndarray:
 
 
 def _image_mosaic(path: Path) -> tuple[np.ndarray, dict]:
-    import cv2
-    img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    from . import cvfiles
+    img = cvfiles.imread(path)
     if img is None:
         raise OSError(f"cannot read {path}")
     if img.ndim == 2:
