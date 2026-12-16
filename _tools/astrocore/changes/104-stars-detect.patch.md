@@ -1,0 +1,1 @@
+- Star detection (`stars.detect`) is split into smaller helpers. Results are unchanged.
