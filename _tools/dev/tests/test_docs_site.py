@@ -87,3 +87,13 @@ def test_every_page_is_in_the_nav():
     missing = [S.staged_path(src) for src in S.site_files()
                if src.endswith(".md") and f'"{S.staged_path(src)}"' not in nav]
     assert missing == [], f"add these to the nav in zensical.toml: {missing}"
+
+
+def test_github_only_text_is_left_out_of_the_site():
+    """The README's line pointing to the site isn't on the site's own home page (#486)."""
+    text = "a\n<!-- github-only: start -->\nThe docs are also a website: [x](https://example.org/).\n" \
+           "<!-- github-only: end -->\nb\n"
+    assert S.strip_github_only(text) == "a\nb\n"
+    readme = (S.REPO / "README.md").read_text(encoding="utf-8")
+    assert "github.io/AstroProc" in readme
+    assert "mayersjd.github.io/AstroProc](" not in S.strip_github_only(readme)

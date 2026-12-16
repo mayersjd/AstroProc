@@ -209,6 +209,47 @@ check(c.status == "warn", "the backup sky service is never more than a warning")
 c = doctor.service_check(svc["vizier-cometproc"], [["a", "http", "HTTP 404"], ["b", "certificate", "bad"]],
                          "cometproc", ["py"], True)
 check(c.status == "fail" and "Certificate" in c.fix, "the reason you can fix wins over a server's error")
+# one mirror answered oddly and the others timed out: the computer got through, so the service's trouble, not a
+# firewall's (#462)
+c = doctor.service_check(svc["vizier-cometproc"], [["vizier.cds.unistra.fr", "http", "HTTP 404"],
+                                                   ["vizier.cfa.harvard.edu", "answer", "answered, but not ..."],
+                                                   ["vizier.iucaa.in", "timeout", "timed out"],
+                                                   ["vizier.nao.ac.jp", "timeout", "timed out"]], "cometproc", ["py"], True)
+check(c.status == "warn" and "firewall" not in c.fix and "try again later" in c.fix,
+      f"a host that answered at all: no firewall advice ({c.fix})")
+
+# services asking the same addresses go one after the other; the rest at the same time (#462)
+import threading  # noqa: E402
+live: dict[tuple, int] = {}
+overlap: list[tuple] = []
+order_seen: list[str] = []
+lock = threading.Lock()
+_probe = doctor.probe_service
+
+
+def slow_probe(s, *a):
+    with lock:
+        live[s.urls] = live.get(s.urls, 0) + 1
+        if live[s.urls] > 1:
+            overlap.append(s.urls)
+    time.sleep(0.2)
+    with lock:
+        live[s.urls] -= 1
+        order_seen.append(s.key)
+    return doctor.Check("Online services", s.name, doctor.OK, "fine")
+
+
+doctor.probe_service = slow_probe
+try:
+    envs_all = [doctor.ToolEnv(t, tools / t, [sys.executable]) for t in ("deepskyproc", "cometproc", "astroplan")]
+    t0 = time.time()
+    got = doctor.check_online(envs_all, tools, 5)
+    took = time.time() - t0
+finally:
+    doctor.probe_service = _probe
+check(not overlap, "the two Gaia rows never ask the same mirrors at the same moment")
+check([c.name for c in got] == [s.name for s in doctor.SERVICES], "the rows keep their order")
+check(took < 0.2 * len(doctor.SERVICES) - 0.1, f"other services are still asked at the same time ({took:.1f} s)")
 
 # the real probe, in a real Python, against a port nothing listens on
 dead = doctor.Service("dead", "Dead", ("nobody",), "a test", ("http://127.0.0.1:9/x",), "text:x")

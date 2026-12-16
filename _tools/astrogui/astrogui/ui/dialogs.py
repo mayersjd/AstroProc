@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 from .. import __version__
 from ..core.paths import app_dir, default_tools_dir
 from . import look
-from .common import (DEFAULT_UI_SCALE, STATUS_COLOUR, UI_SCALES, FlowLayout, WrapLabel, clamp_ui_scale, muted, open_path,
+from .common import (DEFAULT_UI_SCALE, STATUS_COLOUR, UI_SCALES, FlowLayout, WrapLabel, clamp_ui_scale, help_link,
+                     muted, open_path,
                      tool_title)
 
 
@@ -45,29 +46,39 @@ def _path_row(le: QLineEdit, title: str, parent: QWidget, start: str = "") -> QW
     return w
 
 
+LIBRARY_DOC = "docs/LIBRARY.md"           # Library folders: how to arrange the photos (#479)
 LIBRARY_QUESTION = (
     "Choose your photo library: the folder that holds your astro photos and videos, one folder per object "
-    "(how to arrange it: Help tab, Library folders).\n\n"
+    "(How to arrange it… shows how).\n\n"
     "All results go into one _processed folder inside it. Your photos are not moved or changed.\n\n"
     "No photos sorted yet? Choose Not now: the tour ends by running a tool on a small sample library, so you "
     "can see what AstroProc makes first.")
 
 
-def ask_for_library(parent: QWidget, start: str) -> str:
-    """Explain what the photo library is, then pick its folder. "" when the user doesn't choose one."""
+def ask_for_library(parent: QWidget, start: str, on_help=None) -> str:
+    """Explain what the photo library is, then pick its folder. "" when the user doesn't choose one.
+    With `on_help`, a How to arrange it… button closes the question and calls on_help(LIBRARY_DOC), to
+    show the Library folders page; the question comes again when a library is next needed (#479)."""
     box = QMessageBox(parent)
     box.setWindowTitle("Choose your photo library")
-    box.setText(LIBRARY_QUESTION)
+    box.setText(LIBRARY_QUESTION if on_help else LIBRARY_QUESTION.replace(
+        "How to arrange it… shows how", "how to arrange it: Help tab, Library folders"))
     pick = box.addButton("Choose folder…", QMessageBox.ButtonRole.AcceptRole)
+    how = box.addButton("How to arrange it…", QMessageBox.ButtonRole.HelpRole) if on_help else None
     box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(pick)
     box.exec()
+    if how is not None and box.clickedButton() is how:
+        on_help(LIBRARY_DOC)
+        return ""
     if box.clickedButton() is not pick:
         return ""
     return QFileDialog.getExistingDirectory(parent, "Photo library", start or pictures_dir())
 
 
 class AppSettingsDialog(QDialog):
+    help_requested = Signal(str)          # a document to show in the Help tab (the dialog closes)
+
     def __init__(self, library: str, tools_dir: str, tool_names: list[str], overrides: dict[str, str],
                  parent=None, ui_scale: int = DEFAULT_UI_SCALE, titles: dict[str, str] | None = None,
                  stop_long: bool = False):
@@ -79,8 +90,9 @@ class AppSettingsDialog(QDialog):
         f = QFormLayout(g)
         self.library = QLineEdit(library)
         f.addRow("Photo library:", _path_row(self.library, "Photo library", self, pictures_dir()))
-        f.addRow("", muted("Results go into a _processed folder inside it, and the Results tab shows them. New runs "
-                           "start with this folder. How to arrange it: Help tab, Library folders."))
+        f.addRow("", help_link("Results go into a _processed folder inside it, and the Results tab shows them. "
+                               "New runs start with this folder. How to arrange it: "
+                               f'<a href="help:{LIBRARY_DOC}">Library folders</a>.', self._help))
         lay.addWidget(g)
 
         # Advanced: the tools folder and a Python per tool. Shown to everyone, they made people who don't use
@@ -175,6 +187,11 @@ class AppSettingsDialog(QDialog):
         # as tall as the contents ask for: at 480 px the rows of "Python per tool" were squeezed below a line
         # edit's height (their text cut off) as soon as there were seven tools
         self.resize(760, max(480, int(self.sizeHint().height())))
+
+    def _help(self, rel: str) -> None:
+        """A help link: close the dialog (nothing is saved) and show the document in the Help tab."""
+        self.help_requested.emit(rel)
+        self.reject()
 
     def _show_advanced(self, on: bool) -> None:
         self.advanced.setVisible(on)

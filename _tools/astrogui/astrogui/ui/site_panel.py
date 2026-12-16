@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLineEdit,
 
 from ..core import sitelib
 from . import look
-from .common import (STATUS_COLOUR, FlowLayout, WrapLabel, breakable, muted, open_path, set_applies)
+from .common import (STATUS_COLOUR, FlowLayout, WrapLabel, breakable, help_link, muted, open_path, set_applies)
 
 # key, label, placeholder
 FIELDS = [
@@ -43,8 +43,12 @@ def _text(v) -> str:
     return str(v)
 
 
+SITE_DOC = "docs/USER-GUIDE.md#3-describe-your-gear-and-your-site"
+
+
 class SitePanel(QWidget):
     saved = Signal(str)
+    help_requested = Signal(str)          # a guide to show in the Help tab
 
     def __init__(self):
         super().__init__()
@@ -111,9 +115,11 @@ class SitePanel(QWidget):
             form.addRow(label + ":", e)
             if key == "longitude":
                 # most people don't know their coordinates: say where to find them (#482)
-                form.addRow("", muted("Don't know them? In an online map, right-click (or press and hold) the "
-                                      "place where you observe: most maps show its latitude and longitude, in "
-                                      "that order. North and east are positive; south and west negative."))
+                form.addRow("", help_link(
+                    "Don't know them? In an online map, right-click (or press and hold) the place where you "
+                    "observe: most maps show its latitude and longitude, in that order. North and east are "
+                    "positive; south and west negative. More in the guide: "
+                    f'<a href="help:{SITE_DOC}">Describe your gear and your site</a>.', self.help_requested.emit))
         # the horizon profile (#196): one "azimuth altitude" line a point, typed or imported
         self.horizon_box = QWidget()
         hl = QVBoxLayout(self.horizon_box)
