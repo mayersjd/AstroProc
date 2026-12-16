@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.51
+
+- Solving the mosaic panels' poses from their overlaps (`mosaic.solve_poses`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.50
 
 - The dust check of a master flat (`calcheck.flat_check`) is split into smaller helpers. Results are unchanged.

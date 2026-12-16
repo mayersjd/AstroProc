@@ -380,6 +380,30 @@ def _solve(n, pairs, ref, rotate):
     return theta, t, res
 
 
+def _pair_to_drop(n, pairs, group, gp, res, max_misfit):
+    """solve_poses: the pair of gp to drop, as (its index in gp, its misfit, the pairs without it),
+    or None: when no misfit stands out, there are fewer than three pairs, or dropping it would split
+    the group."""
+    mis = np.array([r[0] for r in res])
+    worst = int(np.argmax(mis))
+    if mis[worst] <= max(max_misfit, 3 * float(np.median(mis))) or len(gp) < 3:
+        return None
+    trial = [p for p in pairs if p is not gp[worst]]
+    if len(_components(n, trial)[0]) < len(group):
+        return None
+    return worst, mis[worst], trial
+
+
+def _left_out(n, pairs, group, log):
+    """solve_poses' panels outside the main group, each with why, logged."""
+    left = [{"panel": k, "reason": "overlaps no other panel" if not any(k in (p["i"], p["j"]) for p in pairs)
+             else "joined only to panels outside the main group"} for k in range(n) if k not in group]
+    for L in left:
+        if log:
+            log(f"mosaic: panel {L['panel']} {L['reason']}: left out")
+    return left
+
+
 def solve_poses(n, pairs, *, rotate=True, max_misfit=1.5, log=None):
     """Every panel's pose in the mosaic from the pairs (find_pairs): the largest group of joined
     panels, its first panel fixed. A pair whose misfit is above max_misfit px and three times the
@@ -398,17 +422,14 @@ def solve_poses(n, pairs, *, rotate=True, max_misfit=1.5, log=None):
         theta, t, res = _solve(n, gp, ref, rotate)
         if not gp:
             break
-        mis = np.array([r[0] for r in res])
-        worst = int(np.argmax(mis))
-        if mis[worst] <= max(max_misfit, 3 * float(np.median(mis))) or len(gp) < 3:
+        drop = _pair_to_drop(n, pairs, group, gp, res, max_misfit)
+        if drop is None:
             break
-        trial = [p for p in pairs if p is not gp[worst]]
-        if len(_components(n, trial)[0]) < len(group):
-            break
-        dropped.append(dict(gp[worst], misfit_px=round(float(mis[worst]), 3)))
+        worst, misfit, trial = drop
+        dropped.append(dict(gp[worst], misfit_px=round(float(misfit), 3)))
         if log:
             log(f"mosaic: pair {gp[worst]['i']}-{gp[worst]['j']} disagrees with the others by "
-                f"{mis[worst]:.1f} px: left out")
+                f"{misfit:.1f} px: left out")
         pairs = trial
     for p, r in zip(gp, res, strict=True):
         p["misfit_px"], p["misfit_deg"] = round(r[0], 3), round(math.degrees(r[1]), 4)
@@ -416,11 +437,7 @@ def solve_poses(n, pairs, *, rotate=True, max_misfit=1.5, log=None):
     poses = [None] * n
     for k in used:
         poses[k] = (float(theta[k]), float(t[k][0]), float(t[k][1]))
-    left = [{"panel": k, "reason": "overlaps no other panel" if not any(k in (p["i"], p["j"]) for p in pairs)
-             else "joined only to panels outside the main group"} for k in range(n) if k not in group]
-    for L in left:
-        if log:
-            log(f"mosaic: panel {L['panel']} {L['reason']}: left out")
+    left = _left_out(n, pairs, group, log)
     rms = float(np.sqrt(np.mean([r[0] ** 2 for r in res]))) if res else 0.0
     return {"poses": poses, "used": used, "left_out": left, "pairs": gp, "dropped": dropped,
             "rms_px": round(rms, 3), "reference": ref}
