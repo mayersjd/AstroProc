@@ -64,6 +64,7 @@ SUITES = [
                                     ("HDR Moon track", ["tests/align_track_check.py"], False, False),
                                     ("HDR Moon limb fits", ["tests/moon_radius_check.py"], False, False),
                                     ("HDR exposure factors", ["tests/exposure_factors_check.py"], False, False),
+                                    ("HDR within-run alignment", ["tests/within_run_check.py"], False, False),
                                     ("HDR corona", ["tests/hdr_check.py"], False, True),
                                     ("timelapse", ["tests/timelapse_check.py"], False, True),
                                     ("annular eclipse", ["tests/annular_check.py"], False, True),

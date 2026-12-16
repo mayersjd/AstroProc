@@ -683,6 +683,10 @@ def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=N
         if d_ > 2 * hs["moon_tol_px"]:
             rep.warning(f"run {k_}: a frame placed by its Moon fit lies {d_ * b:.0f} px off the run's track; "
                         "its fit may have found something other than the limb")
+    if sol["report"].get("within_run_rejected"):
+        rej = sol["report"]["within_run_rejected"]
+        rep.warning(f"{len(rej)} frame(s) whose alignment to their run disagreed with the mount's drift "
+                    f"placed by the drift instead: {', '.join(rej)}")
     for f in solve_in:
         f["reg"] = None
     # work grid -> output grid
