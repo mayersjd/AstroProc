@@ -709,59 +709,72 @@ def capture(fs, result: dict, rec: dict, out: Path, tool: str, log=None, target:
 
 
 # ============================================================================ eclipses
-def eclipse_advice(man: list[dict]) -> list[dict]:
-    """The advice for an eclipse session from eclipseproc's manifest rows: the filtered partial
-    phases' exposure, and the totality bracket's span."""
-    out: list[dict] = []
-
+def _partial_advice(man: list[dict]) -> dict | None:
+    """eclipse_advice on the filtered partial phases' exposure (None when there are none)."""
     def level(r):                    # eclipseproc's brightness is normalised: 0 black, 1 clipped
         return _f(r.get("p99_9"))
 
     part = [r for r in man if r.get("cls") in ("partial", "annular") and _f(r.get("exposure_s")) > 0]
-    if part:
-        sat = np.array([_f(r.get("sat_frac"), 0.0) for r in part])
-        lv = np.array([level(r) for r in part])
-        clipped = int((sat > PARTIAL_CLIPPED).sum())
-        med_l = _med(lv)
-        if clipped > 0.2 * len(part):
-            out.append(item("partial_exposure", CHANGE, "partial phases",
-                            f"{clipped} of {len(part)} partial-phase frames clipped part of the Sun: a shorter exposure "
-                            "(or a lower ISO) keeps sunspots and the limb", clipped=clipped, frames=len(part)))
-        elif math.isfinite(med_l) and med_l < PARTIAL_DIM:
-            stops = math.log2(0.7 / max(med_l, 1e-3))
-            out.append(item("partial_exposure", CHANGE, "partial phases",
-                            f"the Sun's brightest part sat at about {pct(med_l)} of full scale in the partial phases: "
-                            f"about {stops:.1f} stops more exposure (or ISO) uses the camera's range and lowers the noise",
-                            brightness=med_l, frames=len(part)))
-        else:
-            out.append(item("partial_exposure", OK, "partial phases",
-                            f"the partial phases were well exposed (the Sun at about {pct(med_l)} of full scale, "
-                            f"{clipped} frames clipped)", brightness=med_l, frames=len(part)))
+    if not part:
+        return None
+    sat = np.array([_f(r.get("sat_frac"), 0.0) for r in part])
+    lv = np.array([level(r) for r in part])
+    clipped = int((sat > PARTIAL_CLIPPED).sum())
+    med_l = _med(lv)
+    if clipped > 0.2 * len(part):
+        return item("partial_exposure", CHANGE, "partial phases",
+                    f"{clipped} of {len(part)} partial-phase frames clipped part of the Sun: a shorter exposure "
+                    "(or a lower ISO) keeps sunspots and the limb", clipped=clipped, frames=len(part))
+    if math.isfinite(med_l) and med_l < PARTIAL_DIM:
+        stops = math.log2(0.7 / max(med_l, 1e-3))
+        return item("partial_exposure", CHANGE, "partial phases",
+                    f"the Sun's brightest part sat at about {pct(med_l)} of full scale in the partial phases: "
+                    f"about {stops:.1f} stops more exposure (or ISO) uses the camera's range and lowers the noise",
+                    brightness=med_l, frames=len(part))
+    return item("partial_exposure", OK, "partial phases",
+                f"the partial phases were well exposed (the Sun at about {pct(med_l)} of full scale, "
+                f"{clipped} frames clipped)", brightness=med_l, frames=len(part))
+
+
+def _totality_bits(lo: float, hi: float, span: float, s_sat: float) -> list[str]:
+    """What eclipse_advice would change in a totality bracket from lo to hi seconds (span stops),
+    whose shortest frames clipped a share s_sat."""
+    bits = []
+    if span < TOTALITY_EV - 0.1:
+        bits.append(f"the bracket spanned {span:.1f} stops ({fmt_s(lo)} to {fmt_s(hi)}); the corona's brightness "
+                    "falls over about 12 stops from the prominences to its outer streamers, so a wider bracket "
+                    "(about 1/4000 s to 2 s at ISO 100-400, one stop apart) gives the HDR corona more to work with")
+    if hi < TOTALITY_LONG_S and span >= TOTALITY_EV - 0.1:
+        bits.append(f"the longest frame was {fmt_s(hi)}: a second or two more shows the outer corona")
+    if s_sat > TOTALITY_SHORT_SAT:
+        bits.append(f"even the shortest frame ({fmt_s(lo)}) clipped {pct(s_sat, 1)}: one or two stops shorter keeps "
+                    "the prominences and the inner corona")
+    return bits
+
+
+def _totality_advice(man: list[dict]) -> dict | None:
+    """eclipse_advice on the totality bracket's span (None when there was no totality)."""
     tot = [r for r in man if r.get("cls") == "totality" and _f(r.get("exposure_s")) > 0]
-    if tot:
-        exps = sorted({_f(r.get("exposure_s")) for r in tot})
-        lo, hi = exps[0], exps[-1]
-        span = math.log2(hi / lo) if hi > lo else 0.0
-        shortest = [r for r in tot if _f(r.get("exposure_s")) == lo]
-        s_sat = _med(_f(r.get("sat_frac"), 0.0) for r in shortest)
-        nums = dict(shortest_s=lo, longest_s=hi, span_ev=span, exposures=len(exps), shortest_clipped=s_sat)
-        bits = []
-        if span < TOTALITY_EV - 0.1:
-            bits.append(f"the bracket spanned {span:.1f} stops ({fmt_s(lo)} to {fmt_s(hi)}); the corona's brightness "
-                        "falls over about 12 stops from the prominences to its outer streamers, so a wider bracket "
-                        "(about 1/4000 s to 2 s at ISO 100-400, one stop apart) gives the HDR corona more to work with")
-        if hi < TOTALITY_LONG_S and span >= TOTALITY_EV - 0.1:
-            bits.append(f"the longest frame was {fmt_s(hi)}: a second or two more shows the outer corona")
-        if s_sat > TOTALITY_SHORT_SAT:
-            bits.append(f"even the shortest frame ({fmt_s(lo)}) clipped {pct(s_sat, 1)}: one or two stops shorter keeps "
-                        "the prominences and the inner corona")
-        if bits:
-            out.append(item("totality_bracket", CHANGE, "totality", "; ".join(bits), **nums))
-        else:
-            out.append(item("totality_bracket", OK, "totality",
-                            f"the totality bracket spanned {span:.1f} stops ({fmt_s(lo)} to {fmt_s(hi)}): enough for "
-                            "the HDR corona", **nums))
-    return out
+    if not tot:
+        return None
+    exps = sorted({_f(r.get("exposure_s")) for r in tot})
+    lo, hi = exps[0], exps[-1]
+    span = math.log2(hi / lo) if hi > lo else 0.0
+    shortest = [r for r in tot if _f(r.get("exposure_s")) == lo]
+    s_sat = _med(_f(r.get("sat_frac"), 0.0) for r in shortest)
+    nums = dict(shortest_s=lo, longest_s=hi, span_ev=span, exposures=len(exps), shortest_clipped=s_sat)
+    bits = _totality_bits(lo, hi, span, s_sat)
+    if bits:
+        return item("totality_bracket", CHANGE, "totality", "; ".join(bits), **nums)
+    return item("totality_bracket", OK, "totality",
+                f"the totality bracket spanned {span:.1f} stops ({fmt_s(lo)} to {fmt_s(hi)}): enough for "
+                "the HDR corona", **nums)
+
+
+def eclipse_advice(man: list[dict]) -> list[dict]:
+    """The advice for an eclipse session from eclipseproc's manifest rows: the filtered partial
+    phases' exposure, and the totality bracket's span."""
+    return [a for a in (_partial_advice(man), _totality_advice(man)) if a is not None]
 
 
 def eclipse(out: Path, tool: str = "eclipseproc", reporter=None, title: str = "") -> dict:
