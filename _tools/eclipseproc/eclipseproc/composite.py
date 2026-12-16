@@ -33,6 +33,7 @@ import cv2
 import numpy as np
 
 from astrocore import disks
+from astrocore import cvfiles
 from astrocore import sunmoon as ephem
 from . import imaging as im
 from astrocore.events import Reporter
@@ -698,7 +699,7 @@ def _centre_image(cam, clock, contacts, cs, etype, mode, n, offset, phases, rati
             hrep = json.loads((hdr_dir / "report.json").read_text(encoding="utf-8"))
             geo = hrep["geometry"]
             crop = hrep.get("outputs", {}).get("crop") or [0, 0, 0, 0]
-            img = cv2.imread(str(hdr_dir / "corona_natural_black-moon.tif"), cv2.IMREAD_UNCHANGED)
+            img = cvfiles.imread(hdr_dir / "corona_natural_black-moon.tif")
             if img is None:
                 raise OSError("corona_natural_black-moon.tif not found")
             img = img[..., ::-1].astype(np.float32) / 65535.0
@@ -723,7 +724,7 @@ def _centre_image(cam, clock, contacts, cs, etype, mode, n, offset, phases, rati
         try:
             if ring_rep is None or rdir is None:
                 raise OSError("no ring stage result (run the hdr stage)")
-            img = cv2.imread(str(rdir / "ring_natural.tif"), cv2.IMREAD_UNCHANGED)
+            img = cvfiles.imread(rdir / "ring_natural.tif")
             if img is None:
                 raise OSError("ring_natural.tif not found")
             img = img[..., ::-1].astype(np.float32) / 65535.0

@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.9.1
+
+- The time-lapse frames, the bead strips and the pictures read back for the composite and time-lapse work on any path ([#463](https://github.com/mayersjd/AstroProc/issues/463)), and a time-lapse video that can't be opened for writing stops with an error instead of writing nothing. Needs astrocore 1.27.36.
+
 ## 1.9.0
 
 - HDR: new settings `hdr.edge_shape` and `hdr.edge_circle_radius`. With `hdr.edge_shape circle`, the corona fades out at one radius around the Sun, as far as the data reaches in its shortest direction (or `hdr.edge_circle_radius` lunar radii, if smaller), so no direction shows more corona than another. The default, `data`, fades where the data ends in each direction, as before.

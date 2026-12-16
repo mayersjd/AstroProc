@@ -35,6 +35,7 @@ import cv2
 import numpy as np
 
 from astrocore import disks
+from astrocore import cvfiles
 from . import imaging as im
 from .composite import COLOURS, _cam_time
 from astrocore.events import Reporter
@@ -288,7 +289,7 @@ def _bailys_beads(cal, colour, full, good, half, hs, images, meas, moon, mot, ou
         if crops:
             strip = np.hstack([np.pad(c_, ((4, 4), (4, 4), (0, 0))) for c_ in crops])
             p = out / f"beads_{key}.jpg"
-            cv2.imwrite(str(p), strip, [cv2.IMWRITE_JPEG_QUALITY, q])
+            cvfiles.imwrite(p, strip, [cv2.IMWRITE_JPEG_QUALITY, q])
             files.append(str(p))
         beads[key] = {"contact_cam": (t0 + _td(tc)).isoformat(timespec="milliseconds"),
                       "frames": [x["name"] for x in pick], "seconds_from_contact": [round(x["t"] - tc, 1) for x in pick],
