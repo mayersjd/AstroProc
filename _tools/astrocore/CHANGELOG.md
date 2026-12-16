@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.53
+
+- Matching a capture to its gear setup (`gear.match`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.52
 
 - Star detection (`stars.detect`) is split into smaller helpers. Results are unchanged.

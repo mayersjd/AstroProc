@@ -1,1 +1,0 @@
-- Matching a capture to its gear setup (`gear.match`) is split into smaller helpers. Results are unchanged.
