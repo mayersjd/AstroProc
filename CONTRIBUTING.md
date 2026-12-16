@@ -70,6 +70,8 @@ Then, in a branch of your fork:
    item. Take a finished item out of `ROADMAP.md` (the changelog says it is done), leaving anything still
    open there under *Later*.
    They are also the [docs site](#the-docs-site): a new Markdown page needs its line in the site's nav.
+   A claim of science or number gets a citation by key from the reference library, `[@fried1978]`; run
+   `python _tools/dev/refs.py` to number it, and don't number citations by hand (see [Citations](#citations)).
 
 ### Changelog fragments
 
@@ -184,6 +186,7 @@ cd _tools
 python run_all_tests.py --quick      # a few minutes; --only astrocore,cometproc for some tools
 python run_all_tests.py              # everything, including the slow end-to-end runs
 ruff check .                         # lint: unused names, undefined names, likely bugs (ruff.toml)
+python dev/refs.py --check           # citations: every key in the library, every page numbered (after a doc change)
 ```
 
 `pytest` from `_tools` also works in one Python with every tool's requirements

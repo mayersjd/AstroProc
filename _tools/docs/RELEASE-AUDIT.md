@@ -126,7 +126,7 @@ a fresh clone to the line-by-line term and claim check. Its findings are sorted 
 **The citation audit** is part of it (DOCS-AUDIT.md, step 7), and is run in full before every release,
 across every document in the repository:
 
-- every claim of science or number in every document has a numbered citation and a reference;
+- every claim of science or number in every document has a citation from the reference library and a reference;
 - every citation is accurate: each outside reference is checked against the source, and each pinned
   link to AstroProc's code or tests still backs its claim on the audited commit (and is re-pinned to it);
 - every claim about AstroProc that has code but no test has an open issue for the test;
