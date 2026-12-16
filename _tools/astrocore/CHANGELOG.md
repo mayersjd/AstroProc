@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.56
+
+- Reading a raw file's EXIF tags with exifread (`frames._read_exif_exifread`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.55
 
 - Averaging a video into FITS frames (`readers.extract_video`) is split into smaller helpers. Results are unchanged.
