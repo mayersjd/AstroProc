@@ -1,1 +1,0 @@
-- Averaging a video into FITS frames (`readers.extract_video`) is split into smaller helpers. Results are unchanged.

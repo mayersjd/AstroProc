@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.55
+
+- Averaging a video into FITS frames (`readers.extract_video`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.54
 
 - Fitting the Sun's and the Moon's limbs (`disks.fit_discs`) is split into smaller helpers. Results are unchanged.
