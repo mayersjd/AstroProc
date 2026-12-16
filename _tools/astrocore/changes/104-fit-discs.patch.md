@@ -1,0 +1,1 @@
+- Fitting the Sun's and the Moon's limbs (`disks.fit_discs`) is split into smaller helpers. Results are unchanged.
