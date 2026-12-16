@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.60
+
+- Fetching the Gaia catalogue (`gaia.fetch_catalog`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.59
 
 - The advice for one light group of a night (`advisor.night_group_advice`) is split into smaller helpers. Results are unchanged.
