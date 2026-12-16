@@ -89,6 +89,120 @@ def check_edge_fade() -> None:
     assert at_edge < 0.05, at_edge             # the noisy rim is faded out
 
 
+def check_enhanced_noise() -> None:
+    """A corona with 1 % correlated noise, one faint streamer and dark single-pixel specks: the
+    enhanced look's grain drops by at least a third with the streamer's contrast kept, and the
+    specks are gone."""
+    import cv2
+    from eclipseproc.config import load_config
+    hs = load_config()["hdr"]
+    rng = np.random.default_rng(5)
+    h, w, c, rm = 900, 900, (450.0, 450.0), 150.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    th = np.arctan2(yy - c[1], xx - c[0])
+    shape = np.cos(th - 0.5) ** 40
+    lum = 100 * (np.maximum(r, rm) / rm) ** -3.0 * (1 + 0.08 * shape)
+    noise = cv2.GaussianBlur(rng.standard_normal((h, w)).astype(np.float32), (0, 0), 0.7) * 2.4
+    lum = lum * (1 + 0.01 * noise)                     # 1 % noise, correlated over about a pixel
+    specks = (rng.random((h, w)) < 0.001) & (r > 1.1 * rm)
+    rgb = np.repeat(np.where(specks, lum * 0.2, lum)[..., None], 3, -1).astype(np.float32)
+    valid = r > rm
+    ring = (r > 1.5 * rm) & (r < 2.2 * rm)
+    off = ring & (np.abs(np.cos(th - 0.5)) < 0.3)
+
+    def measure(denoise):
+        hs2 = dict(hs, enhanced_denoise=denoise)
+        qm = render.quality_map(render.im.luminance(rgb), valid, rm, hs2, center=c)
+        clean = render.reject_dark_specks(rgb, valid, qm["log_snr"])
+        y = render.look_enhanced(clean, valid, c, rm, hs2, qm).mean(-1)
+        band = y - cv2.GaussianBlur(y, (0, 0), 2)
+        grain = 1.4826 * float(np.median(np.abs(band[off & ~specks])))
+        contrast = float(y[ring & (shape > 0.5)].mean() - y[ring & (shape < 0.01)].mean())
+        speck = float(np.median((cv2.medianBlur(y.astype(np.float32), 3) - y)[specks]))
+        return grain, contrast, speck
+    g0, c0, _ = measure(0.0)
+    g1, c1, s1 = measure(hs["enhanced_denoise"])
+    print(f"enhanced noise: grain {g0:.4f} -> {g1:.4f}, streamer contrast {c0:.4f} -> {c1:.4f}, "
+          f"specks {s1:.3f} below their neighbours")
+    assert g1 < 0.67 * g0, (g0, g1)
+    assert c1 > 0.95 * c0, (c0, c1)
+    assert s1 < 0.01, s1
+
+
+def check_natural_local_contrast() -> None:
+    """A smooth corona with one faint streamer: the natural look's local contrast makes the streamer
+    stand out more, keeps the brightness at each distance, and draws no halo at the black disk."""
+    from eclipseproc.config import load_config
+    hs = load_config()["hdr"]
+    rng = np.random.default_rng(6)
+    h, w, c, rm = 900, 900, (450.0, 450.0), 150.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    shape = np.cos(np.arctan2(yy - c[1], xx - c[0]) - 0.5) ** 400          # a narrow streamer, about 7 degrees
+    lum = 100 * (np.maximum(r, rm) / rm) ** -3.0 * (1 + 0.05 * shape) * (1 + rng.normal(0, 0.002, (h, w)))
+    rgb = np.repeat(lum[..., None], 3, -1).astype(np.float32)
+    valid = r > rm
+    ring = (r > 1.3 * rm) & (r < 2.0 * rm)
+
+    def look(amount):
+        hs2 = dict(hs, natural_local_contrast=amount)
+        qm = render.quality_map(render.im.luminance(rgb), valid, rm, hs2, center=c)
+        gain = render.natural_local_contrast(rgb, valid, c, rm, hs2, qm)
+        return render.look_natural(rgb, valid, hs2, c, rm, qm, gain=gain).mean(-1)
+    y0, y1 = look(0.0), look(hs["natural_local_contrast"])
+    con = [float(y[ring & (shape > 0.5)].mean() - y[ring & (shape < 0.01)].mean()) for y in (y0, y1)]
+    level = [float(y[ring].mean()) for y in (y0, y1)]
+
+    def edge(y):
+        return float(y[(r >= rm) & (r < rm + 4)].mean() - y[(r >= rm + 10) & (r < rm + 40)].mean())
+    print(f"natural local contrast: streamer contrast {con[0]:.4f} -> {con[1]:.4f}, mean level "
+          f"{level[0]:.4f} -> {level[1]:.4f}, limb step {edge(y0):.4f} -> {edge(y1):.4f}")
+    assert con[1] > 1.25 * con[0], con
+    assert abs(level[1] / level[0] - 1) < 0.02, level
+    assert abs(edge(y1) - edge(y0)) < 0.02, (edge(y0), edge(y1))
+
+
+def check_moon_disk() -> None:
+    """hdr.moon_disk: the Sun's radius from the ephemeris, and a prominence whose base lies under the
+    Moon's edge is hidden by "moon" and shown by "prominences" and "sun", with the corona elsewhere
+    untouched by "prominences"."""
+    from eclipseproc import hdr
+    from eclipseproc.config import load_config
+    st = load_config()
+    summary = {"plate_scale": {"apparent_radius_arcsec": 1007.81},
+               "time_span": {"first": "2024-04-08T18:00:00"}}
+    r_sun = hdr.sun_radius_px(1000.0, summary, st)
+    # the Sun's apparent radius that day: 959.63 arcsec at 1 au over its distance, about 1.0015 au,
+    # so about 958.2 arcsec (no site is set here; the site changes it by under 0.01 arcsec)
+    print(f"Sun's radius for a Moon of 1000 px: {r_sun:.1f} px (about {1000 * 958.2 / 1007.81:.1f})")
+    assert r_sun is not None and abs(r_sun - 1000 * 958.2 / 1007.81) < 0.5, r_sun
+    assert hdr.sun_radius_px(1000.0, {}, st) is None
+
+    h, w, c, rm, rs = 600, 600, (300.0, 300.0), 200.0, 190.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    th = np.degrees(np.arctan2(yy - c[1], xx - c[0]))
+    img = np.repeat(np.clip(1.5 - r / 300.0, 0, 1)[..., None], 3, -1).astype(np.float32)
+    ratio = np.ones_like(img)
+    prom = (np.abs(th - 30) < 4) & (r >= rs) & (r < rm + 12)
+    ratio[prom, 0] = 1.6                                     # red
+    # data under the Moon's edge only on one side (as from the frames near one contact)
+    cov = (r >= rm) | ((r >= rs + 2) & (np.abs(th - 20) < 60))
+    out = {}
+    for mode in ("moon", "sun", "prominences"):
+        rad = rm if mode == "moon" else render.disk_radius(cov, ratio, c, rm, rs, mode)
+        out[mode] = render.moon_black(img, c, rad).mean(-1)
+    base = prom & (r < rm - 2) & (r > rs + 4)
+    print(f"moon disk: prominence base shown {out['moon'][base].mean():.2f} (moon), "
+          f"{out['sun'][base].mean():.2f} (sun), {out['prominences'][base].mean():.2f} (prominences)")
+    assert out["moon"][base].max() == 0.0
+    assert out["sun"][base].mean() > 0.3 and out["prominences"][base].mean() > 0.3
+    away = np.abs(((th - 30) + 180) % 360 - 180) > 20
+    assert np.allclose(out["prominences"][away], out["moon"][away], atol=1e-4)
+    assert out["sun"][(r < rs - 1)].max() == 0.0                # never inside the solar limb
+
+
 def main() -> int:
     checks = [(n, f) for n, f in sorted(globals().items()) if n.startswith("check_") and callable(f)]
     for name, fn in checks:

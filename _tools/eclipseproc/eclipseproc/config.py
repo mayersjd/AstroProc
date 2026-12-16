@@ -49,11 +49,13 @@ DEFAULTS: dict = {
         "resolution": "full",         # "full" (demosaiced) or "half" (2x2 superpixels, faster)
         "looks": ["natural", "enhanced"],
         "moon": ["black", "earthshine"],
+        "moon_disk": "moon",          # black disk's size: "moon", "sun" (shows the prominences' bases), "prominences"
         "outputs": {"tiff16": True, "jpeg": True, "float32": True},
         "contacts": True,             # diamond ring / beads images
         "crop": "auto",               # "auto" = crop to the area with data, "none" = full frame
         "min_cc": 0.5,                # minimum registration correlation to trust a frame
         "moon_tol_px": 1.5,           # max disagreement with the Moon's track (registration px)
+        "moon_speed": "auto",         # the Moon's track speed: "auto" (ephemeris with a site, else fitted), "fit", or lunar radii per second
         "moon_margin_px": 4,          # extra exclusion around the Moon's limb when stacking
         "min_flat": 0.35,             # ignore pixels where the flat is below this (image-circle fringe)
         "saturation_taper": [0.5, 0.85],  # weight falls from 1 to 0 between these raw levels
@@ -69,9 +71,12 @@ DEFAULTS: dict = {
         "natural_softness": 1.0,      # >1 brighter outer corona, <1 more contrast
         "natural_gamma": 1.0,
         "natural_saturation": 1.0,
+        "natural_local_contrast": 1.5,   # how strongly the natural look brings out streamers and loops; 0 = off
+        "natural_local_contrast_scale": 0.15,   # ...of this size and smaller (lunar radii)
         "enhanced_strength": 1.0,     # fine-structure emphasis
         "enhanced_scales": [2, 6, 18],
         "enhanced_saturation": 0.5,
+        "enhanced_denoise": 0.001,    # smooth the enhanced look where its noise (log) is above this; 0 = off
         "earthshine_runs": 3,         # longest exposure runs used for the earthshine Moon
         "earthshine_levels": [0.02, 0.22],
         "jpeg_quality": 95,
@@ -178,11 +183,13 @@ HELP: dict = {
     "hdr.resolution": "full: demosaiced, full detail. half: 2x2 superpixels, faster and less memory.",
     "hdr.looks": "Corona pictures to make: natural (as seen) and/or enhanced (fine structure brought out).",
     "hdr.moon": "Moon in the corona pictures: black, and/or showing earthshine detail.",
+    "hdr.moon_disk": "Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences).",
     "hdr.outputs": "File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data).",
     "hdr.contacts": "Also make diamond-ring and Baily's-beads pictures from the contact frames.",
     "hdr.crop": "auto: crop to the area with data. none: keep the full frame.",
     "hdr.min_cc": "Frames aligning worse than this correlation (0-1) are left out.",
     "hdr.moon_tol_px": "Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out.",
+    "hdr.moon_speed": "Speed of the Moon's track against the Sun, which places the frames that can't be aligned on the corona: auto (from the ephemeris when the site is known, else fitted to the aligned frames), fit, or a number in lunar radii per second.",
     "hdr.moon_margin_px": "Extra pixels excluded around the Moon's edge when stacking.",
     "hdr.min_flat": "Ignore pixels where the flat is below this (the fringe of the image circle).",
     "hdr.saturation_taper": "Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation.",
@@ -198,9 +205,12 @@ HELP: dict = {
     "hdr.natural_softness": "Natural look: above 1 brighter outer corona, below 1 more contrast.",
     "hdr.natural_gamma": "Natural look: gamma on the final tones (above 1 darker midtones, below 1 brighter).",
     "hdr.natural_saturation": "Natural look: colour saturation (0 = grey).",
+    "hdr.natural_local_contrast": "Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve).",
+    "hdr.natural_local_contrast_scale": "Natural look: the largest structures brought out (lunar radii).",
     "hdr.enhanced_strength": "Enhanced look: how strongly fine structure is brought out.",
     "hdr.enhanced_scales": "Enhanced look: structure sizes (pixels) brought out.",
     "hdr.enhanced_saturation": "Enhanced look: colour saturation (0 = grey).",
+    "hdr.enhanced_denoise": "Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off.",
     "hdr.earthshine_runs": "The longest exposure runs used for the earthshine Moon.",
     "hdr.earthshine_levels": "Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts.",
     "hdr.jpeg_quality": "JPEG quality (1-100).",
@@ -270,6 +280,7 @@ CHOICES: dict = {
     "hdr.resolution": ["full", "half"],
     "hdr.looks": [["natural", "enhanced"], ["natural"], ["enhanced"]],
     "hdr.moon": [["black", "earthshine"], ["black"], ["earthshine"]],
+    "hdr.moon_disk": ["moon", "sun", "prominences"],
     "hdr.crop": ["auto", "none"],
     "ring.colour": [None, "orange", "yellow", "white"],
     "composite.layouts": [["sky", "arc"], ["sky"], ["arc"]],
