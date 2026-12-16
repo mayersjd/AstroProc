@@ -1,0 +1,1 @@
+- Checking a gear file field by field (`gear.file_problems`) is split into smaller helpers. The problems it finds are unchanged.
