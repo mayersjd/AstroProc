@@ -127,45 +127,61 @@ def assign_light_groups(frames: list[Frame], tol: float) -> dict[str, list[Frame
     return groups
 
 
+def _group_medians(good: list[Frame]) -> dict:
+    """grade_group's medians of a group's FWHM, elongation, star count and sky (NaN when none)."""
+    def med(vals):
+        v = [x for x in vals if x is not None and math.isfinite(x)]
+        return statistics.median(v) if v else float("nan")
+
+    return {"fwhm_px": med(f.fwhm_px for f in good), "elong": med(f.elong for f in good),
+            "stars": med(f.stars for f in good), "sky": med(f.sky for f in good)}
+
+
+def _reject_reasons(f: Frame, m: dict, inv: dict, relative: bool) -> list[str]:
+    """Why grade_group rejects one frame (empty when it's ok); relative compares it with the
+    group's medians m."""
+    why = []
+    if f.stars < 6:
+        why.append(f"too few stars to align ({f.stars})")
+    elif relative and f.stars < inv["reject_star_ratio"] * m["stars"]:
+        why.append(f"few stars ({f.stars} vs {m['stars']:.0f}: cloud/haze?)")
+    if relative and math.isfinite(f.fwhm_px) and f.fwhm_px > inv["reject_fwhm_ratio"] * m["fwhm_px"]:
+        why.append(f"soft (FWHM {f.fwhm_px:.1f} vs {m['fwhm_px']:.1f} px)")
+    lim = max(inv["reject_elongation"], inv["reject_elongation_ratio"] * m["elong"]) \
+        if math.isfinite(m["elong"]) else inv["reject_elongation"]
+    if math.isfinite(f.elong) and f.elong > lim:
+        why.append(f"elongated stars ({f.elong:.2f}: trailing/wind?)")
+    if relative and m["sky"] > 0 and f.sky > inv["reject_background_ratio"] * m["sky"]:
+        why.append(f"bright sky ({f.sky / m['sky']:.1f}x median)")
+    return why
+
+
+def _score_frames(good: list[Frame]) -> None:
+    """grade_group's score: average rank of sharpness (small FWHM) and transparency (many stars),
+    1 = best. Needs two frames or more."""
+    def ranks(key, reverse):
+        order = sorted(good, key=key, reverse=reverse)
+        return {id(f): i / (len(order) - 1) for i, f in enumerate(order)}
+    r1 = ranks(lambda f: f.fwhm_px if math.isfinite(f.fwhm_px) else 1e9, True)
+    r2 = ranks(lambda f: f.stars, False)
+    for f in good:
+        f.score = round((r1[id(f)] + r2[id(f)]) / 2, 3)
+
+
 def grade_group(fs: list[Frame], inv: dict) -> dict:
     """Mark poor frames of one light group as 'reject' (relative to the group's own medians)."""
     good = [f for f in fs if f.auto_class == "light"]
     if not good:
         return {}
-
-    def med(vals):
-        v = [x for x in vals if x is not None and math.isfinite(x)]
-        return statistics.median(v) if v else float("nan")
-
-    m = {"fwhm_px": med(f.fwhm_px for f in good), "elong": med(f.elong for f in good),
-         "stars": med(f.stars for f in good), "sky": med(f.sky for f in good)}
+    m = _group_medians(good)
     relative = len(good) >= 3
     for f in good:
-        why = []
-        if f.stars < 6:
-            why.append(f"too few stars to align ({f.stars})")
-        elif relative and f.stars < inv["reject_star_ratio"] * m["stars"]:
-            why.append(f"few stars ({f.stars} vs {m['stars']:.0f}: cloud/haze?)")
-        if relative and math.isfinite(f.fwhm_px) and f.fwhm_px > inv["reject_fwhm_ratio"] * m["fwhm_px"]:
-            why.append(f"soft (FWHM {f.fwhm_px:.1f} vs {m['fwhm_px']:.1f} px)")
-        lim = max(inv["reject_elongation"], inv["reject_elongation_ratio"] * m["elong"]) \
-            if math.isfinite(m["elong"]) else inv["reject_elongation"]
-        if math.isfinite(f.elong) and f.elong > lim:
-            why.append(f"elongated stars ({f.elong:.2f}: trailing/wind?)")
-        if relative and m["sky"] > 0 and f.sky > inv["reject_background_ratio"] * m["sky"]:
-            why.append(f"bright sky ({f.sky / m['sky']:.1f}x median)")
+        why = _reject_reasons(f, m, inv, relative)
         f.quality = "; ".join(why) if why else "ok"
         if why:
             f.auto_class = "reject"
-    # score: average rank of sharpness (small FWHM) and transparency (many stars), 1 = best
     if len(good) >= 2:
-        def ranks(key, reverse):
-            order = sorted(good, key=key, reverse=reverse)
-            return {id(f): i / (len(order) - 1) for i, f in enumerate(order)}
-        r1 = ranks(lambda f: f.fwhm_px if math.isfinite(f.fwhm_px) else 1e9, True)
-        r2 = ranks(lambda f: f.stars, False)
-        for f in good:
-            f.score = round((r1[id(f)] + r2[id(f)]) / 2, 3)
+        _score_frames(good)
     return m
 
 
