@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.27.36
+
+- The finish's banding check no longer compares a colour channel with diagonals it couldn't measure ([#459](https://github.com/mayersjd/AstroProc/issues/459)). On a small colour-camera stack the red and blue diagonals had too few usable pixels, so the ratio was taken against zero and reported as billions ("lines differ 11377065149.4x"). Such a channel is now left out; when no channel can be measured, nothing is removed and the report says `null`. On the sample library the reported ratio is now 2.02, and the picture is unchanged.
+- Pictures are read and written on any path ([#463](https://github.com/mayersjd/AstroProc/issues/463)): on Windows, a photo library (or a user folder) whose path has a character outside the code page, such as `Ästrofotos Über Ω`, lost every TIFF and JPEG, and the run still ended Done. A new `astrocore.cvfiles` reads and writes them in memory, and a picture that can't be written now stops the stage with an error.
+
 ## 1.27.35
 
 - **New** ([#47](https://github.com/mayersjd/AstroProc/issues/47)): `sessions.reuse_note(out, source)`, the log line for earlier stages reused in a run folder. It says "continuing in <folder>; reusing its earlier stages" when `--overwrite` writes into the folder the earlier stages came from, and "new run folder; reusing earlier stages from <folder>" otherwise. Used by deepskyproc and eclipseproc. Results are unchanged.
