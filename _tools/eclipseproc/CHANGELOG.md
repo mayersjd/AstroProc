@@ -2,6 +2,14 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.7.3
+
+- HDR: in a run placed by time (too overexposed to fit the Moon), a frame's alignment to its run is used only when it agrees with the mount's drift: a rotation under 0.2° and a place within twice `hdr.moon_tol_px` of the drift's. Otherwise the frame is placed by the drift. Such alignments between saturated frames sometimes passed their correlation threshold with a rotation of degrees and a shift of tens of pixels, smearing the outer corona. The report lists them (`alignment.within_run_rejected`), with a warning.
+
+## 1.7.2
+
+- HDR: a Moon limb fit whose radius is more than 1 % off the other frames' is no longer trusted. It is refitted with the set's radius, starting from its neighbours' positions. A frame of a run that its Moon fit still places far off the run's steady drift is placed from that drift instead (method `moon+run`). Contact-run frames, where only a short arc of chromosphere shows, were sometimes placed tens of pixels off, blurring the prominences. The report lists the rejected fits (`moon_radius_rejected`), the frames placed from their run's drift (`alignment.moon_run_outliers`), and each run's worst offset (`alignment.moon_run_max_offset_px`), with a warning when that is large.
+
 ## 1.7.1
 
 - **Fix** ([#47](https://github.com/mayersjd/AstroProc/issues/47)): a later stage run with `--overwrite` continues in the newest run folder, but the log said "new run folder; reusing earlier stages from" that same folder. It now says "continuing in <folder>; reusing its earlier stages". A run in a new folder logs as before. Text only: results are unchanged. Needs astrocore 1.27.35.
