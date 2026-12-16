@@ -87,7 +87,7 @@ def test_workers() -> None:
 
 
 def test_reuse_note() -> None:
-    from deepskyproc.cli import _reuse_note
+    from deepskyproc.cli import reuse_note as _reuse_note   # astrocore's, as the CLI uses it
     run = Path("night_processed-1")
     other = Path("night_processed-2")
     assert _reuse_note(run, run) == f"continuing in {run}; reusing its earlier stages"

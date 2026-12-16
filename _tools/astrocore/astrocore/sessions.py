@@ -472,6 +472,15 @@ def reuse_earlier_stages(out: Path, source: Path, stages: list[str], all_stages:
     return reused
 
 
+def reuse_note(out: Path, source: Path) -> str:
+    """The log line for reused earlier stages: a new run folder, or (--overwrite) the same one again.
+
+    `out` and `source` are plan_run_folder's two answers; with --overwrite they are the same folder.
+    """
+    if out == source:
+        return f"continuing in {out}; reusing its earlier stages"
+    return f"new run folder; reusing earlier stages from {source}"
+
 def _resolve(folder: Path, sub: str, marker: str, key: str) -> Path | None:
     if (folder / sub / marker).exists():
         return folder / sub
