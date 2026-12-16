@@ -1575,53 +1575,15 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
 
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
                                                  variants, x)
-    layers = None
-    if fs["star_layers"] != "off" and looks:
-        from . import starlayers as _layers
-        look = "natural" if "natural" in looks else next(iter(looks))
-        layers, made = _layers.make(looks[look], valid, look, stars_m, fs, library, out_dir, rep, fs["jpeg_quality"])
-        images += made
+    layers = _star_layers(fs, looks, valid, stars_m, library, out_dir, rep, images)
 
-    # diagnostics
-    mv = model - np.median(model[valid], axis=0)
-    span = float(np.percentile(np.abs(mv[valid]), 99.5)) or 1.0
-    images.append(_render.write_jpeg(out_dir / "background_model.jpg",
-                                     _preview_small(np.clip(0.5 + 0.5 * mv / span, 0, 1)), 90))
-    ref_look = looks.get("natural", next(iter(looks.values()), None))
-    if ref_look is not None:
-        images.append(_samples_image(ref_look.mean(axis=2), bg, out_dir / "background_samples.jpg"))
-    images.append(_compare(img, valid, looks, out_dir / "compare.jpg", settings))
-    chart = None
-    if wcs is not None and fs.get("chart", True) and ref_look is not None:
-        from .chart import draw_chart
-        try:
-            chart = draw_chart(ref_look, wcs, out_dir / "chart.jpg", title=object_name,
-                               max_labels=int(fs.get("chart_max_labels", 40)), quality=fs["jpeg_quality"])
-            images.append(chart["path"])
-            named = [o["name"] for o in chart["objects"][:6]]
-            rep.info(f"chart: {len(chart['objects'])} catalogued objects in the field"
-                     + (f" ({', '.join(named)}{' ...' if len(chart['objects']) > 6 else ''})" if named else ""))
-        except Exception as e:  # noqa: BLE001
-            rep.warning(f"chart.jpg not drawn ({type(e).__name__}: {e})")
-    if photo.get("ok"):
-        from .photocolour import plot
-        pp = plot(photo, out_dir / "colour_calibration.jpg")
-        if pp:
-            images.append(pp)
-    if eye_share is not None and "eye" in looks:
-        other = looks.get("natural", next((v for k, v in looks.items() if k != "eye"), None))
-        if other is not None:
-            images.append(_star_closeup(other, looks["eye"], eye_share, out_dir / "stars_compare.jpg"))
+    chart = _diagnostics(img, valid, model, bg, looks, wcs, photo, eye_share, fs, settings, object_name, out_dir,
+                         rep, images)
     report = {
         "source": str(src), "crop": {"rows": crop[:2], "cols": crop[2:], "size": [img.shape[1], img.shape[0]]},
         "engine": used, "graxpert": gx,
-        "background": {"degree": bg["degree"], "sky_cells_used": bg["kept"], "cells": bg["total"],
-                       "colour_detail": bg.get("colour_detail"),
-                       "range_rgb": [float(np.percentile(model[..., k][valid], 99.5) -
-                                           np.percentile(model[..., k][valid], 0.5)) for k in range(3)]},
-        "colour": {**cam, "star_gains": [float(g) for g in gains], "stars_used": n_st, "sky_offsets": sky.tolist(),
-                   "balance": balance,
-                   "photometric": {k: v for k, v in photo.items() if k != "stars"}},
+        "background": _background_report(bg, model, valid),
+        "colour": _colour_report(cam, gains, n_st, sky, balance, photo),
         "plate_solve": {**solve_info, **({"wcs": wcs.as_dict()} if wcs is not None else {})},
         "chart": {k: v for k, v in chart.items() if k != "path"} if chart else None,
         "deconvolution": deconv_info,
@@ -1640,6 +1602,78 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     rep.info(f"{src.parent.name}: {', '.join(looks)} in {out_dir} ({report['seconds']:.0f} s)")
     return {"status": "ok", "out": str(out_dir), "images": images, "engine": used,
             "noise_reduction": report["noise"]["reduction"]}
+
+
+def _star_layers(fs: dict, looks: dict, valid: np.ndarray, stars_m, library: Path | None, out_dir: Path, rep,
+                 images: list) -> dict | None:
+    """The stars and starless layers of one look (natural when made), when finish.star_layers asks for them."""
+    if fs["star_layers"] == "off" or not looks:
+        return None
+    from . import starlayers as _layers
+    look = "natural" if "natural" in looks else next(iter(looks))
+    layers, made = _layers.make(looks[look], valid, look, stars_m, fs, library, out_dir, rep, fs["jpeg_quality"])
+    images += made
+    return layers
+
+
+def _diagnostics(img: np.ndarray, valid: np.ndarray, model: np.ndarray, bg: dict, looks: dict, wcs, photo: dict,
+                 eye_share, fs: dict, settings: dict, object_name: str, out_dir: Path, rep,
+                 images: list) -> dict | None:
+    """The background model and samples, the before-and-after comparison, the chart, the colour calibration
+    plot and the star close-up, added to images; returns the chart's record (None when not drawn)."""
+    mv = model - np.median(model[valid], axis=0)
+    span = float(np.percentile(np.abs(mv[valid]), 99.5)) or 1.0
+    images.append(_render.write_jpeg(out_dir / "background_model.jpg",
+                                     _preview_small(np.clip(0.5 + 0.5 * mv / span, 0, 1)), 90))
+    ref_look = looks.get("natural", next(iter(looks.values()), None))
+    if ref_look is not None:
+        images.append(_samples_image(ref_look.mean(axis=2), bg, out_dir / "background_samples.jpg"))
+    images.append(_compare(img, valid, looks, out_dir / "compare.jpg", settings))
+    chart = _chart(ref_look, wcs, fs, object_name, out_dir, rep, images)
+    if photo.get("ok"):
+        from .photocolour import plot
+        pp = plot(photo, out_dir / "colour_calibration.jpg")
+        if pp:
+            images.append(pp)
+    if eye_share is not None and "eye" in looks:
+        other = looks.get("natural", next((v for k, v in looks.items() if k != "eye"), None))
+        if other is not None:
+            images.append(_star_closeup(other, looks["eye"], eye_share, out_dir / "stars_compare.jpg"))
+    return chart
+
+
+def _chart(ref_look: np.ndarray | None, wcs, fs: dict, object_name: str, out_dir: Path, rep,
+           images: list) -> dict | None:
+    """chart.jpg, the catalogued objects in the plate-solved field, when there is a solution and a look."""
+    if wcs is None or not fs.get("chart", True) or ref_look is None:
+        return None
+    from .chart import draw_chart
+    chart = None
+    try:
+        chart = draw_chart(ref_look, wcs, out_dir / "chart.jpg", title=object_name,
+                           max_labels=int(fs.get("chart_max_labels", 40)), quality=fs["jpeg_quality"])
+        images.append(chart["path"])
+        named = [o["name"] for o in chart["objects"][:6]]
+        rep.info(f"chart: {len(chart['objects'])} catalogued objects in the field"
+                 + (f" ({', '.join(named)}{' ...' if len(chart['objects']) > 6 else ''})" if named else ""))
+    except Exception as e:  # noqa: BLE001
+        rep.warning(f"chart.jpg not drawn ({type(e).__name__}: {e})")
+    return chart
+
+
+def _background_report(bg: dict, model: np.ndarray, valid: np.ndarray) -> dict:
+    """report.json's background: the fit, the sky cells it used and the model's range per channel."""
+    return {"degree": bg["degree"], "sky_cells_used": bg["kept"], "cells": bg["total"],
+            "colour_detail": bg.get("colour_detail"),
+            "range_rgb": [float(np.percentile(model[..., k][valid], 99.5) -
+                                np.percentile(model[..., k][valid], 0.5)) for k in range(3)]}
+
+
+def _colour_report(cam: dict, gains, n_st: int, sky: np.ndarray, balance, photo: dict) -> dict:
+    """report.json's colour: the camera's colour, the star gains, the sky offsets and the photometric fit."""
+    return {**cam, "star_gains": [float(g) for g in gains], "stars_used": n_st, "sky_offsets": sky.tolist(),
+            "balance": balance,
+            "photometric": {k: v for k, v in photo.items() if k != "stars"}}
 
 
 def _compare(before: np.ndarray, valid: np.ndarray, looks: dict, path: Path, settings: dict) -> str:
