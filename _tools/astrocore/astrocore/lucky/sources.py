@@ -668,9 +668,25 @@ class FitsSource:
         self._index = []                       # (file number, plane or None)
         self._hdrs = []
         self._maps = {}
+        shape0 = self._read_headers()
+        hdr0, _, _, colour, _ = self._hdrs[0]
+        self.height, self.width = shape0[0], shape0[1]
+        self.channels = 3 if colour else 1
+        self._set_bayer(hdr0, colour)
+        self.bitpix = int(hdr0["BITPIX"])
+        self.max_value = 255 if self.bitpix == 8 else 65535
+        self.depth = 8 if self.bitpix == 8 else 16
+        self.n_frames = len(self._index)
+        self.path = self.paths[0]
+        self.fps = None
+        self.meta = self._meta(hdr0)
+
+    def _read_headers(self) -> tuple[int, int, bool]:
+        """Every file's header, and the frames it holds (a cube's planes) in self._index; files of
+        another size than the first are skipped. Returns the first file's (height, width, colour)."""
         shape0 = None
-        for _k, p in enumerate(self.paths):
-            hdr, off = _readers.read_fits_header(p)
+        for p in self.paths:
+            hdr, off = self._readers.read_fits_header(p)
             naxis = int(hdr.get("NAXIS", 0))
             if naxis < 2:
                 raise ValueError(f"{p}: no image in the primary HDU")
@@ -687,21 +703,15 @@ class FitsSource:
             n = 1 if (naxis == 2 or colour) else dims[2]
             for j in range(n):
                 self._index.append((len(self._hdrs) - 1, None if (naxis == 2 or colour) else j))
-        hdr0, _, _, colour, _ = self._hdrs[0]
-        self.height, self.width = shape0[0], shape0[1]
-        self.channels = 3 if colour else 1
-        cfa = None if colour else _readers.fits_cfa(hdr0)
+        return shape0
+
+    def _set_bayer(self, hdr0, colour: bool) -> None:
+        """The Bayer pattern from the first header (flipped for ROWORDER BOTTOM-UP), and the flip."""
+        cfa = None if colour else self._readers.fits_cfa(hdr0)
         self.bayer = _bayer_name(cfa) if cfa else None
         self._flip = str(hdr0.get("ROWORDER", "")).upper() == "BOTTOM-UP"
         if self._flip and self.bayer:
             self.bayer = _bayer_name(np.array(cfa)[::-1])
-        self.bitpix = int(hdr0["BITPIX"])
-        self.max_value = 255 if self.bitpix == 8 else 65535
-        self.depth = 8 if self.bitpix == 8 else 16
-        self.n_frames = len(self._index)
-        self.path = self.paths[0]
-        self.fps = None
-        self.meta = self._meta(hdr0)
 
     @staticmethod
     def _meta(hdr):

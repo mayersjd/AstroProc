@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.61
+
+- Opening a set of FITS frames for the planetary, lunar and solar tools (`lucky.sources.FitsSource`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.60
 
 - Fetching the Gaia catalogue (`gaia.fetch_catalog`) is split into smaller helpers. Results are unchanged.
