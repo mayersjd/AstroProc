@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.59
+
+- The advice for one light group of a night (`advisor.night_group_advice`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.58
 
 - The sub length advice (`advisor.sub_length`) is split into smaller helpers. Results are unchanged.
