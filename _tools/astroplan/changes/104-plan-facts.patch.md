@@ -1,1 +1,0 @@
-- The plan's one-line summary of each night is split into smaller helpers. Results are unchanged.
