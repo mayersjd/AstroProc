@@ -194,6 +194,11 @@ def sample_tool(tools: dict):
     return None
 
 
+# the sample run's settings: its stars are invented, so plate solving can't match them to a catalogue, and with
+# ASTAP installed every sample run ended with a "not solved" warning (#476)
+SAMPLE_CONFIG = {"platesolve": {"enabled": False}}
+
+
 def prepare_sample(tools_dir: Path, dest: Path) -> Path:
     """Copy the sample library to `dest` (AstroProc's own folder) and return it. Frames are copied once and
     kept; a copy left half-made is finished. Earlier results (_processed) stay where they are."""
