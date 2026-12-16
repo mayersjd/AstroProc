@@ -449,18 +449,34 @@ def run_plan(tgt: T.Target, start: dt.date, days: int, settings: dict, out: Path
     return _plan_result(title, tgt, ns, ranked, ps, best_setup, out, images)
 
 
+def _moon_facts(n: dict, el: str) -> str:
+    """The Moon's own line: how much of it is lit, how big it looks and how far it is from the Sun."""
+    il = n.get("illum")
+    return (f"{il:.0f}% lit" if il is not None and math.isfinite(il) else f"{n['moon_illum'] * 100:.0f}% lit") + \
+        (f", {n['ang_diam'] / 60:.1f}' across" if _ok(n.get("ang_diam")) else "") + (f", {el}" if el else "")
+
+
+def _planet_facts(n: dict, mag: str, el: str, moon: str) -> str:
+    """A planet's line: brightness, disc size, distance, distance from the Sun and the Moon."""
+    return ", ".join(x for x in [mag, f"{n['ang_diam']:.1f}\" across" if _ok(n.get("ang_diam")) else "",
+                                 f"{n['delta_au']:.2f} au from Earth" if _ok(n.get("delta_au")) else "", el, moon] if x)
+
+
 def _facts(n: dict, tgt: T.Target) -> str:
     moon = (f"Moon {n['moon_illum'] * 100:.0f}% lit, {'up' if n['moon_alt'] > 0 else 'down'}, "
             f"{n['moon_sep']:.0f} deg away")
     mag = f"magnitude {n['magnitude']:.1f}" if math.isfinite(n["magnitude"]) else "magnitude unknown"
     el = f"{n['elong']:.0f} deg from the Sun" if n.get("elong") is not None and math.isfinite(n["elong"]) else ""
     if tgt.kind == T.MOON:
-        il = n.get("illum")
-        return (f"{il:.0f}% lit" if il is not None and math.isfinite(il) else f"{n['moon_illum'] * 100:.0f}% lit") + \
-            (f", {n['ang_diam'] / 60:.1f}' across" if _ok(n.get("ang_diam")) else "") + (f", {el}" if el else "")
+        return _moon_facts(n, el)
     if tgt.kind == T.PLANET:
-        return ", ".join(x for x in [mag, f"{n['ang_diam']:.1f}\" across" if _ok(n.get("ang_diam")) else "",
-                                     f"{n['delta_au']:.2f} au from Earth" if _ok(n.get("delta_au")) else "", el, moon] if x)
+        return _planet_facts(n, mag, el, moon)
+    return _sky_facts(n, tgt, mag, el, moon)
+
+
+def _sky_facts(n: dict, tgt: T.Target, mag: str, el: str, moon: str) -> str:
+    """The line for anything else: a deep-sky or fixed target's brightness, or a comet's or asteroid's
+    brightness and distance, then its distance from the Sun and the Moon."""
     if tgt.kind in (T.DEEPSKY, T.FIXED):
         return ", ".join(x for x in [mag if math.isfinite(n["magnitude"]) else "", el, moon] if x)
     return ", ".join(x for x in [mag, f"{n['delta_au']:.2f} au from Earth" if _ok(n.get("delta_au")) else "", el, moon] if x)
