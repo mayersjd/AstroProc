@@ -723,44 +723,67 @@ def markdown(rep: dict) -> str:
     """session_health.md: the report to read."""
     s = rep.get("session") or {}
     lines = [f"# Session health: {rep.get('title') or rep.get('kind')}", ""]
-    if rep["kind"] == "night" and s.get("start"):
-        lines.append(f"**Night:** {str(s['start'])[:16].replace('T', ' ')} to {str(s.get('end') or '')[11:16]} "
-                     f"({duration(s.get('duration_s') or 0)}), {s.get('lights', 0) + s.get('rejected', 0)} lights, "
-                     f"{s.get('rejected', 0)} rejected.")
-    elif rep["kind"] == "capture":
-        lines.append(f"**Capture:** {s.get('frames', 0)} frames over {duration(s.get('duration_s') or 0)}, the target "
-                     f"found in {s.get('found', 0)}.")
-    elif rep["kind"] == "eclipse" and s.get("start"):
-        lines.append(f"**Session:** {str(s['start'])[:16].replace('T', ' ')} to {str(s.get('end') or '')[11:16]} "
-                     f"({duration(s.get('duration_s') or 0)}), {s.get('frames', 0)} lights.")
+    line = _session_line(rep["kind"], s)
+    if line is not None:
+        lines.append(line)
     lines += ["", rep["summary"], ""]
     if rep["findings"]:
-        lines += ["## Timeline", ""]
-        for f in rep["findings"]:
-            when = f.get("start", "")
-            if f.get("end") and f.get("end") != when:
-                when += f"–{f['end']}"
-            grp = f" ({f['group']})" if f.get("group") and len(rep.get("groups") or []) > 1 else ""
-            lines.append(f"- **{when}**{grp} {f['message']}" if when else f"- {f['message']}{grp}")
-        lines.append("")
+        lines += _timeline(rep["findings"], rep.get("groups") or [])
     if rep.get("groups"):
-        lines += ["## The clear-sky level of each group", "",
-                  "| group | frames | rejected | from | to | stars | star size (px) | elongation | sky |",
-                  "|---|---|---|---|---|---|---|---|---|"]
-        for g in rep["groups"]:
-            c = g.get("clear") or {}
-
-            def v(k, fmt):
-                return format(c[k], fmt) if c.get(k) is not None else "–"  # noqa: B023 (used in this iteration)
-            lines.append(f"| {g['group']} | {g['frames']} | {g['rejected']} | {g['start']} | {g['end']} | "
-                         f"{v('stars', '.0f')} | {v('fwhm_px', '.2f')} | {v('elongation', '.2f')} | {v('sky', '.4f')} |")
-        lines.append("")
+        lines += _groups_table(rep["groups"])
     if rep.get("focus"):
         lines += _focus.markdown(rep["focus"], _focus.FILE_CHART if rep.get("focus_chart") else None)
     lines += [f"From {rep.get('basis')}." if rep.get("basis") else "",
               "Rule-based (astrocore.health); it only reports: no result changes. The same findings are in "
               f"{FILE_JSON}.", ""]
     return "\n".join(lines)
+
+
+def _session_line(kind: str, s: dict) -> str | None:
+    """The report's line about the session: the night, the capture or the eclipse; None for other kinds."""
+    if kind == "night" and s.get("start"):
+        return (f"**Night:** {str(s['start'])[:16].replace('T', ' ')} to {str(s.get('end') or '')[11:16]} "
+                f"({duration(s.get('duration_s') or 0)}), {s.get('lights', 0) + s.get('rejected', 0)} lights, "
+                f"{s.get('rejected', 0)} rejected.")
+    if kind == "capture":
+        return (f"**Capture:** {s.get('frames', 0)} frames over {duration(s.get('duration_s') or 0)}, the target "
+                f"found in {s.get('found', 0)}.")
+    if kind == "eclipse" and s.get("start"):
+        return (f"**Session:** {str(s['start'])[:16].replace('T', ' ')} to {str(s.get('end') or '')[11:16]} "
+                f"({duration(s.get('duration_s') or 0)}), {s.get('frames', 0)} lights.")
+    return None
+
+
+def _timeline(findings: list[dict], groups: list[dict]) -> list[str]:
+    """The Timeline section: each finding with when it happened, and its group when there are several."""
+    lines = ["## Timeline", ""]
+    for f in findings:
+        when = f.get("start", "")
+        if f.get("end") and f.get("end") != when:
+            when += f"–{f['end']}"
+        grp = f" ({f['group']})" if f.get("group") and len(groups) > 1 else ""
+        lines.append(f"- **{when}**{grp} {f['message']}" if when else f"- {f['message']}{grp}")
+    lines.append("")
+    return lines
+
+
+def _groups_table(groups: list[dict]) -> list[str]:
+    """The table of each group's clear-sky level."""
+    lines = ["## The clear-sky level of each group", "",
+             "| group | frames | rejected | from | to | stars | star size (px) | elongation | sky |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for g in groups:
+        c = g.get("clear") or {}
+        lines.append(f"| {g['group']} | {g['frames']} | {g['rejected']} | {g['start']} | {g['end']} | "
+                     f"{_clear_cell(c, 'stars', '.0f')} | {_clear_cell(c, 'fwhm_px', '.2f')} | "
+                     f"{_clear_cell(c, 'elongation', '.2f')} | {_clear_cell(c, 'sky', '.4f')} |")
+    lines.append("")
+    return lines
+
+
+def _clear_cell(c: dict, k: str, fmt: str) -> str:
+    """One clear-sky value for the table, or a dash when there is none."""
+    return format(c[k], fmt) if c.get(k) is not None else "–"
 
 
 def write(out_dir: Path, rep: dict) -> dict:
