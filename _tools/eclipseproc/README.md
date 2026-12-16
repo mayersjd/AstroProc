@@ -289,6 +289,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.natural_saturation` | `1.0` | Natural look: colour saturation (0 = grey). |
 | `hdr.natural_local_contrast` | `1.5` | Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve). |
 | `hdr.natural_local_contrast_scale` | `0.15` | Natural look: the largest structures brought out (lunar radii). |
+| `hdr.natural_white_cap` | `3.5` | Natural look: the white point is the brightest pixels, but at most this many times the inner corona's brightest (1.05 to 1.3 lunar radii), so the chromosphere and prominences don't set the brightness of the whole picture. 0 = off. |
 | `hdr.enhanced_strength` | `1.0` | Enhanced look: how strongly fine structure is brought out. |
 | `hdr.enhanced_scales` | `[2, 6, 18]` | Enhanced look: structure sizes (pixels) brought out. |
 | `hdr.enhanced_saturation` | `0.5` | Enhanced look: colour saturation (0 = grey). |

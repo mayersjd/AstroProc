@@ -78,8 +78,15 @@ def noise_estimate(x: np.ndarray, valid: np.ndarray) -> float:
 
 # --------------------------------------------------------------------------- 1. prepare
 
-def _prepare(args) -> dict:
-    fid, path, iso, exp, cal_dir, b, r_guess = args
+# A fit whose radius differs from the set's median by more than this has found something other
+# than the limb (a prominence, the chromosphere, the edge of a saturated area): the Moon's apparent
+# size changes by far less than 0.1 % during totality.
+MOON_RADIUS_TOL = 0.01
+
+
+def _work_arrays(path, iso, exp, cal_dir, b) -> dict:
+    """A frame calibrated and block-averaged onto the work grid: its brightness for registration
+    (wl, valid wv) and for the Moon fit (wl_m, wv_m, where saturated pixels count as bright)."""
     img, (sat, outside), meta = load_calibrated(path, iso, exp, cal_dir, split=True)
     sp = im.superpixel_rgb(img, meta["cfa"])
     lum = im.luminance(sp)
@@ -89,19 +96,39 @@ def _prepare(args) -> dict:
     # saturated pixels are bright: fine for finding the limb, so the Moon fit
     # only ignores what lies outside the image circle (saturated -> treated as peak)
     lum_m = np.where(sat_sp, max(float(lum.max()), 1.0), lum)
-    wl = im.block_mean(lum, b).astype(np.float32)
-    wl_m = im.block_mean(lum_m, b).astype(np.float32)
-    wv = im.block_mean((~bad_sp).astype(np.float32), b) > 0.99
-    wv_m = im.block_mean((~out_sp).astype(np.float32), b) > 0.99
+    return {"wl": im.block_mean(lum, b).astype(np.float32),
+            "wl_m": im.block_mean(lum_m, b).astype(np.float32),
+            "wv": im.block_mean((~bad_sp).astype(np.float32), b) > 0.99,
+            "wv_m": im.block_mean((~out_sp).astype(np.float32), b) > 0.99,
+            "shape_raw": img.shape, "cfa": meta["cfa"],
+            "bad_frac": float(bad_sp.mean()), "sat_frac": float(sat_sp.mean())}
+
+
+def _prepare(args) -> dict:
+    fid, path, iso, exp, cal_dir, b, r_guess = args
+    w = _work_arrays(path, iso, exp, cal_dir, b)
+    wl, wv, wl_m, wv_m = w["wl"], w["wv"], w["wl_m"], w["wv_m"]
     noise = noise_estimate(wl, wv)
     moon = fit_moon_checked(wl_m, wv_m, r_guess)
     reg = reg_image(wl, wv, (moon["cx"], moon["cy"], moon["r"]) if moon["ok"] else None, noise)
     return {"id": fid, "reg": (reg[0].astype(np.float16), reg[1]), "moon": moon, "noise": noise,
-            "shape_work": wl.shape, "shape_raw": img.shape, "cfa": meta["cfa"],
+            "shape_work": wl.shape, "shape_raw": w["shape_raw"], "cfa": w["cfa"],
             "level": float(np.percentile(wl[wv], 99.5)) if wv.any() else 0.0,
-            "bad_frac": float(bad_sp.mean()), "sat_frac": float(sat_sp.mean()),
+            "bad_frac": w["bad_frac"], "sat_frac": w["sat_frac"],
             # Retain original precision only when a failed fit may need a retry.
             "work": (wl, wv, wl_m, wv_m) if not moon["ok"] else None}
+
+
+def odd_radius_fits(radii: dict, tol: float = MOON_RADIUS_TOL) -> tuple[float | None, list]:
+    """The set's Moon radius (median of the good fits) and the fits whose radius is off it by more
+    than tol (a fraction): those have found something other than the limb."""
+    if not radii:
+        return None, []
+    r0 = float(np.median(list(radii.values())))
+    odd = [i for i, r in radii.items() if abs(r - r0) > tol * r0]
+    if odd and len(odd) < len(radii):
+        r0 = float(np.median([r for i, r in radii.items() if i not in odd]))
+    return r0, odd
 
 
 def fit_moon_checked(wl_m, wv_m, r_guess, guesses=None, r_known=None) -> dict:
@@ -121,7 +148,10 @@ def fit_moon_checked(wl_m, wv_m, r_guess, guesses=None, r_known=None) -> dict:
     best = None
     for src, g in cands:
         m = im.fit_moon(wl_m.astype(np.float32), g, wv_m)
-        if m["ok"] and not (0.85 * r_guess < m["r"] < 1.15 * r_guess):
+        if m["ok"] and r_known and abs(m["r"] - r_known) > MOON_RADIUS_TOL * r_known:
+            m["ok"] = False
+            m["reason"] = f"radius {m['r']:.1f} px off the set's {r_known:.1f}"
+        elif m["ok"] and not (0.85 * r_guess < m["r"] < 1.15 * r_guess):
             m["ok"] = False
             m["reason"] = f"radius {m['r']:.0f} px far from expected {r_guess:.0f}"
         m["guess"] = [float(g[0]), float(g[1]), float(g[2])]
@@ -595,9 +625,21 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
     # retry failed Moon fits from the nearest frames (in time) whose fit worked:
     # the pointing hardly changes over a few seconds
     tmap = {f["id"]: f["t"] for f in frames_in}
+    r_known, odd = odd_radius_fits({i: p["moon"]["r"] for i, p in prepared.items() if p["moon"]["ok"]})
+    if odd:
+        byid = {f["id"]: f for f in frames_in}
+        for fid in odd:
+            p, f = prepared[fid], byid[fid]
+            p["moon"]["ok"] = False
+            p["moon"]["radius_rejected"] = True
+            p["moon"]["reason"] = f"radius {p['moon']['r']:.1f} px off the set's {r_known:.1f}"
+            p["moon"].setdefault("attempts", []).append(p["moon"]["reason"])
+            w = _work_arrays(f["path"], f["iso"], f["exp"], cal, b)
+            p["work"] = (w["wl"], w["wv"], w["wl_m"], w["wv_m"])
+        rep.warning(f"{len(odd)} Moon fit(s) with a radius more than {MOON_RADIUS_TOL:.0%} off the others' "
+                 f"{r_known:.1f} px rejected and refitted: {', '.join(sorted(odd))}")
     ok_ids = [i for i, p in prepared.items() if p["moon"]["ok"]]
     first_ok = len(ok_ids)
-    r_known = float(np.median([prepared[i]["moon"]["r"] for i in ok_ids])) if ok_ids else None
     if not ok_ids:
         # No neighbour can rescue a failed fit, so its work arrays are no longer needed.
         for p in prepared.values():
@@ -637,6 +679,14 @@ def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=N
                          "reg": (p["reg"][0].astype(np.float32), p["reg"][1]), "moon": p["moon"]})
     sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info, moon_speed=moon_speed)
     rep.info(f"alignment: {sol['report'].get('methods')}; reference {sol['ref']}")
+    for k_, d_ in (sol["report"].get("moon_run_max_offset_px") or {}).items():
+        if d_ > 2 * hs["moon_tol_px"]:
+            rep.warning(f"run {k_}: a frame placed by its Moon fit lies {d_ * b:.0f} px off the run's track; "
+                        "its fit may have found something other than the limb")
+    if sol["report"].get("within_run_rejected"):
+        rej = sol["report"]["within_run_rejected"]
+        rep.warning(f"{len(rej)} frame(s) whose alignment to their run disagreed with the mount's drift "
+                    f"placed by the drift instead: {', '.join(rej)}")
     for f in solve_in:
         f["reg"] = None
     # work grid -> output grid
@@ -804,6 +854,7 @@ def _render_outputs(b, cal, dyn, ef, frames_in, full, gain_stats, geo, hs, lin, 
         pr["methods"][d["method"]] = pr["methods"].get(d["method"], 0) + 1
     report = {"status": "ok", "frames": len(frames_in), "runs": run_meta, "per_run_alignment": per_run,
               "alignment": sol["report"],
+              "moon_radius_rejected": sorted(i for i, p in prepared.items() if p["moon"].get("radius_rejected")),
               "frame_methods": sol["method"],
               "exposure_factors": ef, "gain_fields": gain_stats,
               "linearity": {k_: {**v_, "taper": tapers.get(k_)} for k_, v_ in lin.items()}, "frame_brightness_within_runs": transparency, "dynamic_range": dyn, "dynamic_range_stops": math.log2(dyn) if dyn > 0 else 0,
