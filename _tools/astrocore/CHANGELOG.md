@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.40
+
+- Matching star patterns between frames (`stars.match`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.39
 
 - Checking a gear file field by field (`gear.file_problems`) is split into smaller helpers. The problems it finds are unchanged.

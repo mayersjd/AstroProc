@@ -1,1 +1,0 @@
-- Matching star patterns between frames (`stars.match`) is split into smaller helpers. Results are unchanged.
