@@ -1,0 +1,1 @@
+- The advice for one light group of a night (`advisor.night_group_advice`) is split into smaller helpers. Results are unchanged.

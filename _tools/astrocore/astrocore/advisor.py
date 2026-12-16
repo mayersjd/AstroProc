@@ -380,6 +380,47 @@ def _scale_of(gear: dict, group: str, report: dict | None = None) -> float | Non
     return None
 
 
+def _sub_length_item(group: str, frames: list[dict], floor: dict | None, exp: float, sky: float,
+                     elongation: float, longest: float | None) -> dict | None:
+    """The sub length advice from the frames' noise and the read noise floor, or the note that the
+    read noise is unknown (no master bias or dark)."""
+    noise = _med(f.get("noise") for f in frames)
+    if floor and math.isfinite(noise):
+        return sub_length(exp, noise, floor["noise"], sky, elongation, group, floor["from"], longest,
+                          "the comet's motion allows no longer")
+    if math.isfinite(exp):
+        return item("read_noise_unknown", INFO, "sub length",
+                    "no master bias or dark for this ISO, so the read noise couldn't be measured: shoot about 20 "
+                    "bias frames (the shortest exposure, lens capped) at this ISO and the advisor can judge the "
+                    "sub length", group, exposure_s=exp)
+    return None
+
+
+def _sampling_item(group: str, fwhm_px: float, scale: float | None) -> dict:
+    """The sampling advice from the measured star size and the image scale."""
+    fa = fwhm_px * scale if scale else None
+    s = sampling(fwhm_px, fa, scale, measured=True)
+    level = OK if s["verdict"] == "well" else CHANGE
+    msg = s["text"] + (f": {s['advice']}" if s["advice"] else "")
+    return item("sampling", level, "sampling", msg, group, fwhm_px=float(fwhm_px), fwhm_arcsec=fa,
+                scale_arcsec_px=scale, verdict=s["verdict"], factor=s["factor"])
+
+
+def _comet_motion_item(group: str, sp: float, exp: float, longest: float, fwhm_px: float) -> dict:
+    """Whether the comet's own motion smears its inner coma in each sub, and the longest sub that keeps
+    it sharp."""
+    moved = sp * exp / 60.0
+    nums = dict(speed_px_min=sp, moved_px=moved, longest_s=longest, exposure_s=exp, fwhm_px=float(fwhm_px))
+    if moved > COMET_SMEAR * fwhm_px:
+        msg = (f"the comet moved {moved:.1f} px in each {fmt_s(exp)} sub against stars of {fwhm_px:.1f} px, so its "
+               f"inner coma smears in each frame: subs of {fmt_s(nice_seconds(longest, up=False))} or less "
+               "(more of them) keep it sharp")
+        return item("comet_motion", CHANGE, "the comet's motion", msg, group, **nums)
+    msg = (f"the comet moved {moved:.1f} px in each {fmt_s(exp)} sub: subs up to about "
+           f"{fmt_s(nice_seconds(longest, up=False))} keep its coma sharp")
+    return item("comet_motion", OK, "the comet's motion", msg, group, **nums)
+
+
 def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor: dict | None,
                        scale: float | None, fwhm_px: float, elongation: float, motion: dict | None = None) -> list[dict]:
     """The advice for one light group. frames: registered frames {"noise" (the calibrated frame's
@@ -391,42 +432,19 @@ def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor
     sp = _f((motion or {}).get("speed_px_min"))
     longest = COMET_SMEAR * fwhm_px / sp * 60.0 if sp > 0 and math.isfinite(_f(fwhm_px)) else None
     # sub length
-    noise = _med(f.get("noise") for f in frames)
-    if floor and math.isfinite(noise):
-        a = sub_length(exp, noise, floor["noise"], sky, elongation, group, floor["from"], longest,
-                       "the comet's motion allows no longer")
-        if a:
-            out.append(a)
-    elif math.isfinite(exp):
-        out.append(item("read_noise_unknown", INFO, "sub length",
-                        "no master bias or dark for this ISO, so the read noise couldn't be measured: shoot about 20 "
-                        "bias frames (the shortest exposure, lens capped) at this ISO and the advisor can judge the "
-                        "sub length", group, exposure_s=exp))
+    a = _sub_length_item(group, frames, floor, exp, sky, elongation, longest)
+    if a:
+        out.append(a)
     # dithering
     d = dither([f.get("x") for f in frames], [f.get("y") for f in frames], [f.get("t") for f in frames], fwhm_px, group)
     if d:
         out.append(d)
     # sampling
     if math.isfinite(_f(fwhm_px)) and fwhm_px > 0:
-        fa = fwhm_px * scale if scale else None
-        s = sampling(fwhm_px, fa, scale, measured=True)
-        level = OK if s["verdict"] == "well" else CHANGE
-        msg = s["text"] + (f": {s['advice']}" if s["advice"] else "")
-        out.append(item("sampling", level, "sampling", msg, group, fwhm_px=float(fwhm_px), fwhm_arcsec=fa,
-                        scale_arcsec_px=scale, verdict=s["verdict"], factor=s["factor"]))
+        out.append(_sampling_item(group, fwhm_px, scale))
     # a comet's own motion
     if longest and math.isfinite(exp):
-        moved = sp * exp / 60.0
-        nums = dict(speed_px_min=sp, moved_px=moved, longest_s=longest, exposure_s=exp, fwhm_px=float(fwhm_px))
-        if moved > COMET_SMEAR * fwhm_px:
-            msg = (f"the comet moved {moved:.1f} px in each {fmt_s(exp)} sub against stars of {fwhm_px:.1f} px, so its "
-                   f"inner coma smears in each frame: subs of {fmt_s(nice_seconds(longest, up=False))} or less "
-                   "(more of them) keep it sharp")
-            out.append(item("comet_motion", CHANGE, "the comet's motion", msg, group, **nums))
-        else:
-            msg = (f"the comet moved {moved:.1f} px in each {fmt_s(exp)} sub: subs up to about "
-                   f"{fmt_s(nice_seconds(longest, up=False))} keep its coma sharp")
-            out.append(item("comet_motion", OK, "the comet's motion", msg, group, **nums))
+        out.append(_comet_motion_item(group, sp, exp, longest, fwhm_px))
     return out
 
 
