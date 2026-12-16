@@ -81,15 +81,14 @@ def locate_trails(frames: list[dict], res: dict, ss: dict, out: Path, rep) -> di
     return s
 
 
-def run_locate(out: Path, cal_dir: Path, settings: dict, reporter, session=None, library: Path | None = None) -> dict:
-    rep = reporter
+def _measure_night(out: Path, cal_dir: Path, settings: dict, rep) -> tuple:
+    """The night's light frames measured, as (Night, comets, None), or (None, comets, the result to stop
+    with) when there are no light frames or too few were measured."""
     ls, ss = settings["locate"], settings["stack"]
     rows = [r for r in _read_manifest(out) if r.get("cls") == "light"]
     comets = read_comets(out / "comet.csv")
     if not rows:
-        return {"status": "no_lights"}
-
-    # 1. measure
+        return None, comets, {"status": "no_lights"}
     res = measure_all(rows, comets, cal_dir, ls, ss, rep)
     meta = {r["path"]: r for r in rows}
     good = [p for p in res if res[p]["ok"]]
@@ -97,8 +96,44 @@ def run_locate(out: Path, cal_dir: Path, settings: dict, reporter, session=None,
     for p, e in failed.items():
         rep.warning(f"{Path(p).name}: left out ({e})")
     if len(good) < ss["min_frames"]:
-        return {"status": "too_few_frames", "frames": len(good), "failed": failed}
-    n = Night(res, meta, good, failed, settings, rep)
+        return None, comets, {"status": "too_few_frames", "frames": len(good), "failed": failed}
+    return Night(res, meta, good, failed, settings, rep), comets, None
+
+
+def _system_rows(systems: list[dict], main_s) -> list[dict]:
+    """One row for each star system in locate.json: its first and last frame, size, span, speed and fit."""
+    return [{"first": Path(sd["frames"][0]).name, "last": Path(sd["frames"][-1]).name,
+             "frames": len(sd["frames"]), "runs": len(sd["batches"]), "span_min": round(sd["span"], 1),
+             "speed_px_min": sd["speed"], "rms_px": sd["rms"], "comet": sd is main_s,
+             "not_comet": bool(sd.get("not_comet"))} for sd in systems]
+
+
+def _locate_summary(n, ref: str, frames: list[dict], track, systems: list[dict], main_s, br: dict,
+                    motion, sky: dict, trails: dict) -> dict:
+    """The locate stage's summary (locate.json without its frame list)."""
+    return {
+        "status": "ok", "reference": ref, "reference_time": n.meta[ref]["timestamp"],
+        "frames": len(frames), "left_out": n.failed,
+        "by_method": {m_: sum(1 for f in frames if f["method"].split(" (")[0] == m_)
+                      for m_ in ("reference", "stars", "path", "comet only")},
+        "star_stack": track is not None, "sensor_artifacts_dropped": n.n_art,
+        "star_systems": _system_rows(systems, main_s),
+        "stars_per_frame_median": float(np.median([n.st[p]["count"] for p in n.good])),
+        "ring_px": br["ring_px"], "transparency_median": br["t_med"], "comet": br["comet"],
+        "motion": motion, "sky": sky, "notes": n.notes, "trails": trails,
+        "track": {"coef_x": track[0].tolist(), "coef_y": track[1].tolist(), "t0": n.t0.isoformat()} if track else None,
+    }
+
+
+def run_locate(out: Path, cal_dir: Path, settings: dict, reporter, session=None, library: Path | None = None) -> dict:
+    rep = reporter
+    ss = settings["stack"]
+
+    # 1. measure
+    n, comets, stop = _measure_night(out, cal_dir, settings, rep)
+    if stop:
+        return stop
+    res, meta = n.res, n.meta
 
     # 2. star alignment: runs of frames, each run on its reference, runs joined into star systems,
     # the comet's system kept; then the sky checks
@@ -127,29 +162,14 @@ def run_locate(out: Path, cal_dir: Path, settings: dict, reporter, session=None,
         sky["sky_checks"] = {"status": sc["status"], "dropped": len(sc["drop"]), "remeasured": len(sc["remeasured"]),
                              "aligned_on_sky": len(sc["sky_m"]), "clock_offset_min": sc["clock_offset_min"]}
 
-    notes = n.notes
-    summary = {
-        "status": "ok", "reference": ref, "reference_time": meta[ref]["timestamp"],
-        "frames": len(frames), "left_out": n.failed,
-        "by_method": {m_: sum(1 for f in frames if f["method"].split(" (")[0] == m_)
-                      for m_ in ("reference", "stars", "path", "comet only")},
-        "star_stack": track is not None, "sensor_artifacts_dropped": n.n_art,
-        "star_systems": [{"first": Path(sd["frames"][0]).name, "last": Path(sd["frames"][-1]).name,
-                          "frames": len(sd["frames"]), "runs": len(sd["batches"]), "span_min": round(sd["span"], 1),
-                          "speed_px_min": sd["speed"], "rms_px": sd["rms"], "comet": sd is main_s,
-                          "not_comet": bool(sd.get("not_comet"))} for sd in systems],
-        "stars_per_frame_median": float(np.median([n.st[p]["count"] for p in n.good])),
-        "ring_px": br["ring_px"], "transparency_median": br["t_med"], "comet": br["comet"],
-        "motion": motion, "sky": sky, "notes": notes, "trails": trails,
-        "track": {"coef_x": track[0].tolist(), "coef_y": track[1].tolist(), "t0": n.t0.isoformat()} if track else None,
-    }
+    summary = _locate_summary(n, ref, frames, track, systems, main_s, br, motion, sky, trails)
     write_json(out / "locate.json", {**summary, "frame_list": frames})
     write_track_csv(out / "track.csv", frames)
     img = None
     try:
         img = track_image(out / "track.jpg", ref, meta[ref]["group"], cal_dir, frames, track, n.tmin, sky)
     except Exception as e:  # noqa: BLE001
-        notes.append(f"track.jpg not drawn ({e})")
+        n.notes.append(f"track.jpg not drawn ({e})")
     summary["outputs"] = {"locate": str(out / "locate.json"), "track_csv": str(out / "track.csv"),
                           "track_image": img, "trails_image": trails.get("contact_sheet")}
     return clean(summary)
