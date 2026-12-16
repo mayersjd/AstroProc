@@ -52,13 +52,15 @@ from the source code instead.
 
 ## Your first run
 
-1. **Start AstroProc.** It offers **Set up all tools**. Say yes: it downloads what the tools need,
-   including their own copy of Python. This takes several minutes and needs an internet connection.
-2. **Take the tour.** A short tour shows you around the window. Once the tools are set up, open the
-   **Help** tab and press **Take the tour** again. Its last step runs a tool on the sample library, so
-   you can see a whole run and its results without your own photos.
-3. **Choose your photo library** in **AstroProc settings…**: the folder that holds your astro photos,
-   on any drive. Your photos stay where they are; nothing is copied or moved.
+1. **Start AstroProc and choose your photo library:** the folder that holds your astro photos, on any
+   drive. Your photos stay where they are; nothing is copied or moved. No photos sorted yet? Choose
+   **Not now**; you can set it later in **AstroProc settings…**.
+2. **Set up the tools.** The download then offers **Set up all tools**. Say yes: it downloads what the
+   tools need, including their own copy of Python. This takes several minutes and needs an internet
+   connection. From the source, the setup script has already done this, so AstroProc doesn't ask.
+3. **Take the tour.** A short tour shows you around the window. If the tools were still being set up,
+   open the **Help** tab once they're ready and press **Take the tour** again. Its last step runs a tool
+   on the sample library, so you can see a whole run and its results without your own photos.
 4. **Describe your gear** (your cameras, and your telescopes or lenses) in the **Gear** tab, and where
    you observe from in the **Site** tab. The tools use them to measure and check your pictures.
 5. **Run a tool** from the **Run** tab. When it finishes, the **Results** tab shows what it made.
