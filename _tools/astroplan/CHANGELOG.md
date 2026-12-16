@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.14
+
+- The lunar eclipse calculation (`eclipses.lunar`) is split into smaller helpers. Results are unchanged.
+
 ## 1.3.13
 
 - The framing picture (`framing.png`) is drawn by smaller helpers. The picture is unchanged.

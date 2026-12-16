@@ -202,6 +202,26 @@ def _robust_line(t: np.ndarray, y: np.ndarray, iters: int = 5) -> tuple[np.ndarr
     return coef, y - a @ coef
 
 
+def _track(ts: np.ndarray, px: np.ndarray, py: np.ndarray, speed: float | None) -> tuple:
+    """The Moon's straight track on the reference grid, (x0, vx) and (y0, vy) at t = 0, and the residuals.
+
+    With speed (px/s, from the ephemeris), the fitted direction is kept but the speed is set to it,
+    and the track goes through the frames' median position: when the trusted frames span only part of
+    totality, the fitted speed is the least certain part, and its error grows with the distance in time
+    to the frames placed by the track."""
+    cx, rx = _robust_line(ts, px)
+    cy, ry = _robust_line(ts, py)
+    if speed and speed > 0:
+        v = np.array([cx[1], cy[1]])
+        n = float(np.hypot(*v))
+        if n > 0:
+            v = v * (speed / n)
+            cx = np.array([float(np.median(px - v[0] * ts)), v[0]])
+            cy = np.array([float(np.median(py - v[1] * ts)), v[1]])
+            rx, ry = px - (cx[0] + cx[1] * ts), py - (cy[0] + cy[1] * ts)
+    return cx, cy, rx, ry
+
+
 def _moon_based(theta_deg: float, p_global: np.ndarray, c_frame: np.ndarray) -> np.ndarray:
     """Rotation theta, translated so the predicted Moon lands on the measured one."""
     th = math.radians(theta_deg)
@@ -352,13 +372,37 @@ def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float) -> dict:
     return time_info
 
 
-def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=None) -> dict:
+def _run_spread(frames: list[dict], maps: dict, method: dict, byid: dict) -> dict:
+    """For runs placed by the Moon: how far apart their frames put a point at the reference's centre,
+    after taking out the steady drift within the run (median, px). A large spread means the Moon fits
+    of that run disagree with each other."""
+    out = {}
+    runs: dict = {}
+    for f in frames:
+        if method.get(f["id"]) == "moon":
+            runs.setdefault(f["run"], []).append(f["id"])
+    for k, ids in runs.items():
+        if len(ids) < 3:
+            continue
+        ts = np.array([byid[i]["t"] for i in ids], float)
+        pos = np.array([[maps[i][0, 2], maps[i][1, 2]] for i in ids], float)
+        res = []
+        for d in range(2):
+            coef = np.polyfit(ts - ts.mean(), pos[:, d], 1)
+            res.append(pos[:, d] - np.polyval(coef, ts - ts.mean()))
+        out[str(k)] = float(np.median(np.hypot(*res)))
+    return out
+
+
+def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=None,
+          moon_speed: float | None = None) -> dict:
     """Align all totality frames to one Sun-fixed reference (work-grid coords).
 
     frames: dicts with keys id, run, t (s), t_eff, reg (img, mask), moon
             ({ok, cx, cy, r}). Returns {"maps": {id: 3x3 ref->frame},
             "method": {id: str}, "moon_track": (p0, v, t_mid), "rot_track":
-            (theta0, rate), "ref": id, "report": {...}}.
+            (theta0, rate), "ref": id, "report": {...}}. moon_speed (px/s on the
+            work grid), when known, sets the speed of the Moon's track (_track).
     """
     say = log or (lambda *_: None)
     runs, run_ref, order, ref_run = _group_runs(frames)
@@ -376,8 +420,13 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
         return {"maps": maps, "method": method, "ref": ref_id, "moon_track": None, "rot_track": None,
                 "report": {"link_info": link_info, "trusted": len(ts)}}
     t_mid = float(np.median(ts))
-    cx, rx = _robust_line(ts - t_mid, px)
-    cy, ry = _robust_line(ts - t_mid, py)
+    fit_x, _ = _robust_line(ts - t_mid, px)
+    fit_y, _ = _robust_line(ts - t_mid, py)
+    speed_fit = float(np.hypot(fit_x[1], fit_y[1]))
+    cx, cy, rx, ry = _track(ts - t_mid, px, py, moon_speed)
+    if moon_speed and speed_fit > 0:
+        say(f"the Moon's track: fitted speed {speed_fit:.4f} px/s, ephemeris {moon_speed:.4f} px/s "
+            f"({(speed_fit / moon_speed - 1) * 100:+.0f}%); using the ephemeris")
     ct, _ = _robust_line(ts - t_mid, th)
 
     # 4) check every frame against the Moon's predicted position
@@ -388,6 +437,9 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
     counts = {m: sum(v == m for v in method.values()) for m in set(method.values())}
     rep = {"ref_run": str(ref_run), "ref_frame": ref_id, "methods": counts, "time_placed_runs": time_info,
            "moon_velocity_px_s": [float(cx[1]), float(cy[1])],
+           "moon_speed_fitted_px_s": speed_fit, "moon_speed_ephemeris_px_s": moon_speed or None,
+           "trusted_span_s": [float(ts.min()), float(ts.max())],
+           "moon_run_spread_px": _run_spread(frames, maps, method, byid),
            "moon_track_rms_px": float(np.sqrt(np.mean(np.r_[rx, ry] ** 2))),
            "rotation_rate_deg_s": float(ct[1]), "rotation_at_mid_deg": float(ct[0]),
            "residual_px_median": float(np.median(list(resid.values()))) if resid else None,

@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.28.13
+
+- The text shown for a frame on a contact sheet is built by smaller helpers. The text is unchanged.
+
 ## 1.28.12
 
 - The per-frame focal length line in the gear details is built by smaller helpers. The line is unchanged.

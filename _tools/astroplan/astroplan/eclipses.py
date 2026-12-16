@@ -108,6 +108,27 @@ def lunar(sun_rows: list[dict], moon_rows: list[dict], lat: float, lon: float) -
     """A lunar eclipse from geocentric Sun and Moon tables (Horizons rows), or None."""
     pairs = _pair(sun_rows, moon_rows)
     ts = [m["time"] for _, m in pairs]
+    d, ru, rp, sm = _shadow_sizes(pairs)
+    k, tmax, dmin = _minimum(ts, d)
+    r_u, r_p, s_m = ru[k], rp[k], sm[k]
+    pen = (r_p + s_m - dmin) / (2 * s_m)
+    umb = (r_u + s_m - dmin) / (2 * s_m)
+    if pen <= 0:
+        return None
+    typ = "total" if umb >= 1 else "partial" if umb > 0 else "penumbral"
+    times = _lunar_contacts(ts, d, ru, rp, sm, tmax)
+    local = _lunar_local(moon_rows, times, lat, lon)
+    seen = [n for n in ("P1", "U1", "U2", "greatest", "U3", "U4", "P4") if n in local and local[n]["moon_alt"] > 0]
+    return {"kind": "lunar", "type": typ, "greatest": tmax, "times": times, "umbral_mag": umb, "penumbral_mag": pen,
+            "duration_min": _lunar_duration(times, typ),
+            "local": local, "visible_contacts": seen, "visible": bool(seen),
+            "path": [(ts[i], m["ra"], m["dec"], (s["ra"] + 180) % 360, -s["dec"], ru[i], rp[i], sm[i])
+                     for i, (s, m) in enumerate(pairs) if i % 5 == 0]}
+
+
+def _shadow_sizes(pairs) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Per row: the Moon's distance from the shadow's centre, the umbra's and penumbra's radii (with
+    the usual 2 % for the atmosphere) and the Moon's radius, in degrees."""
     d, ru, rp, sm = [], [], [], []
     for s, m in pairs:
         ds, dm = s["delta"] * AU_KM, m["delta"] * AU_KM
@@ -117,13 +138,12 @@ def lunar(sun_rows: list[dict], moon_rows: list[dict], lat: float, lon: float) -
         ru.append(1.02 * (0.998340 * pi_m - s_s + pi_s))
         rp.append(1.02 * (0.998340 * pi_m + s_s + pi_s))
         sm.append(s_m)
-    k, tmax, dmin = _minimum(ts, d)
-    r_u, r_p, s_m = ru[k], rp[k], sm[k]
-    pen = (r_p + s_m - dmin) / (2 * s_m)
-    umb = (r_u + s_m - dmin) / (2 * s_m)
-    if pen <= 0:
-        return None
-    typ = "total" if umb >= 1 else "partial" if umb > 0 else "penumbral"
+    return d, ru, rp, sm
+
+
+def _lunar_contacts(ts, d, ru, rp, sm, tmax) -> dict:
+    """The contacts: the Moon entering and leaving the penumbra (P1, P4) and the umbra (U1, U4), and
+    totality's start and end (U2, U3), with greatest eclipse."""
     times = {"greatest": tmax}
     for names, f in ((("P1", "P4"), [d[i] - (rp[i] + sm[i]) for i in range(len(d))]),
                      (("U1", "U4"), [d[i] - (ru[i] + sm[i]) for i in range(len(d))]),
@@ -135,6 +155,12 @@ def lunar(sun_rows: list[dict], moon_rows: list[dict], lat: float, lon: float) -
             times[names[0]] = ins[0]
         if outs:
             times[names[1]] = outs[-1]
+    return times
+
+
+def _lunar_local(moon_rows: list[dict], times: dict, lat: float, lon: float) -> dict:
+    """The Moon's altitude (with parallax and refraction) and azimuth, and the Sun's altitude, at
+    each contact from the site."""
     local = {}
     for name, t in times.items():
         m = _interp(moon_rows, t)
@@ -142,14 +168,15 @@ def lunar(sun_rows: list[dict], moon_rows: list[dict], lat: float, lon: float) -
         alt -= _deg(math.asin(R_EARTH / (m["delta"] * AU_KM))) * math.cos(math.radians(alt))   # parallax
         alt += sky.refraction(alt)
         local[name] = {"moon_alt": alt, "moon_az": az, "sun_alt": sky.sun_alt(t, lat, lon)}
+    return local
+
+
+def _lunar_duration(times: dict, typ: str) -> float | None:
+    """How long the eclipse's main phase lasts (totality, the partial or the penumbral phase), in
+    minutes, when both its contacts are known."""
     phases = {"total": ("U2", "U3"), "partial": ("U1", "U4"), "penumbral": ("P1", "P4")}[typ]
-    seen = [n for n in ("P1", "U1", "U2", "greatest", "U3", "U4", "P4") if n in local and local[n]["moon_alt"] > 0]
-    return {"kind": "lunar", "type": typ, "greatest": tmax, "times": times, "umbral_mag": umb, "penumbral_mag": pen,
-            "duration_min": (times[phases[1]] - times[phases[0]]).total_seconds() / 60
-            if phases[0] in times and phases[1] in times else None,
-            "local": local, "visible_contacts": seen, "visible": bool(seen),
-            "path": [(ts[i], m["ra"], m["dec"], (s["ra"] + 180) % 360, -s["dec"], ru[i], rp[i], sm[i])
-                     for i, (s, m) in enumerate(pairs) if i % 5 == 0]}
+    return ((times[phases[1]] - times[phases[0]]).total_seconds() / 60
+            if phases[0] in times and phases[1] in times else None)
 
 
 def _interp(rows: list[dict], t: dt.datetime) -> dict:
