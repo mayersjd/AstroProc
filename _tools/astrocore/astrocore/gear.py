@@ -364,49 +364,68 @@ def file_problems(data) -> dict:
     unknown: list[str] = []
     if not isinstance(data, dict):
         return {"errors": ["the file holds " + type(data).__name__ + ", not a gear file's {...}"], "unknown": []}
-    for k in data:
-        if k not in TOP_KEYS and not str(k).startswith("_"):
-            unknown.append(f"top level: {k!r} is not a part of the gear file (not used)")
-    if "version" in data and not (isinstance(data["version"], int) and not isinstance(data["version"], bool)):
-        errors.append(f"top level: version is {_shown(data['version'])}, not a whole number")
+    _file_top(data, errors, unknown)
     for part in PARTS + ("setups",):
-        items = data.get(part)
-        if items is None:
-            continue
-        if not isinstance(items, list):
-            errors.append(f"{part}: should be a list [...] of entries, not {_shown(items)} (left out)")
-            continue
-        types = {**_COMMON, **FIELD_TYPES[part]}
-        for i, x in enumerate(items):
-            where = entry_place(part, i, x)
-            if not isinstance(x, dict):
-                errors.append(f"{where}: is {_shown(x)}, not an entry {{...}} (left out)")
-                continue
-            if not isinstance(x.get("name"), str) or not x["name"].strip():
-                errors.append(f"{where}: has no name, so it is left out")
-            for k, v in x.items():
-                if k == "name" or str(k).startswith("_"):
-                    continue
-                if k not in types:
-                    kind = "accessory" if part == "accessories" else part[:-1]
-                    article = "an" if kind[0] in "aeiou" else "a"
-                    unknown.append(f"{where}: {k!r} is not {article} {kind} field (not used)")
-                elif not _fits_type(v, types[k]):
-                    errors.append(f"{where}: {k} is {_shown(v)}, should be {_TYPE_WORDS[types[k]]}")
-    folders = data.get("folders")
-    if folders is not None:
-        if not isinstance(folders, dict):
-            errors.append(f"folders: should be {{\"folder\": \"setup name\", ...}}, not {_shown(folders)}")
-        else:
-            for k, v in folders.items():
-                if not isinstance(v, str):
-                    errors.append(f"folders, {k}: the setup is {_shown(v)}, should be a setup's name")
+        _file_part(part, data.get(part), errors, unknown)
+    _file_folders(data.get("folders"), errors)
     if not errors:          # the values themselves, once every field has the right type
         try:
             errors.extend(validate(normalise(data)))
         except Exception as e:  # noqa: BLE001 - a check that can't finish says so instead of failing
             errors.append(f"couldn't check every value: {e}")
     return {"errors": errors, "unknown": unknown}
+
+
+def _file_top(data: dict, errors: list[str], unknown: list[str]) -> None:
+    """The file's top level: keys that aren't a part of a gear file, and a version that isn't a whole number."""
+    for k in data:
+        if k not in TOP_KEYS and not str(k).startswith("_"):
+            unknown.append(f"top level: {k!r} is not a part of the gear file (not used)")
+    if "version" in data and not (isinstance(data["version"], int) and not isinstance(data["version"], bool)):
+        errors.append(f"top level: version is {_shown(data['version'])}, not a whole number")
+
+
+def _file_part(part: str, items, errors: list[str], unknown: list[str]) -> None:
+    """One part's list (cameras, telescopes, ..., setups): each entry, its name and its fields."""
+    if items is None:
+        return
+    if not isinstance(items, list):
+        errors.append(f"{part}: should be a list [...] of entries, not {_shown(items)} (left out)")
+        return
+    types = {**_COMMON, **FIELD_TYPES[part]}
+    for i, x in enumerate(items):
+        where = entry_place(part, i, x)
+        if not isinstance(x, dict):
+            errors.append(f"{where}: is {_shown(x)}, not an entry {{...}} (left out)")
+            continue
+        if not isinstance(x.get("name"), str) or not x["name"].strip():
+            errors.append(f"{where}: has no name, so it is left out")
+        _file_fields(part, where, x, types, errors, unknown)
+
+
+def _file_fields(part: str, where: str, x: dict, types: dict, errors: list[str], unknown: list[str]) -> None:
+    """One entry's fields: those the tools don't use, and those of the wrong type."""
+    for k, v in x.items():
+        if k == "name" or str(k).startswith("_"):
+            continue
+        if k not in types:
+            kind = "accessory" if part == "accessories" else part[:-1]
+            article = "an" if kind[0] in "aeiou" else "a"
+            unknown.append(f"{where}: {k!r} is not {article} {kind} field (not used)")
+        elif not _fits_type(v, types[k]):
+            errors.append(f"{where}: {k} is {_shown(v)}, should be {_TYPE_WORDS[types[k]]}")
+
+
+def _file_folders(folders, errors: list[str]) -> None:
+    """The folders part: a {"folder": "setup name"} mapping."""
+    if folders is None:
+        return
+    if not isinstance(folders, dict):
+        errors.append(f"folders: should be {{\"folder\": \"setup name\", ...}}, not {_shown(folders)}")
+        return
+    for k, v in folders.items():
+        if not isinstance(v, str):
+            errors.append(f"folders, {k}: the setup is {_shown(v)}, should be a setup's name")
 
 
 def read_problems(path: str | Path | None = None) -> dict:

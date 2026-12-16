@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.39
+
+- Checking a gear file field by field (`gear.file_problems`) is split into smaller helpers. The problems it finds are unchanged.
+
 ## 1.27.38
 
 - The check for dust the flat did not correct (`calcheck.residual_check`) is split into smaller helpers. Results are unchanged.
