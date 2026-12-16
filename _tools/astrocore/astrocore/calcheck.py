@@ -378,6 +378,27 @@ def residual_check(pattern: np.ndarray, sky: float, group: str, plan_row: dict |
         ok &= ~exclude
     sp = spots(lum / float(sky), ok, **kw)
     flat = (plan_row or {}).get("flat") or "none"
+    tail = _flat_tail(flat, plan_findings)
+    out = []
+    shape = list(lum.shape)
+    if sp.get("dark"):
+        out.append(_dark_finding(group, flat, sp["dark"], shape, tail))
+    if sp.get("bright") and flat != "none":
+        out.append(_bright_finding(group, flat, sp["bright"], shape, tail))
+    if not out:
+        out.append(_no_dust(group, flat))
+    return out, sp
+
+
+def _no_dust(group: str, flat: str) -> dict:
+    """No dust shadows found, or none left after the flat."""
+    return {"kind": "dust_ok", "level": "info", "group": group, "flat": flat,
+            "message": f"{group}: no dust shadows left after the flat ({flat})"
+                       if flat != "none" else f"{group}: no dust shadows found"}
+
+
+def _flat_tail(flat: str, plan_findings: list[dict] | None) -> str:
+    """The end of a dust finding's message: the flat, how far from the lights it was shot and a better flat."""
     age = next((f for f in plan_findings or [] if f["kind"] == "flat_age"), None)
     better = next((f for f in plan_findings or [] if f["kind"] == "better_flat"), None)
     tail = ""
@@ -387,29 +408,29 @@ def residual_check(pattern: np.ndarray, sky: float, group: str, plan_row: dict |
             tail += f", shot {age['days_from_lights']:.0f} days from the lights"
     if better:
         tail += f"; {better['better_flat']} fits the vignetting better"
-    out = []
-    shape = list(lum.shape)
-    if sp.get("dark"):
-        what = "that the flat does not cover" if flat != "none" else "(there is no flat)"
-        out.append({"kind": "dust_uncovered", "level": "warning", "group": group, "flat": flat,
-                    "spots": sp["dark"], "map_shape": shape,
-                    "message": f"{group}: {len(sp['dark'])} dust shadow(s) {places(sp['dark'])} {what}, up to "
-                               f"{-100 * min(s['depth'] for s in sp['dark']):.1f} % deep{tail}",
-                    "items": [f"{s['where']}: {2 * s['radius_px'] * 2:.0f} px across, "
-                              f"{-100 * s['depth']:.1f} % darker" for s in sp["dark"]]})
-    if sp.get("bright") and flat != "none":
-        out.append({"kind": "flat_dust_extra", "level": "warning", "group": group, "flat": flat,
-                    "spots": sp["bright"], "map_shape": shape,
-                    "message": f"{group}: {len(sp['bright'])} bright spot(s) {places(sp['bright'])}, up to "
-                               f"{100 * max(s['depth'] for s in sp['bright']):.1f} %: the flat carries dust the lights "
-                               f"no longer have{tail}",
-                    "items": [f"{s['where']}: {2 * s['radius_px'] * 2:.0f} px across, "
-                              f"{100 * s['depth']:.1f} % brighter" for s in sp["bright"]]})
-    if not out:
-        out.append({"kind": "dust_ok", "level": "info", "group": group, "flat": flat,
-                    "message": f"{group}: no dust shadows left after the flat ({flat})"
-                               if flat != "none" else f"{group}: no dust shadows found"})
-    return out, sp
+    return tail
+
+
+def _dark_finding(group: str, flat: str, dark: list[dict], shape: list[int], tail: str) -> dict:
+    """Dust shadows the flat leaves in the lights (or that nothing corrects, without a flat)."""
+    what = "that the flat does not cover" if flat != "none" else "(there is no flat)"
+    return {"kind": "dust_uncovered", "level": "warning", "group": group, "flat": flat,
+            "spots": dark, "map_shape": shape,
+            "message": f"{group}: {len(dark)} dust shadow(s) {places(dark)} {what}, up to "
+                       f"{-100 * min(s['depth'] for s in dark):.1f} % deep{tail}",
+            "items": [f"{s['where']}: {2 * s['radius_px'] * 2:.0f} px across, "
+                      f"{-100 * s['depth']:.1f} % darker" for s in dark]}
+
+
+def _bright_finding(group: str, flat: str, bright: list[dict], shape: list[int], tail: str) -> dict:
+    """Bright spots: dust on the flat that the lights no longer have."""
+    return {"kind": "flat_dust_extra", "level": "warning", "group": group, "flat": flat,
+            "spots": bright, "map_shape": shape,
+            "message": f"{group}: {len(bright)} bright spot(s) {places(bright)}, up to "
+                       f"{100 * max(s['depth'] for s in bright):.1f} %: the flat carries dust the lights "
+                       f"no longer have{tail}",
+            "items": [f"{s['where']}: {2 * s['radius_px'] * 2:.0f} px across, "
+                      f"{100 * s['depth']:.1f} % brighter" for s in bright]}
 
 
 def residual_picture(pattern: np.ndarray, sky: float, sp: dict, path, width: int = 900) -> str | None:

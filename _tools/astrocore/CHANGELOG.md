@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.38
+
+- The check for dust the flat did not correct (`calcheck.residual_check`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.37
 
 - Finishing an image (`finish.finish_one`) is split into smaller helpers. Results are unchanged.
