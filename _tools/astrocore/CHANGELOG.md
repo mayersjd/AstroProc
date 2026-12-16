@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.45
+
+- The small TIFF tag reader used for Canon CR3 files (`frames.tiff_tags`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.44
 
 - Grading the frames of one light group (`inventory.grade_group`) is split into smaller helpers. Results are unchanged.

@@ -1,1 +1,0 @@
-- The small TIFF tag reader used for Canon CR3 files (`frames.tiff_tags`) is split into smaller helpers. Results are unchanged.
