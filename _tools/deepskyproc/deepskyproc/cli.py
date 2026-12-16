@@ -41,7 +41,7 @@ from astrocore import clitools, cover
 from .config import describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.sessions import (library_root, newest_integrated, night_has, plan_run_folder, resolve_calibration,
-                       resolve_sessions, reuse_earlier_stages, run_folders, write_session_info)
+                       resolve_sessions, reuse_earlier_stages, reuse_note, run_folders, write_session_info)
 
 TOOL = "deepskyproc"
 STAGES = ["inventory", "calibrate", "stack", "integrate", "finish"]
@@ -86,7 +86,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error", "presets"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.21.0 (next to deepskyproc in _tools)"],
+        "requires": ["astrocore >= 1.27.35 (next to deepskyproc in _tools)"],
         "gear": {"options": ["--gear-setup", "--gear-confirmed"], "checks": ["inventory", "stack"],
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
@@ -473,7 +473,7 @@ def _start_night(sess, these: list[str], missing: str | None, overwrite: bool, r
     if missing:
         rep.info(f"no {missing} results for this night yet: running {', '.join(these)}")
     if reused:
-        rep.info(f"new run folder; reusing earlier stages from {source}")
+        rep.info(reuse_note(out_dir, source))
     write_session_info(sess, TOOL, __version__, reused, these)
 
 

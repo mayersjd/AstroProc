@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.27.35
+
+- **New** ([#47](https://github.com/mayersjd/AstroProc/issues/47)): `sessions.reuse_note(out, source)`, the log line for earlier stages reused in a run folder. It says "continuing in <folder>; reusing its earlier stages" when `--overwrite` writes into the folder the earlier stages came from, and "new run folder; reusing earlier stages from <folder>" otherwise. Used by deepskyproc and eclipseproc. Results are unchanged.
+
+## 1.27.34
+
+- Split the focus trend analysis into smaller helpers (no change in behaviour).
+
 ## 1.27.33
 
 - The night's capture advice (`advisor.night_report`) is split into smaller helpers. The advice is unchanged.

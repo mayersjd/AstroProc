@@ -30,9 +30,12 @@ hidden. Hold the mouse over it for the reason [[3](#ref-astrogui-grey_check)].
 
 ## The Run tab
 
+**Choose library…** opens the photo library chooser when no library has been set.
+
 - **Folder:** the whole photo library, since each tool finds its own material, or one folder inside
   it. **Choose…**, for tools that offer it, lists what the tool finds there with tick boxes and each
   item's newest results; OK fills the tool's `--only` option with what you ticked [[4](#ref-astrogui-choose)].
+  **Whole library** sets the folder back to the photo library so the tool can find everything it recognizes.
 - **What to run:**
   - all stages, optionally starting at a later one (`--from`);
   - pausing at the review points (`--review`, on by default);
@@ -77,13 +80,15 @@ Every setting the tool reports, with its default [[7](#ref-astrogui-settings_pan
 
 - The **About** column says what each setting does, and settings with a fixed set of values are drop-down
   lists. Changed values are **bold**, with a **Reset** beside each that sets it back to its default (unsaved,
-  like **All defaults**). **Only changed** and the filter box, which also searches the descriptions, help you
-  find a setting.
+  like **All defaults**). **All defaults** sets every setting back to the tool's default at once; nothing
+  is saved until you **Save**, and **Revert** brings back what was saved. **Only changed** and the filter
+  box, which also searches the descriptions, help you find a setting.
 - A run uses the form as it is, unsaved edits included. Only what differs from the defaults goes to the
   tool, as a `--config` file.
 - **Profiles:** *Defaults*; the tool's own settings file, if it has one; and your own profiles, kept in
   AstroProc's data folder (`%APPDATA%\AstroProc\profiles\<tool>\` on Windows). **Save as…** makes a
   profile, and **Import…** turns any config file, such as one from `init-config`, into one.
+  **Show file** reveals the profile in your file manager; **Delete** removes it after confirmation.
 - **Export…** saves the settings shown as a file (the ones changed from the defaults, marked with the tool), to
   keep or to take to another computer, where **Import…** makes a profile from it. An imported file is checked
   first: a value that doesn't fit its setting (text where a number goes, say) is named and nothing is
@@ -99,6 +104,7 @@ Every setting the tool reports, with its default [[7](#ref-astrogui-settings_pan
 - A run that pauses for review stays *Paused* until you **Continue** it, and the queue moves on to the
   next run.
 - **Run selected next**, the arrows to reorder, **Run again** and **Log**. Click a run to see its log.
+- **Clear finished** takes finished runs off the list but keeps runs paused for review.
 
 Closing AstroProc stops a running job; queued runs are kept for next time [[8](#ref-astrogui-queue-queuecontroller)]. At the next start, AstroProc
 offers to run the stopped run again from the start, first in the queue, and to carry on with the queue if it
@@ -106,6 +112,9 @@ was running. Nothing starts until you say yes, and it asks once; **Not now** lea
 where **Run again** runs the stopped one.
 
 ## The Results tab
+
+**Open results folder** on the toolbar opens the photo library's processed results folder. If no library
+was chosen or no results exist yet, it tells you why there is nothing to open.
 
 All results are in one place, `<photo library>/_processed`, by object and date; each run is a folder
 stamped with its date, time and version [[9](#ref-astrogui-runs-find_runs)].
@@ -153,12 +162,15 @@ A live view of the planner, astroplan [[13](#ref-astrogui-live-liveclient)]:
   - **What's up:** the whole night, or one moment with the time slider. A ranked table, a sky map,
     altitudes through the night, events such as meteor showers and eclipses, and the selected target's
     details. Double-click a target to plan it.
+    **Plan the selected target** does the same as double-clicking: it opens the Target view with its best nights.
   - **Target:** a target's nights, plan, best-night chart and field with your setups. When your site
     has a horizon profile (the Site tab), a *Behind horizon* column shows the hours it hides.
+    **Frame this target** opens it in the Framing view with the gear setups' fields over the sky image.
   - **Eclipses:** the eclipses ahead, with a chart of each one you can see.
   - **Framing:** a target over a colour sky image with every setup's field; turn the camera, and set the
     panels and overlap of a mosaic. The first look at a field downloads its image; after that it is
-    kept.
+    kept. **Use the best angle** turns the camera to the angle that covers the target with the fewest panels.
+- **Update comet/asteroid lists** downloads the current orbit lists from JPL without waiting for the daily refresh.
 - **Save to library** queues the planner's ordinary command, so the result is kept in
   `_processed/_plans` like any other run.
 
@@ -172,6 +184,7 @@ Your gear, in one file every tool reads [[14](#ref-astrogui-gearlib)]:
   **Add**, or **Add custom** and type the numbers in. The list holds 193 cameras, 78 telescopes and
   lenses, 37 accessories, 23 filters and 25 mounts, each with the page its numbers came from [[15](#ref-astrocore-gear_db)].
   Editing a built-in entry's numbers makes them yours.
+  **Duplicate** copies the selected entry so you can change its details without editing the original.
 - **Filters** take a pass band and an optical density or transmission; a line under the form says what
   the filter passes and how much light.
 - **Setups:** a camera, a telescope or lens, accessories and a mount, with the focal length, focal ratio,
@@ -187,6 +200,8 @@ Your gear, in one file every tool reads [[14](#ref-astrogui-gearlib)]:
   or optic counts as retired too. A folder tied to a retired setup still uses it, and so does a run that
   names it with `--gear-setup`.
 - **Folders:** every capture under a folder uses one setup, when the automatic match would be wrong.
+  **Add folder…** picks a folder to tie to a setup. **Open folder** beside Save opens the folder
+  containing the gear file.
 - **Seen in your runs, not in your gear:** a camera or focal length that the photo library's newest runs
   recorded, which none of your setups matches, is offered above the tabs, such as *Canon EOS 4000D with a
   300 mm lens (240 frames in 2 runs)*. **Add** puts in what is missing: the camera (from the built-in list
@@ -217,6 +232,7 @@ Where you observe from, in one file every tool reads; it isn't part of the repos
   and where the horizon is highest. The planner counts a target behind the horizon as hidden.
 - A site in a tool's settings profile, or given for one run, still wins.
 - **Save** checks the values first and lists anything to fix.
+- **Open folder** opens the folder containing the site file.
 - A site file edited by hand is checked when it opens: a wrong type stops it opening, with the site and the
   field named (a mistyped position is never shown), and a key the tools don't use is listed and left out
   when you save.
@@ -226,6 +242,7 @@ Where you observe from, in one file every tool reads; it isn't part of the repos
 **The Help tab (F1)** shows the guides and every tool's README and changelog, readable without the
 internet. Links between pages open in the reader, with **Back** and **Forward**; **Find** searches the
 open page. The Run tab's **README** button opens the selected tool's guide here [[18](#ref-astrogui-helpdocs)].
+**Find next** (or Enter in the search box) jumps to the next match on the page.
 
 **The first-run tour** shows you around the window, one part at a time, the first time AstroProc starts.
 Its last step offers **Try the sample**: a copy of the sample library is processed in AstroProc's own
@@ -237,6 +254,7 @@ tour** in the Help tab shows it again [[19](#ref-astrogui-tour)].
 At the bottom: the stage chips, the progress bar, the warnings and the full log. Every run's log is kept
 in AstroProc's data folder (`%APPDATA%\AstroProc\runs\<id>\` on Windows), with the exact settings and
 command used [[20](#ref-astrogui-jobs-job)].
+**Open log file** opens the full log for the displayed run in your text editor.
 
 Before a run starts, AstroProc measures its input folder and estimates what the run will write: from the
 tool's earlier runs (the median of the newest five, as output per input byte), or a rough rule per tool
@@ -292,6 +310,7 @@ In the toolbar: the photo library, the tools folder, a different Python for one 
 **UI scale**, from 80 % to 200 %, which makes everything bigger or smaller together. The UI scale applies
 when AstroProc starts again, and it offers to restart [[23](#ref-astrogui-common-ui_scales)]. Under **Runs**, a run can be stopped when a
 stage runs far longer than usual (see *The progress and the log*).
+**Open AstroProc's data folder** opens the folder containing profiles, run logs, the queue and window settings.
 
 **About AstroProc**, in the menu beside **Help**, shows AstroProc's version, each tool's version, the
 licence, and links to the guides.

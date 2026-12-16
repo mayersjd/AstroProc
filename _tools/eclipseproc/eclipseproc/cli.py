@@ -60,7 +60,7 @@ def tool_info() -> dict:
                        "(total, annular or partial) or a lunar eclipse: HDR corona, ring of fire or HDR Moon, "
                        "phase composites, timelapse videos. The gear comes from the shared gear file "
                        "(AstroProc's Gear tab) and is checked against the frames.",
-        "requires": ["astrocore >= 1.18.0 (next to eclipseproc in _tools)"],
+        "requires": ["astrocore >= 1.27.35 (next to eclipseproc in _tools)"],
         "input": {"kind": "folder", "contains": "camera raw files (CR2, CR3, NEF, ARW, DNG ...)"},
         "default_out": "<library>/_processed/Solar Eclipse/<YYYY-MM-DD>_processed-<YYYYMMDD-HHMM>_v<version>",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
@@ -539,7 +539,8 @@ def _start_session(sess, mine: list[str], args, settings, rep):
     sess.out = out_dir
     rep.session_start(sess.name, sess.source, sess.out, sess.date)
     if reused:
-        rep.info(f"new run folder; reusing earlier stages from {source}")
+        from astrocore.sessions import reuse_note   # here, not at the top: `info` stays light
+        rep.info(reuse_note(out_dir, source))
     write_session_info(sess, TOOL, __version__, reused, mine)
     # where the photos were taken: the settings' site, or the frames' own GPS
     from .site import session_site

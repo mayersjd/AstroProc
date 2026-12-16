@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.7.1
+
+- **Fix** ([#47](https://github.com/mayersjd/AstroProc/issues/47)): a later stage run with `--overwrite` continues in the newest run folder, but the log said "new run folder; reusing earlier stages from" that same folder. It now says "continuing in <folder>; reusing its earlier stages". A run in a new folder logs as before. Text only: results are unchanged. Needs astrocore 1.27.35.
+
 ## 1.7.0
 
 - The HDR exposure factors are now solved together from every pair of runs up to three exposure steps apart (least squares in log brightness), not chained from neighbour to neighbour, so one poorly measured pair no longer shifts every run beyond it; the report adds `pair_ratio_more`, `pair_residual` and `warnings`, and the run warns about a pair far off the joint solution or two ordinary shutter speeds that differ by more than 20 %
