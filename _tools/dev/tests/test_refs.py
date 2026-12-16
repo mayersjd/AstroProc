@@ -215,13 +215,17 @@ def test_links_from_the_library_follow_the_page():
     assert R.relink(entry, "README.md") == entry
 
 
-def test_the_repository_is_up_to_date(capsys):
-    """Every page's citations match the library (CI's lint job runs the same --check, with full history)."""
-    library, strings = R.load_library()
-    missing = R.missing_commits(library, strings)
-    if missing:
-        pytest.skip(f"SKIP: a shallow clone: {missing[0]}")
-    assert R.main(["--check"]) == 0, capsys.readouterr().out
+def test_every_page_cites_keys_in_the_library():
+    """Every key the repository's pages cite is in the library. (CI's lint job runs the full
+    `refs.py --check`, which also resolves the pins: that needs the pinned commits, which a shallow
+    clone doesn't have.)"""
+    library, _ = R.load_library()
+    missing = []
+    for page in R.pages():
+        body = R.split_refs(page.read_text(encoding="utf-8"))[0]
+        for _, _, keys in R._cites(body):
+            missing += [f"{page.name}: {k}" for k in keys if not k.startswith(("code:", "test:")) and k not in library]
+    assert missing == []
 
 
 def test_repin_moves_only_the_chosen_entries(tmp_path, monkeypatch):
