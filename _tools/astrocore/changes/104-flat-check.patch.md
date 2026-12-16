@@ -1,0 +1,1 @@
+- The dust check of a master flat (`calcheck.flat_check`) is split into smaller helpers. Results are unchanged.

@@ -458,15 +458,9 @@ def residual_picture(pattern: np.ndarray, sky: float, sp: dict, path, width: int
 
 
 # ============================================================================ any master flat
-def flat_check(flat: np.ndarray, *, group: str = "", flat_name: str = "", flat_date=None, lights_date=None,
-               same_session: bool | None = None, days: float | None = None, bayer_mosaic: bool = False,
-               unusable: float | None = None, **kw) -> list[dict]:
-    """A master flat (about 1 where lit; a Bayer mosaic with bayer_mosaic=True, or mono, or H x W x C)
-    on its own: its dust spots (dips against its own smooth vignetting) and its age against the
-    lights. `same_session` / `days` when the caller knows them (the video flats' match), else from
-    flat_date and lights_date. A flat from another session that carries dust is a warning: the dust
-    may have moved since. `unusable`: the value a master flat holds where its field was unusable
-    (the video flats' 1.0), left out."""
+def _flat_lit(flat: np.ndarray, bayer_mosaic: bool, unusable: float | None) -> tuple[np.ndarray, np.ndarray]:
+    """flat_check's flat as one plane (2x2 superpixels for a Bayer mosaic) and where it is lit
+    and away from the edge of its field."""
     a = np.asarray(flat, np.float32)
     if unusable is not None:
         a = np.where(a == np.float32(unusable), np.nan, a)
@@ -480,6 +474,40 @@ def flat_check(flat: np.ndarray, *, group: str = "", flat_name: str = "", flat_d
     from scipy import ndimage
     edge = int(max(2, a.shape[1] / 60))
     ok = ndimage.uniform_filter(ok.astype(np.float32), 2 * edge + 1, mode="nearest") > 0.999   # off the circle's edge
+    return a, ok
+
+
+def _flat_findings(base: dict, dark: list[dict], label: str, name: str, same_session: bool,
+                   days: float | None, bayer_mosaic: bool) -> list[dict]:
+    """flat_check's findings from the flat's dust spots (dark) and its age."""
+    if dark:
+        old = not same_session
+        msg = (f"{label}{name} carries {len(dark)} dust spot(s) {places(dark)}, up to "
+               f"{-100 * min(s['depth'] for s in dark):.1f} % deep")
+        if old:
+            msg += (", and is from another session" + (f" ({days:.0f} days from the lights)" if days else "")
+                    + ": if the camera was taken off or the filter changed since, the dust no longer lines up "
+                      "(dark or bright spots in the result)")
+        return [{**base, "kind": "flat_dust", "level": "warning" if old else "info", "message": msg,
+                 "items": [f"{s['where']}: {2 * s['radius_px'] * (2 if bayer_mosaic else 1):.0f} px across, "
+                           f"{-100 * s['depth']:.1f} % darker" for s in dark]}]
+    out = [{**base, "kind": "flat_clean", "level": "info", "message": f"{label}{name} carries no dust spots"}]
+    if not same_session and days:
+        out.append({**base, "kind": "flat_age", "level": "warning" if days > FLAT_AGE_WARN_DAYS else "info",
+                    "message": f"{label}{name} is from another session, {days:.0f} days from the lights"})
+    return out
+
+
+def flat_check(flat: np.ndarray, *, group: str = "", flat_name: str = "", flat_date=None, lights_date=None,
+               same_session: bool | None = None, days: float | None = None, bayer_mosaic: bool = False,
+               unusable: float | None = None, **kw) -> list[dict]:
+    """A master flat (about 1 where lit; a Bayer mosaic with bayer_mosaic=True, or mono, or H x W x C)
+    on its own: its dust spots (dips against its own smooth vignetting) and its age against the
+    lights. `same_session` / `days` when the caller knows them (the video flats' match), else from
+    flat_date and lights_date. A flat from another session that carries dust is a warning: the dust
+    may have moved since. `unusable`: the value a master flat holds where its field was unusable
+    (the video flats' 1.0), left out."""
+    a, ok = _flat_lit(flat, bayer_mosaic, unusable)
     if days is None:
         days = days_between(flat_date, lights_date)
     if same_session is None:
@@ -499,22 +527,7 @@ def flat_check(flat: np.ndarray, *, group: str = "", flat_name: str = "", flat_d
     name = flat_name or "the flat"
     base = {"group": group, "flat": flat_name or None, "days_from_lights": days, "same_session": same_session,
             "spots": dark, "map_shape": [a.shape[0] * k, a.shape[1] * k]}
-    if dark:
-        old = not same_session
-        msg = (f"{label}{name} carries {len(dark)} dust spot(s) {places(dark)}, up to "
-               f"{-100 * min(s['depth'] for s in dark):.1f} % deep")
-        if old:
-            msg += (", and is from another session" + (f" ({days:.0f} days from the lights)" if days else "")
-                    + ": if the camera was taken off or the filter changed since, the dust no longer lines up "
-                      "(dark or bright spots in the result)")
-        return [{**base, "kind": "flat_dust", "level": "warning" if old else "info", "message": msg,
-                 "items": [f"{s['where']}: {2 * s['radius_px'] * (2 if bayer_mosaic else 1):.0f} px across, "
-                           f"{-100 * s['depth']:.1f} % darker" for s in dark]}]
-    out = [{**base, "kind": "flat_clean", "level": "info", "message": f"{label}{name} carries no dust spots"}]
-    if not same_session and days:
-        out.append({**base, "kind": "flat_age", "level": "warning" if days > FLAT_AGE_WARN_DAYS else "info",
-                    "message": f"{label}{name} is from another session, {days:.0f} days from the lights"})
-    return out
+    return _flat_findings(base, dark, label, name, same_session, days, bayer_mosaic)
 
 
 # ============================================================================ reporting
