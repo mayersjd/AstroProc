@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.48
+
+- Finding the colour sets among lucky-imaging captures (`lucky.lrgb.colour_sets`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.47
 
 - Picking the flat and flat-dark for a lucky-imaging capture (`lucky.flats.match`) is split into smaller helpers. Results are unchanged.

@@ -1,1 +1,0 @@
-- Finding the colour sets among lucky-imaging captures (`lucky.lrgb.colour_sets`) is split into smaller helpers. Results are unchanged.
