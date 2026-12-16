@@ -401,16 +401,10 @@ def _focus_drift(nt: _Night, busy: list) -> list[dict]:
                        fwhm_last=_pct(v[-max(3, len(v) // 5):], 50))]
 
 
-def drift_findings(rows: list[dict], group: str, clock: Clock, t: np.ndarray) -> list[dict]:
-    """How the stars moved on the sensor through the night: jumps (re-framed, a meridian flip, a
-    bump), a steady drift without dithering, or dithering."""
-    have = [i for i, r in enumerate(rows) if math.isfinite(_f(r.get("x"))) and math.isfinite(_f(r.get("y")))]
-    if len(have) < MIN_FRAMES:
-        return []
-    xs = np.array([_f(rows[i]["x"]) for i in have])
-    ys = np.array([_f(rows[i]["y"]) for i in have])
-    rot = np.array([_f(rows[i].get("rotation"), 0.0) for i in have])
-    tt = t[have]
+def _jump_findings(xs: np.ndarray, ys: np.ndarray, rot: np.ndarray, tt: np.ndarray, group: str,
+                   clock: Clock) -> tuple[list[dict], list[int]]:
+    """(findings, frame indices) for each jump on the sensor much bigger than the usual step between
+    frames: a meridian flip when the field turned round, else re-framed or bumped."""
     out = []
     steps = np.hypot(np.diff(xs), np.diff(ys))
     usual = float(np.median(steps)) if steps.size else 0.0
@@ -420,14 +414,16 @@ def drift_findings(rows: list[dict], group: str, clock: Clock, t: np.ndarray) ->
         what = "a meridian flip" if turn > 150 else "re-framed, or the mount was bumped"
         out.append(finding("jump", f"the frames jumped {steps[c - 1]:.0f} px at {clock.label(tt[c])}: {what}",
                            group, tt, (c, c), clock, px=float(steps[c - 1]), rotation_deg=float(turn)))
-    # the longest stretch between jumps decides drift against dithering
-    bounds = [0] + cuts + [len(xs)]
-    a, b = max(zip(bounds[:-1], bounds[1:], strict=True), key=lambda ab: ab[1] - ab[0])
-    if b - a < MIN_FRAMES:
-        return out
+    return out, cuts
+
+
+def _stretch_finding(xs: np.ndarray, ys: np.ndarray, tt: np.ndarray, a: int, b: int, group: str,
+                     clock: Clock) -> dict | None:
+    """Drift, no dithering or dithering over frames a to b - 1, from a straight-line fit of where the
+    stars sat: None when the stretch has no time span or fits none of the three."""
     sx, sy, st = xs[a:b], ys[a:b], tt[a:b]
     if np.ptp(st) <= 0:
-        return out
+        return None
     px = np.polyfit(st, sx, 1)
     py = np.polyfit(st, sy, 1)
     span = float(np.ptp(st))
@@ -440,15 +436,37 @@ def drift_findings(rows: list[dict], group: str, clock: Clock, t: np.ndarray) ->
         msg = (f"the stars drifted one way {whole}: {net:.0f} px toward {direction(dx, dy)} of the frame over "
                f"{duration(span)} (about {rate:.0f} px an hour), never dithered: dither by 10-20 px every few frames "
                "next time, so the sensor's fixed pattern can be measured and no walking noise or streaks are left")
-        out.append(finding("drift", msg, group, tt, (a, b - 1), clock, drift_px=net, px_per_hour=rate,
-                           scatter_px=scatter))
-    elif scatter <= DITHER_PX:
+        return finding("drift", msg, group, tt, (a, b - 1), clock, drift_px=net, px_per_hour=rate,
+                       scatter_px=scatter)
+    if scatter <= DITHER_PX:
         msg = (f"the frames hardly moved on the sensor ({net:.0f} px {whole}): dither by 10-20 px every few frames "
                "next time, or the sensor's fixed pattern stays in the stack")
-        out.append(finding("no_dither", msg, group, tt, (a, b - 1), clock, drift_px=net, scatter_px=scatter))
-    elif scatter >= 2 * DITHER_PX:
+        return finding("no_dither", msg, group, tt, (a, b - 1), clock, drift_px=net, scatter_px=scatter)
+    if scatter >= 2 * DITHER_PX:
         msg = f"the frames were dithered (about {scatter:.0f} px around a {net:.0f} px drift {whole}): good"
-        out.append(finding("dithered", msg, group, tt, (a, b - 1), clock, drift_px=net, scatter_px=scatter))
+        return finding("dithered", msg, group, tt, (a, b - 1), clock, drift_px=net, scatter_px=scatter)
+    return None
+
+
+def drift_findings(rows: list[dict], group: str, clock: Clock, t: np.ndarray) -> list[dict]:
+    """How the stars moved on the sensor through the night: jumps (re-framed, a meridian flip, a
+    bump), a steady drift without dithering, or dithering."""
+    have = [i for i, r in enumerate(rows) if math.isfinite(_f(r.get("x"))) and math.isfinite(_f(r.get("y")))]
+    if len(have) < MIN_FRAMES:
+        return []
+    xs = np.array([_f(rows[i]["x"]) for i in have])
+    ys = np.array([_f(rows[i]["y"]) for i in have])
+    rot = np.array([_f(rows[i].get("rotation"), 0.0) for i in have])
+    tt = t[have]
+    out, cuts = _jump_findings(xs, ys, rot, tt, group, clock)
+    # the longest stretch between jumps decides drift against dithering
+    bounds = [0] + cuts + [len(xs)]
+    a, b = max(zip(bounds[:-1], bounds[1:], strict=True), key=lambda ab: ab[1] - ab[0])
+    if b - a < MIN_FRAMES:
+        return out
+    f = _stretch_finding(xs, ys, tt, a, b, group, clock)
+    if f is not None:
+        out.append(f)
     return out
 
 

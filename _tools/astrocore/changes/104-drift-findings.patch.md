@@ -1,0 +1,1 @@
+- The sensor drift and dithering check is split into smaller helpers. Results are unchanged.
