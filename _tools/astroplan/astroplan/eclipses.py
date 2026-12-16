@@ -186,23 +186,18 @@ def _interp(rows: list[dict], t: dt.datetime) -> dict:
 
 # --------------------------------------------------------------------------- solar
 
-def solar_local(sun_rows: list[dict], moon_rows: list[dict], lat: float, lon: float) -> dict | None:
-    """The eclipse seen from the site, from topocentric Sun and Moon tables, or None."""
-    pairs = _pair(sun_rows, moon_rows)
-    ts = [m["time"] for _, m in pairs]
+def _solar_sizes(pairs: list) -> tuple[list[float], list[float], list[float]]:
+    """The Sun-Moon separation and the Sun's and Moon's radii (degrees) at each paired row."""
     d, ss, sm = [], [], []
     for s, m in pairs:
         d.append(sky.separation(m["ra"], m["dec"], s["ra"], s["dec"]))
         ss.append(_deg(math.asin(R_SUN / (s["delta"] * AU_KM))))
         sm.append(_deg(math.asin(R_MOON / (m["delta"] * AU_KM))))
-    k, tmax, dmin = _minimum(ts, d)
-    s_s, s_m = ss[k], sm[k]
-    if dmin >= s_s + s_m:
-        return None
-    mag = (s_s + s_m - dmin) / (2 * s_s)
-    obsc = _overlap(s_s, s_m, max(dmin, 0.0)) / (math.pi * s_s ** 2)
-    central = dmin < abs(s_m - s_s)
-    typ = ("total" if s_m > s_s else "annular") if central else "partial"
+    return d, ss, sm
+
+
+def _solar_contacts(ts: list, d: list[float], ss: list[float], sm: list[float], tmax) -> dict:
+    """The contact times C1 to C4 that the tables cross, with the greatest eclipse."""
     times = {"greatest": tmax}
     for names, f in ((("C1", "C4"), [d[i] - (ss[i] + sm[i]) for i in range(len(d))]),
                      (("C2", "C3"), [d[i] - abs(sm[i] - ss[i]) for i in range(len(d))])):
@@ -213,14 +208,42 @@ def solar_local(sun_rows: list[dict], moon_rows: list[dict], lat: float, lon: fl
             times[names[0]] = ins[0]
         if outs:
             times[names[1]] = outs[-1]
+    return times
+
+
+def _solar_local(sun_rows: list[dict], times: dict, lat: float, lon: float) -> tuple[dict, list[str]]:
+    """The Sun's altitude and azimuth at each contact, and the contacts with the Sun up."""
     local = {}
     for name, t in times.items():
         s = _interp(sun_rows, t)
         alt, az = sky.alt_az(s["ra"], s["dec"], lat, lon, t)
         local[name] = {"sun_alt": alt, "sun_az": az}
     seen = [n for n in ("C1", "C2", "greatest", "C3", "C4") if n in local and local[n]["sun_alt"] > 0]
+    return local, seen
+
+
+def _solar_duration(times: dict) -> float | None:
+    """Minutes from C2 to C3, or None when the eclipse is not central."""
+    return (times["C3"] - times["C2"]).total_seconds() / 60 if "C2" in times and "C3" in times else None
+
+
+def solar_local(sun_rows: list[dict], moon_rows: list[dict], lat: float, lon: float) -> dict | None:
+    """The eclipse seen from the site, from topocentric Sun and Moon tables, or None."""
+    pairs = _pair(sun_rows, moon_rows)
+    ts = [m["time"] for _, m in pairs]
+    d, ss, sm = _solar_sizes(pairs)
+    k, tmax, dmin = _minimum(ts, d)
+    s_s, s_m = ss[k], sm[k]
+    if dmin >= s_s + s_m:
+        return None
+    mag = (s_s + s_m - dmin) / (2 * s_s)
+    obsc = _overlap(s_s, s_m, max(dmin, 0.0)) / (math.pi * s_s ** 2)
+    central = dmin < abs(s_m - s_s)
+    typ = ("total" if s_m > s_s else "annular") if central else "partial"
+    times = _solar_contacts(ts, d, ss, sm, tmax)
+    local, seen = _solar_local(sun_rows, times, lat, lon)
     return {"type": typ, "greatest": tmax, "times": times, "magnitude": mag, "obscuration": obsc,
-            "duration_min": (times["C3"] - times["C2"]).total_seconds() / 60 if "C2" in times and "C3" in times else None,
+            "duration_min": _solar_duration(times),
             "local": local, "visible_contacts": seen, "visible": bool(seen),
             "path": [(ts[i], m["ra"], m["dec"], s["ra"], s["dec"], ss[i], sm[i])
                      for i, (s, m) in enumerate(pairs) if i % 3 == 0]}
