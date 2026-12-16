@@ -146,8 +146,9 @@ def system_problem(platform: str | None = None) -> str | None:
     return None
 
 
-def _run(argv: list[str], cwd: Path) -> int:
-    print("  $ " + " ".join(argv), flush=True)
+def _run(argv: list[str], cwd: Path, verbose: bool = False) -> int:
+    if verbose:
+        print("  $ " + " ".join(argv), flush=True)
     return subprocess.call(argv, cwd=cwd)
 
 
@@ -170,8 +171,11 @@ def _place(built: Path, target: Path, platform: str | None = None) -> None:
         os.replace(tmp, target)                 # on Windows this fails while the old one is running
 
 
-def build(root: Path = ROOT, force: bool = False, python: str | None = None, gui: Path = HERE) -> int:
-    """Build if needed and put the result in `root`. Returns 0 (built or up to date) or 1 (failed)."""
+def build(root: Path = ROOT, force: bool = False, python: str | None = None, gui: Path = HERE,
+          verbose: bool = False) -> int:
+    """Build if needed and put the result in `root`. Returns 0 (built or up to date) or 1 (failed).
+    PyInstaller prints only its warnings and errors unless `verbose` (it otherwise writes hundreds of
+    INFO lines, which hid setup's own progress: #475)."""
     reason = "rebuild requested" if force else why_build(root, gui, STAMP)
     target = output_path(root)
     if reason is None:
@@ -189,7 +193,8 @@ def build(root: Path = ROOT, force: bool = False, python: str | None = None, gui
     elif old_output.exists():
         old_output.unlink()
     if _run([python or sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-             "--distpath", str(DIST), "--workpath", str(work), str(SPEC)], gui) != 0:
+             "--log-level", "INFO" if verbose else "WARN",
+             "--distpath", str(DIST), "--workpath", str(work), str(SPEC)], gui, verbose) != 0:
         print("The build failed - see the messages above.")
         return 1
     built = DIST / output_name()
@@ -213,13 +218,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--root", default=str(ROOT), help="the AstroProc folder to put the program in")
     ap.add_argument("--force", action="store_true", help="build even if nothing changed")
     ap.add_argument("--check", action="store_true", help="only say whether a build is needed")
+    ap.add_argument("--verbose", action="store_true", help="show the PyInstaller command and all its messages")
     args = ap.parse_args(argv)
     root = Path(args.root).resolve()
     if args.check:
         reason = why_build(root)
         print("up to date" if reason is None else reason)
         return 0 if reason is None else NEEDS_BUILD
-    return build(root, args.force)
+    return build(root, args.force, verbose=args.verbose)
 
 
 if __name__ == "__main__":

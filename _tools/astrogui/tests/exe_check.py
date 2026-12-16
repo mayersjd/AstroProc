@@ -60,13 +60,34 @@ check({"icons/AstroProc.ico", "icons/AstroProc.icns"} <= set(build_exe.HASHED_FI
       "a changed icon is a change to AstroProc (setup rebuilds the program)")
 check(setup_all.ICON_DIR == GUI / "icons", "setup takes the icons from astrogui/icons")
 seen: list[str] = []
-_call = setup_all.subprocess.call
-setup_all.subprocess.call = lambda argv, *a, **k: seen.append(argv[-1]) or 0
+_run = setup_all.subprocess.run
+old_out = {"text": ""}
+
+
+def fake_ps(argv, *a, **k):
+    seen.append(argv[-1])
+    return subprocess.CompletedProcess(argv, 0, stdout=old_out["text"].encode("utf-8"), stderr=b"")
+
+
+setup_all.subprocess.run = fake_ps
 try:
-    setup_all.make_windows_shortcut(Path("R"), None)
-    setup_all.make_windows_shortcut(Path("R"), Path("R") / "AstroProc.exe")
+    made = [setup_all.make_windows_shortcut(Path("R"), None),
+            setup_all.make_windows_shortcut(Path("R"), Path("R") / "AstroProc.exe")]
+    old_out["text"] = "OLD:E:\\Ästro Ω\\AstroProc\\AstroProc.exe\r\n"
+    made.append(setup_all.make_windows_shortcut(Path("R"), None))
 finally:
-    setup_all.subprocess.call = _call
+    setup_all.subprocess.run = _run
+check(made[0] == (True, "") and made[2] == (True, "E:\\Ästro Ω\\AstroProc\\AstroProc.exe"),
+      "the shortcut says what an AstroProc shortcut already there started, read as UTF-8 (#485)")
+check(seen[0].startswith("[Console]::OutputEncoding=[Text.Encoding]::UTF8;") and "Test-Path -LiteralPath $p" in seen[0],
+      "PowerShell prints the old shortcut's target in UTF-8 before replacing it")
+nt = __import__("ntpath")
+check(setup_all.shortcut_note("", "D:\\AstroProc", nt) is None
+      and setup_all.shortcut_note("d:\\astroproc\\AstroProc.exe", "D:\\AstroProc", nt) is None,
+      "no note when there was no shortcut, or it started this copy (case doesn't count on Windows)")
+note = setup_all.shortcut_note("D:\\AstroProc-test\\AstroProc.exe", "D:\\AstroProc", nt) or ""
+check("another copy: D:\\AstroProc-test\\AstroProc.exe" in note and "D:\\AstroProc." in note,
+      "a shortcut to another copy is named, even one whose folder starts with this one's name")
 check(f"IconLocation='{Path('R') / '_tools' / 'astrogui' / 'icons' / 'AstroProc.ico'},0'" in seen[0]
       and seen[0].endswith("$s.Save()") and "IconLocation" not in seen[1],
       "a shortcut to the launcher script gets the .ico; one to the program uses the program's own icon")
@@ -156,7 +177,7 @@ with tempfile.TemporaryDirectory() as tmp:
     runs: list[list[str]] = []
     outcome = {"rc": 0, "make": True}
 
-    def fake_run(argv, cwd):
+    def fake_run(argv, cwd, verbose=False):
         runs.append(argv)
         if outcome["make"]:
             build_exe.DIST.mkdir(exist_ok=True)
@@ -167,6 +188,8 @@ with tempfile.TemporaryDirectory() as tmp:
     root = t
     try:
         check(build_exe.build(root, gui=gui) == 0 and len(runs) == 1, "first build runs PyInstaller")
+        check(runs[0][runs[0].index("--log-level") + 1] == "WARN",
+              "PyInstaller shows only its warnings and errors unless --verbose (#475)")
         check("PyInstaller" in runs[0] and "--noconfirm" in runs[0] and str(build_exe.SPEC) in runs[0]
               and str(build_exe.DIST) in runs[0], "with the spec and our own folders")
         out = build_exe.output_path(root)
@@ -326,5 +349,28 @@ if have_qt:
 else:
     print("SKIP: --selftest (PySide6 is not installed)")
 
+
+# --- setup's console (#475) ---
+_env = os.environ.pop("UV_LINK_MODE", None)
+try:
+    setup_all.quiet_uv()
+    check(os.environ.get("UV_LINK_MODE") == "copy", "uv copies files: no hard-link warning when its cache is on another drive")
+    os.environ["UV_LINK_MODE"] = "symlink"
+    setup_all.quiet_uv()
+    check(os.environ["UV_LINK_MODE"] == "symlink", "a UV_LINK_MODE set by the user is kept")
+finally:
+    os.environ.pop("UV_LINK_MODE", None)
+    if _env is not None:
+        os.environ["UV_LINK_MODE"] = _env
+import contextlib  # noqa: E402
+import io  # noqa: E402
+
+for verbose in (False, True):
+    buf = io.StringIO()
+    setup_all.VERBOSE = verbose
+    with contextlib.redirect_stdout(buf):
+        setup_all.run([sys.executable, "-c", "pass"], Path.cwd())
+    check(("$ " in buf.getvalue()) == verbose, f"commands are echoed only with --verbose ({verbose})")
+setup_all.VERBOSE = False
 print("\nall OK" if not fails else f"\n{fails} FAILED")
 sys.exit(1 if fails else 0)
