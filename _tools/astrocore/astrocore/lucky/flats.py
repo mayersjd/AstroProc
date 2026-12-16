@@ -190,13 +190,9 @@ def _apart(a: dict, b: dict) -> tuple[bool, float]:
     return ta.date() == tb.date(), abs((ta.date() - tb.date()).days)
 
 
-def match(capture: dict, calibration: list[dict], max_days: float = 0.0,
-          exposure_tol: float = EXPOSURE_TOL) -> dict | None:
-    """The flat (and its flat-dark) for a capture, or None when no flat fits. Returns {"flat",
-    "flat_dark" (a record or None), "flat_dark_kind" ("darkflat", "dark", "bias" or None: the black
-    level), "same_session", "days", "note" (when the flat isn't of the capture's session, or has
-    no flat-dark)}."""
-    usable = [c for c in calibration if not c.get("error")]
+def _best_flat(usable: list[dict], capture: dict, max_days: float) -> tuple | None:
+    """match's flat: one of the capture's session first, then the nearest in time within
+    max_days. (another session?, days apart, the record), or None."""
     flats = []
     for c in usable:
         if c.get("cal_type") != "flat" or not _same_frames(c, capture):
@@ -206,12 +202,12 @@ def match(capture: dict, calibration: list[dict], max_days: float = 0.0,
             flats.append((not same, days, c))
     if not flats:
         return None
-    not_same, days, flat = min(flats, key=lambda t: (t[0], t[1]))
-    out = {"flat": flat, "flat_dark": None, "flat_dark_kind": None, "same_session": not not_same,
-           "days": round(float(days), 2), "note": None}
-    notes = []
-    if not_same:
-        notes.append(f"the flat is from another session, {days:.1f} days from the capture")
+    return min(flats, key=lambda t: (t[0], t[1]))
+
+
+def _flat_dark(usable: list[dict], flat: dict, exposure_tol: float) -> dict | None:
+    """match's flat-dark: a darkflat before a dark, then the nearest in time, then the nearest in
+    exposure, at the flat's frame size and gain and within exposure_tol of its exposure; or None."""
     exp = flat.get("exposure_ms")
     darks = []
     for c in usable:
@@ -223,8 +219,29 @@ def match(capture: dict, calibration: list[dict], max_days: float = 0.0,
             continue
         _s, d = _apart(c, flat)
         darks.append((c["cal_type"] != "darkflat", d, abs(math.log(e / exp)), c))
-    if darks:
-        best = min(darks, key=lambda t: t[:3])[3]
+    if not darks:
+        return None
+    return min(darks, key=lambda t: t[:3])[3]
+
+
+def match(capture: dict, calibration: list[dict], max_days: float = 0.0,
+          exposure_tol: float = EXPOSURE_TOL) -> dict | None:
+    """The flat (and its flat-dark) for a capture, or None when no flat fits. Returns {"flat",
+    "flat_dark" (a record or None), "flat_dark_kind" ("darkflat", "dark", "bias" or None: the black
+    level), "same_session", "days", "note" (when the flat isn't of the capture's session, or has
+    no flat-dark)}."""
+    usable = [c for c in calibration if not c.get("error")]
+    found = _best_flat(usable, capture, max_days)
+    if found is None:
+        return None
+    not_same, days, flat = found
+    out = {"flat": flat, "flat_dark": None, "flat_dark_kind": None, "same_session": not not_same,
+           "days": round(float(days), 2), "note": None}
+    notes = []
+    if not_same:
+        notes.append(f"the flat is from another session, {days:.1f} days from the capture")
+    best = _flat_dark(usable, flat, exposure_tol)
+    if best is not None:
         out["flat_dark"], out["flat_dark_kind"] = best, best["cal_type"]
     else:
         bias = [c for c in usable if c.get("cal_type") == "bias" and _same_frames(c, flat)
