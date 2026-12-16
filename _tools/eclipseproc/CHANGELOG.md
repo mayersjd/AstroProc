@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.9.0
+
+- HDR: new settings `hdr.edge_shape` and `hdr.edge_circle_radius`. With `hdr.edge_shape circle`, the corona fades out at one radius around the Sun, as far as the data reaches in its shortest direction (or `hdr.edge_circle_radius` lunar radii, if smaller), so no direction shows more corona than another. The default, `data`, fades where the data ends in each direction, as before.
+
 ## 1.8.0
 
 - HDR natural look: new setting `hdr.natural_white_cap` (3.5). The white point is still the brightest pixels, but at most 3.5 times the inner corona's brightest (1.05 to 1.3 lunar radii). The brightest pixels are the chromosphere and prominences, from the shortest exposures, whose exposure factors are the least certain, so they could make the whole picture several percent brighter or darker. A set with a bright chromosphere or prominences now renders a little brighter and steadier; a corona without them is unchanged. 0 restores the old white point.

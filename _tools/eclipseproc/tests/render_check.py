@@ -89,6 +89,43 @@ def check_edge_fade() -> None:
     assert at_edge < 0.05, at_edge             # the noisy rim is faded out
 
 
+def check_edge_circle() -> None:
+    """The same off-centre image circle with hdr.edge_shape circle: inside the fade, alpha is the same
+    within 0.01 all round at a given radius (with the default, data, it differs by direction), zero
+    beyond the data's shortest reach, and hdr.edge_circle_radius caps that radius."""
+    from eclipseproc.config import load_config
+    hs = load_config()["hdr"]
+    h, w, c, rm = 800, 1100, (600.0, 400.0), 100.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    lum = (50 * (np.maximum(r, rm) / rm) ** -3.0).astype(np.float32)
+    d_circle = 420 - np.hypot(xx - 520, yy - 420)                 # image circle, 80 px off the Sun
+    valid = (d_circle >= 0) & (r > rm)
+    reach = 420 - float(np.hypot(600 - 520, 400 - 420))           # the data's shortest reach from the Sun
+    feather = hs["fade_edge"] * rm
+
+    def spread(alpha, rad):
+        import cv2
+        a = np.radians(np.arange(0, 360, 1.0))
+        x, y = (c[0] + rad * np.cos(a)).astype(np.float32), (c[1] + rad * np.sin(a)).astype(np.float32)
+        v = cv2.remap(alpha, x[None], y[None], cv2.INTER_LINEAR)[0]
+        return float(np.ptp(v)), float(v.mean())
+    res = {}
+    for shape, cap in (("data", 0.0), ("circle", 0.0), ("circle", 2.5)):
+        alpha = render.quality_map(lum, valid, rm, dict(hs, edge_shape=shape, edge_circle_radius=cap),
+                                   center=c)["alpha"]
+        end = cap * rm if cap else reach
+        res[(shape, cap)] = (spread(alpha, end - 0.5 * feather), float(alpha[r > end + 2].max()))
+    (sp_d, _), _ = res[("data", 0.0)]
+    (sp_c, lvl_c), beyond_c = res[("circle", 0.0)]
+    (sp_k, lvl_k), beyond_k = res[("circle", 2.5)]
+    print(f"edge circle: halfway into the fade alpha varies by {sp_c:.4f} around the Sun (level {lvl_c:.2f}; "
+          f"{sp_d:.2f} with the data's edge), {beyond_c:.4f} beyond the shortest reach ({reach:.0f} px); "
+          f"capped at 2.5 lunar radii: {sp_k:.4f} around, {beyond_k:.4f} beyond")
+    assert sp_c < 0.01 and 0.2 < lvl_c < 0.8 and sp_d > 0.3 and beyond_c < 0.01, res
+    assert sp_k < 0.01 and 0.2 < lvl_k < 0.8 and beyond_k < 0.01, res
+
+
 def check_enhanced_noise() -> None:
     """A corona with 1 % correlated noise, one faint streamer and dark single-pixel specks: the
     enhanced look's grain drops by at least a third with the streamer's contrast kept, and the

@@ -66,6 +66,8 @@ DEFAULTS: dict = {
         "natural_compression_radius": 2.2,   # compression stops here (lunar radii); sky stays dark
         "fade_snr": [6.0, 25.0],      # images fade to black as the signal-to-noise falls from 25 to 6
         "fade_edge": 0.25,            # ...and over this distance (lunar radii) inside the edge of the data
+        "edge_shape": "data",         # the edge faded to: "data" (where the data ends, each direction) or "circle" around the Sun
+        "edge_circle_radius": 0.0,    # with "circle": its radius at most (lunar radii); 0 = as far as the data reaches all round
         "clip_sigma": 2.5,            # outlier rejection within each exposure run
         "alpha_adu_per_e_iso100": 0.42,   # sensor gain for noise weighting (ADU per electron)
         "natural_softness": 1.0,      # >1 brighter outer corona, <1 more contrast
@@ -201,6 +203,8 @@ HELP: dict = {
     "hdr.natural_compression_radius": "Natural look: the radial compression stops here (lunar radii), so the sky stays dark.",
     "hdr.fade_snr": "Pictures fade to black as the signal-to-noise ratio falls from the 2nd value to the 1st.",
     "hdr.fade_edge": "...and over this distance (lunar radii) inside the edge of the data, measured toward the Sun.",
+    "hdr.edge_shape": "The edge the corona fades out to: data (where the data ends, in each direction) or circle (one radius around the Sun, as far as the data reaches in its shortest direction, so no direction shows more corona than another).",
+    "hdr.edge_circle_radius": "With hdr.edge_shape circle: the circle's radius at most (lunar radii); 0 = as far as the data reaches all round.",
     "hdr.clip_sigma": "Outlier rejection (sigma) within each exposure run (satellites, hot pixels).",
     "hdr.alpha_adu_per_e_iso100": "Sensor gain at ISO 100 (ADU per electron), for noise weighting.",
     "hdr.natural_softness": "Natural look: above 1 brighter outer corona, below 1 more contrast.",
@@ -283,6 +287,7 @@ CHOICES: dict = {
     "hdr.looks": [["natural", "enhanced"], ["natural"], ["enhanced"]],
     "hdr.moon": [["black", "earthshine"], ["black"], ["earthshine"]],
     "hdr.moon_disk": ["moon", "sun", "prominences"],
+    "hdr.edge_shape": ["data", "circle"],
     "hdr.crop": ["auto", "none"],
     "ring.colour": [None, "orange", "yellow", "white"],
     "composite.layouts": [["sky", "arc"], ["sky"], ["arc"]],
