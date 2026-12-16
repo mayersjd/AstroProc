@@ -1,1 +1,0 @@
-- Working out how a Sun, Moon or planet disc is drawn on the framing chart is split into smaller helpers. Results are unchanged.
