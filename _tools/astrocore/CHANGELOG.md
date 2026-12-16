@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.41
+
+- Writing session_health.md (`health.markdown`) is split into smaller helpers. The report is unchanged.
+
 ## 1.27.40
 
 - Matching star patterns between frames (`stars.match`) is split into smaller helpers. Results are unchanged.
