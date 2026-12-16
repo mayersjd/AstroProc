@@ -1,0 +1,1 @@
+- The timeline of a planet, Sun or Moon capture is split into smaller helpers. Results are unchanged.
