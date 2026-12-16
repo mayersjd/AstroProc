@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.57
+
+- The deep-sky inventory run (`inventory.run_inventory`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.56
 
 - Reading a raw file's EXIF tags with exifread (`frames._read_exif_exifread`) is split into smaller helpers. Results are unchanged.
