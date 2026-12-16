@@ -290,7 +290,16 @@ def natural_params(rad_wb, valid, hs, center=None, r_moon=None, qm: dict | None 
         if sky.sum() > 5000:
             black = float(np.percentile(lum[sky], 5))
     l0 = max(float(np.percentile(v, 25)) - black, 1e-9) * hs["natural_softness"]
-    lmax = max(float(np.percentile(v, 99.97)) - black, l0 * 10)
+    white = float(np.percentile(v, 99.97))
+    cap = float(hs.get("natural_white_cap", 0.0))
+    if cap > 0 and center is not None and r_moon:
+        # the brightest pixels are the chromosphere and prominences, from the shortest runs, whose
+        # exposure factors are the least certain: hold the white point to the inner corona's brightness
+        rr = radius_map(lum.shape, center)
+        ring = good & (rr > 1.05 * r_moon) & (rr < 1.3 * r_moon)
+        if ring.sum() > 1000:
+            white = min(white, cap * float(np.percentile(lum[ring], 99)))
+    lmax = max(white - black, l0 * 10)
     p.update(black=black, l0=l0, lmax=lmax, gamma=float(hs["natural_gamma"]),
              saturation=float(hs["natural_saturation"]))
     return p

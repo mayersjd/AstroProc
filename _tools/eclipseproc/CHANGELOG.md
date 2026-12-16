@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.8.0
+
+- HDR natural look: new setting `hdr.natural_white_cap` (3.5). The white point is still the brightest pixels, but at most 3.5 times the inner corona's brightest (1.05 to 1.3 lunar radii). The brightest pixels are the chromosphere and prominences, from the shortest exposures, whose exposure factors are the least certain, so they could make the whole picture several percent brighter or darker. A set with a bright chromosphere or prominences now renders a little brighter and steadier; a corona without them is unchanged. 0 restores the old white point.
+
 ## 1.7.3
 
 - HDR: in a run placed by time (too overexposed to fit the Moon), a frame's alignment to its run is used only when it agrees with the mount's drift: a rotation under 0.2° and a place within twice `hdr.moon_tol_px` of the drift's. Otherwise the frame is placed by the drift. Such alignments between saturated frames sometimes passed their correlation threshold with a rotation of degrees and a shift of tens of pixels, smearing the outer corona. The report lists them (`alignment.within_run_rejected`), with a warning.
