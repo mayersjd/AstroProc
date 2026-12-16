@@ -292,49 +292,86 @@ def _stack_run(args) -> dict:
 
 # --------------------------------------------------------------------------- 4. merge
 
-def exposure_factors(runs: list[dict], small: dict, small_c: dict, ref_key, small_l: dict | None = None,
-                     max_level: float = 0.6) -> dict:
-    """Correct nominal exposures from the overlap of exposure-neighbour runs.
+def _pair_ratio(sa, sb, ca, cb, la, lb, ta: float, tb: float, max_level: float) -> tuple:
+    """(S_b / t_b) / (S_a / t_a) over pixels well exposed in both runs: (ratio, pixels, how)."""
+    # every frame valid in both runs (no saturation, inside image circle)
+    # and well above each run's noise
+    full_a = ca >= 0.99 * max(float(ca.max()), 1e-9)
+    full_b = cb >= 0.99 * max(float(cb.max()), 1e-9)
+    na = noise_estimate(sa, full_a)
+    nb = noise_estimate(sb, full_b)
+    # strictest selection first (clear of clipping, high signal); relax if
+    # the overlap is too small, e.g. between the two longest exposures
+    good, tier = None, 0
+    for tier, (lvl_max, snr) in enumerate(((max_level, 30), (0.75, 15), (0.85, 8))):  # noqa: B007 (read after the loop)
+        g = full_a & full_b & (sa > snr * na) & (sb > snr * nb)
+        if la is not None:
+            g &= (la < lvl_max) & (lb < lvl_max)
+        good = g
+        if g.sum() >= 50:
+            break
+    if good.sum() < 50:
+        return 1.0, int(good.sum()), "nominal: no usable overlap"
+    r = float(np.median((sb[good] / tb) / (sa[good] / ta)))
+    return r, int(good.sum()), "measured" if tier == 0 else "measured (relaxed)"
 
-    For neighbours a, b: median of (S_b / t_b) / (S_a / t_a) over pixels that
-    are well exposed (above noise, not saturated) in both. Chained from the
-    reference run, so factors are relative to its nominal exposure.
+
+def exposure_factors(runs: list[dict], small: dict, small_c: dict, ref_key, small_l: dict | None = None,
+                     max_level: float = 0.6, reach: int = 3) -> dict:
+    """Correct nominal exposures from the overlap of runs taken at different exposures.
+
+    For runs a, b: median of (S_b / t_b) / (S_a / t_a) over pixels that are well exposed (above
+    noise, not saturated) in both. Every pair up to `reach` steps apart in exposure is measured, and
+    the factors (relative to the reference run's nominal exposure) are the least-squares solution in
+    log space, each pair weighted by the log of its overlap: one bad pair can't move every run beyond
+    it, as a chain of neighbours would. A run with no measured pair keeps its exposure neighbour's
+    factor. Returns {"factor", "pair_ratio" (neighbours, as before), "pair_ratio_more" (the other
+    measured pairs), "pair_residual" (measured over fitted ratio, %), "warnings"}.
     """
     order = sorted(runs, key=lambda r: r["t_eff"])
     keys = [r["key"] for r in order]
     teff = {r["key"]: r["t_eff"] for r in order}
+    idx = {k: i for i, k in enumerate(keys)}
     ratio = {}
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:i + 1 + reach]:
+            ratio[(a, b)] = _pair_ratio(small[a], small[b], small_c[a], small_c[b],
+                                        None if small_l is None else small_l[a],
+                                        None if small_l is None else small_l[b], teff[a], teff[b], max_level)
+    measured = {p: v for p, v in ratio.items() if not v[2].startswith("nominal")}
+    # least squares in log k with k[ref] = 1: rows (a, b) say log k_b - log k_a = log r_ab
+    rows, rhs, wts = [], [], []
+    for (a, b), (r, n, _) in measured.items():
+        row = np.zeros(len(keys))
+        row[idx[b]], row[idx[a]] = 1.0, -1.0
+        rows.append(row); rhs.append(math.log(r)); wts.append(math.log(max(n, 2)))
+    touched = {k for pair in measured for k in pair}
+    for i in range(len(keys) - 1):                      # runs no pair reaches: their neighbour's factor
+        a, b = keys[i], keys[i + 1]
+        if a not in touched or b not in touched:
+            row = np.zeros(len(keys))
+            row[i + 1], row[i] = 1.0, -1.0
+            rows.append(row); rhs.append(0.0); wts.append(1e-3)
+    row = np.zeros(len(keys))
+    row[idx[ref_key]] = 1.0
+    rows.append(row); rhs.append(0.0); wts.append(1e6)
+    a_ = np.array(rows) * np.sqrt(np.array(wts))[:, None]
+    sol, *_ = np.linalg.lstsq(a_, np.array(rhs) * np.sqrt(np.array(wts)), rcond=None)
+    k = {key: float(math.exp(sol[idx[key]] - sol[idx[ref_key]])) for key in keys}
+    resid = {f"{a}->{b}": round((r / (k[b] / k[a]) - 1) * 100, 2) for (a, b), (r, _, _) in measured.items()}
+    warnings = []
+    for p_, v in resid.items():
+        if abs(v) > 10:
+            warnings.append(f"runs {p_.replace('->', ' and ')}: their measured brightness ratio is {v:+.0f}% "
+                            "off the joint solution (haze changing between them, or a poor overlap)")
     for a, b in zip(keys[:-1], keys[1:], strict=True):
-        sa, sb = small[a], small[b]
-        ca, cb = small_c[a], small_c[b]
-        # every frame valid in both runs (no saturation, inside image circle)
-        # and well above each run's noise
-        full_a = ca >= 0.99 * max(float(ca.max()), 1e-9)
-        full_b = cb >= 0.99 * max(float(cb.max()), 1e-9)
-        na = noise_estimate(sa, full_a)
-        nb = noise_estimate(sb, full_b)
-        # strictest selection first (clear of clipping, high signal); relax if
-        # the overlap is too small, e.g. between the two longest exposures
-        good, tier = None, 0
-        for tier, (lvl_max, snr) in enumerate(((max_level, 30), (0.75, 15), (0.85, 8))):  # noqa: B007 (read after the loop)
-            g = full_a & full_b & (sa > snr * na) & (sb > snr * nb)
-            if small_l is not None:
-                g &= (small_l[a] < lvl_max) & (small_l[b] < lvl_max)
-            good = g
-            if g.sum() >= 50:
-                break
-        if good.sum() < 50:
-            ratio[(a, b)] = (1.0, int(good.sum()), "nominal: no usable overlap")
-            continue
-        r = float(np.median((sb[good] / teff[b]) / (sa[good] / teff[a])))
-        ratio[(a, b)] = (r, int(good.sum()), "measured" if tier == 0 else "measured (relaxed)")
-    k = {ref_key: 1.0}
-    i0 = keys.index(ref_key)
-    for i in range(i0 + 1, len(keys)):
-        k[keys[i]] = k[keys[i - 1]] * ratio[(keys[i - 1], keys[i])][0]
-    for i in range(i0 - 1, -1, -1):
-        k[keys[i]] = k[keys[i + 1]] / ratio[(keys[i], keys[i + 1])][0]
-    return {"factor": k, "pair_ratio": {f"{a}->{b}": v for (a, b), v in ratio.items()}}
+        if min(teff[a], teff[b]) >= 1 / 60 and abs(k[b] / k[a] - 1) > 0.2:
+            warnings.append(f"runs {a} and {b} ({teff[a]:g} s and {teff[b]:g} s) differ by {(k[b] / k[a] - 1) * 100:+.0f}% "
+                            "beyond their exposures: shutters are accurate at these speeds, so likely haze or cloud")
+    return {"factor": k,
+            "pair_ratio": {f"{a}->{b}": ratio[(a, b)] for a, b in zip(keys[:-1], keys[1:], strict=True)},
+            "pair_ratio_more": {f"{a}->{b}": v for (a, b), v in ratio.items() if idx[b] - idx[a] > 1},
+            "pair_residual": resid, "warnings": warnings}
 
 
 def gain_fields(runs: list[dict], small: dict, small_c: dict, small_l: dict, factors: dict, ref_key,
@@ -680,6 +717,8 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
                    run_meta[len(run_meta) // 2]["key"])
     small_l = {r["key"]: np.load(work / f"run_{r['key']}_smalll.npy") for r in run_meta}
     ef = exposure_factors(run_meta, small, small_c, ref_run, small_l)
+    for w_ in ef.get("warnings", []):
+        rep.warning(f"exposure factors: {w_}")
     r_out = float(np.median([p["moon"]["r"] for p in prepared.values() if p["moon"]["ok"]] or [r_guess])) * s_
     sig_g = hs["gain_match_scale"] * r_out / SMALL_F
     lo_t, hi_t = hs["saturation_taper"]

@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.7.0
+
+- The HDR exposure factors are now solved together from every pair of runs up to three exposure steps apart (least squares in log brightness), not chained from neighbour to neighbour, so one poorly measured pair no longer shifts every run beyond it; the report adds `pair_ratio_more`, `pair_residual` and `warnings`, and the run warns about a pair far off the joint solution or two ordinary shutter speeds that differ by more than 20 %
+
 ## 1.6.0
 
 - The HDR alignment places the frames it can't align on the corona (often the runs near second and third contact) with the Moon's track at the ephemeris speed when the site is known (new `hdr.moon_speed`: `auto`, `fit` or lunar radii per second), instead of a speed fitted only to the frames aligned in mid-totality; the report gains the fitted and ephemeris speeds, the time span of the trusted frames and each Moon-placed run's spread
