@@ -256,9 +256,8 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def settings_from_args(args, rep=None) -> dict:
-    """defaults < --config file < command-line options."""
-    over: dict = {}
+def _site_overrides(args, over: dict) -> None:
+    """--site and --site-name into the settings overrides."""
     if getattr(args, "site", None) and getattr(args, "site_name", None):
         # two sites for one run: fill() would plan for the named one and drop the coordinates
         # without a word (#61), so say so instead of picking one
@@ -275,6 +274,10 @@ def settings_from_args(args, rep=None) -> dict:
                                         # astrocore.site.fill from replacing them with that site's
     if getattr(args, "site_name", None):
         over.setdefault("site", {})["name"] = args.site_name
+
+
+def _sky_overrides(args, over: dict) -> None:
+    """--days, --kind, --limit and --min-alt into the settings overrides."""
     if getattr(args, "days", None):
         over.setdefault("plan", {})["days"] = args.days
     if getattr(args, "kind", None):
@@ -283,6 +286,10 @@ def settings_from_args(args, rep=None) -> dict:
         over.setdefault("sky", {})["limit"] = args.limit
     if getattr(args, "min_alt", None) is not None:
         over.setdefault("sky", {})["min_altitude_deg"] = args.min_alt
+
+
+def _frame_shoot_overrides(args, over: dict) -> None:
+    """The frame command's options and the shooting options into the settings overrides."""
     for opt, key in (("angle", "angle_deg"), ("panels", "panels"), ("overlap", "overlap_pct"), ("survey", "survey")):
         if getattr(args, opt, None) is not None and getattr(args, "command", "") == "frame":
             over.setdefault("frame", {})[key] = getattr(args, opt)
@@ -290,6 +297,14 @@ def settings_from_args(args, rep=None) -> dict:
                      ("clock_offset", "clock_offset"), ("danjon", "danjon")):
         if getattr(args, opt, None) is not None:
             over.setdefault("shoot", {})[key] = getattr(args, opt)
+
+
+def settings_from_args(args, rep=None) -> dict:
+    """defaults < --config file < command-line options."""
+    over: dict = {}
+    _site_overrides(args, over)
+    _sky_overrides(args, over)
+    _frame_shoot_overrides(args, over)
     from astrocore.settings import apply_sets
     apply_sets(over, args.sets)
     s = load_config(args.config, over)
