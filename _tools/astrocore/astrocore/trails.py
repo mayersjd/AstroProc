@@ -395,6 +395,31 @@ def _as_check(t: dict, m=None) -> dict:
             "angle_deg": math.degrees(math.atan2(y1 - y0, x1 - x0)) % 180}
 
 
+def _shows(sens, sky, view) -> bool:
+    """drop_fixed: does a frame's view (its trails on the sensor and on the sky) show this streak?"""
+    return any(_same(sens, s2) or _same(s2, sens)
+               or (sky is not None and s2k is not None and (_same(sky, s2k) or _same(s2k, sky)))
+               for s2, s2k in view)
+
+
+def _seen_in(views: list, i: int, sens, sky) -> int:
+    """drop_fixed: how many frames other than frame i show this streak."""
+    return sum(1 for k, vk in enumerate(views) if k != i and _shows(sens, sky, vk))
+
+
+def _frame_keeps(f: dict, i: int, views: list, need: int, dropped: list) -> list[dict]:
+    """drop_fixed for frame i (f): the trails it keeps; those seen in `need` other frames or more go
+    on `dropped`."""
+    keep = []
+    for j, (sens, sky) in enumerate(views[i]):
+        others = _seen_in(views, i, sens, sky)
+        if others >= need:
+            dropped.append({"path": f.get("path"), **f["trails"][j], "seen_in_frames": others + 1})
+        else:
+            keep.append(f["trails"][j])
+    return keep
+
+
 def drop_fixed(frames: list[dict], m_key: str = "m", repeats: int | None = None) -> list[dict]:
     """Streaks at the same place in several frames, on the sky (through each frame's `m_key`, sensor
     to reference) or on the sensor, taken out of `frames[i]["trails"]` (in place): diffraction spikes,
@@ -411,21 +436,7 @@ def drop_fixed(frames: list[dict], m_key: str = "m", repeats: int | None = None)
     dropped = []
     keep_by = {}
     for i, f in enumerate(have):
-        keep = []
-        for j, (sens, sky) in enumerate(views[i]):
-            others = 0
-            for k, vk in enumerate(views):
-                if k == i:
-                    continue
-                if any(_same(sens, s2) or _same(s2, sens)
-                       or (sky is not None and s2k is not None and (_same(sky, s2k) or _same(s2k, sky)))
-                       for s2, s2k in vk):
-                    others += 1
-            if others >= need:
-                dropped.append({"path": f.get("path"), **f["trails"][j], "seen_in_frames": others + 1})
-            else:
-                keep.append(f["trails"][j])
-        keep_by[id(f)] = keep
+        keep_by[id(f)] = _frame_keeps(f, i, views, need, dropped)
     for f in have:
         f["trails"] = keep_by[id(f)]
     return dropped
