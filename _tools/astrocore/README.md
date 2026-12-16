@@ -12,11 +12,11 @@ astrocore's methods are explained, with their sources and the tests that check t
 ## How a tool finds it
 
 - **No setup of its own.** Each tool's `.venv` already has the packages astrocore uses: numpy, SciPy,
-  rawpy, Pillow and OpenCV, with exifread optional [1].
+  rawpy, Pillow and OpenCV, with exifread optional [[1](#ref-astrocore-requirements)].
 - **Where it is looked for:** next to the tool's folder in `_tools`, then in the folder that the
-  `ASTROCORE_PATH` environment variable names, then an installed copy [2].
+  `ASTROCORE_PATH` environment variable names, then an installed copy [[2](#ref-deepskyproc-__init__)].
 - **The version check:** each tool calls `astrocore.require(tool, minimum)`. It compares the major, minor
-  and patch numbers, so a minimum of `1.1.1` rejects `1.1.0`, and `1.1` means `1.1.0` [3]. When a
+  and patch numbers, so a minimum of `1.1.1` rejects `1.1.0`, and `1.1` means `1.1.0` [[3](#ref-astrocore-__init__-require)]. When a
   tool starts to need a newer astrocore, raise its minimum in the four places
   [CONTRIBUTING](../../CONTRIBUTING.md) lists.
 
@@ -100,10 +100,10 @@ frames.register_reader([".xyz"], mosaic=read_xyz_mosaic, exif=read_xyz_metadata)
 sessions.register_file_source(extra_frames)   # fn(folder, found, limit, exclude) -> list of paths
 ```
 
-`readers.install()` does this for FITS, XISF, JPEG, TIFF, PNG and video [4]. A worker process started
+`readers.install()` does this for FITS, XISF, JPEG, TIFF, PNG and video [[4](#ref-astrocore-readers-install)]. A worker process started
 fresh, as Windows always does, has none of these registrations. So a set-up of your own that registers
 readers should call `frames.note_installer(<that function>)`, as `readers.install()` does, and
-`workers.pool()` then runs it again in every worker [5]. Start worker processes with
+`workers.pool()` then runs it again in every worker [[5](#ref-astrocore-workers-pool)]. Start worker processes with
 `workers.pool()`, never a plain `ProcessPoolExecutor`.
 
 A tool sets its name with `astrocore.set_program("<tool>")`; the name is used for events and the
@@ -118,7 +118,7 @@ From the `_tools` folder:
 | Windows | `deepskyproc\.venv\Scripts\python.exe -m pytest -q astrocore\tests` |
 | macOS and Linux | `deepskyproc/.venv/bin/python -m pytest -q astrocore/tests` |
 
-astrocore has no `.venv` of its own, so its tests borrow a tool's [6];
+astrocore has no `.venv` of its own, so its tests borrow a tool's [[6](#ref-repo-run_all_tests-borrow)];
 `python run_all_tests.py --only astrocore` does the same. Every tool's own tests run on astrocore too.
 
 The [damaged-file tests](tests/test_readers_damaged.py) build small files and cut them short or
@@ -133,9 +133,9 @@ Mattia Verga, under CC BY-SA 4.0 (`data/OPENNGC-LICENSE.txt`); see
 
 ## References
 
-1. Code: [`astrocore/requirements.txt`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/requirements.txt) and [`astrocore/pyproject.toml`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/pyproject.toml).
-2. Code: [`deepskyproc/__init__.py, where astrocore is looked for`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/deepskyproc/deepskyproc/__init__.py#L13). Test: [`astrocore/tests/test_bootstrap.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_bootstrap.py).
-3. Code: [`astrocore/__init__.py, require`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/__init__.py#L38). Test: [`astrocore/tests/test_bootstrap.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_bootstrap.py).
-4. Code: [`astrocore/readers.py, install`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/readers.py#L428). Test: [`astrocore/tests/test_readers.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_readers.py).
-5. Code: [`astrocore/workers.py, pool`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/workers.py#L15). Test: [`astrocore/tests/test_spawned_workers.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_spawned_workers.py).
-6. Code: [`run_all_tests.py, BORROW`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/run_all_tests.py#L109).
+1. <a id="ref-astrocore-requirements"></a>Code: [`astrocore/requirements.txt`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/requirements.txt) and [`astrocore/pyproject.toml`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/pyproject.toml).
+2. <a id="ref-deepskyproc-__init__"></a>Code: [`deepskyproc/__init__.py, where astrocore is looked for`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/deepskyproc/deepskyproc/__init__.py#L13). Test: [`astrocore/tests/test_bootstrap.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_bootstrap.py).
+3. <a id="ref-astrocore-__init__-require"></a>Code: [`astrocore/__init__.py, require`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/__init__.py#L38). Test: [`astrocore/tests/test_bootstrap.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_bootstrap.py).
+4. <a id="ref-astrocore-readers-install"></a>Code: [`astrocore/readers.py, install`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/readers.py#L428). Test: [`astrocore/tests/test_readers.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_readers.py).
+5. <a id="ref-astrocore-workers-pool"></a>Code: [`astrocore/workers.py, pool`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/workers.py#L15). Test: [`astrocore/tests/test_spawned_workers.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_spawned_workers.py).
+6. <a id="ref-repo-run_all_tests-borrow"></a>Code: [`run_all_tests.py, BORROW`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/run_all_tests.py#L109).

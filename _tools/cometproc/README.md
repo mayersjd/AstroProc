@@ -20,7 +20,7 @@ How each step works, with its sources and the tests that check it, is in
   `C2020 F3 NEOWISE`, `C-2023 A3 Tsuchinshan-ATLAS` or `12P Pons-Brooks`, or with "comet" in the name.
   [Library folders](../docs/LIBRARY.md#comets) gives the rules.
 - **Describe your gear** in AstroProc's **Gear** tab, and **set your site** in its **Site** tab. The pixel
-  size, focal length and mirroring come only from the Gear tab [1].
+  size, focal length and mirroring come only from the Gear tab [[1](#ref-cometproc-gearcheck)].
 - **For the sky checks and the science,** install [ASTAP](https://www.hnsky.org/astap.htm) with a star
   database (D50 suits most comet fields), and have the internet the first time each night is processed,
   for JPL Horizons and Gaia.
@@ -42,25 +42,25 @@ Then run the command each pause prints.
 
 **When it has worked**, each night has a folder such as
 `_processed/C2020 F3 NEOWISE/2020-07-15_processed-<date and time>_v<version>/finished/composite.jpg`
-[2].
+[[2](#ref-cometproc-cli)].
 
 ## What it reads
 
 - **Raw files** from any DSLR or mirrorless camera that LibRaw reads, as deep-sky processing does
-  [3].
+  [[3](#ref-astrocore-readers)].
 - **FITS frames** from astronomy cameras (NINA, SharpCap, ASIAIR, KStars), colour or mono. `IMAGETYP`
-  sorts darks, flats and bias; `DATE-OBS` is taken as UTC [3]. XISF frames (`.xisf`, from PixInsight or
+  sorts darks, flats and bias; `DATE-OBS` is taken as UTC [[3](#ref-astrocore-readers)]. XISF frames (`.xisf`, from PixInsight or
   N.I.N.A.) are read the same way.
 - **Videos** (SER, AVI, MP4, MOV), averaged into one frame every `video.seconds_per_frame` (5 s)
-  [3].
+  [[3](#ref-astrocore-readers)].
 - **JPEG, TIFF and PNG photos** in a folder with no raw files, turned back into linear light. Expect less
-  than from raw files, since these were already processed in the camera [3].
+  than from raw files, since these were already processed in the camera [[3](#ref-astrocore-readers)].
 
 **The comet's designation** for JPL Horizons comes from the folder name: `C2020 F3 NEOWISE` becomes
-`C/2020 F3` [4]. `--designation "C/2020 F3"` overrides it.
+`C/2020 F3` [[4](#ref-cometproc-synthetic_check-6)]. `--designation "C/2020 F3"` overrides it.
 
 **Settings kept with the photos:** a `cometproc.json` in a comet folder applies to that folder only, so
-one tool serves different cameras and observers [5]. Any setting works there except the gear.
+one tool serves different cameras and observers [[5](#ref-cometproc-cli-folder_config)]. Any setting works there except the gear.
 For example:
 
 ```json
@@ -73,12 +73,12 @@ The order is: defaults, then `--config`, then the folder's `cometproc.json`, the
 ## Site and clock
 
 - **The site** comes from AstroProc's Site tab, `--site LAT,LON` (west negative), `--site-name NAME`, or
-  the camera's GPS when none is set [6].
+  the camera's GPS when none is set [[6](#ref-cometproc-skygeom-site_and_clock)].
 - **The camera clock** is taken as this computer's time zone unless `site.timezone` says otherwise, such
   as `"America/New_York"` or `"UTC-5"`. `site.clock_offset_s` corrects a clock that was off. With ASTAP
-  and Horizons, the run measures the clock's error from the comet's position and reports it [7].
+  and Horizons, the run measures the clock's error from the comet's position and reports it [[7](#ref-cometproc-skycheck-consensus)].
 - **JPL Horizons** is asked once per night; its answer is kept in
-  `_processed/_calibration/cometproc/horizons/` [8].
+  `_processed/_calibration/cometproc/horizons/` [[8](#ref-cometproc-ephem)].
 
 ## Your gear
 
@@ -88,9 +88,9 @@ Each night is matched to a gear setup, in this order:
 - a lens setup for the EXIF focal length;
 - a telescope setup whose focal length agrees with a FITS `FOCALLEN`;
 - the camera's locked setup, or its only telescope setup. With several and none locked, the image scale measured
-while finding the comet chooses, within 35 % [9][10].
+while finding the comet chooses, within 35 % [[9](#ref-cometproc-gearcheck-2), [10](#ref-cometproc-test_gear_match)].
 
-The run **pauses** when the gear and the frames disagree [10]:
+The run **pauses** when the gear and the frames disagree [[10](#ref-cometproc-test_gear_match)]:
 
 - **After sorting:** another camera, a lens focal length that isn't the setup's, a FITS focal length that
   fits no setup, or frames no setup matches.
@@ -100,11 +100,11 @@ The run **pauses** when the gear and the frames disagree [10]:
 
 **Continue** carries on with the setup (`--gear-confirmed`); or fix the setup and run again. Each frame's
 own focal length, from how much its stars had to be scaled, goes in `focal_lengths.csv`, and a change of
-more than 1 % over the night gives a warning [11].
+more than 1 % over the night gives a warning [[11](#ref-cometproc-test_night-test_frame_focal_csv_and_drift)].
 
 ## What it does
 
-A run has five **stages** [12]:
+A run has five **stages** [[12](#ref-cometproc-cli-2)]:
 
 1. **Inventory** sorts every frame, finds the comet in it, grades it, and plans the calibration. A frame
    whose only bright object is a star, from aiming at a bright star or losing the comet, is rejected. A
@@ -132,11 +132,11 @@ Frames whose stars trailed but whose comet is fine stay lights, for the comet st
 every frame (green: aligned on the stars; orange: placed from the comet's path) and the fitted path.
 `track.csv` lists each frame's method, matched stars and weight.
 
-Then press **Continue**, or run the command the pause printed [13].
+Then press **Continue**, or run the command the pause printed [[13](#ref-cometproc-synthetic_check-7)].
 
 ## What it makes
 
-Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<version>/`, holds [2]:
+Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<version>/`, holds [[2](#ref-cometproc-cli)]:
 
 | File | What it is |
 |---|---|
@@ -157,7 +157,7 @@ Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<vers
 | `session_health.md`, `capture_advice.md` | What happened during the night, with how often to refocus (`session_health_focus.png`); what to change next time |
 
 **Every run writes a new folder,** stamped with its date, time and version, and earlier results are never
-overwritten [14]. `--from finish` finishes again with other settings, reusing the stacks.
+overwritten [[14](#ref-cometproc-synthetic_check-8)]. `--from finish` finishes again with other settings, reusing the stacks.
 
 ## The light curve across nights
 
@@ -165,7 +165,7 @@ Each night is stacked on its own, since the comet changes, but its magnitudes an
 from night to night. `cometproc lightcurve --root DIR` (AstroProc: **Other** → **Light curve across
 nights**) takes each night's newest results and writes
 `_processed/<comet>/lightcurve_processed-<date and time>_v<version>/` with `lightcurve.png`, `.csv`,
-`.txt` and `.json` [15]. A `run` makes it by itself once 2 or more nights have magnitudes
+`.txt` and `.json` [[15](#ref-cometproc-lightcurve-build)]. A `run` makes it by itself once 2 or more nights have magnitudes
 (`lightcurve.min_nights`). Nights without magnitudes are listed with the reason.
 
 ## Choosing how the pictures look
@@ -186,18 +186,18 @@ as in `--set finish.ls_angle_deg=12`; in AstroProc they are in the **Settings** 
 
 - **Short exposures help twice:** the comet trails less against the stars, and its centre doesn't
   saturate. A few exposures at a quarter to a half of your normal one fill in a saturated centre, which
-  the stack does by itself. The capture advice says how long a sub keeps the inner coma sharp [16].
+  the stack does by itself. The capture advice says how long a sub keeps the inner coma sharp [[16](#ref-astrocore-advisor)].
 - **Take darks and flats the same night.**
 - **Check that the comet is in the frame:** near a bright star or planet it is easy to frame the bright
   object instead.
 - **Keep the comet in about the same place and re-centre in steps:** each run of frames between
-  re-centrings is joined to the others through the stars [17].
+  re-centrings is joined to the others through the stars [[17](#ref-cometproc-test_night-test_one_star_system_across_the_recentring)].
 
 ## Time and memory
 
 The number of stacking workers follows the free memory, and `--workers N` overrides it. When even one
 worker wouldn't fit with the whole frame, the stack is made in bands of rows, which gives the same result
-and takes longer [18].
+and takes longer [[18](#ref-cometproc-test_stack_bands-test_bands_equal_the_whole_frame)].
 
 ## Other commands
 
@@ -469,37 +469,37 @@ Every setting, written from the tool's own `info`. Change one for a single run w
   night is among its tests yet. Please report what you see on real data.
 - **Telling a comet from a star** uses the shape of its brightness profile. A very condensed comet can
   look star-like, and a planet with a big glare comet-like; set the class by hand in `manifest.csv`
-  [19].
+  [[19](#ref-cometproc-comet-detect)].
 - **Without ASTAP,** north and the image scale come from the comet's motion, so it must move a few pixels
-  at least, and the image is taken as not mirrored unless the gear setup says so [20].
+  at least, and the image is taken as not mirrored unless the gear setup says so [[20](#ref-cometproc-skygeom-sky_geometry)].
 - **With very few stars** some frames can't be aligned on the stars. They still go into the comet stack,
-  aligned on the comet, but not into the star stack [21].
+  aligned on the comet, but not into the star stack [[21](#ref-cometproc-register-fit_track)].
 - **When tracking keeps the stars nearly still**, Locate can use the repeating pattern to
-  align the frames. Check the star stack for warm pixels, which can stay in the same places too [22].
+  align the frames. Check the star stack for warm pixels, which can stay in the same places too [[22](#ref-cometproc-test_night-test_tracking_the_stars_without_dithering)].
 - **Magnitudes** from a DSLR's green channel are close to, but not, Johnson V: expect about 0.1 to
   0.2 mag.
 
 ## References
 
-1. Code: [`cometproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/gearcheck.py). Test: [`cometproc/tests/test_gear_match.py, test_old_gear_settings_ignored`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_gear_match.py#L103).
-2. Code: [`cometproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/cli.py#L1-L31) and [`cometproc/stack.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/stack.py#L1-L31). Test: [`cometproc/tests/synthetic_check.py, the finished files`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L490-L491).
-3. Code: [`astrocore/readers.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/readers.py) and [`astrocore/frames.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/frames.py).
-4. Test: [`cometproc/tests/synthetic_check.py, designations from folder names`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L526).
-5. Code: [`cometproc/cli.py, FOLDER_CONFIG`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/cli.py#L159) and [`the order`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/cli.py#L128).
-6. Code: [`cometproc/skygeom.py, site_and_clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/skygeom.py#L65).
-7. Code: [`cometproc/skycheck.py, consensus`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/skycheck.py#L52). Test: [`cometproc/tests/test_skycheck.py, test_clock_error_is_not_a_wrong_object`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_skycheck.py#L144).
-8. J. D. Giorgini et al. (1996), "JPL's On-Line Solar System Data Service", [NASA Technical Reports Server 20060036597](https://ntrs.nasa.gov/citations/20060036597). Code: [`cometproc/ephem.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/ephem.py).
-9. Code: [`cometproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/gearcheck.py) and [`astrocore/gearframes.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/gearframes.py).
-10. Tests: [`cometproc/tests/test_gear_match.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_gear_match.py).
-11. Test: [`cometproc/tests/test_night.py, test_frame_focal_csv_and_drift`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_night.py#L234).
-12. Code: [`cometproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/cli.py#L1-L31).
-13. Test: [`cometproc/tests/synthetic_check.py, the pause after sorting`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L320) and [`after locate`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L343).
-14. Test: [`cometproc/tests/synthetic_check.py, a stamped run folder`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L326-L327).
-15. Code: [`cometproc/lightcurve.py, build`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/lightcurve.py#L315). Test: [`cometproc/tests/test_lightcurve.py, test_build_writes_outputs_in_a_stamped_folder`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_lightcurve.py#L126).
-16. Code: [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py). Test: [`cometproc/tests/synthetic_check.py, the capture advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L347-L348).
-17. Test: [`cometproc/tests/test_night.py, test_one_star_system_across_the_recentring`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_night.py#L115).
-18. Test: [`cometproc/tests/test_stack_bands.py, test_bands_equal_the_whole_frame`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_stack_bands.py#L55).
-19. Code: [`cometproc/comet.py, detect`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/comet.py#L148).
-20. Code: [`cometproc/skygeom.py, sky_geometry`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/skygeom.py#L148).
-21. Code: [`cometproc/register.py, fit_track`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/register.py#L216).
-22. [Tracked star field test](https://github.com/mayersjd/AstroProc/blob/c76de4e8505599e86640e60ef2457c57fa03f6da/_tools/cometproc/tests/test_night.py#L122) and [sensor filter](https://github.com/mayersjd/AstroProc/blob/c76de4e8505599e86640e60ef2457c57fa03f6da/_tools/cometproc/cometproc/register.py#L175).
+1. <a id="ref-cometproc-gearcheck"></a>Code: [`cometproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/gearcheck.py). Test: [`cometproc/tests/test_gear_match.py, test_old_gear_settings_ignored`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_gear_match.py#L103).
+2. <a id="ref-cometproc-cli"></a>Code: [`cometproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/cli.py#L1-L31) and [`cometproc/stack.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/stack.py#L1-L31). Test: [`cometproc/tests/synthetic_check.py, the finished files`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L490-L491).
+3. <a id="ref-astrocore-readers"></a>Code: [`astrocore/readers.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/readers.py) and [`astrocore/frames.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/frames.py).
+4. <a id="ref-cometproc-synthetic_check-6"></a>Test: [`cometproc/tests/synthetic_check.py, designations from folder names`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L526).
+5. <a id="ref-cometproc-cli-folder_config"></a>Code: [`cometproc/cli.py, FOLDER_CONFIG`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/cli.py#L159) and [`the order`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/cli.py#L128).
+6. <a id="ref-cometproc-skygeom-site_and_clock"></a>Code: [`cometproc/skygeom.py, site_and_clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/skygeom.py#L65).
+7. <a id="ref-cometproc-skycheck-consensus"></a>Code: [`cometproc/skycheck.py, consensus`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/skycheck.py#L52). Test: [`cometproc/tests/test_skycheck.py, test_clock_error_is_not_a_wrong_object`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_skycheck.py#L144).
+8. <a id="ref-cometproc-ephem"></a>J. D. Giorgini et al. (1996), "JPL's On-Line Solar System Data Service", [NASA Technical Reports Server 20060036597](https://ntrs.nasa.gov/citations/20060036597). Code: [`cometproc/ephem.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/ephem.py).
+9. <a id="ref-cometproc-gearcheck-2"></a>Code: [`cometproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/gearcheck.py) and [`astrocore/gearframes.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/gearframes.py).
+10. <a id="ref-cometproc-test_gear_match"></a>Tests: [`cometproc/tests/test_gear_match.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_gear_match.py).
+11. <a id="ref-cometproc-test_night-test_frame_focal_csv_and_drift"></a>Test: [`cometproc/tests/test_night.py, test_frame_focal_csv_and_drift`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_night.py#L234).
+12. <a id="ref-cometproc-cli-2"></a>Code: [`cometproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/cli.py#L1-L31).
+13. <a id="ref-cometproc-synthetic_check-7"></a>Test: [`cometproc/tests/synthetic_check.py, the pause after sorting`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L320) and [`after locate`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L343).
+14. <a id="ref-cometproc-synthetic_check-8"></a>Test: [`cometproc/tests/synthetic_check.py, a stamped run folder`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L326-L327).
+15. <a id="ref-cometproc-lightcurve-build"></a>Code: [`cometproc/lightcurve.py, build`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/lightcurve.py#L315). Test: [`cometproc/tests/test_lightcurve.py, test_build_writes_outputs_in_a_stamped_folder`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_lightcurve.py#L126).
+16. <a id="ref-astrocore-advisor"></a>Code: [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py). Test: [`cometproc/tests/synthetic_check.py, the capture advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L347-L348).
+17. <a id="ref-cometproc-test_night-test_one_star_system_across_the_recentring"></a>Test: [`cometproc/tests/test_night.py, test_one_star_system_across_the_recentring`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_night.py#L115).
+18. <a id="ref-cometproc-test_stack_bands-test_bands_equal_the_whole_frame"></a>Test: [`cometproc/tests/test_stack_bands.py, test_bands_equal_the_whole_frame`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_stack_bands.py#L55).
+19. <a id="ref-cometproc-comet-detect"></a>Code: [`cometproc/comet.py, detect`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/comet.py#L148).
+20. <a id="ref-cometproc-skygeom-sky_geometry"></a>Code: [`cometproc/skygeom.py, sky_geometry`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/skygeom.py#L148).
+21. <a id="ref-cometproc-register-fit_track"></a>Code: [`cometproc/register.py, fit_track`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/register.py#L216).
+22. <a id="ref-cometproc-test_night-test_tracking_the_stars_without_dithering"></a>[Tracked star field test](https://github.com/mayersjd/AstroProc/blob/c76de4e8505599e86640e60ef2457c57fa03f6da/_tools/cometproc/tests/test_night.py#L122) and [sensor filter](https://github.com/mayersjd/AstroProc/blob/c76de4e8505599e86640e60ef2457c57fa03f6da/_tools/cometproc/cometproc/register.py#L175).

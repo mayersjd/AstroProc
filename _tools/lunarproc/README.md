@@ -19,10 +19,10 @@ How each step works, with its sources and the tests that check it, is in
   folders named so near the captures.
 - **Describe your gear** in AstroProc's **Gear** tab: the camera, the telescope or lens, any filters, and
   any Barlow lens, reducer or star diagonal, as a setup. Lunar processing takes the gear only from there,
-  and checks it against every capture [1].
+  and checks it against every capture [[1](#ref-astrocore-gearcheck-check_capture)].
 - **Set your site** in AstroProc's **Site** tab. The Moon's size, libration and drift are then worked out
   as seen from your site rather than from the Earth's centre, which differ by up to about 2 % and a degree
-  [2].
+  [[2](#ref-lunarproc-pipeline-moon_report)].
 
 ## Quick start
 
@@ -41,7 +41,7 @@ How each step works, with its sources and the tests that check it, is in
 
 ## What it reads
 
-In folders whose name says Moon, Lunar, Luna, Mond or Lune (`general.targets`) [3]:
+In folders whose name says Moon, Lunar, Luna, Mond or Lune (`general.targets`) [[3](#ref-astrocore-captures-detect_target)]:
 
 - **Videos:** SER, AVI, and MP4 or MOV from a camera or a phone.
 - **Bursts of stills:** JPEG, TIFF, PNG, camera raw (CR2, CR3, NEF, ARW, DNG and others) or FITS files of
@@ -52,11 +52,11 @@ In folders whose name says Moon, Lunar, Luna, Mond or Lune (`general.targets`) [
 
 Each capture is a **whole disc** (all of the Moon in the frame, at any phase) or a **close-up**. Its filter
 comes from a FITS file's `FILTER`, a SharpCap or FireCapture settings file, or a word of its file name
-that names a colour filter, such as `Moon_221015_R.ser` or `moon_IR685.ser` [4].
+that names a colour filter, such as `Moon_221015_R.ser` or `moon_IR685.ser` [[4](#ref-astrocore-lrgb-channel_of)].
 
 ## What it does
 
-For each capture [5]:
+For each capture [[5](#ref-lunarproc-finish)]:
 
 | Step | What happens |
 |---|---|
@@ -72,17 +72,17 @@ For each capture [5]:
 
 A star diagonal's mirror image is turned back first. The setup's filters decide how a capture is
 processed: IR-pass, red, ND and polarising filters give a grey finish. With no filter in the setup, the
-picture's colour is looked at; deep red alone is a red or IR-pass filter on a colour camera [6].
+picture's colour is looked at; deep red alone is a red or IR-pass filter on a colour camera [[6](#ref-astrocore-lightpath-guess)].
 
 **Which way is north:** from `finish.camera_pa_deg` when you give the camera's angle. Otherwise it comes
 from the disc's drift across the frames with the mount's tracking off, less the Moon's own motion among
-the stars. Failing that, it comes from where the lit side lies, at any phase but full [7].
+the stars. Failing that, it comes from where the lit side lies, at any phase but full [[7](#ref-astrocore-disctool-north)].
 
 ## Colour from a mono camera
 
 A mono camera's captures through red, green and blue filters are a **colour set** when they are taken one
 after another, each within `colour_sets.max_gap_min` of the one before, with the same camera and frame
-size [8]. A luminance (clear, or UV/IR-cut) or an IR-pass capture can be part of the set too.
+size [[8](#ref-astrocore-lrgb)]. A luminance (clear, or UV/IR-cut) or an IR-pass capture can be part of the set too.
 
 - Each channel is processed as a capture of its own, in grey.
 - The channels are aligned onto the luminance, else green. They are turned and shifted, which takes out
@@ -97,7 +97,7 @@ The set is finished as `colour_sets.colour` (`mineral` by default, or `natural`)
 ## Mosaics
 
 Close-ups taken one after another, each within `mosaic.max_gap_min` of the one before, with the same
-camera, frame size and filter, are a **mosaic** [9]. Each panel is processed as a capture. Then the
+camera, frame size and filter, are a **mosaic** [[9](#ref-astrocore-disctool-process_mosaic)]. Each panel is processed as a capture. Then the
 panels are aligned on their overlaps, matched in brightness, blended, checked against the Moon's size, and
 finished like a whole disc, in `<date>/mosaic_HHMM-HHMM_processed-…/`. A mosaic is turned to north from
 its lit side, or from `finish.camera_pa_deg`.
@@ -105,7 +105,7 @@ its lit side, or from `finish.camera_pa_deg`.
 ## Lunar eclipses
 
 A capture taken during a lunar eclipse, between its first and last penumbral contacts, is **left to eclipse
-processing** (eclipseproc), which makes the composite of the Earth's shadow and the timelapse [10].
+processing** (eclipseproc), which makes the composite of the Earth's shadow and the timelapse [[10](#ref-astrocore-sunmoon-eclipse_at-2)].
 The contacts are the same wherever the Moon is up. A capture in a folder named for a lunar eclipse, within
 17 hours of one, counts too. Such a capture has the status `handoff` in the catalogue, with a warning. Set
 `general.eclipse_frames = process` to stack it here anyway.
@@ -130,9 +130,9 @@ _processed/Moon/<date>/colour_HHMM-HHMM_processed-…/  a colour set
   writes `best_frames.ser`: the best frames, cropped and centred on the Moon's disc and calibrated but not
   debayered, in time order with each frame's time, for AutoStakkert! or RegiStax.
 - **The session health report** follows each capture from its frames: cloud passing, frames where the
-  Moon was lost, the seeing getting worse, and drift across the frame [11]. A close-up has no disc to
+  Moon was lost, the seeing getting worse, and drift across the frame [[11](#ref-astrocore-health-capture_report)]. A close-up has no disc to
   follow, so it gets no drift. It only reports.
-- **The capture advice** says what to change next time [12]: the focal ratio against the pixel size.
+- **The capture advice** says what to change next time [[12](#ref-astrocore-advisor-capture_advice)]: the focal ratio against the pixel size.
   A focal ratio 3 to 5 times the pixel size in micrometres samples best; this needs the optic's aperture
   in the Gear tab. It also covers clipping or a dim Moon, single frames longer than 20 ms, too few frames, and a slow frame rate. It
   only advises.
@@ -278,7 +278,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 
 - **Tested on synthetic captures:** the end-to-end check builds a drifting gibbous Moon with darks and a
   flat, a colour camera turned 25°, and four mosaic panels. It adds an LRGB set with field rotation, a
-  lunar eclipse capture and a wrong gear setup [13]. Reports from real captures are welcome.
+  lunar eclipse capture and a wrong gear setup [[13](#ref-lunarproc-synthetic_check)]. Reports from real captures are welcome.
 - **No feature labels, no earthshine HDR,** and no finish fitted to hand-processed pictures, as planetary
   processing's `fit` does.
 - **A colour set** must be whole discs, or close-ups of one field; mosaics of colour sets aren't assembled.
@@ -297,16 +297,16 @@ From the `_tools/lunarproc` folder:
 
 ## References
 
-1. Code: [`astrocore/lucky/gearcheck.py, check_capture`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/gearcheck.py#L95) and [`astrocore/lucky/gearcheck.py, disc_check`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/gearcheck.py#L217). Tests: [`lunarproc/tests/synthetic_check.py, the check on a gibbous Moon`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L187); [`lunarproc/tests/synthetic_check.py, a wrong setup pauses the run, and --gear-confirmed carries on`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L294).
-2. Code: [`lunarproc/pipeline.py, moon_report`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/lunarproc/pipeline.py#L50) and [`astrocore/sunmoon.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py). J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 40, parallax.
-3. Code: [`astrocore/lucky/captures.py, detect_target`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/captures.py#L71). Test: [`astrocore/tests/test_lucky_sun.py, test_scan_finds_videos_bursts_and_calibration`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L105).
-4. Code: [`astrocore/lucky/lrgb.py, channel_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/lrgb.py#L50). Tests: [`astrocore/tests/test_lucky_moon.py, test_channel_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L115); [`astrocore/tests/test_lucky_moon.py, test_filters_from_names_and_settings`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L188).
-5. Code: [`lunarproc/finish.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/lunarproc/finish.py) and [`lunarproc/pipeline.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/lunarproc/pipeline.py). Tests: [`lunarproc/tests/test_lunarproc.py, test_terminator_lift_brings_up_the_dim_ground`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/test_lunarproc.py#L40); [`lunarproc/tests/test_lunarproc.py, test_moon_report_and_phase_names`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/test_lunarproc.py#L93).
-6. Code: [`astrocore/lucky/lightpath.py, guess`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/lightpath.py#L27). Test: [`astrocore/tests/test_lucky_moon.py, test_lightpath_moon_names`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L85).
-7. Code: [`astrocore/lucky/disctool.py, north`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L474) and [`astrocore/lucky/orient.py, north_from_bright_limb`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/orient.py#L173). Tests: [`astrocore/tests/test_lucky_moon.py, test_north_from_the_lit_side`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L54); [`astrocore/tests/test_lucky_moon.py, test_drift_offset_moon_and_sun`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L69).
-8. Code: [`astrocore/lucky/lrgb.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/lrgb.py). Tests: [`astrocore/tests/test_lucky_moon.py, test_colour_sets_grouped`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L125); [`astrocore/tests/test_lucky_moon.py, test_register_and_combine_lrgb`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L151).
-9. Code: [`astrocore/lucky/disctool.py, process_mosaic`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L751) and [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/mosaic.py). Test: [`lunarproc/tests/synthetic_check.py, the mosaic`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L234).
-10. Code: [`astrocore/sunmoon.py, eclipse_at`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L862) and [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184). Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`lunarproc/tests/synthetic_check.py, the hand-off`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L262).
-11. Code: [`astrocore/health.py, capture_report`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/health.py#L507). Test: [`astrocore/tests/test_health.py, test_capture_cloud_lost_drift_seeing`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_health.py#L156).
-12. Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
-13. Test: [`lunarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py).
+1. <a id="ref-astrocore-gearcheck-check_capture"></a>Code: [`astrocore/lucky/gearcheck.py, check_capture`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/gearcheck.py#L95) and [`astrocore/lucky/gearcheck.py, disc_check`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/gearcheck.py#L217). Tests: [`lunarproc/tests/synthetic_check.py, the check on a gibbous Moon`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L187); [`lunarproc/tests/synthetic_check.py, a wrong setup pauses the run, and --gear-confirmed carries on`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L294).
+2. <a id="ref-lunarproc-pipeline-moon_report"></a>Code: [`lunarproc/pipeline.py, moon_report`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/lunarproc/pipeline.py#L50) and [`astrocore/sunmoon.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py). J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 40, parallax.
+3. <a id="ref-astrocore-captures-detect_target"></a>Code: [`astrocore/lucky/captures.py, detect_target`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/captures.py#L71). Test: [`astrocore/tests/test_lucky_sun.py, test_scan_finds_videos_bursts_and_calibration`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L105).
+4. <a id="ref-astrocore-lrgb-channel_of"></a>Code: [`astrocore/lucky/lrgb.py, channel_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/lrgb.py#L50). Tests: [`astrocore/tests/test_lucky_moon.py, test_channel_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L115); [`astrocore/tests/test_lucky_moon.py, test_filters_from_names_and_settings`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L188).
+5. <a id="ref-lunarproc-finish"></a>Code: [`lunarproc/finish.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/lunarproc/finish.py) and [`lunarproc/pipeline.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/lunarproc/pipeline.py). Tests: [`lunarproc/tests/test_lunarproc.py, test_terminator_lift_brings_up_the_dim_ground`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/test_lunarproc.py#L40); [`lunarproc/tests/test_lunarproc.py, test_moon_report_and_phase_names`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/test_lunarproc.py#L93).
+6. <a id="ref-astrocore-lightpath-guess"></a>Code: [`astrocore/lucky/lightpath.py, guess`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/lightpath.py#L27). Test: [`astrocore/tests/test_lucky_moon.py, test_lightpath_moon_names`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L85).
+7. <a id="ref-astrocore-disctool-north"></a>Code: [`astrocore/lucky/disctool.py, north`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L474) and [`astrocore/lucky/orient.py, north_from_bright_limb`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/orient.py#L173). Tests: [`astrocore/tests/test_lucky_moon.py, test_north_from_the_lit_side`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L54); [`astrocore/tests/test_lucky_moon.py, test_drift_offset_moon_and_sun`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L69).
+8. <a id="ref-astrocore-lrgb"></a>Code: [`astrocore/lucky/lrgb.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/lrgb.py). Tests: [`astrocore/tests/test_lucky_moon.py, test_colour_sets_grouped`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L125); [`astrocore/tests/test_lucky_moon.py, test_register_and_combine_lrgb`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_moon.py#L151).
+9. <a id="ref-astrocore-disctool-process_mosaic"></a>Code: [`astrocore/lucky/disctool.py, process_mosaic`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L751) and [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/mosaic.py). Test: [`lunarproc/tests/synthetic_check.py, the mosaic`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L234).
+10. <a id="ref-astrocore-sunmoon-eclipse_at-2"></a>Code: [`astrocore/sunmoon.py, eclipse_at`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L862) and [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184). Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`lunarproc/tests/synthetic_check.py, the hand-off`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L262).
+11. <a id="ref-astrocore-health-capture_report"></a>Code: [`astrocore/health.py, capture_report`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/health.py#L507). Test: [`astrocore/tests/test_health.py, test_capture_cloud_lost_drift_seeing`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_health.py#L156).
+12. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
+13. <a id="ref-lunarproc-synthetic_check"></a>Test: [`lunarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py).

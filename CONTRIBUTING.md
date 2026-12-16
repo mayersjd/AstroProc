@@ -241,9 +241,10 @@ release. In short:
 - **Plain sentences:** one idea each, capitalised, with a parenthesis only for an aside the reader can skip.
 - **Numbers that help a decision** stay in the guide; methods and measurements go on a methods page.
 - **Every setting has help text** in its tool's `info`.
-- **Cite each claim of science or number** with a numbered marker, `[1]`, and a `## References` section at
-  the end of the page. Outside sources get a full, checked reference. A claim about AstroProc itself cites
-  the test that checks it and the code that does it, as GitHub links pinned to a commit.
+- **Cite each claim of science or number** by its key in the reference library, `[@fried1978]`, and let
+  `python _tools/dev/refs.py` number it (*Citations*, below). Outside sources get a full, checked reference.
+  A claim about AstroProc itself cites the test that checks it and the code that does it, as GitHub links
+  pinned to a commit.
 - **Give the reason for each method** on a tool's methods page, `<tool>/HOW-IT-WORKS.md`: the problem it solves, why this
   method, and the main alternatives with why they weren't used, all cited. A reason from AstroProc's own
   results cites a test or synthetic run in the repository, never someone's captures.
@@ -253,8 +254,32 @@ A tool README's settings and options tables are written from the code by
 `<!-- settings: end -->` (or `<!-- options run: start -->` for a command's options). Don't edit between the
 markers by hand: run the script, and the dev tests fail when a table is out of date.
 
+### Citations
+
+Citations work like a bibliography in LaTeX or a reference library in Word. Every source is listed once,
+with a key, in the reference library, `_tools/docs/references/`. A page cites by key, and
+`python _tools/dev/refs.py` numbers the keys in the order the page first cites them and writes the page's
+`## References` list from the library.
+
+- **Outside sources** are in `literature.bib`, as ordinary BibTeX: an entry exported by ADS, a journal or
+  Zotero can be pasted in. Check it against the source. Keys are the first author and the year,
+  `fried1978`. To cite one chapter or table, add an entry with `crossref` and a `note`, such as
+  `meeus1998-ch41`.
+- **AstroProc's own code and tests** are in `astroproc.bib`. An entry's text links to the code as
+  `pin:<path>#<anchor>`, and its `commit` pins it: the anchor is a function or class name, a line's text,
+  or a line number (the top of `refs.py` lists them). To cite one function without writing an entry, use
+  `[@code:astrocore/frames.py#process_file]` or `[@test:deepskyproc/tests/synthetic_check.py]`.
+- **On the page,** write `[@key]`, or `[@key1; @key2]` for several sources at one place. Then run
+  `python _tools/dev/refs.py`. The page then reads `[[3](#ref-key)]`, with the key kept in the link, so
+  you can move, add or delete citations and run the script again. Don't edit the numbers or the
+  References list by hand.
+- **CI checks it.** `python _tools/dev/refs.py --check` fails when a key isn't in the library, an anchor
+  isn't found, a page still has a hand-numbered `[1]`, or a page's numbers are out of date.
+  `--unused` lists library entries no page cites. `--repin <commit>` moves pins to another commit after
+  checking that every anchor is found there; whether each claim still holds is checked by a person.
+
 `python _tools/dev/docs_audit.py` checks what a script can: flags and settings keys against the code,
-settings without help, capture history, missing files and citation markers without a reference. It also measures version history, parentheses
+settings without help, capture history, missing files and the citations (`dev/refs.py`). It also measures version history, parentheses
 and long sentences. Run it on a doc change, and don't add problems.
 
 ### Changes that must not change any result

@@ -20,26 +20,26 @@ settings. The tools only read it, and write their results into its `_processed` 
 **Raw file**: The camera's own file, before any processing: `.CR2`, `.CR3`, `.NEF`, `.ARW`, `.DNG` and the like.
 
 **FITS**: The file format of astronomy cameras and programs. It holds the picture and a header that says how
-it was taken [1].
+it was taken [[1](#ref-pence2010)].
 
 **XISF**: PixInsight's file format, `.xisf`, also written by N.I.N.A. Like FITS, it holds the picture and the
 facts of how it was taken. The tools read XISF frames as they read FITS frames, and can write their linear
-stacks as XISF for PixInsight [2].
+stacks as XISF for PixInsight [[2](#ref-astrocore-xisf)].
 
-**SER**: A video format for planetary cameras. It keeps every frame without compression, with a time for each [3].
+**SER**: A video format for planetary cameras. It keeps every frame without compression, with a time for each [[3](#ref-astrocore-readers-3)].
 
 ## Calibration
 
 **Calibration**: Taking out of each frame what the camera and the optics added: the camera's own signal, and the
-shadows of dust and the darkening at the corners [4].
+shadows of dust and the darkening at the corners [[4](#ref-berry2005-basics)].
 
 **Dark frame**, or **dark**: A frame taken with the lens or telescope covered, with the same exposure and temperature as the
-lights. It records the camera's own signal, including hot pixels [4].
+lights. It records the camera's own signal, including hot pixels [[4](#ref-berry2005-basics)].
 
 **Bias frame**: The shortest possible exposure with the lens covered: the camera's base level.
 
 **Flat frame**, or **flat**: A frame of an evenly lit surface, through the same optics. It records dust shadows and the darkening
-towards the corners (vignetting), so they can be divided out [4].
+towards the corners (vignetting), so they can be divided out [[4](#ref-berry2005-basics)].
 
 **Dark flat**: A dark with the same exposure as the flats.
 
@@ -56,13 +56,13 @@ several nights share.
 
 **Gear check**: A pause when the photos don't match the gear setup a tool would use.
 
-**Stack**, **stacking**: Aligning many frames and averaging them into one picture. Noise falls and faint detail shows [4].
+**Stack**, **stacking**: Aligning many frames and averaging them into one picture. Noise falls and faint detail shows [[4](#ref-berry2005-basics)].
 
 **Lucky imaging**: For planets, the Sun and the Moon: taking many short frames, keeping the sharpest moments the air
-allows, and stacking those [5].
+allows, and stacking those [[5](#ref-astrocore-stack-2)].
 
 **Alignment point**: A small area of a planet, the Sun or the Moon that is aligned on its own, because the air bends
-each part of the picture differently [5].
+each part of the picture differently [[5](#ref-astrocore-stack-2)].
 
 **Linear**: A picture whose brightness is still in proportion to the light that fell on the camera. It looks
 dark, but it is what you want for finishing in another program.
@@ -76,17 +76,17 @@ pictures to show.
 eclipse's inner and outer corona, or a nebula's core and its edges.
 
 **Plate solve**: Working out exactly where in the sky a picture points, by matching its stars to a catalogue.
-The tools use the free program **ASTAP** for it, when it's installed [6].
+The tools use the free program **ASTAP** for it, when it's installed [[6](#ref-astrocore-platesolve)].
 
-**Photometric colour**: Colour balanced so that the stars come out the colours a star catalogue (Gaia) says they are [7].
+**Photometric colour**: Colour balanced so that the stars come out the colours a star catalogue (Gaia) says they are [[7](#ref-astrocore-photocolour-2)].
 
 **Worker**: One of several processes a tool runs at the same time to go faster. What a worker does differs by
-tool: the Run tab's **Workers** box says what it means for the selected tool [8]. Planetary, solar and lunar
+tool: the Run tab's **Workers** box says what it means for the selected tool [[8](#ref-astrogui-run_panel-2)]. Planetary, solar and lunar
 processing also measure one capture's frames in several processes on their own (`stack.measure_workers`), so a
 single video uses more than one core whatever the Workers box says.
 
 **Run folder**: The folder one run writes, named with the date and time of the run and the tool's version, such as
-`2026-01-15_processed-20261210-1132_v1.0.7`. A new run always makes a new folder [9].
+`2026-01-15_processed-20261210-1132_v1.0.7`. A new run always makes a new folder [[9](#ref-astrocore-sessions-plan_run_folder)].
 
 ## Gear and site
 
@@ -96,7 +96,7 @@ You describe them in the **Gear** tab.
 **Focal length**, **focal ratio**: The focal length of the optics, in millimetres, and that length divided by the aperture: f/5, f/10.
 
 **Image scale**: How much sky one pixel covers, in arcseconds. It follows from the pixel size and the focal length,
-and the tools measure it from the photos to check your setup [4][10].
+and the tools measure it from the photos to check your setup [[4](#ref-berry2005-basics), [10](#ref-astrocore-gearframes)].
 
 **Barlow lens**, **reducer**: Optics that lengthen or shorten the focal length.
 
@@ -106,28 +106,28 @@ places on the sky and average out in the stack.
 **Site**: Where you observe from: latitude, longitude and height. You set it in the **Site** tab.
 
 **Ephemeris**: Where the Sun, the Moon, the planets or a comet are in the sky at a given time. The tools compute it,
-or ask NASA/JPL's **Horizons** service [11].
+or ask NASA/JPL's **Horizons** service [[11](#ref-astrocore-horizons)].
 
 ## The program
 
 **Python environment**, or **`.venv`**: A private copy of Python and the libraries one tool needs, in a `.venv` folder inside the tool's
 folder. Setup makes one for each tool.
 
-**uv**: The small program the setup uses to download Python and the libraries [12].
+**uv**: The small program the setup uses to download Python and the libraries [[12](#ref-astral-uv)].
 
 **Check setup**: AstroProc's check of everything a run depends on. `doctor.bat` and `doctor.sh` run the same check.
 
 ## References
 
-1. W. D. Pence, L. Chiappetti, C. G. Page, R. A. Shaw and E. Stobie (2010), "Definition of the Flexible Image Transport System (FITS), version 3.0", *Astronomy & Astrophysics* 524, A42, [doi:10.1051/0004-6361/201015362](https://doi.org/10.1051/0004-6361/201015362).
-2. J. Conejero, [*XISF Version 1.0 Specification*](https://pixinsight.com/doc/docs/XISF-1.0-spec/XISF-1.0-spec.html), Pleiades Astrophoto. AstroProc reads and writes it with its own code: [`astrocore/xisf.py`](https://github.com/mayersjd/AstroProc/blob/main/_tools/astrocore/astrocore/xisf.py).
-3. H. Wilkens and G. Hahn (2014), [*SER format description, version 3*](https://grischa-hahn.hier-im-netz.de/astro/ser/SER%20Doc%20V3b.pdf). AstroProc's reader: [`astrocore/readers.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/readers.py).
-4. R. Berry and J. Burnell (2005), *The Handbook of Astronomical Image Processing*, 2nd edition, Willmann-Bell, ISBN 978-0-943396-82-8: image formation, signal and noise, summing images, and dark and flat frames.
-5. D. L. Fried (1978), "Probability of getting a lucky short-exposure image through turbulence", *Journal of the Optical Society of America* 68(12), 1651-1658. AstroProc's lucky-imaging stacker: [`astrocore/lucky/stack.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/lucky/stack.py).
-6. D. Lang, D. W. Hogg, K. Mierle, M. Blanton and S. Roweis (2010), "Astrometry.net: blind astrometric calibration of arbitrary astronomical images", *The Astronomical Journal*, [arXiv:0910.2233](https://arxiv.org/abs/0910.2233), for the method. ASTAP: H. Kleijn, <https://www.hnsky.org/astap.htm>. AstroProc's use of it: [`astrocore/platesolve.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/platesolve.py).
-7. Gaia Collaboration, A. Vallenari et al. (2023), "Gaia Data Release 3: summary of the content and survey properties", *Astronomy & Astrophysics* 674, A1, [doi:10.1051/0004-6361/202243940](https://doi.org/10.1051/0004-6361/202243940). AstroProc's colour calibration: [`astrocore/photocolour.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/photocolour.py).
-8. [`astrogui/ui/run_panel.py`, `workers_tip`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/ui/run_panel.py); test, [`astrogui/tests/grey_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/grey_check.py).
-9. Code: [`astrocore/sessions.py`, `plan_run_folder`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/sessions.py#L386-L389). Test: [`astrocore/tests/test_run_folders.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/tests/test_run_folders.py#L20).
-10. AstroProc's image-scale check against the gear: [`astrocore/gearframes.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/gearframes.py) and, for planets, the Sun and the Moon, [`astrocore/lucky/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/lucky/gearcheck.py); tests, [`deepskyproc/tests/gear_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/deepskyproc/tests/gear_check.py) and [`planetproc/tests/test_planet_gear.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/tests/test_planet_gear.py).
-11. J. D. Giorgini, D. K. Yeomans, A. B. Chamberlin et al. (1996), "JPL's On-Line Solar System Data Service", [NASA Technical Reports Server 20060036597](https://ntrs.nasa.gov/citations/20060036597); and NASA/JPL, [*Horizons System*](https://ssd.jpl.nasa.gov/horizons/). AstroProc's use of it: [`astrocore/horizons.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/horizons.py#L15-L16).
-12. Astral, [*uv*](https://docs.astral.sh/uv).
+1. <a id="ref-pence2010"></a>W. D. Pence, L. Chiappetti, C. G. Page, R. A. Shaw and E. Stobie (2010), "Definition of the Flexible Image Transport System (FITS), version 3.0", *Astronomy & Astrophysics* 524, A42, [doi:10.1051/0004-6361/201015362](https://doi.org/10.1051/0004-6361/201015362).
+2. <a id="ref-astrocore-xisf"></a>J. Conejero, [*XISF Version 1.0 Specification*](https://pixinsight.com/doc/docs/XISF-1.0-spec/XISF-1.0-spec.html), Pleiades Astrophoto. AstroProc reads and writes it with its own code: [`astrocore/xisf.py`](https://github.com/mayersjd/AstroProc/blob/86bcfe92959282634a772b56c12abc82101e24a6/_tools/astrocore/astrocore/xisf.py).
+3. <a id="ref-astrocore-readers-3"></a>H. Wilkens and G. Hahn (2014), [*SER format description, version 3*](https://grischa-hahn.hier-im-netz.de/astro/ser/SER%20Doc%20V3b.pdf). AstroProc's reader: [`astrocore/readers.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/readers.py).
+4. <a id="ref-berry2005-basics"></a>R. Berry and J. Burnell (2005), *The Handbook of Astronomical Image Processing*, 2nd edition, Willmann-Bell, ISBN 978-0-943396-82-8: image formation, signal and noise, summing images, and dark and flat frames.
+5. <a id="ref-astrocore-stack-2"></a>D. L. Fried (1978), "Probability of getting a lucky short-exposure image through turbulence", *Journal of the Optical Society of America* 68(12), 1651-1658. AstroProc's lucky-imaging stacker: [`astrocore/lucky/stack.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/lucky/stack.py).
+6. <a id="ref-astrocore-platesolve"></a>D. Lang, D. W. Hogg, K. Mierle, M. Blanton and S. Roweis (2010), "Astrometry.net: blind astrometric calibration of arbitrary astronomical images", *The Astronomical Journal*, [arXiv:0910.2233](https://arxiv.org/abs/0910.2233), for the method. ASTAP: H. Kleijn, <https://www.hnsky.org/astap.htm>. AstroProc's use of it: [`astrocore/platesolve.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/platesolve.py).
+7. <a id="ref-astrocore-photocolour-2"></a>Gaia Collaboration, A. Vallenari et al. (2023), "Gaia Data Release 3: summary of the content and survey properties", *Astronomy & Astrophysics* 674, A1, [doi:10.1051/0004-6361/202243940](https://doi.org/10.1051/0004-6361/202243940). AstroProc's colour calibration: [`astrocore/photocolour.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/photocolour.py).
+8. <a id="ref-astrogui-run_panel-2"></a>[`astrogui/ui/run_panel.py`, `workers_tip`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/ui/run_panel.py); test, [`astrogui/tests/grey_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/grey_check.py).
+9. <a id="ref-astrocore-sessions-plan_run_folder"></a>Code: [`astrocore/sessions.py`, `plan_run_folder`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/sessions.py#L386-L389). Test: [`astrocore/tests/test_run_folders.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/tests/test_run_folders.py#L20).
+10. <a id="ref-astrocore-gearframes"></a>AstroProc's image-scale check against the gear: [`astrocore/gearframes.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/gearframes.py) and, for planets, the Sun and the Moon, [`astrocore/lucky/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/lucky/gearcheck.py); tests, [`deepskyproc/tests/gear_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/deepskyproc/tests/gear_check.py) and [`planetproc/tests/test_planet_gear.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/tests/test_planet_gear.py).
+11. <a id="ref-astrocore-horizons"></a>J. D. Giorgini, D. K. Yeomans, A. B. Chamberlin et al. (1996), "JPL's On-Line Solar System Data Service", [NASA Technical Reports Server 20060036597](https://ntrs.nasa.gov/citations/20060036597); and NASA/JPL, [*Horizons System*](https://ssd.jpl.nasa.gov/horizons/). AstroProc's use of it: [`astrocore/horizons.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/horizons.py#L15-L16).
+12. <a id="ref-astral-uv"></a>Astral, [*uv*](https://docs.astral.sh/uv).

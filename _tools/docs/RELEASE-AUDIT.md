@@ -207,7 +207,7 @@ Audited commit: <sha>   Compared with: v<previous>
 - [ ] 3. Structure and code quality (ruff wide, vulture, size, complexity, duplication, boundary, interface, minimums, errors)
 - [ ] 4. Windows and other systems (spawn, paths, encodings, time zones, 3.10, Windows CI)
 - [ ] 5. Tests (full suite, coverage, new features tested)
-- [ ] 6. Docs: DOCS-AUDIT.md (docs_audit.py, settings_tables.py --check, followed literally, structure, clarity, term and claim check, writing, citation audit); site build, READMEs vs --help, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
+- [ ] 6. Docs: DOCS-AUDIT.md (docs_audit.py, settings_tables.py --check, refs.py --check and --unused, followed literally, structure, clarity, term and claim check, writing, citation audit); site build, READMEs vs --help, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
 - [ ] 7. The AstroProc window (style guide, screenshots, keyboard)
 - [ ] 8. Security, dependencies and the release (pip-audit, licences, workflows, release dry run, fresh setup)
 - [ ] 9. Open issues
