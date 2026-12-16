@@ -110,6 +110,42 @@ _TAGS = {0x0110: "Model", 0x829A: "ExposureTime", 0x8827: "ISO", 0x8833: "ISO2",
          0xA432: "LensSpecification", 0xA434: "LensModel"}
 
 
+def _tiff_value(raw: bytes, e: str, tag: int, typ: int, cnt: int, fmt: str, size: int):
+    """One TIFF entry's value from its bytes (tiff_tags); raises struct.error or
+    UnicodeDecodeError when they don't hold it."""
+    import struct
+    if typ == 2:
+        return raw[:cnt].split(b"\0")[0].decode("latin-1").strip()
+    if typ in (5, 10) and cnt > 1 and _TAGS[tag] == "LensSpecification":
+        nums = struct.unpack(e + fmt[0] * (2 * cnt), raw[:8 * cnt])
+        return [a / b if b else 0.0 for a, b in zip(nums[::2], nums[1::2], strict=True)]
+    if typ in (5, 10):
+        a, b = struct.unpack(e + fmt, raw[:8])
+        return a / b if b else 0.0
+    return struct.unpack(e + fmt, raw[:size])[0]
+
+
+def _tiff_entry(data: bytes, e: str, p: int, out: dict, todo: list) -> None:
+    """tiff_tags' handling of the 12-byte entry at p: an Exif IFD goes on todo, a tag astrocore
+    needs into out (the first one found wins)."""
+    import struct
+    tag, typ, cnt = struct.unpack(e + "HHI", data[p:p + 8])
+    if tag == 0x8769:                                # Exif IFD
+        todo.append(struct.unpack(e + "I", data[p + 8:p + 12])[0])
+        return
+    if tag not in _TAGS or typ not in _TIFF_TYPES:
+        return
+    fmt, size = _TIFF_TYPES[typ]
+    nbytes = size * cnt
+    raw = data[p + 8:p + 12] if nbytes <= 4 else \
+        data[struct.unpack(e + "I", data[p + 8:p + 12])[0]:][:nbytes]
+    try:
+        val = _tiff_value(raw, e, tag, typ, cnt, fmt, size)
+    except (struct.error, UnicodeDecodeError):
+        return
+    out.setdefault(_TAGS[tag], val)
+
+
 def tiff_tags(data: bytes) -> dict:
     """The few tags astrocore needs, from a TIFF structure (IFD0, its next IFDs and the
     Exif IFD). A tiny reader: enough for raw files exifread can't open (Canon CR3 keeps
@@ -131,30 +167,7 @@ def tiff_tags(data: bytes) -> dict:
             p = off + 2 + 12 * i
             if p + 12 > len(data):
                 break
-            tag, typ, cnt = struct.unpack(e + "HHI", data[p:p + 8])
-            if tag == 0x8769:                                # Exif IFD
-                todo.append(struct.unpack(e + "I", data[p + 8:p + 12])[0])
-                continue
-            if tag not in _TAGS or typ not in _TIFF_TYPES:
-                continue
-            fmt, size = _TIFF_TYPES[typ]
-            nbytes = size * cnt
-            raw = data[p + 8:p + 12] if nbytes <= 4 else \
-                data[struct.unpack(e + "I", data[p + 8:p + 12])[0]:][:nbytes]
-            try:
-                if typ == 2:
-                    val = raw[:cnt].split(b"\0")[0].decode("latin-1").strip()
-                elif typ in (5, 10) and cnt > 1 and _TAGS[tag] == "LensSpecification":
-                    nums = struct.unpack(e + fmt[0] * (2 * cnt), raw[:8 * cnt])
-                    val = [a / b if b else 0.0 for a, b in zip(nums[::2], nums[1::2], strict=True)]
-                elif typ in (5, 10):
-                    a, b = struct.unpack(e + fmt, raw[:8])
-                    val = a / b if b else 0.0
-                else:
-                    val = struct.unpack(e + fmt, raw[:size])[0]
-            except (struct.error, UnicodeDecodeError):
-                continue
-            out.setdefault(_TAGS[tag], val)
+            _tiff_entry(data, e, p, out, todo)
         nxt = off + 2 + 12 * n
         if nxt + 4 <= len(data):
             todo.append(struct.unpack(e + "I", data[nxt:nxt + 4])[0])
