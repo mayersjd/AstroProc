@@ -131,6 +131,39 @@ def update(text: str, tool: str, tools_dir: Path = TOOLS_DIR, info: dict | None 
     return text
 
 
+def _refresh_readme(tool: str, only: set, check: bool, stale: list, failed: list) -> None:
+    """One tool README's settings and options tables brought up to date (or, with check, only
+    compared); a tool whose tables changed goes in stale, one whose tables can't be made in failed."""
+    readme = TOOLS_DIR / tool / "README.md"
+    if (only and tool not in only) or not readme.is_file():
+        return
+    text = readme.read_text(encoding="utf-8")
+    if not (SETTINGS.search(text) or OPTIONS.search(text)):
+        return
+    try:
+        new = update(text, tool)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        failed.append(f"{tool}: {e}")
+        return
+    if new != text:
+        stale.append(tool)
+        if not check:
+            readme.write_text(new, encoding="utf-8", newline="\n")
+
+
+def _report(check: bool, stale: list, failed: list) -> int:
+    """What was found or rewritten, printed; the exit code."""
+    for f in failed:
+        print("ERROR:", f)
+    if check:
+        for t in stale:
+            print(f"OUT OF DATE: _tools/{t}/README.md: run python _tools/dev/settings_tables.py --only {t}")
+        print("settings tables: " + ("ok" if not (stale or failed) else f"{len(stale) + len(failed)} problem(s)"))
+        return 1 if stale or failed else 0
+    print("rewrote: " + (", ".join(stale) if stale else "nothing (all current)"))
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Write each tool README's settings and options tables from the code.")
     ap.add_argument("--check", action="store_true", help="change nothing; exit 1 when a table is out of date")
@@ -140,30 +173,8 @@ def main(argv: list[str] | None = None) -> int:
     only = {t.strip() for t in a.only.split(",") if t.strip()}
     stale, failed = [], []
     for tool in A.tools(TOOLS_DIR):
-        readme = TOOLS_DIR / tool / "README.md"
-        if (only and tool not in only) or not readme.is_file():
-            continue
-        text = readme.read_text(encoding="utf-8")
-        if not (SETTINGS.search(text) or OPTIONS.search(text)):
-            continue
-        try:
-            new = update(text, tool)
-        except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
-            failed.append(f"{tool}: {e}")
-            continue
-        if new != text:
-            stale.append(tool)
-            if not a.check:
-                readme.write_text(new, encoding="utf-8", newline="\n")
-    for f in failed:
-        print("ERROR:", f)
-    if a.check:
-        for t in stale:
-            print(f"OUT OF DATE: _tools/{t}/README.md: run python _tools/dev/settings_tables.py --only {t}")
-        print("settings tables: " + ("ok" if not (stale or failed) else f"{len(stale) + len(failed)} problem(s)"))
-        return 1 if stale or failed else 0
-    print("rewrote: " + (", ".join(stale) if stale else "nothing (all current)"))
-    return 1 if failed else 0
+        _refresh_readme(tool, only, a.check, stale, failed)
+    return _report(a.check, stale, failed)
 
 
 if __name__ == "__main__":
