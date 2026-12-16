@@ -153,16 +153,9 @@ def lit_region(lum: np.ndarray, smooth: float = 2.0, min_snr: float = 6.0, frac:
             "area": int(st[i, 4])}
 
 
-def fit_discs(lum: np.ndarray, r_sun: float | None = None, r_sun_range=None, moon_ratio: float | None = None,
-              moon_ratio_range=(0.9, 1.15), smooth: float = 2.0, tol: float | None = None, seed: int = 0,
-              frac: float = 0.5) -> dict:
-    """Fit the Sun's and the Moon's limbs in one frame.
-
-    Returns {"ok", "sun": {...}, "moon": {...} or None, "reason"}.
-    """
-    reg = lit_region(lum, smooth, frac=0.5)
-    if reg is None:
-        return {"ok": False, "reason": "no lit disc found"}
+def _limb_points(lum: np.ndarray, reg: dict, smooth: float, r_sun, r_sun_range, seed: int) -> np.ndarray:
+    """The outline points of the lit region that may be limbs: sharp edges near its half-brightness
+    outline, away from the frame's border (at most 5000, a random sample)."""
     comp = reg["mask"]
     h, w = comp.shape
     # outline points: sharp edges (the Sun's limb, the Moon's limb). A soft
@@ -181,6 +174,48 @@ def fit_discs(lum: np.ndarray, r_sun: float | None = None, r_sun_range=None, moo
     pts = pts[~edge]
     if len(pts) > 5000:
         pts = pts[np.random.default_rng(seed).choice(len(pts), 5000, replace=False)]
+    return pts
+
+
+def _fit_moon(rest: np.ndarray, lit: np.ndarray, sun: dict, moon_ratio, moon_ratio_range, tol: float,
+              rng) -> dict | None:
+    """The Moon's limb among the outline points the Sun's fit left over, or None when there is none
+    (too few points, or a circle that does not cut into the Sun's disc as the Moon would)."""
+    if len(rest) < 30:
+        return None
+    if moon_ratio:
+        moon = _ransac(rest, lit, False, r=sun["r"] * moon_ratio, tol=tol, rng=rng)
+    else:
+        moon = _ransac(rest, lit, False, r_range=(sun["r"] * moon_ratio_range[0], sun["r"] * moon_ratio_range[1]),
+                       tol=tol, rng=rng)
+    if moon is None:
+        return None
+    # the Moon's visible edge must lie on the Sun's disc, and the two
+    # circles must overlap; otherwise it is noise on a full disc
+    inl = rest[moon["mask"]]
+    on_sun = np.mean(np.hypot(inl[:, 0] - sun["cx"], inl[:, 1] - sun["cy"]) < sun["r"] - tol)
+    dcen = math.hypot(moon["cx"] - sun["cx"], moon["cy"] - sun["cy"])
+    # (the Moon may also lie wholly inside the Sun: annular eclipse)
+    inside = moon["r"] < sun["r"] and dcen <= sun["r"] - moon["r"]
+    if (moon["inliers"] < 40 or moon["span_deg"] < 20 or on_sun < 0.9
+            or not (abs(moon["r"] - sun["r"]) < dcen < moon["r"] + sun["r"] or inside)):
+        return None
+    return moon
+
+
+def fit_discs(lum: np.ndarray, r_sun: float | None = None, r_sun_range=None, moon_ratio: float | None = None,
+              moon_ratio_range=(0.9, 1.15), smooth: float = 2.0, tol: float | None = None, seed: int = 0,
+              frac: float = 0.5) -> dict:
+    """Fit the Sun's and the Moon's limbs in one frame.
+
+    Returns {"ok", "sun": {...}, "moon": {...} or None, "reason"}.
+    """
+    reg = lit_region(lum, smooth, frac=0.5)
+    if reg is None:
+        return {"ok": False, "reason": "no lit disc found"}
+    comp = reg["mask"]
+    h, w = comp.shape
+    pts = _limb_points(lum, reg, smooth, r_sun, r_sun_range, seed)
     ys, xs = np.nonzero(comp)
     rng = np.random.default_rng(seed)
     pick = rng.choice(len(xs), min(600, len(xs)), replace=False)
@@ -192,25 +227,7 @@ def fit_discs(lum: np.ndarray, r_sun: float | None = None, r_sun_range=None, moo
     sun = _ransac(pts, lit, True, r=r_sun, r_range=r_sun_range, tol=tol, rng=rng)
     if sun is None or sun["span_deg"] < 60:
         return {"ok": False, "reason": "Sun's limb not found", "lit_snr": reg["snr"]}
-    rest = pts[~sun["mask"]]
-    moon = None
-    if len(rest) >= 30:
-        if moon_ratio:
-            moon = _ransac(rest, lit, False, r=sun["r"] * moon_ratio, tol=tol, rng=rng)
-        else:
-            moon = _ransac(rest, lit, False, r_range=(sun["r"] * moon_ratio_range[0], sun["r"] * moon_ratio_range[1]),
-                           tol=tol, rng=rng)
-        if moon is not None:
-            # the Moon's visible edge must lie on the Sun's disc, and the two
-            # circles must overlap; otherwise it is noise on a full disc
-            inl = rest[moon["mask"]]
-            on_sun = np.mean(np.hypot(inl[:, 0] - sun["cx"], inl[:, 1] - sun["cy"]) < sun["r"] - tol)
-            dcen = math.hypot(moon["cx"] - sun["cx"], moon["cy"] - sun["cy"])
-            # (the Moon may also lie wholly inside the Sun: annular eclipse)
-            inside = moon["r"] < sun["r"] and dcen <= sun["r"] - moon["r"]
-            if (moon["inliers"] < 40 or moon["span_deg"] < 20 or on_sun < 0.9
-                    or not (abs(moon["r"] - sun["r"]) < dcen < moon["r"] + sun["r"] or inside)):
-                moon = None
+    moon = _fit_moon(pts[~sun["mask"]], lit, sun, moon_ratio, moon_ratio_range, tol, rng)
     for d in (sun, moon):
         if d is not None:
             d.pop("mask", None)
