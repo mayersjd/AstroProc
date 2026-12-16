@@ -703,6 +703,51 @@ def plan_summary(plan: list[dict]) -> list[dict]:
                                "flat_score", "notes")} for r in plan]
 
 
+def _measure_frames(files: list, settings: dict, workers: int, rep) -> tuple[list[Frame], dict[str, np.ndarray]]:
+    """Every raw file measured (in parallel): its Frame, and the small preview image of each frame
+    that has one, by path."""
+    gen, inv = settings["general"], settings["inventory"]
+    sat = settings["stack"]["saturation_level"]
+    frames: list[Frame] = []
+    smalls: dict[str, np.ndarray] = {}
+    for d, small in measure_all(files, process_file, (inv["star_sigma"], sat, gen["night_split_hour"],
+                                                      gen["telescope_label"]), workers, rep):
+        fr = Frame(**d)
+        frames.append(fr)
+        if small is not None:
+            smalls[fr.path] = small.astype(np.float32)
+    return frames, smalls
+
+
+def _classify_frames(frames: list[Frame], session, inv: dict) -> list[Frame]:
+    """The frames classified one by one (the folder's hint too), sorted by time, then the checks
+    that look across frames: the night's time order and darks with light in them."""
+    for fr in frames:
+        if fr.auto_class == "error":
+            continue
+        fr.auto_class = classify_single(fr, inv)
+        class_hint(fr, session, inv)
+    frames.sort(key=lambda f: (f.timestamp or "9999", f.path))
+    temporal_pass(frames)
+    reject_lit_darks(frames, inv["dark_max_lit_adu"])
+    return frames
+
+
+def _light_group_rows(groups: dict, medians: dict, min_frames: int) -> list[dict]:
+    """The summary's row for each light group: its lights and rejects, total exposure, median star
+    measures and whether it has enough lights to stack."""
+    light_groups = []
+    for name, fs in sorted(groups.items()):
+        lights = [f for f in fs if f.cls == "light"]
+        light_groups.append({
+            "group": name, "light": len(lights), "reject": sum(f.cls == "reject" for f in fs),
+            "exposure_total_s": round(sum(f.exposure_s for f in lights if math.isfinite(f.exposure_s)), 1),
+            "fwhm_px": _r(medians.get(name, {}).get("fwhm_px")), "elongation": _r(medians.get(name, {}).get("elong")),
+            "stars": _r(medians.get(name, {}).get("stars")),
+            "stacked": len(lights) >= min_frames})
+    return light_groups
+
+
 def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalSet], reporter=None) -> dict:
     from .events import Reporter
     rep = reporter or Reporter(_program())
@@ -717,24 +762,8 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
 
     from .resources import workers_for
     workers = gen["workers"] or workers_for(0.4, 16)
-    sat = settings["stack"]["saturation_level"]
-    frames: list[Frame] = []
-    smalls: dict[str, np.ndarray] = {}
-    for d, small in measure_all(files, process_file, (inv["star_sigma"], sat, gen["night_split_hour"],
-                                                      gen["telescope_label"]), workers, rep):
-        fr = Frame(**d)
-        frames.append(fr)
-        if small is not None:
-            smalls[fr.path] = small.astype(np.float32)
-
-    for fr in frames:
-        if fr.auto_class == "error":
-            continue
-        fr.auto_class = classify_single(fr, inv)
-        class_hint(fr, session, inv)
-    frames.sort(key=lambda f: (f.timestamp or "9999", f.path))
-    temporal_pass(frames)
-    reject_lit_darks(frames, inv["dark_max_lit_adu"])
+    frames, smalls = _measure_frames(files, settings, workers, rep)
+    frames = _classify_frames(frames, session, inv)
 
     groups = assign_light_groups(frames, inv["exposure_tolerance"])
     medians = {name: grade_group(fs, inv) for name, fs in groups.items()}
@@ -752,15 +781,7 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
 
     sheets = write_records(frames, plan, sets, library_sets, smalls, out, manifest_path, inv)
 
-    light_groups = []
-    for name, fs in sorted(groups.items()):
-        lights = [f for f in fs if f.cls == "light"]
-        light_groups.append({
-            "group": name, "light": len(lights), "reject": sum(f.cls == "reject" for f in fs),
-            "exposure_total_s": round(sum(f.exposure_s for f in lights if math.isfinite(f.exposure_s)), 1),
-            "fwhm_px": _r(medians.get(name, {}).get("fwhm_px")), "elongation": _r(medians.get(name, {}).get("elong")),
-            "stars": _r(medians.get(name, {}).get("stars")),
-            "stacked": len(lights) >= min_frames})
+    light_groups = _light_group_rows(groups, medians, min_frames)
     summary = {
         "status": "ok",
         "source": str(session.target), "night": session.night,

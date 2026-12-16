@@ -1,0 +1,1 @@
+- The deep-sky inventory run (`inventory.run_inventory`) is split into smaller helpers. Results are unchanged.
