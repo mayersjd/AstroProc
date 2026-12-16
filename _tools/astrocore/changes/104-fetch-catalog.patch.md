@@ -1,0 +1,1 @@
+- Fetching the Gaia catalogue (`gaia.fetch_catalog`) is split into smaller helpers. Results are unchanged.
