@@ -1,0 +1,1 @@
+- Assembling a disc mosaic from its panels is split into smaller helpers. Results are unchanged.

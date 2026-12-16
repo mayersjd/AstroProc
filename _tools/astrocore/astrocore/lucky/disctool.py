@@ -838,6 +838,41 @@ class _NoFrames:
 
 
 # =========================================================================== mosaics
+def _mosaic_gear(panels):
+    """The gear of the first panel whose disc was measured (one with no lit limb in it can't pick the
+    setup), or else the first panel's."""
+    return next((res.get("gear") for _r, res in panels if (res.get("gear") or {}).get("measured_scale_arcsec_px")),
+                panels[0][1].get("gear"))
+
+
+def _mosaic_record(m, panels, first) -> dict:
+    """The mosaic's record for the runs list: every panel's files."""
+    return {"id": m["id"], "files": [f for r, _res in panels for f in r.get("files", [])], "kind": "mosaic",
+            "camera": first.get("camera"), "date": m.get("date"), "start_utc": first.get("start_utc")}
+
+
+def _mosaic_expected_r(T: DiscTool, gear, t, scale, site):
+    """The disc radius the gear's image scale predicts at the capture time, in mosaic pixels, or None."""
+    es = (gear or {}).get("measured_scale_arcsec_px") or (gear or {}).get("expected_scale_arcsec_px")
+    if es and t is not None:
+        exp_r, _how = M.expected_radius_px(T.body, t, es / scale, site)
+        return exp_r
+    return None
+
+
+def _mosaic_warnings(result: dict, report: dict) -> dict:
+    """The mosaic report's warnings (panels left out, visible seams, no disc) added to the result; the
+    report's disc."""
+    if report.get("left_out"):
+        result["warnings"].append(f"panels left out of the mosaic (no overlap found): {report['left_out']}")
+    if report.get("seams_flagged"):
+        result["warnings"].append(f"seams still visible between panels {report['seams_flagged']}")
+    d = report.get("disc") or {}
+    if d.get("reason"):
+        result["warnings"].append(f"mosaic disc: {d['reason']}")
+    return d
+
+
 def process_mosaic(T: DiscTool, m, panels, cfg, prog, out, prev=None):
     """Assemble a mosaic's panel stacks (each a result with "_panel") into a full disc and finish it."""
     t0 = time.time()
@@ -849,31 +884,19 @@ def process_mosaic(T: DiscTool, m, panels, cfg, prog, out, prev=None):
               "start_utc": first.get("start_utc"), "camera": first.get("camera"), "tool": T.tool,
               "version": T.version, "target": T.target, "output": str(out), "base": str(runs.base_of(out)),
               "previous": str(prev) if prev else None, "warnings": []}
-    # the gear of the first panel whose disc was measured (one with no lit limb in it can't pick the setup)
-    gear = next((res.get("gear") for _r, res in panels if (res.get("gear") or {}).get("measured_scale_arcsec_px")),
-                panels[0][1].get("gear"))
+    gear = _mosaic_gear(panels)
     if gear is not None:
         result["gear"] = gear
-    rec = {"id": m["id"], "files": [f for r, _res in panels for f in r.get("files", [])], "kind": "mosaic",
-           "camera": first.get("camera"), "date": m.get("date"), "start_utc": first.get("start_utc")}
+    rec = _mosaic_record(m, panels, first)
     try:
         imgs = [res["_panel"]["image"] for _r, res in panels]
         scale = float(panels[0][1]["_panel"]["scale"])
         t = capture_time(first)
-        exp_r = None
-        es = (gear or {}).get("measured_scale_arcsec_px") or (gear or {}).get("expected_scale_arcsec_px")
-        if es and t is not None:
-            exp_r, _how = M.expected_radius_px(T.body, t, es / scale, site)
+        exp_r = _mosaic_expected_r(T, gear, t, scale, site)
         mos = M.assemble(imgs, rotate=bool(mc["rotate"]), brightness=mc["brightness"], blend_method=mc["blend"],
                          expected_r_px=exp_r, log=prog.log)
         result["mosaic"] = mos.report
-        if mos.report.get("left_out"):
-            result["warnings"].append(f"panels left out of the mosaic (no overlap found): {mos.report['left_out']}")
-        if mos.report.get("seams_flagged"):
-            result["warnings"].append(f"seams still visible between panels {mos.report['seams_flagged']}")
-        d = mos.report.get("disc") or {}
-        if d.get("reason"):
-            result["warnings"].append(f"mosaic disc: {d['reason']}")
+        d = _mosaic_warnings(result, mos.report)
         out.mkdir(parents=True, exist_ok=True)
         img = mos.image.astype(np.float32)
         r_hint = d.get("r") or exp_r
