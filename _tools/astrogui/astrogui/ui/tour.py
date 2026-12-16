@@ -173,7 +173,7 @@ class TourOverlay(QWidget):
 
     def place(self) -> None:
         """Put the spotlight on the target and the card beside it: below, else above, else right, else left, else
-        in the middle; never off the window."""
+        shrunk into the bigger space above or below; over it only when the target fills the window."""
         self.setGeometry(self.host.rect())
         self.hole = self.target_rect()
         area = self.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
@@ -209,8 +209,21 @@ class TourOverlay(QWidget):
                 pos = QPoint(h.right() + MARGIN, y)
             elif h.left() - MARGIN - width >= area.left():
                 pos = QPoint(h.left() - MARGIN - width, y)
-            else:                          # the target fills the window: over it, at the bottom
-                pos = QPoint(x, area.bottom() - height + 1)
+            else:
+                # nothing fits whole beside it (a wide bar on a small window): shrink the card into the bigger
+                # space above or below, its text scrolling, as long as a few lines of text still show
+                above = h.top() - MARGIN - area.top()
+                below = area.bottom() - h.bottom() - MARGIN
+                fixed = height - self.text_scroll.minimumHeight()     # everything but the text
+                room = max(above, below)
+                if room >= fixed + 40:
+                    self.text_scroll.setMinimumHeight(room - fixed)
+                    height = room
+                    self.card.setFixedHeight(height)
+                    top = area.top() if above >= below else h.bottom() + MARGIN
+                    pos = QPoint(x, top)
+                else:                      # the target fills the window: over it, at the bottom
+                    pos = QPoint(x, area.bottom() - height + 1)
         self.card.move(pos)
         self.card.raise_()
         self.update()
