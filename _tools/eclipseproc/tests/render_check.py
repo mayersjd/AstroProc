@@ -163,6 +163,40 @@ def check_natural_local_contrast() -> None:
     assert abs(edge(y1) - edge(y0)) < 0.02, (edge(y0), edge(y1))
 
 
+def check_natural_white_point() -> None:
+    """A corona with a bright chromosphere ring and a prominence (from the shortest runs), scaled by
+    0.85 and 1.15 as an uncertain exposure factor would: with hdr.natural_white_cap the natural look
+    of the corona beyond 1.05 lunar radii changes by under 1 %, and by over three times as much without
+    it. A
+    corona with no bright limb keeps its old white point."""
+    from eclipseproc.config import load_config
+    hs = load_config()["hdr"]
+    h, w, c, rm = 800, 800, (400.0, 400.0), 130.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    corona = 100 * (np.maximum(r, rm) / rm) ** -3.0
+    limb = 4000 * ((r > rm) & (r < 1.03 * rm)) + 6000 * (np.hypot(xx - c[0], yy - (c[1] - 1.06 * rm)) < 6)
+    valid = r > rm
+    out = (r > 1.05 * rm) & (r < 2.5 * rm) & (limb == 0)
+
+    def look(scale, cap):
+        rgb = np.repeat((corona + scale * limb)[..., None], 3, -1).astype(np.float32)
+        hs2 = dict(hs, natural_white_cap=cap, natural_local_contrast=0.0)
+        return render.look_natural(rgb, valid, hs2, c, rm).mean(-1)
+    change = {}
+    for cap in (hs["natural_white_cap"], 0.0):
+        ys = [look(s_, cap) for s_ in (0.85, 1.0, 1.15)]
+        change[cap] = max(float(np.abs(y[out] / ys[1][out] - 1).max()) for y in ys)
+    plain = [render.look_natural(np.repeat(corona[..., None], 3, -1).astype(np.float32), valid,
+                                 dict(hs, natural_white_cap=cap, natural_local_contrast=0.0), c, rm) for cap in
+             (hs["natural_white_cap"], 0.0)]
+    same = float(np.abs(plain[0].astype(np.float32) - plain[1]).max())
+    print(f"natural white point: corona changes {change[hs['natural_white_cap']]:.2%} with the cap, "
+          f"{change[0.0]:.2%} without, as the bright limb scales by 15 %; plain corona differs by {same:.4f}")
+    assert change[hs["natural_white_cap"]] < 0.01 and change[0.0] > 3 * change[hs["natural_white_cap"]], change
+    assert same < 1e-6, same
+
+
 def check_moon_disk() -> None:
     """hdr.moon_disk: the Sun's radius from the ephemeris, and a prominence whose base lies under the
     Moon's edge is hidden by "moon" and shown by "prominences" and "sun", with the corona elsewhere

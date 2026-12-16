@@ -73,6 +73,7 @@ DEFAULTS: dict = {
         "natural_saturation": 1.0,
         "natural_local_contrast": 1.5,   # how strongly the natural look brings out streamers and loops; 0 = off
         "natural_local_contrast_scale": 0.15,   # ...of this size and smaller (lunar radii)
+        "natural_white_cap": 3.5,     # natural look's white point: at most this many times the inner corona's brightest; 0 = off
         "enhanced_strength": 1.0,     # fine-structure emphasis
         "enhanced_scales": [2, 6, 18],
         "enhanced_saturation": 0.5,
@@ -207,6 +208,7 @@ HELP: dict = {
     "hdr.natural_saturation": "Natural look: colour saturation (0 = grey).",
     "hdr.natural_local_contrast": "Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve).",
     "hdr.natural_local_contrast_scale": "Natural look: the largest structures brought out (lunar radii).",
+    "hdr.natural_white_cap": "Natural look: the white point is the brightest pixels, but at most this many times the inner corona's brightest (1.05 to 1.3 lunar radii), so the chromosphere and prominences don't set the brightness of the whole picture. 0 = off.",
     "hdr.enhanced_strength": "Enhanced look: how strongly fine structure is brought out.",
     "hdr.enhanced_scales": "Enhanced look: structure sizes (pixels) brought out.",
     "hdr.enhanced_saturation": "Enhanced look: colour saturation (0 = grey).",
