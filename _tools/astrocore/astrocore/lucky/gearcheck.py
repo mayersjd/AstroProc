@@ -101,57 +101,82 @@ def check_capture(g, rec, choice: str | None, confirmed: bool, read_error=None, 
                   "lens_focal_mm": f, "camera": None, "pixel_um": None, "focal_mm": None, "accessories": [],
                   "mirrored": False, "expected_scale_arcsec_px": None, "mismatches": [],
                   "confirmed": bool(confirmed)}
-    mm = info["mismatches"]
     if read_error:
-        mm.append(f"the gear file can't be read ({read_error})")
-    setup = None
+        info["mismatches"].append(f"the gear file can't be read ({read_error})")
     if choice.lower() != AUTO:
-        setup = G.resolve(g, choice)
-        if setup is None:
-            names = ", ".join(s["name"] for s in g.get("setups", [])) or "none yet"
-            mm.append(f"there is no gear setup called '{choice}' (your setups: {names})")
-        else:
-            info["how"] = "chosen for this run"
-            mm += _disagreements(G, setup, rec, cam, f)
+        setup = _chosen_setup(G, g, choice, rec, cam, f, info)
     elif g.get("setups"):
-        m = None
-        for c in _camera_candidates(rec) or [None]:
-            m = G.match(g, c, f, _folder(rec))
-            if m:
-                break
-        if m is not None and m.by_scale:
-            info["how"] = m.how
-            info["candidates"] = [setup_record(_with_filter(o, rec)) for o in m.candidates]
-            c0 = m.candidates[0]
-            info["camera"], info["pixel_um"] = c0.camera_name, c0.pixel_um
-            info["mirrored"] = all(o.mirrored for o in m.candidates)
-        elif m is None:
-            what = f"camera {cam}" if cam else "camera unknown"
-            if f:
-                what += f", focal length {f:g} mm"
-            mm.append(f"no gear setup matches it ({what}): add the camera and a setup in AstroProc's Gear tab "
-                      "(lock it to the camera, or assign the folder a setup), or choose a setup for the run")
-        else:
-            setup, info["how"] = m.setup, m.how
+        setup = _matched_setup(G, g, rec, cam, f, info)
     else:
+        setup = None
         info["how"] = "no gear setups yet"
     if setup is not None:
-        if setup.wheel and rec.get("filter"):
-            w = setup.with_wheel_filter(rec["filter"])
-            if w is not None:
-                info["wheel_filter"] = rec["filter"]
-                setup = w
-        info.update(setup_record(setup))
+        _use_setup(setup, rec, info)
     elif info.get("candidates"):
         if rec.get("filter") and any(c.get("wheel") for c in info["candidates"]):
             info["wheel_filter"] = rec["filter"]
     else:
-        e = next((G.database_camera(c) for c in _camera_candidates(rec) if G.database_camera(c)), None)
-        info["pixel_um"] = (e or {}).get("pixel_um")
-        info["focal_mm"] = f
-        if info["pixel_um"] and f:
-            info["expected_scale_arcsec_px"] = round(206.265 * info["pixel_um"] / f, 4)
+        _camera_only(G, rec, f, info)
     return info
+
+
+def _chosen_setup(G, g, choice, rec, cam, f, info: dict):
+    """The setup chosen for the run by name, with how its gear disagrees with the headers; None (and a
+    mismatch naming the setups there are) when there is no such setup."""
+    setup = G.resolve(g, choice)
+    if setup is None:
+        names = ", ".join(s["name"] for s in g.get("setups", [])) or "none yet"
+        info["mismatches"].append(f"there is no gear setup called '{choice}' (your setups: {names})")
+    else:
+        info["how"] = "chosen for this run"
+        info["mismatches"] += _disagreements(G, setup, rec, cam, f)
+    return setup
+
+
+def _matched_setup(G, g, rec, cam, f, info: dict):
+    """The setup that matches the capture's camera, focal length or folder. None when it matches none
+    (noted as a mismatch) or when several match and the disc's scale has to pick (noted as candidates)."""
+    m = None
+    for c in _camera_candidates(rec) or [None]:
+        m = G.match(g, c, f, _folder(rec))
+        if m:
+            break
+    if m is not None and m.by_scale:
+        info["how"] = m.how
+        info["candidates"] = [setup_record(_with_filter(o, rec)) for o in m.candidates]
+        c0 = m.candidates[0]
+        info["camera"], info["pixel_um"] = c0.camera_name, c0.pixel_um
+        info["mirrored"] = all(o.mirrored for o in m.candidates)
+        return None
+    if m is None:
+        what = f"camera {cam}" if cam else "camera unknown"
+        if f:
+            what += f", focal length {f:g} mm"
+        info["mismatches"].append(f"no gear setup matches it ({what}): add the camera and a setup in AstroProc's "
+                                  "Gear tab (lock it to the camera, or assign the folder a setup), or choose a "
+                                  "setup for the run")
+        return None
+    info["how"] = m.how
+    return m.setup
+
+
+def _use_setup(setup, rec, info: dict) -> None:
+    """Fill the record from the setup, swapped to the capture's filter when the setup has a wheel."""
+    if setup.wheel and rec.get("filter"):
+        w = setup.with_wheel_filter(rec["filter"])
+        if w is not None:
+            info["wheel_filter"] = rec["filter"]
+            setup = w
+    info.update(setup_record(setup))
+
+
+def _camera_only(G, rec, f, info: dict) -> None:
+    """With no setup: the pixel size from the camera database, the lens's focal length and the scale they give."""
+    e = next((G.database_camera(c) for c in _camera_candidates(rec) if G.database_camera(c)), None)
+    info["pixel_um"] = (e or {}).get("pixel_um")
+    info["focal_mm"] = f
+    if info["pixel_um"] and f:
+        info["expected_scale_arcsec_px"] = round(206.265 * info["pixel_um"] / f, 4)
 
 
 def _with_filter(s, rec):

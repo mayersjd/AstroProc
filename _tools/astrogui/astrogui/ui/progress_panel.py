@@ -334,6 +334,17 @@ class ProgressPanel(QWidget):
         job = self.job
         if not job:
             return
+        self._show_status(job)
+        self._show_progress(job)
+        self._colour_bar(job.status)
+        self._paint_chips()
+        self._show_review(job)
+        self._show_failure(job)
+        self._show_nothing(job)
+        self._refresh_buttons()
+
+    def _show_status(self, job) -> None:
+        """The run's status, its warning count and (where the window has no word for it) its exit code."""
         txt = status_html(job.status)
         if job.warnings:
             txt += (f"&nbsp;&nbsp;·&nbsp;&nbsp;<span style='color:{WARN_COLOUR}'>"
@@ -345,6 +356,9 @@ class ProgressPanel(QWidget):
         self.status.setToolTip(f"Exit code {code}: {EXIT_TEXT.get(code, 'error')}" if code not in (None, 0) else "")
         self.status_more.setText(f"(exit {code})" if code is not None and code not in EXIT_TEXT
                                  and job.status != "cancelled" else "")
+
+    def _show_progress(self, job) -> None:
+        """The bar, the latest message and the session beside it."""
         t = self.tracker
         if t and job.status == STATUS_RUNNING:
             frac = t.fraction
@@ -363,60 +377,66 @@ class ProgressPanel(QWidget):
             # a failed run's reason is in its banner; beside the bar it said the same again
             self.msg.setText(job.error[:200] if job.error and job.status != STATUS_FAILED else "")
             self.session_lab.setText("  ".join(f"{k} → {v}" for k, v in list(job.sessions.items())[:3]))
-        self._colour_bar(job.status)
-        self._paint_chips()
-        if job.status == STATUS_PAUSED:
-            nxt = job.resume_from or "the next stage"
-            again = ", and pauses again at the next review point" if job.resume_review else ""
-            if "gear check" in (job.review_message or "").lower():
-                # the frames don't match the gear setup: nothing to edit in a list, a choice to make
-                what = (f"Press <b>Continue</b> to use this gear anyway (the run goes on from <b>{_breakable(nxt)}"
-                        f"</b>{again}), or fix the setup in the Gear tab, or pick another one in the Run tab, and run "
-                        f"it again.")
-            else:
-                what = (f"Look at what it found (<b>Open review folder</b>, or <b>Look at it in Results</b>), change "
-                        f"its list if you need to, then press <b>Continue</b>: the run goes on from "
-                        f"<b>{_breakable(nxt)}</b>{again}.")
-            self.banner_lab.setText(
-                f"<b>Paused for review.</b> {_breakable(review_text(job.review_message))}<br><br>{what}")
-            self.review_frames.setVisible(bool(self.frame_runs(job)))
-            set_applies(self.cont_nopause, job.resume_review,
-                        "There are no later review points: Continue already runs to the end.")
-            self.banner.show()
-        else:
+
+    def _show_review(self, job) -> None:
+        """The paused-for-review banner, shown only while the run waits at a review point."""
+        if job.status != STATUS_PAUSED:
             self.banner.hide()
-        if job.status == STATUS_FAILED:
-            where = next((s for s, st in self._stage_states().items() if st in ("failed", "running")), "")
-            why = html.escape(job.error.strip()) if job.error else ""
-            self.fail_lab.setText(
-                f"<b>The run failed{' in ' + html.escape(where) if where else ''}.</b>"
-                f"{' ' + _breakable(why) if why else ''}<br><br>"
-                + ("The tool stopped on an unexpected error. If the message doesn't point to something you can "
-                   "fix, such as a full disk or a damaged file, it is most likely a fault in the tool: <b>Copy "
-                   "error</b> copies the error and its stack trace for a GitHub issue, and <b>Bug report</b> "
-                   "collects everything else that is needed to report it."
-                   + (f" The trace is also saved as {html.escape(Path(job.crash_file).name)} in the run's folder."
-                      if job.crash_file else "")
-                   if job.traceback else
-                   "The log below says what went wrong (<b>Open log file</b> has all of it). Fix what it points to, "
-                   "such as a missing file or a setting, then press <b>Run again</b>. If it looks like a fault in "
-                   "the tool, <b>Bug report</b> collects what is needed to report it."))
-            self.copy_err_btn.setVisible(bool(job.traceback))
-            self.fail_banner.show()
+            return
+        nxt = job.resume_from or "the next stage"
+        again = ", and pauses again at the next review point" if job.resume_review else ""
+        if "gear check" in (job.review_message or "").lower():
+            # the frames don't match the gear setup: nothing to edit in a list, a choice to make
+            what = (f"Press <b>Continue</b> to use this gear anyway (the run goes on from <b>{_breakable(nxt)}"
+                    f"</b>{again}), or fix the setup in the Gear tab, or pick another one in the Run tab, and run "
+                    f"it again.")
         else:
+            what = (f"Look at what it found (<b>Open review folder</b>, or <b>Look at it in Results</b>), change "
+                    f"its list if you need to, then press <b>Continue</b>: the run goes on from "
+                    f"<b>{_breakable(nxt)}</b>{again}.")
+        self.banner_lab.setText(
+            f"<b>Paused for review.</b> {_breakable(review_text(job.review_message))}<br><br>{what}")
+        self.review_frames.setVisible(bool(self.frame_runs(job)))
+        set_applies(self.cont_nopause, job.resume_review,
+                    "There are no later review points: Continue already runs to the end.")
+        self.banner.show()
+
+    def _show_failure(self, job) -> None:
+        """The failed-run banner: where it failed, why, and what to do about it."""
+        if job.status != STATUS_FAILED:
             self.fail_banner.hide()
-        if job.status == STATUS_NOTHING:
-            title, looks = self.input_hints.get(job.tool, (job.tool, ""))
-            where = f" in <b>{_breakable(job.root)}</b>" if job.root else ""
-            self.nothing_lab.setText(
-                f"<b>{html.escape(title)} found nothing to process</b>{where}."
-                + (f" It looks for: {_breakable(looks)}." if looks else "")
-                + "<br><br>Check the folder in the Run tab (<b>Browse…</b>, or <b>Whole library</b>) and that the "
-                "files are where the tool's README says, then run it again.")
-            self.nothing_banner.show()
-        else:
+            return
+        where = next((s for s, st in self._stage_states().items() if st in ("failed", "running")), "")
+        why = html.escape(job.error.strip()) if job.error else ""
+        self.fail_lab.setText(
+            f"<b>The run failed{' in ' + html.escape(where) if where else ''}.</b>"
+            f"{' ' + _breakable(why) if why else ''}<br><br>"
+            + ("The tool stopped on an unexpected error. If the message doesn't point to something you can "
+               "fix, such as a full disk or a damaged file, it is most likely a fault in the tool: <b>Copy "
+               "error</b> copies the error and its stack trace for a GitHub issue, and <b>Bug report</b> "
+               "collects everything else that is needed to report it."
+               + (f" The trace is also saved as {html.escape(Path(job.crash_file).name)} in the run's folder."
+                  if job.crash_file else "")
+               if job.traceback else
+               "The log below says what went wrong (<b>Open log file</b> has all of it). Fix what it points to, "
+               "such as a missing file or a setting, then press <b>Run again</b>. If it looks like a fault in "
+               "the tool, <b>Bug report</b> collects what is needed to report it."))
+        self.copy_err_btn.setVisible(bool(job.traceback))
+        self.fail_banner.show()
+
+    def _show_nothing(self, job) -> None:
+        """The found-nothing banner: what the tool looks for and where."""
+        if job.status != STATUS_NOTHING:
             self.nothing_banner.hide()
-        self._refresh_buttons()
+            return
+        title, looks = self.input_hints.get(job.tool, (job.tool, ""))
+        where = f" in <b>{_breakable(job.root)}</b>" if job.root else ""
+        self.nothing_lab.setText(
+            f"<b>{html.escape(title)} found nothing to process</b>{where}."
+            + (f" It looks for: {_breakable(looks)}." if looks else "")
+            + "<br><br>Check the folder in the Run tab (<b>Browse…</b>, or <b>Whole library</b>) and that the "
+            "files are where the tool's README says, then run it again.")
+        self.nothing_banner.show()
 
     def _stage_states(self) -> dict:
         return dict(self.tracker.stage_state) if self.tracker else dict(self._log_states)

@@ -204,6 +204,93 @@ def _pick_moments(cs, ecl, offset, seq):
     return centre, elems
 
 
+def _toned_moments(elems: list[dict], wb: np.ndarray, cs: dict, ls: dict) -> dict:
+    """Each moment's picture toned for display, by moment (each loaded into m["_z"])."""
+    true_scale = cs.get("lunar_brightness", "each") == "true"
+    sunlit_hi = lo_all = None
+    for m in elems:
+        m["_z"] = load_store(m["store"])
+    if true_scale:
+        # one scale: the sunlit Moon at white, the darkest moment's shadow at shadow_level
+        from .lunar import moment_levels
+        lev = [moment_levels(m["_z"]["rad"] * wb, m["_z"]["centre"], m["_z"]["r"]) for m in elems]
+        sunlit_hi = max(h for h, _ in lev)
+        lo_all = min(lo for _, lo in lev)
+    imgs = {}
+    for m in elems:
+        z = m["_z"]
+        if true_scale:
+            imgs[m["idx"]] = tone(z["rad"], z["centre"], z["r"], wb, float(ls["shadow_level"]), float(ls["saturation"]),
+                                  hi=sunlit_hi, lo=lo_all)
+        else:
+            imgs[m["idx"]] = tone(z["rad"], z["centre"], z["r"], wb, float(ls["shadow_level"]), float(ls["saturation"]))
+    return imgs
+
+
+def _orient_and_label(elems: list[dict], cam, mode: str, site, gen: dict, tz_h: float) -> None:
+    """Each moment's display rotation (m["mat"]) and its local time label (m["label"])."""
+    for m in elems:
+        m["mat"] = display_matrix(cam, m["t_utc"], mode,
+                                  ephem.moon_sky(m["t_utc"], site["lat"], site["lon"], site["h"])["parallactic_deg"]
+                                  if (site and m["t_utc"]) else 0.0)
+        lt = local_time(m["t_utc"], gen, tz_h) if m["t_utc"] else m["_cam"]
+        m["label"] = lt.strftime("%H:%M")
+
+
+def _moon_arc(elems: list[dict], centre, cs: dict, R: float, gap: float) -> tuple[np.ndarray, list, float]:
+    """(positions, label positions, ring radius) of the arc: the moments on a ring around the centre
+    moment."""
+    ring = [m for m in elems if m is not centre]
+    rho = max(float(cs["arc_radius"]) * R, (len(ring) - 1) * gap / math.radians(300))
+    dth = gap / rho
+    span = dth * (len(ring) - 1)
+    ang = [math.pi / 2 + span / 2 - k * dth for k in range(len(ring))]
+    it = iter(ang)
+    pos, label_xy = [], []
+    for m in elems:
+        if m is centre:
+            pos.append((0.0, 0.0))
+            label_xy.append((0.0, 1.35 * R))
+        else:
+            a = next(it)
+            x, y = rho * math.cos(a), -rho * math.sin(a)
+            pos.append((x, y))
+            label_xy.append((x + math.cos(a) * 1.55 * R, y - math.sin(a) * 1.55 * R))
+    return np.array(pos), label_xy, rho
+
+
+def _moon_frame(pos, label_xy: list, labels: bool, R: float) -> tuple[float, float, int, int]:
+    """(left, top, width, height) of the picture that holds every Moon and label with a margin."""
+    ext = []
+    for (x, y), (lx, ly) in zip(pos, label_xy, strict=True):
+        box = [x - 1.15 * R, y - 1.15 * R, x + 1.15 * R, y + 1.15 * R]
+        if labels:
+            box = [min(box[0], lx - 0.7 * R), min(box[1], ly - 0.3 * R), max(box[2], lx + 0.7 * R),
+                   max(box[3], ly + 0.3 * R)]
+        ext.append(box)
+    ext = np.array(ext)
+    margin = 0.6 * R
+    x0, y0 = ext[:, 0].min() - margin, ext[:, 1].min() - margin
+    wpx, hpx = int(math.ceil(ext[:, 2].max() + margin - x0)), int(math.ceil(ext[:, 3].max() + margin - y0))
+    return x0, y0, wpx, hpx
+
+
+def _lunar_report(cam, centre, clock, ecl, elems, main, mode, summ, layouts_done, files) -> dict:
+    """The run's report.json."""
+    return {"status": "ok", "kind": "lunar", "eclipse_type": summ.get("eclipse_type"), "setup_used": main,
+            "clock": clock, "camera_angle": None if not cam else
+            {k: (v.isoformat() if isinstance(v, dt.datetime) else v) for k, v in cam.items()},
+            "orientation": mode, "centre": None if centre is None else centre["idx"],
+            "phases": [{"moment": m["idx"], "camera_time": m["cam_time"],
+                        "utc": m["t_utc"].isoformat(timespec="seconds") if m["t_utc"] else None,
+                        "label": m["label"], "coverage": m["coverage"],
+                        "predicted_coverage": round(predicted_coverage(m["t_utc"]), 4) if m["t_utc"] else None}
+                       for m in elems],
+            "contacts_utc": {k: (v.isoformat(timespec="seconds") if isinstance(v, dt.datetime) else v)
+                             for k, v in ecl.items()},
+            "layouts": layouts_done, "images": files}
+
+
 def _render_and_lay_out(cam, centre, clock, cs, ecl, elems, gen, lrep, ls, main, mode, offset, out, rep, site,
                         summ):
     """Step 4: each moment rendered and laid out; the report."""
@@ -212,72 +299,22 @@ def _render_and_lay_out(cam, centre, clock, cs, ecl, elems, gen, lrep, ls, main,
     # ---- 4. render each and lay out
     wb = np.array(lrep["white_balance"], np.float32)
     R = float(cs["disk_radius_px"])
-    tz_h = clock.get("assumed_zone_hours", 0)
-    true_scale = cs.get("lunar_brightness", "each") == "true"
-    sunlit_hi = None
-    imgs = {}
-    for m in elems:
-        z = load_store(m["store"])
-        m["_z"] = z
-    if true_scale:
-        # one scale: the sunlit Moon at white, the darkest moment's shadow at shadow_level
-        from .lunar import moment_levels
-        lev = [moment_levels(m["_z"]["rad"] * wb, m["_z"]["centre"], m["_z"]["r"]) for m in elems]
-        sunlit_hi = max(h for h, _ in lev)
-        lo_all = min(lo for _, lo in lev)
-    for m in elems:
-        z = m["_z"]
-        if true_scale:
-            imgs[m["idx"]] = tone(z["rad"], z["centre"], z["r"], wb, float(ls["shadow_level"]), float(ls["saturation"]),
-                                  hi=sunlit_hi, lo=lo_all)
-        else:
-            imgs[m["idx"]] = tone(z["rad"], z["centre"], z["r"], wb, float(ls["shadow_level"]), float(ls["saturation"]))
-        m["mat"] = display_matrix(cam, m["t_utc"], mode,
-                                  ephem.moon_sky(m["t_utc"], site["lat"], site["lon"], site["h"])["parallactic_deg"]
-                                  if (site and m["t_utc"]) else 0.0)
-        lt = local_time(m["t_utc"], gen, tz_h) if m["t_utc"] else m["_cam"]
-        m["label"] = lt.strftime("%H:%M")
+    imgs = _toned_moments(elems, wb, cs, ls)
+    _orient_and_label(elems, cam, mode, site, gen, clock.get("assumed_zone_hours", 0))
     gap = 2 * R * float(cs["spacing"])
     files, layouts_done = [], {}
     for layout in cs["layouts"]:
         if layout == "sky" and not (site and offset is not None):
             rep.warning("composite: the sky layout needs the observing site; skipped")
             continue
-        gaps = [gap] * (len(elems) - 1)
         if layout == "sky":
-            pos, track = _sky_positions([m["t_utc"] for m in elems], site, gaps, body="moon")
+            pos, track = _sky_positions([m["t_utc"] for m in elems], site, [gap] * (len(elems) - 1), body="moon")
             layouts_done["sky"] = track
             label_xy = [(x, y + 1.3 * R) for x, y in pos]
         else:
-            ring = [m for m in elems if m is not centre]
-            rho = max(float(cs["arc_radius"]) * R, (len(ring) - 1) * gap / math.radians(300))
-            dth = gap / rho
-            span = dth * (len(ring) - 1)
-            ang = [math.pi / 2 + span / 2 - k * dth for k in range(len(ring))]
-            it = iter(ang)
-            pos, label_xy = [], []
-            for m in elems:
-                if m is centre:
-                    pos.append((0.0, 0.0))
-                    label_xy.append((0.0, 1.35 * R))
-                else:
-                    a = next(it)
-                    x, y = rho * math.cos(a), -rho * math.sin(a)
-                    pos.append((x, y))
-                    label_xy.append((x + math.cos(a) * 1.55 * R, y - math.sin(a) * 1.55 * R))
-            pos = np.array(pos)
+            pos, label_xy, rho = _moon_arc(elems, centre, cs, R, gap)
             layouts_done["arc"] = {"radius_moon_radii": rho / R}
-        ext = []
-        for (x, y), (lx, ly) in zip(pos, label_xy, strict=True):
-            box = [x - 1.15 * R, y - 1.15 * R, x + 1.15 * R, y + 1.15 * R]
-            if cs["labels"]:
-                box = [min(box[0], lx - 0.7 * R), min(box[1], ly - 0.3 * R), max(box[2], lx + 0.7 * R),
-                       max(box[3], ly + 0.3 * R)]
-            ext.append(box)
-        ext = np.array(ext)
-        margin = 0.6 * R
-        x0, y0 = ext[:, 0].min() - margin, ext[:, 1].min() - margin
-        wpx, hpx = int(math.ceil(ext[:, 2].max() + margin - x0)), int(math.ceil(ext[:, 3].max() + margin - y0))
+        x0, y0, wpx, hpx = _moon_frame(pos, label_xy, cs["labels"], R)
         canvas = np.zeros((hpx, wpx, 3), np.float32)
         for m, (x, y), (lx, ly) in zip(elems, pos, label_xy, strict=True):
             z = m["_z"]
@@ -289,18 +326,7 @@ def _render_and_lay_out(cam, centre, clock, cs, ecl, elems, gen, lrep, ls, main,
         files.append(write_jpeg(base.with_suffix(".jpg"), canvas, cs["jpeg_quality"]))
         rep.info(f"{layout} layout: {len(elems)} images, {wpx} x {hpx} px")
 
-    report = {"status": "ok", "kind": "lunar", "eclipse_type": summ.get("eclipse_type"), "setup_used": main,
-              "clock": clock, "camera_angle": None if not cam else
-              {k: (v.isoformat() if isinstance(v, dt.datetime) else v) for k, v in cam.items()},
-              "orientation": mode, "centre": None if centre is None else centre["idx"],
-              "phases": [{"moment": m["idx"], "camera_time": m["cam_time"],
-                          "utc": m["t_utc"].isoformat(timespec="seconds") if m["t_utc"] else None,
-                          "label": m["label"], "coverage": m["coverage"],
-                          "predicted_coverage": round(predicted_coverage(m["t_utc"]), 4) if m["t_utc"] else None}
-                         for m in elems],
-              "contacts_utc": {k: (v.isoformat(timespec="seconds") if isinstance(v, dt.datetime) else v)
-                               for k, v in ecl.items()},
-              "layouts": layouts_done, "images": files}
+    report = _lunar_report(cam, centre, clock, ecl, elems, main, mode, summ, layouts_done, files)
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 

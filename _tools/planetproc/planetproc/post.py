@@ -423,10 +423,7 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
                      same_planet):
     """How much to sharpen: from the reference's look, the disc's size and the noise."""
     # ---- how much to sharpen
-    flat_top = 0.0
-    if core.any():
-        chans = [img[..., c] for c in range(3)] if color else [img]
-        flat_top = max(float((ch[core] >= 0.97 * np.percentile(ch[core], 99.9)).mean()) for ch in chans)
+    flat_top = _flat_top(img, core, color)
     clipped = flat_top > 0.15
     sharpening = pc["sharpen"] != "none" and bool(inner.any())
     faithful_sharpen = sharpening and faithful_style
@@ -438,15 +435,43 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     strength, black, cut = par["strength"], par["black"], par["cut"]
     amount = float(np.clip(pc.get("adapt", 0.5), 0.0, 1.0))
     if sharpening and ref is not None and same_planet and ref.get("targets") and amount > 0 and not clipped:
-        strength, black, report["fit"] = adapt_to_reference(lum, geo, wl, par, ref["targets"], amount)
-        if lossy and strength > par["strength"] and not ref.get("lossy"):
-            # a compressed video that falls short of the look is short of detail, not of sharpening:
-            # more of it only brings out the compression's own edges
-            strength = par["strength"]
-            report["fit"]["strength"] = round(strength, 2)
-            report["fit"]["held"] = "lossy source: not sharpened more than the reference"
+        strength, black = _fit_to_reference(lum, geo, wl, par, ref, amount, lossy, report)
     chroma_ratio = par["chroma_strength"] / max(par["strength"], 1e-6)
     strength *= float(pc["sharpen_strength"])
+    strength, cut = _lossy_sharpening(strength, cut, lossy, ref, same_planet, report)
+    if psf:
+        strength = _small_disc_sharpening(strength, lum, psf, report)
+    if clipped:
+        # a flat-topped disc is overexposed: there is no detail under the flat part, and its edge
+        # would be sharpened into rings
+        strength *= 0.35
+        report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
+    return black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl
+
+
+def _flat_top(img, core, color) -> float:
+    """The largest share of the disc's core at its brightest value in any channel; 0 with no core."""
+    if not core.any():
+        return 0.0
+    chans = [img[..., c] for c in range(3)] if color else [img]
+    return max(float((ch[core] >= 0.97 * np.percentile(ch[core], 99.9)).mean()) for ch in chans)
+
+
+def _fit_to_reference(lum, geo, wl, par, ref, amount, lossy, report):
+    """Strength and black point fitted to the reference's look, held at the default for a lossy
+    source when the reference is not lossy."""
+    strength, black, report["fit"] = adapt_to_reference(lum, geo, wl, par, ref["targets"], amount)
+    if lossy and strength > par["strength"] and not ref.get("lossy"):
+        # a compressed video that falls short of the look is short of detail, not of sharpening:
+        # more of it only brings out the compression's own edges
+        strength = par["strength"]
+        report["fit"]["strength"] = round(strength, 2)
+        report["fit"]["held"] = "lossy source: not sharpened more than the reference"
+    return strength, black
+
+
+def _lossy_sharpening(strength, cut, lossy, ref, same_planet, report):
+    """Strength and cut for a lossy source: as the reference when it was lossy too, else a quarter."""
     lossy_ref = bool(ref is not None and same_planet and ref.get("lossy"))
     if lossy and lossy_ref:
         report["note"] = "lossy source: sharpened as the reference made from a lossy capture"
@@ -457,22 +482,20 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
         strength *= LOSSY_STRENGTH
         cut = min(cut, 0.6)
         report["note"] = "lossy source: a quarter of the sharpening"
-    if psf:
-        # small disc relative to the blur: little real detail -> gentler
-        m45 = disc_mask(lum, rel=0.45, dilate=0)
-        ys45, xs45 = np.nonzero(m45)
-        d45 = float(max(np.ptp(xs45), np.ptp(ys45)) + 1) if len(xs45) else 0.0  # extent incl. rings
-        ratio = d45 / (2.355 * psf)
-        report["disc_to_psf_ratio"] = round(ratio, 2)
-        if ratio < 4.0:
-            strength *= float(np.clip((ratio - 1.0) / 3.0, 0.15, 1.0))
-            report["note"] = "small disc relative to seeing blur: gentle sharpening"
-    if clipped:
-        # a flat-topped disc is overexposed: there is no detail under the flat part, and its edge
-        # would be sharpened into rings
-        strength *= 0.35
-        report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
-    return black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl
+    return strength, cut
+
+
+def _small_disc_sharpening(strength, lum, psf, report):
+    """Gentler sharpening for a disc that is small relative to the seeing blur (little real detail)."""
+    m45 = disc_mask(lum, rel=0.45, dilate=0)
+    ys45, xs45 = np.nonzero(m45)
+    d45 = float(max(np.ptp(xs45), np.ptp(ys45)) + 1) if len(xs45) else 0.0  # extent incl. rings
+    ratio = d45 / (2.355 * psf)
+    report["disc_to_psf_ratio"] = round(ratio, 2)
+    if ratio < 4.0:
+        strength *= float(np.clip((ratio - 1.0) / 3.0, 0.15, 1.0))
+        report["note"] = "small disc relative to seeing blur: gentle sharpening"
+    return strength
 
 
 def _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report):

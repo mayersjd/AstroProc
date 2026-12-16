@@ -465,24 +465,15 @@ class PartEditor(QWidget):
             i = w.findData(str(v)) if v else 0
             w.setCurrentIndex(max(i, 0))
         elif kind in ("ref", "ref?"):
-            i = w.findText(str(v)) if v else -1
-            w.setCurrentIndex(i if i >= 0 else (0 if kind == "ref?" else -1))
+            _set_ref(w, kind, v)
         elif kind == "refs":
-            want = set(v or [])
-            for i in range(w.count()):
-                it = w.item(i)
-                it.setCheckState(Qt.CheckState.Checked if it.text() in want else Qt.CheckState.Unchecked)
+            _set_refs(w, v)
         elif kind == "bool":
-            if v is None and key == "tracking":
-                v = True
-            w.setChecked(bool(v) if v is not None else (key == "colour"))
+            _set_bool(w, v, key)
         elif kind == "float":
             w.setValue(float(v) if isinstance(v, (int, float)) else 0.0)
         elif kind in ("pair_float", "pair_int"):
-            a, b = w.pair
-            vals = v if isinstance(v, (list, tuple)) and len(v) == 2 else (0, 0)
-            a.setValue(type(a.value())(vals[0] or 0))
-            b.setValue(type(b.value())(vals[1] or 0))
+            _set_pair(w, v)
 
     def _get(self, w, kind, key=None):
         if kind == "text":
@@ -518,17 +509,7 @@ class PartEditor(QWidget):
         kind = self.widgets[key].kind
         new = self._get(self.widgets[key], kind, key)
         if key == "name":
-            if not new or new == x["name"]:
-                self.widgets[key].setText(x["name"])
-                return
-            if new in {y["name"] for y in self.items()}:
-                QMessageBox.warning(self, f"Rename {SINGULAR[self.part]}", f"There is already one called “{new}”. Choose another name.")
-                self.widgets[key].setText(x["name"])
-                return
-            self.panel.rename(self.part, x["name"], new)
-            x["name"] = new
-            self.panel.mark_dirty()
-            self.refresh(select=new)
+            self._rename(x, new)
             return
         if new in (None, "", []):
             x.pop(key, None)
@@ -537,25 +518,8 @@ class PartEditor(QWidget):
         if self.part == "mounts" and key == "kind":
             x["tracking"] = new != "fixed"
             self._show(self.list.currentRow())
-        if self.part == "setups" and key in ("filters", "wheel") and new:
-            other = "wheel" if key == "filters" else "filters"       # not both always in the path and on the wheel
-            kept = [n for n in x.get(other) or [] if n not in new]
-            if len(kept) != len(x.get(other) or []):
-                if kept:
-                    x[other] = kept
-                else:
-                    x.pop(other, None)
-                w = self.widgets[other]
-                w.blockSignals(True)
-                for i in range(w.count()):
-                    it = w.item(i)
-                    if it.text() in new:
-                        it.setCheckState(Qt.CheckState.Unchecked)
-                w.blockSignals(False)
-        if self.part == "setups" and key == "locked" and new:
-            for y in self.items():          # one locked setup per camera
-                if y is not x and y.get("camera") == x.get("camera"):
-                    y.pop("locked", None)
+        if self.part == "setups" and new:
+            self._setup_edited(x, key, new)
         if self.part != "setups" and key not in ("note", "exif", "kind", "retired"):
             x.pop("from_database", None)          # your numbers now, not the list's
             x.pop("source", None)
@@ -563,6 +527,54 @@ class PartEditor(QWidget):
         self.list.item(self.list.currentRow()).setText(self._label(x))
         self._update_derived()
         self._apply_fields()
+
+    def _rename(self, x: dict, new) -> None:
+        """Rename item `x` to `new` (everywhere it is used); an empty, unchanged or taken name puts the old
+        one back (a taken one with a warning)."""
+        if not new or new == x["name"]:
+            self.widgets["name"].setText(x["name"])
+            return
+        if new in {y["name"] for y in self.items()}:
+            QMessageBox.warning(self, f"Rename {SINGULAR[self.part]}", f"There is already one called “{new}”. Choose another name.")
+            self.widgets["name"].setText(x["name"])
+            return
+        self.panel.rename(self.part, x["name"], new)
+        x["name"] = new
+        self.panel.mark_dirty()
+        self.refresh(select=new)
+
+    def _setup_edited(self, x: dict, key: str, new) -> None:
+        """A setup's filters, wheel or lock just set (not empty): keep the filter lists apart and one locked
+        setup per camera."""
+        if key in ("filters", "wheel"):
+            self._untick_other_filters(x, key, new)
+        if key == "locked":
+            self._unlock_others(x)
+
+    def _untick_other_filters(self, x: dict, key: str, new: list) -> None:
+        """A filter can't be both always in the path and on the wheel: take the ones just ticked in `key`
+        (filters or wheel) out of the other list, and untick them there."""
+        other = "wheel" if key == "filters" else "filters"
+        kept = [n for n in x.get(other) or [] if n not in new]
+        if len(kept) == len(x.get(other) or []):
+            return
+        if kept:
+            x[other] = kept
+        else:
+            x.pop(other, None)
+        w = self.widgets[other]
+        w.blockSignals(True)
+        for i in range(w.count()):
+            it = w.item(i)
+            if it.text() in new:
+                it.setCheckState(Qt.CheckState.Unchecked)
+        w.blockSignals(False)
+
+    def _unlock_others(self, x: dict) -> None:
+        """One locked setup per camera: unlock the camera's other setups."""
+        for y in self.items():
+            if y is not x and y.get("camera") == x.get("camera"):
+                y.pop("locked", None)
 
     def _update_derived(self) -> None:
         x = self.current()
@@ -723,6 +735,36 @@ class PartEditor(QWidget):
         self.panel.mark_dirty()
         self.refresh()
         self.panel.parts_changed(self.part)
+
+
+def _set_ref(w, kind, v) -> None:
+    """Pick the named part in a part list (none; or the first, for an optional one, "ref?")."""
+    i = w.findText(str(v)) if v else -1
+    w.setCurrentIndex(i if i >= 0 else (0 if kind == "ref?" else -1))
+
+
+def _set_refs(w, v) -> None:
+    """Tick the named parts in a list of parts, and untick the rest."""
+    want = set(v or [])
+    for i in range(w.count()):
+        it = w.item(i)
+        it.setCheckState(Qt.CheckState.Checked if it.text() in want else Qt.CheckState.Unchecked)
+
+
+def _set_bool(w, v, key) -> None:
+    """Tick a box; unset, tracking is on, colour is on and the rest are off."""
+    if v is None and key == "tracking":
+        v = True
+    w.setChecked(bool(v) if v is not None else (key == "colour"))
+
+
+def _set_pair(w, v) -> None:
+    """Fill a pair of number boxes from [a, b] (0, 0 for anything else)."""
+    a, b = w.pair
+    vals = v if isinstance(v, (list, tuple)) and len(v) == 2 else (0, 0)
+    a.setValue(type(a.value())(vals[0] or 0))
+    b.setValue(type(b.value())(vals[1] or 0))
+
 
 
 class FoldersEditor(QWidget):

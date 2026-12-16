@@ -1,5 +1,37 @@
 # planetproc changelog
 
+## 1.7.14
+
+- Finishing an existing stack (`planetproc post`) is split into smaller helpers. Results are unchanged.
+
+## 1.7.13
+
+- The combined stacking run (`combine.run`) is split into smaller helpers. Results are unchanged.
+
+## 1.7.12
+
+- The derotation run (`derotate.run`) is split into smaller helpers. Results are unchanged.
+
+## 1.7.11
+
+- The per-capture reference fit (`planetproc fit`) is split into smaller helpers. Results are unchanged.
+
+## 1.7.10
+
+- Split the planet disc check into smaller helpers; the check is unchanged (#104).
+
+## 1.7.9
+
+- The capture processing (`pipeline.process_capture`) is split into smaller helpers (complexity 27 to 14). Its results and cleanup are unchanged.
+
+## 1.7.8
+
+- The sharpening plan (`post._sharpening_plan`) is split into smaller helpers (complexity 29 to 14). How much each image is sharpened is unchanged.
+
+## 1.7.7
+
+- The list command (`_cmd_list`) is split into smaller helpers (complexity 31 to 8). Its output is unchanged.
+
 ## 1.7.6
 
 - Split the frame extraction into smaller helpers, with the same results (#104)

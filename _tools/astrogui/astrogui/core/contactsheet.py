@@ -75,15 +75,25 @@ def frame_text(tile: dict, rows: dict[str, dict]) -> str:
     if not r:
         return f"{name}\nNot in manifest.csv"
     cls, auto = (r.get("cls") or "").strip(), (r.get("auto_class") or "").strip()
-    reasons = [q.strip() for q in (r.get("quality") or "").split("; ") if q.strip() and q.strip() != "ok"]
     lines = [f"{name}: {cls}" if cls else name]
+    lines += _class_lines(cls, auto, _split_list(r.get("quality"), drop="ok"))
+    lines += _split_list(r.get("notes"))
+    return "\n".join(lines)
+
+
+def _split_list(text, drop: str = "") -> list[str]:
+    """A manifest field's "; "-separated entries, trimmed, without empty ones (or `drop`)."""
+    return [q.strip() for q in (text or "").split("; ") if q.strip() and q.strip() != drop]
+
+
+def _class_lines(cls: str, auto: str, reasons: list[str]) -> list[str]:
+    """Why the frame was rejected or graded as poor, and whether its class was set by hand."""
     by_hand = f"set by hand (measured as {auto})" if auto and cls and auto != cls else ""
     if cls == "reject":
-        lines += ["Rejected because:", *(f"• {q}" for q in reasons)] if reasons else [f"Rejected: {by_hand or 'by hand'}"]
-    else:
-        if reasons:
-            lines += ["Graded as poor:", *(f"• {q}" for q in reasons)]
-        if by_hand:
-            lines.append(f"Class {by_hand}")
-    lines += [n.strip() for n in (r.get("notes") or "").split("; ") if n.strip()]
-    return "\n".join(lines)
+        return ["Rejected because:", *(f"• {q}" for q in reasons)] if reasons else [f"Rejected: {by_hand or 'by hand'}"]
+    lines = []
+    if reasons:
+        lines += ["Graded as poor:", *(f"• {q}" for q in reasons)]
+    if by_hand:
+        lines.append(f"Class {by_hand}")
+    return lines

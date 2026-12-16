@@ -88,46 +88,12 @@ def parse_value(text: str, typ: str, default=None):
     nullable = "null" in t or default is None
     if s == "" and nullable:
         return None
-    if t == "bool":
-        if s.lower() in ("true", "1", "yes", "on"):
-            return True
-        if s.lower() in ("false", "0", "no", "off"):
-            return False
-        raise ValueError("expected true or false")
-    if t == "int":
-        try:
-            return int(s)
-        except ValueError:
-            f = float(s)
-            if f.is_integer():
-                return int(f)
-            raise ValueError("expected a whole number") from None
-    if t == "float":
-        try:
-            return float(s)
-        except ValueError:
-            raise ValueError("expected a number") from None
+    if t in _PARSERS:
+        return _PARSERS[t](s)
     if t == "list" and not s.startswith("["):              # natural, eye (as the tab shows a list)
-        out = []
-        for part in (x.strip() for x in s.split(",")):
-            if not part:
-                continue
-            try:
-                v = json.loads(part)
-                out.append(v if isinstance(v, (int, float)) and not isinstance(v, bool) else part)
-            except ValueError:
-                out.append(part)
-        return out
+        return _parse_list_text(s)
     if t in ("list", "dict"):
-        try:
-            v = json.loads(s)
-        except ValueError as e:
-            raise ValueError(f"expected JSON ({'[...]' if t == 'list' else '{...}'}): {e}") from None
-        if t == "list" and not isinstance(v, list):
-            raise ValueError("expected a list in [ ]")
-        if t == "dict" and not isinstance(v, dict):
-            raise ValueError("expected an object in { }")
-        return v
+        return _parse_json_of(s, t)
     if t == "str":
         return text
     # number|null, NoneType or unknown: JSON if it parses, else text
@@ -135,6 +101,64 @@ def parse_value(text: str, typ: str, default=None):
         return json.loads(s)
     except ValueError:
         return text
+
+
+def _parse_bool(s: str) -> bool:
+    """true/1/yes/on or false/0/no/off, any case."""
+    if s.lower() in ("true", "1", "yes", "on"):
+        return True
+    if s.lower() in ("false", "0", "no", "off"):
+        return False
+    raise ValueError("expected true or false")
+
+
+def _parse_int(s: str) -> int:
+    """A whole number, also written as a float with nothing after the point (4.0, 1e3)."""
+    try:
+        return int(s)
+    except ValueError:
+        f = float(s)
+        if f.is_integer():
+            return int(f)
+        raise ValueError("expected a whole number") from None
+
+
+def _parse_float(s: str) -> float:
+    """A number."""
+    try:
+        return float(s)
+    except ValueError:
+        raise ValueError("expected a number") from None
+
+
+_PARSERS = {"bool": _parse_bool, "int": _parse_int, "float": _parse_float}
+
+
+def _parse_list_text(s: str) -> list:
+    """A list typed as comma-separated items: numbers stay numbers, everything else is text."""
+    out = []
+    for part in (x.strip() for x in s.split(",")):
+        if not part:
+            continue
+        try:
+            v = json.loads(part)
+            out.append(v if isinstance(v, (int, float)) and not isinstance(v, bool) else part)
+        except ValueError:
+            out.append(part)
+    return out
+
+
+def _parse_json_of(s: str, t: str):
+    """A list or dict typed as JSON, checked to be that type."""
+    try:
+        v = json.loads(s)
+    except ValueError as e:
+        raise ValueError(f"expected JSON ({'[...]' if t == 'list' else '{...}'}): {e}") from None
+    if t == "list" and not isinstance(v, list):
+        raise ValueError("expected a list in [ ]")
+    if t == "dict" and not isinstance(v, dict):
+        raise ValueError("expected an object in { }")
+    return v
 
 
 _KINDS = {"bool": "true or false", "int": "a whole number", "float": "a number", "str": "text", "list": "a list",

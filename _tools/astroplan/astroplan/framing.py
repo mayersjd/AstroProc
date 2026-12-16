@@ -269,9 +269,28 @@ def overview(path: Path, ra0: float, dec0: float, img_info, half_rad: float, ent
         img, r_body = DS.draw(img, c, c, k, lk)
         img = DS.finder(img, c, c, r_body, lk)
         d = ImageDraw.Draw(img, "RGBA")
+    _draw_fields(d, xy, entries, chosen, mosaic, f)
+    if lk is None:                                         # the centre (a drawn body marks it itself)
+        d.ellipse([c - 3, c - 3, c + 3, c + 3], outline=(255, 255, 255), width=1)
+    _draw_compass_and_scale(d, c, k, half_rad, size, f)
+    _panel_text(d, _header_lines(title, night, entries, chosen, mosaic), f, fs)
+    if lk is not None:
+        img = DS.inset(img, lk, 0.0, r_body, "br")
+        d = ImageDraw.Draw(img, "RGBA")
+    credit = _credit_line(img_info, lk)
+    d.rectangle([0, size - 16, size, size], fill=(0, 0, 0, 170))
+    d.text((6, size - 15), credit[:170], fill=(200, 200, 200), font=_font(11))
+    img.save(path)
+    return str(path)
+
+
+def _draw_fields(d, xy, entries: list[dict], chosen: int, mosaic: list[dict], f) -> None:
+    """Every setup's field (the chosen one's mosaic panels, numbered, when it has more than one), each
+    with its top edge marked."""
     for i, e in enumerate(entries):
         col = COLOURS[i % len(COLOURS)]
-        if i == chosen and len(mosaic) > 1:
+        panels = i == chosen and len(mosaic) > 1
+        if panels:
             for p in mosaic:
                 d.polygon([xy(*q) for q in p["corners"]], outline=col + (255,), width=2)
                 cx, cy = xy(*p["centre"])
@@ -279,13 +298,14 @@ def overview(path: Path, ra0: float, dec0: float, img_info, half_rad: float, ent
         else:
             d.polygon([xy(*q) for q in e["corners"]], outline=col + (255,), width=3 if i == chosen else 2)
         top = e["corners"][0], e["corners"][1]              # mark the frame's top edge (the mosaic's)
-        if i == chosen and len(mosaic) > 1:
+        if panels:
             top = mosaic[0]["corners"][0], mosaic[e["cols"] - 1]["corners"][1]
         (x0, y0), (x1, y1) = xy(*top[0]), xy(*top[1])
         d.line([x0, y0, x1, y1], fill=col, width=5 if i == chosen else 3)
-    if lk is None:                                         # the centre (a drawn body marks it itself)
-        d.ellipse([c - 3, c - 3, c + 3, c + 3], outline=(255, 255, 255), width=1)
-    # compass and scale
+
+
+def _draw_compass_and_scale(d, c: float, k: float, half_rad: float, size: int, f) -> None:
+    """N and E at the edges, and a scale bar of a round size bottom left."""
     d.text((c - 5, 6), "N", fill=(240, 240, 240), font=f)
     d.text((6, c - 9), "E", fill=(240, 240, 240), font=f)
     deg = _nice_bar(math.degrees(half_rad))
@@ -293,24 +313,26 @@ def overview(path: Path, ra0: float, dec0: float, img_info, half_rad: float, ent
     d.rectangle([20, size - 64, 40 + max(one, 60), size - 20], fill=(0, 0, 0, 140))
     d.line([30, size - 30, 30 + one, size - 30], fill=(235, 235, 235), width=2)
     d.text((30, size - 56), f"{deg:g}°" if deg >= 1 else f"{deg * 60:.0f}'", fill=(235, 235, 235), font=f)
+
+
+def _header_lines(title: str, night: dict, entries: list[dict], chosen: int, mosaic: list[dict]) -> list:
+    """The title, then each setup's field and scale (with the chosen one's panels), in its colour."""
     head = [f"{title}  {night.get('when', '')}"]
     for i, e in enumerate(entries):
         s = e["setup"]
         fw, fh = s.field_deg
         head.append((f"{s.name}: {fw:.2f} x {fh:.2f}°, {s.scale_arcsec_px:.2f}\"/px"
                      + (f", {e['cols']}x{e['rows']} panels" if i == chosen and len(mosaic) > 1 else ""), i))
-    _panel_text(d, head, f, fs)
-    if lk is not None:
-        img = DS.inset(img, lk, 0.0, r_body, "br")
-        d = ImageDraw.Draw(img, "RGBA")
+    return head
+
+
+def _credit_line(img_info, lk) -> str:
+    """Where the sky image (and a drawn body's look) came from."""
     credit = (f"{img_info.label}: {img_info.credit}. {img_info.service or 'hips2fits (CDS)'}" if img_info else
               "no sky image (offline or not reachable): catalogue objects only")
     if lk is not None:
         credit = f"{DS.credit(lk)}; stars: " + credit
-    d.rectangle([0, size - 16, size, size], fill=(0, 0, 0, 170))
-    d.text((6, size - 15), credit[:170], fill=(200, 200, 200), font=_font(11))
-    img.save(path)
-    return str(path)
+    return credit
 
 
 def _panel_text(d, head, f, fs):

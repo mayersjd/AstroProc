@@ -101,12 +101,27 @@ for either is placed by time between the frames around it [23].
 The test recovers the Moon's speed within 0.08 px/s and the field's rotation within 0.0012°/s, and
 places one run by time [25].
 
+When the site is known, the track's speed comes from the ephemeris, with its direction still fitted
+(`hdr.moon_speed`) [26]. The speed is the change of the Sun-Moon separation over two minutes around
+the eclipse's maximum, seen from the site, in lunar radii per second, times the Moon's measured radius
+[27]. The report gives both the fitted and the ephemeris speed, the time span of the trusted frames,
+and how far apart each Moon-placed run's frames put the same point [26].
+
+**Why the ephemeris speed.** The track places every frame that ECC couldn't align, often the runs near
+second and third contact, which supply the prominences and the innermost corona. When the trusted
+frames span only part of totality, the fitted speed is the least certain part of the track, and its
+error grows with the time to the frames placed by it. The test fits trusted frames over 20 s with
+0.3 px of noise: 100 s away the fitted track is off by 1.5 px, the track at the true speed by under half
+that [28]. The Moon's limb fits themselves are within 0.1 px of the synthetic scene's truth, and the
+HDR test now checks every frame's placement against the true geometry: median under 0.5 px, none over
+2.5 px [29]. The alternative, `fit`, needs no site, and is what runs without one.
+
 **Why.** In log brightness, a different exposure only adds a constant, and the ECC criterion ignores
 a change of level and contrast between images, so frames of very different exposure line up [24].
 Masking by normalised convolution keeps the saturated core and the Moon's edge from pulling the
-alignment. The common alternative is Druckmüller's phase correlation [26], which finds rotation
+alignment. The common alternative is Druckmüller's phase correlation [30], which finds rotation
 and scale as well; it has been described as needing its starting parameters set by hand, so it is hard
-to run without a person [27]. The Moon's track is a check that costs nothing, since the Moon moves
+to run without a person [31]. The Moon's track is a check that costs nothing, since the Moon moves
 in a straight line at a steady speed over a few minutes.
 
 ### Stacking each exposure run
@@ -115,7 +130,7 @@ Each run is stacked at full resolution as a sigma-clipped (`hdr.clip_sigma`, 2.5
 warped frames. Pixels that were saturated, outside the image circle or behind the Moon in that frame are
 left out. Each frame is scaled to the run's middle frame first, for haze, and its weight tapers as its raw
 level nears clipping. Rejection only acts where at least 3 frames are usable, and never tighter than
-the expected photon and read noise [28].
+the expected photon and read noise [32].
 
 **Why.** Leaving out what the Moon covered in each frame keeps a dark crescent from forming along the
 limb as the Moon moves. Thin cloud changes a frame's brightness by tens of percent within a run, and
@@ -127,17 +142,17 @@ gradients.
 
 Each run's true exposure is measured from where it overlaps the runs up to three exposure steps away,
 and the exposures of all runs are solved together by least squares in log brightness; this also corrects
-shutter error and changing haze [29][30]. A smooth correction across the field, on a scale of
+shutter error and changing haze [33][34]. A smooth correction across the field, on a scale of
 `hdr.gain_match_scale` (0.08 lunar radii), removes differences that haze across the sky or the flat's edge
-leave between runs [31]. Each run hands over to the next shorter one where its response falls
-1.5 % behind it, since a sensor's response compresses before clipping [32]. The runs are combined
+leave between runs [35]. Each run hands over to the next shorter one where its response falls
+1.5 % behind it, since a sensor's response compresses before clipping [36]. The runs are combined
 with weights for the least noise, each tapering as it nears saturation and near the edges of its
-coverage [33].
+coverage [37].
 
 The test eclipse has drift, field rotation and a moving Moon. Its 8-run ladder has ±12 % shutter errors,
 ±15 % haze from frame to frame, and haze gradients across the sky up to 8 %. One run's response
 compresses from 45 % of full scale, and there are skylight, saturation and vignetting. Against the truth, the test requires
-[34]:
+[38]:
 
 - each run's measured exposure within 3 % plus the haze gradient;
 - the merged brightness within 6 % at every distance from 1.0 to 3.0 solar radii;
@@ -148,10 +163,10 @@ compresses from 45 % of full scale, and there are skylight, saturation and vigne
 setting by several percent, and haze changes during totality, so the nominal exposure would leave steps
 between runs. Measuring each run against its neighbours where both are well exposed gives the true ratio.
 This is Debevec and Malik's approach of recovering radiance from differently exposed photographs, with
-the camera's raw response taken as linear up to its knee [35]. Solving all the pairs together, instead
+the camera's raw response taken as linear up to its knee [39]. Solving all the pairs together, instead
 of chaining neighbour to neighbour, keeps one poorly measured pair (a small overlap, haze changing
 between two runs) from shifting every run beyond it. In the test, one pair measured 20 % off leaves the
-chained exposures 20 % off and the joint ones within 6 %, and the pair is reported [36]. A pair far off
+chained exposures 20 % off and the joint ones within 6 %, and the pair is reported [40]. A pair far off
 the joint solution, or two shutter speeds of 1/60 s or longer that differ by more than 20 %, is reported
 as a warning; mechanical shutters are accurate at those speeds, so such a difference points to haze or
 cloud. The alternative, the chain alone, needs no redundant overlaps but has no way to tell a bad pair.
@@ -160,29 +175,86 @@ cloud. The alternative, the chain alone, needs no redundant overlaps but has no 
 
 **Natural:** the inner corona is made neutral white, then mildly compressed toward the limb out to
 `hdr.natural_compression_radius` (2.2 lunar radii), then given an asinh tone curve with its colour kept.
-The sky's black point comes from beyond that radius [37]. **Enhanced:** radial normalisation (NRGF)
-plus multi-scale detail in log space [38][39]. Where the signal-to-noise falls from 25 to 6,
-the image fades to black [40].
+The sky's black point comes from beyond that radius [41]. Streamers and loops up to `hdr.natural_local_contrast_scale` (0.15 lunar radii) are brought out a little, by `hdr.natural_local_contrast` (1.5) [42]. **Enhanced:** radial normalisation (NRGF)
+plus multi-scale detail in log space [43][44]. Where the signal-to-noise falls from 25 to 6,
+the image fades to black [45]. Near the edge of the data it also fades out over `hdr.fade_edge`
+(0.25 lunar radii), measured toward the Sun from a smooth line that follows how far the data reaches in
+each direction [46].
 
 **Why.** The eye sees the corona's inner structure and its long outer streamers together, which no
 single tone curve can show. NRGF subtracts the typical brightness at each distance from the Sun and
 divides by its spread, which takes out the steep fall with distance and shows the structure at every
-height [39]. The detail step follows the spirit of Druckmüller's adaptive filters, which bring out
-fine structure much as the eye adapts [41][38]. The common alternative is unsharp
+height [44]. The detail step follows the spirit of Druckmüller's adaptive filters, which bring out
+fine structure much as the eye adapts [47][43]. The common alternative is unsharp
 masking with a radially blurred mask, which Druckmüller's adaptive filters were made to improve on
-[41].
+[47].
+
+Next to the black disk, the radial profile is measured from the Moon's edge outward, and the detail
+filters see the corona's falloff continued into the disk [48]. A blur that ignores the disk averages
+only the dimmer side of the steep falloff, so every detail filter would come out positive there and draw
+a bright ring along the limb. The test renders a smooth corona with no structure, and requires the
+enhanced look within 4 px of the disk to stay within 0.05 of its level 10 to 40 px out [49].
+The alternative, leaving the band next to the limb out of the detail step, would also hide the
+prominences' bases and the innermost loops there.
+
+**Why the natural look has some local contrast.** A tone curve alone leaves the corona a smooth
+glow, while the eye at totality sees its streamers. The natural look multiplies the brightness by
+exp(1.5 × structure), where structure is the log brightness less its radial profile and less a
+Gaussian blur of 0.15 lunar radii [42]. Taking out the radial profile first keeps the steep fall with
+distance from counting as structure, so the limb gets no halo. The tone curve's black point and range
+are measured before the gain, so the brightness at each distance stays the same. The test adds a narrow,
+faint streamer to a smooth corona, and requires its contrast to rise by at least 25 %, the mean
+brightness to stay within 2 %, and the step at the limb to change by less than 0.02 [50]. The
+alternatives are the plain tone curve (`hdr.natural_local_contrast` 0) and the enhanced look, which
+normalises the radial falloff completely [44].
+
+**Why the enhanced look is smoothed where it is noisy.** NRGF divides by the spread of brightness at
+each distance. In a faint, smooth stretch of corona that spread is mostly noise, so NRGF stretches the
+noise to the same contrast as structure. Before NRGF and the detail step, the log image is smoothed
+only where its noise per pixel, measured from the image, is above `hdr.enhanced_denoise` (0.001), with
+the blur that brings it down to that level [51]. Small dark clusters, pixels more than three noise
+sigma under their 5 x 5 median, are filled in before both looks, because the log scale turns them into
+black specks [51]. The test adds 1 % noise, one faint streamer and dark specks to a synthetic corona.
+It requires the grain to drop by at least a third, the streamer's contrast to stay within 5 %, and the
+specks to be gone [52]. The usual alternatives are wavelet thresholding and non-local means, which
+keep more fine detail at the same noise but cost much more computation on a 20-megapixel image [53].
+
+**Why the edge fades along a smooth line.** The edge of the data is the telescope's image circle or
+the frame's border, and the last pixels inside an image circle are the noisiest, because the flat field
+is dim there. A fade that follows the coverage mask itself traces that noise as a ragged line. Along each
+ray from the Sun, the edge is where the data stops for at least 0.1 lunar radii, taken as the lowest
+value within 3° and smoothed. The test puts an image circle off the Sun's centre with noise growing
+toward its rim, and requires the fade from 90 % to 10 % to take at least 0.1 lunar radii in every
+direction, and nothing to show within 10 px of the data's edge [54]. The alternative, a circle around
+the Sun at the data's shortest reach, would throw away the corona wherever the data reaches further.
+
+### The black Moon's size
+
+By default the black Moon is drawn as at mid-totality. The Moon looks about 5 % larger than the Sun,
+so a band above the solar limb stays hidden, with the bases of the prominences. The frames near second
+and third contact record part of that band, each on its own side. With `hdr.moon_disk` `sun`, the black
+disk goes down to where the stack's good data stops in each direction, but never below the solar limb;
+`prominences` does the same only in the directions of a prominence [55]. The Sun's radius is the
+Moon's measured radius times the ratio of their apparent radii from the ephemeris [56].
+
+**Why.** No single moment of totality shows a prominence's base on both sides, so `sun` and
+`prominences` show what was recorded over the whole of totality, as a composite. That is why `moon`
+stays the default. The test puts a prominence whose base lies under the Moon's edge, with data there on
+one side only. It requires `moon` to hide the base, `sun` and `prominences` to show it, `prominences` to
+leave the corona elsewhere unchanged, and nothing to show inside the solar limb [57]. The alternative,
+a disk at the solar limb all round, would show black gaps wherever no frame recorded the band.
 
 ### The earthshine Moon
 
 The Moon is stacked from the longest exposures, aligned on the Moon itself, with the same saturation
 tapering and haze scaling as the corona stacks. Light scattered from the bright corona over the Moon's
-face is modelled as a smooth radial profile plus angular terms, and taken out [42]. The test
+face is modelled as a smooth radial profile plus angular terms, and taken out [58]. The test
 requires the result to correlate with the true lunar pattern above 0.9, with a contrast-to-noise above 5
-[34].
+[38].
 
 **Why.** The Moon's face during totality is lit only by sunlight reflected from Earth, far fainter than
 the corona beside it, and light scattered from the corona would otherwise cover it. The test's measure
-of detail-to-noise is what tells whether anything real is left [34].
+of detail-to-noise is what tells whether anything real is left [38].
 
 ## An annular eclipse
 
@@ -190,22 +262,22 @@ Every frame is taken through the solar filter, so the ring of fire is photograph
 phases. The Sun and the Moon are fitted in every frame, and the Moon's motion across the Sun as a
 straight line in time, which gives greatest eclipse and the internal contacts. The sharpest frames near
 greatest eclipse, taken while the Moon moved at most `ring.max_motion_px` (1 px), are stacked
-[43]. `ring_enhanced` divides out limb darkening, `I ∝ 1 − u(1 − μ)`, fitted on the ring, to show
-sunspots and faculae [43][44]. The tests recover the Moon's speed within 10 % and the contact
-times within 5 s on a synthetic annular eclipse [45].
+[59]. `ring_enhanced` divides out limb darkening, `I ∝ 1 − u(1 − μ)`, fitted on the ring, to show
+sunspots and faculae [59][60]. The tests recover the Moon's speed within 10 % and the contact
+times within 5 s on a synthetic annular eclipse [61].
 
 **Why.** A ring's edges are sharp only while the Moon hasn't moved, so the stack is limited by the
 Moon's motion. Limb darkening, the Sun's disc dimming toward its edge, hides faint structure near the
-limb; a linear law fitted on the ring itself is the simplest that removes it [44].
+limb; a linear law fitted on the ring itself is the simplest that removes it [60].
 
 ## A lunar eclipse
 
 Frames are grouped into moments: brackets taken less than `lunar.bracket_gap_s` (30 s) apart. Each
 moment's frames are aligned on the Moon's centre and merged per unit exposure, each pixel weighted by its
-photons and left out where saturated [46]. One tone curve per moment keeps the sunlit part near white
+photons and left out where saturated [62]. One tone curve per moment keeps the sunlit part near white
 and the deepest shadow at `lunar.shadow_level`, by default 18 % of it, with colour balanced on the sunlit Moon
-[47]. Each moment's umbral coverage is measured, and compared with the ephemeris it sets the
-camera clock [46][48]. The test requires the coverage of every moment within 0.08 of the
+[63]. Each moment's umbral coverage is measured, and compared with the ephemeris it sets the
+camera clock [62][64]. The test requires the coverage of every moment within 0.08 of the
 ephemeris, the clock within 60 s and the camera's angle within 1.5° [11].
 
 **Why.** The sunlit part of the Moon is hundreds to thousands of times brighter than the part in the
@@ -216,19 +288,19 @@ the red umbra beside the lit limb, as the eye sees it.
 
 1. **The camera clock:** the middle of totality in the frames is matched with mid-totality at the site,
    then refined from the partial phases' measured Sun–Moon separation; a phase whose Moon fit disagrees
-   with the rest is left out [49].
+   with the rest is left out [65].
 2. **The phases:** `composite.phases` (10) moments, evenly spread from first contact to last; around each,
-   the frames within `composite.stack_window_s` (30 s) are aligned on the Sun's disc and stacked [50].
+   the frames within `composite.stack_window_s` (30 s) are aligned on the Sun's disc and stacked [66].
 3. **The camera's angle:** the direction from the Sun to the Moon in each phase, compared with the
-   ephemeris, gives the camera's angle on the sky and its drift [51].
+   ephemeris, gives the camera's angle on the sky and its drift [67].
 4. **Mirroring:** both the plain and the mirrored fit are tried. When the Moon's track misses the Sun's
    centre, the wrong one fits tens of degrees worse and the eclipse decides; when it crosses near the
    centre, the two fit within a degree, and the gear setup's **Mirrored** box decides. The eclipse
-   decides when the wrong fit is at least 3 times and 2° worse [51].
+   decides when the wrong fit is at least 3 times and 2° worse [67].
 
 The tests set a wrong camera clock and a drifting camera. The clock is recovered within 3 s, the angle
 within 1° and its drift within 0.5° an hour. The Moon's direction is within 2° in at least 9 of the 10
-phase pictures [52]. The mirroring rule is tested on central, partial-only and lunar eclipses [53].
+phase pictures [68]. The mirroring rule is tested on central, partial-only and lunar eclipses [69].
 
 **Why.** Camera clocks are rarely right to the second, and the composite needs each phase's true time to
 lay the suns along their real track. The eclipse's own geometry, measured in the photographs, is a
@@ -239,15 +311,15 @@ turned, which is why a central eclipse can't tell mirroring apart and the gear s
 
 The Sun is held still in the frame, turned zenith-up. Partial phases are stacked a few frames at a time,
 each centred on a clean Sun built from all the stacks by correlation over shifts up to 4 % of the Sun's
-radius [54]. The Moon is cut out along one smooth path fitted through all its measured positions
-[55]. In totality each real frame is put in the HDR's brightness units, with the HDR result filling
-saturated or faint parts and one tone curve for all [56].
+radius [70]. The Moon is cut out along one smooth path fitted through all its measured positions
+[71]. In totality each real frame is put in the HDR's brightness units, with the HDR result filling
+saturated or faint parts and one tone curve for all [72].
 
 The test, through seeing and in bursts, requires the Sun to stay within 0.5 px, the Moon's path within
-2° of the ephemeris's direction, totality's brightness steady within 3 %, and visible beads [57].
+2° of the ephemeris's direction, totality's brightness steady within 3 %, and visible beads [73].
 
 **Why.** Fits of the Sun's limb on hazy or blurred stacks wobble by several pixels, and a gradient
-search such as ECC wanders on a smooth, featureless disc [54]. Correlating with a clean Sun uses
+search such as ECC wanders on a smooth, featureless disc [70]. Correlating with a clean Sun uses
 its limb and sunspots together. One smooth path through all of the Moon's positions is steadier than any
 single measurement. Putting every totality frame in the same brightness units keeps exposures that
 differ 500-fold from flickering.
@@ -255,11 +327,11 @@ differ 500-fold from flickering.
 ## The image scale from the eclipse
 
 The Moon's radius during totality or annularity, or the Sun's fitted in the partial phases, against its
-apparent size from the ephemeris gives the image scale [58]. For each frame, the limb is where
+apparent size from the ephemeris gives the image scale [74]. For each frame, the limb is where
 the brightness is half-way between the disc and the sky, in each direction. A frame counts when that was
-found over at least 180° of the limb, with its points within 0.4 % of a circle [59]. The tests
+found over at least 180° of the limb, with its points within 0.4 % of a circle [75]. The tests
 recover a known telescope's focal length within 1 %, and a 3 % slip in the spacing halfway through
-[60]; the gear check finds a setup's focal length within 2 % [61].
+[76]; the gear check finds a setup's focal length within 2 % [77].
 
 **Why.** An eclipse needs no stars to measure its scale: the Sun and the Moon are discs of known size.
 Taking the limb at the half-way level makes the measurement independent of the exposure and the haze.
@@ -291,39 +363,55 @@ Taking the limb at the half-way level makes the measurement independent of the e
 23. Code: [`eclipseproc/align.py, solve`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/align.py#L214) and [`align_pair`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/align.py#L129).
 24. G. D. Evangelidis and E. Z. Psarakis (2008), "Parametric image alignment using enhanced correlation coefficient maximization", *IEEE Transactions on Pattern Analysis and Machine Intelligence* 30(10), 1858-1865, [doi:10.1109/TPAMI.2008.113](https://doi.org/10.1109/TPAMI.2008.113).
 25. Test: [`eclipseproc/tests/hdr_check.py, the Moon's track and the field rotation`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L245-L246), and [`a run placed by time`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L312).
-26. M. Druckmüller (2009), "Phase correlation method for the alignment of total solar eclipse images", *The Astrophysical Journal* 706, 1605-1608, [2009ApJ...706.1605D](https://ui.adsabs.harvard.edu/abs/2009ApJ...706.1605D).
-27. "Mapping ground-based coronagraphic images to Helioprojective-Cartesian coordinate system by image registration" (2025), [arXiv:2507.17670](https://arxiv.org/abs/2507.17670): its review of eclipse alignment methods.
-28. Code: [`eclipseproc/hdr.py, _stack_run`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L172).
-29. Code: [`eclipseproc/hdr.py, exposure_factors`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L295).
-30. Code: [`eclipseproc/hdr.py, _pair_ratio and exposure_factors`](https://github.com/mayersjd/AstroProc/blob/605441024e3dae7fc0639d9c9f6b793e33a18edc/_tools/eclipseproc/eclipseproc/hdr.py#L295-L374).
-31. Code: [`eclipseproc/hdr.py, gain_fields`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L340).
-32. Code: [`eclipseproc/hdr.py, linearity`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L416).
-33. Code: [`eclipseproc/hdr.py, merge`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L469).
-34. Test: [`eclipseproc/tests/hdr_check.py, exposures`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L235), [`brightness and seams`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L297-L298), [`structure`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L304) and [`the earthshine`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L315), [`its pattern`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L339).
-35. P. E. Debevec and J. Malik (1997), "Recovering high dynamic range radiance maps from photographs", *Proceedings of SIGGRAPH 97*, 369-378, [doi:10.1145/258734.258884](https://doi.org/10.1145/258734.258884).
-36. Test: [`eclipseproc/tests/exposure_factors_check.py, check_shutter_errors and check_one_bad_pair`](https://github.com/mayersjd/AstroProc/blob/605441024e3dae7fc0639d9c9f6b793e33a18edc/_tools/eclipseproc/tests/exposure_factors_check.py#L37-L72).
-37. Code: [`eclipseproc/render.py, look_natural`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L240) and [`natural_params`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L183).
-38. Code: [`eclipseproc/render.py, look_enhanced`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L305) and [`its note`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L7-L8).
-39. H. Morgan, S. R. Habbal and R. Woo (2006), "The depiction of coronal structure in white-light images", *Solar Physics* 236, 263-272, [doi:10.1007/s11207-006-0113-6](https://doi.org/10.1007/s11207-006-0113-6).
-40. Code: [`eclipseproc/render.py, quality_map`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L82).
-41. M. Druckmüller, V. Rušin and M. Minarovjech (2006), "A new numerical method of total solar eclipse photography processing", *Contributions of the Astronomical Observatory Skalnaté Pleso* 36, 131-148, [2006CoSka..36..131D](https://ui.adsabs.harvard.edu/abs/2006CoSka..36..131D).
-42. Code: [`eclipseproc/render.py, earthshine_layer`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L398).
-43. Code: [`eclipseproc/ring.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/ring.py#L1-L26) and [`the limb darkening`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/ring.py#L141-L142).
-44. D. F. Gray (2005), *The Observation and Analysis of Stellar Photospheres*, 3rd edition, Cambridge University Press: limb darkening.
-45. Test: [`eclipseproc/tests/annular_check.py, the Moon's speed and the contacts`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/annular_check.py#L197-L198).
-46. Code: [`eclipseproc/lunar.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/lunar.py#L1-L23) and [`merge_moment`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/lunar.py#L136).
-47. Code: [`eclipseproc/lunar.py, tone`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/lunar.py#L310).
-48. Code: [`eclipseproc/composite.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L1-L23).
-49. Code: [`eclipseproc/composite.py, solve_clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L285).
-50. Code: [`eclipseproc/composite.py, _stack_phase`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L73).
-51. Code: [`eclipseproc/composite.py, solve_camera_angle`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L212).
-52. Test: [`eclipseproc/tests/composite_check.py, the clock and the camera's angle`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/composite_check.py#L170-L176), and [`the Moon's direction`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/composite_check.py#L191).
-53. Test: [`eclipseproc/tests/mirror_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/mirror_check.py).
-54. Code: [`eclipseproc/timelapse.py, _align_shift`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/timelapse.py#L231).
-55. Code: [`eclipseproc/timelapse.py, _moon_track`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/timelapse.py#L314) and [`_path_model`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/timelapse.py#L272).
-56. Code: [`eclipseproc/timelapse.py, _totality_frames`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/timelapse.py#L712).
-57. Test: [`eclipseproc/tests/timelapse_check.py, the Sun held still`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/timelapse_check.py#L314), [`the Moon's path`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/timelapse_check.py#L321), [`totality steady`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/timelapse_check.py#L326) and [`the beads`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/timelapse_check.py#L334).
-58. Code: [`eclipseproc/inventory.py, plate_scale`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/inventory.py#L493).
-59. Code: [`eclipseproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/gearcheck.py).
-60. Test: [`eclipseproc/tests/frame_focal_check.py, a known telescope`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/frame_focal_check.py#L110) and [`a 3 % slip`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/frame_focal_check.py#L123).
-61. Test: [`eclipseproc/tests/gear_check.py, the focal length from the Moon`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/gear_check.py#L122).
+26. Code: [`eclipseproc/align.py, _track`](https://github.com/mayersjd/AstroProc/blob/aa159b6e7bf5b83ff5b4708b375b401f426d0f44/_tools/eclipseproc/eclipseproc/align.py#L205-L222), [`its use in solve`](https://github.com/mayersjd/AstroProc/blob/aa159b6e7bf5b83ff5b4708b375b401f426d0f44/_tools/eclipseproc/eclipseproc/align.py#L426) and [`_run_spread`](https://github.com/mayersjd/AstroProc/blob/aa159b6e7bf5b83ff5b4708b375b401f426d0f44/_tools/eclipseproc/eclipseproc/align.py#L375-L395).
+27. Code: [`eclipseproc/hdr.py, moon_speed_px`](https://github.com/mayersjd/AstroProc/blob/aa159b6e7bf5b83ff5b4708b375b401f426d0f44/_tools/eclipseproc/eclipseproc/hdr.py#L778-L818) and [`its use in run_hdr`](https://github.com/mayersjd/AstroProc/blob/aa159b6e7bf5b83ff5b4708b375b401f426d0f44/_tools/eclipseproc/eclipseproc/hdr.py#L847).
+28. Test: [`eclipseproc/tests/align_track_check.py, check_track_speed`](https://github.com/mayersjd/AstroProc/blob/aa159b6e7bf5b83ff5b4708b375b401f426d0f44/_tools/eclipseproc/tests/align_track_check.py#L20-L37) and [`check_speed_from_ephemeris`](https://github.com/mayersjd/AstroProc/blob/aa159b6e7bf5b83ff5b4708b375b401f426d0f44/_tools/eclipseproc/tests/align_track_check.py#L40-L54).
+29. Test: [`eclipseproc/tests/hdr_check.py, every frame's placement`](https://github.com/mayersjd/AstroProc/blob/aa159b6e7bf5b83ff5b4708b375b401f426d0f44/_tools/eclipseproc/tests/hdr_check.py#L244-L253).
+30. M. Druckmüller (2009), "Phase correlation method for the alignment of total solar eclipse images", *The Astrophysical Journal* 706, 1605-1608, [2009ApJ...706.1605D](https://ui.adsabs.harvard.edu/abs/2009ApJ...706.1605D).
+31. "Mapping ground-based coronagraphic images to Helioprojective-Cartesian coordinate system by image registration" (2025), [arXiv:2507.17670](https://arxiv.org/abs/2507.17670): its review of eclipse alignment methods.
+32. Code: [`eclipseproc/hdr.py, _stack_run`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L172).
+33. Code: [`eclipseproc/hdr.py, exposure_factors`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L295).
+34. Code: [`eclipseproc/hdr.py, _pair_ratio and exposure_factors`](https://github.com/mayersjd/AstroProc/blob/605441024e3dae7fc0639d9c9f6b793e33a18edc/_tools/eclipseproc/eclipseproc/hdr.py#L295-L374).
+35. Code: [`eclipseproc/hdr.py, gain_fields`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L340).
+36. Code: [`eclipseproc/hdr.py, linearity`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L416).
+37. Code: [`eclipseproc/hdr.py, merge`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L469).
+38. Test: [`eclipseproc/tests/hdr_check.py, exposures`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L235), [`brightness and seams`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L297-L298), [`structure`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L304) and [`the earthshine`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L315), [`its pattern`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L339).
+39. P. E. Debevec and J. Malik (1997), "Recovering high dynamic range radiance maps from photographs", *Proceedings of SIGGRAPH 97*, 369-378, [doi:10.1145/258734.258884](https://doi.org/10.1145/258734.258884).
+40. Test: [`eclipseproc/tests/exposure_factors_check.py, check_shutter_errors and check_one_bad_pair`](https://github.com/mayersjd/AstroProc/blob/605441024e3dae7fc0639d9c9f6b793e33a18edc/_tools/eclipseproc/tests/exposure_factors_check.py#L37-L72).
+41. Code: [`eclipseproc/render.py, look_natural`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L240) and [`natural_params`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L183).
+42. Code: [`eclipseproc/render.py, natural_local_contrast`](https://github.com/mayersjd/AstroProc/blob/c4464e51805c50d876ce57c1a72393885b3fadf6/_tools/eclipseproc/eclipseproc/render.py#L409-L436), [`look_natural`](https://github.com/mayersjd/AstroProc/blob/c4464e51805c50d876ce57c1a72393885b3fadf6/_tools/eclipseproc/eclipseproc/render.py#L318-L328) and [`its use in render_all`](https://github.com/mayersjd/AstroProc/blob/c4464e51805c50d876ce57c1a72393885b3fadf6/_tools/eclipseproc/eclipseproc/render.py#L770-L771).
+43. Code: [`eclipseproc/render.py, look_enhanced`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L305) and [`its note`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L7-L8).
+44. H. Morgan, S. R. Habbal and R. Woo (2006), "The depiction of coronal structure in white-light images", *Solar Physics* 236, 263-272, [doi:10.1007/s11207-006-0113-6](https://doi.org/10.1007/s11207-006-0113-6).
+45. Code: [`eclipseproc/render.py, quality_map`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L82).
+46. Code: [`eclipseproc/render.py, _edge_radius`](https://github.com/mayersjd/AstroProc/blob/48cc1fc1c9d5970501073a2f290ea0a6c380b70a/_tools/eclipseproc/eclipseproc/render.py#L123-L158) and [`its use in quality_map`](https://github.com/mayersjd/AstroProc/blob/48cc1fc1c9d5970501073a2f290ea0a6c380b70a/_tools/eclipseproc/eclipseproc/render.py#L188-L195).
+47. M. Druckmüller, V. Rušin and M. Minarovjech (2006), "A new numerical method of total solar eclipse photography processing", *Contributions of the Astronomical Observatory Skalnaté Pleso* 36, 131-148, [2006CoSka..36..131D](https://ui.adsabs.harvard.edu/abs/2006CoSka..36..131D).
+48. Code: [`eclipseproc/render.py, _extend_into_disk`](https://github.com/mayersjd/AstroProc/blob/38902c4c77db419d99edf51598146c8b9a213e18/_tools/eclipseproc/eclipseproc/render.py#L336-L357) and [`its use in look_enhanced`](https://github.com/mayersjd/AstroProc/blob/38902c4c77db419d99edf51598146c8b9a213e18/_tools/eclipseproc/eclipseproc/render.py#L377).
+49. Test: [`eclipseproc/tests/render_check.py, check_enhanced_limb`](https://github.com/mayersjd/AstroProc/blob/38902c4c77db419d99edf51598146c8b9a213e18/_tools/eclipseproc/tests/render_check.py#L38-L55).
+50. Test: [`eclipseproc/tests/render_check.py, check_natural_local_contrast`](https://github.com/mayersjd/AstroProc/blob/c4464e51805c50d876ce57c1a72393885b3fadf6/_tools/eclipseproc/tests/render_check.py#L133-L163).
+51. Code: [`eclipseproc/render.py, reject_dark_specks and denoise_log`](https://github.com/mayersjd/AstroProc/blob/aca12b81b8a00cc57d4213390306534ee168441d/_tools/eclipseproc/eclipseproc/render.py#L407-L446), [`their use in look_enhanced`](https://github.com/mayersjd/AstroProc/blob/aca12b81b8a00cc57d4213390306534ee168441d/_tools/eclipseproc/eclipseproc/render.py#L464) and [`in render_all`](https://github.com/mayersjd/AstroProc/blob/aca12b81b8a00cc57d4213390306534ee168441d/_tools/eclipseproc/eclipseproc/render.py#L735).
+52. Test: [`eclipseproc/tests/render_check.py, check_enhanced_noise`](https://github.com/mayersjd/AstroProc/blob/aca12b81b8a00cc57d4213390306534ee168441d/_tools/eclipseproc/tests/render_check.py#L92-L130).
+53. A. Buades, B. Coll and J.-M. Morel (2005), "A review of image denoising algorithms, with a new one", *Multiscale Modeling & Simulation* 4(2), 490-530, [doi:10.1137/040616024](https://doi.org/10.1137/040616024).
+54. Test: [`eclipseproc/tests/render_check.py, check_edge_fade`](https://github.com/mayersjd/AstroProc/blob/48cc1fc1c9d5970501073a2f290ea0a6c380b70a/_tools/eclipseproc/tests/render_check.py#L58-L89).
+55. Code: [`eclipseproc/render.py, disk_radius`](https://github.com/mayersjd/AstroProc/blob/cd1b3851ed483e14d31c19f95f9186aa688f98fe/_tools/eclipseproc/eclipseproc/render.py#L545-L585) and [`its use in render_all`](https://github.com/mayersjd/AstroProc/blob/cd1b3851ed483e14d31c19f95f9186aa688f98fe/_tools/eclipseproc/eclipseproc/render.py#L828-L831).
+56. Code: [`eclipseproc/hdr.py, sun_radius_px`](https://github.com/mayersjd/AstroProc/blob/cd1b3851ed483e14d31c19f95f9186aa688f98fe/_tools/eclipseproc/eclipseproc/hdr.py#L779-L799).
+57. Test: [`eclipseproc/tests/render_check.py, check_moon_disk`](https://github.com/mayersjd/AstroProc/blob/cd1b3851ed483e14d31c19f95f9186aa688f98fe/_tools/eclipseproc/tests/render_check.py#L166-L203).
+58. Code: [`eclipseproc/render.py, earthshine_layer`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/render.py#L398).
+59. Code: [`eclipseproc/ring.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/ring.py#L1-L26) and [`the limb darkening`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/ring.py#L141-L142).
+60. D. F. Gray (2005), *The Observation and Analysis of Stellar Photospheres*, 3rd edition, Cambridge University Press: limb darkening.
+61. Test: [`eclipseproc/tests/annular_check.py, the Moon's speed and the contacts`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/annular_check.py#L197-L198).
+62. Code: [`eclipseproc/lunar.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/lunar.py#L1-L23) and [`merge_moment`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/lunar.py#L136).
+63. Code: [`eclipseproc/lunar.py, tone`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/lunar.py#L310).
+64. Code: [`eclipseproc/composite.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L1-L23).
+65. Code: [`eclipseproc/composite.py, solve_clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L285).
+66. Code: [`eclipseproc/composite.py, _stack_phase`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L73).
+67. Code: [`eclipseproc/composite.py, solve_camera_angle`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/composite.py#L212).
+68. Test: [`eclipseproc/tests/composite_check.py, the clock and the camera's angle`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/composite_check.py#L170-L176), and [`the Moon's direction`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/composite_check.py#L191).
+69. Test: [`eclipseproc/tests/mirror_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/mirror_check.py).
+70. Code: [`eclipseproc/timelapse.py, _align_shift`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/timelapse.py#L231).
+71. Code: [`eclipseproc/timelapse.py, _moon_track`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/timelapse.py#L314) and [`_path_model`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/timelapse.py#L272).
+72. Code: [`eclipseproc/timelapse.py, _totality_frames`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/timelapse.py#L712).
+73. Test: [`eclipseproc/tests/timelapse_check.py, the Sun held still`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/timelapse_check.py#L314), [`the Moon's path`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/timelapse_check.py#L321), [`totality steady`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/timelapse_check.py#L326) and [`the beads`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/timelapse_check.py#L334).
+74. Code: [`eclipseproc/inventory.py, plate_scale`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/inventory.py#L493).
+75. Code: [`eclipseproc/gearcheck.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/gearcheck.py).
+76. Test: [`eclipseproc/tests/frame_focal_check.py, a known telescope`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/frame_focal_check.py#L110) and [`a 3 % slip`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/frame_focal_check.py#L123).
+77. Test: [`eclipseproc/tests/gear_check.py, the focal length from the Moon`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/gear_check.py#L122).

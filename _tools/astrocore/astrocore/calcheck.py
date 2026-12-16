@@ -289,53 +289,77 @@ def _alternatives(row: dict) -> list[tuple[str, float]]:
     return out
 
 
+def _set_field(s, key: str):
+    """A calibration set's field, whether it is a CalSet or a dict (None when unknown)."""
+    return getattr(s, key, None) if s is not None and not isinstance(s, dict) else (s or {}).get(key)
+
+
+def _flat_score(row: dict) -> float:
+    """How well the chosen flat fits the lights (NaN when not measured)."""
+    try:
+        return float(row.get("flat_score") or "nan")
+    except ValueError:
+        return float("nan")
+
+
+def _flat_age_finding(base: dict, g: str, flat: str, source, days) -> list[dict]:
+    """A flat shot on another day than the lights (a warning when it is old)."""
+    if not (source != "session" and days is not None and days > 0):
+        return []
+    level = "warning" if days > FLAT_AGE_WARN_DAYS else "info"
+    return [{**base, "kind": "flat_age", "level": level,
+             "message": f"{g}: the flat {flat} was shot {days:.0f} days from the lights"
+                        + ("; dust moves when the camera is taken off or a filter is changed, "
+                           "so check the stack for dark or bright spots" if level == "warning" else "")}]
+
+
+def _no_flat_finding(base: dict, g: str, flat: str, none_score, score: float) -> list[dict]:
+    """The lights fit no flat at all as well as the chosen one."""
+    if not (none_score is not None and math.isfinite(score) and none_score <= score):
+        return []
+    return [{**base, "kind": "flat_no_better_than_none", "level": "warning", "no_flat_score": none_score,
+             "message": f"{g}: the lights' background fits no flat at all as well as {flat} "
+                        f"({none_score:.4f} vs {score:.4f}): wrong optics, spacing or flat?"}]
+
+
+def _better_flat_finding(base: dict, g: str, flat: str, others: list, score: float, sets_by_id: dict,
+                         night: str) -> list[dict]:
+    """Another flat that fits the lights' vignetting clearly better."""
+    if not (others and math.isfinite(score)):
+        return []
+    best_name, best = min(others, key=lambda t: t[1])
+    if not best < score * (1 - BETTER_FIT):
+        return []
+    bdays = days_between(_set_field(sets_by_id.get(best_name), "date"), night)
+    return [{**base, "kind": "better_flat", "level": "info", "better_flat": best_name,
+             "better_score": best, "better_days_from_lights": bdays,
+             "message": f"{g}: {best_name} fits the lights' vignetting {100 * (1 - best / score):.0f} % "
+                        f"better than {flat} ({best:.4f} vs {score:.4f})"
+                        + (f", but was shot {bdays:.0f} days from the lights" if bdays else "")
+                        + "; to use it, set flat in calibration_plan.csv"}]
+
+
 def plan_check(row: dict, sets_by_id: dict, night: str) -> list[dict]:
     """Findings for one light group's calibration plan row (astrocore.inventory.plan_group's),
     against the night. `sets_by_id`: calibration set id -> CalSet (or a dict with date, source,
     files)."""
     g = row.get("group", "")
     flat = row.get("flat") or "none"
-    out: list[dict] = []
     if flat == "none":
-        out.append({"kind": "no_flat", "level": "warning", "group": g,
-                    "message": f"{g}: no flat: vignetting and dust will not be corrected"})
-        return out
+        return [{"kind": "no_flat", "level": "warning", "group": g,
+                 "message": f"{g}: no flat: vignetting and dust will not be corrected"}]
     fs = sets_by_id.get(flat)
-    date = getattr(fs, "date", None) if fs is not None and not isinstance(fs, dict) else (fs or {}).get("date")
-    source = getattr(fs, "source", None) if fs is not None and not isinstance(fs, dict) else (fs or {}).get("source")
+    date = _set_field(fs, "date")
+    source = _set_field(fs, "source")
     days = days_between(date, night)
-    try:
-        score = float(row.get("flat_score") or "nan")
-    except ValueError:
-        score = float("nan")
+    score = _flat_score(row)
     alts = _alternatives(row)
     none_score = next((s for n, s in alts if n == "no flat"), None)
     others = [(n, s) for n, s in alts if n != "no flat"]
     base = {"group": g, "flat": flat, "flat_date": date or None, "flat_source": source or None,
             "days_from_lights": days, "flat_score": None if math.isnan(score) else score}
-    if source != "session" and days is not None and days > 0:
-        level = "warning" if days > FLAT_AGE_WARN_DAYS else "info"
-        out.append({**base, "kind": "flat_age", "level": level,
-                    "message": f"{g}: the flat {flat} was shot {days:.0f} days from the lights"
-                               + ("; dust moves when the camera is taken off or a filter is changed, "
-                                  "so check the stack for dark or bright spots" if level == "warning" else "")})
-    if none_score is not None and math.isfinite(score) and none_score <= score:
-        out.append({**base, "kind": "flat_no_better_than_none", "level": "warning", "no_flat_score": none_score,
-                    "message": f"{g}: the lights' background fits no flat at all as well as {flat} "
-                               f"({none_score:.4f} vs {score:.4f}): wrong optics, spacing or flat?"})
-    if others and math.isfinite(score):
-        best_name, best = min(others, key=lambda t: t[1])
-        if best < score * (1 - BETTER_FIT):
-            bs = sets_by_id.get(best_name)
-            bdate = getattr(bs, "date", None) if bs is not None and not isinstance(bs, dict) else (bs or {}).get("date")
-            bdays = days_between(bdate, night)
-            out.append({**base, "kind": "better_flat", "level": "info", "better_flat": best_name,
-                        "better_score": best, "better_days_from_lights": bdays,
-                        "message": f"{g}: {best_name} fits the lights' vignetting {100 * (1 - best / score):.0f} % "
-                                   f"better than {flat} ({best:.4f} vs {score:.4f})"
-                                   + (f", but was shot {bdays:.0f} days from the lights" if bdays else "")
-                                   + "; to use it, set flat in calibration_plan.csv"})
-    return out
+    return (_flat_age_finding(base, g, flat, source, days) + _no_flat_finding(base, g, flat, none_score, score)
+            + _better_flat_finding(base, g, flat, others, score, sets_by_id, night))
 
 
 # ============================================================================ deep-sky: the stack
@@ -552,33 +576,61 @@ def stack_check(night_out, group: str, pattern: np.ndarray | None, frames: list[
     found = plan_check(row, sets, night) if row else []
     found = [f for f in found if f["kind"] in ("flat_age", "better_flat")]
     if pattern is None:
-        why = (pattern_info or {}).get("reason") or "no fixed pattern measured"
-        found.append({"kind": "dust_not_checked", "level": "info", "group": group,
-                      "message": f"{group}: dust not checked against the lights ({why}; dithering lets the "
-                                 "stack measure what stays put on the sensor)"})
+        found.append(_dust_not_checked(group, pattern_info))
     else:
-        bgs = [float(np.mean(f["bg"])) for f in frames if f.get("bg") is not None]
-        sky = float(np.median(bgs)) if bgs else 0.0
-        offs = np.array([[m[0][2], m[1][2]] for f in frames if (m := f.get("m") or f.get("m_star")) is not None])
-        drift = float(np.ptp(offs, axis=0).max()) if len(offs) > 1 else 0.0
-        excl = bright_mask(stack, valid, sky, drift / 2)        # the drift in the pattern's 2x2 pixels
-        res, sp = residual_check(pattern, sky, group, row, found, exclude=excl)
-        if excl is not None and excl.any():
-            for f in res:
-                f["left_out_share"] = round(float(excl.mean()), 4)
-        found += res
-        if sp and (sp.get("dark") or sp.get("bright")) and picture is not None:
-            try:
-                p = residual_picture(pattern, sky, sp, picture)
-                for f in res:
-                    if f["kind"] in ("dust_uncovered", "flat_dust_extra") and p:
-                        f["picture"] = p
-            except Exception:  # noqa: BLE001  (the picture is a help, not a result)
-                pass
+        found += _dust_findings(pattern, frames, stack, valid, group, row, found, picture)
     if rep is not None:
-        for f in found:
-            if f["level"] == "warning" and f["kind"] != "flat_age":   # the age was warned at the inventory
-                rep.warning(f["message"], items=f.get("items"))
-            elif f["kind"] in ("better_flat", "dust_ok", "dust_not_checked"):
-                rep.info(f["message"])
+        _report_findings(rep, found)
     return found
+
+
+def _dust_not_checked(group: str, pattern_info: dict | None) -> dict:
+    """The finding for a group whose fixed pattern was not measured."""
+    why = (pattern_info or {}).get("reason") or "no fixed pattern measured"
+    return {"kind": "dust_not_checked", "level": "info", "group": group,
+            "message": f"{group}: dust not checked against the lights ({why}; dithering lets the "
+                       "stack measure what stays put on the sensor)"}
+
+
+def _sky_and_drift(frames: list[dict]) -> tuple[float, float]:
+    """The frames' median sky (ADU) and how far the registration moved over them (pixels)."""
+    bgs = [float(np.mean(f["bg"])) for f in frames if f.get("bg") is not None]
+    sky = float(np.median(bgs)) if bgs else 0.0
+    offs = np.array([[m[0][2], m[1][2]] for f in frames if (m := f.get("m") or f.get("m_star")) is not None])
+    drift = float(np.ptp(offs, axis=0).max()) if len(offs) > 1 else 0.0
+    return sky, drift
+
+
+def _dust_findings(pattern: np.ndarray, frames: list[dict], stack, valid, group: str, row, found: list,
+                   picture) -> list[dict]:
+    """The dust left in the fixed pattern (bright objects left out), with the picture when it
+    shows something."""
+    sky, drift = _sky_and_drift(frames)
+    excl = bright_mask(stack, valid, sky, drift / 2)        # the drift in the pattern's 2x2 pixels
+    res, sp = residual_check(pattern, sky, group, row, found, exclude=excl)
+    if excl is not None and excl.any():
+        for f in res:
+            f["left_out_share"] = round(float(excl.mean()), 4)
+    if sp and (sp.get("dark") or sp.get("bright")) and picture is not None:
+        _attach_picture(pattern, sky, sp, picture, res)
+    return res
+
+
+def _attach_picture(pattern: np.ndarray, sky: float, sp: dict, picture, res: list[dict]) -> None:
+    """calibration_check.jpg, named in the dust findings it shows."""
+    try:
+        p = residual_picture(pattern, sky, sp, picture)
+        for f in res:
+            if f["kind"] in ("dust_uncovered", "flat_dust_extra") and p:
+                f["picture"] = p
+    except Exception:  # noqa: BLE001  (the picture is a help, not a result)
+        pass
+
+
+def _report_findings(rep, found: list[dict]) -> None:
+    """Warnings (not the flat's age, warned at the inventory) and the notes worth seeing."""
+    for f in found:
+        if f["level"] == "warning" and f["kind"] != "flat_age":   # the age was warned at the inventory
+            rep.warning(f["message"], items=f.get("items"))
+        elif f["kind"] in ("better_flat", "dust_ok", "dust_not_checked"):
+            rep.info(f["message"])

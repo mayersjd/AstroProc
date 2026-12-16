@@ -49,6 +49,15 @@ def _rotation(deg: float, scale: float = 1.0) -> np.ndarray:
     th = math.radians(deg)
     return scale * np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])
 
+def _rotation_and_scale(inl: list[str], star_m: dict, tmin: dict) -> tuple:
+    """The star rotation fitted against time over the frames on the path (a constant, their median, when
+    they share one time), their median scale, and their first and last times."""
+    ti = np.array([tmin[p] for p in inl])
+    rot_fit = np.polyfit(ti, [_stars.rotation_of(star_m[p]) for p in inl], 1) if np.ptp(ti) > 0 else \
+        np.array([0.0, float(np.median([_stars.rotation_of(star_m[p]) for p in inl]))])
+    sc_all = float(np.median([_stars.scale_of(star_m[p]) for p in inl]))
+    return rot_fit, sc_all, float(ti.min()), float(ti.max())
+
 
 class Alignment:
     """Each frame's star transform onto the reference frame, and how it was found."""
@@ -263,32 +272,48 @@ class Night:
         to_root = [_EYE.copy() for _ in binfo]            # batch reference -> system reference
         order_b = sorted(range(len(binfo)), key=lambda i: (-len(binfo[i]["frames"]), -binfo[i]["span"]))
         for i in order_b:
-            bi = binfo[i]
-            if len(bi["frames"]) < 2:
+            if len(binfo[i]["frames"]) < 2:
                 continue                                  # single frames: aligned later from the comet's path
             for j in order_b:
                 if j == i or sys_of[j] == sys_of[i] or order_b.index(j) > order_b.index(i) or \
                         len(binfo[j]["frames"]) < 2:
                     continue
-                bj = binfo[j]
-                near_i = sorted(bi["frames"], key=lambda p: min(abs(tmin[p] - tmin[q]) for q in bj["frames"]))[:4]
-                tries = [(bi["ref"], bj["ref"])] + \
-                    [(p, q) for p in near_i for q in sorted(bj["frames"], key=lambda q: abs(tmin[q] - tmin[p]))[:3]]
-                for ti, (p, q) in enumerate(tries):
-                    m, n = self.pair(p, q, scan_rotation=ti < 2)
-                    if m is None:
-                        continue
-                    # p (in batch i) -> q (in batch j) -> batch j's reference -> its system's reference
-                    link_m = to_root[j] @ _h3(bj["mats"][q]) @ _h3(m) @ np.linalg.inv(_h3(bi["mats"][p]))
-                    old, inv_i = sys_of[i], np.linalg.inv(_h3(to_root[i]))
-                    for k in range(len(binfo)):
-                        if sys_of[k] == old:
-                            # batch k -> old system reference -> batch i reference -> the joined system
-                            to_root[k] = (link_m @ inv_i @ _h3(to_root[k]))[:2]
-                            sys_of[k] = sys_of[j]
-                    break
+                self._join_batches(binfo, i, j, sys_of, to_root, tmin)
                 if sys_of[i] == sys_of[j]:
                     break
+        systems = self._gather_systems(binfo, sys_of, to_root)
+        self._finish_systems(systems, binfo, sys_of, tmin)
+        return list(systems.values())
+
+    @staticmethod
+    def _link_tries(tmin: dict, bi: dict, bj: dict) -> list[tuple[str, str]]:
+        """The frame pairs to try for linking batch i to batch j: the references first, then each of
+        batch i's four frames nearest in time to batch j with batch j's three nearest to it."""
+        near_i = sorted(bi["frames"], key=lambda p: min(abs(tmin[p] - tmin[q]) for q in bj["frames"]))[:4]
+        return [(bi["ref"], bj["ref"])] + \
+            [(p, q) for p in near_i for q in sorted(bj["frames"], key=lambda q: abs(tmin[q] - tmin[p]))[:3]]
+
+    def _join_batches(self, binfo: list[dict], i: int, j: int, sys_of: list[int], to_root: list, tmin: dict) -> None:
+        """Batch i's system joins batch j's at the first pair of frames whose stars match."""
+        bi, bj = binfo[i], binfo[j]
+        for ti, (p, q) in enumerate(self._link_tries(tmin, bi, bj)):
+            m, n = self.pair(p, q, scan_rotation=ti < 2)
+            if m is None:
+                continue
+            # p (in batch i) -> q (in batch j) -> batch j's reference -> its system's reference
+            link_m = to_root[j] @ _h3(bj["mats"][q]) @ _h3(m) @ np.linalg.inv(_h3(bi["mats"][p]))
+            old, inv_i = sys_of[i], np.linalg.inv(_h3(to_root[i]))
+            for k in range(len(binfo)):
+                if sys_of[k] == old:
+                    # batch k -> old system reference -> batch i reference -> the joined system
+                    to_root[k] = (link_m @ inv_i @ _h3(to_root[k]))[:2]
+                    sys_of[k] = sys_of[j]
+            return
+
+    @staticmethod
+    def _gather_systems(binfo: list[dict], sys_of: list[int], to_root: list) -> dict[int, dict]:
+        """Each system's batches and its frames' transforms to the system's reference, methods and
+        star match counts."""
         systems: dict[int, dict] = {}
         for i, bi in enumerate(binfo):
             sd = systems.setdefault(sys_of[i], {"batches": [], "mats": {}, "method": {}, "nmatch": {}})
@@ -297,13 +322,17 @@ class Night:
                 sd["mats"][p] = (_h3(to_root[i]) @ _h3(bi["mats"][p]))[:2]
                 sd["method"][p] = bi["method"][p] if bi["method"][p] != "reference" else "stars"
                 sd["nmatch"][p] = bi["nmatch"].get(p, 0)
+        return systems
+
+    def _finish_systems(self, systems: dict[int, dict], binfo: list[dict], sys_of: list[int], tmin: dict) -> None:
+        """Each system's frames in time order, its reference (the first batch's when that batch
+        kept its own system), its span in minutes and the bright object's speed against its stars."""
         for sid, sd in systems.items():
             fr = sorted(sd["mats"], key=lambda p: tmin[p])
             sd["frames"] = fr
             sd["ref"] = binfo[sid]["ref"] if sid < len(binfo) and sys_of[sid] == sid else fr[0]
             sd["span"] = float(tmin[fr[-1]] - tmin[fr[0]])
             sd["speed"], sd["rms"] = self.speed(fr, sd["mats"])
-        return list(systems.values())
 
     def comet_system(self, systems: list[dict]) -> dict:
         """The comet's system: the one whose bright object moves fastest against its stars (a
@@ -406,8 +435,7 @@ class Night:
         get their alignment from the path (stars matched again near where the path puts them).
         Returns the fitted track (or None), each frame's distance from it, the rotation fitted
         against time and the frames used for the fit."""
-        ls, tmin, nuc, star_m, method, nmatch = self.ls, self.tmin, self.nuc, al.star_m, al.method, al.nmatch
-        ref, sxy = al.ref, self.sxy
+        ls, tmin, nuc, star_m, method = self.ls, self.tmin, self.nuc, al.star_m, al.method
         have = [p for p in self.order if p in star_m]
         track = None
         if len(have) >= 3:
@@ -417,46 +445,62 @@ class Night:
         resid: dict[str, float] = {}
         rot_fit = None
         if track is not None:
-            cxp, cyp, use, deg = track
-            for p, u in zip(have, use, strict=True):
-                pp = _stars.apply(star_m[p], nuc[p][None])[0]
-                resid[p] = 2 * float(math.hypot(np.polyval(cxp, tmin[p]) - pp[0], np.polyval(cyp, tmin[p]) - pp[1]))
-                if not u and p != ref:
-                    self.notes.append(f"{Path(p).name}: comet {resid[p]:.1f} px off its path: star alignment replaced")
-                    del star_m[p]
-                    method[p] = "path"
+            resid = self._path_residuals(al, have, track)
             inl = [p for p in have if p in star_m]
-            ti = np.array([tmin[p] for p in inl])
-            rot_fit = np.polyfit(ti, [_stars.rotation_of(star_m[p]) for p in inl], 1) if np.ptp(ti) > 0 else \
-                np.array([0.0, float(np.median([_stars.rotation_of(star_m[p]) for p in inl]))])
-            sc_all = float(np.median([_stars.scale_of(star_m[p]) for p in inl]))
-            t_lo, t_hi = float(ti.min()), float(ti.max())
-            margin = 0.15 * max(t_hi - t_lo, 1.0)
-            for p in self.order:
-                if p in star_m:
-                    continue
-                if not (t_lo - margin <= tmin[p] <= t_hi + margin):
-                    method[p] = "comet only"
-                    continue
-                a = _rotation(float(np.polyval(rot_fit, tmin[p])), sc_all)
-                target = np.array([np.polyval(cxp, tmin[p]), np.polyval(cyp, tmin[p])])
-                m0 = np.hstack([a, (target - a @ nuc[p])[:, None]])
-                # stars again, near where the path puts them
-                m1, n1, _ = refine(sxy[p], sxy[ref], m0, 2 * self.tol, self.mm) if len(sxy[p]) else (None, 0, 0)
-                if m1 is not None:
-                    pp = _stars.apply(m1, nuc[p][None])[0]
-                    if 2 * math.hypot(*(pp - target)) <= ls["track_reject_px"]:
-                        star_m[p], method[p], nmatch[p] = m1, "stars (near path)", n1
-                        continue
-                star_m[p] = m0
-                method[p] = "path"
-                nmatch[p] = 0
+            rot_fit, sc_all, t_lo, t_hi = _rotation_and_scale(inl, star_m, tmin)
+            self._place_on_path(al, track, rot_fit, sc_all, t_lo, t_hi)
         else:
             self.notes.append("too few frames could be aligned on the stars: comet-aligned stack only, no star stack")
         for p in self.order:
             if p not in star_m and method.get(p) != "comet only":
                 method[p] = "comet only"
         return track, resid, rot_fit, have
+
+    def _path_residuals(self, al: Alignment, have: list[str], track) -> dict[str, float]:
+        """Each star-aligned frame's distance from the fitted path (px); a frame the fit rejected (not
+        the reference) loses its star alignment and is placed by the path."""
+        cxp, cyp, use, _deg = track
+        tmin, nuc, star_m, method = self.tmin, self.nuc, al.star_m, al.method
+        resid: dict[str, float] = {}
+        for p, u in zip(have, use, strict=True):
+            pp = _stars.apply(star_m[p], nuc[p][None])[0]
+            resid[p] = 2 * float(math.hypot(np.polyval(cxp, tmin[p]) - pp[0], np.polyval(cyp, tmin[p]) - pp[1]))
+            if not u and p != al.ref:
+                self.notes.append(f"{Path(p).name}: comet {resid[p]:.1f} px off its path: star alignment replaced")
+                del star_m[p]
+                method[p] = "path"
+        return resid
+
+    def _place_on_path(self, al: Alignment, track, rot_fit, sc_all: float, t_lo: float, t_hi: float) -> None:
+        """Align each frame without a star alignment from the path, when its time lies within the fitted
+        frames' (with a 15 % margin); frames outside are comet only."""
+        tmin, star_m, method = self.tmin, al.star_m, al.method
+        margin = 0.15 * max(t_hi - t_lo, 1.0)
+        for p in self.order:
+            if p in star_m:
+                continue
+            if not (t_lo - margin <= tmin[p] <= t_hi + margin):
+                method[p] = "comet only"
+                continue
+            self._path_frame(al, p, track[0], track[1], rot_fit, sc_all)
+
+    def _path_frame(self, al: Alignment, p: str, cxp, cyp, rot_fit, sc_all: float) -> None:
+        """Frame `p`'s alignment from the path: the fitted rotation and scale, the nucleus where the path
+        puts it; stars matched again near there when they land within the track's tolerance."""
+        tmin, nuc, sxy, ref = self.tmin, self.nuc, self.sxy, al.ref
+        a = _rotation(float(np.polyval(rot_fit, tmin[p])), sc_all)
+        target = np.array([np.polyval(cxp, tmin[p]), np.polyval(cyp, tmin[p])])
+        m0 = np.hstack([a, (target - a @ nuc[p])[:, None]])
+        # stars again, near where the path puts them
+        m1, n1, _ = refine(sxy[p], sxy[ref], m0, 2 * self.tol, self.mm) if len(sxy[p]) else (None, 0, 0)
+        if m1 is not None:
+            pp = _stars.apply(m1, nuc[p][None])[0]
+            if 2 * math.hypot(*(pp - target)) <= self.ls["track_reject_px"]:
+                al.star_m[p], al.method[p], al.nmatch[p] = m1, "stars (near path)", n1
+                return
+        al.star_m[p] = m0
+        al.method[p] = "path"
+        al.nmatch[p] = 0
 
     def frame_scales(self, al: Alignment) -> dict[str, tuple[float, int]]:
         """Each frame's own scale against the reference frame, (scale, matched stars): how much its

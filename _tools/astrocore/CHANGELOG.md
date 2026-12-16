@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.27.33
+
+- The night's capture advice (`advisor.night_report`) is split into smaller helpers. The advice is unchanged.
+
+## 1.27.32
+
+- The stack stage's calibration check (`calcheck.stack_check`) is split into smaller helpers. Findings and warnings are unchanged.
+
+## 1.27.31
+
+- The gear setup lookup (`gear.resolve`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.30
+
+- The finish step's colour stage is split into smaller helpers. Results are unchanged.
+
+## 1.27.29
+
+- The lucky-imaging gear check (`check_capture`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.28
+
+- Split the mosaic brightness match into smaller helpers; the match is unchanged (#104).
+
+## 1.27.27
+
+- Split the XISF header reader into smaller helpers; reading is unchanged (#104).
+
+## 1.27.26
+
+- Split the session focus chart into smaller helpers; the chart is unchanged (#104).
+
+## 1.27.25
+
+- The video capture record (`lucky.captures.video_record`) is split into smaller helpers (complexity 33 to 11). Its records are unchanged.
+
+## 1.27.24
+
+- The whole-disc extraction (`lucky.stack.extract_disc`) is split into smaller helpers (complexity 33 to 11). Its results are unchanged.
+
+## 1.27.23
+
+- The calibration plan check's `plan_check` is split into smaller helpers (complexity 33 to 10). Its findings are unchanged.
+
+## 1.27.22
+
+- Split the mosaic's assemble into smaller helpers. Mosaics and their reports are unchanged (#104).
+
+## 1.27.21
+
+- Split the gear filter check into smaller helpers. The problems it reports are unchanged (#104).
+
+## 1.27.20
+
+- Split the disc tools' catalogue builder (lucky.disctool.build_catalog) into smaller helpers; the catalogue is unchanged (#104)
+
 ## 1.27.19
 
 - Split the night drift check (history.drift) into smaller helpers; its findings are unchanged (#104)
