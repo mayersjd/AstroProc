@@ -1,0 +1,1 @@
+- Picking the flat and flat-dark for a lucky-imaging capture (`lucky.flats.match`) is split into smaller helpers. Results are unchanged.
