@@ -34,4 +34,4 @@ _find_astrocore()
 
 import astrocore as _astrocore  # noqa: E402
 
-_astrocore.require("eclipseproc", "1.18.0")
+_astrocore.require("eclipseproc", "1.27.35")

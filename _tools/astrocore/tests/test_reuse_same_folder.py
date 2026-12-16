@@ -47,3 +47,17 @@ def test_same_file_helper_detects_same_and_different_paths(tmp_path):
     assert S._same_file(a, a)
     assert not S._same_file(a, b)
     assert not S._same_file(a, tmp_path / "missing.csv")
+
+
+def test_reuse_note_names_a_new_folder_or_the_same_one(tmp_path):
+    base = tmp_path / "2026-08-12"
+    first, _ = S.plan_run_folder(base, ["inventory"], "1.0.0")
+    first.mkdir(parents=True)
+    (first / "manifest.csv").write_text("frame\n", encoding="utf-8")
+    # --overwrite: the later stage writes into the newest folder, which is also the source
+    out, source = S.plan_run_folder(base, ["calibrate"], "1.0.0", overwrite=True)
+    assert out == source == first
+    assert S.reuse_note(out, source) == f"continuing in {first}; reusing its earlier stages"
+    # a fresh run folder borrows from the older one
+    other = tmp_path / "2026-08-12_processed-later"
+    assert S.reuse_note(other, first) == f"new run folder; reusing earlier stages from {first}"
