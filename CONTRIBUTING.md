@@ -269,6 +269,8 @@ with a key, in the reference library, `_tools/docs/references/`. A page cites by
   `pin:<path>#<anchor>`, and its `commit` pins it: the anchor is a function or class name, a line's text,
   or a line number (the top of `refs.py` lists them). To cite one function without writing an entry, use
   `[@code:astrocore/frames.py#process_file]` or `[@test:deepskyproc/tests/synthetic_check.py]`.
+  Pin to a commit on `main`: a branch's commits disappear when it is squashed, and CI, which fetches
+  only `main`'s history, fails on them.
 - **On the page,** write `[@key]`, or `[@key1; @key2]` for several sources at one place. Then run
   `python _tools/dev/refs.py`. The page then reads `[[3](#ref-key)]`, with the key kept in the link, so
   you can move, add or delete citations and run the script again. Don't edit the numbers or the
