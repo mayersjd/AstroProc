@@ -274,6 +274,16 @@ with a key, in the reference library, `_tools/docs/references/`. A page cites by
   `[@code:astrocore/frames.py#process_file]` or `[@test:deepskyproc/tests/synthetic_check.py]`.
   Pin to a commit on `main`: a branch's commits disappear when it is squashed, and CI, which fetches
   only `main`'s history, fails on them.
+- **Citing code that the pull request itself adds.** That code isn't on `main` yet, so pin its new
+  entries to the branch's own code commit, the last one that changes the cited lines. CI on the branch
+  can read it. When the pull request is squash-merged, its branch is deleted. From then on those pins
+  fail `refs.py --check` in every other pull request, so move them to the squash commit on `main`
+  straight away:
+  - **In a series of pull requests,** do it in the next one, while bringing it up to date with `main`:
+    `python _tools/dev/refs.py --repin <squash commit> --key <key> <key> ...` (one `--key`, then every
+    key to move), then `python _tools/dev/refs.py`. Say so in that pull request's description.
+  - **After the last pull request of a series** (or a single one), open a docs-only pull request that
+    does the same, and merge it before anything else.
 - **On the page,** write `[@key]`, or `[@key1; @key2]` for several sources at one place. Then run
   `python _tools/dev/refs.py`. The page then reads `[[3](#ref-key)]`, with the key kept in the link, so
   you can move, add or delete citations and run the script again. Don't edit the numbers or the
