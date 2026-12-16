@@ -1,1 +1,0 @@
-- The capture advice for an eclipse session (`advisor.eclipse_advice`) is split into smaller helpers. Results are unchanged.
