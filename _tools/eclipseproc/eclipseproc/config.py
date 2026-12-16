@@ -49,6 +49,7 @@ DEFAULTS: dict = {
         "resolution": "full",         # "full" (demosaiced) or "half" (2x2 superpixels, faster)
         "looks": ["natural", "enhanced"],
         "moon": ["black", "earthshine"],
+        "moon_disk": "moon",          # black disk's size: "moon", "sun" (shows the prominences' bases), "prominences"
         "outputs": {"tiff16": True, "jpeg": True, "float32": True},
         "contacts": True,             # diamond ring / beads images
         "crop": "auto",               # "auto" = crop to the area with data, "none" = full frame
@@ -181,6 +182,7 @@ HELP: dict = {
     "hdr.resolution": "full: demosaiced, full detail. half: 2x2 superpixels, faster and less memory.",
     "hdr.looks": "Corona pictures to make: natural (as seen) and/or enhanced (fine structure brought out).",
     "hdr.moon": "Moon in the corona pictures: black, and/or showing earthshine detail.",
+    "hdr.moon_disk": "Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences).",
     "hdr.outputs": "File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data).",
     "hdr.contacts": "Also make diamond-ring and Baily's-beads pictures from the contact frames.",
     "hdr.crop": "auto: crop to the area with data. none: keep the full frame.",
@@ -276,6 +278,7 @@ CHOICES: dict = {
     "hdr.resolution": ["full", "half"],
     "hdr.looks": [["natural", "enhanced"], ["natural"], ["enhanced"]],
     "hdr.moon": [["black", "earthshine"], ["black"], ["earthshine"]],
+    "hdr.moon_disk": ["moon", "sun", "prominences"],
     "hdr.crop": ["auto", "none"],
     "ring.colour": [None, "orange", "yellow", "white"],
     "composite.layouts": [["sky", "arc"], ["sky"], ["arc"]],

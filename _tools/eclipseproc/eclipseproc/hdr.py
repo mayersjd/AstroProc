@@ -776,6 +776,29 @@ def _render_outputs(b, cal, dyn, ef, frames_in, full, gain_stats, geo, hs, lin, 
     return report
 
 
+def sun_radius_px(r_moon_px: float, summary: dict, settings: dict) -> float | None:
+    """The Sun's radius on the HDR grid: the Moon's measured radius times the ratio of the two apparent
+    radii from the ephemeris (the Moon's from the inventory's plate scale, at the eclipse; the Sun's
+    changes by under 0.001 % a day, so the date is enough). None when either is unknown."""
+    import datetime as dt
+
+    from astrocore import sunmoon as ephem
+
+    from .gearcheck import _older_plate_scale, _site
+    ps = summary.get("plate_scale") or {}
+    if ps and not ps.get("apparent_radius_arcsec"):
+        ps = _older_plate_scale(ps, summary, settings)
+    first = (summary.get("time_span") or {}).get("first")
+    if not r_moon_px or not ps.get("apparent_radius_arcsec") or not first:
+        return None
+    try:
+        t = dt.datetime.fromisoformat(first).replace(tzinfo=dt.timezone.utc)
+        sd_sun, _ = ephem.apparent_radius_deg("sun", t, _site(settings))
+    except (ValueError, KeyError, TypeError):
+        return None
+    return float(r_moon_px) * sd_sun * 3600.0 / float(ps["apparent_radius_arcsec"])
+
+
 def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     from astrocore.events import Reporter
 
@@ -811,6 +834,9 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
             frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise, rep, run_meta, runs_rows, s_, shape,
             sol, work)
 
+    geo["r_sun"] = sun_radius_px(geo["r_moon"], summary_inv, settings)
+    if hs.get("moon_disk", "moon") != "moon" and not geo["r_sun"]:
+        rep.warning("the Sun's size isn't known (no plate scale or date), so the black Moon keeps its own size")
     report = _render_outputs(b, cal, dyn, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared,
                              r_guess, rad, rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency,
                              valid, work)

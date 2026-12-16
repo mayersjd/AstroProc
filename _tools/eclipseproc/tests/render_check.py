@@ -163,6 +163,46 @@ def check_natural_local_contrast() -> None:
     assert abs(edge(y1) - edge(y0)) < 0.02, (edge(y0), edge(y1))
 
 
+def check_moon_disk() -> None:
+    """hdr.moon_disk: the Sun's radius from the ephemeris, and a prominence whose base lies under the
+    Moon's edge is hidden by "moon" and shown by "prominences" and "sun", with the corona elsewhere
+    untouched by "prominences"."""
+    from eclipseproc import hdr
+    from eclipseproc.config import load_config
+    st = load_config()
+    summary = {"plate_scale": {"apparent_radius_arcsec": 1007.81},
+               "time_span": {"first": "2024-04-08T18:00:00"}}
+    r_sun = hdr.sun_radius_px(1000.0, summary, st)
+    # the Sun's apparent radius that day: 959.63 arcsec at 1 au over its distance, about 1.0015 au,
+    # so about 958.2 arcsec (no site is set here; the site changes it by under 0.01 arcsec)
+    print(f"Sun's radius for a Moon of 1000 px: {r_sun:.1f} px (about {1000 * 958.2 / 1007.81:.1f})")
+    assert r_sun is not None and abs(r_sun - 1000 * 958.2 / 1007.81) < 0.5, r_sun
+    assert hdr.sun_radius_px(1000.0, {}, st) is None
+
+    h, w, c, rm, rs = 600, 600, (300.0, 300.0), 200.0, 190.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    th = np.degrees(np.arctan2(yy - c[1], xx - c[0]))
+    img = np.repeat(np.clip(1.5 - r / 300.0, 0, 1)[..., None], 3, -1).astype(np.float32)
+    ratio = np.ones_like(img)
+    prom = (np.abs(th - 30) < 4) & (r >= rs) & (r < rm + 12)
+    ratio[prom, 0] = 1.6                                     # red
+    # data under the Moon's edge only on one side (as from the frames near one contact)
+    cov = (r >= rm) | ((r >= rs + 2) & (np.abs(th - 20) < 60))
+    out = {}
+    for mode in ("moon", "sun", "prominences"):
+        rad = rm if mode == "moon" else render.disk_radius(cov, ratio, c, rm, rs, mode)
+        out[mode] = render.moon_black(img, c, rad).mean(-1)
+    base = prom & (r < rm - 2) & (r > rs + 4)
+    print(f"moon disk: prominence base shown {out['moon'][base].mean():.2f} (moon), "
+          f"{out['sun'][base].mean():.2f} (sun), {out['prominences'][base].mean():.2f} (prominences)")
+    assert out["moon"][base].max() == 0.0
+    assert out["sun"][base].mean() > 0.3 and out["prominences"][base].mean() > 0.3
+    away = np.abs(((th - 30) + 180) % 360 - 180) > 20
+    assert np.allclose(out["prominences"][away], out["moon"][away], atol=1e-4)
+    assert out["sun"][(r < rs - 1)].max() == 0.0                # never inside the solar limb
+
+
 def main() -> int:
     checks = [(n, f) for n, f in sorted(globals().items()) if n.startswith("check_") and callable(f)]
     for name, fn in checks:

@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.5.0
+
+- New `hdr.moon_disk` for the black-Moon HDR pictures: `moon` (as before), `sun` (the black disk goes down to the solar limb wherever the stack has data there, from the frames near the contacts) or `prominences` (the same, only under prominences), so a prominence's base hidden by the Moon at mid-totality can be shown. The report's geometry gains `r_sun`
+
 ## 1.4.0
 
 - The natural HDR corona now brings out streamers and loops a little (new `hdr.natural_local_contrast`, 1.5, over structures up to `hdr.natural_local_contrast_scale`, 0.15 lunar radii), with the same brightness at each distance from the Sun and no halo at the black Moon; 0 gives the plain tone curve as before
