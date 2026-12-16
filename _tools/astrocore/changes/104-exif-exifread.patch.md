@@ -1,0 +1,1 @@
+- Reading a raw file's EXIF tags with exifread (`frames._read_exif_exifread`) is split into smaller helpers. Results are unchanged.

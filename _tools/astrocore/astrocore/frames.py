@@ -346,6 +346,46 @@ def read_raw_exif(path: Path, gps: bool = False) -> dict:
     return out
 
 
+def _exif_tag(tags: dict, *names):
+    """The first of these exifread tags that the file has, or None."""
+    for n in names:
+        if n in tags:
+            return tags[n]
+    return None
+
+
+def _add_exif_focal(out: dict, tags: dict) -> None:
+    """The lens focal length, unless the file says no lens was recorded (a telescope on a T-ring:
+    the body's FocalLength is then a placeholder)."""
+    fl = _exif_tag(tags, "EXIF FocalLength")
+    if fl is None or not fl.values:
+        return
+    lm, ls = _exif_tag(tags, "EXIF LensModel"), _exif_tag(tags, "EXIF LensSpecification")
+    try:
+        spec = [_ratio_to_float(v) for v in ls.values] if ls is not None else None
+    except (TypeError, ValueError):
+        spec = None
+    if lens_reported(lm.values if lm is not None else None, spec) is not False:
+        out["focal_mm"] = _ratio_to_float(fl.values[0])
+
+
+def _add_exif_timestamp(out: dict, tags: dict) -> None:
+    """When the frame was taken, with the sub-second digits when the camera writes them."""
+    dto = _exif_tag(tags, "EXIF DateTimeOriginal", "Image DateTime")
+    if dto is None:
+        return
+    try:
+        ts = dt.datetime.strptime(str(dto.values).strip(), "%Y:%m:%d %H:%M:%S")
+        sub = _exif_tag(tags, "EXIF SubSecTimeOriginal")
+        if sub is not None:
+            digits = "".join(ch for ch in str(sub.values) if ch.isdigit())
+            if digits:
+                ts += dt.timedelta(seconds=float("0." + digits))
+        out["timestamp"] = ts.isoformat(timespec="milliseconds")
+    except ValueError:
+        pass
+
+
 def _read_exif_exifread(path: Path, gps: bool = False) -> dict:
     import exifread
 
@@ -356,42 +396,16 @@ def _read_exif_exifread(path: Path, gps: bool = False) -> dict:
             fh.seek(0)
             tags = exifread.process_file(fh, details=True)
 
-    def get(*names):
-        for n in names:
-            if n in tags:
-                return tags[n]
-        return None
-
     out: dict = {}
-    t = get("EXIF ExposureTime")
+    t = _exif_tag(tags, "EXIF ExposureTime")
     if t is not None and t.values:
         out["exposure_s"] = _ratio_to_float(t.values[0])
-    iso = get("EXIF ISOSpeedRatings", "EXIF PhotographicSensitivity")
+    iso = _exif_tag(tags, "EXIF ISOSpeedRatings", "EXIF PhotographicSensitivity")
     if iso is not None and iso.values:
         out["iso"] = int(iso.values[0])
-    fl = get("EXIF FocalLength")
-    if fl is not None and fl.values:
-        lm, ls = get("EXIF LensModel"), get("EXIF LensSpecification")
-        try:
-            spec = [_ratio_to_float(v) for v in ls.values] if ls is not None else None
-        except (TypeError, ValueError):
-            spec = None
-        # no lens recorded (a telescope on a T-ring): the body's FocalLength is a placeholder
-        if lens_reported(lm.values if lm is not None else None, spec) is not False:
-            out["focal_mm"] = _ratio_to_float(fl.values[0])
-    dto = get("EXIF DateTimeOriginal", "Image DateTime")
-    if dto is not None:
-        try:
-            ts = dt.datetime.strptime(str(dto.values).strip(), "%Y:%m:%d %H:%M:%S")
-            sub = get("EXIF SubSecTimeOriginal")
-            if sub is not None:
-                digits = "".join(ch for ch in str(sub.values) if ch.isdigit())
-                if digits:
-                    ts += dt.timedelta(seconds=float("0." + digits))
-            out["timestamp"] = ts.isoformat(timespec="milliseconds")
-        except ValueError:
-            pass
-    model = get("Image Model")
+    _add_exif_focal(out, tags)
+    _add_exif_timestamp(out, tags)
+    model = _exif_tag(tags, "Image Model")
     if model is not None:
         out["camera"] = str(model.values).strip()
     temp = temperature_from_tags(tags)
