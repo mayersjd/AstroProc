@@ -80,8 +80,9 @@ Every setting the tool reports, with its default [7]:
 
 - The **About** column says what each setting does, and settings with a fixed set of values are drop-down
   lists. Changed values are **bold**, with a **Reset** beside each that sets it back to its default (unsaved,
-  like **All defaults**). **Only changed** and the filter box, which also searches the descriptions, help you
-  find a setting.
+  like **All defaults**). **All defaults** sets every setting back to the tool's default at once; nothing
+  is saved until you **Save**, and **Revert** brings back what was saved. **Only changed** and the filter
+  box, which also searches the descriptions, help you find a setting.
 - A run uses the form as it is, unsaved edits included. Only what differs from the defaults goes to the
   tool, as a `--config` file.
 - **Profiles:** *Defaults*; the tool's own settings file, if it has one; and your own profiles, kept in
