@@ -1,0 +1,1 @@
+- Opening a capture (a video, a burst of files or one file) is split into smaller helpers. Results are unchanged.
