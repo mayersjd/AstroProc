@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.58
+
+- The sub length advice (`advisor.sub_length`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.57
 
 - The deep-sky inventory run (`inventory.run_inventory`) is split into smaller helpers. Results are unchanged.
