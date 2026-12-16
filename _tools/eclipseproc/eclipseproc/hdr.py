@@ -644,6 +644,19 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
         # No neighbour can rescue a failed fit, so its work arrays are no longer needed.
         for p in prepared.values():
             p.pop("work", None)
+    rescued = _retry_failed_fits(prepared, ok_ids, tmap, r_guess, r_known)
+    for p in prepared.values():
+        p.pop("work", None)
+    n_ok = sum(p["moon"]["ok"] for p in prepared.values())
+    rep.info(f"Moon limb fitted in {n_ok}/{len(prepared)} frames ({first_ok} directly, {rescued} from a neighbour's position)")
+    return b, frames_in, prepared, r_guess, r_known, shape_raw, tmap
+
+
+
+def _retry_failed_fits(prepared: dict, ok_ids: list, tmap: dict, r_guess: float, r_known: float | None) -> int:
+    """Refit each failed (or rejected) Moon fit from the nearest frames in time whose fit worked: the
+    pointing hardly changes over a few seconds. A fit rejected for its radius keeps that mark when its
+    refit succeeds, so the report can list it. Returns how many were rescued."""
     rescued = 0
     for fid, p in prepared.items():
         if p["moon"]["ok"] or not ok_ids:
@@ -654,6 +667,8 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
         m2 = fit_moon_checked(wl_m.astype(np.float32), wv_m, r_guess, guesses, r_known=r_known)
         m2["attempts"] = p["moon"].get("attempts", []) + m2["attempts"]
         if m2["ok"]:
+            if p["moon"].get("radius_rejected"):
+                m2["radius_rejected"] = True
             p["moon"] = m2
             reg = reg_image(wl.astype(np.float32), wv, (m2["cx"], m2["cy"], m2["r"]), p["noise"])
             p["reg"] = (reg[0].astype(np.float16), reg[1])
@@ -661,12 +676,7 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
         else:
             p["moon"]["attempts"] = m2["attempts"]
         p.pop("work", None)  # free this frame's work arrays now, not only at the end
-    for p in prepared.values():
-        p.pop("work", None)
-    n_ok = sum(p["moon"]["ok"] for p in prepared.values())
-    rep.info(f"Moon limb fitted in {n_ok}/{len(prepared)} frames ({first_ok} directly, {rescued} from a neighbour's position)")
-    return b, frames_in, prepared, r_guess, r_known, shape_raw, tmap
-
+    return rescued
 
 def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None):
     """Step 2: every frame aligned on the Moon, from the work grid to the output grid."""
