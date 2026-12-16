@@ -637,6 +637,10 @@ def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=N
                          "reg": (p["reg"][0].astype(np.float32), p["reg"][1]), "moon": p["moon"]})
     sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info, moon_speed=moon_speed)
     rep.info(f"alignment: {sol['report'].get('methods')}; reference {sol['ref']}")
+    if sol["report"].get("within_run_rejected"):
+        rej = sol["report"]["within_run_rejected"]
+        rep.warning(f"{len(rej)} frame(s) whose alignment to their run disagreed with the mount's drift "
+                    f"placed by the drift instead: {', '.join(rej)}")
     for f in solve_in:
         f["reg"] = None
     # work grid -> output grid
