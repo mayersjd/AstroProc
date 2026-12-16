@@ -192,6 +192,42 @@ def lucky_sampling(f_ratio: float | None, pixel_um: float | None, focal_mm: floa
 
 
 # ============================================================================ sub length (deep sky)
+def _sub_target(e: float, ratio: float, sky_frac: float, max_s: float | None, max_why: str) -> tuple[float, list[str]]:
+    """The sub length that lifts the sky's noise clear of the read noise, and what capped it: the sky's
+    share of full scale, the most to lengthen at once, and max_s (rounded down when capped)."""
+    factor = SWAMP / max(ratio, 1e-3)
+    cap = []
+    if math.isfinite(sky_frac) and sky_frac > 0 and factor * sky_frac > SKY_CAP:
+        factor, why = max(1.0, SKY_CAP / sky_frac), "keeping the sky below 15 % of full scale"
+        cap.append(why)
+    if factor > MAX_FACTOR:
+        factor = MAX_FACTOR
+        cap.append(f"at most {MAX_FACTOR:.0f}x at once")
+    new = nice_seconds(e * factor, up=not cap)                # a capped length is rounded down, never past the cap
+    if max_s and math.isfinite(max_s) and new > max_s:
+        new = max(e, nice_seconds(max_s, up=False))
+        cap.append(max_why or f"at most {fmt_s(new)}")
+    return new, cap
+
+
+def _longer_subs(head: str, e: float, new: float, ratio: float, eff: float, added: float, cap: list[str],
+                 elongation: float) -> tuple[float, str]:
+    """How much more the same hours would count with subs of `new` seconds, and the advice saying so."""
+    r_new = ratio * new / e
+    gain = (r_new / (1 + r_new)) / eff - 1
+    limited = "read-noise limited" if ratio < SWAMP_LOW else "nearly sky-limited"
+    lift = ("lift the sky clear of it" if r_new >= 0.9 * SWAMP else
+            f"lift the sky's noise to {math.sqrt(r_new):.1f}x the read noise")
+    msg = (f"{head} ({limited}), so read noise adds {pct(added)} to each frame's noise. Subs of {fmt_s(new)} would "
+           f"{lift}: the same hours would count as about {pct(gain)} more exposure"
+           + (f" ({', '.join(cap)})" if cap else "")
+           + "; or a higher ISO (or gain)")
+    if math.isfinite(elongation) and elongation >= ELONG_TRACKING:
+        msg += (f". The stars are already elongated ({elongation:.2f}): longer subs need better tracking (polar "
+                "alignment, guiding), so a higher ISO may be the easier change")
+    return gain, msg
+
+
 def sub_length(exposure_s: float, sky_noise: float, read_noise: float, sky_frac: float = float("nan"),
                elongation: float = float("nan"), group: str = "", floor_from: str = "bias",
                max_s: float | None = None, max_why: str = "") -> dict | None:
@@ -217,34 +253,12 @@ def sub_length(exposure_s: float, sky_noise: float, read_noise: float, sky_frac:
     if ratio >= SWAMP:
         msg = f"{head}, so read noise adds only {pct(added)}: the sky is well above it, keep this sub length"
         return item("sub_length", OK, "sub length", msg, group, **nums)
-    factor = SWAMP / max(ratio, 1e-3)
-    cap = []
-    if math.isfinite(sky_frac) and sky_frac > 0 and factor * sky_frac > SKY_CAP:
-        factor, why = max(1.0, SKY_CAP / sky_frac), "keeping the sky below 15 % of full scale"
-        cap.append(why)
-    if factor > MAX_FACTOR:
-        factor = MAX_FACTOR
-        cap.append(f"at most {MAX_FACTOR:.0f}x at once")
-    new = nice_seconds(e * factor, up=not cap)                # a capped length is rounded down, never past the cap
-    if max_s and math.isfinite(max_s) and new > max_s:
-        new = max(e, nice_seconds(max_s, up=False))
-        cap.append(max_why or f"at most {fmt_s(new)}")
+    new, cap = _sub_target(e, ratio, sky_frac, max_s, max_why)
     if new <= e * 1.15:
         msg = (f"{head} and the sky already sits near the top of what leaves room for stars; read noise adds {pct(added)}: "
                "a higher ISO (or gain) lowers the read noise instead")
         return item("sub_length", CHANGE if ratio < SWAMP_LOW else INFO, "sub length", msg, group, **nums)
-    r_new = ratio * new / e
-    gain = (r_new / (1 + r_new)) / eff - 1
-    limited = "read-noise limited" if ratio < SWAMP_LOW else "nearly sky-limited"
-    lift = ("lift the sky clear of it" if r_new >= 0.9 * SWAMP else
-            f"lift the sky's noise to {math.sqrt(r_new):.1f}x the read noise")
-    msg = (f"{head} ({limited}), so read noise adds {pct(added)} to each frame's noise. Subs of {fmt_s(new)} would "
-           f"{lift}: the same hours would count as about {pct(gain)} more exposure"
-           + (f" ({', '.join(cap)})" if cap else "")
-           + "; or a higher ISO (or gain)")
-    if math.isfinite(elongation) and elongation >= ELONG_TRACKING:
-        msg += (f". The stars are already elongated ({elongation:.2f}): longer subs need better tracking (polar "
-                "alignment, guiding), so a higher ISO may be the easier change")
+    gain, msg = _longer_subs(head, e, new, ratio, eff, added, cap, elongation)
     level = CHANGE if gain >= WORTH_GAIN else INFO           # under 15 % to gain: worth knowing, not a change
     return item("sub_length", level, "sub length", msg, group, suggested_s=new, gain=gain, **nums)
 
