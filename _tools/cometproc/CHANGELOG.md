@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.16
+
+- Measuring each frame (`measure.measure_frame`) is split into smaller helpers. Results are unchanged.
+
 ## 0.29.15
 
 - Joining a night's batches into star systems (`Night.star_systems`) is split into smaller helpers. Results are unchanged.
