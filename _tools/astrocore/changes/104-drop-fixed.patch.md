@@ -1,1 +1,0 @@
-- Leaving out streaks that sit at the same place in several frames (`trails.drop_fixed`) is split into smaller helpers. Results are unchanged.
