@@ -1,0 +1,1 @@
+- Finding the limb of a bright disc (`disks.limb_circle`) is split into smaller helpers. Results are unchanged.
