@@ -1,0 +1,1 @@
+- Grading the frames of one light group (`inventory.grade_group`) is split into smaller helpers. Results are unchanged.
