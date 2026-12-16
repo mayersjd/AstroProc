@@ -189,6 +189,11 @@ def quality_map(lum: np.ndarray, valid: np.ndarray, r_moon: float, hs: dict, blo
         # around the Sun: fade in toward the Sun from a smooth edge that follows the data's reach in
         # each direction, so the corona doesn't end in the ragged, noisy rim of the image circle
         edge = _edge_radius(valid & (q_full > 0.5), center, r_moon)
+        if hs.get("edge_shape", "data") == "circle":
+            # one radius all round: as far as the data reaches in its shortest direction
+            e = float(edge.min())
+            cap = float(hs.get("edge_circle_radius", 0.0)) * r_moon
+            edge = np.full_like(edge, min(e, cap) if cap > 0 else e)
         rr = radius_map(lum.shape, center)
         alpha = (q_full * _smooth01((edge - rr) / feather)).astype(np.float32)
         dist = cv2.distanceTransform(valid.astype(np.uint8), cv2.DIST_L2, 5)

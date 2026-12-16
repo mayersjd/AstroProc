@@ -280,6 +280,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.natural_compression_radius` | `2.2` | Natural look: the radial compression stops here (lunar radii), so the sky stays dark. |
 | `hdr.fade_snr` | `[6.0, 25.0]` | Pictures fade to black as the signal-to-noise ratio falls from the 2nd value to the 1st. |
 | `hdr.fade_edge` | `0.25` | ...and over this distance (lunar radii) inside the edge of the data, measured toward the Sun. |
+| `hdr.edge_shape` | `"data"` | The edge the corona fades out to: data (where the data ends, in each direction) or circle (one radius around the Sun, as far as the data reaches in its shortest direction, so no direction shows more corona than another). Choices: `"data"`, `"circle"`. |
+| `hdr.edge_circle_radius` | `0.0` | With hdr.edge_shape circle: the circle's radius at most (lunar radii); 0 = as far as the data reaches all round. |
 | `hdr.clip_sigma` | `2.5` | Outlier rejection (sigma) within each exposure run (satellites, hot pixels). |
 | `hdr.alpha_adu_per_e_iso100` | `0.42` | Sensor gain at ISO 100 (ADU per electron), for noise weighting. |
 | `hdr.natural_softness` | `1.0` | Natural look: above 1 brighter outer corona, below 1 more contrast. |
