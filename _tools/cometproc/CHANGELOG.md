@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.18
+
+- The photometric zero point from catalogue stars is split into smaller helpers. Results are unchanged.
+
 ## 0.29.17
 
 - The comet locate stage is split into smaller helpers. Results are unchanged.
