@@ -1102,7 +1102,7 @@ class MainWindow(QMainWindow):
             return None
         QApplication.restoreOverrideCursor()
         job = Job(tool=tool.name, command="run", root=str(lib), env=tour_core.sample_env(self.tools_dir),
-                  title=f"{tool_title(tool)} on the sample library")
+                  config=dict(tour_core.SAMPLE_CONFIG), title=f"{tool_title(tool)} on the sample library")
         self._sample_jobs.add(job.id)
         busy = self.queue.running_job is not None
         self.queue.add(job, front=True, start=True)

@@ -322,6 +322,8 @@ else:
     check(job is not None and Path(job.root) == sample_lib and (sample_lib / "NGC 9999 - Sample Nebula").is_dir(),
           "on a copy of the sample library in AstroProc's own folder")
     check(job is not None and job.env.get("ASTRO_GEAR", "").endswith("sample_gear.json"), "with the sample's gear file")
+    check(job is not None and job.config == T.SAMPLE_CONFIG and not T.SAMPLE_CONFIG["platesolve"]["enabled"],
+          "and without plate solving: the sample's stars are invented (#476)")
     check(wait(lambda: job is not None and job.status not in ("queued", "running"), 300), "the sample run finishes")
     check(job is not None and job.status == "done", f"and is done ({job and job.status}: {job and job.error})")
     check(wait(lambda: w.tabs.currentWidget() is w.results_panel, 10), "the Results tab opens when it's done")

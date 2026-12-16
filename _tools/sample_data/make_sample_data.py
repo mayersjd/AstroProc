@@ -206,7 +206,9 @@ def nebula_frame(kind, exposure, seed, dither=(0.0, 0.0), scene=None):
         rgb += sky[None] * np.array([1.1, 1.0, 0.8], np.float32)[:, None, None]
         rgb *= (1 - VIGNETTING * (np.hypot(xx - NW / 2, yy - NH / 2) / (0.6 * NW)) ** 2)[None]   # vignetting
     if kind == "flat":                                                # an evenly lit screen through the same vignetting
-        rgb += 1800 * np.array([1.1, 1.0, 0.8], np.float32)[:, None, None]
+        # near the flat check's 45 % of the 16-bit range the FITS files say they have: dimmer flats made the
+        # sample's own run warn that its flats were under-exposed (#476)
+        rgb += 26000 * np.array([1.1, 1.0, 0.8], np.float32)[:, None, None]
         rgb *= (1 - VIGNETTING * (np.hypot(xx - NW / 2, yy - NH / 2) / (0.6 * NW)) ** 2)[None]
     raw = np.zeros((NH, NW), np.float32)                              # RGGB
     raw[0::2, 0::2] = rgb[0][0::2, 0::2]
@@ -219,7 +221,7 @@ def nebula_frame(kind, exposure, seed, dither=(0.0, 0.0), scene=None):
         raw[hot[:, 0], hot[:, 1]] += 0.9 * exposure
     raw += rng.normal(0, 1, raw.shape) * np.sqrt(np.clip(raw, 0, None) + 9)          # shot and read noise
     raw += BLACK + np.random.default_rng(6).normal(0, 1.5, (NH, 1))                  # bias, with row banding
-    return np.clip(np.rint(raw), 0, 4095)
+    return np.clip(np.rint(raw), 0, 65535 if kind == "flat" else 4095)   # 12-bit frames; flats as bright as asked
 
 
 def nebula(out: Path):

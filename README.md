@@ -36,6 +36,24 @@ The docs are also a website, with search: [mayersjd.github.io/AstroProc](https:/
 Each tool finds its own photos by the names of the folders they are in, such as `Jupiter`,
 `M42 - Orion Nebula` or `Moon`. Each tool's guide lists the names it looks for.
 
+## Is AstroProc for you?
+
+If you already process in DeepSkyStacker, Siril or PixInsight, this is how AstroProc differs:
+
+- **It decides the steps itself.** For deep-sky photos, one run sorts the frames into lights, darks,
+  flats and bias, grades them and rejects the poor ones, calibrates, stacks each night, combines the
+  nights and finishes the picture [[3](#ref-deepskyproc-cli-2)]. Comets, planets, the Sun, the Moon and eclipses have a
+  tool each.
+- **You can still steer it.** Every setting is listed with its default. A run can pause twice, and at
+  the first pause you can correct a frame's class or a calibration choice in a CSV file; your edits
+  survive later runs [[4](#ref-astrocore-inventory-load_overrides)].
+- **You can finish elsewhere.** Each target is also kept linear, as 32-bit TIFF and FITS, cropped, with
+  the gradient removed and the colour calibrated but not stretched, ready for Siril, PixInsight or
+  GraXpert [[5](#ref-deepskyproc-cli)]. XISF can be written too [[6](#ref-repo-xisf-output)].
+- **What it doesn't do yet:** deep-sky mosaics of several pointings
+  [[7](#ref-deepskyproc-integrate), [8](#ref-astrocore-mosaic)], and narrowband channels from a mono camera with filters
+  [[9](#ref-repo-roadmap-narrowband)].
+
 ## Get AstroProc
 
 Download the file for your system from the
@@ -45,8 +63,8 @@ your AstroProc folder:
 | System | File | Start it with |
 |---|---|---|
 | Windows | `AstroProc-<version>-windows.zip` | `AstroProc.exe` |
-| macOS (Apple silicon) [[3](#ref-github-release)] | `AstroProc-<version>-macos.zip` | `AstroProc.app`, after one step: see [Install](_tools/docs/INSTALL.md#macos) |
-| Linux (Ubuntu 22.04, Debian 12, Fedora 36 or later) [[4](#ref-github-release-2)] | `AstroProc-<version>-linux.tar.gz` | `./AstroProc` |
+| macOS (Apple silicon) [[10](#ref-github-release)] | `AstroProc-<version>-macos.zip` | `AstroProc.app`, after one step: see [Install](_tools/docs/INSTALL.md#macos) |
+| Linux (Ubuntu 22.04, Debian 12, Fedora 36 or later) [[11](#ref-github-release-2)] | `AstroProc-<version>-linux.tar.gz` | `./AstroProc` |
 
 The programs are not signed, so Windows and macOS warn you the first time.
 [Install](_tools/docs/INSTALL.md) says what to click, what Linux needs first, and how to set up
@@ -98,5 +116,12 @@ under its own terms: [`DATA-CREDITS.md`](DATA-CREDITS.md) lists them all.
 
 1. <a id="ref-repo-astro-pipeline-interface"></a>The rule: [the pipeline interface, *Rules*](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astro-pipeline-interface.md#L219-L220). New run folders: code, [`astrocore/sessions.py`, `plan_run_folder`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/sessions.py#L386-L389); test, [`astrocore/tests/test_run_folders.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/tests/test_run_folders.py#L20). No test yet checks that input files are left unchanged (#161).
 2. <a id="ref-sample_data-make_sample_data"></a>The sample library: code, [`sample_data/make_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/sample_data/make_sample_data.py#L8-L20) and [`make_guide_images.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/sample_data/make_guide_images.py#L2); test, [`sample_data/test_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/sample_data/test_sample_data.py#L40).
-3. <a id="ref-github-release"></a>The macOS download is built on GitHub's `macos-latest` runner: [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/.github/workflows/release.yml#L38). That runner is arm64 (Apple M1): GitHub, [*Supported runners and hardware resources*](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-4. <a id="ref-github-release-2"></a>The Linux download is built on Ubuntu 22.04 [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/.github/workflows/release.yml#L42), so it needs that system's glibc, 2.35, or newer: Ubuntu, [libc6 in jammy (22.04)](https://packages.ubuntu.com/jammy/libc6). Debian 12 has glibc 2.36 and Fedora 36 has 2.35: the GNU C Library, [*Release process*, distribution branch mapping](https://sourceware.org/glibc/wiki/Release).
+3. <a id="ref-deepskyproc-cli-2"></a>Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/cli.py#L1-L31). Test: [`synthetic_check.py, the stages`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L800).
+4. <a id="ref-astrocore-inventory-load_overrides"></a>Code: [`astrocore/inventory.py, load_overrides`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/inventory.py#L171) and [`load_plan_overrides`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/inventory.py#L341). Test: [`synthetic_check.py, a hand edit kept`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L720-L721).
+5. <a id="ref-deepskyproc-cli"></a>Code: [`deepskyproc/cli.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/cli.py#L1-L31) and [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L37-L45). Test: [`deepskyproc/tests/synthetic_check.py, the combined folder`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L481).
+6. <a id="ref-repo-xisf-output"></a>The linear stack and integration written as XISF too, when asked: [`astrocore/defaults.py`, `stack.outputs` and `integrate.outputs`](https://github.com/mayersjd/AstroProc/blob/4dd2decc0f37a75dac3dca70bbad1dcd635c186c/_tools/astrocore/astrocore/defaults.py#L122).
+7. <a id="ref-deepskyproc-integrate"></a>Code: [`deepskyproc/integrate.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/integrate.py#L1-L31).
+8. <a id="ref-astrocore-mosaic"></a>Code: [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/mosaic.py#L1-L4).
+9. <a id="ref-repo-roadmap-narrowband"></a>Narrowband and mono cameras, still an idea: [`_tools/ROADMAP.md`](https://github.com/mayersjd/AstroProc/blob/4dd2decc0f37a75dac3dca70bbad1dcd635c186c/_tools/ROADMAP.md#L90-L92).
+10. <a id="ref-github-release"></a>The macOS download is built on GitHub's `macos-latest` runner: [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/.github/workflows/release.yml#L38). That runner is arm64 (Apple M1): GitHub, [*Supported runners and hardware resources*](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+11. <a id="ref-github-release-2"></a>The Linux download is built on Ubuntu 22.04 [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/.github/workflows/release.yml#L42), so it needs that system's glibc, 2.35, or newer: Ubuntu, [libc6 in jammy (22.04)](https://packages.ubuntu.com/jammy/libc6). Debian 12 has glibc 2.36 and Fedora 36 has 2.35: the GNU C Library, [*Release process*, distribution branch mapping](https://sourceware.org/glibc/wiki/Release).
