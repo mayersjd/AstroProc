@@ -54,6 +54,9 @@ def result_folder(j: Job | None) -> str | None:
     return None
 
 
+LIBRARY_DOC = "docs/LIBRARY.md"          # how to arrange a photo library (#479)
+
+
 class ProgressPanel(QWidget):
     continue_requested = Signal(object, object)     # Job, review (True/False/None = as the tool says)
     cancel_requested = Signal()
@@ -64,6 +67,7 @@ class ProgressPanel(QWidget):
     copy_error_requested = Signal(object)            # Job: copy its crash's error and stack trace (#241)
     frames_requested = Signal(list)                  # the run folders with frames to check (#202)
     idle_changed = Signal(bool)                      # True: no run shown, the panel is one line
+    help_requested = Signal(str)                     # a guide to show in the Help tab (docs/LIBRARY.md)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -186,7 +190,11 @@ class ProgressPanel(QWidget):
         self.nothing_banner.setObjectName("banner")
         nbl = QVBoxLayout(self.nothing_banner)
         self.nothing_lab = WrapLabel()
-        self.nothing_lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.nothing_lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                                 | Qt.TextInteractionFlag.LinksAccessibleByMouse
+                                                 | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
+        self.nothing_lab.setOpenExternalLinks(False)
+        self.nothing_lab.linkActivated.connect(lambda href: self.help_requested.emit(href.removeprefix("help:")))
         nbl.addWidget(self.nothing_lab)
         lay.addWidget(self.nothing_banner)
         self.nothing_banner.hide()
@@ -391,11 +399,17 @@ class ProgressPanel(QWidget):
                     f"</b>{again}), or fix the setup in the Gear tab, or pick another one in the Run tab, and run "
                     f"it again.")
         else:
-            what = (f"Look at what it found (<b>Open review folder</b>, or <b>Look at it in Results</b>), change "
-                    f"its list if you need to, then press <b>Continue</b>: the run goes on from "
-                    f"<b>{_breakable(nxt)}</b>{again}.")
-        self.banner_lab.setText(
-            f"<b>Paused for review.</b> {_breakable(review_text(job.review_message))}<br><br>{what}")
+            # the plain next step first: the tool's own words (lists to edit, columns) read as a task that had
+            # to be done before going on (#474)
+            what = (f"Look at what it found (<b>Look at it in Results</b>, or <b>Open review folder</b>). If it "
+                    f"looks right, press <b>Continue</b>: the run goes on from <b>{_breakable(nxt)}</b>{again}. "
+                    f"Nothing needs editing unless you want to change what it uses.")
+        tool_says = _breakable(review_text(job.review_message))
+        more = ""
+        if tool_says:
+            more = ("<br><br><b>To change what it uses</b> (optional): " if "gear check" not in
+                    (job.review_message or "").lower() else "<br><br>") + tool_says
+        self.banner_lab.setText(f"<b>Paused for review.</b> {what}{more}")
         self.review_frames.setVisible(bool(self.frame_runs(job)))
         set_applies(self.cont_nopause, job.resume_review,
                     "There are no later review points: Continue already runs to the end.")
@@ -435,7 +449,8 @@ class ProgressPanel(QWidget):
             f"<b>{html.escape(title)} found nothing to process</b>{where}."
             + (f" It looks for: {_breakable(looks)}." if looks else "")
             + "<br><br>Check the folder in the Run tab (<b>Browse…</b>, or <b>Whole library</b>) and that the "
-            "files are where the tool's README says, then run it again.")
+            "files are where the tool's README says, then run it again. How to arrange your photos: "
+            f"<a href=\"help:{LIBRARY_DOC}\">Library folders</a>.")
         self.nothing_banner.show()
 
     def _stage_states(self) -> dict:
@@ -458,7 +473,9 @@ class ProgressPanel(QWidget):
     def _refresh_buttons(self) -> None:
         j = self.job
         self.hold_btn.setText("Resume run" if self.held else "Pause run")
-        for b, ok, why in ((self.cancel_btn, bool(j and j.status == STATUS_RUNNING), "This run isn't going."),
+        # a run paused for review can be ended too: Continue was the only way on (#474)
+        for b, ok, why in ((self.cancel_btn, bool(j and j.status in (STATUS_RUNNING, STATUS_PAUSED)),
+                            "This run isn't going."),
                            (self.hold_btn, bool(j and j.status == STATUS_RUNNING), "This run isn't going."),
                            (self.results_btn, bool(j and self._result_folder()), "This run has written no results yet."),
                            (self.log_btn, bool(j and j.log_path), "This run has no log yet."),

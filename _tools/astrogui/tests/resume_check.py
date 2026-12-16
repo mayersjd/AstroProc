@@ -68,7 +68,12 @@ QMessageBox.question = staticmethod(lambda *a, **k: ASKED.append((a[1], a[2])) o
 for n in ("critical", "warning", "information"):
     setattr(QMessageBox, n, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
 
+from astrogui.ui import main_window as main_window_mod  # noqa: E402
 from astrogui.ui.main_window import MainWindow  # noqa: E402
+
+# the offer's own buttons ("Run again" / "Not now", #486) come through common.ask_choice
+main_window_mod.ask_choice = lambda _p, title, text, yes, no: (ASKED.append((title, text)) or ANSWER["r"]) == \
+    QMessageBox.StandardButton.Yes and (yes, no) == ("Run again", "Not now")
 
 
 def window():
@@ -124,6 +129,7 @@ wait(lambda: w.queue.running_job is not None, 30)
 again = w.queue.running_job
 check(again is not None and len(w.queue.queued()) == 2 and again.id != slow.id and again.env == slow.env and w.queue.auto,
       "the stopped run runs again first, as a new run with the same choices, and the queue runs")
+wait(lambda: getattr(w.queue.current, "proc", None) is not None, 30)   # a cancel before the tool starts is lost (#487)
 w.queue.cancel_current()
 check(wait(lambda: w.queue.running_job not in (None, again), 30), "then the queue carries on with the waiting runs")
 check(wait(lambda: w.queue.running_job is None and not w.queue.queued(), 60), "and runs them all")

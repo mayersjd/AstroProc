@@ -11,6 +11,7 @@ when the tools folder doesn't have the file.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +36,10 @@ SUITE_DOCS: list[tuple[str, str]] = [
     ("UI style guide", "docs/UI-STYLE-GUIDE.md"),
     ("Developing the AstroProc window", "astrogui/DEVELOPING.md"),
 ]
+# Of those, the ones for people working on AstroProc: listed apart, under "For developers", after every tool's
+# documents, so the user's guides aren't mixed with the specs (#486).
+DEVELOPER_DOCS = {"CONTRIBUTING.md", "ROADMAP.md", "astro-pipeline-interface.md", "docs/UI-STYLE-GUIDE.md",
+                  "astrogui/DEVELOPING.md"}
 # Suite documents kept at the top of the AstroProc folder (the repository's root, one level above
 # _tools) rather than in _tools itself.
 ROOT_DOCS = {"README.md", "CONTRIBUTING.md", "DATA-CREDITS.md", "CODE_OF_CONDUCT.md", "SECURITY.md"}
@@ -136,3 +141,25 @@ def resolve_link(current: Path, root: Path | None, href_path: str, tools_dir: Pa
             if found is not None:
                 return found
     return target if target.exists() else None
+
+
+_HTML_ANCHOR = re.compile(r"<a\s+(?:id|name)=\"([^\"]+)\"\s*>\s*</a>")
+_MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+
+
+def anchor_text(markdown: str, anchor: str, chars: int = 40) -> str | None:
+    """The plain words that follow `<a id="anchor"></a>` in a page, to find that place in the reader.
+
+    Qt's Markdown reader drops HTML anchors, so a link to one (each citation number, `#ref-<key>`, goes to
+    its entry under References) had nowhere to go (#465). The reader looks for these words instead. None when
+    the page has no such anchor."""
+    for line in markdown.splitlines():
+        m = next((m for m in _HTML_ANCHOR.finditer(line) if m.group(1) == anchor), None)
+        if m is None:
+            continue
+        rest = _HTML_ANCHOR.sub("", line[m.end():])
+        rest = _MD_LINK.sub(lambda mm: mm.group(1), rest)
+        rest = re.sub(r"<[^>]+>", "", rest).replace("`", "").replace("*", "")
+        rest = " ".join(rest.split())
+        return rest[:chars].rstrip() or None
+    return None

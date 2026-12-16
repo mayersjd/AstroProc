@@ -2,6 +2,22 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.29.0
+
+- Fixes from the first-time-user audit of the window ([#460](https://github.com/mayersjd/AstroProc/issues/460), [#461](https://github.com/mayersjd/AstroProc/issues/461), [#464](https://github.com/mayersjd/AstroProc/issues/464), [#465](https://github.com/mayersjd/AstroProc/issues/465), [#472](https://github.com/mayersjd/AstroProc/issues/472), [#473](https://github.com/mayersjd/AstroProc/issues/473), [#474](https://github.com/mayersjd/AstroProc/issues/474), [#477](https://github.com/mayersjd/AstroProc/issues/477), [#478](https://github.com/mayersjd/AstroProc/issues/478), [#479](https://github.com/mayersjd/AstroProc/issues/479), [#481](https://github.com/mayersjd/AstroProc/issues/481), [#482](https://github.com/mayersjd/AstroProc/issues/482), [#484](https://github.com/mayersjd/AstroProc/issues/484), [#486](https://github.com/mayersjd/AstroProc/issues/486)):
+  - Run now and Add to queue sit in a bar below the Run tab's form, always in view.
+  - The toolbar always names the photo library (shortened in the middle when it must be); the tool buttons drop their words when the window is narrow. Hover it for the whole library and tools paths.
+  - Changing the photo library clears the Results tab: no pictures of the old library's run stay on show.
+  - A run restored at start is named by its tool, with its stage chips.
+  - Citation links in Help go to their reference; developer documents are listed last, under "For developers".
+  - The library picker starts in your Pictures folder, and its question says what to do when no photos are sorted yet.
+  - Cancel also ends a run that paused for review. The review banner first says that Continue is all that's needed.
+  - On tabs other than Run and Queue, the run pane shows only its top (title, progress, any pause or failure banner), so the Results tab keeps its room.
+  - Moving with Tab shows an outline around the control that has the keyboard focus. Tooltips are readable in the dark theme.
+  - When no photos were found, the run pane links to the Library folders page.
+  - AstroProc settings fold the tools folder and Python per tool away under Advanced. Dialogs open over the window.
+  - The Site tab says how to find your coordinates. The Settings filter says how many settings it shows. The Planner's checkbox reads "Work offline". "Pick up where you left off" has Run again and Not now buttons. The tour's words are plainer, and its cards for tabs sit at the bottom of the window.
+
 ## 1.28.13
 
 - The text shown for a frame on a contact sheet is built by smaller helpers. The text is unchanged.

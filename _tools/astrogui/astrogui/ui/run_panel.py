@@ -74,6 +74,9 @@ class RunPanel(QWidget):
         self._build_stages(fl)
         self._build_tool_options(fl)
         lay.addStretch(1)
+        # Run now and Add to queue stay in view below the scrolling form: at the bottom of it they were
+        # below the fold at the default size, and even maximised on a 4K screen (#472)
+        outer.addWidget(self.action_bar)
         self.all_radio.setChecked(True)
         self.set_tool(None)
 
@@ -298,7 +301,13 @@ class RunPanel(QWidget):
         self.cmd.setFont(scaled_font(mono=True, rel=0.9))
         self.cmd.setObjectName("muted")
         fl.addWidget(self.cmd)
-        btns = FlowLayout(right=True)  # at the right edge; wraps at a large UI scale instead of widening
+        self.action_bar = QFrame()
+        self.action_bar.setObjectName("actionBar")
+        self.action_bar.setFrameShape(QFrame.Shape.NoFrame)
+        # a plain row: a FlowLayout's height-for-width made the whole Run tab as tall as its form, so the
+        # tab's page scrolled the bar out of view again at the minimum window
+        btns = QHBoxLayout(self.action_bar)
+        btns.setContentsMargins(9, 6, 9, 6)
         btns.addStretch(1)
         self.queue_btn = QPushButton("Add to queue")
         self.queue_btn.setToolTip("Put this run at the end of the queue (Ctrl+Shift+Enter)")
@@ -309,7 +318,6 @@ class RunPanel(QWidget):
         self.run_btn.setObjectName("primary")
         self.run_btn.clicked.connect(lambda: self._request(True))
         btns.addWidget(self.run_btn)
-        fl.addLayout(btns)
 
     # ---------------------------------------------------------------- tool
     def set_gear_setups(self, names: list[str], note: str = "", retired: set[str] | frozenset = frozenset()) -> None:
@@ -453,7 +461,7 @@ class RunPanel(QWidget):
             self._blank_form(f"{tool_title(tool)} can't run yet: see the message at the top of this tab.")
             self._apply_run_buttons()
             return
-        set_applies(self.form_box, True)
+        self._form_applies(True)
         self._apply_run_buttons()
         title = tool_title(tool)
         set_applies(self.edit_btn, bool(tool.settings), f"{title} has no settings to edit.")
@@ -481,9 +489,15 @@ class RunPanel(QWidget):
         self._restoring = False
         self._command_changed()
 
+    def _form_applies(self, on: bool, reason: str = "") -> None:
+        """The form and the Run now / Add to queue bar below it are greyed (or not) together: the bar is
+        outside the form's scroll area so that it stays in view (#472)."""
+        set_applies(self.form_box, on, reason)
+        set_applies(self.action_bar, on, reason)
+
     def _blank_form(self, reason: str) -> None:
         """No tool that can run: nothing of the previous tool stays in the form, and all of it is greyed."""
-        set_applies(self.form_box, True)
+        self._form_applies(True)
         was, self._restoring = self._restoring, True
         for box in (self.start_box, self.stage_box, self.other_box):
             box.clear()
@@ -494,7 +508,7 @@ class RunPanel(QWidget):
         self.review_cb.setText("Pause at the review points")
         self._clear_options()
         self._restoring = was
-        set_applies(self.form_box, False, reason)
+        self._form_applies(False, reason)
 
     def _needs_setup(self) -> bool:
         t = self.tool

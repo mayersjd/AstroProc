@@ -109,6 +109,11 @@ class SitePanel(QWidget):
             e.textChanged.connect(self._changed)
             self.edits[key] = e
             form.addRow(label + ":", e)
+            if key == "longitude":
+                # most people don't know their coordinates: say where to find them (#482)
+                form.addRow("", muted("Don't know them? In an online map, right-click (or press and hold) the "
+                                      "place where you observe: most maps show its latitude and longitude, in "
+                                      "that order. North and east are positive; south and west negative."))
         # the horizon profile (#196): one "azimuth altitude" line a point, typed or imported
         self.horizon_box = QWidget()
         hl = QVBoxLayout(self.horizon_box)

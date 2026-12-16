@@ -104,6 +104,16 @@ class QueueController(QObject):
             if was:
                 self.job_held.emit(self.current.job, False)
 
+    def end_paused(self, job: Job) -> bool:
+        """End a run that paused for review without going on: it is cancelled, what it wrote stays (#474)."""
+        if job.status != STATUS_PAUSED:
+            return False
+        job.status = STATUS_CANCELLED
+        job.resume_from = None
+        self._save()
+        self.changed.emit()
+        return True
+
     # ---------------------------------------------------------------- pause, reorder, start time (#235)
     def pause_current(self) -> bool:
         """Stop the running run where it is, until resume_current(). The queue waits with it."""

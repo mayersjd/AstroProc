@@ -66,9 +66,10 @@ def main(argv: list[str] | None = None) -> int:
     icon = app_icon()
     if icon is not None:
         app.setWindowIcon(icon)              # every window: title bar, taskbar, Alt-Tab, the dock
-    from .common import apply_dark_theme, install_wheel_guard
+    from .common import apply_dark_theme, install_focus_ring, install_wheel_guard
     apply_dark_theme(app)
     install_wheel_guard(app)
+    app._focus_ring = install_focus_ring(app)       # kept: the filter lives as long as the app (#478)
 
     def excepthook(etype, value, tb):
         text = "".join(traceback.format_exception(etype, value, tb))

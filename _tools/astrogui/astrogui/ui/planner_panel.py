@@ -260,7 +260,7 @@ class PlannerPanel(QWidget):
         self.site_box.setToolTip("Which of your saved sites (Site tab) the planner uses. Auto = the locked site, else the first.")
         self.site_box.addItem(SITE_AUTO, "auto")
         self.site_box.currentIndexChanged.connect(self._site_picked)
-        self.offline = QCheckBox("Offline")
+        self.offline = QCheckBox("Work offline")      # "Offline" alone read like a status (#486)
         self.offline.setToolTip("Don't download anything: use the last comet/asteroid lists and cached JPL answers")
         self.offline.toggled.connect(self._changed_all)
         shared = FlowLayout()
