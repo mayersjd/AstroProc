@@ -589,7 +589,7 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
     return b, frames_in, prepared, r_guess, r_known, shape_raw, tmap
 
 
-def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw):
+def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None):
     """Step 2: every frame aligned on the Moon, from the work grid to the output grid."""
     # ---- 2. align
     solve_in = []
@@ -598,7 +598,7 @@ def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw):
         solve_in.append({"id": f["id"], "run": f["run"], "t": f["t"],
                          "t_eff": f["exp"] * f["iso"] / 100.0,
                          "reg": (p["reg"][0].astype(np.float32), p["reg"][1]), "moon": p["moon"]})
-    sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info)
+    sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info, moon_speed=moon_speed)
     rep.info(f"alignment: {sol['report'].get('methods')}; reference {sol['ref']}")
     for f in solve_in:
         f["reg"] = None
@@ -776,6 +776,49 @@ def _render_outputs(b, cal, dyn, ef, frames_in, full, gain_stats, geo, hs, lin, 
     return report
 
 
+def moon_speed_px(how, r_moon_px: float, summary: dict, settings: dict, rep=None) -> float | None:
+    """The Moon's speed against the Sun during totality, in pixels per second of the grid where the
+    Moon's radius is r_moon_px; None to fit it from the aligned frames.
+
+    how: "fit"; a number, the speed in lunar radii per second; or "auto": from the ephemeris when the
+    site is known (the speed seen from the site differs from the geocentric one by up to about a
+    fifth, as the Earth turns), as the change in the Sun-Moon separation vector over two minutes
+    around the eclipse's maximum, in units of the Moon's apparent radius."""
+    if how == "fit" or not r_moon_px:
+        return None
+    if not isinstance(how, str):
+        return float(how) * float(r_moon_px) if float(how) > 0 else None
+    import datetime as dt
+
+    from astrocore import sunmoon as ephem
+
+    from .gearcheck import _site
+    site = _site(settings)
+    first = (summary.get("time_span") or {}).get("first")
+    if not site or not first:
+        return None
+    try:
+        t0 = dt.datetime.fromisoformat(first).replace(tzinfo=dt.timezone.utc)
+        lc = ephem.local_circumstances(t0 - dt.timedelta(hours=18), site["lat"], site["lon"], site["h"], hours=36)
+        tm = lc.get("max")
+        if tm is None:
+            return None
+
+        def sep_vec(t):
+            c = ephem.circumstances(t, site["lat"], site["lon"], site["h"])
+            pa = math.radians(c["pa_deg"])
+            return np.array([math.sin(pa), math.cos(pa)]) * c["sep_deg"], c["sd_moon_deg"]
+        a, _ = sep_vec(tm - dt.timedelta(seconds=60))
+        b, sd_moon = sep_vec(tm + dt.timedelta(seconds=60))
+    except (ValueError, KeyError, TypeError):
+        return None
+    radii_per_s = float(np.hypot(*(b - a))) / 120.0 / sd_moon
+    if rep is not None:
+        rep.info(f"the Moon moves {radii_per_s * sd_moon * 3600:.3f} arcsec/s against the Sun "
+                 "(ephemeris, from the site)")
+    return radii_per_s * float(r_moon_px)
+
+
 def sun_radius_px(r_moon_px: float, summary: dict, settings: dict) -> float | None:
     """The Sun's radius on the HDR grid: the Moon's measured radius times the ratio of the two apparent
     radii from the ephemeris (the Moon's from the inventory's plate scale, at the eclipse; the Sun's
@@ -825,7 +868,8 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     (b, frames_in, prepared, r_guess, r_known, shape_raw, tmap) = _prepare_frames(
             cal, full, rep, runs_rows, summary_inv)
 
-    o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw)
+    speed = moon_speed_px(hs.get("moon_speed", "auto"), r_guess, summary_inv, settings, rep)
+    o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed)
 
     read_noise, run_meta, transparency = _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep,
                                                      runs_rows, s_, shape, sol, tmap, to_out, work, workers)

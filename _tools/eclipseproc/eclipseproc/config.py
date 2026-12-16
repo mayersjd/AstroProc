@@ -55,6 +55,7 @@ DEFAULTS: dict = {
         "crop": "auto",               # "auto" = crop to the area with data, "none" = full frame
         "min_cc": 0.5,                # minimum registration correlation to trust a frame
         "moon_tol_px": 1.5,           # max disagreement with the Moon's track (registration px)
+        "moon_speed": "auto",         # the Moon's track speed: "auto" (ephemeris with a site, else fitted), "fit", or lunar radii per second
         "moon_margin_px": 4,          # extra exclusion around the Moon's limb when stacking
         "min_flat": 0.35,             # ignore pixels where the flat is below this (image-circle fringe)
         "saturation_taper": [0.5, 0.85],  # weight falls from 1 to 0 between these raw levels
@@ -188,6 +189,7 @@ HELP: dict = {
     "hdr.crop": "auto: crop to the area with data. none: keep the full frame.",
     "hdr.min_cc": "Frames aligning worse than this correlation (0-1) are left out.",
     "hdr.moon_tol_px": "Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out.",
+    "hdr.moon_speed": "Speed of the Moon's track against the Sun, which places the frames that can't be aligned on the corona: auto (from the ephemeris when the site is known, else fitted to the aligned frames), fit, or a number in lunar radii per second.",
     "hdr.moon_margin_px": "Extra pixels excluded around the Moon's edge when stacking.",
     "hdr.min_flat": "Ignore pixels where the flat is below this (the fringe of the image circle).",
     "hdr.saturation_taper": "Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation.",

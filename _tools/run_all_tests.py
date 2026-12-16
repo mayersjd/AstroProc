@@ -61,6 +61,7 @@ SUITES = [
                                     ("solar sessions by date", ["tests/solar_date_check.py"], False, False),
                                     ("float32 retry work arrays", ["tests/retry_precision_check.py"], False, False),
                                     ("HDR render helpers", ["tests/render_check.py"], False, False),
+                                    ("HDR Moon track", ["tests/align_track_check.py"], False, False),
                                     ("HDR corona", ["tests/hdr_check.py"], False, True),
                                     ("timelapse", ["tests/timelapse_check.py"], False, True),
                                     ("annular eclipse", ["tests/annular_check.py"], False, True),

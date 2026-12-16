@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.6.0
+
+- The HDR alignment places the frames it can't align on the corona (often the runs near second and third contact) with the Moon's track at the ephemeris speed when the site is known (new `hdr.moon_speed`: `auto`, `fit` or lunar radii per second), instead of a speed fitted only to the frames aligned in mid-totality; the report gains the fitted and ephemeris speeds, the time span of the trusted frames and each Moon-placed run's spread
+
 ## 1.5.0
 
 - New `hdr.moon_disk` for the black-Moon HDR pictures: `moon` (as before), `sun` (the black disk goes down to the solar limb wherever the stack has data there, from the frames near the contacts) or `prominences` (the same, only under prominences), so a prominence's base hidden by the Moon at mid-totality can be shown. The report's geometry gains `r_sun`
