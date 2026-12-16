@@ -242,16 +242,7 @@ def run(group_stacks, cfg, out, prog, write_outputs, prev=None):
     tgt, used = group_stacks
     rec = record(used)
     planet = rec["planet"]
-    result = {k: rec.get(k) for k in ("id", "planet", "kind", "camera", "date", "start_utc", "duration_s",
-                                      "files", "members")}
-    result.update(tool=TOOL, version=__version__, output=str(out), base=rec["output"],
-                  previous=str(prev) if prev else None, warnings=[])
-    cm = ephem.central_meridian_mid(planet, rec.get("start_utc"), rec.get("duration_s"))
-    if cm:
-        result["central_meridian"] = cm
-    gear = tgt["res"].get("gear")
-    if gear is not None:
-        result["gear"] = dict(gear, mismatches=list(gear.get("mismatches") or []))
+    result, gear = _first_result(tgt, rec, planet, out, prev)
     try:
         prog.log(f"[{planet}] {rec['id']}  ({len(used)} stacks at "
                  f"{len({round(s['disc']['diameter']) for s in used})} image scales, on the grid of "
@@ -261,19 +252,8 @@ def run(group_stacks, cfg, out, prog, write_outputs, prev=None):
         image = S.combine([s["warped"] for s in used], ws)
         noises = [s["warped_noise"] for s in used]
         noise = S.combine(noises, ws) if all(n is not None for n in noises) else None
-        result["combined_scales"] = {
-            "target": tgt["rec"]["id"], "target_time_utc": _iso(tgt["mid"]),
-            "max_rotation_blur": cfg["combine"]["scales_max_rotation_blur"],
-            "stacks": [{"id": s["rec"]["id"], "output": s["res"].get("output"),
-                        "disc_px": round(s["disc"]["diameter"], 1), "factor": round(s["factor"], 4),
-                        "rotation_deg": round(float(np.degrees(np.arctan2(s["matrix"][0][1], s["matrix"][0][0]))), 2),
-                        "registered": bool(s["registered"]), "gain": [round(float(x), 4) for x in s["gain"]],
-                        "rotation_offset_px": round(float(s.get("offset_px", 0.0)), 2),
-                        "blur_sigma_px": round(s["sigma"], 2), "minutes_from_target": round((s["mid"] - tgt["mid"]) / 60, 2),
-                        **sm} for s, sm in zip(used, summary, strict=True)]}
-        for s, sm in zip(used, summary, strict=True):
-            prog.log(f"    {s['rec']['id']}: x{s['factor']:.2f}, weight {sm['share_coarse']:.2f} at coarse detail"
-                     + (f", {sm['share_fine']:.2f} at fine" if sm["share_fine"] is not None else ""))
+        result["combined_scales"] = _scales_record(tgt, used, summary, cfg)
+        _log_weights(prog, used, summary)
         Path(out).mkdir(parents=True, exist_ok=True)
         lossy = any(bool((s["res"].get("linear") or {}).get("lossy")) for s in used)
         # the stacks are already the right way round (a mirrored setup was flipped back in each)
@@ -286,6 +266,44 @@ def run(group_stacks, cfg, out, prog, write_outputs, prev=None):
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     result["elapsed_s"] = round(time.time() - t0, 1)
     return rec, result
+
+
+def _first_result(tgt: dict, rec: dict, planet: str, out, prev) -> tuple[dict, dict | None]:
+    """The result's record before combining (the group's details, the central meridian at
+    mid-capture, the target stack's gear) and that gear."""
+    result = {k: rec.get(k) for k in ("id", "planet", "kind", "camera", "date", "start_utc", "duration_s",
+                                      "files", "members")}
+    result.update(tool=TOOL, version=__version__, output=str(out), base=rec["output"],
+                  previous=str(prev) if prev else None, warnings=[])
+    cm = ephem.central_meridian_mid(planet, rec.get("start_utc"), rec.get("duration_s"))
+    if cm:
+        result["central_meridian"] = cm
+    gear = tgt["res"].get("gear")
+    if gear is not None:
+        result["gear"] = dict(gear, mismatches=list(gear.get("mismatches") or []))
+    return result, gear
+
+
+def _scales_record(tgt: dict, used: list[dict], summary: list[dict], cfg: dict) -> dict:
+    """The result's "combined_scales": the target stack and, per stack, its scale, rotation, gains,
+    blur and weights."""
+    return {
+        "target": tgt["rec"]["id"], "target_time_utc": _iso(tgt["mid"]),
+        "max_rotation_blur": cfg["combine"]["scales_max_rotation_blur"],
+        "stacks": [{"id": s["rec"]["id"], "output": s["res"].get("output"),
+                    "disc_px": round(s["disc"]["diameter"], 1), "factor": round(s["factor"], 4),
+                    "rotation_deg": round(float(np.degrees(np.arctan2(s["matrix"][0][1], s["matrix"][0][0]))), 2),
+                    "registered": bool(s["registered"]), "gain": [round(float(x), 4) for x in s["gain"]],
+                    "rotation_offset_px": round(float(s.get("offset_px", 0.0)), 2),
+                    "blur_sigma_px": round(s["sigma"], 2), "minutes_from_target": round((s["mid"] - tgt["mid"]) / 60, 2),
+                    **sm} for s, sm in zip(used, summary, strict=True)]}
+
+
+def _log_weights(prog, used: list[dict], summary: list[dict]) -> None:
+    """Each stack's scale factor and its share of the coarse (and fine) detail."""
+    for s, sm in zip(used, summary, strict=True):
+        prog.log(f"    {s['rec']['id']}: x{s['factor']:.2f}, weight {sm['share_coarse']:.2f} at coarse detail"
+                 + (f", {sm['share_fine']:.2f} at fine" if sm["share_fine"] is not None else ""))
 
 
 def _iso(t):

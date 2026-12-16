@@ -292,49 +292,86 @@ def _stack_run(args) -> dict:
 
 # --------------------------------------------------------------------------- 4. merge
 
-def exposure_factors(runs: list[dict], small: dict, small_c: dict, ref_key, small_l: dict | None = None,
-                     max_level: float = 0.6) -> dict:
-    """Correct nominal exposures from the overlap of exposure-neighbour runs.
+def _pair_ratio(sa, sb, ca, cb, la, lb, ta: float, tb: float, max_level: float) -> tuple:
+    """(S_b / t_b) / (S_a / t_a) over pixels well exposed in both runs: (ratio, pixels, how)."""
+    # every frame valid in both runs (no saturation, inside image circle)
+    # and well above each run's noise
+    full_a = ca >= 0.99 * max(float(ca.max()), 1e-9)
+    full_b = cb >= 0.99 * max(float(cb.max()), 1e-9)
+    na = noise_estimate(sa, full_a)
+    nb = noise_estimate(sb, full_b)
+    # strictest selection first (clear of clipping, high signal); relax if
+    # the overlap is too small, e.g. between the two longest exposures
+    good, tier = None, 0
+    for tier, (lvl_max, snr) in enumerate(((max_level, 30), (0.75, 15), (0.85, 8))):  # noqa: B007 (read after the loop)
+        g = full_a & full_b & (sa > snr * na) & (sb > snr * nb)
+        if la is not None:
+            g &= (la < lvl_max) & (lb < lvl_max)
+        good = g
+        if g.sum() >= 50:
+            break
+    if good.sum() < 50:
+        return 1.0, int(good.sum()), "nominal: no usable overlap"
+    r = float(np.median((sb[good] / tb) / (sa[good] / ta)))
+    return r, int(good.sum()), "measured" if tier == 0 else "measured (relaxed)"
 
-    For neighbours a, b: median of (S_b / t_b) / (S_a / t_a) over pixels that
-    are well exposed (above noise, not saturated) in both. Chained from the
-    reference run, so factors are relative to its nominal exposure.
+
+def exposure_factors(runs: list[dict], small: dict, small_c: dict, ref_key, small_l: dict | None = None,
+                     max_level: float = 0.6, reach: int = 3) -> dict:
+    """Correct nominal exposures from the overlap of runs taken at different exposures.
+
+    For runs a, b: median of (S_b / t_b) / (S_a / t_a) over pixels that are well exposed (above
+    noise, not saturated) in both. Every pair up to `reach` steps apart in exposure is measured, and
+    the factors (relative to the reference run's nominal exposure) are the least-squares solution in
+    log space, each pair weighted by the log of its overlap: one bad pair can't move every run beyond
+    it, as a chain of neighbours would. A run with no measured pair keeps its exposure neighbour's
+    factor. Returns {"factor", "pair_ratio" (neighbours, as before), "pair_ratio_more" (the other
+    measured pairs), "pair_residual" (measured over fitted ratio, %), "warnings"}.
     """
     order = sorted(runs, key=lambda r: r["t_eff"])
     keys = [r["key"] for r in order]
     teff = {r["key"]: r["t_eff"] for r in order}
+    idx = {k: i for i, k in enumerate(keys)}
     ratio = {}
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:i + 1 + reach]:
+            ratio[(a, b)] = _pair_ratio(small[a], small[b], small_c[a], small_c[b],
+                                        None if small_l is None else small_l[a],
+                                        None if small_l is None else small_l[b], teff[a], teff[b], max_level)
+    measured = {p: v for p, v in ratio.items() if not v[2].startswith("nominal")}
+    # least squares in log k with k[ref] = 1: rows (a, b) say log k_b - log k_a = log r_ab
+    rows, rhs, wts = [], [], []
+    for (a, b), (r, n, _) in measured.items():
+        row = np.zeros(len(keys))
+        row[idx[b]], row[idx[a]] = 1.0, -1.0
+        rows.append(row); rhs.append(math.log(r)); wts.append(math.log(max(n, 2)))
+    touched = {k for pair in measured for k in pair}
+    for i in range(len(keys) - 1):                      # runs no pair reaches: their neighbour's factor
+        a, b = keys[i], keys[i + 1]
+        if a not in touched or b not in touched:
+            row = np.zeros(len(keys))
+            row[i + 1], row[i] = 1.0, -1.0
+            rows.append(row); rhs.append(0.0); wts.append(1e-3)
+    row = np.zeros(len(keys))
+    row[idx[ref_key]] = 1.0
+    rows.append(row); rhs.append(0.0); wts.append(1e6)
+    a_ = np.array(rows) * np.sqrt(np.array(wts))[:, None]
+    sol, *_ = np.linalg.lstsq(a_, np.array(rhs) * np.sqrt(np.array(wts)), rcond=None)
+    k = {key: float(math.exp(sol[idx[key]] - sol[idx[ref_key]])) for key in keys}
+    resid = {f"{a}->{b}": round((r / (k[b] / k[a]) - 1) * 100, 2) for (a, b), (r, _, _) in measured.items()}
+    warnings = []
+    for p_, v in resid.items():
+        if abs(v) > 10:
+            warnings.append(f"runs {p_.replace('->', ' and ')}: their measured brightness ratio is {v:+.0f}% "
+                            "off the joint solution (haze changing between them, or a poor overlap)")
     for a, b in zip(keys[:-1], keys[1:], strict=True):
-        sa, sb = small[a], small[b]
-        ca, cb = small_c[a], small_c[b]
-        # every frame valid in both runs (no saturation, inside image circle)
-        # and well above each run's noise
-        full_a = ca >= 0.99 * max(float(ca.max()), 1e-9)
-        full_b = cb >= 0.99 * max(float(cb.max()), 1e-9)
-        na = noise_estimate(sa, full_a)
-        nb = noise_estimate(sb, full_b)
-        # strictest selection first (clear of clipping, high signal); relax if
-        # the overlap is too small, e.g. between the two longest exposures
-        good, tier = None, 0
-        for tier, (lvl_max, snr) in enumerate(((max_level, 30), (0.75, 15), (0.85, 8))):  # noqa: B007 (read after the loop)
-            g = full_a & full_b & (sa > snr * na) & (sb > snr * nb)
-            if small_l is not None:
-                g &= (small_l[a] < lvl_max) & (small_l[b] < lvl_max)
-            good = g
-            if g.sum() >= 50:
-                break
-        if good.sum() < 50:
-            ratio[(a, b)] = (1.0, int(good.sum()), "nominal: no usable overlap")
-            continue
-        r = float(np.median((sb[good] / teff[b]) / (sa[good] / teff[a])))
-        ratio[(a, b)] = (r, int(good.sum()), "measured" if tier == 0 else "measured (relaxed)")
-    k = {ref_key: 1.0}
-    i0 = keys.index(ref_key)
-    for i in range(i0 + 1, len(keys)):
-        k[keys[i]] = k[keys[i - 1]] * ratio[(keys[i - 1], keys[i])][0]
-    for i in range(i0 - 1, -1, -1):
-        k[keys[i]] = k[keys[i + 1]] / ratio[(keys[i], keys[i + 1])][0]
-    return {"factor": k, "pair_ratio": {f"{a}->{b}": v for (a, b), v in ratio.items()}}
+        if min(teff[a], teff[b]) >= 1 / 60 and abs(k[b] / k[a] - 1) > 0.2:
+            warnings.append(f"runs {a} and {b} ({teff[a]:g} s and {teff[b]:g} s) differ by {(k[b] / k[a] - 1) * 100:+.0f}% "
+                            "beyond their exposures: shutters are accurate at these speeds, so likely haze or cloud")
+    return {"factor": k,
+            "pair_ratio": {f"{a}->{b}": ratio[(a, b)] for a, b in zip(keys[:-1], keys[1:], strict=True)},
+            "pair_ratio_more": {f"{a}->{b}": v for (a, b), v in ratio.items() if idx[b] - idx[a] > 1},
+            "pair_residual": resid, "warnings": warnings}
 
 
 def gain_fields(runs: list[dict], small: dict, small_c: dict, small_l: dict, factors: dict, ref_key,
@@ -589,7 +626,7 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
     return b, frames_in, prepared, r_guess, r_known, shape_raw, tmap
 
 
-def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw):
+def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None):
     """Step 2: every frame aligned on the Moon, from the work grid to the output grid."""
     # ---- 2. align
     solve_in = []
@@ -598,7 +635,7 @@ def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw):
         solve_in.append({"id": f["id"], "run": f["run"], "t": f["t"],
                          "t_eff": f["exp"] * f["iso"] / 100.0,
                          "reg": (p["reg"][0].astype(np.float32), p["reg"][1]), "moon": p["moon"]})
-    sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info)
+    sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info, moon_speed=moon_speed)
     rep.info(f"alignment: {sol['report'].get('methods')}; reference {sol['ref']}")
     for f in solve_in:
         f["reg"] = None
@@ -680,6 +717,8 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
                    run_meta[len(run_meta) // 2]["key"])
     small_l = {r["key"]: np.load(work / f"run_{r['key']}_smalll.npy") for r in run_meta}
     ef = exposure_factors(run_meta, small, small_c, ref_run, small_l)
+    for w_ in ef.get("warnings", []):
+        rep.warning(f"exposure factors: {w_}")
     r_out = float(np.median([p["moon"]["r"] for p in prepared.values() if p["moon"]["ok"]] or [r_guess])) * s_
     sig_g = hs["gain_match_scale"] * r_out / SMALL_F
     lo_t, hi_t = hs["saturation_taper"]
@@ -776,6 +815,72 @@ def _render_outputs(b, cal, dyn, ef, frames_in, full, gain_stats, geo, hs, lin, 
     return report
 
 
+def moon_speed_px(how, r_moon_px: float, summary: dict, settings: dict, rep=None) -> float | None:
+    """The Moon's speed against the Sun during totality, in pixels per second of the grid where the
+    Moon's radius is r_moon_px; None to fit it from the aligned frames.
+
+    how: "fit"; a number, the speed in lunar radii per second; or "auto": from the ephemeris when the
+    site is known (the speed seen from the site differs from the geocentric one by up to about a
+    fifth, as the Earth turns), as the change in the Sun-Moon separation vector over two minutes
+    around the eclipse's maximum, in units of the Moon's apparent radius."""
+    if how == "fit" or not r_moon_px:
+        return None
+    if not isinstance(how, str):
+        return float(how) * float(r_moon_px) if float(how) > 0 else None
+    import datetime as dt
+
+    from astrocore import sunmoon as ephem
+
+    from .gearcheck import _site
+    site = _site(settings)
+    first = (summary.get("time_span") or {}).get("first")
+    if not site or not first:
+        return None
+    try:
+        t0 = dt.datetime.fromisoformat(first).replace(tzinfo=dt.timezone.utc)
+        lc = ephem.local_circumstances(t0 - dt.timedelta(hours=18), site["lat"], site["lon"], site["h"], hours=36)
+        tm = lc.get("max")
+        if tm is None:
+            return None
+
+        def sep_vec(t):
+            c = ephem.circumstances(t, site["lat"], site["lon"], site["h"])
+            pa = math.radians(c["pa_deg"])
+            return np.array([math.sin(pa), math.cos(pa)]) * c["sep_deg"], c["sd_moon_deg"]
+        a, _ = sep_vec(tm - dt.timedelta(seconds=60))
+        b, sd_moon = sep_vec(tm + dt.timedelta(seconds=60))
+    except (ValueError, KeyError, TypeError):
+        return None
+    radii_per_s = float(np.hypot(*(b - a))) / 120.0 / sd_moon
+    if rep is not None:
+        rep.info(f"the Moon moves {radii_per_s * sd_moon * 3600:.3f} arcsec/s against the Sun "
+                 "(ephemeris, from the site)")
+    return radii_per_s * float(r_moon_px)
+
+
+def sun_radius_px(r_moon_px: float, summary: dict, settings: dict) -> float | None:
+    """The Sun's radius on the HDR grid: the Moon's measured radius times the ratio of the two apparent
+    radii from the ephemeris (the Moon's from the inventory's plate scale, at the eclipse; the Sun's
+    changes by under 0.001 % a day, so the date is enough). None when either is unknown."""
+    import datetime as dt
+
+    from astrocore import sunmoon as ephem
+
+    from .gearcheck import _older_plate_scale, _site
+    ps = summary.get("plate_scale") or {}
+    if ps and not ps.get("apparent_radius_arcsec"):
+        ps = _older_plate_scale(ps, summary, settings)
+    first = (summary.get("time_span") or {}).get("first")
+    if not r_moon_px or not ps.get("apparent_radius_arcsec") or not first:
+        return None
+    try:
+        t = dt.datetime.fromisoformat(first).replace(tzinfo=dt.timezone.utc)
+        sd_sun, _ = ephem.apparent_radius_deg("sun", t, _site(settings))
+    except (ValueError, KeyError, TypeError):
+        return None
+    return float(r_moon_px) * sd_sun * 3600.0 / float(ps["apparent_radius_arcsec"])
+
+
 def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     from astrocore.events import Reporter
 
@@ -802,7 +907,8 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     (b, frames_in, prepared, r_guess, r_known, shape_raw, tmap) = _prepare_frames(
             cal, full, rep, runs_rows, summary_inv)
 
-    o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw)
+    speed = moon_speed_px(hs.get("moon_speed", "auto"), r_guess, summary_inv, settings, rep)
+    o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed)
 
     read_noise, run_meta, transparency = _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep,
                                                      runs_rows, s_, shape, sol, tmap, to_out, work, workers)
@@ -811,6 +917,9 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
             frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise, rep, run_meta, runs_rows, s_, shape,
             sol, work)
 
+    geo["r_sun"] = sun_radius_px(geo["r_moon"], summary_inv, settings)
+    if hs.get("moon_disk", "moon") != "moon" and not geo["r_sun"]:
+        rep.warning("the Sun's size isn't known (no plate scale or date), so the black Moon keeps its own size")
     report = _render_outputs(b, cal, dyn, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared,
                              r_guess, rad, rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency,
                              valid, work)

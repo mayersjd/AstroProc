@@ -241,6 +241,16 @@ def main() -> int:
         pts_ref = (np.linalg.inv(a_ref) @ pts.T)              # sky -> ref frame pixels
         # read the maps actually used from the work files (report has methods; recompute from stacks instead)
         # radiance check covers alignment quality end to end; here we check the Moon track speed
+        # every frame's placement (frames.json: reference grid -> frame) against the true geometry
+        fm = json.loads((sess / "hdr" / "frames.json").read_text())
+        errs_px = {}
+        for f in fm["frames"]:
+            true = np.linalg.inv(geometry(FRAMES[f["file"]]["t"])) @ pts.T
+            used = np.asarray(f["m"]) @ pts_ref
+            errs_px.setdefault(f["run"], []).append(float(np.sqrt(np.mean(np.sum((used[:2] - true[:2]) ** 2, 0)))))
+        all_err = [e for v in errs_px.values() for e in v]
+        print("placement error vs truth by run (px):", {k: round(max(v), 2) for k, v in sorted(errs_px.items())})
+        assert np.median(all_err) < 0.5 and max(all_err) < 2.5, errs_px
         v = np.array(al["moon_velocity_px_s"]) * 2           # work grid is half resolution here
         assert np.allclose(v, MOON_V, atol=0.08), v
         assert abs(al["rotation_rate_deg_s"] + ROT_RATE) < 0.0012, al["rotation_rate_deg_s"]   # map is ref->frame: opposite sense
