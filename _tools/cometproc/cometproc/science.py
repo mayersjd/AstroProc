@@ -122,6 +122,56 @@ def tail_model(comet_rows: list[dict], earth: dict, t_obs: dt.datetime, betas, s
 
 # --------------------------------------------------------------------------- photometry
 
+def _keep_mask(xs: np.ndarray, ys: np.ndarray, shape: tuple, sat: np.ndarray | None, r_ap: float,
+               exclude: tuple[float, float, float] | None) -> np.ndarray:
+    """The detected stars to measure: not inside the excluded circle (the comet), and no saturated
+    pixel within an aperture's reach."""
+    keep = np.ones(len(xs), bool)
+    if exclude is not None:
+        ex, ey, er = exclude
+        keep &= np.hypot(xs - ex, ys - ey) > er
+    h, w = shape
+    if sat is not None:
+        for i, (x, y) in enumerate(zip(xs, ys, strict=True)):
+            x0, x1 = max(0, int(x - r_ap)), min(w, int(x + r_ap) + 1)
+            y0, y1 = max(0, int(y - r_ap)), min(h, int(y + r_ap) + 1)
+            if np.any(sat[y0:y1, x0:x1] > 0):
+                keep[i] = False
+    return keep
+
+
+def _zp_rows(xs: np.ndarray, ys: np.ndarray, keep: np.ndarray, flux: np.ndarray, cat: list[dict], tree,
+             tol: float, r_ap: float) -> list[dict]:
+    """Each kept star matched to one catalog star within `tol`, with its own zero point; stars with no
+    flux, no match, or a second catalog star within the aperture are left out."""
+    rows = []
+    for i in np.nonzero(keep)[0]:
+        d, j = tree.query([xs[i], ys[i]])
+        if d > tol or not (flux[i] > 0):
+            continue
+        # a close neighbour in the catalog (within the aperture) spoils the match
+        if len(tree.query_ball_point([xs[i], ys[i]], r_ap + 2)) > 1:
+            continue
+        rows.append({"x": float(xs[i]), "y": float(ys[i]), "ra": cat[j]["ra"], "dec": cat[j]["dec"], "v": cat[j]["v"],
+                     "bprp": cat[j]["bprp"], "flux": float(flux[i]), "zp": cat[j]["v"] + 2.5 * math.log10(flux[i])})
+    return rows
+
+
+def _clipped_zp(rows: list[dict]) -> tuple[float, float, np.ndarray]:
+    """(median, scatter, stars used) of the rows' zero points, clipped at 3 sigma until it settles (at
+    most 5 rounds)."""
+    zp = np.array([r["zp"] for r in rows])
+    use = np.ones(len(zp), bool)
+    for _ in range(5):
+        med = float(np.median(zp[use]))
+        sc = 1.4826 * float(np.median(np.abs(zp[use] - med))) + 1e-3
+        nu = np.abs(zp - med) <= 3 * sc
+        if (nu == use).all():
+            break
+        use = nu
+    return med, sc, use
+
+
 def zero_point(img: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, wcs, catalog: list[dict],
                exclude: tuple[float, float, float] | None = None, min_stars: int = 5) -> dict:
     """V zero point of a (green-channel) stack from catalog stars: V = zp - 2.5 log10(flux)."""
@@ -133,17 +183,7 @@ def zero_point(img: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, wcs, 
     fw = _stars.shape_stats(st)["fwhm"]
     r_ap = float(np.clip(2.0 * (fw if math.isfinite(fw) else 3.0), 3.0, 25.0))
     xs, ys = st["x"], st["y"]
-    keep = np.ones(len(xs), bool)
-    if exclude is not None:
-        ex, ey, er = exclude
-        keep &= np.hypot(xs - ex, ys - ey) > er
-    h, w = img.shape
-    if sat is not None:
-        for i, (x, y) in enumerate(zip(xs, ys, strict=True)):
-            x0, x1 = max(0, int(x - r_ap)), min(w, int(x + r_ap) + 1)
-            y0, y1 = max(0, int(y - r_ap)), min(h, int(y + r_ap) + 1)
-            if np.any(sat[y0:y1, x0:x1] > 0):
-                keep[i] = False
+    keep = _keep_mask(xs, ys, img.shape, sat, r_ap, exclude)
     cat = [c for c in catalog if math.isfinite(c["v"]) and 0.2 <= c["bprp"] <= 1.6]
     if len(cat) < min_stars:
         return {"ok": False, "error": f"only {len(cat)} catalog stars of suitable colour"}
@@ -151,27 +191,10 @@ def zero_point(img: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, wcs, 
     tree = cKDTree(cxy)
     tol = max(2.0, 3.0 / wcs.scale_arcsec)
     flux = _stars.aperture_flux(img, xs, ys, r_ap)
-    rows = []
-    for i in np.nonzero(keep)[0]:
-        d, j = tree.query([xs[i], ys[i]])
-        if d > tol or not (flux[i] > 0):
-            continue
-        # a close neighbour in the catalog (within the aperture) spoils the match
-        if len(tree.query_ball_point([xs[i], ys[i]], r_ap + 2)) > 1:
-            continue
-        rows.append({"x": float(xs[i]), "y": float(ys[i]), "ra": cat[j]["ra"], "dec": cat[j]["dec"], "v": cat[j]["v"],
-                     "bprp": cat[j]["bprp"], "flux": float(flux[i]), "zp": cat[j]["v"] + 2.5 * math.log10(flux[i])})
+    rows = _zp_rows(xs, ys, keep, flux, cat, tree, tol, r_ap)
     if len(rows) < min_stars:
         return {"ok": False, "error": f"only {len(rows)} stars matched to Gaia", "matched": rows}
-    zp = np.array([r["zp"] for r in rows])
-    use = np.ones(len(zp), bool)
-    for _ in range(5):
-        med = float(np.median(zp[use]))
-        sc = 1.4826 * float(np.median(np.abs(zp[use] - med))) + 1e-3
-        nu = np.abs(zp - med) <= 3 * sc
-        if (nu == use).all():
-            break
-        use = nu
+    med, sc, use = _clipped_zp(rows)
     for r, u in zip(rows, use, strict=True):
         r["used"] = bool(u)
     return {"ok": True, "zp": med, "scatter": sc, "n": int(use.sum()), "aperture_px": r_ap, "matched": rows,
