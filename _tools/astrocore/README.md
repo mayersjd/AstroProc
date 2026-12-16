@@ -30,6 +30,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 |---|---|---|
 | `frames` | Camera raw files and their metadata, the 2×2 superpixel, and each frame's sky, noise and stars | the frame tools |
 | `readers` | FITS, XISF, JPEG, TIFF, PNG and video files, registered with `readers.install()` | the frame tools |
+| `cvfiles` | Pictures read and written with OpenCV on any path, Windows paths with any letter included; a failed write raises | every tool that writes TIFF, JPEG or PNG |
 | `xisf` | PixInsight's XISF format: read a frame's pixels and FITS keywords, write a linear image | `readers`, the stacks |
 | `exifcache` | A cache of the files' metadata | deepskyproc, cometproc |
 | `sessions` | The shared `_processed` layout, nights, and run folders stamped with time and version | every tool |
@@ -105,6 +106,10 @@ fresh, as Windows always does, has none of these registrations. So a set-up of y
 readers should call `frames.note_installer(<that function>)`, as `readers.install()` does, and
 `workers.pool()` then runs it again in every worker [[5](#ref-astrocore-workers-pool)]. Start worker processes with
 `workers.pool()`, never a plain `ProcessPoolExecutor`.
+
+Read and write pictures with `cvfiles.imread` and `cvfiles.imwrite`, never `cv2.imread` and `cv2.imwrite`:
+on Windows those two can't open a path with a letter outside the system's code page, and `cv2.imwrite`
+then fails without an error.
 
 A tool sets its name with `astrocore.set_program("<tool>")`; the name is used for events and the
 `PROGRAM` key of FITS files.

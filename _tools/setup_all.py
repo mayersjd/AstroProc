@@ -78,9 +78,20 @@ def tool_folders() -> list[Path]:
     return sorted(out, key=lambda d: d.name == "astrogui")
 
 
+VERBOSE = False      # --verbose: echo every command in full (setup otherwise prints one line per step)
+
+
 def run(argv: list[str], cwd: Path) -> int:
-    print("  $ " + " ".join(argv), flush=True)
+    if VERBOSE:
+        print("  $ " + " ".join(argv), flush=True)
     return subprocess.call(argv, cwd=cwd)
+
+
+def quiet_uv() -> None:
+    """uv copies files instead of hard-linking them. Its cache is often on another drive than AstroProc (C:
+    and D:), where a hard link can't be made, and uv then warned, for every tool, with Unix shell advice
+    (#475). Copying is what it falls back to anyway. A UV_LINK_MODE you set yourself is kept."""
+    os.environ.setdefault("UV_LINK_MODE", "copy")
 
 
 def setup_tool(uv: str, folder: Path, python: str, rebuild: bool, tests: bool = True) -> bool:
@@ -126,7 +137,8 @@ def build_program(uv: str, gui: Path, force: bool = False, root: Path = ROOT) ->
     if run([uv, "pip", "install", "--python", str(vp), *BUILD_PACKAGES], gui) != 0:
         print("  Could not install PyInstaller (internet connection?).")
         return None
-    argv = [str(vp), str(script), "--root", str(root)] + (["--force"] if force else [])
+    argv = [str(vp), str(script), "--root", str(root)] + (["--force"] if force else []) \
+        + (["--verbose"] if VERBOSE else [])
     if run(argv, gui) != 0:
         return None
     path = root / exe_name()
@@ -271,25 +283,48 @@ def make_linux_menu_entry(root: Path = ROOT, program: Path | None = None) -> Pat
         return None
 
 
-def make_windows_shortcut(root: Path = ROOT, program: Path | None = None) -> bool:
+def make_windows_shortcut(root: Path = ROOT, program: Path | None = None) -> tuple[bool, str]:
     """A desktop shortcut (AstroProc.lnk) to the program (or, without one, the launcher), with PowerShell's
-    WScript.Shell."""
+    WScript.Shell. Returns whether it was made, and what an AstroProc shortcut already there started
+    ("" when there was none)."""
     launcher = program if program is not None else root / launcher_name("nt")
     # the program carries its own icon; a shortcut to the launcher script takes AstroProc's from the icons folder
     icon = "" if program is not None else \
         f"$s.IconLocation='{_ps(str(root / TOOLS_NAME / 'astrogui' / 'icons' / 'AstroProc.ico'))},0';"
     script = (
-        "$d=[Environment]::GetFolderPath('Desktop');"
-        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'AstroProc.lnk'));"
+        "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+        "$d=[Environment]::GetFolderPath('Desktop');$p=Join-Path $d 'AstroProc.lnk';"
+        "$w=New-Object -ComObject WScript.Shell;"
+        "if(Test-Path -LiteralPath $p){Write-Output ('OLD:'+$w.CreateShortcut($p).TargetPath)};"
+        "$s=$w.CreateShortcut($p);"
         f"$s.TargetPath='{_ps(str(launcher))}';"
         f"$s.WorkingDirectory='{_ps(str(root / TOOLS_NAME / 'astrogui'))}';"
         f"$s.WindowStyle={1 if program is not None else 7};$s.Description='AstroProc';"
         f"{icon}$s.Save()")
     try:
-        rc = subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "ByPass", "-Command", script])
+        done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "ByPass", "-Command", script],
+                              capture_output=True)
     except OSError:
-        return False
-    return rc == 0
+        return False, ""
+    out = (done.stdout or b"").decode("utf-8", errors="replace")
+    old = next((line[4:].strip() for line in out.splitlines() if line.startswith("OLD:")), "")
+    return done.returncode == 0, old
+
+
+def shortcut_note(old: str, root: Path = ROOT, pathmod=os.path) -> str | None:
+    """What to say about the AstroProc shortcut setup replaced: None when there was none, or when it started
+    this copy too (an earlier setup's); otherwise which other copy it started, so someone with two copies
+    knows which one the shortcut starts now (#485). `pathmod` is os.path (ntpath on Windows: case and
+    slashes don't count); the checks pass ntpath to try Windows paths anywhere."""
+    old = old.strip()
+    if not old:
+        return None
+    theirs = pathmod.normcase(pathmod.normpath(old))
+    ours = pathmod.normcase(pathmod.normpath(str(root)))
+    if theirs == ours or theirs.startswith(ours.rstrip(pathmod.sep) + pathmod.sep):
+        return None
+    return (f"Replaced the desktop shortcut AstroProc, which started another copy: {old}\n"
+            f"  It now starts this copy, in {root}.")
 
 
 def _ps(text: str) -> str:
@@ -312,8 +347,12 @@ def make_launchers(root: Path = ROOT, program: Path | None = None) -> None:
         for old in remove_old_launchers(root):
             print(f"Removed the old launcher {old.name} (the program replaces it).")
     if WINDOWS:
-        if make_windows_shortcut(root, program):
+        made, old = make_windows_shortcut(root, program)
+        if made:
             print("Desktop shortcut: AstroProc (double-click it to start).")
+            note = shortcut_note(old, root)
+            if note:
+                print(note)
         else:
             print(f"Could not make a desktop shortcut; double-click {program.name if program else 'AstroProc.bat'} instead.")
     elif sys.platform != "darwin":
@@ -363,7 +402,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-tests", action="store_true",
                     help="don't install pytest (what run_all_tests.py needs) into the tools' .venv")
     ap.add_argument("--python", default="3.13", help="Python version uv should use (default 3.13)")
+    ap.add_argument("--verbose", action="store_true",
+                    help="echo every command in full, and all of PyInstaller's messages")
     args = ap.parse_args(argv)
+    global VERBOSE
+    VERBOSE = args.verbose
+    quiet_uv()
 
     uv = find_uv()
     if not uv:
