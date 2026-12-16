@@ -3,6 +3,7 @@
 Your **photo library** is one folder that holds your astro photos and videos, on any drive. The tools
 only read it, and write their results into a `_processed` folder inside it. They find their own
 photos by the names of the folders the photos are in. This page gives each tool's rules.
+**Add photos…** in AstroProc's Run tab copies photos into these folders for you.
 
 Some rules hold for every tool:
 
