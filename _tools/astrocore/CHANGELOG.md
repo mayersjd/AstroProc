@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.50
+
+- The dust check of a master flat (`calcheck.flat_check`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.49
 
 - Leaving out streaks that sit at the same place in several frames (`trails.drop_fixed`) is split into smaller helpers. Results are unchanged.
