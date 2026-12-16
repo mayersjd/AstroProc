@@ -596,38 +596,63 @@ def _bad_from_dark(row, info, entries, sets, cs, maps_dir, flat_img, flat_mask):
     return bp["map"]
 
 
+def _light_shape(lights: list) -> tuple | None:
+    """The shape of the first light's mosaic, or None when it can't be read."""
+    try:
+        return _frames.read_mosaic(Path(lights[0]))[0].shape
+    except Exception:  # noqa: BLE001 - an unreadable light: no stored map, the lights decide
+        return None
+
+
+def _shape_and_lights(g, cs, out, flat_img) -> tuple:
+    """The frame shape (the flat's, or else the first light's) and the group's lights, when they're
+    needed for the shape or for hot pixels from the lights."""
+    shape = flat_img.shape if flat_img is not None else None
+    lights = _group_lights(out, g) if (shape is None or cs["hot_from_lights"]) else []
+    if shape is None and lights:
+        shape = _light_shape(lights)
+    return shape, lights
+
+
+def _stored_bad(info, camera: str, shape, maps_dir):
+    """The camera's stored bad pixel map for this shape, noted in info, or None when there is none."""
+    got = load_bad_map(maps_dir, camera, shape)
+    if got is None:
+        return None
+    hot, mi = got
+    info["bad_pixels"] = {"from": f"stored map for {camera}"
+                          + (f" (darks of {mi['date']})" if mi.get("date") else ""),
+                          "map": str(bad_map_path(maps_dir, camera, shape)),
+                          **{k: mi.get(k) for k in ("hot", "cold", "rows", "cols")}}
+    info["notes"].append(f"bad pixels from {info['bad_pixels']['from']}: {describe_bad(mi)}")
+    return hot
+
+
+def _lights_hot(g, info, cs, cal, lights: list, hot):
+    """Hot pixels found in the lights themselves (calibrate.hot_from_lights), added to hot."""
+    calib = Calibrator(cal, info_override={g: info})
+    m0, meta0 = _frames.read_mosaic(Path(lights[0]))
+    hl = hot_from_lights(lights, lambda m, meta: calib.apply(m, g, meta, cosmetic=False)[0],
+                         meta0["cfa"], cs["hot_sigma"])
+    if hl is not None:
+        info["notes"].append(f"hot pixels from the lights (no dark): {int(hl.sum())}")
+        hot = hl if hot is None or hot.shape != hl.shape else (hot | hl)
+    return hot
+
+
 def _bad_without_dark(row, info, entries, cs, cal, maps_dir, out, flat_img, flat_mask):
     """No dark: the camera's stored map, cold pixels from the flat, and hot pixels from the lights
     (calibrate.hot_from_lights), together."""
     g = row["group"]
     camera = row.get("camera") or ""
     hot = None
-    shape = flat_img.shape if flat_img is not None else None
-    lights = _group_lights(out, g) if (shape is None or cs["hot_from_lights"]) else []
-    if shape is None and lights:
-        try:
-            shape = _frames.read_mosaic(Path(lights[0]))[0].shape
-        except Exception:  # noqa: BLE001 - an unreadable light: no stored map, the lights decide
-            shape = None
-    got = load_bad_map(maps_dir, camera, shape) if (shape and camera and cs.get("keep_bad_pixel_maps", True)) \
-        else None
-    if got is not None:
-        hot, mi = got
-        info["bad_pixels"] = {"from": f"stored map for {camera}"
-                              + (f" (darks of {mi['date']})" if mi.get("date") else ""),
-                              "map": str(bad_map_path(maps_dir, camera, shape)),
-                              **{k: mi.get(k) for k in ("hot", "cold", "rows", "cols")}}
-        info["notes"].append(f"bad pixels from {info['bad_pixels']['from']}: {describe_bad(mi)}")
+    shape, lights = _shape_and_lights(g, cs, out, flat_img)
+    if shape and camera and cs.get("keep_bad_pixel_maps", True):
+        hot = _stored_bad(info, camera, shape, maps_dir)
     if flat_img is not None and cs.get("cold_flat_level", 0.5) > 0:
         hot = _cold_from_flat(row, info, entries, cs, flat_img, flat_mask, hot)
     if cs["hot_from_lights"] and lights:
-        calib = Calibrator(cal, info_override={g: info})
-        m0, meta0 = _frames.read_mosaic(Path(lights[0]))
-        hl = hot_from_lights(lights, lambda m, meta: calib.apply(m, g, meta, cosmetic=False)[0],
-                             meta0["cfa"], cs["hot_sigma"])
-        if hl is not None:
-            info["notes"].append(f"hot pixels from the lights (no dark): {int(hl.sum())}")
-            hot = hl if hot is None or hot.shape != hl.shape else (hot | hl)
+        hot = _lights_hot(g, info, cs, cal, lights, hot)
     return hot
 
 
