@@ -2731,6 +2731,16 @@
   commit = {55a3cddb0dbf8c5251c45d24cba51dc7c40853c6},
 }
 
+@misc{repo-setup-console,
+  text = {Setup's console: uv copies files, code [`_tools/setup_all.py`, `quiet_uv`](pin:setup_all.py#quiet_uv); commands echoed only with `--verbose`, [`run`](pin:setup_all.py#run); PyInstaller's warnings only, [`astrogui/build_exe.py`, `build`](pin:astrogui/build_exe.py#build). Test, [`astrogui/tests/exe_check.py`](<pin:astrogui/tests/exe_check.py#"# --- setup's console (#475) ---"+14>).},
+  commit = {7c72b19a564fcba47a3ec139ed7773c51b107cda},
+}
+
+@misc{repo-setup-shortcut,
+  text = {The desktop shortcut that started another copy: code, [`_tools/setup_all.py`, `shortcut_note`](pin:setup_all.py#shortcut_note); test, [`astrogui/tests/exe_check.py`](<pin:astrogui/tests/exe_check.py#"a shortcut to another copy is named">).},
+  commit = {7c72b19a564fcba47a3ec139ed7773c51b107cda},
+}
+
 @misc{repo-setup_all-4,
   text = {[`_tools/setup_all.py`, the options](<pin:setup_all.py#'ap.add_argument("--only", default="", help="comma-separated'+15>).},
   commit = {55a3cddb0dbf8c5251c45d24cba51dc7c40853c6},
@@ -2794,4 +2804,14 @@
 @misc{solarproc-test_solarproc-test_close_up_takes_an_assumed_blur,
   text = {Test: [`solarproc/tests/test_solarproc.py, test_close_up_takes_an_assumed_blur`](pin:solarproc/tests/test_solarproc.py#test_close_up_takes_an_assumed_blur).},
   commit = {601a016bc7e0d2b69117aef06df535a31534b205},
+}
+
+@misc{repo-doctor-mirrors,
+  text = {Services with the same addresses asked one after the other, and a host that answered ruling out firewall advice: code, [`_tools/doctor.py`, `check_online`](pin:doctor.py#check_online) and [`service_check`](pin:doctor.py#service_check); test, [`astrogui/tests/doctor_check.py`](<pin:astrogui/tests/doctor_check.py#"a host that answered at all: no firewall advice">).},
+  commit = {ab72b358113c014f7513ed4835290713de098595},
+}
+
+@misc{repo-cancel-at-start,
+  text = {A Cancel while the tool is starting: code, [`astrogui/core/runner.py`](<pin:astrogui/astrogui/core/runner.py#"Cancel came after the check before this step">); test, [`astrogui/tests/core_check.py`](<pin:astrogui/tests/core_check.py#"a Cancel while the tool is starting stops it">).},
+  commit = {ab72b358113c014f7513ed4835290713de098595},
 }

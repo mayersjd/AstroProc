@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -214,6 +215,34 @@ check(a_site[a_site.index("--site-name") + 1] == "Camp", f"--site-name passed ({
 check("--site-name" not in jobs.build_args(jobs.Job(tool="fakeproc", root=str(library), site_name="auto"), fake)
       and "--site-name" not in jobs.build_args(jobs.Job(tool="fakeproc", root=str(library)), fake), "auto adds no --site-name")
 check(jobs.Job(tool="fakeproc", root=str(library), site_name="Camp").continuation().site_name == "Camp", "continuation keeps the site")
+
+# ---------------------------------------------------------------- Cancel while the tool is starting (#487)
+# Cancel that lands after the runner's last check but before the process exists found nothing to stop, and
+# the tool ran to the end. Here Popen presses Cancel itself, which is that moment exactly.
+j7 = jobs.Job(tool="fakeproc", root=str(library), env={"FAKEPROC_SLOW": "inventory=30"})
+jp7 = runner.JobProcess(j7, fake)
+_popen = runner.subprocess.Popen
+
+
+def popen_then_cancel(*a, **k):
+    p = _popen(*a, **k)
+    jp7.cancel()                           # self.proc isn't set yet: cancel() has no process to stop
+    return p
+
+
+runner.subprocess.Popen = popen_then_cancel
+try:
+    t0 = time.time()
+    jp7.start()
+    ended = jp7.wait(20)
+finally:
+    runner.subprocess.Popen = _popen
+check(ended and j7.status == "cancelled" and time.time() - t0 < 20,
+      f"a Cancel while the tool is starting stops it ({j7.status}, {time.time() - t0:.1f} s)")
+check(jp7.proc is not None and jp7.proc.poll() is not None, "and its process has ended")
+log = Path(j7.log_path).read_text(encoding="utf-8") if j7.log_path else ""
+check("Finished: cancelled (stopped with Cancel)" in log and "Finished: cancelled (exit" not in log,
+      "a cancelled run's last line says Cancel, not the kill's exit code (#486)")
 
 # ---------------------------------------------------------------- queue store
 qs = state.QueueStore()

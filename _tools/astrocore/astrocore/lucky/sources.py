@@ -28,6 +28,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .. import cvfiles as _cvfiles
+
 VIDEO_EXTS = {".ser", ".avi", ".mp4", ".mov", ".m4v", ".mkv", ".wmv"}
 STILL_EXTS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}     # read by OpenCV
 FITS_EXTS = {".fit", ".fits", ".fts"}
@@ -313,18 +315,12 @@ class ImageSequenceSource:
 
 
 def _imread(p):
-    data = np.fromfile(str(p), dtype=np.uint8)  # unicode-safe on Windows
-    return cv2.imdecode(data, cv2.IMREAD_UNCHANGED | cv2.IMREAD_IGNORE_ORIENTATION) if data.size else None
+    return _cvfiles.imread(p, cv2.IMREAD_UNCHANGED | cv2.IMREAD_IGNORE_ORIENTATION)
 
 
 def imwrite(path, img):
-    """Unicode-safe cv2.imwrite."""
-    path = Path(path)
-    ok, buf = cv2.imencode(path.suffix, img)
-    if not ok:
-        raise IOError(f"cannot encode {path}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    buf.tofile(str(path))
+    """Write a picture on any path: astrocore.cvfiles.imwrite."""
+    _cvfiles.imwrite(path, img)
 
 
 # --------------------------------------------------------------------------- metadata helpers

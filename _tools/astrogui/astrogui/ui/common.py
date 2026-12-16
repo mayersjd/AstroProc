@@ -651,6 +651,20 @@ def muted(text: str = "") -> QLabel:
     return lab
 
 
+def help_link(text_html: str, on_help) -> QLabel:
+    """A muted label whose links of the form help:<document> (help:docs/LIBRARY.md, with an optional #heading)
+    call on_help(<document>), to show it in the Help tab; other links open outside."""
+    lab = muted(text_html)
+    lab.setTextFormat(Qt.TextFormat.RichText)
+    lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                | Qt.TextInteractionFlag.LinksAccessibleByMouse
+                                | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
+    lab.setOpenExternalLinks(False)
+    lab.linkActivated.connect(lambda href: on_help(href.removeprefix("help:")) if href.startswith("help:")
+                              else open_url(href))
+    return lab
+
+
 def breakable(text: str) -> str:
     """HTML-escaped, with a line break allowed after every slash and backslash, for a word-wrapped label that
     shows a path: a path with no spaces is one unbreakable word that would set the label's minimum width."""

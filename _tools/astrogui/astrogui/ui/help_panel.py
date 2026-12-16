@@ -267,9 +267,13 @@ class HelpPanel(QWidget):
         after it (a citation number goes to its reference: #465). True when the place was found."""
         if self._current is not None:
             try:
-                words = helpdocs.anchor_text(self._current.read_text(encoding="utf-8", errors="replace"), frag)
+                text = self._current.read_text(encoding="utf-8", errors="replace")
             except OSError:
-                words = None
+                text = ""
+            heading = helpdocs.heading_text(text, frag)
+            if heading and self._to_heading(heading):
+                return True
+            words = helpdocs.anchor_text(text, frag)
             if words:
                 doc = self.browser.document()
                 # from the end: the references are the page's last list, and the words may occur earlier too
@@ -281,6 +285,20 @@ class HelpPanel(QWidget):
                     bar.setValue(bar.value() + self.browser.cursorRect(found).top())   # the entry at the top
                     return True
         self.browser.scrollToAnchor(frag)
+        return False
+
+    def _to_heading(self, heading: str) -> bool:
+        """Scroll so the heading with this text is at the top: the first block of that text that is a heading."""
+        doc = self.browser.document()
+        cur = doc.find(heading)
+        while not cur.isNull():
+            if cur.block().blockFormat().headingLevel() > 0:
+                cur.clearSelection()
+                self.browser.setTextCursor(cur)
+                bar = self.browser.verticalScrollBar()
+                bar.setValue(bar.value() + self.browser.cursorRect(cur).top())
+                return True
+            cur = doc.find(heading, cur)
         return False
 
     # ---------------------------------------------------------------- find

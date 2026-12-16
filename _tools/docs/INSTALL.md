@@ -80,30 +80,36 @@ Your photos, your results and AstroProc's own settings are kept elsewhere, so th
    git clone https://github.com/mayersjd/AstroProc.git
    ```
 
-   Without Git, use **Code → Download ZIP** on the GitHub page and unpack it.
+   Without Git, use **Code → Download ZIP** on the GitHub page and unpack it. On Windows, **Extract
+   all** makes a folder `AstroProc-main` with another `AstroProc-main` inside it: the inner one is the
+   AstroProc folder, the one that holds `setup.bat`.
 
 2. Run the one-click setup in that folder:
 
    | System | What to do |
    |---|---|
-   | Windows | Double-click `setup.bat` |
+   | Windows | Double-click `setup.bat`. Windows hides file extensions unless you turn them on, so it shows as **setup**: pick the one whose type is *Windows Batch File* |
    | macOS | Double-click `setup.command`, or run `./setup.sh` in Terminal |
    | Linux | Run `./setup.sh` in a terminal |
 
    It installs uv if you don't have it, downloads Python 3.13, gives every tool its own Python
    environment (a `.venv` folder), builds the AstroProc program, and starts AstroProc. uv's installer comes from `astral.sh`;
-   if you'd rather install uv yourself first, the setup uses the one you have.
+   if you'd rather install uv yourself first, the setup uses the one you have. It prints one line for
+   each tool as it goes (`[3/8] deepskyproc`, then `ready`), and one before it builds the program
+   [[5](#ref-repo-setup-console)]. Add `--verbose` to see every command in full.
 
 **When it has worked**, the setup ends by starting AstroProc, and the top of the AstroProc folder has
 the program: `AstroProc.exe` on Windows, `AstroProc.app` on macOS, or `AstroProc` on Linux. There is
 also a shortcut: **AstroProc** on the Windows desktop, or an entry in the Linux application menu. Use
-them to start AstroProc from then on.
+them to start AstroProc from then on. If the desktop already had an **AstroProc** shortcut that
+started another copy of AstroProc, setup replaces it and says which copy it started
+[[6](#ref-repo-setup-shortcut)].
 
 The first build of the program takes a few minutes, and downloads [PyInstaller](https://pyinstaller.org).
-Each system builds its own program, because PyInstaller can only build for the system it runs on [[5](#ref-pyinstaller)]. If the build
+Each system builds its own program, because PyInstaller can only build for the system it runs on [[7](#ref-pyinstaller)]. If the build
 can't be done (no internet, or `binutils` missing on Linux), setup says why and leaves a small
 launcher script instead (`AstroProc.bat`, `AstroProc.command` or `AstroProc.sh`), so AstroProc still
-starts [[6](#ref-repo-setup_all-2)].
+starts [[8](#ref-repo-setup_all-2)].
 
 ### Updating the source
 
@@ -114,12 +120,12 @@ git pull
 ```
 
 Then double-click `setup.bat` or `setup.command`, or run `./setup.sh`. Tools that are already set up
-are skipped. The program is built again only if the AstroProc window itself changed [[7](#ref-repo-setup_all-3)]. Run the setup
+are skipped. The program is built again only if the AstroProc window itself changed [[9](#ref-repo-setup_all-3)]. Run the setup
 again too if you move the AstroProc folder, so that the shortcut points to the new place.
 
 ### Setup options
 
-The three setup scripts all run `_tools/setup_all.py`, and pass it these options [[8](#ref-repo-setup_all-4)]:
+The three setup scripts all run `_tools/setup_all.py`, and pass it these options [[10](#ref-repo-setup_all-4)]:
 
 | Option | What it does |
 |---|---|
@@ -132,6 +138,7 @@ The three setup scripts all run `_tools/setup_all.py`, and pass it these options
 | `--rebuild-exe` | Builds the program again, even if the window hasn't changed |
 | `--keep-exe` | Keeps the program that is already there, such as a download's |
 | `--no-tests` | Doesn't install pytest, which only the tests need |
+| `--verbose` | Shows every command in full, and all of PyInstaller's messages |
 
 For example, to move every tool to Python 3.12:
 
@@ -143,7 +150,7 @@ For example, to move every tool to Python 3.12:
 ### Setting up one tool by hand
 
 AstroProc can set up one tool: pick it on the left, then press **Set up environment…** on the **Run**
-tab. To do it yourself, you need Python 3.10 or newer [[9](#ref-astrogui-pyproject)]. In the tool's folder (for example
+tab. To do it yourself, you need Python 3.10 or newer [[11](#ref-astrogui-pyproject)]. In the tool's folder (for example
 `_tools/planetproc`):
 
 | System | Commands |
@@ -167,7 +174,7 @@ AstroProc/                 the folder you unpacked or cloned (any name works)
 Your photos don't go in this folder. You choose your photo library in AstroProc (**AstroProc
 settings…**), and it can be on any drive. The results go into a `_processed` folder inside your photo
 library. The `Results` link opens it from here: AstroProc makes the link after your first run, and
-moves it when you choose another library. It never replaces a real folder that you named `Results` [[10](#ref-astrogui-resultslink)].
+moves it when you choose another library. It never replaces a real folder that you named `Results` [[12](#ref-astrogui-resultslink)].
 
 With the source, `git pull` changes only the code: your photos, results and the program are ignored
 by Git.
@@ -188,9 +195,11 @@ shows a first run on the sample library and on your own photos.
 2. <a id="ref-github-release-3"></a>The Linux download is built on Ubuntu 22.04: [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/.github/workflows/release.yml#L42). Ubuntu 22.04's glibc is 2.35: Ubuntu, [libc6 in jammy (22.04)](https://packages.ubuntu.com/jammy/libc6).
 3. <a id="ref-glibc-mapping"></a>Debian 12 has glibc 2.36 and Fedora 36 has 2.35: the GNU C Library, [*Release process*, distribution branch mapping](https://sourceware.org/glibc/wiki/Release).
 4. <a id="ref-github-release-4"></a>The macOS download is built on GitHub's `macos-latest` runner: [`.github/workflows/release.yml`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/.github/workflows/release.yml#L38), which is arm64 (Apple M1): GitHub, [*Supported runners and hardware resources*](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-5. <a id="ref-pyinstaller"></a>PyInstaller is not a cross-compiler: to make a Windows program it must run on Windows, and so on. PyInstaller, [project page](https://pypi.org/project/pyinstaller/).
-6. <a id="ref-repo-setup_all-2"></a>The launcher script: code, [`_tools/setup_all.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/setup_all.py#L27); test, [`astrogui/tests/launcher_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/launcher_check.py#L2).
-7. <a id="ref-repo-setup_all-3"></a>Ready tools are skipped: [`_tools/setup_all.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/setup_all.py#L30). The program is rebuilt when the window's source hash changes: code, [`astrogui/build_exe.py`, `source_hash`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/build_exe.py#L101); test, [`astrogui/tests/exe_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/exe_check.py#L83).
-8. <a id="ref-repo-setup_all-4"></a>[`_tools/setup_all.py`, the options](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/setup_all.py#L351-L365).
-9. <a id="ref-astrogui-pyproject"></a>[`astrogui/pyproject.toml`, `requires-python`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/pyproject.toml#L12); each tool's `pyproject.toml` says the same.
-10. <a id="ref-astrogui-resultslink"></a>Code, [`astrogui/core/resultslink.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/core/resultslink.py#L8); test, [`astrogui/tests/results_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/results_check.py#L105-L106).
+5. <a id="ref-repo-setup-console"></a>Setup's console: uv copies files, code [`_tools/setup_all.py`, `quiet_uv`](https://github.com/mayersjd/AstroProc/blob/7c72b19a564fcba47a3ec139ed7773c51b107cda/_tools/setup_all.py#L90); commands echoed only with `--verbose`, [`run`](https://github.com/mayersjd/AstroProc/blob/7c72b19a564fcba47a3ec139ed7773c51b107cda/_tools/setup_all.py#L84); PyInstaller's warnings only, [`astrogui/build_exe.py`, `build`](https://github.com/mayersjd/AstroProc/blob/7c72b19a564fcba47a3ec139ed7773c51b107cda/_tools/astrogui/build_exe.py#L174). Test, [`astrogui/tests/exe_check.py`](https://github.com/mayersjd/AstroProc/blob/7c72b19a564fcba47a3ec139ed7773c51b107cda/_tools/astrogui/tests/exe_check.py#L353-L366).
+6. <a id="ref-repo-setup-shortcut"></a>The desktop shortcut that started another copy: code, [`_tools/setup_all.py`, `shortcut_note`](https://github.com/mayersjd/AstroProc/blob/7c72b19a564fcba47a3ec139ed7773c51b107cda/_tools/setup_all.py#L314); test, [`astrogui/tests/exe_check.py`](https://github.com/mayersjd/AstroProc/blob/7c72b19a564fcba47a3ec139ed7773c51b107cda/_tools/astrogui/tests/exe_check.py#L90).
+7. <a id="ref-pyinstaller"></a>PyInstaller is not a cross-compiler: to make a Windows program it must run on Windows, and so on. PyInstaller, [project page](https://pypi.org/project/pyinstaller/).
+8. <a id="ref-repo-setup_all-2"></a>The launcher script: code, [`_tools/setup_all.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/setup_all.py#L27); test, [`astrogui/tests/launcher_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/launcher_check.py#L2).
+9. <a id="ref-repo-setup_all-3"></a>Ready tools are skipped: [`_tools/setup_all.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/setup_all.py#L30). The program is rebuilt when the window's source hash changes: code, [`astrogui/build_exe.py`, `source_hash`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/build_exe.py#L101); test, [`astrogui/tests/exe_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/exe_check.py#L83).
+10. <a id="ref-repo-setup_all-4"></a>[`_tools/setup_all.py`, the options](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/setup_all.py#L351-L365).
+11. <a id="ref-astrogui-pyproject"></a>[`astrogui/pyproject.toml`, `requires-python`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/pyproject.toml#L12); each tool's `pyproject.toml` says the same.
+12. <a id="ref-astrogui-resultslink"></a>Code, [`astrogui/core/resultslink.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/core/resultslink.py#L8); test, [`astrogui/tests/results_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/results_check.py#L105-L106).

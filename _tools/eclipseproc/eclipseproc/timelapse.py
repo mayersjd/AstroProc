@@ -34,6 +34,7 @@ import cv2
 import numpy as np
 
 from astrocore import sunmoon as ephem
+from astrocore import cvfiles
 from . import imaging as im
 from . import render as rd
 from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix
@@ -431,7 +432,7 @@ class VideoSink:
                 except OSError:
                     self.proc = None
             if self.proc is None:
-                self.cvw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+                self.cvw = cvfiles.video_writer(path, "mp4v", fps, size)
                 self.codec = "MPEG-4 (install imageio-ffmpeg for H.264)"
         self.gif, self.gif_frames = gif, []
         self.gif_every = max(1, int(round(fps / max(gif_fps, 1))))
@@ -449,7 +450,7 @@ class VideoSink:
         if self.gif and self.n % self.gif_every == 0:
             self.gif_frames.append(cv2.resize(bgr8, self.gif_size, interpolation=cv2.INTER_AREA)[..., ::-1].copy())
         if self.frames_dir:
-            cv2.imwrite(str(self.frames_dir / f"frame_{self.n:05d}.png"), bgr8)
+            cvfiles.imwrite(self.frames_dir / f"frame_{self.n:05d}.png", bgr8)
         self.n += 1
 
     def close(self) -> list[str]:
@@ -738,7 +739,7 @@ def _hdr_geometry(hdr_dir, fmap, centre, contacts, r_out, site, t_mid, totality,
 
 def _hdr_in_video(hdr_dir, hg: dict, r_out, W, H):
     """The HDR's linear corona warped into the video frame, or None without the file."""
-    lin = cv2.imread(str(hdr_dir / "corona_linear_float32.tif"), cv2.IMREAD_UNCHANGED)
+    lin = cvfiles.imread(hdr_dir / "corona_linear_float32.tif")
     if lin is None:
         return None
     v2lin = hg["v2lin"]

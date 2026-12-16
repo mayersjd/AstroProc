@@ -209,6 +209,53 @@ check(w.settings_panel.shown_lab.text().startswith("0 of "), f"a filter says how
 w.settings_panel.filter.setText("")
 settle()
 check(w.settings_panel.shown_lab.text() == "", "no filter: no count")
+# ---------------------------------------------------------------- links to the Help tab (#479, #482)
+from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtWidgets import QLabel, QPushButton  # noqa: E402
+
+from astrogui.ui.dialogs import LIBRARY_DOC, ask_for_library  # noqa: E402
+from astrogui.ui.site_panel import SITE_DOC  # noqa: E402
+
+
+def press_later(text):
+    """Press the button with this text in the dialog that opens next."""
+    def go():
+        for b in (QApplication.activeModalWidget() or w).findChildren(QPushButton):
+            if b.text() == text:
+                b.click()
+                return
+        QTimer.singleShot(50, go)
+    QTimer.singleShot(50, go)
+
+
+asked = []
+press_later("How to arrange it…")
+got = ask_for_library(w, str(base), asked.append)
+check(got == "" and asked == [LIBRARY_DOC], "the library question's How to arrange it… opens Library folders")
+
+dlg = AppSettingsDialog(str(lib), str(tools_dir), ["fakeproc"], {}, w)
+wanted = []
+dlg.help_requested.connect(wanted.append)
+dlg.show()
+settle()
+link = next(lab for lab in dlg.findChildren(QLabel) if f"help:{LIBRARY_DOC}" in lab.text())
+link.linkActivated.emit(f"help:{LIBRARY_DOC}")
+settle()
+check(wanted == [LIBRARY_DOC] and not dlg.isVisible(), "AstroProc settings links Library folders, and closes for it")
+
+w.tabs.setCurrentWidget(w.site_panel)
+settle()
+w.help_panel.set_tools(HERE.parent.parent, {})            # the real guides
+site_link = next(lab for lab in w.site_panel.findChildren(QLabel) if "help:" in lab.text())
+check("North and east are positive" in site_link.text(), "the Site tab gives the sign convention")
+site_link.linkActivated.emit(f"help:{SITE_DOC}")
+settle()
+bar = w.help_panel.browser.verticalScrollBar()
+check(w.tabs.currentWidget() is w.help_panel and bar.value() > 0,
+      f"and links the guide's section on the site, scrolled to its heading ({bar.value()})")
+check(helpdocs.heading_text("# A\n```\n# not a heading\n```\n## 3. Describe your gear and your site\n",
+                            "3-describe-your-gear-and-your-site") == "3. Describe your gear and your site",
+      "a heading link is found by the heading's words (code blocks left out)")
 w.close()
 
 # ---------------------------------------------------------------- a citation goes to its reference (#465)

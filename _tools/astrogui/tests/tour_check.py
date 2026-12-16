@@ -205,23 +205,38 @@ def shot(name):
 
 
 check(t is not None and t.geometry() == w.rect() and t.isVisible(), "it covers the whole window")
-problems = []
-for i, step in enumerate(t.steps):
-    t.show_step(i)
-    app.processEvents()
-    card, hole = t.card.geometry(), t.hole
-    if not t.rect().contains(card):
-        problems.append(f"{step.key}: the card goes off the window {card.getRect()}")
-    if step.target and hole.isNull():
-        problems.append(f"{step.key}: its target {step.target} wasn't found")
-    if step.target and not hole.isNull() and card.intersects(hole) and step.target != "tools":
-        problems.append(f"{step.key}: the card covers what it points at")
-    if step.target and step.target.startswith("tab:") and w.tabs.tabText(w.tabs.currentIndex()) != step.target[4:]:
-        problems.append(f"{step.key}: the {step.target[4:]} tab isn't shown")
-    if t.docs_lab.isVisible() and T.DOCS_SITE not in t.docs_lab.text():
-        problems.append(f"{step.key}: no docs link")
-    shot(f"{i:02d}_{step.key}")
+
+
+def step_problems(size_name: str, shots: bool) -> list[str]:
+    """Every step's card on the window, beside (not over) what it points at, with its tab and docs link."""
+    problems = []
+    for i, step in enumerate(t.steps):
+        t.show_step(i)
+        app.processEvents()
+        card, hole = t.card.geometry(), t.hole
+        if not t.rect().contains(card):
+            problems.append(f"{step.key}: the card goes off the window {card.getRect()}")
+        if step.target and hole.isNull():
+            problems.append(f"{step.key}: its target {step.target} wasn't found")
+        if step.target and not hole.isNull() and card.intersects(hole) and step.target != "tools":
+            problems.append(f"{step.key}: the card covers what it points at")
+        if step.target and step.target.startswith("tab:") and w.tabs.tabText(w.tabs.currentIndex()) != step.target[4:]:
+            problems.append(f"{step.key}: the {step.target[4:]} tab isn't shown")
+        if t.docs_lab.isVisible() and T.DOCS_SITE not in t.docs_lab.text():
+            problems.append(f"{step.key}: no docs link")
+        if shots:
+            shot(f"{i:02d}_{step.key}")
+    return [f"{size_name}: {p}" for p in problems]
+
+
+problems = step_problems("minimum window", True)
 check(not problems, f"every step at the minimum window: target lit, tab shown, card beside it, docs linked {problems[:3]}")
+w.resize(1400, 900)                  # the window's size at its first start (#484)
+app.processEvents()
+problems = step_problems(f"default size {w.width()}x{w.height()}", False)
+check(not problems, f"every step at the default size: target lit, tab shown, card beside it, docs linked {problems[:3]}")
+w.resize(*MIN_WINDOW)
+app.processEvents()
 t.show_step(0)
 check(not t.back_btn.isEnabled() and t.back_btn.toolTip(), "Back is greyed on the first step, saying why")
 check(t.next_btn.objectName() == "primary" and not t.sample_btn.isVisible(), "Next is the main button until the end")
