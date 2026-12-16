@@ -1,1 +1,0 @@
-- Solving the mosaic panels' poses from their overlaps (`mosaic.solve_poses`) is split into smaller helpers. Results are unchanged.
