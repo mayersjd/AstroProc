@@ -1,1 +1,0 @@
-- The check for dust the flat did not correct (`calcheck.residual_check`) is split into smaller helpers. Results are unchanged.
