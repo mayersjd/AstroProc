@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.42
+
+- Finding which mosaic panels overlap (`mosaic.find_pairs`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.41
 
 - Writing session_health.md (`health.markdown`) is split into smaller helpers. The report is unchanged.

@@ -1,1 +1,0 @@
-- Finding which mosaic panels overlap (`mosaic.find_pairs`) is split into smaller helpers. Results are unchanged.
