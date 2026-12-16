@@ -664,6 +664,59 @@ def say(line: str) -> None:
     print(line.encode(enc, "replace").decode(enc, "replace"))
 
 
+def _load_checked():
+    """The library and its strings, or None (after saying why) when it can't be read or names
+    commits this clone doesn't have."""
+    try:
+        library, strings = load_library()
+    except RefError as err:
+        say(f"PROBLEM: {err}")
+        return None
+    missing = missing_commits(library, strings)
+    for line in missing:
+        say(f"PROBLEM: {line}")
+    if missing:
+        return None
+    return library, strings
+
+
+def _number_pages(only, library, strings, check: bool) -> tuple[list, list, set]:
+    """Each page's citations numbered (written unless check): the problems found, the pages that
+    changed and the library keys cited."""
+    problems, changed, cited = [], [], set()
+    for path in pages(only):
+        p = build(path, library, strings)
+        problems += p.problems
+        cited.update(p.keys)
+        if p.problems:
+            continue
+        if p.new != p.text:
+            changed.append(path.relative_to(REPO).as_posix())
+            if not check:
+                path.write_bytes(p.new.encode("utf-8"))
+    return problems, changed, cited
+
+
+def _say_unused(library, cited: set) -> None:
+    """The library entries that no page cites (an entry other entries cross-reference counts as cited)."""
+    unused = sorted(set(library) - cited - {e.fields.get("crossref") for e in library.values()})
+    say(f"{len(unused)} library entries no page cites" + (":" if unused else "."))
+    for k in unused:
+        say(f"  {k}  ({library[k].where})")
+
+
+def _outcome(check: bool, problems: list, changed: list) -> int:
+    """The pages out of date (with check) or updated, said; the exit code."""
+    if check:
+        for rel in changed:
+            say(f"PROBLEM: {rel}: citations are out of date: run python dev/refs.py")
+        if not problems and not changed:
+            say("Citations are up to date.")
+        return 1 if problems or changed else 0
+    say(f"{len(changed)} pages updated" + (": " + ", ".join(changed) if changed else "."))
+    return 1 if problems else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Number each page's citations from the reference library.")
     ap.add_argument("--check", action="store_true", help="change nothing; exit 1 when a page is out of date")
@@ -674,42 +727,16 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.repin:
         return repin(a.repin, a.key)
-    try:
-        library, strings = load_library()
-    except RefError as err:
-        say(f"PROBLEM: {err}")
+    loaded = _load_checked()
+    if loaded is None:
         return 1
-    missing = missing_commits(library, strings)
-    for line in missing:
-        say(f"PROBLEM: {line}")
-    if missing:
-        return 1
-    problems, changed, cited = [], [], set()
-    for path in pages(a.only):
-        p = build(path, library, strings)
-        problems += p.problems
-        cited.update(p.keys)
-        if p.problems:
-            continue
-        if p.new != p.text:
-            changed.append(path.relative_to(REPO).as_posix())
-            if not a.check:
-                path.write_bytes(p.new.encode("utf-8"))
+    library, strings = loaded
+    problems, changed, cited = _number_pages(a.only, library, strings, a.check)
     for line in problems:
         say(f"PROBLEM: {line}")
     if a.unused:
-        unused = sorted(set(library) - cited - {e.fields.get("crossref") for e in library.values()})
-        say(f"{len(unused)} library entries no page cites" + (":" if unused else "."))
-        for k in unused:
-            say(f"  {k}  ({library[k].where})")
-    if a.check:
-        for rel in changed:
-            say(f"PROBLEM: {rel}: citations are out of date: run python dev/refs.py")
-        if not problems and not changed:
-            say("Citations are up to date.")
-        return 1 if problems or changed else 0
-    say(f"{len(changed)} pages updated" + (": " + ", ".join(changed) if changed else "."))
-    return 1 if problems else 0
+        _say_unused(library, cited)
+    return _outcome(a.check, problems, changed)
 
 
 if __name__ == "__main__":
