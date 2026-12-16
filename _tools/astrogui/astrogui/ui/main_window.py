@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QByteArray, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QFrame, QInputDialog, QLabel, QLayout, QListWidget, QListWidgetItem, QMainWindow,
-                               QMenu, QMessageBox, QScrollArea, QSplitter, QToolBar, QToolButton, QVBoxLayout,
+                               QMenu, QMessageBox, QScrollArea, QSizePolicy, QSplitter, QToolBar, QToolButton, QVBoxLayout,
                                QWidget)
 
 from .. import __version__
@@ -21,9 +21,9 @@ from ..core.paths import default_tools_dir, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
 from .app import restart_command
 from . import look
-from .common import (ATTENTION, DEFAULT_UI_SCALE, OPENED, EmptyOverlay, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
+from .common import (ATTENTION, DEFAULT_UI_SCALE, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
                      open_path, show_in_folder, tool_list_text, tool_title, use_column_store)
-from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library
+from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library, pictures_dir
 from .doctor_dialog import DoctorDialog
 from .gear_panel import GearPanel
 from .help_panel import HelpPanel
@@ -43,6 +43,7 @@ from .tour import TourOverlay
 # the window grew by itself when a run finished (a long message in the progress panel) and could be
 # wider than a monitor, spanning two and impossible to shrink (the window-size bugs came back).
 MIN_WINDOW = (720, 460)
+FIRST_TOOL = "deepskyproc"           # the tool shown at the first start, when it is there
 USAGE_EVERY_MS = 3000        # how often the status bar's CPU and memory use is updated during a run (#227)
 
 
@@ -177,6 +178,7 @@ class MainWindow(QMainWindow):
         """The toolbar."""
         # -- toolbar
         tb = QToolBar("Main")
+        self._toolbar = tb
         tb.setMovable(False)
         tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         tb.setIconSize(QSize(18, 18))
@@ -227,8 +229,11 @@ class MainWindow(QMainWindow):
         if isinstance(btn, QToolButton):
             btn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)      # click: Help; arrow: the menu
         tb.addSeparator()
-        self.lib_lab = QLabel()
+        # elided in the middle, and happy at any width: a plain label longer than the room left was moved
+        # into the toolbar's overflow menu, so the library in use vanished once one was chosen (#461)
+        self.lib_lab = ElidedLabel(min_width=80, mode=Qt.TextElideMode.ElideMiddle)
         self.lib_lab.setObjectName("muted")
+        self.lib_lab.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         tb.addWidget(self.lib_lab)
         self._show_library()
 
@@ -269,6 +274,7 @@ class MainWindow(QMainWindow):
         self.progress.hold_requested.connect(self._hold)
         self.queue.job_held.connect(lambda j, held: self.progress.set_held(held) if self.progress.job is j else None)
         self.progress.show_results.connect(self._show_results)
+        self.progress.help_requested.connect(self.show_help)
         self.progress.report_requested.connect(self.bug_report)
         self.progress.copy_error_requested.connect(self.copy_error)
         self.progress.retry_requested.connect(lambda j: self.queue.retry(j, start=True))
@@ -285,8 +291,43 @@ class MainWindow(QMainWindow):
         self._refresh_site_choices()
 
 
+    def _run_pane_peeks(self) -> bool:
+        """True when the run pane shows only its top (title, chips, progress, a pause or failure banner) and
+        leaves the rest of the height to the tab: a run is shown, and the tab is neither Run nor Queue. It
+        took half of every tab, cutting the Results tab's thumbnails off (#477)."""
+        tabs = getattr(self, "tabs", None)
+        if tabs is None or self.progress.is_idle():
+            return False
+        return tabs.currentWidget() not in (getattr(self, "run_panel", None), getattr(self, "queue_panel", None))
+
+    def _fit_run_pane(self) -> None:
+        """The run pane's height for the tab on show: see _run_pane_peeks."""
+        if not self._run_pane_peeks():
+            self._progress_idle(self.progress.is_idle())
+            return
+        try:
+            sizes = [int(x) for x in self._right.sizes()]
+        except TypeError:
+            return
+        total = max(sum(sizes), 1)
+        self.progress.adjustSize()
+        log = self.progress.log
+        # everything above the log: the title, chips and progress, and a pause (Continue) or failure banner
+        try:
+            peek = int(log.mapTo(self.progress, log.rect().topLeft()).y()) + 2
+        except TypeError:       # the stand-in Qt of the window checks has no geometry
+            return
+        peek = max(min(peek, int(total * 0.45)), 60)
+        self.progress_scroll.setMinimumHeight(peek)
+        self._right.setSizes([total - peek, peek])
+        self._peeking = True
+
     def _progress_idle(self, idle: bool) -> None:
         """Give the tabs the room while no run is shown; when the first run shows, the panel gets 40 %."""
+        if not idle and self._run_pane_peeks():
+            self._fit_run_pane()
+            return
+        was_peeking, self._peeking = getattr(self, "_peeking", False), False
         try:
             sizes = [int(x) for x in self._right.sizes()]
         except TypeError:
@@ -299,8 +340,35 @@ class MainWindow(QMainWindow):
         self.progress_scroll.setMinimumHeight(max(one_line, 0) if idle else min(140, int(total * 0.3)))
         if idle:
             self._right.setSizes([total, 0])           # the panel keeps its one line (its minimum)
-        elif sizes[1] < total * 0.25:
+        elif sizes[1] < total * 0.25 or was_peeking:
             self._right.setSizes([int(total * 0.6), total - int(total * 0.6)])
+
+    LIB_LABEL_ROOM = 240                # px the library label needs beside the toolbar's words
+
+    def _fit_toolbar(self) -> None:
+        """Words beside the toolbar's icons while they leave room for the library label, icons alone when
+        not: a narrow window otherwise pushed the label into the toolbar's overflow menu (#461)."""
+        tb = getattr(self, "_toolbar", None)
+        if tb is None:
+            return
+        need = self.LIB_LABEL_ROOM
+        for a in tb.actions():
+            wd = tb.widgetForAction(a)
+            if wd is not None and wd is not self.lib_lab:
+                if isinstance(wd, QToolButton):
+                    # the width with words, whatever the style is now
+                    fm = wd.fontMetrics()
+                    need += fm.horizontalAdvance(a.text()) + tb.iconSize().width() + 24 + (14 if a.menu() else 0)
+                else:
+                    need += wd.sizeHint().width()
+        style = (Qt.ToolButtonStyle.ToolButtonTextBesideIcon if tb.width() >= need
+                 else Qt.ToolButtonStyle.ToolButtonIconOnly)
+        if tb.toolButtonStyle() != style:
+            tb.setToolButtonStyle(style)
+
+    def resizeEvent(self, ev) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(ev)
+        self._fit_toolbar()
 
     def showEvent(self, ev) -> None:  # noqa: N802 (Qt name)
         super().showEvent(ev)
@@ -312,7 +380,8 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------------- tools
     def _show_library(self) -> None:
-        self.lib_lab.setText(f"  Library: {self.library or '(not set)'}    Tools: {self.tools_dir}")
+        self.lib_lab.setText(f"Library: {self.library or '(not set)'}")
+        self.lib_lab.setToolTip(f"Photo library: {self.library or '(not set)'}\nTools: {self.tools_dir}")
         top = resultslink.top_folder(self.tools_dir)
         self.run_panel.set_library(self.library, str(top) if top else "")
         self.planner_panel.set_library(self.library)
@@ -326,7 +395,7 @@ class MainWindow(QMainWindow):
         """True once a photo library is chosen. With none, ask for it (first start, and before a run)."""
         if self.library:
             return True
-        folder = ask_for_library(self, str(resultslink.top_folder(self.tools_dir) or Path.home()))
+        folder = ask_for_library(self, pictures_dir())          # not the AstroProc folder (#473)
         if not folder:
             self.statusBar().showMessage("No photo library chosen: nothing can run until you choose one "
                                          "(AstroProc settings…).", 15000)
@@ -377,9 +446,15 @@ class MainWindow(QMainWindow):
         self.progress.input_hints = {t.name: (tool_title(t), ((t.info or {}).get("input") or {}).get("contains", "")
                                               .replace("\\", os.sep)) for t in tools}
         self.queue.set_tools(self.tools)
+        shown = self.progress.job
+        if shown is not None and self.queue.running_job is not shown:
+            # the last run, put back at the start before the tools were known: show it again now, named by
+            # its tool's title and with its stage chips (it read "deepskyproc, from calibrate", no chips: #464)
+            self._job_selected(shown)
         self.planner_panel.set_tools(self.tools, self.library)
         self.help_panel.set_tools(self.tools_dir, self.tools)
-        want = self.app_settings.get("last_tool")
+        # at the first start, a processing tool rather than the planner, which comes first in the list (#484)
+        want = self.app_settings.get("last_tool") or FIRST_TOOL
         cur = self.tool_list.currentItem()
         if cur is not None:
             want = cur.data(Qt.ItemDataRole.UserRole)
@@ -468,8 +543,8 @@ class MainWindow(QMainWindow):
         if not text:
             return False
         if ask:
-            r = QMessageBox.question(self, "Pick up where you left off", text)
-            if r != QMessageBox.StandardButton.Yes:
+            # buttons named for what they do: the text says "Not now: nothing starts" (#486)
+            if not ask_choice(self, "Pick up where you left off", text, "Run again", "Not now"):
                 return False
         self.queue.resume(point)
         return True
@@ -528,6 +603,7 @@ class MainWindow(QMainWindow):
 
     def _tab_changed(self, idx: int) -> None:
         self._apply_settings_tab()
+        self._fit_run_pane()
         if self.tabs.widget(idx) is self.results_panel and self.library:
             self.results_panel.set_root(processed_dir(Path(self.library)))
         if self.tabs.widget(idx) is self.run_panel:
@@ -792,6 +868,7 @@ class MainWindow(QMainWindow):
             self.progress.append_live(text, err, n)
 
     def _job_finished(self, job: Job) -> None:
+        QTimer.singleShot(0, self._fit_run_pane)        # a pause or failure banner may have appeared
         self.run_panel.set_busy(self.queue.running_job is not None)
         if self.queue.running_job is None:
             self._stop_usage()          # the next run in the queue starts it again
@@ -914,6 +991,14 @@ class MainWindow(QMainWindow):
         if j and QMessageBox.question(self, "Cancel run", f"Stop “{j.describe()}” now?\n\nResults of the stage that "
                                       f"was running are incomplete.") == QMessageBox.StandardButton.Yes:
             self.queue.cancel_current()
+            return
+        p = self.progress.job
+        if j is None and p is not None and p.status == STATUS_PAUSED and QMessageBox.question(
+                self, "Cancel run", f"End “{p.describe()}” here, without going on?\n\nWhat it wrote so far stays "
+                "in its results folder.") == QMessageBox.StandardButton.Yes:
+            self.queue.end_paused(p)
+            self.progress.update_job()
+            self._fit_run_pane()
 
     def _show_results(self, folder: str) -> None:
         self.tabs.setCurrentWidget(self.results_panel)
@@ -957,6 +1042,8 @@ class MainWindow(QMainWindow):
             return self.tool_list.parentWidget(), None
         if target == "progress":
             return self.progress_scroll, None
+        if target == "run-buttons":                 # Run now and Add to queue, which the step names (#484)
+            return self.run_panel.action_bar, None
         if target.startswith("tab:"):
             bar = self.tabs.tabBar()
             for i in range(self.tabs.count()):

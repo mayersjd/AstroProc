@@ -165,7 +165,7 @@ The first time you open AstroProc's **Planner** tab, it starts the planner and k
 change answers in a fraction of a second [[11](#ref-astroplan-serve)]. It uses the planner's settings profile from the
 Settings tab and your setups from the Gear tab, and starts again when you change either.
 
-- **Top row:** the night, the gear setups to compare, and *Offline* for no downloads.
+- **Top row:** the night, the gear setups to compare, and *Work offline* for no downloads.
 - **What's up:** the whole night, or one time with the slider. Tick the kinds of target and set the
   lowest altitude. The table is ranked as `sky` ranks it; below it are the sky map, the altitudes through
   the night, the events and the selected target. Double-click a target to plan it.

@@ -6,19 +6,29 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QStandardPaths, Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox,
-                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
+                               QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QToolButton,
                                QVBoxLayout, QWidget)
 
 from .. import __version__
-from ..core.paths import app_dir
+from ..core.paths import app_dir, default_tools_dir
 from . import look
 from .common import (DEFAULT_UI_SCALE, STATUS_COLOUR, UI_SCALES, FlowLayout, WrapLabel, clamp_ui_scale, muted, open_path,
                      tool_title)
 
 
-def _path_row(le: QLineEdit, title: str, parent: QWidget) -> QWidget:
+def pictures_dir() -> str:
+    """Where a photo library is looked for first: the user's Pictures folder (else their home folder). The
+    pickers opened in the AstroProc folder, which holds the program, not photos (#473)."""
+    for loc in (QStandardPaths.StandardLocation.PicturesLocation, QStandardPaths.StandardLocation.HomeLocation):
+        d = QStandardPaths.writableLocation(loc)
+        if isinstance(d, str) and d and Path(d).is_dir():
+            return str(Path(d))
+    return str(Path.home())
+
+
+def _path_row(le: QLineEdit, title: str, parent: QWidget, start: str = "") -> QWidget:
     w = QWidget()
     h = QHBoxLayout(w)
     h.setContentsMargins(0, 0, 0, 0)
@@ -27,7 +37,7 @@ def _path_row(le: QLineEdit, title: str, parent: QWidget) -> QWidget:
     b.setToolTip(f"Choose the {title.lower()}")
 
     def pick():
-        d = QFileDialog.getExistingDirectory(parent, title, le.text())
+        d = QFileDialog.getExistingDirectory(parent, title, le.text() or start)
         if d:
             le.setText(str(Path(d)))
     b.clicked.connect(pick)
@@ -36,10 +46,11 @@ def _path_row(le: QLineEdit, title: str, parent: QWidget) -> QWidget:
 
 
 LIBRARY_QUESTION = (
-    "Choose your photo library: the folder that holds your photos, one folder per object.\n\n"
+    "Choose your photo library: the folder that holds your astro photos and videos, one folder per object "
+    "(how to arrange it: Help tab, Library folders).\n\n"
     "All results go into one _processed folder inside it. Your photos are not moved or changed.\n\n"
-    "If you don't have a library yet, you can choose the AstroProc folder (the one holding _tools) "
-    "and build it there.")
+    "No photos sorted yet? Choose Not now: the tour ends by running a tool on a small sample library, so you "
+    "can see what AstroProc makes first.")
 
 
 def ask_for_library(parent: QWidget, start: str) -> str:
@@ -53,7 +64,7 @@ def ask_for_library(parent: QWidget, start: str) -> str:
     box.exec()
     if box.clickedButton() is not pick:
         return ""
-    return QFileDialog.getExistingDirectory(parent, "Photo library", start)
+    return QFileDialog.getExistingDirectory(parent, "Photo library", start or pictures_dir())
 
 
 class AppSettingsDialog(QDialog):
@@ -67,14 +78,30 @@ class AppSettingsDialog(QDialog):
         g = QGroupBox("Folders")
         f = QFormLayout(g)
         self.library = QLineEdit(library)
-        f.addRow("Photo library:", _path_row(self.library, "Photo library", self))
+        f.addRow("Photo library:", _path_row(self.library, "Photo library", self, pictures_dir()))
         f.addRow("", muted("Results go into a _processed folder inside it, and the Results tab shows them. New runs "
-                           "start with this folder."))
-        self.tools_dir = QLineEdit(tools_dir)
-        f.addRow("Tools folder:", _path_row(self.tools_dir, "Tools folder", self))
-        f.addRow("", muted(f"The folder that holds the tools: each sub-folder with a Python package in it "
-                           f"(name{os.sep}__main__.py) is one."))
+                           "start with this folder. How to arrange it: Help tab, Library folders."))
         lay.addWidget(g)
+
+        # Advanced: the tools folder and a Python per tool. Shown to everyone, they made people who don't use
+        # Python wonder whether they had to fill them in (#481); closed unless one of them is set.
+        self.adv_btn = QToolButton()
+        self.adv_btn.setText("Advanced: tools folder and Python per tool")
+        self.adv_btn.setCheckable(True)
+        self.adv_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.adv_btn.setAutoRaise(True)
+        self.adv_btn.setToolTip("Only needed when the tools live somewhere else, or a tool should run with another Python")
+        lay.addWidget(self.adv_btn)
+        self.advanced = QWidget()
+        al = QVBoxLayout(self.advanced)
+        al.setContentsMargins(0, 0, 0, 0)
+        g1 = QGroupBox("Tools folder")
+        f1 = QFormLayout(g1)
+        self.tools_dir = QLineEdit(tools_dir)
+        f1.addRow("Tools folder:", _path_row(self.tools_dir, "Tools folder", self))
+        f1.addRow("", muted(f"The folder that holds the tools: each sub-folder with a Python package in it "
+                            f"(name{os.sep}__main__.py) is one."))
+        al.addWidget(g1)
 
         g2 = QGroupBox("Python per tool")
         f2 = QFormLayout(g2)
@@ -91,7 +118,15 @@ class AppSettingsDialog(QDialog):
             lab.setToolTip(f"The tool in the {name} folder")
             f2.addRow(lab, le)
             self.overrides[name] = le
-        lay.addWidget(g2)
+        al.addWidget(g2)
+        lay.addWidget(self.advanced)
+        try:
+            moved = Path(tools_dir).resolve() != Path(default_tools_dir()).resolve()
+        except (OSError, ValueError):
+            moved = False
+        self.adv_btn.toggled.connect(self._show_advanced)
+        self.adv_btn.setChecked(bool(overrides) or moved)
+        self._show_advanced(self.adv_btn.isChecked())
 
         g3 = QGroupBox("Appearance")
         f3 = QFormLayout(g3)
@@ -140,6 +175,11 @@ class AppSettingsDialog(QDialog):
         # as tall as the contents ask for: at 480 px the rows of "Python per tool" were squeezed below a line
         # edit's height (their text cut off) as soon as there were seven tools
         self.resize(760, max(480, int(self.sizeHint().height())))
+
+    def _show_advanced(self, on: bool) -> None:
+        self.advanced.setVisible(on)
+        self.adv_btn.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
+        self.adjustSize()
 
     def accept(self) -> None:
         bad = [f"The {what} {p} doesn't exist." for what, p in (("photo library", self.library.text().strip()),

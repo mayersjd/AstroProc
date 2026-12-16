@@ -112,6 +112,101 @@ def install_wheel_guard(app: QApplication) -> WheelGuard:
     return guard
 
 
+# ---- keyboard focus you can see (#478) ---------------------------------------------------------------
+FOCUS_RING = PERIWINKLE         # 6.2:1 against the window colour (WCAG 2.1 non-text contrast asks 3:1)
+FOCUS_REASONS = (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason,
+                 Qt.FocusReason.ShortcutFocusReason)
+
+
+class FocusRing(QWidget):
+    """A 2 px outline round the widget that has the keyboard focus, drawn over the window.
+
+    The dark theme's own focus hint was a slightly lighter fill, which could not be seen, so keyboard-only
+    use was guesswork. The ring shows when focus moves by the keyboard (Tab, Shift+Tab, a shortcut) and not
+    when a control is clicked; it follows its widget while the page scrolls, and goes when focus moves on."""
+
+    PAD = 3
+
+    def __init__(self):
+        super().__init__(None)
+        self.target: QWidget | None = None
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.timer = QTimer(self)
+        self.timer.setInterval(120)
+        self.timer.timeout.connect(self.follow)
+        self.hide()
+
+    def show_for(self, w: QWidget) -> None:
+        win = w.window()
+        if win is None or win is w:
+            self.clear()
+            return
+        if self.parentWidget() is not win:
+            self.setParent(win)
+        self.target = w
+        self.follow()
+        self.timer.start()
+
+    def clear(self) -> None:
+        self.target = None
+        self.timer.stop()
+        self.hide()
+
+    def follow(self) -> None:
+        w = self.target
+        try:
+            alive = w is not None and w.isVisible() and w.hasFocus()
+        except RuntimeError:                # the widget was deleted
+            alive = False
+        if not alive or self.parentWidget() is None:
+            self.clear()
+            return
+        top_left = w.mapTo(self.parentWidget(), w.rect().topLeft())
+        r = QRect(top_left, w.size()).adjusted(-self.PAD, -self.PAD, self.PAD, self.PAD)
+        if self.geometry() != r:
+            self.setGeometry(r)
+        self.show()
+        self.raise_()
+
+    def paintEvent(self, _ev) -> None:      # noqa: N802 (Qt name)
+        from PySide6.QtGui import QPainter, QPen
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(QColor(FOCUS_RING))
+        pen.setWidth(2)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 4, 4)
+        p.end()
+
+
+class FocusWatcher(QObject):
+    """Shows the FocusRing when focus moves by the keyboard, and hides it when it moves by the mouse."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.ring = FocusRing()
+
+    def eventFilter(self, obj, ev) -> bool:      # noqa: N802 (Qt name)
+        if ev.type() == QEvent.Type.FocusIn and isinstance(obj, QWidget) and obj is not self.ring:
+            import shiboken6
+            if not shiboken6.isValid(self.ring):        # it was a child of a window that has closed
+                self.ring = FocusRing()
+            if ev.reason() in FOCUS_REASONS:
+                self.ring.show_for(obj)
+            else:
+                self.ring.clear()
+        return False
+
+
+def install_focus_ring(app: QApplication) -> FocusWatcher:
+    watcher = FocusWatcher(app)
+    app.installEventFilter(watcher)
+    return watcher
+
+
 # ---- columns you can drag, remembered between runs --------------------------------------------------
 _COLUMN_STORE = None        # the AppSettings that keeps the widths (set once by the main window)
 MIN_COLUMN = 40
@@ -475,7 +570,8 @@ def apply_dark_theme(app: QApplication) -> None:
         p.setColor(QPalette.ColorGroup.Disabled, role, QColor(120, 125, 133))
     app.setPalette(p)
     app.setStyleSheet("""
-        QToolTip { border: 1px solid #50565f; padding: 4px; }
+        QToolTip { background-color: #30353e; color: #dee2e8; border: 1px solid #50565f; padding: 4px; }
+        QFrame#actionBar { border-top: 1px solid #454b55; }
         QGroupBox { border: 1px solid #454b55; border-radius: 4px; margin-top: 10px; padding-top: 6px; }
         QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }
         QPushButton { padding: 4px 12px; }
@@ -537,6 +633,16 @@ class WrapLabel(QLabel):
 
     def setText(self, text: str) -> None:        # noqa: N802 (Qt's name)
         super().setText(allow_breaks(text))
+
+
+def ask_choice(parent, title: str, text: str, yes: str, no: str) -> bool:
+    """A question whose two buttons say what they do ("Run again" / "Not now"), not Yes and No. True: `yes`."""
+    box = QMessageBox(QMessageBox.Icon.Question, title, text, parent=parent)
+    ok = box.addButton(yes, QMessageBox.ButtonRole.YesRole)
+    box.addButton(no, QMessageBox.ButtonRole.NoRole)
+    box.setDefaultButton(ok)
+    box.exec()
+    return box.clickedButton() is ok
 
 
 def muted(text: str = "") -> QLabel:
@@ -690,6 +796,12 @@ def fit_to_screen(win: QWidget, default_w: int = 1400, default_h: int = 900) -> 
     areas = _screens()
     if not areas or win.isMaximized() or win.isFullScreen():
         return
+    par = win.parentWidget()
+    if par is not None and win.isWindow() and not win.isVisible():
+        # a dialog not shown yet: over the window it belongs to, so it opens on that window's monitor (it
+        # opened on the primary one, wherever the main window was: #481)
+        c = par.window().frameGeometry().center()
+        win.move(c.x() - win.width() // 2, c.y() - win.height() // 2)
     frame = win.frameGeometry()
     geo = QRect(win.pos(), win.size())
     # the screen the window mostly sits on: the one with the largest overlap, else the primary one
@@ -726,11 +838,14 @@ class ElidedLabel(QLabel):
     `min_width` up; the full text is in the tooltip and in text(). `hint_cap` limits the width it asks
     for when there is room, so one long message does not squeeze the widgets next to it."""
 
-    def __init__(self, text: str = "", parent=None, min_width: int = 0, hint_cap: int | None = None):
+    def __init__(self, text: str = "", parent=None, min_width: int = 0, hint_cap: int | None = None,
+                 mode: Qt.TextElideMode = Qt.TextElideMode.ElideRight):
         super().__init__(parent)
         self._full = ""
         self._min_w = min_width
         self._cap = hint_cap
+        self._mode = mode           # ElideMiddle for paths: both the drive and the folder's name stay
+        self._own_tip = False
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.setText(text)
 
@@ -750,9 +865,15 @@ class ElidedLabel(QLabel):
         w = self.width()
         shown = flat
         if w > 0:
-            shown = self.fontMetrics().elidedText(flat, Qt.TextElideMode.ElideRight, max(w - 2, 0))
+            shown = self.fontMetrics().elidedText(flat, self._mode, max(w - 2, 0))
         super().setText(shown)
-        self.setToolTip(self._full if shown != flat else "")
+        if not self._own_tip:
+            super().setToolTip(self._full if shown != flat else "")
+
+    def setToolTip(self, tip: str) -> None:      # noqa: N802 (Qt name)
+        """A tooltip of one's own: kept, instead of the full text when shortened."""
+        self._own_tip = bool(tip)
+        super().setToolTip(tip)
 
     def resizeEvent(self, ev) -> None:           # noqa: N802 (Qt name)
         super().resizeEvent(ev)

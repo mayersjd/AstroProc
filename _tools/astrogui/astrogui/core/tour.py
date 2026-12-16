@@ -21,8 +21,9 @@ TOUR_VERSION = 1
 SEEN_KEY = "tour_seen"                       # in AstroProc's settings
 DOCS_SITE = "https://mayersjd.github.io/AstroProc/"
 
-# what a step points at: None (the middle of the window), "tools" (the tool list), "progress" (the run panel)
-# or "tab:<title>" (one of the main tabs, which the tour also switches to)
+# what a step points at: None (the middle of the window), "tools" (the tool list), "progress" (the run panel),
+# "run-buttons" (the Run tab's Run now and Add to queue) or "tab:<title>" (one of the main tabs, which the tour
+# also switches to)
 
 
 @dataclass(frozen=True)
@@ -41,8 +42,9 @@ WINDOW = "_tools/astrogui/README.md"
 
 STEPS: tuple[Step, ...] = (
     Step("welcome", None, "Welcome to AstroProc",
-         "AstroProc finds your astrophotos, then grades, calibrates, stacks and finishes them for you. This "
-         "short tour shows you around the window; it takes about a minute.\n\nUse **Next** or the arrow keys. "
+         "AstroProc finds your astro photos, keeps the sharpest, corrects them for your camera and optics, adds "
+         "them together into one cleaner picture and finishes it, by itself. This short tour shows you around "
+         "the window; it takes about a minute.\n\nUse **Next** or the arrow keys. "
          "**Skip tour** (Esc) closes it, and **Take the tour** in the **Help** tab brings it back.",
          (GUIDE, ""), "The user guide"),
     Step("tools", "tools", "Pick a tool",
@@ -50,7 +52,7 @@ STEPS: tuple[Step, ...] = (
          "a planner. Pick one here and the tabs follow it. A tool shown in red needs attention: pick it to see "
          "why and what to do.",
          (WINDOW, "The tool list"), "The AstroProc window"),
-    Step("run", "tab:Run", "Run a tool",
+    Step("run", "run-buttons", "Run a tool",
          "Choose the folder to process, your gear setup and your site, then press **Run now**. **Add to queue** "
          "lines up several runs instead.\n\nThe tool finds its frames by itself, and your photos are never "
          "changed: everything it makes goes into a _processed folder in your photo library.",
@@ -91,7 +93,7 @@ STEPS: tuple[Step, ...] = (
     Step("finish", None, "Try it on the sample library",
          "AstroProc comes with a small synthetic photo library to practise on. **Try the sample** runs "
          "{tool} on it: in a copy kept in AstroProc's own folder, with the sample's own gear and site, so your "
-         "photo library, gear and site are not touched. It takes about a minute, and the Results tab opens "
+         "photo library, gear and site are not touched. It takes a minute or two, and the Results tab opens "
          "when it's done.\n\n**Take the tour** in the **Help** tab shows this tour again.",
          (GUIDE, "1. Try the sample library"), "Try the sample library"),
 )

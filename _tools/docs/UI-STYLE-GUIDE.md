@@ -50,6 +50,7 @@ come from the app icon.
 | Selection (lists, tables, text) | `#4A55B5` | palette `Highlight`, the icon's indigo; white text on it |
 | Main button (one per view) | `#4F5BC4` | `QPushButton#primary`; hover `#5D69D2`; disabled `#3A4250` with `#8A919C` text |
 | Links | `#9AA6F2` | palette `Link`, the icon's periwinkle |
+| Keyboard focus outline | `#9AA6F2` | `FOCUS_RING` (the periwinkle): a 2 px outline, shown only when focus moves by the keyboard |
 | Gold | `#F2B84B` | the icon's rim and star. In pictures only, never for text or a control's background |
 | Navy | `#141A3C` | the icon's disc. In pictures only |
 
@@ -190,6 +191,8 @@ it for a window user:
 - The **title** is what you were doing, in sentence case: "Save gear", "Delete profile", "Cancel run",
   "Open results folder". Not the tab's name alone ("Gear").
 - The **text** says what happened, then what to do; a question ends in "?" and its buttons answer it.
+- A question whose answers aren't plain yes and no uses `ask_choice(parent, title, text, yes, no)`, so its
+  buttons say what they do ("Run again", "Not now").
 - A **name** in the text is in curly quotes: “Planetary processing, from process”, “My Ha”.
 - Prefer a line in the window (a banner, a hint, a greyed control's reason) to a message box when the
   user doesn't have to answer.
@@ -223,7 +226,16 @@ plain Qt widget wherever the text or the number of items can grow:
 - **The mouse wheel** doesn't change a drop-down, number box or slider until it is clicked into
   (`WheelGuard`, installed for the whole app); nothing to do per field.
 - **The run panel** scrolls when the window is short instead of taking the room from the tabs: it sits
-  in a scroll area that can shrink to about 140 px, and its log keeps three lines.
+  in a scroll area that can shrink to about 140 px, and its log keeps three lines. On the tabs other than
+  Run and Queue it shows only the part above its log, so a tab such as Results keeps its room.
+- **The main buttons of a long form** go in a bar below its scroll area, so they are always in view. The
+  bar is a `QFrame#actionBar`, with a line above it, holding a plain `QHBoxLayout`: the Run tab's **Add to
+  queue** and **Run now** are the example. Don't use a `FlowLayout` there. Its height-for-width makes the
+  scroll area's page as tall as the whole form, which scrolls the bar out of view again. Grey the bar with
+  its form.
+- **A path in a toolbar** is an `ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)` with an expanding size
+  policy, so the end of the path stays. When the toolbar's words won't fit, its buttons show icons only.
+  Otherwise Qt moves a control that doesn't fit into the toolbar's overflow menu.
 
 ## Controls and states
 
@@ -307,6 +319,9 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 - Enter in a dialog's text box doesn't close the dialog unless that box is the dialog's question:
   the Choose… filter moves to the list; buttons beside it are `setAutoDefault(False)`.
 - Never rely on colour alone (principle 5); a status always has its word or icon.
+- **The focus outline** (`install_focus_ring`, set up once for the app): when focus moves by Tab,
+  Shift+Tab or a shortcut, a periwinkle outline is drawn around the focused control; a click doesn't
+  show it. Nothing to do per control, but keep controls reachable by Tab in a sensible order.
 
 ## Empty, loading and error states
 
@@ -337,6 +352,8 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 - [ ] Works at the minimum window and at 80 % and 200 % UI scale (`tests/fit_check.py`,
       `tests/polish_check.py` check the tabs).
 - [ ] Greyed controls say why (`tests/grey_check.py`); empty views say what to do.
+- [ ] Tab reaches every control in order, and the focus outline shows where it is.
+- [ ] The main button of a long form stays in view at the minimum window (`tests/ux_audit_check.py`).
 - [ ] Names, numbers and messages follow [Text](#text); a message box's title says what you were doing.
 - [ ] A new shortcut is in [Keyboard and accessibility](#keyboard-and-accessibility) and its tooltip; an
       icon-only button has a name (`look.decorate`).

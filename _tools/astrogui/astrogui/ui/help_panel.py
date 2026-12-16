@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QFont, QImage, QTextCursor
+from PySide6.QtGui import QFont, QImage, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (QLineEdit, QListWidget, QListWidgetItem,
                                QPushButton, QSplitter, QTextBrowser, QVBoxLayout, QWidget)
 
@@ -128,14 +128,21 @@ class HelpPanel(QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         self._header("AstroProc", look.app_icon())
-        for d in helpdocs.suite_docs(self.tools_dir):
-            self._entry(d, d.title)
+        suite = helpdocs.suite_docs(self.tools_dir)
+        for d in suite:
+            if d.rel not in helpdocs.DEVELOPER_DOCS:
+                self._entry(d, d.title)
         for name, t in tools.items():
             found = helpdocs.tool_docs(name, t.folder)
             if found:
                 self._header(tool_title(t), look.tool_icon(t))          # as the tool list names it
                 for d in found:
                     self._entry(d, d.title)
+        dev = [d for d in suite if d.rel in helpdocs.DEVELOPER_DOCS]
+        if dev:
+            self._header("For developers")
+            for d in dev:
+                self._entry(d, d.title)
         self.list.blockSignals(False)
         if keep is not None:
             self._select_path(keep)
@@ -228,7 +235,11 @@ class HelpPanel(QWidget):
 
     # ---------------------------------------------------------------- links
     def _link_clicked(self, url) -> None:
-        self.follow(url.toLocalFile() if url.isLocalFile() else url.toString())
+        if url.isLocalFile():
+            # toLocalFile() drops the #fragment, so a link to a heading or a reference lost where it pointed
+            self.follow(url.toLocalFile() + (f"#{url.fragment()}" if url.hasFragment() else ""))
+        else:
+            self.follow(url.toString())
 
     def follow(self, href: str) -> None:
         if helpdocs.is_web_link(href):
@@ -236,7 +247,7 @@ class HelpPanel(QWidget):
             return
         path, frag = helpdocs.split_link(href)
         if not path and frag:
-            self.browser.scrollToAnchor(frag)
+            self.go_to_anchor(frag)
             return
         if self._current is None:
             return
@@ -247,9 +258,30 @@ class HelpPanel(QWidget):
         elif helpdocs.is_markdown(target):
             self._show(target, self._root_of(target) or self._root)
             if frag:
-                self.browser.scrollToAnchor(frag)
+                self.go_to_anchor(frag)
         else:
             open_path(target, self)             # a folder or a picture: the file manager / viewer
+
+    def go_to_anchor(self, frag: str) -> bool:
+        """Scroll to an anchor of the page: Qt's own (headings), or an HTML one Qt dropped, found by the words
+        after it (a citation number goes to its reference: #465). True when the place was found."""
+        if self._current is not None:
+            try:
+                words = helpdocs.anchor_text(self._current.read_text(encoding="utf-8", errors="replace"), frag)
+            except OSError:
+                words = None
+            if words:
+                doc = self.browser.document()
+                # from the end: the references are the page's last list, and the words may occur earlier too
+                found = doc.find(words, doc.characterCount() - 1, QTextDocument.FindFlag.FindBackward)
+                if not found.isNull():
+                    found.clearSelection()
+                    self.browser.setTextCursor(found)
+                    bar = self.browser.verticalScrollBar()
+                    bar.setValue(bar.value() + self.browser.cursorRect(found).top())   # the entry at the top
+                    return True
+        self.browser.scrollToAnchor(frag)
+        return False
 
     # ---------------------------------------------------------------- find
     def find_next(self) -> bool:

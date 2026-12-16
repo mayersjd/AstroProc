@@ -59,7 +59,9 @@ check(w.library == "" and not asked, "with nothing set, no library is assumed (a
 
 answers.append("")
 check(w.ensure_library() is False and w.library == "", "declined: still no library")
-check(asked[-1] == str(top), "the folder picker starts at the AstroProc folder")
+from astrogui.ui.dialogs import pictures_dir  # noqa: E402
+check(asked[-1] == pictures_dir() and asked[-1] != str(top),
+      "the folder picker starts in Pictures (or home), not in the AstroProc folder, which holds the program (#473)")
 
 sent = []
 w.run_panel.run_requested.connect(lambda *a: sent.append(a))

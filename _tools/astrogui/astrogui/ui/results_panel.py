@@ -176,7 +176,7 @@ class ResultsPanel(QWidget):
         self.sub_cb.toggled.connect(lambda: self.show_folder(self.folder))
         top.addWidget(self.sub_cb)
         self.folder_btns = []
-        for text, fn, tip in (("Refresh", lambda: self.show_folder(self.folder), "Look at the folder again"),
+        for text, fn, tip in (("Refresh", lambda: self.refresh(), "Look at the folder again"),
                               ("Open folder", lambda: self.folder and open_path(self.folder, self),
                                "Open the folder shown in your file manager")):
             b = QPushButton(text)
@@ -323,10 +323,14 @@ class ResultsPanel(QWidget):
         lay.addWidget(self.note)
         self.set_no_library()
 
-    def set_no_library(self) -> None:
-        """No photo library chosen (the first start): say so, and grey what needs one. The folder tree showed the
-        disk's root ("/") and the buttons did nothing."""
-        self.root = self.folder = None
+    def _clear_shown(self) -> None:
+        """Forget the run on show: its thumbnails (and those still being made), files, summary, gear and note.
+        Changing the library left the old run's pictures under the new library's "No results yet" (#460)."""
+        self.folder = None
+        self.gen += 1
+        self.pool.clear()
+        self._items = {}
+        self._paths = []
         self.path_lab.setText("")
         self.latest.clear()
         self.images.clear()
@@ -337,6 +341,12 @@ class ResultsPanel(QWidget):
         self._note_run = None
         self.tree.hide()
         self.note.setText("")
+
+    def set_no_library(self) -> None:
+        """No photo library chosen (the first start): say so, and grey what needs one. The folder tree showed the
+        disk's root ("/") and the buttons did nothing."""
+        self._clear_shown()
+        self.root = None
         self.images_empty.set_text(NO_LIBRARY)
         self.latest_empty.set_text("Each tool's newest runs appear here.")
         self.files_empty.set_text("")
@@ -360,16 +370,16 @@ class ResultsPanel(QWidget):
 
     # ---------------------------------------------------------------- folders
     def set_root(self, processed: Path) -> None:
+        if self.root is not None and Path(self.root) != Path(processed):
+            self._clear_shown()             # another library: nothing of the old one stays on show (#460)
         self.root = processed
         for b in (*self.folder_btns, self.history_btn, self.sub_cb):
             set_applies(b, True)
         if not processed.exists():
+            self._clear_shown()
             self.path_lab.setText(f"No results yet: {processed} appears after the first run.")
-            self.latest.clear()
-            self.sum_lab.hide()
-            self.note_box.hide()
-            self.tree.hide()
             self.images_empty.set_text(NO_RESULTS)
+            self.files_empty.set_text("")
             self.latest_empty.set_text("No runs yet: each tool's newest runs appear here.")
             return
         self.tree.show()
@@ -379,6 +389,13 @@ class ResultsPanel(QWidget):
         self.refresh_latest()
         if self.folder is None or not str(self.folder).startswith(str(processed)):
             self.show_folder(processed)
+
+    def refresh(self) -> None:
+        """Refresh: the folder on show again, or the library's _processed when there was none (it may exist now)."""
+        if self.root is not None and (self.folder is None or not Path(self.root).exists()):
+            self.set_root(self.root)
+        else:
+            self.show_folder(self.folder)
 
     def select_folder(self, folder: str | Path) -> None:
         p = Path(folder)

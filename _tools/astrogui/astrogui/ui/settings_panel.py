@@ -112,7 +112,9 @@ class SettingsPanel(QWidget):
         self.filter.textChanged.connect(self._apply_filter)
         self.only_changed = QCheckBox("Only changed")
         self.only_changed.toggled.connect(self._apply_filter)
+        self.shown_lab = muted()            # "8 of 145 shown" while a filter is on (#486)
         flt.addWidget(self.filter, 1)
+        flt.addWidget(self.shown_lab)
         flt.addWidget(self.only_changed)
         lay.addLayout(flt)
 
@@ -482,6 +484,8 @@ class SettingsPanel(QWidget):
                 visible += show
             sec.setHidden(visible == 0)
             shown += visible
+        total = sum(self.tree.topLevelItem(i).childCount() for i in range(self.tree.topLevelItemCount()))
+        self.shown_lab.setText(f"{shown} of {total} shown" if (text or only) and total else "")   # (#486)
         if text and not shown:
             self.no_match.set_text(f"No setting matches “{self.filter.text().strip()}”. Try part of its name or "
                                    f"of what it does, or clear the filter.")

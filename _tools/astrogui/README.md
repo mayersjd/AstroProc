@@ -25,12 +25,16 @@ things [[1](#ref-astrogui-discovery)]:
 have no `.venv`, it offers **Set up all tools**: one run in the queue that sets every tool up. It asks
 once each time AstroProc starts; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
 
+**The toolbar** names the photo library, shortened in the middle when the window is narrow; hold the mouse
+over it for the whole library and tools paths. When the window is too narrow for the buttons' words, the
+buttons show their icons only, with the words on hover.
+
 **Greyed out:** a control, setting or tab that makes no sense for what is selected is greyed, not
 hidden. Hold the mouse over it for the reason [[3](#ref-astrogui-grey_check)].
 
 ## The Run tab
 
-**Choose library…** opens the photo library chooser when no library has been set.
+**Choose library…** opens the photo library chooser, starting in your Pictures folder, when no library has been set.
 
 - **Folder:** the whole photo library, since each tool finds its own material, or one folder inside
   it. **Choose…**, for tools that offer it, lists what the tool finds there with tick boxes and each
@@ -50,9 +54,10 @@ hidden. Hold the mouse over it for the reason [[3](#ref-astrogui-grey_check)].
   Several values for one option are separated by `;`. A command that takes files, such as
   **Process one capture file**, has a field for them with **Browse…**.
 - **Extra arguments:** anything else, as on the command line, such as `--set finish.sky_level=0.12`.
-- **The command line** that will run is shown at the bottom.
+- **The command line** that will run is shown at the bottom of the form.
 
-**Run now** starts the run; **Add to queue** queues it. While a run is going, **Run now** is greyed:
+**Run now** starts the run; **Add to queue** queues it. They sit in a bar below the form, so they stay in
+view however far the form scrolls. While a run is going, **Run now** is greyed:
 add the next run to the queue instead. AstroProc remembers the last choices for each tool [[5](#ref-astrogui-run_panel)].
 
 When an earlier run finished with the same inputs, settings and versions, and its results are still
@@ -63,13 +68,15 @@ files, sizes and newest file time; workers, review points, the profile's name an
 
 ## Review points
 
-When a run pauses, for example deep-sky processing after sorting its frames, a yellow banner shows the
-tool's message [[6](#ref-astrogui-queue-continue_job)]:
+When a run pauses, for example deep-sky processing after sorting its frames, a yellow banner shows. It
+says first that **Continue** is all that's needed if the results look right. Then comes the tool's message
+on what you can change [[6](#ref-astrogui-queue-continue_job)]:
 
 - **Open review folder**, or **Look at it in Results:** the contact sheets, `manifest.csv` and the other
   files to check. Double-click a CSV in Results to open it in your spreadsheet program and edit it.
 - **Continue** runs from the next stage, and pauses again at the next review point.
 - **Continue to the end** doesn't pause again.
+- **Cancel** ends the run where it stopped, after asking. What it wrote so far stays.
 
 A gear check that disagrees pauses the same way, with what disagrees, such as "the effective focal
 length is about 800 mm". **Continue** carries on with the setup.
@@ -82,7 +89,8 @@ Every setting the tool reports, with its default [[7](#ref-astrogui-settings_pan
   lists. Changed values are **bold**, with a **Reset** beside each that sets it back to its default (unsaved,
   like **All defaults**). **All defaults** sets every setting back to the tool's default at once; nothing
   is saved until you **Save**, and **Revert** brings back what was saved. **Only changed** and the filter
-  box, which also searches the descriptions, help you find a setting.
+  box, which also searches the descriptions, help you find a setting; beside it, how many settings are
+  shown out of all of them.
 - A run uses the form as it is, unsaved edits included. Only what differs from the defaults goes to the
   tool, as a `--config` file.
 - **Profiles:** *Defaults*; the tool's own settings file, if it has one; and your own profiles, kept in
@@ -158,7 +166,7 @@ A live view of the planner, astroplan [[13](#ref-astrogui-live-liveclient)]:
 - The first time you open the tab, AstroProc starts the planner with your photo library and its settings
   profile, and keeps it running. It starts it again when you change the settings, or when you click
   **Restart**.
-- Pick the night, the gear setups to compare, and *Offline* if you have no internet. Then use the views:
+- Pick the night, the gear setups to compare, and *Work offline* if you have no internet. Then use the views:
   - **What's up:** the whole night, or one moment with the time slider. A ranked table, a sky map,
     altitudes through the night, events such as meteor showers and eclipses, and the selected target's
     details. Double-click a target to plan it.
@@ -224,6 +232,8 @@ Where you observe from, in one file every tool reads; it isn't part of the repos
 - Eclipse processing picks the site nearest the frames' GPS, within 25 km; every other tool uses the
   first in the list, so put your main site first [[17](#ref-astrocore-site-match_km)].
 - **Lock to this site** makes every tool use that one.
+- To find your latitude and longitude, right-click your spot in an online map and copy the numbers, or
+  read them from your phone's GPS; three decimal places are plenty.
 - **Horizon** (optional) is what blocks the sky at a site, such as trees or houses: one azimuth and
   altitude a line, in degrees, with the azimuth measured from north through east. The tools join the
   points with straight lines all the way round, and with no profile the horizon is flat. **Import…**
@@ -241,7 +251,8 @@ Where you observe from, in one file every tool reads; it isn't part of the repos
 
 **The Help tab (F1)** shows the guides and every tool's README and changelog, readable without the
 internet. Links between pages open in the reader, with **Back** and **Forward**; **Find** searches the
-open page. The Run tab's **README** button opens the selected tool's guide here [[18](#ref-astrogui-helpdocs)].
+open page; a citation number goes to its entry under References. The documents for people working on
+AstroProc itself come last, under **For developers**. The Run tab's **README** button opens the selected tool's guide here [[18](#ref-astrogui-helpdocs)].
 **Find next** (or Enter in the search box) jumps to the next match on the page.
 
 **The first-run tour** shows you around the window, one part at a time, the first time AstroProc starts.
@@ -251,7 +262,10 @@ tour** in the Help tab shows it again [[19](#ref-astrogui-tour)].
 
 ## The progress and the log
 
-At the bottom: the stage chips, the progress bar, the warnings and the full log. Every run's log is kept
+At the bottom: the stage chips, the progress bar, the warnings and the full log. On the tabs other than Run
+and Queue, this pane shows only its top (the run's title, chips, progress and any pause or failure banner),
+so the tab keeps its room; drag the divider for more. When a run finds no photos, the pane links to the
+*Library folders* page, which says how to arrange them. Every run's log is kept
 in AstroProc's data folder (`%APPDATA%\AstroProc\runs\<id>\` on Windows), with the exact settings and
 command used [[20](#ref-astrogui-jobs-job)].
 **Open log file** opens the full log for the displayed run in your text editor.
@@ -306,11 +320,12 @@ changed or installed. The same check runs without the window, from the `_tools` 
 
 ## AstroProc settings
 
-In the toolbar: the photo library, the tools folder, a different Python for one tool if needed, and the
-**UI scale**, from 80 % to 200 %, which makes everything bigger or smaller together. The UI scale applies
-when AstroProc starts again, and it offers to restart [[23](#ref-astrogui-common-ui_scales)]. Under **Runs**, a run can be stopped when a
+In the toolbar: the photo library and the **UI scale**. The UI scale, from 80 % to 200 %, makes everything
+bigger or smaller together. It applies when AstroProc starts again, and AstroProc offers to restart
+[[23](#ref-astrogui-common-ui_scales)]. Under **Runs**, a run can be stopped when a
 stage runs far longer than usual (see *The progress and the log*).
-**Open AstroProc's data folder** opens the folder containing profiles, run logs, the queue and window settings.
+**Advanced** holds the tools folder and a different Python for one tool, which few need; it starts open
+when either is set. **Open AstroProc's data folder** opens the folder containing profiles, run logs, the queue and window settings.
 
 **About AstroProc**, in the menu beside **Help**, shows AstroProc's version, each tool's version, the
 licence, and links to the guides.
@@ -320,7 +335,8 @@ licence, and links to the guides.
 **Ctrl+Enter** runs the Run tab's run now, and **Ctrl+Shift+Enter** adds it to the queue, from any tab.
 **F8** continues a paused run, and **Shift+F8** continues it to the end, from any tab, such as Results while
 you look over what it made. **Ctrl+1** to **Ctrl+8** go to the tabs, **F5** reloads the tools, **Ctrl+,**
-opens AstroProc settings, and **F1** the Help tab. The full list is in the
+opens AstroProc settings, and **F1** the Help tab. Moving with **Tab** shows an outline around the control
+that has the keyboard focus; a click doesn't. The full list is in the
 [UI style guide](../docs/UI-STYLE-GUIDE.md#keyboard-and-accessibility).
 
 ## Limits

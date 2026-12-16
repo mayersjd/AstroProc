@@ -196,7 +196,12 @@ class TourOverlay(QWidget):
         else:
             x = min(max(h.center().x() - width // 2, area.left()), area.right() - width + 1)
             y = min(max(h.center().y() - height // 2, area.top()), area.bottom() - height + 1)
-            if h.bottom() + MARGIN + height <= area.bottom():
+            step = self.steps[self.index]
+            if (step.target or "").startswith("tab:") and h.bottom() + MARGIN + height <= area.bottom():
+                # a tab: the card at the bottom of the window, so the tab's own buttons and first lines, which
+                # the step talks about, show under the spotlit tab instead of under the card (#484)
+                pos = QPoint(x, area.bottom() - height + 1)
+            elif h.bottom() + MARGIN + height <= area.bottom():
                 pos = QPoint(x, h.bottom() + MARGIN)
             elif h.top() - MARGIN - height >= area.top():
                 pos = QPoint(x, h.top() - MARGIN - height)
