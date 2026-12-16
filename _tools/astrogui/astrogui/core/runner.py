@@ -139,6 +139,10 @@ class JobProcess:
         p = self.proc
         was_held = self.held
         self.held = False
+        self._kill(p, was_held)
+
+    def _kill(self, p, was_held: bool = False) -> None:
+        """End the tool's process and its workers, if it is still running."""
         if p and p.poll() is None:
             try:
                 if IS_WINDOWS:
@@ -234,7 +238,9 @@ class JobProcess:
         job.finished = now_iso()
         if job.status in ("done", "paused") and job.input_bytes:
             job.output_bytes = diskspace.output_bytes(job.sessions) or 0
-        self._text(f"Finished: {job.status} (exit {code})", job.status == "failed")
+        # a cancelled run's code is the kill's (1 on Windows, the interface's "nothing to process"), not the tool's
+        self._text("Finished: cancelled (stopped with Cancel)" if job.status == "cancelled"
+                   else f"Finished: {job.status} (exit {code})", job.status == "failed")
         try:
             (run_dir / "job.json").write_text(json.dumps(job.to_dict(), indent=2), encoding="utf-8")
         except OSError:
@@ -254,6 +260,10 @@ class JobProcess:
         else:
             kw["start_new_session"] = True
         self.proc = subprocess.Popen(argv, **kw)
+        if self.cancelled:
+            # Cancel came after the check before this step but before the process existed, so cancel() had
+            # nothing to stop (#487): stop it now. Either cancel() sees self.proc or this sees self.cancelled.
+            self._kill(self.proc)
         t_err = threading.Thread(target=self._read_err, args=(self.proc.stderr,), daemon=True)
         t_err.start()
         if self.usual:

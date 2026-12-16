@@ -646,6 +646,11 @@ def service_check(svc: Service, results: list, tool: str, python: list[str], own
         return Check(g, svc.name, OK, text)
     # the most telling reason: one the user can do something about, over a server's own trouble
     order = ["certificate", "proxy", "blocked", "timeout", "dns", "tls", "other", "http", "answer"]
+    if any(r[1] in ("http", "answer") for r in results):
+        # a host that answered at all, even with an error, shows the computer gets through, so other hosts'
+        # timeouts or refusals are theirs: no firewall advice (one mirror's odd answer and timeouts elsewhere
+        # blamed the firewall: #462). A certificate, proxy or TLS problem is still worth fixing.
+        order = ["certificate", "proxy", "tls", "http", "answer", "blocked", "timeout", "dns", "other"]
     host, kind, _why = min(results, key=lambda r: order.index(r[1]) if r[1] in order else len(order))
     text = f"not reachable{note}: {failed}. Used for {svc.used_for}"
     if svc.backup_only:
@@ -661,8 +666,20 @@ def check_online(envs: list[ToolEnv], tools_dir: Path, timeout_s: float) -> list
     services = [s for s in SERVICES if any(t in names for t in s.tools)]
     if not services:
         return []
-    with ThreadPoolExecutor(max_workers=len(services)) as ex:
-        return list(ex.map(lambda s: probe_service(s, envs, tools_dir, timeout_s), services))
+    # services that send the same question to the same addresses (Gaia, once from each tool's own Python) ask
+    # one after the other: the same query to a mirror twice at once could get one odd answer, and the check
+    # then flipped from one run to the next (#462); different services are still asked at the same time
+    groups: dict[tuple, list[Service]] = {}
+    for s in services:
+        groups.setdefault(s.urls, []).append(s)
+    done: dict[str, Check] = {}
+
+    def ask(group: list[Service]) -> None:
+        for s in group:
+            done[s.key] = probe_service(s, envs, tools_dir, timeout_s)
+    with ThreadPoolExecutor(max_workers=len(groups)) as ex:
+        list(ex.map(ask, groups.values()))
+    return [done[s.key] for s in services]
 
 
 # --------------------------------------------------------------------------- running it all

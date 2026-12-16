@@ -7,7 +7,9 @@ the repository, ignored by git), then Zensical builds ``_site/`` from there with
 - each file gets a shorter address (``_tools/`` taken off, lower case, a README as its folder's index);
 - relative links between pages, written for GitHub, are pointed at the page's new place;
 - links to repository files that aren't pages (``LICENSE``, a ``.py`` file, a folder) go to GitHub;
-- a link to a file that doesn't exist is reported, and fails the build.
+- a link to a file that doesn't exist is reported, and fails the build;
+- text between ``<!-- github-only: start -->`` and ``<!-- github-only: end -->`` is left out (the README's
+  pointer to the site itself).
 
 Zensical's ``--strict`` then fails on a link to a missing heading too.
 
@@ -125,6 +127,14 @@ def rewrite_links(markdown: str, src: str, staged: dict[str, str], problems: lis
     return "\n".join(out)
 
 
+GITHUB_ONLY = re.compile(r"[ \t]*<!-- github-only: start -->.*?<!-- github-only: end -->[ \t]*\n?", re.S)
+
+
+def strip_github_only(markdown: str) -> str:
+    """The page without its GitHub-only parts, such as the README's line pointing to this site."""
+    return GITHUB_ONLY.sub("", markdown)
+
+
 def stage(files: list[str] | None = None) -> list[str]:
     """Write _site_src/ (all of it, or only ``files``); returns the link problems found."""
     every = site_files()
@@ -138,7 +148,7 @@ def stage(files: list[str] | None = None) -> list[str]:
         dest.parent.mkdir(parents=True, exist_ok=True)
         if src.endswith(".md"):
             text = (REPO / src).read_text(encoding="utf-8")
-            dest.write_text(rewrite_links(text, src, staged, problems), encoding="utf-8")
+            dest.write_text(rewrite_links(strip_github_only(text), src, staged, problems), encoding="utf-8")
         else:
             shutil.copyfile(REPO / src, dest)
     return problems

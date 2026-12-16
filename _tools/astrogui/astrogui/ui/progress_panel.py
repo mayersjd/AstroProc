@@ -361,7 +361,10 @@ class ProgressPanel(QWidget):
         # the exit code is the command line's word for the status beside it: a tooltip, and on screen only when
         # it is one the window has no word for
         code = job.exit_code
-        self.status.setToolTip(f"Exit code {code}: {EXIT_TEXT.get(code, 'error')}" if code not in (None, 0) else "")
+        if job.status == "cancelled":       # the code is the kill's, not the tool's (#486)
+            self.status.setToolTip("Stopped with Cancel")
+        else:
+            self.status.setToolTip(f"Exit code {code}: {EXIT_TEXT.get(code, 'error')}" if code not in (None, 0) else "")
         self.status_more.setText(f"(exit {code})" if code is not None and code not in EXIT_TEXT
                                  and job.status != "cancelled" else "")
 

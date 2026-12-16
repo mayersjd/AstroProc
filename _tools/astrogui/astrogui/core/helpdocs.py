@@ -147,6 +147,25 @@ _HTML_ANCHOR = re.compile(r"<a\s+(?:id|name)=\"([^\"]+)\"\s*>\s*</a>")
 _MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 
 
+def heading_text(markdown: str, anchor: str) -> str | None:
+    """The heading a GitHub-style heading anchor names ("3-describe-your-gear-and-your-site" -> "3. Describe
+    your gear and your site"), as the reader shows it: Qt's Markdown reader gives headings no anchors, so a
+    link to a heading opened the page at its top. None when no heading of the page has that anchor. Headings
+    inside fenced code are left out."""
+    from .tour import slug
+    fenced = False
+    for line in markdown.splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        m = None if fenced else re.match(r"#{1,6}\s+(.+?)\s*#*\s*$", line)
+        if m:
+            text = re.sub(r"`|\*", "", _MD_LINK.sub(lambda mm: mm.group(1), m.group(1))).strip()
+            if slug(text) == anchor:
+                return text
+    return None
+
+
 def anchor_text(markdown: str, anchor: str, chars: int = 40) -> str | None:
     """The plain words that follow `<a id="anchor"></a>` in a page, to find that place in the reader.
 

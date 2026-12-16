@@ -275,6 +275,7 @@ class MainWindow(QMainWindow):
         self.queue.job_held.connect(lambda j, held: self.progress.set_held(held) if self.progress.job is j else None)
         self.progress.show_results.connect(self._show_results)
         self.progress.help_requested.connect(self.show_help)
+        self.site_panel.help_requested.connect(self.show_help)
         self.progress.report_requested.connect(self.bug_report)
         self.progress.copy_error_requested.connect(self.copy_error)
         self.progress.retry_requested.connect(lambda j: self.queue.retry(j, start=True))
@@ -395,7 +396,7 @@ class MainWindow(QMainWindow):
         """True once a photo library is chosen. With none, ask for it (first start, and before a run)."""
         if self.library:
             return True
-        folder = ask_for_library(self, pictures_dir())          # not the AstroProc folder (#473)
+        folder = ask_for_library(self, pictures_dir(), self.show_help)    # not the AstroProc folder (#473)
         if not folder:
             self.statusBar().showMessage("No photo library chosen: nothing can run until you choose one "
                                          "(AstroProc settings…).", 15000)
@@ -616,10 +617,12 @@ class MainWindow(QMainWindow):
             self.site_panel.set_tools_dir(str(self.tools_dir))
 
     def show_help(self, rel: str | None = None) -> None:
-        """Switch to the Help tab (at a document, if given)."""
+        """Switch to the Help tab (at a document, if given; "docs/USER-GUIDE.md#heading" at that heading)."""
         self.tabs.setCurrentWidget(self.help_panel)
         if rel:
-            self.help_panel.show_rel(rel)
+            path, _, frag = rel.partition("#")
+            if self.help_panel.show_rel(path) and frag:
+                self.help_panel.go_to_anchor(frag)
 
     def show_tool_readme(self, tool: Tool) -> None:
         self.tabs.setCurrentWidget(self.help_panel)
@@ -722,6 +725,7 @@ class MainWindow(QMainWindow):
                                 dict(self.app_settings.get("python", {}) or {}), self, ui_scale=old_scale,
                                 titles={n: tool_title(t) for n, t in self.tools.items()},
                                 stop_long=self.queue.stop_long_stages)
+        dlg.help_requested.connect(self.show_help)
         if not dlg.exec():
             return
         self.queue.stop_long_stages = dlg.stop_long_stages()

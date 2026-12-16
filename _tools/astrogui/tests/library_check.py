@@ -48,7 +48,7 @@ answers = []                  # what the user picks each time AstroProc asks
 asked = []
 
 
-def fake_ask(_parent, start):
+def fake_ask(_parent, start, _on_help=None):
     asked.append(start)
     return answers.pop(0)
 

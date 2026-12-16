@@ -17,7 +17,9 @@ window, and it sets up everything it needs on its first start.
 
 *What AstroProc makes from its own small sample library [[2](#ref-sample_data-make_sample_data)], which you can try yourself.*
 
+<!-- github-only: start -->
 The docs are also a website, with search: [mayersjd.github.io/AstroProc](https://mayersjd.github.io/AstroProc/).
+<!-- github-only: end -->
 
 ## What it processes
 
