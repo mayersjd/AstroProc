@@ -533,6 +533,37 @@ def _north_from_drift(fs, gear, result, disc, offset=None) -> float | None:
     return orient.north_from_drift(d["angle_deg"])
 
 
+def _work_dir(T: DiscTool, cfg) -> Path:
+    """A new scratch folder for one capture's frames, in general.work_dir or the system's temp folder."""
+    return Path(cfg["general"].get("work_dir") or tempfile.gettempdir()) / f"{T.tool}_{uuid.uuid4().hex[:10]}"
+
+
+def _attach_calibration(fs, master, hot, flat) -> None:
+    """The master dark, hot pixels and flat attached to the extracted frames (a dark replaces the
+    fixed-pattern noise estimate)."""
+    fs.master, fs.hot = master, hot
+    if master is not None:
+        fs.fpn = None
+    if flat is not None:
+        flats.attach(fs, flat)
+
+
+def _eclipse_moon(T: DiscTool, ecl, kind, img, r_hint, scale, t_mid, site, result):
+    """During an eclipse, for a disc tool that masks the Moon: the Moon's disc in the stack, else None."""
+    return _moon_in_stack(img, r_hint, scale, t_mid, site, result) \
+        if (ecl and kind != "surface" and T.mask_moon) else None
+
+
+def _tidy_capture(src, fs, work: Path, keep_work: bool) -> None:
+    """A capture's source closed, its frames released and its scratch folder removed (unless kept)."""
+    if src is not None:
+        src.close()
+    if fs is not None:
+        release(fs)
+    if not keep_work and work.exists():
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, gear=None, keep_work=False,
                     keep_panel=False):
     """One capture into the run folder `out`. Returns the result (report.json's content); with
@@ -545,7 +576,7 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
     ecl = eclipse_of(T, rec, cfg)
     if ecl and _eclipse_handoff(T, ecl, cfg, result):
         return finish_result(T, result, out, t0, rec, cfg)
-    work = Path(cfg["general"].get("work_dir") or tempfile.gettempdir()) / f"{T.tool}_{uuid.uuid4().hex[:10]}"
+    work = _work_dir(T, cfg)
     prog.log(f"[{T.target}] {rec['id']}  ({rec.get('n_frames')} frames, {rec.get('camera') or 'camera unknown'})")
     src = fs = None
     try:
@@ -557,11 +588,7 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
             result.update(status=st["status"], reason=st.get("reason"))
             prog.log(f"    skipped: {st.get('reason')}")
             return finish_result(T, result, out, t0, rec, cfg)
-        fs.master, fs.hot = master, hot
-        if master is not None:
-            fs.fpn = None
-        if flat is not None:
-            flats.attach(fs, flat)
+        _attach_calibration(fs, master, hot, flat)
         result["extract"] = fs.info
         # ---- the gear check: the disc's size against the setup's image scale
         r_hint = fs.disc_radius
@@ -574,8 +601,7 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
         if stacked is None:
             return finish_result(T, result, out, t0, rec, cfg)
         img, noise, scale = stacked
-        moon = _moon_in_stack(img, r_hint, scale, t_mid, site, result) \
-            if (ecl and kind != "surface" and T.mask_moon) else None
+        moon = _eclipse_moon(T, ecl, kind, img, r_hint, scale, t_mid, site, result)
         T.finish(T, result, out, img, noise, scale, cfg, gear, kind == "disc", fs, t_mid, site, moon,
                  r_hint * scale if r_hint else None, prog)
         result["capture_advice"] = capture_advice(T, fs, result, rec, out, prog)
@@ -586,12 +612,7 @@ def process_capture(T: DiscTool, rec, cfg, calibration, prog, out, prev=None, ge
     except Exception as e:  # noqa: BLE001 - one bad capture must not stop the batch
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     finally:
-        if src is not None:
-            src.close()
-        if fs is not None:
-            release(fs)
-        if not keep_work and work.exists():
-            shutil.rmtree(work, ignore_errors=True)
+        _tidy_capture(src, fs, work, keep_work)
     return finish_result(T, result, out, t0, rec, cfg)
 
 
