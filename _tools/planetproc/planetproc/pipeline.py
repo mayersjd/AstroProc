@@ -20,7 +20,7 @@ from . import __version__
 from . import calibration as calib
 from astrocore.lucky import flats as lflats
 from . import catalog as catmod
-from . import combine, combine_scales, derotate, ephem, gearcheck, identify, post, reference, report, runs, stack
+from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, identify, post, reference, report, runs, stack
 from . import stacknoise
 from astrocore import cover
 from astrocore.lucky import disctool as D
@@ -339,7 +339,8 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
         sources.imwrite(out / NOISE_FILE, (noise / norm * 0.9).astype(np.float32))
     result["linear"] = {"stack": "stack_linear.tif", "noise": NOISE_FILE if noise is not None else None,
                         "scale": round(float(scale), 4), "lossy": bool(lossy)}
-    optics = optics_of(gear, result.get("start_utc") or result.get("date"))
+    optics = optics_of(gear, result.get("start_utc") or result.get("date"), planet, result.get("start_utc"),
+                       result.get("duration_s"))
     measure_noise, estimated = _noise_for_finish(noise, stacked, prog)
     final, prep = post.process(stacked, None if measure_noise is None else measure_noise.copy(),
                                planet_profile(ccfg, planet), ccfg, scale, prog.log, lossy=lossy, planet=planet,
@@ -348,6 +349,7 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
         prep["noise_estimate"] = estimated
     result["post"] = prep
     _overexposed_warning(result, prep)
+    _dispersion_warning(result, prep, prog)
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
     report.preview(best, stacked, final, out / "preview.jpg")
@@ -378,6 +380,14 @@ def _overexposed_warning(result, prep):
     if share and not any(str(w).startswith("overexposed") for w in warns):
         warns.append(f"overexposed: {share:.0%} of the disc is at its brightest value; "
                      "detail there cannot be recovered")
+
+
+def _dispersion_warning(result, prep, prog):
+    """Say when the colours stayed apart though the setup has an ADC (dispersion.py)."""
+    w = (prep.get("dispersion") or {}).get("warning")
+    if w:
+        result.setdefault("warnings", []).append(w)
+        prog.log(f"  dispersion: {w}")
 
 
 def _pct(share: float) -> str:
@@ -997,10 +1007,11 @@ def write_focal(out_root, results, rep: Reporter) -> dict:
     return summ
 
 
-def optics_of(gear, date=None):
-    """What the faithful finish needs from a gear record: the aperture (mm), the image scale
-    ("/px at the stack's native scale), Saturn's ring tilt (deg), and the year (for the planet's
-    Hubble curve of that year)."""
+def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
+    """What the finish needs from a gear record: the aperture (mm), the image scale ("/px at the
+    stack's native scale), Saturn's ring tilt (deg), the year (for the planet's Hubble curve of that
+    year), whether the setup has an ADC (None: no setup), and the planet's altitude at the capture's
+    middle with the site's elevation (dispersion.altitude; None without a time or a saved site)."""
     g = gear or {}
     year = None
     if date:
@@ -1008,9 +1019,11 @@ def optics_of(gear, date=None):
             year = int(str(date)[:4])
         except ValueError:
             year = None
+    alt = dispersion.altitude(planet, start_utc, duration_s)
     return {"aperture_mm": g.get("aperture_mm"),
             "arcsec_px": g.get("measured_scale_arcsec_px") or g.get("expected_scale_arcsec_px"),
-            "ring_tilt_deg": g.get("saturn_ring_tilt_deg"), "year": year}
+            "ring_tilt_deg": g.get("saturn_ring_tilt_deg"), "year": year, "adc": g.get("adc"),
+            "altitude_deg": alt[0] if alt else None, "elevation_m": alt[1] if alt else None}
 
 
 def finish_inputs(image_path):
@@ -1047,7 +1060,10 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
     measure_noise, estimated = _noise_for_finish(noise, a, prog)
     final, rep = post.process(a, measure_noise, planet_profile(cfg, planet), cfg, scale, prog.log,
                               lossy=bool(lin.get("lossy")), planet=planet,
-                              optics=optics_of(res.get("gear"), res.get("start_utc") or res.get("date")))
+                              optics=optics_of(res.get("gear"), res.get("start_utc") or res.get("date"), planet,
+                                               res.get("start_utc"), res.get("duration_s")))
+    if (rep.get("dispersion") or {}).get("warning"):
+        prog.log(f"  dispersion: {rep['dispersion']['warning']}")
     rep["noise_image"] = noise is not None
     if estimated is not None:
         rep["noise_estimate"] = estimated
