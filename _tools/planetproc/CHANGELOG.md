@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.11.0
+
+- The finish now reads whether the capture's gear setup has an ADC (atmospheric dispersion corrector) and, with a saved site and the capture time, the planet's altitude. With an ADC, a separation of the colours that it should have taken out is reported as a warning (the ADC may have been off or set for another altitude); without one, the faithful finish takes the length of the dispersion smear it undoes from the altitude rather than from the measured separation, which is a pixel or two off on smooth or noisy discs. The report's `dispersion` record gives the altitude, the separation expected without an ADC and the one measured (#316).
+
 ## 1.10.0
 
 - A stack that comes without a noise image (AutoStakkert's or RegiStax's, finished with `post` or the AutoStakkert hand-off) is now finished against a noise image estimated from the sky around the planet: its texture and colour correlation from the sky, its level on the disc from the disc's finest detail against the sky's. Before, the finish measured the noise from the stack's own finest frequencies, which the alignment had already smoothed, so it sharpened grain. The log and the report (`noise_estimate`) say how it was measured; a crop with too little sky falls back as before. The estimate is only measured from, never saved as the stack's noise image (#312).
