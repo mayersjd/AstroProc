@@ -314,7 +314,8 @@ def fit_moon_edge(jobs: list, margin: float) -> dict | None:
         m = np.asarray(f[1]["m"], np.float64)[:2]
         cs.append(np.linalg.solve(m[:, :2], np.asarray(f[1]["moon"][:2], np.float64) - m[:, 2]))
     cs = np.array(cs)
-    reach = r + 2 * far + float(np.max(np.hypot(*(cs - np.median(cs, axis=0)).T))) + 4
+    spread = float(np.max(np.hypot(*(cs - np.median(cs, axis=0)).T))) + 4
+    reach = r + far + 40 + spread
     cx, cy = np.median(cs, axis=0)
     y0, y1 = max(int(cy - reach), 0), min(int(cy + reach) + 1, shape[0])
     x0, x1 = max(int(cx - reach), 0), min(int(cx + reach) + 1, shape[1])
@@ -323,11 +324,12 @@ def fit_moon_edge(jobs: list, margin: float) -> dict | None:
     box = (y0, x0, y1 - y0, x1 - x0)
     yy, xx = np.mgrid[y0:y1, x0:x1]
     rr = np.hypot(xx - cx, yy - cy)
-    ring = (rr > max(r - (reach - r), 0)) & (rr < reach)
+    ring = (rr > r - spread) & (rr < reach)         # where some frame is within far + 40 px of its Moon's edge
+    del yy, xx, rr
     data = []
     for key, it, cal, full, shp in frames:
         lum, d = _edge_fit_frame(it, cal, full, shp, box)
-        data.append((key, lum[ring], d[ring]))
+        data.append((key, lum[ring], d[ring].astype(np.float16)))
     ds, qs = [], []
     rng = np.random.default_rng(0)
     for ka, la, da in data:
@@ -345,7 +347,7 @@ def fit_moon_edge(jobs: list, margin: float) -> dict | None:
             idx = np.flatnonzero(near)
             if idx.size > 200_000:
                 idx = rng.choice(idx, 200_000, replace=False)
-            ds.append(da[idx])
+            ds.append(da[idx].astype(np.float32))
             qs.append(la[idx] / lb[idx] / s)
     if not ds:
         return None
