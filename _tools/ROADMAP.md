@@ -262,9 +262,6 @@ serve as regression data for telling a comet from a star.
   and choose gain and frame count by trial against the known answer.
 - **idea (tier 2, effort M): Saturn's rings and the atmosphere's dispersion in the truth test**, the two parts of the
   faithful finish it hasn't checked (the limb fit with rings; the dispersion smear correction).
-- **queued (tier 2, effort S): use the setup's ADC.** (#316) Read `adc` from the run's gear setup: with one, the
-  colours' separation the stacker measures is expected to be small, and a large one is flagged (ADC off
-  or set wrongly); without one, the dispersion smear left to undo is taken from the target's altitude.
 - **idea (tier 2, effort M): show what's trustworthy.** In the index and report: the finest scale the data support for each
   result (the faithful finish's supported cut-off) and a map of where the noise wins, so "is this detail
   real?" has an answer on the page.
