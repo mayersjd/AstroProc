@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.0
+
+- **Add photos…** in the Run tab copies photos from a camera card or another folder into the photo library, into the folders the tools look for ([#479](https://github.com/mayersjd/AstroProc/issues/479)). You choose the files, say what they are (lights, darks, flats, bias or dark flats) and name the target; nights come from the files' times, noon to noon. Files are copied, never moved or changed; a file already there is skipped, and a different one with the same name gets a new name, so nothing is overwritten.
+
 ## 1.29.4
 
 - A tool's shipped example settings file (`<tool>_settings.example.json`) isn't offered as a settings profile; your own copy, `<tool>_settings.json`, is ([#486](https://github.com/mayersjd/AstroProc/issues/486)). The five tools that shipped `<tool>_settings.json` now ship it as an example, and git ignores the real name, so a pull never meets your edits. On a fresh install, astroplan's settings no longer show its five example targets as changed from the default.
