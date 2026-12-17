@@ -110,3 +110,9 @@ def test_citations_come_from_refs():
     """Citation problems are dev/refs.py's, and only for pages in this repository."""
     assert A.citation_problems(Path("/elsewhere/README.md"), repo=Path("/elsewhere")) == []
 
+
+
+def test_a_file_of_yours_with_a_shipped_example_is_known():
+    """`astroplan_settings.json` is yours and git ignores it; its example is in the repository (#486)."""
+    known = {"astroplan_settings.example.json"}
+    assert A.missing_files("copy it to `astroplan_settings.json` or `nowhere.json`", known) == ["nowhere.json"]

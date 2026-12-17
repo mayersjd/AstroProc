@@ -84,3 +84,20 @@ def test_pictures_are_read_and_written_through_astrocore():
             if narrow.search(line.split("#", 1)[0]):
                 bad.append(f"{rel}:{n}: {line.strip()}")
     assert not bad, "read and write pictures with astrocore.cvfiles:\n" + "\n".join(bad)
+
+
+def test_your_settings_files_are_ignored_and_the_examples_are_not():
+    """A tool's <tool>_settings.json is yours, like astro_gear.json: git ignores it, so a pull never meets your
+    edits. The shipped <tool>_settings.example.json is tracked (#486)."""
+    import pytest
+    try:
+        tracked = subprocess.run(["git", "ls-files", "_tools/*/*settings*.json"], cwd=ROOT, capture_output=True,
+                                 text=True, check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    assert tracked and all(p.endswith("_settings.example.json") for p in tracked), tracked
+    for path in tracked:
+        mine = path.replace("_settings.example.json", "_settings.json")
+        ignored = subprocess.run(["git", "check-ignore", "-q", "--no-index", mine], cwd=ROOT).returncode == 0
+        shown = subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=ROOT).returncode == 0
+        assert ignored and not shown, (mine, ignored, path, shown)
