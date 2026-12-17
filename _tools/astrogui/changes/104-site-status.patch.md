@@ -1,1 +1,0 @@
-Split the Site tab's status refresh (`ui/site_panel._status`) into the line that describes the site and the step that enables its buttons (complexity 23 to 10); the tab shows the same text and buttons as before (#104).
