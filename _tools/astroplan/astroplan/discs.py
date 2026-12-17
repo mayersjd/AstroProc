@@ -81,14 +81,9 @@ def _num(v) -> float | None:
     return _finite_float(v, None)
 
 
-def look(tgt: T.Target, night: dict | None) -> Look | None:
-    """What to show for a Sun, Moon or planet target at the framing time (night: Horizons' values there)."""
-    if tgt.kind not in T.DISCS:
-        return None
-    night = night or {}
-    diam = _num(night.get("ang_diam")) or DEFAULT_DIAM.get(tgt.kind)
-    if not diam:
-        return None
+def _illum_phase(tgt: T.Target, night: dict) -> tuple[float, float]:
+    """(lit fraction 0 to 1, phase angle in degrees): Horizons' values, the Moon's from its position when
+    Horizons gave none, a full disc for the Sun, and the phase from the lit fraction when it's missing."""
     illum = _num(night.get("illum"))
     if illum is None and tgt.kind == T.MOON and night.get("best") is not None:
         illum = sky.moon_illumination(night["best"]) * 100
@@ -96,6 +91,12 @@ def look(tgt: T.Target, night: dict | None) -> Look | None:
     phase = _num(night.get("phase"))
     if phase is None:
         phase = math.degrees(math.acos(max(-1.0, min(1.0, 2 * illum - 1))))
+    return illum, phase
+
+
+def _sun_pa(tgt: T.Target, night: dict, phase: float) -> float | None:
+    """The position angle of the Sun as seen from the body, for drawing its phase: from Horizons' angle,
+    else from the Sun's position at the framing time; None for the Sun or a nearly full disc."""
     ps = _num(night.get("psang"))
     sun_pa = None
     if tgt.kind != T.SUN and phase > 0.3:
@@ -105,9 +106,11 @@ def look(tgt: T.Target, night: dict | None) -> Look | None:
             t = night["best"]
             sra, sdec = sky.precess(*sky.sun_radec(t), t, to_j2000=True)
             sun_pa = sky.position_angle(night["ra"], night["dec"], sra, sdec)
-    lon = _num(night.get("obs_sub_lon"))
-    if lon is not None and tgt.kind == T.PLANET:
-        lon = -lon                          # Horizons: west longitude for the planets, east for the Moon
+    return sun_pa
+
+
+def _look_note(tgt: T.Target, night: dict) -> str:
+    """What the drawn disc shows, in a few words for the framing chart."""
     if tgt.kind == T.SUN:
         note = ("the day's SDO/HMI picture (Helioviewer)" if night.get("sun_image") else
                 "a plain disc (no SDO picture: offline or not reachable)")
@@ -117,8 +120,24 @@ def look(tgt: T.Target, night: dict | None) -> Look | None:
         if tgt.name == "Jupiter":
             note += "; Jupiter's map is from Cassini in 2000, so its spots aren't where they are now"
         note += "; the survey shows only the stars behind it"
+    return note
+
+
+def look(tgt: T.Target, night: dict | None) -> Look | None:
+    """What to show for a Sun, Moon or planet target at the framing time (night: Horizons' values there)."""
+    if tgt.kind not in T.DISCS:
+        return None
+    night = night or {}
+    diam = _num(night.get("ang_diam")) or DEFAULT_DIAM.get(tgt.kind)
+    if not diam:
+        return None
+    illum, phase = _illum_phase(tgt, night)
+    sun_pa = _sun_pa(tgt, night, phase)
+    lon = _num(night.get("obs_sub_lon"))
+    if lon is not None and tgt.kind == T.PLANET:
+        lon = -lon                          # Horizons: west longitude for the planets, east for the Moon
     return Look(tgt.name, tgt.kind, diam, illum, sun_pa, phase, _num(night.get("np_ang")),
-                _num(night.get("obs_sub_lat")), lon, night.get("sun_image"), note)
+                _num(night.get("obs_sub_lat")), lon, night.get("sun_image"), _look_note(tgt, night))
 
 
 # --------------------------------------------------------------------------- maps

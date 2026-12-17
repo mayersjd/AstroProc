@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.27.63
+
+- The timeline of a planet, Sun or Moon capture is split into smaller helpers. Results are unchanged.
+
+## 1.27.62
+
+- The sensor drift and dithering check is split into smaller helpers. Results are unchanged.
+
+## 1.27.61
+
+- Opening a set of FITS frames for the planetary, lunar and solar tools (`lucky.sources.FitsSource`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.60
+
+- Fetching the Gaia catalogue (`gaia.fetch_catalog`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.59
+
+- The advice for one light group of a night (`advisor.night_group_advice`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.58
+
+- The sub length advice (`advisor.sub_length`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.57
+
+- The deep-sky inventory run (`inventory.run_inventory`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.56
+
+- Reading a raw file's EXIF tags with exifread (`frames._read_exif_exifread`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.55
+
+- Averaging a video into FITS frames (`readers.extract_video`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.54
 
 - Fitting the Sun's and the Moon's limbs (`disks.fit_discs`) is split into smaller helpers. Results are unchanged.

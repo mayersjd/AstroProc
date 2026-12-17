@@ -201,25 +201,18 @@ print(json.dumps(out))
 """
 
 
-def check_tool(env: ToolEnv) -> list[Check]:
+def _no_venv(env: ToolEnv, gui: bool) -> list[Check]:
+    """A tool with no Python to run it: a warning for AstroProc itself, a failure for any other tool."""
     g, name = "Tools", env.name
-    gui = name == "astrogui"
-    if env.python is None:
-        if gui:
-            return [Check(g, name, WARN, "no .venv: AstroProc can't be rebuilt after an update.", run_setup())]
-        return [Check(g, name, FAIL, "no .venv: its packages aren't set up.",
-                      run_setup() + " Or pick the tool in AstroProc and click Set up environment.")]
-    again = ("Check the Python set for it in AstroProc settings (or clear it to use the .venv)." if env.custom
-             else run_setup() + f" If that doesn't help: setup_all.py --only {name} --rebuild.")
-    dists = requirements(env.folder)
-    wanted = [[d, IMPORT_NAMES.get(d.lower(), d.lower().replace("-", "_"))] for d in dists]
-    if name not in NO_TESTS:
-        wanted.append(["pytest", ""])
-    code, out, err = run(env.python + ["-c", _PACKAGE_PROBE, json.dumps(wanted)], env.folder)
-    info = json_line(out) if code == 0 else None
-    if not isinstance(info, dict):
-        return [Check(g, name, FAIL, f"its Python doesn't run: {last_line(err) or f'exit {code}'}", again)]
-    version = ".".join(map(str, info["python"]))
+    if gui:
+        return [Check(g, name, WARN, "no .venv: AstroProc can't be rebuilt after an update.", run_setup())]
+    return [Check(g, name, FAIL, "no .venv: its packages aren't set up.",
+                  run_setup() + " Or pick the tool in AstroProc and click Set up environment.")]
+
+
+def _package_checks(env: ToolEnv, info: dict, version: str, again: str, gui: bool) -> list[Check]:
+    """A failure when the tool's packages are missing or don't load, or when the tool doesn't start."""
+    g, name = "Tools", env.name
     missing = [d for d in info["missing"] if d != "pytest"]
     out_checks: list[Check] = []
     if missing or info["broken"]:
@@ -234,13 +227,38 @@ def check_tool(env: ToolEnv) -> list[Check]:
             out_checks.append(Check(g, name, FAIL, f"Python {version}: the tool doesn't start: "
                                     f"{last_line(err) or f'exit {code}'}",
                                     "Update the whole _tools folder together (git pull), then " + again))
+    return out_checks
+
+
+def _python_check(env: ToolEnv, info: dict, version: str) -> Check:
+    """A warning for a Python version setup doesn't support, else the tool's Python is ready."""
+    g, name = "Tools", env.name
+    if tuple(info["python"][:2]) not in PYTHONS_OK:
+        return Check(g, name, WARN, f"Python {version}: setup supports 3.10 to 3.13.",
+                     f"setup_all.py --only {name} --rebuild")
+    what = "Python set in AstroProc settings" if env.custom else ".venv"
+    return Check(g, name, OK, f"{what} ready (Python {version}).")
+
+
+def check_tool(env: ToolEnv) -> list[Check]:
+    g, name = "Tools", env.name
+    gui = name == "astrogui"
+    if env.python is None:
+        return _no_venv(env, gui)
+    again = ("Check the Python set for it in AstroProc settings (or clear it to use the .venv)." if env.custom
+             else run_setup() + f" If that doesn't help: setup_all.py --only {name} --rebuild.")
+    dists = requirements(env.folder)
+    wanted = [[d, IMPORT_NAMES.get(d.lower(), d.lower().replace("-", "_"))] for d in dists]
+    if name not in NO_TESTS:
+        wanted.append(["pytest", ""])
+    code, out, err = run(env.python + ["-c", _PACKAGE_PROBE, json.dumps(wanted)], env.folder)
+    info = json_line(out) if code == 0 else None
+    if not isinstance(info, dict):
+        return [Check(g, name, FAIL, f"its Python doesn't run: {last_line(err) or f'exit {code}'}", again)]
+    version = ".".join(map(str, info["python"]))
+    out_checks = _package_checks(env, info, version, again, gui)
     if not out_checks:
-        if tuple(info["python"][:2]) not in PYTHONS_OK:
-            out_checks.append(Check(g, name, WARN, f"Python {version}: setup supports 3.10 to 3.13.",
-                                    f"setup_all.py --only {name} --rebuild"))
-        else:
-            what = "Python set in AstroProc settings" if env.custom else ".venv"
-            out_checks.append(Check(g, name, OK, f"{what} ready (Python {version})."))
+        out_checks.append(_python_check(env, info, version))
     if "pytest" in info["missing"]:
         # OK, not a warning: only AstroProc's own tests use it, so it was counted as a problem that wasn't one
         out_checks.append(Check(g, f"{name}: pytest", OK, "not installed. Not needed to process: only AstroProc's own "
