@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.10.1
+
+- HDR runs placed by time before the first or after the last aligned frame now follow the mount's drift past them, instead of keeping the nearest aligned frame's place (#468).
+
 ## 1.10.0
 
 - HDR: the thin arcs just outside the Moon's edge in the corona are gone. Seeing and the optics blur the Moon's dark edge into the corona, so the corona just past each frame's Moon reads low, and a run with a longer exposure outweighed the shorter runs there. Each frame's weight now rises from 0 to full over a rim past its Moon's edge, so the merge takes that corona from runs whose Moon was elsewhere, and keeps it where no other run sees it. New setting `hdr.moon_rim` (default 0.012 of the Moon's radius; 0 turns it off). Results change next to the Moon.
