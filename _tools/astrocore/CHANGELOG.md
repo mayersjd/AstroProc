@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.72
+
+- Split the GPS tag reader (`frames.gps_from_tags`) into its coordinate, position and height steps (complexity 25 to 11); what it reads is unchanged (#104).
+
 ## 1.27.71
 
 - The previews peak at about 54 bytes per pixel on top of the stack instead of 80 (112 on frames under 2400 px wide), and finding hot pixels from the lights without a dark holds its 15 frames once instead of about three times over. The outputs are unchanged, byte for byte (part of #328).
