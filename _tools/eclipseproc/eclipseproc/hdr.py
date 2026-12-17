@@ -239,6 +239,9 @@ def _stack_run(args) -> dict:
       usable, e.g. where most are saturated, nothing is rejected; and the
       tolerance never drops below the expected photon + read noise. Otherwise
       the clipping itself draws thin noisy lines along brightness contours.
+    * Where the weights change pixel by pixel between frames that disagree,
+      the stack speckles; that speckle is measured (SpeckleAcc) and saved as
+      a small excess map for the merge (#556).
     The run's raw level per pixel (for the merge's run-to-run taper) is the
     mean over every frame covering it, saturated ones included. Averaging only
     the frames still usable made a mostly saturated run look unsaturated, so it
@@ -303,11 +306,15 @@ def _stack_run(args) -> dict:
     lsum = np.zeros((h, w), np.float32)
     ncov = np.zeros((h, w), np.float32)
     scales = []
+    spk = SpeckleAcc((h, w))                                 # the speckle from per-pixel weights (#556)
+    two_pass = len(items) >= 4
     for it in items:                                         # pass 1: weighted Welford
         rgbw, vw, lw, wt, cw = load(it)
         sc = scale_of(rgbw, vw, lw)
         scales.append(sc)
         x = rgbw / sc
+        if not two_pass:
+            spk.add(im.luminance(x), wt)
         w_new = wsum + wt
         r = np.where(w_new > 0, wt / np.maximum(w_new, 1e-12), 0)[..., None]
         d = x - mean
@@ -319,7 +326,7 @@ def _stack_run(args) -> dict:
         ncov += cw
     level = np.where(ncov > 0, lsum / np.maximum(ncov, 1e-6), 1.0).astype(np.float16)
     del lsum, ncov
-    if len(items) >= 4:                                      # pass 2: clipped weighted mean
+    if two_pass:                                             # pass 2: clipped weighted mean
         std = np.sqrt(m2 / np.maximum(wsum, 1e-6)[..., None])
         expected = 0.7 * np.sqrt(gain_e * np.maximum(mean, 0) + read_sig ** 2)   # demosaicing averages a little
         tol = clip_sigma * np.maximum(std, expected) + 1e-3 * np.abs(mean) + 1.0
@@ -333,6 +340,7 @@ def _stack_run(args) -> dict:
             x = rgbw / sc
             keep = (wt > 0) & ((np.abs(x - mean) <= tol).all(axis=-1) | ~clip_ok)
             wk_i = np.where(keep, wt, 0).astype(np.float32)
+            spk.add(im.luminance(x), wk_i)
             acc += wk_i[..., None] * x
             wk += wk_i
         stack = np.where(wk[..., None] > 0, acc / np.maximum(wk, 1e-6)[..., None], mean)
@@ -352,6 +360,9 @@ def _stack_run(args) -> dict:
     np.save(f"{base}_small.npy", small)
     np.save(f"{base}_smallc.npy", small_c)
     np.save(f"{base}_smalll.npy", im.block_mean(level.astype(np.float32), small_f).astype(np.float32))
+    lum_s = np.maximum(im.luminance(stack), 0)
+    frame_var = LUM_VAR * 0.49 * (gain_e * lum_s + read_sig ** 2)   # demosaicing averages a little (0.7^2)
+    np.save(f"{base}_smallx.npy", spk.excess(frame_var, small_f))
     return {"key": key, "frames": len(items), "coverage": float((count > 0).mean()),
             "frame_scales": [round(x, 4) for x in scales]}
 
@@ -612,9 +623,69 @@ def tapers_from_linearity(lin: dict, taper: tuple, margin: float = KNEE_MARGIN) 
     return tapers, limits
 
 
+# A run's stack can be noisier at the pixel scale than its photon and read noise predict (#556). Near the
+# top of a run's range its frames stop agreeing after scaling (a brighter frame compresses more), and the
+# clipping and saturation masks, and the per-frame taper, then weight a different subset of frames in each
+# pixel: each pixel averages a different mix of frames that disagree, and the stack speckles. _stack_run
+# measures that speckle directly (SpeckleAcc); where it lifts a run's noise more than NOISE_EXCESS_TOL
+# times its model, the merge lowers the run's weight in step with the extra variance.
+NOISE_EXCESS_TOL = 1.5
+SPECKLE_SIGMA = 4.0           # px: the scale over which a frame's brightness is taken as smooth
+LUM_VAR = 0.25 ** 2 + 0.5 ** 2 + 0.25 ** 2   # luminance noise variance over one channel's (imaging.luminance)
+
+
+class SpeckleAcc:
+    """The part of a weighted stack that comes from its weights changing pixel by pixel between frames
+    that disagree. Each frame's smooth brightness (its luminance blurred over SPECKLE_SIGMA, within its
+    own valid pixels) is stacked twice: with the stack's own weights, and with those weights blurred the
+    same way. Where frames agree, or the weights are smooth, the two are equal; noise and the corona's own
+    structure cancel, as every frame sees the same structure. Their difference is the speckle."""
+
+    def __init__(self, shape: tuple):
+        self.a = np.zeros(shape, np.float32)
+        self.w = np.zeros(shape, np.float32)
+        self.w2 = np.zeros(shape, np.float32)
+        self.b = np.zeros(shape, np.float32)
+        self.ws = np.zeros(shape, np.float32)
+
+    def add(self, lum: np.ndarray, w: np.ndarray) -> None:
+        v = (w > 0).astype(np.float32)
+        bv = cv2.GaussianBlur(v, (0, 0), SPECKLE_SIGMA)
+        mu = cv2.GaussianBlur(lum * v, (0, 0), SPECKLE_SIGMA) / np.maximum(bv, 1e-6)
+        mu = np.where(bv > 1e-3, mu, 0).astype(np.float32)
+        ws = cv2.GaussianBlur(w.astype(np.float32), (0, 0), SPECKLE_SIGMA)
+        self.a += w * mu
+        self.w += w
+        self.w2 += w * w
+        self.b += ws * mu
+        self.ws += ws
+
+    def speckle(self) -> np.ndarray:
+        ok = (self.w > 0) & (self.ws > 1e-6)
+        return np.where(ok, self.a / np.maximum(self.w, 1e-12) - self.b / np.maximum(self.ws, 1e-12), 0)
+
+    def excess(self, frame_var: np.ndarray, f: int) -> np.ndarray:
+        """Per f x f block: the stack's noise variance with the speckle over its noise model's alone.
+        frame_var is one frame's modelled luminance noise variance per pixel; the stack's is that over
+        its effective number of frames."""
+        sp = self.speckle()
+        n_eff = self.w * self.w / np.maximum(self.w2, 1e-12)
+        model = np.where(self.w > 0, frame_var / np.maximum(n_eff, 1e-6), 0)
+        num = im.block_mean((sp * sp).astype(np.float32), f)
+        den = im.block_mean(model.astype(np.float32), f)
+        return np.where(den > 0, 1.0 + num / np.maximum(den, 1e-30), 1.0).astype(np.float32)
+
+
+def noise_weight(ex: np.ndarray) -> np.ndarray:
+    """Merge-weight factor from a block noise-excess map: 1 up to NOISE_EXCESS_TOL, then falling as the
+    inverse of the excess beyond it (an excess of 4 gives 0.29)."""
+    return 1.0 / np.maximum(1.0, ex - (NOISE_EXCESS_TOL - 1.0))
+
+
 def merge(runs: list[dict], work_dir: Path, factors: dict, read_noise: dict, alpha100: float,
           shape: tuple, taper: tuple = (0.5, 0.85), feather_px: float = 48.0,
-          gains: dict | None = None, small_f: int = 8, tapers: dict | None = None) -> tuple[np.ndarray, np.ndarray]:
+          gains: dict | None = None, small_f: int = 8, tapers: dict | None = None,
+          noise: dict | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Noise-weighted HDR merge into linear radiance (ADU/s at ISO 100).
 
     Each run is first scaled by its exposure factor and smooth gain field
@@ -623,6 +694,9 @@ def merge(runs: list[dict], work_dir: Path, factors: dict, read_noise: dict, alp
         smoothly to 0 at taper[1], so runs hand over gradually, not at a seam
       * an edge feather: ramping up over feather_px from any edge of the run's
         coverage (frame border, image circle, Moon, saturated area)
+      * a noise factor: lower where the run's stack speckles beyond its
+        noise model (SpeckleAcc, measured while stacking). When `noise` is a dict, each run's block excess map
+        and the share of its area weighted down are put in it.
     """
     h, w = shape
     num = np.zeros((h, w, 3), np.float32)
@@ -641,6 +715,17 @@ def merge(runs: list[dict], work_dir: Path, factors: dict, read_noise: dict, alp
         wgt = c * te * te / (alpha * lum + sig_r ** 2)       # 1 / variance of radiance
         x = np.clip((hi - lv) / max(hi - lo, 1e-6), 0, 1)
         wgt *= x * x * (3 - 2 * x)                            # smoothstep saturation taper
+        xpath = Path(f"{base}_smallx.npy")
+        if xpath.exists() and np.isfinite(NOISE_EXCESS_TOL):
+            ex = np.load(xpath)
+            nw = noise_weight(ex)
+            if (nw < 1).any():
+                wgt *= _upsample(nw, small_f, (h, w))
+            if noise is not None:
+                used = im.block_mean(lv, small_f)[: ex.shape[0], : ex.shape[1]] < hi   # where it has weight
+                if used.any():
+                    noise[r["key"]] = {"excess": ex, "down_frac": float((nw[used] < 0.99).mean()),
+                                       "max_excess": float(ex[used].max())}
         if feather_px > 0:
             dist = cv2.distanceTransform((c > 0).astype(np.uint8), cv2.DIST_L2, 5)
             f = np.clip(dist / feather_px, 0, 1)
@@ -877,6 +962,17 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
     if gain_stats:
         worst = max(max(abs(v["p5_pct"]), abs(v["p95_pct"])) for v in gain_stats.values())
         rep.info(f"matched brightness between runs across the field (largest local correction {worst:.1f}%)")
+    noise: dict = {}
+    rad, valid = merge(run_meta, work, ef["factor"], read_noise, hs["alpha_adu_per_e_iso100"], shape,
+                       taper=tuple(hs["saturation_taper"]),
+                       feather_px=float(hs["edge_feather_px"]) * (1.0 if full else 0.5),
+                       gains=gains, small_f=SMALL_F, tapers=tapers, noise=noise)
+    for k_, v_ in noise.items():
+        if v_["down_frac"] >= 0.005:
+            rm_ = next(r_ for r_ in run_meta if r_["key"] == k_)
+            rep.info(f"run {k_} ({rm_['exp']:g} s) is noisier than its exposure predicts over "
+                     f"{v_['down_frac'] * 100:.1f}% of its area (up to {v_['max_excess']:.1f}x the variance); "
+                     f"its weight in the merge is lowered there")
     if hs.get("save_run_maps"):
         maps = {}
         for r_ in run_meta:
@@ -885,12 +981,10 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
             maps[f"count_{k_}"] = small_c[k_].astype(np.float16)
             maps[f"level_{k_}"] = small_l[k_].astype(np.float16)
             maps[f"gain_{k_}"] = gains.get(k_, np.zeros_like(small[k_])).astype(np.float16)
+            if k_ in noise:
+                maps[f"noise_{k_}"] = noise[k_]["excess"].astype(np.float16)
         np.savez_compressed(out / "run_maps.npz", **maps)
         rep.info(f"saved per-run maps for diagnosis: {out / 'run_maps.npz'}")
-    rad, valid = merge(run_meta, work, ef["factor"], read_noise, hs["alpha_adu_per_e_iso100"], shape,
-                       taper=tuple(hs["saturation_taper"]),
-                       feather_px=float(hs["edge_feather_px"]) * (1.0 if full else 0.5),
-                       gains=gains, small_f=SMALL_F, tapers=tapers)
     lum_rad = im.luminance(rad)
     from . import render
     dyn = render.dynamic_range(lum_rad, valid)          # corona above the noise only
