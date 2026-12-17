@@ -153,6 +153,37 @@ def check(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> tuple[
     return ok, lines
 
 
+def _tool_head(n: str, old, new: str, previous: str | None) -> str:
+    """A tool's heading in the notes: AstroProc's own, a new tool's, a changed tool's (old → new), or
+    one with no earlier release to compare with."""
+    if n == GUI:
+        return f"## AstroProc {new}"
+    if previous and old is None:
+        return f"### {n} {new} (new)"
+    if previous:
+        return f"### {n} {old} → {new}"
+    return f"### {n} {new}"
+
+
+def _tool_notes(new: str, picked: list) -> list[str]:
+    """A tool's changelog sections as lines of the notes, each version named when there are several."""
+    lines = [] if picked else [f"(No changelog section for {new}.)", ""]
+    for v, text in picked:
+        if len(picked) > 1:
+            lines += [f"**{v}**", ""]
+        lines += [text or "(no notes)", ""]
+    return lines
+
+
+def _unchanged_lines(out: list[str], unchanged: list[str]) -> list[str]:
+    """The line naming the tools that didn't change (under a Tools heading if the notes have none yet),
+    or nothing."""
+    if not unchanged:
+        return []
+    head = [] if any(line.startswith("## Tools") for line in out) else ["## Tools", ""]
+    return head + ["Unchanged: " + ", ".join(unchanged) + ".", ""]
+
+
 def notes(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> str:
     """The release's "what changed" in Markdown."""
     out, unchanged = [], []
@@ -163,28 +194,12 @@ def notes(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> str:
             continue
         log = (root / n / "CHANGELOG.md").read_text(encoding="utf-8")
         picked = changes(log, old if previous else None, new)
-        if n == GUI:
-            head = f"## AstroProc {new}"
-        elif previous and old is None:
-            head = f"### {n} {new} (new)"
-        elif previous:
-            head = f"### {n} {old} → {new}"
-        else:
-            head = f"### {n} {new}"
+        head = _tool_head(n, old, new, previous)
         if n != GUI and not any(line.startswith("## Tools") for line in out):
             out += ["## Tools", "", ("Changed since " + previous + ". " if previous else "")
                     + "Each tool's full history is in its CHANGELOG.md.", ""]
-        out += [head, ""]
-        if not picked:
-            out += [f"(No changelog section for {new}.)", ""]
-        for v, text in picked:
-            if len(picked) > 1:
-                out += [f"**{v}**", ""]
-            out += [text or "(no notes)", ""]
-    if unchanged:
-        if not any(line.startswith("## Tools") for line in out):
-            out += ["## Tools", ""]
-        out += ["Unchanged: " + ", ".join(unchanged) + ".", ""]
+        out += [head, ""] + _tool_notes(new, picked)
+    out += _unchanged_lines(out, unchanged)
     return "\n".join(out).rstrip() + "\n"
 
 

@@ -191,6 +191,68 @@ def repo_files(repo: Path) -> list[Path]:
     return [*repo.glob("*.md"), *(p for p in (repo / "_tools").rglob("*") if ".venv" not in p.parts and p.is_file())]
 
 
+def _settings_facts(info: dict, text: str) -> dict:
+    """What a tool's guide says about its settings: keys it doesn't have, how many it has, and those with no help."""
+    settings = {s["key"]: s for s in info.get("settings", []) if isinstance(s, dict) and "key" in s}
+    sections = {k.split(".")[0] for k in settings}
+    return {"unknown_keys": sorted(k for k in doc_keys(text, sections) if k not in settings),
+            "settings": len(settings),
+            "no_help": sorted(k for k, s in settings.items() if not s.get("help"))}
+
+
+def _tool_problems(rel: str, tool: str, entry: dict) -> list[str]:
+    """The problems a tool's entry shows: unknown flags and settings in its guide, and settings with no help."""
+    out = [f"{rel}: unknown flag {f}" for f in entry["unknown_flags"]]
+    out += [f"{rel}: {k} is not a setting of {tool}" for k in entry.get("unknown_keys", [])]
+    if entry.get("no_help"):
+        out.append(f"{tool}: {len(entry['no_help'])} settings without help: "
+                   + ", ".join(entry["no_help"][:8]) + (" ..." if len(entry["no_help"]) > 8 else ""))
+    return out
+
+
+def _tool_entry(tool: str, tools_dir: Path, repo: Path, shared: set[str],
+                with_info: bool) -> tuple[dict | None, list[str]]:
+    """One tool's entry and its problems, or None for a tool with no guide."""
+    readme = tools_dir / tool / "README.md"
+    if not readme.is_file():
+        return None, []
+    pages = [readme, *(tools_dir / tool).glob("HOW-IT-WORKS.md")]    # the guide and its methods page
+    text = "\n".join(p.read_text(encoding="utf-8") for p in pages)
+    rel = readme.relative_to(repo).as_posix()
+    defined = shared | code_flags(tools_dir / tool, *tools_dir.glob("*.py")) | {"--help"}
+    entry: dict = {"unknown_flags": sorted(doc_flags(text) - defined)}
+    problems = []
+    info = tool_info(tool, tools_dir) if with_info else None
+    if info:
+        entry.update(_settings_facts(info, text))
+    elif with_info:
+        problems.append(f"{tool}: `python -m {tool} info` didn't run, so its settings weren't checked")
+    return entry, problems + _tool_problems(rel, tool, entry)
+
+
+def _doc_pages(tools_dir: Path, repo: Path) -> list[Path]:
+    """The Markdown pages to measure: the top-level ones, each tool's guides and the docs folder."""
+    docs = sorted({*repo.glob("*.md"), *tools_dir.glob("*.md"), *tools_dir.glob("*/README.md"),
+                   *tools_dir.glob("*/HOW-IT-WORKS.md"), *tools_dir.glob("*/DEVELOPING.md"),
+                   *(tools_dir / "docs").glob("*.md")})
+    # CLAUDE.md points at AGENTS.md; .pytest_cache ...
+    return [doc for doc in docs
+            if doc.name != "CLAUDE.md" and not any(part.startswith(".") for part in doc.relative_to(repo).parts)]
+
+
+def _doc_entry(doc: Path, repo: Path, known: set[str], code: str) -> tuple[str, dict, list[str]]:
+    """One page's path, its measures and its problems."""
+    text = doc.read_text(encoding="utf-8")
+    rel = doc.relative_to(repo).as_posix()
+    m = measure(text)
+    m["capture_history"] = capture_lines(text)
+    m["missing_files"] = [] if doc.name == "ROADMAP.md" else missing_files(text, known, code)   # plans name files to come
+    problems = [f"{rel}:{i}: reads like capture history: {line[:100]}" for i, line in m["capture_history"]]
+    problems += [f"{rel}: `{name}` is no file in the repository" for name in m["missing_files"]]
+    m["citations"] = citation_problems(doc, repo)
+    return rel, m, problems + m["citations"]            # each citation problem starts with the page's path
+
+
 def audit(tools_dir: Path = TOOLS_DIR, repo: Path = REPO, with_info: bool = True) -> dict:
     files = repo_files(repo)
     known = {p.name for p in files}
@@ -199,49 +261,14 @@ def audit(tools_dir: Path = TOOLS_DIR, repo: Path = REPO, with_info: bool = True
     shared = code_flags(tools_dir / "astrocore" / "astrocore")
     result: dict = {"tools": {}, "docs": {}, "problems": []}
     for tool in tools(tools_dir):
-        readme = tools_dir / tool / "README.md"
-        if not readme.is_file():
-            continue
-        pages = [readme, *(tools_dir / tool).glob("HOW-IT-WORKS.md")]    # the guide and its methods page
-        text = "\n".join(p.read_text(encoding="utf-8") for p in pages)
-        rel = readme.relative_to(repo).as_posix()
-        defined = shared | code_flags(tools_dir / tool, *tools_dir.glob("*.py")) | {"--help"}
-        entry: dict = {"unknown_flags": sorted(doc_flags(text) - defined)}
-        info = tool_info(tool, tools_dir) if with_info else None
-        if info:
-            settings = {s["key"]: s for s in info.get("settings", []) if isinstance(s, dict) and "key" in s}
-            sections = {k.split(".")[0] for k in settings}
-            entry["unknown_keys"] = sorted(k for k in doc_keys(text, sections) if k not in settings)
-            entry["settings"] = len(settings)
-            entry["no_help"] = sorted(k for k, s in settings.items() if not s.get("help"))
-        elif with_info:
-            result["problems"].append(f"{tool}: `python -m {tool} info` didn't run, so its settings weren't checked")
-        result["tools"][tool] = entry
-        for f in entry["unknown_flags"]:
-            result["problems"].append(f"{rel}: unknown flag {f}")
-        for k in entry.get("unknown_keys", []):
-            result["problems"].append(f"{rel}: {k} is not a setting of {tool}")
-        if entry.get("no_help"):
-            result["problems"].append(f"{tool}: {len(entry['no_help'])} settings without help: "
-                                      + ", ".join(entry["no_help"][:8]) + (" ..." if len(entry["no_help"]) > 8 else ""))
-    docs = sorted({*repo.glob("*.md"), *tools_dir.glob("*.md"), *tools_dir.glob("*/README.md"),
-                   *tools_dir.glob("*/HOW-IT-WORKS.md"), *tools_dir.glob("*/DEVELOPING.md"),
-                   *(tools_dir / "docs").glob("*.md")})
-    for doc in docs:
-        if doc.name == "CLAUDE.md" or any(part.startswith(".") for part in doc.relative_to(repo).parts):
-            continue                                        # CLAUDE.md points at AGENTS.md; .pytest_cache ...
-        text = doc.read_text(encoding="utf-8")
-        rel = doc.relative_to(repo).as_posix()
-        m = measure(text)
-        m["capture_history"] = capture_lines(text)
-        m["missing_files"] = [] if doc.name == "ROADMAP.md" else missing_files(text, known, code)   # plans name files to come
+        entry, problems = _tool_entry(tool, tools_dir, repo, shared, with_info)
+        if entry is not None:
+            result["tools"][tool] = entry
+            result["problems"] += problems
+    for doc in _doc_pages(tools_dir, repo):
+        rel, m, problems = _doc_entry(doc, repo, known, code)
         result["docs"][rel] = m
-        for i, line in m["capture_history"]:
-            result["problems"].append(f"{rel}:{i}: reads like capture history: {line[:100]}")
-        for name in m["missing_files"]:
-            result["problems"].append(f"{rel}: `{name}` is no file in the repository")
-        m["citations"] = citation_problems(doc, repo)
-        result["problems"] += m["citations"]                # each starts with the page's path
+        result["problems"] += problems
     return result
 
 

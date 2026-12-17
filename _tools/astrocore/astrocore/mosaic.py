@@ -246,6 +246,21 @@ def find_pairs(panels, masks=None, *, hints=None, hint_tol=None, rotate=True, mi
     n = len(P)
     big = max(max(p["h"], p["w"]) for p in P)
     s = min(1.0, coarse_size / big)
+    coarse, fine = _pair_images(P, s, sigma)
+    pairs = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            searched, hint = _pair_hint(hints, i, j, s, hint_tol, coarse[i][1], coarse[j][1])
+            if not searched:
+                continue
+            pair = _match_pair(P, coarse, fine, i, j, s, hint, hint_tol, rotate, min_overlap, min_ncc, log)
+            if pair is not None:
+                pairs.append(pair)
+    return pairs
+
+
+def _pair_images(P: list[dict], s: float, sigma) -> tuple[list, list]:
+    """Each panel's detail images and masks: coarse (scaled by s) for the shift search, fine for refining."""
     sig_c = sigma * s if sigma else 3.0                # coarse detail scale (coarse px)
     sig_f = sigma if sigma else max(3.0, 3.0 / s * 0.5)
     coarse, fine = [], []
@@ -257,39 +272,47 @@ def find_pairs(panels, masks=None, *, hints=None, hint_tol=None, rotate=True, mi
             if s < 1 else p["mask"]
         coarse.append((_detail(lc, mc, sig_c, blur=1.5, compress=COMPRESS), mc))
         fine.append((_detail(cv2.GaussianBlur(lum, (0, 0), 1.0), p["mask"], sig_f), p["mask"]))
-    pairs = []
-    for i in range(n):
-        for j in range(i + 1, n):
-            A, mA = coarse[i]
-            B, mB = coarse[j]
-            min_px = min_overlap * min(mA.sum(), mB.sum())
-            hint = None
-            if hints is not None and hints[i] is not None and hints[j] is not None:
-                hint = ((hints[j][0] - hints[i][0]) * s, (hints[j][1] - hints[i][1]) * s)
-                # with hints, pairs the hints keep apart aren't searched
-                tol = (hint_tol * s) if hint_tol else 0.25 * min(mA.shape + mB.shape)
-                if not (-mB.shape[1] - tol < hint[0] < mA.shape[1] + tol
-                        and -mB.shape[0] - tol < hint[1] < mA.shape[0] + tol):
-                    continue
-            c = _coarse_shift(A, mA, B, mB, max(16, min_px), hint=hint,
-                              hint_tol=hint_tol * s if hint_tol else None)
-            if c is None or c[2] < min_ncc:
-                continue
-            dx, dy = c[0] / s, c[1] / s
-            r = _refine(fine[i][0], fine[i][1], fine[j][0], fine[j][1], 0.0, dx, dy, rotate=rotate)
-            if r is None:
-                continue
-            theta, tx, ty, ncc, npx = r
-            share = npx / max(1, min(int(P[i]["mask"].sum()), int(P[j]["mask"].sum())))
-            if ncc < min_ncc or share < min_overlap or math.hypot(tx - dx, ty - dy) > 4.0 / s + 4:
-                if log:
-                    log(f"mosaic: panels {i} and {j}: no match (ncc {ncc:.2f}, overlap {share:.1%})")
-                continue
-            pairs.append({"i": i, "j": j, "theta": theta, "tx": tx, "ty": ty, "ncc": round(ncc, 4),
-                          "overlap_px": int(npx), "overlap_share": round(share, 4)})
-            if log:
-                log(f"mosaic: panels {i} and {j} overlap {share:.1%} (ncc {ncc:.2f})")
-    return pairs
+    return coarse, fine
+
+
+def _pair_hint(hints, i: int, j: int, s: float, hint_tol, mA: np.ndarray, mB: np.ndarray) -> tuple[bool, tuple | None]:
+    """(searched, hint): where the hints put panel j against panel i (coarse px), or None without hints;
+    searched is False when the hints keep the two panels apart."""
+    if hints is None or hints[i] is None or hints[j] is None:
+        return True, None
+    hint = ((hints[j][0] - hints[i][0]) * s, (hints[j][1] - hints[i][1]) * s)
+    # with hints, pairs the hints keep apart aren't searched
+    tol = (hint_tol * s) if hint_tol else 0.25 * min(mA.shape + mB.shape)
+    searched = (-mB.shape[1] - tol < hint[0] < mA.shape[1] + tol
+                and -mB.shape[0] - tol < hint[1] < mA.shape[0] + tol)
+    return searched, hint
+
+
+def _match_pair(P: list[dict], coarse: list, fine: list, i: int, j: int, s: float, hint, hint_tol, rotate: bool,
+                min_overlap: float, min_ncc: float, log) -> dict | None:
+    """Panel j's pose in panel i's frame, from the coarse shift refined at full size; None when they don't
+    overlap enough or match well enough."""
+    A, mA = coarse[i]
+    B, mB = coarse[j]
+    min_px = min_overlap * min(mA.sum(), mB.sum())
+    c = _coarse_shift(A, mA, B, mB, max(16, min_px), hint=hint,
+                      hint_tol=hint_tol * s if hint_tol else None)
+    if c is None or c[2] < min_ncc:
+        return None
+    dx, dy = c[0] / s, c[1] / s
+    r = _refine(fine[i][0], fine[i][1], fine[j][0], fine[j][1], 0.0, dx, dy, rotate=rotate)
+    if r is None:
+        return None
+    theta, tx, ty, ncc, npx = r
+    share = npx / max(1, min(int(P[i]["mask"].sum()), int(P[j]["mask"].sum())))
+    if ncc < min_ncc or share < min_overlap or math.hypot(tx - dx, ty - dy) > 4.0 / s + 4:
+        if log:
+            log(f"mosaic: panels {i} and {j}: no match (ncc {ncc:.2f}, overlap {share:.1%})")
+        return None
+    if log:
+        log(f"mosaic: panels {i} and {j} overlap {share:.1%} (ncc {ncc:.2f})")
+    return {"i": i, "j": j, "theta": theta, "tx": tx, "ty": ty, "ncc": round(ncc, 4),
+            "overlap_px": int(npx), "overlap_share": round(share, 4)}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -357,6 +380,30 @@ def _solve(n, pairs, ref, rotate):
     return theta, t, res
 
 
+def _pair_to_drop(n, pairs, group, gp, res, max_misfit):
+    """solve_poses: the pair of gp to drop, as (its index in gp, its misfit, the pairs without it),
+    or None: when no misfit stands out, there are fewer than three pairs, or dropping it would split
+    the group."""
+    mis = np.array([r[0] for r in res])
+    worst = int(np.argmax(mis))
+    if mis[worst] <= max(max_misfit, 3 * float(np.median(mis))) or len(gp) < 3:
+        return None
+    trial = [p for p in pairs if p is not gp[worst]]
+    if len(_components(n, trial)[0]) < len(group):
+        return None
+    return worst, mis[worst], trial
+
+
+def _left_out(n, pairs, group, log):
+    """solve_poses' panels outside the main group, each with why, logged."""
+    left = [{"panel": k, "reason": "overlaps no other panel" if not any(k in (p["i"], p["j"]) for p in pairs)
+             else "joined only to panels outside the main group"} for k in range(n) if k not in group]
+    for L in left:
+        if log:
+            log(f"mosaic: panel {L['panel']} {L['reason']}: left out")
+    return left
+
+
 def solve_poses(n, pairs, *, rotate=True, max_misfit=1.5, log=None):
     """Every panel's pose in the mosaic from the pairs (find_pairs): the largest group of joined
     panels, its first panel fixed. A pair whose misfit is above max_misfit px and three times the
@@ -375,17 +422,14 @@ def solve_poses(n, pairs, *, rotate=True, max_misfit=1.5, log=None):
         theta, t, res = _solve(n, gp, ref, rotate)
         if not gp:
             break
-        mis = np.array([r[0] for r in res])
-        worst = int(np.argmax(mis))
-        if mis[worst] <= max(max_misfit, 3 * float(np.median(mis))) or len(gp) < 3:
+        drop = _pair_to_drop(n, pairs, group, gp, res, max_misfit)
+        if drop is None:
             break
-        trial = [p for p in pairs if p is not gp[worst]]
-        if len(_components(n, trial)[0]) < len(group):
-            break
-        dropped.append(dict(gp[worst], misfit_px=round(float(mis[worst]), 3)))
+        worst, misfit, trial = drop
+        dropped.append(dict(gp[worst], misfit_px=round(float(misfit), 3)))
         if log:
             log(f"mosaic: pair {gp[worst]['i']}-{gp[worst]['j']} disagrees with the others by "
-                f"{mis[worst]:.1f} px: left out")
+                f"{misfit:.1f} px: left out")
         pairs = trial
     for p, r in zip(gp, res, strict=True):
         p["misfit_px"], p["misfit_deg"] = round(r[0], 3), round(math.degrees(r[1]), 4)
@@ -393,11 +437,7 @@ def solve_poses(n, pairs, *, rotate=True, max_misfit=1.5, log=None):
     poses = [None] * n
     for k in used:
         poses[k] = (float(theta[k]), float(t[k][0]), float(t[k][1]))
-    left = [{"panel": k, "reason": "overlaps no other panel" if not any(k in (p["i"], p["j"]) for p in pairs)
-             else "joined only to panels outside the main group"} for k in range(n) if k not in group]
-    for L in left:
-        if log:
-            log(f"mosaic: panel {L['panel']} {L['reason']}: left out")
+    left = _left_out(n, pairs, group, log)
     rms = float(np.sqrt(np.mean([r[0] ** 2 for r in res]))) if res else 0.0
     return {"poses": poses, "used": used, "left_out": left, "pairs": gp, "dropped": dropped,
             "rms_px": round(rms, 3), "reference": ref}

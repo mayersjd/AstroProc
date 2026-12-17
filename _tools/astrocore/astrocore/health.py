@@ -401,16 +401,10 @@ def _focus_drift(nt: _Night, busy: list) -> list[dict]:
                        fwhm_last=_pct(v[-max(3, len(v) // 5):], 50))]
 
 
-def drift_findings(rows: list[dict], group: str, clock: Clock, t: np.ndarray) -> list[dict]:
-    """How the stars moved on the sensor through the night: jumps (re-framed, a meridian flip, a
-    bump), a steady drift without dithering, or dithering."""
-    have = [i for i, r in enumerate(rows) if math.isfinite(_f(r.get("x"))) and math.isfinite(_f(r.get("y")))]
-    if len(have) < MIN_FRAMES:
-        return []
-    xs = np.array([_f(rows[i]["x"]) for i in have])
-    ys = np.array([_f(rows[i]["y"]) for i in have])
-    rot = np.array([_f(rows[i].get("rotation"), 0.0) for i in have])
-    tt = t[have]
+def _jump_findings(xs: np.ndarray, ys: np.ndarray, rot: np.ndarray, tt: np.ndarray, group: str,
+                   clock: Clock) -> tuple[list[dict], list[int]]:
+    """(findings, frame indices) for each jump on the sensor much bigger than the usual step between
+    frames: a meridian flip when the field turned round, else re-framed or bumped."""
     out = []
     steps = np.hypot(np.diff(xs), np.diff(ys))
     usual = float(np.median(steps)) if steps.size else 0.0
@@ -420,14 +414,16 @@ def drift_findings(rows: list[dict], group: str, clock: Clock, t: np.ndarray) ->
         what = "a meridian flip" if turn > 150 else "re-framed, or the mount was bumped"
         out.append(finding("jump", f"the frames jumped {steps[c - 1]:.0f} px at {clock.label(tt[c])}: {what}",
                            group, tt, (c, c), clock, px=float(steps[c - 1]), rotation_deg=float(turn)))
-    # the longest stretch between jumps decides drift against dithering
-    bounds = [0] + cuts + [len(xs)]
-    a, b = max(zip(bounds[:-1], bounds[1:], strict=True), key=lambda ab: ab[1] - ab[0])
-    if b - a < MIN_FRAMES:
-        return out
+    return out, cuts
+
+
+def _stretch_finding(xs: np.ndarray, ys: np.ndarray, tt: np.ndarray, a: int, b: int, group: str,
+                     clock: Clock) -> dict | None:
+    """Drift, no dithering or dithering over frames a to b - 1, from a straight-line fit of where the
+    stars sat: None when the stretch has no time span or fits none of the three."""
     sx, sy, st = xs[a:b], ys[a:b], tt[a:b]
     if np.ptp(st) <= 0:
-        return out
+        return None
     px = np.polyfit(st, sx, 1)
     py = np.polyfit(st, sy, 1)
     span = float(np.ptp(st))
@@ -440,15 +436,37 @@ def drift_findings(rows: list[dict], group: str, clock: Clock, t: np.ndarray) ->
         msg = (f"the stars drifted one way {whole}: {net:.0f} px toward {direction(dx, dy)} of the frame over "
                f"{duration(span)} (about {rate:.0f} px an hour), never dithered: dither by 10-20 px every few frames "
                "next time, so the sensor's fixed pattern can be measured and no walking noise or streaks are left")
-        out.append(finding("drift", msg, group, tt, (a, b - 1), clock, drift_px=net, px_per_hour=rate,
-                           scatter_px=scatter))
-    elif scatter <= DITHER_PX:
+        return finding("drift", msg, group, tt, (a, b - 1), clock, drift_px=net, px_per_hour=rate,
+                       scatter_px=scatter)
+    if scatter <= DITHER_PX:
         msg = (f"the frames hardly moved on the sensor ({net:.0f} px {whole}): dither by 10-20 px every few frames "
                "next time, or the sensor's fixed pattern stays in the stack")
-        out.append(finding("no_dither", msg, group, tt, (a, b - 1), clock, drift_px=net, scatter_px=scatter))
-    elif scatter >= 2 * DITHER_PX:
+        return finding("no_dither", msg, group, tt, (a, b - 1), clock, drift_px=net, scatter_px=scatter)
+    if scatter >= 2 * DITHER_PX:
         msg = f"the frames were dithered (about {scatter:.0f} px around a {net:.0f} px drift {whole}): good"
-        out.append(finding("dithered", msg, group, tt, (a, b - 1), clock, drift_px=net, scatter_px=scatter))
+        return finding("dithered", msg, group, tt, (a, b - 1), clock, drift_px=net, scatter_px=scatter)
+    return None
+
+
+def drift_findings(rows: list[dict], group: str, clock: Clock, t: np.ndarray) -> list[dict]:
+    """How the stars moved on the sensor through the night: jumps (re-framed, a meridian flip, a
+    bump), a steady drift without dithering, or dithering."""
+    have = [i for i, r in enumerate(rows) if math.isfinite(_f(r.get("x"))) and math.isfinite(_f(r.get("y")))]
+    if len(have) < MIN_FRAMES:
+        return []
+    xs = np.array([_f(rows[i]["x"]) for i in have])
+    ys = np.array([_f(rows[i]["y"]) for i in have])
+    rot = np.array([_f(rows[i].get("rotation"), 0.0) for i in have])
+    tt = t[have]
+    out, cuts = _jump_findings(xs, ys, rot, tt, group, clock)
+    # the longest stretch between jumps decides drift against dithering
+    bounds = [0] + cuts + [len(xs)]
+    a, b = max(zip(bounds[:-1], bounds[1:], strict=True), key=lambda ab: ab[1] - ab[0])
+    if b - a < MIN_FRAMES:
+        return out
+    f = _stretch_finding(xs, ys, tt, a, b, group, clock)
+    if f is not None:
+        out.append(f)
     return out
 
 
@@ -603,19 +621,11 @@ def capture_report(fs, tool: str, title: str = "", times=None, fps: float | None
         basis="each frame's sharpness grade, brightness, position in the frame and whether the target was found")
 
 
-def capture_findings(t, ok, quality, level, x, y, frame=None, surface: bool = False) -> list[dict]:
-    """The timeline of a capture (seconds from its start); see capture_report."""
+def _capture_sky_findings(t, quality, level, w: int, clock: Clock) -> list[dict]:
+    """Cloud (the target dimmed), seeing that worsened for a while, and a steady rise or fall in
+    sharpness through a capture, from the brightness and sharpness smoothed over `w` frames."""
     n = len(t)
-    clock = Clock(None)
     out: list[dict] = []
-    if n < MIN_FRAMES:
-        return out
-    w = int(max(5, min(51, n // 20))) | 1
-    lost_min = max(MIN_RUN, int(0.02 * n))
-    for sp in runs(~np.asarray(ok, bool), lost_min):
-        msg = (f"the target was not found in {sp[1] - sp[0] + 1} frames {_when(t, sp, clock, n)}: it left the "
-               "frame, or cloud covered it")
-        out.append(finding("lost", msg, "", t, sp, clock))
     lvs, qs = smooth(level, w), smooth(quality, w)
     base_l, base_q = _pct(lvs, 80), _pct(qs, 50)
     r_cloud = runs(np.isfinite(lvs) & (lvs < LEVEL_DROP * base_l), max(MIN_RUN, w)) if base_l > 0 else []
@@ -638,26 +648,51 @@ def capture_findings(t, ok, quality, level, x, y, frame=None, surface: bool = Fa
                    "the seeing improved, or the target rose higher")
             msg = f"sharpness {word} steadily, {abs(ch):.0%} through the capture ({duration(t[-1])}): {why}"
             out.append(finding("seeing_trend", msg, "", t, (0, n - 1), clock, change=ch, correlation=r))
+    return out
+
+
+def _capture_motion_findings(t, x, y, frame, clock: Clock) -> list[dict]:
+    """Jumps of the target in the frame (the mount nudged or re-centred) and a drift across it over a
+    capture (tracking or polar alignment)."""
+    out: list[dict] = []
+    good = np.isfinite(x) & np.isfinite(y)
+    if good.sum() >= MIN_FRAMES and np.ptp(t[good]) > 0:
+        gx, gy, gt = x[good], y[good], t[good]
+        steps = np.hypot(np.diff(gx), np.diff(gy))
+        usual = float(np.median(steps)) if steps.size else 0.0
+        size = float(min(frame))
+        for i, s in enumerate(steps):
+            if s > max(0.05 * size, 8 * usual, 10.0):
+                out.append(finding("jump", f"the target jumped {s:.0f} px at {clock.label(gt[i + 1])}: the mount "
+                                           "was nudged or re-centred", "", gt, (i + 1, i + 1), clock, px=float(s)))
+        dx, dy = float(gx[-1] - gx[0]), float(gy[-1] - gy[0])
+        net = math.hypot(dx, dy)
+        if net >= CAPTURE_DRIFT * size:
+            rate = net / max(float(np.ptp(gt)), 1e-9) * 60
+            msg = (f"the target drifted {net:.0f} px toward {direction(dx, dy)} of the frame in "
+                   f"{duration(np.ptp(gt))} (about {rate:.0f} px a minute): tracking or polar alignment; "
+                   "a longer capture would lose it off the edge")
+            out.append(finding("drift", msg, "", gt, (0, len(gt) - 1), clock, drift_px=net, px_per_minute=rate,
+                               frame_px=size))
+    return out
+
+
+def capture_findings(t, ok, quality, level, x, y, frame=None, surface: bool = False) -> list[dict]:
+    """The timeline of a capture (seconds from its start); see capture_report."""
+    n = len(t)
+    clock = Clock(None)
+    out: list[dict] = []
+    if n < MIN_FRAMES:
+        return out
+    w = int(max(5, min(51, n // 20))) | 1
+    lost_min = max(MIN_RUN, int(0.02 * n))
+    for sp in runs(~np.asarray(ok, bool), lost_min):
+        msg = (f"the target was not found in {sp[1] - sp[0] + 1} frames {_when(t, sp, clock, n)}: it left the "
+               "frame, or cloud covered it")
+        out.append(finding("lost", msg, "", t, sp, clock))
+    out += _capture_sky_findings(t, quality, level, w, clock)
     if not surface and frame:
-        good = np.isfinite(x) & np.isfinite(y)
-        if good.sum() >= MIN_FRAMES and np.ptp(t[good]) > 0:
-            gx, gy, gt = x[good], y[good], t[good]
-            steps = np.hypot(np.diff(gx), np.diff(gy))
-            usual = float(np.median(steps)) if steps.size else 0.0
-            size = float(min(frame))
-            for i, s in enumerate(steps):
-                if s > max(0.05 * size, 8 * usual, 10.0):
-                    out.append(finding("jump", f"the target jumped {s:.0f} px at {clock.label(gt[i + 1])}: the mount "
-                                               "was nudged or re-centred", "", gt, (i + 1, i + 1), clock, px=float(s)))
-            dx, dy = float(gx[-1] - gx[0]), float(gy[-1] - gy[0])
-            net = math.hypot(dx, dy)
-            if net >= CAPTURE_DRIFT * size:
-                rate = net / max(float(np.ptp(gt)), 1e-9) * 60
-                msg = (f"the target drifted {net:.0f} px toward {direction(dx, dy)} of the frame in "
-                       f"{duration(np.ptp(gt))} (about {rate:.0f} px a minute): tracking or polar alignment; "
-                       "a longer capture would lose it off the edge")
-                out.append(finding("drift", msg, "", gt, (0, len(gt) - 1), clock, drift_px=net, px_per_minute=rate,
-                                   frame_px=size))
+        out += _capture_motion_findings(t, x, y, frame, clock)
     out.sort(key=lambda f: f.get("t_start", 0))
     return out
 
@@ -723,44 +758,67 @@ def markdown(rep: dict) -> str:
     """session_health.md: the report to read."""
     s = rep.get("session") or {}
     lines = [f"# Session health: {rep.get('title') or rep.get('kind')}", ""]
-    if rep["kind"] == "night" and s.get("start"):
-        lines.append(f"**Night:** {str(s['start'])[:16].replace('T', ' ')} to {str(s.get('end') or '')[11:16]} "
-                     f"({duration(s.get('duration_s') or 0)}), {s.get('lights', 0) + s.get('rejected', 0)} lights, "
-                     f"{s.get('rejected', 0)} rejected.")
-    elif rep["kind"] == "capture":
-        lines.append(f"**Capture:** {s.get('frames', 0)} frames over {duration(s.get('duration_s') or 0)}, the target "
-                     f"found in {s.get('found', 0)}.")
-    elif rep["kind"] == "eclipse" and s.get("start"):
-        lines.append(f"**Session:** {str(s['start'])[:16].replace('T', ' ')} to {str(s.get('end') or '')[11:16]} "
-                     f"({duration(s.get('duration_s') or 0)}), {s.get('frames', 0)} lights.")
+    line = _session_line(rep["kind"], s)
+    if line is not None:
+        lines.append(line)
     lines += ["", rep["summary"], ""]
     if rep["findings"]:
-        lines += ["## Timeline", ""]
-        for f in rep["findings"]:
-            when = f.get("start", "")
-            if f.get("end") and f.get("end") != when:
-                when += f"–{f['end']}"
-            grp = f" ({f['group']})" if f.get("group") and len(rep.get("groups") or []) > 1 else ""
-            lines.append(f"- **{when}**{grp} {f['message']}" if when else f"- {f['message']}{grp}")
-        lines.append("")
+        lines += _timeline(rep["findings"], rep.get("groups") or [])
     if rep.get("groups"):
-        lines += ["## The clear-sky level of each group", "",
-                  "| group | frames | rejected | from | to | stars | star size (px) | elongation | sky |",
-                  "|---|---|---|---|---|---|---|---|---|"]
-        for g in rep["groups"]:
-            c = g.get("clear") or {}
-
-            def v(k, fmt):
-                return format(c[k], fmt) if c.get(k) is not None else "–"  # noqa: B023 (used in this iteration)
-            lines.append(f"| {g['group']} | {g['frames']} | {g['rejected']} | {g['start']} | {g['end']} | "
-                         f"{v('stars', '.0f')} | {v('fwhm_px', '.2f')} | {v('elongation', '.2f')} | {v('sky', '.4f')} |")
-        lines.append("")
+        lines += _groups_table(rep["groups"])
     if rep.get("focus"):
         lines += _focus.markdown(rep["focus"], _focus.FILE_CHART if rep.get("focus_chart") else None)
     lines += [f"From {rep.get('basis')}." if rep.get("basis") else "",
               "Rule-based (astrocore.health); it only reports: no result changes. The same findings are in "
               f"{FILE_JSON}.", ""]
     return "\n".join(lines)
+
+
+def _session_line(kind: str, s: dict) -> str | None:
+    """The report's line about the session: the night, the capture or the eclipse; None for other kinds."""
+    if kind == "night" and s.get("start"):
+        return (f"**Night:** {str(s['start'])[:16].replace('T', ' ')} to {str(s.get('end') or '')[11:16]} "
+                f"({duration(s.get('duration_s') or 0)}), {s.get('lights', 0) + s.get('rejected', 0)} lights, "
+                f"{s.get('rejected', 0)} rejected.")
+    if kind == "capture":
+        return (f"**Capture:** {s.get('frames', 0)} frames over {duration(s.get('duration_s') or 0)}, the target "
+                f"found in {s.get('found', 0)}.")
+    if kind == "eclipse" and s.get("start"):
+        return (f"**Session:** {str(s['start'])[:16].replace('T', ' ')} to {str(s.get('end') or '')[11:16]} "
+                f"({duration(s.get('duration_s') or 0)}), {s.get('frames', 0)} lights.")
+    return None
+
+
+def _timeline(findings: list[dict], groups: list[dict]) -> list[str]:
+    """The Timeline section: each finding with when it happened, and its group when there are several."""
+    lines = ["## Timeline", ""]
+    for f in findings:
+        when = f.get("start", "")
+        if f.get("end") and f.get("end") != when:
+            when += f"–{f['end']}"
+        grp = f" ({f['group']})" if f.get("group") and len(groups) > 1 else ""
+        lines.append(f"- **{when}**{grp} {f['message']}" if when else f"- {f['message']}{grp}")
+    lines.append("")
+    return lines
+
+
+def _groups_table(groups: list[dict]) -> list[str]:
+    """The table of each group's clear-sky level."""
+    lines = ["## The clear-sky level of each group", "",
+             "| group | frames | rejected | from | to | stars | star size (px) | elongation | sky |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for g in groups:
+        c = g.get("clear") or {}
+        lines.append(f"| {g['group']} | {g['frames']} | {g['rejected']} | {g['start']} | {g['end']} | "
+                     f"{_clear_cell(c, 'stars', '.0f')} | {_clear_cell(c, 'fwhm_px', '.2f')} | "
+                     f"{_clear_cell(c, 'elongation', '.2f')} | {_clear_cell(c, 'sky', '.4f')} |")
+    lines.append("")
+    return lines
+
+
+def _clear_cell(c: dict, k: str, fmt: str) -> str:
+    """One clear-sky value for the table, or a dash when there is none."""
+    return format(c[k], fmt) if c.get(k) is not None else "–"
 
 
 def write(out_dir: Path, rep: dict) -> dict:

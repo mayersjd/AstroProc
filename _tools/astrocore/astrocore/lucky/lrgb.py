@@ -73,15 +73,9 @@ def _utc(c):
     return utc_of(c)
 
 
-def colour_sets(captures: list[dict], max_gap_s: float = COLOUR_GAP_S,
-                same=("camera", "width", "height", "gear_setup")) -> list[dict]:
-    """The colour sets among the catalogue's captures (see the module notes). A capture in a mosaic,
-    with process = no, an error, a colour camera's (a Bayer pattern) or no start time is in none.
-    Returns [{"channels": {"R": rec, "G": rec, "B": rec, "L"/"IR": rec}, "members": [recs oldest
-    first]}]. A channel taken twice in one run starts a new set once the first has R, G and B."""
-    cands = [c for c in captures if not c.get("error") and c.get("process", "yes") != "no" and not c.get("mosaic")
-             and not c.get("bayer") and channel_of(c.get("filter")) and _utc(c) is not None]
-    cands.sort(key=lambda c: (str(Path(c["id"]).parent), *(str(c.get(k)) for k in same), _utc(c)))
+def _colour_runs(cands: list[dict], max_gap_s: float, same) -> list[list[dict]]:
+    """colour_sets' runs: captures in time order that share a folder and the `same` fields, each
+    within max_gap_s of the one before."""
     runs, cur = [], []
     for c in cands:
         if cur:
@@ -94,23 +88,39 @@ def colour_sets(captures: list[dict], max_gap_s: float = COLOUR_GAP_S,
         cur.append(c)
     if cur:
         runs.append(cur)
+    return runs
+
+
+def _run_sets(run: list[dict]) -> list[dict]:
+    """The colour sets in one of colour_sets' runs."""
     out = []
-    for run in runs:
-        chans: dict = {}
-        members: list = []
-        for c in run:
-            ch = channel_of(c.get("filter"))
-            if ch in chans:
-                if {"R", "G", "B"} <= set(chans):
-                    out.append({"channels": chans, "members": members})
-                    chans, members = {}, []
-                else:
-                    members = [m for m in members if m is not chans[ch]]   # the later one of a repeat is kept
-            chans[ch] = c
-            members.append(c)
-        if {"R", "G", "B"} <= set(chans):
-            out.append({"channels": chans, "members": members})
+    chans: dict = {}
+    members: list = []
+    for c in run:
+        ch = channel_of(c.get("filter"))
+        if ch in chans:
+            if {"R", "G", "B"} <= set(chans):
+                out.append({"channels": chans, "members": members})
+                chans, members = {}, []
+            else:
+                members = [m for m in members if m is not chans[ch]]   # the later one of a repeat is kept
+        chans[ch] = c
+        members.append(c)
+    if {"R", "G", "B"} <= set(chans):
+        out.append({"channels": chans, "members": members})
     return out
+
+
+def colour_sets(captures: list[dict], max_gap_s: float = COLOUR_GAP_S,
+                same=("camera", "width", "height", "gear_setup")) -> list[dict]:
+    """The colour sets among the catalogue's captures (see the module notes). A capture in a mosaic,
+    with process = no, an error, a colour camera's (a Bayer pattern) or no start time is in none.
+    Returns [{"channels": {"R": rec, "G": rec, "B": rec, "L"/"IR": rec}, "members": [recs oldest
+    first]}]. A channel taken twice in one run starts a new set once the first has R, G and B."""
+    cands = [c for c in captures if not c.get("error") and c.get("process", "yes") != "no" and not c.get("mosaic")
+             and not c.get("bayer") and channel_of(c.get("filter")) and _utc(c) is not None]
+    cands.sort(key=lambda c: (str(Path(c["id"]).parent), *(str(c.get(k)) for k in same), _utc(c)))
+    return [s for run in _colour_runs(cands, max_gap_s, same) for s in _run_sets(run)]
 
 
 def set_id(members: list[dict]) -> str:

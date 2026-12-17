@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.18
+
+- Working out how a Sun, Moon or planet disc is drawn on the framing chart is split into smaller helpers. Results are unchanged.
+
+## 1.3.17
+
+- Reading the command-line options into settings is split into smaller helpers. Results are unchanged.
+
+## 1.3.16
+
+- The plan's one-line summary of each night is split into smaller helpers. Results are unchanged.
+
 ## 1.3.15
 
 - Split the local solar eclipse work into smaller helpers (no change in behaviour).

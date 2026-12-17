@@ -199,6 +199,33 @@ def _smoothstep(x):
     return x * x * (3 - 2 * x)
 
 
+MOON_RIM_MIN_PX = 2.0        # the rim is never narrower than this, whatever the Moon's size
+
+
+def moon_rim_weight(shape: tuple, mc: tuple, margin: float, rim_frac: float) -> np.ndarray | None:
+    """A frame's weight next to its Moon: 0 out to `margin` past the Moon's edge, then rising smoothly to 1
+    over `rim_frac` of the Moon's radius (at least MOON_RIM_MIN_PX). Seeing and the optics blur the Moon's
+    dark edge into the corona, so the corona just past it reads low; a run whose data there kept full
+    weight drew a thin dark arc along its Moon's edge in the merge. With the weight lowered, the run's
+    count falls there and the merge takes the corona from runs whose Moon was elsewhere. None when
+    rim_frac is 0."""
+    if rim_frac <= 0:
+        return None
+    h, w = shape
+    cx, cy, r = mc
+    rim = max(rim_frac * r, MOON_RIM_MIN_PX)
+    out = np.ones((h, w), np.float32)
+    reach = r + margin + rim
+    x0, x1 = max(int(np.floor(cx - reach)), 0), min(int(np.ceil(cx + reach)) + 1, w)
+    y0, y1 = max(int(np.floor(cy - reach)), 0), min(int(np.ceil(cy + reach)) + 1, h)
+    if x0 >= x1 or y0 >= y1:
+        return out
+    yy, xx = np.ogrid[y0:y1, x0:x1]
+    d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) - (r + margin)
+    out[y0:y1, x0:x1] = _smoothstep(d / rim)
+    return out
+
+
 def _stack_run(args) -> dict:
     """Warp every frame of one run onto the reference grid and combine them.
 
@@ -218,7 +245,8 @@ def _stack_run(args) -> dict:
     kept full weight with its one or two dimmest frames, which sit on the
     sensor's compressed top end: speckled lines along brightness contours.
     """
-    (key, items, cal, full, shape, clip_sigma, moon_margin, work_dir, small_f, taper, noise_model) = args
+    (key, items, cal, full, shape, clip_sigma, moon_margin, work_dir, small_f, taper, noise_model,
+     moon_rim) = args
     gain_e, read_sig = noise_model                           # ADU per electron, read noise (ADU)
     h, w = shape
     lo, hi = taper
@@ -231,8 +259,10 @@ def _stack_run(args) -> dict:
         lvg = im.level_to_rgb_grid(lv, full)[:h, :w]
         rgb = rgb[:h, :w]
         mc = it.get("moon")
+        rim_w = None
         if mc is not None:
             cover &= ~im.disk_mask((h, w), mc[0], mc[1], mc[2] + moon_margin)
+            rim_w = moon_rim_weight((h, w), mc, moon_margin, moon_rim)
         valid = cover & ~satg
         m = np.asarray(it["m"], np.float32)[:2]
         flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
@@ -243,6 +273,8 @@ def _stack_run(args) -> dict:
                             borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.999
         lw = cv2.warpAffine(lvg, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
         wt = (_smoothstep((hi - lw) / max(hi - lo, 1e-6)) * vw).astype(np.float32)
+        if rim_w is not None:
+            wt *= cv2.warpAffine(rim_w, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
         return rgbw, vw, lw, wt, cw
 
     ref_rgb, ref_v, ref_l, _, _ = load(items[len(items) // 2])
@@ -533,6 +565,26 @@ def _upsample(g: np.ndarray, f: int, shape: tuple) -> np.ndarray:
     return out
 
 
+# How far below a run's measured knee its weight in the merge reaches zero (in raw level). The knee is the
+# first 0.05-wide level bin whose response is 1.5 % low, so the compression starts within the bin before;
+# and a pixel's level is the mean over the run's frames, whose brightness differs by several percent.
+KNEE_MARGIN = 0.1
+
+
+def tapers_from_linearity(lin: dict, taper: tuple, margin: float = KNEE_MARGIN) -> tuple[dict, dict]:
+    """Per run with a measured knee below taper[1]: its merge taper (weight 1 below lo, 0 from hi on),
+    ending `margin` below the knee, and the highest level its gain field may be fitted on (the knee
+    less 0.05, at most 0.6). Runs with no knee keep the default taper."""
+    lo_t, hi_t = taper
+    tapers, limits = {}, {}
+    for k_, v_ in lin.items():
+        if v_["knee"] is not None and v_["knee"] < hi_t:
+            hi_k = max(v_["knee"] - margin, 0.3)
+            tapers[k_] = (max(0.05, min(lo_t, hi_k - 0.25)), hi_k)
+            limits[k_] = min(0.6, max(v_["knee"], 0.3) - 0.05)
+    return tapers, limits
+
+
 def merge(runs: list[dict], work_dir: Path, factors: dict, read_noise: dict, alpha100: float,
           shape: tuple, taper: tuple = (0.5, 0.85), feather_px: float = 48.0,
           gains: dict | None = None, small_f: int = 8, tapers: dict | None = None) -> tuple[np.ndarray, np.ndarray]:
@@ -644,6 +696,19 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
         # No neighbour can rescue a failed fit, so its work arrays are no longer needed.
         for p in prepared.values():
             p.pop("work", None)
+    rescued = _retry_failed_fits(prepared, ok_ids, tmap, r_guess, r_known)
+    for p in prepared.values():
+        p.pop("work", None)
+    n_ok = sum(p["moon"]["ok"] for p in prepared.values())
+    rep.info(f"Moon limb fitted in {n_ok}/{len(prepared)} frames ({first_ok} directly, {rescued} from a neighbour's position)")
+    return b, frames_in, prepared, r_guess, r_known, shape_raw, tmap
+
+
+
+def _retry_failed_fits(prepared: dict, ok_ids: list, tmap: dict, r_guess: float, r_known: float | None) -> int:
+    """Refit each failed (or rejected) Moon fit from the nearest frames in time whose fit worked: the
+    pointing hardly changes over a few seconds. A fit rejected for its radius keeps that mark when its
+    refit succeeds, so the report can list it. Returns how many were rescued."""
     rescued = 0
     for fid, p in prepared.items():
         if p["moon"]["ok"] or not ok_ids:
@@ -654,6 +719,8 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
         m2 = fit_moon_checked(wl_m.astype(np.float32), wv_m, r_guess, guesses, r_known=r_known)
         m2["attempts"] = p["moon"].get("attempts", []) + m2["attempts"]
         if m2["ok"]:
+            if p["moon"].get("radius_rejected"):
+                m2["radius_rejected"] = True
             p["moon"] = m2
             reg = reg_image(wl.astype(np.float32), wv, (m2["cx"], m2["cy"], m2["r"]), p["noise"])
             p["reg"] = (reg[0].astype(np.float16), reg[1])
@@ -661,12 +728,7 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv):
         else:
             p["moon"]["attempts"] = m2["attempts"]
         p.pop("work", None)  # free this frame's work arrays now, not only at the end
-    for p in prepared.values():
-        p.pop("work", None)
-    n_ok = sum(p["moon"]["ok"] for p in prepared.values())
-    rep.info(f"Moon limb fitted in {n_ok}/{len(prepared)} frames ({first_ok} directly, {rescued} from a neighbour's position)")
-    return b, frames_in, prepared, r_guess, r_known, shape_raw, tmap
-
+    return rescued
 
 def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None):
     """Step 2: every frame aligned on the Moon, from the work grid to the output grid."""
@@ -736,7 +798,8 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
                          "t": _f(rs[len(rs) // 2]["t_rel_s"], 0.0)})
         jobs.append((key, items, cal, full, shape, hs["clip_sigma"], hs["moon_margin_px"], str(work), SMALL_F,
                      tuple(hs["saturation_taper"]),
-                     (hs["alpha_adu_per_e_iso100"] * iso / 100.0, read_noise.get(iso, 8.0))))
+                     (hs["alpha_adu_per_e_iso100"] * iso / 100.0, read_noise.get(iso, 8.0)),
+                     float(hs["moon_rim"])))
     # each frame's alignment, for later stages (the timelapse)
     frame_maps = {"grid": "full" if full else "half", "shape": list(shape), "ref": sol["ref"], "frames": []}
     for j in jobs:
@@ -776,14 +839,12 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
     if hs.get("linearity_check", True) and sig_g > 0:
         g0, _ = gain_fields(run_meta, small, small_c, small_l, ef["factor"], ref_run, sig_g, max_level=0.45)
         lin = linearity(run_meta, small, small_c, small_l, ef["factor"], g0)
-        for k_, v_ in lin.items():
-            if v_["knee"] is not None and v_["knee"] < hi_t:
-                hi_k = max(v_["knee"], 0.3)
-                tapers[k_] = (min(lo_t, hi_k - 0.25), hi_k)
-                limits[k_] = min(0.6, hi_k - 0.05)
-                rm_ = next(r_ for r_ in run_meta if r_["key"] == k_)
-                rep.info(f"run {k_} ({rm_['exp']:g} s, ISO {rm_['iso']}) responds non-linearly above "
-                         f"{hi_k * 100:.0f}% of full scale; it hands over to shorter exposures below that")
+        tapers, limits = tapers_from_linearity(lin, (lo_t, hi_t))
+        for k_, (_, hi_k) in tapers.items():
+            rm_ = next(r_ for r_ in run_meta if r_["key"] == k_)
+            rep.info(f"run {k_} ({rm_['exp']:g} s, ISO {rm_['iso']}) responds non-linearly from about "
+                     f"{lin[k_]['knee'] * 100:.0f}% of full scale; it hands over to shorter exposures by "
+                     f"{hi_k * 100:.0f}%")
     gains, gain_stats = gain_fields(run_meta, small, small_c, small_l, ef["factor"], ref_run, sig_g,
                                     max_level=limits or 0.6)
     if gain_stats:

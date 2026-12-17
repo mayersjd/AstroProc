@@ -98,6 +98,47 @@ def _windowed_moments(cut: np.ndarray, r: int, iters: int = 4):
     l2, l1 = max(ev[0] - 1 / 12, 1e-3), max(ev[1] - 1 / 12, 1e-3)
     return cx, cy, l1, l2
 
+def _detect_noise(res: np.ndarray, valid: np.ndarray | None, noise_in_valid: bool) -> float:
+    """detect's noise of the background-subtracted image (see noise_in_valid there)."""
+    if valid is not None and noise_in_valid:
+        # the noise of the usable part only: with less than half of the image usable (a stack
+        # whose frames were spread over the sky), the zeros outside make it look noiseless
+        return robust_noise(np.where(valid, res, np.nan)) if valid.any() else 0.0
+    return robust_noise(res)
+
+
+def _measure_star(k: int, sl, lab: np.ndarray, sm: np.ndarray, res: np.ndarray, area: float,
+                  shape: tuple[int, int], border: int, noise: float, raw_level: np.ndarray | None,
+                  saturation: float | None) -> tuple | None:
+    """detect's measurement of candidate k (its slice sl in the labels lab): (x, y, flux, peak in
+    noise units, fwhm, elongation, saturated), or None when it is too near the border, too faint,
+    has no shape or is narrower than a pixel."""
+    if sl is None:
+        return None
+    h, w = shape
+    sub = np.where(lab[sl] == k, sm[sl], -np.inf)
+    py, px = np.unravel_index(int(np.argmax(sub)), sub.shape)
+    py += sl[0].start
+    px += sl[1].start
+    r = int(min(15, max(3, round(1.5 * math.sqrt(area / math.pi)) + 2)))
+    if px < border + r or py < border + r or px >= w - border - r or py >= h - border - r:
+        return None
+    cut = res[py - r:py + r + 1, px - r:px + r + 1]
+    pk = float(ndimage.median_filter(cut, size=3)[r, r])
+    if pk <= 3 * noise:
+        return None
+    mom = _windowed_moments(cut, r)
+    if mom is None:
+        return None
+    cx, cy, l1, l2 = mom
+    lev = raw_level[py - 1:py + 2, px - 1:px + 2] if raw_level is not None else cut[r - 1:r + 2, r - 1:r + 2]
+    sat = saturation is not None and float(np.max(lev)) >= saturation
+    fwhm = FWHM_PER_SIGMA * math.sqrt((l1 + l2) / 2)
+    if fwhm < 0.7:                     # narrower than a pixel: hot pixel or cosmic ray
+        return None
+    return (px + cx, py + cy, float(cut.sum()), pk / noise, fwhm, math.sqrt(l1 / l2), sat)
+
+
 def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation: float | None = None,
            raw_level: np.ndarray | None = None, border: int = 6, max_area: int = 1500,
            bg: np.ndarray | None = None, valid: np.ndarray | None = None,
@@ -117,12 +158,7 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     res = img - bg
     if valid is not None:
         res = np.where(valid, res, 0.0)
-    if valid is not None and noise_in_valid:
-        # the noise of the usable part only: with less than half of the image usable (a stack
-        # whose frames were spread over the sky), the zeros outside make it look noiseless
-        noise = robust_noise(np.where(valid, res, np.nan)) if valid.any() else 0.0
-    else:
-        noise = robust_noise(res)
+    noise = _detect_noise(res, valid, noise_in_valid)
     # Detect on a 3x3 median (hot pixels and cosmic rays vanish), smoothed by a
     # Gaussian. Smoothing correlates the noise, so its level is computed, not measured:
     # white noise through a Gaussian of sigma s keeps 1 / (2 sqrt(pi) s) of its std.
@@ -146,30 +182,11 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     h, w = img.shape
     rows = []
     for k in cand:
-        sl = objs[k - 1]
-        if sl is None:
+        row = _measure_star(k, objs[k - 1], lab, sm, res, area[k - 1], (h, w), border, noise,
+                            raw_level, saturation)
+        if row is None:
             continue
-        sub = np.where(lab[sl] == k, sm[sl], -np.inf)
-        py, px = np.unravel_index(int(np.argmax(sub)), sub.shape)
-        py += sl[0].start
-        px += sl[1].start
-        r = int(min(15, max(3, round(1.5 * math.sqrt(area[k - 1] / math.pi)) + 2)))
-        if px < border + r or py < border + r or px >= w - border - r or py >= h - border - r:
-            continue
-        cut = res[py - r:py + r + 1, px - r:px + r + 1]
-        pk = float(ndimage.median_filter(cut, size=3)[r, r])
-        if pk <= 3 * noise:
-            continue
-        mom = _windowed_moments(cut, r)
-        if mom is None:
-            continue
-        cx, cy, l1, l2 = mom
-        lev = raw_level[py - 1:py + 2, px - 1:px + 2] if raw_level is not None else cut[r - 1:r + 2, r - 1:r + 2]
-        sat = saturation is not None and float(np.max(lev)) >= saturation
-        fwhm = FWHM_PER_SIGMA * math.sqrt((l1 + l2) / 2)
-        if fwhm < 0.7:                     # narrower than a pixel: hot pixel or cosmic ray
-            continue
-        rows.append((px + cx, py + cy, float(cut.sum()), pk / noise, fwhm, math.sqrt(l1 / l2), sat))
+        rows.append(row)
         if len(rows) >= max_stars:
             break
     if not rows:
@@ -313,47 +330,76 @@ def match(src: dict, dst: dict, n_bright: int = 40, tol_px: float = 2.0, min_mat
     src/dst: detect() results. Returns {"ok", "m" (2x3, src -> dst), "matches",
     "rms", "scale", "rotation", "pairs" (src_idx, dst_idx)}.
     """
-    from scipy.spatial import cKDTree
-
     fail = {"ok": False, "m": None, "matches": 0, "rms": float("nan"), "scale": float("nan"),
             "rotation": float("nan"), "pairs": np.zeros((0, 2), int)}
     if src["count"] < 3 or dst["count"] < 3:
         return {**fail, "reason": "too few stars"}
     s_xy = np.column_stack([src["x"], src["y"]])
     d_xy = np.column_stack([dst["x"], dst["y"]])
+    best = _pattern_match(s_xy, d_xy, n_bright, tol_px, min_matches, scale_range, inv_tol)
+    if best is None:
+        return {**fail, "reason": "no consistent star pattern"}
+    m, pairs = _refine_match(best[0], s_xy, d_xy, tol_px)
+    if len(pairs) < min_matches:
+        return {**fail, "matches": int(len(pairs)), "reason": f"only {len(pairs)} stars matched"}
+    resid = np.hypot(*(apply(m, s_xy[pairs[:, 0]]) - d_xy[pairs[:, 1]]).T)
+    sc = scale_of(m)
+    if not (scale_range[0] <= sc <= scale_range[1]):
+        return {**fail, "reason": f"scale {sc:.3f} outside {scale_range}"}
+    return {"ok": True, "m": m, "matches": int(len(pairs)), "rms": float(np.sqrt(np.mean(resid ** 2))),
+            "scale": sc, "rotation": rotation_of(m), "pairs": pairs, "reason": ""}
+
+
+def _pattern_match(s_xy: np.ndarray, d_xy: np.ndarray, n_bright: int, tol_px: float, min_matches: int,
+                   scale_range: tuple[float, float], inv_tol: float):
+    """The best RANSAC fit (m, inliers, ...) from matching triangles of the brightest stars, trying twice as
+    many stars when the first try is weak; None when no pattern agrees."""
     best = None
     for nb in (n_bright, 2 * n_bright):
-        si, sv = _triangles(s_xy[:nb])
-        di, dv = _triangles(d_xy[:nb])
-        if len(si) == 0 or len(di) == 0:
-            continue
-        tree = cKDTree(di)
-        votes: Counter = Counter()
-        for a, hits in enumerate(tree.query_ball_point(si, r=inv_tol)):
-            for b in hits:
-                for va, vb in zip(sv[a], dv[b], strict=True):
-                    votes[(int(va), int(vb))] += 1
-        if not votes:
-            continue
-        # the strongest vote per source star, then RANSAC over minimal pairs
-        by_src: dict[int, tuple[int, int]] = {}
-        for (a, b), v in votes.most_common():
-            if a not in by_src:
-                by_src[a] = (b, v)
-        cand = np.array([(a, b) for a, (b, v) in by_src.items() if v >= 2], dtype=int)
-        if len(cand) < 3:
-            cand = np.array([(a, b) for a, (b, v) in by_src.items()], dtype=int)
-        if len(cand) < 3:
+        cand = _vote_pairs(s_xy[:nb], d_xy[:nb], inv_tol)
+        if cand is None:
             continue
         res = _ransac(s_xy, d_xy, cand, tol_px, scale_range)
         if res is not None and (best is None or res[1] > best[1]):
             best = res
         if best is not None and best[1] >= max(min_matches, 12):
             break
-    if best is None:
-        return {**fail, "reason": "no consistent star pattern"}
-    m = best[0]
-    # refine with every detected star
+    return best
+
+
+def _vote_pairs(s_xy: np.ndarray, d_xy: np.ndarray, inv_tol: float) -> np.ndarray | None:
+    """Candidate (src, dst) star pairs: each source star's strongest vote from triangles alike in shape,
+    keeping those with two votes or more when at least three do; None when fewer than three pairs."""
+    from scipy.spatial import cKDTree
+
+    si, sv = _triangles(s_xy)
+    di, dv = _triangles(d_xy)
+    if len(si) == 0 or len(di) == 0:
+        return None
+    tree = cKDTree(di)
+    votes: Counter = Counter()
+    for a, hits in enumerate(tree.query_ball_point(si, r=inv_tol)):
+        for b in hits:
+            for va, vb in zip(sv[a], dv[b], strict=True):
+                votes[(int(va), int(vb))] += 1
+    if not votes:
+        return None
+    # the strongest vote per source star, then RANSAC over minimal pairs
+    by_src: dict[int, tuple[int, int]] = {}
+    for (a, b), v in votes.most_common():
+        if a not in by_src:
+            by_src[a] = (b, v)
+    cand = np.array([(a, b) for a, (b, v) in by_src.items() if v >= 2], dtype=int)
+    if len(cand) < 3:
+        cand = np.array([(a, b) for a, (b, v) in by_src.items()], dtype=int)
+    return cand if len(cand) >= 3 else None
+
+
+def _refine_match(m: np.ndarray, s_xy: np.ndarray, d_xy: np.ndarray, tol_px: float) -> tuple[np.ndarray, np.ndarray]:
+    """Refine the transform with every detected star: three rounds of one-to-one nearest pairs and a least-
+    squares fit. Returns (m, pairs)."""
+    from scipy.spatial import cKDTree
+
     tree_d = cKDTree(d_xy)
     pairs = np.zeros((0, 2), int)
     for _ in range(3):
@@ -368,14 +414,7 @@ def match(src: dict, dst: dict, n_bright: int = 40, tol_px: float = 2.0, min_mat
         if len(pairs) < 3:
             break
         m = similarity_lsq(s_xy[pairs[:, 0]], d_xy[pairs[:, 1]])
-    if len(pairs) < min_matches:
-        return {**fail, "matches": int(len(pairs)), "reason": f"only {len(pairs)} stars matched"}
-    resid = np.hypot(*(apply(m, s_xy[pairs[:, 0]]) - d_xy[pairs[:, 1]]).T)
-    sc = scale_of(m)
-    if not (scale_range[0] <= sc <= scale_range[1]):
-        return {**fail, "reason": f"scale {sc:.3f} outside {scale_range}"}
-    return {"ok": True, "m": m, "matches": int(len(pairs)), "rms": float(np.sqrt(np.mean(resid ** 2))),
-            "scale": sc, "rotation": rotation_of(m), "pairs": pairs, "reason": ""}
+    return m, pairs
 
 
 def _ransac(s_xy, d_xy, cand, tol_px, scale_range, iters: int = 400):
