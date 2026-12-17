@@ -600,9 +600,8 @@ def _reexec_with_numpy() -> None:
         raise SystemExit("compare_runs needs numpy: run the one-click setup first, or install numpy and opencv") from None
 
 
-def main(argv=None) -> int:
-    if argv is None:
-        _reexec_with_numpy()
+def _parser() -> argparse.ArgumentParser:
+    """The command line: samples, run, check, cli and trees, each with the shared options."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -638,16 +637,74 @@ def main(argv=None) -> int:
     p.add_argument("new")
     common(p, two=False)
     p.add_argument("--with-logs", action="store_true", help="compare log files too (normally skipped: timings)")
-    a = ap.parse_args(argv)
+    return ap
+
+
+def _compare_folders(a) -> int:
+    """`trees`: two folders made by hand, compared."""
+    old, new = Path(a.old).resolve(), Path(a.new).resolve()
+    if not (old.is_dir() and new.is_dir()):
+        print("both folders must exist")
+        return 2
+    r = compare_trees(old, new, Norm({str(old): "<root>"}, a.versions), Norm({str(new): "<root>"}, a.versions),
+                      skip_logs=not a.with_logs)
+    return report(merge([r]), a.report)
+
+
+def _compare_samples(a, cos, gear, site, keep, tmp) -> dict | None:
+    """`samples`: each chosen tool on the sample library, then the command lines; None (after saying
+    why) for a tool with no sample data."""
+    results = []
+    for tool in [t.strip() for t in a.only.split(",") if t.strip()]:
+        if tool not in SAMPLE_TOOLS:
+            print(f"{tool} has no sample data (choose from {', '.join(SAMPLE_TOOLS)})")
+            return None
+
+        def lib_for(co, tool=tool):
+            # the old version's library, copied afresh to one path for each run: calibration masters
+            # and caches are named from the frames' paths, sizes and times, so both runs get the
+            # same ones (copytree keeps the times). Each run starts with no _processed.
+            src = cos[0].tools / "sample_data" / "library"
+            # A root named "library-eclipseproc" is itself an eclipse session,
+            # so its results would go outside the library we compare.
+            dst = tmp / tool / "library"
+            if dst.exists():
+                shutil.rmtree(dst)
+            shutil.copytree(src, dst)
+            return dst
+        results.append(run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp, samples=True))
+    results.append(cli_pair(cos, [t.strip() for t in a.only.split(",") if t.strip()], gear, site, a.versions, tmp))
+    return merge(results)
+
+
+def _compare_library(a, cos, gear, site, keep, tmp) -> dict | None:
+    """`run`: one tool on a library of the user's; None (after saying why) when there is no library."""
+    lib = Path(a.library).resolve()
+    if not lib.is_dir():
+        print(f"no library at {lib}")
+        return None
+    extra = a.extra[1:] if a.extra[:1] == ["--"] else a.extra
+    return run_tool_pair(cos, a.tool, lambda co: lib, extra, gear, site, a.timeout, keep, a.versions, tmp)
+
+
+def _compare(a, cos, gear, site, keep, tmp) -> dict | None:
+    """The comparison the command asks for, between the two checkouts; None when it can't be run."""
+    if a.cmd == "samples":
+        return _compare_samples(a, cos, gear, site, keep, tmp)
+    if a.cmd == "run":
+        return _compare_library(a, cos, gear, site, keep, tmp)
+    if a.cmd == "check":
+        return run_check(a, cos, keep, gear, site, tmp)
+    return cli_pair(cos, ALL_TOOLS, gear, site, a.versions, tmp)
+
+
+def main(argv=None) -> int:
+    if argv is None:
+        _reexec_with_numpy()
+    a = _parser().parse_args(argv)
 
     if a.cmd == "trees":
-        old, new = Path(a.old).resolve(), Path(a.new).resolve()
-        if not (old.is_dir() and new.is_dir()):
-            print("both folders must exist")
-            return 2
-        r = compare_trees(old, new, Norm({str(old): "<root>"}, a.versions), Norm({str(new): "<root>"}, a.versions),
-                          skip_logs=not a.with_logs)
-        return report(merge([r]), a.report)
+        return _compare_folders(a)
 
     tmp = Path(tempfile.mkdtemp(prefix="compare-"))
     keep = Path(a.keep).resolve() if a.keep else tmp / "outputs"
@@ -659,40 +716,8 @@ def main(argv=None) -> int:
     try:
         cos = [Checkout(a.a, tmp, "old"), Checkout(a.b, tmp, "new")]
         print(f"old: {a.a} ({cos[0].sha})   new: {a.b} ({cos[1].sha})", flush=True)
-        if a.cmd == "samples":
-            results = []
-            for tool in [t.strip() for t in a.only.split(",") if t.strip()]:
-                if tool not in SAMPLE_TOOLS:
-                    print(f"{tool} has no sample data (choose from {', '.join(SAMPLE_TOOLS)})")
-                    return 2
-
-                def lib_for(co, tool=tool):
-                    # the old version's library, copied afresh to one path for each run: calibration masters
-                    # and caches are named from the frames' paths, sizes and times, so both runs get the
-                    # same ones (copytree keeps the times). Each run starts with no _processed.
-                    src = cos[0].tools / "sample_data" / "library"
-                    # A root named "library-eclipseproc" is itself an eclipse session,
-                    # so its results would go outside the library we compare.
-                    dst = tmp / tool / "library"
-                    if dst.exists():
-                        shutil.rmtree(dst)
-                    shutil.copytree(src, dst)
-                    return dst
-                results.append(run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp, samples=True))
-            results.append(cli_pair(cos, [t.strip() for t in a.only.split(",") if t.strip()], gear, site, a.versions, tmp))
-            res = merge(results)
-        elif a.cmd == "run":
-            lib = Path(a.library).resolve()
-            if not lib.is_dir():
-                print(f"no library at {lib}")
-                return 2
-            extra = a.extra[1:] if a.extra[:1] == ["--"] else a.extra
-            res = run_tool_pair(cos, a.tool, lambda co: lib, extra, gear, site, a.timeout, keep, a.versions, tmp)
-        elif a.cmd == "check":
-            res = run_check(a, cos, keep, gear, site, tmp)
-        else:
-            res = cli_pair(cos, ALL_TOOLS, gear, site, a.versions, tmp)
-        return report(res, a.report)
+        res = _compare(a, cos, gear, site, keep, tmp)
+        return 2 if res is None else report(res, a.report)
     except subprocess.TimeoutExpired as e:
         print(f"timed out: {e.cmd}")
         return 2
