@@ -65,6 +65,7 @@ SUITES = [
                                     ("HDR Moon limb fits", ["tests/moon_radius_check.py"], False, False),
                                     ("HDR exposure factors", ["tests/exposure_factors_check.py"], False, False),
                                     ("HDR merge taper", ["tests/merge_taper_check.py"], False, False),
+                                    ("HDR noisy run weight", ["tests/noisy_run_check.py"], False, False),
                                     ("HDR Moon rim", ["tests/moon_rim_check.py"], False, False),
                                     ("HDR within-run alignment", ["tests/within_run_check.py"], False, False),
                                     ("HDR corona", ["tests/hdr_check.py"], False, True),

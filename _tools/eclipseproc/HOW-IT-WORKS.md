@@ -189,6 +189,19 @@ leave between runs [[42](#ref-eclipseproc-hdr-gain_fields)]. Each run hands over
 with weights for the least noise, each tapering as it nears saturation and near the edges of its
 coverage [[45](#ref-eclipseproc-hdr-merge)].
 
+A run's weight is also lowered where its stack speckles beyond its photon and read noise
+[[45](#ref-eclipseproc-hdr-merge)]. Near the top of a run's range its frames stop agreeing once scaled, since a
+brighter frame compresses more, and the clipping and saturation masks then keep a different mix of
+frames in each pixel. While stacking, each frame's brightness smoothed over 4 px is averaged twice, with
+the stack's own weights and with those weights smoothed. Noise and the corona's own structure are the
+same in both, so their difference is the speckle alone. Where it lifts the stack's noise more than
+1.5 times its model, the run's weight falls with the extra variance, and the report names the run.
+**Why.** On a real set, a 0.8 s run in its hand-over band was four times noisier at the pixel scale than
+predicted, and its speckle showed above the limb in the enhanced look. The test leaves out 6 % of a long
+run's frames pixel by pixel where they compress: the merged corona there drops from 0.40 % to 0.32 %
+pixel noise, below the 0.34 % of the short run alone, and a run whose frames are all kept is merged as
+before. The sample eclipse's results are unchanged.
+
 The test eclipse has drift, field rotation and a moving Moon. Its 8-run ladder has ±12 % shutter errors,
 ±15 % haze from frame to frame, and haze gradients across the sky up to 8 %. One run's response
 compresses from 45 % of full scale, and there are skylight, saturation and vignetting. Against the truth, the test requires

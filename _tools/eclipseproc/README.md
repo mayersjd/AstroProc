@@ -299,7 +299,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. |
 | `hdr.jpeg_quality` | `95` | JPEG quality (1-100). |
 | `hdr.keep_work` | `false` | Keep the per-run stacks in hdr\_work (large; for diagnosis). |
-| `hdr.save_run_maps` | `false` | Save small per-run maps (brightness, coverage, level, gain) for diagnosis. |
+| `hdr.save_run_maps` | `false` | Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis. |
 | `hdr.workers` | `0` | Parallel processes for the HDR stage; 0 = min(2, CPU count - 1). Each holds about 1.5 GB at full resolution. |
 
 **`ring`**
