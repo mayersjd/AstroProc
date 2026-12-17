@@ -99,10 +99,29 @@ def check_run_outliers() -> None:
           f"the others' worst offset {worst:.2f} px")
 
 
+def check_rejected_stays_listed() -> None:
+    """A fit rejected for its radius and then refitted from its neighbours keeps its mark, so the
+    report's moon_radius_rejected lists it."""
+    f = contact_frame(1, 60)
+    valid = np.ones(f.shape, bool)
+    prepared = {f"n{i}": {"moon": {"ok": True, "cx": C[0], "cy": C[1], "r": R}} for i in range(3)}
+    prepared["odd"] = {"moon": {"ok": False, "radius_rejected": True, "cx": C[0], "cy": C[1], "r": 0.87 * R,
+                                "attempts": ["radius off the set's"]},
+                       "work": (f, valid, f, valid), "noise": 1.0}
+    tmap = {"n0": 0.0, "n1": 1.0, "n2": 2.0, "odd": 1.5}
+    rescued = hdr._retry_failed_fits(prepared, ["n0", "n1", "n2"], tmap, R, R)
+    m = prepared["odd"]["moon"]
+    listed = sorted(i for i, p in prepared.items() if p["moon"].get("radius_rejected"))
+    print(f"rejected fit refitted: ok {m['ok']}, radius {m['r']:.1f}, listed {listed}")
+    assert rescued == 1 and m["ok"] and abs(m["r"] - R) <= hdr.MOON_RADIUS_TOL * R and listed == ["odd"]
+    assert "work" not in prepared["odd"]
+
+
 def main() -> None:
     check_short_arcs()
     check_odd_radii()
     check_run_outliers()
+    check_rejected_stays_listed()
     print("moon radius check: all passed")
 
 
