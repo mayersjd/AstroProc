@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.66
+
+- Finding bad pixels when there is no dark is split into smaller helpers. Results are unchanged.
+
 ## 1.27.65
 
 - Applying hand edits to the calibration plan is split into smaller helpers. Results are unchanged.

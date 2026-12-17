@@ -1,1 +1,0 @@
-- Finding bad pixels when there is no dark is split into smaller helpers. Results are unchanged.
