@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.4
+
+- Split what the Run tab updates when the command changes (`ui/run_panel._command_changed`) into steps for the review box, the option rows, the Choose button and the command's description (complexity 23 to 7); the tab shows the same as before (#104).
+
 ## 1.30.3
 
 - Split the Site tab's status refresh (`ui/site_panel._status`) into the line that describes the site and the step that enables its buttons (complexity 23 to 10); the tab shows the same text and buttons as before (#104).

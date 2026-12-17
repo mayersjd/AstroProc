@@ -570,6 +570,19 @@ class RunPanel(QWidget):
         set_applies(self.start_box, is_run and has_from,
                     "Choose All stages to pick where to start." if has_from
                     else f"{name} always starts at its first stage.")
+        rp = self._review_state(is_run, name)
+        self._flag_rows_state(cmd, name, what_cmd)
+        self._choose_state(cmd, name, what_cmd)
+        self.stages_lab.setText("Stages: " + " → ".join(self.tool.stages)
+                                + ("    Review points: " + ", ".join(rp) if rp else ""))
+        self._other_desc_state(cmd)
+        if not self._restoring:
+            self._remember()
+        self._build_options(cmd)
+        self._changed()
+
+    def _review_state(self, is_run: bool, name: str) -> list[str]:
+        """The pause-at-review-points box for this command; returns the tool's review points."""
         rv = self.tool.option("run", "--review")
         rp = self.tool.review_points
         set_applies(self.review_cb, True)
@@ -578,6 +591,10 @@ class RunPanel(QWidget):
         set_applies(self.review_cb, rv is not None and is_run,
                     f"{name} has no review points to pause at." if rv is None
                     else "Pausing at the review points is for All stages only.")
+        return rp
+
+    def _flag_rows_state(self, cmd: str, name: str, what_cmd: str) -> None:
+        """The workers, overwrite, gear and site rows: each applies when the command takes its flag."""
         for w, flag, what in ((self.workers, "--workers", "a number of workers"),
                               (self.overwrite_cb, "--overwrite", "an overwrite option"),
                               (self.gear_row, "--gear-setup", "a gear setup"),
@@ -586,30 +603,31 @@ class RunPanel(QWidget):
         wo = self.tool.option(cmd, "--workers")
         if wo is not None:                                # what a worker is differs per tool (#119)
             self.workers.setToolTip(workers_tip(wo.help))
+
+    def _choose_state(self, cmd: str, name: str, what_cmd: str) -> None:
+        """The Choose button: on when the tool can list what it would process for this command."""
         spec = choose_spec(self.tool, cmd)
         set_applies(self.choose_btn, True)
         if spec is None:
             set_applies(self.choose_btn, False, f"{name} can't list what it would process for {what_cmd}, so there "
                                                 "is nothing to tick.")
-        else:
-            opt = next((f.spec.label for f in self._fields if spec["option"] in f.spec.flags), None)
-            self.choose_btn.setToolTip((spec.get("title") or "Choose") + ": list what the tool finds in this folder "
-                                       "and tick what to process" + (f" (fills {opt})" if opt else ""))
-        self.stages_lab.setText("Stages: " + " → ".join(self.tool.stages)
-                                + ("    Review points: " + ", ".join(rp) if rp else ""))
+            return
+        opt = next((f.spec.label for f in self._fields if spec["option"] in f.spec.flags), None)
+        self.choose_btn.setToolTip((spec.get("title") or "Choose") + ": list what the tool finds in this folder "
+                                   "and tick what to process" + (f" (fills {opt})" if opt else ""))
+
+    def _other_desc_state(self, cmd: str) -> None:
+        """The description of a command other than All stages, with its results and whether a folder is needed."""
         ex = self.tool.extra(cmd)
         self.other_desc.setVisible(ex is not None)
-        if ex is not None:
-            txt = ex.get("description") or ""
-            if ex.get("outputs"):
-                txt += f"  Results: {ex['outputs']}"
-            if not self.tool.root_required(cmd):
-                txt += "  (The folder is optional for this.)"
-            self.other_desc.setText(txt.strip())
-        if not self._restoring:
-            self._remember()
-        self._build_options(cmd)
-        self._changed()
+        if ex is None:
+            return
+        txt = ex.get("description") or ""
+        if ex.get("outputs"):
+            txt += f"  Results: {ex['outputs']}"
+        if not self.tool.root_required(cmd):
+            txt += "  (The folder is optional for this.)"
+        self.other_desc.setText(txt.strip())
 
     def _cmd_words(self, cmd: str) -> str:
         """A command in words, for a greyed control's reason: "a whole run", "the stack stage on its own", or an
