@@ -1,1 +1,0 @@
-Split how a queued job becomes command-line arguments (`core/jobs.build_args`) into a table of the flags a job may pass and one step that adds each (complexity 23 to 10); every job runs with the same arguments as before (#104).

@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.2
+
+- Split how a queued job becomes command-line arguments (`core/jobs.build_args`) into a table of the flags a job may pass and one step that adds each (complexity 23 to 10); every job runs with the same arguments as before (#104).
+
 ## 1.30.1
 
 - Split the help-text reader (`core/helpparse.parse_help`) into the steps that start, close and type each argument (complexity 27 to 8); the Run tab reads every tool's options as before (#104).
