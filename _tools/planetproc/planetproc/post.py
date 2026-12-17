@@ -56,6 +56,7 @@ GRAIN_ALLOW = 1.25         # the finished picture may be this grainy against the
 FINE_ALLOW = 1.0           # ...and have this much of its fine contrast
 GRAIN_MAX_K = 64.0         # the noise limit is tightened by at most this factor to get there
 GRAIN_MIN_CUT = 0.6        # ...and then the filter's cut-off lowered to no less than this share
+CLIP_RING_SIGMA = 1.5      # px: the soft edge of the band where only some colour channels are clipped
 
 
 # ---------------------------------------------------------------------------------------- the planet
@@ -425,6 +426,8 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     # ---- how much to sharpen
     flat_top = _flat_top(img, core, color)
     clipped = flat_top > 0.15
+    if clipped:
+        report["overexposed"] = round(flat_top, 3)
     sharpening = pc["sharpen"] != "none" and bool(inner.any())
     faithful_sharpen = sharpening and faithful_style
     if faithful_style:
@@ -455,6 +458,28 @@ def _flat_top(img, core, color) -> float:
         return 0.0
     chans = [img[..., c] for c in range(3)] if color else [img]
     return max(float((ch[core] >= 0.97 * np.percentile(ch[core], 99.9)).mean()) for ch in chans)
+
+
+def _clip_ring(img, core, mask):
+    """Where some colour channels are at their brightest value and the others are not: on an overexposed
+    disc the channels clip at different radii, which leaves a coloured ring. A soft weight (0 to 1) over
+    that band, or None where there is none."""
+    clip = [img[..., c] >= 0.97 * np.percentile(img[..., c][core], 99.9) for c in range(3)]
+    n = clip[0].astype(np.uint8) + clip[1] + clip[2]
+    band = ((n > 0) & (n < 3) & (mask > 0)).astype(np.float32)
+    if not band.any():
+        return None
+    return np.clip(2.0 * cv2.GaussianBlur(band, (0, 0), CLIP_RING_SIGMA), 0, 1)
+
+
+def _clip_ring_colour(img, ring, core, mask, report):
+    """The clipped band given the disc's own colour (its median colour, at the band's brightness), so the
+    ring's false colour doesn't show."""
+    med = np.array([float(np.median(img[..., c][core])) for c in range(3)], np.float32)
+    ratio = med / max(float(to_lum(med[None, None, :])[0, 0]), 1e-6)
+    target = to_lum(img)[..., None] * ratio
+    report["clip_ring"] = {"share_of_disc": round(float((ring > 0.5).sum()) / max(int((mask > 0).sum()), 1), 3)}
+    return np.maximum(img + ring[..., None] * (target - img), 0)
 
 
 def _fit_to_reference(lum, geo, wl, par, ref, amount, lossy, report):
@@ -642,6 +667,7 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
     (black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl) = _sharpening_plan(
             color, core, faithful_style, geo, img, inner, lossy, lum, noise, par, pc, psf, ref, report,
             same_planet)
+    ring = _clip_ring(img, core, mask) if color and clipped else None
     if (sharpening and strength > 0 and ref is not None and same_planet and params is None
             and ref.get("targets")):
         wl, k, cut = _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report)
@@ -650,6 +676,8 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
                        clipped, report)
     if faithful_sharpen:
         img = _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report)
+    if ring is not None:
+        img = _clip_ring_colour(img, ring, core, mask, report)
     if faithful_style:
         black = 0.0
     if color and pc["saturation"] != 1.0:

@@ -204,6 +204,55 @@ def test_lossy_and_overexposed_are_sharpened_less():
     assert "overexposed" in rep["note"] and rep["sharpen"]["strength"] < 0.5 * base["sharpen"]["strength"]
 
 
+def test_overexposed_ring_takes_the_discs_colour():
+    """Channels clipped at one level clip at different radii (the red and blue are fainter than the green
+    here), leaving a coloured ring; the finish gives that band the disc's own colour and says the disc is
+    overexposed."""
+    img, nimg = _planet(noise=0.001)
+    flat = np.minimum(img, 0.4 * img[..., 1].max())
+    cfg = _cfg()
+
+    def run():
+        return post.process(flat.copy(), nimg.copy(), config.planet_profile(cfg, "Jupiter"), cfg, 1.0,
+                            lambda *a: None, full_frame=True)
+    lum = to_lum(flat)
+    core = post.disc_mask(lum, rel=0.12, dilate=0) > 0
+    band = post._clip_ring(flat, core, core.astype(np.uint8)) is not None
+    assert band
+
+    def ring_colour_error(out, rep):
+        w = post._clip_ring(flat, core, core.astype(np.uint8)) > 0.5
+        y = np.maximum(to_lum(out), 1e-6)
+        med = np.median(out[core & ~w], axis=0)
+        want = med / to_lum(med[None, None, :])[0, 0]
+        return float(np.median(np.abs(out[w] / y[w][:, None] - want).max(axis=-1)))
+    out, rep = run()
+    assert rep["overexposed"] > 0.15 and rep["clip_ring"]["share_of_disc"] > 0, rep
+    orig = post._clip_ring
+    post._clip_ring = lambda *a: None
+    try:
+        raw, rep0 = run()
+    finally:
+        post._clip_ring = orig
+    assert "clip_ring" not in rep0
+    assert ring_colour_error(out, rep) < 0.5 * ring_colour_error(raw, rep0), \
+        (ring_colour_error(out, rep), ring_colour_error(raw, rep0))
+
+
+def test_overexposed_is_said_plainly_once():
+    from planetproc import pipeline
+    res = {"warnings": []}
+    pipeline._overexposed_warning(res, {"overexposed": 0.42})
+    assert res["warnings"] == ["overexposed: 42% of the disc is at its brightest value; "
+                               "detail there cannot be recovered"]
+    res = {"warnings": ["overexposed: 30% of the disc is clipped; detail there cannot be recovered"]}
+    pipeline._overexposed_warning(res, {"overexposed": 0.42})        # the frames already said so
+    assert len(res["warnings"]) == 1
+    res = {}
+    pipeline._overexposed_warning(res, {})
+    assert res["warnings"] == []
+
+
 def test_rgb_alignment_finds_dispersion():
     img, nimg = _planet(shift_r=(0.0, 1.5), shift_b=(0.0, -1.2))
     _, rep = _run(img, nimg)

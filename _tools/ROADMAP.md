@@ -242,9 +242,8 @@ serve as regression data for telling a comet from a star.
 - **queued: no grain limit on overexposed captures.** (#310) On flat, saturated phone discs the limit lowers
   the cut-off and softens the limb slightly; skip it there, as the per-capture fit already is.
 - **queued: overexposed captures.** (#311) A disc saturated in the video has no detail to recover and comes out
-  flat, some with a coloured ring where the channels clip at different radii. Say so plainly in the report
-  and the index, leave the ring's colour alone (or grey it), and consider skipping such captures when a
-  better one of the same night exists.
+  flat. The report and the index say so, and the ring where the channels clip takes the disc's colour;
+  still to do: consider skipping such captures when a better one of the same night exists.
 - **queued: AutoStakkert stacks without a noise image** (#312) (`planetproc file` on a finished stack) rely on
   the cut-off alone and can stay grainy; estimate the noise from the stack.
 - **queued: a slight bright rim inside the limb** (#313) on some results; and RGB alignment falls back to the

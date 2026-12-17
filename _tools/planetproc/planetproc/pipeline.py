@@ -282,7 +282,8 @@ def _keep_for_combining(fs, work, rec, result, lossy, scale) -> dict:
     stack.save_frameset(fs, work, None if fs.times is not None else _frame_times(rec, fs.n))
     return {"work": str(work), "lossy": lossy, "diameter": fs.diameter,
             "saturated": fs.info.get("median_saturated_fraction", 0.0),
-            "overexposed": str(result["post"].get("note") or "").startswith("overexposed"),
+            "overexposed": bool(result["post"].get("overexposed"))
+            or str(result["post"].get("note") or "").startswith("overexposed"),
             "psf_sigma_native": (result["post"].get("psf_sigma_px") or 0) / max(scale, 1e-6),
             "frames": (fs.bayer, fs.channels, fs.max_value)}
 
@@ -310,12 +311,22 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
                                planet_profile(ccfg, planet), ccfg, scale, prog.log, lossy=lossy, planet=planet,
                                optics=optics)
     result["post"] = prep
+    _overexposed_warning(result, prep)
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
     report.preview(best, stacked, final, out / "preview.jpg")
     if sres is not None:
         report.quality_plot(sres["quality"], sres["valid"], sres["used"], out / "quality.png")
     return final
+
+
+def _overexposed_warning(result, prep):
+    """Say plainly when the finished disc is overexposed (flat-topped), unless the frames already said so."""
+    share = prep.get("overexposed")
+    warns = result.setdefault("warnings", [])
+    if share and not any(str(w).startswith("overexposed") for w in warns):
+        warns.append(f"overexposed: {share:.0%} of the disc is at its brightest value; "
+                     "detail there cannot be recovered")
 
 
 def _pct(share: float) -> str:
