@@ -130,6 +130,9 @@ Each capture's folder holds [[2](#ref-planetproc-pipeline-write_outputs)]:
 | `keep/<share>pct/`, `keep_compare.jpg` | With `stack.keep_set` (for example `[10, 25, 50]`): the capture stacked and finished again keeping the best 10, 25 and 50 % of the frames, each in its own folder, and their finished pictures side by side, labelled with the frames each kept. `stack.min_frames` still sets the fewest frames a stack takes. One share in the list works like `stack.keep_fraction` |
 
 `_processed/index.html` shows each capture's newest result, with links to its earlier runs [[2](#ref-planetproc-pipeline-write_outputs)].
+`_processed/focal_lengths.csv` lists each capture's image scale and effective focal length, measured
+from the planet's size; a night whose focal length changed by more than 1 % with one setup is reported
+at the end of the run (refocused, or spacing that slipped).
 For Jupiter, Saturn and Mars, `report.json`, the log and the index give the **central meridian
 longitudes** in the middle of the capture, as WinJUPOS does: Jupiter's System I and II, Saturn's
 System III, and Mars's longitude. A derotated result gives them at the time it is turned to [[22](#ref-astrocore-planets-central_meridian)].

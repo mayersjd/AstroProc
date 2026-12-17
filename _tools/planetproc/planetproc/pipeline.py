@@ -878,13 +878,16 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
             images += [p for p in cres.get("images", []) if Path(p).exists()]
             folders[crec["id"]] = str(cout)
     held_all = _note_gear(todo, results, held)
-    gallery = None
+    gallery, focal = None, {}
     if library_outputs:
         write_pause(cfg, [cid for cid, _m in held_all])
         gallery = write_gallery(out_root)
+        focal = write_focal(out_root, results, rep)
         catmod.save_catalog(cat, out_root, rep.warning)      # refresh results/latest columns
         rep.info(f"Gallery: {gallery}")
     status, summary = _summary(results, skipped, excluded, combined, held_all)
+    if library_outputs and focal:
+        summary["focal"] = focal
     outputs = {"captures": folders, "images": images}
     if library_outputs:
         outputs.update(gallery=str(gallery), catalog_csv=str(out_root / "catalog.csv"))
@@ -909,8 +912,8 @@ def _collect_results(out_root):
     return res
 
 
-def write_gallery(out_root):
-    """index.html: one card per capture (its newest result), older runs listed as versions."""
+def _newest_results(out_root) -> list[dict]:
+    """Each capture's newest result, with its runs' folders oldest first in "versions"."""
     groups: dict = {}
     for r in _collect_results(out_root):
         groups.setdefault(str(runs.base_of(Path(r["output"]))), []).append(r)
@@ -921,7 +924,26 @@ def write_gallery(out_root):
         newest = rs[-1]
         newest["versions"] = [r["output"] for r in rs]
         cards.append(newest)
-    return report.gallery(out_root, cards)
+    return cards
+
+
+def write_gallery(out_root):
+    """index.html: one card per capture (its newest result), older runs listed as versions."""
+    return report.gallery(out_root, _newest_results(out_root))
+
+
+def write_focal(out_root, results, rep: Reporter) -> dict:
+    """focal_lengths.csv from every capture's newest result; a warning for each session of this run's
+    captures whose focal length changed by more than 1 %. Returns the summary per session."""
+    dates = {r.get("date") or "" for r in results}
+    try:
+        msgs, summ = gearcheck.session_focal(_newest_results(out_root), out_root, dates)
+    except OSError as e:
+        rep.warning(f"focal_lengths.csv could not be written: {e}")
+        return {}
+    for m in msgs:
+        rep.warning(m)
+    return summ
 
 
 def optics_of(gear, date=None):

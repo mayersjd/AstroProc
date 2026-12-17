@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.8.0
+
+- Each capture's image scale and effective focal length, measured from the planet's size, now go into `_processed/focal_lengths.csv`, and a night whose focal length changed by more than 1 % across three or more captures with one setup is reported at the end of the run, as deepskyproc and eclipseproc do for frames.
+
 ## 1.7.17
 
 - An overexposed (flat-topped) disc is now named in the result's warnings and the index even when the frames didn't show it, and the coloured ring that forms where the colour channels clip at different radii is given the disc's own colour. Discs that aren't overexposed don't change.
