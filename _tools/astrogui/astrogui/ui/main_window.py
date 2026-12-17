@@ -456,6 +456,17 @@ class MainWindow(QMainWindow):
             self._job_selected(shown)
         self.planner_panel.set_tools(self.tools, self.library)
         self.help_panel.set_tools(self.tools_dir, self.tools)
+        sel_row = self._fill_tool_list(tools)
+        self._tools_note(tools)
+        self.tools_note.setToolTip(f"Tools are read from {self.tools_dir}. After updating one, click Reload tools.")
+        self.statusBar().showMessage("Tools reloaded" if forced else "Ready", 6000)
+        if tools:
+            self.tool_list.setCurrentRow(sel_row)
+        self._offer_at_start(tools)
+
+    def _fill_tool_list(self, tools: list[Tool]) -> int:
+        """List the tools, each with its icon, tip and colour; returns the row to select: the tool picked
+        before, else the last one used."""
         # at the first start, a processing tool rather than the planner, which comes first in the list (#484)
         want = self.app_settings.get("last_tool") or FIRST_TOOL
         cur = self.tool_list.currentItem()
@@ -477,7 +488,10 @@ class MainWindow(QMainWindow):
             if t.name == want:
                 sel_row = i
         self.tool_list.blockSignals(False)
-        ok = sum(t.ok for t in tools)
+        return sel_row
+
+    def _tools_note(self, tools: list[Tool]) -> None:
+        """The line under the list: how many tools are ready, or why none were found."""
         self.tool_empty.set_text("" if tools else "No tools found")
         if not tools:
             self.tools_note.setText(f"No tools found in {breakable(str(self.tools_dir))}. Set the tools folder "
@@ -488,14 +502,14 @@ class MainWindow(QMainWindow):
                     "Quit AstroProc, run  xattr -dr com.apple.quarantine  on the AstroProc folder in Terminal "
                     "(see the README), then open AstroProc.app again.")
         else:
+            ok = sum(t.ok for t in tools)
             bad = len(tools) - ok
             self.tools_note.setText(f"{ok} of {len(tools)} tools ready"
                                     + (f"; {bad} need{'s' if bad == 1 else ''} attention (pick one to see why)"
                                        if bad else "") + ".")
-        self.tools_note.setToolTip(f"Tools are read from {self.tools_dir}. After updating one, click Reload tools.")
-        self.statusBar().showMessage("Tools reloaded" if forced else "Ready", 6000)
-        if tools:
-            self.tool_list.setCurrentRow(sel_row)
+
+    def _offer_at_start(self, tools: list[Tool]) -> None:
+        """Once per start: offer to set up every tool, offer to resume an unfinished run, and start a due tour."""
         if not self._setup_all_offered:
             self._setup_all_offered = True
             if offer_setup_all(tools, self.tools_dir):
