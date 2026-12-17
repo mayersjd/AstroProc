@@ -21,6 +21,7 @@ from . import calibration as calib
 from astrocore.lucky import flats as lflats
 from . import catalog as catmod
 from . import combine, combine_scales, derotate, ephem, gearcheck, identify, post, reference, report, runs, stack
+from . import stacknoise
 from astrocore import cover
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sources
@@ -339,9 +340,12 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     result["linear"] = {"stack": "stack_linear.tif", "noise": NOISE_FILE if noise is not None else None,
                         "scale": round(float(scale), 4), "lossy": bool(lossy)}
     optics = optics_of(gear, result.get("start_utc") or result.get("date"))
-    final, prep = post.process(stacked, None if noise is None else noise.copy(),
+    measure_noise, estimated = _noise_for_finish(noise, stacked, prog)
+    final, prep = post.process(stacked, None if measure_noise is None else measure_noise.copy(),
                                planet_profile(ccfg, planet), ccfg, scale, prog.log, lossy=lossy, planet=planet,
                                optics=optics)
+    if estimated is not None:
+        prep["noise_estimate"] = estimated
     result["post"] = prep
     _overexposed_warning(result, prep)
     sources.imwrite(out / "final.tif", to_uint16(final))
@@ -350,6 +354,21 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     if sres is not None:
         report.quality_plot(sres["quality"], sres["valid"], sres["used"], out / "quality.png")
     return final
+
+
+def _noise_for_finish(noise, img, prog):
+    """The noise the finish measures from: the stack's own noise image, else one estimated from the sky
+    around the planet (stacknoise.py: an AutoStakkert stack, a single picture, fewer than six frames).
+    Returns (noise or None, what the estimate measured or None when the stack had its own)."""
+    if noise is not None:
+        return noise, None
+    est, info = stacknoise.estimate(img)
+    if est is None:
+        prog.log(f"  noise: no noise image, and {info['reason']}; the finish measures it from the stack")
+    else:
+        prog.log("  noise: no noise image; estimated from the sky around the planet "
+                 f"({info['sky_px']} px)")
+    return est, info
 
 
 def _overexposed_warning(result, prep):
@@ -1025,10 +1044,13 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
     if (not planet or planet == "Unknown") and res.get("planet"):
         planet = res["planet"]
     scale = float(lin.get("scale") or 1.0)
-    final, rep = post.process(a, noise, planet_profile(cfg, planet), cfg, scale, prog.log,
+    measure_noise, estimated = _noise_for_finish(noise, a, prog)
+    final, rep = post.process(a, measure_noise, planet_profile(cfg, planet), cfg, scale, prog.log,
                               lossy=bool(lin.get("lossy")), planet=planet,
                               optics=optics_of(res.get("gear"), res.get("start_utc") or res.get("date")))
     rep["noise_image"] = noise is not None
+    if estimated is not None:
+        rep["noise_estimate"] = estimated
     png, tif = _post_paths(Path(out_dir), Path(image_path).stem)
     sources.imwrite(png, to_uint8(final))
     sources.imwrite(tif, to_uint16(final))
