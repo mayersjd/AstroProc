@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.7
+
+- Results tab: `show_folder` split into the cover, the thumbnails and the counts (#104); nothing visible changes.
+
 ## 1.30.6
 
 - Split how the main window lists the tools it found (`ui/main_window._fill_tools`) into steps for the tool list, the line under it and the questions asked once at start (complexity 27 to 10); the window shows the same as before (#104).
