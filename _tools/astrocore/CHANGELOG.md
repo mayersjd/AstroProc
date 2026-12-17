@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.71
+
+- The previews peak at about 54 bytes per pixel on top of the stack instead of 80 (112 on frames under 2400 px wide), and finding hot pixels from the lights without a dark holds its 15 frames once instead of about three times over. The outputs are unchanged, byte for byte (part of #328).
+
 ## 1.27.70
 
 - Inventory, calibration masters and the stack's measuring step now choose how many frames to work on at once from measured memory per sensor pixel and the frames' real size, as the stacks already did, instead of a rough rule that assumed an 8-megapixel camera. On a large sensor with little free memory they start fewer workers instead of swapping; with plenty of memory nothing changes. A worker count you set is kept, with a warning when it won't fit. Results don't change.
