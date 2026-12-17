@@ -49,6 +49,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -256,43 +257,68 @@ def link_of(f: dict) -> str:
     return ""
 
 
+def _field(f: dict, name: str) -> str:
+    """A field of an entry as plain text ("" when it has none)."""
+    return plain(f.get(name, ""), pages=name == "pages")
+
+
+def _head_parts(e: Entry) -> list[str]:
+    """A References line's start: who and the year, then the title (in italics for a book-like kind,
+    in quotes otherwise) and any title addition."""
+    f = e.fields
+    p = partial(_field, f)
+    who = names(f["author"]) if f.get("author") else (names(f["editor"]) + " (ed.)" if f.get("editor") else "")
+    italic = e.kind in ("book", "techreport", "manual", "software", "standard", "thesis", "phdthesis",
+                        "mastersthesis")
+    title = p("title")
+    title = (f"*{title}*" if italic else f'"{title}"') if title else ""
+    year = f" ({p('year')})" if f.get("year") else ""
+    head = [f"{who}{year}", title] if who else [f"{title}{year}"]
+    if f.get("titleaddon"):
+        head.append(p("titleaddon"))
+    return head
+
+
+def _article_parts(f: dict) -> list[str]:
+    """An article's journal, with its volume and number, and its pages."""
+    p = partial(_field, f)
+    vol = p("volume") + (f"({p('number')})" if f.get("number") else "")
+    return [f"*{p('journal')}*" + (f" {vol}" if vol else ""), p("pages")]
+
+
+def _book_parts(f: dict) -> list[str]:
+    """A book's (or manual's, or software's) edition, publisher and ISBN."""
+    p = partial(_field, f)
+    edition = [f"{p('edition')} edition"] if f.get("edition") else []
+    return edition + [p("publisher") or p("organization"), f"ISBN {p('isbn')}" if f.get("isbn") else ""]
+
+
+def _place_parts(e: Entry) -> list[str]:
+    """Where the work appeared, by its kind: the journal, the book or proceedings, the publisher, the
+    institution, or for a web page who publishes it."""
+    f = e.fields
+    p = partial(_field, f)
+    if e.kind == "article":
+        return _article_parts(f)
+    if e.kind in ("incollection", "inbook"):
+        return [f"in *{p('booktitle')}*", p("publisher"), p("pages")]
+    if e.kind in ("inproceedings", "conference"):
+        series = f"{p('series')} {p('volume')}".strip()
+        return [f"*{p('booktitle')}*", series, p("pages")]
+    if e.kind in ("book", "manual", "software"):
+        return _book_parts(f)
+    if e.kind in ("techreport", "standard"):
+        return [p("institution"), p("number")]
+    return [p("organization") or p("howpublished") or p("publisher")]   # online, misc: a web page
+
+
 def render(e: Entry) -> str:
     """One library entry as a References line (without its number), in the house style."""
     f = e.fields
     if "text" in f:
         out = " ".join(f["text"].split())
     else:
-        def p(name: str) -> str:
-            return plain(f.get(name, ""), pages=name == "pages")
-
-        who = names(f["author"]) if f.get("author") else (names(f["editor"]) + " (ed.)" if f.get("editor") else "")
-        italic = e.kind in ("book", "techreport", "manual", "software", "standard", "thesis", "phdthesis",
-                            "mastersthesis")
-        title = p("title")
-        title = (f"*{title}*" if italic else f'"{title}"') if title else ""
-        year = f" ({p('year')})" if f.get("year") else ""
-        head = [f"{who}{year}", title] if who else [f"{title}{year}"]
-        if f.get("titleaddon"):
-            head.append(p("titleaddon"))
-        parts = head
-        if e.kind == "article":
-            vol = p("volume") + (f"({p('number')})" if f.get("number") else "")
-            parts.append(f"*{p('journal')}*" + (f" {vol}" if vol else ""))
-            parts.append(p("pages"))
-        elif e.kind in ("incollection", "inbook"):
-            parts += [f"in *{p('booktitle')}*", p("publisher"), p("pages")]
-        elif e.kind in ("inproceedings", "conference"):
-            series = f"{p('series')} {p('volume')}".strip()
-            parts += [f"*{p('booktitle')}*", series, p("pages")]
-        elif e.kind in ("book", "manual", "software"):
-            if f.get("edition"):
-                parts.append(f"{p('edition')} edition")
-            parts += [p("publisher") or p("organization"), f"ISBN {p('isbn')}" if f.get("isbn") else ""]
-        elif e.kind in ("techreport", "standard"):
-            parts += [p("institution"), p("number")]
-        else:                                                   # online, misc: a web page
-            parts += [p("organization") or p("howpublished") or p("publisher")]
-        parts.append(link_of(f))
+        parts = _head_parts(e) + _place_parts(e) + [link_of(f)]
         out = ", ".join(x for x in parts if x)
     if f.get("note") and "text" not in f:
         out += ": " + " ".join(f["note"].split())
