@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.10.0
+
+- A stack that comes without a noise image (AutoStakkert's or RegiStax's, finished with `post` or the AutoStakkert hand-off) is now finished against a noise image estimated from the sky around the planet: its texture and colour correlation from the sky, its level on the disc from the disc's finest detail against the sky's. Before, the finish measured the noise from the stack's own finest frequencies, which the alignment had already smoothed, so it sharpened grain. The log and the report (`noise_estimate`) say how it was measured; a crop with too little sky falls back as before. The estimate is only measured from, never saved as the stack's noise image (#312).
+
 ## 1.9.0
 
 - A capture whose folder and file name don't say which planet it is (a file run on its own, or `Unknown` in `catalog.csv`) is now named from the capture time and the disc when only one planet fits: planets too close to the Sun or (with a saved site) below the horizon are ruled out, then those whose size at the setup's image scale, outline (Saturn's rings, the phase of Venus or Mercury) or symmetry doesn't match. The log and `result.json` (`planet_found`) say what told it, or which planets were left (#332).
