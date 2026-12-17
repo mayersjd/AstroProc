@@ -533,6 +533,26 @@ def _upsample(g: np.ndarray, f: int, shape: tuple) -> np.ndarray:
     return out
 
 
+# How far below a run's measured knee its weight in the merge reaches zero (in raw level). The knee is the
+# first 0.05-wide level bin whose response is 1.5 % low, so the compression starts within the bin before;
+# and a pixel's level is the mean over the run's frames, whose brightness differs by several percent.
+KNEE_MARGIN = 0.1
+
+
+def tapers_from_linearity(lin: dict, taper: tuple, margin: float = KNEE_MARGIN) -> tuple[dict, dict]:
+    """Per run with a measured knee below taper[1]: its merge taper (weight 1 below lo, 0 from hi on),
+    ending `margin` below the knee, and the highest level its gain field may be fitted on (the knee
+    less 0.05, at most 0.6). Runs with no knee keep the default taper."""
+    lo_t, hi_t = taper
+    tapers, limits = {}, {}
+    for k_, v_ in lin.items():
+        if v_["knee"] is not None and v_["knee"] < hi_t:
+            hi_k = max(v_["knee"] - margin, 0.3)
+            tapers[k_] = (max(0.05, min(lo_t, hi_k - 0.25)), hi_k)
+            limits[k_] = min(0.6, max(v_["knee"], 0.3) - 0.05)
+    return tapers, limits
+
+
 def merge(runs: list[dict], work_dir: Path, factors: dict, read_noise: dict, alpha100: float,
           shape: tuple, taper: tuple = (0.5, 0.85), feather_px: float = 48.0,
           gains: dict | None = None, small_f: int = 8, tapers: dict | None = None) -> tuple[np.ndarray, np.ndarray]:
@@ -786,14 +806,12 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
     if hs.get("linearity_check", True) and sig_g > 0:
         g0, _ = gain_fields(run_meta, small, small_c, small_l, ef["factor"], ref_run, sig_g, max_level=0.45)
         lin = linearity(run_meta, small, small_c, small_l, ef["factor"], g0)
-        for k_, v_ in lin.items():
-            if v_["knee"] is not None and v_["knee"] < hi_t:
-                hi_k = max(v_["knee"], 0.3)
-                tapers[k_] = (min(lo_t, hi_k - 0.25), hi_k)
-                limits[k_] = min(0.6, hi_k - 0.05)
-                rm_ = next(r_ for r_ in run_meta if r_["key"] == k_)
-                rep.info(f"run {k_} ({rm_['exp']:g} s, ISO {rm_['iso']}) responds non-linearly above "
-                         f"{hi_k * 100:.0f}% of full scale; it hands over to shorter exposures below that")
+        tapers, limits = tapers_from_linearity(lin, (lo_t, hi_t))
+        for k_, (_, hi_k) in tapers.items():
+            rm_ = next(r_ for r_ in run_meta if r_["key"] == k_)
+            rep.info(f"run {k_} ({rm_['exp']:g} s, ISO {rm_['iso']}) responds non-linearly from about "
+                     f"{lin[k_]['knee'] * 100:.0f}% of full scale; it hands over to shorter exposures by "
+                     f"{hi_k * 100:.0f}%")
     gains, gain_stats = gain_fields(run_meta, small, small_c, small_l, ef["factor"], ref_run, sig_g,
                                     max_level=limits or 0.6)
     if gain_stats:
