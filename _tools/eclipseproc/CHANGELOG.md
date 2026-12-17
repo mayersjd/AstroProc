@@ -2,6 +2,14 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.9.3
+
+- HDR: a run whose response was measured to compress near clipping now hands over to the next shorter run 0.1 below its knee, instead of at the knee. The knee is a median over the whole field, and the brightest part of the picture can compress earlier, so the merge gave weight to data already several percent low and drew a thin dark line along the handover, which the enhanced look shows. Results change wherever a run has a measured knee.
+
+## 1.9.2
+
+- HDR: the report's `moon_radius_rejected` now lists every Moon fit rejected for its radius, also when its refit from the neighbouring frames succeeds; it came out empty then.
+
 ## 1.9.1
 
 - The time-lapse frames, the bead strips and the pictures read back for the composite and time-lapse work on any path ([#463](https://github.com/mayersjd/AstroProc/issues/463)), and a time-lapse video that can't be opened for writing stops with an error instead of writing nothing. Needs astrocore 1.27.36.
