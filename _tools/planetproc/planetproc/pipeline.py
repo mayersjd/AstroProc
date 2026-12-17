@@ -20,7 +20,7 @@ from . import __version__
 from . import calibration as calib
 from astrocore.lucky import flats as lflats
 from . import catalog as catmod
-from . import combine, combine_scales, derotate, ephem, gearcheck, post, reference, report, runs, stack
+from . import combine, combine_scales, derotate, ephem, gearcheck, identify, post, reference, report, runs, stack
 from astrocore import cover
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sources
@@ -109,8 +109,9 @@ def _run_capture(held, rec, cfg, calibration, prog, out, result, reused, gear, h
         return _finish(result, out, t0, rec, cfg, reused)
     _attach_calibration(fs, master, hot, flat)
     result["extract"] = fs.info
+    lum = _find_planet(rec, fs, cfg, gear, result, prog) if identify.is_unknown(rec.get("planet")) else None
     # ---- gear check: the planet's measured size against the setup's image scale
-    if gear is not None and _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog):
+    if gear is not None and _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog, lum):
         return result
     out.mkdir(parents=True, exist_ok=True)
     D.best_frames_ser(SPEC, fs, cfg, rec, out, result, prog)
@@ -229,11 +230,42 @@ def _flat(rec, calibration, cfg, src, cal_dir, result, reused, prog):
     return flat
 
 
-def _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog) -> bool:
-    """The planet's measured disc against the gear's image scale. True when they disagree and the gear
-    isn't confirmed: the capture is held back (result's status GEAR_HELD)."""
+def _find_planet(rec, fs, cfg, gear, result, prog):
+    """No folder or file name gave the planet: find it from the capture time and the disc
+    (identify.py), and name the capture after it when only one planet fits. Returns the disc's
+    reference image, for the gear check."""
+    lum = gearcheck.reference_image(fs)
+    meas = gearcheck.measure_disc(lum) if lum is not None else None
+    if meas is not None:
+        meas = dict(meas, symmetry=identify.symmetry(lum))
+    start, stop = gearcheck.capture_time(rec)
+    mid = start + (stop - start) / 2 if start is not None else None
     try:
-        msg = gearcheck.disc_check(gear, rec, gearcheck.reference_image(fs),
+        from astrocore import site as _site
+        here = _site.get()
+    except (ValueError, OSError):
+        here = None
+    found = identify.identify(meas, (gear or {}).get("expected_scale_arcsec_px"), mid, here,
+                              cfg["general"]["targets"])
+    result["planet_found"] = found
+    prog.log(f"    planet: {identify.describe(found)}")
+    if found["planet"]:
+        rec["planet"] = result["planet"] = found["planet"]
+        cm = ephem.central_meridian_mid(rec["planet"], rec.get("start_utc"), rec.get("duration_s"))
+        if cm:
+            result["central_meridian"] = cm
+        if "size" in found["from"]:
+            result["warnings"].append(f"{found['planet']} was found from its size at the setup's image scale, "
+                                      "so the gear check can't also check that scale")
+    return lum
+
+
+def _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog, lum=None) -> bool:
+    """The planet's measured disc against the gear's image scale. True when they disagree and the gear
+    isn't confirmed: the capture is held back (result's status GEAR_HELD). `lum`: the disc's reference
+    image when it was made already."""
+    try:
+        msg = gearcheck.disc_check(gear, rec, lum if lum is not None else gearcheck.reference_image(fs),
                                    fs.info.get("median_saturated_fraction", 0.0), horizons_dir,
                                    bool(cfg["general"].get("use_horizons", True)))
     except Exception as e:  # noqa: BLE001 - a failed measurement must not stop the capture
