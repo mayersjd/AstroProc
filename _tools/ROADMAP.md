@@ -240,9 +240,8 @@ serve as regression data for telling a comet from a star.
 - **idea (tier 2, effort M): OPAL curves per filter** for mono cameras with colour or IR filters, and Mars's curve from a
   colour map rather than its bolometric albedo.
 - **queued: overexposed captures.** (#311) A disc saturated in the video has no detail to recover and comes out
-  flat, some with a coloured ring where the channels clip at different radii. Say so plainly in the report
-  and the index, leave the ring's colour alone (or grey it), and consider skipping such captures when a
-  better one of the same night exists.
+  flat. The report and the index say so, and the ring where the channels clip takes the disc's colour;
+  still to do: consider skipping such captures when a better one of the same night exists.
 - **queued: AutoStakkert stacks without a noise image** (#312) (`planetproc file` on a finished stack) rely on
   the cut-off alone and can stay grainy; estimate the noise from the stack.
 - **queued: a slight bright rim inside the limb** (#313) on some results; and RGB alignment falls back to the

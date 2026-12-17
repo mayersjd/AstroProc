@@ -186,7 +186,9 @@ Three limits keep the sharpening away from artefacts:
   forms, and the colour boost fades at the limb [[38](#ref-planetproc-test_post-test_no_halo_outside_the_limb)].
 
 A compressed capture, such as a phone video, gets a quarter of the sharpening, because compression
-leaves edges that ring; an overexposed disc gets gentle sharpening [[39](#ref-planetproc-post-lossy_strength)].
+leaves edges that ring; an overexposed disc gets gentle sharpening [[39](#ref-planetproc-post-lossy_strength)]. On an overexposed
+disc the colour channels clip at different radii, which leaves a coloured ring; that band is given the
+disc's own colour, and the result's warnings say the disc is overexposed.
 
 **Why.** A stack keeps the blur the seeing left, and how much to sharpen is a matter of taste that users
 judge against pictures from AutoStakkert and RegiStax. A linear filter was chosen because its effect on
