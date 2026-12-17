@@ -967,18 +967,8 @@ class GearPanel(QWidget):
         """Offer the cameras and lenses or telescopes the newest runs saw that no setup of yours matches.
         rescan=False: the runs read last time, against the gear as it is now (redrawn only if the offers changed)."""
         if rescan:
-            self.seen = []
-            if self.mod is not None and hasattr(self.mod, "gear_offers") and self.library:
-                try:
-                    self.seen = gearseen.sightings(paths.processed_dir(Path(self.library)))
-                except Exception:  # noqa: BLE001 - an odd record must not stop the Gear tab
-                    self.seen = []
-        offers = []
-        if self.seen and self.mod is not None and hasattr(self.mod, "gear_offers"):
-            try:
-                offers = self.mod.gear_offers(self.gear, self.seen, self.dismissed)
-            except Exception:  # noqa: BLE001
-                offers = []
+            self.seen = self._sightings()
+        offers = self._offers_now()
         if not rescan and [o["key"] for o in offers] == [o["key"] for o in self.offers]:
             self.offers = offers
             return
@@ -994,22 +984,44 @@ class GearPanel(QWidget):
         self.offers_lay.addWidget(WrapLabel("<b>Seen in your runs, not in your gear.</b> Add what you own: nothing "
                                             "changes until you press Add, and nothing is written until Save."))
         for o in self.offers[:MAX_OFFERS]:
-            row = QWidget()
-            h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.addWidget(WrapLabel(o["text"]), 1)
-            add = QPushButton("Add")
-            what = [f"{SINGULAR[p]}: {e['name']}" for p in ("cameras", "optics", "setups") for e in o["add"].get(p, [])]
-            add.setToolTip("Adds " + "; ".join(what) + (". Then type " + " and ".join(o["needs"]) if o["needs"] else ""))
-            add.clicked.connect(lambda _=False, o=o: self.add_offer(o))
-            later = QPushButton("Not now")
-            later.setToolTip("Hide this until AstroProc starts again")
-            later.clicked.connect(lambda _=False, o=o: self.dismiss_offer(o))
-            h.addWidget(add)
-            h.addWidget(later)
-            self.offers_lay.addWidget(row)
+            self.offers_lay.addWidget(self._offer_row(o))
         if len(self.offers) > MAX_OFFERS:
             self.offers_lay.addWidget(muted(f"and {len(self.offers) - MAX_OFFERS} more"))
+
+    def _sightings(self) -> list:
+        """The cameras and optics the newest runs in the library saw; [] when there is nothing to read."""
+        if self.mod is None or not hasattr(self.mod, "gear_offers") or not self.library:
+            return []
+        try:
+            return gearseen.sightings(paths.processed_dir(Path(self.library)))
+        except Exception:  # noqa: BLE001 - an odd record must not stop the Gear tab
+            return []
+
+    def _offers_now(self) -> list:
+        """The offers for the runs read last time, against the gear as it is now."""
+        if not self.seen or self.mod is None or not hasattr(self.mod, "gear_offers"):
+            return []
+        try:
+            return self.mod.gear_offers(self.gear, self.seen, self.dismissed)
+        except Exception:  # noqa: BLE001
+            return []
+
+    def _offer_row(self, o: dict) -> QWidget:
+        """One offer: its text with Add and Not now."""
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(WrapLabel(o["text"]), 1)
+        add = QPushButton("Add")
+        what = [f"{SINGULAR[p]}: {e['name']}" for p in ("cameras", "optics", "setups") for e in o["add"].get(p, [])]
+        add.setToolTip("Adds " + "; ".join(what) + (". Then type " + " and ".join(o["needs"]) if o["needs"] else ""))
+        add.clicked.connect(lambda _=False, o=o: self.add_offer(o))
+        later = QPushButton("Not now")
+        later.setToolTip("Hide this until AstroProc starts again")
+        later.clicked.connect(lambda _=False, o=o: self.dismiss_offer(o))
+        h.addWidget(add)
+        h.addWidget(later)
+        return row
 
     def add_offer(self, offer: dict) -> dict:
         """Add an offer's camera, lens or telescope and setup to your gear (unsaved), and show what was added."""
