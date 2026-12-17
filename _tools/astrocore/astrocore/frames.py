@@ -445,19 +445,21 @@ def temperature_from_tags(tags: dict) -> float | None:
     return None
 
 
-def gps_from_tags(tags: dict, rounded: bool = True) -> dict | None:
-    """Where the camera was (a phone, a camera with GPS): {"lat", "lon" (degrees, east positive),
-    "h" (m, if recorded)} from exifread's GPS tags, else None. rounded=False: as recorded (cometproc's)."""
-    def deg(tag):
-        v = tags.get(tag)
-        if v is None or not getattr(v, "values", None):
-            return None
-        try:
-            vals = [float(x.num) / float(x.den) if getattr(x, "den", 1) else float("nan") for x in v.values]
-        except (AttributeError, TypeError, ValueError):
-            return None
-        return vals[0] + vals[1] / 60 + vals[2] / 3600 if len(vals) >= 3 else vals[0]
-    lat, lon = deg("GPS GPSLatitude"), deg("GPS GPSLongitude")
+def _gps_degrees(tags: dict, tag: str) -> float | None:
+    """One GPS coordinate in degrees from its degrees, minutes and seconds (or a single value)."""
+    v = tags.get(tag)
+    if v is None or not getattr(v, "values", None):
+        return None
+    try:
+        vals = [float(x.num) / float(x.den) if getattr(x, "den", 1) else float("nan") for x in v.values]
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return vals[0] + vals[1] / 60 + vals[2] / 3600 if len(vals) >= 3 else vals[0]
+
+
+def _gps_lat_lon(tags: dict) -> tuple[float, float] | None:
+    """Latitude and longitude (degrees, north and east positive), or None when missing, zero or out of range."""
+    lat, lon = _gps_degrees(tags, "GPS GPSLatitude"), _gps_degrees(tags, "GPS GPSLongitude")
     if lat is None or lon is None or not (np.isfinite(lat) and np.isfinite(lon)) or (lat == 0 and lon == 0) \
             or abs(lat) > 90 or abs(lon) > 180:
         return None
@@ -465,18 +467,34 @@ def gps_from_tags(tags: dict, rounded: bool = True) -> dict | None:
         lat = -lat
     if str(tags.get("GPS GPSLongitudeRef", "E")).strip().upper().startswith("W"):
         lon = -lon
-    out = {"lat": round(lat, 6), "lon": round(lon, 6)} if rounded else {"lat": lat, "lon": lon}
+    return lat, lon
+
+
+def _gps_altitude(tags: dict) -> float | None:
+    """The height (m, negative below sea level), or None when not recorded or unreadable."""
     alt = tags.get("GPS GPSAltitude")
-    if alt is not None and getattr(alt, "values", None):
-        try:
-            a = float(alt.values[0].num) / float(alt.values[0].den)
-            ref = tags.get("GPS GPSAltitudeRef")
-            below = ref is not None and getattr(ref, "values", None) and int(ref.values[0]) == 1
-            out["h"] = -a if below else a
-            if rounded:
-                out["h"] = round(out["h"], 1)
-        except (AttributeError, ZeroDivisionError, IndexError, TypeError, ValueError):
-            pass
+    if alt is None or not getattr(alt, "values", None):
+        return None
+    try:
+        a = float(alt.values[0].num) / float(alt.values[0].den)
+        ref = tags.get("GPS GPSAltitudeRef")
+        below = ref is not None and getattr(ref, "values", None) and int(ref.values[0]) == 1
+    except (AttributeError, ZeroDivisionError, IndexError, TypeError, ValueError):
+        return None
+    return -a if below else a
+
+
+def gps_from_tags(tags: dict, rounded: bool = True) -> dict | None:
+    """Where the camera was (a phone, a camera with GPS): {"lat", "lon" (degrees, east positive),
+    "h" (m, if recorded)} from exifread's GPS tags, else None. rounded=False: as recorded (cometproc's)."""
+    where = _gps_lat_lon(tags)
+    if where is None:
+        return None
+    lat, lon = where
+    out = {"lat": round(lat, 6), "lon": round(lon, 6)} if rounded else {"lat": lat, "lon": lon}
+    h = _gps_altitude(tags)
+    if h is not None:
+        out["h"] = round(h, 1) if rounded else h
     return out
 
 
