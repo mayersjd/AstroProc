@@ -1,1 +1,0 @@
-Split what the Run tab updates when the command changes (`ui/run_panel._command_changed`) into steps for the review box, the option rows, the Choose button and the command's description (complexity 23 to 7); the tab shows the same as before (#104).
