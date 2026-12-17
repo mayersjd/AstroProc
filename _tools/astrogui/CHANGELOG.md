@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.29.4
+
+- A tool's shipped example settings file (`<tool>_settings.example.json`) isn't offered as a settings profile; your own copy, `<tool>_settings.json`, is ([#486](https://github.com/mayersjd/AstroProc/issues/486)). The five tools that shipped `<tool>_settings.json` now ship it as an example, and git ignores the real name, so a pull never meets your edits. On a fresh install, astroplan's settings no longer show its five example targets as changed from the default.
+
 ## 1.29.3
 
 - **Try the sample** ends without warnings ([#476](https://github.com/mayersjd/AstroProc/issues/476)): the sample library's flats are now as bright as the flat check asks, and the sample run doesn't plate-solve, since its stars are invented and could never be matched (with ASTAP installed, every sample run warned "not solved"). Its log says plainly that plate solving is off.
