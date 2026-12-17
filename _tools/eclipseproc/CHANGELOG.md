@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.10.2
+
+- In the HDR merge, a run's weight is lowered where its stack speckles beyond its photon and read noise: near the top of its range, frames that disagree are kept pixel by pixel in different mixes. The report names such runs, and `hdr.save_run_maps` saves each run's measured excess (#556).
+
 ## 1.10.1
 
 - HDR runs placed by time before the first or after the last aligned frame now follow the mount's drift past them, instead of keeping the nearest aligned frame's place (#468).
