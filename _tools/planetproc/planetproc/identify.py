@@ -182,8 +182,9 @@ def identify(meas: dict | None, scale: float | None, t: dt.datetime | None, site
     ruled_out: dict = {}
     by_time = _by_time(names, t, site, ruled_out)
     left, used = _by_disc(by_time, t, meas, scale, ruled_out)
+    disc = [u for u in used if len(left) < len(by_time)]
     hows = (["the capture time"] if t is not None and len(by_time) < len(names) else []) + \
-           [f"the disc's {u}" for u in used if len(left) < len(by_time)]
+        (["the disc's " + " and ".join(disc)] if disc else [])
     found = left[0] if len(left) == 1 and hows else None
     return {"planet": found, "from": " and ".join(hows) if found else None, "left": left,
             "ruled_out": ruled_out}
