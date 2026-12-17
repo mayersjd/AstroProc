@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.1
+
+- Split the help-text reader (`core/helpparse.parse_help`) into the steps that start, close and type each argument (complexity 27 to 8); the Run tab reads every tool's options as before (#104).
+
 ## 1.30.0
 
 - **Add photos…** in the Run tab copies photos from a camera card or another folder into the photo library, into the folders the tools look for ([#479](https://github.com/mayersjd/AstroProc/issues/479)). You choose the files, say what they are (lights, darks, flats, bias or dark flats) and name the target; nights come from the files' times, noon to noon. Files are copied, never moved or changed; a file already there is skipped, and a different one with the same name gets a new name, so nothing is overwritten.
