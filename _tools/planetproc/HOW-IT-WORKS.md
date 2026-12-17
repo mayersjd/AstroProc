@@ -217,52 +217,73 @@ Pantin and Murtagh: deconvolution amplifies noise as it goes on and needs a rule
 most recent methods work scale by scale [[45](#ref-starck2002)]. The filter's single strength and cut-off can be fitted
 to a reference; a set of wavelet layers or an iteration count is harder to fit.
 
+### The colours' separation and the ADC
+
+Air bends blue light a little more than red, so low in the sky the planet's colours land apart. Both
+styles line red and blue up on green, and the faithful finish also undoes the smear the dispersion
+leaves inside each colour band. The separation to expect without an atmospheric dispersion corrector
+(ADC) comes from the refractive index of air at the site's pressure [[46](#ref-edlen1966)] and the planet's
+altitude at the capture's middle, from the saved site and the built-in ephemeris: each band is raised
+by (n - 1) tan z, about 1.1" between a colour camera's blue and red bands at 30 deg altitude
+[[47](#ref-planetproc-dispersion)]. When the setup has an ADC, the colours should already line up; a measured
+separation of more than a pixel, more than 0.5" and more than a third of the expected one is reported
+as a warning, since the ADC may have been off or set for another altitude
+[[48](#ref-planetproc-test_dispersion-test_the_finish_reports_an_adc_that_left_the_colours_apart)]. Without an ADC,
+the faithful finish takes the smear's length from the altitude and only its direction from the measured
+separation [[49](#ref-planetproc-test_dispersion-test_without_an_adc_the_faithful_finish_undoes_the_smear_the_altitude_gives)].
+With no site or capture time the finish uses the measured separation, as before.
+
+**Why.** The measured separation is a pixel or two off on smooth or noisy discs, such as a phone's,
+while the altitude and the refraction of air are known well. The warning's limits are a judgement:
+0.5" is about a third of good seeing, and a third of the uncorrected separation leaves room for an
+ADC set by eye.
+
 ### The faithful finish (experimental)
 
 The faithful finish restores what the data measurably holds, and nothing more [[42](#ref-planetproc-faithful)]:
 
 - **Noise at every scale and place**, from the noise image, decides how far to restore: a Wiener filter
-  [[46](#ref-astrocore-restore-wiener_transfer)], weighed by where the noise is, so bright zones keep their detail and dark belts are smoothed
-  [[47](#ref-planetproc-test_faithful-test_local_wiener_keeps_detail_where_the_signal_is)].
+  [[50](#ref-astrocore-restore-wiener_transfer)], weighed by where the noise is, so bright zones keep their detail and dark belts are smoothed
+  [[51](#ref-planetproc-test_faithful-test_local_wiener_keeps_detail_where_the_signal_is)].
 - **The telescope's resolution limit**: a circular aperture `D` passes no detail finer than `D/λ`
-  cycles per radian [[48](#ref-goodman2005-ch6)]. From the setup's aperture and the measured image scale, nothing finer is
-  restored, and the restoration goes only as far as the telescope's own response [[49](#ref-astrocore-restore-diffraction_cutoff)].
+  cycles per radian [[52](#ref-goodman2005-ch6)]. From the setup's aperture and the measured image scale, nothing finer is
+  restored, and the restoration goes only as far as the telescope's own response [[53](#ref-astrocore-restore-diffraction_cutoff)].
 - **The blur**, measured against how a planet's detail is shared out across scales:
-  - Jupiter, Saturn's globe, Uranus and Neptune: from Hubble's OPAL maps [[50](#ref-simon2015), [51](#ref-opal-maps)], each year drawn as
-    seen from Earth [[52](#ref-planetproc-faithful-balance)]. The capture's own year is used when there is one within a year [[53](#ref-planetproc-test_faithful-test_the_capture_year_picks_its_hubble_curve)].
+  - Jupiter, Saturn's globe, Uranus and Neptune: from Hubble's OPAL maps [[54](#ref-simon2015), [55](#ref-opal-maps)], each year drawn as
+    seen from Earth [[56](#ref-planetproc-faithful-balance)]. The capture's own year is used when there is one within a year [[57](#ref-planetproc-test_faithful-test_the_capture_year_picks_its_hubble_curve)].
   - Saturn: first from its limb, where the rings leave it clear; with the rings nearly edge-on, from
-    the OPAL curve [[54](#ref-planetproc-limbfit)].
-  - Mars: from its albedo map from Mars Global Surveyor's Thermal Emission Spectrometer [[55](#ref-christensen2001), [56](#ref-planetproc-faithful-2)].
-  - Venus and Mercury: nothing can be measured, so nothing is restored [[57](#ref-planetproc-test_faithful-test_venus_is_not_restored_and_mars_uses_its_map)].
+    the OPAL curve [[58](#ref-planetproc-limbfit)].
+  - Mars: from its albedo map from Mars Global Surveyor's Thermal Emission Spectrometer [[59](#ref-christensen2001), [60](#ref-planetproc-faithful-2)].
+  - Venus and Mercury: nothing can be measured, so nothing is restored [[61](#ref-planetproc-test_faithful-test_venus_is_not_restored_and_mars_uses_its_map)].
 - **Each colour on its own**: its own diffraction limit, and the smear the air's dispersion leaves
-  inside it [[58](#ref-astrocore-restore-dispersion_smear)].
-- **The planet's colour**: its published geometric albedos in the blue, green and red bands [[59](#ref-mallama2017), [60](#ref-mallama2018-bands)],
-  read at the middle of a colour camera's channels [[61](#ref-planetproc-faithful-albedo_bands_um)].
+  inside it [[62](#ref-astrocore-restore-dispersion_smear)].
+- **The planet's colour**: its published geometric albedos in the blue, green and red bands [[63](#ref-mallama2017), [64](#ref-mallama2018-bands)],
+  read at the middle of a colour camera's channels [[65](#ref-planetproc-faithful-albedo_bands_um)].
 
-The glow the air scatters around the planet is measured in the sky beyond the limb and taken out [[62](#ref-planetproc-test_faithful-test_the_glow_is_measured_and_taken_out)].
+The glow the air scatters around the planet is measured in the sky beyond the limb and taken out [[66](#ref-planetproc-test_faithful-test_the_glow_is_measured_and_taken_out)].
 The brightness stays linear, with the planet's brightest just below white and no black point [[42](#ref-planetproc-faithful)].
 
 What it doesn't do: noise that both half-stacks share, and so the noise image misses, comes out as
 grain. The reference style's grain limit isn't applied here [[42](#ref-planetproc-faithful)].
 
 Why it is experimental: OPAL's years differ by up to about 2x at fine scales, so the blur measured
-against them is uncertain by about that much [[52](#ref-planetproc-faithful-balance)]; the albedos are fixed while the planets' belts and
-storms change [[59](#ref-mallama2017)]; and no real capture with a known answer has tested it yet [[42](#ref-planetproc-faithful)].
+against them is uncertain by about that much [[56](#ref-planetproc-faithful-balance)]; the albedos are fixed while the planets' belts and
+storms change [[63](#ref-mallama2017)]; and no real capture with a known answer has tested it yet [[42](#ref-planetproc-faithful)].
 
 **Why.** The faithful finish asks a different question: what the data can show, rather than what looks
 right. Of all linear filters, the Wiener filter gives the least mean square error for a known signal
 spectrum and noise spectrum [[42](#ref-planetproc-faithful)], and here both are measured. Non-linear restorations such as
 Richardson-Lucy and regularised deconvolution can go further, but they can produce detail where the
 noise is stronger than the signal [[45](#ref-starck2002)]. A telescope passes nothing beyond its cut-off, so anything
-restored there would be noise; that is why the restoration stops at it [[47](#ref-planetproc-test_faithful-test_local_wiener_keeps_detail_where_the_signal_is)].
+restored there would be noise; that is why the restoration stops at it [[51](#ref-planetproc-test_faithful-test_local_wiener_keeps_detail_where_the_signal_is)].
 
 ## Checking the gear
 
 The planet's diameter in pixels is measured by fitting a limb-darkened disc, blurred by the seeing, to
-the best frames; for Saturn, the span of its rings [[63](#ref-planetproc-test_planet_gear-test_measure_disc_limb_darkened_and_blurred)]. The darkening towards the limb follows
-Minnaert's law, `μ^k` [[64](#ref-minnaert1941)]. The planet's size in arcseconds that night comes from JPL Horizons [[65](#ref-astrocore-horizons-3)], or
-from a built-in ephemeris offline, which the test compares with Horizons' values [[66](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)]. With the setup's
-image scale, that predicts the diameter in pixels; more than 10 % off pauses the run [[67](#ref-astrocore-gearcheck-scale_tolerance)].
+the best frames; for Saturn, the span of its rings [[67](#ref-planetproc-test_planet_gear-test_measure_disc_limb_darkened_and_blurred)]. The darkening towards the limb follows
+Minnaert's law, `μ^k` [[68](#ref-minnaert1941)]. The planet's size in arcseconds that night comes from JPL Horizons [[69](#ref-astrocore-horizons-3)], or
+from a built-in ephemeris offline, which the test compares with Horizons' values [[70](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)]. With the setup's
+image scale, that predicts the diameter in pixels; more than 10 % off pauses the run [[71](#ref-astrocore-gearcheck-scale_tolerance)].
 
 The same measurement gives each capture's image scale, and with the camera's pixel size its effective
 focal length. After a run, `_processed/focal_lengths.csv` lists them for every capture, and a night
@@ -274,20 +295,20 @@ doesn't count. Refocusing a Schmidt-Cassegrain or Maksutov moves its mirror and 
 rotation limit, the sharpening and the restoration on the wrong scale. A planet frame has no stars, so
 plate solving can't measure the scale; the planet's known size can. A disc fit with a darkened limb is
 used because a plain disc would put the edge too far in, and the test checks the fit on a darkened,
-blurred disc [[62](#ref-planetproc-test_faithful-test_the_glow_is_measured_and_taken_out)]. A missing Barlow is the case the test checks [[66](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)].
+blurred disc [[66](#ref-planetproc-test_faithful-test_the_glow_is_measured_and_taken_out)]. A missing Barlow is the case the test checks [[70](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)].
 
 ## Finding the planet
 
 When neither a folder nor the file's name says which planet a capture shows (a file run with
 `planetproc file`, or `Unknown` in `catalog.csv`), planetproc looks for it after the frames are
-read [[68](#ref-planetproc-identify)]. The capture time rules out the planets closer than 5 degrees
+read [[72](#ref-planetproc-identify)]. The capture time rules out the planets closer than 5 degrees
 to the Sun and, with a saved site, those below the horizon. Then the disc rules out the rest: its size
 at the setup's image scale against each planet's size that night (within 15 %), its outline (Saturn's
 rings, or the lit share of Venus or Mercury that night), and whether it looks the same turned half round
 (a whole disc or Saturn does, a crescent doesn't). A planet is named only when exactly one is left, and
 the log says what told it; otherwise the capture stays `Unknown`, with the planets left and why the
 others were ruled out in its `result.json`. The tests draw Jupiter, a third-lit Venus and Saturn with
-open rings at known dates and find each [[69](#ref-planetproc-test_identify)].
+open rings at known dates and find each [[73](#ref-planetproc-test_identify)].
 
 **Why.** The planet sets the white balance, the rotation limit and which captures are combined, so an
 `Unknown` capture is finished worse than a named one. Positions and sizes are the built-in ephemeris,
@@ -300,12 +321,12 @@ too and nothing is named when more than one planet fits.
 ## Capture advice: the focal ratio
 
 A telescope passes no detail finer than `1/(λ·N)` cycles per millimetre on the sensor, where `N` is the
-focal ratio [[48](#ref-goodman2005-ch6)]. To sample that, a pixel `p` must be at most half of a cycle: `N ≥ 2p/λ`, or about
+focal ratio [[52](#ref-goodman2005-ch6)]. To sample that, a pixel `p` must be at most half of a cycle: `N ≥ 2p/λ`, or about
 `3.6·p` for green light (`p` in micrometres). The advice calls 3 to 5 times the pixel size well
-sampled: f/11 to f/19 for 3.75 µm pixels [[70](#ref-astrocore-advisor-lucky_sampling)]. The test checks the advice on an oversampled setup [[71](#ref-astrocore-test_advisor-test_capture_oversampled_dim_rotation)].
+sampled: f/11 to f/19 for 3.75 µm pixels [[74](#ref-astrocore-advisor-lucky_sampling)]. The test checks the advice on an oversampled setup [[75](#ref-astrocore-test_advisor-test_capture_oversampled_dim_rotation)].
 
 **Why.** Below two pixels per cycle of the finest detail, that detail aliases into false patterns; this
-is the sampling theorem [[72](#ref-shannon1949)]. Above it, the same light is spread over more pixels, so each frame
+is the sampling theorem [[76](#ref-shannon1949)]. Above it, the same light is spread over more pixels, so each frame
 is noisier and needs a longer exposure. The 3 to 5 times margin above the minimum is a judgement.
 
 ## Combining a night's captures
@@ -314,41 +335,41 @@ is noisier and needs a longer exposure. The 3 to 5 times margin above the minimu
 
 Captures of one planet with the same camera and image scale, less than 20 minutes apart, are stacked
 as one, choosing the best frames across all of them. Each capture's grades are divided by its own
-median first, so a noisier capture isn't favoured [[73](#ref-planetproc-combine)]. The frames come from a window short
+median first, so a noisier capture isn't favoured [[77](#ref-planetproc-combine)]. The frames come from a window short
 enough that the disc's centre turns by no more than `combine.max_rotation_blur`, by default half the blur
-measured in the stacks [[74](#ref-planetproc-combine-2)].
+measured in the stacks [[78](#ref-planetproc-combine-2)].
 
 **Why.** Pooling lets the stack take the moments of best seeing from the whole session, where stacking each
 capture alone keeps the best of each. Each capture's grades are divided by their median because the
 grade also depends on the noise, the brightness and the image scale; the test checks that the pooled
-grades centre on one [[75](#ref-astrocore-test_lucky-test_pool_and_saving)].
+grades centre on one [[79](#ref-astrocore-test_lucky-test_pool_and_saving)].
 
 ### Across image scales
 
 Stacks at different image scales are resampled to the finest one, by the ratio of their measured disc
 sizes, and lined up. They are combined spatial frequency by spatial frequency, each weighted by its own signal
-over its noise there [[76](#ref-planetproc-combine_scales)]. The test checks this against a known answer: a fine noisy stack and a coarse
-clean one combine nearer the truth than either [[77](#ref-astrocore-test_scales)].
+over its noise there [[80](#ref-planetproc-combine_scales)]. The test checks this against a known answer: a fine noisy stack and a coarse
+clean one combine nearer the truth than either [[81](#ref-astrocore-test_scales)].
 
 **Why.** A stack at a finer scale holds finer detail; one at a coarser scale may hold less noise. Weighting
 each by its inverse noise variance gives the combination with the least noise for independent
-measurements [[78](#ref-taylor1997)], and doing so per spatial frequency keeps each stack where it is best. The
+measurements [[82](#ref-taylor1997)], and doing so per spatial frequency keeps each stack where it is best. The
 alternatives, averaging the pictures equally or keeping only the finest, lose one or the other, and the
-test shows the combination beating either stack [[76](#ref-planetproc-combine_scales)].
+test shows the combination beating either stack [[80](#ref-planetproc-combine_scales)].
 
 ### Derotation
 
 Each stack's details are moved back to where they were at one moment. Every point of the disc is treated as a
 point on the planet's flattened globe, and turned about its axis by the rotation between the two
-times [[79](#ref-planetproc-derotate)]. The axis's direction comes from the planet's outline, or for a round planet from the direction
-that best lines up the stacks' details [[79](#ref-planetproc-derotate)]. The tests render a textured globe at several times, and
+times [[83](#ref-planetproc-derotate)]. The axis's direction comes from the planet's outline, or for a round planet from the direction
+that best lines up the stacks' details [[83](#ref-planetproc-derotate)]. The tests render a textured globe at several times, and
 check that a derotated stack matches the truth, that the axis is found, and that derotated stacks
-combine nearer the truth than one alone [[80](#ref-planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth)].
+combine nearer the truth than one alone [[84](#ref-planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth)].
 
 **Why.** Derotation lets captures spread over longer than the rotation limit add their light. WinJUPOS is
 the common tool for it; there the user fits an outline to each image by hand [[15](#ref-winjupos)]. planetproc finds
 the axis from the stacks themselves, so it runs without help, and the tests check it against a known
-globe [[79](#ref-planetproc-derotate)].
+globe [[83](#ref-planetproc-derotate)].
 
 ## Testing against a known answer
 
@@ -356,11 +377,11 @@ globe [[79](#ref-planetproc-derotate)].
 through a simulated telescope and a turbulent atmosphere with Kolmogorov statistics, set by Fried's
 parameter `r0` [[1](#ref-fried1978), [3](#ref-fried1966)], onto a colour sensor with photon and read noise. The tool runs the result through stacking and
 both finishes, and measures, ring by ring of spatial frequency, how much of the true detail each
-result holds and how much else it adds [[81](#ref-planetproc-truth_test)]. It needs the OPAL maps, about 750 MB, which
-`tools/opal_maps.py` downloads [[82](#ref-planetproc-opal_maps)].
+result holds and how much else it adds [[85](#ref-planetproc-truth_test)]. It needs the OPAL maps, about 750 MB, which
+`tools/opal_maps.py` downloads [[86](#ref-planetproc-opal_maps)].
 
 `tools/truth_calibrate.py` makes the simulation match one real capture, and compares the alignment
-methods on it [[83](#ref-planetproc-truth_calibrate)].
+methods on it [[87](#ref-planetproc-truth_calibrate)].
 
 These tools measure; the guide states only what the unit tests above check.
 
@@ -414,41 +435,45 @@ statistics of real turbulence gives one [[1](#ref-fried1978), [3](#ref-fried1966
 43. <a id="ref-richardson1972"></a>W. H. Richardson (1972), "Bayesian-based iterative method of image restoration", *Journal of the Optical Society of America* 62(1), 55-59, [doi:10.1364/JOSA.62.000055](https://doi.org/10.1364/JOSA.62.000055).
 44. <a id="ref-lucy1974"></a>L. B. Lucy (1974), "An iterative technique for the rectification of observed distributions", *The Astronomical Journal* 79(6), 745-754, [doi:10.1086/111605](https://doi.org/10.1086/111605).
 45. <a id="ref-starck2002"></a>J.-L. Starck, E. Pantin and F. Murtagh (2002), "Deconvolution in astronomy: a review", *Publications of the Astronomical Society of the Pacific* 114, 1051-1069, [doi:10.1086/342606](https://doi.org/10.1086/342606).
-46. <a id="ref-astrocore-restore-wiener_transfer"></a>R. C. Gonzalez and R. E. Woods (2018), *Digital Image Processing*, 4th edition, Pearson: chapter 5, minimum mean square error (Wiener) filtering. Code: [`astrocore/lucky/restore.py`, `wiener_transfer`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/restore.py#L226).
-47. <a id="ref-planetproc-test_faithful-test_local_wiener_keeps_detail_where_the_signal_is"></a>Test: [`planetproc/tests/test_faithful.py`, `test_local_wiener_keeps_detail_where_the_signal_is`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L154).
-48. <a id="ref-goodman2005-ch6"></a>J. W. Goodman (2005), *Introduction to Fourier Optics*, 3rd edition, Roberts & Company, ISBN 0-9747077-2-4: chapter 6, frequency analysis of optical imaging systems.
-49. <a id="ref-astrocore-restore-diffraction_cutoff"></a>Code: [`astrocore/lucky/restore.py`, `diffraction_cutoff`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/restore.py#L36-L41). Tests: [`test_diffraction_cutoff`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L25) and [`test_the_target_is_the_telescope`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L176).
-50. <a id="ref-simon2015"></a>A. A. Simon, M. H. Wong and G. S. Orton (2015), "First results from the Hubble OPAL program: Jupiter in 2015", *The Astrophysical Journal* 812, 55, [doi:10.1088/0004-637X/812/1/55](https://doi.org/10.1088/0004-637X/812/1/55).
-51. <a id="ref-opal-maps"></a>The OPAL maps: NASA/ESA Hubble Space Telescope, OPAL program GO13937 (PI A. Simon), archived by the Space Telescope Science Institute, [doi:10.17909/T9G593](https://doi.org/10.17909/T9G593). Credited in [`DATA-CREDITS.md`](../../DATA-CREDITS.md).
-52. <a id="ref-planetproc-faithful-balance"></a>[`planetproc/faithful.py`, `BALANCE`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L87-L95), measured with [`tools/opal_balance.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/opal_balance.py). Test: [`test_blur_from_balance_recovers_a_known_blur`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L32).
-53. <a id="ref-planetproc-test_faithful-test_the_capture_year_picks_its_hubble_curve"></a>Test: [`planetproc/tests/test_faithful.py`, `test_the_capture_year_picks_its_hubble_curve`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L110).
-54. <a id="ref-planetproc-limbfit"></a>Code: [`planetproc/limbfit.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/limbfit.py). Tests: [`test_limb_fit_recovers_a_known_blur`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L50) and [`test_rings_edge_on_leave_the_limb_to_the_balance`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L144).
-55. <a id="ref-christensen2001"></a>P. R. Christensen et al. (2001), "Mars Global Surveyor Thermal Emission Spectrometer experiment: investigation description and surface science results", *Journal of Geophysical Research* 106(E10), 23823-23871, [doi:10.1029/2000JE001370](https://doi.org/10.1029/2000JE001370).
-56. <a id="ref-planetproc-faithful-2"></a>The map: MGS TES bolometric albedo, USGS Astrogeology Science Center; [`planetproc/faithful.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L103).
-57. <a id="ref-planetproc-test_faithful-test_venus_is_not_restored_and_mars_uses_its_map"></a>Test: [`planetproc/tests/test_faithful.py`, `test_venus_is_not_restored_and_mars_uses_its_map`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L118).
-58. <a id="ref-astrocore-restore-dispersion_smear"></a>Code: [`astrocore/lucky/restore.py`, `dispersion_smear`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/restore.py#L297). Test: [`test_dispersion_smear_and_its_correction`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L166).
-59. <a id="ref-mallama2017"></a>A. Mallama, B. Krobusek and H. Pavlov (2017), "Comprehensive wide-band magnitudes and albedos for the planets, with applications to exo-planets and Planet Nine", *Icarus* 282, 19-33, [doi:10.1016/j.icarus.2016.09.023](https://doi.org/10.1016/j.icarus.2016.09.023).
-60. <a id="ref-mallama2018-bands"></a>A. Mallama and J. L. Hilton (2018), "Computing apparent planetary magnitudes for The Astronomical Almanac", *Astronomy and Computing* 25, 10, [arXiv:1808.01973](https://arxiv.org/abs/1808.01973): the bands' effective wavelengths.
-61. <a id="ref-planetproc-faithful-albedo_bands_um"></a>Code: [`planetproc/faithful.py`, `ALBEDO` and `CAMERA_RGB_UM`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L55-L66). Test: [`test_true_colour_from_the_albedos`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L18).
-62. <a id="ref-planetproc-test_faithful-test_the_glow_is_measured_and_taken_out"></a>Test: [`planetproc/tests/test_faithful.py`, `test_the_glow_is_measured_and_taken_out`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L62).
-63. <a id="ref-planetproc-test_planet_gear-test_measure_disc_limb_darkened_and_blurred"></a>Tests: [`planetproc/tests/test_planet_gear.py`, `test_measure_disc_limb_darkened_and_blurred`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L96) and [`test_saturn_ring_tilt`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L53).
-64. <a id="ref-minnaert1941"></a>M. Minnaert (1941), "The reciprocity principle in lunar photometry", *The Astrophysical Journal* 93, 403-410, [doi:10.1086/144279](https://doi.org/10.1086/144279).
-65. <a id="ref-astrocore-horizons-3"></a>J. D. Giorgini et al. (1996), "JPL's On-Line Solar System Data Service", [NASA Technical Reports Server 20060036597](https://ntrs.nasa.gov/citations/20060036597). Code: [`astrocore/horizons.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/horizons.py).
-66. <a id="ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons"></a>Test: [`planetproc/tests/test_planet_gear.py`, `test_builtin_ephemeris_matches_horizons`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L43).
-67. <a id="ref-astrocore-gearcheck-scale_tolerance"></a>Code: [`astrocore/lucky/gearcheck.py`, `SCALE_TOLERANCE`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/gearcheck.py#L32). Test: [`test_disc_check_ok_and_missing_barlow`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L187).
-68. <a id="ref-planetproc-identify"></a>Code: [`planetproc/identify.py`, `identify`](https://github.com/mayersjd/AstroProc/blob/756c4563d184aa84b21e96a067b4bcb2df454c1a/_tools/planetproc/planetproc/identify.py#L171).
-69. <a id="ref-planetproc-test_identify"></a>Tests: [`planetproc/tests/test_identify.py`, `test_venus_by_its_phase`](https://github.com/mayersjd/AstroProc/blob/756c4563d184aa84b21e96a067b4bcb2df454c1a/_tools/planetproc/tests/test_identify.py#L81), [`test_jupiter_by_its_size`](https://github.com/mayersjd/AstroProc/blob/756c4563d184aa84b21e96a067b4bcb2df454c1a/_tools/planetproc/tests/test_identify.py#L70) and [`test_saturn_by_its_rings_and_size`](https://github.com/mayersjd/AstroProc/blob/756c4563d184aa84b21e96a067b4bcb2df454c1a/_tools/planetproc/tests/test_identify.py#L104).
-70. <a id="ref-astrocore-advisor-lucky_sampling"></a>[`astrocore/advisor.py`, `lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/advisor.py#L164-L167).
-71. <a id="ref-astrocore-test_advisor-test_capture_oversampled_dim_rotation"></a>Test: [`astrocore/tests/test_advisor.py`, `test_capture_oversampled_dim_rotation`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_advisor.py#L211).
-72. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
-73. <a id="ref-planetproc-combine"></a>Code: [`planetproc/combine.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine.py), [`astrocore/lucky/stack.py`, the grades divided](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/stack.py#L405) and [`planetproc/config.py`, `combine`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L72-L84). Tests: [`test_candidates_group_by_night_camera_and_gap`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_combine.py#L72) and [`test_run_writes_a_combined_result`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_combine.py#L140).
-74. <a id="ref-planetproc-combine-2"></a>[`planetproc/combine.py`, the rotation blur allowed](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine.py#L143).
-75. <a id="ref-astrocore-test_lucky-test_pool_and_saving"></a>Test: [`astrocore/tests/test_lucky.py`, `test_pool_and_saving`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_lucky.py#L87-L104).
-76. <a id="ref-planetproc-combine_scales"></a>Code: [`planetproc/combine_scales.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine_scales.py) and [`astrocore/scales.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/scales.py). Test: [`test_run_combines_across_image_scales`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_combine.py#L204).
-77. <a id="ref-astrocore-test_scales"></a>Test: [`astrocore/tests/test_scales.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_scales.py).
-78. <a id="ref-taylor1997"></a>J. R. Taylor (1997), *An Introduction to Error Analysis*, 2nd edition, University Science Books: chapter 7, weighted averages.
-79. <a id="ref-planetproc-derotate"></a>[`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/derotate.py).
-80. <a id="ref-planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth"></a>Tests: [`test_derotation_map_turns_back_to_the_truth`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L65), [`test_the_axis_is_found_from_the_stacks`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L98) and [`test_derotated_stacks_combine_nearer_the_truth`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L118).
-81. <a id="ref-planetproc-truth_test"></a>[`planetproc/tools/truth_test.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/truth_test.py).
-82. <a id="ref-planetproc-opal_maps"></a>[`planetproc/tools/opal_maps.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/opal_maps.py).
-83. <a id="ref-planetproc-truth_calibrate"></a>[`planetproc/tools/truth_calibrate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/truth_calibrate.py).
+46. <a id="ref-edlen1966"></a>B. Edlén (1966), "The refractive index of air", *Metrologia* 2(2), 71-80, [doi:10.1088/0026-1394/2/2/002](https://doi.org/10.1088/0026-1394/2/2/002).
+47. <a id="ref-planetproc-dispersion"></a>Code: [`planetproc/dispersion.py`](https://github.com/mayersjd/AstroProc/blob/da4b73d095b7c7f92b0573efd47d0bd9d4253892/_tools/planetproc/planetproc/dispersion.py). Tests: [`test_the_refractive_index_of_air`](https://github.com/mayersjd/AstroProc/blob/da4b73d095b7c7f92b0573efd47d0bd9d4253892/_tools/planetproc/tests/test_dispersion.py#L16) and [`test_the_separation_grows_towards_the_horizon_and_falls_with_height`](https://github.com/mayersjd/AstroProc/blob/da4b73d095b7c7f92b0573efd47d0bd9d4253892/_tools/planetproc/tests/test_dispersion.py#L24).
+48. <a id="ref-planetproc-test_dispersion-test_the_finish_reports_an_adc_that_left_the_colours_apart"></a>Test: [`planetproc/tests/test_dispersion.py`, `test_the_finish_reports_an_adc_that_left_the_colours_apart`](https://github.com/mayersjd/AstroProc/blob/da4b73d095b7c7f92b0573efd47d0bd9d4253892/_tools/planetproc/tests/test_dispersion.py#L73).
+49. <a id="ref-planetproc-test_dispersion-test_without_an_adc_the_faithful_finish_undoes_the_smear_the_altitude_gives"></a>Test: [`planetproc/tests/test_dispersion.py`, `test_without_an_adc_the_faithful_finish_undoes_the_smear_the_altitude_gives`](https://github.com/mayersjd/AstroProc/blob/da4b73d095b7c7f92b0573efd47d0bd9d4253892/_tools/planetproc/tests/test_dispersion.py#L86).
+50. <a id="ref-astrocore-restore-wiener_transfer"></a>R. C. Gonzalez and R. E. Woods (2018), *Digital Image Processing*, 4th edition, Pearson: chapter 5, minimum mean square error (Wiener) filtering. Code: [`astrocore/lucky/restore.py`, `wiener_transfer`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/restore.py#L226).
+51. <a id="ref-planetproc-test_faithful-test_local_wiener_keeps_detail_where_the_signal_is"></a>Test: [`planetproc/tests/test_faithful.py`, `test_local_wiener_keeps_detail_where_the_signal_is`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L154).
+52. <a id="ref-goodman2005-ch6"></a>J. W. Goodman (2005), *Introduction to Fourier Optics*, 3rd edition, Roberts & Company, ISBN 0-9747077-2-4: chapter 6, frequency analysis of optical imaging systems.
+53. <a id="ref-astrocore-restore-diffraction_cutoff"></a>Code: [`astrocore/lucky/restore.py`, `diffraction_cutoff`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/restore.py#L36-L41). Tests: [`test_diffraction_cutoff`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L25) and [`test_the_target_is_the_telescope`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L176).
+54. <a id="ref-simon2015"></a>A. A. Simon, M. H. Wong and G. S. Orton (2015), "First results from the Hubble OPAL program: Jupiter in 2015", *The Astrophysical Journal* 812, 55, [doi:10.1088/0004-637X/812/1/55](https://doi.org/10.1088/0004-637X/812/1/55).
+55. <a id="ref-opal-maps"></a>The OPAL maps: NASA/ESA Hubble Space Telescope, OPAL program GO13937 (PI A. Simon), archived by the Space Telescope Science Institute, [doi:10.17909/T9G593](https://doi.org/10.17909/T9G593). Credited in [`DATA-CREDITS.md`](../../DATA-CREDITS.md).
+56. <a id="ref-planetproc-faithful-balance"></a>[`planetproc/faithful.py`, `BALANCE`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L87-L95), measured with [`tools/opal_balance.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/opal_balance.py). Test: [`test_blur_from_balance_recovers_a_known_blur`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L32).
+57. <a id="ref-planetproc-test_faithful-test_the_capture_year_picks_its_hubble_curve"></a>Test: [`planetproc/tests/test_faithful.py`, `test_the_capture_year_picks_its_hubble_curve`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L110).
+58. <a id="ref-planetproc-limbfit"></a>Code: [`planetproc/limbfit.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/limbfit.py). Tests: [`test_limb_fit_recovers_a_known_blur`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L50) and [`test_rings_edge_on_leave_the_limb_to_the_balance`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L144).
+59. <a id="ref-christensen2001"></a>P. R. Christensen et al. (2001), "Mars Global Surveyor Thermal Emission Spectrometer experiment: investigation description and surface science results", *Journal of Geophysical Research* 106(E10), 23823-23871, [doi:10.1029/2000JE001370](https://doi.org/10.1029/2000JE001370).
+60. <a id="ref-planetproc-faithful-2"></a>The map: MGS TES bolometric albedo, USGS Astrogeology Science Center; [`planetproc/faithful.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L103).
+61. <a id="ref-planetproc-test_faithful-test_venus_is_not_restored_and_mars_uses_its_map"></a>Test: [`planetproc/tests/test_faithful.py`, `test_venus_is_not_restored_and_mars_uses_its_map`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L118).
+62. <a id="ref-astrocore-restore-dispersion_smear"></a>Code: [`astrocore/lucky/restore.py`, `dispersion_smear`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/restore.py#L297). Test: [`test_dispersion_smear_and_its_correction`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L166).
+63. <a id="ref-mallama2017"></a>A. Mallama, B. Krobusek and H. Pavlov (2017), "Comprehensive wide-band magnitudes and albedos for the planets, with applications to exo-planets and Planet Nine", *Icarus* 282, 19-33, [doi:10.1016/j.icarus.2016.09.023](https://doi.org/10.1016/j.icarus.2016.09.023).
+64. <a id="ref-mallama2018-bands"></a>A. Mallama and J. L. Hilton (2018), "Computing apparent planetary magnitudes for The Astronomical Almanac", *Astronomy and Computing* 25, 10, [arXiv:1808.01973](https://arxiv.org/abs/1808.01973): the bands' effective wavelengths.
+65. <a id="ref-planetproc-faithful-albedo_bands_um"></a>Code: [`planetproc/faithful.py`, `ALBEDO` and `CAMERA_RGB_UM`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L55-L66). Test: [`test_true_colour_from_the_albedos`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L18).
+66. <a id="ref-planetproc-test_faithful-test_the_glow_is_measured_and_taken_out"></a>Test: [`planetproc/tests/test_faithful.py`, `test_the_glow_is_measured_and_taken_out`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L62).
+67. <a id="ref-planetproc-test_planet_gear-test_measure_disc_limb_darkened_and_blurred"></a>Tests: [`planetproc/tests/test_planet_gear.py`, `test_measure_disc_limb_darkened_and_blurred`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L96) and [`test_saturn_ring_tilt`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L53).
+68. <a id="ref-minnaert1941"></a>M. Minnaert (1941), "The reciprocity principle in lunar photometry", *The Astrophysical Journal* 93, 403-410, [doi:10.1086/144279](https://doi.org/10.1086/144279).
+69. <a id="ref-astrocore-horizons-3"></a>J. D. Giorgini et al. (1996), "JPL's On-Line Solar System Data Service", [NASA Technical Reports Server 20060036597](https://ntrs.nasa.gov/citations/20060036597). Code: [`astrocore/horizons.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/horizons.py).
+70. <a id="ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons"></a>Test: [`planetproc/tests/test_planet_gear.py`, `test_builtin_ephemeris_matches_horizons`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L43).
+71. <a id="ref-astrocore-gearcheck-scale_tolerance"></a>Code: [`astrocore/lucky/gearcheck.py`, `SCALE_TOLERANCE`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/gearcheck.py#L32). Test: [`test_disc_check_ok_and_missing_barlow`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L187).
+72. <a id="ref-planetproc-identify"></a>Code: [`planetproc/identify.py`, `identify`](https://github.com/mayersjd/AstroProc/blob/756c4563d184aa84b21e96a067b4bcb2df454c1a/_tools/planetproc/planetproc/identify.py#L171).
+73. <a id="ref-planetproc-test_identify"></a>Tests: [`planetproc/tests/test_identify.py`, `test_venus_by_its_phase`](https://github.com/mayersjd/AstroProc/blob/756c4563d184aa84b21e96a067b4bcb2df454c1a/_tools/planetproc/tests/test_identify.py#L81), [`test_jupiter_by_its_size`](https://github.com/mayersjd/AstroProc/blob/756c4563d184aa84b21e96a067b4bcb2df454c1a/_tools/planetproc/tests/test_identify.py#L70) and [`test_saturn_by_its_rings_and_size`](https://github.com/mayersjd/AstroProc/blob/756c4563d184aa84b21e96a067b4bcb2df454c1a/_tools/planetproc/tests/test_identify.py#L104).
+74. <a id="ref-astrocore-advisor-lucky_sampling"></a>[`astrocore/advisor.py`, `lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/advisor.py#L164-L167).
+75. <a id="ref-astrocore-test_advisor-test_capture_oversampled_dim_rotation"></a>Test: [`astrocore/tests/test_advisor.py`, `test_capture_oversampled_dim_rotation`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_advisor.py#L211).
+76. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
+77. <a id="ref-planetproc-combine"></a>Code: [`planetproc/combine.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine.py), [`astrocore/lucky/stack.py`, the grades divided](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/stack.py#L405) and [`planetproc/config.py`, `combine`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L72-L84). Tests: [`test_candidates_group_by_night_camera_and_gap`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_combine.py#L72) and [`test_run_writes_a_combined_result`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_combine.py#L140).
+78. <a id="ref-planetproc-combine-2"></a>[`planetproc/combine.py`, the rotation blur allowed](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine.py#L143).
+79. <a id="ref-astrocore-test_lucky-test_pool_and_saving"></a>Test: [`astrocore/tests/test_lucky.py`, `test_pool_and_saving`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_lucky.py#L87-L104).
+80. <a id="ref-planetproc-combine_scales"></a>Code: [`planetproc/combine_scales.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine_scales.py) and [`astrocore/scales.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/scales.py). Test: [`test_run_combines_across_image_scales`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_combine.py#L204).
+81. <a id="ref-astrocore-test_scales"></a>Test: [`astrocore/tests/test_scales.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_scales.py).
+82. <a id="ref-taylor1997"></a>J. R. Taylor (1997), *An Introduction to Error Analysis*, 2nd edition, University Science Books: chapter 7, weighted averages.
+83. <a id="ref-planetproc-derotate"></a>[`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/derotate.py).
+84. <a id="ref-planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth"></a>Tests: [`test_derotation_map_turns_back_to_the_truth`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L65), [`test_the_axis_is_found_from_the_stacks`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L98) and [`test_derotated_stacks_combine_nearer_the_truth`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L118).
+85. <a id="ref-planetproc-truth_test"></a>[`planetproc/tools/truth_test.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/truth_test.py).
+86. <a id="ref-planetproc-opal_maps"></a>[`planetproc/tools/opal_maps.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/opal_maps.py).
+87. <a id="ref-planetproc-truth_calibrate"></a>[`planetproc/tools/truth_calibrate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/truth_calibrate.py).

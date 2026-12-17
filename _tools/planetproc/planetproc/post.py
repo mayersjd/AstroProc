@@ -34,7 +34,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from . import faithful, limbfit, look, reference
+from . import dispersion, faithful, limbfit, look, reference
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore.lucky.align import _centroid, rgb_shift  # noqa: F401
 from astrocore.lucky.sharpen import (_F_CENTERS, _F_EDGES, _ring_power, estimate_psf_sigma,  # noqa: F401
@@ -576,11 +576,26 @@ def _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig
     return np.maximum(new, 0)
 
 
-def _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report):
-    """The faithful style's own sharpening, with the dispersion the alignment measured."""
-    disp = None
+def _setup_dispersion(color, scale, optics, report):
+    """The measured separation of the colours against the setup's ADC and the planet's altitude
+    (dispersion.py): the report's "dispersion" record (with a warning when an ADC should have taken it
+    out), and the smear for the faithful style to undo (None: the measured one)."""
+    if not color:
+        return None
+    rec, warning, smear = dispersion.assess(report.get("rgb_shift_native_px"), scale, optics)
+    if rec is not None:
+        if warning:
+            rec["warning"] = warning
+        report["dispersion"] = rec
+    return smear
+
+
+def _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report, smear=None):
+    """The faithful style's own sharpening, with the dispersion the alignment measured (its length from
+    the planet's altitude when `smear` gives it)."""
+    disp = smear
     sh = report.get("rgb_shift_native_px")
-    if sh and sh.get("B") and sh.get("R") and not sh.get("B_from") and not sh.get("R_from"):
+    if disp is None and sh and sh.get("B") and sh.get("R") and not sh.get("B_from") and not sh.get("R_from"):
         # the red-blue offset the alignment took out (stack px): the dispersion's size and direction
         disp = ((sh["B"][0] - sh["R"][0]) * scale, (sh["B"][1] - sh["R"][1]) * scale)
     img, report["faithful"] = _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, planet,
@@ -658,6 +673,7 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
     report = {}
     par, ref, same_planet, wb_from, wb_target = _look(faithful_style, params, pc, planet, planet_prof, report)
     img = _background_and_dispersion(color, img, mask, noise, pc, report, scale)
+    smear = _setup_dispersion(color, scale, optics, report)
     core, img, lum, noise = _white_balance(color, img, mask, noise, pc, report, wb_from, wb_target)
     # ---- the planet and its limb
     geo = geometry(lum, mask, scale)
@@ -680,7 +696,7 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
         img = _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig, sd, inner, k, wl,
                        clipped, report)
     if faithful_sharpen:
-        img = _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report)
+        img = _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report, smear)
     if ring is not None:
         img = _clip_ring_colour(img, ring, core, mask, report)
     if faithful_style:

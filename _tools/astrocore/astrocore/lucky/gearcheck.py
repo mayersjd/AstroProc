@@ -89,7 +89,7 @@ def setup_record(setup) -> dict:
                 expected_scale_arcsec_px=round(setup.scale_arcsec_px, 4) if setup.scale_arcsec_px else None,
                 aperture_mm=setup.aperture_mm, filters=[f.get("name") for f in setup.filters],
                 wheel=[f.get("name") for f in setup.wheel], light=setup.light, solar_filter=setup.solar_filter,
-                tracking=setup.tracking)
+                tracking=setup.tracking, adc=bool(setup.adc))
 
 
 def check_capture(g, rec, choice: str | None, confirmed: bool, read_error=None, path=None) -> dict:
