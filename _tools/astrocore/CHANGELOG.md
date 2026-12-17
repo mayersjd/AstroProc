@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.64
+
+- Tidying a gear file as it is read is split into smaller helpers. Results are unchanged.
+
 ## 1.27.63
 
 - The timeline of a planet, Sun or Moon capture is split into smaller helpers. Results are unchanged.
