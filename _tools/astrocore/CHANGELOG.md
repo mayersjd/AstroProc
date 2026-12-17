@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.67
+
+- Opening a capture (a video, a burst of files or one file) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.66
 
 - Finding bad pixels when there is no dark is split into smaller helpers. Results are unchanged.
