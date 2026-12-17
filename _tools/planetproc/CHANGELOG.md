@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.9.0
+
+- A capture whose folder and file name don't say which planet it is (a file run on its own, or `Unknown` in `catalog.csv`) is now named from the capture time and the disc when only one planet fits: planets too close to the Sun or (with a saved site) below the horizon are ruled out, then those whose size at the setup's image scale, outline (Saturn's rings, the phase of Venus or Mercury) or symmetry doesn't match. The log and `result.json` (`planet_found`) say what told it, or which planets were left (#332).
+
 ## 1.8.0
 
 - Each capture's image scale and effective focal length, measured from the planet's size, now go into `_processed/focal_lengths.csv`, and a night whose focal length changed by more than 1 % across three or more captures with one setup is reported at the end of the run, as deepskyproc and eclipseproc do for frames.
