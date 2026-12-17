@@ -272,6 +272,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.moon_speed` | `"auto"` | Speed of the Moon's track against the Sun, which places the frames that can't be aligned on the corona: auto (from the ephemeris when the site is known, else fitted to the aligned frames), fit, or a number in lunar radii per second. |
 | `hdr.moon_margin_px` | `4` | Extra pixels excluded around the Moon's edge when stacking. |
 | `hdr.moon_rim` | `0.012` | Width, as a fraction of the Moon's radius, of the band past the Moon's edge (and its margin) where each frame's weight rises from 0 to full, because the blurred edge darkens the corona there. 0 turns it off. |
+| `hdr.moon_edge_correction` | `true` | Measure how much seeing and the optics blur the dark Moon into the corona (where one run's Moon edge overlaps corona another run sees clear) and correct each frame's corona next to its Moon for it, so no dark ring hugs the black Moon. |
 | `hdr.min_flat` | `0.35` | Ignore pixels where the flat is below this (the fringe of the image circle). |
 | `hdr.saturation_taper` | `[0.5, 0.85]` | Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation. |
 | `hdr.edge_feather_px` | `96` | Weights ramp up over this many pixels from any edge of a frame's coverage (hides seams). |

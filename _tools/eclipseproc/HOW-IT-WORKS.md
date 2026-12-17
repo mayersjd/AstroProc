@@ -178,6 +178,20 @@ without the haze scaling the dimmest frames decide where the others saturated, w
 along brightness contours. Keeping the rejection at the noise level stops it from cutting into real
 gradients.
 
+Where no other run sees the corona just past a run's Moon, the rim weight can't help, and the merge
+keeps the low data there. So the blur itself is measured where one run's frames see the corona next to
+their Moon and another run's frames see the same corona clear of theirs (at least 0.04 lunar radii away).
+The ratio of the two, by distance from the first frame's Moon edge, is fitted with a Gaussian core,
+exponential wings and a shift for a fitted edge that falls short of the dark one. Each frame's corona next
+to its Moon is then divided by the fraction of it the blurred Moon leaves, never by less than 0.4
+(`hdr.moon_edge_correction`) [[38](#ref-eclipseproc-hdr-_stack_run)]. In the test, with a 3 px core and 8 % of the light in wings
+6 px wide, the corona just past the margin, where only one run has data, reads up to 16 % low without
+the correction and within 1.7 % with it. Where the runs' Moons never overlap that way, nothing is
+corrected, and the log says so.
+
+**Why.** Without it a thin dark ring hugs the black Moon wherever only rim data exists. Growing the black
+disk over that band would hide real inner corona, and filling it from farther out would make it up.
+
 ### Merging the runs
 
 Each run's true exposure is measured from where it overlaps the runs up to three exposure steps away,
