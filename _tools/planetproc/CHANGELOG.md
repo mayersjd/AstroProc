@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.1
+
+- The finish's `post.process` split: the grain limit step and the saturation are functions of their own (#104); results are unchanged.
+
 ## 1.12.0
 
 - No bright rim inside the planet's limb: just inside the edge the finish now stays below the stack's brightest nearby value, and the colours are lined up by the disc's outline when the correlation disagrees, so smooth discs no longer shift by a few pixels.
