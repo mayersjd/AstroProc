@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.68
+
+- Assembling a disc mosaic from its panels is split into smaller helpers. Results are unchanged.
+
 ## 1.27.67
 
 - Opening a capture (a video, a burst of files or one file) is split into smaller helpers. Results are unchanged.
