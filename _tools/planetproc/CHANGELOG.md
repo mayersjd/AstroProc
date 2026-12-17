@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.16
+
+- The grain limit is no longer applied to an overexposed (flat-topped) disc, as the per-capture fit already isn't: there it only lowered the sharpening's cut-off and softened the limb. The capture's report says the limit was skipped.
+
 ## 1.7.15
 
 - Combining stacks taken at different image scales (`combine_scales.run`) is split into smaller helpers. Results are unchanged.
