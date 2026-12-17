@@ -410,11 +410,11 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **queued: the rest of a run on large sensors.** (#328) With the stacks in bands, the main process's peak is
-  the previews (`render.previews`, about 80 bytes per pixel on top of the stack);
-  `calibrate.hot_from_lights` (no darks) holds 15 full frames at once. deepskyproc's integration across
-  nights and its finish, cometproc's finish and eclipseproc's composites aren't measured on large frames
-  yet.
+- **queued: the rest of a run on large sensors.** (#328) The previews (`render.previews`) now peak at about
+  54 bytes per pixel on top of the stack (from 80, or 112 on frames under 2400 px wide), and
+  `calibrate.hot_from_lights` (no darks) holds its 15 frames once (from about 47 frames' worth at the median).
+  deepskyproc's integration across nights and its finish, cometproc's finish and eclipseproc's composites
+  aren't measured on large frames yet.
 - **idea (tier 1, effort S-M): one gear-check record format** (#335) for both tool families, so AstroProc needs one reader.
 - **idea (tier 2, effort M): a small test set from real data.** A few real frames (cropped eclipse raws,
   a cropped planet SER, a handful of deep-sky subs), each checked against saved numbers (star size,

@@ -228,16 +228,27 @@ def hot_from_dark(dark: np.ndarray, cfa, sigma: float) -> np.ndarray:
 def hot_from_lights(paths: list[str], calib_fn, cfa, sigma: float, n: int = 15) -> np.ndarray | None:
     """Hot pixels without a dark: in the median of several lights (stars drift between frames,
     so they fade), a pixel far above all eight same-colour neighbours."""
-    imgs = []
-    for p in _evenly(paths, n):
+    picks = _evenly(paths, n)
+    buf = None                                      # one block for all frames: no second copy to stack them
+    k = 0
+    for p in picks:
         try:
             m, meta = _frames.read_mosaic(Path(p))
         except Exception:  # noqa: BLE001
             continue
-        imgs.append(calib_fn(m, meta))
-    if len(imgs) < 5:
+        img = calib_fn(m, meta)
+        del m
+        if buf is None:
+            buf = np.empty((len(picks), *img.shape), img.dtype)
+        buf[k] = img
+        k += 1
+    if k < 5:
         return None
-    med = np.median(np.stack(imgs), axis=0)
+    med = np.empty(buf.shape[1:], buf.dtype)
+    band = max(8, med.shape[0] // 32)               # in bands: the median's own copy stays small
+    for y0 in range(0, med.shape[0], band):
+        med[y0:y0 + band] = np.median(buf[:k, y0:y0 + band], axis=0)
+    del buf
     hot = np.zeros(med.shape, bool)
     for _, sl in channel_slices(cfa).items():
         for s in sl:
