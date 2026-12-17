@@ -258,6 +258,27 @@ plate solving can't measure the scale; the planet's known size can. A disc fit w
 used because a plain disc would put the edge too far in, and the test checks the fit on a darkened,
 blurred disc [[60](#ref-planetproc-test_faithful-test_the_glow_is_measured_and_taken_out)]. A missing Barlow is the case the test checks [[64](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)].
 
+## Finding the planet
+
+When neither a folder nor the file's name says which planet a capture shows (a file run with
+`planetproc process FILE`, or `Unknown` in `catalog.csv`), planetproc looks for it after the frames are
+read [@code:planetproc/identify.py#identify]. The capture time rules out the planets closer than 5 degrees
+to the Sun and, with a saved site, those below the horizon. Then the disc rules out the rest: its size
+at the setup's image scale against each planet's size that night (within 15 %), its outline (Saturn's
+rings, or the lit share of Venus or Mercury that night), and whether it looks the same turned half round
+(a whole disc or Saturn does, a crescent doesn't). A planet is named only when exactly one is left, and
+the log says what told it; otherwise the capture stays `Unknown`, with the planets left and why the
+others were ruled out in its `result.json`. The tests draw Jupiter, a third-lit Venus and Saturn with
+open rings at known dates and find each [@test:planetproc/tests/test_identify.py#test_venus_by_its_phase].
+
+**Why.** The planet sets the white balance, the rotation limit and which captures are combined, so an
+`Unknown` capture is finished worse than a named one. Positions and sizes are the built-in ephemeris,
+so this works offline. Without the image scale, Jupiter, Mars and Saturn's globe all look like round
+discs, so a round disc needs the size. A planet found by its size can't also check the gear's scale, so
+the result says so; with a setup that is missing a 2x Barlow, about one capture in ten would be
+named wrongly in a simulation over ten years of dates, which is why the time and the shape are checked
+too and nothing is named when more than one planet fits.
+
 ## Capture advice: the focal ratio
 
 A telescope passes no detail finer than `1/(λ·N)` cycles per millimetre on the sensor, where `N` is the

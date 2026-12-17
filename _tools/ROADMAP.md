@@ -255,7 +255,6 @@ serve as regression data for telling a comet from a star.
   stacks only, and its gibbous phase biases the disc's centre; Saturn's rings in front of the globe are
   turned with it. The ephemeris's pole angle and the camera's angle (where known), the terminator, and
   the rings' own ellipse would each make these sure.
-- **idea (tier 1, effort S): find the planet from the image or the capture time** (#332), not only from folder names.
 - **idea (tier 3, effort L): the truth test picks each capture's settings.** Simulate a capture matched to this one (its
   image scale, measured seeing, signal-to-noise per scale, frame count) and choose by trying them against
   the known answer: the share of frames kept, alignment points or not, how far the faithful finish
