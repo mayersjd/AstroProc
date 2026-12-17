@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.74
+
+- `lucky.align.outline_centre` finds a disc's centre from its edge, and `rgb_shift` uses it in place of the brightness centroid when the correlation disagrees; lunarproc's colour alignment gets this too.
+
 ## 1.27.73
 
 - A capture's gear record (`gearcheck.setup_record`) now says whether the setup has an ADC (`adc`), for planetproc's dispersion check (#316).
