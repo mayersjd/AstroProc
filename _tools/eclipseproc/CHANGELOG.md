@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.10.0
+
+- HDR: the thin arcs just outside the Moon's edge in the corona are gone. Seeing and the optics blur the Moon's dark edge into the corona, so the corona just past each frame's Moon reads low, and a run with a longer exposure outweighed the shorter runs there. Each frame's weight now rises from 0 to full over a rim past its Moon's edge, so the merge takes that corona from runs whose Moon was elsewhere, and keeps it where no other run sees it. New setting `hdr.moon_rim` (default 0.012 of the Moon's radius; 0 turns it off). Results change next to the Moon.
+
 ## 1.9.3
 
 - HDR: a run whose response was measured to compress near clipping now hands over to the next shorter run 0.1 below its knee, instead of at the knee. The knee is a median over the whole field, and the brightest part of the picture can compress earlier, so the merge gave weight to data already several percent low and drew a thin dark line along the handover, which the enhanced look shows. Results change wherever a run has a measured knee.
