@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.11.0
+
+- The blur of the Moon's edge is now measured where the runs' Moons overlap, and each frame's corona next to its Moon is corrected for it, so no dark ring hugs the black Moon where only one run has data there. `hdr.moon_edge_correction` (on by default) turns it off (#558).
+
 ## 1.10.2
 
 - In the HDR merge, a run's weight is lowered where its stack speckles beyond its photon and read noise: near the top of its range, frames that disagree are kept pixel by pixel in different mixes. The report names such runs, and `hdr.save_run_maps` saves each run's measured excess (#556).
