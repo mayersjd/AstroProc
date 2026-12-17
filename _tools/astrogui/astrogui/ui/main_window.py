@@ -23,6 +23,7 @@ from .app import restart_command
 from . import look
 from .common import (ATTENTION, DEFAULT_UI_SCALE, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
                      open_path, show_in_folder, tool_list_text, tool_title, use_column_store)
+from .addphotos_dialog import AddPhotosDialog
 from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library, pictures_dir
 from .doctor_dialog import DoctorDialog
 from .gear_panel import GearPanel
@@ -248,6 +249,7 @@ class MainWindow(QMainWindow):
         self.run_panel.setup_requested.connect(self._setup_requested)
         self.run_panel.readme_requested.connect(self.show_tool_readme)
         self.run_panel.library_requested.connect(self.ensure_library)
+        self.run_panel.add_photos_requested.connect(self.add_photos)
         self.help_panel.tour_requested.connect(lambda: self.start_tour())
         self.run_panel.edit_settings.connect(lambda: self.tabs.setCurrentWidget(self.settings_panel))
         self.settings_panel.changed.connect(lambda name: self.run_panel.refresh_settings_summary())
@@ -615,6 +617,23 @@ class MainWindow(QMainWindow):
             self.gear_panel.set_tools_dir(str(self.tools_dir), self.library)
         if self.tabs.widget(idx) is self.site_panel:
             self.site_panel.set_tools_dir(str(self.tools_dir))
+
+    def add_photos(self) -> AddPhotosDialog | None:
+        """Add photos…: copy photos into the library (a library first, if none is chosen yet: #479)."""
+        if not self.ensure_library():
+            return None
+        dlg = AddPhotosDialog(self.library, self, self.app_settings.get("add_photos_from") or "")
+        dlg.help_requested.connect(lambda rel: (dlg.reject(), self.show_help(rel)))
+
+        def added(folder: str) -> None:
+            self.app_settings.set("add_photos_from", dlg.start)
+            self.app_settings.save()
+            self.run_panel.root.setText(folder)            # the Run tab's folder: the target just filled
+            self.statusBar().showMessage(f"Photos added to {folder}. The Run tab's folder is now that target.", 15000)
+        dlg.added.connect(added)
+        self._add_photos_dialog = dlg
+        dlg.open()
+        return dlg
 
     def show_help(self, rel: str | None = None) -> None:
         """Switch to the Help tab (at a document, if given; "docs/USER-GUIDE.md#heading" at that heading)."""

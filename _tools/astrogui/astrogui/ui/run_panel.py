@@ -45,6 +45,7 @@ class RunPanel(QWidget):
     edit_settings = Signal()
     readme_requested = Signal(object)           # Tool: show its README in the Help tab
     library_requested = Signal()                # the first run's Choose library… (the main window asks for it)
+    add_photos_requested = Signal()             # Add photos…: copy photos into the library (#479)
 
     def __init__(self, app_settings, config_provider, parent=None):
         super().__init__(parent)
@@ -169,6 +170,11 @@ class RunPanel(QWidget):
         self.choose_btn.setToolTip("List what the tool finds in this folder and tick what to process")
         self.choose_btn.clicked.connect(lambda: self.open_choose())
         row.addWidget(self.choose_btn)
+        add = QPushButton("Add photos…")
+        add.setToolTip("Copy photos from a camera card or another folder into the photo library, in the folders "
+                       "the tools look for")
+        add.clicked.connect(self.add_photos_requested.emit)
+        row.addWidget(add)
         self.choose_dialog = None
         g1l.addRow("Folder:", row)
         # under the form, not a row of it: as a form row it was given the height of a narrower label and centred
