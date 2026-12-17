@@ -704,14 +704,8 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
             color, core, faithful_style, geo, img, inner, lossy, lum, noise, par, pc, psf, ref, report,
             same_planet)
     ring = _clip_ring(img, core, mask) if color and clipped else None
-    if (sharpening and strength > 0 and ref is not None and same_planet and params is None
-            and ref.get("targets")):
-        if clipped:
-            # an overexposed disc has no fine detail to keep grain off, and on its flat top the limit only
-            # lowers the cut-off and softens the limb; the per-capture fit is skipped there too
-            report["grain"] = {"skipped": "overexposed"}
-        else:
-            wl, k, cut = _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report)
+    if sharpening and strength > 0 and params is None and _fits_reference(ref, same_planet):
+        wl, k, cut = _grain_step(lum, nlum, geo, strength, cut, k, wl, ref, clipped, report)
     if sharpening and strength > 0:
         img = _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig, sd, inner, k, wl,
                        clipped, report)
@@ -721,13 +715,34 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
         img = _clip_ring_colour(img, ring, core, mask, report)
     if faithful_style:
         black = 0.0
-    if color and pc["saturation"] != 1.0:
-        y = to_lum(img)[..., None]
-        img = np.maximum(y + float(pc["saturation"]) * (img - y), 0)
+    img = _saturate(img, color, pc)
     img = _stretch(img, mask, geo, black, color, faithful_style, par, pc, planet_prof, report)
     if full_frame:
         return img.astype(np.float32), report
     return _crop_and_scale(img, mask, pc), report
+
+
+def _fits_reference(ref, same_planet):
+    """Whether the reference is for this planet and has targets to fit the grain limit to."""
+    return ref is not None and same_planet and bool(ref.get("targets"))
+
+
+def _grain_step(lum, nlum, geo, strength, cut, k, wl, ref, clipped, report):
+    """The grain limit on the sharpening (wl, k, cut), or the values as they were on an overexposed disc:
+    it has no fine detail to keep grain off, and on its flat top the limit only lowers the cut-off and
+    softens the limb; the per-capture fit is skipped there too."""
+    if clipped:
+        report["grain"] = {"skipped": "overexposed"}
+        return wl, k, cut
+    return _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report)
+
+
+def _saturate(img, color, pc):
+    """The style's saturation around each pixel's luminance; the image as it is at 1."""
+    if not color or pc["saturation"] == 1.0:
+        return img
+    y = to_lum(img)[..., None]
+    return np.maximum(y + float(pc["saturation"]) * (img - y), 0)
 
 
 def _crop_pad(img, cx, cy, half):
