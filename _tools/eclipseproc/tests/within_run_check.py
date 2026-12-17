@@ -84,10 +84,39 @@ def check_plausible() -> None:
     print("within-run: the drift passes; 0.3 deg or 4 px off it fails, 2 px passes")
 
 
+def check_drift_outside_span() -> None:
+    """A run placed by time 5 s after the last aligned frame, and one 5 s before the first, are placed
+    by the mount's drift carried on past the aligned frames (#468), not held at the nearest one's place.
+    The aligned frames carry 0.3 px of noise; one of them is 4 px off and is left out of the fit."""
+    rng = np.random.default_rng(468)
+    frames, maps, method, byid = [], {}, {}, {}
+    for i, t in enumerate(np.linspace(0, 30, 11)):
+        f = {"id": f"a{i}", "run": "04", "t": float(t)}
+        m = place(t)
+        m[:2, 2] += rng.normal(0, 0.3, 2)
+        if i == 9:
+            m[0, 2] += 4.0
+        frames.append(f)
+        maps[f["id"]], method[f["id"]] = m, "ecc"
+    for f in frames:
+        byid[f["id"]] = f
+    interp = align._drift_map([f["id"] for f in frames], byid, maps)
+    for t in (-5.0, 35.0, 60.0):
+        err = float(np.hypot(*(interp(t)[:2, 2] - place(t)[:2, 2])))
+        assert err < 1.0, (t, err)
+    inside = float(np.hypot(*(interp(15.0)[:2, 2] - maps["a5"][:2, 2])))
+    assert inside < 1e-9, inside              # inside the span: still the aligned frames' own places
+    one = {"a0": maps["a0"]}
+    held = align._drift_map(["a0"], byid, one)(10.0)
+    assert np.allclose(held, one["a0"]), held  # a single aligned frame: nothing to fit, held
+    print("within-run: runs 5 s before and after the aligned frames placed by the drift, within 1 px")
+
+
 def main() -> None:
     check_plausible()
     check_bad_within_maps()
-    print("within-run checks passed (2)")
+    check_drift_outside_span()
+    print("within-run checks passed (3)")
 
 
 if __name__ == "__main__":

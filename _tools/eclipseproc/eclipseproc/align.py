@@ -304,18 +304,54 @@ def _check_against_moon(frames: list[dict], maps: dict, method: dict, track: tup
     return resid
 
 
+# Outside the aligned frames' span, the drift is carried on along a straight line fitted to the
+# aligned frames within this many seconds of that end (at least DRIFT_EDGE_MIN of them).
+DRIFT_EDGE_S = 20.0
+DRIFT_EDGE_MIN = 3
+
+
+def _edge_line(ts: np.ndarray, xy: np.ndarray, end: int):
+    """A robust straight line through the aligned frames' shifts near one end of their span (end 0:
+    first, -1: last). None when too few frames there to fit a drift."""
+    t_end = ts[end]
+    near = np.abs(ts - t_end) <= DRIFT_EDGE_S
+    if near.sum() < DRIFT_EDGE_MIN:
+        k = min(DRIFT_EDGE_MIN, len(ts))
+        near = np.zeros(len(ts), bool)
+        near[:k] = end == 0
+        near[len(ts) - k:] |= end == -1
+    if near.sum() < 2 or np.ptp(ts[near]) <= 0:
+        return None
+    coef, t0, _ = _robust_drift(ts[near], xy[near], tol=1.0)
+    return coef, t0
+
+
 def _drift_map(placed: list, byid: dict, maps: dict):
+    """The map of a frame taken at time t, from the aligned frames: interpolated in time between them,
+    and outside their span carried on along the mount's drift near that end (#468). Rotation is held
+    outside the span."""
     ts_p = np.array([byid[i]["t"] for i in placed])
     o = np.argsort(ts_p)
     ts_p = ts_p[o]
     tx_p = np.array([maps[placed[j]][0, 2] for j in o])
     ty_p = np.array([maps[placed[j]][1, 2] for j in o])
     th_p = np.array([rotation_deg(maps[placed[j]]) for j in o])
+    xy = np.stack([tx_p, ty_p], -1)
+    lines = {0: _edge_line(ts_p, xy, 0), -1: _edge_line(ts_p, xy, -1)}
+
+    def shift(t):
+        end = 0 if t < ts_p[0] else -1 if t > ts_p[-1] else None
+        if end is None or lines[end] is None:
+            return float(np.interp(t, ts_p, tx_p)), float(np.interp(t, ts_p, ty_p))
+        (cx, cy), t0 = lines[end]
+        # Carry on from the end frame's own place, at the fitted rate.
+        dt = t - ts_p[end]
+        return float(tx_p[end] + cx[0] * dt), float(ty_p[end] + cy[0] * dt)
 
     def interp_map(t):
         th = math.radians(float(np.interp(t, ts_p, th_p)))
-        return np.array([[math.cos(th), -math.sin(th), float(np.interp(t, ts_p, tx_p))],
-                         [math.sin(th), math.cos(th), float(np.interp(t, ts_p, ty_p))], [0, 0, 1]])
+        x, y = shift(t)
+        return np.array([[math.cos(th), -math.sin(th), x], [math.sin(th), math.cos(th), y], [0, 0, 1]])
 
     return interp_map
 

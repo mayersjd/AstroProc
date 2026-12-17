@@ -123,7 +123,10 @@ with only faint structure outside, and ECC between them can pass its correlation
 rotation of degrees and a shift of tens of pixels. The field turns by a small fraction of a degree in a
 run's few seconds, and the drift is known from the aligned frames around it. The test gives two frames
 of a time-placed run alignments 0.8° and 2.2° off: both are set aside, and every frame of the run lands
-within 0.01 px of the truth [[29](#ref-eclipseproc-within_run_check)].
+within 0.01 px of the truth [[29](#ref-eclipseproc-within_run_check)]. Before the first aligned frame or after the
+last, the drift is carried on along a straight line fitted to the aligned frames in the 20 s at that end,
+with rotation held; holding the end frame's place instead put a run 5 s away 2.6 px off. The test places
+runs 5 s before and after the aligned frames within 1 px [[29](#ref-eclipseproc-within_run_check)].
 
 The test recovers the Moon's speed within 0.08 px/s and the field's rotation within 0.0012°/s, and
 places one run by time [[30](#ref-eclipseproc-hdr_check)].
