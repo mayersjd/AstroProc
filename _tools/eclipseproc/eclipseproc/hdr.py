@@ -199,6 +199,33 @@ def _smoothstep(x):
     return x * x * (3 - 2 * x)
 
 
+MOON_RIM_MIN_PX = 2.0        # the rim is never narrower than this, whatever the Moon's size
+
+
+def moon_rim_weight(shape: tuple, mc: tuple, margin: float, rim_frac: float) -> np.ndarray | None:
+    """A frame's weight next to its Moon: 0 out to `margin` past the Moon's edge, then rising smoothly to 1
+    over `rim_frac` of the Moon's radius (at least MOON_RIM_MIN_PX). Seeing and the optics blur the Moon's
+    dark edge into the corona, so the corona just past it reads low; a run whose data there kept full
+    weight drew a thin dark arc along its Moon's edge in the merge. With the weight lowered, the run's
+    count falls there and the merge takes the corona from runs whose Moon was elsewhere. None when
+    rim_frac is 0."""
+    if rim_frac <= 0:
+        return None
+    h, w = shape
+    cx, cy, r = mc
+    rim = max(rim_frac * r, MOON_RIM_MIN_PX)
+    out = np.ones((h, w), np.float32)
+    reach = r + margin + rim
+    x0, x1 = max(int(np.floor(cx - reach)), 0), min(int(np.ceil(cx + reach)) + 1, w)
+    y0, y1 = max(int(np.floor(cy - reach)), 0), min(int(np.ceil(cy + reach)) + 1, h)
+    if x0 >= x1 or y0 >= y1:
+        return out
+    yy, xx = np.ogrid[y0:y1, x0:x1]
+    d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) - (r + margin)
+    out[y0:y1, x0:x1] = _smoothstep(d / rim)
+    return out
+
+
 def _stack_run(args) -> dict:
     """Warp every frame of one run onto the reference grid and combine them.
 
@@ -218,7 +245,8 @@ def _stack_run(args) -> dict:
     kept full weight with its one or two dimmest frames, which sit on the
     sensor's compressed top end: speckled lines along brightness contours.
     """
-    (key, items, cal, full, shape, clip_sigma, moon_margin, work_dir, small_f, taper, noise_model) = args
+    (key, items, cal, full, shape, clip_sigma, moon_margin, work_dir, small_f, taper, noise_model,
+     moon_rim) = args
     gain_e, read_sig = noise_model                           # ADU per electron, read noise (ADU)
     h, w = shape
     lo, hi = taper
@@ -231,8 +259,10 @@ def _stack_run(args) -> dict:
         lvg = im.level_to_rgb_grid(lv, full)[:h, :w]
         rgb = rgb[:h, :w]
         mc = it.get("moon")
+        rim_w = None
         if mc is not None:
             cover &= ~im.disk_mask((h, w), mc[0], mc[1], mc[2] + moon_margin)
+            rim_w = moon_rim_weight((h, w), mc, moon_margin, moon_rim)
         valid = cover & ~satg
         m = np.asarray(it["m"], np.float32)[:2]
         flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
@@ -243,6 +273,8 @@ def _stack_run(args) -> dict:
                             borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.999
         lw = cv2.warpAffine(lvg, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
         wt = (_smoothstep((hi - lw) / max(hi - lo, 1e-6)) * vw).astype(np.float32)
+        if rim_w is not None:
+            wt *= cv2.warpAffine(rim_w, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
         return rgbw, vw, lw, wt, cw
 
     ref_rgb, ref_v, ref_l, _, _ = load(items[len(items) // 2])
@@ -766,7 +798,8 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
                          "t": _f(rs[len(rs) // 2]["t_rel_s"], 0.0)})
         jobs.append((key, items, cal, full, shape, hs["clip_sigma"], hs["moon_margin_px"], str(work), SMALL_F,
                      tuple(hs["saturation_taper"]),
-                     (hs["alpha_adu_per_e_iso100"] * iso / 100.0, read_noise.get(iso, 8.0))))
+                     (hs["alpha_adu_per_e_iso100"] * iso / 100.0, read_noise.get(iso, 8.0)),
+                     float(hs["moon_rim"])))
     # each frame's alignment, for later stages (the timelapse)
     frame_maps = {"grid": "full" if full else "half", "shape": list(shape), "ref": sol["ref"], "frames": []}
     for j in jobs:
