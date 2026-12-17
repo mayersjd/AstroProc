@@ -25,7 +25,8 @@ Three things are added to what RegiStax does. The boost is scaled per frequency 
 disc's signal stands above the noise there (noise from the difference of two half-stacks; without
 one, from the stack's own high-frequency floor), so a noisy stack is sharpened less instead of turning
 grainy. The limb cannot overshoot outwards: outside the limb the result is held within the values the
-stack has nearby (no bright halo, no dark moat in the sky), and the colour boost fades out at the limb
+stack has nearby (no bright halo, no dark moat in the sky), and just inside it below the stack's
+brightest nearby value (no bright rim), and the colour boost fades out at the limb
 (no coloured rim). A flat-topped (overexposed) disc and a lossy source (phone video) are sharpened
 less.
 """
@@ -250,11 +251,30 @@ def _sharpen_report(halo, source, planet, optics, limb, h, d_true, share, ft, sn
     return rep
 
 
+RIM_DEPTH = 2.0                 # the band inside the limb held from a bright rim, in limb-blur sigmas
+
+
+def _hold_rim(new, old, sd, sig):
+    """Inside the limb, in a band RIM_DEPTH sigmas deep (fading out inwards), the sharpened image is
+    held below the brightest the stack has within 1.5 sigma. Sharpening the limb's step rings, and its
+    first lobe lands just inside the limb as a bright rim that isn't on the planet (#313); detail in
+    the band can still gain contrast up to its neighbourhood's brightest value."""
+    r = max(1, int(round(1.5 * sig)))
+    ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    w = np.clip((RIM_DEPTH * sig - sd) / sig, 0.0, 1.0) * (sd > -0.5 * sig)
+    if new.ndim == 3:
+        w = w[..., None]
+        hi = np.dstack([cv2.dilate(old[..., c], ker) for c in range(old.shape[2])])
+    else:
+        hi = cv2.dilate(old, ker)
+    return w * np.minimum(new, hi) + (1.0 - w) * new
+
+
 def _keep_sky(new, img, sd, sig):
     """Hold the limb, and keep the stack's sky beyond the limb's glow: it holds no detail, so the
     restoration's faint ripples off the bright limb don't show as rings around the planet."""
     if sd is not None:
-        new = hold_limb(new, img, sd, sig)
+        new = _hold_rim(hold_limb(new, img, sd, sig), img, sd, sig)
         w = np.clip((sd + 3.0 * sig) / (2.0 * sig), 0.0, 1.0)
         new = img + (w[..., None] if new.ndim == 3 else w) * (new - img)
     return new
@@ -572,7 +592,7 @@ def _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig
     else:
         new = new_lum
     if sd is not None:
-        new = hold_limb(new, img, sd, sig)
+        new = _hold_rim(hold_limb(new, img, sd, sig), img, sd, sig)
     return np.maximum(new, 0)
 
 
