@@ -942,6 +942,30 @@ class PlannerPanel(QWidget):
 
     def _show_hello(self, res: dict) -> None:
         self.hello = res
+        self._fill_gear(res)
+        self._fill_frame(res.get("frame") or {})
+        if res.get("gear_error"):
+            self._say(res["gear_error"], "warning")
+        self._fill_sky(res)
+        lists = res.get("lists") or {}
+        parts = [f"{k}: {v['count']} ({v['age_h']:.0f} h old)" if v.get("age_h") is not None else f"{k}: none yet"
+                 for k, v in lists.items()]
+        site = res.get("site") or {}
+        self._apply_site(site.get("latitude") is not None)
+        if self.no_site:
+            self._say("Set your site in the Site tab (or site.latitude / site.longitude in astroplan's "
+                                "settings), then Restart.")
+            return
+        hz = (f" Horizon profile: {len(site['horizon'])} points; targets behind it don't count as up."
+              if site.get("horizon") else "")
+        self.sky_note.setText(f"Site {_deg(site['latitude'])}, {_deg(site['longitude'])}.{hz} Orbit lists: "
+                              + "; ".join(parts))
+        self._request_sky()
+        if self.views.currentIndex() == 2:
+            self._request_eclipses()
+
+    def _fill_gear(self, res: dict) -> None:
+        """The gear menu (each setup ticked when the planner uses it) and the framing's setup list."""
         self.gear_menu.clear()
         self.gear_actions = []
         use = set(res.get("gear_use") or [])
@@ -963,7 +987,9 @@ class PlannerPanel(QWidget):
         i = self.f_setup.findData(cur)
         self.f_setup.setCurrentIndex(max(i, 0))
         self.f_setup.blockSignals(False)
-        fr = res.get("frame") or {}
+
+    def _fill_frame(self, fr: dict) -> None:
+        """The framing's angle and overlap from the planner's settings, without re-planning."""
         for wdg, key in ((self.f_angle_box, "angle_deg"), (self.f_overlap, "overlap_pct")):
             if key in fr:
                 wdg.blockSignals(True)
@@ -973,8 +999,9 @@ class PlannerPanel(QWidget):
         self.f_angle.blockSignals(True)
         self.f_angle.setValue(self.f_angle_box.value())
         self.f_angle.blockSignals(False)
-        if res.get("gear_error"):
-            self._say(res["gear_error"], "warning")
+
+    def _fill_sky(self, res: dict) -> None:
+        """The sky list's kinds, lowest altitude, length and days from the planner's settings, without re-planning."""
         sky = res.get("sky") or {}
         for k, cb in self.kind_boxes.items():
             cb.blockSignals(True)
@@ -987,22 +1014,6 @@ class PlannerPanel(QWidget):
         self.days.blockSignals(True)
         self.days.setValue(int((res.get("plan") or {}).get("days", 14)))
         self.days.blockSignals(False)
-        lists = res.get("lists") or {}
-        parts = [f"{k}: {v['count']} ({v['age_h']:.0f} h old)" if v.get("age_h") is not None else f"{k}: none yet"
-                 for k, v in lists.items()]
-        site = res.get("site") or {}
-        self._apply_site(site.get("latitude") is not None)
-        if self.no_site:
-            self._say("Set your site in the Site tab (or site.latitude / site.longitude in astroplan's "
-                                "settings), then Restart.")
-            return
-        hz = (f" Horizon profile: {len(site['horizon'])} points; targets behind it don't count as up."
-              if site.get("horizon") else "")
-        self.sky_note.setText(f"Site {_deg(site['latitude'])}, {_deg(site['longitude'])}.{hz} Orbit lists: "
-                              + "; ".join(parts))
-        self._request_sky()
-        if self.views.currentIndex() == 2:
-            self._request_eclipses()
 
     def _apply_site(self, have: bool) -> None:
         """Grey the views that need a site while none is set, and go back to the one left when it is."""

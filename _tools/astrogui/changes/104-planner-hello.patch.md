@@ -1,0 +1,1 @@
+Split how the Planner tab fills itself in when the planner starts (`ui/planner_panel._show_hello`) into steps for the gear, the framing and the sky list (complexity 24 to 10); the tab fills in the same as before (#104).
