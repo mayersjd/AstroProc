@@ -123,6 +123,15 @@ Then double-click `setup.bat` or `setup.command`, or run `./setup.sh`. Tools tha
 are skipped. The program is built again only if the AstroProc window itself changed [[9](#ref-repo-setup_all-3)]. Run the setup
 again too if you move the AstroProc folder, so that the shortcut points to the new place.
 
+If `git pull` stops with *Your local changes to the following files would be overwritten*, and names a
+`<tool>_settings.json` you edited, move your copy aside, pull, then put it back. Git ignores that name,
+so the copy stays yours. For example, for astroplan:
+
+| System | Commands |
+|---|---|
+| Windows | `move _tools\astroplan\astroplan_settings.json astroplan_settings.mine.json`, then `git pull`, then `move astroplan_settings.mine.json _tools\astroplan\astroplan_settings.json` |
+| macOS and Linux | `mv _tools/astroplan/astroplan_settings.json astroplan_settings.mine.json`, then `git pull`, then `mv astroplan_settings.mine.json _tools/astroplan/astroplan_settings.json` |
+
 ### Setup options
 
 The three setup scripts all run `_tools/setup_all.py`, and pass it these options [[10](#ref-repo-setup_all-4)]:
@@ -165,6 +174,7 @@ AstroProc/                 the folder you unpacked or cloned (any name works)
   _tools/                  the tools, one folder each, and their guides
     astro_gear.json        your gear, saved from the Gear tab (made when you first save)
     astro_site.json        your sites, saved from the Site tab (made when you first save)
+    <tool>/<tool>_settings.json   your own settings for one tool, if you copy one from <tool>_settings.example.json
     doctor.bat, doctor.sh  the setup check (the same as Check setup in AstroProc)
   AstroProc.exe            the program (AstroProc.app on macOS, AstroProc on Linux)
   Results                  a link to your photo library's _processed folder
@@ -176,8 +186,8 @@ settings…**), and it can be on any drive. The results go into a `_processed` f
 library. The `Results` link opens it from here: AstroProc makes the link after your first run, and
 moves it when you choose another library. It never replaces a real folder that you named `Results` [[12](#ref-astrogui-resultslink)].
 
-With the source, `git pull` changes only the code: your photos, results and the program are ignored
-by Git.
+With the source, `git pull` changes only the code: your photos, results, the program, your gear and site
+files, and any `<tool>_settings.json` are ignored by Git.
 
 ## If something goes wrong
 

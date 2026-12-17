@@ -178,7 +178,8 @@ The options of `run`, written from the tool's own help:
 
 Every setting, with its default, written from the tool itself. Change one with `--set SECTION.KEY=VALUE`,
 in a settings file (`init-config FILE` writes one with every default), or in AstroProc's **Settings** tab.
-`lunarproc_settings.json` in the tool's folder is a profile that AstroProc lists.
+Copy `lunarproc_settings.example.json` to `lunarproc_settings.json` in the tool's folder to make your own
+settings file: AstroProc lists it as a profile, and git ignores it.
 
 <!-- settings: start -->
 **`general`**

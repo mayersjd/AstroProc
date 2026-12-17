@@ -240,8 +240,10 @@ class Tool:
         return next((o for o in self.options.get(command, []) if flag in o.flags), None)
 
     def settings_files(self) -> list[Path]:
-        """Settings files the tool keeps in its own folder (e.g. cometproc_settings.json)."""
-        return sorted(p for p in self.folder.glob(f"{self.name}*settings*.json") if p.is_file())
+        """Settings files kept in the tool's own folder (e.g. cometproc_settings.json, your copy of the shipped
+        cometproc_settings.example.json). The example itself isn't one: it only shows the format (#486)."""
+        return sorted(p for p in self.folder.glob(f"{self.name}*settings*.json")
+                      if p.is_file() and not p.name.endswith(".example.json"))
 
     def argv(self, args: list[str]) -> list[str]:
         if not self.launcher:

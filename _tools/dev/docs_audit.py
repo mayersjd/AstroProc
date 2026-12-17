@@ -142,13 +142,16 @@ def citation_problems(doc: Path, repo: Path = REPO) -> list[str]:
 
 def missing_files(text: str, known: set[str], code: str = "") -> list[str]:
     """Backticked file names that are neither a file in the repository nor named anywhere in its code (a
-    file a run writes is named in the code that writes it). Templates with <...> are skipped."""
+    file a run writes is named in the code that writes it), nor a file of yours whose example the repository
+    ships (astroplan_settings.json beside astroplan_settings.example.json). Templates with <...> are skipped."""
     out = []
     for name in FILE_IN_DOC.findall(text):
         if "<" in name:
             continue
         base = name.replace("\\", "/").rstrip("/").split("/")[-1]
-        if base not in known and base not in code:
+        stem, dot, ext = base.rpartition(".")
+        example = f"{stem}.example.{ext}" if dot else ""      # a file of yours whose example is shipped (#486)
+        if base not in known and base not in code and example not in known:
             out.append(name)
     return sorted(set(out))
 

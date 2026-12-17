@@ -36,6 +36,10 @@ astro_site.json
 astro_gear.json
 astro_presets.json
 
+# Each tool's own settings file is yours too: <tool>_settings.example.json shows the format, and a copy named
+# <tool>_settings.json is offered by AstroProc as that tool's settings profile
+/_tools/*/*_settings.json
+
 # Results, photos and logs never belong in the repository
 _processed/
 _plans/

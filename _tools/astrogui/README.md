@@ -97,7 +97,8 @@ Every setting the tool reports, with its default [[8](#ref-astrogui-settings_pan
   shown out of all of them.
 - A run uses the form as it is, unsaved edits included. Only what differs from the defaults goes to the
   tool, as a `--config` file.
-- **Profiles:** *Defaults*; the tool's own settings file, if it has one; and your own profiles, kept in
+- **Profiles:** *Defaults*; the tool's own settings file, `<tool>_settings.json` in its folder, if you made
+  one (some tools ship `<tool>_settings.example.json` to copy); and your own profiles, kept in
   AstroProc's data folder (`%APPDATA%\AstroProc\profiles\<tool>\` on Windows). **Save as…** makes a
   profile, and **Import…** turns any config file, such as one from `init-config`, into one.
   **Show file** reveals the profile in your file manager; **Delete** removes it after confirmation.
