@@ -123,12 +123,17 @@ def is_retired(gear: dict, setup: str | dict) -> bool:
                for part, key in (("cameras", "camera"), ("optics", "optic")))
 
 
-def normalise(data: dict) -> dict:
-    g = empty()
-    for k in PARTS + ("setups",):
-        g[k] = [dict(x) for x in (data.get(k) or []) if isinstance(x, dict) and str(x.get("name", "")).strip()]
-        for x in g[k]:
-            x["name"] = str(x["name"]).strip()
+def _named(items) -> list[dict]:
+    """Copies of the entries that are dicts with a name, the name trimmed."""
+    out = [dict(x) for x in (items or []) if isinstance(x, dict) and str(x.get("name", "")).strip()]
+    for x in out:
+        x["name"] = str(x["name"]).strip()
+    return out
+
+
+def _tidy_flags(g: dict) -> None:
+    """The old "default" key on a setup (astrocore < 0.35) becomes "locked", and a "locked" or "retired"
+    that is off is left out."""
     for x in g["setups"]:                      # the old "default" key (astrocore < 0.35) becomes "locked"
         if "default" in x:
             if _is_locked(x):
@@ -140,6 +145,13 @@ def normalise(data: dict) -> dict:
         for x in g[k]:
             if "retired" in x and x["retired"] is False:
                 x.pop("retired")
+
+
+def normalise(data: dict) -> dict:
+    g = empty()
+    for k in PARTS + ("setups",):
+        g[k] = _named(data.get(k))
+    _tidy_flags(g)
     g["folders"] = {str(k): str(v) for k, v in (data.get("folders") or {}).items() if str(v).strip()}
     for k, v in data.items():
         if k not in g:
@@ -920,31 +932,32 @@ def _match_scope_focal(scopes: list[Setup], focal: float) -> Match | None:
     return Match(None, BY_SCALE, nat) if nat else None
 
 
-def match(gear: dict, exif_camera: str | None, exif_focal_mm: float | None = None,
-          folder: str | Path | None = None) -> Match | None:
-    """Which of your setups took this capture (see the module notes), or None."""
+def _match_folder(gear: dict, folder, exif_focal_mm) -> Match | None:
+    """The setup the capture's folder names (a zoom lens set to the header's focal length), or None."""
     name = folder_setup(gear, folder)
-    if name:
-        r = resolve(gear, name)
-        if r:
-            if r.zoom and _pos(exif_focal_mm):
-                r.set_native(float(exif_focal_mm))
-            return Match(r, "folder")
-    cams = {c["name"] for c in camera_for_model(gear, exif_camera or "")}
-    if not cams:
+    r = resolve(gear, name) if name else None
+    if not r:
         return None
-    mine = [s for s in setups(gear) if s.camera_name in cams]          # retired setups are not matched
-    focal = _num(exif_focal_mm)
-    if focal and focal > 0:
-        fits = sorted(((d, i, s) for i, s in enumerate(mine) if s.is_lens
-                       for d in [_lens_fits(s, focal)] if d is not None), key=lambda t: (t[0], t[1]))
-        if fits:
-            s = fits[0][2]
-            if s.zoom:
-                s.set_native(focal)
-            return Match(s, "lens focal length")
-        return _match_scope_focal([s for s in mine if not s.is_lens], focal)
-    scopes = [s for s in mine if not s.is_lens]
+    if r.zoom and _pos(exif_focal_mm):
+        r.set_native(float(exif_focal_mm))
+    return Match(r, "folder")
+
+
+def _match_lens(mine: list[Setup], focal: float) -> Match | None:
+    """The lens setup whose focal length fits the header's best (a zoom set to it), or None."""
+    fits = sorted(((d, i, s) for i, s in enumerate(mine) if s.is_lens
+                   for d in [_lens_fits(s, focal)] if d is not None), key=lambda t: (t[0], t[1]))
+    if not fits:
+        return None
+    s = fits[0][2]
+    if s.zoom:
+        s.set_native(focal)
+    return Match(s, "lens focal length")
+
+
+def _match_no_focal(scopes: list[Setup]) -> Match | None:
+    """With no focal length in the header: the locked telescope setup, the only one, or the image
+    scale's choice among several (None: there are none)."""
     for s in scopes:
         if s.locked:
             return Match(s, LOCKED)
@@ -953,6 +966,23 @@ def match(gear: dict, exif_camera: str | None, exif_focal_mm: float | None = Non
     if len(scopes) > 1:
         return Match(None, BY_SCALE, scopes)
     return None
+
+
+def match(gear: dict, exif_camera: str | None, exif_focal_mm: float | None = None,
+          folder: str | Path | None = None) -> Match | None:
+    """Which of your setups took this capture (see the module notes), or None."""
+    m = _match_folder(gear, folder, exif_focal_mm)
+    if m:
+        return m
+    cams = {c["name"] for c in camera_for_model(gear, exif_camera or "")}
+    if not cams:
+        return None
+    mine = [s for s in setups(gear) if s.camera_name in cams]          # retired setups are not matched
+    scopes = [s for s in mine if not s.is_lens]
+    focal = _num(exif_focal_mm)
+    if focal and focal > 0:
+        return _match_lens(mine, focal) or _match_scope_focal(scopes, focal)
+    return _match_no_focal(scopes)
 
 
 # --------------------------------------------------------------------------- choosing by the image scale

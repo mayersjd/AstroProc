@@ -1,5 +1,125 @@
 # Changelog
 
+## 1.27.69
+
+- Processing one Sun, Moon or planet capture is split into smaller helpers. Results are unchanged.
+
+## 1.27.68
+
+- Assembling a disc mosaic from its panels is split into smaller helpers. Results are unchanged.
+
+## 1.27.67
+
+- Opening a capture (a video, a burst of files or one file) is split into smaller helpers. Results are unchanged.
+
+## 1.27.66
+
+- Finding bad pixels when there is no dark is split into smaller helpers. Results are unchanged.
+
+## 1.27.65
+
+- Applying hand edits to the calibration plan is split into smaller helpers. Results are unchanged.
+
+## 1.27.64
+
+- Tidying a gear file as it is read is split into smaller helpers. Results are unchanged.
+
+## 1.27.63
+
+- The timeline of a planet, Sun or Moon capture is split into smaller helpers. Results are unchanged.
+
+## 1.27.62
+
+- The sensor drift and dithering check is split into smaller helpers. Results are unchanged.
+
+## 1.27.61
+
+- Opening a set of FITS frames for the planetary, lunar and solar tools (`lucky.sources.FitsSource`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.60
+
+- Fetching the Gaia catalogue (`gaia.fetch_catalog`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.59
+
+- The advice for one light group of a night (`advisor.night_group_advice`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.58
+
+- The sub length advice (`advisor.sub_length`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.57
+
+- The deep-sky inventory run (`inventory.run_inventory`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.56
+
+- Reading a raw file's EXIF tags with exifread (`frames._read_exif_exifread`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.55
+
+- Averaging a video into FITS frames (`readers.extract_video`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.54
+
+- Fitting the Sun's and the Moon's limbs (`disks.fit_discs`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.53
+
+- Matching a capture to its gear setup (`gear.match`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.52
+
+- Star detection (`stars.detect`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.51
+
+- Solving the mosaic panels' poses from their overlaps (`mosaic.solve_poses`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.50
+
+- The dust check of a master flat (`calcheck.flat_check`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.49
+
+- Leaving out streaks that sit at the same place in several frames (`trails.drop_fixed`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.48
+
+- Finding the colour sets among lucky-imaging captures (`lucky.lrgb.colour_sets`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.47
+
+- Picking the flat and flat-dark for a lucky-imaging capture (`lucky.flats.match`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.46
+
+- The capture advice for an eclipse session (`advisor.eclipse_advice`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.45
+
+- The small TIFF tag reader used for Canon CR3 files (`frames.tiff_tags`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.44
+
+- Grading the frames of one light group (`inventory.grade_group`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.43
+
+- Finding the limb of a bright disc (`disks.limb_circle`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.42
+
+- Finding which mosaic panels overlap (`mosaic.find_pairs`) is split into smaller helpers. Results are unchanged.
+
+## 1.27.41
+
+- Writing session_health.md (`health.markdown`) is split into smaller helpers. The report is unchanged.
+
+## 1.27.40
+
+- Matching star patterns between frames (`stars.match`) is split into smaller helpers. Results are unchanged.
+
 ## 1.27.39
 
 - Checking a gear file field by field (`gear.file_problems`) is split into smaller helpers. The problems it finds are unchanged.

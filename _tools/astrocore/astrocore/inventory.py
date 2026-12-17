@@ -127,45 +127,61 @@ def assign_light_groups(frames: list[Frame], tol: float) -> dict[str, list[Frame
     return groups
 
 
+def _group_medians(good: list[Frame]) -> dict:
+    """grade_group's medians of a group's FWHM, elongation, star count and sky (NaN when none)."""
+    def med(vals):
+        v = [x for x in vals if x is not None and math.isfinite(x)]
+        return statistics.median(v) if v else float("nan")
+
+    return {"fwhm_px": med(f.fwhm_px for f in good), "elong": med(f.elong for f in good),
+            "stars": med(f.stars for f in good), "sky": med(f.sky for f in good)}
+
+
+def _reject_reasons(f: Frame, m: dict, inv: dict, relative: bool) -> list[str]:
+    """Why grade_group rejects one frame (empty when it's ok); relative compares it with the
+    group's medians m."""
+    why = []
+    if f.stars < 6:
+        why.append(f"too few stars to align ({f.stars})")
+    elif relative and f.stars < inv["reject_star_ratio"] * m["stars"]:
+        why.append(f"few stars ({f.stars} vs {m['stars']:.0f}: cloud/haze?)")
+    if relative and math.isfinite(f.fwhm_px) and f.fwhm_px > inv["reject_fwhm_ratio"] * m["fwhm_px"]:
+        why.append(f"soft (FWHM {f.fwhm_px:.1f} vs {m['fwhm_px']:.1f} px)")
+    lim = max(inv["reject_elongation"], inv["reject_elongation_ratio"] * m["elong"]) \
+        if math.isfinite(m["elong"]) else inv["reject_elongation"]
+    if math.isfinite(f.elong) and f.elong > lim:
+        why.append(f"elongated stars ({f.elong:.2f}: trailing/wind?)")
+    if relative and m["sky"] > 0 and f.sky > inv["reject_background_ratio"] * m["sky"]:
+        why.append(f"bright sky ({f.sky / m['sky']:.1f}x median)")
+    return why
+
+
+def _score_frames(good: list[Frame]) -> None:
+    """grade_group's score: average rank of sharpness (small FWHM) and transparency (many stars),
+    1 = best. Needs two frames or more."""
+    def ranks(key, reverse):
+        order = sorted(good, key=key, reverse=reverse)
+        return {id(f): i / (len(order) - 1) for i, f in enumerate(order)}
+    r1 = ranks(lambda f: f.fwhm_px if math.isfinite(f.fwhm_px) else 1e9, True)
+    r2 = ranks(lambda f: f.stars, False)
+    for f in good:
+        f.score = round((r1[id(f)] + r2[id(f)]) / 2, 3)
+
+
 def grade_group(fs: list[Frame], inv: dict) -> dict:
     """Mark poor frames of one light group as 'reject' (relative to the group's own medians)."""
     good = [f for f in fs if f.auto_class == "light"]
     if not good:
         return {}
-
-    def med(vals):
-        v = [x for x in vals if x is not None and math.isfinite(x)]
-        return statistics.median(v) if v else float("nan")
-
-    m = {"fwhm_px": med(f.fwhm_px for f in good), "elong": med(f.elong for f in good),
-         "stars": med(f.stars for f in good), "sky": med(f.sky for f in good)}
+    m = _group_medians(good)
     relative = len(good) >= 3
     for f in good:
-        why = []
-        if f.stars < 6:
-            why.append(f"too few stars to align ({f.stars})")
-        elif relative and f.stars < inv["reject_star_ratio"] * m["stars"]:
-            why.append(f"few stars ({f.stars} vs {m['stars']:.0f}: cloud/haze?)")
-        if relative and math.isfinite(f.fwhm_px) and f.fwhm_px > inv["reject_fwhm_ratio"] * m["fwhm_px"]:
-            why.append(f"soft (FWHM {f.fwhm_px:.1f} vs {m['fwhm_px']:.1f} px)")
-        lim = max(inv["reject_elongation"], inv["reject_elongation_ratio"] * m["elong"]) \
-            if math.isfinite(m["elong"]) else inv["reject_elongation"]
-        if math.isfinite(f.elong) and f.elong > lim:
-            why.append(f"elongated stars ({f.elong:.2f}: trailing/wind?)")
-        if relative and m["sky"] > 0 and f.sky > inv["reject_background_ratio"] * m["sky"]:
-            why.append(f"bright sky ({f.sky / m['sky']:.1f}x median)")
+        why = _reject_reasons(f, m, inv, relative)
         f.quality = "; ".join(why) if why else "ok"
         if why:
             f.auto_class = "reject"
-    # score: average rank of sharpness (small FWHM) and transparency (many stars), 1 = best
     if len(good) >= 2:
-        def ranks(key, reverse):
-            order = sorted(good, key=key, reverse=reverse)
-            return {id(f): i / (len(order) - 1) for i, f in enumerate(order)}
-        r1 = ranks(lambda f: f.fwhm_px if math.isfinite(f.fwhm_px) else 1e9, True)
-        r2 = ranks(lambda f: f.stars, False)
-        for f in good:
-            f.score = round((r1[id(f)] + r2[id(f)]) / 2, 3)
+        _score_frames(good)
     return m
 
 
@@ -609,6 +625,28 @@ def hand_classes(frames: list[Frame], manifest_path: Path, groups: dict, tol: fl
     return overrides, groups
 
 
+def _hand_flat(row: dict, val: str) -> None:
+    """A flat picked by hand in the plan row: the automatic pick joins the alternatives, and the
+    score shown is the hand-picked flat's own, if it was scored."""
+    # show the hand-picked flat's own fit, if it was scored
+    scored = dict(_parse_alt(a) for a in row["flat_alternatives"].split("; ") if a)
+    row["flat_alternatives"] = "; ".join(x for x in [f"{row['flat']} ({row['flat_score']})"
+                                                      if row["flat_score"] else ""] +
+                                         [a for a in row["flat_alternatives"].split("; ")
+                                          if a and _parse_alt(a)[0] != val] if x)
+    row["flat_score"] = scored.get(val, "")
+
+
+def _hand_edits(row: dict, edits: dict, hand_flat_alternatives: bool) -> None:
+    """An earlier calibration_plan.csv's hand edits applied to a group's plan row, each noted."""
+    for role, val in edits.items():
+        if hand_flat_alternatives and role == "flat" and val != row["flat"]:
+            _hand_flat(row, val)
+        row[role] = val
+        if role in PLAN_ROLES:
+            row["notes"] = (row["notes"] + "; " if row["notes"] else "") + f"{role} set by hand"
+
+
 def plan_calibration(groups: dict, sets: list, night: str, settings: dict, smalls: dict, out: Path, rep,
                      min_frames: int | None = None, hand_flat_alternatives: bool = True) -> list[dict]:
     """Each light group's calibration plan row, with the hand edits of an earlier
@@ -624,18 +662,7 @@ def plan_calibration(groups: dict, sets: list, night: str, settings: dict, small
             continue
         rep.progress(len(plan), len(groups), f"planning calibration for {name}", every_s=0)
         row = plan_group(name, fs, sets, night, settings, smalls, flat_cache)
-        for role, val in plan_over.get(name, {}).items():
-            if hand_flat_alternatives and role == "flat" and val != row["flat"]:
-                # show the hand-picked flat's own fit, if it was scored
-                scored = dict(_parse_alt(a) for a in row["flat_alternatives"].split("; ") if a)
-                row["flat_alternatives"] = "; ".join(x for x in [f"{row['flat']} ({row['flat_score']})"
-                                                                  if row["flat_score"] else ""] +
-                                                     [a for a in row["flat_alternatives"].split("; ")
-                                                      if a and _parse_alt(a)[0] != val] if x)
-                row["flat_score"] = scored.get(val, "")
-            row[role] = val
-            if role in PLAN_ROLES:
-                row["notes"] = (row["notes"] + "; " if row["notes"] else "") + f"{role} set by hand"
+        _hand_edits(row, plan_over.get(name, {}), hand_flat_alternatives)
         if min_frames is not None and n_light < min_frames:
             row["notes"] = (row["notes"] + "; " if row["notes"] else "") + \
                 f"only {n_light} frames: not stacked (stack.min_frames = {min_frames})"
@@ -687,6 +714,51 @@ def plan_summary(plan: list[dict]) -> list[dict]:
                                "flat_score", "notes")} for r in plan]
 
 
+def _measure_frames(files: list, settings: dict, workers: int, rep) -> tuple[list[Frame], dict[str, np.ndarray]]:
+    """Every raw file measured (in parallel): its Frame, and the small preview image of each frame
+    that has one, by path."""
+    gen, inv = settings["general"], settings["inventory"]
+    sat = settings["stack"]["saturation_level"]
+    frames: list[Frame] = []
+    smalls: dict[str, np.ndarray] = {}
+    for d, small in measure_all(files, process_file, (inv["star_sigma"], sat, gen["night_split_hour"],
+                                                      gen["telescope_label"]), workers, rep):
+        fr = Frame(**d)
+        frames.append(fr)
+        if small is not None:
+            smalls[fr.path] = small.astype(np.float32)
+    return frames, smalls
+
+
+def _classify_frames(frames: list[Frame], session, inv: dict) -> list[Frame]:
+    """The frames classified one by one (the folder's hint too), sorted by time, then the checks
+    that look across frames: the night's time order and darks with light in them."""
+    for fr in frames:
+        if fr.auto_class == "error":
+            continue
+        fr.auto_class = classify_single(fr, inv)
+        class_hint(fr, session, inv)
+    frames.sort(key=lambda f: (f.timestamp or "9999", f.path))
+    temporal_pass(frames)
+    reject_lit_darks(frames, inv["dark_max_lit_adu"])
+    return frames
+
+
+def _light_group_rows(groups: dict, medians: dict, min_frames: int) -> list[dict]:
+    """The summary's row for each light group: its lights and rejects, total exposure, median star
+    measures and whether it has enough lights to stack."""
+    light_groups = []
+    for name, fs in sorted(groups.items()):
+        lights = [f for f in fs if f.cls == "light"]
+        light_groups.append({
+            "group": name, "light": len(lights), "reject": sum(f.cls == "reject" for f in fs),
+            "exposure_total_s": round(sum(f.exposure_s for f in lights if math.isfinite(f.exposure_s)), 1),
+            "fwhm_px": _r(medians.get(name, {}).get("fwhm_px")), "elongation": _r(medians.get(name, {}).get("elong")),
+            "stars": _r(medians.get(name, {}).get("stars")),
+            "stacked": len(lights) >= min_frames})
+    return light_groups
+
+
 def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalSet], reporter=None) -> dict:
     from .events import Reporter
     rep = reporter or Reporter(_program())
@@ -701,24 +773,8 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
 
     from .resources import workers_for
     workers = gen["workers"] or workers_for(0.4, 16)
-    sat = settings["stack"]["saturation_level"]
-    frames: list[Frame] = []
-    smalls: dict[str, np.ndarray] = {}
-    for d, small in measure_all(files, process_file, (inv["star_sigma"], sat, gen["night_split_hour"],
-                                                      gen["telescope_label"]), workers, rep):
-        fr = Frame(**d)
-        frames.append(fr)
-        if small is not None:
-            smalls[fr.path] = small.astype(np.float32)
-
-    for fr in frames:
-        if fr.auto_class == "error":
-            continue
-        fr.auto_class = classify_single(fr, inv)
-        class_hint(fr, session, inv)
-    frames.sort(key=lambda f: (f.timestamp or "9999", f.path))
-    temporal_pass(frames)
-    reject_lit_darks(frames, inv["dark_max_lit_adu"])
+    frames, smalls = _measure_frames(files, settings, workers, rep)
+    frames = _classify_frames(frames, session, inv)
 
     groups = assign_light_groups(frames, inv["exposure_tolerance"])
     medians = {name: grade_group(fs, inv) for name, fs in groups.items()}
@@ -736,15 +792,7 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
 
     sheets = write_records(frames, plan, sets, library_sets, smalls, out, manifest_path, inv)
 
-    light_groups = []
-    for name, fs in sorted(groups.items()):
-        lights = [f for f in fs if f.cls == "light"]
-        light_groups.append({
-            "group": name, "light": len(lights), "reject": sum(f.cls == "reject" for f in fs),
-            "exposure_total_s": round(sum(f.exposure_s for f in lights if math.isfinite(f.exposure_s)), 1),
-            "fwhm_px": _r(medians.get(name, {}).get("fwhm_px")), "elongation": _r(medians.get(name, {}).get("elong")),
-            "stars": _r(medians.get(name, {}).get("stars")),
-            "stacked": len(lights) >= min_frames})
+    light_groups = _light_group_rows(groups, medians, min_frames)
     summary = {
         "status": "ok",
         "source": str(session.target), "night": session.night,

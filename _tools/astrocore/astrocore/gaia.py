@@ -94,19 +94,11 @@ def _ask(params: dict, timeout_s: float) -> tuple[str | None, list[str], str]:
     return None, errors, ""
 
 
-def fetch_catalog(ra: float, dec: float, radius_deg: float, mag_limit: float, cache_dir: Path | None,
-                  timeout_s: float = 120) -> dict:
-    params = {"-source": "I/355/gaiadr3", "-out": "RA_ICRS,DE_ICRS,Gmag,BP-RP", "-c": f"{ra:.5f} {dec:+.5f}",
-              "-c.rd": f"{radius_deg:.4f}", "-out.max": "20000", "Gmag": f"<{mag_limit:.1f}"}
-    key = hashlib.sha1(json.dumps(params, sort_keys=True).encode()).hexdigest()[:16]
-    cached = cache_dir / f"gaia_{key}.tsv" if cache_dir else None
-    if cached and cached.exists():
-        stars = parse_vizier(cached.read_text(encoding="utf-8"))
-        if stars:
-            return {"ok": True, "stars": stars, "source": f"cache {cached.name}"}
+def _ask_tiles(params: dict, ra: float, dec: float, radius_deg: float,
+               timeout_s: float) -> tuple[list[str], list[str]] | None:
+    """Each tile's answer and the servers that gave them, or None when a tile could not be fetched from
+    any server (then Gaia is taken to be offline for the rest of the run)."""
     global _OFFLINE
-    if _OFFLINE:
-        return {"ok": False, "error": _OFFLINE}
     texts, hosts, errors = [], [], []
     for tra, tdec, trad in _tiles(ra, dec, radius_deg):
         p = dict(params, **{"-c": f"{tra:.5f} {tdec:+.5f}", "-c.rd": f"{trad:.4f}"})
@@ -117,9 +109,13 @@ def fetch_catalog(ra: float, dec: float, radius_deg: float, mag_limit: float, ca
         if text is None:
             _OFFLINE = ("Gaia (VizieR) not reachable on any of its servers -- is Python allowed through the "
                         "firewall? (" + "; ".join(errors[-len(MIRRORS):]) + ")")
-            return {"ok": False, "error": _OFFLINE}
+            return None
         texts.append(text)
-    # one table: the first answer's header, then every answer's rows, each star once
+    return texts, hosts
+
+
+def _merge_answers(texts: list[str]) -> str:
+    """One table: the first answer's header, then every answer's rows, each star once."""
     seen, rows, header = set(), [], None
     for text in texts:
         lines = [ln for ln in text.splitlines() if ln.strip() and not ln.startswith("#")]
@@ -137,7 +133,26 @@ def fetch_catalog(ra: float, dec: float, radius_deg: float, mag_limit: float, ca
             if k not in seen:
                 seen.add(k)
                 rows.append(ln)
-    text = "\n".join((header or []) + rows) + "\n"
+    return "\n".join((header or []) + rows) + "\n"
+
+
+def fetch_catalog(ra: float, dec: float, radius_deg: float, mag_limit: float, cache_dir: Path | None,
+                  timeout_s: float = 120) -> dict:
+    params = {"-source": "I/355/gaiadr3", "-out": "RA_ICRS,DE_ICRS,Gmag,BP-RP", "-c": f"{ra:.5f} {dec:+.5f}",
+              "-c.rd": f"{radius_deg:.4f}", "-out.max": "20000", "Gmag": f"<{mag_limit:.1f}"}
+    key = hashlib.sha1(json.dumps(params, sort_keys=True).encode()).hexdigest()[:16]
+    cached = cache_dir / f"gaia_{key}.tsv" if cache_dir else None
+    if cached and cached.exists():
+        stars = parse_vizier(cached.read_text(encoding="utf-8"))
+        if stars:
+            return {"ok": True, "stars": stars, "source": f"cache {cached.name}"}
+    if _OFFLINE:
+        return {"ok": False, "error": _OFFLINE}
+    got = _ask_tiles(params, ra, dec, radius_deg, timeout_s)
+    if got is None:
+        return {"ok": False, "error": _OFFLINE}
+    texts, hosts = got
+    text = _merge_answers(texts)
     stars = parse_vizier(text)
     if not stars:
         return {"ok": False, "error": "no Gaia stars in the answer"}

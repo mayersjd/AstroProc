@@ -359,41 +359,64 @@ SER_CFA = {8: "RGGB", 9: "GRBG", 10: "GBRG", 11: "BGGR"}
 
 # --------------------------------------------------------------------------- video -> FITS frames
 
+def _video_source(path: Path):
+    """A video's frames as (index, image, time) with its Bayer pattern, frame rate (None for SER:
+    the timestamps give it), camera name and start time."""
+    if path.suffix.lower() == ".ser":
+        hd = read_ser_header(path)
+        return ser_frames(path), SER_CFA.get(hd["color"]), None, hd["instrument"] or "SER camera", hd["date_utc"]
+    import cv2
+    cap = cv2.VideoCapture(str(path))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    start = dt.datetime.utcfromtimestamp(os.path.getmtime(path)) - dt.timedelta(seconds=n / fps)
+
+    def gen():
+        i = 0
+        while True:
+            ok, f = cap.read()
+            if not ok:
+                break
+            yield i, f[..., ::-1].astype(np.float32) * 257.0, start + dt.timedelta(seconds=i / fps)
+            i += 1
+    return gen(), None, fps, "video", start
+
+
+def _video_frame_header(img: np.ndarray, n_acc: int, t_first, t_last, step, fps_guess, start, camera: str,
+                        cfa, path: Path) -> dict:
+    """The FITS header of one averaged video frame."""
+    # from the first frame's start to the last frame's end
+    span = ((t_last - t_first).total_seconds() + (step or 0.0)) if (t_first and t_last) else \
+        n_acc / (fps_guess or 1)
+    exp = max(span, n_acc / (fps_guess or 30.0))
+    return {"EXPTIME": round(exp, 4), "DATE-OBS": (t_first or start).isoformat(timespec="milliseconds")
+            if (t_first or start) else None, "INSTRUME": camera, "NFRAMES": n_acc, "IMAGETYP": "Light",
+            "BAYERPAT": cfa if (img.ndim == 2 and cfa) else ("RGGB" if img.ndim == 3 else None),
+            "SRCVIDEO": path.name}
+
+
+def _reuse_frames(out_dir: Path, stamp: Path, key: str) -> list[Path] | None:
+    """The frames already extracted from this video (None: there are none, or they are from another
+    version of it or other settings, and are deleted)."""
+    done = sorted(out_dir.glob("*.fits"))
+    if done and stamp.exists() and stamp.read_text(encoding="utf-8") == key:
+        return done
+    for f in done:
+        f.unlink()
+    return None
+
+
 def extract_video(path: Path, out_dir: Path, seconds_per_frame: float, reporter=None) -> list[Path]:
     """Average every `seconds_per_frame` of a video into one FITS frame. Returns the frames
     (re-uses them if the video hasn't changed since)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = out_dir / "source.txt"
     key = f"{path}|{os.path.getsize(path)}|{int(os.path.getmtime(path))}|{seconds_per_frame}"
-    done = sorted(out_dir.glob("*.fits"))
-    if done and stamp.exists() and stamp.read_text(encoding="utf-8") == key:
+    done = _reuse_frames(out_dir, stamp, key)
+    if done:
         return done
-    for f in done:
-        f.unlink()
     written = []
-    if path.suffix.lower() == ".ser":
-        hd = read_ser_header(path)
-        frames = ser_frames(path)
-        cfa = SER_CFA.get(hd["color"])
-        fps_guess = None
-        camera = hd["instrument"] or "SER camera"
-        start = hd["date_utc"]
-    else:
-        import cv2
-        cap = cv2.VideoCapture(str(path))
-        fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-        n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-        start = dt.datetime.utcfromtimestamp(os.path.getmtime(path)) - dt.timedelta(seconds=n / fps)
-
-        def gen():
-            i = 0
-            while True:
-                ok, f = cap.read()
-                if not ok:
-                    break
-                yield i, f[..., ::-1].astype(np.float32) * 257.0, start + dt.timedelta(seconds=i / fps)
-                i += 1
-        frames, cfa, fps_guess, camera = gen(), None, fps, "video"
+    frames, cfa, fps_guess, camera, start = _video_source(path)
     acc, n_acc, t_first, t_last, idx = None, 0, None, None, 0
     step = 1.0 / fps_guess if fps_guess else None       # seconds per video frame (from the timestamps for SER)
 
@@ -403,14 +426,7 @@ def extract_video(path: Path, out_dir: Path, seconds_per_frame: float, reporter=
             return
         img = acc / n_acc
         mosaic = img if img.ndim == 2 else rgb_to_mosaic(img)
-        # from the first frame's start to the last frame's end
-        span = ((t_last - t_first).total_seconds() + (step or 0.0)) if (t_first and t_last) else \
-            n_acc / (fps_guess or 1)
-        exp = max(span, n_acc / (fps_guess or 30.0))
-        hdr = {"EXPTIME": round(exp, 4), "DATE-OBS": (t_first or start).isoformat(timespec="milliseconds")
-               if (t_first or start) else None, "INSTRUME": camera, "NFRAMES": n_acc, "IMAGETYP": "Light",
-               "BAYERPAT": cfa if (img.ndim == 2 and cfa) else ("RGGB" if img.ndim == 3 else None),
-               "SRCVIDEO": path.name}
+        hdr = _video_frame_header(img, n_acc, t_first, t_last, step, fps_guess, start, camera, cfa, path)
         out = out_dir / f"{path.stem}_{idx:04d}.fits"
         write_fits(out, mosaic, hdr)
         written.append(out)

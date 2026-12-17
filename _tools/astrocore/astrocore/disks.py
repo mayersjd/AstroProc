@@ -153,16 +153,9 @@ def lit_region(lum: np.ndarray, smooth: float = 2.0, min_snr: float = 6.0, frac:
             "area": int(st[i, 4])}
 
 
-def fit_discs(lum: np.ndarray, r_sun: float | None = None, r_sun_range=None, moon_ratio: float | None = None,
-              moon_ratio_range=(0.9, 1.15), smooth: float = 2.0, tol: float | None = None, seed: int = 0,
-              frac: float = 0.5) -> dict:
-    """Fit the Sun's and the Moon's limbs in one frame.
-
-    Returns {"ok", "sun": {...}, "moon": {...} or None, "reason"}.
-    """
-    reg = lit_region(lum, smooth, frac=0.5)
-    if reg is None:
-        return {"ok": False, "reason": "no lit disc found"}
+def _limb_points(lum: np.ndarray, reg: dict, smooth: float, r_sun, r_sun_range, seed: int) -> np.ndarray:
+    """The outline points of the lit region that may be limbs: sharp edges near its half-brightness
+    outline, away from the frame's border (at most 5000, a random sample)."""
     comp = reg["mask"]
     h, w = comp.shape
     # outline points: sharp edges (the Sun's limb, the Moon's limb). A soft
@@ -181,6 +174,48 @@ def fit_discs(lum: np.ndarray, r_sun: float | None = None, r_sun_range=None, moo
     pts = pts[~edge]
     if len(pts) > 5000:
         pts = pts[np.random.default_rng(seed).choice(len(pts), 5000, replace=False)]
+    return pts
+
+
+def _fit_moon(rest: np.ndarray, lit: np.ndarray, sun: dict, moon_ratio, moon_ratio_range, tol: float,
+              rng) -> dict | None:
+    """The Moon's limb among the outline points the Sun's fit left over, or None when there is none
+    (too few points, or a circle that does not cut into the Sun's disc as the Moon would)."""
+    if len(rest) < 30:
+        return None
+    if moon_ratio:
+        moon = _ransac(rest, lit, False, r=sun["r"] * moon_ratio, tol=tol, rng=rng)
+    else:
+        moon = _ransac(rest, lit, False, r_range=(sun["r"] * moon_ratio_range[0], sun["r"] * moon_ratio_range[1]),
+                       tol=tol, rng=rng)
+    if moon is None:
+        return None
+    # the Moon's visible edge must lie on the Sun's disc, and the two
+    # circles must overlap; otherwise it is noise on a full disc
+    inl = rest[moon["mask"]]
+    on_sun = np.mean(np.hypot(inl[:, 0] - sun["cx"], inl[:, 1] - sun["cy"]) < sun["r"] - tol)
+    dcen = math.hypot(moon["cx"] - sun["cx"], moon["cy"] - sun["cy"])
+    # (the Moon may also lie wholly inside the Sun: annular eclipse)
+    inside = moon["r"] < sun["r"] and dcen <= sun["r"] - moon["r"]
+    if (moon["inliers"] < 40 or moon["span_deg"] < 20 or on_sun < 0.9
+            or not (abs(moon["r"] - sun["r"]) < dcen < moon["r"] + sun["r"] or inside)):
+        return None
+    return moon
+
+
+def fit_discs(lum: np.ndarray, r_sun: float | None = None, r_sun_range=None, moon_ratio: float | None = None,
+              moon_ratio_range=(0.9, 1.15), smooth: float = 2.0, tol: float | None = None, seed: int = 0,
+              frac: float = 0.5) -> dict:
+    """Fit the Sun's and the Moon's limbs in one frame.
+
+    Returns {"ok", "sun": {...}, "moon": {...} or None, "reason"}.
+    """
+    reg = lit_region(lum, smooth, frac=0.5)
+    if reg is None:
+        return {"ok": False, "reason": "no lit disc found"}
+    comp = reg["mask"]
+    h, w = comp.shape
+    pts = _limb_points(lum, reg, smooth, r_sun, r_sun_range, seed)
     ys, xs = np.nonzero(comp)
     rng = np.random.default_rng(seed)
     pick = rng.choice(len(xs), min(600, len(xs)), replace=False)
@@ -192,25 +227,7 @@ def fit_discs(lum: np.ndarray, r_sun: float | None = None, r_sun_range=None, moo
     sun = _ransac(pts, lit, True, r=r_sun, r_range=r_sun_range, tol=tol, rng=rng)
     if sun is None or sun["span_deg"] < 60:
         return {"ok": False, "reason": "Sun's limb not found", "lit_snr": reg["snr"]}
-    rest = pts[~sun["mask"]]
-    moon = None
-    if len(rest) >= 30:
-        if moon_ratio:
-            moon = _ransac(rest, lit, False, r=sun["r"] * moon_ratio, tol=tol, rng=rng)
-        else:
-            moon = _ransac(rest, lit, False, r_range=(sun["r"] * moon_ratio_range[0], sun["r"] * moon_ratio_range[1]),
-                           tol=tol, rng=rng)
-        if moon is not None:
-            # the Moon's visible edge must lie on the Sun's disc, and the two
-            # circles must overlap; otherwise it is noise on a full disc
-            inl = rest[moon["mask"]]
-            on_sun = np.mean(np.hypot(inl[:, 0] - sun["cx"], inl[:, 1] - sun["cy"]) < sun["r"] - tol)
-            dcen = math.hypot(moon["cx"] - sun["cx"], moon["cy"] - sun["cy"])
-            # (the Moon may also lie wholly inside the Sun: annular eclipse)
-            inside = moon["r"] < sun["r"] and dcen <= sun["r"] - moon["r"]
-            if (moon["inliers"] < 40 or moon["span_deg"] < 20 or on_sun < 0.9
-                    or not (abs(moon["r"] - sun["r"]) < dcen < moon["r"] + sun["r"] or inside)):
-                moon = None
+    moon = _fit_moon(pts[~sun["mask"]], lit, sun, moon_ratio, moon_ratio_range, tol, rng)
     for d in (sun, moon):
         if d is not None:
             d.pop("mask", None)
@@ -226,6 +243,59 @@ def _circle_lsq(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
     A = np.c_[2 * x, 2 * y, np.ones_like(x)]
     (cx, cy, c), *_ = np.linalg.lstsq(A, x ** 2 + y ** 2, rcond=None)
     return float(cx), float(cy), float(math.sqrt(max(c + cx ** 2 + cy ** 2, 0.0)))
+
+
+def _limb_point(img: np.ndarray, cx: float, cy: float, r: float, rr: np.ndarray, bands: tuple,
+                w: int, n_wedge: int, rays: int, in_frame: bool, at_edge: bool) -> tuple | None:
+    """limb_circle's limb point in wedge w and the disc's level just inside it less the sky's, or
+    None (its rays leave the frame with in_frame, it's behind the Moon, or no half-way point)."""
+    from scipy import ndimage
+    inside, outside, near, edge_in = bands
+    a = (w + (np.arange(rays) + 0.5) / rays) * 2 * math.pi / n_wedge
+    xs = cx + rr[None, :] * np.cos(a)[:, None]
+    ys = cy + rr[None, :] * np.sin(a)[:, None]
+    if in_frame and (xs.min() < 0 or ys.min() < 0 or xs.max() > img.shape[1] - 1 or ys.max() > img.shape[0] - 1):
+        return None                                                              # off the frame
+    p = ndimage.map_coordinates(img, [ys.ravel(), xs.ravel()], order=1, mode="nearest")
+    p = ndimage.gaussian_filter1d(p.reshape(rays, -1).mean(0), 4)                # 1 px
+    inner, outer = float(np.median(p[inside])), float(np.median(p[outside]))
+    if inner <= 0 or inner < 2 * max(outer, 1e-12):
+        return None                                                              # behind the Moon
+    if at_edge:
+        inner = float(np.percentile(p[edge_in], 90))
+    half = 0.5 * (inner + outer)
+    i = np.where((p[:-1] >= half) & (p[1:] < half) & near)[0]
+    if len(i) == 0:
+        return None
+    k = i[np.argmin(np.abs(rr[i] - r))]
+    rk = rr[k] + (p[k] - half) / (p[k] - p[k + 1]) * 0.25
+    am = (w + 0.5) * 2 * math.pi / n_wedge
+    return (cx + rk * math.cos(am), cy + rk * math.sin(am)), inner - outer
+
+
+def _lit_wedges(found: dict, n_wedge: int, lit_share: float | None, guard: int) -> dict:
+    """limb_circle's wedges left after lit_share and guard (see there)."""
+    if lit_share and found:
+        top = float(np.percentile([v[1] for v in found.values()], 90))
+        found = {w: v for w, v in found.items() if v[1] >= lit_share * top}
+    if guard and found:
+        found = {w: v for w, v in found.items()
+                 if all(((w + d) % n_wedge) in found for d in range(-guard, guard + 1))}
+    return found
+
+
+def _limb_fit(P: np.ndarray) -> tuple | None:
+    """A circle through limb points with outliers rejected (three rounds): (circle, residuals,
+    the points kept), or None when fewer than 10 are kept."""
+    keep = np.ones(len(P), bool)
+    for _k in range(3):
+        c = _circle_lsq(P[keep, 0], P[keep, 1])
+        res = np.hypot(P[:, 0] - c[0], P[:, 1] - c[1]) - c[2]
+        mad = 1.4826 * float(np.median(np.abs(res[keep] - np.median(res[keep])))) + 1e-6
+        keep = np.abs(res) < 3 * mad + 0.5
+        if keep.sum() < 10:
+            return None
+    return c, res, keep
 
 
 def limb_circle(lum: np.ndarray, cx: float, cy: float, r: float, n_wedge: int = 72, rays: int = 15,
@@ -251,56 +321,28 @@ def limb_circle(lum: np.ndarray, cx: float, cy: float, r: float, n_wedge: int = 
     (the 90th percentile within a band's width of it), not a band further in: a Moon away from full
     is brightest at its limb and the Sun darkest there, so a level from further in puts the half-way
     point out or in by a few tenths of a percent."""
-    from scipy import ndimage
     img = np.asarray(lum, dtype=np.float64)
     pad = max(6.0, 0.04 * r)                        # inside/outside reference bands, px
     res = keep = None
     for _ in range(iters):
         rr = np.arange(r - 2.2 * pad, r + 2.2 * pad, 0.25)
-        inside = (rr > r - 1.8 * pad) & (rr < r - 0.8 * pad)
-        outside = (rr > r + 0.8 * pad) & (rr < r + 1.8 * pad)
-        near = (rr[:-1] > r - 0.8 * pad) & (rr[:-1] < r + 0.8 * pad)
-        edge_in = (rr > r - 1.0 * pad) & (rr < r - 0.2 * pad)
+        bands = ((rr > r - 1.8 * pad) & (rr < r - 0.8 * pad),           # inside
+                 (rr > r + 0.8 * pad) & (rr < r + 1.8 * pad),           # outside
+                 (rr[:-1] > r - 0.8 * pad) & (rr[:-1] < r + 0.8 * pad),  # near
+                 (rr > r - 1.0 * pad) & (rr < r - 0.2 * pad))           # edge_in
         found = {}                     # wedge -> (limb point, the disc's level just inside)
         for w in range(n_wedge):
-            a = (w + (np.arange(rays) + 0.5) / rays) * 2 * math.pi / n_wedge
-            xs = cx + rr[None, :] * np.cos(a)[:, None]
-            ys = cy + rr[None, :] * np.sin(a)[:, None]
-            if in_frame and (xs.min() < 0 or ys.min() < 0 or xs.max() > img.shape[1] - 1 or ys.max() > img.shape[0] - 1):
-                continue                                                         # off the frame
-            p = ndimage.map_coordinates(img, [ys.ravel(), xs.ravel()], order=1, mode="nearest")
-            p = ndimage.gaussian_filter1d(p.reshape(rays, -1).mean(0), 4)        # 1 px
-            inner, outer = float(np.median(p[inside])), float(np.median(p[outside]))
-            if inner <= 0 or inner < 2 * max(outer, 1e-12):
-                continue                                                         # behind the Moon
-            if at_edge:
-                inner = float(np.percentile(p[edge_in], 90))
-            half = 0.5 * (inner + outer)
-            i = np.where((p[:-1] >= half) & (p[1:] < half) & near)[0]
-            if len(i) == 0:
-                continue
-            k = i[np.argmin(np.abs(rr[i] - r))]
-            rk = rr[k] + (p[k] - half) / (p[k] - p[k + 1]) * 0.25
-            am = (w + 0.5) * 2 * math.pi / n_wedge
-            found[w] = ((cx + rk * math.cos(am), cy + rk * math.sin(am)), inner - outer)
-        if lit_share and found:
-            top = float(np.percentile([v[1] for v in found.values()], 90))
-            found = {w: v for w, v in found.items() if v[1] >= lit_share * top}
-        if guard and found:
-            found = {w: v for w, v in found.items()
-                     if all(((w + d) % n_wedge) in found for d in range(-guard, guard + 1))}
+            hit = _limb_point(img, cx, cy, r, rr, bands, w, n_wedge, rays, in_frame, at_edge)
+            if hit is not None:
+                found[w] = hit
+        found = _lit_wedges(found, n_wedge, lit_share, guard)
         pts = [v[0] for _, v in sorted(found.items())]
         if len(pts) < 10:
             return None
-        P = np.array(pts)
-        keep = np.ones(len(P), bool)
-        for _k in range(3):
-            c = _circle_lsq(P[keep, 0], P[keep, 1])
-            res = np.hypot(P[:, 0] - c[0], P[:, 1] - c[1]) - c[2]
-            mad = 1.4826 * float(np.median(np.abs(res[keep] - np.median(res[keep])))) + 1e-6
-            keep = np.abs(res) < 3 * mad + 0.5
-            if keep.sum() < 10:
-                return None
+        fit = _limb_fit(np.array(pts))
+        if fit is None:
+            return None
+        c, res, keep = fit
         cx, cy, r = c
     return {"cx": cx, "cy": cy, "r": r, "points": int(keep.sum()),
             "span_deg": round(float(keep.sum()) * 360.0 / n_wedge, 1), "rms": float(np.std(res[keep]))}

@@ -668,9 +668,25 @@ class FitsSource:
         self._index = []                       # (file number, plane or None)
         self._hdrs = []
         self._maps = {}
+        shape0 = self._read_headers()
+        hdr0, _, _, colour, _ = self._hdrs[0]
+        self.height, self.width = shape0[0], shape0[1]
+        self.channels = 3 if colour else 1
+        self._set_bayer(hdr0, colour)
+        self.bitpix = int(hdr0["BITPIX"])
+        self.max_value = 255 if self.bitpix == 8 else 65535
+        self.depth = 8 if self.bitpix == 8 else 16
+        self.n_frames = len(self._index)
+        self.path = self.paths[0]
+        self.fps = None
+        self.meta = self._meta(hdr0)
+
+    def _read_headers(self) -> tuple[int, int, bool]:
+        """Every file's header, and the frames it holds (a cube's planes) in self._index; files of
+        another size than the first are skipped. Returns the first file's (height, width, colour)."""
         shape0 = None
-        for _k, p in enumerate(self.paths):
-            hdr, off = _readers.read_fits_header(p)
+        for p in self.paths:
+            hdr, off = self._readers.read_fits_header(p)
             naxis = int(hdr.get("NAXIS", 0))
             if naxis < 2:
                 raise ValueError(f"{p}: no image in the primary HDU")
@@ -687,21 +703,15 @@ class FitsSource:
             n = 1 if (naxis == 2 or colour) else dims[2]
             for j in range(n):
                 self._index.append((len(self._hdrs) - 1, None if (naxis == 2 or colour) else j))
-        hdr0, _, _, colour, _ = self._hdrs[0]
-        self.height, self.width = shape0[0], shape0[1]
-        self.channels = 3 if colour else 1
-        cfa = None if colour else _readers.fits_cfa(hdr0)
+        return shape0
+
+    def _set_bayer(self, hdr0, colour: bool) -> None:
+        """The Bayer pattern from the first header (flipped for ROWORDER BOTTOM-UP), and the flip."""
+        cfa = None if colour else self._readers.fits_cfa(hdr0)
         self.bayer = _bayer_name(cfa) if cfa else None
         self._flip = str(hdr0.get("ROWORDER", "")).upper() == "BOTTOM-UP"
         if self._flip and self.bayer:
             self.bayer = _bayer_name(np.array(cfa)[::-1])
-        self.bitpix = int(hdr0["BITPIX"])
-        self.max_value = 255 if self.bitpix == 8 else 65535
-        self.depth = 8 if self.bitpix == 8 else 16
-        self.n_frames = len(self._index)
-        self.path = self.paths[0]
-        self.fps = None
-        self.meta = self._meta(hdr0)
 
     @staticmethod
     def _meta(hdr):
@@ -796,29 +806,33 @@ def cut_short(src) -> str | None:
     return None
 
 
-def open_source(path_or_paths, bayer_hint=None):
-    """Open a capture. A list of paths is a sequence (a burst) of one kind: images, camera raw files
-    or FITS files; a list holding one video is that video. Mixed kinds are refused."""
-    if isinstance(path_or_paths, (list, tuple)):
-        paths = [Path(p) for p in path_or_paths]
-        if not paths:
-            raise ValueError("no files to open")
-        kinds = {_kind_of(p.suffix.lower()) for p in paths}
-        if kinds == {"video"} and len(paths) == 1:
-            return open_source(paths[0], bayer_hint=bayer_hint)
-        if len(kinds) > 1:
-            raise ValueError("cannot combine " + " and ".join(sorted(k or "unknown files" for k in kinds))
-                             + " in one capture")
-        kind = kinds.pop()
-        if kind == "raw":
-            return RawSource(paths)
-        if kind == "fits":
-            return FitsSource(paths)
-        if kind == "images":
-            return ImageSequenceSource(paths)
-        raise ValueError(f"unsupported file type: {paths[0]}" if kind is None
-                         else "a capture is one video; open them one at a time")
-    p = Path(path_or_paths)
+def _open_sequence(paths: list, bayer_hint):
+    """A list of paths opened as one capture: a sequence of one kind, or a list holding one video."""
+    if not paths:
+        raise ValueError("no files to open")
+    kinds = {_kind_of(p.suffix.lower()) for p in paths}
+    if kinds == {"video"} and len(paths) == 1:
+        return _open_file(paths[0], bayer_hint)
+    if len(kinds) > 1:
+        raise ValueError("cannot combine " + " and ".join(sorted(k or "unknown files" for k in kinds))
+                         + " in one capture")
+    return _sequence_of(kinds.pop(), paths)
+
+
+def _sequence_of(kind, paths: list):
+    """A sequence of files of one kind as its capture source."""
+    if kind == "raw":
+        return RawSource(paths)
+    if kind == "fits":
+        return FitsSource(paths)
+    if kind == "images":
+        return ImageSequenceSource(paths)
+    raise ValueError(f"unsupported file type: {paths[0]}" if kind is None
+                     else "a capture is one video; open them one at a time")
+
+
+def _open_file(p: Path, bayer_hint):
+    """One file opened as a capture, by its extension."""
     ext = p.suffix.lower()
     if ext == ".ser":
         return SerSource(p, bayer_override=None)
@@ -837,3 +851,11 @@ def open_source(path_or_paths, bayer_hint=None):
     if kind == "images":
         return ImageSequenceSource([p])
     raise ValueError(f"unsupported file type: {p}")
+
+
+def open_source(path_or_paths, bayer_hint=None):
+    """Open a capture. A list of paths is a sequence (a burst) of one kind: images, camera raw files
+    or FITS files; a list holding one video is that video. Mixed kinds are refused."""
+    if isinstance(path_or_paths, (list, tuple)):
+        return _open_sequence([Path(p) for p in path_or_paths], bayer_hint)
+    return _open_file(Path(path_or_paths), bayer_hint)
