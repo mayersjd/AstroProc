@@ -242,8 +242,6 @@ serve as regression data for telling a comet from a star.
 - **queued: overexposed captures.** (#311) A disc saturated in the video has no detail to recover and comes out
   flat. The report and the index say so, and the ring where the channels clip takes the disc's colour;
   still to do: consider skipping such captures when a better one of the same night exists.
-- **queued: a slight bright rim inside the limb** (#313) on some results; and RGB alignment falls back to the
-  discs' centroids on smooth phone discs (shifts of a pixel or two that may not be real).
 - **idea (tier 2, effort S): the truth test's calibration grid** extended to finer r0 below 13 mm, for captures blurrier
   than any point of today's grid.
 - **queued: Mars across nights.** (#315) Derotation combines a night's stacks; Mars turns only 15 degrees an
