@@ -714,6 +714,30 @@ def plan_summary(plan: list[dict]) -> list[dict]:
                                "flat_score", "notes")} for r in plan]
 
 
+def manifest_pixels(rows: list[dict]) -> int:
+    """The largest frame's sensor pixels among manifest rows (their width and height), for sizing
+    worker processes; resources.DEFAULT_PIXELS when no row has a size."""
+    from .resources import DEFAULT_PIXELS
+    px = 0
+    for r in rows:
+        try:
+            px = max(px, int(float(r.get("width") or 0)) * int(float(r.get("height") or 0)))
+        except (TypeError, ValueError):
+            continue
+    return px or DEFAULT_PIXELS
+
+
+def _inventory_workers(files: list, gen: dict, rep) -> int:
+    """How many raw files to measure at once, sized from the first file's pixel count (measured
+    memory per pixel: resources.BYTES_PER_PX["frame_inventory"])."""
+    from .resources import DEFAULT_PIXELS, plan
+    try:
+        px = int(np.prod(_frames.read_mosaic(Path(files[0][0]))[0].shape))
+    except Exception:  # noqa: BLE001 - an unreadable first file: the measuring reports it
+        px = DEFAULT_PIXELS
+    return plan("frame_inventory", px, gen["workers"], cap=16, reporter=rep, what="inventory")
+
+
 def _measure_frames(files: list, settings: dict, workers: int, rep) -> tuple[list[Frame], dict[str, np.ndarray]]:
     """Every raw file measured (in parallel): its Frame, and the small preview image of each frame
     that has one, by path."""
@@ -771,8 +795,7 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
     if not files:
         return {"status": "no_raw_files", "source": str(session.target)}
 
-    from .resources import workers_for
-    workers = gen["workers"] or workers_for(0.4, 16)
+    workers = _inventory_workers(files, gen, rep)
     frames, smalls = _measure_frames(files, settings, workers, rep)
     frames = _classify_frames(frames, session, inv)
 
