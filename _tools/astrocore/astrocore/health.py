@@ -621,19 +621,11 @@ def capture_report(fs, tool: str, title: str = "", times=None, fps: float | None
         basis="each frame's sharpness grade, brightness, position in the frame and whether the target was found")
 
 
-def capture_findings(t, ok, quality, level, x, y, frame=None, surface: bool = False) -> list[dict]:
-    """The timeline of a capture (seconds from its start); see capture_report."""
+def _capture_sky_findings(t, quality, level, w: int, clock: Clock) -> list[dict]:
+    """Cloud (the target dimmed), seeing that worsened for a while, and a steady rise or fall in
+    sharpness through a capture, from the brightness and sharpness smoothed over `w` frames."""
     n = len(t)
-    clock = Clock(None)
     out: list[dict] = []
-    if n < MIN_FRAMES:
-        return out
-    w = int(max(5, min(51, n // 20))) | 1
-    lost_min = max(MIN_RUN, int(0.02 * n))
-    for sp in runs(~np.asarray(ok, bool), lost_min):
-        msg = (f"the target was not found in {sp[1] - sp[0] + 1} frames {_when(t, sp, clock, n)}: it left the "
-               "frame, or cloud covered it")
-        out.append(finding("lost", msg, "", t, sp, clock))
     lvs, qs = smooth(level, w), smooth(quality, w)
     base_l, base_q = _pct(lvs, 80), _pct(qs, 50)
     r_cloud = runs(np.isfinite(lvs) & (lvs < LEVEL_DROP * base_l), max(MIN_RUN, w)) if base_l > 0 else []
@@ -656,26 +648,51 @@ def capture_findings(t, ok, quality, level, x, y, frame=None, surface: bool = Fa
                    "the seeing improved, or the target rose higher")
             msg = f"sharpness {word} steadily, {abs(ch):.0%} through the capture ({duration(t[-1])}): {why}"
             out.append(finding("seeing_trend", msg, "", t, (0, n - 1), clock, change=ch, correlation=r))
+    return out
+
+
+def _capture_motion_findings(t, x, y, frame, clock: Clock) -> list[dict]:
+    """Jumps of the target in the frame (the mount nudged or re-centred) and a drift across it over a
+    capture (tracking or polar alignment)."""
+    out: list[dict] = []
+    good = np.isfinite(x) & np.isfinite(y)
+    if good.sum() >= MIN_FRAMES and np.ptp(t[good]) > 0:
+        gx, gy, gt = x[good], y[good], t[good]
+        steps = np.hypot(np.diff(gx), np.diff(gy))
+        usual = float(np.median(steps)) if steps.size else 0.0
+        size = float(min(frame))
+        for i, s in enumerate(steps):
+            if s > max(0.05 * size, 8 * usual, 10.0):
+                out.append(finding("jump", f"the target jumped {s:.0f} px at {clock.label(gt[i + 1])}: the mount "
+                                           "was nudged or re-centred", "", gt, (i + 1, i + 1), clock, px=float(s)))
+        dx, dy = float(gx[-1] - gx[0]), float(gy[-1] - gy[0])
+        net = math.hypot(dx, dy)
+        if net >= CAPTURE_DRIFT * size:
+            rate = net / max(float(np.ptp(gt)), 1e-9) * 60
+            msg = (f"the target drifted {net:.0f} px toward {direction(dx, dy)} of the frame in "
+                   f"{duration(np.ptp(gt))} (about {rate:.0f} px a minute): tracking or polar alignment; "
+                   "a longer capture would lose it off the edge")
+            out.append(finding("drift", msg, "", gt, (0, len(gt) - 1), clock, drift_px=net, px_per_minute=rate,
+                               frame_px=size))
+    return out
+
+
+def capture_findings(t, ok, quality, level, x, y, frame=None, surface: bool = False) -> list[dict]:
+    """The timeline of a capture (seconds from its start); see capture_report."""
+    n = len(t)
+    clock = Clock(None)
+    out: list[dict] = []
+    if n < MIN_FRAMES:
+        return out
+    w = int(max(5, min(51, n // 20))) | 1
+    lost_min = max(MIN_RUN, int(0.02 * n))
+    for sp in runs(~np.asarray(ok, bool), lost_min):
+        msg = (f"the target was not found in {sp[1] - sp[0] + 1} frames {_when(t, sp, clock, n)}: it left the "
+               "frame, or cloud covered it")
+        out.append(finding("lost", msg, "", t, sp, clock))
+    out += _capture_sky_findings(t, quality, level, w, clock)
     if not surface and frame:
-        good = np.isfinite(x) & np.isfinite(y)
-        if good.sum() >= MIN_FRAMES and np.ptp(t[good]) > 0:
-            gx, gy, gt = x[good], y[good], t[good]
-            steps = np.hypot(np.diff(gx), np.diff(gy))
-            usual = float(np.median(steps)) if steps.size else 0.0
-            size = float(min(frame))
-            for i, s in enumerate(steps):
-                if s > max(0.05 * size, 8 * usual, 10.0):
-                    out.append(finding("jump", f"the target jumped {s:.0f} px at {clock.label(gt[i + 1])}: the mount "
-                                               "was nudged or re-centred", "", gt, (i + 1, i + 1), clock, px=float(s)))
-            dx, dy = float(gx[-1] - gx[0]), float(gy[-1] - gy[0])
-            net = math.hypot(dx, dy)
-            if net >= CAPTURE_DRIFT * size:
-                rate = net / max(float(np.ptp(gt)), 1e-9) * 60
-                msg = (f"the target drifted {net:.0f} px toward {direction(dx, dy)} of the frame in "
-                       f"{duration(np.ptp(gt))} (about {rate:.0f} px a minute): tracking or polar alignment; "
-                       "a longer capture would lose it off the edge")
-                out.append(finding("drift", msg, "", gt, (0, len(gt) - 1), clock, drift_px=net, px_per_minute=rate,
-                                   frame_px=size))
+        out += _capture_motion_findings(t, x, y, frame, clock)
     out.sort(key=lambda f: f.get("t_start", 0))
     return out
 

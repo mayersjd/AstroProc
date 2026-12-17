@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.63
+
+- The timeline of a planet, Sun or Moon capture is split into smaller helpers. Results are unchanged.
+
 ## 1.27.62
 
 - The sensor drift and dithering check is split into smaller helpers. Results are unchanged.
