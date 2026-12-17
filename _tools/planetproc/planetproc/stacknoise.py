@@ -22,7 +22,7 @@ used to measure (never saved as the stack's noise image), and it is made the sam
 fixed seed), so a picture is finished the same way twice.
 
 On simulated captures stacked by planetproc, the noise spectrum on the disc from this image is within
-a factor of about 1.1 to 1.2 (median over the rings) of the half-stacks' difference, against 1.5 to 5
+a factor of about 1.1 to 1.2 (median over the rings) of the half-stacks' difference, against 1.3 to 5
 for the stack's own floor; the finished pictures come out 2 to 8 times closer to those finished with
 the half-stacks' difference (tests/test_stacknoise.py).
 
