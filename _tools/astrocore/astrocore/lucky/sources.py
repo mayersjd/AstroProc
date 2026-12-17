@@ -806,29 +806,33 @@ def cut_short(src) -> str | None:
     return None
 
 
-def open_source(path_or_paths, bayer_hint=None):
-    """Open a capture. A list of paths is a sequence (a burst) of one kind: images, camera raw files
-    or FITS files; a list holding one video is that video. Mixed kinds are refused."""
-    if isinstance(path_or_paths, (list, tuple)):
-        paths = [Path(p) for p in path_or_paths]
-        if not paths:
-            raise ValueError("no files to open")
-        kinds = {_kind_of(p.suffix.lower()) for p in paths}
-        if kinds == {"video"} and len(paths) == 1:
-            return open_source(paths[0], bayer_hint=bayer_hint)
-        if len(kinds) > 1:
-            raise ValueError("cannot combine " + " and ".join(sorted(k or "unknown files" for k in kinds))
-                             + " in one capture")
-        kind = kinds.pop()
-        if kind == "raw":
-            return RawSource(paths)
-        if kind == "fits":
-            return FitsSource(paths)
-        if kind == "images":
-            return ImageSequenceSource(paths)
-        raise ValueError(f"unsupported file type: {paths[0]}" if kind is None
-                         else "a capture is one video; open them one at a time")
-    p = Path(path_or_paths)
+def _open_sequence(paths: list, bayer_hint):
+    """A list of paths opened as one capture: a sequence of one kind, or a list holding one video."""
+    if not paths:
+        raise ValueError("no files to open")
+    kinds = {_kind_of(p.suffix.lower()) for p in paths}
+    if kinds == {"video"} and len(paths) == 1:
+        return _open_file(paths[0], bayer_hint)
+    if len(kinds) > 1:
+        raise ValueError("cannot combine " + " and ".join(sorted(k or "unknown files" for k in kinds))
+                         + " in one capture")
+    return _sequence_of(kinds.pop(), paths)
+
+
+def _sequence_of(kind, paths: list):
+    """A sequence of files of one kind as its capture source."""
+    if kind == "raw":
+        return RawSource(paths)
+    if kind == "fits":
+        return FitsSource(paths)
+    if kind == "images":
+        return ImageSequenceSource(paths)
+    raise ValueError(f"unsupported file type: {paths[0]}" if kind is None
+                     else "a capture is one video; open them one at a time")
+
+
+def _open_file(p: Path, bayer_hint):
+    """One file opened as a capture, by its extension."""
     ext = p.suffix.lower()
     if ext == ".ser":
         return SerSource(p, bayer_override=None)
@@ -847,3 +851,11 @@ def open_source(path_or_paths, bayer_hint=None):
     if kind == "images":
         return ImageSequenceSource([p])
     raise ValueError(f"unsupported file type: {p}")
+
+
+def open_source(path_or_paths, bayer_hint=None):
+    """Open a capture. A list of paths is a sequence (a burst) of one kind: images, camera raw files
+    or FITS files; a list holding one video is that video. Mixed kinds are refused."""
+    if isinstance(path_or_paths, (list, tuple)):
+        return _open_sequence([Path(p) for p in path_or_paths], bayer_hint)
+    return _open_file(Path(path_or_paths), bayer_hint)
