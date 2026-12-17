@@ -25,7 +25,7 @@ from eclipseproc import imaging as im  # noqa: E402
 H, W = 240, 360                 # a strip of the frame across the Moon's edge
 RM = 1000.0                     # the Moon's radius (px), as on a 900 mm telescope at full resolution
 SIGMA = 0.0035 * RM             # the blur (px), and how far past the fitted radius the Moon's dark edge
-EDGE = 0.0035 * RM              # reaches: both fitted to how a real set's corona recovered past the Moon
+EDGE = 0.0035 * RM              # reaches (a Moon fit on the coarse alignment grid can fall short by that much)
 CFA = [[0, 1], [3, 2]]          # RGGB
 BLACK, WHITE = 2048.0, 16383.0
 MARGIN = 4.0                    # hdr.moon_margin_px's default
