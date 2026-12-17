@@ -343,7 +343,11 @@ def _stack_run(args) -> dict:
     np.save(f"{base}_stack.npy", stack.astype(np.float32))
     np.save(f"{base}_count.npy", count.astype(np.float32))
     np.save(f"{base}_level.npy", level)
-    small = im.block_mean(im.luminance(stack), small_f).astype(np.float32)
+    # mean over the covered pixels only: a block half outside the run would read half as bright,
+    # and the gain fields use blocks next to the Moon, where coverage ends
+    cov = (count > 0).astype(np.float32)
+    small = (im.block_mean(im.luminance(stack) * cov, small_f)
+             / np.maximum(im.block_mean(cov, small_f), 1e-6)).astype(np.float32)
     small_c = im.block_mean(count.astype(np.float32), small_f).astype(np.float32)
     np.save(f"{base}_small.npy", small)
     np.save(f"{base}_smallc.npy", small_c)
@@ -436,6 +440,23 @@ def exposure_factors(runs: list[dict], small: dict, small_c: dict, ref_key, smal
             "pair_residual": resid, "warnings": warnings}
 
 
+# Blocks with at least this fraction of a run's full frame count measure its brightness for the gain
+# fields. Next to the Moon a run's count falls over the rim (moon_rim) and its saturation taper, and
+# runs start there: a stricter limit left the gain fields extrapolating within 30-60 px of each
+# run's Moon edge, where its brightness most needs matching.
+GAIN_FULL_COUNT = 0.9
+# erode the measured area this far from outer coverage edges (frame border, image circle) only;
+# toward the Moon the blocks are kept, since their means are over covered pixels
+GAIN_ERODE_MOON_SIDE = False
+
+
+def _moon_side_hole(g: np.ndarray) -> np.ndarray:
+    """The parts of ~g not connected to the map's border: the Moon with its saturated surround."""
+    n, lab = cv2.connectedComponents((~g).astype(np.uint8), connectivity=8)
+    edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+    return (lab > 0) & ~np.isin(lab, edge)
+
+
 def gain_fields(runs: list[dict], small: dict, small_c: dict, small_l: dict, factors: dict, ref_key,
                 sigma_px: float, iterations: int = 5, max_level=0.6) -> tuple[dict, dict]:
     """Smooth brightness corrections per run, matching every run to the others.
@@ -452,6 +473,11 @@ def gain_fields(runs: list[dict], small: dict, small_c: dict, small_l: dict, fac
     `sigma_px`) and extended across the run's whole coverage, then applied.
     Repeated a few times, the runs converge to one consistent picture. A
     gradient shared by all runs cannot be seen this way and stays.
+
+    The comparison reaches up to where each run starts next to the Moon
+    (blocks with GAIN_FULL_COUNT of its full count, not eroded on that side):
+    runs start there, and an unmatched difference becomes a thin arc once
+    the merge feathers each run's edge.
     """
     keys = [r["key"] for r in runs]
     te = {r["key"]: r["t_eff"] * factors[r["key"]] for r in runs}
@@ -459,12 +485,13 @@ def gain_fields(runs: list[dict], small: dict, small_c: dict, small_l: dict, fac
     k3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     for k in keys:
         sm, c = small[k], small_c[k]
-        full_c = c >= 0.99 * max(float(c.max()), 1e-9)
+        full_c = c >= GAIN_FULL_COUNT * max(float(c.max()), 1e-9)
         nz = noise_estimate(sm, full_c)
         snr = sm / max(nz, 1e-9)
         lim = max_level.get(k, 0.6) if isinstance(max_level, dict) else max_level
         g = full_c & (small_l[k] < lim) & (snr > 20)
-        g = cv2.erode(g.astype(np.uint8), k3).astype(bool)          # away from coverage edges
+        hole = np.zeros_like(g) if GAIN_ERODE_MOON_SIDE else _moon_side_hole(g)
+        g = cv2.erode((g | hole).astype(np.uint8), k3).astype(bool) & g   # away from outer coverage edges
         good[k] = g
         lq[k] = np.where(g, np.log(np.maximum(sm, 1e-9) / te[k]), 0).astype(np.float32)
         wt[k] = np.where(g, np.minimum(snr, 300.0) ** 2, 0).astype(np.float32)

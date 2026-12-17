@@ -184,7 +184,7 @@ Each run's true exposure is measured from where it overlaps the runs up to three
 and the exposures of all runs are solved together by least squares in log brightness; this also corrects
 shutter error and changing haze [[40](#ref-eclipseproc-hdr-exposure_factors), [41](#ref-eclipseproc-hdr-_pair_ratio)]. A smooth correction across the field, on a scale of
 `hdr.gain_match_scale` (0.08 lunar radii), removes differences that haze across the sky or the flat's edge
-leave between runs [[42](#ref-eclipseproc-hdr-gain_fields)]. Each run hands over to the next shorter one where its response falls
+leave between runs [[42](#ref-eclipseproc-hdr-gain_fields)]. It is measured right up to where each run starts next to the Moon, in blocks with at least 90 % of the run's frame count, since that is where a mismatch would show as a thin arc; only the frame's outer edges are kept at a distance. Each run hands over to the next shorter one where its response falls
 1.5 % behind it, since a sensor's response compresses before clipping [[43](#ref-eclipseproc-hdr-linearity)]. Its weight reaches zero 0.1 below that knee, in raw level [[44](#ref-eclipseproc-hdr-tapers_from_linearity)]. The runs are combined
 with weights for the least noise, each tapering as it nears saturation and near the edges of its
 coverage [[45](#ref-eclipseproc-hdr-merge)].
