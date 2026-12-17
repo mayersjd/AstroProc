@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.69
+
+- Processing one Sun, Moon or planet capture is split into smaller helpers. Results are unchanged.
+
 ## 1.27.68
 
 - Assembling a disc mosaic from its panels is split into smaller helpers. Results are unchanged.

@@ -1,1 +1,0 @@
-- Processing one Sun, Moon or planet capture is split into smaller helpers. Results are unchanged.
