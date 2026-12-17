@@ -427,17 +427,32 @@ class ResultsPanel(QWidget):
         self.files.clear()
         self._items = {}
         imgs, others = self._scan(folder)
-        cover = runs.cover_of(folder, self.root)
-        cover = os.path.normcase(os.path.abspath(cover)) if cover else None
-        if cover:                   # the tool's cover picture for the run comes first (#212)
-            at = [i for i, p in enumerate(imgs) if os.path.normcase(os.path.abspath(p)) == cover]
-            if at:
-                imgs.insert(0, imgs.pop(at[0]))
-            else:
-                cover = None        # not among the pictures shown (a subfolder outside it, say)
+        cover = self._cover_first(folder, imgs)
         self._paths = imgs
-        # a picture's caption is its file name (the folders were repeated under every thumbnail), with the
-        # folder it is in when another picture has the same name; the whole path is in the tooltip
+        self._add_pictures(imgs, cover)
+        for p in others:
+            it = QListWidgetItem(os.path.relpath(p, folder))
+            it.setData(Qt.ItemDataRole.UserRole, p)
+            self.files.addItem(it)
+        self._show_counts(folder, imgs, others)
+
+    def _cover_first(self, folder: Path, imgs: list[str]) -> str | None:
+        """Move the tool's cover picture for the run to the front of imgs (#212); its normalised path, or
+        None when it isn't among the pictures shown (a subfolder outside it, say)."""
+        cover = runs.cover_of(folder, self.root)
+        if not cover:
+            return None
+        cover = os.path.normcase(os.path.abspath(cover))
+        at = [i for i, p in enumerate(imgs) if os.path.normcase(os.path.abspath(p)) == cover]
+        if not at:
+            return None
+        imgs.insert(0, imgs.pop(at[0]))
+        return cover
+
+    def _add_pictures(self, imgs: list[str], cover: str | None) -> None:
+        """One thumbnail per picture. A picture's caption is its file name (the folders were repeated under
+        every thumbnail), with the folder it is in when another picture has the same name; the whole path
+        is in the tooltip."""
         names: dict[str, int] = {}
         for p in imgs:
             names[os.path.basename(p)] = names.get(os.path.basename(p), 0) + 1
@@ -453,10 +468,9 @@ class ResultsPanel(QWidget):
             self.images.addItem(it)
             self._items[p] = it
             self.pool.start(_ThumbJob(p, self.gen, self.sig))
-        for p in others:
-            it = QListWidgetItem(os.path.relpath(p, folder))
-            it.setData(Qt.ItemDataRole.UserRole, p)
-            self.files.addItem(it)
+
+    def _show_counts(self, folder: Path, imgs: list[str], others: list[str]) -> None:
+        """The empty-list messages and the count line under the pictures."""
         self.files_empty.set_text("" if others else "No other files in this folder.")
         if imgs:
             self.images_empty.set_text("")
