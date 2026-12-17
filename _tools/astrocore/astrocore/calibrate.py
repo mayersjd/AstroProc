@@ -31,6 +31,7 @@ with no darks still has its cold pixels and dead lines repaired.
 """
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import os
@@ -441,8 +442,7 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     sets = {s["id"]: s for s in json.loads((out / "calibration_sets.json").read_text(encoding="utf-8"))["sets"]}
     shared = library / settings["general"]["output_dirname"] / "_calibration" / SHARED_CALIBRATION_DIR / "masters"
     maps_dir = shared.parent / BAD_MAP_DIR
-    from .resources import workers_for
-    workers = cs["workers"] or workers_for(0.5, 4)
+    workers = _master_workers(out, cs, rep)
 
     # which masters: bias/dark first (flats need them), then flats
     entries: dict[str, dict] = {}
@@ -522,6 +522,20 @@ def _flat_jobs(plan, sets, entries) -> dict[str, tuple]:
                     break
             jobs[sid] = ("flat", under)
     return jobs
+
+
+def _master_workers(out: Path, cs: dict, rep) -> int:
+    """How many masters to build at once: the setting, else up to 4 as free memory allows, sized
+    from the run's largest frame (measured memory per pixel: resources.BYTES_PER_PX["master"];
+    a master streams its frames, so their number doesn't count)."""
+    from .inventory import manifest_pixels
+    from .resources import plan
+    try:
+        with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+    except OSError:
+        rows = []
+    return plan("master", manifest_pixels(rows), cs["workers"], cap=4, reporter=rep, what="calibration masters")
 
 
 def _build_masters(jobs: dict[str, tuple], label: str, where, workers, entries: dict, rep) -> None:

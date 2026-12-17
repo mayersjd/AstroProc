@@ -471,7 +471,9 @@ in it when:
   *Choosing what to process*). The list command's own options don't have to be
   parsed: AstroProc passes `--root`, `--config` and `--json` to it.
 - **Settings file.** A file in the tool folder named `<name>*settings*.json`
-  (e.g. `cometproc_settings.json`) is offered as a settings profile.
+  (e.g. `cometproc_settings.json`) is offered as a settings profile, except one ending in
+  `.example.json`. A tool may ship `<name>_settings.example.json` to show the format; the copy under the
+  real name is the user's own, and git ignores it.
 
 The GUI passes settings as a `--config` file holding only the non-default keys,
 and always adds `--json`.
@@ -501,7 +503,8 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 - **Extra events:** planetproc, solarproc and lunarproc send `capture_done`. Its statuses include `ok`,
   `failed`, `no_target`, `gear_check` (held by the gear check) and, for solarproc and lunarproc,
   `handoff` (a capture taken during an eclipse, left to eclipseproc).
-- **Settings profiles:** a tool's `<name>_settings.json` in its folder, where there is one.
+- **Settings profiles:** a tool's `<name>_settings.json` in its folder, where the user made one (from
+  `<name>_settings.example.json`, where the tool ships it).
 - **Each tool's guide** says what it does; its *how it works* page says why.
 - **Tests:** `run_all_tests.py` runs every tool's tests, each with its own Python; eclipseproc's
   `tests/interface_check.py` checks this interface end to end.

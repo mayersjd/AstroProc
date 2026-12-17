@@ -239,8 +239,6 @@ serve as regression data for telling a comet from a star.
 
 - **idea (tier 2, effort M): OPAL curves per filter** for mono cameras with colour or IR filters, and Mars's curve from a
   colour map rather than its bolometric albedo.
-- **queued: no grain limit on overexposed captures.** (#310) On flat, saturated phone discs the limit lowers
-  the cut-off and softens the limb slightly; skip it there, as the per-capture fit already is.
 - **queued: overexposed captures.** (#311) A disc saturated in the video has no detail to recover and comes out
   flat. The report and the index say so, and the ring where the channels clip takes the disc's colour;
   still to do: consider skipping such captures when a better one of the same night exists.
@@ -415,9 +413,6 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **queued: worker counts from measured memory everywhere.** (#327) The stacks plan with
-  `resources.stack_plan`; calibration and the inventory and stack measure steps still use a rough rule
-  that assumes an 8-megapixel camera. Measure them as the stacks were.
 - **queued: the rest of a run on large sensors.** (#328) With the stacks in bands, the main process's peak is
   the previews (`render.previews`, about 80 bytes per pixel on top of the stack);
   `calibrate.hot_from_lights` (no darks) holds 15 full frames at once. deepskyproc's integration across

@@ -180,7 +180,8 @@ Three limits keep the sharpening away from artefacts:
 - **Noise:** at each frequency, the boost is scaled by how far the disc's signal stands above the noise
   measured from the half-stacks, so a noisy stack is sharpened less [[36](#ref-planetproc-test_post-test_noisy_stack_is_sharpened_less)].
 - **Grain:** for the reference's planet, the finished picture's grain is measured directly and held to
-  1.25 times the reference's [[37](#ref-planetproc-post-grain_allow)].
+  1.25 times the reference's [[37](#ref-planetproc-post-grain_allow)]. An overexposed disc is left out,
+  as it is from the fit: its flat top has no fine detail, and the limit would only soften its limb.
 - **The limb:** outside the planet, the result stays within the values the stack has nearby, so no halo
   forms, and the colour boost fades at the limb [[38](#ref-planetproc-test_post-test_no_halo_outside_the_limb)].
 

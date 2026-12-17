@@ -79,6 +79,10 @@ and bias frames.
 To choose it, press **AstroProc settings…** at the top of the window, and pick the folder under
 *Photo library*. AstroProc asks for it on its first start. Nothing is copied or moved.
 
+Photos still on a camera card or in a download folder? **Add photos…** in the Run tab copies them into
+the library for you: you choose the files, say what they are and name the target, and it makes the
+folders.
+
 ## 3. Describe your gear and your site
 
 The tools measure your pictures in pixels. To turn that into sizes on the sky, and to check that
