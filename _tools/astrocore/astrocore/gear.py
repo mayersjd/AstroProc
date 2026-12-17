@@ -123,12 +123,17 @@ def is_retired(gear: dict, setup: str | dict) -> bool:
                for part, key in (("cameras", "camera"), ("optics", "optic")))
 
 
-def normalise(data: dict) -> dict:
-    g = empty()
-    for k in PARTS + ("setups",):
-        g[k] = [dict(x) for x in (data.get(k) or []) if isinstance(x, dict) and str(x.get("name", "")).strip()]
-        for x in g[k]:
-            x["name"] = str(x["name"]).strip()
+def _named(items) -> list[dict]:
+    """Copies of the entries that are dicts with a name, the name trimmed."""
+    out = [dict(x) for x in (items or []) if isinstance(x, dict) and str(x.get("name", "")).strip()]
+    for x in out:
+        x["name"] = str(x["name"]).strip()
+    return out
+
+
+def _tidy_flags(g: dict) -> None:
+    """The old "default" key on a setup (astrocore < 0.35) becomes "locked", and a "locked" or "retired"
+    that is off is left out."""
     for x in g["setups"]:                      # the old "default" key (astrocore < 0.35) becomes "locked"
         if "default" in x:
             if _is_locked(x):
@@ -140,6 +145,13 @@ def normalise(data: dict) -> dict:
         for x in g[k]:
             if "retired" in x and x["retired"] is False:
                 x.pop("retired")
+
+
+def normalise(data: dict) -> dict:
+    g = empty()
+    for k in PARTS + ("setups",):
+        g[k] = _named(data.get(k))
+    _tidy_flags(g)
     g["folders"] = {str(k): str(v) for k, v in (data.get("folders") or {}).items() if str(v).strip()}
     for k, v in data.items():
         if k not in g:
