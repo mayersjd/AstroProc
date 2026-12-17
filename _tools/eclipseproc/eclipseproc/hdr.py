@@ -351,11 +351,11 @@ def _stack_run(args) -> dict:
     np.save(f"{base}_stack.npy", stack.astype(np.float32))
     np.save(f"{base}_count.npy", count.astype(np.float32))
     np.save(f"{base}_level.npy", level)
-    # mean over the covered pixels only: a block half outside the run would read half as bright,
-    # and the gain fields use blocks next to the Moon, where coverage ends
-    cov = (count > 0).astype(np.float32)
-    small = (im.block_mean(im.luminance(stack) * cov, small_f)
-             / np.maximum(im.block_mean(cov, small_f), 1e-6)).astype(np.float32)
+    # each block's mean weighted by the run's count: a block half outside the run would read half as bright,
+    # and the gain fields use blocks next to the Moon, where coverage ends and the blurred rim has little weight
+    cnt = count.astype(np.float32)
+    small = (im.block_mean(im.luminance(stack) * cnt, small_f)
+             / np.maximum(im.block_mean(cnt, small_f), 1e-12)).astype(np.float32)
     small_c = im.block_mean(count.astype(np.float32), small_f).astype(np.float32)
     np.save(f"{base}_small.npy", small)
     np.save(f"{base}_smallc.npy", small_c)
