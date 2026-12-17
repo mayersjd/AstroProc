@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.7.17
+
+- An overexposed (flat-topped) disc is now named in the result's warnings and the index even when the frames didn't show it, and the coloured ring that forms where the colour channels clip at different radii is given the disc's own colour. Discs that aren't overexposed don't change.
+
 ## 1.7.16
 
 - The grain limit is no longer applied to an overexposed (flat-topped) disc, as the per-capture fit already isn't: there it only lowered the sharpening's cut-off and softened the limb. The capture's report says the limit was skipped.
