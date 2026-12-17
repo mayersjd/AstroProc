@@ -385,7 +385,8 @@ def launch_astroproc(program: Path | None = None) -> None:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def main(argv: list[str] | None = None) -> int:
+def _arguments(argv: list[str] | None) -> argparse.Namespace:
+    """setup's command line."""
     ap = argparse.ArgumentParser(description="Set up every tool's .venv with uv.")
     ap.add_argument("--only", default="", help="comma-separated tool folders")
     ap.add_argument("--rebuild", action="store_true", help="recreate the chosen tools' .venv from scratch")
@@ -404,29 +405,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python", default="3.13", help="Python version uv should use (default 3.13)")
     ap.add_argument("--verbose", action="store_true",
                     help="echo every command in full, and all of PyInstaller's messages")
-    args = ap.parse_args(argv)
-    global VERBOSE
-    VERBOSE = args.verbose
-    quiet_uv()
+    return ap.parse_args(argv)
 
-    uv = find_uv()
-    if not uv:
-        print("uv wasn't found. Run setup.bat (Windows), setup.command (macOS) or ./setup.sh (Linux): "
-              "they install it first.")
-        return 2
+
+def _chosen_folders(only: set[str], keep_exe: bool) -> list[Path] | None:
+    """The tool folders to set up, or None (after saying so) when --only names a tool that isn't here."""
     folders = tool_folders()
-    only = {s.strip().lower() for s in args.only.split(",") if s.strip()}
     if only:
         unknown = only - {f.name for f in folders}
         if unknown:
             print(f"unknown tool(s): {', '.join(sorted(unknown))}. Known: {', '.join(f.name for f in folders)}")
-            return 2
+            return None
         folders = [f for f in folders if f.name in only]
-    if args.keep_exe:
+    if keep_exe:
         # the program carries its own Python: astrogui's .venv is only for building or running from source
         folders = [f for f in folders if f.name != "astrogui"]
+    return folders
 
-    print(f"Setting up {len(folders)} tool(s) with Python {args.python} (uv downloads it if needed).\n")
+
+def _set_up_tools(uv: str, folders: list[Path], args: argparse.Namespace) -> list[str]:
+    """Set up each tool's .venv in turn; the names of those that didn't finish."""
     failed = []
     for i, folder in enumerate(folders, 1):
         print(f"[{i}/{len(folders)}] {folder.name}", flush=True)
@@ -435,12 +433,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print("  FAILED\n")
             failed.append(folder.name)
-    print("-" * 60)
-    if failed:
-        print(f"Did not finish: {', '.join(failed)}. Check the messages above (internet connection?), "
-              f"then run setup again; finished tools are skipped.")
-        return 1
-    print("Everything is set up.")
+    return failed
+
+
+def _kept_or_built_program(uv: str, args: argparse.Namespace, only: set[str]) -> tuple[Path | None, bool]:
+    """The AstroProc program (kept or built, or None for a launcher script), and whether AstroProc itself was
+    among the tools chosen, so that its shortcut is made and it is started."""
     gui_chosen = (not only or "astrogui" in only) and venv_python(HERE / "astrogui").exists()
     program = None
     if args.keep_exe:
@@ -455,6 +453,34 @@ def main(argv: list[str] | None = None) -> int:
         if program is None:
             print("  AstroProc could not be built into a program; a launcher script starts it instead.\n"
                   "  Fix what the messages above say and run setup again.\n")
+    return program, gui_chosen
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _arguments(argv)
+    global VERBOSE
+    VERBOSE = args.verbose
+    quiet_uv()
+
+    uv = find_uv()
+    if not uv:
+        print("uv wasn't found. Run setup.bat (Windows), setup.command (macOS) or ./setup.sh (Linux): "
+              "they install it first.")
+        return 2
+    only = {s.strip().lower() for s in args.only.split(",") if s.strip()}
+    folders = _chosen_folders(only, args.keep_exe)
+    if folders is None:
+        return 2
+
+    print(f"Setting up {len(folders)} tool(s) with Python {args.python} (uv downloads it if needed).\n")
+    failed = _set_up_tools(uv, folders, args)
+    print("-" * 60)
+    if failed:
+        print(f"Did not finish: {', '.join(failed)}. Check the messages above (internet connection?), "
+              f"then run setup again; finished tools are skipped.")
+        return 1
+    print("Everything is set up.")
+    program, gui_chosen = _kept_or_built_program(uv, args, only)
     if gui_chosen and not args.no_shortcut:
         make_launchers(ROOT, program)
     if gui_chosen and not args.no_launch:

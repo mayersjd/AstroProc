@@ -109,10 +109,10 @@ def main() -> None:
     assert re.search(r"^\s+FILE\b", ic, re.M), ic
     print("options: DIR/FILE metavars, (repeatable), --from choices: ok for run and", ", ".join(info["stages"]))
 
-    # --- the settings profile shipped in the tool folder
+    # --- the example settings file shipped in the tool folder (a copy named eclipseproc_settings.json is yours)
     sys.path.insert(0, str(ROOT))
     from eclipseproc.config import DEFAULTS, load_config
-    prof = ROOT / "eclipseproc_settings.json"
+    prof = ROOT / "eclipseproc_settings.example.json"
     cfg = load_config(prof)                          # unknown keys would raise
     raw = json.loads(prof.read_text(encoding="utf-8"))
     keys = [f"{sec}.{k}" for sec, items in raw.items() if not sec.startswith("_")

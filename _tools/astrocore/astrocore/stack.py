@@ -762,14 +762,16 @@ STACK_MEMORY = {"worker_fixed": 62.0, "worker_band": 82.0, "parent_loop_fixed": 
 
 def _measure_group(cal_dir, gen, group, paths, rep, rows, ss, star_sigma):
     """Step 1: every frame measured (stars, background, noise), in the frames' order."""
-    from .resources import workers_for
+    from .inventory import manifest_pixels
+    from .resources import plan
     # 1. measure (aperture: twice the group's typical star FWHM, in half-resolution pixels)
     fw = [_f(r.get("fwhm_px")) for r in rows]
     fw = [x for x in fw if math.isfinite(x)]
     aperture = float(np.clip(np.median(fw) if fw else 6.0, 6.0, 50.0))     # 2 x FWHM/2
     meas: dict[str, dict] = {}
     t_opts = trail_options(ss)
-    with _workers.pool(max_workers=gen["workers"] or workers_for(0.4, 16)) as pool:
+    workers = plan("measure", manifest_pixels(rows), gen["workers"], cap=16, reporter=rep, what=f"{group}: measuring")
+    with _workers.pool(max_workers=workers) as pool:
         futs = [pool.submit(measure, p, group, str(cal_dir), ss["max_stars"], ss["saturation_level"], star_sigma,
                             aperture, bool(ss.get("deband_frames", True)), t_opts) for p in paths]
         for done, fut in enumerate(as_completed(futs), 1):

@@ -414,9 +414,6 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **queued: worker counts from measured memory everywhere.** (#327) The stacks plan with
-  `resources.stack_plan`; calibration and the inventory and stack measure steps still use a rough rule
-  that assumes an 8-megapixel camera. Measure them as the stacks were.
 - **queued: the rest of a run on large sensors.** (#328) With the stacks in bands, the main process's peak is
   the previews (`render.previews`, about 80 bytes per pixel on top of the stack);
   `calibrate.hot_from_lights` (no darks) holds 15 full frames at once. deepskyproc's integration across

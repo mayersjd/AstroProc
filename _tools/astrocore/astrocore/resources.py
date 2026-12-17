@@ -15,7 +15,13 @@ OVERHEAD = 150e6                 # a Python worker with numpy/OpenCV loaded
 BYTES_PER_PX = {                 # per worker, per sensor pixel
     "inventory": 30, "locate": 45, "pattern": 40,
     "stack_double": 145, "stack_single": 120,
+    # astrocore's own steps (deepskyproc's), the peak above a worker's Python, measured with synthetic
+    # 6, 12 and 24 megapixel FITS nights (dev/synthetic_night.py) through the real code:
+    "frame_inventory": 20,       # inventory.process_file: 14.5 / 17.5 / 18.3 bytes per pixel
+    "master": 63,                # calibrate._build, one bias, dark or flat master: 60 / 62 / 62
+    "measure": 44,               # stack.measure, one calibrated light with trails: 48 / 43 / 43
 }
+DEFAULT_PIXELS = 24_000_000      # a frame whose size can't be read: a 24-megapixel camera
 PARENT_PER_PX = {"stack_double": 150, "stack_single": 100, "pattern_frame": 3}
 
 
@@ -173,7 +179,7 @@ def stack_plan(setting, requested_workers: int, px: int, model: dict, kind: str,
 def workers_for(per_worker_gb: float, cap: int, reserve_gb: float = 1.5, frame_mpix: float | None = None) -> int:
     """How many worker processes fit: CPUs - 1, at most `cap`, and only as many as free memory
     allows (each needs about per_worker_gb, scaled for frames other than ~8 megapixels).
-    A rough rule for steps that have not been measured; `plan` is the measured one."""
+    A rough rule for a step that has not been measured; astrocore's own steps all use `plan` now."""
     n = max(1, min(cap, (os.cpu_count() or 2) - 1))
     avail = available_ram()
     if avail is not None:
