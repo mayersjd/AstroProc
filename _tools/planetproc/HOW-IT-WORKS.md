@@ -246,6 +246,12 @@ Minnaert's law, `μ^k` [[62](#ref-minnaert1941)]. The planet's size in arcsecond
 from a built-in ephemeris offline, which the test compares with Horizons' values [[64](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)]. With the setup's
 image scale, that predicts the diameter in pixels; more than 10 % off pauses the run [[65](#ref-astrocore-gearcheck-scale_tolerance)].
 
+The same measurement gives each capture's image scale, and with the camera's pixel size its effective
+focal length. After a run, `_processed/focal_lengths.csv` lists them for every capture, and a night
+whose focal length, for one setup, changed by more than 1 % across three or more captures is reported,
+as deepskyproc and eclipseproc report it for frames: the 5th to 95th percentile, so one odd capture
+doesn't count. Refocusing a Schmidt-Cassegrain or Maksutov moves its mirror and changes the focal length.
+
 **Why.** Every later step uses the image scale, so a wrong setup in the gear file would quietly put the
 rotation limit, the sharpening and the restoration on the wrong scale. A planet frame has no stars, so
 plate solving can't measure the scale; the planet's known size can. A disc fit with a darkened limb is

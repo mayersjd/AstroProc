@@ -246,9 +246,6 @@ serve as regression data for telling a comet from a star.
   the cut-off alone and can stay grainy; estimate the noise from the stack.
 - **queued: a slight bright rim inside the limb** (#313) on some results; and RGB alignment falls back to the
   discs' centroids on smooth phone discs (shifts of a pixel or two that may not be real).
-- **queued: measured focal length per frame** (#314) (per capture or video segment), from the planet's disc size
-  against its ephemeris diameter, as deepskyproc and eclipseproc do: a CSV and a warning above 1 % change
-  in a session.
 - **idea (tier 2, effort S): the truth test's calibration grid** extended to finer r0 below 13 mm, for captures blurrier
   than any point of today's grid.
 - **queued: Mars across nights.** (#315) Derotation combines a night's stacks; Mars turns only 15 degrees an

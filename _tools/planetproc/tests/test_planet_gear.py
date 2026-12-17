@@ -349,6 +349,34 @@ def test_the_measured_scale_chooses_when_no_setup_is_locked(tmp_path, monkeypatc
     assert info["scale_pick"]["first_listed"] and "could not be measured" in info["scale_pick_note"]
 
 
+def _focal_result(cid, date, scale, setup="Mak + Barlow", pixel_um=3.75, **kw):
+    return {"id": cid, "date": date, "planet": "Jupiter", **kw,
+            "gear": {"setup": setup, "pixel_um": pixel_um, "measured_scale_arcsec_px": scale,
+                     "measured": {"px": 120.0, "used": "disc diameter (fitted)"}}}
+
+
+def test_session_focal_lengths(tmp_path):
+    """Each capture's measured focal length in focal_lengths.csv; a session whose focal length drifts by
+    more than 1 % across its captures is reported, a steady one and a short one aren't."""
+    steady = [_focal_result(f"J/2026-01-10/{i}", "2026-01-10", 0.3094 * (1 + 0.001 * (i % 2))) for i in range(4)]
+    drifting = [_focal_result(f"J/2026-01-11/{i}", "2026-01-11", 0.3094 * (1 - 0.01 * i)) for i in range(4)]
+    short = [_focal_result(f"J/2026-01-12/{i}", "2026-01-12", 0.3094 * (1 - 0.05 * i)) for i in range(2)]
+    other = [_focal_result("J/2026-01-11/combined", "2026-01-11", 0.2, members=["a", "b"]),
+             {"id": "J/2026-01-11/nodisc", "date": "2026-01-11", "gear": {"setup": "Mak"}}]
+    msgs, summ = gearcheck.session_focal(steady + drifting + short + other, tmp_path)
+    assert len(msgs) == 1 and msgs[0].startswith("2026-01-11 / Mak + Barlow: the focal length changed by"), msgs
+    assert "focal_lengths.csv" in msgs[0]
+    assert summ["2026-01-10 / Mak + Barlow"]["drift_pct"] < 1 and summ["2026-01-11 / Mak + Barlow"]["captures"] == 4
+    assert "2026-01-12 / Mak + Barlow" not in summ                   # too few captures to say
+    lines = (tmp_path / "focal_lengths.csv").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "capture,date,planet,setup,disc_px,measured,arcsec_per_px,focal_mm"
+    assert len(lines) == 1 + 10                                        # no combined result, no unmeasured one
+    assert lines[1].endswith(",0.3094,2500.0"), lines[1]              # 206.265 * 3.75 / 0.3094
+    msgs, _ = gearcheck.session_focal(drifting, tmp_path, dates={"2026-01-10"})
+    assert msgs == []                                                  # only this run's nights are reported
+    assert gearcheck.session_focal([other[1]], tmp_path / "none") == ([], {})
+
+
 def test_resume_command_keeps_every_option():
     """The command to continue after a pause repeats the run's options, --set too."""
     import argparse

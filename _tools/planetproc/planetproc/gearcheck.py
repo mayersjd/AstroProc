@@ -21,6 +21,10 @@ Checks (a capture that fails one is held back and the run pauses for you to conf
 
 The check is recorded in each capture's session.json and report.json ("gear") and in the
 catalogue (gear_setup, gear_check).
+
+After a run, each capture's measured image scale and the focal length it implies go into
+_processed/focal_lengths.csv (session_focal), and a session (a night with one setup) whose focal
+length changed by more than 1 % across its captures is reported: refocused, or spacing that slipped.
 """
 from __future__ import annotations
 
@@ -38,6 +42,7 @@ from astrocore.lucky.gearcheck import (AUTO, NOT_A_CAMERA, PICK_TOLERANCE, SCALE
                                        group_mismatches, is_pending, lens_focal, load_gear, pending,
                                        settle_by_scale, status, summary)
 
+FOCAL_MIN_CAPTURES = 3      # a session's focal length drift needs at least this many measured captures
 MIN_DISC_PX = 15            # smaller discs can't be measured well enough for a 10 % check
 SATURN_OPEN_RINGS_DEG = 10  # below this ring tilt the rings are too thin to measure; use the globe
 
@@ -323,3 +328,63 @@ def _scale_verdict(info: dict, label: str, px: float, size: float, measured_scal
         msg += (f"; the effective focal length is about {206.265 * pu / measured_scale:.0f} mm, not "
                 f"{info.get('focal_mm') or 0:.0f} mm (a Barlow or reducer missing from the setup, or the wrong setup?)")
     return msg + locked_hint(info)
+
+
+def focal_rows(results) -> list[dict]:
+    """One row per capture whose disc gave the image scale: id, date, planet, setup, the disc's size in
+    pixels and what was measured, the image scale and the focal length it implies (with a pixel size).
+    Combined and derotated results (which reuse their captures' measurements) are left out."""
+    rows = []
+    for r in results:
+        g = r.get("gear") or {}
+        scale = g.get("measured_scale_arcsec_px")
+        if not scale or r.get("members"):
+            continue
+        pu = g.get("pixel_um")
+        m = g.get("measured") or {}
+        rows.append({"capture": r.get("id"), "date": r.get("date") or "", "planet": r.get("planet") or "",
+                     "setup": g.get("setup") or "", "disc_px": m.get("px"), "measured": m.get("used") or "",
+                     "arcsec_per_px": float(scale),
+                     "focal_mm": round(206.265 * pu / float(scale), 1) if pu else None})
+    return sorted(rows, key=lambda x: (x["date"], x["capture"] or ""))
+
+
+def session_focal(results, out_root, dates=None) -> tuple[list[str], dict]:
+    """Writes focal_lengths.csv in out_root from every capture's newest result; returns (a warning for each
+    session, of `dates` when given, whose focal length changed by more than 1 % over at least
+    FOCAL_MIN_CAPTURES captures, the 5th to 95th percentile: a trend, not one odd capture; a summary per
+    session {"date / setup": {...}})."""
+    import csv
+    from pathlib import Path
+    from astrocore import gearframes as GF
+    rows = focal_rows(results)
+    if not rows:
+        return [], {}
+    path = Path(out_root) / GF.FOCAL_CSV
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["capture", "date", "planet", "setup", "disc_px", "measured", "arcsec_per_px", "focal_mm"])
+        for r in rows:
+            w.writerow([r["capture"], r["date"], r["planet"], r["setup"], r["disc_px"], r["measured"],
+                        f"{r['arcsec_per_px']:.4f}", "" if r["focal_mm"] is None else f"{r['focal_mm']:.1f}"])
+    msgs, summ = [], {}
+    for key in sorted({(r["date"], r["setup"]) for r in rows}):
+        gr = [r for r in rows if (r["date"], r["setup"]) == key]
+        if len(gr) < FOCAL_MIN_CAPTURES or (dates is not None and key[0] not in dates):
+            continue
+        p5, p95, drift = GF.drift([1.0 / r["arcsec_per_px"] for r in gr])      # proportional to focal length
+        name = " / ".join(x for x in key if x) or "session"
+        foc = [r["focal_mm"] for r in gr if r["focal_mm"]]
+        s = {"captures": len(gr), "drift_pct": round(drift * 100, 2)}
+        if len(foc) == len(gr):
+            s.update(focal_median_mm=round(float(np.median(foc)), 1),
+                     focal_p5_mm=round(float(np.percentile(foc, 5)), 1),
+                     focal_p95_mm=round(float(np.percentile(foc, 95)), 1))
+        summ[name] = s
+        if drift > GF.FOCAL_DRIFT_TOLERANCE:
+            what = (f"{s['focal_p5_mm']:.0f} to {s['focal_p95_mm']:.0f} mm" if "focal_p5_mm" in s
+                    else f"{1 / p95:.4f} to {1 / p5:.4f}\"/px")
+            msgs.append(f"{name}: the focal length changed by {drift * 100:.1f}% across {len(gr)} captures "
+                        f"({what}, the 5th to 95th percentile): refocused, or spacing slipped? Each capture's "
+                        f"value is in {GF.FOCAL_CSV}")
+    return msgs, summ
