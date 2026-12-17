@@ -644,7 +644,12 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
             same_planet)
     if (sharpening and strength > 0 and ref is not None and same_planet and params is None
             and ref.get("targets")):
-        wl, k, cut = _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report)
+        if clipped:
+            # an overexposed disc has no fine detail to keep grain off, and on its flat top the limit only
+            # lowers the cut-off and softens the limb; the per-capture fit is skipped there too
+            report["grain"] = {"skipped": "overexposed"}
+        else:
+            wl, k, cut = _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report)
     if sharpening and strength > 0:
         img = _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig, sd, inner, k, wl,
                        clipped, report)

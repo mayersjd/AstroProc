@@ -183,6 +183,25 @@ def test_grain_is_held_to_the_references():
     assert "noise_limit_factor" not in rep2.get("grain", {}), rep2.get("grain")
 
 
+def test_no_grain_limit_on_an_overexposed_disc():
+    """A flat-topped disc has no fine detail to hold grain off; the grain limit is skipped there, as the
+    per-capture fit is, and the report says so."""
+    img, _ = _planet(noise=0.0)
+    rng = np.random.default_rng(5)
+    shared = cv2.GaussianBlur(rng.normal(0, 0.05, img.shape).astype(np.float32), (0, 0), 1.2)
+    img = np.clip(img + shared * (img > 0.1), 0, None)
+    quiet = rng.normal(0, 0.0005, img.shape).astype(np.float32)
+    cfg = _cfg()
+
+    def run(x):
+        return post.process(x.copy(), quiet.copy(), config.planet_profile(cfg, "Jupiter"), cfg, 1.0,
+                            lambda *a: None, planet="Jupiter")
+    _, rep = run(img)
+    assert "noise_limit_factor" in rep["grain"], rep["grain"]
+    _, rep = run(np.minimum(img, 0.45 * img.max()))                    # clipped, flat-topped
+    assert "overexposed" in rep["note"] and rep["grain"] == {"skipped": "overexposed"}, rep.get("grain")
+
+
 def test_brightness_is_linear_and_set():
     img, nimg = _planet()
     out, rep = _run(img, nimg)
