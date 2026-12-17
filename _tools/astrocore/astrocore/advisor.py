@@ -192,6 +192,42 @@ def lucky_sampling(f_ratio: float | None, pixel_um: float | None, focal_mm: floa
 
 
 # ============================================================================ sub length (deep sky)
+def _sub_target(e: float, ratio: float, sky_frac: float, max_s: float | None, max_why: str) -> tuple[float, list[str]]:
+    """The sub length that lifts the sky's noise clear of the read noise, and what capped it: the sky's
+    share of full scale, the most to lengthen at once, and max_s (rounded down when capped)."""
+    factor = SWAMP / max(ratio, 1e-3)
+    cap = []
+    if math.isfinite(sky_frac) and sky_frac > 0 and factor * sky_frac > SKY_CAP:
+        factor, why = max(1.0, SKY_CAP / sky_frac), "keeping the sky below 15 % of full scale"
+        cap.append(why)
+    if factor > MAX_FACTOR:
+        factor = MAX_FACTOR
+        cap.append(f"at most {MAX_FACTOR:.0f}x at once")
+    new = nice_seconds(e * factor, up=not cap)                # a capped length is rounded down, never past the cap
+    if max_s and math.isfinite(max_s) and new > max_s:
+        new = max(e, nice_seconds(max_s, up=False))
+        cap.append(max_why or f"at most {fmt_s(new)}")
+    return new, cap
+
+
+def _longer_subs(head: str, e: float, new: float, ratio: float, eff: float, added: float, cap: list[str],
+                 elongation: float) -> tuple[float, str]:
+    """How much more the same hours would count with subs of `new` seconds, and the advice saying so."""
+    r_new = ratio * new / e
+    gain = (r_new / (1 + r_new)) / eff - 1
+    limited = "read-noise limited" if ratio < SWAMP_LOW else "nearly sky-limited"
+    lift = ("lift the sky clear of it" if r_new >= 0.9 * SWAMP else
+            f"lift the sky's noise to {math.sqrt(r_new):.1f}x the read noise")
+    msg = (f"{head} ({limited}), so read noise adds {pct(added)} to each frame's noise. Subs of {fmt_s(new)} would "
+           f"{lift}: the same hours would count as about {pct(gain)} more exposure"
+           + (f" ({', '.join(cap)})" if cap else "")
+           + "; or a higher ISO (or gain)")
+    if math.isfinite(elongation) and elongation >= ELONG_TRACKING:
+        msg += (f". The stars are already elongated ({elongation:.2f}): longer subs need better tracking (polar "
+                "alignment, guiding), so a higher ISO may be the easier change")
+    return gain, msg
+
+
 def sub_length(exposure_s: float, sky_noise: float, read_noise: float, sky_frac: float = float("nan"),
                elongation: float = float("nan"), group: str = "", floor_from: str = "bias",
                max_s: float | None = None, max_why: str = "") -> dict | None:
@@ -217,34 +253,12 @@ def sub_length(exposure_s: float, sky_noise: float, read_noise: float, sky_frac:
     if ratio >= SWAMP:
         msg = f"{head}, so read noise adds only {pct(added)}: the sky is well above it, keep this sub length"
         return item("sub_length", OK, "sub length", msg, group, **nums)
-    factor = SWAMP / max(ratio, 1e-3)
-    cap = []
-    if math.isfinite(sky_frac) and sky_frac > 0 and factor * sky_frac > SKY_CAP:
-        factor, why = max(1.0, SKY_CAP / sky_frac), "keeping the sky below 15 % of full scale"
-        cap.append(why)
-    if factor > MAX_FACTOR:
-        factor = MAX_FACTOR
-        cap.append(f"at most {MAX_FACTOR:.0f}x at once")
-    new = nice_seconds(e * factor, up=not cap)                # a capped length is rounded down, never past the cap
-    if max_s and math.isfinite(max_s) and new > max_s:
-        new = max(e, nice_seconds(max_s, up=False))
-        cap.append(max_why or f"at most {fmt_s(new)}")
+    new, cap = _sub_target(e, ratio, sky_frac, max_s, max_why)
     if new <= e * 1.15:
         msg = (f"{head} and the sky already sits near the top of what leaves room for stars; read noise adds {pct(added)}: "
                "a higher ISO (or gain) lowers the read noise instead")
         return item("sub_length", CHANGE if ratio < SWAMP_LOW else INFO, "sub length", msg, group, **nums)
-    r_new = ratio * new / e
-    gain = (r_new / (1 + r_new)) / eff - 1
-    limited = "read-noise limited" if ratio < SWAMP_LOW else "nearly sky-limited"
-    lift = ("lift the sky clear of it" if r_new >= 0.9 * SWAMP else
-            f"lift the sky's noise to {math.sqrt(r_new):.1f}x the read noise")
-    msg = (f"{head} ({limited}), so read noise adds {pct(added)} to each frame's noise. Subs of {fmt_s(new)} would "
-           f"{lift}: the same hours would count as about {pct(gain)} more exposure"
-           + (f" ({', '.join(cap)})" if cap else "")
-           + "; or a higher ISO (or gain)")
-    if math.isfinite(elongation) and elongation >= ELONG_TRACKING:
-        msg += (f". The stars are already elongated ({elongation:.2f}): longer subs need better tracking (polar "
-                "alignment, guiding), so a higher ISO may be the easier change")
+    gain, msg = _longer_subs(head, e, new, ratio, eff, added, cap, elongation)
     level = CHANGE if gain >= WORTH_GAIN else INFO           # under 15 % to gain: worth knowing, not a change
     return item("sub_length", level, "sub length", msg, group, suggested_s=new, gain=gain, **nums)
 
@@ -366,6 +380,47 @@ def _scale_of(gear: dict, group: str, report: dict | None = None) -> float | Non
     return None
 
 
+def _sub_length_item(group: str, frames: list[dict], floor: dict | None, exp: float, sky: float,
+                     elongation: float, longest: float | None) -> dict | None:
+    """The sub length advice from the frames' noise and the read noise floor, or the note that the
+    read noise is unknown (no master bias or dark)."""
+    noise = _med(f.get("noise") for f in frames)
+    if floor and math.isfinite(noise):
+        return sub_length(exp, noise, floor["noise"], sky, elongation, group, floor["from"], longest,
+                          "the comet's motion allows no longer")
+    if math.isfinite(exp):
+        return item("read_noise_unknown", INFO, "sub length",
+                    "no master bias or dark for this ISO, so the read noise couldn't be measured: shoot about 20 "
+                    "bias frames (the shortest exposure, lens capped) at this ISO and the advisor can judge the "
+                    "sub length", group, exposure_s=exp)
+    return None
+
+
+def _sampling_item(group: str, fwhm_px: float, scale: float | None) -> dict:
+    """The sampling advice from the measured star size and the image scale."""
+    fa = fwhm_px * scale if scale else None
+    s = sampling(fwhm_px, fa, scale, measured=True)
+    level = OK if s["verdict"] == "well" else CHANGE
+    msg = s["text"] + (f": {s['advice']}" if s["advice"] else "")
+    return item("sampling", level, "sampling", msg, group, fwhm_px=float(fwhm_px), fwhm_arcsec=fa,
+                scale_arcsec_px=scale, verdict=s["verdict"], factor=s["factor"])
+
+
+def _comet_motion_item(group: str, sp: float, exp: float, longest: float, fwhm_px: float) -> dict:
+    """Whether the comet's own motion smears its inner coma in each sub, and the longest sub that keeps
+    it sharp."""
+    moved = sp * exp / 60.0
+    nums = dict(speed_px_min=sp, moved_px=moved, longest_s=longest, exposure_s=exp, fwhm_px=float(fwhm_px))
+    if moved > COMET_SMEAR * fwhm_px:
+        msg = (f"the comet moved {moved:.1f} px in each {fmt_s(exp)} sub against stars of {fwhm_px:.1f} px, so its "
+               f"inner coma smears in each frame: subs of {fmt_s(nice_seconds(longest, up=False))} or less "
+               "(more of them) keep it sharp")
+        return item("comet_motion", CHANGE, "the comet's motion", msg, group, **nums)
+    msg = (f"the comet moved {moved:.1f} px in each {fmt_s(exp)} sub: subs up to about "
+           f"{fmt_s(nice_seconds(longest, up=False))} keep its coma sharp")
+    return item("comet_motion", OK, "the comet's motion", msg, group, **nums)
+
+
 def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor: dict | None,
                        scale: float | None, fwhm_px: float, elongation: float, motion: dict | None = None) -> list[dict]:
     """The advice for one light group. frames: registered frames {"noise" (the calibrated frame's
@@ -377,42 +432,19 @@ def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor
     sp = _f((motion or {}).get("speed_px_min"))
     longest = COMET_SMEAR * fwhm_px / sp * 60.0 if sp > 0 and math.isfinite(_f(fwhm_px)) else None
     # sub length
-    noise = _med(f.get("noise") for f in frames)
-    if floor and math.isfinite(noise):
-        a = sub_length(exp, noise, floor["noise"], sky, elongation, group, floor["from"], longest,
-                       "the comet's motion allows no longer")
-        if a:
-            out.append(a)
-    elif math.isfinite(exp):
-        out.append(item("read_noise_unknown", INFO, "sub length",
-                        "no master bias or dark for this ISO, so the read noise couldn't be measured: shoot about 20 "
-                        "bias frames (the shortest exposure, lens capped) at this ISO and the advisor can judge the "
-                        "sub length", group, exposure_s=exp))
+    a = _sub_length_item(group, frames, floor, exp, sky, elongation, longest)
+    if a:
+        out.append(a)
     # dithering
     d = dither([f.get("x") for f in frames], [f.get("y") for f in frames], [f.get("t") for f in frames], fwhm_px, group)
     if d:
         out.append(d)
     # sampling
     if math.isfinite(_f(fwhm_px)) and fwhm_px > 0:
-        fa = fwhm_px * scale if scale else None
-        s = sampling(fwhm_px, fa, scale, measured=True)
-        level = OK if s["verdict"] == "well" else CHANGE
-        msg = s["text"] + (f": {s['advice']}" if s["advice"] else "")
-        out.append(item("sampling", level, "sampling", msg, group, fwhm_px=float(fwhm_px), fwhm_arcsec=fa,
-                        scale_arcsec_px=scale, verdict=s["verdict"], factor=s["factor"]))
+        out.append(_sampling_item(group, fwhm_px, scale))
     # a comet's own motion
     if longest and math.isfinite(exp):
-        moved = sp * exp / 60.0
-        nums = dict(speed_px_min=sp, moved_px=moved, longest_s=longest, exposure_s=exp, fwhm_px=float(fwhm_px))
-        if moved > COMET_SMEAR * fwhm_px:
-            msg = (f"the comet moved {moved:.1f} px in each {fmt_s(exp)} sub against stars of {fwhm_px:.1f} px, so its "
-                   f"inner coma smears in each frame: subs of {fmt_s(nice_seconds(longest, up=False))} or less "
-                   "(more of them) keep it sharp")
-            out.append(item("comet_motion", CHANGE, "the comet's motion", msg, group, **nums))
-        else:
-            msg = (f"the comet moved {moved:.1f} px in each {fmt_s(exp)} sub: subs up to about "
-                   f"{fmt_s(nice_seconds(longest, up=False))} keep its coma sharp")
-            out.append(item("comet_motion", OK, "the comet's motion", msg, group, **nums))
+        out.append(_comet_motion_item(group, sp, exp, longest, fwhm_px))
     return out
 
 
