@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.8
+
+- Gear tab: `refresh_offers` split into reading the runs, finding the offers and drawing one row (#104); nothing visible changes.
+
 ## 1.30.7
 
 - Results tab: `show_folder` split into the cover, the thumbnails and the counts (#104); nothing visible changes.
