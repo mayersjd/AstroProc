@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.3
+
+- Split the Site tab's status refresh (`ui/site_panel._status`) into the line that describes the site and the step that enables its buttons (complexity 23 to 10); the tab shows the same text and buttons as before (#104).
+
 ## 1.30.2
 
 - Split how a queued job becomes command-line arguments (`core/jobs.build_args`) into a table of the flags a job may pass and one step that adds each (complexity 23 to 10); every job runs with the same arguments as before (#104).
