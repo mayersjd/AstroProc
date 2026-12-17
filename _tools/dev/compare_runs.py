@@ -232,38 +232,53 @@ def _read_csv(text: str, sep: str, norm: Norm):
     return out
 
 
+def _same_pixels(a, b) -> tuple[bool, str]:
+    """(equal, how they differ) for two images' arrays."""
+    import numpy as np
+    if a.keys() != b.keys():
+        return False, f"different arrays ({sorted(a)} / {sorted(b)})"
+    for k in a:
+        x, y = a[k], b[k]
+        if x.shape != y.shape or x.dtype != y.dtype:
+            return False, f"{k or 'image'}: shape/type {x.shape} {x.dtype} / {y.shape} {y.dtype}"
+        if not np.array_equal(x, y, equal_nan=x.dtype.kind == "f"):
+            d = np.abs(x.astype(np.float64) - y.astype(np.float64))
+            n = int(np.count_nonzero(np.nan_to_num(d, nan=1.0)))
+            return False, f"{k or 'image'}: {n} of {x.size} values differ (largest {np.nanmax(d):.6g})"
+    return True, ""
+
+
+def _same_fits(a, b) -> tuple[bool, str]:
+    """(equal, how they differ) for two FITS files' header cards and data."""
+    if a["header"] != b["header"]:
+        diff = [f"{x!r} / {y!r}" for x, y in zip(a["header"], b["header"], strict=False) if x != y][:3]
+        return False, "header: " + "; ".join(diff or ["different number of cards"])
+    return (a["data"] == b["data"]), ("" if a["data"] == b["data"] else "data differs")
+
+
+def _text_diff(a: str, b: str) -> str:
+    """How two different texts differ: the first line that differs, or their line counts."""
+    la, lb = a.splitlines(), b.splitlines()
+    for n, (x, y) in enumerate(zip(la, lb, strict=False), 1):
+        if x != y:
+            return f"line {n}: {x[:120]!r} / {y[:120]!r}"
+    return f"{len(la)} / {len(lb)} lines"
+
+
 def same(ka, a, kb, b) -> tuple[bool, str]:
     """(equal, how they differ)."""
     if ka != kb:
         return False, f"different kinds ({ka} / {kb})"
     if ka == "pixels":
-        import numpy as np
-        if a.keys() != b.keys():
-            return False, f"different arrays ({sorted(a)} / {sorted(b)})"
-        for k in a:
-            x, y = a[k], b[k]
-            if x.shape != y.shape or x.dtype != y.dtype:
-                return False, f"{k or 'image'}: shape/type {x.shape} {x.dtype} / {y.shape} {y.dtype}"
-            if not np.array_equal(x, y, equal_nan=x.dtype.kind == "f"):
-                d = np.abs(x.astype(np.float64) - y.astype(np.float64))
-                n = int(np.count_nonzero(np.nan_to_num(d, nan=1.0)))
-                return False, f"{k or 'image'}: {n} of {x.size} values differ (largest {np.nanmax(d):.6g})"
-        return True, ""
+        return _same_pixels(a, b)
     if ka == "fits":
-        if a["header"] != b["header"]:
-            diff = [f"{x!r} / {y!r}" for x, y in zip(a["header"], b["header"], strict=False) if x != y][:3]
-            return False, "header: " + "; ".join(diff or ["different number of cards"])
-        return (a["data"] == b["data"]), ("" if a["data"] == b["data"] else "data differs")
+        return _same_fits(a, b)
     if a == b:
         return True, ""
     if ka == "json":
         return False, _first_json_diff(a, b)
     if ka == "text":
-        la, lb = a.splitlines(), b.splitlines()
-        for n, (x, y) in enumerate(zip(la, lb, strict=False), 1):
-            if x != y:
-                return False, f"line {n}: {x[:120]!r} / {y[:120]!r}"
-        return False, f"{len(la)} / {len(lb)} lines"
+        return False, _text_diff(a, b)
     return False, f"{len(a)} / {len(b)} bytes"
 
 
