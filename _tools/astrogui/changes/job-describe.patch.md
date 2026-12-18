@@ -1,1 +1,0 @@
-- Split a job's description (its name in the queue and its tooltip) into smaller steps; it reads the same (#104).

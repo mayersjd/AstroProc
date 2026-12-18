@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.24
+
+- Split a job's description (its name in the queue and its tooltip) into smaller steps; it reads the same (#104).
+
 ## 1.30.23
 
 - Split the Results tab's run summary and stage list into smaller steps; they read runs the same (#104).
