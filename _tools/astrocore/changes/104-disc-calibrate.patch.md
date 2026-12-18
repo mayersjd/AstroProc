@@ -1,0 +1,1 @@
+- Sun and Moon tools: the calibrate step is split into finding the master dark and finding the flat (#104); the same calibration frames, warnings and reports are used.

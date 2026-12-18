@@ -427,40 +427,55 @@ def calibrate(T: DiscTool, rec, src, cfg, calibration, result, log):
     cache = calibration_cache(T, cfg)
     master = hot = flat = None
     if cc["use_darks"]:
-        drec, kind = calib.find_dark(rec, calibration, float(cc["max_exposure_mismatch"]))
-        if drec is not None:
-            try:
-                m = calib.build_master(drec, cache, int(cc["max_frames"]), log)
-                if m.shape[:2] == (src.height, src.width) and m.ndim == (2 if src.channels == 1 else 3):
-                    master = m if m.ndim == 2 else None
-                    if master is not None:
-                        hot = calib.hot_pixel_map(master, src.bayer, float(cc["hot_pixel_sigma"]))
-                        result["calibration"] = {"type": kind, "file": drec.get("relpath"), "hot_pixels": int(hot.sum())}
-            except Exception as e:  # noqa: BLE001
-                result["warnings"].append(f"the {kind} could not be used: {type(e).__name__}: {e}")
+        master, hot = _dark(rec, src, cc, cache, calibration, result, log)
     if master is None and src.channels == 1 and src.kind in ("ser", "avi_raw", "fits") and src.n_frames >= 15:
         med = calib.median_of_frames(src, 25)
         hot = calib.hot_pixel_map(med, src.bayer, float(cc["hot_pixel_sigma"]) + 2)
         result["calibration"] = {"type": "hot-pixel map from the lights", "hot_pixels": int(hot.sum())}
     if cc["use_flats"]:
-        mt = flats.match(rec, calibration, float(cc["flat_max_days"]))
-        if mt is not None:
-            try:
-                flat, frep = calib.build_flat(mt, cache, src.bayer, 0.0, int(cc["max_frames"]), log)
-                if flat.shape[:2] != (src.height, src.width):
-                    flat = None
-                else:
-                    result["flat"] = frep
-                    if mt.get("note"):
-                        result["warnings"].append(f"flat: {mt['note']}")
-                    frep["check"] = flats.check(flat, mt, src.bayer)      # its dust and age
-                    for f in frep["check"]:
-                        if f["level"] == "warning":
-                            result["warnings"].append(f"flat: {f['message']}")
-            except Exception as e:  # noqa: BLE001
-                result["warnings"].append(f"the flat could not be used: {type(e).__name__}: {e}")
-                flat = None
+        flat = _flat(rec, src, cc, cache, calibration, result, log)
     return master, hot, flat
+
+
+def _dark(rec, src, cc, cache, calibration, result, log):
+    """The capture's master dark (or bias) and its hot pixels: (master, hot), None for what there isn't. A dark
+    that doesn't fit the capture is not used; one that can't be read is a warning."""
+    master = hot = None
+    drec, kind = calib.find_dark(rec, calibration, float(cc["max_exposure_mismatch"]))
+    if drec is None:
+        return master, hot
+    try:
+        m = calib.build_master(drec, cache, int(cc["max_frames"]), log)
+        if m.shape[:2] == (src.height, src.width) and m.ndim == (2 if src.channels == 1 else 3):
+            master = m if m.ndim == 2 else None
+            if master is not None:
+                hot = calib.hot_pixel_map(master, src.bayer, float(cc["hot_pixel_sigma"]))
+                result["calibration"] = {"type": kind, "file": drec.get("relpath"), "hot_pixels": int(hot.sum())}
+    except Exception as e:  # noqa: BLE001
+        result["warnings"].append(f"the {kind} could not be used: {type(e).__name__}: {e}")
+    return master, hot
+
+
+def _flat(rec, src, cc, cache, calibration, result, log):
+    """The capture's flat, or None; its report (with its dust and age check) goes in `result`."""
+    mt = flats.match(rec, calibration, float(cc["flat_max_days"]))
+    if mt is None:
+        return None
+    try:
+        flat, frep = calib.build_flat(mt, cache, src.bayer, 0.0, int(cc["max_frames"]), log)
+        if flat.shape[:2] != (src.height, src.width):
+            return None
+        result["flat"] = frep
+        if mt.get("note"):
+            result["warnings"].append(f"flat: {mt['note']}")
+        frep["check"] = flats.check(flat, mt, src.bayer)      # its dust and age
+        for f in frep["check"]:
+            if f["level"] == "warning":
+                result["warnings"].append(f"flat: {f['message']}")
+    except Exception as e:  # noqa: BLE001
+        result["warnings"].append(f"the flat could not be used: {type(e).__name__}: {e}")
+        return None
+    return flat
 
 
 def moon_mask_fn(ratio):
