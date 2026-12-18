@@ -60,10 +60,20 @@ def crop_around(good: np.ndarray, x: float, y: float, keep_r: float) -> tuple[sl
     small = _frames.block_mean(good.astype(np.float32), f) > 0.999
     sh, swd = small.shape
     cx, cy = int(np.clip(x / f, 0, swd - 1)), int(np.clip(y / f, 0, sh - 1))
-    kr = keep_r / f
     if not small[cy, cx]:
         return slice(None), slice(None)
-    # rows with a run of good cells through cx; for each (top, bottom) the run width containing cx
+    left, right = _runs_through(small, cx)
+    best = _best_box(left, right, cx, cy, keep_r / f)
+    if best is None:
+        return slice(None), slice(None)
+    top, bot, lo, hi = best
+    return slice(top * f, (bot + 1) * f), slice(lo * f, (hi + 1) * f)
+
+
+def _runs_through(small: np.ndarray, cx: int) -> tuple[np.ndarray, np.ndarray]:
+    """For each row, the first and last column of its run of good cells through column cx (left -1
+    where cx itself is not good)."""
+    sh, swd = small.shape
     left = np.zeros_like(small, dtype=np.int32)
     right = np.zeros_like(small, dtype=np.int32)
     for r in range(sh):
@@ -78,6 +88,13 @@ def crop_around(good: np.ndarray, x: float, y: float, keep_r: float) -> tuple[sl
         while b < swd - 1 and row[b + 1]:
             b += 1
         left[r], right[r] = a, b
+    return left, right
+
+
+def _best_box(left: np.ndarray, right: np.ndarray, cx: int, cy: int, kr: float) -> tuple[int, int, int, int] | None:
+    """(top, bottom, left, right) of the largest box of good cells around (cx, cy), one holding the
+    circle of radius kr first; None if there is none."""
+    sh = left.shape[0]
     best = None
     for top in range(cy, -1, -1):
         if left[top, 0] < 0:
@@ -95,10 +112,7 @@ def crop_around(good: np.ndarray, x: float, y: float, keep_r: float) -> tuple[sl
             key = (ok_circle, area)
             if best is None or key > best[0]:
                 best = (key, top, bot, lo2, hi2)
-    if best is None:
-        return slice(None), slice(None)
-    _, top, bot, lo, hi = best
-    return slice(top * f, (bot + 1) * f), slice(lo * f, (hi + 1) * f)
+    return None if best is None else best[1:]
 
 
 def compact_sources(img: np.ndarray, valid: np.ndarray, keep_out: np.ndarray | None, k: float = 4.0,
