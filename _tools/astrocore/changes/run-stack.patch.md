@@ -1,0 +1,1 @@
+- Split the stacking run (light groups, stacks.csv, the summary) into smaller steps; it stacks and reports the same (#104).
