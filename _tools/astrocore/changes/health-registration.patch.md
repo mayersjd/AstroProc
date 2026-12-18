@@ -1,0 +1,1 @@
+- Split the session health report's registration step into collecting the registered frames and reading one frame's shift, rotation and transparency; the report reads exactly as before (#104).
