@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.82
+
+- Sun and Moon tools: the `file` command is split, with building the capture record from the files and describing it in their own functions (#104); the same captures are read and processed, with the same messages.
+
 ## 1.27.81
 
 - Sun and Moon tools: the scan stage is split, with the frame kind count, the warnings and the catalog's columns (now shared with save_catalog) in their own functions (#104); the same catalog, messages and summary result.
