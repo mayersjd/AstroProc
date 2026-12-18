@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.89
+
+- Split adding offered gear into adding its cameras and optics and adding its setups; offers are added exactly as before (#104).
+
 ## 1.27.88
 
 - Split the session health report's registration step into collecting the registered frames and reading one frame's shift, rotation and transparency; the report reads exactly as before (#104).
