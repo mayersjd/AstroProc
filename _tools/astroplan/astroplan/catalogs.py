@@ -162,20 +162,7 @@ def parse(kind: str, fields: list[str], data: list[list]) -> Bodies:
     def col(name):
         k = ix.get(name)
         return np.array([_num(r[k]) if k is not None else float("nan") for r in data], float)
-    names, desig = [], []
-    from astrocore import horizons
-    for r in data:
-        full = str(r[ix["full_name"]] or "").strip() if "full_name" in ix else ""
-        pdes = str(r[ix["pdes"]] or "").strip() if "pdes" in ix else ""
-        names.append(" ".join(full.split()) or pdes)
-        if kind == "comet":
-            d = horizons.designation_from_name(full) or horizons.designation_from_name(pdes)
-            if not d and pdes:
-                pre = str(r[ix["prefix"]] or "").strip() if "prefix" in ix else ""
-                d = f"{pre}/{pdes}" if pre and not pdes[:1].isdigit() else pdes
-            desig.append(d or names[-1])
-        else:
-            desig.append(pdes or names[-1])
+    names, desig = _names(kind, ix, data)
     e, q = col("e"), col("q")
     if kind == "comet":
         tp, epoch = col("tp"), col("epoch")
@@ -187,6 +174,29 @@ def parse(kind: str, fields: list[str], data: list[list]) -> Bodies:
         tp = elements_tp(a, e, ma, epoch)
         m1, m2 = col("H"), col("G")
     return Bodies(kind, names, desig, q, e, col("i"), col("om"), col("w"), tp, epoch, m1, m2)
+
+
+def _text(r: list, ix: dict, name: str) -> str:
+    """A row's field as stripped text; "" when the field is missing or empty."""
+    return str(r[ix[name]] or "").strip() if name in ix else ""
+
+
+def _names(kind: str, ix: dict, data: list[list]) -> tuple[list[str], list[str]]:
+    """Each body's display name and the designation targets.resolve()/Horizons understand."""
+    from astrocore import horizons
+    names, desig = [], []
+    for r in data:
+        full, pdes = _text(r, ix, "full_name"), _text(r, ix, "pdes")
+        names.append(" ".join(full.split()) or pdes)
+        if kind != "comet":
+            desig.append(pdes or names[-1])
+            continue
+        d = horizons.designation_from_name(full) or horizons.designation_from_name(pdes)
+        if not d and pdes:
+            pre = _text(r, ix, "prefix")
+            d = f"{pre}/{pdes}" if pre and not pdes[:1].isdigit() else pdes
+        desig.append(d or names[-1])
+    return names, desig
 
 
 def observe(b: Bodies, j: float, idx=None) -> dict:

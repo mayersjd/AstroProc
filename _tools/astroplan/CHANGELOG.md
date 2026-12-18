@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.19
+
+- The comet and asteroid catalogue's `parse` split: the names and designations are read in a function of their own (#104); the catalogue reads the same.
+
 ## 1.3.18
 
 - Working out how a Sun, Moon or planet disc is drawn on the framing chart is split into smaller helpers. Results are unchanged.
