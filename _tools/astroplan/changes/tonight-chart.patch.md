@@ -1,1 +1,0 @@
-- Split the tonight chart's drawing into smaller steps; it draws the same (#104).
