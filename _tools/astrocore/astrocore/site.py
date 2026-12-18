@@ -225,21 +225,26 @@ def validate_all(sites: list[dict], locked: str | None) -> list[str]:
     """What is wrong with a list of (normalised) sites and the locked name; [] when it is fine.
     One site may be empty (no position: the same as no file); with several, each needs a name
     that is not repeated and a position."""
-    out = []
-    for s in sites:
-        out += [f"{s.get('name') or 'a site'}: {m}" for m in validate(s)] if len(sites) > 1 else validate(s)
     if len(sites) > 1:
-        names = [s["name"] for s in sites]
-        if any(not n for n in names):
-            out.append("with several sites each needs a name")
-        dup = sorted({n for n in names if n and names.count(n) > 1})
-        if dup:
-            out.append("site names must be different: " + ", ".join(dup))
-        for s in sites:
-            if s["name"] and (s["latitude"] is None or s["longitude"] is None):
-                out.append(f"{s['name']}: needs a latitude and longitude")
+        out = [f"{s.get('name') or 'a site'}: {m}" for s in sites for m in validate(s)] + _several_problems(sites)
+    else:
+        out = [m for s in sites for m in validate(s)]
     if locked and locked not in [s["name"] for s in sites]:
         out.append(f"the locked site {locked!r} is not in the list")
+    return out
+
+
+def _several_problems(sites: list[dict]) -> list[str]:
+    """What only a list of several sites can get wrong: missing or repeated names, a named site with no position."""
+    out = []
+    names = [s["name"] for s in sites]
+    if any(not n for n in names):
+        out.append("with several sites each needs a name")
+    dup = sorted({n for n in names if n and names.count(n) > 1})
+    if dup:
+        out.append("site names must be different: " + ", ".join(dup))
+    out += [f"{s['name']}: needs a latitude and longitude" for s in sites
+            if s["name"] and (s["latitude"] is None or s["longitude"] is None)]
     return out
 
 

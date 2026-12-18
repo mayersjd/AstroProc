@@ -1,0 +1,1 @@
+- Site file: the check of a list of sites is split, with what only several sites can get wrong in its own function (#104); the same problems are reported, in the same order.
