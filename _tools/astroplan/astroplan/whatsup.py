@@ -740,6 +740,38 @@ def sky_map(path: Path, top: list[dict], cands: list[dict], t: dt.datetime, lat:
     return str(path)
 
 
+def _sky_colour(sun_alt: float) -> tuple:
+    """The chart's sky colour for the Sun's altitude: night, astronomical, nautical and civil twilight, day."""
+    if sun_alt < -18:
+        return (10, 12, 20)
+    if sun_alt < -12:
+        return (20, 26, 48)
+    if sun_alt < -6:
+        return (36, 46, 80)
+    return (70, 90, 130) if sun_alt < 0 else (110, 130, 170)
+
+
+def _hour_ticks(d, f, ta, tb, tzi, X, y0: float) -> None:
+    """A tick and the local time at each whole hour between ta and tb, under the chart (at y0)."""
+    t = ta.astimezone(tzi).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
+    while t < tb:
+        d.line([X(t), y0, X(t), y0 + 5], fill=(200, 200, 200))
+        d.text((X(t) - 16, y0 + 8), t.strftime("%H:%M"), fill=(200, 200, 200), font=f)
+        t += dt.timedelta(hours=1)
+
+
+def _altitude_curve(d, points: list, col, w: int) -> None:
+    """A curve through the points, broken where one is None (below the horizon); single points are left out."""
+    seg = []
+    for p in points + [None]:
+        if p is not None:
+            seg.append(p)
+            continue
+        if len(seg) > 1:
+            d.line(seg, fill=col, width=w)
+        seg = []
+
+
 def tonight_chart(path: Path, top: list[dict], ts, sun, moon_alt, tzi, minalt: float, day: dt.date, when) -> str:
     """Altitudes of the top targets and the Moon through the night, sky shaded by the Sun."""
     from PIL import Image, ImageDraw
@@ -759,19 +791,12 @@ def tonight_chart(path: Path, top: list[dict], ts, sun, moon_alt, tzi, minalt: f
     def Y(a):
         return Tm + (H - Tm - B) * (1 - max(min(a, 90), 0) / 90)
     for k in range(k0, k1 + 1):
-        s = sun[k]
-        c = (10, 12, 20) if s < -18 else (20, 26, 48) if s < -12 else (36, 46, 80) if s < -6 else (70, 90, 130) \
-            if s < 0 else (110, 130, 170)
-        d.rectangle([X(ts[k]), Tm, X(ts[k] + step), H - B], fill=c)
+        d.rectangle([X(ts[k]), Tm, X(ts[k] + step), H - B], fill=_sky_colour(sun[k]))
     f = _font(14)
     for a in range(0, 91, 15):
         d.line([L, Y(a), W - Rm, Y(a)], fill=(60, 60, 70))
         d.text((10, Y(a) - 8), f"{a}°", fill=(200, 200, 200), font=f)
-    t = ta.astimezone(tzi).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
-    while t < tb:
-        d.line([X(t), H - B, X(t), H - B + 5], fill=(200, 200, 200))
-        d.text((X(t) - 16, H - B + 8), t.strftime("%H:%M"), fill=(200, 200, 200), font=f)
-        t += dt.timedelta(hours=1)
+    _hour_ticks(d, f, ta, tb, tzi, X, H - B)
     d.line([L, Y(minalt), W - Rm, Y(minalt)], fill=(150, 80, 80))
     if when is not None and ta <= when <= tb:
         d.line([X(when), Tm, X(when), H - B], fill=(255, 255, 255), width=1)
@@ -779,14 +804,7 @@ def tonight_chart(path: Path, top: list[dict], ts, sun, moon_alt, tzi, minalt: f
                (255, 170, 210), (200, 255, 120)]
 
     def curve(vals, col, w):
-        seg = []
-        for k in list(range(k0, k1 + 1)) + [None]:
-            if k is not None and vals[k] > 0:
-                seg.append((X(ts[k]), Y(vals[k])))
-                continue
-            if len(seg) > 1:
-                d.line(seg, fill=col, width=w)
-            seg = []
+        _altitude_curve(d, [(X(ts[k]), Y(vals[k])) if vals[k] > 0 else None for k in range(k0, k1 + 1)], col, w)
     curve(moon_alt, (170, 170, 170), 2)
     for i, c in enumerate(top):
         curve(c["alts"], palette[i % len(palette)], 3)
