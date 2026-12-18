@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.21
+
+- Split the tail time series step into smaller helpers (no change in behaviour).
+
 ## 0.29.20
 
 - Split the finish step's crop around the comet into smaller helpers (no change in behaviour).
