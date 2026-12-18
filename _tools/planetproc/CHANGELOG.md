@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.4
+
+- Split the limb fit into smaller steps; it fits the same (#104).
+
 ## 1.12.3
 
 - Split the derotation's combine-at-a-time step into smaller helpers (no change in behaviour).
