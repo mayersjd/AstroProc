@@ -1,1 +1,0 @@
-- Sun and Moon tools: the scan stage is split, with the frame kind count, the warnings and the catalog's columns (now shared with save_catalog) in their own functions (#104); the same catalog, messages and summary result.
