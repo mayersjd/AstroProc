@@ -1,0 +1,1 @@
+- Split the XISF reader's pixel-byte step into reading the stored bytes and undoing their compression; it reads files exactly as before (#104).

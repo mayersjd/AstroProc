@@ -194,43 +194,56 @@ def _unshuffle(raw: bytes, item: int) -> bytes:
     return a.tobytes() + raw[n * item:]
 
 
+def _attached_bytes(path: Path, info: dict, loc: list[str]) -> bytes:
+    """The bytes of an image attached to the file: its block, after checking the file reaches that far."""
+    if len(loc) < 3:
+        raise ValueError(f"{path.name}: the XISF image's location is incomplete")
+    pos, n = int(loc[1]), int(loc[2])
+    if pos + n > info["size"]:
+        raise ValueError(f"{path.name}: cut short: {info['size']:,} of {pos + n:,} bytes")
+    with open(path, "rb") as fh:
+        fh.seek(pos)
+        return fh.read(n)
+
+
+def _text_bytes(info: dict, loc: list[str], name: str) -> bytes:
+    """The bytes of an image written into the header itself: inline in the <Image> element's text, or
+    embedded in its <Data> child, as base64 or hex."""
+    el = info["element"]
+    if loc[0] == "embedded":
+        el = next((c for c in el if _tag(c) == "Data"), None)
+        if el is None:
+            raise ValueError(f"{name}: the XISF image's embedded data is missing")
+        enc = (el.get("encoding") or "base64").lower()
+    else:
+        enc = loc[1].lower() if len(loc) > 1 else "base64"
+    text = "".join((el.text or "").split())
+    return base64.b64decode(text) if enc.startswith("base64") else bytes.fromhex(text)
+
+
+def _decompress(raw: bytes, comp: str, name: str) -> bytes:
+    """The stored bytes undone of their compression (zlib, with or without byte shuffling); ValueError for
+    a codec AstroProc can't read."""
+    if not comp:
+        return raw
+    parts = comp.split(":")
+    codec = parts[0].lower()
+    if codec not in ("zlib", "zlib+sh"):
+        raise ValueError(f"{name}: the XISF image is compressed with {codec.split('+')[0]}, which AstroProc "
+                         "can't read; save it uncompressed or with zlib compression in PixInsight")
+    raw = zlib.decompress(raw)
+    return _unshuffle(raw, int(parts[2]) if len(parts) > 2 else 1) if codec.endswith("+sh") else raw
+
+
 def _raw_bytes(path: Path, info: dict) -> bytes:
     loc, name = info["location"], path.name
     if loc[0] == "attachment":
-        if len(loc) < 3:
-            raise ValueError(f"{name}: the XISF image's location is incomplete")
-        pos, n = int(loc[1]), int(loc[2])
-        if pos + n > info["size"]:
-            raise ValueError(f"{name}: cut short: {info['size']:,} of {pos + n:,} bytes")
-        with open(path, "rb") as fh:
-            fh.seek(pos)
-            raw = fh.read(n)
+        raw = _attached_bytes(path, info, loc)
     elif loc[0] in ("inline", "embedded"):
-        el = info["element"]
-        if loc[0] == "embedded":
-            el = next((c for c in el if _tag(c) == "Data"), None)
-            if el is None:
-                raise ValueError(f"{name}: the XISF image's embedded data is missing")
-            enc = (el.get("encoding") or "base64").lower()
-        else:
-            enc = loc[1].lower() if len(loc) > 1 else "base64"
-        text = "".join((el.text or "").split()) if loc[0] == "embedded" else \
-            "".join((info["element"].text or "").split())
-        raw = base64.b64decode(text) if enc.startswith("base64") else bytes.fromhex(text)
+        raw = _text_bytes(info, loc, name)
     else:
         raise ValueError(f"{name}: the XISF image's data is stored as {':'.join(loc)!r}, which isn't supported")
-    comp = info["compression"]
-    if comp:
-        parts = comp.split(":")
-        codec = parts[0].lower()
-        if codec in ("zlib", "zlib+sh"):
-            raw = zlib.decompress(raw)
-            if codec.endswith("+sh"):
-                raw = _unshuffle(raw, int(parts[2]) if len(parts) > 2 else 1)
-        else:
-            raise ValueError(f"{name}: the XISF image is compressed with {codec.split('+')[0]}, which AstroProc "
-                             "can't read; save it uncompressed or with zlib compression in PixInsight")
-    return raw
+    return _decompress(raw, info["compression"], name)
 
 
 def read(path) -> tuple[np.ndarray, dict, dict]:
