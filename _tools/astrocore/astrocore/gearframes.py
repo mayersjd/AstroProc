@@ -309,6 +309,18 @@ def prepare(out, lights: list[dict], folder, choice: str | None, confirmed: bool
     choice = choice_of(choice)
     g, read_error = load_gear()
     combos = Counter((r.get("camera") or "", focal(r.get("focal_mm"))) for r in lights)
+    info = _blank_record(choice, combos, confirmed, with_camera)
+    if read_error:
+        info["mismatches"].append(f"the gear file can't be read ({read_error})")
+    setup = _find_setup(info, g, choice, combos, folder, whole, with_camera, rep, no_setups_note)
+    set_zoom(setup, combos)
+    _fill_gear(info, setup, combos, with_camera)
+    write(out, info)
+    return info
+
+
+def _blank_record(choice: str, combos: Counter, confirmed: bool, with_camera: bool) -> dict:
+    """prepare()'s record before the setup is known, its keys in the order gear.json shows them."""
     info: dict = {"choice": choice, "file": str(gear_module().default_path()), "setup": None, "how": ""}
     if with_camera:
         info["camera"] = None
@@ -317,10 +329,15 @@ def prepare(out, lights: list[dict], folder, choice: str | None, confirmed: bool
     if with_camera:
         info["measured"] = []
     info.update(mismatches=[], confirmed=bool(confirmed))
+    return info
+
+
+def _find_setup(info: dict, g, choice: str, combos: Counter, folder, whole: str, with_camera: bool, rep,
+                no_setups_note: str):
+    """The setup chosen for the run, else the one the frames match, else None (with the candidates the
+    measured image scale will choose among, when there are some); says how in info["how"] and adds what
+    disagrees to info["mismatches"]."""
     mm = info["mismatches"]
-    if read_error:
-        mm.append(f"the gear file can't be read ({read_error})")
-    setup = None
     if choice.lower() != AUTO:
         setup, why = resolve_choice(g, choice)
         if why:
@@ -328,29 +345,35 @@ def prepare(out, lights: list[dict], folder, choice: str | None, confirmed: bool
         else:
             info["how"] = "chosen for this run"
             mm += chosen_disagreements(setup, combos)
-    elif g["setups"]:
-        setup, info["how"], more, cands = match_frames(g, combos, folder, whole=whole, subject="the frames")
-        mm += more
-        if cands:                              # the measured image scale chooses (the tool's scale_check)
-            info.update(pending_fields(cands))
-            if not with_camera:
-                info["mirrored"] = bool(info["mirrored"])
-    else:
+        return setup
+    if not g["setups"]:
         info["how"] = "no gear setups yet"
         if rep and no_setups_note:
             rep.info(no_setups_note)
-    set_zoom(setup, combos)
+        return None
+    setup, info["how"], more, cands = match_frames(g, combos, folder, whole=whole, subject="the frames")
+    mm += more
+    if cands:                              # the measured image scale chooses (the tool's scale_check)
+        info.update(pending_fields(cands))
+        if not with_camera:
+            info["mirrored"] = bool(info["mirrored"])
+    return setup
+
+
+def _fill_gear(info: dict, setup, combos: Counter, with_camera: bool) -> None:
+    """The setup's fields, or without a setup (and no candidates) the built-in camera list's pixel size and
+    the frames' focal length."""
     if setup is not None:
         info.update(setup_fields(setup))
-    elif not is_pending(info):
-        ns = no_setup_fields(combos)
-        if with_camera:
-            info["camera"] = ns["database_camera"]
-        info["pixel_um"], info["focal_mm"] = ns["pixel_um"], ns["focal_mm"]
-        if "expected_scale_arcsec_px" in ns:
-            info["expected_scale_arcsec_px"] = ns["expected_scale_arcsec_px"]
-    write(out, info)
-    return info
+        return
+    if is_pending(info):
+        return
+    ns = no_setup_fields(combos)
+    if with_camera:
+        info["camera"] = ns["database_camera"]
+    info["pixel_um"], info["focal_mm"] = ns["pixel_um"], ns["focal_mm"]
+    if "expected_scale_arcsec_px" in ns:
+        info["expected_scale_arcsec_px"] = ns["expected_scale_arcsec_px"]
 
 
 def summary(info: dict, measured_from: str = "", more=None) -> str:
