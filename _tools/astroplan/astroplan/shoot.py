@@ -467,36 +467,50 @@ def rows(plan: Plan, tzi) -> list[dict]:
 
 def text(plan: Plan, tzi, day: dt.date) -> str:
     tzname = to_local(plan.steps[0].t, tzi).tzname()
-    off = dt.timedelta(seconds=plan.clock_offset_s)
     lines = [f"Shooting plan: {plan.eclipse_type} {plan.kind} eclipse of {day.isoformat()}",
              f"Site {plan.site['lat']:.4f}, {plan.site['lon']:.4f}, {plan.site.get('h', 0):.0f} m; "
              f"gear '{plan.setup}' at f/{plan.f_ratio:.1f}, ISO {plan.iso:g}; times {tzname}", ""]
     lines += [f"* {f}" for f in plan.facts]
     if plan.warnings:
         lines += [""] + [f"! {w}" for w in plan.warnings]
-    lines += ["", "Contacts" + (" (true time / camera clock)" if plan.clock_offset_s else "")]
-    for k, t in plan.contacts.items():
-        cam = f"   camera {to_local(t + off, tzi):%H:%M:%S}" if plan.clock_offset_s else ""
-        lines.append(f"  {k:4s} {to_local(t, tzi):%H:%M:%S}{cam}")
-    lines += ["", "Schedule" + (" (true time / camera clock)" if plan.clock_offset_s else "")]
-    before = None
-    for r, s in zip(rows(plan, tzi), plan.steps, strict=True):
-        cam = f" / {r['camera']}" if plan.clock_offset_s else ""
-        alt = f"  alt {r['alt_deg']:.0f}" if r["alt_deg"] is not None else ""
-        filt = f"  [filter {r['filter']}]" if r["filter"] != "-" else ""
-        lines.append(f"{r['time']}{cam}  {s.action}{filt}{alt}" + (f"  ({s.note})" if s.note else ""))
-        now = [(e.label, e.shown, e.note) for e in s.exposures]
-        if now and now == before:
-            lines.append("      (the same exposures)")
-        else:
-            for e in s.exposures:
-                lines.append(f"      {e.label:34s} {e.shown:>14s}" + (f"   {e.note}" if e.note else ""))
-        before = now
+    lines += _contact_lines(plan, tzi) + _schedule_lines(plan, tzi)
     lines += ["", "Exposures: F. Espenak's eclipse exposure guides (t = f^2 / (ISO x 2^Q)); starting points to "
               "bracket around - haze and a low Sun or Moon need longer ones.",
               "Never look at the Sun, or through the camera at it, without a solar filter, except in totality."
               if plan.kind == "solar" else "No filter is needed for a lunar eclipse."]
     return "\n".join(lines) + "\n"
+
+
+def _contact_lines(plan: Plan, tzi) -> list[str]:
+    """The contact times, with the camera clock's beside them when it is off."""
+    off = dt.timedelta(seconds=plan.clock_offset_s)
+    lines = ["", "Contacts" + (" (true time / camera clock)" if plan.clock_offset_s else "")]
+    for k, t in plan.contacts.items():
+        cam = f"   camera {to_local(t + off, tzi):%H:%M:%S}" if plan.clock_offset_s else ""
+        lines.append(f"  {k:4s} {to_local(t, tzi):%H:%M:%S}{cam}")
+    return lines
+
+
+def _schedule_lines(plan: Plan, tzi) -> list[str]:
+    """Each step with its exposures; a step with the same exposures as the one before says so."""
+    lines = ["", "Schedule" + (" (true time / camera clock)" if plan.clock_offset_s else "")]
+    before = None
+    for r, s in zip(rows(plan, tzi), plan.steps, strict=True):
+        lines.append(_step_line(plan, r, s))
+        now = [(e.label, e.shown, e.note) for e in s.exposures]
+        if now and now == before:
+            lines.append("      (the same exposures)")
+        else:
+            lines += [f"      {e.label:34s} {e.shown:>14s}" + (f"   {e.note}" if e.note else "") for e in s.exposures]
+        before = now
+    return lines
+
+
+def _step_line(plan: Plan, r: dict, s: Step) -> str:
+    cam = f" / {r['camera']}" if plan.clock_offset_s else ""
+    alt = f"  alt {r['alt_deg']:.0f}" if r["alt_deg"] is not None else ""
+    filt = f"  [filter {r['filter']}]" if r["filter"] != "-" else ""
+    return f"{r['time']}{cam}  {s.action}{filt}{alt}" + (f"  ({s.note})" if s.note else "")
 
 
 def jsonable(plan: Plan, tzi, day: dt.date) -> dict:
