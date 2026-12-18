@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.84
+
+- Split the run stage gallery's record step into finding the stage's entry, copying its picture, placing the entry and writing stages.json; the gallery is written exactly as before (#104).
+
 ## 1.27.83
 
 - Split the XISF reader's pixel-byte step into reading the stored bytes and undoing their compression; it reads files exactly as before (#104).
