@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.23
+
+- Split the Results tab's run summary and stage list into smaller steps; they read runs the same (#104).
+
 ## 1.30.22
 
 - Split the job runner's main step into smaller steps; jobs run the same (#104).
