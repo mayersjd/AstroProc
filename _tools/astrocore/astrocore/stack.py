@@ -1262,16 +1262,45 @@ def load_use_flags(path: Path) -> dict[str, str]:
         return {r["group"]: (r.get("use") or "yes").strip().lower() for r in csv.DictReader(fh)}
 
 
+def _light_groups(rows: list[dict]) -> dict[str, list[dict]]:
+    """The manifest's lights by their group."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("cls") == "light" and r.get("group"):
+            groups.setdefault(r["group"], []).append(r)
+    return groups
+
+
+def _write_stacks_csv(path: Path, results: list[dict]) -> None:
+    """stacks.csv: a row for each stack, with its use flag (which you can edit)."""
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=STACK_FIELDS)
+        w.writeheader()
+        for r in results:
+            w.writerow({"group": r["group"], "use": r["use"], "frames": r["frames"], "left_out": r["left_out"],
+                        "iso": r["iso"], "exposure_s": f"{r['exposure_s']:g}",
+                        "total_exposure_s": f"{r['total_exposure_s']:g}", "optics": r["optics"],
+                        "fwhm_px": f"{r['fwhm_px']:.2f}", "noise": f"{r['noise']:.4g}", "reference": r["reference"],
+                        "stack": r["stack"], "preview": r["preview"], "notes": ""})
+
+
+def _stack_summary(results: list[dict], skipped: list[dict], stacks_dir: Path) -> dict:
+    """The stage's summary: the stacks (without their pictures and calibration findings, which are listed
+    on their own), what was skipped and the outputs."""
+    return {"status": "ok" if results else "nothing", "stacks": [{k: v for k, v in r.items()
+                                                                  if k not in ("images", "calibration_check")}
+                                                                 for r in results],
+            "calibration_check": [f for r in results for f in r.get("calibration_check", [])],
+            "skipped": skipped, "images": [i for r in results for i in r["images"]],
+            "outputs": {"stacks": str(stacks_dir / "stacks.csv")}}
+
+
 def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_name: str = "",
               gear: dict | None = None) -> dict:
     """gear: {light group: its gear info} from the shared gear file (see stack_group)."""
     from .events import Reporter
     rep = reporter or Reporter(_program())
-    rows = _read_manifest(out)
-    groups: dict[str, list[dict]] = {}
-    for r in rows:
-        if r.get("cls") == "light" and r.get("group"):
-            groups.setdefault(r["group"], []).append(r)
+    groups = _light_groups(_read_manifest(out))
     stacks_dir = out / "stacks"
     stacks_dir.mkdir(parents=True, exist_ok=True)
     flags = load_use_flags(stacks_dir / "stacks.csv")
@@ -1288,20 +1317,7 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_na
             continue
         r["use"] = flags.get(g, "yes")
         results.append(r)
-    with open(stacks_dir / "stacks.csv", "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=STACK_FIELDS)
-        w.writeheader()
-        for r in results:
-            w.writerow({"group": r["group"], "use": r["use"], "frames": r["frames"], "left_out": r["left_out"],
-                        "iso": r["iso"], "exposure_s": f"{r['exposure_s']:g}",
-                        "total_exposure_s": f"{r['total_exposure_s']:g}", "optics": r["optics"],
-                        "fwhm_px": f"{r['fwhm_px']:.2f}", "noise": f"{r['noise']:.4g}", "reference": r["reference"],
-                        "stack": r["stack"], "preview": r["preview"], "notes": ""})
-    summary = {"status": "ok" if results else "nothing", "stacks": [{k: v for k, v in r.items()
-                                                                      if k not in ("images", "calibration_check")}
-                                                                     for r in results],
-               "calibration_check": [f for r in results for f in r.get("calibration_check", [])],
-               "skipped": skipped, "images": [i for r in results for i in r["images"]],
-               "outputs": {"stacks": str(stacks_dir / "stacks.csv")}}
+    _write_stacks_csv(stacks_dir / "stacks.csv", results)
+    summary = _stack_summary(results, skipped, stacks_dir)
     write_json(stacks_dir / "summary.json", summary)
     return clean(summary)
