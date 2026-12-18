@@ -1,0 +1,1 @@
+- Split the planner's framing preview into smaller steps; it shows the same (#104).
