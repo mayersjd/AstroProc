@@ -128,6 +128,57 @@ def query(command: str, start_utc: dt.datetime, stop_utc: dt.datetime, site: dic
 
 _DATE_FORMATS = ("%Y-%b-%d %H:%M:%S.%f", "%Y-%b-%d %H:%M:%S", "%Y-%b-%d %H:%M")
 
+# Each value's column in the observer table: its key, and the header's start ("=" + name: the whole header).
+_COLUMNS = (("ra", "R.A."), ("dec", "DEC"), ("ra_rate", "dRA"), ("dec_rate", "d(DEC)"), ("r", "=r"),
+            ("delta", "=delta"), ("sot", "S-O-T"), ("phase", "S-T-O"), ("psang", "=PsAng"),
+            ("psamv", "=PsAMV"), ("ang_diam", "Ang-diam"), ("illum", "Illu"),
+            ("obs_sub_lon", "ObsSub-LON"), ("obs_sub_lat", "ObsSub-LAT"),
+            ("sun_sub_lon", "SunSub-LON"), ("sun_sub_lat", "SunSub-LAT"), ("np_ang", "NP.ang"))
+
+
+def _column(cols: list[str], name: str) -> int | None:
+    """The first column whose header starts with name (or is it, for "=" + name)."""
+    if name.startswith("="):
+        return next((i for i, c in enumerate(cols) if c == name[1:]), None)
+    return next((i for i, c in enumerate(cols) if c.startswith(name)), None)
+
+
+def _columns(cols: list[str]) -> dict:
+    """Each value's column index (None when the table hasn't it); tmag is T-mag, else APmag."""
+    ix = {k: _column(cols, name) for k, name in _COLUMNS}
+    tm = _column(cols, "T-mag")
+    ix["tmag"] = tm if tm is not None else _column(cols, "APmag")
+    return {k: ix[k] for k in ("ra", "dec", "ra_rate", "dec_rate", "tmag", "r", "delta", "sot", "phase",
+                               "psang", "psamv", "ang_diam", "illum", "obs_sub_lon", "obs_sub_lat",
+                               "sun_sub_lon", "sun_sub_lat", "np_ang")}
+
+
+def _row_time(text: str) -> dt.datetime | None:
+    for fmt in _DATE_FORMATS:
+        try:
+            return dt.datetime.strptime(text, fmt).replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
+def _value(f: list[str], i: int | None) -> float:
+    try:
+        return float(f[i]) if i is not None else float("nan")
+    except (ValueError, IndexError):
+        return float("nan")
+
+
+def _rows(body: str, ix: dict) -> list[dict]:
+    """The table's rows with a readable time; a value that isn't a number is NaN."""
+    rows = []
+    for ln in body.strip().splitlines():
+        f = [x.strip() for x in ln.split(",")]
+        t = _row_time(f[0]) if f and f[0] else None
+        if t is not None:
+            rows.append({"time": t} | {k: _value(f, i) for k, i in ix.items()})
+    return rows
+
 
 def parse(text: str) -> list[dict]:
     """Rows of a CSV observer table: time (UTC), ra, dec (deg), ra_rate, dec_rate (arcsec/h, RA*cosD),
@@ -140,42 +191,7 @@ def parse(text: str) -> list[dict]:
     head, body = text.split("$$SOE", 1)
     body = body.split("$$EOE", 1)[0]
     hdr = next((ln for ln in reversed(head.splitlines()) if "Date" in ln and "," in ln), "")
-    cols = [c.strip() for c in hdr.split(",")]
-
-    def idx(pred):
-        return next((i for i, c in enumerate(cols) if pred(c)), None)
-    tm = idx(lambda c: c.startswith("T-mag"))
-    ix = {"ra": idx(lambda c: c.startswith("R.A.")), "dec": idx(lambda c: c.startswith("DEC")),
-          "ra_rate": idx(lambda c: c.startswith("dRA")), "dec_rate": idx(lambda c: c.startswith("d(DEC)")),
-          "tmag": tm if tm is not None else idx(lambda c: c.startswith("APmag")), "r": idx(lambda c: c == "r"),
-          "delta": idx(lambda c: c == "delta"), "sot": idx(lambda c: c.startswith("S-O-T")),
-          "phase": idx(lambda c: c.startswith("S-T-O")),
-          "psang": idx(lambda c: c == "PsAng"), "psamv": idx(lambda c: c == "PsAMV"),
-          "ang_diam": idx(lambda c: c.startswith("Ang-diam")), "illum": idx(lambda c: c.startswith("Illu")),
-          "obs_sub_lon": idx(lambda c: c.startswith("ObsSub-LON")), "obs_sub_lat": idx(lambda c: c.startswith("ObsSub-LAT")),
-          "sun_sub_lon": idx(lambda c: c.startswith("SunSub-LON")), "sun_sub_lat": idx(lambda c: c.startswith("SunSub-LAT")),
-          "np_ang": idx(lambda c: c.startswith("NP.ang"))}
-    rows = []
-    for ln in body.strip().splitlines():
-        f = [x.strip() for x in ln.split(",")]
-        if not f or not f[0]:
-            continue
-        t = None
-        for fmt in _DATE_FORMATS:
-            try:
-                t = dt.datetime.strptime(f[0], fmt).replace(tzinfo=dt.timezone.utc)
-                break
-            except ValueError:
-                continue
-        if t is None:
-            continue
-        row = {"time": t}
-        for k, i in ix.items():
-            try:
-                row[k] = float(f[i]) if i is not None else float("nan")
-            except (ValueError, IndexError):
-                row[k] = float("nan")
-        rows.append(row)
+    rows = _rows(body, _columns([c.strip() for c in hdr.split(",")]))
     if not rows:
         raise ValueError("empty ephemeris")
     return rows
