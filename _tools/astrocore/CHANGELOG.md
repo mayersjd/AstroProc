@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.88
+
+- Split the session health report's registration step into collecting the registered frames and reading one frame's shift, rotation and transparency; the report reads exactly as before (#104).
+
 ## 1.27.87
 
 - Split the contact sheet writer into a class's pages, one page, one tile and a tile's third line; the sheets and tiles.json are written exactly as before (#104).

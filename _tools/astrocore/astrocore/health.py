@@ -515,10 +515,9 @@ def night_rows(out: Path) -> tuple[list[dict], dt.datetime | None, dict]:
     return sorted(rows, key=lambda r: r["t"]), t0, counts
 
 
-def registration(out: Path) -> dict[str, dict]:
-    """Per frame name: transparency (1/k, the brightness scale to the reference, as a share of the
-    clearest), x, y (the stars' shift on the sensor against the reference) and rotation."""
-    out = Path(out)
+def _registered_frames(out: Path) -> list[dict]:
+    """registration: the frames the stacks' reports and locate.json (comet runs) list, each with its
+    path, transform m and brightness scale k; files that don't read are skipped."""
     frames: list[dict] = []
     for rp in sorted((out / "stacks").glob("*/report.json")):
         try:
@@ -532,21 +531,34 @@ def registration(out: Path) -> dict[str, dict]:
                 frames.append({"path": f.get("path"), "m": f.get("m_star"), "k": f.get("k")})
         except (OSError, ValueError):
             pass
+    return frames
+
+
+def _frame_pose(f: dict) -> dict:
+    """registration: one frame's shift (x, y), rotation and brightness (1/k, not yet scaled to the
+    clearest), each left out when the frame doesn't give it."""
+    m, k = f.get("m"), _f(f.get("k"))
+    d: dict = {}
+    if m is not None:
+        try:
+            m = np.asarray(m, float)
+            # m maps a frame onto the reference: a star at p in the frame is at p + t there,
+            # so the stars sat at -t on the sensor, relative to the reference
+            d.update(x=-float(m[0][2]), y=-float(m[1][2]),
+                     rotation=math.degrees(math.atan2(float(m[1][0]), float(m[0][0]))))
+        except (TypeError, ValueError, IndexError):
+            pass
+    if math.isfinite(k) and k > 0:
+        d["transparency"] = 1.0 / k
+    return d
+
+
+def registration(out: Path) -> dict[str, dict]:
+    """Per frame name: transparency (1/k, the brightness scale to the reference, as a share of the
+    clearest), x, y (the stars' shift on the sensor against the reference) and rotation."""
     res: dict[str, dict] = {}
-    for f in frames:
-        m, k = f.get("m"), _f(f.get("k"))
-        d: dict = {}
-        if m is not None:
-            try:
-                m = np.asarray(m, float)
-                # m maps a frame onto the reference: a star at p in the frame is at p + t there,
-                # so the stars sat at -t on the sensor, relative to the reference
-                d.update(x=-float(m[0][2]), y=-float(m[1][2]),
-                         rotation=math.degrees(math.atan2(float(m[1][0]), float(m[0][0]))))
-            except (TypeError, ValueError, IndexError):
-                pass
-        if math.isfinite(k) and k > 0:
-            d["transparency"] = 1.0 / k
+    for f in _registered_frames(Path(out)):
+        d = _frame_pose(f)
         if f.get("path"):
             res[Path(str(f["path"])).name] = d
     tr = [d["transparency"] for d in res.values() if "transparency" in d]
