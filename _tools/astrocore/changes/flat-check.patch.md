@@ -1,0 +1,1 @@
+- Split the inventory's flat check into smaller steps; it ranks flats the same (#104).

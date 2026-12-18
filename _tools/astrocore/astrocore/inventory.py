@@ -259,30 +259,44 @@ def flat_check(light_smalls: list[np.ndarray], cands: list[tuple[CL.CalSet, CL.C
     and 'none' could fit better than the right flat (#56)."""
     if not light_smalls:
         return {}
-    b = np.median(np.stack([s.mean(axis=2) for s in light_smalls]), axis=0)
-    if lights_under is not None:
-        key = ("lights", lights_under.id)
-        if key not in cache:
-            cache[key] = _lowres(lights_under.files, n_frames, b.shape, full_scale=True)
-        d = cache[key]
-        if d is not None and d.shape == b.shape:
-            b = b - d
+    b = _lights_background(light_smalls, n_frames, cache, lights_under)
     scores = {"none": _plane_residual(b, np.ones_like(b))}
     for flat, under in cands:
-        key = (flat.id, under.id if under else "")
-        if key not in cache:
-            f = _lowres(flat.files, n_frames, b.shape)
-            if f is not None and under is not None:
-                if under.id not in cache:
-                    cache[under.id] = _lowres(under.files, n_frames, b.shape)
-                if cache[under.id] is not None:
-                    f = f - cache[under.id]
-            p = float(np.percentile(f, 95)) if f is not None else 0.0
-            cache[key] = f / p if p > 0 else None
-        f = cache[key]
+        f = _flat_model(flat, under, n_frames, b.shape, cache)
         if f is not None and f.shape == b.shape:
             scores[flat.id] = _plane_residual(b, f)
     return scores
+
+
+def _lights_background(light_smalls: list[np.ndarray], n_frames: int, cache: dict,
+                       lights_under: CL.CalSet | None) -> np.ndarray:
+    """The lights' median background, less the level of the dark or bias that calibrates them (cached)."""
+    b = np.median(np.stack([s.mean(axis=2) for s in light_smalls]), axis=0)
+    if lights_under is None:
+        return b
+    key = ("lights", lights_under.id)
+    if key not in cache:
+        cache[key] = _lowres(lights_under.files, n_frames, b.shape, full_scale=True)
+    d = cache[key]
+    if d is not None and d.shape == b.shape:
+        b = b - d
+    return b
+
+
+def _flat_model(flat: CL.CalSet, under: CL.CalSet | None, n_frames: int, shape, cache: dict):
+    """A candidate flat at the lights' size, less its own dark flat or bias, scaled to its 95th percentile;
+    None when it can't be read or is black (cached)."""
+    key = (flat.id, under.id if under else "")
+    if key not in cache:
+        f = _lowres(flat.files, n_frames, shape)
+        if f is not None and under is not None:
+            if under.id not in cache:
+                cache[under.id] = _lowres(under.files, n_frames, shape)
+            if cache[under.id] is not None:
+                f = f - cache[under.id]
+        p = float(np.percentile(f, 95)) if f is not None else 0.0
+        cache[key] = f / p if p > 0 else None
+    return cache[key]
 
 
 # --------------------------------------------------------------------------- calibration plan
