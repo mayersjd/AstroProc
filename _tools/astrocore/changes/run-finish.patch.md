@@ -1,0 +1,1 @@
+- Split the finishing run into reading an optics' stack maps, its colour balance key, finishing one optics and the summary; targets are finished exactly as before (#104).

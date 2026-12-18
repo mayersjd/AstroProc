@@ -1812,42 +1812,66 @@ def _stacks_of(combined_dir: Path) -> list[str]:
             for s in rep.get("stacks", []) if isinstance(s, dict)]
 
 
+def _stack_maps(d: Path) -> tuple[np.ndarray | None, tuple | None]:
+    """run_finish: an optics' stack weight map and its sky colour agreement (keep map, block size) from
+    maps.npz; the weight is None when the file is missing or doesn't read (the agreement may still be
+    there), the agreement None when the stack has none."""
+    weight = agreement = None
+    mp = d / "maps.npz"
+    if mp.exists():
+        try:
+            maps = _render.load_npz(mp)
+            weight = maps["weight"].astype(np.float32)
+            if "sky_colour_keep" in maps.files:
+                agreement = (maps["sky_colour_keep"].astype(np.float32), int(maps["sky_colour_block"]))
+        except (OSError, KeyError, ValueError):
+            weight = None
+    return weight, agreement
+
+
+def _balance_key(raw, optics: str) -> str | None:
+    """run_finish: the key the colour balance library files this optics under, camera|optics, from the
+    reference frame's EXIF (no camera when it doesn't read); None without a reference frame."""
+    if not raw:
+        return None
+    try:
+        return f"{_frames.read_exif(Path(raw)).get('camera', '')}|{optics}"
+    except Exception:  # noqa: BLE001
+        return f"|{optics}"
+
+
+def _finish_optics(comb, d: Path, out: Path, settings: dict, rep, library: Path | None) -> dict:
+    """run_finish: one optics' integration finished, with its stack maps, reference frame, colour
+    balance key and plate-scale and focal-length hints, under its processing history."""
+    weight, agreement = _stack_maps(d)
+    sr = _reference_stack_report(d) or {}
+    raw = sr.get("reference")
+    key = _balance_key(raw, d.name)
+    hist = _xmp.history(_program(), None, "finish", resolve_options(settings["finish"]),
+                        ["combined_float32.tif", *_stacks_of(d)], comb.object, optics=d.name)
+    with _xmp.processing(hist):
+        r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight,
+                       library, balance_key=key, object_name=comb.object,
+                       scale_hint=sr.get("stack_scale_arcsec_px") or sr.get("image_scale_arcsec_px"),
+                       sky_agreement=agreement, focal_hint=sr.get("focal_mm"))
+    r["optics"] = d.name
+    return r
+
+
+def _finish_summary(object_name, integrated: Path, results: list[dict]) -> dict:
+    """run_finish's finish.json: each optics' result without its image list, and all the images."""
+    return {"status": "ok" if results else "nothing", "object": object_name, "integrated": str(integrated),
+            "results": [{k: v for k, v in r.items() if k != "images"} for r in results],
+            "images": [i for r in results for i in r["images"]]}
+
+
 def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path | None = None, reporter=None) -> dict:
     """Finish every optics of one target's integration (integrated = the folder holding them)."""
     from .events import Reporter
     rep = reporter or Reporter(_program())
-    results = []
-    for d in sorted(p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists()):
-        weight = agreement = None
-        mp = d / "maps.npz"
-        if mp.exists():
-            try:
-                maps = _render.load_npz(mp)
-                weight = maps["weight"].astype(np.float32)
-                if "sky_colour_keep" in maps.files:
-                    agreement = (maps["sky_colour_keep"].astype(np.float32), int(maps["sky_colour_block"]))
-            except (OSError, KeyError, ValueError):
-                weight = None
-        sr = _reference_stack_report(d) or {}
-        raw = sr.get("reference")
-        key = None
-        if raw:
-            try:
-                key = f"{_frames.read_exif(Path(raw)).get('camera', '')}|{d.name}"
-            except Exception:  # noqa: BLE001
-                key = f"|{d.name}"
-        hist = _xmp.history(_program(), None, "finish", resolve_options(settings["finish"]),
-                            ["combined_float32.tif", *_stacks_of(d)], comb.object, optics=d.name)
-        with _xmp.processing(hist):
-            r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight,
-                           library, balance_key=key, object_name=comb.object,
-                           scale_hint=sr.get("stack_scale_arcsec_px") or sr.get("image_scale_arcsec_px"), sky_agreement=agreement,
-                           focal_hint=sr.get("focal_mm"))
-        r["optics"] = d.name
-        results.append(r)
-    summary = {"status": "ok" if results else "nothing", "object": comb.object, "integrated": str(integrated),
-               "results": [{k: v for k, v in r.items() if k != "images"} for r in results],
-               "images": [i for r in results for i in r["images"]]}
+    results = [_finish_optics(comb, d, out, settings, rep, library)
+               for d in sorted(p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists())]
+    summary = _finish_summary(comb.object, integrated, results)
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "finish.json", summary)
     return clean(summary)
