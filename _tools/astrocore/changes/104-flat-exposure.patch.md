@@ -1,1 +1,0 @@
-- Calibration check: a flat set's exposure finding is split, with what is wrong and its message in their own functions (#104); the same findings and suggested exposures are given.
