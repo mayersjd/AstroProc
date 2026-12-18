@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.77
+
+- Site file: the check of a list of sites is split, with what only several sites can get wrong in its own function (#104); the same problems are reported, in the same order.
+
 ## 1.27.76
 
 - XMP history: reading a packet and cleaning its options for JSON are split into small steps (#104); the same records are read and written.
