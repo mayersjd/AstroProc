@@ -333,24 +333,34 @@ _TYPE_WORDS = {"text": "text", "bool": "true or false", "number": "a number", "t
 TOP_KEYS = ("version",) + PARTS + ("setups", "folders")
 
 
+def _is_number(value) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+
+
+_TYPE_CHECKS = {
+    "text": lambda v: isinstance(v, str),
+    "bool": lambda v: isinstance(v, bool),
+    "number": _is_number,
+    "texts": lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v),
+}
+
+
+def _fits_pair(value, kind: str) -> bool:
+    """Two numbers; a range's second may be null (no upper end)."""
+    if not isinstance(value, list) or len(value) != 2:
+        return False
+    last = (None,) if kind == "range" else ()
+    return all(_fits_type(x, "number") and x is not None for x in value[:1]) and \
+        (value[1] in last or _fits_type(value[1], "number"))
+
+
 def _fits_type(value, kind: str) -> bool:
     if value is None:
         return kind not in ("bool", "texts")       # an empty number, text or pair is the same as leaving it out
-    if kind == "text":
-        return isinstance(value, str)
-    if kind == "bool":
-        return isinstance(value, bool)
-    if kind == "number":
-        return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
-    if kind == "texts":
-        return isinstance(value, list) and all(isinstance(x, str) for x in value)
     if kind in ("pair", "range"):
-        if not isinstance(value, list) or len(value) != 2:
-            return False
-        last = (None,) if kind == "range" else ()
-        return all(_fits_type(x, "number") and x is not None for x in value[:1]) and \
-            (value[1] in last or _fits_type(value[1], "number"))
-    return True
+        return _fits_pair(value, kind)
+    check = _TYPE_CHECKS.get(kind)
+    return check(value) if check else True
 
 
 def _shown(value) -> str:
