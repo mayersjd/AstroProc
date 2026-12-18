@@ -335,49 +335,72 @@ def _components(n, pairs):
     return sorted(groups.values(), key=lambda g: (-len(g), g[0]))
 
 
-def _solve(n, pairs, ref, rotate):
+def _unknowns(pairs, ref) -> dict:
+    """_solve: each panel the pairs join, other than the fixed reference, -> its column in the solve."""
     idx = {}
     for p in pairs:
         for k in (p["i"], p["j"]):
             if k != ref and k not in idx:
                 idx[k] = len(idx)
-    m = len(idx)
-    w = np.array([max(p["ncc"], 0.05) ** 2 * math.sqrt(p["overlap_px"]) for p in pairs])
+    return idx
+
+
+def _solve_rotations(n, pairs, idx, ref, w) -> np.ndarray:
+    """_solve: each panel's rotation, by weighted least squares over the pairs' measured rotations (the
+    reference and unjoined panels stay at 0)."""
     theta = np.zeros(n)
-    if rotate and m:
-        A = np.zeros((len(pairs), m))
-        b = np.zeros(len(pairs))
-        for r, p in enumerate(pairs):
-            if p["j"] != ref:
-                A[r, idx[p["j"]]] += 1
-            if p["i"] != ref:
-                A[r, idx[p["i"]]] -= 1
-            b[r] = p["theta"]
-        sol, *_ = np.linalg.lstsq(A * w[:, None], b * w, rcond=None)
-        for k, c in idx.items():
-            theta[k] = sol[c]
+    A = np.zeros((len(pairs), len(idx)))
+    b = np.zeros(len(pairs))
+    for r, p in enumerate(pairs):
+        if p["j"] != ref:
+            A[r, idx[p["j"]]] += 1
+        if p["i"] != ref:
+            A[r, idx[p["i"]]] -= 1
+        b[r] = p["theta"]
+    sol, *_ = np.linalg.lstsq(A * w[:, None], b * w, rcond=None)
+    for k, c in idx.items():
+        theta[k] = sol[c]
+    return theta
+
+
+def _solve_shifts(n, pairs, idx, ref, w, theta) -> np.ndarray:
+    """_solve: each panel's shift, by weighted least squares over the pairs' measured shifts turned by
+    the first panel's rotation (the reference and unjoined panels stay at 0, 0)."""
     t = np.zeros((n, 2))
-    if m:
-        A = np.zeros((2 * len(pairs), 2 * m))
-        b = np.zeros(2 * len(pairs))
-        for r, p in enumerate(pairs):
-            tij = _rot(theta[p["i"]]) @ np.array([p["tx"], p["ty"]])
-            for d in (0, 1):
-                if p["j"] != ref:
-                    A[2 * r + d, 2 * idx[p["j"]] + d] += 1
-                if p["i"] != ref:
-                    A[2 * r + d, 2 * idx[p["i"]] + d] -= 1
-                b[2 * r + d] = tij[d]
-        ww = np.repeat(w, 2)
-        sol, *_ = np.linalg.lstsq(A * ww[:, None], b * ww, rcond=None)
-        for k, c in idx.items():
-            t[k] = sol[2 * c:2 * c + 2]
+    m = len(idx)
+    A = np.zeros((2 * len(pairs), 2 * m))
+    b = np.zeros(2 * len(pairs))
+    for r, p in enumerate(pairs):
+        tij = _rot(theta[p["i"]]) @ np.array([p["tx"], p["ty"]])
+        for d in (0, 1):
+            if p["j"] != ref:
+                A[2 * r + d, 2 * idx[p["j"]] + d] += 1
+            if p["i"] != ref:
+                A[2 * r + d, 2 * idx[p["i"]] + d] -= 1
+            b[2 * r + d] = tij[d]
+    ww = np.repeat(w, 2)
+    sol, *_ = np.linalg.lstsq(A * ww[:, None], b * ww, rcond=None)
+    for k, c in idx.items():
+        t[k] = sol[2 * c:2 * c + 2]
+    return t
+
+
+def _misfits(pairs, theta, t) -> list:
+    """_solve: each pair's misfit against the solved poses, as (shift misfit in px, rotation misfit)."""
     res = []
     for p in pairs:
         tij = _rot(theta[p["i"]]) @ np.array([p["tx"], p["ty"]])
         d = t[p["j"]] - t[p["i"]] - tij
         res.append((float(math.hypot(*d)), float(abs(theta[p["j"]] - theta[p["i"]] - p["theta"]))))
-    return theta, t, res
+    return res
+
+
+def _solve(n, pairs, ref, rotate):
+    idx = _unknowns(pairs, ref)
+    w = np.array([max(p["ncc"], 0.05) ** 2 * math.sqrt(p["overlap_px"]) for p in pairs])
+    theta = _solve_rotations(n, pairs, idx, ref, w) if (rotate and idx) else np.zeros(n)
+    t = _solve_shifts(n, pairs, idx, ref, w, theta) if idx else np.zeros((n, 2))
+    return theta, t, _misfits(pairs, theta, t)
 
 
 def _pair_to_drop(n, pairs, group, gp, res, max_misfit):
