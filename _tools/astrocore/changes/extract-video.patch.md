@@ -1,1 +1,0 @@
-- Split the video frame averaging into grouping the frames into runs and writing each run; videos give exactly the same frames as before (#104).

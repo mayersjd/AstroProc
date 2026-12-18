@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.85
+
+- Split the video frame averaging into grouping the frames into runs and writing each run; videos give exactly the same frames as before (#104).
+
 ## 1.27.84
 
 - Split the run stage gallery's record step into finding the stage's entry, copying its picture, placing the entry and writing stages.json; the gallery is written exactly as before (#104).
