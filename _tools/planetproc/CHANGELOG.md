@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.6
+
+- Split the faithful finish's sharpening into smaller steps; it restores the same (#104).
+
 ## 1.12.5
 
 - Split the pipeline command's setup into smaller steps; runs go the same way (#104).
