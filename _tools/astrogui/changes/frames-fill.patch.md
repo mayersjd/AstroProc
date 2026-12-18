@@ -1,1 +1,0 @@
-- Split the frames dialog's list filling into smaller steps; it lists the same (#104).
