@@ -1,1 +1,0 @@
-- Split the support bundle's scrubbing of JSON into smaller steps; it scrubs the same (#104).
