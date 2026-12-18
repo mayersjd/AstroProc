@@ -360,40 +360,17 @@ def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
 
 
 def cmd_file(T: D.DiscTool, args, cfg, rep) -> int:
-    from . import sources
     paths = [Path(p).resolve() for p in args.paths]
     missing = [str(p) for p in paths if not p.is_file()]
     if missing:
-        rep.error(f"file not found: {', '.join(missing)}")
-        rep.run_done("error", {})
-        return EXIT_ARGS
+        return _file_error(rep, f"file not found: {', '.join(missing)}")
     first = paths[0]
     if not cfg["general"].get("root"):
         cfg["general"]["root"] = str(first.parent)
-    if len(paths) == 1 and first.suffix.lower() in sources.VIDEO_EXTS:
-        rec = captures.video_record(first)
-        if rec.get("error"):
-            rep.error(f"cannot read {first}: {rec['error']}")
-            rep.run_done("error", {})
-            return EXIT_ARGS
-    else:
-        groups, bad = captures.still_groups(first.parent, [p.name for p in paths], gap_s=1e12)
-        if not groups:
-            rep.error(f"cannot read {first}: {bad[0]['reason'] if bad else 'not a capture'}")
-            rep.run_done("error", {})
-            return EXIT_ARGS
-        g = groups[0]
-        rec = {**g["meta"], "files": g["files"], "kind": "burst" if len(g["files"]) > 1 else "single",
-               "start_utc": captures.fmt_utc(min(g["times"])), "n_frames": len(g["files"]) if not g["cube"] else
-               g["meta"].get("n_frames")}
-    rec.update(id=first.stem, relpath=first.name, target=T.target,
-               date=captures.capture_date(first.parent.parts, rec.get("start_utc")))
-    try:
-        rec.update(captures.probe(rec))
-    except Exception as e:  # noqa: BLE001
-        rec["probe_error"] = str(e)
-    e = D.eclipse_of(T, rec, cfg)
-    rec["eclipse"] = D.eclipse_name(T, e) if e else ""
+    rec, why = _capture_record(paths)
+    if rec is None:
+        return _file_error(rep, why)
+    _describe_record(T, rec, first, cfg)
     base = Path(args.out) if args.out else first.parent / f"{T.tool}_{first.stem}"
     out, prev = runs.plan_run_folder(base, T.version, "overwrite" if args.overwrite else "reprocess",
                                      stamp_first=not args.out)
@@ -408,3 +385,38 @@ def cmd_file(T: D.DiscTool, args, cfg, rep) -> int:
     status = "ok" if st in ("ok", D.HANDOFF) else ("nothing" if st == "no_target" else "error")
     rep.run_done(status, {"process": {"images": images, "captures": {rec["id"]: str(out)}}})
     return {"ok": EXIT_OK, "nothing": EXIT_NOTHING}.get(status, EXIT_FAILED)
+
+
+def _file_error(rep, message: str) -> int:
+    rep.error(message)
+    rep.run_done("error", {})
+    return EXIT_ARGS
+
+
+def _capture_record(paths: list[Path]) -> tuple[dict | None, str]:
+    """The capture record for the files given (one video, or stills read as one burst): (record, ""), or
+    (None, why not)."""
+    from . import sources
+    first = paths[0]
+    if len(paths) == 1 and first.suffix.lower() in sources.VIDEO_EXTS:
+        rec = captures.video_record(first)
+        return (None, f"cannot read {first}: {rec['error']}") if rec.get("error") else (rec, "")
+    groups, bad = captures.still_groups(first.parent, [p.name for p in paths], gap_s=1e12)
+    if not groups:
+        return None, f"cannot read {first}: {bad[0]['reason'] if bad else 'not a capture'}"
+    g = groups[0]
+    return {**g["meta"], "files": g["files"], "kind": "burst" if len(g["files"]) > 1 else "single",
+            "start_utc": captures.fmt_utc(min(g["times"])), "n_frames": len(g["files"]) if not g["cube"] else
+            g["meta"].get("n_frames")}, ""
+
+
+def _describe_record(T: D.DiscTool, rec: dict, first: Path, cfg) -> None:
+    """The record's name, date, what the files hold, and the eclipse it was taken in, if any."""
+    rec.update(id=first.stem, relpath=first.name, target=T.target,
+               date=captures.capture_date(first.parent.parts, rec.get("start_utc")))
+    try:
+        rec.update(captures.probe(rec))
+    except Exception as e:  # noqa: BLE001
+        rec["probe_error"] = str(e)
+    e = D.eclipse_of(T, rec, cfg)
+    rec["eclipse"] = D.eclipse_name(T, e) if e else ""
