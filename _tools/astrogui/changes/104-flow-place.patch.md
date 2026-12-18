@@ -1,1 +1,0 @@
-- Window layout: the wrapping row layout's placement is split into packing items into lines, sharing a line's spare width and laying out one line (#104); nothing visible changes.

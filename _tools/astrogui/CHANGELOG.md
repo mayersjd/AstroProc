@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.18
+
+- Window layout: the wrapping row layout's placement is split into packing items into lines, sharing a line's spare width and laying out one line (#104); nothing visible changes.
+
 ## 1.30.17
 
 - Settings import: the check of a value against its setting is split into a choice check and a kind check (#104); the same values are accepted, with the same messages.
