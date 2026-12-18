@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.19
+
+- Split the light curve's night table builder into smaller helpers (no change in behaviour).
+
 ## 0.29.18
 
 - The photometric zero point from catalogue stars is split into smaller helpers. Results are unchanged.
