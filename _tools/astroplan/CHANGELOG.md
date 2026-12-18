@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.22
+
+- Split the eclipses command into smaller helpers (no change in behaviour).
+
 ## 1.3.21
 
 - Split the shooting plan's text summary into smaller helpers (no change in behaviour).
