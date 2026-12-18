@@ -471,23 +471,27 @@ class PartEditor(QWidget):
         if x is None:
             return
         if self.part == "setups":
-            g = self.panel.gear
-            optic = next((o for o in g.get("optics", []) if o["name"] == x.get("optic")), {})
-            why = ""
-            if not x.get("camera"):
-                why = "Choose a camera first."
-            elif optic.get("kind") == "lens":
-                why = "Locking is for telescope setups: a lens is matched by its focal length."
-            set_applies(self.widgets["locked"], not why or bool(x.get("locked")), why)
-            used = set(x.get("accessories") or [])
-            has_wheel = any(a.get("kind") == "filter_wheel" and a["name"] in used for a in g.get("accessories", []))
-            set_applies(self.widgets["wheel"], has_wheel or bool(x.get("wheel")),
-                        "This setup has no filter wheel: tick one under Accessories (its type: Filter wheel).")
+            self._apply_setup_fields(x)
         elif self.part == "optics":
             for key in ("focal_min_mm", "focal_max_mm"):
                 if key in self.widgets:
                     set_applies(self.widgets[key], x.get("kind") == "lens" or bool(x.get(key)),
                                 "For zoom lenses only: Type is not lens.")
+
+    def _apply_setup_fields(self, x: dict) -> None:
+        """A setup's Locked (a telescope setup with a camera) and Filter wheel (one ticked under Accessories)."""
+        g = self.panel.gear
+        optic = next((o for o in g.get("optics", []) if o["name"] == x.get("optic")), {})
+        why = ""
+        if not x.get("camera"):
+            why = "Choose a camera first."
+        elif optic.get("kind") == "lens":
+            why = "Locking is for telescope setups: a lens is matched by its focal length."
+        set_applies(self.widgets["locked"], not why or bool(x.get("locked")), why)
+        used = set(x.get("accessories") or [])
+        has_wheel = any(a.get("kind") == "filter_wheel" and a["name"] in used for a in g.get("accessories", []))
+        set_applies(self.widgets["wheel"], has_wheel or bool(x.get("wheel")),
+                    "This setup has no filter wheel: tick one under Accessories (its type: Filter wheel).")
 
     def _set(self, w, kind, v, key) -> None:
         if kind in ("text",):
