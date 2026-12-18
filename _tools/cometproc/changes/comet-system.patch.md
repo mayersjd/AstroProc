@@ -1,0 +1,1 @@
+- Split the choice of the comet's star system into smaller steps; it picks the same (#104).
