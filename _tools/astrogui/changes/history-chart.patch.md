@@ -1,0 +1,1 @@
+- Split the history chart's drawing into smaller steps; it draws the same (#104).

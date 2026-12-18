@@ -86,36 +86,21 @@ class Chart(QWidget):
             return [float(x) for x in o]
         return [float(i) for i in range(len(self.pts))]
 
-    def paintEvent(self, _ev) -> None:  # noqa: N802 (Qt name)
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        fm = p.fontMetrics()
-        left, right, top, bottom = fm.horizontalAdvance("00000.00") + 12, 16, fm.height() + 10, fm.height() * 2 + 12
-        area = QRectF(left, top, max(10, self.width() - left - right), max(10, self.height() - top - bottom))
-        p.setPen(QColor(TEXT))
-        p.drawText(QRectF(0, 2, self.width(), fm.height() + 4), Qt.AlignmentFlag.AlignHCenter, self.title)
-        self._xy = []
-        if not self.pts:
-            p.setPen(QColor(AXIS))
-            p.drawText(area, Qt.AlignmentFlag.AlignCenter, "No nights with this value yet")
-            return
-        xs = self._x_of()
-        vs = [v for _n, v, _r in self.pts]
-        lo, hi = min(vs + ([self.base] if math.isfinite(self.base) else [])), max(vs + ([self.base] if math.isfinite(self.base) else []))
+    def _ranges(self, xs: list[float], vs: list[float]) -> tuple[float, float, float, float]:
+        """The chart's x and value ranges, (x0, x1, lo, hi): the points and the earlier nights' level,
+        with a margin so none sits on the frame."""
+        both = vs + ([self.base] if math.isfinite(self.base) else [])
+        lo, hi = min(both), max(both)
         pad = (hi - lo) * 0.12 or abs(hi) * 0.1 or 1.0
         lo, hi = lo - pad, hi + pad
         x0, x1 = min(xs), max(xs)
         if x1 == x0:
             x0, x1 = x0 - 1, x1 + 1
         xpad = (x1 - x0) * 0.04                 # the first and last points clear of the frame
-        x0, x1 = x0 - xpad, x1 + xpad
+        return x0 - xpad, x1 + xpad, lo, hi
 
-        def X(x):
-            return area.left() + (x - x0) / (x1 - x0) * area.width()
-
-        def Y(v):
-            return area.bottom() - (v - lo) / (hi - lo) * area.height()
-        # grid and y labels
+    def _grid(self, p: QPainter, fm, area: QRectF, left: float, lo: float, hi: float, Y) -> None:
+        """Five grid lines with their values, and the frame."""
         for i in range(5):
             v = lo + (hi - lo) * i / 4
             y = Y(v)
@@ -126,7 +111,9 @@ class Chart(QWidget):
                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"{v:.3g}{self.unit}")
         p.setPen(QPen(QColor(AXIS), 1))
         p.drawRect(area)
-        # x labels: first, last, and a few between (dates)
+
+    def _x_labels(self, p: QPainter, fm, area: QRectF, xs: list[float], X) -> None:
+        """The first and last nights' dates and a few between, each where it doesn't overlap the last."""
         n = len(self.pts)
         idx = sorted({0, n - 1, *[round(k * (n - 1) / 4) for k in range(1, 4)]}) if n > 1 else [0]
         last_right = -1e9
@@ -138,12 +125,10 @@ class Chart(QWidget):
             if lx > last_right + 6:
                 p.drawText(QPointF(lx, area.bottom() + fm.height() + 2), label)
                 last_right = lx + w
-        # the earlier sessions' level
-        if math.isfinite(self.base):
-            pen = QPen(QColor(BASE), 1.5, Qt.PenStyle.DashLine)
-            p.setPen(pen)
-            p.drawLine(QPointF(area.left(), Y(self.base)), QPointF(area.right(), Y(self.base)))
-        # the line and the points
+
+    def _series(self, p: QPainter, xs: list[float], vs: list[float], X, Y) -> None:
+        """The points, coloured by tool and joined in time order; remembers where each is, for the tip."""
+        n = len(self.pts)
         order = sorted(range(n), key=lambda i: xs[i])
         path = QPainterPath(QPointF(X(xs[order[0]]), Y(vs[order[0]])))
         for i in order[1:]:
@@ -157,7 +142,9 @@ class Chart(QWidget):
             p.setBrush(c)
             p.drawEllipse(pt, 4.5, 4.5)
             self._xy.append((pt, i))
-        # legend
+
+    def _legend(self, p: QPainter, fm, area: QRectF) -> None:
+        """Under the chart: each tool's colour and name, then the dashed earlier nights' median."""
         x = area.left()
         y = self.height() - 4
         tools = list(dict.fromkeys(str(r.get("tool")) for _n, _v, r in self.pts))
@@ -175,6 +162,36 @@ class Chart(QWidget):
             p.drawLine(QPointF(x, y - fm.ascent() / 2 + 1), QPointF(x + 18, y - fm.ascent() / 2 + 1))
             p.setPen(QColor(TEXT))
             p.drawText(QPointF(x + 24, y), "earlier nights' median")
+
+    def paintEvent(self, _ev) -> None:  # noqa: N802 (Qt name)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        fm = p.fontMetrics()
+        left, right, top, bottom = fm.horizontalAdvance("00000.00") + 12, 16, fm.height() + 10, fm.height() * 2 + 12
+        area = QRectF(left, top, max(10, self.width() - left - right), max(10, self.height() - top - bottom))
+        p.setPen(QColor(TEXT))
+        p.drawText(QRectF(0, 2, self.width(), fm.height() + 4), Qt.AlignmentFlag.AlignHCenter, self.title)
+        self._xy = []
+        if not self.pts:
+            p.setPen(QColor(AXIS))
+            p.drawText(area, Qt.AlignmentFlag.AlignCenter, "No nights with this value yet")
+            return
+        xs = self._x_of()
+        vs = [v for _n, v, _r in self.pts]
+        x0, x1, lo, hi = self._ranges(xs, vs)
+
+        def X(x):
+            return area.left() + (x - x0) / (x1 - x0) * area.width()
+
+        def Y(v):
+            return area.bottom() - (v - lo) / (hi - lo) * area.height()
+        self._grid(p, fm, area, left, lo, hi, Y)
+        self._x_labels(p, fm, area, xs, X)
+        if math.isfinite(self.base):              # the earlier sessions' level
+            p.setPen(QPen(QColor(BASE), 1.5, Qt.PenStyle.DashLine))
+            p.drawLine(QPointF(area.left(), Y(self.base)), QPointF(area.right(), Y(self.base)))
+        self._series(p, xs, vs, X, Y)
+        self._legend(p, fm, area)
 
     def nearest(self, pos: QPointF, radius: float = 10.0) -> int | None:
         best, bd = None, radius
