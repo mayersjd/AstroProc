@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.19
+
+- Split the frame browser's frame description into smaller helpers (no change in behaviour).
+
 ## 1.30.18
 
 - Window layout: the wrapping row layout's placement is split into packing items into lines, sharing a line's spare width and laying out one line (#104); nothing visible changes.
