@@ -420,8 +420,25 @@ class Night:
         if sc is None or not sc["tried"]:
             return sc, None, None
         self.notes += sc["notes"]
+        self._take_sky_results(al, sc)
+        if len(self.good) < ss["min_frames"]:
+            self.notes.append(f"{len(sc['drop'])} frames don't show the comet")
+            return sc, None, {**self.too_few(), "notes": self.notes}
+        if al.ref in sc["drop"] and not self._new_reference(al, sc):
+            return sc, None, {"status": "too_few_frames", "frames": len(self.good), "failed": self.failed,
+                              "notes": self.notes}
+        self._sky_alignment(al, sc)
+        sky_pre = None
+        if al.ref in sc["wcs"]:
+            sh = res[al.ref]["shape"]
+            sky_pre = (sc["wcs"][al.ref].scaled(2.0, 0.5), (sh[0], sh[1]))
+        return sc, sky_pre, None
+
+    def _take_sky_results(self, al: Alignment, sc: dict) -> None:
+        """The sky checks' remeasured comets, and the frames they found don't show the comet left out (said
+        once, with an example)."""
         for p, new in sc["remeasured"].items():
-            res[p] = new
+            self.res[p] = new
             self.nuc[p] = np.array([new["comet"]["x"], new["comet"]["y"]])
         if sc["drop"]:
             p0 = next(iter(sc["drop"]))
@@ -430,32 +447,29 @@ class Night:
         for p, why in sc["drop"].items():
             self.drop([p], why)
             al.star_m.pop(p, None)
-        if len(self.good) < ss["min_frames"]:
-            self.notes.append(f"{len(sc['drop'])} frames don't show the comet")
-            return sc, None, {**self.too_few(), "notes": self.notes}
-        if al.ref in sc["drop"]:
-            # the reference frame's object wasn't the comet: another frame becomes the reference
-            new_ref = max((p for p in al.star_m),
-                          key=lambda p: (self.st[p]["count"], -abs(self.tmin[p] - self.tmin[al.ref])), default=None)
-            if new_ref is None:
-                return sc, None, {"status": "too_few_frames", "frames": len(self.good), "failed": self.failed,
-                                  "notes": self.notes}
-            inv = np.linalg.inv(_h3(al.star_m[new_ref]))
-            al.star_m = {p: (inv @ _h3(m))[:2] for p, m in al.star_m.items()}
-            sc["sky_m"] = {}                            # expressed on the old reference: not used
-            al.ref = new_ref
-            self.notes.append(f"reference frame is now {Path(al.ref).name}")
+
+    def _new_reference(self, al: Alignment, sc: dict) -> bool:
+        """The reference frame's object wasn't the comet: another frame becomes the reference (the one with
+        most stars, nearest in time), the alignment re-expressed on it. False when no frame is left."""
+        new_ref = max((p for p in al.star_m),
+                      key=lambda p: (self.st[p]["count"], -abs(self.tmin[p] - self.tmin[al.ref])), default=None)
+        if new_ref is None:
+            return False
+        inv = np.linalg.inv(_h3(al.star_m[new_ref]))
+        al.star_m = {p: (inv @ _h3(m))[:2] for p, m in al.star_m.items()}
+        sc["sky_m"] = {}                            # expressed on the old reference: not used
+        al.ref = new_ref
+        self.notes.append(f"reference frame is now {Path(al.ref).name}")
+        return True
+
+    def _sky_alignment(self, al: Alignment, sc: dict) -> None:
+        """Frames aligned through the sky take that alignment; every frame's method and match count."""
         for p, (m, why) in sc["sky_m"].items():
             if p in self.good:
                 al.star_m[p], al.method[p], al.nmatch[p] = np.asarray(m), why, 0
         al.method = {p: al.method.get(p, "stars") for p in al.star_m}
         al.method[al.ref] = "reference"
         al.nmatch = {p: al.nmatch.get(p, 0) for p in al.star_m}
-        sky_pre = None
-        if al.ref in sc["wcs"]:
-            sh = res[al.ref]["shape"]
-            sky_pre = (sc["wcs"][al.ref].scaled(2.0, 0.5), (sh[0], sh[1]))
-        return sc, sky_pre, None
 
     # ----------------------------------------------------------------- 3. the comet's path
 
