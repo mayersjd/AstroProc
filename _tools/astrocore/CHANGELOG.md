@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.95
+
+- Split the star recolouring into smaller steps (painting one star, writing the star table); it recolours the same (#104).
+
 ## 1.27.94
 
 - Split the star measurement for star colour into smaller steps; it measures the same (#104).
