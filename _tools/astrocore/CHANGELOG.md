@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.87
+
+- Split the contact sheet writer into a class's pages, one page, one tile and a tile's third line; the sheets and tiles.json are written exactly as before (#104).
+
 ## 1.27.86
 
 - Split the mosaic pose solver into finding the unknowns, solving rotations, solving shifts and measuring each pair's misfit; poses come out exactly as before (#104).
