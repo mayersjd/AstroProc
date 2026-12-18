@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.3
+
+- Split the derotation's combine-at-a-time step into smaller helpers (no change in behaviour).
+
 ## 1.12.2
 
 - The focal length check across a session (`session_focal`) split into writing the CSV, a session's summary and the warning (#104); its file, summary and warnings are unchanged.
