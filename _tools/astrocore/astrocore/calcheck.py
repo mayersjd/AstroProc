@@ -255,26 +255,34 @@ def flat_exposure(measures: list[dict], exposure_s: float, *, flat_name: str = "
             "exposure_s": exposure_s if math.isfinite(exposure_s or float("nan")) else None,
             "suggested_exposure_s": None}
     over = clipped > FLAT_CLIPPED_MAX or level > high
-    under = level < low
-    pct = f"{100 * level:.0f} %"
-    if not (over or under):
-        return {**base, "level": "info",
-                "message": f"{flat_name}: flats at {pct} of the camera's range (target {100 * target:.0f} %)"}
+    if not (over or level < low):
+        return {**base, "level": "info", "message": f"{flat_name}: flats at {100 * level:.0f} % of the camera's "
+                                                    f"range (target {100 * target:.0f} %)"}
     exp = base["exposure_s"]
+    what, suggest = _flat_problem(level, clipped, over, exp, target)
+    return {**base, "level": "warning", "suggested_exposure_s": suggest if math.isfinite(suggest) else None,
+            "message": _flat_message(flat_name, who, what, exp, suggest, target)}
+
+
+def _flat_problem(level: float, clipped: float, over: bool, exp: float | None, target: float) -> tuple[str, float]:
+    """What is wrong with a flat set's level, in words, and the exposure that would reach the target (NaN when
+    there is no exposure to scale)."""
+    pct = f"{100 * level:.0f} %"
     suggest = _nice(exp * target / max(level, 1e-3)) if exp else float("nan")
     if over and clipped > FLAT_CLIPPED_MAX:
-        what = f"over-exposed: {100 * clipped:.1f} % of the pixels clip"
         if math.isfinite(suggest):
             suggest = _nice(min(suggest, exp / 2))            # a clipped level understates the light
-    elif over:
-        what = f"over-exposed: {pct} of the camera's range, near where the sensor stops being linear"
-    else:
-        what = f"under-exposed: {pct} of the camera's range, so the flat adds noise"
+        return f"over-exposed: {100 * clipped:.1f} % of the pixels clip", suggest
+    if over:
+        return f"over-exposed: {pct} of the camera's range, near where the sensor stops being linear", suggest
+    return f"under-exposed: {pct} of the camera's range, so the flat adds noise", suggest
+
+
+def _flat_message(flat_name: str, who: str, what: str, exp: float | None, suggest: float, target: float) -> str:
     tip = (f"; about {suggest:g} s would reach {100 * target:.0f} % (or change the panel's brightness)"
            if math.isfinite(suggest) else f"; aim for about {100 * target:.0f} % of the range")
-    return {**base, "level": "warning", "suggested_exposure_s": suggest if math.isfinite(suggest) else None,
-            "message": f"{flat_name}" + (f" (for {who})" if who else "") + f": flats {what}"
-                       + (f" at {exp:g} s" if exp else "") + tip}
+    return (f"{flat_name}" + (f" (for {who})" if who else "") + f": flats {what}"
+            + (f" at {exp:g} s" if exp else "") + tip)
 
 
 # ============================================================================ deep-sky: the inventory
