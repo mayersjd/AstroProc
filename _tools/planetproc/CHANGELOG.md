@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.2
+
+- The focal length check across a session (`session_focal`) split into writing the CSV, a session's summary and the warning (#104); its file, summary and warnings are unchanged.
+
 ## 1.12.1
 
 - The finish's `post.process` split: the grain limit step and the saturation are functions of their own (#104); results are unchanged.
