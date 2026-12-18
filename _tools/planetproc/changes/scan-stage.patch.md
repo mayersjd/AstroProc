@@ -1,0 +1,1 @@
+- Split the scan stage into smaller steps; it catalogues the same (#104).

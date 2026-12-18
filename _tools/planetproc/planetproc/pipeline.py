@@ -513,36 +513,50 @@ def _autostakkert_handoff(fs, rec, cfg, out, prog):
 
 
 # =========================================================================== stage: scan
-def stage_scan(cfg, rep: Reporter, only=None):
-    """Catalogue every capture and calibration file under the library (or only under `only`, a
-    folder inside it: the rest of the catalogue is kept). Returns the catalogue."""
-    out_root = catmod.out_root_of(cfg)
-    rep.stage_start("scan", total=None, text=f"cataloguing captures under {only or cfg['general']['root']}")
-    cat = catmod.scan(cfg, log=rep.say, progress=lambda d, t, m: rep.progress(d, t, m), only=only)
-    if only is not None and (out_root / "catalog.json").exists():
-        try:
-            old = json.loads((out_root / "catalog.json").read_text(encoding="utf-8"))
-            keep = [c for c in old.get("captures", [])
-                    if not any(catmod.within(f, only) for f in c.get("files", []))]
-            cat["captures"] = sorted(keep + cat["captures"], key=lambda c: c["id"])
-            cat["ignored"] = [i for i in old.get("ignored", []) if not catmod.within(i["file"], only)] + cat["ignored"]
-        except (OSError, ValueError, KeyError):
-            pass
-    catmod.apply_edits(cat, out_root, cfg["general"]["targets"])   # keep your catalog.csv edits
-    path = catmod.save_catalog(cat, out_root, rep.warning)
+def _keep_outside(cat, out_root, only) -> None:
+    """With `only`: the saved catalogue's captures and ignored files outside that folder kept beside the
+    new scan's (left as scanned when the saved catalogue can't be read)."""
+    if only is None or not (out_root / "catalog.json").exists():
+        return
+    try:
+        old = json.loads((out_root / "catalog.json").read_text(encoding="utf-8"))
+        keep = [c for c in old.get("captures", [])
+                if not any(catmod.within(f, only) for f in c.get("files", []))]
+        cat["captures"] = sorted(keep + cat["captures"], key=lambda c: c["id"])
+        cat["ignored"] = [i for i in old.get("ignored", []) if not catmod.within(i["file"], only)] + cat["ignored"]
+    except (OSError, ValueError, KeyError):
+        pass
+
+
+def _scan_summary(cat):
+    """The catalogue's counts, as the scan stage reports them, and its unreadable captures."""
     by_planet: dict = {}
     for c in cat["captures"]:
         by_planet[c["planet"]] = by_planet.get(c["planet"], 0) + 1
     done = sum(1 for c in cat["captures"] if c.get("results"))
     excluded = sum(1 for c in cat["captures"] if c.get("process") == "no")
     errors = [c for c in cat["captures"] if c.get("error")]
-    rep.info(f"Found {len(cat['captures'])} captures {by_planet}, {len(cat['calibration'])} calibration captures, "
-             f"{len(cat['ignored'])} ignored files; {done} already processed, {excluded} set to process = no.")
-    for c in errors:
-        rep.warning(f"unreadable capture {c['id']}: {c['error']}")
     summary = {"captures": len(cat["captures"]), "by_planet": by_planet, "calibration": len(cat["calibration"]),
                "ignored": len(cat["ignored"]), "already_processed": done, "excluded": excluded,
                "unreadable": len(errors)}
+    return summary, errors
+
+
+def stage_scan(cfg, rep: Reporter, only=None):
+    """Catalogue every capture and calibration file under the library (or only under `only`, a
+    folder inside it: the rest of the catalogue is kept). Returns the catalogue."""
+    out_root = catmod.out_root_of(cfg)
+    rep.stage_start("scan", total=None, text=f"cataloguing captures under {only or cfg['general']['root']}")
+    cat = catmod.scan(cfg, log=rep.say, progress=lambda d, t, m: rep.progress(d, t, m), only=only)
+    _keep_outside(cat, out_root, only)
+    catmod.apply_edits(cat, out_root, cfg["general"]["targets"])   # keep your catalog.csv edits
+    path = catmod.save_catalog(cat, out_root, rep.warning)
+    summary, errors = _scan_summary(cat)
+    rep.info(f"Found {summary['captures']} captures {summary['by_planet']}, {summary['calibration']} calibration "
+             f"captures, {summary['ignored']} ignored files; {summary['already_processed']} already processed, "
+             f"{summary['excluded']} set to process = no.")
+    for c in errors:
+        rep.warning(f"unreadable capture {c['id']}: {c['error']}")
     rep.stage_done(summary, {"catalog_csv": str(out_root / "catalog.csv"), "catalog_json": str(path),
                              "folder": str(out_root), "images": []})
     return cat
