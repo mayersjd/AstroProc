@@ -1,1 +1,0 @@
-- Settings import: the check of a value against its setting is split into a choice check and a kind check (#104); the same values are accepted, with the same messages.

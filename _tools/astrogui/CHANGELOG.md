@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.17
+
+- Settings import: the check of a value against its setting is split into a choice check and a kind check (#104); the same values are accepted, with the same messages.
+
 ## 1.30.16
 
 - Gear tab: the values worked out under a part's fields (pixel and sensor size, focal ratio, a setup's scale, a filter's band) each come from their own function (#104); nothing visible changes.
