@@ -444,6 +444,14 @@ class FlowLayout(QLayout):
         m = self.contentsMargins()
         left, top = rect.x() + m.left(), rect.y() + m.top()
         avail = max(rect.width() - m.left() - m.right(), 1)
+        y = top
+        for line in self._lines(avail):
+            if line:
+                y += self._place_line(line, left, y, avail, apply) + self._gap
+        return y - self._gap - top + m.top() + m.bottom() if y > top else m.top() + m.bottom()
+
+    def _lines(self, avail: int) -> list[list]:
+        """The visible items packed into lines no wider than avail, each [item, stretch, width]."""
         lines: list[list] = [[]]
         used = 0
         for it, st in self._visible():
@@ -453,27 +461,34 @@ class FlowLayout(QLayout):
                 used = 0
             used += (self._gap if lines[-1] else 0) + w
             lines[-1].append([it, st, w])
-        y = top
-        for line in lines:
-            if not line:
-                continue
-            used = sum(w for _, _, w in line) + self._gap * (len(line) - 1)
-            spare = max(avail - used, 0)
-            total_st = sum(st for _, st, _ in line)
-            if spare and total_st:
-                for entry in line:
-                    entry[2] += spare * entry[1] // total_st
-            h = max(it.sizeHint().height() if not it.hasHeightForWidth() else it.heightForWidth(w)
-                    for it, _, w in line)
-            x = left + (spare if self._right and not total_st else 0)
-            for it, _, w in line:
-                ih = it.heightForWidth(w) if it.hasHeightForWidth() else min(it.sizeHint().height(), h)
-                ih = max(min(ih, h), it.minimumSize().height())
-                if apply:
-                    it.setGeometry(QRect(x, y + (h - ih) // 2, w, ih))
-                x += w + self._gap
-            y += h + self._gap
-        return y - self._gap - top + m.top() + m.bottom() if y > top else m.top() + m.bottom()
+        return lines
+
+    def _stretch(self, line: list, avail: int) -> tuple[int, int]:
+        """Share a line's spare width among its stretching items; (the spare width, the line's total stretch)."""
+        used = sum(w for _, _, w in line) + self._gap * (len(line) - 1)
+        spare = max(avail - used, 0)
+        total_st = sum(st for _, st, _ in line)
+        if spare and total_st:
+            for entry in line:
+                entry[2] += spare * entry[1] // total_st
+        return spare, total_st
+
+    def _place_line(self, line: list, left: int, y: int, avail: int, apply: bool) -> int:
+        """Lay one line out from (left, y), each item centred in the line's height; that height."""
+        spare, total_st = self._stretch(line, avail)
+        h = max(_item_height(it, w) for it, _, w in line)
+        x = left + (spare if self._right and not total_st else 0)
+        for it, _, w in line:
+            ih = it.heightForWidth(w) if it.hasHeightForWidth() else min(it.sizeHint().height(), h)
+            ih = max(min(ih, h), it.minimumSize().height())
+            if apply:
+                it.setGeometry(QRect(x, y + (h - ih) // 2, w, ih))
+            x += w + self._gap
+        return h
+
+
+def _item_height(it, w: int) -> int:
+    return it.sizeHint().height() if not it.hasHeightForWidth() else it.heightForWidth(w)
 
 
 class WrapCheckBox(QWidget):
