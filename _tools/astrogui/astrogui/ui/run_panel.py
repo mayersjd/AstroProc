@@ -397,16 +397,21 @@ class RunPanel(QWidget):
         elif first is not None and first <= cls.DESC_SHORT + 230:
             cut = first
         else:
-            # no sentence ends soon enough: stop at the last clause break (", " or ": " outside brackets)
-            depth, cut = 0, -1
-            for i, ch in enumerate(text[:cls.DESC_SHORT + 90]):
-                depth += (ch == "(") - (ch == ")")
-                if depth == 0 and ch in ",:" and text[i + 1:i + 2] == " " and i >= 60:
-                    cut = i
-            if cut < 0:
-                cut = text.rfind(" ", 0, cls.DESC_SHORT)
-            return text[:cut if cut > 60 else cls.DESC_SHORT].rstrip(" ,;:(") + "…"
+            return cls._clause_cut(text)
         return text[:cut].rstrip(";").rstrip() + ("." if text[cut - 1] == ";" else "")
+
+    @classmethod
+    def _clause_cut(cls, text: str) -> str:
+        """short_desc when no sentence ends soon enough: up to the last clause break (", " or ": " outside
+        brackets), else the last space, with "…"."""
+        depth, cut = 0, -1
+        for i, ch in enumerate(text[:cls.DESC_SHORT + 90]):
+            depth += (ch == "(") - (ch == ")")
+            if depth == 0 and ch in ",:" and text[i + 1:i + 2] == " " and i >= 60:
+                cut = i
+        if cut < 0:
+            cut = text.rfind(" ", 0, cls.DESC_SHORT)
+        return text[:cut if cut > 60 else cls.DESC_SHORT].rstrip(" ,;:(") + "…"
 
     def _set_desc(self, text: str, open_: bool = False) -> None:
         self._desc_full, self._desc_open = text, open_
