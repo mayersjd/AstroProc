@@ -1,0 +1,1 @@
+- Settings tab: the filter's work on each section and its "no setting matches" message are split out (#104); nothing visible changes.

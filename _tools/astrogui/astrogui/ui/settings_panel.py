@@ -58,6 +58,25 @@ class _State:
         return {s["key"]: s.get("default") for s in self.tool.settings}
 
 
+def _filter_matches(it: QTreeWidgetItem, key: str, text: str) -> bool:
+    """A setting's row matches the filter's text by its key, its name or what it does."""
+    return (not text or text in key.lower() or text in it.text(0).lower()
+            or text in (it.text(3) or "").lower())
+
+
+def _filter_section(sec: QTreeWidgetItem, text: str, only: bool, changed: set) -> int:
+    """Hide a section's settings that the filter leaves out, and the section when none is left; how many show."""
+    visible = 0
+    for j in range(sec.childCount()):
+        it = sec.child(j)
+        key = it.data(0, Qt.ItemDataRole.UserRole)
+        show = _filter_matches(it, key, text) and (not only or key in changed)
+        it.setHidden(not show)
+        visible += show
+    sec.setHidden(visible == 0)
+    return visible
+
+
 class SettingsPanel(QWidget):
     changed = Signal(str)            # tool name
 
@@ -471,21 +490,13 @@ class SettingsPanel(QWidget):
         only = self.only_changed.isChecked()
         st = self.states.get(self.tool.name) if self.tool else None
         changed = set(P.overrides_only(st.values, st.tool.settings)) if st else set()
-        shown = 0
-        for i in range(self.tree.topLevelItemCount()):
-            sec = self.tree.topLevelItem(i)
-            visible = 0
-            for j in range(sec.childCount()):
-                it = sec.child(j)
-                key = it.data(0, Qt.ItemDataRole.UserRole)
-                show = (not text or text in key.lower() or text in it.text(0).lower()
-                        or text in (it.text(3) or "").lower()) and (not only or key in changed)
-                it.setHidden(not show)
-                visible += show
-            sec.setHidden(visible == 0)
-            shown += visible
+        shown = sum(_filter_section(self.tree.topLevelItem(i), text, only, changed)
+                    for i in range(self.tree.topLevelItemCount()))
         total = sum(self.tree.topLevelItem(i).childCount() for i in range(self.tree.topLevelItemCount()))
         self.shown_lab.setText(f"{shown} of {total} shown" if (text or only) and total else "")   # (#486)
+        self._show_no_match(text, only, shown)
+
+    def _show_no_match(self, text: str, only: bool, shown: int) -> None:
         if text and not shown:
             self.no_match.set_text(f"No setting matches “{self.filter.text().strip()}”. Try part of its name or "
                                    f"of what it does, or clear the filter.")
