@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.32
+
+- Split the support bundle's scrubbing of JSON into smaller steps; it scrubs the same (#104).
+
 ## 1.30.31
 
 - Split the frames dialog's list filling into smaller steps; it lists the same (#104).
