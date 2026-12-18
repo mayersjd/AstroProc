@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.23
+
+- Split the frames' brightness scaling from the coma ring into smaller steps; it scales the same (#104).
+
 ## 0.29.22
 
 - Split the choice of the comet's star system into smaller steps; it picks the same (#104).
