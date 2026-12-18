@@ -1,0 +1,1 @@
+- Split the queue panel's list refresh and its button states into small steps; the queue tab looks and behaves exactly as before (#104).
