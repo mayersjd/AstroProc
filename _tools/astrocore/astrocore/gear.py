@@ -1365,28 +1365,34 @@ def gear_offers(gear: dict, sightings, dismissed=()) -> list[dict]:
     return offers
 
 
-def apply_offer(gear: dict, offer: dict) -> dict:
-    """Add an offer's entries (gear_offers) to gear, in place: a camera or optic already there (added by an
-    earlier offer) is reused, a name taken gets " (2)". Returns {part: [the names added]}."""
-    added: dict = {"cameras": [], "optics": [], "setups": []}
-    rename: dict = {}
-    for part in ("cameras", "optics"):
-        gear.setdefault(part, [])
-        for e in (offer.get("add") or {}).get(part, []):
-            if part == "cameras":
-                have = [c for c in camera_for_model(gear, offer.get("camera") or e.get("name", ""))
-                        if not c.get("retired")]
-            else:
-                have = [o for o in gear[part] if o.get("name") == e.get("name") and o.get("kind") == e.get("kind")
-                        and _num(o.get("focal_mm")) == _num(e.get("focal_mm"))]
-            if have:
-                rename[(part, e["name"])] = have[0]["name"]
-                continue
-            new = json.loads(json.dumps(e))
-            new["name"] = _unique_name(gear, part, e["name"])
-            rename[(part, e["name"])] = new["name"]
-            gear[part].append(new)
-            added[part].append(new["name"])
+def _already_there(gear: dict, part: str, e: dict, offer: dict) -> list[dict]:
+    """apply_offer: the gear's entries that an offered camera or optic would duplicate (a camera of the
+    same model still in use; an optic of the same name, kind and focal length)."""
+    if part == "cameras":
+        return [c for c in camera_for_model(gear, offer.get("camera") or e.get("name", "")) if not c.get("retired")]
+    return [o for o in gear[part] if o.get("name") == e.get("name") and o.get("kind") == e.get("kind")
+            and _num(o.get("focal_mm")) == _num(e.get("focal_mm"))]
+
+
+def _add_part(gear: dict, offer: dict, part: str, added: dict, rename: dict) -> None:
+    """apply_offer: the offer's cameras or optics into gear, reusing one already there; `rename` maps
+    each offered name to the name it has in gear."""
+    gear.setdefault(part, [])
+    for e in (offer.get("add") or {}).get(part, []):
+        have = _already_there(gear, part, e, offer)
+        if have:
+            rename[(part, e["name"])] = have[0]["name"]
+            continue
+        new = json.loads(json.dumps(e))
+        new["name"] = _unique_name(gear, part, e["name"])
+        rename[(part, e["name"])] = new["name"]
+        gear[part].append(new)
+        added[part].append(new["name"])
+
+
+def _add_setups(gear: dict, offer: dict, added: dict, rename: dict) -> None:
+    """apply_offer: the offer's setups into gear, naming the camera and optic as gear has them; a setup
+    of the same camera and optic without accessories is not added twice."""
     gear.setdefault("setups", [])
     for s in (offer.get("add") or {}).get("setups", []):
         new = dict(s)
@@ -1398,4 +1404,14 @@ def apply_offer(gear: dict, offer: dict) -> dict:
         new["name"] = _unique_name(gear, "setups", f"{new['camera']} + {new['optic']}")
         gear["setups"].append(new)
         added["setups"].append(new["name"])
+
+
+def apply_offer(gear: dict, offer: dict) -> dict:
+    """Add an offer's entries (gear_offers) to gear, in place: a camera or optic already there (added by an
+    earlier offer) is reused, a name taken gets " (2)". Returns {part: [the names added]}."""
+    added: dict = {"cameras": [], "optics": [], "setups": []}
+    rename: dict = {}
+    for part in ("cameras", "optics"):
+        _add_part(gear, offer, part, added, rename)
+    _add_setups(gear, offer, added, rename)
     return added
