@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.26
+
+- Split the planner's Save to library step into smaller steps; it saves the same runs (#104).
+
 ## 1.30.25
 
 - Split the planner's framing preview into smaller steps; it shows the same (#104).
