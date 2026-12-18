@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.78
+
+- Calibration check: a flat set's exposure finding is split, with what is wrong and its message in their own functions (#104); the same findings and suggested exposures are given.
+
 ## 1.27.77
 
 - Site file: the check of a list of sites is split, with what only several sites can get wrong in its own function (#104); the same problems are reported, in the same order.
