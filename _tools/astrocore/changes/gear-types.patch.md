@@ -1,0 +1,1 @@
+- Split the gear file's type check into smaller steps; it accepts the same values (#104).
