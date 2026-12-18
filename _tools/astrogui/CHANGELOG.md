@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.11
+
+- Run tab: the option field builder `_field` split into a tick box, a choice list and a text box (#104); nothing visible changes.
+
 ## 1.30.10
 
 - Run tab: `set_tool` split into the empty tab, the title, the error box, the input hint and the command lists (#104); nothing visible changes.
