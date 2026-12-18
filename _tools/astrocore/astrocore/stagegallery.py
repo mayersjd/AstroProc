@@ -77,6 +77,52 @@ def read(folder) -> dict | None:
     return rec if isinstance(rec, dict) and isinstance(rec.get("stages"), list) else None
 
 
+def _entries(folder: Path, stage: str) -> tuple[list[dict], int | None]:
+    """The run's gallery entries so far, and where `stage` already is among them (None if it isn't)."""
+    rec = read(folder) or {}
+    stages = [s for s in rec.get("stages", []) if isinstance(s, dict)]
+    return stages, next((i for i, s in enumerate(stages) if s.get("stage") == stage), None)
+
+
+def _picture(folder: Path, stage: str, number: int, outputs: dict | None, entry: dict) -> None:
+    """Fill `entry`'s source and picture: a small copy of the stage's picture in the gallery folder, named
+    by its place in the run; both stay None when the stage names no picture that exists."""
+    src = picture_of(outputs)
+    src_path = Path(src) if src else None
+    if src_path is None or not src_path.is_file():
+        return
+    entry["source"] = cover._inside(folder, src_path) or src_path.name
+    gallery = folder / FOLDER
+    gallery.mkdir(exist_ok=True)
+    dest = gallery / f"{number:02d}_{_safe(stage)}.jpg"
+    try:
+        _small(src_path, dest)
+        entry["picture"] = f"{FOLDER}/{dest.name}"
+    except (OSError, ValueError):
+        entry["picture"] = None
+
+
+def _place(folder: Path, stages: list[dict], at: int | None, entry: dict) -> None:
+    """Put `entry` in the run's list: in place of the stage's earlier entry (removing that entry's picture
+    when the new one differs), or at the end for a stage that hasn't run before."""
+    if at is None:
+        stages.append(entry)
+        return
+    old = stages[at].get("picture")
+    if old and old != entry["picture"]:
+        (folder / old).unlink(missing_ok=True)
+    stages[at] = entry
+
+
+def _write(folder: Path, tool: str, stages: list[dict]) -> Path:
+    """Write stages.json through a temporary file, so a reader never sees half of it."""
+    p = folder / FILE_NAME
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps({"tool": tool, "stages": stages}, indent=2), encoding="utf-8")
+    tmp.replace(p)
+    return p
+
+
 def record(folder, tool: str, stage: str | None, text: str | None, outputs: dict | None) -> Path | None:
     """Add (or replace) `stage` in the gallery of the run in `folder`: its line and a small copy of its
     picture. Returns the stages.json path, or None when nothing could be written."""
@@ -84,37 +130,12 @@ def record(folder, tool: str, stage: str | None, text: str | None, outputs: dict
         folder = Path(folder)
         if not stage or not folder.is_dir():
             return None
-        rec = read(folder) or {}
-        stages = [s for s in rec.get("stages", []) if isinstance(s, dict)]
-        at = next((i for i, s in enumerate(stages) if s.get("stage") == stage), None)
-        number = (at if at is not None else len(stages)) + 1
+        stages, at = _entries(folder, stage)
         entry = {"stage": stage, "text": text or "", "picture": None, "source": None,
                  "written": dt.datetime.now().isoformat(timespec="seconds")}
-        src = picture_of(outputs)
-        src_path = Path(src) if src else None
-        if src_path is not None and src_path.is_file():
-            entry["source"] = cover._inside(folder, src_path) or src_path.name
-            gallery = folder / FOLDER
-            gallery.mkdir(exist_ok=True)
-            dest = gallery / f"{number:02d}_{_safe(stage)}.jpg"
-            try:
-                _small(src_path, dest)
-                entry["picture"] = f"{FOLDER}/{dest.name}"
-            except (OSError, ValueError):
-                entry["picture"] = None
-        if at is not None:
-            old = stages[at].get("picture")
-            if old and old != entry["picture"]:
-                (folder / old).unlink(missing_ok=True)
-            stages[at] = entry
-        else:
-            stages.append(entry)
-        out = {"tool": tool, "stages": stages}
-        p = folder / FILE_NAME
-        tmp = p.with_name(p.name + ".tmp")
-        tmp.write_text(json.dumps(out, indent=2), encoding="utf-8")
-        tmp.replace(p)
-        return p
+        _picture(folder, stage, (at if at is not None else len(stages)) + 1, outputs, entry)
+        _place(folder, stages, at, entry)
+        return _write(folder, tool, stages)
     except (OSError, TypeError, ValueError):
         return None
 
