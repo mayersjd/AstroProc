@@ -640,10 +640,47 @@ def _cmd_pipeline(args, cfg, rep: Reporter) -> int:
     return _process_stage(args, cfg, rep, ctx, cat, outputs)
 
 
-def _cmd_file(args, cfg, rep: Reporter) -> int:
+def _file_planet(args, first, cfg) -> str:
+    """The planet: --planet, else the one the file's name or folder names, else "Unknown"."""
     from . import catalog as catmod
-    from . import pipeline
+    return (args.planet[0] if args.planet else None) or \
+        catmod.detect_planet(first.parent / first.name, cfg["general"]["targets"]) or "Unknown"
+
+
+def _file_record(paths, cfg, rep: Reporter):
+    """The capture record for the files named: a video's own, else an image's or a burst's. None (the
+    error reported) when the video can't be read."""
+    from . import catalog as catmod
     from astrocore.lucky import sources
+    first = paths[0]
+    if len(paths) == 1 and first.suffix.lower() in sources.VIDEO_EXTS:
+        rec = catmod.video_record(first, cfg)
+        if rec.get("error"):
+            rep.error(f"cannot read {first}: {rec['error']}")
+            rep.run_done("error", {})
+            return None
+        return rec
+    from astrocore.lucky.captures import exif_meta
+    ex = exif_meta(first) if first.suffix.lower() in (".jpg", ".jpeg", ".tif", ".tiff", ".png") else {}
+    return {"files": [str(p) for p in paths], "kind": "burst" if len(paths) > 1 else "image",
+            "n_frames": len(paths), "source_kind": "images", "bayer": None,
+            "camera": ex.get("camera"), "camera_model": ex.get("camera_model"),
+            "lens_focal_mm": ex.get("lens_focal_mm")}
+
+
+def _name_record(rec: dict, args, first, planet: str) -> None:
+    """The record's planet, name, date and output folder (--out names the folder)."""
+    from . import catalog as catmod
+    rec["planet"] = planet.capitalize()
+    rec["id"] = first.stem
+    rec["relpath"] = first.name
+    rec["date"] = catmod.capture_date(first.parent.parts, rec.get("start_utc"))
+    rec["output"] = str(Path(args.out) if args.out else first.parent / f"planetproc_{first.stem}")
+    rec["fixed_out"] = bool(args.out)          # --out names the folder: its first run writes there
+
+
+def _cmd_file(args, cfg, rep: Reporter) -> int:
+    from . import pipeline
 
     paths = [Path(p).resolve() for p in args.paths]
     missing = [str(p) for p in paths if not p.is_file()]
@@ -654,28 +691,11 @@ def _cmd_file(args, cfg, rep: Reporter) -> int:
     first = paths[0]
     if not cfg["general"].get("root"):
         cfg["general"]["root"] = str(first.parent)
-    planet = (args.planet[0] if args.planet else None) or \
-        catmod.detect_planet(first.parent / first.name, cfg["general"]["targets"]) or "Unknown"
-    rec = None
-    if len(paths) == 1 and first.suffix.lower() in sources.VIDEO_EXTS:
-        rec = catmod.video_record(first, cfg)
-        if rec.get("error"):
-            rep.error(f"cannot read {first}: {rec['error']}")
-            rep.run_done("error", {})
-            return EXIT_ARGS
+    planet = _file_planet(args, first, cfg)
+    rec = _file_record(paths, cfg, rep)
     if rec is None:
-        from astrocore.lucky.captures import exif_meta
-        ex = exif_meta(first) if first.suffix.lower() in (".jpg", ".jpeg", ".tif", ".tiff", ".png") else {}
-        rec = {"files": [str(p) for p in paths], "kind": "burst" if len(paths) > 1 else "image",
-               "n_frames": len(paths), "source_kind": "images", "bayer": None,
-               "camera": ex.get("camera"), "camera_model": ex.get("camera_model"),
-               "lens_focal_mm": ex.get("lens_focal_mm")}
-    rec["planet"] = planet.capitalize()
-    rec["id"] = first.stem
-    rec["relpath"] = first.name
-    rec["date"] = catmod.capture_date(first.parent.parts, rec.get("start_utc"))
-    rec["output"] = str(Path(args.out) if args.out else first.parent / f"planetproc_{first.stem}")
-    rec["fixed_out"] = bool(args.out)          # --out names the folder: its first run writes there
+        return EXIT_ARGS
+    _name_record(rec, args, first, planet)
     cat = {"captures": [rec], "calibration": []}
     rep.run_start(["process"], first.parent, rec["output"],
                   [{"name": rec["id"], "source": str(first), "date": rec["date"], "planet": rec["planet"],
