@@ -325,6 +325,29 @@ def _process_stage(T, args, cfg, rep, root, cat, folder, select, group_select, m
     return {"ok": EXIT_OK, "nothing": EXIT_NOTHING}.get(status, EXIT_FAILED)
 
 
+def _run_stages(args, cfg):
+    """The stages this command runs and the review point it pauses at (None: it doesn't pause)."""
+    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    review = args.command == "run" and cfg["general"]["review"]
+    pause_at = next((s for s in stages[:-1] if s in cfg["general"]["review_points"]), None) if review else None
+    return stages, pause_at
+
+
+def _known_rows(cat) -> list[dict]:
+    """The saved catalogue's captures (those without an error), as run_start lists them."""
+    return [{"name": c["id"], "source": D.source_of(c), "date": c.get("date"), "out": c["output"]}
+            for c in (cat or {}).get("captures", []) if not c.get("error")]
+
+
+def _selection(args, cat, only):
+    """The captures and groups the command's arguments pick, kept within `only` (a folder inside the
+    library) when it is given."""
+    select, group_select = selector(args, cat)
+    if only is not None:
+        select = within(select, only)
+    return select, group_select
+
+
 def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
     root = _pipeline_root(cfg, rep)
     if root is None:
@@ -332,14 +355,10 @@ def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
     lib, out_root = library(T, cfg, root)
     only = root if lib != root else None
     mode = "overwrite" if args.overwrite else ("skip_done" if args.skip_done else "reprocess")
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
-    review = args.command == "run" and cfg["general"]["review"]
-    pause_at = next((s for s in stages[:-1] if s in cfg["general"]["review_points"]), None) if review else None
+    stages, pause_at = _run_stages(args, cfg)
     folder = D.catalog_dir(T, cfg)
     cat = _saved_catalog(folder)
-    rep.run_start(stages, root, out_root,
-                  [{"name": c["id"], "source": D.source_of(c), "date": c.get("date"), "out": c["output"]}
-                   for c in (cat or {}).get("captures", []) if not c.get("error")])
+    rep.run_start(stages, root, out_root, _known_rows(cat))
     outputs: dict = {}
     if "scan" in stages:
         cat, code = _scan_stage(T, args, cfg, rep, root, only, folder, mode, pause_at, outputs)
@@ -348,9 +367,7 @@ def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
     if cat is None:
         rep.info("no catalogue yet: scanning first")
         cat = D.stage_scan(T, cfg, rep, only)
-    select, group_select = selector(args, cat)
-    if only is not None:
-        select = within(select, only)
+    select, group_select = _selection(args, cat, only)
     problem = _process_args_problem(T, args, cat, select)
     if problem:
         rep.error(problem)

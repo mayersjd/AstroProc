@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.100
+
+- Split the disc tools' pipeline command (solarproc, lunarproc) into smaller steps; runs go the same way (#104).
+
 ## 1.27.99
 
 - Split the raw AVI reader's chunk walk into smaller steps; it reads AVI files the same (#104).
