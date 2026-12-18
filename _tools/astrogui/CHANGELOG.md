@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.29
+
+- Split the Gear tab's form-field maker into smaller steps; it makes the same fields (#104).
+
 ## 1.30.28
 
 - Split the Run tab's job building into smaller steps; it builds the same jobs (#104).
