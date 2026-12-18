@@ -1,0 +1,1 @@
+- Split the frame browser's frame description into smaller helpers (no change in behaviour).
