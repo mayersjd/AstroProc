@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.20
+
+- Split the queue panel's list refresh and its button states into small steps; the queue tab looks and behaves exactly as before (#104).
+
 ## 1.30.19
 
 - Split the frame browser's frame description into smaller helpers (no change in behaviour).
