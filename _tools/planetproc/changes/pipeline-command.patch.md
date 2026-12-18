@@ -1,0 +1,1 @@
+- Split the pipeline command's setup into smaller steps; runs go the same way (#104).

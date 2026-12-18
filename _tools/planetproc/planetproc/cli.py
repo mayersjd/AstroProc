@@ -601,8 +601,23 @@ def _process_stage(args, cfg, rep: Reporter, ctx: dict, cat, outputs: dict) -> i
     return {"ok": EXIT_OK, "nothing": EXIT_NOTHING}.get(status, EXIT_FAILED)
 
 
-def _cmd_pipeline(args, cfg, rep: Reporter) -> int:
+def _run_stages(args, cfg):
+    """The stages this command runs and the review point it pauses at (None: it doesn't pause)."""
+    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    review = args.command == "run" and cfg["general"]["review"]
+    pause_at = next((st for st in stages[:-1] if st in cfg["general"]["review_points"]), None) if review else None
+    return stages, pause_at
+
+
+def _known_rows(cat, select):
+    """The saved catalogue's captures this run selects (those without an error), as run_start lists them."""
     from . import pipeline
+    known = [c for c in (cat or {}).get("captures", []) if not c.get("error") and (not select or select(c))]
+    return [{"name": c["id"], "source": pipeline._source_of(c), "date": c.get("date"),
+             "planet": c.get("planet"), "out": c["output"]} for c in known]
+
+
+def _cmd_pipeline(args, cfg, rep: Reporter) -> int:
     where = _pipeline_root(cfg, rep)
     if where is None:
         return EXIT_ARGS
@@ -612,14 +627,9 @@ def _cmd_pipeline(args, cfg, rep: Reporter) -> int:
     if only is not None:
         rep.info(f"library: {library}; captures only from {root}")
         select = _within_only(select, only)
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
-    review = args.command == "run" and cfg["general"]["review"]
-    pause_at = next((st for st in stages[:-1] if st in cfg["general"]["review_points"]), None) if review else None
+    stages, pause_at = _run_stages(args, cfg)
     cat = _saved_catalog(out_root, cfg)
-    known = [c for c in (cat or {}).get("captures", []) if not c.get("error") and (not select or select(c))]
-    rep.run_start(stages, root, out_root,
-                  [{"name": c["id"], "source": pipeline._source_of(c), "date": c.get("date"),
-                    "planet": c.get("planet"), "out": c["output"]} for c in known])
+    rep.run_start(stages, root, out_root, _known_rows(cat, select))
     _warn_ignored(rep)
     ctx = {"root": root, "only": only, "out_root": out_root, "select": select, "mode": mode, "pause_at": pause_at}
     outputs: dict = {}
