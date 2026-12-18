@@ -1,0 +1,1 @@
+- Split the faithful finish's sharpening into smaller steps; it restores the same (#104).
