@@ -142,7 +142,6 @@ def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, ma
     fwhm = float(fw) if math.isfinite(fw) else 4.0
     xs, ys = 2 * st["x"] + 0.5, 2 * st["y"] + 0.5
     peak = np.asarray(st["peak"], np.float64)            # in noise units
-    h, w = valid.shape
     r_ap = max(3.0, 1.5 * fwhm)
     flux = np.full((n, 3), np.nan)
     radius = np.zeros(n)
@@ -151,47 +150,75 @@ def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, ma
     noise = float(st.get("noise") or 0) or 1e-6           # half-resolution noise of the mean colour
     sky = float(np.median(lum_full[valid][::7]))
     for i, (x, y) in enumerate(zip(xs, ys, strict=True)):
-        # paint radius grows with brightness: the visible halo of a bright star is wider
-        rad = float(np.clip(2.5 * fwhm * (1 + 0.5 * math.log10(max(peak[i] / 20.0, 1.0))), 4, 40))
-        # on a bright nebula, a round glow around a star (M43 around its star, the core of M42
-        # around the Trapezium) is the nebula's own light: only the star itself is recoloured
-        xi, yi, rr = int(x), int(y), int(rad) + 3
-        around = lum_full[max(0, yi - rr):yi + rr + 1, max(0, xi - rr):xi + rr + 1]
-        core = float(lum_full[max(0, yi - 2):yi + 3, max(0, xi - 2):xi + 3].max()) - sky
-        nearby = float(np.percentile(around, 20)) - sky if around.size else 0.0
-        on_nebula = nearby > max(10 * noise, 0.02 * core)
-        if on_nebula:
-            rad = min(rad, max(4.0, 2.5 * fwhm))
-        elif peak[i] > 100:
-            # the faint scattered-light glow of a bright star carries the star's colour too
-            cap = max(16.0, 3.0 * fwhm * (1 + math.log10(peak[i] / 100.0)))
-            rad = max(rad, min(cap, _halo_radius(lum_full, x, y, fwhm, 0.5 * noise)))
+        rad = _paint_radius(lum_full, x, y, float(peak[i]), fwhm, noise, sky)
         radius[i] = rad
-        R = int(math.ceil(rad)) + 3
-        x0, y0, x1, y1 = max(0, int(x) - R), max(0, int(y) - R), min(w, int(x) + R + 1), min(h, int(y) + R + 1)
-        if x1 - x0 < 5 or y1 - y0 < 5:
-            continue
-        box = rgb[y0:y1, x0:x1].astype(np.float64)
-        yy, xx = np.mgrid[y0:y1, x0:x1]
-        d = np.hypot(xx - x, yy - y)
-        ring = (d > rad) & (d <= rad + 3) & valid[y0:y1, x0:x1]
-        if ring.sum() < 8:
-            continue
-        bg = np.median(box[ring], axis=0)
-        bgs[i] = bg
-        inner = d <= max(r_ap, 0.6 * rad)
-        if sat is not None:
-            clipped = sat[y0:y1, x0:x1]
-            if clipped.any():
-                # a clipped core has no colour: measure the star's unclipped glow around it
-                import cv2
-                clipped = cv2.dilate(clipped.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
-                inner = (d <= rad) & ~clipped
-        if inner.sum() < 3:
-            continue
-        flux[i] = (box[inner] - bg).sum(axis=0)
-    # only star-shaped sources: knots and edges of a nebula can be detected too, and must keep
-    # their own colour (round, and about the size of the other stars; clipped stars may be larger)
+        bg, fl = _aperture_flux(rgb, valid, sat, x, y, rad, r_ap)
+        if bg is not None:
+            bgs[i] = bg
+        if fl is not None:
+            flux[i] = fl
+    starlike, satd = _starlike(st, peak, fwhm)
+    flux[~starlike] = np.nan
+    return {"n": n, "x": xs, "y": ys, "flux": flux, "radius": radius, "bg": bgs, "fwhm": fwhm, "peak": peak,
+            "sat": satd, "starlike": starlike}
+
+
+def _paint_radius(lum_full: np.ndarray, x: float, y: float, peak: float, fwhm: float, noise: float,
+                  sky: float) -> float:
+    """How far round a star its light is recoloured: wider for a brighter star, out to its faint glow,
+    but only the star itself when it sits on a bright nebula."""
+    # paint radius grows with brightness: the visible halo of a bright star is wider
+    rad = float(np.clip(2.5 * fwhm * (1 + 0.5 * math.log10(max(peak / 20.0, 1.0))), 4, 40))
+    # on a bright nebula, a round glow around a star (M43 around its star, the core of M42
+    # around the Trapezium) is the nebula's own light: only the star itself is recoloured
+    xi, yi, rr = int(x), int(y), int(rad) + 3
+    around = lum_full[max(0, yi - rr):yi + rr + 1, max(0, xi - rr):xi + rr + 1]
+    core = float(lum_full[max(0, yi - 2):yi + 3, max(0, xi - 2):xi + 3].max()) - sky
+    nearby = float(np.percentile(around, 20)) - sky if around.size else 0.0
+    on_nebula = nearby > max(10 * noise, 0.02 * core)
+    if on_nebula:
+        return min(rad, max(4.0, 2.5 * fwhm))
+    if peak > 100:
+        # the faint scattered-light glow of a bright star carries the star's colour too
+        cap = max(16.0, 3.0 * fwhm * (1 + math.log10(peak / 100.0)))
+        rad = max(rad, min(cap, _halo_radius(lum_full, x, y, fwhm, 0.5 * noise)))
+    return rad
+
+
+def _aperture_flux(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, x: float, y: float, rad: float,
+                   r_ap: float):
+    """A star's local background (the ring just outside its paint radius) and its flux in each colour above
+    it: (bg, flux), either None when it can't be measured (at the edge, too little sky round it, too
+    little unclipped light)."""
+    h, w = valid.shape
+    R = int(math.ceil(rad)) + 3
+    x0, y0, x1, y1 = max(0, int(x) - R), max(0, int(y) - R), min(w, int(x) + R + 1), min(h, int(y) + R + 1)
+    if x1 - x0 < 5 or y1 - y0 < 5:
+        return None, None
+    box = rgb[y0:y1, x0:x1].astype(np.float64)
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    d = np.hypot(xx - x, yy - y)
+    ring = (d > rad) & (d <= rad + 3) & valid[y0:y1, x0:x1]
+    if ring.sum() < 8:
+        return None, None
+    bg = np.median(box[ring], axis=0)
+    inner = d <= max(r_ap, 0.6 * rad)
+    if sat is not None:
+        clipped = sat[y0:y1, x0:x1]
+        if clipped.any():
+            # a clipped core has no colour: measure the star's unclipped glow around it
+            import cv2
+            clipped = cv2.dilate(clipped.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+            inner = (d <= rad) & ~clipped
+    if inner.sum() < 3:
+        return bg, None
+    return bg, (box[inner] - bg).sum(axis=0)
+
+
+def _starlike(st: dict, peak: np.ndarray, fwhm: float):
+    """Which sources are star-shaped (round, and about the size of the other stars; clipped stars may be
+    larger), and which are clipped: knots and edges of a nebula can be detected too, and must keep their
+    own colour."""
     fws = np.asarray(st["fwhm"], np.float64) * 2
     el = np.asarray(st["elong"], np.float64)
     satd = np.asarray(st["sat"], bool)
@@ -200,9 +227,7 @@ def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, ma
     # (a bright nebula core can look like a huge star: size limits apply to bright sources too)
     starlike = np.isfinite(fws) & np.isfinite(el) & (el < max(1.6, 1.35 * el_typ)) & (fws > 0.4 * fwhm) & \
         (fws < np.where(satd, 3.0, 2.0) * fwhm)
-    flux[~starlike] = np.nan
-    return {"n": n, "x": xs, "y": ys, "flux": flux, "radius": radius, "bg": bgs, "fwhm": fwhm, "peak": peak,
-            "sat": satd, "starlike": starlike}
+    return starlike, satd
 
 
 STAR_COLOURS = ("measured", "true", "white")
