@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.7
+
+- Split the single-file command into smaller steps; it runs the same (#104).
+
 ## 1.12.6
 
 - Split the faithful finish's sharpening into smaller steps; it restores the same (#104).
