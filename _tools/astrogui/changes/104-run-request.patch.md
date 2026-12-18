@@ -1,0 +1,1 @@
+- Run tab: the checks before a run (its folder, required options, settings that can't be used, overwrite) are split into one method each (#104); nothing visible changes.
