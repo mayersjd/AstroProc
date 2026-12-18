@@ -165,25 +165,33 @@ _KINDS = {"bool": "true or false", "int": "a whole number", "float": "a number",
           "dict": "an object", "tuple": "a list"}
 
 
+_FITS = {"bool": lambda v: isinstance(v, bool),
+         "int": lambda v: not isinstance(v, bool) and (isinstance(v, int)
+                                                       or (isinstance(v, float) and v.is_integer())),
+         "float": lambda v: not isinstance(v, bool) and isinstance(v, (int, float)),
+         "str": lambda v: isinstance(v, str), "list": lambda v: isinstance(v, list),
+         "tuple": lambda v: isinstance(v, list), "dict": lambda v: isinstance(v, dict)}
+
+
 def check_value(value, spec: dict) -> str:
     """Whether a value from a settings file fits the setting: "" when it does, else why not, in words. A setting
     whose default is null (type "number|null") takes anything, as the Settings tab does."""
     typ = (spec.get("type") or "").lower()
-    kinds = {k for k in re.split(r"[|, ]+", typ) if k and k not in ("null", "none", "nonetype")}
     if value is None:
         return "" if ("null" in typ or spec.get("default") is None) else "expected a value, not null"
-    choices = spec.get("choices")
+    kinds = {k for k in re.split(r"[|, ]+", typ) if k and k not in ("null", "none", "nonetype")}
+    return _choice_problem(value, spec.get("choices")) or _kind_problem(value, kinds)
+
+
+def _choice_problem(value, choices) -> str:
     if choices and value not in choices:
         return "expected one of " + ", ".join(format_value(c) for c in choices) + f" (it has {format_value(value)})"
-    if not kinds or not kinds <= set(_KINDS):
-        return ""
-    fits = {"bool": isinstance(value, bool),
-            "int": not isinstance(value, bool) and (isinstance(value, int)
-                                                    or (isinstance(value, float) and value.is_integer())),
-            "float": not isinstance(value, bool) and isinstance(value, (int, float)),
-            "str": isinstance(value, str), "list": isinstance(value, list), "tuple": isinstance(value, list),
-            "dict": isinstance(value, dict)}
-    if any(fits[k] for k in kinds):
+    return ""
+
+
+def _kind_problem(value, kinds: set[str]) -> str:
+    """Why a value is none of the kinds a setting takes; "" when it is one, or a kind isn't one checked here."""
+    if not kinds or not kinds <= set(_KINDS) or any(_FITS[k](value) for k in kinds):
         return ""
     want = " or ".join(dict.fromkeys(_KINDS[k] for k in sorted(kinds)))
     return f"expected {want} (it has {json.dumps(value)[:40]})"
