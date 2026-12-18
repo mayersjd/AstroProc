@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.4.1
+
+- Split the finish step (the Moon's report, the lit share check and orientation) into smaller steps; it finishes the same (#104).
+
 ## 0.4.0
 
 - A single capture now uses several cores while it stacks: its frames are measured for alignment in worker processes (`stack.measure_workers`, 'auto'), with the same result; needs astrocore 1.27.0 (#133)
