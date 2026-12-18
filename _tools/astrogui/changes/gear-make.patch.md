@@ -1,1 +1,0 @@
-- Split the Gear tab's form-field maker into smaller steps; it makes the same fields (#104).
