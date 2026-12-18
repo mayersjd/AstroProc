@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.80
+
+- Sun and Moon tools: the calibrate step is split into finding the master dark and finding the flat (#104); the same calibration frames, warnings and reports are used.
+
 ## 1.27.79
 
 - Gear check: the Sun's or Moon's disc size check is split into why it can't be checked, why it can't be trusted and the comparison with the gear (#104); the same findings and messages are given.
