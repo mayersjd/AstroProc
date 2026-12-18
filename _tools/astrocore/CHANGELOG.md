@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.75
+
+- Horizons observer table: `parse` split, with the columns found through a table (#104); the rows read the same.
+
 ## 1.27.74
 
 - `lucky.align.outline_centre` finds a disc's centre from its edge, and `rgb_shift` uses it in place of the brightness centroid when the correlation disagrees; lunarproc's colour alignment gets this too.
