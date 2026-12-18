@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.24
+
+- Split how the sky checks' results are taken into smaller steps; they are taken the same (#104).
+
 ## 0.29.23
 
 - Split the frames' brightness scaling from the coma ring into smaller steps; it scales the same (#104).
