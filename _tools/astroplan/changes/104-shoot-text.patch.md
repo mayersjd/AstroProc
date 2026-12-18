@@ -1,1 +1,0 @@
-- Split the shooting plan's text summary into smaller helpers (no change in behaviour).

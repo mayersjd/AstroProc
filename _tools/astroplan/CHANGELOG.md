@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.21
+
+- Split the shooting plan's text summary into smaller helpers (no change in behaviour).
+
 ## 1.3.20
 
 - The `sky` command split: choosing its folder and ending a failed run are functions of their own (#104); the command works the same.
