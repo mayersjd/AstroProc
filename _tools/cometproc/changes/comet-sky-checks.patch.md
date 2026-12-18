@@ -1,0 +1,1 @@
+- Split how the sky checks' results are taken into smaller steps; they are taken the same (#104).
