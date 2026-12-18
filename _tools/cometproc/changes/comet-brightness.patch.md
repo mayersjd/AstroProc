@@ -1,0 +1,1 @@
+- Split the frames' brightness scaling from the coma ring into smaller steps; it scales the same (#104).

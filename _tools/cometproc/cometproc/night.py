@@ -83,6 +83,25 @@ def _clearly_slower(sd: dict, main_s: dict, v_main: float) -> bool:
         (v_main - sd["speed"]) * sd["span"] >= max(3.0, 4 * max(sd["rms"] or 0, main_s["rms"] or 0))
 
 
+
+def _ring_level(r: dict, r_in: float, r_out: float) -> float:
+    """A frame's mean coma level in the ring from r_in to r_out (NaN when the ring is too narrow or the core
+    is saturated out into it)."""
+    pr = np.asarray(r["profile"], np.float64)
+    seg = pr[int(r_in):int(math.ceil(r_out))]
+    seg = seg[np.isfinite(seg)]
+    return float(np.mean(seg)) if seg.size >= 2 and r["comet"]["r_sat"] < r_in else float("nan")
+
+
+def _ring_scales(ring: dict, s_ref: float, good: list[str]) -> dict:
+    """Each frame's scale to the reference from their ring levels, where both were measured."""
+    k = {}
+    for p in good:
+        if math.isfinite(ring[p]) and ring[p] > 0 and math.isfinite(s_ref) and s_ref > 0:
+            k[p] = s_ref / ring[p]
+    return k
+
+
 class Night:
     """One night's measured frames while they are aligned: times, stars, comet positions,
     the frames still in (good, in time order) and the ones left out (failed, with why)."""
@@ -542,18 +561,9 @@ class Night:
         rcoma = np.array([res[p]["comet"]["r_coma"] for p in good])
         r_in = float(max(1.5 * np.percentile(rsat, 90), 2.0 * np.median(rhalf), 3.0))
         r_out = float(min(max(2.0 * r_in, r_in + 6), max(np.median(rcoma), r_in + 4)))
-        ring = {}
-        for p in good:
-            pr = np.asarray(res[p]["profile"], np.float64)
-            seg = pr[int(r_in):int(math.ceil(r_out))]
-            seg = seg[np.isfinite(seg)]
-            ring[p] = float(np.mean(seg)) if seg.size >= 2 and res[p]["comet"]["r_sat"] < r_in else float("nan")
+        ring = {p: _ring_level(res[p], r_in, r_out) for p in good}
         exp = {p: _f(self.meta[p]["exposure_s"], 1.0) for p in good}
-        s_ref = ring[ref]
-        k = {}
-        for p in good:
-            if math.isfinite(ring[p]) and ring[p] > 0 and math.isfinite(s_ref) and s_ref > 0:
-                k[p] = s_ref / ring[p]
+        k = _ring_scales(ring, ring[ref], good)
         trans = [k[p] * exp[p] / exp[ref] for p in k]
         t_med = float(np.median(trans)) if trans else 1.0
         for p in good:
