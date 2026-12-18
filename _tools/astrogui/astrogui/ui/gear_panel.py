@@ -476,24 +476,9 @@ class PartEditor(QWidget):
             _set_pair(w, v)
 
     def _get(self, w, kind, key=None):
-        if kind == "text":
-            return w.text().strip()
-        if kind == "list":
-            return [p.strip() for p in w.text().split(";") if p.strip()]
-        if kind in ("choice", "choice?"):
-            return w.currentData() or ""
-        if kind == "ref":
-            return w.currentText() or None
-        if kind == "ref?":
-            t = w.currentText()
-            return None if t in ("", NONE) else t
-        if kind == "refs":
-            return [w.item(i).text() for i in range(w.count())
-                    if w.item(i).checkState() == Qt.CheckState.Checked]
-        if kind == "bool":
-            return w.isChecked()
-        if kind == "float":
-            return float(w.value()) or None
+        get = _GETTERS.get(kind)
+        if get is not None:
+            return get(w)
         a, b = w.pair
         vals = [a.value(), b.value()]
         if key == "range_nm":                  # [shortest, longest]; longest 0 = everything above
@@ -1171,3 +1156,23 @@ class GearPanel(QWidget):
         if r == QMessageBox.StandardButton.Save:
             return self.save()
         return r == QMessageBox.StandardButton.Discard
+
+
+def _ref_or_none(w):
+    t = w.currentText()
+    return None if t in ("", NONE) else t
+
+
+# A field's value read from its widget, by the field's kind; a pair of numbers is read in _get.
+_GETTERS = {
+    "text": lambda w: w.text().strip(),
+    "list": lambda w: [p.strip() for p in w.text().split(";") if p.strip()],
+    "choice": lambda w: w.currentData() or "",
+    "choice?": lambda w: w.currentData() or "",
+    "ref": lambda w: w.currentText() or None,
+    "ref?": _ref_or_none,
+    "refs": lambda w: [w.item(i).text() for i in range(w.count())
+                       if w.item(i).checkState() == Qt.CheckState.Checked],
+    "bool": lambda w: w.isChecked(),
+    "float": lambda w: float(w.value()) or None,
+}
