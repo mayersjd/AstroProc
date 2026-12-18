@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.99
+
+- Split the raw AVI reader's chunk walk into smaller steps; it reads AVI files the same (#104).
+
 ## 1.27.98
 
 - Split the stacking run (light groups, stacks.csv, the summary) into smaller steps; it stacks and reports the same (#104).
