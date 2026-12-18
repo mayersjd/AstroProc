@@ -453,18 +453,79 @@ def read_plan(path: Path) -> list[dict]:
 TILES_FILE = "tiles.json"
 
 
+_LABEL_H, _PAD = 52, 6                     # contact sheet: room for a tile's three lines, and the gap between tiles
+
+
+def _sheet_font():
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size=13)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _third_line(f: Frame, cls: str) -> tuple[str, tuple[int, int, int]] | None:
+    """A contact sheet tile's third line and its colour: the stars for a light, why for a reject; None
+    for calibration frames."""
+    if cls not in ("light", "reject"):
+        return None
+    if cls == "reject":
+        return (f.quality if f.quality and f.quality != "ok" else "set by hand")[:34], (255, 120, 110)
+    return (f"FWHM {f.fwhm_px:.1f}px  {f.stars}*" if math.isfinite(f.fwhm_px) else f"{f.stars} stars"), \
+        (150, 230, 150)
+
+
+def _draw_tile(sheet, draw, font, f: Frame, thumb: np.ndarray, cls: str, x: int, y: int, th: int) -> None:
+    """One frame's thumbnail on its sheet at (x, y), with its name, time, exposure and ISO, and the
+    class's third line under it."""
+    from PIL import Image
+    sheet.paste(Image.fromarray(thumb).convert("RGB"), (x, y))
+    clock = f.timestamp[11:19] if f.timestamp else "--:--:--"
+    draw.text((x + 2, y + th + 2), Path(f.path).name, fill=(230, 230, 230), font=font)
+    draw.text((x + 2, y + th + 18), f"{clock} {CL.fmt_exposure(f.exposure_s)} ISO{f.iso}",
+              fill=(170, 200, 255), font=font)
+    line3 = _third_line(f, cls)
+    if line3:
+        draw.text((x + 2, y + th + 34), line3[0], fill=line3[1], font=font)
+
+
+def _write_sheet(path: Path, chunk: list[Frame], thumbs: dict, cls: str, tw: int, th: int, cols: int,
+                 font) -> list[dict]:
+    """One page of a class's contact sheet, saved at `path`; returns where each tile is on it."""
+    from PIL import Image, ImageDraw
+    rows = math.ceil(len(chunk) / cols)
+    sheet = Image.new("RGB", (cols * (tw + _PAD) + _PAD, rows * (th + _LABEL_H + _PAD) + _PAD), (24, 24, 24))
+    draw = ImageDraw.Draw(sheet)
+    tiles = []
+    for i, f in enumerate(chunk):
+        x = _PAD + (i % cols) * (tw + _PAD)
+        y = _PAD + (i // cols) * (th + _LABEL_H + _PAD)
+        tiles.append({"x": x, "y": y, "w": tw, "h": th + _LABEL_H, "path": f.path, "name": Path(f.path).name})
+        _draw_tile(sheet, draw, font, f, thumbs[f.path], cls, x, y, th)
+    sheet.save(path, quality=88)
+    return tiles
+
+
+def _write_class(cls: str, items: list[Frame], smalls: dict, out_dir: Path, per_page: int, cols: int, font):
+    """A class's contact sheet, in pages of `per_page` (named cls_p1.jpg, ... when there is more than
+    one): yields each page's file name and where its tiles are."""
+    items.sort(key=lambda f: (f.group, f.timestamp or "9999", f.path))
+    thumbs = {f.path: _frames.make_thumb(smalls[f.path], "light" if cls in ("light", "reject") else "calib")
+              for f in items}
+    tw = max(t.shape[1] for t in thumbs.values())
+    th = max(t.shape[0] for t in thumbs.values())
+    for page in range(0, len(items), per_page):
+        name = f"{cls}.jpg" if len(items) <= per_page else f"{cls}_p{page // per_page + 1}.jpg"
+        yield name, _write_sheet(out_dir / name, items[page:page + per_page], thumbs, cls, tw, th, cols, font)
+
+
 def write_contact_sheets(frames: list[Frame], smalls: dict[str, np.ndarray], out_dir: Path,
                          per_page: int = 48, cols: int = 6) -> list[str]:
     """One sheet per class (pages of `per_page`), and tiles.json beside them: where each frame's thumbnail
     is on its sheet, so a viewer can show that frame's row of manifest.csv on hover (#225):
     {"version": 1, "sheets": {"reject.jpg": [{"x", "y", "w", "h", "path", "name"}, ...]}}."""
-    from PIL import Image, ImageDraw, ImageFont
-
     out_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        font = ImageFont.load_default(size=13)
-    except TypeError:
-        font = ImageFont.load_default()
+    font = _sheet_font()
     written = []
     tiles: dict[str, list[dict]] = {}
     by_cls = defaultdict(list)
@@ -472,37 +533,8 @@ def write_contact_sheets(frames: list[Frame], smalls: dict[str, np.ndarray], out
         if f.path in smalls:
             by_cls[f.cls].append(f)
     for cls, items in by_cls.items():
-        items.sort(key=lambda f: (f.group, f.timestamp or "9999", f.path))
-        thumbs = {f.path: _frames.make_thumb(smalls[f.path], "light" if cls in ("light", "reject") else "calib")
-                  for f in items}
-        tw = max(t.shape[1] for t in thumbs.values())
-        th = max(t.shape[0] for t in thumbs.values())
-        label_h, pad = 52, 6
-        for page in range(0, len(items), per_page):
-            chunk = items[page:page + per_page]
-            rows = math.ceil(len(chunk) / cols)
-            sheet = Image.new("RGB", (cols * (tw + pad) + pad, rows * (th + label_h + pad) + pad), (24, 24, 24))
-            draw = ImageDraw.Draw(sheet)
-            name = f"{cls}.jpg" if len(items) <= per_page else f"{cls}_p{page // per_page + 1}.jpg"
-            tiles[name] = []
-            for i, f in enumerate(chunk):
-                x = pad + (i % cols) * (tw + pad)
-                y = pad + (i // cols) * (th + label_h + pad)
-                tiles[name].append({"x": x, "y": y, "w": tw, "h": th + label_h, "path": f.path,
-                                    "name": Path(f.path).name})
-                sheet.paste(Image.fromarray(thumbs[f.path]).convert("RGB"), (x, y))
-                clock = f.timestamp[11:19] if f.timestamp else "--:--:--"
-                draw.text((x + 2, y + th + 2), Path(f.path).name, fill=(230, 230, 230), font=font)
-                draw.text((x + 2, y + th + 18), f"{clock} {CL.fmt_exposure(f.exposure_s)} ISO{f.iso}",
-                          fill=(170, 200, 255), font=font)
-                if cls in ("light", "reject"):
-                    line3 = f"FWHM {f.fwhm_px:.1f}px  {f.stars}*" if math.isfinite(f.fwhm_px) else f"{f.stars} stars"
-                    colour = (150, 230, 150)
-                    if cls == "reject":
-                        line3 = (f.quality if f.quality and f.quality != "ok" else "set by hand")[:34]
-                        colour = (255, 120, 110)
-                    draw.text((x + 2, y + th + 34), line3, fill=colour, font=font)
-            sheet.save(out_dir / name, quality=88)
+        for name, where in _write_class(cls, items, smalls, out_dir, per_page, cols, font):
+            tiles[name] = where
             written.append(str(out_dir / name))
     write_json(out_dir / TILES_FILE, {"version": 1, "sheets": tiles})
     return written
