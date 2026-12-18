@@ -672,24 +672,36 @@ class RunPanel(QWidget):
         tip = spec.help + (f"\n({spec.metavar})" if spec.positional
                            else f"\n({spec.flag} {spec.metavar or ''})" if spec.flag else "")
         if spec.kind == "switch":
-            text = spec.help or spec.label
-            cb = WrapCheckBox(text[:1].upper() + text[1:])         # the tool's help as a label: sentence case
-            cb.setToolTip(spec.flag)
-            cb.toggled.connect(self._changed)
-            return _OptionField(spec, cb, lambda: True if cb.isChecked() else None,
-                                lambda v: cb.setChecked(bool(v)))
+            return self._switch_field(spec)
         if spec.kind == "choice":
-            box = relax_combo(QComboBox(), 12)
-            box.addItem("(Tool default)", None)
-            for c in spec.choices or []:
-                box.addItem(c, c)
-            box.setToolTip(tip)
-            box.currentIndexChanged.connect(self._changed)
+            return self._choice_field(spec, tip)
+        return self._text_field(spec, tip)
 
-            def set_choice(v, b=box):
-                i = b.findData(v)
-                b.setCurrentIndex(i if i >= 0 else 0)
-            return _OptionField(spec, box, lambda: box.currentData(), set_choice)
+    def _switch_field(self, spec: OptionSpec) -> _OptionField:
+        """A tick box for an option that takes no value."""
+        text = spec.help or spec.label
+        cb = WrapCheckBox(text[:1].upper() + text[1:])         # the tool's help as a label: sentence case
+        cb.setToolTip(spec.flag)
+        cb.toggled.connect(self._changed)
+        return _OptionField(spec, cb, lambda: True if cb.isChecked() else None,
+                            lambda v: cb.setChecked(bool(v)))
+
+    def _choice_field(self, spec: OptionSpec, tip: str) -> _OptionField:
+        """A list of the option's choices, with the tool's default first."""
+        box = relax_combo(QComboBox(), 12)
+        box.addItem("(Tool default)", None)
+        for c in spec.choices or []:
+            box.addItem(c, c)
+        box.setToolTip(tip)
+        box.currentIndexChanged.connect(self._changed)
+
+        def set_choice(v, b=box):
+            i = b.findData(v)
+            b.setCurrentIndex(i if i >= 0 else 0)
+        return _OptionField(spec, box, lambda: box.currentData(), set_choice)
+
+    def _text_field(self, spec: OptionSpec, tip: str) -> _OptionField:
+        """A text box (several values separated with ;), with Browse… for a folder or file."""
         w = QWidget()
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 0, 0, 0)
