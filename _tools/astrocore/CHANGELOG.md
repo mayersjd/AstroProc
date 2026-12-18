@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.83
+
+- Split the XISF reader's pixel-byte step into reading the stored bytes and undoing their compression; it reads files exactly as before (#104).
+
 ## 1.27.82
 
 - Sun and Moon tools: the `file` command is split, with building the capture record from the files and describing it in their own functions (#104); the same captures are read and processed, with the same messages.
