@@ -1,1 +1,0 @@
-- Split the light curve's night table builder into smaller helpers (no change in behaviour).
