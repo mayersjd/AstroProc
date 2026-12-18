@@ -116,22 +116,37 @@ def _clean_value(v):
     if isinstance(v, str):
         return None if _PATHLIKE.search(v) else v
     if isinstance(v, dict):
-        out = {}
-        for k, x in v.items():
-            if str(k).startswith("_"):
-                continue
-            c = _clean_value(x)
-            if c is not None or x is None:
-                out[str(k)] = c
-        return out
+        return _clean_dict(v)
     if isinstance(v, (list, tuple)):
-        return [_clean_value(x) for x in v if not (isinstance(x, str) and _PATHLIKE.search(x))]
-    if hasattr(v, "item"):                      # numpy scalars
-        try:
-            return _clean_value(v.item())
-        except (ValueError, AttributeError):
-            return None
-    return None
+        return _clean_list(v)
+    return _clean_item(v)
+
+
+def _clean_dict(v: dict) -> dict:
+    """A dict's entries cleaned; keys starting "_" and values that clean away to nothing are left out."""
+    out = {}
+    for k, x in v.items():
+        if str(k).startswith("_"):
+            continue
+        c = _clean_value(x)
+        if c is not None or x is None:
+            out[str(k)] = c
+    return out
+
+
+def _clean_list(v) -> list:
+    """A list's items cleaned; text that looks like a path is left out."""
+    return [_clean_value(x) for x in v if not (isinstance(x, str) and _PATHLIKE.search(x))]
+
+
+def _clean_item(v):
+    """A numpy scalar as its plain value, cleaned; anything else is dropped."""
+    if not hasattr(v, "item"):
+        return None
+    try:
+        return _clean_value(v.item())
+    except (ValueError, AttributeError):
+        return None
 
 
 def _name(p) -> str:
@@ -192,23 +207,10 @@ def packet(h: dict, with_options: bool = True, when: dt.datetime | None = None) 
 
 def parse(data: bytes) -> dict | None:
     """A history record from an XMP packet (None when it holds none of ours)."""
-    text = data.decode("utf-8", "replace").lstrip("﻿")
-    m = re.search(r"<x:xmpmeta.*</x:xmpmeta>", text, re.S)
-    if not m:
-        return None
-    try:
-        root = ET.fromstring(m.group(0))
-    except ET.ParseError:
-        return None
-    d = root.find(f"{_q('rdf', 'RDF')}/{_q('rdf', 'Description')}")
+    d = _description(data)
     if d is None:
         return None
-    h: dict = {}
-    for f in FIELDS:
-        tag = "AstrocoreVersion" if f == "astrocore" else f.capitalize()
-        e = d.find(_q("astroproc", tag))
-        if e is not None and e.text:
-            h[f] = e.text
+    h = _our_fields(d)
     if not h:
         return None
     e = d.find(_q("astroproc", "Options"))
@@ -218,6 +220,36 @@ def parse(data: bytes) -> dict | None:
         except ValueError:
             pass
     h["inputs"] = [li.text or "" for li in d.iterfind(f"{_q('astroproc', 'Inputs')}/{_q('rdf', 'Bag')}/{_q('rdf', 'li')}")]
+    _add_xmp_fields(h, d)
+    return h
+
+
+def _description(data: bytes):
+    """The packet's rdf:Description element, or None when there is no readable one."""
+    text = data.decode("utf-8", "replace").lstrip("﻿")
+    m = re.search(r"<x:xmpmeta.*</x:xmpmeta>", text, re.S)
+    if not m:
+        return None
+    try:
+        root = ET.fromstring(m.group(0))
+    except ET.ParseError:
+        return None
+    return root.find(f"{_q('rdf', 'RDF')}/{_q('rdf', 'Description')}")
+
+
+def _our_fields(d) -> dict:
+    """Our own fields (FIELDS) that the description holds, with text."""
+    h: dict = {}
+    for f in FIELDS:
+        tag = "AstrocoreVersion" if f == "astrocore" else f.capitalize()
+        e = d.find(_q("astroproc", tag))
+        if e is not None and e.text:
+            h[f] = e.text
+    return h
+
+
+def _add_xmp_fields(h: dict, d) -> None:
+    """The standard XMP fields: the creating tool, the date and the first history event."""
     for tag, key in (("CreatorTool", "creator_tool"), ("CreateDate", "when")):
         e = d.find(_q("xmp", tag))
         if e is not None and e.text:
@@ -225,7 +257,6 @@ def parse(data: bytes) -> dict | None:
     ev = d.find(f"{_q('xmpMM', 'History')}/{_q('rdf', 'Seq')}/{_q('rdf', 'li')}")
     if ev is not None:
         h["event"] = {k: (ev.findtext(_q("stEvt", k)) or "") for k in ("action", "when", "softwareAgent", "parameters")}
-    return h
 
 
 # ============================================================================ JPEG

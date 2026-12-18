@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.76
+
+- XMP history: reading a packet and cleaning its options for JSON are split into small steps (#104); the same records are read and written.
+
 ## 1.27.75
 
 - Horizons observer table: `parse` split, with the columns found through a table (#104); the rows read the same.
