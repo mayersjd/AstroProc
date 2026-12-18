@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.93
+
+- Split the gear record for a night's frames (gearframes.prepare) into smaller steps; it records the same (#104).
+
 ## 1.27.92
 
 - Split the gear file's type check into smaller steps; it accepts the same values (#104).
