@@ -1,0 +1,1 @@
+- Split the derotation's combine-at-a-time step into smaller helpers (no change in behaviour).

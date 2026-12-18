@@ -284,29 +284,13 @@ def at_time(stacks, g, pole, when, prof, planet, residual, shape):
         turn = turn_deg(prof, when - s["mid"], planet)
         img, nz, wt = derotated(s, g, pole, turn, shape)
         outs.append((s, turn, img, nz, wt))
-    wsum = sum(o[4] for o in outs)
-    expand = (lambda a, im: a[..., None] if im.ndim == 3 else a)
-    fill = sum(expand(o[4], o[2]) * o[2] for o in outs) / np.maximum(expand(wsum, outs[0][2]), 1e-6)
-    nfill = None
-    if all(o[3] is not None for o in outs):
-        nfill = sum(expand(o[4], o[3]) * o[3] for o in outs) / np.maximum(expand(wsum, outs[0][3]), 1e-6)
+    fill, nfill = _filled_means(outs)
     window = S.disc_mask(shape, {"cx": g["cx"], "cy": g["cy"], "major": 2 * g["R"], "minor": 2 * g["R"] * g["q"],
                                  "angle_deg": (90.0 - pole) % 180.0}, soft=3.0)
     members, imgs, noises = [], [], []
     for s, turn, img, nz, wt in outs:
-        w3 = expand(wt, img)
-        img = w3 * img + (1 - w3) * fill
-        if nz is not None and nfill is not None:
-            nz = w3 * nz + (1 - w3) * nfill
-        f, sig = S.radial_power(img, window)
-        if nz is not None and nfill is not None:
-            _, npw = S.radial_power(nz, window)
-        else:
-            lum = img.mean(axis=2) if img.ndim == 3 else img
-            v = ((s["rel_noise"] or 0.01) * float(np.median(lum[window > 0.5]))) ** 2
-            npw = v * float((window ** 2).sum()) * np.ones_like(f) * S.band_limit(f, 0.5 / s["factor"]) ** 2
-        off = residual * abs(math.radians(turn)) * g["R"]
-        members.append({"f": f, "signal": sig, "noise": npw, "nyquist": 0.5 / s["factor"], "offset_px": off})
+        member, img, nz = _member(s, turn, img, nz, wt, fill, nfill, window, residual * abs(math.radians(turn)) * g["R"])
+        members.append(member)
         imgs.append(img)
         noises.append(nz if nfill is not None else None)
     ws, summary = S.frequency_weights(shape[:2], members)
@@ -314,6 +298,38 @@ def at_time(stacks, g, pole, when, prof, planet, residual, shape):
     noise = S.combine(noises, ws) if all(n is not None for n in noises) else None
     info = [{"id": o[0]["rec"]["id"], "turn_deg": round(o[1], 2), **sm} for o, sm in zip(outs, summary, strict=True)]
     return image, noise, info
+
+
+def _expand(a, im):
+    """A weight map shaped to multiply `im` (a colour image takes it on every channel)."""
+    return a[..., None] if im.ndim == 3 else a
+
+
+def _filled_means(outs: list) -> tuple:
+    """The weighted mean of the derotated stacks, and of their noise when every stack has one (else None):
+    what fills where a stack saw nothing."""
+    wsum = sum(o[4] for o in outs)
+    fill = sum(_expand(o[4], o[2]) * o[2] for o in outs) / np.maximum(_expand(wsum, outs[0][2]), 1e-6)
+    nfill = None
+    if all(o[3] is not None for o in outs):
+        nfill = sum(_expand(o[4], o[3]) * o[3] for o in outs) / np.maximum(_expand(wsum, outs[0][3]), 1e-6)
+    return fill, nfill
+
+
+def _member(s, turn, img, nz, wt, fill, nfill, window, off) -> tuple[dict, object, object]:
+    """One stack's entry for the frequency weighting, with its gaps filled: (member, image, noise)."""
+    w3 = _expand(wt, img)
+    img = w3 * img + (1 - w3) * fill
+    if nz is not None and nfill is not None:
+        nz = w3 * nz + (1 - w3) * nfill
+    f, sig = S.radial_power(img, window)
+    if nz is not None and nfill is not None:
+        _, npw = S.radial_power(nz, window)
+    else:
+        lum = img.mean(axis=2) if img.ndim == 3 else img
+        v = ((s["rel_noise"] or 0.01) * float(np.median(lum[window > 0.5]))) ** 2
+        npw = v * float((window ** 2).sum()) * np.ones_like(f) * S.band_limit(f, 0.5 / s["factor"]) ** 2
+    return {"f": f, "signal": sig, "noise": npw, "nyquist": 0.5 / s["factor"], "offset_px": off}, img, nz
 
 
 # ------------------------------------------------------------------------------------- choosing
