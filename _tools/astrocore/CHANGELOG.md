@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.94
+
+- Split the star measurement for star colour into smaller steps; it measures the same (#104).
+
 ## 1.27.93
 
 - Split the gear record for a night's frames (gearframes.prepare) into smaller steps; it records the same (#104).

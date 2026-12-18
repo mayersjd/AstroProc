@@ -1,1 +1,0 @@
-- Split the star measurement for star colour into smaller steps; it measures the same (#104).
