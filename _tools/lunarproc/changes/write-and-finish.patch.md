@@ -1,0 +1,1 @@
+- Split the finish step (the Moon's report, the lit share check and orientation) into smaller steps; it finishes the same (#104).

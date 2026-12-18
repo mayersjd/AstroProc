@@ -69,6 +69,55 @@ def _moon_pa(report):
     return pa
 
 
+def _moon_state(result, t_mid, site, prog):
+    """The Moon's report at the capture's time (None, with a warning, without one), logged."""
+    rep = moon_report(t_mid, site)
+    if rep is None:
+        result["warnings"].append("no capture time: the Moon's phase, libration and axis can't be worked out")
+        return None
+    result["moon"] = rep
+    prog.log(f"    the Moon {rep['phase']}, {100 * rep['illuminated']:.0f} % lit; colongitude "
+             f"{rep['colongitude_deg']:.1f} deg; libration {rep['libration_lon_deg']:+.1f} deg in longitude, "
+             f"{rep['libration_lat_deg']:+.1f} deg in latitude")
+    return rep
+
+
+def _check_lit_share(result, rep, img, fit) -> None:
+    """The lit share of the disc measured against the ephemeris's (a warning when they differ by more than
+    15 %, as a wrong capture time does)."""
+    measured = disks.lit_share(to_lum(img), fit) if rep is not None else None
+    if measured is None:
+        return
+    rep["lit_fraction_measured"] = round(measured, 3)
+    if abs(measured - rep["illuminated"]) > 0.15:
+        result["warnings"].append(f"the lit part measures {100 * measured:.0f} % of the disc, but the Moon was "
+                                  f"{100 * rep['illuminated']:.0f} % lit then: is the capture's time right?")
+
+
+def _bright_limb(result, rep, geo):
+    """North from where the lit side lies (the orientation's fallback); None when it can't be told."""
+    fit = geo["fit"]
+    if rep is None or not fit.get("ok") or not geo["lit"].any():
+        return None
+    b = orient.north_from_bright_limb(geo["lit"], fit["cx"], fit["cy"], fit["r"], rep["bright_limb_pa_deg"])
+    if not b.get("ok"):
+        result.setdefault("north_lit_side", b)
+        return None
+    return {"how": "where the lit side lies (the bright limb's position angle from the ephemeris)",
+            "rotation_deg": b["rotation_deg"], "bright_limb": b}
+
+
+def _drift_offset(disc, t_mid, fc, site):
+    """The camera's angle from the Moon's drift across a disc capture (None when the camera's angle is
+    given, there is no time, or the ephemeris fails)."""
+    if not (disc and t_mid is not None and fc.get("camera_pa_deg") is None):
+        return None
+    try:
+        return orient.drift_offset_deg("moon", t_mid, site)
+    except Exception:  # noqa: BLE001 - the ephemeris must not stop the finish
+        return None
+
+
 def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_mid, site, moon, r_hint, prog):
     """stack_linear.tif, noise_linear.tif, the light path, the Moon's report, orientation and the
     finished pictures."""
@@ -79,41 +128,12 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     if lp["light"] == "colour" and kind != "colour" and not result.get("colour_set"):
         result["warnings"].append("a capture through a colour filter is finished grey on its own: lunarproc combines "
                                   "red, green and blue captures taken one after another into colour (colour_sets)")
-    rep = moon_report(t_mid, site)
-    if rep is not None:
-        result["moon"] = rep
-        prog.log(f"    the Moon {rep['phase']}, {100 * rep['illuminated']:.0f} % lit; colongitude "
-                 f"{rep['colongitude_deg']:.1f} deg; libration {rep['libration_lon_deg']:+.1f} deg in longitude, "
-                 f"{rep['libration_lat_deg']:+.1f} deg in latitude")
-    else:
-        result["warnings"].append("no capture time: the Moon's phase, libration and axis can't be worked out")
+    rep = _moon_state(result, t_mid, site, prog)
     geo = F.measure(to_lum(img), r_hint)
-    fit = geo["fit"]
-    measured = disks.lit_share(to_lum(img), fit) if rep is not None else None
-    if measured is not None:
-        rep["lit_fraction_measured"] = round(measured, 3)
-        if abs(measured - rep["illuminated"]) > 0.15:
-            result["warnings"].append(f"the lit part measures {100 * measured:.0f} % of the disc, but the Moon was "
-                                      f"{100 * rep['illuminated']:.0f} % lit then: is the capture's time right?")
-
-    def bright_limb():
-        if rep is None or not fit.get("ok") or not geo["lit"].any():
-            return None
-        b = orient.north_from_bright_limb(geo["lit"], fit["cx"], fit["cy"], fit["r"], rep["bright_limb_pa_deg"])
-        if not b.get("ok"):
-            result.setdefault("north_lit_side", b)
-            return None
-        return {"how": "where the lit side lies (the bright limb's position angle from the ephemeris)",
-                "rotation_deg": b["rotation_deg"], "bright_limb": b}
-
-    offset = None
-    if disc and t_mid is not None and fc.get("camera_pa_deg") is None:
-        try:
-            offset = orient.drift_offset_deg("moon", t_mid, site)
-        except Exception:  # noqa: BLE001 - the ephemeris must not stop the finish
-            offset = None
+    _check_lit_share(result, rep, img, geo["fit"])
+    offset = _drift_offset(disc, t_mid, fc, site)
     rot = D.rotation(T, result, fc["orientation"], fs, gear, fc, disc, t_mid, body_pa=_moon_pa(rep),
-                     offset=offset, fallback=bright_limb)
+                     offset=offset, fallback=lambda: _bright_limb(result, rep, geo))
     cname = cfg["colour_sets"]["colour"] if kind == "colour" else None
     final, frep, _geo = F.finish_stack(img, noise, fc, r_hint=r_hint, rotation_deg=rot, scale=scale, geo=geo,
                                        colour_name=cname)
