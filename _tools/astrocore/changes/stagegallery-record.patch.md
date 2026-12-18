@@ -1,0 +1,1 @@
+- Split the run stage gallery's record step into finding the stage's entry, copying its picture, placing the entry and writing stages.json; the gallery is written exactly as before (#104).
