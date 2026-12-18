@@ -810,11 +810,7 @@ class RunPanel(QWidget):
         if not self.tool or not self.tool.ok:
             return None
         cmd = self.command()
-        options = {}
-        for f in self._fields:
-            v = f.get()
-            if v not in (None, "", []):
-                options[f.spec.flag] = v
+        options = self._field_options()
         label, cfg, dirty, problems = self.config_provider(self.tool)
         ex = self.tool.extra(cmd)
         return Job(tool=self.tool.name, command=cmd, root=self.root.text().strip(),
@@ -823,9 +819,22 @@ class RunPanel(QWidget):
                    review=self.review_cb.isChecked() and self.review_cb.isEnabled() and cmd == "run",
                    overwrite=self.overwrite_cb.isChecked() and self.overwrite_cb.isEnabled(),
                    workers=self.workers.value() or None, options=options, extra=self.extra.text(),
-                   gear_setup=(self.gear_box.currentData() or "auto") if self.tool.supports(cmd, "--gear-setup") else "",
-                   site_name=(self.site_box.currentData() or "auto") if self.tool.supports(cmd, "--site-name") else "",
+                   gear_setup=self._choice_for(self.gear_box, cmd, "--gear-setup"),
+                   site_name=self._choice_for(self.site_box, cmd, "--site-name"),
                    profile=label, config=cfg)
+
+    def _field_options(self) -> dict:
+        """The options filled in on the form ({flag: value}); empty fields left out."""
+        options = {}
+        for f in self._fields:
+            v = f.get()
+            if v not in (None, "", []):
+                options[f.spec.flag] = v
+        return options
+
+    def _choice_for(self, box, cmd: str, flag: str) -> str:
+        """The box's choice ("auto" when none) for an option the command takes; "" when it doesn't take it."""
+        return (box.currentData() or "auto") if self.tool.supports(cmd, flag) else ""
 
     def _changed(self, *_):
         if self._restoring or not self.tool or not self.tool.ok:
