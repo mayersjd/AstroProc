@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.23
+
+- Split the tonight chart's drawing into smaller steps; it draws the same (#104).
+
 ## 1.3.22
 
 - Split the eclipses command into smaller helpers (no change in behaviour).
