@@ -1,0 +1,1 @@
+- Split the star recolouring into smaller steps (painting one star, writing the star table); it recolours the same (#104).
