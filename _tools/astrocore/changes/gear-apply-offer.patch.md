@@ -1,0 +1,1 @@
+- Split adding offered gear into adding its cameras and optics and adding its setups; offers are added exactly as before (#104).
