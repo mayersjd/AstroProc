@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.13
+
+- Bug report: finding a run's report.json files is split into small steps (#104); the zip holds the same reports.
+
 ## 1.30.12
 
 - Gear tab: a field's value is read through a table by kind in place of a chain of ifs (#104); nothing visible changes.
