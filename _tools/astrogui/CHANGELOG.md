@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.27
+
+- Split the Run tab's short tool description into smaller steps; it shortens the same (#104).
+
 ## 1.30.26
 
 - Split the planner's Save to library step into smaller steps; it saves the same runs (#104).
