@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.5
+
+- Split the pipeline command's setup into smaller steps; runs go the same way (#104).
+
 ## 1.12.4
 
 - Split the limb fit into smaller steps; it fits the same (#104).
