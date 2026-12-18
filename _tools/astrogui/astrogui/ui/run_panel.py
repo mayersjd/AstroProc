@@ -844,36 +844,51 @@ class RunPanel(QWidget):
             return
         if job.start_stage == (self.tool.stages[0] if self.tool.stages else None):
             job.start_stage = None
-        need_root = self.tool.root_required(job.command)
-        title = f"Run {tool_title(self.tool)}"
-        if not job.root and need_root:
-            QMessageBox.warning(self, title, "Choose the folder to process first: press Browse…, or Whole library.")
-            return
-        if job.root and not Path(job.root).exists():
-            QMessageBox.warning(self, title, f"The folder to process doesn't exist:\n{job.root}\n\nChoose another with "
-                                "Browse…, or press Whole library.")
-            return
-        # a file typed in Extra arguments, as the guide once said, still counts for a positional one
-        missing = [f.spec.label for f in self._fields if f.spec.required and f.get() in (None, "", [])
-                   and not (f.spec.positional and job.extra.strip())]
-        if missing:
-            QMessageBox.warning(self, title, f"Fill in {', '.join(missing)} under Tool options, then press "
-                                f"{'Run now' if now else 'Add to queue'} again.")
-            return
-        _, _, _, problems = self.config_provider(self.tool)
-        if problems:
-            r = QMessageBox.question(self, title, "Some settings can't be used:\n\n" + "\n".join(problems)
-                                     + "\n\nRun anyway (those settings keep their previous value)? To fix them, press "
-                                     "No and see the Settings tab.")
-            if r != QMessageBox.StandardButton.Yes:
-                return
-        if job.overwrite and QMessageBox.question(
-                self, "Overwrite results", "Write into the newest existing results folder, replacing what's there?") \
-                != QMessageBox.StandardButton.Yes:
+        if not self._job_ready(job, f"Run {tool_title(self.tool)}", now):
             return
         self._remember()
         self.app_settings.save()
         self.run_requested.emit(job, now)
+
+    def _job_ready(self, job: Job, title: str, now: bool) -> bool:
+        """Whether the job can go: its folder and required options are there, and the person agreed to any
+        settings that can't be used and to an overwrite."""
+        problem = self._folder_problem(job) or self._missing_problem(job, now)
+        if problem:
+            QMessageBox.warning(self, title, problem)
+            return False
+        return self._settings_ok(title) and self._overwrite_ok(job)
+
+    def _folder_problem(self, job: Job) -> str | None:
+        if not job.root and self.tool.root_required(job.command):
+            return "Choose the folder to process first: press Browse…, or Whole library."
+        if job.root and not Path(job.root).exists():
+            return (f"The folder to process doesn't exist:\n{job.root}\n\nChoose another with "
+                    "Browse…, or press Whole library.")
+        return None
+
+    def _missing_problem(self, job: Job, now: bool) -> str | None:
+        # a file typed in Extra arguments, as the guide once said, still counts for a positional one
+        missing = [f.spec.label for f in self._fields if f.spec.required and f.get() in (None, "", [])
+                   and not (f.spec.positional and job.extra.strip())]
+        if not missing:
+            return None
+        return (f"Fill in {', '.join(missing)} under Tool options, then press "
+                f"{'Run now' if now else 'Add to queue'} again.")
+
+    def _settings_ok(self, title: str) -> bool:
+        _, _, _, problems = self.config_provider(self.tool)
+        if not problems:
+            return True
+        r = QMessageBox.question(self, title, "Some settings can't be used:\n\n" + "\n".join(problems)
+                                 + "\n\nRun anyway (those settings keep their previous value)? To fix them, press "
+                                 "No and see the Settings tab.")
+        return r == QMessageBox.StandardButton.Yes
+
+    def _overwrite_ok(self, job: Job) -> bool:
+        return not job.overwrite or QMessageBox.question(
+            self, "Overwrite results",
+            "Write into the newest existing results folder, replacing what's there?") == QMessageBox.StandardButton.Yes
 
     # ---------------------------------------------------------------- remember choices per tool
     def remember(self) -> None:

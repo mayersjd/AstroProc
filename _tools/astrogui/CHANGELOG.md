@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.15
+
+- Run tab: the checks before a run (its folder, required options, settings that can't be used, overwrite) are split into one method each (#104); nothing visible changes.
+
 ## 1.30.14
 
 - Settings tab: the filter's work on each section and its "no setting matches" message are split out (#104); nothing visible changes.
