@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.86
+
+- Split the mosaic pose solver into finding the unknowns, solving rotations, solving shifts and measuring each pair's misfit; poses come out exactly as before (#104).
+
 ## 1.27.85
 
 - Split the video frame averaging into grouping the frames into runs and writing each run; videos give exactly the same frames as before (#104).

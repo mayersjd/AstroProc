@@ -1,1 +1,0 @@
-- Split the mosaic pose solver into finding the unknowns, solving rotations, solving shifts and measuring each pair's misfit; poses come out exactly as before (#104).
