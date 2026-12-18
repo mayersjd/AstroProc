@@ -168,28 +168,36 @@ class RawAviSource:
                 f.seek(pos + 8)
                 self._walk(pos + 12, pos + 8 + csz)
             elif cid == b"strh":
-                d = f.read(min(csz, 56))
-                if d[:4] == b"vids" and len(d) >= 28:
-                    scale, rate = struct.unpack("<2I", d[20:28])
-                    if scale:
-                        self.fps = rate / scale
+                self._stream_header(f.read(min(csz, 56)))
             elif cid == b"strf" and self.width is None:
-                d = f.read(min(csz, 40))
-                if len(d) >= 16:
-                    _bs, w, hgt, _pl, bc = struct.unpack("<IiiHH", d[:16])
-                    comp = d[16:20] if len(d) >= 20 else b"\0\0\0\0"
-                    if comp not in (b"\0\0\0\0", b"Y800", b"Y8  ", b"GREY", b"Y16 "):
-                        raise ValueError(f"compressed AVI ({comp!r})")
-                    self.width, self.bitcount = w, bc
-                    self.height = abs(hgt)
-                    self.bottom_up = hgt > 0 and comp == b"\0\0\0\0"
-                    if bc not in (8, 16):
-                        raise ValueError(f"unsupported AVI bit depth {bc}")
+                self._stream_format(f.read(min(csz, 40)))
             elif cid[2:4] in (b"db", b"dc") and self.width:
                 stride = ((self.width * self.bitcount // 8) + 3) & ~3
                 if csz >= stride * self.height:
                     self._offsets.append(pos + 8)
             pos += 8 + csz + (csz & 1)
+
+    def _stream_header(self, d: bytes) -> None:
+        """A stream header (strh): the video stream's frame rate."""
+        if d[:4] == b"vids" and len(d) >= 28:
+            scale, rate = struct.unpack("<2I", d[20:28])
+            if scale:
+                self.fps = rate / scale
+
+    def _stream_format(self, d: bytes) -> None:
+        """The video stream's format (strf, a BITMAPINFOHEADER): its size and bit depth; raises ValueError
+        for a compressed AVI or a bit depth other than 8 or 16."""
+        if len(d) < 16:
+            return
+        _bs, w, hgt, _pl, bc = struct.unpack("<IiiHH", d[:16])
+        comp = d[16:20] if len(d) >= 20 else b"\0\0\0\0"
+        if comp not in (b"\0\0\0\0", b"Y800", b"Y8  ", b"GREY", b"Y16 "):
+            raise ValueError(f"compressed AVI ({comp!r})")
+        self.width, self.bitcount = w, bc
+        self.height = abs(hgt)
+        self.bottom_up = hgt > 0 and comp == b"\0\0\0\0"
+        if bc not in (8, 16):
+            raise ValueError(f"unsupported AVI bit depth {bc}")
 
     def timestamps(self):
         return None
