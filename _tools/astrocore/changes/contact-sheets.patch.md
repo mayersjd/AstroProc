@@ -1,0 +1,1 @@
+- Split the contact sheet writer into a class's pages, one page, one tile and a tile's third line; the sheets and tiles.json are written exactly as before (#104).
