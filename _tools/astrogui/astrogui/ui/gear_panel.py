@@ -165,6 +165,24 @@ def _spin(dec: bool, maximum: float, suffix: str = ""):
 LONG_CHECK_TEXT = 40        # a tick box's own text longer than this goes on a wrapped line under it
 
 
+def _camera_summary(mod, x: dict) -> str:
+    p, s = mod.camera_pixel_um(x), mod.camera_sensor_mm(x)
+    return ", ".join([f"pixel {p:.2f} µm" if p else "pixel size unknown",
+                      f"sensor {s[0]:.1f} × {s[1]:.1f} mm" if s else "sensor size unknown"])
+
+
+def _optics_summary(x: dict) -> str:
+    f, a = x.get("focal_mm"), x.get("aperture_mm") or (
+        (x["focal_mm"] / x["f_number"]) if x.get("focal_mm") and x.get("f_number") else None)
+    return f"f/{f / a:.1f}" if f and a else ""
+
+
+def _source_text(src: str) -> str:
+    """Where a part's numbers came from, each web address a link."""
+    links = " ; ".join(f'<a href="{u}">{u}</a>' if u.startswith("http") else u for u in src.split(" ; "))
+    return f"Numbers from: {links}"
+
+
 class PartEditor(QWidget):
     """A list of your items of one part (cameras, optics ...) and a form for the selected one."""
     changed = Signal()
@@ -567,33 +585,31 @@ class PartEditor(QWidget):
         if x is None:
             self.derived.setText("")
             return
+        self.derived.setText(self._derived_text(x))
+        if x.get("source"):
+            self.source.setText(_source_text(x["source"]))
+
+    def _derived_text(self, x: dict) -> str:
+        """What the tools work out from this part's numbers, shown under its fields."""
         mod = self.panel.mod
         if self.part == "cameras" and mod:
-            p, s = mod.camera_pixel_um(x), mod.camera_sensor_mm(x)
-            bits = [f"pixel {p:.2f} µm" if p else "pixel size unknown",
-                    f"sensor {s[0]:.1f} × {s[1]:.1f} mm" if s else "sensor size unknown"]
-            self.derived.setText(", ".join(bits))
-        elif self.part == "optics":
-            f, a = x.get("focal_mm"), x.get("aperture_mm") or (
-                (x["focal_mm"] / x["f_number"]) if x.get("focal_mm") and x.get("f_number") else None)
-            self.derived.setText(f"f/{f / a:.1f}" if f and a else "")
-        elif self.part == "setups":
-            r = self.panel.resolve(x)
-            if r is None:
-                self.derived.setText("<i>Choose a camera and a telescope or lens.</i>")
-            else:
-                t = r.describe()
-                if r.zoom:
-                    t += f"<br>a zoom ({r.zoom[0]:.0f}-{r.zoom[1]:.0f} mm): each frame's EXIF focal length is used"
-                self.derived.setText(f"<b>{t}</b>")
-        elif self.part == "filters" and mod:
-            self.derived.setText(self._filter_summary(x))
-        else:
-            self.derived.setText("")
-        src = x.get("source")
-        if src:
-            links = " ; ".join(f'<a href="{u}">{u}</a>' if u.startswith("http") else u for u in src.split(" ; "))
-            self.source.setText(f"Numbers from: {links}")
+            return _camera_summary(mod, x)
+        if self.part == "optics":
+            return _optics_summary(x)
+        if self.part == "setups":
+            return self._setup_summary(x)
+        if self.part == "filters" and mod:
+            return self._filter_summary(x)
+        return ""
+
+    def _setup_summary(self, x: dict) -> str:
+        r = self.panel.resolve(x)
+        if r is None:
+            return "<i>Choose a camera and a telescope or lens.</i>"
+        t = r.describe()
+        if r.zoom:
+            t += f"<br>a zoom ({r.zoom[0]:.0f}-{r.zoom[1]:.0f} mm): each frame's EXIF focal length is used"
+        return f"<b>{t}</b>"
 
     def _filter_summary(self, x: dict) -> str:
         """What the filter passes and how much light: the numbers the tools use, nm (Å too for solar filters)."""
