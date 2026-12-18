@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.28
+
+- Split the Run tab's job building into smaller steps; it builds the same jobs (#104).
+
 ## 1.30.27
 
 - Split the Run tab's short tool description into smaller steps; it shortens the same (#104).
