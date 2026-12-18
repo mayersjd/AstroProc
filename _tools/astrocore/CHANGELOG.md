@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.79
+
+- Gear check: the Sun's or Moon's disc size check is split into why it can't be checked, why it can't be trusted and the comparison with the gear (#104); the same findings and messages are given.
+
 ## 1.27.78
 
 - Calibration check: a flat set's exposure finding is split, with what is wrong and its message in their own functions (#104); the same findings and suggested exposures are given.
