@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.97
+
+- Split the trail detector into smaller steps; it finds the same trails (#104).
+
 ## 1.27.96
 
 - Split the sample-run comparison's report into smaller steps; it reads the same (#104).

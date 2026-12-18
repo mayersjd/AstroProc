@@ -1,1 +1,0 @@
-- Split the trail detector into smaller steps; it finds the same trails (#104).
