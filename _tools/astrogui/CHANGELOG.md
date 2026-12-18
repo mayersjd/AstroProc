@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.14
+
+- Settings tab: the filter's work on each section and its "no setting matches" message are split out (#104); nothing visible changes.
+
 ## 1.30.13
 
 - Bug report: finding a run's report.json files is split into small steps (#104); the zip holds the same reports.
