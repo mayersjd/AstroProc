@@ -1,1 +1,0 @@
-- Split the Gear tab's field greying into smaller steps; it greys the same fields (#104).
