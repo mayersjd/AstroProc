@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.16
+
+- Gear tab: the values worked out under a part's fields (pixel and sensor size, focal ratio, a setup's scale, a filter's band) each come from their own function (#104); nothing visible changes.
+
 ## 1.30.15
 
 - Run tab: the checks before a run (its folder, required options, settings that can't be used, overwrite) are split into one method each (#104); nothing visible changes.
