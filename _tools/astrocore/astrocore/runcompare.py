@@ -312,33 +312,45 @@ def moved(results: list[dict]) -> int:
     return sum(bool(r["changed"] or r["added"] or r["removed"]) for r in results)
 
 
-def markdown(results: list[dict], processed=None, versions: dict | None = None) -> str:
-    processed = Path(processed) if processed else None
+def _header(versions: dict | None) -> list[str]:
+    """The report's title, when it was made and the versions now and at the last comparison."""
     lines = ["# What changed in the sample runs", "",
              f"Compared on {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}."]
     if versions:
         lines += ["", "Versions now: " + ", ".join(f"{k} {v}" for k, v in sorted(versions.items()))]
         if versions.get("_before"):
             lines += ["Versions at the last comparison: " + versions["_before"]]
+    return lines
+
+
+def _run_section(r: dict, processed: Path | None) -> list[str]:
+    """One run's part of the report: what it was compared with and what moved."""
+    lines = ["", f"## {_where(processed, r['new'])}"]
+    if r.get("first"):
+        lines.append("A first run of this data: nothing to compare it with yet.")
+        return lines
+    lines.append(f"Against {_where(processed, r['old'])} (v{r.get('old_version')} -> v{r.get('new_version')}), "
+                 f"{r['compared']} files compared.")
+    if not (r["changed"] or r["added"] or r["removed"]):
+        lines.append("Nothing moved.")
+    for c in r["changed"]:
+        lines.append(f"- `{c['file']}`: {c['what']}")
+        lines += [f"  - {d}" for d in c.get("details", [])]
+    if r["added"]:
+        lines.append("- New: " + ", ".join(f"`{a}`" for a in r["added"]))
+    if r["removed"]:
+        lines.append("- Gone: " + ", ".join(f"`{a}`" for a in r["removed"]))
+    return lines
+
+
+def markdown(results: list[dict], processed=None, versions: dict | None = None) -> str:
+    processed = Path(processed) if processed else None
+    lines = _header(versions)
     if not results:
         return "\n".join(lines + ["", "No runs to compare: run the samples twice (before and after an update)."]) + "\n"
     n = moved(results)
     lines += ["", f"{n} of {len(results)} runs have outputs that moved." if n else
               f"Nothing moved in {len(results)} runs."]
     for r in results:
-        lines += ["", f"## {_where(processed, r['new'])}"]
-        if r.get("first"):
-            lines.append("A first run of this data: nothing to compare it with yet.")
-            continue
-        lines.append(f"Against {_where(processed, r['old'])} (v{r.get('old_version')} -> v{r.get('new_version')}), "
-                     f"{r['compared']} files compared.")
-        if not (r["changed"] or r["added"] or r["removed"]):
-            lines.append("Nothing moved.")
-        for c in r["changed"]:
-            lines.append(f"- `{c['file']}`: {c['what']}")
-            lines += [f"  - {d}" for d in c.get("details", [])]
-        if r["added"]:
-            lines.append("- New: " + ", ".join(f"`{a}`" for a in r["added"]))
-        if r["removed"]:
-            lines.append("- Gone: " + ", ".join(f"`{a}`" for a in r["removed"]))
+        lines += _run_section(r, processed)
     return "\n".join(lines) + "\n"
