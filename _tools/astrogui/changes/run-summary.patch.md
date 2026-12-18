@@ -1,0 +1,1 @@
+- Split the Results tab's run summary and stage list into smaller steps; they read runs the same (#104).
