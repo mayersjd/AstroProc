@@ -1,1 +1,0 @@
-- Split the gear record for a night's frames (gearframes.prepare) into smaller steps; it records the same (#104).
