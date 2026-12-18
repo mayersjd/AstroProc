@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.92
+
+- Split the gear file's type check into smaller steps; it accepts the same values (#104).
+
 ## 1.27.91
 
 - Split the inventory's flat check into smaller steps; it ranks flats the same (#104).
