@@ -293,15 +293,33 @@ def detect(lum: np.ndarray, valid: np.ndarray | None = None, sigma: float = SIGM
     shorter side (at least MIN_LENGTH_PX). Returns trails in this image's pixels, strongest first:
     x0, y0, x1, y1 (ends), length, angle_deg, fwhm and reach (across, px), level (its brightness
     above the sky), snr (level / pixel noise), z, continuity."""
-    import cv2
     h, w = lum.shape
     if h < 64 or w < 64:
         return []
+    prep = _residual(lum, valid)
+    if prep is None:
+        return []
+    r, v, noise, sm, ns = prep
+    min_len = max(float(MIN_LENGTH_PX), float(min_length) * min(h, w))
+    gap = max(5, int(min_len // 8))
+    lines = _line_pieces(sm, v, ns, sigma, min_len, gap)
+    if lines is None:
+        return []
+    found = _keep_trails(r, v, lines, noise, min_len, gap, protect)
+    found.sort(key=lambda t: -t["z"])
+    return found[:max_trails]
+
+
+def _residual(lum: np.ndarray, valid: np.ndarray | None):
+    """The frame less its smooth sky: (residual, usable pixels, pixel noise, the residual lightly smoothed,
+    its noise); None when too little of the frame is usable or it has no noise to measure."""
+    import cv2
+    h, w = lum.shape
     x = np.asarray(lum, np.float32)
     v = np.ones((h, w), bool) if valid is None else np.asarray(valid, bool)
     v = v & np.isfinite(x)
     if v.sum() < 0.2 * h * w:
-        return []
+        return None
     fill = np.where(v, x, np.float32(np.median(x[v][::7])))
     f = 8
     small = cv2.resize(fill, (max(1, w // f), max(1, h // f)), interpolation=cv2.INTER_AREA)
@@ -309,12 +327,18 @@ def detect(lum: np.ndarray, valid: np.ndarray | None = None, sigma: float = SIGM
     r = np.where(v, fill - bg, 0).astype(np.float32)
     noise = _noise(np.where(v, r, np.nan))
     if not noise > 0:
-        return []
+        return None
     sm = cv2.GaussianBlur(r, (0, 0), 1.0)
     ns = _mad(sm[v][::3])
     if not ns > 0:
-        return []
-    min_len = max(float(MIN_LENGTH_PX), float(min_length) * min(h, w))
+        return None
+    return r, v, noise, sm, ns
+
+
+def _line_pieces(sm: np.ndarray, v: np.ndarray, ns: float, sigma: float, min_len: float, gap: int):
+    """Straight pieces of bright line (x0, y0, x1, y1 rows; the 400 longest), stars and the field's edge
+    left out; None when there are none."""
+    import cv2
     # stars: compact bright blobs, taken out (grown) before the line search
     hi = ((sm > STAR_SIGMA * ns) & v).astype(np.uint8)
     n, lab, stats, _ = cv2.connectedComponentsWithStats(hi, connectivity=8)
@@ -324,15 +348,21 @@ def detect(lum: np.ndarray, valid: np.ndarray | None = None, sigma: float = SIGM
     stars = cv2.dilate(compact[lab].astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
     edge = cv2.erode(v.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
     binary = ((sm > sigma * ns) & edge & ~stars).astype(np.uint8) * 255
-    gap = max(5, int(min_len // 8))
     lines = cv2.HoughLinesP(binary, 1, np.pi / 360, threshold=int(0.4 * min_len), minLineLength=int(min_len),
                             maxLineGap=gap)
     if lines is None:
-        return []
+        return None
     lines = lines.reshape(-1, 4)
     if len(lines) > 400:
         ln = np.hypot(lines[:, 2] - lines[:, 0], lines[:, 3] - lines[:, 1])
         lines = lines[np.argsort(-ln)[:400]]
+    return lines
+
+
+def _keep_trails(r: np.ndarray, v: np.ndarray, lines: np.ndarray, noise: float, min_len: float, gap: int,
+                 protect) -> list[dict]:
+    """The pieces joined into lines and checked as trails; those through a protected circle left out, and of
+    one trail found twice the longer kept."""
     found = []
     for g in _join(lines, ANGLE_TOL_DEG, OFFSET_TOL_PX + 2, 3 * gap):
         tr = _check(r, v, g, noise, min_len)
@@ -346,8 +376,7 @@ def detect(lum: np.ndarray, valid: np.ndarray | None = None, sigma: float = SIGM
             found.append(tr)
         elif tr["length"] > found[dup]["length"]:
             found[dup] = tr
-    found.sort(key=lambda t: -t["z"])
-    return found[:max_trails]
+    return found
 
 
 def _same(a: dict, b: dict, scale: float = 2.0) -> bool:
