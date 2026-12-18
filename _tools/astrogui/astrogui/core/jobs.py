@@ -99,18 +99,28 @@ class Job:
             return "Set up all tools"
         if self.command == "setup":
             return f"{name}: set up environment"
+        head = self._head(name)
+        if long:
+            return self._long_text(head, name)
+        target = Path(self.root).name if self.root else ""
+        return head + (f" · {target}" if target else "")
+
+    def _head(self, name: str) -> str:
+        """The run's name, what it does when that isn't a plain run, and where a continued run starts."""
         head = name if self.command == "run" else f"{name}: {self.title_of_command or self.command}"
         if self.command == "run" and self.start_stage:
             head += f", from {self.start_stage}"
-        if long:
-            bits = [head, f"({self.tool})" if name != self.tool else ""]
-            if self.command == "run":
-                bits.append("pausing at review points" if self.review else "")
-            if self.root:
-                bits.append(f"in {self.root}")
-            return " ".join(b for b in bits if b)
-        target = Path(self.root).name if self.root else ""
-        return head + (f" · {target}" if target else "")
+        return head
+
+    def _long_text(self, head: str, name: str) -> str:
+        """describe(long=True)'s text: the tool's folder name when its title differs, whether it pauses for
+        review, and the full folder."""
+        bits = [head, f"({self.tool})" if name != self.tool else ""]
+        if self.command == "run":
+            bits.append("pausing at review points" if self.review else "")
+        if self.root:
+            bits.append(f"in {self.root}")
+        return " ".join(b for b in bits if b)
 
     # what a run is, as opposed to what happened when it ran: Run again copies these (it dropped the gear setup,
     # the site and an extra command's title, so a run that failed was run again with other gear)
