@@ -302,29 +302,19 @@ def stage_scan(T: DiscTool, cfg, rep, only=None) -> dict:
     folder = catalog_dir(T, cfg)
     rep.stage_start("scan", total=None, text=f"cataloguing {T.target} captures under {only or gen['root']}")
     cat = build_catalog(T, cfg, rep, only)
-    cols = captures.CSV_COLS if not T.colour_sets else \
-        captures.CSV_COLS[:captures.CSV_COLS.index("mosaic") + 1] + ["colour_set"] + \
-        captures.CSV_COLS[captures.CSV_COLS.index("mosaic") + 1:]
-    path = captures.save_catalog(cat, folder, cols=cols, log=rep.warning)
-    done = sum(1 for c in cat["captures"] if c.get("results"))
-    excluded = sum(1 for c in cat["captures"] if c.get("process") == "no")
-    errors = [c for c in cat["captures"] if c.get("error")]
-    ecl = [c for c in cat["captures"] if c.get("eclipse")]
-    kinds: dict = {}
-    for c in cat["captures"]:
-        kinds[c.get("frame_kind") or "unknown"] = kinds.get(c.get("frame_kind") or "unknown", 0) + 1
+    path = captures.save_catalog(cat, folder, cols=_catalog_cols(T), log=rep.warning)
+    caps = cat["captures"]
+    done = sum(1 for c in caps if c.get("results"))
+    excluded = sum(1 for c in caps if c.get("process") == "no")
+    errors = [c for c in caps if c.get("error")]
+    ecl = [c for c in caps if c.get("eclipse")]
+    kinds = _frame_kinds(caps)
     sets = f"{len(cat['colour_sets'])} colour sets, " if T.colour_sets else ""
-    rep.info(f"Found {len(cat['captures'])} {T.target} captures ({', '.join(f'{v} {k}' for k, v in sorted(kinds.items()))}), "
+    rep.info(f"Found {len(caps)} {T.target} captures ({', '.join(f'{v} {k}' for k, v in sorted(kinds.items()))}), "
              f"{len(cat['mosaics'])} mosaics, {sets}{len(cat['calibration'])} calibration captures, "
              f"{len(cat['ignored'])} ignored files; {done} already processed, {excluded} set to process = no.")
-    if ecl:
-        how = "processed anyway (general.eclipse_frames = process)" if gen["eclipse_frames"] == "process" else \
-            "handed to eclipseproc, not processed here"
-        rep.warning(f"{len(ecl)} captures were taken during a {T.eclipse_label} ({ecl[0]['eclipse']}, "
-                    f"{ecl[0].get('date')}): {how}")
-    for c in errors:
-        rep.warning(f"unreadable capture {c['id']}: {c['error']}")
-    summary = {"captures": len(cat["captures"]), "frame_kinds": kinds, "mosaics": len(cat["mosaics"]),
+    _scan_warnings(T, gen, rep, ecl, errors)
+    summary = {"captures": len(caps), "frame_kinds": kinds, "mosaics": len(cat["mosaics"]),
                "calibration": len(cat["calibration"]), "ignored": len(cat["ignored"]), "already_processed": done,
                "excluded": excluded, "eclipse": len(ecl), "unreadable": len(errors)}
     if T.colour_sets:
@@ -334,11 +324,35 @@ def stage_scan(T: DiscTool, cfg, rep, only=None) -> dict:
     return cat
 
 
+def _frame_kinds(caps: list[dict]) -> dict:
+    """How many captures of each frame kind ("unknown" when not known), in the order first seen."""
+    kinds: dict = {}
+    for c in caps:
+        kinds[c.get("frame_kind") or "unknown"] = kinds.get(c.get("frame_kind") or "unknown", 0) + 1
+    return kinds
+
+
+def _scan_warnings(T: DiscTool, gen: dict, rep, ecl: list[dict], errors: list[dict]) -> None:
+    """The scan's warnings: captures taken during an eclipse, and captures that couldn't be read."""
+    if ecl:
+        how = "processed anyway (general.eclipse_frames = process)" if gen["eclipse_frames"] == "process" else \
+            "handed to eclipseproc, not processed here"
+        rep.warning(f"{len(ecl)} captures were taken during a {T.eclipse_label} ({ecl[0]['eclipse']}, "
+                    f"{ecl[0].get('date')}): {how}")
+    for c in errors:
+        rep.warning(f"unreadable capture {c['id']}: {c['error']}")
+
+
+def _catalog_cols(T: DiscTool) -> list[str]:
+    """The catalog's CSV columns: a colour_set column after mosaic for a tool that has colour sets."""
+    if not T.colour_sets:
+        return captures.CSV_COLS
+    i = captures.CSV_COLS.index("mosaic") + 1
+    return captures.CSV_COLS[:i] + ["colour_set"] + captures.CSV_COLS[i:]
+
+
 def save_catalog(T: DiscTool, cat, cfg, log=None):
-    cols = captures.CSV_COLS if not T.colour_sets else \
-        captures.CSV_COLS[:captures.CSV_COLS.index("mosaic") + 1] + ["colour_set"] + \
-        captures.CSV_COLS[captures.CSV_COLS.index("mosaic") + 1:]
-    return captures.save_catalog(cat, catalog_dir(T, cfg), cols=cols, log=log)
+    return captures.save_catalog(cat, catalog_dir(T, cfg), cols=_catalog_cols(T), log=log)
 
 
 # =========================================================================== planning and the gear

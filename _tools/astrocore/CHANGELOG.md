@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.81
+
+- Sun and Moon tools: the scan stage is split, with the frame kind count, the warnings and the catalog's columns (now shared with save_catalog) in their own functions (#104); the same catalog, messages and summary result.
+
 ## 1.27.80
 
 - Sun and Moon tools: the calibrate step is split into finding the master dark and finding the flat (#104); the same calibration frames, warnings and reports are used.
