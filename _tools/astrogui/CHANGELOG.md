@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.22
+
+- Split the job runner's main step into smaller steps; jobs run the same (#104).
+
 ## 1.30.21
 
 - Split the history chart's drawing into smaller steps; it draws the same (#104).
