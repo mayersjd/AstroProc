@@ -279,51 +279,66 @@ class PartEditor(QWidget):
 
     # ---------------------------------------------------------------- widgets
     def _make(self, key, kind, extra):
-        if kind == "text":
+        if kind in ("text", "list"):
             w = QLineEdit()
+            if kind == "list":
+                w.setToolTip(extra or "")
             w.editingFinished.connect(lambda k=key: self._edited(k))
-        elif kind == "list":
-            w = QLineEdit()
-            w.setToolTip(extra or "")
-            w.editingFinished.connect(lambda k=key: self._edited(k))
-        elif kind in ("choice", "choice?"):
+        elif kind in ("choice", "choice?", "ref", "ref?"):
+            w = self._make_combo(key, kind, extra)
+        elif kind == "refs":
+            w = QListWidget()
+            w.setMaximumHeight(110)
+            w.itemChanged.connect(lambda _it, k=key: self._edited(k))
+        elif kind in ("bool", "float"):
+            w = self._make_single(key, kind, extra)
+        elif kind in ("pair_float", "pair_int"):
+            w = self._make_pair(key, kind)
+        else:
+            raise ValueError(kind)
+        w.kind = kind
+        return w
+
+    def _make_combo(self, key, kind, extra):
+        """A drop-down: a choice among `extra` ("choice?" may be left empty), or a reference to another
+        entry (filled in later)."""
+        if kind in ("ref", "ref?"):
+            w = relax_combo(QComboBox(), 14)
+        else:
             w = relax_combo(QComboBox(), 12)
             if kind == "choice?":
                 w.addItem("", "")
             for c in extra:
                 w.addItem(choice_text(c), c)          # "DSLR", "Filter wheel"; the file keeps "dslr", "filter_wheel"
-            w.currentIndexChanged.connect(lambda _i, k=key: self._edited(k))
-        elif kind in ("ref", "ref?"):
-            w = relax_combo(QComboBox(), 14)
-            w.currentIndexChanged.connect(lambda _i, k=key: self._edited(k))
-        elif kind == "refs":
-            w = QListWidget()
-            w.setMaximumHeight(110)
-            w.itemChanged.connect(lambda _it, k=key: self._edited(k))
-        elif kind == "bool":
+        w.currentIndexChanged.connect(lambda _i, k=key: self._edited(k))
+        return w
+
+    def _make_single(self, key, kind, extra):
+        """A tick box ("bool", its text when short) or a number box ("float"); `extra` is the tooltip."""
+        if kind == "bool":
             w = QCheckBox(extra if extra and len(extra) <= LONG_CHECK_TEXT else "")
             if extra:
                 w.setToolTip(extra)
             w.toggled.connect(lambda _b, k=key: self._edited(k))
-        elif kind == "float":
-            w = _spin(True, 100000)
-            if extra:
-                w.setToolTip(extra)
-            w.valueChanged.connect(lambda _v, k=key: self._edited(k))
-        elif kind in ("pair_float", "pair_int"):
-            w = QWidget()
-            h = QHBoxLayout(w)
-            h.setContentsMargins(0, 0, 0, 0)
-            a, b = (_spin(kind == "pair_float", 100000), _spin(kind == "pair_float", 100000))
-            h.addWidget(a)
-            h.addWidget(QLabel("×"))
-            h.addWidget(b)
-            w.pair = (a, b)
-            for s in (a, b):
-                s.valueChanged.connect(lambda _v, k=key: self._edited(k))
-        else:
-            raise ValueError(kind)
-        w.kind = kind
+            return w
+        w = _spin(True, 100000)
+        if extra:
+            w.setToolTip(extra)
+        w.valueChanged.connect(lambda _v, k=key: self._edited(k))
+        return w
+
+    def _make_pair(self, key, kind):
+        """Two number boxes side by side (a sensor's width × height, say), as w.pair."""
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        a, b = (_spin(kind == "pair_float", 100000), _spin(kind == "pair_float", 100000))
+        h.addWidget(a)
+        h.addWidget(QLabel("×"))
+        h.addWidget(b)
+        w.pair = (a, b)
+        for s in (a, b):
+            s.valueChanged.connect(lambda _v, k=key: self._edited(k))
         return w
 
     def _enable_form(self, on: bool) -> None:
