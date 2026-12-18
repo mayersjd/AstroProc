@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.96
+
+- Split the sample-run comparison's report into smaller steps; it reads the same (#104).
+
 ## 1.27.95
 
 - Split the star recolouring into smaller steps (painting one star, writing the star table); it recolours the same (#104).
