@@ -246,26 +246,19 @@ def disc_check(info: dict, body: str, t, fit: dict, site: dict | None = None, sa
     scale. Records it in `info`; returns a message when they are more than SCALE_TOLERANCE apart."""
     from .. import sunmoon
     name = "the Sun" if body == "sun" else "the Moon"
-    if t is None:
-        info["disc_check"] = "skipped: no capture time"
-        return pending(info, "there is no capture time for the disc's size")
-    if not fit or not fit.get("ok"):
-        info["disc_check"] = "skipped: the disc could not be measured" + (f" ({fit.get('reason')})" if fit else "")
-        return pending(info, "the disc could not be measured")
+    skip = _unmeasurable(t, fit)
+    if skip:
+        info["disc_check"] = "skipped: " + skip[0]
+        return pending(info, skip[1])
     r_px = float(fit["r"]) / max(scale, 1e-9)
     r_deg, how = sunmoon.apparent_radius_deg(body, t, site)
     r_arcsec = r_deg * 3600.0
     info["disc"] = {"body": body, "radius_px": round(r_px, 2), "span_deg": round(float(fit.get("span_deg", 0)), 1),
                     "whole": bool(fit.get("whole_disc")), "radius_arcsec": round(r_arcsec, 2), "ephemeris": how}
-    if r_px < MIN_RADIUS_PX:
-        info["disc_check"] = f"skipped: the disc is only {2 * r_px:.0f} px across"
-        return pending(info, f"the disc is only {2 * r_px:.0f} px across, too small to measure the scale")
-    if float(fit.get("span_deg", 0)) < MIN_ARC_DEG:
-        info["disc_check"] = f"skipped: only {fit.get('span_deg', 0):.0f} deg of the limb is in the frame"
-        return pending(info, f"only {fit.get('span_deg', 0):.0f} deg of the limb is in the frame")
-    if saturated > 0.05:
-        info["disc_check"] = f"skipped: {saturated:.0%} of the frame is overexposed, the limb isn't reliable"
-        return pending(info, f"{saturated:.0%} of the frame is overexposed, so the limb isn't reliable")
+    skip = _unreliable(r_px, fit, saturated)
+    if skip:
+        info["disc_check"] = "skipped: " + skip[0]
+        return pending(info, skip[1])
     measured = r_arcsec / r_px
     info["measured_scale_arcsec_px"] = round(measured, 4)
     pu = info.get("pixel_um")
@@ -275,6 +268,36 @@ def disc_check(info: dict, body: str, t, fit: dict, site: dict | None = None, sa
     if unsettled:
         info["disc_check"] = "unsettled: the image scale couldn't choose the setup"
         return unsettled
+    return _against_gear(info, name, r_px, r_arcsec, measured, picked, pu)
+
+
+def _unmeasurable(t, fit: dict) -> tuple[str, str] | None:
+    """Why the disc's size can't be checked at all: (what to record, what to say), or None."""
+    if t is None:
+        return "no capture time", "there is no capture time for the disc's size"
+    if not fit or not fit.get("ok"):
+        return ("the disc could not be measured" + (f" ({fit.get('reason')})" if fit else ""),
+                "the disc could not be measured")
+    return None
+
+
+def _unreliable(r_px: float, fit: dict, saturated: float) -> tuple[str, str] | None:
+    """Why the measured disc can't be trusted for the image scale: (what to record, what to say), or None."""
+    if r_px < MIN_RADIUS_PX:
+        return (f"the disc is only {2 * r_px:.0f} px across",
+                f"the disc is only {2 * r_px:.0f} px across, too small to measure the scale")
+    if float(fit.get("span_deg", 0)) < MIN_ARC_DEG:
+        span = f"only {fit.get('span_deg', 0):.0f} deg of the limb is in the frame"
+        return span, span
+    if saturated > 0.05:
+        return (f"{saturated:.0%} of the frame is overexposed, the limb isn't reliable",
+                f"{saturated:.0%} of the frame is overexposed, so the limb isn't reliable")
+    return None
+
+
+def _against_gear(info: dict, name: str, r_px: float, r_arcsec: float, measured: float, picked: bool,
+                  pu) -> str | None:
+    """The measured image scale against the gear's: recorded in `info`; a message when they disagree."""
     exp = info.get("expected_scale_arcsec_px")
     if not exp:
         info["disc_check"] = "measured only (no image scale from the gear)"
