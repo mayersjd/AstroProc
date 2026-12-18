@@ -280,23 +280,56 @@ def _keep_sky(new, img, sd, sig):
     return new
 
 
+def _without_halo(img, noise, lum, geo):
+    """The wide halo taken out (faithful.remove_halo) when the disc's edge was measured: (img, noise, lum,
+    halo), halo None when none was taken out."""
+    halo = None
+    if geo["sd"] is not None and FAITHFUL_HALO:
+        img, noise, halo = faithful.remove_halo(img, lum, geo["sd"], geo["sigma"], geo["diameter"], noise)
+        if halo is not None:
+            lum = to_lum(img) if img.ndim == 3 else img
+    return img, noise, lum, halo
+
+
+def _cutoff(optics, scale):
+    """The optics (an empty dict for none), the image's arcsec per pixel and its diffraction cutoff (None
+    when unknown)."""
+    optics = optics or {}
+    arcsec_px = (optics.get("arcsec_px") or 0) / max(scale, 1e-6) or None
+    return optics, arcsec_px, faithful.diffraction_cutoff(optics.get("aperture_mm"), arcsec_px)
+
+
+def _gentle(tl, clipped):
+    """A flat-topped (clipped) disc gets little of the restoration, or its edge rings."""
+    if not clipped:
+        return tl
+    return lambda f: 1.0 + 0.35 * (tl(f) - 1.0)
+
+
+def _restored(img, noise, lum, nlum, new_lum, k, rep, color, clipped, share):
+    """The restored image: through the local Wiener filter where the noise is known (and the disc isn't
+    clipped), else the global one; the colour too when there is one."""
+    if FAITHFUL_LOCAL and noise is not None and not clipped:
+        g = faithful.restore_transfer(_F_CENTERS, k["h"], k["ft"], fc=k["fc"])
+        new_lum, wts = faithful.local_wiener(radial_filter(lum, g), radial_filter(nlum, g), share)
+        rep["local_weight"] = [round(x, 2) for x in wts]
+        return _local_colour(img, noise, lum, nlum, new_lum, k, rep) if color else new_lum
+    if color:
+        return _global_colour(img, noise, lum, nlum, new_lum, k, clipped)
+    return new_lum
+
+
 def _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, planet=None, disp=None):
     """The faithful finish's restoration (faithful.py): a Wiener filter from the measured noise, blur
     and diffraction limit, on the luminance and, with the colour's own noise, on the colour."""
     sig, sd = geo["sigma"], geo["sd"]
-    halo = None
-    if sd is not None and FAITHFUL_HALO:
-        img, noise, halo = faithful.remove_halo(img, lum, sd, sig, geo["diameter"], noise)
-        if halo is not None:
-            lum = to_lum(img) if img.ndim == 3 else img
+    img, noise, lum, halo = _without_halo(img, noise, lum, geo)
     if sd is None:         # a disc under 12 px: no signed distance was measured
         return img, {"halo": halo, "skipped": "the disc is too small to measure its detail"}
     inner, win = faithful.disc_window(sd, geo["diameter"], sig)
     if int(inner.sum()) < 12:
         return img, {"halo": halo, "skipped": "the disc is too small to measure its detail"}
-    optics = optics or {}
-    arcsec_px = (optics.get("arcsec_px") or 0) / max(scale, 1e-6) or None
-    fc = faithful.diffraction_cutoff(optics.get("aperture_mm"), arcsec_px)
+    optics, arcsec_px, fc = _cutoff(optics, scale)
     nlum = to_lum(noise) if noise is not None else None
 
     def curve(x, nx):
@@ -307,23 +340,12 @@ def _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, plane
     ft = faithful.supported_cutoff(_F_CENTERS, snr, fc)
     # restored to a response that falls smoothly past the finest scale the data support (no rings
     # from stopping abruptly), and the Wiener factor where the noise wins
-    tl = faithful.wiener_transfer(_F_CENTERS, snr, h, ft, fc=fc)
-    if clipped:                # a flat-topped disc: little of the restoration, or its edge rings
-        base = tl
-        tl = lambda f: 1.0 + 0.35 * (base(f) - 1.0)  # noqa: E731
+    tl = _gentle(faithful.wiener_transfer(_F_CENTERS, snr, h, ft, fc=fc), clipped)
     new_lum = radial_filter(lum, tl)
     rep = _sharpen_report(halo, source, planet, optics, limb, h, d_true, share, ft, snr, tl, arcsec_px, fc)
     k = {"sd": sd, "sig": sig, "curve": curve, "h": h, "ft": ft, "fc": fc, "source": source, "planet": planet,
          "d_true": d_true, "optics": optics, "disp": disp}
-    if FAITHFUL_LOCAL and noise is not None and not clipped:
-        g = faithful.restore_transfer(_F_CENTERS, h, ft, fc=fc)
-        new_lum, wts = faithful.local_wiener(radial_filter(lum, g), radial_filter(nlum, g), share)
-        rep["local_weight"] = [round(x, 2) for x in wts]
-        new = _local_colour(img, noise, lum, nlum, new_lum, k, rep) if color else new_lum
-    elif color:
-        new = _global_colour(img, noise, lum, nlum, new_lum, k, clipped)
-    else:
-        new = new_lum
+    new = _restored(img, noise, lum, nlum, new_lum, k, rep, color, clipped, share)
     return np.maximum(_keep_sky(new, img, sd, sig), 0), rep
 
 
