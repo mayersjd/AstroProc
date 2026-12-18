@@ -1,0 +1,1 @@
+- Gear tab: the values worked out under a part's fields (pixel and sensor size, focal ratio, a setup's scale, a filter's band) each come from their own function (#104); nothing visible changes.
