@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.21
+
+- Split the history chart's drawing into smaller steps; it draws the same (#104).
+
 ## 1.30.20
 
 - Split the queue panel's list refresh and its button states into small steps; the queue tab looks and behaves exactly as before (#104).
