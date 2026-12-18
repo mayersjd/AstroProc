@@ -1,0 +1,1 @@
+- Split the raw AVI reader's chunk walk into smaller steps; it reads AVI files the same (#104).
