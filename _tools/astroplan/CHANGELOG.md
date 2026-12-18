@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.20
+
+- The `sky` command split: choosing its folder and ending a failed run are functions of their own (#104); the command works the same.
+
 ## 1.3.19
 
 - The comet and asteroid catalogue's `parse` split: the names and designations are read in a function of their own (#104); the catalogue reads the same.

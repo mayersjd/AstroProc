@@ -536,18 +536,7 @@ def sky_command(args, rep) -> int:
         rep.error(f"bad arguments: {e}")
         return EXIT_ARGS
     label = day.isoformat() + (f"_{at.hour:02d}{at.minute:02d}" if at else "")
-    base = lib / "_plans" / "_sky"
-    if args.out:
-        out = args.out
-    elif args.overwrite and base.is_dir() and any(p.name.startswith("sky-") for p in base.iterdir()):
-        out = sorted((p for p in base.iterdir() if p.name.startswith("sky-")), key=lambda p: p.stat().st_mtime)[-1]
-    else:
-        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
-        out = base / f"sky-{label}_{stamp}_v{__version__}"
-        n = 2
-        while out.exists():
-            out = base / f"sky-{label}_{stamp}-{n}_v{__version__}"
-            n += 1
+    out = args.out or _sky_folder(lib / "_plans" / "_sky", label, args.overwrite)
     name = f"sky {day.isoformat()}" + (f" {at.strftime('%H:%M')}" if at else "")
     rep.run_start(["sky"], args.root or Path.cwd(), out, [{"session": name, "out": str(out)}])
     rep.session_start(name, args.root or Path.cwd(), out, day.isoformat())
@@ -557,16 +546,10 @@ def sky_command(args, rep) -> int:
         s = run_sky(settings, day, at, lib, out, rep, offline=args.offline)
     except Exception as e:  # noqa: BLE001
         rep.crash(e, f"sky failed: {type(e).__name__}: {e}")
-        rep.stage = None
-        rep.session_done("failed", out)
-        rep.run_done("error", {})
-        return EXIT_FAILED
+        return _session_failed(rep, out, EXIT_FAILED)
     if s["status"] != "ok":
         rep.error(s.get("error", s["status"]))
-        rep.stage = None
-        rep.session_done("failed", out)
-        rep.run_done("error", {})
-        return EXIT_ARGS
+        return _session_failed(rep, out, EXIT_ARGS)
     from astrocore.events import write_json
     write_json(out / "session.json", {"tool": TOOL, "version": __version__, "command": "sky", "night": s["night"],
                                       "time": s["time"], "made": dt.datetime.now().isoformat(timespec="seconds"),
@@ -575,6 +558,27 @@ def sky_command(args, rep) -> int:
     rep.session_done("ok", out)
     rep.run_done("ok", {"sky": s["outputs"], "images": s["outputs"]["images"]})
     return EXIT_OK
+
+
+def _sky_folder(base: Path, label: str, overwrite: bool) -> Path:
+    """The sky run's folder: with overwrite, the newest sky- folder there is; else a new stamped one."""
+    if overwrite and base.is_dir() and any(p.name.startswith("sky-") for p in base.iterdir()):
+        return sorted((p for p in base.iterdir() if p.name.startswith("sky-")), key=lambda p: p.stat().st_mtime)[-1]
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
+    out = base / f"sky-{label}_{stamp}_v{__version__}"
+    n = 2
+    while out.exists():
+        out = base / f"sky-{label}_{stamp}-{n}_v{__version__}"
+        n += 1
+    return out
+
+
+def _session_failed(rep, out, code: int) -> int:
+    """End the session and the run as failed; the exit code."""
+    rep.stage = None
+    rep.session_done("failed", out)
+    rep.run_done("error", {})
+    return code
 
 
 def frame_command(args, rep) -> int:
