@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.90
+
+- Split the finishing run into reading an optics' stack maps, its colour balance key, finishing one optics and the summary; targets are finished exactly as before (#104).
+
 ## 1.27.89
 
 - Split adding offered gear into adding its cameras and optics and adding its setups; offers are added exactly as before (#104).
