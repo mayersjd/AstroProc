@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.12
+
+- Gear tab: a field's value is read through a table by kind in place of a chain of ifs (#104); nothing visible changes.
+
 ## 1.30.11
 
 - Run tab: the option field builder `_field` split into a tick box, a choice list and a text box (#104); nothing visible changes.
