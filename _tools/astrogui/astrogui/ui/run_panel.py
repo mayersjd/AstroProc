@@ -427,14 +427,37 @@ class RunPanel(QWidget):
         for w in (self.folder_btn, self.readme_btn):          # greyed with the reason, not hidden (principle 2)
             set_applies(w, tool is not None, PICK_TOOL)
         if tool is None:
-            set_applies(self.setup_btn, False, PICK_TOOL)
-            self.title.setText("Pick a tool on the left")
-            self.title_icon.hide()
-            self._set_desc("")
-            self.launcher_lab.setText("")
-            self._blank_form("Pick a tool on the left.")
-            self.error_box.hide()
+            self._no_tool()
             return
+        self._show_title(tool)
+        self._show_error(tool)
+        if not tool.ok:
+            self._blank_form(f"{tool_title(tool)} can't run yet: see the message at the top of this tab.")
+            self._apply_run_buttons()
+            return
+        self._form_applies(True)
+        self._apply_run_buttons()
+        title = tool_title(tool)
+        set_applies(self.edit_btn, bool(tool.settings), f"{title} has no settings to edit.")
+        self.input_hint.setText(_input_hint(tool))
+        self._restoring = True
+        self._fill_commands(tool, title)
+        self._restore()
+        self._restoring = False
+        self._command_changed()
+
+    def _no_tool(self) -> None:
+        """The tab with no tool picked."""
+        set_applies(self.setup_btn, False, PICK_TOOL)
+        self.title.setText("Pick a tool on the left")
+        self.title_icon.hide()
+        self._set_desc("")
+        self.launcher_lab.setText("")
+        self._blank_form("Pick a tool on the left.")
+        self.error_box.hide()
+
+    def _show_title(self, tool: Tool) -> None:
+        """The tool's icon, title and version, description, and the Python it runs with."""
         pm = look.pixmap(look.tool_icon(tool), 32, self)
         if pm is not None:
             self.title_icon.setPixmap(pm)
@@ -451,34 +474,24 @@ class RunPanel(QWidget):
         lab = tool.launcher.label if tool.launcher else "no Python found"
         self.launcher_lab.setText(f"runs with: {lab}")
         self.launcher_lab.setToolTip(" ".join(tool.launcher.argv) if tool.launcher else "")
-        if tool.error:
-            self.error_lab.setText(f"<b>{html.escape(tool_title(tool))} can't run yet.</b><br>"
-                                   f"{breakable(tool.error)}<br><br>"
-                                   + ("<b>What to do:</b> click <b>Set up environment…</b> above (needs internet, "
-                                      "a few minutes), or run setup in the AstroProc folder for every tool at once. "
-                                      "Then click <b>Reload tools</b>." if self._needs_setup()
-                                      else "<b>What to do:</b> fix the problem above (an old tool: update it to the "
-                                      "version that came with this AstroProc), then click <b>Reload tools</b>. The "
-                                      "tool's README (button above) says what it needs."))
-            self.error_box.show()
-        else:
+
+    def _show_error(self, tool: Tool) -> None:
+        """Why the tool can't run, and what to do about it; hidden when it can."""
+        if not tool.error:
             self.error_box.hide()
-        if not tool.ok:
-            self._blank_form(f"{tool_title(tool)} can't run yet: see the message at the top of this tab.")
-            self._apply_run_buttons()
             return
-        self._form_applies(True)
-        self._apply_run_buttons()
-        title = tool_title(tool)
-        set_applies(self.edit_btn, bool(tool.settings), f"{title} has no settings to edit.")
-        contains = ((tool.info or {}).get("input") or {}).get("contains", "")
-        contains = contains.replace("\\", os.sep)          # the tools write Windows paths ("Cameras\\")
-        if contains.lower().startswith("nothing is read"):
-            hint = contains[:1].upper() + contains[1:]       # astroplan: "Nothing is read: …", not "looks for: nothing"
-        else:
-            hint = f"{tool_title(tool)} looks for: {contains}" if contains else ""
-        self.input_hint.setText(hint)
-        self._restoring = True
+        self.error_lab.setText(f"<b>{html.escape(tool_title(tool))} can't run yet.</b><br>"
+                               f"{breakable(tool.error)}<br><br>"
+                               + ("<b>What to do:</b> click <b>Set up environment…</b> above (needs internet, "
+                                  "a few minutes), or run setup in the AstroProc folder for every tool at once. "
+                                  "Then click <b>Reload tools</b>." if self._needs_setup()
+                                  else "<b>What to do:</b> fix the problem above (an old tool: update it to the "
+                                  "version that came with this AstroProc), then click <b>Reload tools</b>. The "
+                                  "tool's README (button above) says what it needs."))
+        self.error_box.show()
+
+    def _fill_commands(self, tool: Tool, title: str) -> None:
+        """The start stage, single stage and other command lists for the tool."""
         self.start_box.clear()
         self.start_box.addItems(tool.stages)
         self.stage_box.clear()
@@ -491,9 +504,6 @@ class RunPanel(QWidget):
         set_applies(self.other_row, bool(tool.extra_commands),
                     f"{title} has nothing to run outside its processing stages.")
         self.other_desc.setVisible(False)
-        self._restore()
-        self._restoring = False
-        self._command_changed()
 
     def _form_applies(self, on: bool, reason: str = "") -> None:
         """The form and the Run now / Add to queue bar below it are greyed (or not) together: the bar is
@@ -898,3 +908,12 @@ class RunPanel(QWidget):
         self.site_box.setCurrentIndex(max(s, 0))
         self.extra.setText(st.get("extra", ""))
         self.overwrite_cb.setChecked(False)
+
+
+def _input_hint(tool: Tool) -> str:
+    """What the tool looks for in the folder, from its info; "" when it doesn't say."""
+    contains = ((tool.info or {}).get("input") or {}).get("contains", "")
+    contains = contains.replace("\\", os.sep)          # the tools write Windows paths ("Cameras\\")
+    if contains.lower().startswith("nothing is read"):
+        return contains[:1].upper() + contains[1:]       # astroplan: "Nothing is read: …", not "looks for: nothing"
+    return f"{tool_title(tool)} looks for: {contains}" if contains else ""

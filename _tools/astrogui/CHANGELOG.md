@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.10
+
+- Run tab: `set_tool` split into the empty tab, the title, the error box, the input hint and the command lists (#104); nothing visible changes.
+
 ## 1.30.9
 
 - Choosing targets: the list run's reader split into reading stderr, parsing a line and passing events on (#104); nothing visible changes.
