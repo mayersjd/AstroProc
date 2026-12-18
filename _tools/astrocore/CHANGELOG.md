@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.91
+
+- Split the inventory's flat check into smaller steps; it ranks flats the same (#104).
+
 ## 1.27.90
 
 - Split the finishing run into reading an optics' stack maps, its colour balance key, finishing one optics and the summary; targets are finished exactly as before (#104).
