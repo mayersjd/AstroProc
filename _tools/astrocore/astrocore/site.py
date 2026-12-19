@@ -113,18 +113,27 @@ def normalise_horizon(points) -> list[list[float]] | None:
         return None
     if not isinstance(points, (list, tuple)):
         raise ValueError(f"horizon is not a list of [azimuth, altitude] points: {points!r}")
-    out = []
-    for i, pt in enumerate(points):
-        if not isinstance(pt, (list, tuple)) or len(pt) != 2:
-            raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
-        az, alt = _num(pt[0], f"horizon point {i + 1}'s azimuth"), _num(pt[1], f"horizon point {i + 1}'s altitude")
-        if az is None or alt is None:
-            raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
-        out.append([az, alt])
+    out = [_horizon_point(i, pt) for i, pt in enumerate(points)]
     if any(p[0] == 360 for p in out):
-        has_north = any(p[0] == 0 for p in out)
-        out = [p for p in out if p[0] != 360] + ([] if has_north else [[0.0, next(p[1] for p in out if p[0] == 360)]])
+        out = _north_once(out)
     return sorted(out, key=lambda p: p[0])
+
+
+def _horizon_point(i: int, pt) -> list[float]:
+    """Horizon point i (from 0) as [azimuth, altitude] floats; ValueError when it isn't a number pair."""
+    if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+        raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
+    az, alt = _num(pt[0], f"horizon point {i + 1}'s azimuth"), _num(pt[1], f"horizon point {i + 1}'s altitude")
+    if az is None or alt is None:
+        raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
+    return [az, alt]
+
+
+def _north_once(out: list) -> list:
+    """The points at azimuth 360 as the one at 0: dropped when there is a point at 0, else the first becomes
+    one at 0."""
+    has_north = any(p[0] == 0 for p in out)
+    return [p for p in out if p[0] != 360] + ([] if has_north else [[0.0, next(p[1] for p in out if p[0] == 360)]])
 
 
 def validate(site: dict) -> list[str]:
