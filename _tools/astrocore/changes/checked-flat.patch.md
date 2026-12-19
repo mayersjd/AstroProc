@@ -1,1 +1,0 @@
-- Split the inventory's pick among the checked flats; it picks the same flat (#104).
