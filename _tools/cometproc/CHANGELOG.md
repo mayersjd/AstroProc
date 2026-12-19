@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.27
+
+- Split the comet chart's lines and the compare sheet into smaller steps; they come out the same (#104).
+
 ## 0.29.26
 
 - Split the lightcurve command into smaller steps; it runs the same (#104).
