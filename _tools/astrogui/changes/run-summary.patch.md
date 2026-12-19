@@ -1,0 +1,1 @@
+- Split the pictures, other files and time taken lines out of the Results tab's run summary; it writes the same summary (#104).

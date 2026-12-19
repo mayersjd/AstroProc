@@ -335,18 +335,33 @@ def summary_lines(s: Summary) -> list[str]:
     out: list[str] = []
     if s.run:
         out.append(f"Run {s.run.when:%Y-%m-%d %H:%M}, version {s.run.version}")
+    out.append(_pictures_line(s))
+    if s.files:
+        out.append(_files_line(s))
+    out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
+    if s.stage_times:
+        out.append(_took_line(s.stage_times))
+    return out
+
+
+def _pictures_line(s: Summary) -> str:
+    """How many pictures, how many finished, and whether the count stopped early."""
     pics = f"{s.pictures} picture{'s' if s.pictures != 1 else ''}"
     if s.finished:
         pics += f", {s.finished} of them finished"
-    out.append(pics + (" (counting stopped early)" if s.truncated else ""))
-    if s.files:
-        top = sorted(s.files.items(), key=lambda kv: (-kv[1], kv[0]))
-        shown = ", ".join(f"{n} {ext.upper()}" for ext, n in top[:6])
-        more = f" and {len(top) - 6} more kinds" if len(top) > 6 else ""
-        out.append(f"{s.other_files} other file{'s' if s.other_files != 1 else ''}: {shown}{more}")
-    out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
-    if s.stage_times:
-        total = sum(sec for _st, sec in s.stage_times)
-        each = ", ".join(f"{st} {duration_text(sec)}" for st, sec in s.stage_times)
-        out.append(f"Took {duration_text(total)}: {each}" if len(s.stage_times) > 1 else f"Took {each}")
-    return out
+    return pics + (" (counting stopped early)" if s.truncated else "")
+
+
+def _files_line(s: Summary) -> str:
+    """The other files, by kind, the six most common named."""
+    top = sorted(s.files.items(), key=lambda kv: (-kv[1], kv[0]))
+    shown = ", ".join(f"{n} {ext.upper()}" for ext, n in top[:6])
+    more = f" and {len(top) - 6} more kinds" if len(top) > 6 else ""
+    return f"{s.other_files} other file{'s' if s.other_files != 1 else ''}: {shown}{more}"
+
+
+def _took_line(stage_times) -> str:
+    """How long the run took, in all and stage by stage."""
+    total = sum(sec for _st, sec in stage_times)
+    each = ", ".join(f"{st} {duration_text(sec)}" for st, sec in stage_times)
+    return f"Took {duration_text(total)}: {each}" if len(stage_times) > 1 else f"Took {each}"
