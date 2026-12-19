@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.16
+
+- Internal: combining across image scales measures each stack's blur and noise in its own helper, with no change in the stacks combined (part of #104).
+
 ## 1.12.15
 
 - Internal: the check of one planet against the disc's size, shape and symmetry is its own helper, with no change in which planet is named (part of #104).

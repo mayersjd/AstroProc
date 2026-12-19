@@ -1,1 +1,0 @@
-- Internal: combining across image scales measures each stack's blur and noise in its own helper, with no change in the stacks combined (part of #104).
