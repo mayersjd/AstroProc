@@ -1,1 +1,0 @@
-- Split the work folder, the opening log line and the cleanup out of processing one capture; captures process and clean up the same (#104).

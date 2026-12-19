@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.26
+
+- Split the work folder, the opening log line and the cleanup out of processing one capture; captures process and clean up the same (#104).
+
 ## 1.12.25
 
 - Split the grain limits, the worst measure against them and the reached values out of keeping a finish no grainier than its reference; it finishes the same (#104).
