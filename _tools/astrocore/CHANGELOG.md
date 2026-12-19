@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.152
+
+- Split the planet halo removal into smaller steps; it removes the same glow (#104).
+
 ## 1.27.151
 
 - Split the lucky-imaging tools' JSON cleaner into smaller steps; it writes the same JSON (#104).

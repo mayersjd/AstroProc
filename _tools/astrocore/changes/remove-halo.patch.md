@@ -1,1 +1,0 @@
-- Split the planet halo removal into smaller steps; it removes the same glow (#104).
