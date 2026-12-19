@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.10
+
+- Split the process stage's reporting and library files into smaller steps; it runs the same (#104).
+
 ## 1.12.9
 
 - Split the AutoStakkert hand-off's wait for the stack into smaller steps; it waits and reads the same (#104).
