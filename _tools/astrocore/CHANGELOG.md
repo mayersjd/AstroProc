@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.138
+
+- Split the deconvolution star-size measurement into smaller steps; it measures the same (#104).
+
 ## 1.27.137
 
 - Internal: the sky chart draws each catalogue object, and picks its colour, in its own helpers, with no change in the chart (part of #104).
