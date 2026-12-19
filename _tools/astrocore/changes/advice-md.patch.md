@@ -1,1 +1,0 @@
-- Internal: the capture advice report's advice list and numbers table rows each have their own helper, with no change in the report (part of #104).
