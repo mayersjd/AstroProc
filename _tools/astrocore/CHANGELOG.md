@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.136
+
+- Internal: the calibration step's per-group masters and bad-pixel map are worked out in their own helper, with no change in the result (part of #104).
+
 ## 1.27.135
 
 - Internal: the capture advice's limit on sub length from a comet's own motion is its own helper, with no change in the advice (part of #104).
