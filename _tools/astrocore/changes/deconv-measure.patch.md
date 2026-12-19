@@ -1,0 +1,1 @@
+- Split the deconvolution star-size measurement into smaller steps; it measures the same (#104).
