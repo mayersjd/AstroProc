@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.105
+
+- Internal: the gear file's per-setup check is split into a part lookup and the rest, with no change in what it reports (part of #104).
+
 ## 1.27.104
 
 - Split the finish preset check into smaller steps; it finds the same problems (#104).
