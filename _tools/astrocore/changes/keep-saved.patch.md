@@ -1,1 +1,0 @@
-- Split the disc tools' one-folder scan's keep of the saved catalogue; it keeps the same captures (#104).

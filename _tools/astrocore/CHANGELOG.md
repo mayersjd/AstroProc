@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.150
+
+- Split the disc tools' one-folder scan's keep of the saved catalogue; it keeps the same captures (#104).
+
 ## 1.27.149
 
 - Split the disc tools' process status out of the stage summary; it reports the same (#104).
