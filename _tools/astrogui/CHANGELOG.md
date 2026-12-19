@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.30
+
+- Split the Gear tab's field greying into smaller steps; it greys the same fields (#104).
+
 ## 1.30.29
 
 - Split the Gear tab's form-field maker into smaller steps; it makes the same fields (#104).
