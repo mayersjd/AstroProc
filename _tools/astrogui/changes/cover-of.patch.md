@@ -1,1 +1,0 @@
-- Split reading a cover file and checking the picture it names out of finding a run's cover; it finds the same covers (#104).

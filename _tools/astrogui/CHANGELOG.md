@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.57
+
+- Split reading a cover file and checking the picture it names out of finding a run's cover; it finds the same covers (#104).
+
 ## 1.30.56
 
 - Split the pictures, other files and time taken lines out of the Results tab's run summary; it writes the same summary (#104).
