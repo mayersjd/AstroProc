@@ -1,0 +1,1 @@
+- Internal: the local debanding measures each channel in its own helper, with no change in the result (part of #104).
