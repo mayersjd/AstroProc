@@ -982,11 +982,7 @@ def process_colour(T: DiscTool, s, members, cfg, prog, out, prev=None):
     rec = {"id": s["id"], "files": [f for r, _res in members for f in r.get("files", [])], "kind": "colour",
            "camera": first.get("camera"), "date": s.get("date"), "start_utc": first.get("start_utc")}
     try:
-        imgs, scales = {}, set()
-        for ch, cid in s["channels"].items():
-            p = by_id[cid][1]["_panel"]
-            imgs[ch] = to_lum(np.asarray(p["image"], np.float32))
-            scales.add(round(float(p["scale"]), 4))
+        imgs, scales = _channel_images(s["channels"], by_id)
         if len(scales) > 1:
             result["warnings"].append(f"the channels were stacked at different scales {sorted(scales)}: the "
                                       "reference channel's is kept")
@@ -998,12 +994,7 @@ def process_colour(T: DiscTool, s, members, cfg, prog, out, prev=None):
         if missing:
             raise RuntimeError(f"the {', '.join(missing)} channel could not be registered on {ref_ch}")
         ref = reg[ref_ch]
-        f0 = disks.fit_limb(ref)
-        mask = disks.circle_mask(ref.shape, f0["cx"], f0["cy"], 0.95 * f0["r"]) if f0.get("ok") else None
-        if mask is not None:
-            lit = disks.lit_region(ref)
-            if lit is not None:
-                mask &= lit["mask"].astype(bool)
+        f0, mask = _disc_mask(ref)
         img, crep = lrgb.combine(reg, mask, float(cc["lum_weight"]), log=prog.log)
         result["combine"] = crep
         out.mkdir(parents=True, exist_ok=True)
@@ -1015,6 +1006,28 @@ def process_colour(T: DiscTool, s, members, cfg, prog, out, prev=None):
     except Exception as e:  # noqa: BLE001
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     return finish_result(T, result, out, t0, rec, cfg)
+
+
+def _channel_images(channels: dict, by_id: dict) -> tuple[dict, set]:
+    """Each channel's stack as a luminance image, and the image scales they were stacked at."""
+    imgs, scales = {}, set()
+    for ch, cid in channels.items():
+        p = by_id[cid][1]["_panel"]
+        imgs[ch] = to_lum(np.asarray(p["image"], np.float32))
+        scales.add(round(float(p["scale"]), 4))
+    return imgs, scales
+
+
+def _disc_mask(ref: np.ndarray):
+    """The reference channel's limb fit, and the lit part of its disc (inside 0.95 of the radius) to
+    balance the colours on, None when no disc is found."""
+    f0 = disks.fit_limb(ref)
+    mask = disks.circle_mask(ref.shape, f0["cx"], f0["cy"], 0.95 * f0["r"]) if f0.get("ok") else None
+    if mask is not None:
+        lit = disks.lit_region(ref)
+        if lit is not None:
+            mask &= lit["mask"].astype(bool)
+    return f0, mask
 
 
 # =========================================================================== stage: process

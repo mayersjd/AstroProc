@@ -1,0 +1,1 @@
+- Internal: the colour set processing for Moon and Sun captures loads its channels and finds its disc mask in their own helpers, with no change in the result (part of #104).
