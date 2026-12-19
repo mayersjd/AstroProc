@@ -1,1 +1,0 @@
-- Split how the frame browser reads one light from manifest.csv; it reads the same frames (#104).
