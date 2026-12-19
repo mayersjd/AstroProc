@@ -1,0 +1,1 @@
+- Split the trailing check and the soft or faint checks out of grading a comet frame; it grades the same frames (#104).
