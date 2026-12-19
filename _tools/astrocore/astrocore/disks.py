@@ -386,14 +386,7 @@ def fit_limb(lum: np.ndarray, r: float | None = None, r_range=None, smooth: floa
     comp = (lab == 1 + int(np.argmax(st[1:, 4]))).astype(np.uint8)
     if comp.mean() > 0.995:
         return {"ok": False, "reason": "no limb in the frame (all surface)"}
-    img8 = np.clip((l - sky) / max(level - sky, 1e-9) * 200, 0, 255).astype(np.uint8)
-    edges = cv2.Canny(img8, 10, 25, L2gradient=True)
-    outline = cv2.morphologyEx(comp, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
-    band = max(9, int(0.01 * min(h, w)))
-    near = cv2.dilate(outline, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1)))
-    ey, ex = np.nonzero((edges > 0) & (near > 0))
-    pts = np.column_stack([ex, ey]).astype(np.float64)
-    pts = pts[~((pts[:, 0] <= 3) | (pts[:, 1] <= 3) | (pts[:, 0] >= w - 4) | (pts[:, 1] >= h - 4))]
+    pts = _edge_points(l, comp, sky, level)
     rng = np.random.default_rng(seed)
     if len(pts) > 5000:
         pts = pts[rng.choice(len(pts), 5000, replace=False)]
@@ -407,6 +400,25 @@ def fit_limb(lum: np.ndarray, r: float | None = None, r_range=None, smooth: floa
     fit = _ransac(pts, lit, True, r=r, r_range=r_range, tol=tol, iters=800, rng=rng)
     if fit is None or fit["span_deg"] < 20:
         return {"ok": False, "reason": "limb not found"}
+    return _limb_result(lum, fit, comp, sky, level)
+
+
+def _edge_points(l: np.ndarray, comp: np.ndarray, sky: float, level: float) -> np.ndarray:
+    """Sharp edges near the lit region's outline, away from the frame's border: (x, y) rows."""
+    h, w = l.shape
+    img8 = np.clip((l - sky) / max(level - sky, 1e-9) * 200, 0, 255).astype(np.uint8)
+    edges = cv2.Canny(img8, 10, 25, L2gradient=True)
+    outline = cv2.morphologyEx(comp, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+    band = max(9, int(0.01 * min(h, w)))
+    near = cv2.dilate(outline, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1)))
+    ey, ex = np.nonzero((edges > 0) & (near > 0))
+    pts = np.column_stack([ex, ey]).astype(np.float64)
+    return pts[~((pts[:, 0] <= 3) | (pts[:, 1] <= 3) | (pts[:, 0] >= w - 4) | (pts[:, 1] >= h - 4))]
+
+
+def _limb_result(lum: np.ndarray, fit: dict, comp: np.ndarray, sky: float, level: float) -> dict:
+    """fit_limb's answer from the RANSAC circle, refined by limb_circle where it can be."""
+    h, w = comp.shape
     # enough directions over the arc found (a disc larger than the frame shows a short one)
     n_wedge = int(min(720, max(72, round(LIMB_WEDGES_ON_ARC * 360.0 / max(fit["span_deg"], 1.0)))))
     c = limb_circle(lum, fit["cx"], fit["cy"], fit["r"], n_wedge=n_wedge, in_frame=True,
