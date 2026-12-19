@@ -1,1 +1,0 @@
-- Split the plate solver's "ASTAP isn't installed" message out of solving a picture; it solves and reports the same (#104).
