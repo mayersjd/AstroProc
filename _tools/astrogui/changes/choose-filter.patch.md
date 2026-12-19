@@ -1,0 +1,1 @@
+- Split the choose dialog's filter into smaller steps; it shows the same items (#104).
