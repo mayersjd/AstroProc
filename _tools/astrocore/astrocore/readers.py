@@ -202,27 +202,42 @@ def _fits_exif(path: Path) -> dict:
             except (TypeError, ValueError):
                 pass
             break
-    ts = hdr.get("DATE-LOC") or hdr.get("DATE-OBS")
-    if ts:
-        s = str(ts).replace("Z", "")
-        if "T" not in s and hdr.get("TIME-OBS"):
-            s = f"{s}T{hdr['TIME-OBS']}"
-        try:
-            out["timestamp"] = dt.datetime.fromisoformat(s[:26]).isoformat(timespec="milliseconds")
-        except ValueError:
-            pass
+    ts = _fits_timestamp(hdr)
+    if ts is not None:
+        out["timestamp"] = ts
     if hdr.get("FOCALLEN"):
         out["focal_mm"] = float(hdr["FOCALLEN"])
     out["camera"] = str(hdr.get("INSTRUME", "") or "FITS camera").strip()
-    for k in FITS_TEMPERATURE_KEYS:        # the air's first (what moves the focus), then the sensor's (#233)
+    t = _fits_temperature(hdr)
+    if t is not None:
+        out["temperature_c"] = t
+    return out
+
+
+def _fits_timestamp(hdr) -> str | None:
+    """The capture time from DATE-LOC, else DATE-OBS (with TIME-OBS when the date has no time)."""
+    ts = hdr.get("DATE-LOC") or hdr.get("DATE-OBS")
+    if not ts:
+        return None
+    s = str(ts).replace("Z", "")
+    if "T" not in s and hdr.get("TIME-OBS"):
+        s = f"{s}T{hdr['TIME-OBS']}"
+    try:
+        return dt.datetime.fromisoformat(s[:26]).isoformat(timespec="milliseconds")
+    except ValueError:
+        return None
+
+
+def _fits_temperature(hdr) -> float | None:
+    """The first plausible temperature: the air's first (what moves the focus), then the sensor's (#233)."""
+    for k in FITS_TEMPERATURE_KEYS:
         try:
             v = float(hdr[k])
         except (KeyError, TypeError, ValueError):
             continue
         if TEMPERATURE_RANGE[0] <= v <= TEMPERATURE_RANGE[1]:
-            out["temperature_c"] = round(v, 1)
-            break
-    return out
+            return round(v, 1)
+    return None
 
 
 FITS_TEMPERATURE_KEYS = ("AMB-TEMP", "AMBTEMP", "AOCAMBT", "FOCTEMP", "FOCUSTEM", "CCD-TEMP")
