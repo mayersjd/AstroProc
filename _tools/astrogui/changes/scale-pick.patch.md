@@ -1,1 +1,0 @@
-- Split the chosen and couldn't-choose wording out of the image-scale setup note; it writes the same notes (#104).
