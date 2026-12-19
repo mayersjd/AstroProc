@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.27
+
+- Internal: the comet and asteroid list update downloads (with its retry) and saves each list in its own helpers, with no change in what it does (part of #104).
+
 ## 1.3.26
 
 - Internal: the framing picture's choice of catalogue objects and its bright stars each have their own helper, with no change in the picture (part of #104).
