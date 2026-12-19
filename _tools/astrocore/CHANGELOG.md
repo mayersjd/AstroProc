@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.177
+
+- Split the eclipse contact search and the search for greatest eclipse out of the local-circumstances calculation; it gives the same contacts and magnitudes (#104).
+
 ## 1.27.176
 
 - Split the star matcher's pick of the strongest pairs out of its triangle voting; it matches the same stars (#104).

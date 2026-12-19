@@ -1,1 +1,0 @@
-- Split the eclipse contact search and the search for greatest eclipse out of the local-circumstances calculation; it gives the same contacts and magnitudes (#104).
