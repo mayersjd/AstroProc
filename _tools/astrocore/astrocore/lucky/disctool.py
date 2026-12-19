@@ -1173,6 +1173,20 @@ def _summary(T: DiscTool, results, mres, skipped, excluded, held_all):
     return status, summary
 
 
+def _say_left_out(rep, excluded: list, skipped: list) -> None:
+    if excluded:
+        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
+    if skipped:
+        rep.info(f"{len(skipped)} captures already have results (kept)")
+
+
+def _held_all(held: list, results: list[dict]) -> list[tuple]:
+    """The captures the gear check held back, before processing or during it: (id, mismatches)."""
+    return [(r["id"], i["mismatches"]) for r, i in held] + \
+        [(r["id"], (r.get("gear") or {}).get("mismatches") or [r.get("reason")]) for r in results
+         if r.get("status") == GEAR_HELD]
+
+
 def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", keep_work=False, out_override=None,
                   gear_choice="auto", gear_confirmed=False, mosaic_select=None):
     """Process every selected capture, then the mosaics (and colour sets) whose members were all
@@ -1180,10 +1194,7 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
     todo, skipped, excluded = _todo(T, cfg, cat, rep, select, mode, out_override, gear_confirmed)
     infos = gear_checks(T, [t[0] for t in todo], gear_choice, gear_confirmed, rep)
     todo, held = _hold_back(todo, infos, gear_confirmed, rep)
-    if excluded:
-        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
-    if skipped:
-        rep.info(f"{len(skipped)} captures already have results (kept)")
+    _say_left_out(rep, excluded, skipped)
     if not todo and not held:
         rep.warning("nothing to process")
         return "nothing", {"processed": 0, "skipped": len(skipped), "excluded": len(excluded)}, {}
@@ -1195,9 +1206,7 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
     mres = _process_groups(T, mosaics, csets, by_id, cfg, rep, mode, images, folders)
     for r in results:
         r.pop("_panel", None)
-    held_all = [(r["id"], i["mismatches"]) for r, i in held] + \
-        [(r["id"], (r.get("gear") or {}).get("mismatches") or [r.get("reason")]) for r in results
-         if r.get("status") == GEAR_HELD]
+    held_all = _held_all(held, results)
     if out_override is None:
         write_pause(T, cfg, [cid for cid, _m in held_all])
         save_catalog(T, cat, cfg, log=rep.warning)
