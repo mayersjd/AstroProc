@@ -1,0 +1,1 @@
+- Split how the Gear tab fills a setup's camera, optic, accessory and mount choices; it offers the same choices (#104).
