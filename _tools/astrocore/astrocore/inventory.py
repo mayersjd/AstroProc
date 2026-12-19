@@ -107,24 +107,34 @@ def assign_light_groups(frames: list[Frame], tol: float) -> dict[str, list[Frame
             by_key[(f.optics, f.iso)].append(f)
     groups: dict[str, list[Frame]] = {}
     for (optics, iso), fs in sorted(by_key.items(), key=lambda kv: (kv[0][0], kv[0][1])):
-        fs = sorted(fs, key=lambda f: (f.exposure_s if math.isfinite(f.exposure_s) else 0.0, f.path))
-        clusters: list[list[Frame]] = []
-        for f in fs:
-            e = f.exposure_s if math.isfinite(f.exposure_s) else 0.0
-            if clusters:
-                e0 = clusters[-1][0].exposure_s if math.isfinite(clusters[-1][0].exposure_s) else 0.0
-                if e <= e0 * (1 + tol) + 1e-9:
-                    clusters[-1].append(f)
-                    continue
-            clusters.append([f])
-        for c in clusters:
-            exp = statistics.median(f.exposure_s for f in c if math.isfinite(f.exposure_s)) \
-                if any(math.isfinite(f.exposure_s) for f in c) else float("nan")
-            name = f"{optics}_ISO{iso}_{CL.exposure_slug(exp)}"
+        for c in _exposure_clusters(fs, tol):
+            name = f"{optics}_ISO{iso}_{CL.exposure_slug(_cluster_exposure(c))}"
             for f in c:
                 f.group = name
             groups[name] = c
     return groups
+
+
+def _exposure_or_zero(f: Frame) -> float:
+    return f.exposure_s if math.isfinite(f.exposure_s) else 0.0
+
+
+def _exposure_clusters(fs: list[Frame], tol: float) -> list[list[Frame]]:
+    """Frames by exposure, shortest first: each cluster takes exposures up to tol above its first
+    (an unknown exposure counts as 0)."""
+    clusters: list[list[Frame]] = []
+    for f in sorted(fs, key=lambda f: (_exposure_or_zero(f), f.path)):
+        if clusters and _exposure_or_zero(f) <= _exposure_or_zero(clusters[-1][0]) * (1 + tol) + 1e-9:
+            clusters[-1].append(f)
+        else:
+            clusters.append([f])
+    return clusters
+
+
+def _cluster_exposure(c: list[Frame]) -> float:
+    """A cluster's median known exposure (NaN when none is known)."""
+    known = [f.exposure_s for f in c if math.isfinite(f.exposure_s)]
+    return statistics.median(known) if known else float("nan")
 
 
 def _group_medians(good: list[Frame]) -> dict:
