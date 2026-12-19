@@ -947,11 +947,7 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
     infos = gear_checks([t[0] for t in todo], gear_choice, gear_confirmed, rep)
     todo, held = _hold_back(todo, infos, gear_confirmed, rep)
     hdir = horizons_cache(cfg) if library_outputs else None
-    if excluded:
-        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
-    if skipped:
-        rep.info(f"{len(skipped)} captures already have results (kept): use --reprocess to process them again "
-                 "into a new folder, or --overwrite to replace the newest result")
+    _say_left_out(rep, excluded, skipped)
     if not todo and not held:
         rep.warning("nothing to process")
         return "nothing", {"processed": 0, "skipped": len(skipped), "excluded": len(excluded)}, {}
@@ -961,18 +957,9 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
                                             hdir, cdirs)
     combined = _combine_all(todo, results, cgroups, croot, cfg, rep, mode, reused, keep_work, library_outputs,
                             out_override)
-    for crec, cres, cout in combined:
-        if cres.get("status") == "ok":
-            images += [p for p in cres.get("images", []) if Path(p).exists()]
-            folders[crec["id"]] = str(cout)
+    _add_combined(combined, images, folders)
     held_all = _note_gear(todo, results, held)
-    gallery, focal = None, {}
-    if library_outputs:
-        write_pause(cfg, [cid for cid, _m in held_all])
-        gallery = write_gallery(out_root)
-        focal = write_focal(out_root, results, rep)
-        catmod.save_catalog(cat, out_root, rep.warning)      # refresh results/latest columns
-        rep.info(f"Gallery: {gallery}")
+    gallery, focal = _library_files(cfg, cat, out_root, results, held_all, rep) if library_outputs else (None, {})
     status, summary = _summary(results, skipped, excluded, combined, held_all)
     if library_outputs and focal:
         summary["focal"] = focal
@@ -980,6 +967,34 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
     if library_outputs:
         outputs.update(gallery=str(gallery), catalog_csv=str(out_root / "catalog.csv"))
     return status, summary, outputs
+
+
+def _say_left_out(rep: Reporter, excluded: list, skipped: list) -> None:
+    """Say how many captures are set to process = no and how many already have results."""
+    if excluded:
+        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
+    if skipped:
+        rep.info(f"{len(skipped)} captures already have results (kept): use --reprocess to process them again "
+                 "into a new folder, or --overwrite to replace the newest result")
+
+
+def _add_combined(combined: list, images: list, folders: dict) -> None:
+    """The combined captures' pictures and folders, beside the single captures' (in place)."""
+    for crec, cres, cout in combined:
+        if cres.get("status") == "ok":
+            images += [p for p in cres.get("images", []) if Path(p).exists()]
+            folders[crec["id"]] = str(cout)
+
+
+def _library_files(cfg, cat, out_root: Path, results, held_all, rep: Reporter):
+    """The library's own files after a run: the gear pause list, the gallery, the focal lengths and the
+    catalogue. Returns (gallery, focal lengths)."""
+    write_pause(cfg, [cid for cid, _m in held_all])
+    gallery = write_gallery(out_root)
+    focal = write_focal(out_root, results, rep)
+    catmod.save_catalog(cat, out_root, rep.warning)      # refresh results/latest columns
+    rep.info(f"Gallery: {gallery}")
+    return gallery, focal
 
 
 # =========================================================================== gallery
