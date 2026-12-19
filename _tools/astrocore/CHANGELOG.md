@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.113
+
+- Internal: the built-in background removal's cell sampling and its dark starting cells each have their own helper, with no change in the sky model (part of #104).
+
 ## 1.27.112
 
 - Internal: the star colour balance's explanation (why the camera and optics balance was used) is its own helper, with no change in the choice or the note (part of #104).
