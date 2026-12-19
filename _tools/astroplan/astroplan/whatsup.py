@@ -363,6 +363,14 @@ def _night_events(cands, dark_idx, day, hz_fetch, kinds, lat, lib, lon, moon_alt
     # ---- events
     samples = [{"t": ts[k], "moon_alt": moon_alt[k], "moon_illum": sky.moon_illumination(ts[k])} for k in dark_idx]
     met = EV.showers(day, samples, lat, lon, float(ss["meteor_min_zhr"]))
+    conj = _conjunctions_tonight(cands, kinds, ref_t, ss["conjunction_deg"])
+    moon_info = _moon_info(ts, moon_alt, lat, lon, ref_t, tzi)
+    ecl = _eclipses_ahead(settings, t0, float(ss["eclipse_months"]), lib, rep, offline, hz_fetch)
+    return conj, ecl, met, moon_info
+
+
+def _conjunctions_tonight(cands, kinds, ref_t, within_deg) -> list:
+    """Close pairs tonight among the planets, the Moon and comets brighter than 9th magnitude, both up."""
     pair_pool = [{"name": c["target"].name, "ra": c["ra"], "dec": c["dec"], "kind": c["target"].kind, "mag": c["mag"]}
                  for c in cands if c["target"].kind in (T.PLANET, T.MOON)
                  or (c["target"].kind == T.COMET and math.isfinite(c["mag"]) and c["mag"] < 9)]
@@ -370,16 +378,19 @@ def _night_events(cands, dark_idx, day, hz_fetch, kinds, lat, lib, lon, moon_alt
         mr, md, _ = sky.moon_radec_j2000(ref_t)           # the other targets are J2000
         pair_pool.append({"name": "Moon", "ra": mr, "dec": md, "kind": T.MOON, "mag": -10})
     by_name = {c["target"].name: c for c in cands}
-    conj = [p for p in EV.conjunctions(pair_pool, float(ss["conjunction_deg"]))
+    return [p for p in EV.conjunctions(pair_pool, float(within_deg))
             if max(by_name.get(p["a"], {"hours": 1}).get("hours", 1), 0) > 0 and
             max(by_name.get(p["b"], {"hours": 1}).get("hours", 1), 0) > 0]
-    moon_info = _moon_info(ts, moon_alt, lat, lon, ref_t, tzi)
+
+
+def _eclipses_ahead(settings, t0, months: float, lib, rep, offline, hz_fetch) -> list:
+    """The eclipses in the next `months` (none when 0), each marked whether it is tonight."""
     ecl = []
-    if float(ss["eclipse_months"]) > 0:
-        ecl = upcoming_eclipses(settings, t0, float(ss["eclipse_months"]), lib, rep, offline, hz_fetch)
+    if months > 0:
+        ecl = upcoming_eclipses(settings, t0, months, lib, rep, offline, hz_fetch)
         for e in ecl:
             e["tonight"] = t0 <= e["greatest"] < t0 + dt.timedelta(days=1)
-    return conj, ecl, met, moon_info
+    return ecl
 
 
 def _sky_grid(day: dt.date, tzi, lat: float, lon: float, step: float):
