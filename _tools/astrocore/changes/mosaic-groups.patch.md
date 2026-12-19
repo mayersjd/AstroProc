@@ -1,1 +1,0 @@
-- Internal: the mosaic grouping's panel test and its break between mosaics each have their own helper, with no change in the mosaics found (part of #104).
