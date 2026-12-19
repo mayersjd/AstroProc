@@ -292,6 +292,19 @@ def _same_camera(a: str, b: str) -> bool:
     return not a or not b or a.strip().lower() == b.strip().lower()
 
 
+def _fits_role(s: CalSet, role: str, iso: int, exposure_s: float, optics: str, tol: float) -> bool:
+    """Whether one set of the right camera can serve as this role (ValueError for an unknown role)."""
+    if role == "bias":
+        return s.kind == "bias" and s.iso == iso
+    if role in ("dark", "flat_dark"):
+        kinds = ("dark",) if role == "dark" else ("darkflat", "dark")
+        return (s.kind in kinds and s.iso == iso and math.isfinite(s.exposure_s)
+                and abs(s.exposure_s - exposure_s) <= tol * exposure_s)
+    if role == "flat":
+        return s.kind == "flat" and (not optics or s.optics == optics)
+    raise ValueError(role)
+
+
 def candidates(sets: list[CalSet], role: str, camera: str, iso: int, exposure_s: float, night: str,
                optics: str = "", tol: float = 0.15) -> list[CalSet]:
     """Calibration sets usable for one role, best first (same night, then nearest date).
@@ -299,22 +312,8 @@ def candidates(sets: list[CalSet], role: str, camera: str, iso: int, exposure_s:
     role: bias (same ISO) | dark (same ISO and exposure) | flat (same optics) |
     flat_dark (dark or dark flat with the flat's ISO and exposure).
     """
-    out = []
-    for s in sets:
-        if not _same_camera(s.camera, camera):
-            continue
-        if role == "bias":
-            ok = s.kind == "bias" and s.iso == iso
-        elif role in ("dark", "flat_dark"):
-            kinds = ("dark",) if role == "dark" else ("darkflat", "dark")
-            ok = (s.kind in kinds and s.iso == iso and math.isfinite(s.exposure_s)
-                  and abs(s.exposure_s - exposure_s) <= tol * exposure_s)
-        elif role == "flat":
-            ok = s.kind == "flat" and (not optics or s.optics == optics)
-        else:
-            raise ValueError(role)
-        if ok:
-            out.append(s)
+    out = [s for s in sets
+           if _same_camera(s.camera, camera) and _fits_role(s, role, iso, exposure_s, optics, tol)]
 
     def key(s: CalSet):
         exp_diff = 0.0

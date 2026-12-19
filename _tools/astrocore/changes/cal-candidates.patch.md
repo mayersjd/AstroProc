@@ -1,0 +1,1 @@
+- Internal: the calibration library's role check (bias, dark, flat, dark flat) is its own helper, with no change in which sets are offered or their order (part of #104).
