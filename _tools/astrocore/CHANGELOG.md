@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.147
+
+- Split the lucky-imaging dark finder's matching into smaller steps; it finds the same dark or bias (#104).
+
 ## 1.27.146
 
 - Split the inventory's pick among the checked flats; it picks the same flat (#104).
