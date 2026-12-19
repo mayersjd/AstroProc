@@ -1,1 +1,0 @@
-- Split the mosaic's reading of one panel out of its panel list; it reads the same panels (#104).

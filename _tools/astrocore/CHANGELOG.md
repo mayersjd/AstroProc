@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.172
+
+- Split the mosaic's reading of one panel out of its panel list; it reads the same panels (#104).
+
 ## 1.27.171
 
 - Split reading a capture program's settings file into smaller steps; it reads the same settings (#104).
