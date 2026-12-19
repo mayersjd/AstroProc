@@ -125,31 +125,8 @@ def deband(rgb: np.ndarray, valid: np.ndarray, scale: float = 48.0, threshold: f
         ok = valid & (np.abs(hp) < 3 * sig)
         hps.append(np.where(ok, hp, 0.0).ravel())
         oks.append(ok.ravel())
-
-    def line_means(k, g):
-        n = np.bincount(groups[g], weights=oks[k].astype(np.float64))
-        sm = np.bincount(groups[g], weights=hps[k])
-        m = np.where(n > 0, sm / np.maximum(n, 1), 0.0)
-        return m, n
-
-    def spread(k, g):
-        m, n = line_means(k, g)
-        good = n >= 200
-        z = m[good] * np.sqrt(n[good])                 # in units of the per-pixel scatter
-        return float(np.std(z)) if good.sum() > 20 else 0.0
     for name in ("rows", "columns"):
-        worst = None
-        offs = []
-        for k in range(3):
-            # a channel whose diagonals can't be measured (too few usable pixels along them, as in the red
-            # and blue of a small colour-camera stack) has no yardstick, so it is left out of the decision
-            # rather than compared with nothing (#459)
-            d, a = spread(k, "diag"), spread(k, "anti")
-            if d > 0 and a > 0:
-                ratio = spread(k, name) / (0.5 * (d + a))
-                worst = ratio if worst is None else max(worst, ratio)
-            m, n = line_means(k, name)
-            offs.append(np.where(n >= 0.25 * (w if name == "rows" else h), m, 0.0))
+        worst, offs = _line_banding(groups, hps, oks, name, w if name == "rows" else h)
         info[f"{name}_ratio"] = None if worst is None else round(worst, 2)     # None: not measured
         if worst is not None and worst > threshold:
             for k in range(3):
@@ -165,6 +142,41 @@ def deband(rgb: np.ndarray, valid: np.ndarray, scale: float = 48.0, threshold: f
                 out, loc = _deband_local(out, valid, name, scale, threshold)
                 info[f"{name}_local"] = loc
     return out, info
+
+
+def _line_means(group: np.ndarray, hp: np.ndarray, ok: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Each line's mean fine detail (0 where it has no usable pixel) and its usable pixels."""
+    n = np.bincount(group, weights=ok.astype(np.float64))
+    sm = np.bincount(group, weights=hp)
+    return np.where(n > 0, sm / np.maximum(n, 1), 0.0), n
+
+
+def _line_spread(group: np.ndarray, hp: np.ndarray, ok: np.ndarray) -> float:
+    """How much the lines' means differ, in units of the per-pixel scatter (0 with 20 lines or fewer
+    of 200 usable pixels)."""
+    m, n = _line_means(group, hp, ok)
+    good = n >= 200
+    z = m[good] * np.sqrt(n[good])
+    return float(np.std(z)) if good.sum() > 20 else 0.0
+
+
+def _line_banding(groups: dict, hps: list, oks: list, name: str, length: int) -> tuple[float | None, list]:
+    """deband's measurement along rows or columns: the worst channel's spread against the diagonals'
+    (None when no channel's diagonals can be measured), and each channel's line offsets (lines with
+    a quarter of their length usable)."""
+    worst = None
+    offs = []
+    for k in range(3):
+        # a channel whose diagonals can't be measured (too few usable pixels along them, as in the red
+        # and blue of a small colour-camera stack) has no yardstick, so it is left out of the decision
+        # rather than compared with nothing (#459)
+        d, a = _line_spread(groups["diag"], hps[k], oks[k]), _line_spread(groups["anti"], hps[k], oks[k])
+        if d > 0 and a > 0:
+            ratio = _line_spread(groups[name], hps[k], oks[k]) / (0.5 * (d + a))
+            worst = ratio if worst is None else max(worst, ratio)
+        m, n = _line_means(groups[name], hps[k], oks[k])
+        offs.append(np.where(n >= 0.25 * length, m, 0.0))
+    return worst, offs
 
 
 def _deband_local(rgb: np.ndarray, valid: np.ndarray, name: str, scale: float, threshold: float,
