@@ -1,1 +1,0 @@
-- Internal: the calibration check's spot finder measures each found area in its own helper, with no change in the spots it reports (part of #104).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.108
+
+- Internal: the calibration check's spot finder measures each found area in its own helper, with no change in the spots it reports (part of #104).
+
 ## 1.27.107
 
 - Internal: the calibration library's role check (bias, dark, flat, dark flat) is its own helper, with no change in which sets are offered or their order (part of #104).
