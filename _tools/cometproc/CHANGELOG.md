@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.29
+
+- Internal: the science step's cache folders and its check that the dust-tail model can run each have their own helper, with no change in the results (part of #104).
+
 ## 0.29.28
 
 - Split the removal of detections that stay put on the sensor into smaller steps; it removes the same (#104).
