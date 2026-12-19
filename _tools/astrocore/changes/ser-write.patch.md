@@ -1,0 +1,1 @@
+- Split building a SER file's header out of writing one; it writes the same files (#104).

@@ -552,14 +552,19 @@ def write_ser(path, frames, bayer=None, instrument="planetproc", times=None, obs
         if times is not None and len(times) == n:
             f.write((np.asarray(times, np.float64) * 1e7 + _NET_EPOCH_TICKS).astype("<i8").tobytes())
         f.seek(0)
-        hdr = b"LUCAM-RECORDER" + struct.pack("<7i", 0, color or 0, 0, w or 0, h or 0, depth or 8, n)
-        hdr += observer.encode("latin1", "replace")[:40].ljust(40, b"\0") + \
-            instrument.encode("latin1", "replace")[:40].ljust(40, b"\0")
-        hdr += b"".ljust(40, b"\0")
-        t0 = int(times[0] * 1e7 + _NET_EPOCH_TICKS) if times is not None and n else 0
-        hdr += struct.pack("<2q", t0, t0)
-        f.write(hdr)
+        f.write(_ser_header_bytes(color, w, h, depth, n, observer, instrument, times))
     return path, n
+
+
+def _ser_header_bytes(color, w, h, depth, n, observer, instrument, times):
+    """The 178-byte SER header for what write_ser wrote (zeros where no frame came), dated by the
+    first frame's time when `times` is given."""
+    hdr = b"LUCAM-RECORDER" + struct.pack("<7i", 0, color or 0, 0, w or 0, h or 0, depth or 8, n)
+    hdr += observer.encode("latin1", "replace")[:40].ljust(40, b"\0") + \
+        instrument.encode("latin1", "replace")[:40].ljust(40, b"\0")
+    hdr += b"".ljust(40, b"\0")
+    t0 = int(times[0] * 1e7 + _NET_EPOCH_TICKS) if times is not None and n else 0
+    return hdr + struct.pack("<2q", t0, t0)
 
 
 # --------------------------------------------------------------------------- shared helpers
