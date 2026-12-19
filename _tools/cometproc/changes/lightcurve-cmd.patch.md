@@ -1,0 +1,1 @@
+- Split the lightcurve command into smaller steps; it runs the same (#104).
