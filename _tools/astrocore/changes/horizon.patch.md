@@ -1,1 +1,0 @@
-- Split the site file's horizon reading into smaller steps; it reads the same (#104).

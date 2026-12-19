@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.102
+
+- Split the site file's horizon reading into smaller steps; it reads the same (#104).
+
 ## 1.27.101
 
 - Split the check of which catalogue objects lie in a picture into smaller steps; it finds the same (#104).
