@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.176
+
+- Split the star matcher's pick of the strongest pairs out of its triangle voting; it matches the same stars (#104).
+
 ## 1.27.175
 
 - Split reading a FITS file's header out of reading its picture; it reads the same pictures (#104).
