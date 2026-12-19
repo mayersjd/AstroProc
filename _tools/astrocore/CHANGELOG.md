@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.142
+
+- Split the focus and temperature table's rows out of the health report section; it reads the same (#104).
+
 ## 1.27.141
 
 - Split the star colour report out of the finish's star colour step; it reports the same (#104).
