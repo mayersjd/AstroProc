@@ -1,1 +1,0 @@
-- Internal: debanding's row and column measurements are their own helpers, with no change in the result (part of #104).
