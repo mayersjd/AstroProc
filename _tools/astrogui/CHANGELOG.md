@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.31
+
+- Split the frames dialog's list filling into smaller steps; it lists the same (#104).
+
 ## 1.30.30
 
 - Split the Gear tab's field greying into smaller steps; it greys the same fields (#104).
