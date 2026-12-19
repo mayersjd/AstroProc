@@ -1,0 +1,1 @@
+- Split the sky image download into smaller steps; it fetches the same image with the same notes (#104).
