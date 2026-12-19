@@ -37,11 +37,10 @@ def _q(v: str) -> str:
     return f'"{v}"' if (not v or any(c in v for c in ' \t&()[]{}^=;!\'+,`~')) else v
 
 
-def resume_command(T: D.DiscTool, args, root: Path, gear_confirmed: bool = False, lists=(), values=()) -> str:
-    """The exact command that continues this run after the review (or the gear check). A tool's own
-    options go in too: `lists`, (flag, attribute) of repeatable ones, before --only (planetproc's
-    --planet and --kind); `values`, (flag, attribute) of single ones, after --match (its --limit)."""
-    parts = [clitools.command(T.tool), "run", "--root", f'"{root}"']
+def _given_options(args, lists=(), values=()) -> list[str]:
+    """The run's own choices as command words: the repeatable options and --only, the single ones
+    (--match, the tool's, --out, --output-dir, --config), then each --set."""
+    parts: list[str] = []
     for flag, attr in (*lists, ("--only", "only")):
         for v in getattr(args, attr, None) or []:
             parts += [flag, _q(v)]
@@ -53,6 +52,14 @@ def resume_command(T: D.DiscTool, args, root: Path, gear_confirmed: bool = False
             parts += [flag, _q(str(val))]
     for s in getattr(args, "sets", None) or []:
         parts += ["--set", _q(s)]
+    return parts
+
+
+def resume_command(T: D.DiscTool, args, root: Path, gear_confirmed: bool = False, lists=(), values=()) -> str:
+    """The exact command that continues this run after the review (or the gear check). A tool's own
+    options go in too: `lists`, (flag, attribute) of repeatable ones, before --only (planetproc's
+    --planet and --kind); `values`, (flag, attribute) of single ones, after --match (its --limit)."""
+    parts = [clitools.command(T.tool), "run", "--root", f'"{root}"', *_given_options(args, lists, values)]
     if args.overwrite:
         parts.append("--overwrite")
     if getattr(args, "skip_done", False):
