@@ -1,0 +1,1 @@
+- Internal: the packaged program's self-test checks its icons and writes its report in their own helpers, with no change in its output (part of #104).
