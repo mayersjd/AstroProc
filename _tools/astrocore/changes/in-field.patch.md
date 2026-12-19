@@ -1,0 +1,1 @@
+- Split the check of which catalogue objects lie in a picture into smaller steps; it finds the same (#104).
