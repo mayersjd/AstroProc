@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.25
+
+- Internal: looking up a position or a named Sun, Moon or planet is done in its own helper, with no change in the targets found (part of #104).
+
 ## 1.3.24
 
 - Internal: how well a deep-sky object or a planet suits a setup is worked out in its own helper, with no change in the scores or reasons (part of #104).
