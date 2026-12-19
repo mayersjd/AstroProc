@@ -1,1 +1,0 @@
-- Internal: the satellite trail check's choice of the longest run and its trimming each have their own helper, with no change in the trails found (part of #104).
