@@ -1542,19 +1542,24 @@ def _star_colour(fs, out_dir, rep, sat, valid, x):
         vx, vshare, vinfo, _ = recolour_stars(x, valid, sat, fs, key[0], key[1], table, measured=stars_m)
         vx[~valid] = 0
         variants[key] = (vx, vshare, vinfo)
-        if vinfo.get("stars_recoloured"):
-            what = {"true": "in their true colour (as the eye sees them)", "white": "white",
-                    "measured": "in their measured colour"}[key[0]]
-            amt = f" x{key[1]:g}" if key[0] != "white" and key[1] != 1.0 else ""
-            tk = vinfo.get("temperature_k")
-            rep.info(f"stars {what}{amt}: {vinfo['stars_recoloured']} stars"
-                     + (f", {tk['p10']}-{tk['p90']} K (a star made white taken as {fs['eye_reference_k']} K)"
-                        if key[0] == "true" and tk else ""))
-        else:
-            rep.warning(f"star colours: {vinfo.get('note', 'no stars measured')}; stars keep their measured colour")
+        _report_star_colours(rep, fs, key, vinfo)
         if key == ("true", 1.0) or eye_info is None:
             eye_info = vinfo
     return amount, eye_info, mode, stars_m, variants
+
+
+def _report_star_colours(rep, fs, key, vinfo) -> None:
+    """Say how one star colour variant (mode, amount) came out."""
+    if not vinfo.get("stars_recoloured"):
+        rep.warning(f"star colours: {vinfo.get('note', 'no stars measured')}; stars keep their measured colour")
+        return
+    what = {"true": "in their true colour (as the eye sees them)", "white": "white",
+            "measured": "in their measured colour"}[key[0]]
+    amt = f" x{key[1]:g}" if key[0] != "white" and key[1] != 1.0 else ""
+    tk = vinfo.get("temperature_k")
+    rep.info(f"stars {what}{amt}: {vinfo['stars_recoloured']} stars"
+             + (f", {tk['p10']}-{tk['p90']} K (a star made white taken as {fs['eye_reference_k']} K)"
+                if key[0] == "true" and tk else ""))
 
 
 def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, variants, x):
