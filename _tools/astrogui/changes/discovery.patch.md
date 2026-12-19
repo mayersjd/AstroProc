@@ -1,1 +1,0 @@
-- Internal: tool discovery reads its cache, and decides whether a tool's cached answer fits, in their own helpers, with no change in the tools found (part of #104).
