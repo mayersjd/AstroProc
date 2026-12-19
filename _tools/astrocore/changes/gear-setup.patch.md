@@ -1,0 +1,1 @@
+- Internal: the gear file's per-setup check is split into a part lookup and the rest, with no change in what it reports (part of #104).

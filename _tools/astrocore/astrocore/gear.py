@@ -257,9 +257,9 @@ def _part_problems(g: dict) -> list[str]:
     return out
 
 
-def _setup_problems(s: dict, have: dict[str, set]) -> list[str]:
+def _missing_parts(s: dict, have: dict[str, set], n: str) -> list[str]:
+    """Parts a setup names that are not in the file's own part lists."""
     out: list[str] = []
-    n = s["name"]
     if s.get("camera") not in have["cameras"]:
         out.append(f"setup {n}: camera {s.get('camera')!r} is not in your cameras")
     if s.get("optic") not in have["optics"]:
@@ -271,6 +271,12 @@ def _setup_problems(s: dict, have: dict[str, set]) -> list[str]:
         for f in s.get(key) or []:
             if f not in have["filters"]:
                 out.append(f"setup {n}: {what} entry {f!r} is not in your filters")
+    return out
+
+
+def _setup_problems(s: dict, have: dict[str, set]) -> list[str]:
+    n = s["name"]
+    out = _missing_parts(s, have, n)
     both = sorted(set(s.get("filters") or []) & set(s.get("wheel") or []))
     if both:
         out.append(f"setup {n}: {', '.join(both)} cannot be both always in the light path and on the wheel")
