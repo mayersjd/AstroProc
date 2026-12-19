@@ -1,1 +1,0 @@
-- Split the AutoStakkert hand-off's wait for the stack into smaller steps; it waits and reads the same (#104).
