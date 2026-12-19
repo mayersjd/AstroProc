@@ -480,12 +480,8 @@ def _cache_file() -> Path:
     return sub_dir("cache") / "tools.json"
 
 
-def discover(tools_dir: Path, overrides: dict[str, str] | None = None, force: bool = False,
-             progress=None) -> list[Tool]:
-    """All tools in tools_dir, probed in parallel (or from the cache when nothing changed)."""
-    overrides = overrides or {}
-    folders = find_tool_folders(tools_dir)
-    fp = fingerprint(tools_dir)
+def _cached_tools(tools_dir: Path, fp, force: bool) -> dict:
+    """The cached tools by name, when the cache is for these tools as they are now (and not forced)."""
     cache: dict = {}
     try:
         cache = json.loads(_cache_file().read_text(encoding="utf-8"))
@@ -493,13 +489,28 @@ def discover(tools_dir: Path, overrides: dict[str, str] | None = None, force: bo
         cache = {}
     usable = (not force and cache.get("version") == CACHE_VERSION and cache.get("fingerprint") == fp
               and cache.get("tools_dir") == str(tools_dir))
-    cached = {t["name"]: t for t in cache.get("tools", [])} if usable else {}
+    return {t["name"]: t for t in cache.get("tools", [])} if usable else {}
+
+
+def _cache_fits(c: dict | None, launcher) -> bool:
+    """Whether a tool's cached answer can be used: it was asked with the same command and had no error."""
+    return bool(c and launcher and c.get("launcher") and c["launcher"].get("argv") == launcher.argv
+                and not c.get("error"))
+
+
+def discover(tools_dir: Path, overrides: dict[str, str] | None = None, force: bool = False,
+             progress=None) -> list[Tool]:
+    """All tools in tools_dir, probed in parallel (or from the cache when nothing changed)."""
+    overrides = overrides or {}
+    folders = find_tool_folders(tools_dir)
+    fp = fingerprint(tools_dir)
+    cached = _cached_tools(tools_dir, fp, force)
 
     def one(entry):
         name, folder, pkg = entry
         launcher = resolve_launcher(folder, pkg, overrides.get(name, ""))
         c = cached.get(name)
-        if c and launcher and c.get("launcher") and c["launcher"].get("argv") == launcher.argv and not c.get("error"):
+        if _cache_fits(c, launcher):
             return Tool.from_cache(c, launcher)
         if progress:
             progress(f"Asking {name} what it can do ...")
