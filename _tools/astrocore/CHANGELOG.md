@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.149
+
+- Split the disc tools' process status out of the stage summary; it reports the same (#104).
+
 ## 1.27.148
 
 - Split the disc tools' --only and --out check into smaller steps; it reports the same problems (#104).
