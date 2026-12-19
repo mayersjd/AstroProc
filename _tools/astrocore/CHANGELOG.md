@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.111
+
+- Internal: the Sun and Moon limb fit's edge finding and its final answer each have their own helper, with no change in the fits (part of #104).
+
 ## 1.27.110
 
 - Internal: the capture advice report's advice list and numbers table rows each have their own helper, with no change in the report (part of #104).

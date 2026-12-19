@@ -1,1 +1,0 @@
-- Internal: the Sun and Moon limb fit's edge finding and its final answer each have their own helper, with no change in the fits (part of #104).
