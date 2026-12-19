@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.154
+
+- Split the colour calibration's star matching into smaller steps; it matches the same stars (#104).
+
 ## 1.27.153
 
 - Split how a FITS capture's header details are read; it reads the same details (#104).

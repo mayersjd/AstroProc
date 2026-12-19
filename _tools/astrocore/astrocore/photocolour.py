@@ -78,19 +78,23 @@ def match(phot: dict, wcs, catalog: list[dict], tol_px: float | None = None) -> 
     tree = cKDTree(cxy)
     tol = tol_px if tol_px else max(2.5, 3.0 / max(wcs.scale_arcsec, 1e-6))
     r_iso = phot["r"] + 2.0
-    rows = []
-    for i in np.nonzero(phot["use"])[0]:
-        x, y = phot["x"][i], phot["y"][i]
-        d, j = tree.query([x, y])
-        if d > tol:
-            continue
-        near = [k for k in tree.query_ball_point([x, y], r_iso) if k != j]
-        if any(gmag[k] < gmag[j] + 2.5 for k in near):      # a neighbour bright enough to tint the aperture
-            continue
-        f = phot["flux"][i]
-        rows.append({"x": float(x), "y": float(y), "g": float(gmag[j]), "bprp": float(cat[j]["bprp"]),
-                     "flux": [float(v) for v in f], "dist_px": float(d)})
-    return rows
+    rows = [_matched_star(phot, i, tree, gmag, cat, tol, r_iso) for i in np.nonzero(phot["use"])[0]]
+    return [r for r in rows if r is not None]
+
+
+def _matched_star(phot: dict, i, tree, gmag, cat: list[dict], tol: float, r_iso: float) -> dict | None:
+    """Measured star i with its nearest catalogue star, or None when that is further than `tol` or
+    has a neighbour bright enough to tint the aperture."""
+    x, y = phot["x"][i], phot["y"][i]
+    d, j = tree.query([x, y])
+    if d > tol:
+        return None
+    near = [k for k in tree.query_ball_point([x, y], r_iso) if k != j]
+    if any(gmag[k] < gmag[j] + 2.5 for k in near):
+        return None
+    f = phot["flux"][i]
+    return {"x": float(x), "y": float(y), "g": float(gmag[j]), "bprp": float(cat[j]["bprp"]),
+            "flux": [float(v) for v in f], "dist_px": float(d)}
 
 
 def gains_from(rows: list[dict], white_k: float, min_stars: int = 20) -> dict:
