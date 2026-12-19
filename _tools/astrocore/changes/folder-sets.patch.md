@@ -1,0 +1,1 @@
+- Split the calibration library's median exposure out of reading a folder's sets; it finds the same sets (#104).
