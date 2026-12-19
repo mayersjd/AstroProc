@@ -1,0 +1,1 @@
+- Split the results gallery's cards out of the page; the page reads the same (#104).
