@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.51
+
+- Split the optics history dialog's reload into smaller steps; it shows the same setups and note (#104).
+
 ## 1.30.50
 
 - Split the Gear tab's clean-up after removing a part; it leaves the same setups and folders (#104).
