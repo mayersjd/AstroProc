@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.26
+
+- Split the lightcurve command into smaller steps; it runs the same (#104).
+
 ## 0.29.25
 
 - Split the batch rotation smoothing into smaller steps; it smooths the same (#104).
