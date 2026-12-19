@@ -1,1 +1,0 @@
-- Internal: the disk space count's test for folders to skip is its own helper, with no change in the counts (part of #104).
