@@ -1,1 +1,0 @@
-- Internal: the Add photos dialog makes its copy plan, and the reason it can't, in its own method, with no change in what it shows (part of #104).
