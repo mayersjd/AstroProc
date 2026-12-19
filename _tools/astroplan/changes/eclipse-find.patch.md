@@ -1,1 +1,0 @@
-- Split working out one eclipse out of the eclipse finder; it finds the same eclipses (#104).

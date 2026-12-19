@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.30
+
+- Split working out one eclipse out of the eclipse finder; it finds the same eclipses (#104).
+
 ## 1.3.29
 
 - Split the target chart's sky into smaller steps; it draws the same stars, planets and path (#104).
