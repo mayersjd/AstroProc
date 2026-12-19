@@ -219,6 +219,11 @@ def groups_of(cat) -> list[dict]:
 
 
 # =========================================================================== stage: scan
+def _outside(records: list[dict], only) -> list[dict]:
+    """The catalogue records with none of their files in the folder `only`."""
+    return [c for c in records if not any(captures.within(f, only) for f in c.get("files", []))]
+
+
 def _keep_saved(cat: dict, folder: Path, only) -> None:
     """A scan of one folder (`only`): keep the saved catalogue's captures and calibration from
     everywhere else."""
@@ -226,9 +231,9 @@ def _keep_saved(cat: dict, folder: Path, only) -> None:
         return
     try:
         old = json.loads((folder / "catalog.json").read_text(encoding="utf-8"))
-        keep = [c for c in old.get("captures", []) if not any(captures.within(f, only) for f in c.get("files", []))]
+        keep = _outside(old.get("captures", []), only)
         cat["captures"] = sorted(keep + cat["captures"], key=lambda c: c["id"])
-        kcal = [c for c in old.get("calibration", []) if not any(captures.within(f, only) for f in c.get("files", []))]
+        kcal = _outside(old.get("calibration", []), only)
         seen = {tuple(c.get("files") or []) for c in cat["calibration"]}
         cat["calibration"] += [c for c in kcal if tuple(c.get("files") or []) not in seen]
     except (OSError, ValueError, KeyError):
