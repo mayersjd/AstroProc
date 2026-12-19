@@ -851,9 +851,16 @@ def _process_all(todo, cfg, rep, calibration, keep_work, reused, infos, hdir, cd
             results.append(res)
             folders[rec["id"]] = str(out)
         return results, images, folders
+    return _process_side_by_side(todo, workers, begin, cfg, rep, calibration, keep_work, reused, infos, hdir, cdirs)
+
+
+def _process_side_by_side(todo, workers: int, begin, cfg, rep, calibration, keep_work, reused, infos, hdir, cdirs):
+    """_process_all's captures processed by `workers` processes side by side, reported as each one
+    finishes: (results, images, folders), put back in the planned order."""
     from concurrent.futures import as_completed
 
     from astrocore import workers as _workers
+    results, folders = [], {}
     imgs_of: dict[str, list] = {}
     with _workers.pool(workers) as ex:      # spawned workers (Windows) get the main process's readers too
         futs = {ex.submit(_worker, (rec, cfg, calibration, keep_work, out, prev, reused, infos[rec["id"]],
@@ -873,7 +880,7 @@ def _process_all(todo, cfg, rep, calibration, keep_work, reused, infos, hdir, cd
     # in the planned order, not the order the workers finished in
     order = {rec["id"]: i for i, (rec, _, _) in enumerate(todo)}
     results.sort(key=lambda r: order.get(r.get("id"), len(order)))
-    images += [x for rec, _, _ in todo for x in imgs_of.get(rec["id"], [])]
+    images = [x for rec, _, _ in todo for x in imgs_of.get(rec["id"], [])]
     folders = {rec["id"]: folders[rec["id"]] for rec, _, _ in todo if rec["id"] in folders}
     return results, images, folders
 
