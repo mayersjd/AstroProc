@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.115
+
+- Internal: the night health report's per-group summary and its focus and temperature trends each have their own helper, with no change in the report (part of #104).
+
 ## 1.27.114
 
 - Internal: the check of frames against a lens setup's focal length is its own helper, with no change in the messages (part of #104).
