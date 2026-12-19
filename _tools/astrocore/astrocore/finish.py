@@ -677,27 +677,34 @@ def choose_balance(own: np.ndarray, n_stars: int, ref: dict | None, mode: str, f
         return rg, info
     dev = float(np.max(np.abs(np.log(np.clip(own, 1e-3, None) / np.clip(rg, 1e-3, None)))))
     info["deviation"] = round(dev, 3)
-    gear = (f"this camera with its {', '.join(ref['optics'])} optics" if ref.get("optics")
-            else "this camera and optics")
     trust = n_stars if dark_stars is None else dark_stars
     if dark_stars is not None:
         info["image_dark_sky_stars"] = int(dark_stars)
     few = trust < fs["balance_min_stars"]
     # the reference wins only when it rests on more stars than the image itself
     if (few or dev > math.log(fs["balance_tolerance"])) and ref["stars"] > trust:
-        why = ((f"only {trust} stars on dark sky to balance on (stars inside a bright nebula take on its colour)"
-                if dark_stars is not None and dark_stars < n_stars else f"only {n_stars} stars to balance on")
-               + f"; {gear} gave x{rg[0]:.2f} / x{rg[2]:.2f} on {', '.join(ref['targets'])}"
-               if few else
-               f"its stars ask for red x{own[0]:.2f} blue x{own[2]:.2f}, unlike the x{rg[0]:.2f} / x{rg[2]:.2f} "
-               f"{gear} gave on {', '.join(ref['targets'])} (a field of unusual stars, e.g. a "
-               "young cluster of hot blue stars, or stars inside a bright nebula)")
+        why = _balance_why(own, rg, ref, n_stars, dark_stars, few)
         info["source"] = "equipment"
         if ref.get("optics"):
             info["equipment_optics"] = ref["optics"]
         info["note"] = f"star colour balance: {why}; using that balance instead"
         return rg, info
     return own, info
+
+
+def _balance_why(own: np.ndarray, rg: np.ndarray, ref: dict, n_stars: int, dark_stars: int | None,
+                 few: bool) -> str:
+    """Why choose_balance took the camera+optics reference over the image's own balance."""
+    trust = n_stars if dark_stars is None else dark_stars
+    gear = (f"this camera with its {', '.join(ref['optics'])} optics" if ref.get("optics")
+            else "this camera and optics")
+    if few:
+        stars = (f"only {trust} stars on dark sky to balance on (stars inside a bright nebula take on its colour)"
+                 if dark_stars is not None and dark_stars < n_stars else f"only {n_stars} stars to balance on")
+        return stars + f"; {gear} gave x{rg[0]:.2f} / x{rg[2]:.2f} on {', '.join(ref['targets'])}"
+    return (f"its stars ask for red x{own[0]:.2f} blue x{own[2]:.2f}, unlike the x{rg[0]:.2f} / x{rg[2]:.2f} "
+            f"{gear} gave on {', '.join(ref['targets'])} (a field of unusual stars, e.g. a "
+            "young cluster of hot blue stars, or stars inside a bright nebula)")
 
 
 def star_photometry(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None = None,
