@@ -1,1 +1,0 @@
-- Split the lucky-imaging dark finder's matching into smaller steps; it finds the same dark or bias (#104).
