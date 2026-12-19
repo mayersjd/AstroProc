@@ -1,0 +1,1 @@
+- Internal: the framing picture's choice of catalogue objects and its bright stars each have their own helper, with no change in the picture (part of #104).
