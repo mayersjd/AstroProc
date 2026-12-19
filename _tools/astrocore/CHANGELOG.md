@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.139
+
+- Split the disc finder's circle search into smaller steps; it finds the same circles (#104).
+
 ## 1.27.138
 
 - Split the deconvolution star-size measurement into smaller steps; it measures the same (#104).
