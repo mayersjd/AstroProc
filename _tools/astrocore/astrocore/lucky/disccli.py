@@ -82,17 +82,23 @@ def picked(cid: str, ids) -> bool:
     return any(low == i.lower() or low.startswith(i.lower() + "/") for i in ids)
 
 
+def _named_group_members(ids, groups: list[dict]) -> set[str]:
+    """The members (lower case) of each mosaic or colour set that --only names."""
+    group_ids = {m["id"].lower(): m for m in groups}
+    want = set()
+    for i in ids:
+        if i.lower() in group_ids:
+            want |= {p.lower() for p in group_ids[i.lower()]["panels"]}
+    return want
+
+
 def selector(args, cat):
     """(select(capture), group_select(mosaic or colour set)) for --only and --match. A mosaic or a
     colour set named in --only brings its members."""
     ids = only_ids(args)
     groups = D.groups_of(cat)
-    group_ids = {m["id"].lower(): m for m in groups}
     panel_of = {p.lower(): m["id"].lower() for m in groups for p in m["panels"]}
-    want = set()
-    for i in ids:
-        if i.lower() in group_ids:
-            want |= {p.lower() for p in group_ids[i.lower()]["panels"]}
+    want = _named_group_members(ids, groups)
 
     def select(c):
         if ids and not (picked(c["id"], ids) or c["id"].lower() in want):

@@ -1,0 +1,1 @@
+- Internal: the --only selector's lookup of named mosaics and colour sets is its own helper, with no change in what is selected (part of #104).
