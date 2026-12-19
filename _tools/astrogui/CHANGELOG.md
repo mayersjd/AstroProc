@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.66
+
+- Split making a setting's list of choices and its text box out of making its editor; the Settings tab shows the same editors (#104).
+
 ## 1.30.65
 
 - Split showing a value in a setting's editor out of resetting one setting to its default; it resets the same (#104).
