@@ -245,19 +245,7 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
     h, w = rgb.shape[:2]
     c = max(8, int(round(w / cells)))
     gh, gw = h // c, w // c
-    lum = rgb.mean(axis=2)
-    ys, xs, vals = [], [], []
-    for i in range(gh):
-        for j in range(gw):
-            sl = (slice(i * c, (i + 1) * c), slice(j * c, (j + 1) * c))
-            v = valid[sl]
-            if v.mean() < 0.9:
-                continue
-            ys.append((i + 0.5) * c)
-            xs.append((j + 0.5) * c)
-            vals.append([float(np.median(rgb[sl][..., k][v[...]])) for k in range(3)] +
-                        [float(np.median(lum[sl][v]))])
-    ys, xs, vals = np.array(ys), np.array(xs), np.array(vals)
+    ys, xs, vals = _sky_cells(rgb, valid, c, gh, gw)
     if len(vals) < 12:
         flat = np.median(rgb[valid], axis=0)
         return {"model": np.broadcast_to(flat, rgb.shape).astype(np.float32), "cells": (ys, xs, None),
@@ -281,13 +269,7 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
     # brighter than any nebula-free cell elsewhere, and a global cut would throw that side out.
     # Start from the darker cells of each band across the frame (left to right and top to bottom),
     # settle a plane, then the full degree from where the plane left off.
-    keep = np.zeros(len(lv), bool)
-    for coord, size in ((xs, w), (ys, h)):
-        band = np.minimum((coord / size * 4).astype(int), 3)
-        for b in range(4):
-            m = band == b
-            if m.sum():
-                keep |= m & (lv <= np.percentile(lv[m], sky_percentile))
+    keep = _dark_start(ys, xs, lv, h, w, sky_percentile)
     keep = settle(_poly(ys, xs, h, w, 1), keep)
     a = _poly(ys, xs, h, w, degree)
     keep = settle(a, keep)
@@ -314,6 +296,38 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
         out["model"] = model
         out["colour_detail"] = cd
     return out
+
+
+def _sky_cells(rgb: np.ndarray, valid: np.ndarray, c: int, gh: int, gw: int):
+    """The gh x gw cells of c pixels that are at least 90 % valid: their centres (ys, xs) and the
+    median of each colour and of the luminance (vals, one row of four per cell)."""
+    lum = rgb.mean(axis=2)
+    ys, xs, vals = [], [], []
+    for i in range(gh):
+        for j in range(gw):
+            sl = (slice(i * c, (i + 1) * c), slice(j * c, (j + 1) * c))
+            v = valid[sl]
+            if v.mean() < 0.9:
+                continue
+            ys.append((i + 0.5) * c)
+            xs.append((j + 0.5) * c)
+            vals.append([float(np.median(rgb[sl][..., k][v[...]])) for k in range(3)] +
+                        [float(np.median(lum[sl][v]))])
+    return np.array(ys), np.array(xs), np.array(vals)
+
+
+def _dark_start(ys: np.ndarray, xs: np.ndarray, lv: np.ndarray, h: int, w: int,
+                sky_percentile: float) -> np.ndarray:
+    """The cells to start the sky fit from: the darker ones of each quarter of the frame, left to
+    right and top to bottom."""
+    keep = np.zeros(len(lv), bool)
+    for coord, size in ((xs, w), (ys, h)):
+        band = np.minimum((coord / size * 4).astype(int), 3)
+        for b in range(4):
+            m = band == b
+            if m.sum():
+                keep |= m & (lv <= np.percentile(lv[m], sky_percentile))
+    return keep
 
 
 def _colour_detail(model: np.ndarray, vals: np.ndarray, at_cells: np.ndarray, ys, xs, keep, c: int,
