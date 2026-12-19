@@ -1,1 +1,0 @@
-- Split the general and stacking options out of turning planetproc's command line into settings; it reads the command line the same (#104).
