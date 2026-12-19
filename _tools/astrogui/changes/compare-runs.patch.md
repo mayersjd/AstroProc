@@ -1,1 +1,0 @@
-- Split the count of differing settings and the note on where they come from out of comparing two runs; the dialog shows the same (#104).
