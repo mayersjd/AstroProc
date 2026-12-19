@@ -1,0 +1,1 @@
+- Internal: the check of one planet against the disc's size, shape and symmetry is its own helper, with no change in which planet is named (part of #104).

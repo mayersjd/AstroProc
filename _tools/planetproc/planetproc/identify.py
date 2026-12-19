@@ -134,30 +134,37 @@ def _by_disc(names, t, meas, scale, ruled_out) -> tuple[list[str], list[str]]:
     if meas is None or t is None:
         return list(names), []
     used, left = set(), []
-    px = meas["major_px"]
     for n in names:
-        s = sky(n, t)
-        key, size, ratio = _expected(n, s, P.saturn_ring_tilt(t) if n == "Saturn" else 0.0)
-        if scale:
-            used.add("size")
-            want = size / scale
-            if abs(meas[key] / want - 1) > SIZE_TOLERANCE:
-                ruled_out[n] = f"would measure {want:.0f} px, not {meas[key]:.0f}"
-                continue
-        if ratio is not None and px >= MIN_SHAPE_PX:
-            used.add("shape")
-            tol = SHAPE_TOLERANCE[0] if px >= 30 else SHAPE_TOLERANCE[1]
-            got = _ratio(key, meas)
-            if abs(got - ratio) > tol:
-                ruled_out[n] = _shape_reason(n, s, ratio, got)
-                continue
-        sym = meas.get("symmetry")
-        if sym is not None and px >= 30 and sym < MIN_SYMMETRY and (n == "Saturn" or s["lit"] >= ROUND_LIT):
-            used.add("shape")
-            ruled_out[n] = f"it would look the same turned half round, but the disc is lopsided ({sym:.2f})"
-            continue
-        left.append(n)
+        why = _disc_mismatch(n, t, meas, scale, used)
+        if why is None:
+            left.append(n)
+        else:
+            ruled_out[n] = why
     return left, sorted(used, key=["size", "shape"].index)
+
+
+def _disc_mismatch(n: str, t, meas: dict, scale, used: set) -> str | None:
+    """Why the disc can't be planet n by its size, shape or symmetry (None when it fits); what was
+    used goes into `used`."""
+    px = meas["major_px"]
+    s = sky(n, t)
+    key, size, ratio = _expected(n, s, P.saturn_ring_tilt(t) if n == "Saturn" else 0.0)
+    if scale:
+        used.add("size")
+        want = size / scale
+        if abs(meas[key] / want - 1) > SIZE_TOLERANCE:
+            return f"would measure {want:.0f} px, not {meas[key]:.0f}"
+    if ratio is not None and px >= MIN_SHAPE_PX:
+        used.add("shape")
+        tol = SHAPE_TOLERANCE[0] if px >= 30 else SHAPE_TOLERANCE[1]
+        got = _ratio(key, meas)
+        if abs(got - ratio) > tol:
+            return _shape_reason(n, s, ratio, got)
+    sym = meas.get("symmetry")
+    if sym is not None and px >= 30 and sym < MIN_SYMMETRY and (n == "Saturn" or s["lit"] >= ROUND_LIT):
+        used.add("shape")
+        return f"it would look the same turned half round, but the disc is lopsided ({sym:.2f})"
+    return None
 
 
 def _shape_reason(planet: str, s: dict, want: float, got: float) -> str:
