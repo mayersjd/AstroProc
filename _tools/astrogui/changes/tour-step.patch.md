@@ -1,1 +1,0 @@
-- Split the docs link and the buttons out of showing a step of the tour; the tour shows the same steps (#104).

@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.67
+
+- Split the docs link and the buttons out of showing a step of the tour; the tour shows the same steps (#104).
+
 ## 1.30.66
 
 - Split making a setting's list of choices and its text box out of making its editor; the Settings tab shows the same editors (#104).
