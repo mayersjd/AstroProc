@@ -1,1 +1,0 @@
-- Split reading a capture program's settings file into smaller steps; it reads the same settings (#104).
