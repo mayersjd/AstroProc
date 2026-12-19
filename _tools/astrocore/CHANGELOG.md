@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.121
+
+- Internal: the plate solve's ASTAP command line and its .wcs file fallback each have their own helper, with no change in the solve (part of #104).
+
 ## 1.27.120
 
 - Internal: the colour set processing for Moon and Sun captures loads its channels and finds its disc mask in their own helpers, with no change in the result (part of #104).
