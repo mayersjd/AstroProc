@@ -260,38 +260,46 @@ def draw_chart(img01: np.ndarray, sky: dict, title: str, lines: list[str]) -> np
 
 # --------------------------------------------------------------------------- animation
 
+def _cropped_frames(info: dict, data, crop: tuple[slice, slice]) -> tuple[list, list]:
+    """Each animation frame and its weight map, cut to the finished picture's crop (in the frames'
+    own scale)."""
+    s = info["scale"]
+    ry, rx = crop
+    sl = (slice(int((ry.start or 0) * s), int(ry.stop * s) if ry.stop else None),
+          slice(int((rx.start or 0) * s), int(rx.stop * s) if rx.stop else None))
+    frames, wts = [], []
+    for fi in info["frames"]:
+        b = fi["bin"]
+        frames.append(data[f"f{b:03d}"].astype(np.float32)[sl])
+        wts.append(data[f"w{b:03d}"].astype(np.float32)[sl])
+    return frames, wts
+
+
+def _balanced_frame(img: np.ndarray, common: np.ndarray, colour: dict, gains: np.ndarray) -> np.ndarray:
+    """One frame with each colour's sky level (its median where every frame has data) taken away,
+    the camera's colour matrix applied when there is one, and the star colour balance."""
+    x = img.copy()
+    for c in range(3):
+        x[..., c] -= float(np.median(x[..., c][common]))
+    if colour.get("matrix") is not None:
+        x = _dfin.apply_matrix(x, colour["daylight_wb"], colour["matrix"])
+    return x * gains
+
+
 def make_animation(adir: Path, crop: tuple[slice, slice], colour: dict, gains: np.ndarray, fs: dict,
                    out_dir: Path, label_time, rep) -> list[str]:
     import cv2
     from PIL import Image, ImageDraw, ImageFont
     info = json.loads((adir / "frames.json").read_text(encoding="utf-8"))
     data = load_npz(adir / "frames.npz")
-    s = info["scale"]
-    ry, rx = crop
-    frames, wts = [], []
-    for fi in info["frames"]:
-        b = fi["bin"]
-        img = data[f"f{b:03d}"].astype(np.float32)
-        wt = data[f"w{b:03d}"].astype(np.float32)
-        sl = (slice(int((ry.start or 0) * s), int(ry.stop * s) if ry.stop else None),
-              slice(int((rx.start or 0) * s), int(rx.stop * s) if rx.stop else None))
-        frames.append(img[sl])
-        wts.append(wt[sl])
+    frames, wts = _cropped_frames(info, data, crop)
     if not frames:
         return []
     common = np.min(np.stack(wts), axis=0) > 0.5
     if common.mean() < 0.2:
         common = np.ones_like(common)
     out = []
-    proc = []
-    for img in frames:
-        x = img.copy()
-        for c in range(3):
-            x[..., c] -= float(np.median(x[..., c][common]))
-        if colour.get("matrix") is not None:
-            x = _dfin.apply_matrix(x, colour["daylight_wb"], colour["matrix"])
-        x = x * gains
-        proc.append(x)
+    proc = [_balanced_frame(img, common, colour, gains) for img in frames]
     med = np.median(np.stack(proc), axis=0)
     lum = med.mean(axis=2)
     v = lum[common]
