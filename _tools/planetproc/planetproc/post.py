@@ -93,8 +93,7 @@ def limit_grain(lum, nlum, geo, strength, cut, k, targets):
     detail keep theirs. If that is not enough (a noise estimate that sees too little of the noise),
     the filter's cut-off is lowered, to no less than GRAIN_MIN_CUT of its value: the finest scales go.
     Returns (weights, k factor, cut, report); weights None when nothing needs doing or can be measured."""
-    limits = {key: allow * targets[key] for key, allow in (("grain", GRAIN_ALLOW), ("fine", FINE_ALLOW))
-              if targets.get(key)}
+    limits = _grain_limits(targets)
 
     def weights(factor):
         return signal_weight(lum, nlum, geo["inner"], k * factor)
@@ -103,28 +102,41 @@ def limit_grain(lum, nlum, geo, strength, cut, k, targets):
         return look.metrics(radial_filter(lum, sharpen_transfer(geo["sigma"], strength, c, w)),
                             geo["look"], geo["diameter"]) or {}
 
-    def excess(m):          # the worst of the measures against its limit; <= 1 is within
-        r = [m[key] / lim for key, lim in limits.items() if m.get(key)]
-        return max(r) if r else None
     m0 = measured(weights(1.0))
-    e0 = excess(m0)
+    e0 = _worst_excess(m0, limits)
     if e0 is None:
         return None, 1.0, cut, None
     rep = {key: {"limit": round(lim, 3), "measured": round(m0[key], 3)} for key, lim in limits.items() if m0.get(key)}
     if e0 <= 1.0:
         return None, 1.0, cut, rep
-    inv, e1, n = look.solve(lambda x: excess(measured(weights(1.0 / x))), 1.0, 1.0 / GRAIN_MAX_K, 1.0)
+    inv, e1, n = look.solve(lambda x: _worst_excess(measured(weights(1.0 / x)), limits), 1.0, 1.0 / GRAIN_MAX_K, 1.0)
     w = weights(1.0 / inv)
     rep.update({"noise_limit_factor": round(1.0 / inv, 1), "evaluations": n + 1})
     if e1 > 1.03:
-        cf, _, n2 = look.solve(lambda x: excess(measured(w, cut * x)), 1.0, GRAIN_MIN_CUT, 1.0)
+        cf, _, n2 = look.solve(lambda x: _worst_excess(measured(w, cut * x), limits), 1.0, GRAIN_MIN_CUT, 1.0)
         cut = cut * cf
         rep.update({"cut": round(cut, 2), "evaluations": n + n2 + 1})
-    m1 = measured(w, cut)
+    _note_reached(rep, limits, measured(w, cut))
+    return w, 1.0 / inv, cut, rep
+
+
+def _grain_limits(targets) -> dict:
+    """limit_grain's limits: GRAIN_ALLOW times the reference's grain and FINE_ALLOW times its fine, for those it has."""
+    return {key: allow * targets[key] for key, allow in (("grain", GRAIN_ALLOW), ("fine", FINE_ALLOW))
+            if targets.get(key)}
+
+
+def _worst_excess(m: dict, limits: dict):
+    """The worst of the measures against its limit (<= 1 is within); None when none was measured."""
+    r = [m[key] / lim for key, lim in limits.items() if m.get(key)]
+    return max(r) if r else None
+
+
+def _note_reached(rep: dict, limits: dict, m1: dict) -> None:
+    """Add what each limited measure reached after the change to limit_grain's report."""
     for key in limits:
         if key in rep:
             rep[key]["reached"] = round(m1[key], 3)
-    return w, 1.0 / inv, cut, rep
 
 
 FAITHFUL_TOP = 0.95

@@ -1,0 +1,1 @@
+- Split the grain limits, the worst measure against them and the reached values out of keeping a finish no grainier than its reference; it finishes the same (#104).
