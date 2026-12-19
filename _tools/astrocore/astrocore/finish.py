@@ -1235,13 +1235,7 @@ def resolve_options(fs: dict, warn=None) -> dict:
 def _crop_and_clean(fs, img, rep, src, valid0, weight):
     """Steps 1-1c: the crop, lateral chromatic aberration and banding."""
     # 1. crop
-    if fs["crop"] == "auto":
-        rs, cs = auto_crop(valid0, weight, fs["crop_min_depth"], fs["crop_margin"])
-        if weight is None:
-            rep.info("no weight map (integrated before v0.2): cropping to where data exists; "
-                     "re-run from the integrate stage for a crop that also drops thinly covered edges")
-    else:
-        rs, cs = slice(None), slice(None)
+    rs, cs = _crop_slices(fs, rep, valid0, weight)
     img = np.ascontiguousarray(img[rs, cs])
     valid = valid0[rs, cs]
     crop = [rs.start or 0, rs.stop or valid0.shape[0], cs.start or 0, cs.stop or valid0.shape[1]]
@@ -1251,6 +1245,25 @@ def _crop_and_clean(fs, img, rep, src, valid0, weight):
     sat = (img.max(axis=2) >= 0.995 * sat_level)
 
     # 1b. lateral chromatic aberration (colour fringes on stars)
+    img, ca = _align_colours_step(fs, img, rep, sat, valid)
+    # 1c. banding (rows or columns offset from each other; the Canon read-out pattern)
+    img, band = _deband_step(fs, img, rep, valid)
+    return band, ca, crop, cs, img, rs, sat, valid
+
+
+def _crop_slices(fs, rep, valid0, weight):
+    """The crop: to where enough frames overlap (auto), else the whole frame."""
+    if fs["crop"] != "auto":
+        return slice(None), slice(None)
+    rs, cs = auto_crop(valid0, weight, fs["crop_min_depth"], fs["crop_margin"])
+    if weight is None:
+        rep.info("no weight map (integrated before v0.2): cropping to where data exists; "
+                 "re-run from the integrate stage for a crop that also drops thinly covered edges")
+    return rs, cs
+
+
+def _align_colours_step(fs, img, rep, sat, valid):
+    """Step 1b: colour fringes on stars corrected, when finish.align_colours is on."""
     ca = {"applied": False}
     if fs["align_colours"]:
         img, ca = align_colours(img, valid, sat)
@@ -1258,15 +1271,18 @@ def _crop_and_clean(fs, img, rep, src, valid0, weight):
             parts = [f"{n} x{ca[n]['scale']:.5f}, {ca[n]['misalignment_px']:.2f} -> {ca[n]['after_px']:.2f} px"
                      for n in ("red", "blue") if n in ca]
             rep.info(f"colour fringes corrected (lateral chromatic aberration): {'; '.join(parts)}")
+    return img, ca
 
-    # 1c. banding (rows or columns offset from each other; the Canon read-out pattern)
+
+def _deband_step(fs, img, rep, valid):
+    """Step 1c: banding removed, when finish.deband is on."""
     band = {"rows": False, "columns": False}
     if fs["deband"]:
         img, band = deband(img, valid)
         if band["rows"] or band["columns"]:
             what = " and ".join(k for k in ("rows", "columns") if band[k])
             rep.info(f"banding removed ({what}: lines differ {band['strength']:.1f}x more than in other directions)")
-    return band, ca, crop, cs, img, rs, sat, valid
+    return img, band
 
 
 def _background(fs, img, library, rep, valid):
