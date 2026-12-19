@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.34
+
+- Internal: the sky check's first plate-solve hint and each frame's solve have their own helpers, with no change in the solves (part of #104).
+
 ## 0.29.33
 
 - Internal: the inventory grades each light in its own helper, with no change in which lights are rejected or their notes (part of #104).
