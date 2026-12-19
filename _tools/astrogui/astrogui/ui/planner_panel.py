@@ -61,6 +61,20 @@ def _hm(iso: str | None) -> str:
     return iso[11:16] if iso and len(iso) >= 16 else ""
 
 
+def _planner_changed(tool, old) -> bool:
+    """Whether the planner tool came, went, or is another tool or version than before."""
+    return (tool is None) != (old is None) or bool(tool and old and
+                                                    (tool.name, tool.version) != (old.name, old.version))
+
+
+def _no_planner_text(tools: dict) -> str:
+    """Why the Planner can't start: astroplan needs attention, or there is none."""
+    broken = next((t for t in tools.values() if t.name == "astroplan" and not t.ok), None)
+    return ("astroplan is in the tools folder but needs attention, so the Planner can't start. Pick "
+            "Target planning on the left: the Run tab says what is wrong and offers Set up environment…; "
+            "then click Reload tools." if broken else NO_PLANNER)
+
+
 class ImageView(QLabel):
     """A picture that scales to the space it has; double-click opens the file."""
 
@@ -628,17 +642,12 @@ class PlannerPanel(QWidget):
     # ------------------------------------------------------------------ tool and process
     def set_tools(self, tools: dict, library: str) -> None:
         tool = next((t for t in tools.values() if t.ok and (interactive(t) or {}).get("protocol") == PROTOCOL), None)
-        changed = (tool is None) != (self.tool is None) or (tool and self.tool and
-                                                             (tool.name, tool.version) != (self.tool.name, self.tool.version))
+        changed = _planner_changed(tool, self.tool)
         self.tool = tool
         self.library = library
         self._show_enabled(tool is not None)
         if tool is None:
-            broken = next((t for t in tools.values() if t.name == "astroplan" and not t.ok), None)
-            self.placeholder.setText(
-                "astroplan is in the tools folder but needs attention, so the Planner can't start. Pick "
-                "Target planning on the left: the Run tab says what is wrong and offers Set up environment…; "
-                "then click Reload tools." if broken else NO_PLANNER)
+            self.placeholder.setText(_no_planner_text(tools))
         if tool is not None:
             self.title.setText(f"<b>{interactive(tool).get('title', 'Planner')}</b> ({tool.name} {tool.version})")
         if changed and self.client is not None:
