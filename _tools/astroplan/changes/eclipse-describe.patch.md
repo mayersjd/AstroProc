@@ -1,0 +1,1 @@
+- Split the lunar and solar wording out of the eclipse description; it writes the same lines (#104).
