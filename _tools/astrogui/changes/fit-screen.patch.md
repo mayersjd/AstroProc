@@ -1,0 +1,1 @@
+- Split finding the screen a window mostly covers and keeping it on that screen out of fitting windows to the screen; windows open in the same place (#104).
