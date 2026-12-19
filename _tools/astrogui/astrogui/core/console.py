@@ -224,30 +224,43 @@ def _options(tool: Tool, command: str, words: list[str], default_root: str = "")
     return _check(job, tool, command)
 
 
+_JOB_SETTERS = {                     # the options that are job fields, with no check to make
+    "--root": lambda job, val: setattr(job, "root", str(val)),
+    "--review": lambda job, val: setattr(job, "review", True),
+    "--overwrite": lambda job, val: setattr(job, "overwrite", True),
+    "--gear-confirmed": lambda job, val: setattr(job, "gear_confirmed", True),
+    "--gear-setup": lambda job, val: setattr(job, "gear_setup", str(val)),
+    "--site-name": lambda job, val: setattr(job, "site_name", str(val)),
+}
+
+
 def _set(job: Job, tool: Tool, command: str, flag: str, val, spec: OptionSpec) -> str:
     """Put one option on the job; the reason when it can't be."""
-    if flag == "--root":
-        job.root = str(val)
-    elif flag == "--from":
-        if tool.stages and val not in tool.stages:
-            return f"--from takes a stage: {', '.join(tool.stages)}."
-        job.start_stage = None if tool.stages and val == tool.stages[0] else val
-    elif flag == "--review":
-        job.review = True
-    elif flag == "--overwrite":
-        job.overwrite = True
-    elif flag == "--gear-confirmed":
-        job.gear_confirmed = True
-    elif flag == "--workers":
+    if flag in _JOB_SETTERS:
+        _JOB_SETTERS[flag](job, val)
+        return ""
+    if flag == "--from":
+        return _set_from(job, tool, val)
+    if flag == "--workers":
         try:
             job.workers = int(val)
         except ValueError:
             return f"--workers takes a whole number, not {val}."
-    elif flag == "--gear-setup":
-        job.gear_setup = str(val)
-    elif flag == "--site-name":
-        job.site_name = str(val)
-    elif spec.repeatable:
+        return ""
+    return _set_option(job, flag, val, spec)
+
+
+def _set_from(job: Job, tool: Tool, val) -> str:
+    """--from: the stage to start at (none for the first)."""
+    if tool.stages and val not in tool.stages:
+        return f"--from takes a stage: {', '.join(tool.stages)}."
+    job.start_stage = None if tool.stages and val == tool.stages[0] else val
+    return ""
+
+
+def _set_option(job: Job, flag: str, val, spec: OptionSpec) -> str:
+    """A tool's own option: added to a repeatable one's list, else set once."""
+    if spec.repeatable:
         job.options.setdefault(flag, []).append(val)
     elif flag in job.options:
         return f"{flag} is given twice; it takes one value."

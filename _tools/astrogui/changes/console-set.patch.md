@@ -1,0 +1,1 @@
+- Internal: the console sets job options through a table and two small helpers, with no change in what a command line does (part of #104).
