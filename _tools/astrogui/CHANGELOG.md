@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.45
+
+- Split how the console puts a command's plain values on its positional option; it reads commands the same (#104).
+
 ## 1.30.44
 
 - Internal: importing settings reads the file, and asks about another tool's settings, in their own methods, with no change in what it does (part of #104).

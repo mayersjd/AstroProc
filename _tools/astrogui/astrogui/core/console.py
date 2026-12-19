@@ -203,6 +203,19 @@ def _parse_words(job: Job, tool: Tool, command: str, name: str, words: list[str]
     return values, extra
 
 
+def _place_values(job: Job, positionals: list[OptionSpec], values: list[str], help_cmd: str, name: str) -> str:
+    """The values given without an option, put on the command's positional option; the reason
+    when it has none."""
+    if not values:
+        return ""
+    if not positionals:
+        return (f"{name} takes no {'value' if len(values) == 1 else 'values'} without an option: "
+                f"{' '.join(values)}. Put the option's name before it ({help_cmd}).")
+    spec = positionals[0]
+    job.options[spec.flag] = values if spec.repeatable or len(values) > 1 else values[0]
+    return ""
+
+
 def _options(tool: Tool, command: str, words: list[str], default_root: str = "") -> Result:
     name = f"{tool.name} {command}"
     job = _new_job(tool, command)
@@ -211,12 +224,9 @@ def _options(tool: Tool, command: str, words: list[str], default_root: str = "")
         values, extra = _parse_words(job, tool, command, name, words)
     except _OptionError as e:
         return _error(str(e))
-    if values:
-        if not positionals:
-            return _error(f"{name} takes no {'value' if len(values) == 1 else 'values'} without an option: "
-                          f"{' '.join(values)}. Put the option's name before it (help {tool.name} {command}).")
-        spec = positionals[0]
-        job.options[spec.flag] = values if spec.repeatable or len(values) > 1 else values[0]
+    problem = _place_values(job, positionals, values, f"help {tool.name} {command}", name)
+    if problem:
+        return _error(problem)
     if extra:
         job.extra = " ".join(shlex.quote(x) if " " in x else x for x in extra)
     if not job.root and default_root and tool.supports(command, "--root"):
