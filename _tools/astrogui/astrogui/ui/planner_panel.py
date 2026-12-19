@@ -1235,37 +1235,52 @@ class PlannerPanel(QWidget):
         cfg = self._site_cfg(cfg)
         gear = self._gear() or []
         night = self._night_iso()
-        if what == "sky":
-            t = self._slider_time() if self.at_time.isChecked() else None
-            kinds = self._kinds()
-            opts = {"--start": night, "--time": t.strftime("%H:%M") if t else None,
-                    "--kind": kinds if len(kinds) < len(self.kind_boxes) else [], "--gear": gear,
-                    "--min-alt": str(self.min_alt.value()), "--limit": str(self.limit.value()),
-                    "--offline": True if self.offline.isChecked() else None}
-            title = f"What's up {night}" + (f" {t:%H:%M}" if t else "")
-        elif what == "plan":
-            name = self.target.text().strip()
-            if not name:
-                return
-            opts = {"--target": [name], "--start": night, "--days": str(self.days.value()), "--gear": gear}
-            title = f"Plan {name}"
-        elif what == "frame":
-            name = self.f_target.text().strip()
-            if not name:
-                return
-            setup = self.f_setup.currentData()
-            fgear = ([setup] + [g for g in gear if g != setup]) if setup else gear
-            opts = {"--target": [name], "--start": night, "--gear": fgear, "--angle": str(self.f_angle_box.value()),
-                    "--panels": self._panels(), "--overlap": str(self.f_overlap.value()),
-                    "--survey": self.f_survey.currentData(), "--offline": True if self.offline.isChecked() else None}
-            title = f"Frame {name}"
-        else:
-            opts = {"--start": night, "--months": str(self.months.value())}
-            title = f"Eclipses from {night}"
+        req = self._save_request(what, night, gear)
+        if req is None:
+            return
+        opts, title = req
         job = Job(tool=self.tool.name, command=what, root=self.library, options=opts, profile=label, config=cfg,
                   title_of_command=title)          # named by describe(): "Target planning: Plan Jupiter · …"
         self.run_requested.emit(job, True)
         self._say(f"Saving “{title}” to the library: its progress is below, the result in Results")
+
+    def _save_request(self, what: str, night: str, gear: list):
+        """The options and title of a saved run of `what` ("sky", "plan", "frame", else the eclipses); None
+        when it needs a target and none is typed."""
+        if what == "sky":
+            return self._sky_request(night, gear)
+        if what == "plan":
+            name = self.target.text().strip()
+            if not name:
+                return None
+            return {"--target": [name], "--start": night, "--days": str(self.days.value()), "--gear": gear}, \
+                f"Plan {name}"
+        if what == "frame":
+            return self._frame_request(night, gear)
+        return {"--start": night, "--months": str(self.months.value())}, f"Eclipses from {night}"
+
+    def _sky_request(self, night: str, gear: list):
+        """What's up tonight (or at the slider's time): the options and title."""
+        t = self._slider_time() if self.at_time.isChecked() else None
+        kinds = self._kinds()
+        opts = {"--start": night, "--time": t.strftime("%H:%M") if t else None,
+                "--kind": kinds if len(kinds) < len(self.kind_boxes) else [], "--gear": gear,
+                "--min-alt": str(self.min_alt.value()), "--limit": str(self.limit.value()),
+                "--offline": True if self.offline.isChecked() else None}
+        return opts, f"What's up {night}" + (f" {t:%H:%M}" if t else "")
+
+    def _frame_request(self, night: str, gear: list):
+        """A framing of the typed target (the chosen setup first): the options and title; None without a
+        target."""
+        name = self.f_target.text().strip()
+        if not name:
+            return None
+        setup = self.f_setup.currentData()
+        fgear = ([setup] + [g for g in gear if g != setup]) if setup else gear
+        opts = {"--target": [name], "--start": night, "--gear": fgear, "--angle": str(self.f_angle_box.value()),
+                "--panels": self._panels(), "--overlap": str(self.f_overlap.value()),
+                "--survey": self.f_survey.currentData(), "--offline": True if self.offline.isChecked() else None}
+        return opts, f"Frame {name}"
 
     @staticmethod
     def _tonight() -> QDate:
