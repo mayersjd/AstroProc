@@ -1,1 +1,0 @@
-- Split the disc tools' process status out of the stage summary; it reports the same (#104).
