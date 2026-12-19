@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.141
+
+- Split the star colour report out of the finish's star colour step; it reports the same (#104).
+
 ## 1.27.140
 
 - Split how the finish settings' named choices are checked into one helper; they resolve the same (#104).
