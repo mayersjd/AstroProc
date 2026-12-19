@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.127
+
+- Internal: the --only selector's lookup of named mosaics and colour sets is its own helper, with no change in what is selected (part of #104).
+
 ## 1.27.126
 
 - Internal: the mosaic grouping's panel test and its break between mosaics each have their own helper, with no change in the mosaics found (part of #104).
