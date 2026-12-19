@@ -148,16 +148,7 @@ def solve(astap: str, lum_half: np.ndarray, name: str, workdir: Path, scale_half
     base = workdir / name
     for ext in (".ini", ".wcs"):
         (Path(str(base) + ext)).unlink(missing_ok=True)
-    cmd = [astap, "-f", str(fits), "-o", str(base), "-z", "0"]
-    if scale_half:
-        cmd += ["-fov", f"{img.shape[0] * scale_half / 3600:.4f}"]
-    else:
-        cmd += ["-fov", "0"]
-    if ra_deg is not None and dec_deg is not None:
-        cmd += ["-ra", f"{(ra_deg / 15.0) % 24:.5f}", "-spd", f"{dec_deg + 90:.5f}", "-r", f"{radius_deg:g}"]
-    else:
-        cmd += ["-r", "180"]
-    cmd += extra or []
+    cmd = _astap_command(astap, fits, base, img.shape[0], scale_half, ra_deg, dec_deg, radius_deg, extra)
     try:
         cp = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -173,18 +164,41 @@ def solve(astap: str, lum_half: np.ndarray, name: str, workdir: Path, scale_half
         return None, f"not solved ({k.get('ERROR') or k.get('WARNING') or 'no match'})"
     w = wcs_from_keys(k)
     if w is None:
-        wcs_file = Path(str(base) + ".wcs")
-        if wcs_file.exists():
-            from .readers import read_fits_header
-            try:
-                w = wcs_from_keys(read_fits_header(wcs_file)[0])
-            except (OSError, ValueError, KeyError):
-                w = None
+        w = _wcs_file_solution(base)
     if w is None:
         return None, "solution not readable"
     if not os.environ.get("COMETPROC_KEEP_SOLVE"):
         fits.unlink(missing_ok=True)
     return w, "solved"
+
+
+def _astap_command(astap: str, fits: Path, base: Path, rows: int, scale_half: float | None,
+                   ra_deg: float | None, dec_deg: float | None, radius_deg: float,
+                   extra: list[str] | None) -> list[str]:
+    """ASTAP's command line: the field of view from the scale (else let ASTAP find it), and a
+    search around ra/dec within radius_deg when both are known (else the whole sky)."""
+    cmd = [astap, "-f", str(fits), "-o", str(base), "-z", "0"]
+    if scale_half:
+        cmd += ["-fov", f"{rows * scale_half / 3600:.4f}"]
+    else:
+        cmd += ["-fov", "0"]
+    if ra_deg is not None and dec_deg is not None:
+        cmd += ["-ra", f"{(ra_deg / 15.0) % 24:.5f}", "-spd", f"{dec_deg + 90:.5f}", "-r", f"{radius_deg:g}"]
+    else:
+        cmd += ["-r", "180"]
+    return cmd + (extra or [])
+
+
+def _wcs_file_solution(base: Path) -> WCS | None:
+    """The solution from ASTAP's .wcs file, when its .ini had none readable."""
+    wcs_file = Path(str(base) + ".wcs")
+    if not wcs_file.exists():
+        return None
+    from .readers import read_fits_header
+    try:
+        return wcs_from_keys(read_fits_header(wcs_file)[0])
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def transform_between(w_src: WCS, w_dst: WCS, shape: tuple[int, int]) -> np.ndarray:
