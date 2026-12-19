@@ -270,14 +270,16 @@ def _night_runs(nt: _Night, lim: dict):
     return m_stars, runs(m_sky), runs(m_tr), runs(m_fw), runs(m_el)
 
 
+def _overlapping(runs, sp) -> list:
+    """The runs that overlap the run sp."""
+    return [r for r in runs if _overlap(r, sp)]
+
+
 def _star_event(nt: _Night, sp, r_sky, r_tr, r_el, r_fw, used) -> tuple[int, dict]:
     """One run of too few stars, named by what came with it: elongated stars, a bright sky or dimmed
     stars, swollen stars, or nothing else. The runs it explains go into used."""
     fall = 1 - nt.peak("stars", sp, np.min) / nt.base_s
-    sky = [r for r in r_sky if _overlap(r, sp)]
-    tr = [r for r in r_tr if _overlap(r, sp)]
-    el = [r for r in r_el if _overlap(r, sp)]
-    fw = [r for r in r_fw if _overlap(r, sp)]
+    sky, tr, el, fw = (_overlapping(runs, sp) for runs in (r_sky, r_tr, r_el, r_fw))
     when = nt.when(sp)
     if el:
         used.update(("elong", r) for r in el)
