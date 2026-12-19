@@ -139,7 +139,6 @@ def spots(rel: np.ndarray, valid: np.ndarray | None = None, smooth_px: float | N
     noise, at least min_radius x the width across. Returns {"dark": [...], "bright": [...],
     "threshold", "noise"}, each spot {"x", "y" (shares of the width and height), "where",
     "radius_px", "depth" (the deepest share, negative for dark), "mean"} in the map's pixels."""
-    from scipy import ndimage
     rel = np.asarray(rel, np.float32)
     valid = np.isfinite(rel) if valid is None else (np.asarray(valid, bool) & np.isfinite(rel))
     if valid.sum() < 0.2 * rel.size:
@@ -167,28 +166,37 @@ def spots(rel: np.ndarray, valid: np.ndarray | None = None, smooth_px: float | N
     out = {"threshold": round(thr, 5), "noise": round(noise, 6)}
     min_area = math.pi * r_min ** 2
     for name, sel in (("dark", d < -thr_map), ("bright", d > thr_map)):
-        sel &= valid
-        lab, n = ndimage.label(sel)
-        found = []
-        if n:
-            for i, sl in enumerate(ndimage.find_objects(lab), 1):
-                if sl is None:
-                    continue
-                mine = lab[sl] == i
-                a = int(mine.sum())
-                if a < min_area:
-                    continue
-                ys, xs = np.nonzero(mine)
-                vals = d[sl][mine]
-                ys, xs = ys + sl[0].start, xs + sl[1].start
-                peak = float(vals.min() if name == "dark" else vals.max())
-                cx, cy = float(xs.mean()) / w, float(ys.mean()) / h
-                found.append({"x": round(cx, 3), "y": round(cy, 3), "where": where(cx, cy),
-                              "radius_px": round(k * math.sqrt(a / math.pi), 1), "depth": round(peak, 4),
-                              "mean": round(float(vals.mean()), 4)})
+        found = _spot_areas(d, sel & valid, name == "dark", k, min_area)
         found.sort(key=lambda s: -s["radius_px"] ** 2 * abs(s["depth"]))
         out[name] = found[:max_spots]
     return out
+
+
+def _spot_areas(d: np.ndarray, sel: np.ndarray, dark: bool, k: int, min_area: float) -> list[dict]:
+    """The connected areas of `sel` at least min_area pixels in size, as spots of `d` (spots' docstring
+    says what each holds; k is how many original pixels one of d's pixels covers)."""
+    from scipy import ndimage
+    h, w = d.shape
+    lab, n = ndimage.label(sel)
+    found = []
+    if not n:
+        return found
+    for i, sl in enumerate(ndimage.find_objects(lab), 1):
+        if sl is None:
+            continue
+        mine = lab[sl] == i
+        a = int(mine.sum())
+        if a < min_area:
+            continue
+        ys, xs = np.nonzero(mine)
+        vals = d[sl][mine]
+        ys, xs = ys + sl[0].start, xs + sl[1].start
+        peak = float(vals.min() if dark else vals.max())
+        cx, cy = float(xs.mean()) / w, float(ys.mean()) / h
+        found.append({"x": round(cx, 3), "y": round(cy, 3), "where": where(cx, cy),
+                      "radius_px": round(k * math.sqrt(a / math.pi), 1), "depth": round(peak, 4),
+                      "mean": round(float(vals.mean()), 4)})
+    return found
 
 
 def _superpixel_lum(mosaic: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
