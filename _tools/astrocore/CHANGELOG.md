@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.157
+
+- Split the sample-run comparison's "did this value move" test into smaller steps; it decides the same (#104).
+
 ## 1.27.156
 
 - Split the sample-run comparison's JSON differ into smaller steps; it lists the same changes (#104).
