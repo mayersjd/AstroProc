@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.38
+
+- Internal: the console sets job options through a table and two small helpers, with no change in what a command line does (part of #104).
+
 ## 1.30.37
 
 - Internal: the packaged program's self-test checks its icons and writes its report in their own helpers, with no change in its output (part of #104).
