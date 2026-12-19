@@ -1,0 +1,1 @@
+- Internal: the image scale check's recording of the measured scale and its message each have their own helper, with no change in what is recorded or said (part of #104).

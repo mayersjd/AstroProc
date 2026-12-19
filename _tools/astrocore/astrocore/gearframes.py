@@ -265,17 +265,11 @@ def scale_check(entry: dict, measured: float | None, how: str, binned: int = 1,
     picked, unsettled = settle(entry, measured, how, binned)
     exp, pu = entry.get("expected_scale_arcsec_px"), entry.get("pixel_um")
     if unsettled:
-        entry["measured_scale_arcsec_px"] = round(measured, 4)
-        entry["measured_from"] = how
-        if pu:
-            entry["implied_focal_mm"] = round(206.265 * pu * binned / measured)
+        _record_measured(entry, measured, how, binned, pu)
         return unsettled
     if not exp and not record_without_expected:
         return None
-    entry["measured_scale_arcsec_px"] = round(measured, 4)
-    entry["measured_from"] = how
-    if pu:
-        entry["implied_focal_mm"] = round(206.265 * pu * binned / measured)
+    _record_measured(entry, measured, how, binned, pu)
     if not exp:
         return None
     exp = exp * binned
@@ -285,6 +279,19 @@ def scale_check(entry: dict, measured: float | None, how: str, binned: int = 1,
         return None
     if picked and abs(off) <= gear_module().PICK_TOLERANCE:
         return None                        # the scale chose this setup: it is the nearest, if not on its nominal
+    return _scale_message(entry, measured, how, binned, pu, exp, off)
+
+
+def _record_measured(entry: dict, measured: float, how: str, binned: int, pu) -> None:
+    """Put the measured scale, where it came from and the focal length it implies in the entry."""
+    entry["measured_scale_arcsec_px"] = round(measured, 4)
+    entry["measured_from"] = how
+    if pu:
+        entry["implied_focal_mm"] = round(206.265 * pu * binned / measured)
+
+
+def _scale_message(entry: dict, measured: float, how: str, binned: int, pu, exp: float, off: float) -> str:
+    """scale_check's message for a measured scale off the expected one (exp, already binned) by off."""
     what = f"'{entry['setup']}'" if entry.get("setup") else "the EXIF focal length"
     msg = (f"the image scale measured from {how} is {measured:.3f}\"/px, {abs(off) * 100:.0f}% "
            f"{'coarser' if off > 0 else 'finer'} than {what} gives ({exp:.3f}\"/px at {entry.get('focal_mm') or 0:.0f} mm)")
