@@ -157,16 +157,23 @@ def _moved(a, b) -> bool:
     if isinstance(a, bool) or isinstance(b, bool):
         return a != b
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
-            return False
-        tol = max(NUMBER_FLOOR, NUMBER_CHANGE * max(abs(a), abs(b)))
-        return abs(a - b) > tol
-    if isinstance(a, str) and isinstance(b, str):
-        if _ISO.match(a) and _ISO.match(b):
-            return False
-        if _PATH.search(a) and _PATH.search(b):
-            return False                       # folders differ from run to run
+        return _number_moved(a, b)
+    if isinstance(a, str) and isinstance(b, str) and _both_vary(a, b):
+        return False
     return a != b
+
+
+def _number_moved(a: float, b: float) -> bool:
+    """Two numbers differ by more than the tolerance (two NaNs are the same)."""
+    if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
+        return False
+    tol = max(NUMBER_FLOOR, NUMBER_CHANGE * max(abs(a), abs(b)))
+    return abs(a - b) > tol
+
+
+def _both_vary(a: str, b: str) -> bool:
+    """Two texts that are both times, or both paths: those differ from run to run."""
+    return bool((_ISO.match(a) and _ISO.match(b)) or (_PATH.search(a) and _PATH.search(b)))
 
 
 def _show(v) -> str:

@@ -1,0 +1,1 @@
+- Split the sample-run comparison's "did this value move" test into smaller steps; it decides the same (#104).
