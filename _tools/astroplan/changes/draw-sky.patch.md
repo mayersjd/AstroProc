@@ -1,0 +1,1 @@
+- Split the target chart's sky into smaller steps; it draws the same stars, planets and path (#104).
