@@ -1,0 +1,1 @@
+- Split the light path's "does the picture disagree with the filter" test out of the choice; it chooses and warns the same (#104).
