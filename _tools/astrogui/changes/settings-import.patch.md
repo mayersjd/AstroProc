@@ -1,0 +1,1 @@
+- Internal: importing settings reads the file, and asks about another tool's settings, in their own methods, with no change in what it does (part of #104).
