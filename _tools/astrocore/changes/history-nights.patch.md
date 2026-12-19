@@ -1,0 +1,1 @@
+- Split how the optics history folds a night's light groups into one entry; the nights are the same (#104).

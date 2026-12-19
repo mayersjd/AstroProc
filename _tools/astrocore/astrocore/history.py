@@ -216,26 +216,28 @@ def nights(rows: list[dict]) -> list[dict]:
     by: dict[str, list[dict]] = {}
     for r in rows:
         by.setdefault(str(r.get("night", "")), []).append(r)
-    out = []
-    for night in sorted(by):
-        rs = by[night]
-        main = max(rs, key=lambda r: _f(r.get("frames"), 0.0))
-        d = dict(main)
+    return [_one_night(by[night]) for night in sorted(by)]
 
-        def wmean(k):
-            pairs = [(_f(r.get(k)), max(_f(r.get("frames"), 1.0), 1.0)) for r in rs]  # noqa: B023 (used in this iteration)
-            pairs = [(v, w) for v, w in pairs if math.isfinite(v)]
-            return sum(v * w for v, w in pairs) / sum(w for _v, w in pairs) if pairs else float("nan")
-        for k in ("fwhm_px", "fwhm_arcsec", "elongation", "altitude_deg", "moon_illumination", "moon_altitude_deg",
-                  "moon_separation_deg"):
-            d[k] = wmean(k)
-        if any(not math.isfinite(_f(r.get("fwhm_arcsec"))) for r in rs):
-            d["fwhm_arcsec"] = float("nan")
-        d["frames"] = sum(_f(r.get("frames"), 0.0) for r in rs)
-        d["start"] = min(str(r.get("start", "")) for r in rs)
-        d["groups"] = len(rs)
-        out.append(d)
-    return out
+
+def _frame_weighted(rs: list[dict], k: str) -> float:
+    """The frame-weighted mean of `k` over a night's groups (NaN when none has it)."""
+    pairs = [(_f(r.get(k)), max(_f(r.get("frames"), 1.0), 1.0)) for r in rs]
+    pairs = [(v, w) for v, w in pairs if math.isfinite(v)]
+    return sum(v * w for v, w in pairs) / sum(w for _v, w in pairs) if pairs else float("nan")
+
+
+def _one_night(rs: list[dict]) -> dict:
+    """A night's groups as one entry (see `nights`)."""
+    d = dict(max(rs, key=lambda r: _f(r.get("frames"), 0.0)))
+    for k in ("fwhm_px", "fwhm_arcsec", "elongation", "altitude_deg", "moon_illumination", "moon_altitude_deg",
+              "moon_separation_deg"):
+        d[k] = _frame_weighted(rs, k)
+    if any(not math.isfinite(_f(r.get("fwhm_arcsec"))) for r in rs):
+        d["fwhm_arcsec"] = float("nan")
+    d["frames"] = sum(_f(r.get("frames"), 0.0) for r in rs)
+    d["start"] = min(str(r.get("start", "")) for r in rs)
+    d["groups"] = len(rs)
+    return d
 
 
 def size_metric(rows: list[dict]) -> tuple[str, str]:
