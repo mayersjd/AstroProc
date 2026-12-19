@@ -1,1 +1,0 @@
-- Internal: the night health report's per-group summary and its focus and temperature trends each have their own helper, with no change in the report (part of #104).
