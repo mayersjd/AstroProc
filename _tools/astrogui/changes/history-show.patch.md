@@ -1,1 +1,0 @@
-- Internal: the optics history window's findings, baseline and sessions table each have their own helper, with no change in what it shows (part of #104).
