@@ -475,16 +475,13 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     clipped = flat_top > 0.15
     if clipped:
         report["overexposed"] = round(flat_top, 3)
-    sharpening = pc["sharpen"] != "none" and bool(inner.any())
-    faithful_sharpen = sharpening and faithful_style
-    if faithful_style:
-        sharpening = False
+    sharpening, faithful_sharpen = _sharpen_modes(pc, inner, faithful_style)
     k = par["noise_k"] * float(pc["denoise"]) ** 2
     nlum = to_lum(noise) if noise is not None else None
     wl = signal_weight(lum, nlum, inner, k) if sharpening else None
     strength, black, cut = par["strength"], par["black"], par["cut"]
     amount = float(np.clip(pc.get("adapt", 0.5), 0.0, 1.0))
-    if sharpening and ref is not None and same_planet and ref.get("targets") and amount > 0 and not clipped:
+    if sharpening and amount > 0 and not clipped and _reference_applies(ref, same_planet):
         strength, black = _fit_to_reference(lum, geo, wl, par, ref, amount, lossy, report)
     chroma_ratio = par["chroma_strength"] / max(par["strength"], 1e-6)
     strength *= float(pc["sharpen_strength"])
@@ -492,11 +489,27 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     if psf:
         strength = _small_disc_sharpening(strength, lum, psf, report)
     if clipped:
-        # a flat-topped disc is overexposed: there is no detail under the flat part, and its edge
-        # would be sharpened into rings
-        strength *= 0.35
-        report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
+        strength = _gentle_for_overexposed(strength, flat_top, report)
     return black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl
+
+
+def _sharpen_modes(pc: dict, inner, faithful_style: bool) -> tuple[bool, bool]:
+    """(the usual sharpening, the faithful style's own): sharpening is on with a disc to sharpen, and
+    the faithful style sharpens its own way instead."""
+    sharpening = pc["sharpen"] != "none" and bool(inner.any())
+    return sharpening and not faithful_style, sharpening and faithful_style
+
+
+def _reference_applies(ref, same_planet: bool) -> bool:
+    """A reference look to fit to: one for this planet, with targets."""
+    return bool(ref is not None and same_planet and ref.get("targets"))
+
+
+def _gentle_for_overexposed(strength: float, flat_top: float, report: dict) -> float:
+    """A flat-topped disc is overexposed: there is no detail under the flat part, and its edge would be
+    sharpened into rings, so it is sharpened gently."""
+    report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
+    return strength * 0.35
 
 
 def _flat_top(img, core, color) -> float:
