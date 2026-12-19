@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.28
+
+- Split the removal of detections that stay put on the sensor into smaller steps; it removes the same (#104).
+
 ## 0.29.27
 
 - Split the comet chart's lines and the compare sheet into smaller steps; they come out the same (#104).
