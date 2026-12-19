@@ -1,0 +1,1 @@
+- Split reading a Gaia answer from VizieR into smaller steps; it reads the same stars (#104).
