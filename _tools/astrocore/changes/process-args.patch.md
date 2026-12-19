@@ -1,1 +1,0 @@
-- Split the disc tools' --only and --out check into smaller steps; it reports the same problems (#104).
