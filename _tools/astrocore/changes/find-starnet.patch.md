@@ -1,0 +1,1 @@
+- Split the StarNet finder's list of usual folders out of it; it finds the same program (#104).

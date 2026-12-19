@@ -46,11 +46,9 @@ def mode_of(value, warn=None) -> str:
     return m
 
 
-def find_starnet(fs: dict, library: Path | None) -> str | None:
-    """StarNet's command-line program: finish.starnet_path, else the usual places, else PATH."""
-    p = fs.get("starnet_path")
-    if p:
-        return p if Path(p).exists() else None
+def _starnet_places(library: Path | None) -> list[Path]:
+    """The folders StarNet is usually unpacked to: the library's _tools (and its StarNet* folders),
+    then Program Files and the user's programs."""
     places: list[Path] = []
     if library is not None:
         tools = library / "_tools"
@@ -61,7 +59,15 @@ def find_starnet(fs: dict, library: Path | None) -> str | None:
         if os.environ.get(env):
             base = Path(os.environ[env])
             places += [base / "StarNet", base / "StarNetv2CLI", base / "Programs" / "StarNet"]
-    for d in places:
+    return places
+
+
+def find_starnet(fs: dict, library: Path | None) -> str | None:
+    """StarNet's command-line program: finish.starnet_path, else the usual places, else PATH."""
+    p = fs.get("starnet_path")
+    if p:
+        return p if Path(p).exists() else None
+    for d in _starnet_places(library):
         for n in NAMES:
             if (d / n).is_file():
                 return str(d / n)
