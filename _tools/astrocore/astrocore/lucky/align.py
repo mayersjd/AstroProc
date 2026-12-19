@@ -167,6 +167,22 @@ def outline_centre(ch, box):
     return float(ccx + x0), float(ccy + y0)
 
 
+def _disc_box(xs, ys, ext: int, shape) -> tuple[int, int, int, int]:
+    """(y0, y1, x0, x1): the disc's pixels with a margin of about a third of its size, inside the frame."""
+    pad = int(0.35 * ext) + 8
+    h, w = shape
+    return max(0, ys.min() - pad), min(h, ys.max() + pad + 1), max(0, xs.min() - pad), min(w, xs.max() + pad + 1)
+
+
+def _disc_centres(ref, ch, box) -> tuple:
+    """(the reference's centre, the channel's, "outline"), from their disc outlines; their centroids
+    ("centroid") when an outline can't be found."""
+    cr, cc = outline_centre(ref, box), outline_centre(ch, box)
+    if cr is None or cc is None:
+        return _centroid(ref, box), _centroid(ch, box), "centroid"
+    return cr, cc, "outline"
+
+
 def rgb_shift(ref, ch, mask):
     """Shift of one colour channel against the reference (green): phase correlation on the planet's
     own box, checked against the channels' disc outlines (outline_centre; their centroids when an
@@ -178,14 +194,17 @@ def rgb_shift(ref, ch, mask):
     if len(xs) < 20:
         return None, None, "no disc"
     ext = max(np.ptp(xs), np.ptp(ys)) + 1
-    pad = int(0.35 * ext) + 8
-    h, w = ref.shape
-    box = (max(0, ys.min() - pad), min(h, ys.max() + pad + 1), max(0, xs.min() - pad), min(w, xs.max() + pad + 1))
+    box = _disc_box(xs, ys, ext, ref.shape)
     y0, y1, x0, x1 = box
     dx, dy, q = Registrar(ref[y0:y1, x0:x1]).shift(ch[y0:y1, x0:x1])
-    cr, cc, how = outline_centre(ref, box), outline_centre(ch, box), "outline"
-    if cr is None or cc is None:
-        cr, cc, how = _centroid(ref, box), _centroid(ch, box), "centroid"
+    cr, cc, how = _disc_centres(ref, ch, box)
+    return _checked_shift(dx, dy, q, cr, cc, how, ext)
+
+
+def _checked_shift(dx: float, dy: float, q: float, cr, cc, how: str, ext: int) -> tuple:
+    """The correlation's shift (dx, dy; quality q) checked against the discs' centres (cr, cc, found by
+    `how`): the centres' shift when the correlation is weak or disagrees with them; None, None and why
+    when the shift is too large or unreliable."""
     limit = max(8.0, 0.08 * ext)
     if cr is not None and cc is not None:
         cdx, cdy = cc[0] - cr[0], cc[1] - cr[1]
