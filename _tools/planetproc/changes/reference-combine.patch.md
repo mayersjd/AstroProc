@@ -1,0 +1,1 @@
+- Split how a planet reference averages its pairs into smaller steps; it averages them the same (#104).
