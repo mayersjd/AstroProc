@@ -1,1 +1,0 @@
-- Split the FITS axis and colour check out of the capture reader's header pass; it reads the same files (#104).
