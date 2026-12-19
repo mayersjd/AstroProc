@@ -1,0 +1,1 @@
+- Internal: the finish's choice of the disc's target colour is its own helper, with no change in the colour chosen (part of #104).

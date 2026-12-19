@@ -379,6 +379,21 @@ def adapt_to_reference(lum, geo, weights, par, targets, amount):
     return strength, black, rep
 
 
+def _wb_target(params, pc: dict, planet: str, planet_prof: dict, ref, same_planet: bool):
+    """The disc's target colour and where it came from: the planet's true colour in sunlight (its
+    published albedos, as the faithful finish), or with white_balance "reference" the hand results'
+    (whose blue zones are a tint); given params win."""
+    wb_target = faithful.true_colour(planet) or planet_prof.get("wb_target")
+    wb_from = "true colour" if faithful.true_colour(planet) else "planet profile"
+    if params is not None and params.get("wb_target"):
+        return params["wb_target"], "given"
+    if pc["white_balance"] == "reference":
+        if ref is not None and same_planet and ref.get("wb_target"):
+            return ref["wb_target"], "reference"
+        return planet_prof.get("wb_target"), "planet profile"
+    return wb_target, wb_from
+
+
 def _look(faithful_style, params, pc, planet, planet_prof, report):
     """The look: a reference's values or the built-in filter, and the disc's target colour."""
     # ---- the look: a reference's values, or the built-in filter
@@ -389,17 +404,7 @@ def _look(faithful_style, params, pc, planet, planet_prof, report):
         report["reference"] = {"name": ref.get("name"), "planet": ref.get("planet"), "for_this_planet": same_planet}
     if params is not None:
         par.update({k: v for k, v in params.items() if k != "wb_target"})
-    # the disc's colour: the planet's true colour in sunlight (its published albedos, as the faithful
-    # finish), or with white_balance "reference" the hand results' (whose blue zones are a tint)
-    wb_target = faithful.true_colour(planet) or planet_prof.get("wb_target")
-    wb_from = "true colour" if faithful.true_colour(planet) else "planet profile"
-    if params is not None and params.get("wb_target"):
-        wb_target, wb_from = params["wb_target"], "given"
-    elif pc["white_balance"] == "reference":
-        if ref is not None and same_planet and ref.get("wb_target"):
-            wb_target, wb_from = ref["wb_target"], "reference"
-        else:
-            wb_target, wb_from = planet_prof.get("wb_target"), "planet profile"
+    wb_target, wb_from = _wb_target(params, pc, planet, planet_prof, ref, same_planet)
     if faithful_style:
         ref, same_planet = None, False
         report.pop("reference", None)
