@@ -47,20 +47,34 @@ def _ticks_to_unix(t):
 
 
 # --------------------------------------------------------------------------- SER
+def _read_ser_header(path, name):
+    """A SER file's 178-byte header: (colour id, width, height, bit depth, frame count,
+    (observer, instrument, telescope), UTC date ticks). `name` is the path as given, for the error."""
+    with open(path, "rb") as f:
+        hdr = f.read(178)
+    if len(hdr) < 178 or not hdr[:6].startswith(b"LUCAM-"):
+        raise ValueError(f"{name}: not a SER file")
+    (_lu, color, _le, w, h, depth, n) = struct.unpack("<7i", hdr[14:42])
+    names = tuple(hdr[a:b].split(b"\0")[0].decode("latin1").strip()
+                  for a, b in ((42, 82), (82, 122), (122, 162)))
+    _dt_local, dt_utc = struct.unpack("<2q", hdr[162:178])
+    return color, w, h, depth, n, names, dt_utc
+
+
+def _ser_colour(color, bayer_override):
+    """A SER colour id's Bayer pattern (or the override) and its RGB/BGR order, each None when not one."""
+    cfa = _SER_COLOR.get(color)
+    bayer = bayer_override or (cfa if cfa in ("RGGB", "GRBG", "GBRG", "BGGR") else None)
+    return bayer, (cfa if cfa in ("RGB", "BGR") else None)
+
+
 class SerSource:
     kind = "ser"
 
     def __init__(self, path, bayer_override=None):
         self.path = Path(path)
-        with open(self.path, "rb") as f:
-            hdr = f.read(178)
-        if len(hdr) < 178 or not hdr[:6].startswith(b"LUCAM-"):
-            raise ValueError(f"{path}: not a SER file")
-        (_lu, color, le, w, h, depth, n) = struct.unpack("<7i", hdr[14:42])
-        self.observer = hdr[42:82].split(b"\0")[0].decode("latin1").strip()
-        self.instrument = hdr[82:122].split(b"\0")[0].decode("latin1").strip()
-        self.telescope = hdr[122:162].split(b"\0")[0].decode("latin1").strip()
-        dt_local, dt_utc = struct.unpack("<2q", hdr[162:178])
+        color, w, h, depth, n, names, dt_utc = _read_ser_header(self.path, path)
+        self.observer, self.instrument, self.telescope = names
         self.width, self.height, self.depth = w, h, depth
         self.color_id = color
         planes = 3 if color in (100, 101) else 1
@@ -73,9 +87,7 @@ class SerSource:
             n = int(avail)
         self.n_frames = int(n)
         self.channels = planes
-        cfa = _SER_COLOR.get(color)
-        self.bayer = bayer_override or (cfa if cfa in ("RGGB", "GRBG", "GBRG", "BGGR") else None)
-        self._rgb_order = cfa if cfa in ("RGB", "BGR") else None
+        self.bayer, self._rgb_order = _ser_colour(color, bayer_override)
         # Most writers (SharpCap, FireCapture) store 16-bit little-endian whatever the flag says.
         dtype = np.dtype("<u2") if bpp == 2 else np.dtype("u1")
         shape = (self.n_frames, h, w, planes) if planes == 3 else (self.n_frames, h, w)
