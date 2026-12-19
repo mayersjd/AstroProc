@@ -376,15 +376,17 @@ def _vote_pairs(s_xy: np.ndarray, d_xy: np.ndarray, inv_tol: float) -> np.ndarra
     di, dv = _triangles(d_xy)
     if len(si) == 0 or len(di) == 0:
         return None
-    tree = cKDTree(di)
     votes: Counter = Counter()
-    for a, hits in enumerate(tree.query_ball_point(si, r=inv_tol)):
+    for a, hits in enumerate(cKDTree(di).query_ball_point(si, r=inv_tol)):
         for b in hits:
             for va, vb in zip(sv[a], dv[b], strict=True):
                 votes[(int(va), int(vb))] += 1
-    if not votes:
-        return None
-    # the strongest vote per source star, then RANSAC over minimal pairs
+    return _strongest_pairs(votes) if votes else None
+
+
+def _strongest_pairs(votes: Counter) -> np.ndarray | None:
+    """The strongest vote per source star (then RANSAC goes over minimal pairs): those with two votes or
+    more when at least three do, else all; None when fewer than three."""
     by_src: dict[int, tuple[int, int]] = {}
     for (a, b), v in votes.most_common():
         if a not in by_src:

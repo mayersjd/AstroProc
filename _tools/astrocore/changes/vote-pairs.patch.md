@@ -1,0 +1,1 @@
+- Split the star matcher's pick of the strongest pairs out of its triangle voting; it matches the same stars (#104).
