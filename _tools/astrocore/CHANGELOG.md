@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.143
+
+- Split how the health report picks and lays out a night's lights; it reads the same (#104).
+
 ## 1.27.142
 
 - Split the focus and temperature table's rows out of the health report section; it reads the same (#104).

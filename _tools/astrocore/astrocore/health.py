@@ -497,24 +497,31 @@ def night_rows(out: Path) -> tuple[list[dict], dt.datetime | None, dict]:
             man = list(csv.DictReader(fh))
     except OSError:
         return [], None, {}
-    # lights and rejected lights (not the 'darks' that caught light, which the inventory rejects too)
-    lights = [r for r in man if r.get("cls") in ("light", "reject") and _time(r.get("timestamp"))
-              and "not used as a dark" not in (r.get("notes") or "")]
+    lights = _night_lights(man)
     if not lights:
         return [], None, {}
     t0 = min(_time(r["timestamp"]) for r in lights)
     reg = registration(out)
-    rows = []
-    for r in lights:
-        name = Path(r["path"]).name
-        g = reg.get(name, {})
-        rows.append({"name": name, "group": r.get("group") or "", "cls": r.get("cls"),
-                     "t": (_time(r["timestamp"]) - t0).total_seconds(),
-                     "stars": _f(r.get("stars")), "fwhm": _f(r.get("fwhm_px")), "elong": _f(r.get("elong")),
-                     "sky": _f(r.get("sky")), "temp": _f(r.get("temperature_c")), **g})
+    rows = [_light_row(r, t0, reg) for r in lights]
     counts = {"lights": sum(r["cls"] == "light" for r in lights), "rejected": sum(r["cls"] == "reject" for r in lights),
               "registered": sum(1 for r in rows if "x" in r)}
     return sorted(rows, key=lambda r: r["t"]), t0, counts
+
+
+def _night_lights(man: list[dict]) -> list[dict]:
+    """The manifest's lights and rejected lights with a time (not the 'darks' that caught light,
+    which the inventory rejects too)."""
+    return [r for r in man if r.get("cls") in ("light", "reject") and _time(r.get("timestamp"))
+            and "not used as a dark" not in (r.get("notes") or "")]
+
+
+def _light_row(r: dict, t0: dt.datetime, reg: dict) -> dict:
+    """One light's row: its manifest numbers, seconds since the night's first light, and its registration."""
+    name = Path(r["path"]).name
+    return {"name": name, "group": r.get("group") or "", "cls": r.get("cls"),
+            "t": (_time(r["timestamp"]) - t0).total_seconds(),
+            "stars": _f(r.get("stars")), "fwhm": _f(r.get("fwhm_px")), "elong": _f(r.get("elong")),
+            "sky": _f(r.get("sky")), "temp": _f(r.get("temperature_c")), **reg.get(name, {})}
 
 
 def _registered_frames(out: Path) -> list[dict]:
