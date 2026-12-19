@@ -1,0 +1,1 @@
+- Split the batch rotation smoothing into smaller steps; it smooths the same (#104).
