@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.133
+
+- Internal: the local debanding measures each channel in its own helper, with no change in the result (part of #104).
+
 ## 1.27.132
 
 - Internal: debanding's row and column measurements are their own helpers, with no change in the result (part of #104).
