@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.107
+
+- Internal: the calibration library's role check (bias, dark, flat, dark flat) is its own helper, with no change in which sets are offered or their order (part of #104).
+
 ## 1.27.106
 
 - Internal: the preset command's actions (save, delete, export and the rest) each have their own helper, with no change in what the command does (part of #104).
