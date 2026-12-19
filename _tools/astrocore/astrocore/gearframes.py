@@ -97,22 +97,29 @@ def disagreements(s, cam: str, f: float | None, k: int) -> list[str]:
     if cam and G.norm_model(cam) not in names:
         out.append(f"{n(k)} {'is' if k == 1 else 'are'} from a {cam}, but '{s.name}' uses the {s.camera_name}")
     if s.is_lens:
-        if not f:
-            out.append(f"{n(k)} {'has' if k == 1 else 'have'} no lens focal length in EXIF, but '{s.name}' is a lens "
-                       f"setup ({s.native_focal_mm:.0f} mm): a telescope?")
-        elif s.zoom:
-            lo, hi = s.zoom
-            if not lo * (1 - G.FOCAL_TOLERANCE) <= f <= hi * (1 + G.FOCAL_TOLERANCE):
-                out.append(f"{n(k)} {'was' if k == 1 else 'were'} taken at {f:g} mm, outside '{s.name}''s zoom "
-                           f"({lo:.0f}-{hi:.0f} mm)")
-        elif abs(f - s.native_focal_mm) > G.FOCAL_TOLERANCE * s.native_focal_mm:
-            out.append(f"{n(k)} {'was' if k == 1 else 'were'} taken at {f:g} mm, but '{s.name}''s lens is "
-                       f"{s.native_focal_mm:.0f} mm")
+        out += _lens_disagreements(G, s, f, k)
     elif f:
         why = G.scope_focal_mismatch(s, f, one=k == 1)
         if why:
             out.append(f"{n(k)} {'has' if k == 1 else 'have'} {why}")
     return out
+
+
+def _lens_disagreements(G, s, f: float | None, k: int) -> list[str]:
+    """What about k frames' focal length doesn't fit the lens setup s (gear module G)."""
+    if not f:
+        return [f"{n(k)} {'has' if k == 1 else 'have'} no lens focal length in EXIF, but '{s.name}' is a lens "
+                f"setup ({s.native_focal_mm:.0f} mm): a telescope?"]
+    if s.zoom:
+        lo, hi = s.zoom
+        if not lo * (1 - G.FOCAL_TOLERANCE) <= f <= hi * (1 + G.FOCAL_TOLERANCE):
+            return [f"{n(k)} {'was' if k == 1 else 'were'} taken at {f:g} mm, outside '{s.name}''s zoom "
+                    f"({lo:.0f}-{hi:.0f} mm)"]
+        return []
+    if abs(f - s.native_focal_mm) > G.FOCAL_TOLERANCE * s.native_focal_mm:
+        return [f"{n(k)} {'was' if k == 1 else 'were'} taken at {f:g} mm, but '{s.name}''s lens is "
+                f"{s.native_focal_mm:.0f} mm"]
+    return []
 
 
 def chosen_disagreements(s, combos: Counter) -> list[str]:
