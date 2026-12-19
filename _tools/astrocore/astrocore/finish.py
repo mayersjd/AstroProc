@@ -195,35 +195,17 @@ def _deband_local(rgb: np.ndarray, valid: np.ndarray, name: str, scale: float, t
     sx, sy = (sig_along / d, 0.3) if name == "rows" else (0.3, sig_along / d)
     ax, ay = (0.3, scale / 4) if name == "rows" else (scale / 4, 0.3)
     hs, ws = small[1], small[0]
-    rot = cv2.getRotationMatrix2D((ws / 2, hs / 2), 45, 1.0)
-
-    def windowed(a, ok):
-        num = cv2.GaussianBlur(a, (0, 0), sigmaX=sx, sigmaY=sy)
-        den = cv2.GaussianBlur(ok, (0, 0), sigmaX=sx, sigmaY=sy)
-        return num / np.maximum(den, 1e-3), den
-
+    geo = {"shrink": shrink, "grow": grow, "window": (sx, sy), "across": (ax, ay),
+           "rot": cv2.getRotationMatrix2D((ws / 2, hs / 2), 45, 1.0), "size": (ws, hs)}
     loc = {"applied": False, "window_px": round(sig_along, 1), "ratio": []}
     out = rgb.copy()
     for _ in range(passes):
         worst, fields = 0.0, []
         for k in range(3):
-            ch = out[..., k]
-            hp = ch - cv2.GaussianBlur(ch, (0, 0), scale)
-            sig = _stars.robust_noise(np.where(valid, ch, np.nan)) or 1e-9
-            ok = (valid & (np.abs(hp) < 3 * sig)).astype(np.float32)
-            a = shrink((hp * ok).astype(np.float32))
-            ok = shrink(ok)
-            f, den = windowed(a, ok)
-            f[den < 0.1] = 0
-            # only line-to-line changes: what varies slowly across the lines is sky, not banding
-            f = f - cv2.GaussianBlur(f, (0, 0), sigmaX=ax, sigmaY=ay)
-            fields.append(grow(f))
-            # the yardstick: the same windowed measurement along the diagonals
-            fr, denr = windowed(cv2.warpAffine(a, rot, (ws, hs)), cv2.warpAffine(ok, rot, (ws, hs)))
-            good, goodr = den > 0.5, denr > 0.5
-            if good.sum() > 1000 and goodr.sum() > 1000:
-                worst = max(worst, float(np.std(f[good])) /
-                            (float(np.std((fr - cv2.GaussianBlur(fr, (0, 0), sigmaX=ax, sigmaY=ay))[goodr])) or 1e-9))
+            field, ratio = _local_band_field(out[..., k], valid, scale, geo)
+            fields.append(field)
+            if ratio is not None:
+                worst = max(worst, ratio)
         loc["ratio"].append(round(worst, 2))
         if worst <= threshold:
             break
@@ -231,6 +213,40 @@ def _deband_local(rgb: np.ndarray, valid: np.ndarray, name: str, scale: float, t
             out[..., k] = np.where(valid, out[..., k] - fields[k], out[..., k])
         loc["applied"] = True
     return out, loc
+
+
+def _windowed(a: np.ndarray, ok: np.ndarray, window) -> tuple[np.ndarray, np.ndarray]:
+    """The mean of a over the usable pixels ok in a Gaussian window (sigmaX, sigmaY), and their weight."""
+    import cv2
+    sx, sy = window
+    num = cv2.GaussianBlur(a, (0, 0), sigmaX=sx, sigmaY=sy)
+    den = cv2.GaussianBlur(ok, (0, 0), sigmaX=sx, sigmaY=sy)
+    return num / np.maximum(den, 1e-3), den
+
+
+def _local_band_field(ch: np.ndarray, valid: np.ndarray, scale: float, geo: dict):
+    """One channel's windowed line offsets (full size) and how much they stand out from the same
+    measurement along the diagonals (None when either can't be measured on 1000 pixels)."""
+    import cv2
+    ax, ay = geo["across"]
+    hp = ch - cv2.GaussianBlur(ch, (0, 0), scale)
+    sig = _stars.robust_noise(np.where(valid, ch, np.nan)) or 1e-9
+    ok = (valid & (np.abs(hp) < 3 * sig)).astype(np.float32)
+    a = geo["shrink"]((hp * ok).astype(np.float32))
+    ok = geo["shrink"](ok)
+    f, den = _windowed(a, ok, geo["window"])
+    f[den < 0.1] = 0
+    # only line-to-line changes: what varies slowly across the lines is sky, not banding
+    f = f - cv2.GaussianBlur(f, (0, 0), sigmaX=ax, sigmaY=ay)
+    # the yardstick: the same windowed measurement along the diagonals
+    fr, denr = _windowed(cv2.warpAffine(a, geo["rot"], geo["size"]), cv2.warpAffine(ok, geo["rot"], geo["size"]),
+                         geo["window"])
+    good, goodr = den > 0.5, denr > 0.5
+    ratio = None
+    if good.sum() > 1000 and goodr.sum() > 1000:
+        ratio = float(np.std(f[good])) / (float(np.std((fr - cv2.GaussianBlur(fr, (0, 0), sigmaX=ax, sigmaY=ay))[goodr]))
+                                          or 1e-9)
+    return geo["grow"](f), ratio
 
 
 # --------------------------------------------------------------------------- background (built in)
