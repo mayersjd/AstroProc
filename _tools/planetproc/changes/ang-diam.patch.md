@@ -1,1 +1,0 @@
-- Split the planet's apparent diameter lookup into smaller steps; it finds the same (#104).
