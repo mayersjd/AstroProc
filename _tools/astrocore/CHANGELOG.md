@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.116
+
+- Internal: the health report's check of which runs overlap a drop in star count is its own helper, with no change in the findings (part of #104).
+
 ## 1.27.115
 
 - Internal: the night health report's per-group summary and its focus and temperature trends each have their own helper, with no change in the report (part of #104).

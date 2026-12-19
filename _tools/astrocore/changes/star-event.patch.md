@@ -1,1 +1,0 @@
-- Internal: the health report's check of which runs overlap a drop in star count is its own helper, with no change in the findings (part of #104).
