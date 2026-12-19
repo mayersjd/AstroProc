@@ -1,1 +1,0 @@
-- Split the disc tools' resume command's options out of it; it writes the same command (#104).
