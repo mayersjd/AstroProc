@@ -1,0 +1,1 @@
+- Split the check of a guided match and the unguided match out of matching stars between two frames; it matches the same frames (#104).

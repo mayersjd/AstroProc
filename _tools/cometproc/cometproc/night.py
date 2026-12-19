@@ -173,16 +173,26 @@ class Night:
         win = min(400.0, 15.0 + ls["max_motion_px_min"] / 2 * abs(tmin[q] - tmin[p]))
         mg = ls["min_matches_guided"]
         m1, n1, rms1 = guided_shift(st[p], st[q], self.shape_half, d0, win, tol, mg, nuc[p])
-        if m1 is not None and n1 >= mg and rms1 <= 0.5 * tol and \
-                self._beats_chance(p, q, m1, guided_trials(win, tol, 1, self.shape_half)):
+        if self._guided_ok(p, q, m1, n1, rms1, win, 1):
             return m1, int(n1)
         if scan_rotation:
             rmax = min(30.0, 2.0 + ls["max_rotation_deg_per_hour"] * abs(tmin[q] - tmin[p]) / 60.0)
             rots = np.arange(-rmax, rmax + 0.01, 1.5)
             m1, n1, rms1 = guided_shift(st[p], st[q], self.shape_half, d0, win, tol, mg, nuc[p], rots)
-            if m1 is not None and n1 >= mg and rms1 <= 0.5 * tol and \
-                    self._beats_chance(p, q, m1, guided_trials(win, tol, len(rots), self.shape_half)):
+            if self._guided_ok(p, q, m1, n1, rms1, win, len(rots)):
                 return m1, int(n1)
+        return self._unguided_pair(p, q)
+
+    def _guided_ok(self, p: str, q: str, m, n, rms, win: float, n_rotations: int) -> bool:
+        """Whether a guided match p -> q is good: enough stars, a small scatter, and more stars than
+        chance would give over a search of that window and those rotations."""
+        tol = self.tol
+        return m is not None and n >= self.ls["min_matches_guided"] and rms <= 0.5 * tol and \
+            self._beats_chance(p, q, m, guided_trials(win, tol, n_rotations, self.shape_half))
+
+    def _unguided_pair(self, p: str, q: str):
+        """pair() without a guide: triangle patterns, when both frames have three stars or more."""
+        st, tol = self.st, self.tol
         if st[p]["count"] >= 3 and st[q]["count"] >= 3:
             r = _stars.match(st[p], st[q], tol_px=tol, min_matches=self.unguided_min, scale_range=(0.97, 1.03))
             if r["ok"] and self._beats_chance(p, q, r["m"], unguided_trials(self.shape_half, tol)):
