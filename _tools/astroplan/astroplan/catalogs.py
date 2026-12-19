@@ -74,6 +74,26 @@ def status(lib: Path) -> dict:
     return out
 
 
+def _download(params: dict, timeout_s: float, fetch) -> tuple:
+    """One list from the Small-Body Database: (body, error). When the API doesn't know a field
+    (HTTP 400), it is asked again for the bare minimum."""
+    body, err = fetch(params, timeout_s)
+    if err and "HTTP Error 400" in err:
+        core = [f for f in params["fields"].split(",") if f not in ("name", "prefix")]
+        body, err = fetch(dict(params, fields=",".join(core)), timeout_s)
+    return body, err
+
+
+def _save_list(p: Path, params: dict, body: dict) -> None:
+    """Write a downloaded list to p, through a temporary file so a reader never sees half of it."""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    rec = {"fetched": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "source": API,
+           "query": params, "fields": body["fields"], "data": body["data"]}
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(rec), encoding="utf-8")
+    tmp.replace(p)
+
+
 def update(lib: Path, cs: dict, rep=None, force: bool = False, fetch=None) -> dict:
     """Download the lists that are missing or older than cs['refresh_hours'] (all with force).
     Returns {"comets": {"updated": bool, "count", "error"}, ...}."""
@@ -87,23 +107,14 @@ def update(lib: Path, cs: dict, rep=None, force: bool = False, fetch=None) -> di
             continue
         if rep:
             rep.info(f"downloading the {kind} list from JPL's Small-Body Database ...")
-        body, err = (fetch or _fetch)(params, float(cs["timeout_s"]))
-        if err and "HTTP Error 400" in err:                    # a field the API doesn't know: the bare minimum
-            core = [f for f in params["fields"].split(",") if f not in ("name", "prefix")]
-            body, err = (fetch or _fetch)(dict(params, fields=",".join(core)), float(cs["timeout_s"]))
+        body, err = _download(params, float(cs["timeout_s"]), fetch or _fetch)
         if err:
             res[kind] = {"updated": False, "count": cur["count"], "error": err, "age_h": cur["age_h"]}
             if rep:
                 rep.warning(f"{err}; " + (f"using the copy from {cur['age_h']:.0f} h ago" if cur["fetched"]
                                          else f"no {kind} list yet, so {kind} are left out"))
             continue
-        p = cache_dir(lib) / FILES[kind]
-        p.parent.mkdir(parents=True, exist_ok=True)
-        rec = {"fetched": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "source": API,
-               "query": params, "fields": body["fields"], "data": body["data"]}
-        tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps(rec), encoding="utf-8")
-        tmp.replace(p)
+        _save_list(cache_dir(lib) / FILES[kind], params, body)
         res[kind] = {"updated": True, "count": len(body["data"]), "error": None, "age_h": 0.0}
         if rep:
             rep.info(f"{kind}: {len(body['data'])} in the list")
