@@ -1,0 +1,1 @@
+- Split the console's general help and a command's help out of its help lookup; it shows the same help (#104).

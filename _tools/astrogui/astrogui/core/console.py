@@ -374,17 +374,27 @@ def tools_text(tools: dict[str, Tool]) -> str:
 
 def help_text(args: list[str], tools: dict[str, Tool]) -> str:
     if not args:
-        own = "\n".join(f"  {k:<9} {v}" for k, v in HELPERS.items())
-        return ("Type a tool command as on a terminal, for example\n"
-                "  deepskyproc run --root D:\\Astro --from stack\n"
-                "Enter adds it to the queue; Shift+Enter starts it now. Tab completes tools, commands and options; "
-                "Up and Down go through what you typed before.\n\nAstroProc's own commands:\n" + own)
+        return _general_help()
     tool = tools.get(args[0])
     if tool is None:
         return f"{args[0]} is not a tool here." + _near(args[0], tools)
     command = args[1] if len(args) > 1 else ""
     if command and command not in tool.commands:
         return f"{tool.name} has no command {command}. Its commands: {', '.join(runnable_commands(tool))}."
+    return _command_help(tool, command)
+
+
+def _general_help() -> str:
+    """help with nothing after it: how the console works, and AstroProc's own commands."""
+    own = "\n".join(f"  {k:<9} {v}" for k, v in HELPERS.items())
+    return ("Type a tool command as on a terminal, for example\n"
+            "  deepskyproc run --root D:\\Astro --from stack\n"
+            "Enter adds it to the queue; Shift+Enter starts it now. Tab completes tools, commands and options; "
+            "Up and Down go through what you typed before.\n\nAstroProc's own commands:\n" + own)
+
+
+def _command_help(tool: Tool, command: str) -> str:
+    """A tool's help for one command ("" for the tool): its own text, else its options listed."""
     text = tool.help_text.get(command) or tool.help_text.get("") or tool.help_text.get("run") or ""
     if not text:
         opts = tool.options.get(command or "run", [])
