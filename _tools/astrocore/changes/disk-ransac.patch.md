@@ -1,0 +1,1 @@
+- Split the disc finder's circle search into smaller steps; it finds the same circles (#104).
