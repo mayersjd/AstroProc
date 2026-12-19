@@ -1,1 +1,0 @@
-- Internal: the Planner's check for a changed planning tool, and its note when there is none, each have their own helper, with no change in what it does (part of #104).

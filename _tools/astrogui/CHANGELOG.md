@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.43
+
+- Internal: the Planner's check for a changed planning tool, and its note when there is none, each have their own helper, with no change in what it does (part of #104).
+
 ## 1.30.42
 
 - Internal: what the main window shows of a finished run's results is its own method, with no change in what it does (part of #104).
