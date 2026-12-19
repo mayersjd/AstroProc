@@ -1,1 +1,0 @@
-- Split the colour channel shift for planets into smaller steps; it measures the same shifts (#104).

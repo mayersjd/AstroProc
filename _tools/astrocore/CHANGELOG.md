@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.167
+
+- Split the colour channel shift for planets into smaller steps; it measures the same shifts (#104).
+
 ## 1.27.166
 
 - Split how the optics history folds a night's light groups into one entry; the nights are the same (#104).
