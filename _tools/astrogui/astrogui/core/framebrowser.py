@@ -166,20 +166,8 @@ def load(manifest) -> list[Frame]:
     return frames
 
 
-def set_classes(manifest, changes: dict[str, str]) -> int:
-    """Write classes into manifest.csv: {path: "light" | "reject" | "auto"} ("auto" puts back the class the tool
-    measured). Only those `cls` cells change; the other rows and columns, their order and the line endings stay
-    as they were. The file is replaced in one step, so a crash leaves the old one. Returns the rows changed."""
-    m = Path(manifest)
-    raw = m.read_bytes()
-    text = raw.decode("utf-8-sig")
-    bom = raw.startswith(b"\xef\xbb\xbf")
-    newline = "\r\n" if "\r\n" in text else "\n"
-    reader = csv.DictReader(io.StringIO(text, newline=""))
-    fields = list(reader.fieldnames or [])
-    if "cls" not in fields or "path" not in fields:
-        raise ValueError(f"{m} has no cls or path column")
-    rows = list(reader)
+def _apply_classes(rows: list[dict], changes: dict[str, str]) -> int:
+    """set_classes's changes made in the rows: how many changed."""
     changed = 0
     for r in rows:
         want = changes.get(r.get("path", ""))
@@ -194,6 +182,24 @@ def set_classes(manifest, changes: dict[str, str]) -> int:
         if r.get("cls") != want:
             r["cls"] = want
             changed += 1
+    return changed
+
+
+def set_classes(manifest, changes: dict[str, str]) -> int:
+    """Write classes into manifest.csv: {path: "light" | "reject" | "auto"} ("auto" puts back the class the tool
+    measured). Only those `cls` cells change; the other rows and columns, their order and the line endings stay
+    as they were. The file is replaced in one step, so a crash leaves the old one. Returns the rows changed."""
+    m = Path(manifest)
+    raw = m.read_bytes()
+    text = raw.decode("utf-8-sig")
+    bom = raw.startswith(b"\xef\xbb\xbf")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    reader = csv.DictReader(io.StringIO(text, newline=""))
+    fields = list(reader.fieldnames or [])
+    if "cls" not in fields or "path" not in fields:
+        raise ValueError(f"{m} has no cls or path column")
+    rows = list(reader)
+    changed = _apply_classes(rows, changes)
     if not changed:
         return 0
     buf = io.StringIO(newline="")
