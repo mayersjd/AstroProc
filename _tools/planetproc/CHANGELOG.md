@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.9
+
+- Split the AutoStakkert hand-off's wait for the stack into smaller steps; it waits and reads the same (#104).
+
 ## 1.12.8
 
 - Split the scan stage into smaller steps; it catalogues the same (#104).
