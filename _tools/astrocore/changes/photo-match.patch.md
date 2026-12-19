@@ -1,1 +1,0 @@
-- Split the colour calibration's star matching into smaller steps; it matches the same stars (#104).
