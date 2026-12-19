@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.140
+
+- Split how the finish settings' named choices are checked into one helper; they resolve the same (#104).
+
 ## 1.27.139
 
 - Split the disc finder's circle search into smaller steps; it finds the same circles (#104).
