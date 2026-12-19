@@ -1,1 +1,0 @@
-- Split the sample-run comparison's JSON differ into smaller steps; it lists the same changes (#104).
