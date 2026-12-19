@@ -1,1 +1,0 @@
-- Internal: the inventory summary's calibration plan and calibration check lines each have their own helper, with no change in what it prints (part of #104).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.118
+
+- Internal: the inventory summary's calibration plan and calibration check lines each have their own helper, with no change in what it prints (part of #104).
+
 ## 1.27.117
 
 - Internal: the inventory's exposure clustering for light groups has its own helpers, with no change in the groups (part of #104).
