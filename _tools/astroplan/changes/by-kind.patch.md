@@ -1,0 +1,1 @@
+- Split one kind's line and the comets not up out of the sky summary's list by kind; it writes the same list (#104).

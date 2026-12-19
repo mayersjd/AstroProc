@@ -626,15 +626,25 @@ def _by_kind(up, cands, ss) -> list[str]:
     for kind in KINDS:
         ks = [c for c in up if c["target"].kind == kind][:int(ss["per_kind"])]
         if ks:
-            lines.append(f"  {kind}: " + ", ".join(
-                f"{c['target'].name}{' (mag %.1f)' % c['mag'] if kind in (T.COMET, T.ASTEROID) and math.isfinite(c['mag']) else ''}"
-                for c in ks))
+            lines.append(_kind_line(kind, ks))
+    return lines + _comets_not_up(up, cands)
+
+
+def _kind_line(kind: str, ks: list) -> str:
+    """One kind's targets that are up, by name (comets and asteroids with their magnitude)."""
+    return f"  {kind}: " + ", ".join(
+        f"{c['target'].name}{' (mag %.1f)' % c['mag'] if kind in (T.COMET, T.ASTEROID) and math.isfinite(c['mag']) else ''}"
+        for c in ks)
+
+
+def _comets_not_up(up, cands) -> list[str]:
+    """A line for up to five comets bright enough but not up in the dark, brightest first; none when there are none."""
     comets_all = sorted([c for c in cands if c["target"].kind == T.COMET], key=lambda c: c["mag"])
     down = [c for c in comets_all if c not in up][:5]
-    if down:
-        lines.append("  comets bright enough but not up in the dark: " + ", ".join(
-            f"{c['target'].name} (mag {c['mag']:.1f}, {c.get('elong', float('nan')):.0f} deg from the Sun)" for c in down))
-    return lines
+    if not down:
+        return []
+    return ["  comets bright enough but not up in the dark: " + ", ".join(
+        f"{c['target'].name} (mag {c['mag']:.1f}, {c.get('elong', float('nan')):.0f} deg from the Sun)" for c in down)]
 
 
 def _text(day, when, tzi, tzname, site, ts, sun, setups, up, cands, met, conj, moon, lists_note, ss, minalt, ecl=()):
