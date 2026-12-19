@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.52
+
+- Split the planner's nights table rows out of the plan view; it shows the same nights (#104).
+
 ## 1.30.51
 
 - Split the optics history dialog's reload into smaller steps; it shows the same setups and note (#104).

@@ -1,1 +1,0 @@
-- Split the planner's nights table rows out of the plan view; it shows the same nights (#104).
