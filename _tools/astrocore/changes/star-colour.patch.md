@@ -1,0 +1,1 @@
+- Split the star colour report out of the finish's star colour step; it reports the same (#104).
