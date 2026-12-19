@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.58
+
+- Split the handling of one key out of learning site names and coordinates for a shared bundle; it learns the same (#104).
+
 ## 1.30.57
 
 - Split reading a cover file and checking the picture it names out of finding a run's cover; it finds the same covers (#104).
