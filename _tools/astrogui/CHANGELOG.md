@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.34
+
+- Internal: the gear readout's measured scale lines are built by their own helpers, with no change in the lines (part of #104).
+
 ## 1.30.33
 
 - Internal: the disk space count's test for folders to skip is its own helper, with no change in the counts (part of #104).
