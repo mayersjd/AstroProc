@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.21
+
+- Split which stacks can be combined across image scales into its own test; it picks the same stacks (#104).
+
 ## 1.12.20
 
 - Split the fit command's reading of an earlier reference and its warnings; it fits and reports the same (#104).

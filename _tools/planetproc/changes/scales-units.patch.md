@@ -1,1 +1,0 @@
-- Split which stacks can be combined across image scales into its own test; it picks the same stacks (#104).
