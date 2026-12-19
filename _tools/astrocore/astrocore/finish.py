@@ -487,16 +487,23 @@ def camera_colour(raw_path: str | None) -> dict:
     except Exception as e:  # noqa: BLE001
         out["note"] = f"could not read the camera colour data ({e}): matrix not applied"
         return out
-    m, w2 = rgb_cam_from_xyz(cam_xyz)
-    if m is None and np.isfinite(cmat).all() and abs(np.linalg.det(cmat)) > 1e-3:
-        m = cmat                                  # some cameras only have it this way
+    m, wb = _matrix_and_balance(cam_xyz, cmat, wb)
     if m is None:
         out["note"] = "the raw file has no colour matrix for this camera: matrix not applied"
         return out
-    if not (len(wb) == 3 and min(wb) > 0 and np.isfinite(wb).all()):
-        wb = w2                                   # daylight balance implied by the matrix
     out.update(source=str(raw_path), daylight_wb=[w / wb[1] for w in wb], matrix=m.tolist())
     return out
+
+
+def _matrix_and_balance(cam_xyz: np.ndarray, cmat: np.ndarray, wb: list[float]):
+    """(camera RGB -> sRGB matrix or None, daylight balance): built from the XYZ matrix, else the raw
+    file's own colour matrix; the file's balance unless it is unusable, then the matrix's."""
+    m, w2 = rgb_cam_from_xyz(cam_xyz)
+    if m is None and np.isfinite(cmat).all() and abs(np.linalg.det(cmat)) > 1e-3:
+        m = cmat                                  # some cameras only have it this way
+    if m is not None and not (len(wb) == 3 and min(wb) > 0 and np.isfinite(wb).all()):
+        wb = w2                                   # daylight balance implied by the matrix
+    return m, wb
 
 
 XYZ_FROM_SRGB = np.array([[0.412453, 0.357580, 0.180423],
