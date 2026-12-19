@@ -611,17 +611,8 @@ class SettingsPanel(QWidget):
         fn, _ = QFileDialog.getOpenFileName(self, "Import settings", str(st.tool.folder), "JSON (*.json)")
         if not fn:
             return
-        try:
-            cfg = json.loads(Path(fn).read_text(encoding="utf-8"))
-            if not isinstance(cfg, dict):
-                raise ValueError("not a JSON object")
-        except (OSError, ValueError) as e:
-            QMessageBox.warning(self, "Import profile", f"Couldn't read {fn}:\n{e}")
-            return
-        meant = cfg.get("_tool")
-        if isinstance(meant, str) and meant != st.tool.name and QMessageBox.question(
-                self, "Import profile", f"{Path(fn).name} holds settings for {meant}, not {tool_title(st.tool)} "
-                                        f"({st.tool.name}). Import it anyway?") != QMessageBox.StandardButton.Yes:
+        cfg = self._read_import(fn)
+        if cfg is None or not self._import_for_this_tool(fn, cfg, st):
             return
         flat, bad, unknown = P.check_config(cfg, st.tool.settings)
         if bad:                        # checked before it's used: a run would fail on it, or do something else
@@ -652,6 +643,24 @@ class SettingsPanel(QWidget):
         if unknown:
             QMessageBox.information(self, "Import profile", "These keys aren't settings of the tool and were left out:\n"
                                     + "\n".join(unknown))
+
+    def _read_import(self, fn: str) -> dict | None:
+        """The settings file's contents, or None after saying why it can't be read."""
+        try:
+            cfg = json.loads(Path(fn).read_text(encoding="utf-8"))
+            if not isinstance(cfg, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Import profile", f"Couldn't read {fn}:\n{e}")
+            return None
+        return cfg
+
+    def _import_for_this_tool(self, fn: str, cfg: dict, st) -> bool:
+        """Whether to go on: the file is for this tool, or you said to import another tool's settings anyway."""
+        meant = cfg.get("_tool")
+        return not (isinstance(meant, str) and meant != st.tool.name and QMessageBox.question(
+            self, "Import profile", f"{Path(fn).name} holds settings for {meant}, not {tool_title(st.tool)} "
+                                    f"({st.tool.name}). Import it anyway?") != QMessageBox.StandardButton.Yes)
 
     def export_file(self) -> None:
         """These settings as a file (#226): the profile's file, marked with the tool, for Import… elsewhere."""
