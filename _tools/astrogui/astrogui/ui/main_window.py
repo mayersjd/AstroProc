@@ -917,6 +917,10 @@ class MainWindow(QMainWindow):
                "nothing": "found nothing to process", "cancelled": "was cancelled"}.get(job.status, job.status)
         self.statusBar().showMessage(f"{job.describe()} {msg}", 0)
         QApplication.alert(self, 0)
+        self._show_job_results(job)
+
+    def _show_job_results(self, job: Job) -> None:
+        """After a run: the Show results link, the paused run's progress, the Results tab and the tour's results."""
         folder = result_folder(job) if job.status in ("done", STATUS_PAUSED) else None
         if folder:
             self._last_results = folder
