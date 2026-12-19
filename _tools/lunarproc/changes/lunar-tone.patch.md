@@ -1,0 +1,1 @@
+- Split the Moon finish's tone step (terminator lift, local contrast, white point) into smaller steps; the pictures come out the same (#104).
