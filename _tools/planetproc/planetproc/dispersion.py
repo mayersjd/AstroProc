@@ -92,32 +92,50 @@ def assess(shifts: dict | None, scale: float, optics: dict | None):
     use the measured one)."""
     o = optics or {}
     alt, arcsec_px, adc = o.get("altitude_deg"), o.get("arcsec_px"), o.get("adc")
-    sh = shifts or {}
-    measured = None
-    if sh.get("B") and sh.get("R"):
-        dx, dy = sh["B"][0] - sh["R"][0], sh["B"][1] - sh["R"][1]
-        measured = (dx, dy, not sh.get("B_from") and not sh.get("R_from"))
+    measured = _measured_separation(shifts or {})
     if adc is None and alt is None:
         return None, None, None
+    rec, expected = _dispersion_record(adc, alt, o.get("elevation_m"), arcsec_px, measured)
+    warning = _adc_warning(adc, rec, expected, measured)
+    smear = None
+    if not adc and expected is not None and arcsec_px and measured is not None and measured[2]:
+        smear = _altitude_smear(measured, expected / float(arcsec_px) * scale)
+        if smear is not None:
+            rec["smear_from"] = "altitude"
+    return rec, warning, smear
+
+
+def _dispersion_record(adc, alt, elevation_m, arcsec_px, measured):
+    """The report's record (the ADC, the altitude and the separation expected there without one, the
+    separation measured) and the expected separation (arcsec, None without an altitude)."""
     rec = {"adc": adc}
     expected = None
     if alt is not None:
         rec["altitude_deg"] = round(float(alt), 1)
-        expected = separation_arcsec(alt, o.get("elevation_m"))
+        expected = separation_arcsec(alt, elevation_m)
         rec["expected_without_adc_arcsec"] = round(expected, 2)
     if measured is not None:
         rec["measured_px"] = round(math.hypot(measured[0], measured[1]), 2)
         if arcsec_px:
             rec["measured_arcsec"] = round(rec["measured_px"] * float(arcsec_px), 2)
-    warning = _adc_warning(adc, rec, expected, measured)
-    smear = None
-    if not adc and expected is not None and arcsec_px and measured is not None and measured[2]:
-        length = expected / float(arcsec_px) * scale
-        m = math.hypot(measured[0], measured[1])
-        if m > 0:
-            smear = (measured[0] / m * length, measured[1] / m * length)
-            rec["smear_from"] = "altitude"
-    return rec, warning, smear
+    return rec, expected
+
+
+def _measured_separation(sh: dict):
+    """Blue's shift from red (dx, dy, whether both were measured on the planet itself); None without both."""
+    if not (sh.get("B") and sh.get("R")):
+        return None
+    dx, dy = sh["B"][0] - sh["R"][0], sh["B"][1] - sh["R"][1]
+    return dx, dy, not sh.get("B_from") and not sh.get("R_from")
+
+
+def _altitude_smear(measured, length: float):
+    """The smear to undo: the altitude's expected length (stack px) along the measured direction; None when
+    no direction was measured."""
+    m = math.hypot(measured[0], measured[1])
+    if m > 0:
+        return measured[0] / m * length, measured[1] / m * length
+    return None
 
 
 def _adc_warning(adc, rec, expected, measured):

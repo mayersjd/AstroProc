@@ -1,0 +1,1 @@
+- Split the atmospheric dispersion check into smaller steps; it reports the same (#104).
