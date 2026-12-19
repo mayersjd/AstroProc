@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.49
+
+- Split how the Gear tab fills a setup's camera, optic, accessory and mount choices; it offers the same choices (#104).
+
 ## 1.30.48
 
 - Split the choose dialog's filter into smaller steps; it shows the same items (#104).
