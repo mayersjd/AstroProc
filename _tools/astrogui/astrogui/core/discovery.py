@@ -125,22 +125,33 @@ def venv_python(folder: Path) -> Path:
     return folder / ".venv" / ("Scripts/python.exe" if IS_WINDOWS else "bin/python")
 
 
+def _custom_launcher(command: str, package: str | None) -> Launcher:
+    """The launcher setting's command: the tool's own exe as it is, else a Python to run the package with."""
+    argv = split_command(command)
+    if argv and argv[0].lower().endswith(".exe") and package and Path(argv[0]).stem.lower() == package.lower():
+        return Launcher(argv, "custom", f"custom: {command}")
+    return Launcher(argv + (["-m", package] if package else []), "custom", f"custom: {command}", python=argv)
+
+
+def _python_launcher(folder: Path, package: str) -> Launcher | None:
+    """The package run by the tool's .venv Python, else by the system's Python; None without either."""
+    vp = venv_python(folder)
+    if vp.exists():
+        return Launcher([str(vp), "-m", package], "venv", ".venv", python=[str(vp)])
+    py = system_python()
+    if not py:
+        return None
+    name = " ".join(Path(py[0]).name if i == 0 else a for i, a in enumerate(py))
+    return Launcher(py + ["-m", package], "py" if IS_WINDOWS else "python", f"{name} (no .venv)", python=py)
+
+
 def resolve_launcher(folder: Path, package: str | None, override: str = "") -> Launcher | None:
     if override.strip():
-        argv = split_command(override.strip())
-        if argv and argv[0].lower().endswith(".exe") and package and Path(argv[0]).stem.lower() == package.lower():
-            return Launcher(argv, "custom", f"custom: {override.strip()}")
-        return Launcher(argv + (["-m", package] if package else []), "custom",
-                        f"custom: {override.strip()}", python=argv)
+        return _custom_launcher(override.strip(), package)
     if package:
-        vp = venv_python(folder)
-        if vp.exists():
-            return Launcher([str(vp), "-m", package], "venv", ".venv", python=[str(vp)])
-        py = system_python()
-        if py:
-            name = " ".join(Path(py[0]).name if i == 0 else a for i, a in enumerate(py))
-            return Launcher(py + ["-m", package], "py" if IS_WINDOWS else "python",
-                            f"{name} (no .venv)", python=py)
+        found = _python_launcher(folder, package)
+        if found:
+            return found
     for exe in (folder / "dist" / f"{folder.name}.exe", folder / f"{folder.name}.exe"):
         if exe.exists():
             return Launcher([str(exe)], "exe", "frozen exe (script changes need a rebuild)")
