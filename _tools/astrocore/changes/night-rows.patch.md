@@ -1,0 +1,1 @@
+- Split how the health report picks and lays out a night's lights; it reads the same (#104).
