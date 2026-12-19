@@ -605,25 +605,12 @@ class Night:
                    scales: dict | None = None) -> list[dict]:
         """Per frame: star and comet transforms at full resolution, brightness scale, weight, and
         (scales, from frame_scales) the frame's own scale against the reference."""
-        res, meta, tmin, ls, ref = self.res, self.meta, self.tmin, self.ls, al.ref
+        res, meta, tmin = self.res, self.meta, self.tmin
         nuc_full = {p: 2 * self.nuc[p] + 0.5 for p in self.good}
-        ref_full = nuc_full[ref]
         frames = []
         for p in self.order:
             wgt = 1.0 if self.ss["weights"] == "equal" else 1.0 / max(br["noise_norm"][p], 1e-9) ** 2
-            ms = _dstack.to_full_res(np.asarray(al.star_m[p], np.float64)) if p in al.star_m else None
-            if ms is not None:
-                mc = ms.copy()
-                if ls["align_on"] == "track" and track is not None:
-                    cxp, cyp = track[0], track[1]
-                    tgt = 2 * np.array([np.polyval(cxp, tmin[ref]), np.polyval(cyp, tmin[ref])]) + 0.5
-                    cur = 2 * np.array([np.polyval(cxp, tmin[p]), np.polyval(cyp, tmin[p])]) + 0.5
-                    mc[:, 2] += tgt - cur
-                else:
-                    mc[:, 2] += ref_full - _stars.apply(ms, nuc_full[p][None])[0]
-            else:
-                a = _rotation(float(np.polyval(rot_fit, tmin[p])) if rot_fit is not None else 0.0)
-                mc = np.hstack([a, (ref_full - a @ nuc_full[p])[:, None]])
+            ms, mc = self._frame_transforms(al, p, track, rot_fit, nuc_full)
             c = res[p]["comet"]
             frames.append({
                 "path": p, "group": meta[p]["group"], "time_min": round(tmin[p], 4), "timestamp": meta[p]["timestamp"],
@@ -642,6 +629,26 @@ class Night:
         for f in frames:
             f["w"] = f["w"] / wsum * len(frames)
         return frames
+
+    def _frame_transforms(self, al: Alignment, p: str, track, rot_fit, nuc_full: dict):
+        """Frame p's star transform at full resolution (None when it wasn't aligned on stars) and its
+        comet transform: the star transform shifted to follow the comet's track (or its measured
+        nucleus), else the comet's rotation and nucleus alone."""
+        tmin, ref = self.tmin, al.ref
+        ref_full = nuc_full[ref]
+        ms = _dstack.to_full_res(np.asarray(al.star_m[p], np.float64)) if p in al.star_m else None
+        if ms is None:
+            a = _rotation(float(np.polyval(rot_fit, tmin[p])) if rot_fit is not None else 0.0)
+            return None, np.hstack([a, (ref_full - a @ nuc_full[p])[:, None]])
+        mc = ms.copy()
+        if self.ls["align_on"] == "track" and track is not None:
+            cxp, cyp = track[0], track[1]
+            tgt = 2 * np.array([np.polyval(cxp, tmin[ref]), np.polyval(cyp, tmin[ref])]) + 0.5
+            cur = 2 * np.array([np.polyval(cxp, tmin[p]), np.polyval(cyp, tmin[p])]) + 0.5
+            mc[:, 2] += tgt - cur
+        else:
+            mc[:, 2] += ref_full - _stars.apply(ms, nuc_full[p][None])[0]
+        return ms, mc
 
     def motion(self, al: Alignment, track, have: list[str]) -> dict | None:
         """The comet's motion in the reference frame (full-res px per minute) at the reference time."""
