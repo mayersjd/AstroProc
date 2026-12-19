@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.24
+
+- Internal: how well a deep-sky object or a planet suits a setup is worked out in its own helper, with no change in the scores or reasons (part of #104).
+
 ## 1.3.23
 
 - Split the tonight chart's drawing into smaller steps; it draws the same (#104).
