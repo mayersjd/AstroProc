@@ -1,1 +1,0 @@
-- Split how the console puts a command's plain values on its positional option; it reads commands the same (#104).
