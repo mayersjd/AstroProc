@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.33
+
+- Internal: the disk space count's test for folders to skip is its own helper, with no change in the counts (part of #104).
+
 ## 1.30.32
 
 - Split the support bundle's scrubbing of JSON into smaller steps; it scrubs the same (#104).

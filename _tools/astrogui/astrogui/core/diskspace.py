@@ -32,6 +32,11 @@ TIME_LIMIT = 5.0             # seconds to spend measuring a folder before giving
 SKIP_DIRS = ("_processed", "_tmp")
 
 
+def _skipped_dir(name: str, skip_outputs: bool) -> bool:
+    """A hidden folder, or with skip_outputs a tool's output or old run folder."""
+    return name.startswith(".") or (skip_outputs and bool(name.startswith(SKIP_DIRS) or RUN_RE.match(name)))
+
+
 def tree_stats(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) -> dict | None:
     """The files under `path`, not following links: {"files", "bytes", "newest"} (the newest modification
     time, whole seconds). Skips hidden folders and, with skip_outputs, the tools' `_processed` output folders
@@ -54,10 +59,8 @@ def tree_stats(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) 
                 for e in it:
                     try:
                         if e.is_dir(follow_symlinks=False):
-                            if e.name.startswith(".") or (skip_outputs and (e.name.startswith(SKIP_DIRS)
-                                                                            or RUN_RE.match(e.name))):
-                                continue
-                            stack.append(Path(e.path))
+                            if not _skipped_dir(e.name, skip_outputs):
+                                stack.append(Path(e.path))
                         elif e.is_file(follow_symlinks=False):
                             st = e.stat(follow_symlinks=False)
                             files += 1
