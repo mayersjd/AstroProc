@@ -1,1 +1,0 @@
-- Split the focus and temperature table's rows out of the health report section; it reads the same (#104).
