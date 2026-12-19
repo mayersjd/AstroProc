@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.160
+
+- Split running StarNet's program out of the star layer step; it runs and falls back the same (#104).
+
 ## 1.27.159
 
 - Split the StarNet finder's list of usual folders out of it; it finds the same program (#104).
