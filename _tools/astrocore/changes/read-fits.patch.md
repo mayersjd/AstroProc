@@ -1,0 +1,1 @@
+- Split reading a FITS file's header out of reading its picture; it reads the same pictures (#104).
