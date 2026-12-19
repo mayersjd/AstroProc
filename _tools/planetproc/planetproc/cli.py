@@ -368,21 +368,26 @@ def picked(cid: str, ids) -> bool:
     return any(low == i.lower() or low.startswith(i.lower() + "/") for i in ids)
 
 
+def _capture_wanted(c: dict, ids, planets: set, kinds: set, match) -> bool:
+    """Whether a capture passes --only, --planet, --kind and --match (each when given)."""
+    if ids and not picked(c["id"], ids):
+        return False
+    if planets and (c.get("planet") or "").lower() not in planets:
+        return False
+    if kinds and (c.get("kind") or "").lower() not in kinds:
+        return False
+    if match and match.lower() not in c["id"].lower():
+        return False
+    return True
+
+
 def _selector(args):
     planets = {p.lower() for p in (getattr(args, "planet", None) or [])}
     kinds = {k.lower() for k in (getattr(args, "kind", None) or [])}
     ids = only_ids(args)
 
     def select(c):
-        if ids and not picked(c["id"], ids):
-            return False
-        if planets and (c.get("planet") or "").lower() not in planets:
-            return False
-        if kinds and (c.get("kind") or "").lower() not in kinds:
-            return False
-        if getattr(args, "match", None) and args.match.lower() not in c["id"].lower():
-            return False
-        return True
+        return _capture_wanted(c, ids, planets, kinds, getattr(args, "match", None))
     select.force = {i.lower() for i in ids}
     return select
 
