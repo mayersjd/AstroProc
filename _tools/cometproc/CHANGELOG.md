@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.32
+
+- Internal: the animation's frame cropping and per-frame colour balancing each have their own helper, with no change in the animation (part of #104).
+
 ## 0.29.31
 
 - Internal: each frame's star and comet transforms are worked out in their own helper, with no change in the frame list (part of #104).

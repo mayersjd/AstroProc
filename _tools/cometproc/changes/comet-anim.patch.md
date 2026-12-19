@@ -1,1 +1,0 @@
-- Internal: the animation's frame cropping and per-frame colour balancing each have their own helper, with no change in the animation (part of #104).
