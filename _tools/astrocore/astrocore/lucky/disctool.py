@@ -1162,15 +1162,19 @@ def _summary(T: DiscTool, results, mres, skipped, excluded, held_all):
         summary["handed_to_eclipseproc"] = hand
     if held_all:
         summary["gear_held"] = held_all
+    return _process_status(counts, held_all), summary
+
+
+def _process_status(counts: dict, held_all) -> str:
+    """A process stage's status from its result counts: paused (the gear check held captures back),
+    error, ok or nothing."""
     if held_all:
-        status = "paused"
-    elif counts.get("failed"):
-        status = "error"
-    elif counts.get("ok") or counts.get(HANDOFF):
-        status = "ok"
-    else:
-        status = "nothing"
-    return status, summary
+        return "paused"
+    if counts.get("failed"):
+        return "error"
+    if counts.get("ok") or counts.get(HANDOFF):
+        return "ok"
+    return "nothing"
 
 
 def _say_left_out(rep, excluded: list, skipped: list) -> None:
