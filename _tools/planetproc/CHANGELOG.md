@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.20
+
+- Split the fit command's reading of an earlier reference and its warnings; it fits and reports the same (#104).
+
 ## 1.12.19
 
 - Internal: processing captures side by side is its own helper, with no change in the results or their order (part of #104).
