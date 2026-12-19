@@ -88,6 +88,24 @@ def _not_editable(tool) -> str:
     return ""
 
 
+
+def _show_value(ed, v, spec: dict) -> None:
+    """Show value v in a setting's editor (a check box, a list of choices or a text box), as when it was made."""
+    if isinstance(ed, QCheckBox):
+        ed.setChecked(bool(v))
+        ed.setText("Yes" if v else "No")
+    elif isinstance(ed, QComboBox):
+        idx = next((i for i in range(ed.count()) if ed.itemData(i) == v), -1)
+        if idx < 0:
+            ed.addItem(P.format_value(v), v)
+            idx = ed.count() - 1
+        ed.setCurrentIndex(idx)
+    elif isinstance(ed, QLineEdit):
+        ed.setText(P.format_value(v, spec.get("type") or ""))
+        ed.setCursorPosition(0)
+        ed.setStyleSheet("")
+        ed.setToolTip(ed.text() if len(ed.text()) > 30 else "")
+
 class SettingsPanel(QWidget):
     changed = Signal(str)            # tool name
 
@@ -399,20 +417,7 @@ class SettingsPanel(QWidget):
         spec = next((x for x in st.tool.settings if x["key"] == key), {})
         self._loading = True
         try:
-            if isinstance(ed, QCheckBox):
-                ed.setChecked(bool(v))
-                ed.setText("Yes" if v else "No")
-            elif isinstance(ed, QComboBox):
-                idx = next((i for i in range(ed.count()) if ed.itemData(i) == v), -1)
-                if idx < 0:
-                    ed.addItem(P.format_value(v), v)
-                    idx = ed.count() - 1
-                ed.setCurrentIndex(idx)
-            elif isinstance(ed, QLineEdit):
-                ed.setText(P.format_value(v, spec.get("type") or ""))
-                ed.setCursorPosition(0)
-                ed.setStyleSheet("")
-                ed.setToolTip(ed.text() if len(ed.text()) > 30 else "")
+            _show_value(ed, v, spec)
         finally:
             self._loading = False
         st.dirty = True

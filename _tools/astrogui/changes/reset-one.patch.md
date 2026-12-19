@@ -1,0 +1,1 @@
+- Split showing a value in a setting's editor out of resetting one setting to its default; it resets the same (#104).
