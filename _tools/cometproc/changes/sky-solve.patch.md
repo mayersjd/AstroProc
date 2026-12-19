@@ -1,0 +1,1 @@
+- Internal: the sky check's first plate-solve hint and each frame's solve have their own helpers, with no change in the solves (part of #104).

@@ -96,9 +96,30 @@ def _comet_track(library, order, ref, rep, session, settings, t0, tmin):
     return rows, target, utc
 
 
+def _first_hint(out, rows, utc, ref: str, ps: dict):
+    """The first solve's image scale (half resolution, from the gear check's pixel size and focal
+    length) and its position hint (ra, dec, radius) from the comet's ephemeris at the reference's time."""
+    from . import gearcheck
+    co = gearcheck.read(out)
+    pu, focal = co.get("pixel_um"), co.get("focal_mm")
+    scale_half = 2 * 206.265 * pu / focal if pu and focal else None
+    hint = None
+    if rows is not None:
+        r = _ephem.at(rows, utc(ref))
+        hint = (r["ra"], r["dec"], float(ps.get("radius_deg", 10)))
+    return scale_half, hint
+
+
+def _solve_one(exe, lum, name: str, workdir: Path, scale_half, hint, ps: dict, extra: list):
+    """One frame plate-solved, near hint (ra, dec, radius) when there is one, else anywhere."""
+    return _ps.solve(exe, lum, name, workdir, scale_half=scale_half,
+                     ra_deg=hint[0] if hint else None, dec_deg=hint[1] if hint else None,
+                     radius_deg=hint[2] if hint else 180, timeout_s=float(ps.get("timeout_s", 180)),
+                     extra=extra)
+
+
 def _solve_frames(cal_dir, exe, frames, meta, out, out_d, ps, ref, rep, rows, utc):
-    """The frames plate-solved: the reference first (hinted by the comet's position), then the others near it.
-    The frames plate-solved: the reference first (hinted by the comet's position), then the others near it."""
+    """The frames plate-solved: the reference first (hinted by the comet's position), then the others near it."""
     # solve: the reference first (hinted by the comet's position), then the others near it
     workdir = out / "platesolve"
     extra = ["-D", str(ps["database"])] if ps.get("database") else []
@@ -110,24 +131,14 @@ def _solve_frames(cal_dir, exe, frames, meta, out, out_d, ps, ref, rep, rows, ut
             lum_cache.clear()
             lum_cache[p] = _frames.superpixel(img, mt["cfa"]).mean(axis=2)
         return lum_cache[p]
-    from . import gearcheck
-    co = gearcheck.read(out)
-    pu, focal = co.get("pixel_um"), co.get("focal_mm")
-    scale_half = 2 * 206.265 * pu / focal if pu and focal else None
-    hint = None
-    if rows is not None:
-        r = _ephem.at(rows, utc(ref))
-        hint = (r["ra"], r["dec"], float(ps.get("radius_deg", 10)))
+    scale_half, hint = _first_hint(out, rows, utc, ref, ps)
     rep.info(f"plate solving {len(frames)} frame{'s' if len(frames) != 1 else ''} with {Path(exe).name} ...")
     for i, p in enumerate(frames, 1):
         rep.progress(i, len(frames), "plate solving")
         out_d["tried"] += 1
         try:
             lum = lum_of(p)
-            w, msg = _ps.solve(exe, lum, Path(p).stem, workdir, scale_half=scale_half,
-                               ra_deg=hint[0] if hint else None, dec_deg=hint[1] if hint else None,
-                               radius_deg=hint[2] if hint else 180, timeout_s=float(ps.get("timeout_s", 180)),
-                               extra=extra)
+            w, msg = _solve_one(exe, lum, Path(p).stem, workdir, scale_half, hint, ps, extra)
         except Exception as e:  # noqa: BLE001
             w, msg = None, f"{type(e).__name__}: {e}"
         if w is None:
