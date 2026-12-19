@@ -37,17 +37,27 @@ def find_dark(capture: dict, calibration: list[dict], tol: float = EXPOSURE_TOL)
     for a capture: (record, "dark" or "bias"), or (None, None)."""
     if capture.get("source_kind") not in RAW_KINDS:
         return None, None
-    cands = [c for c in calibration if not c.get("error") and _key(c) == _key(capture)
-             and c.get("gain") == capture.get("gain")]
+    cands = _same_sensor(capture, calibration)
     exp = capture.get("exposure_ms")
-    darks = [c for c in cands if c.get("cal_type") == "dark" and exp and c.get("exposure_ms")
-             and abs(c["exposure_ms"] - exp) <= tol * exp]
+    darks = _darks_near(cands, exp, tol)
     if darks:
         return min(darks, key=lambda c: abs(c["exposure_ms"] - exp)), "dark"
     bias = [c for c in cands if c.get("cal_type") == "bias"]
     if bias:
         return bias[0], "bias"
     return None, None
+
+
+def _same_sensor(capture: dict, calibration: list[dict]) -> list[dict]:
+    """The calibration records that read and match the capture's camera, size, depth and gain."""
+    return [c for c in calibration if not c.get("error") and _key(c) == _key(capture)
+            and c.get("gain") == capture.get("gain")]
+
+
+def _darks_near(cands: list[dict], exp, tol: float) -> list[dict]:
+    """The darks among `cands` whose exposure is within `tol` (a share) of `exp`."""
+    return [c for c in cands if c.get("cal_type") == "dark" and exp and c.get("exposure_ms")
+            and abs(c["exposure_ms"] - exp) <= tol * exp]
 
 
 def _cache_name(rec: dict, what: str, n: int) -> str:
