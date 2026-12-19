@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.151
+
+- Split the lucky-imaging tools' JSON cleaner into smaller steps; it writes the same JSON (#104).
+
 ## 1.27.150
 
 - Split the disc tools' one-folder scan's keep of the saved catalogue; it keeps the same captures (#104).
