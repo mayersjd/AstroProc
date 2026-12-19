@@ -1,0 +1,1 @@
+- Internal: the read noise floor's choice of master (bias, else dark) and the flat's level each have their own helper, with no change in the numbers (part of #104).
