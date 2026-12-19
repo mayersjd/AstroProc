@@ -169,6 +169,24 @@ def _refit(r: np.ndarray, v: np.ndarray, g: dict, t0: float, t1: float, block: i
     return {**g, "ux": ux, "uy": uy, "cx": cx, "cy": cy, "ang": math.atan2(uy, ux) % math.pi}
 
 
+def _longest_seeded(lit: np.ndarray, seed: np.ndarray) -> tuple[int, int] | None:
+    """The longest run of lit that reaches the seed's span (the first of equal length)."""
+    best = None
+    for a, b in _runs(lit):
+        if b > seed[0] and a <= seed[-1] and (best is None or b - a > best[1] - best[0]):
+            best = (a, b)
+    return best
+
+
+def _trim_unmeasured(have: np.ndarray, a: int, b: int) -> tuple[int, int]:
+    """The run a..b with the unmeasured points at its ends taken off."""
+    while a < b and not have[a]:
+        a += 1
+    while b > a and not have[b - 1]:
+        b -= 1
+    return a, b
+
+
 def _run(r: np.ndarray, v: np.ndarray, g: dict, noise: float, min_len: float):
     """The trail's run along the whole line across the frame: (t, profile, excess per t, start, end) or None."""
     h, w = r.shape
@@ -197,17 +215,10 @@ def _run(r: np.ndarray, v: np.ndarray, g: dict, noise: float, min_len: float):
     if level <= 0:
         return None
     lit = (sm > max(0.35 * level, 2.5 * sig_s / math.sqrt(k))) | ~have
-    best = None
-    for a, b in _runs(lit):
-        if b > seed[0] and a <= seed[-1] and (best is None or b - a > best[1] - best[0]):
-            best = (a, b)
+    best = _longest_seeded(lit, seed)
     if best is None:
         return None
-    a, b = best
-    while a < b and not have[a]:
-        a += 1
-    while b > a and not have[b - 1]:
-        b -= 1
+    a, b = _trim_unmeasured(have, *best)
     if b - a < min_len:
         return None
     return t, prof, s, have, sig_s, a, b
