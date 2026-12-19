@@ -1,0 +1,1 @@
+- Split the colour calibration's gain fit into smaller steps; it finds the same gains (#104).

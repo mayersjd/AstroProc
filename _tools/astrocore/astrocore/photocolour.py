@@ -97,6 +97,30 @@ def _matched_star(phot: dict, i, tree, gmag, cat: list[dict], tol: float, r_iso:
             "flux": [float(v) for v in f], "dist_px": float(d)}
 
 
+def _clipped_median(lg: np.ndarray, keep_min: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(median, robust spread, stars used) of the stars' log gains, leaving out those more than 3
+    spreads off, up to six times, stopping before fewer than `keep_min` would be left."""
+    use = np.ones(len(lg), bool)
+    med = np.median(lg, axis=0)
+    sc = np.full(2, 0.05)
+    for _ in range(6):
+        med = np.median(lg[use], axis=0)
+        sc = 1.4826 * np.median(np.abs(lg[use] - med), axis=0) + 0.01
+        nu = (np.abs(lg - med) <= 3 * sc).all(axis=1)
+        if nu.sum() < keep_min or (nu == use).all():
+            break
+        use = nu
+    return med, sc, use
+
+
+def _colour_slope(exp: np.ndarray, meas: np.ndarray, gains: np.ndarray) -> float:
+    """The slope of the measured (after the gains) against the expected blue/red colour (NaN when the
+    stars' colours span too little to tell)."""
+    ci_e = np.log(exp[:, 1] / exp[:, 0])
+    ci_m = np.log(meas[:, 1] * gains[2] / (meas[:, 0] * gains[0]))
+    return float(np.polyfit(ci_e, ci_m, 1)[0]) if np.ptp(ci_e) > 0.05 else float("nan")
+
+
 def gains_from(rows: list[dict], white_k: float, min_stars: int = 20) -> dict:
     """Red and blue gains (green = 1) that bring the measured star colours to Gaia's."""
     if len(rows) < min_stars:
@@ -105,25 +129,14 @@ def gains_from(rows: list[dict], white_k: float, min_stars: int = 20) -> dict:
     meas = np.column_stack([f[:, 0] / f[:, 1], f[:, 2] / f[:, 1]])
     exp = expected_ratios(np.array([r["bprp"] for r in rows]), white_k)
     lg = np.log(exp) - np.log(np.clip(meas, 1e-6, None))           # per star: log gain needed (red, blue)
-    use = np.ones(len(rows), bool)
-    med = np.median(lg, axis=0)
-    sc = np.full(2, 0.05)
-    for _ in range(6):
-        med = np.median(lg[use], axis=0)
-        sc = 1.4826 * np.median(np.abs(lg[use] - med), axis=0) + 0.01
-        nu = (np.abs(lg - med) <= 3 * sc).all(axis=1)
-        if nu.sum() < max(5, min_stars // 2) or (nu == use).all():
-            break
-        use = nu
+    med, sc, use = _clipped_median(lg, max(5, min_stars // 2))
     n = int(use.sum())
     if n < min_stars:
         return {"ok": False, "error": f"only {n} of {len(rows)} matched stars agree on a colour balance", "n": n}
     gains = np.array([math.exp(med[0]), 1.0, math.exp(med[1])], np.float32)
     # how well one balance explains every star: slope of measured (after the gains) against
     # expected blue/red colour; 1 when the camera+matrix sees colours as the catalogue predicts
-    ci_e = np.log(exp[use, 1] / exp[use, 0])
-    ci_m = np.log(meas[use, 1] * gains[2] / (meas[use, 0] * gains[0]))
-    slope = float(np.polyfit(ci_e, ci_m, 1)[0]) if np.ptp(ci_e) > 0.05 else float("nan")
+    slope = _colour_slope(exp[use], meas[use], gains)
     for r, u in zip(rows, use, strict=True):
         r["used"] = bool(u)
     return {"ok": True, "gains": [float(g) for g in gains], "n": n, "matched": len(rows),
