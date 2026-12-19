@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.163
+
+- Split running GraXpert's program out of the finish step; it runs and falls back the same (#104).
+
 ## 1.27.162
 
 - Split calibrating a frame into its dark and flat steps; frames come out the same (#104).
