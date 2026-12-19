@@ -1,0 +1,1 @@
+- Internal: the grouping of still files into bursts is its own helper, with no change in the captures found (part of #104).

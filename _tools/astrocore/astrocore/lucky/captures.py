@@ -320,6 +320,26 @@ def _family(ext: str) -> str | None:
     return None
 
 
+def _still_key(it) -> tuple:
+    m = it[4]
+    return (it[3], m.get("width"), m.get("height"), m.get("exposure_ms"), m.get("filter"), m.get("frame_type"))
+
+
+def _bursts(items: list[tuple], gap_s: float) -> list[list[tuple]]:
+    """Still files (time, name, path, family, meta) in bursts: the same family, size, exposure,
+    filter and frame type, each file within gap_s of the one before."""
+    items = sorted(items, key=lambda x: (x[3], x[0], x[1]))
+    groups, cur = [], []
+    for it in items:
+        if cur and (_still_key(it) != _still_key(cur[-1]) or it[0] - cur[-1][0] > gap_s):
+            groups.append(cur)
+            cur = []
+        cur.append(it)
+    if cur:
+        groups.append(cur)
+    return groups
+
+
 def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S) -> tuple[list[dict], list[dict]]:
     """A folder's still files grouped into captures: (groups, ignored). Each group is a dict with
     "files", "times", "meta" (the first file's), "family"; a FITS cube is a group of its own."""
@@ -345,19 +365,7 @@ def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S) -> tuple[list[
             cubes.append({"files": [str(p)], "times": [t], "meta": meta, "family": fam, "cube": True})
             continue
         items.append((t, n, p, fam, meta))
-    items.sort(key=lambda x: (x[3], x[0], x[1]))
-    groups, cur = [], []
-
-    def key(it):
-        m = it[4]
-        return (it[3], m.get("width"), m.get("height"), m.get("exposure_ms"), m.get("filter"), m.get("frame_type"))
-    for it in items:
-        if cur and (key(it) != key(cur[-1]) or it[0] - cur[-1][0] > gap_s):
-            groups.append(cur)
-            cur = []
-        cur.append(it)
-    if cur:
-        groups.append(cur)
+    groups = _bursts(items, gap_s)
     out = [{"files": [str(i[2]) for i in g], "times": [i[0] for i in g], "meta": g[0][4], "family": g[0][3],
             "cube": False} for g in groups]
     return out + cubes, ignored
