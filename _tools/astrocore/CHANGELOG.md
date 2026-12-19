@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.145
+
+- Split the optics history's per-group medians into one helper; they come out the same (#104).
+
 ## 1.27.144
 
 - Split the optics history's drift check a little further; it finds the same (#104).

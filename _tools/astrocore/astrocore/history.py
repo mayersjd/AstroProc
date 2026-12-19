@@ -466,18 +466,23 @@ def _night_times(times: list, night: str) -> dict:
             "end": max(times).isoformat(timespec="seconds") if times else ""}
 
 
+def _med_of(ls: list[dict], key: str) -> float:
+    """The median of `key` over the lights."""
+    return _med(r.get(key) for r in ls)
+
+
 def _group_measures(ls: list[dict], ge: dict, scale: float) -> dict:
     """One light group's gear and the lights' medians."""
-    fwhm = _med(r.get("fwhm_px") for r in ls)
+    fwhm = _med_of(ls, "fwhm_px")
     cams = [r.get("camera") or "" for r in ls]
     return {"setup": ge.get("setup") or "", "camera": max(set(cams), key=cams.count) if cams else "",
-            "focal_mm": _f(ge.get("focal_mm"), _med(r.get("focal_mm") for r in ls)),
-            "iso": _med(r.get("iso") for r in ls), "exposure_s": _med(r.get("exposure_s") for r in ls),
+            "focal_mm": _f(ge.get("focal_mm"), _med_of(ls, "focal_mm")),
+            "iso": _med_of(ls, "iso"), "exposure_s": _med_of(ls, "exposure_s"),
             "frames": float(len(ls)), "fwhm_px": fwhm,
             "fwhm_arcsec": fwhm * scale if scale > 0 and math.isfinite(fwhm) else float("nan"),
             "scale_arcsec_px": scale if scale > 0 else float("nan"),
-            "elongation": _med(r.get("elong") for r in ls), "stars": _med(r.get("stars") for r in ls),
-            "sky": _med(r.get("sky") for r in ls)}
+            "elongation": _med_of(ls, "elong"), "stars": _med_of(ls, "stars"),
+            "sky": _med_of(ls, "sky")}
 
 
 def night_rows(out: str | Path, tool: str, version: str, target: str, night: str = "",
