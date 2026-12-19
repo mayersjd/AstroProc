@@ -1,0 +1,1 @@
+- Split calibrating a frame into its dark and flat steps; frames come out the same (#104).
