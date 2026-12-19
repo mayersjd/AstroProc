@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.125
+
+- Internal: the grouping of still files into bursts is its own helper, with no change in the captures found (part of #104).
+
 ## 1.27.124
 
 - Internal: the optics history's log lines for a night are written by their own helper, with no change in the log or the files (part of #104).
