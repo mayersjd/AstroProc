@@ -1,1 +1,0 @@
-- Split how a FITS capture's header details are read; it reads the same details (#104).
