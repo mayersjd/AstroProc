@@ -1,0 +1,1 @@
+- Split the status messages and the outputs out of reporting a finished capture; it reports the same (#104).
