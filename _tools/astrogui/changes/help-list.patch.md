@@ -1,1 +1,0 @@
-- Split listing the documents out of rebuilding the Help tab's list; it lists the same documents (#104).
