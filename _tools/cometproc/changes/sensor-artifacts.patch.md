@@ -1,0 +1,1 @@
+- Split the removal of detections that stay put on the sensor into smaller steps; it removes the same (#104).
