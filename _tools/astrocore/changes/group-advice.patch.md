@@ -1,0 +1,1 @@
+- Internal: the capture advice's limit on sub length from a comet's own motion is its own helper, with no change in the advice (part of #104).

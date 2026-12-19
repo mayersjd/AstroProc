@@ -430,6 +430,12 @@ def _comet_motion_item(group: str, sp: float, exp: float, longest: float, fwhm_p
     return item("comet_motion", OK, "the comet's motion", msg, group, **nums)
 
 
+def _comet_longest_sub(motion: dict | None, fwhm_px: float) -> tuple[float, float | None]:
+    """A comet's own speed (px/min) and the longest sub before it smears (s; None without motion)."""
+    sp = _f((motion or {}).get("speed_px_min"))
+    return sp, (COMET_SMEAR * fwhm_px / sp * 60.0 if sp > 0 and math.isfinite(_f(fwhm_px)) else None)
+
+
 def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor: dict | None,
                        scale: float | None, fwhm_px: float, elongation: float, motion: dict | None = None) -> list[dict]:
     """The advice for one light group. frames: registered frames {"noise" (the calibrated frame's
@@ -437,17 +443,13 @@ def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor
     out: list[dict] = []
     exp = _med(_f(r.get("exposure_s")) for r in lights)
     sky = _med(_f(r.get("sky")) for r in lights)
-    # a comet's own motion limits the sub length
-    sp = _f((motion or {}).get("speed_px_min"))
-    longest = COMET_SMEAR * fwhm_px / sp * 60.0 if sp > 0 and math.isfinite(_f(fwhm_px)) else None
-    # sub length
-    a = _sub_length_item(group, frames, floor, exp, sky, elongation, longest)
-    if a:
-        out.append(a)
-    # dithering
-    d = dither([f.get("x") for f in frames], [f.get("y") for f in frames], [f.get("t") for f in frames], fwhm_px, group)
-    if d:
-        out.append(d)
+    sp, longest = _comet_longest_sub(motion, fwhm_px)
+    # sub length, then dithering
+    for item in (_sub_length_item(group, frames, floor, exp, sky, elongation, longest),
+                 dither([f.get("x") for f in frames], [f.get("y") for f in frames], [f.get("t") for f in frames],
+                        fwhm_px, group)):
+        if item:
+            out.append(item)
     # sampling
     if math.isfinite(_f(fwhm_px)) and fwhm_px > 0:
         out.append(_sampling_item(group, fwhm_px, scale))
