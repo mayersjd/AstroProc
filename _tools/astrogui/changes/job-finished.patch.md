@@ -1,0 +1,1 @@
+- Internal: what the main window shows of a finished run's results is its own method, with no change in what it does (part of #104).
