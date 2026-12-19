@@ -66,6 +66,23 @@ class Alignment:
         self.ref, self.star_m, self.method, self.nmatch = ref, star_m, method, nmatch
 
 
+def _fastest_system(systems: list[dict]) -> dict:
+    """The system whose bright object moves fastest against its stars, among those long enough to tell (5 min,
+    3 frames); without any, the one with most frames."""
+    timed = [sd for sd in systems if sd["speed"] is not None and sd["span"] >= 5 and len(sd["frames"]) >= 3]
+    if timed:
+        return max(timed, key=lambda sd: (sd["speed"], len(sd["frames"])))
+    return max(systems, key=lambda sd: (len(sd["frames"]), sd["span"]))
+
+
+def _clearly_slower(sd: dict, main_s: dict, v_main: float) -> bool:
+    """A system whose bright object clearly moves slower than the comet's: a different object."""
+    if sd["speed"] is None:
+        return False
+    return sd["span"] >= 5 and sd["speed"] < 0.4 * v_main and \
+        (v_main - sd["speed"]) * sd["span"] >= max(3.0, 4 * max(sd["rms"] or 0, main_s["rms"] or 0))
+
+
 class Night:
     """One night's measured frames while they are aligned: times, stars, comet positions,
     the frames still in (good, in time order) and the ones left out (failed, with why)."""
@@ -338,20 +355,13 @@ class Night:
         """The comet's system: the one whose bright object moves fastest against its stars (a
         comet moves faster than the planets and, of course, the stars), among systems long enough
         to tell. Systems clearly slower are a different object: their frames are left out."""
-        timed = [sd for sd in systems if sd["speed"] is not None and sd["span"] >= 5 and len(sd["frames"]) >= 3]
-        if timed:
-            main_s = max(timed, key=lambda sd: (sd["speed"], len(sd["frames"])))
-        else:
-            main_s = max(systems, key=lambda sd: (len(sd["frames"]), sd["span"]))
+        main_s = _fastest_system(systems)
         v_main = main_s["speed"] or 0.0
         if main_s["speed"] is not None and v_main * main_s["span"] < max(3.0, 3 * (main_s["rms"] or 0)):
             self.notes.append(f"the comet hardly moves against the stars over {main_s['span']:.0f} min "
                               f"({v_main:.2f} px/min): the star and comet stacks will look alike")
         for sd in systems:
-            if sd is main_s or sd["speed"] is None:
-                continue
-            if sd["span"] >= 5 and sd["speed"] < 0.4 * v_main and \
-                    (v_main - sd["speed"]) * sd["span"] >= max(3.0, 4 * max(sd["rms"] or 0, main_s["rms"] or 0)):
+            if sd is not main_s and _clearly_slower(sd, main_s, v_main):
                 sd["not_comet"] = True
                 self.drop(sd["frames"], f"not the comet: this bright object moves {sd['speed']:.2f} px/min against "
                                         f"the stars, the comet {v_main:.2f} (a planet or star used for aiming?)")
