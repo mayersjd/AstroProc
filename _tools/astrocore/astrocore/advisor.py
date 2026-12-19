@@ -336,12 +336,7 @@ def read_noise_floor(out: Path) -> dict[str, dict]:
     by_file = {str(e.get("file")): e for e in masters.values()}
     res: dict[str, dict] = {}
     for g, info in (idx.get("groups") or {}).items():
-        pick = None
-        for role in ("bias", "dark"):
-            e = by_file.get(str(info.get(role) or ""))
-            if e and _f((e.get("stats") or {}).get("pixel_noise")) > 0:
-                pick = (role, e)
-                break
+        pick = _noise_master(info, by_file)
         if pick is None:
             continue
         role, e = pick
@@ -350,12 +345,26 @@ def read_noise_floor(out: Path) -> dict[str, dict]:
         # one frame's read noise and the master's own (subtracted from each frame); a dark's noise
         # includes its dark current, so it overstates the read noise a little (advice errs long)
         noise = _f(st["pixel_noise"]) * math.sqrt(1 + 1 / n)
-        fe = by_file.get(str(info.get("flat") or ""))
-        fl = _f((fe or {}).get("stats", {}).get("median"), 1.0) if fe else 1.0
+        fl = _flat_level(info, by_file)
         if 0.2 < fl < 5:
             noise /= fl
         res[g] = {"noise": noise, "from": role, "frames": n}
     return res
+
+
+def _noise_master(info: dict, by_file: dict[str, dict]) -> tuple[str, dict] | None:
+    """The light group's master bias, else its dark, that has a measured pixel noise: (role, entry)."""
+    for role in ("bias", "dark"):
+        e = by_file.get(str(info.get(role) or ""))
+        if e and _f((e.get("stats") or {}).get("pixel_noise")) > 0:
+            return role, e
+    return None
+
+
+def _flat_level(info: dict, by_file: dict[str, dict]) -> float:
+    """The light group's master flat's typical level (1.0 when it has none)."""
+    fe = by_file.get(str(info.get("flat") or ""))
+    return _f((fe or {}).get("stats", {}).get("median"), 1.0) if fe else 1.0
 
 
 def _group_rows(man: list[dict]) -> dict[str, list[dict]]:
