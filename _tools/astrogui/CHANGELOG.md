@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.47
+
+- Split how the frame browser reads one light from manifest.csv; it reads the same frames (#104).
+
 ## 1.30.46
 
 - Split how AstroProc finds the way to start a tool into smaller steps; it finds the same one (#104).
