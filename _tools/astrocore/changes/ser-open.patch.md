@@ -1,1 +1,0 @@
-- Split reading a SER file's header and its colour pattern out of opening it; it opens the same captures (#104).
