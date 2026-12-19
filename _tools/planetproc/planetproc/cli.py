@@ -238,6 +238,19 @@ def _settings(args) -> dict:
     def put(section, key, value):
         over.setdefault(section, {})[key] = value
 
+    _general_options(args, put)
+    _stack_options(args, put)
+    if getattr(args, "sharpen", None):
+        put("post", "sharpen", args.sharpen)
+    if getattr(args, "strength", None) is not None:
+        put("post", "sharpen_strength", args.strength)
+    from astrocore.settings import apply_sets
+    apply_sets(over, getattr(args, "sets", None))
+    return load_config(args.config, over)
+
+
+def _general_options(args, put) -> None:
+    """--root, --output-dir, --workers and --review into the general section."""
     if getattr(args, "root", None):
         put("general", "root", str(args.root))
     if getattr(args, "output_dir", None):
@@ -248,6 +261,10 @@ def _settings(args) -> dict:
         put("general", "workers", args.workers)
     if getattr(args, "review", False):
         put("general", "review", True)
+
+
+def _stack_options(args, put) -> None:
+    """--backend, --drizzle and --keep into the stack section."""
     if getattr(args, "backend", None):
         put("stack", "backend", args.backend)
     if getattr(args, "drizzle", None):
@@ -262,13 +279,6 @@ def _settings(args) -> dict:
             put("stack", "keep_fraction", k)
         else:
             put("stack", "keep_fraction", "auto")
-    if getattr(args, "sharpen", None):
-        put("post", "sharpen", args.sharpen)
-    if getattr(args, "strength", None) is not None:
-        put("post", "sharpen_strength", args.strength)
-    from astrocore.settings import apply_sets
-    apply_sets(over, getattr(args, "sets", None))
-    return load_config(args.config, over)
 
 
 def _q(v: str) -> str:
