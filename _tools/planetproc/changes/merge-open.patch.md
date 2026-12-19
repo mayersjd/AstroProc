@@ -1,0 +1,1 @@
+- Split reading one entry of a named section out of merging config sections; settings files load the same (#104).
