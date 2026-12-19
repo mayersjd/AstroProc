@@ -68,11 +68,8 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
     out = Path(out or rec["output"])
     result, gear, cm = _new_result(rec, out, prev, gear)
     reused = dict(reused or {})
-    work = Path(combine_dir) if combine_dir else \
-        Path(cfg["general"].get("work_dir") or tempfile.gettempdir()) / f"planetproc_{uuid.uuid4().hex[:10]}"
-    cm_txt = ephem.central_meridian_text(cm)
-    prog.log(f"[{rec['planet']}] {rec['id']}  ({rec.get('n_frames')} frames, {rec.get('camera')}"
-             + (f", {cm_txt} mid-capture" if cm_txt else "") + ")")
+    work = _work_folder(cfg, combine_dir)
+    _say_capture(prog, rec, cm)
     held = {"src": None, "fs": None}          # what the cleanup below closes and releases
     try:
         early = _run_capture(held, rec, cfg, calibration, prog, out, result, reused, gear, horizons_dir,
@@ -82,14 +79,34 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
     except Exception as e:  # noqa: BLE001 - one bad capture must not stop the batch
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     finally:
-        if held["src"] is not None:
-            held["src"].close()
-        if held["fs"] is not None:
-            D.release(held["fs"])
-            held["fs"] = None
-        if not keep_work and not combine_dir and work.exists():
-            shutil.rmtree(work, ignore_errors=True)
+        _release_capture(held, work, keep_work, combine_dir)
     return _finish(result, out, t0, rec, cfg, reused)
+
+
+def _work_folder(cfg, combine_dir) -> Path:
+    """Where a capture's frames are extracted: the combine folder when it may be combined, else a new
+    folder in the work directory (or the system's temporary one)."""
+    return Path(combine_dir) if combine_dir else \
+        Path(cfg["general"].get("work_dir") or tempfile.gettempdir()) / f"planetproc_{uuid.uuid4().hex[:10]}"
+
+
+def _say_capture(prog, rec, cm) -> None:
+    """The log line that starts a capture: planet, id, frames, camera and the central meridian."""
+    cm_txt = ephem.central_meridian_text(cm)
+    prog.log(f"[{rec['planet']}] {rec['id']}  ({rec.get('n_frames')} frames, {rec.get('camera')}"
+             + (f", {cm_txt} mid-capture" if cm_txt else "") + ")")
+
+
+def _release_capture(held, work: Path, keep_work, combine_dir) -> None:
+    """process_capture's cleanup: close the source, release the frames, and delete the work folder
+    unless it is kept or is the combine folder."""
+    if held["src"] is not None:
+        held["src"].close()
+    if held["fs"] is not None:
+        D.release(held["fs"])
+        held["fs"] = None
+    if not keep_work and not combine_dir and work.exists():
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def _run_capture(held, rec, cfg, calibration, prog, out, result, reused, gear, horizons_dir, combine_dir, work, t0):
