@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.32
+
+- Split reading the clock offset's number out of the sign and error handling; it reads every offset the same (#104).
+
 ## 1.3.31
 
 - Split picking the gear setup out of the eclipse shooting plan's setup step; it picks the same setup (#104).
