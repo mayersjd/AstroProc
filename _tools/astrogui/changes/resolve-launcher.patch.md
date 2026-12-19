@@ -1,1 +1,0 @@
-- Split how AstroProc finds the way to start a tool into smaller steps; it finds the same one (#104).
