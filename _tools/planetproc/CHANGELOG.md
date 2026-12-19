@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.30
+
+- Split reading one entry of a named section out of merging config sections; settings files load the same (#104).
+
 ## 1.12.29
 
 - Split one step of the disc fit's Nelder-Mead search out of its loop; it fits the same discs (#104).
