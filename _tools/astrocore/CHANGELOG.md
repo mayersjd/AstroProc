@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.104
+
+- Split the finish preset check into smaller steps; it finds the same problems (#104).
+
 ## 1.27.103
 
 - Split the target folder search into smaller steps; it finds the same folders (#104).

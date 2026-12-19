@@ -1,1 +1,0 @@
-- Split the finish preset check into smaller steps; it finds the same problems (#104).
