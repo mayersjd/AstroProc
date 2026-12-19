@@ -74,6 +74,26 @@ def _halo_parts(x, inside, widths):
     return [cv2.GaussianBlur(xi, (0, 0), w, borderType=cv2.BORDER_CONSTANT) for w in widths]
 
 
+def _fit_halo(lum, inside, sky, widths) -> tuple[np.ndarray, float]:
+    """The halo's non-negative amounts of each width fitted to the sky around the planet (plus a
+    free sky level), and their sum: the share of the planet's light scattered out."""
+    from scipy.optimize import lsq_linear
+    parts = _halo_parts(lum, inside, widths)
+    A = np.vstack([p[sky] for p in parts] + [np.ones(int(sky.sum()), np.float32)]).T
+    fit = lsq_linear(A.astype(np.float64), lum[sky].astype(np.float64), bounds=([0.0] * len(parts) + [-np.inf], [np.inf] * (len(parts) + 1)))
+    a = fit.x[:-1]
+    return a, float(a.sum())
+
+
+def _unscatter(ch, a, share, inside, widths):
+    """One channel with the halo taken out: y = (stack - halo(y)) / (1 - share), four times over."""
+    y = ch.copy()
+    for _ in range(4):
+        halo = sum(w * p for w, p in zip(a, _halo_parts(y, inside, widths), strict=True))
+        y = (ch - halo) / (1.0 - share)
+    return np.maximum(y, 0.0)
+
+
 def remove_halo(img, lum, sd, sig, d_px, noise=None):
     """Take out the light the atmosphere and the optics scattered far from where it belongs: the
     glow around the planet. The planet has no light beyond its limb, so what the sky holds there
@@ -82,30 +102,19 @@ def remove_halo(img, lum, sd, sig, d_px, noise=None):
     light lies over the disc too, and is taken out of every channel there and in the sky:
     y = (stack - halo(y)) / (1 - share), a few times over. Returns (img, noise, report); img
     unchanged (report None) when there is no measurable glow or too little sky around the planet."""
-    from scipy.optimize import lsq_linear
     inside = (sd > -2.0 * sig).astype(np.float32)
     sky = (sd < -4.0 * sig) & (sd > -0.5 * d_px)
     if sky.sum() < 200:
         return img, noise, None
     widths = sorted({round(max(w * d_px, 3.0 * sig), 1) for w in HALO_WIDTHS})   # wider than the blur's core
-    parts = _halo_parts(lum, inside, widths)
-    A = np.vstack([p[sky] for p in parts] + [np.ones(int(sky.sum()), np.float32)]).T
-    fit = lsq_linear(A.astype(np.float64), lum[sky].astype(np.float64), bounds=([0.0] * len(parts) + [-np.inf], [np.inf] * (len(parts) + 1)))
-    a = fit.x[:-1]
-    share = float(a.sum())
+    a, share = _fit_halo(lum, inside, sky, widths)
     if share < 0.005:
         return img, noise, None
     if share > 0.6:                       # more than that is not a halo but a failed fit
         a, share = a * 0.6 / share, 0.6
     multi = img.ndim == 3
     chans = [img[..., c] for c in range(img.shape[2])] if multi else [img]
-    out = []
-    for ch in chans:
-        y = ch.copy()
-        for _ in range(4):
-            halo = sum(w * p for w, p in zip(a, _halo_parts(y, inside, widths), strict=True))
-            y = (ch - halo) / (1.0 - share)
-        out.append(np.maximum(y, 0.0))
+    out = [_unscatter(ch, a, share, inside, widths) for ch in chans]
     res = np.dstack(out) if multi else out[0]
     if noise is not None:
         noise = noise / (1.0 - share)
