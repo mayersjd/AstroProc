@@ -1,1 +1,0 @@
-- Internal: the comet and asteroid list update downloads (with its retry) and saves each list in its own helpers, with no change in what it does (part of #104).
