@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.124
+
+- Internal: the optics history's log lines for a night are written by their own helper, with no change in the log or the files (part of #104).
+
 ## 1.27.123
 
 - Internal: the image scale check's recording of the measured scale and its message each have their own helper, with no change in what is recorded or said (part of #104).

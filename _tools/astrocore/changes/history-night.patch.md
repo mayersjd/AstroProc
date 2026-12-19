@@ -1,1 +1,0 @@
-- Internal: the optics history's log lines for a night are written by their own helper, with no change in the log or the files (part of #104).
