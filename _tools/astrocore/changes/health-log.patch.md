@@ -1,0 +1,1 @@
+- Internal: the session health log's group name after each line is its own helper, with no change in the log (part of #104).
