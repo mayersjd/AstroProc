@@ -472,27 +472,32 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     groups = {}
     for row in plan:
         g = row["group"]
-        info = _group_masters(row, entries, cs)
-        # bad pixels: hot, cold and dead lines from the dark (and flat); else the camera's stored map
-        flat_img = np.load(info["flat"]) if info["flat"] else None
-        flat_mask = np.load(info["flat_mask"]).astype(bool) if info["flat_mask"] else None
-        if info["dark"]:
-            hot = _bad_from_dark(row, info, entries, sets, cs, maps_dir, flat_img, flat_mask)
-        else:
-            hot = _bad_without_dark(row, info, entries, cs, cal, maps_dir, out, flat_img, flat_mask)
-        if hot is not None:
-            hp = cal / f"hot_{_slug(g)}.npy"
-            np.save(hp, hot.astype(np.uint8))
-            info["hot"] = str(hp)
-        if not info["flat"]:
-            info["notes"].append("no flat")
-        groups[g] = info
+        groups[g] = info = _group_calibration(row, entries, sets, cs, cal, maps_dir, out)
         rep.info(_group_line(g, info))
 
     index = {"version": 1, "groups": groups,
              "masters": {sid: {k: v for k, v in e.items() if k != "sources"} for sid, e in entries.items()}}
     write_json(cal / "calibration.json", index)
     return _calibrate_summary(entries, groups, cal, shared, maps_dir)
+
+
+def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path, maps_dir: Path, out: Path) -> dict:
+    """One light group's masters and its bad-pixel map: hot, cold and dead lines from the dark (and
+    flat), else the camera's stored map."""
+    info = _group_masters(row, entries, cs)
+    flat_img = np.load(info["flat"]) if info["flat"] else None
+    flat_mask = np.load(info["flat_mask"]).astype(bool) if info["flat_mask"] else None
+    if info["dark"]:
+        hot = _bad_from_dark(row, info, entries, sets, cs, maps_dir, flat_img, flat_mask)
+    else:
+        hot = _bad_without_dark(row, info, entries, cs, cal, maps_dir, out, flat_img, flat_mask)
+    if hot is not None:
+        hp = cal / f"hot_{_slug(row['group'])}.npy"
+        np.save(hp, hot.astype(np.uint8))
+        info["hot"] = str(hp)
+    if not info["flat"]:
+        info["notes"].append("no flat")
+    return info
 
 
 def _master_dest(where, sid: str, kind: str, key: str) -> Path:
