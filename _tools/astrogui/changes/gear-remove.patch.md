@@ -1,1 +1,0 @@
-- Split the Gear tab's clean-up after removing a part; it leaves the same setups and folders (#104).
