@@ -41,11 +41,7 @@ def run(argv: list[str] | None = None) -> int:
             app.processEvents()
         win.close()
         lines.append("window: opened and closed")
-        # the pictures were bundled and Qt can draw them (the SVG plugin, the .ico reader)
-        from .ui import look
-        missing = [n for n, ic in (("app icon", look.app_icon()), ("arrow icon", look.icon("up")),
-                                   ("tool icon", look.tool_icon_by_art("planetary")),
-                                   ("status icon", look.status_icon("done"))) if ic is None]
+        missing = _missing_icons()
         if missing:
             ok = False
             lines.append("FAIL: pictures not found or not drawable: " + ", ".join(missing))
@@ -57,7 +53,20 @@ def run(argv: list[str] | None = None) -> int:
     finally:
         shutil.rmtree(home, ignore_errors=True)
     lines.append("selftest ok" if ok else "selftest FAILED")
-    text = "\n".join(lines) + "\n"
+    _write_out("\n".join(lines) + "\n", report)
+    return 0 if ok else 1
+
+
+def _missing_icons() -> list[str]:
+    """The bundled pictures that Qt can't find or draw (the SVG plugin, the .ico reader)."""
+    from .ui import look
+    return [n for n, ic in (("app icon", look.app_icon()), ("arrow icon", look.icon("up")),
+                            ("tool icon", look.tool_icon_by_art("planetary")),
+                            ("status icon", look.status_icon("done"))) if ic is None]
+
+
+def _write_out(text: str, report: str | None) -> None:
+    """The self-test's text to the report file (when asked) and to the console (when there is one)."""
     if report:
         try:
             with open(report, "w", encoding="utf-8") as fh:
@@ -68,4 +77,3 @@ def run(argv: list[str] | None = None) -> int:
         sys.stdout.write(text)
     except (AttributeError, OSError):       # no console (windowed program)
         pass
-    return 0 if ok else 1
