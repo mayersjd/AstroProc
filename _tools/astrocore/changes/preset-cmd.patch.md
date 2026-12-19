@@ -1,1 +1,0 @@
-- Internal: the preset command's actions (save, delete, export and the rest) each have their own helper, with no change in what the command does (part of #104).
