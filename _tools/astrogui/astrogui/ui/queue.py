@@ -243,28 +243,42 @@ class QueueController(QObject):
             self._start(nxt)
 
     def _start(self, job: Job) -> None:
-        tool = setup_all_tool(Path(job.root)) if job.command == SETUP_ALL else self.tools.get(job.tool)
-        if tool is None or (job.command not in ("setup", SETUP_ALL) and not tool.ok):
+        tool, error = self._usable_tool(job)
+        if error is not None:
             job.status = "failed"
-            job.error = (f"{job.tool} isn't available" if tool is None else (tool.error or "tool not usable"))
+            job.error = error
             self._save()
             self.job_finished.emit(job)
             self._maybe_next()
             return
         jid = job.id
         b = self._bridge
-        history = [(j.tool, j.input_bytes, j.output_bytes) for j in self.jobs
-                   if j is not job and j.input_bytes and j.output_bytes]
+        history, usual = self._past_runs(job)
         self.current = JobProcess(job, tool,
                                   on_event=lambda ev: b.event.emit(jid, ev),
                                   on_line=lambda s, err, n: b.text.emit(jid, s, err, n),
                                   on_done=lambda j: b.done.emit(jid), history=history,
-                                  usual=stagewatch.usual_times(job.tool, [(j.tool, j.stage_seconds) for j in self.jobs
-                                                                          if j is not job and j.stage_seconds]),
-                                  stop_long=self.stop_long_stages)
+                                  usual=usual, stop_long=self.stop_long_stages)
         self.current.start()
         self._save()
         self.job_started.emit(job)
+
+    def _usable_tool(self, job: Job):
+        """(the tool a job runs with, None when it can; else why it can't): the tool must be there, and
+        usable unless the job sets it up."""
+        tool = setup_all_tool(Path(job.root)) if job.command == SETUP_ALL else self.tools.get(job.tool)
+        if tool is None or (job.command not in ("setup", SETUP_ALL) and not tool.ok):
+            return tool, (f"{job.tool} isn't available" if tool is None else (tool.error or "tool not usable"))
+        return tool, None
+
+    def _past_runs(self, job: Job):
+        """What the other runs in the queue tell a new one: (tool, bytes in, bytes out) for its time
+        guesses, and each stage's usual time for this tool."""
+        history = [(j.tool, j.input_bytes, j.output_bytes) for j in self.jobs
+                   if j is not job and j.input_bytes and j.output_bytes]
+        usual = stagewatch.usual_times(job.tool, [(j.tool, j.stage_seconds) for j in self.jobs
+                                                  if j is not job and j.stage_seconds])
+        return history, usual
 
     def tracker(self):
         return self.current.tracker if self.current else None
