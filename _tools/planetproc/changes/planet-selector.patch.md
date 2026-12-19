@@ -1,1 +1,0 @@
-- Internal: the capture filter for --only, --planet, --kind and --match is its own helper, with no change in what is selected (part of #104).
