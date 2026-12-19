@@ -125,25 +125,32 @@ def _nelder_mead(f, x0, steps, iters=300):
         pts, vals = [pts[j] for j in o], [vals[j] for j in o]
         if it > 40 and abs(vals[-1] - vals[0]) <= 1e-9 * (abs(vals[0]) + 1e-12):
             break
-        cen = np.mean(pts[:-1], axis=0)
-        xr = cen + (cen - pts[-1])
-        fr = f(xr)
-        if fr < vals[0]:
-            xe = cen + 2 * (cen - pts[-1])
-            fe = f(xe)
-            pts[-1], vals[-1] = (xe, fe) if fe < fr else (xr, fr)
-        elif fr < vals[-2]:
-            pts[-1], vals[-1] = xr, fr
-        else:
-            xc = cen + 0.5 * (pts[-1] - cen)
-            fc = f(xc)
-            if fc < vals[-1]:
-                pts[-1], vals[-1] = xc, fc
-            else:
-                pts = [pts[0]] + [pts[0] + 0.5 * (p - pts[0]) for p in pts[1:]]
-                vals = [vals[0]] + [f(p) for p in pts[1:]]
+        pts, vals = _nm_step(f, pts, vals)
     j = int(np.argmin(vals))
     return pts[j], vals[j]
+
+
+def _nm_step(f, pts, vals):
+    """One Nelder-Mead step on a simplex sorted best first: reflect the worst point, expand, contract
+    or shrink. Returns the new (points, values)."""
+    cen = np.mean(pts[:-1], axis=0)
+    xr = cen + (cen - pts[-1])
+    fr = f(xr)
+    if fr < vals[0]:
+        xe = cen + 2 * (cen - pts[-1])
+        fe = f(xe)
+        pts[-1], vals[-1] = (xe, fe) if fe < fr else (xr, fr)
+    elif fr < vals[-2]:
+        pts[-1], vals[-1] = xr, fr
+    else:
+        xc = cen + 0.5 * (pts[-1] - cen)
+        fc = f(xc)
+        if fc < vals[-1]:
+            pts[-1], vals[-1] = xc, fc
+        else:
+            pts = [pts[0]] + [pts[0] + 0.5 * (p - pts[0]) for p in pts[1:]]
+            vals = [vals[0]] + [f(p) for p in pts[1:]]
+    return pts, vals
 
 
 def fit_disc(lum, ratio=1.0) -> dict | None:

@@ -1,0 +1,1 @@
+- Split one step of the disc fit's Nelder-Mead search out of its loop; it fits the same discs (#104).
