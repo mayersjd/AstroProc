@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.146
+
+- Split the inventory's pick among the checked flats; it picks the same flat (#104).
+
 ## 1.27.145
 
 - Split the optics history's per-group medians into one helper; they come out the same (#104).

@@ -366,17 +366,23 @@ def _checked_flat(row: dict, notes: list, flats: list, under, lights: list[Frame
                         lights_under)
     ranked = sorted((s for s in flats[:6] if s.id in scores), key=lambda s: scores[s.id])
     if ranked:
-        best = scores[ranked[0].id]
-        # among flats that fit about as well as the best, take the one closest in time
-        close = [s for s in ranked if scores[s.id] <= best * 1.15]
-        chosen = min(close, key=lambda s: (s.source != "session", CL._days(s.date, night)))
-        row["flat_score"] = f"{scores[chosen.id]:.4f}"
-        alts = [f"{s.id} ({scores[s.id]:.4f})" for s in ranked if s is not chosen]
-        alts.append(f"no flat ({scores['none']:.4f})")
-        row["flat_alternatives"] = "; ".join(alts)
-        if scores.get("none", float("inf")) <= scores[chosen.id]:
-            notes.append(f"CHECK flat: the lights' background fits no flat at all as well as {chosen.id} "
-                         f"({scores['none']:.4f} vs {scores[chosen.id]:.4f})")
+        chosen = _best_flat(row, notes, ranked, scores, night)
+    return chosen
+
+
+def _best_flat(row: dict, notes: list, ranked: list[CL.CalSet], scores: dict, night: str) -> CL.CalSet:
+    """Among the checked flats (best fit first) that fit about as well as the best, the one closest in
+    time; fills the row's flat score and alternatives, and notes when no flat at all fits as well."""
+    best = scores[ranked[0].id]
+    close = [s for s in ranked if scores[s.id] <= best * 1.15]
+    chosen = min(close, key=lambda s: (s.source != "session", CL._days(s.date, night)))
+    row["flat_score"] = f"{scores[chosen.id]:.4f}"
+    alts = [f"{s.id} ({scores[s.id]:.4f})" for s in ranked if s is not chosen]
+    alts.append(f"no flat ({scores['none']:.4f})")
+    row["flat_alternatives"] = "; ".join(alts)
+    if scores.get("none", float("inf")) <= scores[chosen.id]:
+        notes.append(f"CHECK flat: the lights' background fits no flat at all as well as {chosen.id} "
+                     f"({scores['none']:.4f} vs {scores[chosen.id]:.4f})")
     return chosen
 
 
