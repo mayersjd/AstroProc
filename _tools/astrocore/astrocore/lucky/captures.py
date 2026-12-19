@@ -539,24 +539,33 @@ def scan(root, targets: dict, out_root=None, *, skip_dirs=(), calibration_dirs=(
 
 
 # --------------------------------------------------------------------------- mosaics
+def _mosaic_candidate(c: dict) -> bool:
+    """A close-up to process, with a start time: it can be a mosaic's panel."""
+    return (c.get("frame_kind") == "surface" and not c.get("error") and c.get("process", "yes") != "no"
+            and utc_of(c) is not None)
+
+
+def _starts_new_mosaic(c: dict, p: dict, same, max_gap_s: float) -> bool:
+    """Whether capture c can't follow panel p in the same mosaic: another folder, a difference in
+    one of `same`, or a start more than max_gap_s after p's."""
+    gap = (utc_of(c) - utc_of(p)).total_seconds()
+    return (Path(c["id"]).parent != Path(p["id"]).parent or any(c.get(k) != p.get(k) for k in same)
+            or gap > max_gap_s)
+
+
 def mosaic_groups(captures: list[dict], max_gap_s: float = MOSAIC_GAP_S, min_panels: int = 2,
                   same=("camera", "width", "height", "bayer", "filter", "gear_setup")) -> list[list[dict]]:
     """Close-ups (frame_kind "surface") taken one after another (each starting within `max_gap_s`
     of the one before), in the same folder, with the same camera, frame size, filter and gear: the
     panels of one mosaic. A capture with process = no, or with no start time, is in none. Returns
     the groups (each oldest first) of at least `min_panels`."""
-    cands = [c for c in captures if c.get("frame_kind") == "surface" and not c.get("error")
-             and c.get("process", "yes") != "no" and utc_of(c) is not None]
+    cands = [c for c in captures if _mosaic_candidate(c)]
     cands.sort(key=lambda c: (str(Path(c["id"]).parent), *(str(c.get(k)) for k in same), utc_of(c)))
     groups, cur = [], []
     for c in cands:
-        if cur:
-            p = cur[-1]
-            gap = (utc_of(c) - utc_of(p)).total_seconds()
-            if (Path(c["id"]).parent != Path(p["id"]).parent or any(c.get(k) != p.get(k) for k in same)
-                    or gap > max_gap_s):
-                groups.append(cur)
-                cur = []
+        if cur and _starts_new_mosaic(c, cur[-1], same, max_gap_s):
+            groups.append(cur)
+            cur = []
         cur.append(c)
     if cur:
         groups.append(cur)
