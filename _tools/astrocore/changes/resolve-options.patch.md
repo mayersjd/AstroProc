@@ -1,0 +1,1 @@
+- Split how the finish settings' named choices are checked into one helper; they resolve the same (#104).

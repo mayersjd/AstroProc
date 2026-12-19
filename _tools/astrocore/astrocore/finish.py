@@ -1187,49 +1187,37 @@ def resolve_options(fs: dict, warn=None) -> dict:
     the detailed settings they stand for; a detailed setting given explicitly wins."""
     out = dict(fs)
     for key, table, default in (("stretch", STRETCH_PRESETS, "normal"), ("noise_reduction", NOISE_PRESETS, "normal")):
-        name = str(out.get(key, default)).lower()
-        if name not in table:
-            if warn:
-                warn(f"unknown finish.{key} '{out.get(key)}' ({', '.join(table)}): using {default}")
-            name = default
+        name = _pick(out, key, default, table, warn, f"using {default}")
         out[key] = name
         for k, v in table[name].items():
             if out.get(k) is None:
                 out[k] = v
     from .starcolour import STAR_COLOURS, STAR_REDUCTION, star_colour_mode
-    sc = str(out.get("star_colour", "true")).lower()
-    if sc not in STAR_COLOURS + ("eye",):
-        if warn:
-            warn(f"unknown finish.star_colour '{out.get('star_colour')}' ({', '.join(STAR_COLOURS)}): using true")
-        sc = "true"
+    sc = _pick(out, "star_colour", "true", STAR_COLOURS + ("eye",), warn, "using true", shown=STAR_COLOURS)
     out["star_colour"] = star_colour_mode(sc)
     try:
         out["star_colour_amount"] = max(0.0, float(out.get("star_colour_amount", 1.0)))
     except (TypeError, ValueError):
         out["star_colour_amount"] = 1.0
     from .deconv import STRENGTHS
-    dc = str(out.get("deconvolution", "off")).lower()
-    if dc not in STRENGTHS:
-        if warn:
-            warn(f"unknown finish.deconvolution '{out.get('deconvolution')}' ({', '.join(STRENGTHS)}): off")
-        dc = "off"
-    out["deconvolution"] = dc
-    sr = str(out.get("star_reduction", "off")).lower()
-    if sr not in STAR_REDUCTION:
-        if warn:
-            warn(f"unknown finish.star_reduction '{out.get('star_reduction')}' ({', '.join(STAR_REDUCTION)}): off")
-        sr = "off"
-    out["star_reduction"] = sr
+    out["deconvolution"] = _pick(out, "deconvolution", "off", STRENGTHS, warn, "off")
+    out["star_reduction"] = _pick(out, "star_reduction", "off", STAR_REDUCTION, warn, "off")
     from .starlayers import mode_of as _layers_mode
     out["star_layers"] = _layers_mode(out.get("star_layers", "off"), warn)
     from .skycolour import MODES
-    sc = str(out.get("sky_colour", "compare")).lower()
-    if sc not in MODES:
-        if warn:
-            warn(f"unknown finish.sky_colour '{out.get('sky_colour')}' ({', '.join(MODES)}): using compare")
-        sc = "compare"
-    out["sky_colour"] = sc
+    out["sky_colour"] = _pick(out, "sky_colour", "compare", MODES, warn, "using compare")
     return out
+
+
+def _pick(out: dict, key: str, default: str, allowed, warn, fallback: str, shown=None) -> str:
+    """finish.<key> lower-cased when it is one of `allowed`; otherwise `default`, with a warning
+    that lists `shown` (or `allowed`) and ends with `fallback`."""
+    value = str(out.get(key, default)).lower()
+    if value in allowed:
+        return value
+    if warn:
+        warn(f"unknown finish.{key} '{out.get(key)}' ({', '.join(shown or allowed)}): {fallback}")
+    return default
 
 
 def _crop_and_clean(fs, img, rep, src, valid0, weight):
