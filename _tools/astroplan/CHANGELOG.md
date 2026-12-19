@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.34
+
+- Split the pole and Sun directions and the shading of a Moon or planet out of drawing its disc; it draws the same pictures (#104).
+
 ## 1.3.33
 
 - Split the lunar and solar wording out of the eclipse description; it writes the same lines (#104).

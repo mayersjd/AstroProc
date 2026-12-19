@@ -1,1 +1,0 @@
-- Split the pole and Sun directions and the shading of a Moon or planet out of drawing its disc; it draws the same pictures (#104).
