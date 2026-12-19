@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.36
+
+- Internal: the frame browser's class changes are made in their own helper, with no change in what is written (part of #104).
+
 ## 1.30.35
 
 - Internal: tool discovery reads its cache, and decides whether a tool's cached answer fits, in their own helpers, with no change in the tools found (part of #104).

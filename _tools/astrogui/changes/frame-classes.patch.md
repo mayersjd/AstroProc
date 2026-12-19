@@ -1,1 +1,0 @@
-- Internal: the frame browser's class changes are made in their own helper, with no change in what is written (part of #104).
