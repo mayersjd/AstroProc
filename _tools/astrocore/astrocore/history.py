@@ -322,11 +322,11 @@ def drift(rows: list[dict], setup: str = "") -> list[dict]:
     n_e = len(earlier)
     since = month(earlier[-1].get("night", ""))
     over = f"over {n_e} earlier night{'s' if n_e != 1 else ''}"
-    s_r, s_e = _med(r.get(k) for r in recent), _med(r.get(k) for r in earlier)
+    s_r, s_e = _med_pair(recent, earlier, k)
     alt_note, moon_note, a_r, a_e = _drift_notes(recent, earlier)
     nums = dict(recent=[r.get("night") for r in recent], earlier_sessions=n_e, metric=k,
                 altitude_recent=a_r, altitude_earlier=a_e)
-    e_r, e_e = _med(r.get("elongation") for r in recent), _med(r.get("elongation") for r in earlier)
+    e_r, e_e = _med_pair(recent, earlier, "elongation")
     out = [f for f in (_size_finding(setup, s_r, s_e, unit, since, over, alt_note, nums),
                        _elong_finding(setup, e_r, e_e, since, over, nums),
                        _stars_finding(setup, recent, earlier, moon_note + alt_note, nums)) if f]
@@ -335,6 +335,11 @@ def drift(rows: list[dict], setup: str = "") -> list[dict]:
                             f"steady: star size {s_r:.2f}{unit} on the newest nights against {s_e:.2f}{unit} {over}, "
                             f"elongation {e_r:.2f}", size_recent=s_r, size_earlier=s_e, **nums))
     return out
+
+
+def _med_pair(recent: list[dict], earlier: list[dict], key: str) -> tuple[float, float]:
+    """The median of `key` over the recent nights and over the earlier ones."""
+    return _med(r.get(key) for r in recent), _med(r.get(key) for r in earlier)
 
 
 def summary(rows: list[dict]) -> dict[str, dict]:
