@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.11
+
+- Split the planet's apparent diameter lookup into smaller steps; it finds the same (#104).
+
 ## 1.12.10
 
 - Split the process stage's reporting and library files into smaller steps; it runs the same (#104).
