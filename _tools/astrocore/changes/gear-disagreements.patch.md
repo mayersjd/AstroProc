@@ -1,0 +1,1 @@
+- Split the disc tools' gear check of a lens's focal length out of it; it finds the same mismatches (#104).
