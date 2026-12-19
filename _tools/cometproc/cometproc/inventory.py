@@ -143,6 +143,19 @@ def _score(ok: list[Frame], comets: dict[str, dict]) -> None:
         f.score = round((r1[id(f)] + r2[id(f)] + r3[id(f)]) / 3, 3)
 
 
+def _grade_frame(f: Frame, c: dict, m: dict, inv: dict, relative: bool) -> None:
+    """One light's quality against its group's medians m (relative: the group has 3 lights or more);
+    a light with a problem becomes a reject."""
+    why = _comet_problems(c, m, inv, relative)
+    if relative and m["sky"] > 0 and f.sky > inv["reject_background_ratio"] * m["sky"]:
+        why.append(f"bright sky ({f.sky / m['sky']:.1f}x median)")
+    if relative:
+        _check_stars(f, c, m, inv)
+    f.quality = "; ".join(why) if why else "ok"
+    if why:
+        f.auto_class = "reject"
+
+
 def grade(groups: dict[str, list[Frame]], comets: dict[str, dict], inv: dict) -> dict:
     """Mark poor lights as 'reject', relative to their light group; score the rest (1 = best)."""
     medians = {}
@@ -154,15 +167,7 @@ def grade(groups: dict[str, list[Frame]], comets: dict[str, dict], inv: dict) ->
         m = medians[name] = _group_medians(good, cs)
         relative = len(good) >= 3
         for f in good:
-            c = cs[f.path]
-            why = _comet_problems(c, m, inv, relative)
-            if relative and m["sky"] > 0 and f.sky > inv["reject_background_ratio"] * m["sky"]:
-                why.append(f"bright sky ({f.sky / m['sky']:.1f}x median)")
-            if relative:
-                _check_stars(f, c, m, inv)
-            f.quality = "; ".join(why) if why else "ok"
-            if why:
-                f.auto_class = "reject"
+            _grade_frame(f, cs[f.path], m, inv, relative)
         ok = [f for f in good if f.auto_class == "light"]
         if len(ok) >= 2:
             _score(ok, comets)
