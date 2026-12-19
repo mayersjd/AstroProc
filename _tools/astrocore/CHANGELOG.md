@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.158
+
+- Split the sky image download into smaller steps; it fetches the same image with the same notes (#104).
+
 ## 1.27.157
 
 - Split the sample-run comparison's "did this value move" test into smaller steps; it decides the same (#104).
