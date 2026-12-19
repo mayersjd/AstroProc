@@ -1,0 +1,1 @@
+- Internal: the star colour balance's explanation (why the camera and optics balance was used) is its own helper, with no change in the choice or the note (part of #104).
