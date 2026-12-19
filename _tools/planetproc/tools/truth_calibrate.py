@@ -157,6 +157,22 @@ def _job(a):
     return simulate_like(*a)
 
 
+def _spread(v: np.ndarray) -> float:
+    return float(v.std(ddof=1)) if len(v) > 1 else 0.0
+
+
+def _verdict(runs: list[dict], modes) -> dict:
+    """Each alignment mode's detail error over the seeds, and against global alignment seed by seed
+    (the seeds are the same captures stacked each way)."""
+    verdict = {}
+    for mode in modes:
+        v = np.array([r["detail"][mode] for r in runs])
+        dlt = np.array([r["detail"][mode] - r["detail"]["global"] for r in runs])
+        verdict[mode] = {"mean": float(v.mean()), "spread": _spread(v), "runs": [float(x) for x in v],
+                         "vs_global": float(dlt.mean()), "vs_global_spread": _spread(dlt)}
+    return verdict
+
+
 def calibrate(maps, path, planet, when, seeds=3, grid_frames=300, workers=2, aperture_mm=90.0, log=print):
     """`path`: the capture, or the JSON its `measure` step wrote."""
     if str(path).lower().endswith(".json"):
@@ -180,16 +196,7 @@ def calibrate(maps, path, planet, when, seeds=3, grid_frames=300, workers=2, ape
             for s in range(2, 2 + seeds)]
     with ProcessPoolExecutor(max_workers=workers) as ex:
         runs = list(ex.map(_job, jobs))
-    verdict = {}
-    for mode in modes:
-        v = np.array([r["detail"][mode] for r in runs])
-        verdict[mode] = {"mean": float(v.mean()), "spread": float(v.std(ddof=1)) if len(v) > 1 else 0.0,
-                         "runs": [float(x) for x in v]}
-    # against global alignment, seed by seed (the seeds are the same captures stacked three ways)
-    for mode in modes:
-        dlt = np.array([r["detail"][mode] - r["detail"]["global"] for r in runs])
-        verdict[mode]["vs_global"] = float(dlt.mean())
-        verdict[mode]["vs_global_spread"] = float(dlt.std(ddof=1)) if len(dlt) > 1 else 0.0
+    verdict = _verdict(runs, modes)
     order = sorted(modes, key=lambda m: verdict[m]["mean"])
     for m in order:
         v = verdict[m]
