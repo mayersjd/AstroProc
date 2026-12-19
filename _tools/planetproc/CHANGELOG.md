@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.18
+
+- Internal: the finish's choice of the disc's target colour is its own helper, with no change in the colour chosen (part of #104).
+
 ## 1.12.17
 
 - Internal: the timelapse's brightness matching and its central meridians each have their own helper, with no change in the timelapse (part of #104).
