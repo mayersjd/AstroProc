@@ -1,1 +1,0 @@
-- Internal: the inventory grades each light in its own helper, with no change in which lights are rejected or their notes (part of #104).
