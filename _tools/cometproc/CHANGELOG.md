@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.31
+
+- Internal: each frame's star and comet transforms are worked out in their own helper, with no change in the frame list (part of #104).
+
 ## 0.29.30
 
 - Internal: the comet photometry's total magnitude estimate is its own helper, with no change in the results (part of #104).

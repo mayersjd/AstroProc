@@ -1,1 +1,0 @@
-- Internal: each frame's star and comet transforms are worked out in their own helper, with no change in the frame list (part of #104).
