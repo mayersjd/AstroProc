@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.19
+
+- Internal: processing captures side by side is its own helper, with no change in the results or their order (part of #104).
+
 ## 1.12.18
 
 - Internal: the finish's choice of the disc's target colour is its own helper, with no change in the colour chosen (part of #104).
