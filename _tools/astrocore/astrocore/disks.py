@@ -89,6 +89,25 @@ def _arc_span(pts, c) -> float:
     return float(math.degrees(2 * math.pi - gaps.max()))
 
 
+def _sample_circles(pts, rng, r, r_range) -> list:
+    """Circles through a random 2 (radius known) or 3 (radius in r_range) of `pts`."""
+    n = len(pts)
+    if r is not None:
+        i, j = rng.choice(n, 2, replace=False)
+        return [(c[0], c[1], r) for c in _centres2(pts[i], pts[j], r)]
+    i, j, k = rng.choice(n, 3, replace=False)
+    c3 = _circle3(pts[i], pts[j], pts[k])
+    return [c3] if c3 and r_range[0] <= c3[2] <= r_range[1] else []
+
+
+def _lit_side_ok(lit, cx, cy, rr, want_inside: bool, tol: float) -> bool:
+    """Whether the lit sample lies inside (Sun) or outside (Moon) the circle, as wanted."""
+    dl = np.hypot(lit[:, 0] - cx, lit[:, 1] - cy)
+    if want_inside:
+        return float(np.mean(dl < rr + tol)) >= 0.97
+    return not np.mean(dl < rr - tol) > 0.03
+
+
 def _ransac(pts, lit, want_inside: bool, r=None, r_range=None, tol=2.0, iters=500, rng=None):
     """Best circle on `pts`; lit sample must lie inside (Sun) or outside (Moon) it."""
     rng = rng or np.random.default_rng(0)
@@ -97,19 +116,8 @@ def _ransac(pts, lit, want_inside: bool, r=None, r_range=None, tol=2.0, iters=50
         return None
     best, best_n = None, 0
     for _ in range(iters):
-        if r is not None:
-            i, j = rng.choice(n, 2, replace=False)
-            cands = [(c[0], c[1], r) for c in _centres2(pts[i], pts[j], r)]
-        else:
-            i, j, k = rng.choice(n, 3, replace=False)
-            c3 = _circle3(pts[i], pts[j], pts[k])
-            cands = [c3] if c3 and r_range[0] <= c3[2] <= r_range[1] else []
-        for cx, cy, rr in cands:
-            dl = np.hypot(lit[:, 0] - cx, lit[:, 1] - cy)
-            frac_in = float(np.mean(dl < rr + tol))
-            if want_inside and frac_in < 0.97:
-                continue
-            if not want_inside and np.mean(dl < rr - tol) > 0.03:
+        for cx, cy, rr in _sample_circles(pts, rng, r, r_range):
+            if not _lit_side_ok(lit, cx, cy, rr, want_inside, tol):
                 continue
             nin = int(np.sum(np.abs(np.hypot(pts[:, 0] - cx, pts[:, 1] - cy) - rr) < tol))
             if nin > best_n:
