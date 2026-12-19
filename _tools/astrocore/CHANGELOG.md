@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.123
+
+- Internal: the image scale check's recording of the measured scale and its message each have their own helper, with no change in what is recorded or said (part of #104).
+
 ## 1.27.122
 
 - Internal: the satellite trail check's choice of the longest run and its trimming each have their own helper, with no change in the trails found (part of #104).
