@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.132
+
+- Internal: debanding's row and column measurements are their own helpers, with no change in the result (part of #104).
+
 ## 1.27.131
 
 - Internal: the session health log's group name after each line is its own helper, with no change in the log (part of #104).
