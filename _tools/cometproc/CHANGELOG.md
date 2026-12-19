@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.25
+
+- Split the batch rotation smoothing into smaller steps; it smooths the same (#104).
+
 ## 0.29.24
 
 - Split how the sky checks' results are taken into smaller steps; they are taken the same (#104).
