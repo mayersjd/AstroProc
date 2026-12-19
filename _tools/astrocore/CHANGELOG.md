@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.101
+
+- Split the check of which catalogue objects lie in a picture into smaller steps; it finds the same (#104).
+
 ## 1.27.100
 
 - Split the disc tools' pipeline command (solarproc, lunarproc) into smaller steps; runs go the same way (#104).
