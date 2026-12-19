@@ -1,1 +1,0 @@
-- Internal: looking up a position or a named Sun, Moon or planet is done in its own helper, with no change in the targets found (part of #104).
