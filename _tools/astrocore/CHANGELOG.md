@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.114
+
+- Internal: the check of frames against a lens setup's focal length is its own helper, with no change in the messages (part of #104).
+
 ## 1.27.113
 
 - Internal: the built-in background removal's cell sampling and its dark starting cells each have their own helper, with no change in the sky model (part of #104).

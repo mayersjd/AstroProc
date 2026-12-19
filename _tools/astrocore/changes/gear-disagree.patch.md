@@ -1,1 +1,0 @@
-- Internal: the check of frames against a lens setup's focal length is its own helper, with no change in the messages (part of #104).
