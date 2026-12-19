@@ -1,1 +1,0 @@
-- Internal: the finish's crop, colour fringe and banding steps each have their own helper, with no change in the result or the log (part of #104).
