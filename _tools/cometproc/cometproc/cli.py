@@ -477,13 +477,7 @@ def _lightcurve_one(cdir: Path, settings: dict, rep, overwrite: bool, auto: bool
 
 
 def lightcurve_command(args, root: Path, settings: dict, dsk: dict, rep) -> int:
-    from astrocore.sessions import is_target_root, library_root
-    from .lightcurve import comet_dirs
-    library = library_root(root, dsk["general"])
-    only = list(args.only or [])
-    if is_target_root(root, dsk["general"]) and not only:
-        only = [root.name]
-    dirs = comet_dirs(library, settings, only or None)
+    library, only, dirs = _lightcurve_dirs(args, root, settings, dsk)
     rep.run_start(["lightcurve"], root, library / settings["general"]["output_dirname"],
                   [{"name": f"{d.name} light curve", "base": str(d)} for d in dirs])
     if not dirs:
@@ -491,16 +485,34 @@ def lightcurve_command(args, root: Path, settings: dict, dsk: dict, rep) -> int:
                     + (f" for {', '.join(only)}" if only else "") + ": run cometproc on the comet's nights first")
         rep.run_done("nothing", {})
         return EXIT_NOTHING
+    outputs, worst = _lightcurves(dirs, settings, rep, args.overwrite)
+    status = "ok" if outputs and worst == EXIT_OK else ("error" if worst else "nothing")
+    rep.run_done(status, outputs)
+    return worst if worst else (EXIT_OK if outputs else EXIT_NOTHING)
+
+
+def _lightcurve_dirs(args, root: Path, settings: dict, dsk: dict):
+    """The library, the comets named (--only, or the target folder the command was run in) and their
+    result folders."""
+    from astrocore.sessions import is_target_root, library_root
+    from .lightcurve import comet_dirs
+    library = library_root(root, dsk["general"])
+    only = list(args.only or [])
+    if is_target_root(root, dsk["general"]) and not only:
+        only = [root.name]
+    return library, only, comet_dirs(library, settings, only or None)
+
+
+def _lightcurves(dirs, settings: dict, rep, overwrite: bool):
+    """Each comet's light curve: the outputs of those made, and EXIT_FAILED if one failed (else EXIT_OK)."""
     outputs, worst = {}, EXIT_OK
     for d in dirs:
-        res = _lightcurve_one(d, settings, rep, args.overwrite)
+        res = _lightcurve_one(d, settings, rep, overwrite)
         if res and res.get("status") == "ok":
             outputs[f"{d.name} light curve"] = {"lightcurve": res["outputs"]}
         elif res and res.get("status") == "failed":
             worst = EXIT_FAILED
-    status = "ok" if outputs and worst == EXIT_OK else ("error" if worst else "nothing")
-    rep.run_done(status, outputs)
-    return worst if worst else (EXIT_OK if outputs else EXIT_NOTHING)
+    return outputs, worst
 
 
 _WARNED: set[str] = set()
