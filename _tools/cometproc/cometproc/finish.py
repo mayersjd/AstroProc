@@ -488,11 +488,23 @@ def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
     mo = loc.get("motion") or {}
     t0 = dt.datetime.fromisoformat(loc["track"]["t0"]) if loc.get("track") else None
     title = sky.get("target") or object_name
-    lines = []
+    lines = _chart_lines(loc, sky)
+    if fs["annotate"] and "composite" in looks:
+        if mo:
+            sky["_vx"], sky["_vy"] = mo.get("vx_px_min", 0), mo.get("vy_px_min", 0)
+        chart = draw_chart(np.where(valid[..., None], looks["composite"], 0), sky, title or "comet", lines)
+        images.append(write_jpeg(fdir / "composite_chart.jpg", chart, fs["jpeg_quality"]))
+    _compare_sheet(fdir, looks, images, notes)
+    return sky, t0
+
+
+def _chart_lines(loc: dict, sky: dict) -> list[str]:
+    """The chart's lines under the title: when, how many frames and how long; the comet's distances and
+    magnitude; its motion and the image scale."""
     nfr = len(loc["frame_list"])
     texp = sum(f["exposure_s"] for f in loc["frame_list"])
-    lines.append(f"{loc['reference_time'][:16].replace('T', ' ')} (camera clock), {nfr} frames, "
-                 f"{texp / 60:.1f} min total")
+    lines = [f"{loc['reference_time'][:16].replace('T', ' ')} (camera clock), {nfr} frames, "
+             f"{texp / 60:.1f} min total"]
     if sky.get("delta_au"):
         lines.append(f"{sky['delta_au']:.3f} au from Earth, {sky['r_au']:.3f} au from the Sun, "
                      f"magnitude {sky.get('magnitude', float('nan')):.1f}")
@@ -500,19 +512,16 @@ def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
     if scale:
         moving = f"moving {sky['sky_motion_arcsec_min']:.2f}\"/min; " if sky.get("sky_motion_arcsec_min") else ""
         lines.append(f"{moving}scale {scale:.2f}\"/px" + (" (plate solved)" if sky.get("solved_scale_arcsec_px") else ""))
-    if fs["annotate"] and "composite" in looks:
-        if mo:
-            sky["_vx"], sky["_vy"] = mo.get("vx_px_min", 0), mo.get("vy_px_min", 0)
-        chart = draw_chart(np.where(valid[..., None], looks["composite"], 0), sky, title or "comet", lines)
-        images.append(write_jpeg(fdir / "composite_chart.jpg", chart, fs["jpeg_quality"]))
+    return lines
 
-    # compare sheet
+
+def _compare_sheet(fdir, looks: dict, images: list, notes: list) -> None:
+    """compare.jpg: the looks side by side (a note when it can't be made)."""
     try:
         images.append(_compare(fdir / "compare.jpg", [looks.get(k) for k in ("composite", "comet", "hdr")
                                                        if k in looks]))
     except Exception as e:  # noqa: BLE001
         notes.append(f"compare.jpg not made ({e})")
-    return sky, t0
 
 
 def _animation(colour, fdir, fs, gains, images, noise, notes, r_coma, rep, rx, ry, sdir, t0, ts, x, y):

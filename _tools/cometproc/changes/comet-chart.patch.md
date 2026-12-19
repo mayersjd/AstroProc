@@ -1,0 +1,1 @@
+- Split the comet chart's lines and the compare sheet into smaller steps; they come out the same (#104).
