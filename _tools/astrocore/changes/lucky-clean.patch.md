@@ -1,0 +1,1 @@
+- Split the lucky-imaging tools' JSON cleaner into smaller steps; it writes the same JSON (#104).
