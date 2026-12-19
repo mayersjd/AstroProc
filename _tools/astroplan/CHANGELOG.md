@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.26
+
+- Internal: the framing picture's choice of catalogue objects and its bright stars each have their own helper, with no change in the picture (part of #104).
+
 ## 1.3.25
 
 - Internal: looking up a position or a named Sun, Moon or planet is done in its own helper, with no change in the targets found (part of #104).
