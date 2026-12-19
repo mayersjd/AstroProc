@@ -1,0 +1,1 @@
+- Split the target folder search into smaller steps; it finds the same folders (#104).
