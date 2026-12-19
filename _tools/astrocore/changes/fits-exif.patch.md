@@ -1,1 +1,0 @@
-- Internal: reading a FITS file's capture time and temperature each have their own helper, with no change in what is read (part of #104).
