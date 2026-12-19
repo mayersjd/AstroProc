@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.15
+
+- Internal: the check of one planet against the disc's size, shape and symmetry is its own helper, with no change in which planet is named (part of #104).
+
 ## 1.12.14
 
 - Internal: the capture filter for --only, --planet, --kind and --match is its own helper, with no change in what is selected (part of #104).
