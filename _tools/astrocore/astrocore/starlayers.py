@@ -93,6 +93,21 @@ def _read_tiff(path: Path) -> np.ndarray:
     return img.astype(np.float32)
 
 
+def _starnet_command(exe: str, src: Path, out: Path, args: list[str] | None, timeout_s: int) -> str | None:
+    """Run StarNet on `src`, in its own folder, writing `out`; what went wrong, or None."""
+    cmd = [exe] + [str(a).replace("{input}", str(src)).replace("{output}", str(out))
+                   for a in (args or DEFAULT_ARGS)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout_s, cwd=str(Path(exe).resolve().parent))
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"StarNet could not run ({e})"
+    if r.returncode != 0 or not out.is_file():
+        tail = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
+        return f"StarNet failed (exit {r.returncode}: {' | '.join(tail)})"
+    return None
+
+
 def run_starnet(exe: str, y01: np.ndarray, args: list[str] | None = None, timeout_s: int = 3600,
                 log=None) -> np.ndarray | None:
     """StarNet on a stretched picture (0..1); the starless picture, or None if anything goes wrong
@@ -101,25 +116,15 @@ def run_starnet(exe: str, y01: np.ndarray, args: list[str] | None = None, timeou
     with tempfile.TemporaryDirectory(prefix="astrocore_sn_") as td:
         src, out = Path(td) / "in.tif", Path(td) / "starless.tif"
         cvfiles.imwrite(src, (np.clip(y01, 0, 1)[..., ::-1] * 65535 + 0.5).astype(np.uint16))
-        cmd = [exe] + [str(a).replace("{input}", str(src)).replace("{output}", str(out))
-                       for a in (args or DEFAULT_ARGS)]
-        try:
-            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               timeout=timeout_s, cwd=str(Path(exe).resolve().parent))
-        except (OSError, subprocess.SubprocessError) as e:
+        failed = _starnet_command(exe, src, out, args, timeout_s)
+        if failed is None:
+            try:
+                img = _read_tiff(out)
+            except ValueError as e:
+                failed = f"StarNet: could not read its output ({e})"
+        if failed is not None:
             if log:
-                log(f"StarNet could not run ({e}); using the classic method")
-            return None
-        if r.returncode != 0 or not out.is_file():
-            if log:
-                tail = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
-                log(f"StarNet failed (exit {r.returncode}: {' | '.join(tail)}); using the classic method")
-            return None
-        try:
-            img = _read_tiff(out)
-        except ValueError as e:
-            if log:
-                log(f"StarNet: could not read its output ({e}); using the classic method")
+                log(f"{failed}; using the classic method")
             return None
     if img.shape != y01.shape or not np.isfinite(img).all():
         if log:
