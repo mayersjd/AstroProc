@@ -464,19 +464,30 @@ def _num(s):
     return float(m.group()) if m else None
 
 
+def _exposure_ms(exp) -> float | None:
+    """A settings file's exposure in milliseconds ("12.5ms", "0.5s", or a plain number of ms)."""
+    exp_ms = _num(exp)
+    if exp_ms is not None and exp and "s" in exp and "ms" not in exp:
+        exp_ms *= 1000.0
+    return exp_ms
+
+
+def _first_given(d: dict, keys) -> str | None:
+    """The first of `keys` the settings give a value for."""
+    for k in keys:
+        if d.get(k):
+            return d.get(k)
+    return None
+
+
 def settings_summary(d):
     """Normalise a SharpCap/FireCapture settings dict to a few common fields."""
     if not d:
         return {}
-    gain = _num(d.get("Gain"))
-    exp = d.get("Exposure") or d.get("Shutter")
-    exp_ms = _num(exp)
-    if exp_ms is not None and exp and "s" in exp and "ms" not in exp:
-        exp_ms *= 1000.0
     out = {
         "camera": d.get("Camera"),
-        "gain": gain,
-        "exposure_ms": exp_ms,
+        "gain": _num(d.get("Gain")),
+        "exposure_ms": _exposure_ms(d.get("Exposure") or d.get("Shutter")),
         "colour_space": d.get("Colour Space") or d.get("ColorSpace"),
         "temperature_c": _num(d.get("Temperature")),
         "frame_count": _num(d.get("FrameCount")),
@@ -484,8 +495,7 @@ def settings_summary(d):
         "start_utc": d.get("StartCapture"),
         "end_utc": d.get("EndCapture"),
         "frame_type": d.get("FrameType"),
-        "filter": (d.get("Filter") or d.get("FilterWheel") or d.get("Filter Wheel") or d.get("FilterName")
-                   or None),
+        "filter": _first_given(d, ("Filter", "FilterWheel", "Filter Wheel", "FilterName")),
     }
     return {k: v for k, v in out.items() if v is not None}
 
