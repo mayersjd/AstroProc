@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.13
+
+- Internal: the truth calibration tool's per-mode verdict is its own helper, with no change in the result (part of #104).
+
 ## 1.12.12
 
 - Split the atmospheric dispersion check into smaller steps; it reports the same (#104).
