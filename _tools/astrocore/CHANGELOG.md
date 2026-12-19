@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.166
+
+- Split how the optics history folds a night's light groups into one entry; the nights are the same (#104).
+
 ## 1.27.165
 
 - Split reading a Gaia answer from VizieR into smaller steps; it reads the same stars (#104).
