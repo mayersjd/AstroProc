@@ -1,1 +1,0 @@
-- Split the sky check's per-frame look at where the comet is; it keeps, re-finds and drops the same frames (#104).
