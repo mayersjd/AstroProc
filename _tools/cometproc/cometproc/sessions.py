@@ -58,6 +58,13 @@ def stage_done(folder: Path, stage: str) -> bool:
     return has_outputs(folder, stage)
 
 
+def _copy_missing(source: Path, out: Path, names) -> None:
+    """Copy each named file from `source` that `out` doesn't have yet."""
+    for n in names:
+        if (source / n).exists() and not (out / n).exists():
+            shutil.copy2(source / n, out / n)
+
+
 def reuse_earlier_stages(out: Path, source: Path, first: str) -> dict:
     """Copy the small records of the stages before `first` (so hand edits carry over) and refer to
     the large results (calibration masters, stacks) by path."""
@@ -65,18 +72,14 @@ def reuse_earlier_stages(out: Path, source: Path, first: str) -> dict:
     earlier = STAGES[:STAGES.index(first)]
     reused = {}
     if "inventory" in earlier and has_outputs(source, "inventory"):
-        for n in INVENTORY_FILES:
-            if (source / n).exists() and not (out / n).exists():
-                shutil.copy2(source / n, out / n)
+        _copy_missing(source, out, INVENTORY_FILES)
         reused["inventory"] = str(source)
     if "calibrate" in earlier:
         cal = resolve_calibration(source)
         if cal is not None:
             reused["calibration"] = str(cal)
     if "locate" in earlier and has_outputs(source, "locate"):
-        for n in LOCATE_FILES:
-            if (source / n).exists() and not (out / n).exists():
-                shutil.copy2(source / n, out / n)
+        _copy_missing(source, out, LOCATE_FILES)
         reused["locate"] = str(source)
     if "stack" in earlier:
         st = resolve_stacks(source)
