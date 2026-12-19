@@ -1,0 +1,1 @@
+- Internal: the settings check's horizon and gear.use checks each have their own helper, with no change in what is accepted or the messages (part of #104).

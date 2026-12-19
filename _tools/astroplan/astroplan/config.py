@@ -150,6 +150,19 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
 
 def check(cfg: dict) -> None:
     """Problems a JSON schema can't see: sky kinds, and gear.use against your gear setups."""
+    _check_horizon(cfg)
+    bad = [k for k in cfg["sky"]["kinds"] if k not in SKY_KINDS]
+    if bad:
+        raise ValueError(f"sky.kinds: unknown {', '.join(map(str, bad))} (choose from {', '.join(SKY_KINDS)})")
+    if cfg["frame"]["survey"] not in CHOICES["frame.survey"]:
+        raise ValueError(f"frame.survey: '{cfg['frame']['survey']}' (choose from {', '.join(CHOICES['frame.survey'])})")
+    from .framing import parse_panels
+    parse_panels(cfg["frame"]["panels"])
+    _check_gear_use(cfg)
+
+
+def _check_horizon(cfg: dict) -> None:
+    """site.horizon read and checked, and stored in its normal form ([] for none)."""
     from astrocore import site as _site
     try:
         hz = _site.normalise_horizon(cfg["site"].get("horizon"))
@@ -159,13 +172,10 @@ def check(cfg: dict) -> None:
     if problems:
         raise ValueError("site.horizon: " + "; ".join(problems))
     cfg["site"]["horizon"] = hz or []
-    bad = [k for k in cfg["sky"]["kinds"] if k not in SKY_KINDS]
-    if bad:
-        raise ValueError(f"sky.kinds: unknown {', '.join(map(str, bad))} (choose from {', '.join(SKY_KINDS)})")
-    if cfg["frame"]["survey"] not in CHOICES["frame.survey"]:
-        raise ValueError(f"frame.survey: '{cfg['frame']['survey']}' (choose from {', '.join(CHOICES['frame.survey'])})")
-    from .framing import parse_panels
-    parse_panels(cfg["frame"]["panels"])
+
+
+def _check_gear_use(cfg: dict) -> None:
+    """gear.use as a list, each name one of your gear setups."""
     use = cfg["gear"]["use"]
     if isinstance(use, str):
         cfg["gear"]["use"] = use = [use] if use else []
