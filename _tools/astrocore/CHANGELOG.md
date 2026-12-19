@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.109
+
+- Internal: the read noise floor's choice of master (bias, else dark) and the flat's level each have their own helper, with no change in the numbers (part of #104).
+
 ## 1.27.108
 
 - Internal: the calibration check's spot finder measures each found area in its own helper, with no change in the spots it reports (part of #104).
