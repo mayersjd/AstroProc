@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.120
+
+- Internal: the colour set processing for Moon and Sun captures loads its channels and finds its disc mask in their own helpers, with no change in the result (part of #104).
+
 ## 1.27.119
 
 - Internal: the inventory's check for a dark-looking frame between two lights is its own helper, with no change in which frames are relabelled (part of #104).
