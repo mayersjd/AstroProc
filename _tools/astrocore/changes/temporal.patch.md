@@ -1,0 +1,1 @@
+- Internal: the inventory's check for a dark-looking frame between two lights is its own helper, with no change in which frames are relabelled (part of #104).

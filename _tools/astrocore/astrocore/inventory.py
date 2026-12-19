@@ -79,12 +79,16 @@ def temporal_pass(frames: list[Frame]) -> None:
     for f in frames:
         if f.auto_class not in ("dark", "bias") or "folder name" in f.notes or not f.time:
             continue
-        ts = by_set.get((f.iso, CL.fmt_exposure(f.exposure_s)), [])
-        before = [t for t in ts if t < f.time and (f.time - t).total_seconds() < 600]
-        after = [t for t in ts if t > f.time and (t - f.time).total_seconds() < 600]
-        if before and after:
+        if _between_lights(f.time, by_set.get((f.iso, CL.fmt_exposure(f.exposure_s)), [])):
             f.auto_class = "light"
             f.add_note("no stars, but taken between lights with the same settings (cloud?)")
+
+
+def _between_lights(t0, ts) -> bool:
+    """Whether a light was taken within 10 minutes before t0 and another within 10 minutes after."""
+    before = [t for t in ts if t < t0 and (t0 - t).total_seconds() < 600]
+    after = [t for t in ts if t > t0 and (t - t0).total_seconds() < 600]
+    return bool(before and after)
 
 
 def reject_lit_darks(frames: list[Frame], max_lit: float) -> None:
