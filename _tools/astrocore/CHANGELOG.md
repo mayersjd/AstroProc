@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.164
+
+- Split choosing a camera's colour matrix and daylight balance out of reading them; the colours are the same (#104).
+
 ## 1.27.163
 
 - Split running GraXpert's program out of the finish step; it runs and falls back the same (#104).
