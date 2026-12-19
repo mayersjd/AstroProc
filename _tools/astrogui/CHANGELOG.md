@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.41
+
+- Internal: the optics history window's findings, baseline and sessions table each have their own helper, with no change in what it shows (part of #104).
+
 ## 1.30.40
 
 - Internal: the Add photos dialog makes its copy plan, and the reason it can't, in its own method, with no change in what it shows (part of #104).

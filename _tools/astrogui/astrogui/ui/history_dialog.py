@@ -63,6 +63,25 @@ def fmt(col: str, v) -> str:
     return f"{x:.2f}"
 
 
+def _finding_lines(fs: list[dict]) -> list[str]:
+    """The history's findings as lines of the panel, warnings coloured."""
+    if not fs:
+        return ["Not enough nights yet to compare (a setup needs 4)."]
+    colour = {"warning": STATUS_COLOUR["paused"]}
+    return [(f"<span style='color:{colour[f['level']]}'>" if f.get("level") in colour else "<span>")
+            + html.escape(f["message"], quote=False) + "</span>" for f in fs]
+
+
+def _baseline(pts: list) -> float:
+    """The level the newest two nights are compared with: the median of the nights before them (NaN
+    with fewer than 4 nights)."""
+    if len(pts) < 4:
+        return float("nan")
+    vals = sorted(v for _n, v, _r in pts[:-2])
+    m = len(vals)
+    return vals[m // 2] if m % 2 else 0.5 * (vals[m // 2 - 1] + vals[m // 2])
+
+
 class Chart(QWidget):
     """Values against the night's date: points coloured by tool, joined in time order, the earlier
     sessions' median as a dashed line (the level the newest are compared with)."""
@@ -325,24 +344,16 @@ class HistoryDialog(QDialog):
             self.chart.set_points([], "", "")
             self.table.setRowCount(0)
             return
-        fs = info.get("findings") or []
-        colour = {"warning": STATUS_COLOUR["paused"]}
-        if fs:
-            lines = [(f"<span style='color:{colour[f['level']]}'>" if f.get("level") in colour else "<span>")
-                     + html.escape(f["message"], quote=False) + "</span>" for f in fs]
-        else:
-            lines = ["Not enough nights yet to compare (a setup needs 4)."]
+        lines = _finding_lines(info.get("findings") or [])
         self.findings.setText(f"<b>{html.escape(setup, quote=False)}</b><br>" + "<br>".join(lines))
         metric = self.metric_cb.currentData()
         col, unit = historylib.column(metric, info)
         pts = historylib.points(info, col)
-        base = float("nan")
-        if len(pts) >= 4:                       # the level the newest two nights are compared with
-            vals = sorted(v for _n, v, _r in pts[:-2])
-            m = len(vals)
-            base = vals[m // 2] if m % 2 else 0.5 * (vals[m // 2 - 1] + vals[m // 2])
-        self.chart.set_points(pts, self.metric_cb.currentText(), unit, base)
-        rows = info.get("sessions") or []
+        self.chart.set_points(pts, self.metric_cb.currentText(), unit, _baseline(pts))
+        self._fill_table(info.get("sessions") or [])
+
+    def _fill_table(self, rows: list[dict]) -> None:
+        """The sessions table: one row each, the first cell holding the run folder."""
         self.table.setRowCount(len(rows))
         for i, r in enumerate(rows):
             for j, (_h, c) in enumerate(TABLE_COLS):
