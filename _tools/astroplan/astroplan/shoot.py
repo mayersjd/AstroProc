@@ -111,17 +111,24 @@ def parse_offset(text: str | float | int | None) -> float:
         return float(text)
     s = str(text).strip().replace(" ", "")
     sign = -1.0 if s.startswith("-") else 1.0
-    s = s.lstrip("+-")
+    sec = _unsigned_offset(s.lstrip("+-"))
+    if sec is None:
+        raise ValueError(f"camera clock offset not understood: '{text}' (e.g. +6m17s, -45s, +0:06:17)")
+    return sign * sec
+
+
+def _unsigned_offset(s: str) -> float | None:
+    """Seconds from "377", "0:06:17", "6:17" or "1h2m17s" (no sign, no spaces), or None."""
     if re.fullmatch(r"\d+(\.\d+)?", s):
-        return sign * float(s)
+        return float(s)
     m = re.fullmatch(r"(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)", s) or re.fullmatch(r"()(\d+):(\d{1,2}(?:\.\d+)?)", s)
     if m:
         h = float(m[1] or 0)
-        return sign * (h * 3600 + float(m[2]) * 60 + float(m[3]))
+        return h * 3600 + float(m[2]) * 60 + float(m[3])
     m = re.fullmatch(r"(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?", s)
     if m and any(m.groups()):
-        return sign * (float(m[1] or 0) * 3600 + float(m[2] or 0) * 60 + float(m[3] or 0))
-    raise ValueError(f"camera clock offset not understood: '{text}' (e.g. +6m17s, -45s, +0:06:17)")
+        return float(m[1] or 0) * 3600 + float(m[2] or 0) * 60 + float(m[3] or 0)
+    return None
 
 
 def fmt_offset(sec: float) -> str:

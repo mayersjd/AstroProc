@@ -1,0 +1,1 @@
+- Split reading the clock offset's number out of the sign and error handling; it reads every offset the same (#104).
