@@ -851,12 +851,12 @@ def report(tool: str, kind: str, title: str, advice: list[dict], groups: list[di
                   "advice": advice, "summary": summary, "basis": basis})
 
 
-def markdown(rep: dict) -> str:
-    """capture_advice.md: the advice to read, what to change first."""
-    lines = [f"# Capture advice: {rep.get('title') or rep.get('kind')}", "", rep["summary"], ""]
-    multi = len({a.get("group") for a in rep["advice"]}) > 1
+def _advice_lines(advice: list[dict]) -> list[str]:
+    """The advice under its three headings (a heading with nothing under it is left out)."""
+    lines: list[str] = []
+    multi = len({a.get("group") for a in advice}) > 1
     for level, head in ((CHANGE, "To change next time"), (INFO, "Worth knowing"), (OK, "Fine as it was")):
-        got = [a for a in rep["advice"] if a["level"] == level]
+        got = [a for a in advice if a["level"] == level]
         if not got:
             continue
         lines += [f"## {head}", ""]
@@ -864,18 +864,29 @@ def markdown(rep: dict) -> str:
             grp = f" ({a['group']})" if multi and a.get("group") else ""
             lines.append(f"- **{a['topic'].capitalize()}**{grp}: {a['message']}")
         lines.append("")
+    return lines
+
+
+def _numbers_row(g: dict) -> str:
+    """One light group's row of the numbers table ("–" where a number is missing)."""
+    def v(k, fmt):
+        x = g.get(k)
+        return format(x, fmt) if isinstance(x, (int, float)) and math.isfinite(x) else "–"
+    sub = fmt_s(g["exposure_s"]) if isinstance(g.get("exposure_s"), (int, float)) else "–"
+    return (f"| {g['group']} | {g['frames']} | {sub} | {v('sky_frac', '.3f')} | {v('frame_noise', '.2f')} | "
+            f"{v('read_noise', '.2f')}{' (' + g['read_noise_from'] + ')' if g.get('read_noise_from') else ''} | "
+            f"{v('fwhm_px', '.2f')} | {v('scale_arcsec_px', '.2f')} |")
+
+
+def markdown(rep: dict) -> str:
+    """capture_advice.md: the advice to read, what to change first."""
+    lines = [f"# Capture advice: {rep.get('title') or rep.get('kind')}", "", rep["summary"], ""]
+    lines += _advice_lines(rep["advice"])
     if rep.get("groups"):
         lines += ["## The numbers behind it", "",
                   "| group | frames | sub | sky (of full scale) | frame noise (ADU) | read noise (ADU) | star size (px) | scale (\"/px) |",
                   "|---|---|---|---|---|---|---|---|"]
-        for g in rep["groups"]:
-            def v(k, fmt):
-                x = g.get(k)  # noqa: B023 (used in this iteration)
-                return format(x, fmt) if isinstance(x, (int, float)) and math.isfinite(x) else "–"
-            sub = fmt_s(g["exposure_s"]) if isinstance(g.get("exposure_s"), (int, float)) else "–"
-            lines.append(f"| {g['group']} | {g['frames']} | {sub} | {v('sky_frac', '.3f')} | {v('frame_noise', '.2f')} | "
-                         f"{v('read_noise', '.2f')}{' (' + g['read_noise_from'] + ')' if g.get('read_noise_from') else ''} | "
-                         f"{v('fwhm_px', '.2f')} | {v('scale_arcsec_px', '.2f')} |")
+        lines += [_numbers_row(g) for g in rep["groups"]]
         lines.append("")
     lines += [f"From {rep.get('basis')}." if rep.get("basis") else "",
               "Rule-based (astrocore.advisor); advice only: no result changes. The same advice is in "
