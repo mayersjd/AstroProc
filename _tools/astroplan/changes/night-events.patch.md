@@ -1,1 +1,0 @@
-- Split the night's conjunctions and the eclipses ahead out of gathering the night's events; it finds the same events (#104).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.36
+
+- Split the night's conjunctions and the eclipses ahead out of gathering the night's events; it finds the same events (#104).
+
 ## 1.3.35
 
 - Split the planning run out of the command line's entry point; every command runs the same (#104).
