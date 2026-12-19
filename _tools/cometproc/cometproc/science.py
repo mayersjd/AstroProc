@@ -256,10 +256,7 @@ def run_science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Pat
     sky = loc.get("sky") or {}
     ref = next(f for f in loc["frame_list"] if f["path"] == loc["reference"])
     cx, cy = ref["comet"]["x"], ref["comet"]["y"]
-    cache = (library / settings["general"]["output_dirname"] / "_calibration" / "cometproc" / "catalog") \
-        if library else out / "_cache"
-    hcache = (library / settings["general"]["output_dirname"] / "_calibration" / "cometproc" / "horizons") \
-        if library else out / "_cache"
+    cache, hcache = _cache_dirs(out, library, settings)
     w = sky.get("wcs")
     wcs = WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"]) if w else None
     scale = sky.get("solved_scale_arcsec_px") or sky.get("measured_scale_arcsec_px")
@@ -276,14 +273,28 @@ def run_science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Pat
 
     # --- dust tail model
     tm = None
-    if sc["tail_model"] and sky.get("utc_reference") and sky.get("designation") and sky.get("north_deg") is not None \
-            and scale:
+    if sc["tail_model"] and _tail_ready(sky, scale):
         tm = _tail(sc, sky, settings, hcache, look, fdir, (cx - crop[0], cy - crop[1]), scale, report)
     report["tail_model"] = tm
     report["phase_angle_deg"] = phase
     report["r_au"], report["delta_au"] = r_h, delta
     _write_science(fdir, report, sky, tm)
     return report
+
+
+def _cache_dirs(out: Path, library: Path | None, settings: dict) -> tuple[Path, Path]:
+    """Where the star catalogue and the Horizons answers are kept: the library's calibration folder,
+    else the run's own _cache."""
+    if not library:
+        return out / "_cache", out / "_cache"
+    base = library / settings["general"]["output_dirname"] / "_calibration" / "cometproc"
+    return base / "catalog", base / "horizons"
+
+
+def _tail_ready(sky: dict, scale) -> bool:
+    """Whether the sky solution has what the dust-tail model needs (time, comet, north, scale)."""
+    return bool(sky.get("utc_reference") and sky.get("designation") and sky.get("north_deg") is not None
+                and scale)
 
 
 def _phase_angle(out: Path, sky: dict) -> float | None:
