@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.128
+
+- Internal: the Sun and Moon sharpening measures the limb's blur, and picks the region to weigh when there is no limb, in their own helpers, with no change in the result (part of #104).
+
 ## 1.27.127
 
 - Internal: the --only selector's lookup of named mosaics and colour sets is its own helper, with no change in what is selected (part of #104).
