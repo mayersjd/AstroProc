@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.112
+
+- Internal: the star colour balance's explanation (why the camera and optics balance was used) is its own helper, with no change in the choice or the note (part of #104).
+
 ## 1.27.111
 
 - Internal: the Sun and Moon limb fit's edge finding and its final answer each have their own helper, with no change in the fits (part of #104).
