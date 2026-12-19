@@ -1,1 +1,0 @@
-- Internal: the sky chart draws each catalogue object, and picks its colour, in its own helpers, with no change in the chart (part of #104).
