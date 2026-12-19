@@ -423,6 +423,20 @@ def find_graxpert(fs: dict, library: Path | None) -> str | None:
     return None
 
 
+def _graxpert_command(cmdline: list[str], td: Path, cmd: str, timeout_s: int) -> tuple[Path | None, str | None]:
+    """Run GraXpert; (the file it wrote, None) or (None, what went wrong)."""
+    try:
+        r = subprocess.run(cmdline, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout_s)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, f"GraXpert {cmd} could not run ({e})"
+    made = sorted(td.glob("out*"))
+    if r.returncode != 0 or not made:
+        tail = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
+        return None, f"GraXpert {cmd} failed (exit {r.returncode}: {' | '.join(tail)})"
+    return made[0], None
+
+
 def run_graxpert(exe: str, rgb: np.ndarray, cmd: str, args: list[str], timeout_s: int = 3600,
                  log=None) -> np.ndarray | None:
     """Run one GraXpert operation on an image; None if anything goes wrong (the caller falls back).
@@ -434,24 +448,15 @@ def run_graxpert(exe: str, rgb: np.ndarray, cmd: str, args: list[str], timeout_s
         _render.write_fits(src, np.clip(rgb / scale, 0, 1), {"PROGRAM": _program()})
         out = Path(td) / "out"
         cmdline = [exe, str(src), "-cli", "-cmd", cmd, "-output", str(out), *args]
-        try:
-            r = subprocess.run(cmdline, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               timeout=timeout_s)
-        except (OSError, subprocess.SubprocessError) as e:
+        made, failed = _graxpert_command(cmdline, Path(td), cmd, timeout_s)
+        if failed is None:
+            try:
+                img = _render.read_fits(made)
+            except Exception as e:  # noqa: BLE001
+                failed = f"GraXpert {cmd}: could not read its output ({e})"
+        if failed is not None:
             if log:
-                log(f"GraXpert {cmd} could not run ({e}); using the built-in method")
-            return None
-        made = sorted(Path(td).glob("out*"))
-        if r.returncode != 0 or not made:
-            if log:
-                tail = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
-                log(f"GraXpert {cmd} failed (exit {r.returncode}: {' | '.join(tail)}); using the built-in method")
-            return None
-        try:
-            img = _render.read_fits(made[0])
-        except Exception as e:  # noqa: BLE001
-            if log:
-                log(f"GraXpert {cmd}: could not read its output ({e}); using the built-in method")
+                log(f"{failed}; using the built-in method")
             return None
     if img.shape != rgb.shape or not np.isfinite(img).all():
         if log:
