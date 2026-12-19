@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.36
+
+- Split the sky check's per-frame look at where the comet is; it keeps, re-finds and drops the same frames (#104).
+
 ## 0.29.35
 
 - Split the copy of an earlier run's records when a comet run reuses its stages; it copies the same files (#104).
