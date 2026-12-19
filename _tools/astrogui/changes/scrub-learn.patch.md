@@ -1,0 +1,1 @@
+- Split the handling of one key out of learning site names and coordinates for a shared bundle; it learns the same (#104).
