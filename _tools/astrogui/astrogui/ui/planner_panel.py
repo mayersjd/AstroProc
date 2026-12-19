@@ -75,6 +75,15 @@ def _no_planner_text(tools: dict) -> str:
             "then click Reload tools." if broken else NO_PLANNER)
 
 
+def _night_row(n: dict) -> list[str]:
+    """One night of the plan as a row of the nights table."""
+    nb = next((x for x in n.get("neighbours") or [] if x.get("kind") != "moon"), None)
+    when = f"{_hm(n.get('obs_from'))}-{_hm(n.get('obs_to'))}" if n.get("obs_from") else ""
+    moon = f"{_f((n.get('moon_illum') or 0) * 100, '{:.0f}')} % {_f(n.get('moon_sep'), '{:.0f}')}°"
+    return [n["date"], _f(n.get("hours")), _f(n.get("blocked_hours")), when, _f(n.get("alt"), "{:.0f}°"),
+            _compass(n.get("az")), _f(n.get("magnitude")), moon, f"{nb['name']} {nb['sep_deg']:.1f}°" if nb else ""]
+
+
 class ImageView(QLabel):
     """A picture that scales to the space it has; double-click opens the file."""
 
@@ -1136,13 +1145,7 @@ class PlannerPanel(QWidget):
         self._request_plan()
 
     def _show_plan(self, res: dict) -> None:
-        rows = []
-        for n in res.get("nights") or []:
-            nb = next((x for x in n.get("neighbours") or [] if x.get("kind") != "moon"), None)
-            rows.append([n["date"], _f(n.get("hours")), _f(n.get("blocked_hours")), f"{_hm(n.get('obs_from'))}-{_hm(n.get('obs_to'))}"
-                         if n.get("obs_from") else "", _f(n.get("alt"), "{:.0f}°"), _compass(n.get("az")),
-                         _f(n.get("magnitude")), f"{_f((n.get('moon_illum') or 0) * 100, '{:.0f}')} % "
-                         f"{_f(n.get('moon_sep'), '{:.0f}')}°", f"{nb['name']} {nb['sep_deg']:.1f}°" if nb else ""])
+        rows = [_night_row(n) for n in res.get("nights") or []]
         _fill(self.nights_table, rows)
         hz = bool((res.get("site") or {}).get("horizon"))
         self.nights_table.setColumnHidden(2, not hz)
