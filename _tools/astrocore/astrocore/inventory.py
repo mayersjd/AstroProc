@@ -936,6 +936,22 @@ def _r(x, nd=2):
     return None if x is None or not isinstance(x, (int, float)) or not math.isfinite(x) else round(float(x), nd)
 
 
+def _plan_lines(r: dict) -> list[str]:
+    """One light group's calibration plan, as print_summary shows it."""
+    lines = [f"  {r['group']}:", f"      bias {r['bias']}",
+             f"      dark {r['dark']}" + (f"  (scaled x{r['dark_scale']})" if r["dark_scale"] else ""),
+             f"      flat {r['flat']}" + (f"  (fit {r['flat_score']})" if r["flat_score"] else "")]
+    if r["flat"] != "none":
+        lines.append(f"           calibrated with {r['flat_dark'] if r['flat_dark'] != 'none' else r['flat_bias']}")
+    return lines
+
+
+def _check_lines(findings: list[dict]) -> list[str]:
+    """The calibration check's information findings under their heading (nothing when none)."""
+    infos = [f for f in findings if f.get("level") == "info"]
+    return ["Calibration check:"] + [f"  {f['message']}" for f in infos] if infos else []
+
+
 def print_summary(s: dict, file=None) -> None:
     file = file or sys.stderr
     if s.get("status") != "ok":
@@ -951,17 +967,10 @@ def print_summary(s: dict, file=None) -> None:
           + ("" if g["stacked"] else "  (too few to stack)"))
     p("Calibration:")
     for r in s["calibration_plan"]:
-        p(f"  {r['group']}:")
-        p(f"      bias {r['bias']}")
-        p(f"      dark {r['dark']}" + (f"  (scaled x{r['dark_scale']})" if r["dark_scale"] else ""))
-        p(f"      flat {r['flat']}" + (f"  (fit {r['flat_score']})" if r["flat_score"] else ""))
-        if r["flat"] != "none":
-            p(f"           calibrated with {r['flat_dark'] if r['flat_dark'] != 'none' else r['flat_bias']}")
-    infos = [f for f in s.get("calibration_check", []) if f.get("level") == "info"]
-    if infos:
-        p("Calibration check:")
-        for f in infos:
-            p(f"  {f['message']}")
+        for line in _plan_lines(r):
+            p(line)
+    for line in _check_lines(s.get("calibration_check", [])):
+        p(line)
     for w in s["warnings"]:
         p(f"WARNING: {w}")
     p(f"\nManifest: {s['outputs']['manifest']}")
