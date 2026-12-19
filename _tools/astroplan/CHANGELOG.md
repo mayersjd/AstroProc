@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.33
+
+- Split the lunar and solar wording out of the eclipse description; it writes the same lines (#104).
+
 ## 1.3.32
 
 - Split reading the clock offset's number out of the sign and error handling; it reads every offset the same (#104).
