@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.12
+
+- Split the atmospheric dispersion check into smaller steps; it reports the same (#104).
+
 ## 1.12.11
 
 - Split the planet's apparent diameter lookup into smaller steps; it finds the same (#104).
