@@ -1,0 +1,1 @@
+- Split saying what narrowed the planets down out of identifying the planet; it names the same planets (#104).
