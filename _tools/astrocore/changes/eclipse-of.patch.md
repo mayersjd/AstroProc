@@ -1,0 +1,1 @@
+- Split the other-time-zone and eclipse-folder checks out of finding a capture's eclipse; it finds the same eclipses (#104).
