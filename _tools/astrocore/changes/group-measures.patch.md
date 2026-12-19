@@ -1,1 +1,0 @@
-- Split the optics history's per-group medians into one helper; they come out the same (#104).
