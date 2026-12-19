@@ -578,24 +578,14 @@ def night_report(out: Path, tool: str, stage: str, title: str = "", settings: di
     limits = {"fwhm": _f(inv.get("reject_fwhm_ratio"), FWHM_RISE), "elong": _f(inv.get("reject_elongation"), ELONG_MIN),
               "elong_ratio": _f(inv.get("reject_elongation_ratio"), ELONG_RATIO)}
     clock = Clock(t0)
-    findings, groups = [], []
     by: dict[str, list[dict]] = {}
     for r in rows:
         by.setdefault(r["group"], []).append(r)
-    for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
-        f, clear = night_findings(rs, g, clock, limits)
-        findings += f
-        groups.append({"group": g, "frames": len(rs), "rejected": sum(r["cls"] == "reject" for r in rs),
-                       "start": clock.label(rs[0]["t"]), "end": clock.label(rs[-1]["t"]),
-                       "clear": {k: (round(v, 3) if math.isfinite(v) else None) for k, v in clear.items()}})
+    findings, groups = _group_health(by, clock, limits)
     findings += gap_findings(np.array([r["t"] for r in rows]), clock)
     findings.sort(key=lambda f: f.get("t_start", 0))
     span = rows[-1]["t"] if rows else 0.0
-    trends = []                                  # focus and temperature (#233), the accepted lights of each group
-    for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
-        tr = _focus.analyse([r for r in rs if r["cls"] == "light"], g)
-        if tr:
-            trends.append(tr)
+    trends = _night_trends(by)
     rep = report(tool, stage, "night", title, findings, groups, {
         "start": t0.isoformat() if t0 else None,
         "end": (t0 + dt.timedelta(seconds=span)).isoformat() if t0 else None,
@@ -606,6 +596,28 @@ def night_report(out: Path, tool: str, stage: str, title: str = "", settings: di
     if trends:
         rep["focus"] = clean(trends)
     return rep
+
+
+def _group_health(by: dict[str, list[dict]], clock, limits: dict) -> tuple[list[dict], list[dict]]:
+    """Each light group's findings and summary row, the largest group first."""
+    findings, groups = [], []
+    for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        f, clear = night_findings(rs, g, clock, limits)
+        findings += f
+        groups.append({"group": g, "frames": len(rs), "rejected": sum(r["cls"] == "reject" for r in rs),
+                       "start": clock.label(rs[0]["t"]), "end": clock.label(rs[-1]["t"]),
+                       "clear": {k: (round(v, 3) if math.isfinite(v) else None) for k, v in clear.items()}})
+    return findings, groups
+
+
+def _night_trends(by: dict[str, list[dict]]) -> list[dict]:
+    """Focus and temperature trends (#233) from each group's accepted lights, the largest group first."""
+    trends = []
+    for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        tr = _focus.analyse([r for r in rs if r["cls"] == "light"], g)
+        if tr:
+            trends.append(tr)
+    return trends
 
 
 # ============================================================================ lucky-imaging captures
