@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.24
+
+- Split the results gallery's cards out of the page; the page reads the same (#104).
+
 ## 1.12.23
 
 - Split how a planet reference averages its pairs into smaller steps; it averages them the same (#104).
