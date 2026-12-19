@@ -1,1 +1,0 @@
-- Internal: the timelapse's brightness matching and its central meridians each have their own helper, with no change in the timelapse (part of #104).
