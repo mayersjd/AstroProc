@@ -872,15 +872,19 @@ def log(rep: dict, reporter, prefix: str = "") -> None:
         return
     f = rep.get("findings") or []
     reporter.info(f"{prefix}session health: {rep['summary']}" + (f" ({FILE_MD})" if f else ""))
+    multi = len(rep.get("groups") or []) > 1
     for x in f:
         when = x.get("start", "")
         if x.get("end") and x["end"] != when:
             when += f"-{x['end']}"
-        grp = f" [{x['group']}]" if x.get("group") and len(rep.get("groups") or []) > 1 else ""
-        reporter.info(f"  {when + ' ' if when else ''}{x['message']}{grp}")
+        reporter.info(f"  {when + ' ' if when else ''}{x['message']}{_group_tag(x, multi)}")
     for tr in rep.get("focus") or []:
-        grp = f" [{tr['group']}]" if tr.get("group") and len(rep.get("groups") or []) > 1 else ""
-        reporter.info(f"  focus: {tr['advice']}{grp}")
+        reporter.info(f"  focus: {tr['advice']}{_group_tag(tr, multi)}")
+
+
+def _group_tag(item: dict, multi: bool) -> str:
+    """The light group's name after a log line, when the night has more than one group."""
+    return f" [{item['group']}]" if item.get("group") and multi else ""
 
 
 def night(out: Path, tool: str, stage: str, reporter=None, title: str = "", settings: dict | None = None) -> dict:

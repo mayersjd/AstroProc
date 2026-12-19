@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.131
+
+- Internal: the session health log's group name after each line is its own helper, with no change in the log (part of #104).
+
 ## 1.27.130
 
 - Internal: the Sun and Moon processing stage's notes on left-out captures and its list of captures held by the gear check each have their own helper, with no change in the run (part of #104).
