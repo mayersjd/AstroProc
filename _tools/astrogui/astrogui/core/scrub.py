@@ -181,22 +181,31 @@ class Scrubber:
         """A copy of parsed JSON with location entries removed and every string scrubbed. An empty,
         true or false value stays, so it still shows whether something was set."""
         if isinstance(obj, dict):
-            out = {}
-            for k, v in obj.items():
-                if is_location_key(k) and not (v is None or isinstance(v, bool) or v in ("", "auto", "local")
-                                               or v == {} or v == []):
-                    out[self.text(str(k))] = REMOVED
-                else:
-                    out[self.text(str(k))] = self.data(v)
-            return out
+            return self._dict_data(obj)
         if isinstance(obj, (list, tuple)):
             return [self.data(v) for v in obj]
         if isinstance(obj, str):
             return self.text(obj)
         if isinstance(obj, float) and self.coordinates:
-            m = _DECIMAL.fullmatch(repr(obj))           # a coordinate under a key that doesn't say so
-            if m and len(m[0].split(".")[1]) >= 3 and self._coordinate(m[0]):
-                return REMOVED
+            return self._float_data(obj)
+        return obj
+
+    def _dict_data(self, obj: dict) -> dict:
+        """data() of a dict: keys scrubbed, a location entry's value removed unless it is left unset."""
+        out = {}
+        for k, v in obj.items():
+            if is_location_key(k) and not _unset(v):
+                out[self.text(str(k))] = REMOVED
+            else:
+                out[self.text(str(k))] = self.data(v)
+        return out
+
+    def _float_data(self, obj: float):
+        """data() of a number: removed when it is one of the known coordinates (under a key that doesn't say
+        so)."""
+        m = _DECIMAL.fullmatch(repr(obj))
+        if m and len(m[0].split(".")[1]) >= 3 and self._coordinate(m[0]):
+            return REMOVED
         return obj
 
     def json_text(self, raw: str) -> str:
@@ -219,6 +228,11 @@ class Scrubber:
                     pass
             out.append(self.text(line))
         return "\n".join(out) + "\n"
+
+
+def _unset(v) -> bool:
+    """A setting left unset: empty, true or false, "auto" or "local"."""
+    return v is None or isinstance(v, bool) or v in ("", "auto", "local") or v == {} or v == []
 
 
 def _is_place(a: str, b: str) -> bool:
