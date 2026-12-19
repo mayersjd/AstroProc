@@ -1,0 +1,1 @@
+- Split making a setting's list of choices and its text box out of making its editor; the Settings tab shows the same editors (#104).

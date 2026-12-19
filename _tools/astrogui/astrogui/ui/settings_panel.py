@@ -435,22 +435,30 @@ class SettingsPanel(QWidget):
             cb.toggled.connect(lambda v, k=key, c=cb: (c.setText("Yes" if v else "No"), self._edited(k, v)))
             return cb
         if choices:
-            box = QComboBox()
-            box.setEditable(False)
-            for c in choices:
-                box.addItem(P.format_value(c), c)
-            idx = next((i for i, c in enumerate(choices) if c == value), -1)
-            if idx < 0 and value is not None:
-                box.addItem(P.format_value(value), value)
-                idx = box.count() - 1
-            box.setCurrentIndex(max(idx, 0))
-            box.currentIndexChanged.connect(lambda i, k=key, b=box: self._edited(k, b.itemData(i)))
-            return box
+            return self._choice_box(key, choices, value)
+        return self._text_box(key, typ, s.get("default"), value)
+
+    def _choice_box(self, key: str, choices, value) -> QComboBox:
+        """A setting's list of choices, showing value (added when it isn't one of them)."""
+        box = QComboBox()
+        box.setEditable(False)
+        for c in choices:
+            box.addItem(P.format_value(c), c)
+        idx = next((i for i, c in enumerate(choices) if c == value), -1)
+        if idx < 0 and value is not None:
+            box.addItem(P.format_value(value), value)
+            idx = box.count() - 1
+        box.setCurrentIndex(max(idx, 0))
+        box.currentIndexChanged.connect(lambda i, k=key, b=box: self._edited(k, b.itemData(i)))
+        return box
+
+    def _text_box(self, key: str, typ: str, default, value) -> QLineEdit:
+        """A setting's text box, showing value; "(none)" in it when the setting may be empty."""
         le = QLineEdit(P.format_value(value, typ))
         # a long value (a list of targets) shows from its start, not its end, and whole in the tooltip
         le.setCursorPosition(0)
         le.setToolTip(le.text() if len(le.text()) > 30 else "")
-        if "null" in typ or s.get("default") is None:
+        if "null" in typ or default is None:
             le.setPlaceholderText("(none)")
         le.editingFinished.connect(lambda k=key, w=le: self._text_edited(k, w))
         return le
