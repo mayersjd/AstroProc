@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.39
+
+- Internal: the Choose dialog builds each row of its list in its own method, with no change in the list (part of #104).
+
 ## 1.30.38
 
 - Internal: the console sets job options through a table and two small helpers, with no change in what a command line does (part of #104).

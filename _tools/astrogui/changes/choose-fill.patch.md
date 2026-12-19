@@ -1,1 +1,0 @@
-- Internal: the Choose dialog builds each row of its list in its own method, with no change in the list (part of #104).
