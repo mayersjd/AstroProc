@@ -1,0 +1,1 @@
+- Internal: the truth calibration tool's per-mode verdict is its own helper, with no change in the result (part of #104).
