@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.173
+
+- Split the colour calibration's gain fit into smaller steps; it finds the same gains (#104).
+
 ## 1.27.172
 
 - Split the mosaic's reading of one panel out of its panel list; it reads the same panels (#104).
