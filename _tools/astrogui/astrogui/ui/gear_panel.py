@@ -748,20 +748,32 @@ class PartEditor(QWidget):
             if r != QMessageBox.StandardButton.Yes:
                 return
         self.items().remove(x)
-        if self.part == "setups":
-            self.panel.gear["folders"] = {k: v for k, v in self.panel.gear.get("folders", {}).items() if v != x["name"]}
-        elif self.part in LISTED_IN:
-            for s in self.panel.gear.get("setups", []):
-                for k in LISTED_IN[self.part]:
-                    if x["name"] in (s.get(k) or []):
-                        kept = [a for a in s[k] if a != x["name"]]
-                        if kept:
-                            s[k] = kept
-                        else:
-                            s.pop(k, None)
+        _forget(self.panel.gear, self.part, x["name"])
         self.panel.mark_dirty()
         self.refresh()
         self.panel.parts_changed(self.part)
+
+
+def _forget(gear: dict, part: str, name: str) -> None:
+    """After a part is removed: a setup's folders no longer point at it, and a removed accessory (or
+    other listed part) leaves the setups' lists, the key going when its list empties."""
+    if part == "setups":
+        gear["folders"] = {k: v for k, v in gear.get("folders", {}).items() if v != name}
+        return
+    if part in LISTED_IN:
+        for s in gear.get("setups", []):
+            _drop_listed(s, LISTED_IN[part], name)
+
+
+def _drop_listed(setup: dict, keys, name: str) -> None:
+    """`name` taken out of the setup's lists under `keys`; a list it empties goes."""
+    for k in keys:
+        if name in (setup.get(k) or []):
+            kept = [a for a in setup[k] if a != name]
+            if kept:
+                setup[k] = kept
+            else:
+                setup.pop(k, None)
 
 
 def _set_ref(w, kind, v) -> None:
