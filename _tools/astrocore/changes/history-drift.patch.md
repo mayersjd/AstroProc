@@ -1,1 +1,0 @@
-- Split the optics history's drift check a little further; it finds the same (#104).
