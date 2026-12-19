@@ -673,6 +673,19 @@ def _header_text(value) -> str | None:
     return str(value or "").strip() or None
 
 
+def _fits_layout(path, hdr):
+    """A FITS header's axis lengths (NAXIS1 first) and whether it holds three colour planes
+    (a Bayer pattern means a mono cube instead); errors for no image or more than three axes."""
+    naxis = int(hdr.get("NAXIS", 0))
+    if naxis < 2:
+        raise ValueError(f"{path}: no image in the primary HDU")
+    dims = [int(hdr[f"NAXIS{i}"]) for i in range(1, naxis + 1)]
+    colour = naxis == 3 and dims[2] == 3 and not hdr.get("BAYERPAT")
+    if naxis > 3:
+        raise ValueError(f"{path}: unsupported FITS layout {dims}")
+    return dims, colour
+
+
 def _header_number(hdr, names) -> float | None:
     """The first of `names` the header has, as a number (None when it has none, or the first it
     has isn't a number)."""
@@ -722,14 +735,8 @@ class FitsSource:
         shape0 = None
         for p in self.paths:
             hdr, off = self._readers.read_fits_header(p)
-            naxis = int(hdr.get("NAXIS", 0))
-            if naxis < 2:
-                raise ValueError(f"{p}: no image in the primary HDU")
-            dims = [int(hdr[f"NAXIS{i}"]) for i in range(1, naxis + 1)]
-            h, w = dims[1], dims[0]
-            colour = naxis == 3 and dims[2] == 3 and not hdr.get("BAYERPAT")
-            if naxis > 3:
-                raise ValueError(f"{p}: unsupported FITS layout {dims}")
+            dims, colour = _fits_layout(p, hdr)
+            naxis, h, w = len(dims), dims[1], dims[0]
             if shape0 is None:
                 shape0 = (h, w, colour)
             elif (h, w, colour) != shape0:
