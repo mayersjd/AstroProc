@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.117
+
+- Internal: the inventory's exposure clustering for light groups has its own helpers, with no change in the groups (part of #104).
+
 ## 1.27.116
 
 - Internal: the health report's check of which runs overlap a drop in star count is its own helper, with no change in the findings (part of #104).

@@ -1,1 +1,0 @@
-- Internal: the inventory's exposure clustering for light groups has its own helpers, with no change in the groups (part of #104).
