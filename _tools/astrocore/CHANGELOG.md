@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.130
+
+- Internal: the Sun and Moon processing stage's notes on left-out captures and its list of captures held by the gear check each have their own helper, with no change in the run (part of #104).
+
 ## 1.27.129
 
 - Internal: reading a FITS file's capture time and temperature each have their own helper, with no change in what is read (part of #104).
