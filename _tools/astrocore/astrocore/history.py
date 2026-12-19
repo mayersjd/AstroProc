@@ -540,6 +540,19 @@ def markdown(rows: list[dict], findings: list[dict], csv_path: Path) -> str:
     return "\n".join(lines)
 
 
+def _log_night(reporter, title: str, rows: list[dict], groups: dict, findings: list[dict], cp: Path) -> None:
+    """night's log lines: the rows added and each setup's nights, then each finding."""
+    pre = f"{title}: " if title else ""
+    n = {name: len(nights(groups.get(name, []))) for name in dict.fromkeys(setup_of(r) for r in rows)}
+    reporter.info(f"{pre}optics history: {len(rows)} row{'s' if len(rows) != 1 else ''} in {cp} ("
+                  + ", ".join(f"{k}: {v} night{'s' if v != 1 else ''}" for k, v in n.items()) + ")")
+    for f in findings:
+        if f["level"] == "warning":
+            reporter.warning(f"{pre}optics history: {f['setup']}: {f['message']}")
+        else:
+            reporter.info(f"  {f['setup']}: {f['message']}")
+
+
 def night(out: str | Path, tool: str, version: str, processed: str | Path, reporter=None, title: str = "",
           target: str = "", night_name: str = "", site: dict | None | bool = True) -> dict:
     """Add a night's rows to the library's optics_history.csv, judge its setups' drift, write
@@ -562,15 +575,7 @@ def night(out: str | Path, tool: str, version: str, processed: str | Path, repor
         write_json(out / RUN_FILE, clean(rep))
         (out / RUN_FILE.replace(".json", ".md")).write_text(markdown(rows, findings, cp), encoding="utf-8")
         if reporter is not None:
-            pre = f"{title}: " if title else ""
-            n = {name: len(nights(groups.get(name, []))) for name in dict.fromkeys(setup_of(r) for r in rows)}
-            reporter.info(f"{pre}optics history: {len(rows)} row{'s' if len(rows) != 1 else ''} in {cp} ("
-                          + ", ".join(f"{k}: {v} night{'s' if v != 1 else ''}" for k, v in n.items()) + ")")
-            for f in findings:
-                if f["level"] == "warning":
-                    reporter.warning(f"{pre}optics history: {f['setup']}: {f['message']}")
-                else:
-                    reporter.info(f"  {f['setup']}: {f['message']}")
+            _log_night(reporter, title, rows, groups, findings, cp)
         return {**rep, "outputs": {"optics_history": str(out / RUN_FILE.replace(".json", ".md")),
                                    "optics_history_json": str(out / RUN_FILE), "optics_history_csv": str(cp)}}
     except Exception as e:  # noqa: BLE001 - the history must not stop processing
