@@ -1,0 +1,1 @@
+- Internal: the gear readout's measured scale lines are built by their own helpers, with no change in the lines (part of #104).
