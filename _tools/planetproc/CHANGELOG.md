@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.14
+
+- Internal: the capture filter for --only, --planet, --kind and --match is its own helper, with no change in what is selected (part of #104).
+
 ## 1.12.13
 
 - Internal: the truth calibration tool's per-mode verdict is its own helper, with no change in the result (part of #104).
