@@ -491,25 +491,38 @@ def _autostakkert_handoff(fs, rec, cfg, out, prog):
         res["autostakkert_launched"] = True
     wait = float(cfg["autostakkert"].get("wait_for_output_s") or 0)
     if wait > 0:
-        t_end = time.time() + wait
-        start = time.time()
-        while time.time() < t_end:
-            hits = [p for p in ser.parent.rglob("*.tif") if p.stat().st_mtime > start] + \
-                   [p for p in ser.parent.rglob("*.png") if p.stat().st_mtime > start]
-            if hits:
-                time.sleep(2)
-                img = sources._imread(max(hits, key=lambda p: p.stat().st_mtime))
-                if img is not None:
-                    a = img.astype(np.float32) / (65535.0 if img.dtype == np.uint16 else 255.0)
-                    if a.ndim == 3 and a.shape[2] == 4:
-                        a = a[..., :3]
-                    res.update(status="ok", _image=a, autostakkert_output=str(hits[0]))
-                    return res
-            time.sleep(5)
-        res.update(status="waiting", reason="AutoStakkert output not found before timeout")
-        return res
+        return _wait_for_autostakkert(ser, wait, res)
     res.update(status="handoff", reason="frames exported for AutoStakkert; run 'planetproc post' on its output")
     return res
+
+
+def _wait_for_autostakkert(ser: Path, wait: float, res: dict) -> dict:
+    """Wait up to `wait` seconds for AutoStakkert's stack (a new TIFF or PNG beside the SER) and take it in."""
+    t_end = time.time() + wait
+    start = time.time()
+    while time.time() < t_end:
+        hits = [p for p in ser.parent.rglob("*.tif") if p.stat().st_mtime > start] + \
+               [p for p in ser.parent.rglob("*.png") if p.stat().st_mtime > start]
+        if hits:
+            time.sleep(2)
+            a = _stack_image(max(hits, key=lambda p: p.stat().st_mtime))
+            if a is not None:
+                res.update(status="ok", _image=a, autostakkert_output=str(hits[0]))
+                return res
+        time.sleep(5)
+    res.update(status="waiting", reason="AutoStakkert output not found before timeout")
+    return res
+
+
+def _stack_image(path: Path):
+    """A stacked picture as floats 0..1 (an alpha channel dropped); None when it can't be read."""
+    img = sources._imread(path)
+    if img is None:
+        return None
+    a = img.astype(np.float32) / (65535.0 if img.dtype == np.uint16 else 255.0)
+    if a.ndim == 3 and a.shape[2] == 4:
+        a = a[..., :3]
+    return a
 
 
 # =========================================================================== stage: scan
