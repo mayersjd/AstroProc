@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.25
+
+- Split the grain limits, the worst measure against them and the reached values out of keeping a finish no grainier than its reference; it finishes the same (#104).
+
 ## 1.12.24
 
 - Split the results gallery's cards out of the page; the page reads the same (#104).
