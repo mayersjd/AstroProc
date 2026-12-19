@@ -353,19 +353,24 @@ def _photometry(sdir, fdir, loc, sc, wcs, cache, cxy, delta, r_h, report) -> dic
             "star_aperture_px": zp["aperture_px"], "catalog": cat["source"],
             "band": "V (camera green, Gaia DR3 G and BP-RP)", "apertures": ap,
             "sky_ring_px": cf["sky_ring_px"], "core_saturated_fraction": sat_core}
-    good = [r for r in ap if math.isfinite(r["mag_v"]) and r["error"] < 0.1]
-    if good:
-        phot["m1_estimate"] = good[-1]["mag_v"]
-        phot["m1_aperture_arcsec"] = good[-1]["radius_arcsec"]
+    phot.update(_m1_estimate(ap))
     if sat_core > 0.99:
         report["notes"].append("the comet's centre is saturated in every frame: the small-"
                                "aperture magnitudes are too faint (take some short exposures)")
     _write_rows(fdir / "photometry_stars.csv", zp["matched"])
     _write_rows(fdir / "photometry_comet.csv", ap)
-    km = [r for r in ap if r.get("afrho_cm")]
-    if km:
-        report["afrho"] = {r["aperture"]: r["afrho_cm"] for r in km}
+    afrho_cm = {r["aperture"]: r["afrho_cm"] for r in ap if r.get("afrho_cm")}
+    if afrho_cm:
+        report["afrho"] = afrho_cm
     return phot
+
+
+def _m1_estimate(ap: list[dict]) -> dict:
+    """The total magnitude estimate: the widest aperture measured to better than 0.1 mag ({} if none)."""
+    good = [r for r in ap if math.isfinite(r["mag_v"]) and r["error"] < 0.1]
+    if not good:
+        return {}
+    return {"m1_estimate": good[-1]["mag_v"], "m1_aperture_arcsec": good[-1]["radius_arcsec"]}
 
 
 def _aperture_radii(sc, delta, h, wd, wcs) -> list[tuple[float, str]]:
