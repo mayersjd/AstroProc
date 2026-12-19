@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.106
+
+- Internal: the preset command's actions (save, delete, export and the rest) each have their own helper, with no change in what the command does (part of #104).
+
 ## 1.27.105
 
 - Internal: the gear file's per-setup check is split into a part lookup and the rest, with no change in what it reports (part of #104).
