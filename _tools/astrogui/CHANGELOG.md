@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.59
+
+- Split finding the screen a window mostly covers and keeping it on that screen out of fitting windows to the screen; windows open in the same place (#104).
+
 ## 1.30.58
 
 - Split the handling of one key out of learning site names and coordinates for a shared bundle; it learns the same (#104).
