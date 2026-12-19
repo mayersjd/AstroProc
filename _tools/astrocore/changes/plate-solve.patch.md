@@ -1,0 +1,1 @@
+- Internal: the plate solve's ASTAP command line and its .wcs file fallback each have their own helper, with no change in the solve (part of #104).
