@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.54
+
+- Split the console's general help and a command's help out of its help lookup; it shows the same help (#104).
+
 ## 1.30.53
 
 - Split the wording of the "pick up where AstroProc stopped" question out of the queue; it asks the same (#104).
