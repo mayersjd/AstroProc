@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.37
+
+- Split the check of a guided match and the unguided match out of matching stars between two frames; it matches the same frames (#104).
+
 ## 0.29.36
 
 - Split the sky check's per-frame look at where the comet is; it keeps, re-finds and drops the same frames (#104).
