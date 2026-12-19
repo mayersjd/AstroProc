@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.148
+
+- Split the disc tools' --only and --out check into smaller steps; it reports the same problems (#104).
+
 ## 1.27.147
 
 - Split the lucky-imaging dark finder's matching into smaller steps; it finds the same dark or bias (#104).
