@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.161
+
+- Split the calibration library's median exposure out of reading a folder's sets; it finds the same sets (#104).
+
 ## 1.27.160
 
 - Split running StarNet's program out of the star layer step; it runs and falls back the same (#104).

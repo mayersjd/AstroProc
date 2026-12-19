@@ -192,6 +192,13 @@ def _exposure_groups(files: list[Path], exif: dict) -> dict[tuple, list[Path]]:
     return groups
 
 
+def _median_exposure(infos: list[dict]) -> float:
+    """The median of the frames' exposures that are known (NaN when none is)."""
+    exps = [i.get("exposure_s", float("nan")) for i in infos]
+    exps = [e for e in exps if e is not None and math.isfinite(e)]
+    return statistics.median(exps) if exps else float("nan")
+
+
 def _folder_sets(folder: Path, rel: str, kind: str, files: list[Path], exif: dict, gen: dict) -> list[CalSet]:
     """A folder's calibration sets: one, or one per camera, ISO and exposure when it holds several."""
     sets: list[CalSet] = []
@@ -199,9 +206,7 @@ def _folder_sets(folder: Path, rel: str, kind: str, files: list[Path], exif: dic
     groups = _exposure_groups(files, exif)
     multi = len(groups) > 1
     for (camera, iso, _), ps in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2])):
-        exps = [exif[str(p)].get("exposure_s", float("nan")) for p in ps]
-        exps = [e for e in exps if e is not None and math.isfinite(e)]
-        exp = statistics.median(exps) if exps else float("nan")
+        exp = _median_exposure([exif[str(p)] for p in ps])
         date, first, last = _median_time([exif[str(p)].get("timestamp", "") for p in ps])
         focal = statistics.median([exif[str(p)].get("focal_mm", 0.0) or 0.0 for p in ps])
         sid = rel + (f"#ISO{iso}_{exposure_slug(exp)}" if multi else "")
