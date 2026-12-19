@@ -102,6 +102,23 @@ def _ring_scales(ring: dict, s_ref: float, good: list[str]) -> dict:
     return k
 
 
+def _rotation_trend(tf: np.ndarray, rf: np.ndarray, wf: np.ndarray) -> np.ndarray:
+    """A straight line of rotation against time (weights wf), refitted up to five times without the frames
+    more than 4 robust sigmas off it; flat at the median when all times are the same."""
+    use = np.ones(len(tf), bool)
+    cr = None
+    for _ in range(5):
+        cr = np.polyfit(tf[use], rf[use], 1, w=wf[use]) if np.ptp(tf[use]) > 0 else \
+            np.array([0.0, float(np.median(rf[use]))])
+        dev = np.abs(np.polyval(cr, tf) - rf)
+        sc = 1.4826 * float(np.median(dev[use])) + 1e-4
+        nu = dev <= 4 * sc
+        if (nu == use).all():
+            break
+        use = nu
+    return cr
+
+
 class Night:
     """One night's measured frames while they are aligned: times, stars, comet positions,
     the frames still in (good, in time order) and the ones left out (failed, with why)."""
@@ -250,18 +267,14 @@ class Night:
         tf = np.array([tmin[p] for p in firm] + [tmin[bref]])
         rf = np.array([_stars.rotation_of(mats[p]) for p in firm] + [_stars.rotation_of(mats[bref])])
         wf = np.sqrt(np.array([nm[p] for p in firm] + [max(nm.values())], float))
-        use = np.ones(len(tf), bool)
-        cr = None
-        for _ in range(5):
-            cr = np.polyfit(tf[use], rf[use], 1, w=wf[use]) if np.ptp(tf[use]) > 0 else \
-                np.array([0.0, float(np.median(rf[use]))])
-            dev = np.abs(np.polyval(cr, tf) - rf)
-            sc = 1.4826 * float(np.median(dev[use])) + 1e-4
-            nu = dev <= 4 * sc
-            if (nu == use).all():
-                break
-            use = nu
+        cr = _rotation_trend(tf, rf, wf)
         sc_med = float(np.median([_stars.scale_of(mats[p]) for p in firm]))
+        self._rerotate(members, bref, mats, cr, sc_med)
+        return cr
+
+    def _rerotate(self, members: list[str], bref: str, mats: dict, cr, sc_med: float) -> None:
+        """Each frame's stars matched again with the rotation the trend gives at its time (in place)."""
+        tmin = self.tmin
         for p in members:
             if p == bref or p not in mats or not len(self.sxy[p]):
                 continue
@@ -270,7 +283,6 @@ class Night:
                               allow_rotation=False)
             if m1 is not None:
                 mats[p] = m1
-        return cr
 
     def batch_info(self, batches: list[list[str]], link: dict) -> list[dict]:
         """Each batch on its own reference frame, and how the object moves against its stars."""
