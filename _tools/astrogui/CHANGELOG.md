@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.25
+
+- Split the planner's framing preview into smaller steps; it shows the same (#104).
+
 ## 1.30.24
 
 - Split a job's description (its name in the queue and its tooltip) into smaller steps; it reads the same (#104).

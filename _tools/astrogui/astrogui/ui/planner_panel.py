@@ -1152,25 +1152,37 @@ class PlannerPanel(QWidget):
 
     def _show_frame(self, res: dict) -> None:
         imgs = res.get("images") or {}
-        chosen = res.get("chosen", "")
         self.f_all.show_file(imgs.get("framing"))
-        cam = next((s.get("camera_view") for s in res.get("setups") or [] if s.get("name") == chosen), None)
-        self.f_camera.show_file(cam)
+        self.f_camera.show_file(self._chosen(res, "camera_view"))
         self.f_text.setPlainText(res.get("text", ""))
         _fill(self.f_panels_table, [[str(p["panel"]), str(p["row"]), str(p["col"]), p["ra_hms"], p["dec_dms"]]
                                     for p in res.get("panels") or []])
-        ba = next((s.get("best_angle") for s in res.get("setups") or [] if s.get("name") == chosen), None)
+        self._show_best_angle(self._chosen(res, "best_angle"))
+        self.f_note.setText(self._frame_note(res))
+
+    @staticmethod
+    def _chosen(res: dict, key: str):
+        """`key` of the chosen setup's framing; None when there is none."""
+        chosen = res.get("chosen", "")
+        return next((s.get(key) for s in res.get("setups") or [] if s.get("name") == chosen), None)
+
+    def _show_best_angle(self, ba) -> None:
+        """The best-angle button: the angle, or switched off with why when none was worked out."""
         set_applies(self.f_best, True)
         if ba is None:
             set_applies(self.f_best, False, "No best angle was worked out for this framing.")
         self.f_best.setProperty("angle", ba)
         self.f_best.setText(f"{BEST_ANGLE}: {ba:.0f}°" if ba is not None else BEST_ANGLE)
+
+    @staticmethod
+    def _frame_note(res: dict) -> str:
+        """Where the sky image came from (or why there is none), and the framing's warnings."""
         sk = res.get("sky_image")
         note = (f"{sk['label']} ({'cached' if sk['source'] == 'cache' else 'downloaded'}). {sk['credit']}. "
                 f"Image cut-out by {sk.get('service') or 'hips2fits (CDS)'}." if sk else
                 "No sky image: " + ((res.get("notes") or [""])[-1]))
         warns = res.get("warnings") or []
-        self.f_note.setText(note + ("\n\n" + "\n".join(warns) if warns else ""))
+        return note + ("\n\n" + "\n".join(warns) if warns else "")
 
     def _show_eclipses(self, res: dict) -> None:
         self.ecl_list.clear()
