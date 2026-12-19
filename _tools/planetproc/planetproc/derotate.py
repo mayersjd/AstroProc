@@ -472,12 +472,7 @@ def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, l
     alike; timelapse.gif and timelapse/frame_NNN.png. Returns its summary."""
     dc = cfg["derotate"]
     ok = [s for s in stacks if s["channels"] == tgt["channels"]]
-    for s in ok:
-        if "gain" not in s:          # beyond the derotated result's stacks: lined up by its disc
-            d, _n, wt = derotated(dict(s, gain=None), g, pole, turn_deg(prof, tgt["mid"] - s["mid"], planet),
-                                  tgt["image"].shape)
-            inner = S.disc_mask(tgt["image"].shape, tgt["disc"], grow=0.85) > 0.5
-            s["gain"] = S.match_gain(d, tgt["image"], inner & (wt > 0.9), 2.0)
+    _match_gains(ok, tgt, g, pole, prof, planet)
     t_first, t_last = min(s["mid"] for s in ok), max(s["mid"] for s in ok)
     total = turn_deg(prof, t_last - t_first, planet)
     step = float(dc["timelapse_step_deg"])
@@ -505,11 +500,29 @@ def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, l
     write_gif(gif, pics, fps=float(dc["timelapse_fps"]))
     out_ = {"frames": n, "step_deg": round(total / max(n - 1, 1), 2), "from_utc": _iso(t_first), "to_utc": _iso(t_last),
             "turn_deg": round(total, 1), "gif": gif.name, "folder": frames_dir.name}
+    out_.update(_central_meridians(planet, t_first, t_last))
+    return out_
+
+
+def _match_gains(ok: list[dict], tgt: dict, g, pole, prof, planet: str) -> None:
+    """A brightness gain for each stack that has none (beyond the derotated result's stacks): it is
+    derotated to the target and matched to it on the disc."""
+    for s in ok:
+        if "gain" not in s:
+            d, _n, wt = derotated(dict(s, gain=None), g, pole, turn_deg(prof, tgt["mid"] - s["mid"], planet),
+                                  tgt["image"].shape)
+            inner = S.disc_mask(tgt["image"].shape, tgt["disc"], grow=0.85) > 0.5
+            s["gain"] = S.match_gain(d, tgt["image"], inner & (wt > 0.9), 2.0)
+
+
+def _central_meridians(planet: str, t_first: float, t_last: float) -> dict:
+    """The planet's central meridian at the timelapse's first and last times, where known."""
+    out = {}
     for key, t in (("from", t_first), ("to", t_last)):
         cm = ephem.central_meridian_at(planet, dt.datetime.fromtimestamp(t, dt.timezone.utc))
         if cm:
-            out_[f"central_meridian_{key}"] = {k: v for k, v in cm.items() if k != "at_utc"}
-    return out_
+            out[f"central_meridian_{key}"] = {k: v for k, v in cm.items() if k != "at_utc"}
+    return out
 
 
 def _crop(img, cx, cy, half):
