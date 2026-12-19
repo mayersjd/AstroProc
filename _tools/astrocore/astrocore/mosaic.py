@@ -56,26 +56,31 @@ DISC_TOL = 0.02            # check_disc: radius against the expected
 # ---------------------------------------------------------------------------------------------
 # panels
 
+def _panel(k: int, p, mask, weight) -> dict:
+    """Panel k as {"img" (zero where unusable), "mask", "weight", "h", "w"}; its mask and weight map,
+    when given, must have its size."""
+    img = np.asarray(p, np.float32)
+    if img.ndim not in (2, 3):
+        raise ValueError(f"panel {k}: an image (H, W) or (H, W, C) is needed")
+    h, w = img.shape[:2]
+    m = np.isfinite(img if img.ndim == 2 else img.sum(axis=2))
+    if mask is not None:
+        mk = np.asarray(mask, bool)
+        if mk.shape != (h, w):
+            raise ValueError(f"panel {k}: the mask's shape {mk.shape} is not the panel's {(h, w)}")
+        m &= mk
+    img = np.where(m[..., None] if img.ndim == 3 else m, img, 0).astype(np.float32)
+    wt = None
+    if weight is not None:
+        wt = np.asarray(weight, np.float32)
+        if wt.shape != (h, w):
+            raise ValueError(f"panel {k}: the weight map's shape {wt.shape} is not the panel's {(h, w)}")
+    return {"img": img, "mask": m, "weight": wt, "h": h, "w": w}
+
+
 def _as_panels(panels, masks, weights):
-    out = []
-    for k, p in enumerate(panels):
-        img = np.asarray(p, np.float32)
-        if img.ndim not in (2, 3):
-            raise ValueError(f"panel {k}: an image (H, W) or (H, W, C) is needed")
-        h, w = img.shape[:2]
-        m = np.isfinite(img if img.ndim == 2 else img.sum(axis=2))
-        if masks is not None and masks[k] is not None:
-            mk = np.asarray(masks[k], bool)
-            if mk.shape != (h, w):
-                raise ValueError(f"panel {k}: the mask's shape {mk.shape} is not the panel's {(h, w)}")
-            m &= mk
-        img = np.where(m[..., None] if img.ndim == 3 else m, img, 0).astype(np.float32)
-        wt = None
-        if weights is not None and weights[k] is not None:
-            wt = np.asarray(weights[k], np.float32)
-            if wt.shape != (h, w):
-                raise ValueError(f"panel {k}: the weight map's shape {wt.shape} is not the panel's {(h, w)}")
-        out.append({"img": img, "mask": m, "weight": wt, "h": h, "w": w})
+    out = [_panel(k, p, None if masks is None else masks[k], None if weights is None else weights[k])
+           for k, p in enumerate(panels)]
     chans = {1 if q["img"].ndim == 2 else q["img"].shape[2] for q in out}
     if len(chans) > 1:
         raise ValueError("the panels must all be mono or all have the same number of colours")
