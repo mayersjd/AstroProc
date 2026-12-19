@@ -1,0 +1,1 @@
+- Split the optics history dialog's reload into smaller steps; it shows the same setups and note (#104).
