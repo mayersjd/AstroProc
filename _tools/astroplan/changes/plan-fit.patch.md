@@ -1,1 +1,0 @@
-- Internal: how well a deep-sky object or a planet suits a setup is worked out in its own helper, with no change in the scores or reasons (part of #104).
