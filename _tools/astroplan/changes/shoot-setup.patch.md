@@ -1,1 +1,0 @@
-- Split picking the gear setup out of the eclipse shooting plan's setup step; it picks the same setup (#104).
