@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.144
+
+- Split the optics history's drift check a little further; it finds the same (#104).
+
 ## 1.27.143
 
 - Split how the health report picks and lays out a night's lights; it reads the same (#104).
