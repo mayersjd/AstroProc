@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.63
+
+- Split walking a run folder out of the Results tab's scan; it finds the same pictures and files (#104).
+
 ## 1.30.62
 
 - Split checking a queued run's tool and gathering what earlier runs say about timing out of starting the run; runs start the same (#104).

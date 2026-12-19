@@ -1,1 +1,0 @@
-- Split walking a run folder out of the Results tab's scan; it finds the same pictures and files (#104).
