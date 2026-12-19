@@ -1,1 +1,0 @@
-- Internal: the comet photometry's total magnitude estimate is its own helper, with no change in the results (part of #104).

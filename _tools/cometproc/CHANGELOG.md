@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.30
+
+- Internal: the comet photometry's total magnitude estimate is its own helper, with no change in the results (part of #104).
+
 ## 0.29.29
 
 - Internal: the science step's cache folders and its check that the dust-tail model can run each have their own helper, with no change in the results (part of #104).
