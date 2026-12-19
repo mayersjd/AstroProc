@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.119
+
+- Internal: the inventory's check for a dark-looking frame between two lights is its own helper, with no change in which frames are relabelled (part of #104).
+
 ## 1.27.118
 
 - Internal: the inventory summary's calibration plan and calibration check lines each have their own helper, with no change in what it prints (part of #104).
