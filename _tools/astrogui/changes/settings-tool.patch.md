@@ -1,0 +1,1 @@
+- Split why a tool's settings can't be edited and finding its editing state out of choosing a tool on the Settings tab; it shows the same (#104).
