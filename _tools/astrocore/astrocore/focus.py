@@ -310,6 +310,20 @@ def _focus_temperature(d, X, ts, tc, y0: int, fs) -> None:
         d.line(seg, fill=_ORANGE, width=2)
 
 
+def _trend_row(tr: dict) -> str:
+    """One group's row of the focus and temperature table."""
+    temp = (f"{tr['temp_start']:g} → {tr['temp_end']:g}" if "temp_start" in tr else
+            f"{tr['temp_min']:g}–{tr['temp_max']:g}" if "temp_min" in tr else "–")
+    every = []
+    if tr.get("refocus_every_min"):
+        every.append(f"{tr['refocus_every_min']} min")
+    if tr.get("refocus_every_c"):
+        every.append(f"{tr['refocus_every_c']:g} °C")
+    return (f"| {tr['group']} | {tr['frames']} | {tr['sharp_px']:.2f} | {tr['px_per_hour']:+.2f} | {temp} | "
+            f"{format(tr['px_per_c'], '+.2f') if 'px_per_c' in tr else '–'} | "
+            f"{' or '.join(every) if every else 'not needed'} |")
+
+
 def markdown(trends: list[dict], chart_name: str | None = FILE_CHART) -> list[str]:
     """The "Focus and temperature" section of session_health.md."""
     trends = [x for x in trends if x]
@@ -324,17 +338,7 @@ def markdown(trends: list[dict], chart_name: str | None = FILE_CHART) -> list[st
                      f"{tr['advice'][1:]}.")
     lines += ["", "| group | frames | sharp (px) | px per hour | temperature (°C) | px per °C | refocus |",
               "|---|---|---|---|---|---|---|"]
-    for tr in trends:
-        temp = (f"{tr['temp_start']:g} → {tr['temp_end']:g}" if "temp_start" in tr else
-                f"{tr['temp_min']:g}–{tr['temp_max']:g}" if "temp_min" in tr else "–")
-        every = []
-        if tr.get("refocus_every_min"):
-            every.append(f"{tr['refocus_every_min']} min")
-        if tr.get("refocus_every_c"):
-            every.append(f"{tr['refocus_every_c']:g} °C")
-        lines.append(f"| {tr['group']} | {tr['frames']} | {tr['sharp_px']:.2f} | {tr['px_per_hour']:+.2f} | {temp} | "
-                     f"{format(tr['px_per_c'], '+.2f') if 'px_per_c' in tr else '–'} | "
-                     f"{' or '.join(every) if every else 'not needed'} |")
+    lines += [_trend_row(tr) for tr in trends]
     lines += ["", f"Refocus intervals keep the fitted star size within {TOLERANCE:.0%} of the group's sharp size "
               f"(its {SHARP_PCT}th percentile); frames above {OUTLIER}x the median are left out of the fits. "
               "A camera's own temperature (a DSLR's) runs warmer than the air while it shoots, so it follows the "
