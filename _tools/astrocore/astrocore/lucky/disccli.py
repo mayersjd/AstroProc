@@ -302,16 +302,26 @@ def _scan_stage(T, args, cfg, rep, root, only, folder, mode, pause_at, outputs):
     return cat, None
 
 
+def _known_name(name: str, cat) -> bool:
+    """Whether --only's `name` picks a capture (or folder) or names a mosaic or colour set."""
+    return (any(picked(c["id"], [name]) for c in cat["captures"])
+            or any(m["id"].lower() == name.lower() for m in D.groups_of(cat)))
+
+
+def _processable(c: dict) -> bool:
+    """A capture that read and isn't marked not to process."""
+    return not c.get("error") and c.get("process") != "no"
+
+
 def _process_args_problem(T, args, cat, select) -> str | None:
     """What is wrong with --only or --out for this catalogue, or None."""
-    missing = [i for i in only_ids(args) if not any(picked(c["id"], [i]) for c in cat["captures"])
-               and not any(m["id"].lower() == i.lower() for m in D.groups_of(cat))]
+    missing = [i for i in only_ids(args) if not _known_name(i, cat)]
     if missing:
         what = "folder, capture, mosaic or colour set" if T.colour_sets else "folder, capture or mosaic"
         return (f"--only: no {what} called " + ", ".join(f"'{m}'" for m in missing)
                 + " (the list command shows the names)")
     if args.out:
-        cands = [c for c in cat["captures"] if not c.get("error") and c.get("process") != "no" and select(c)]
+        cands = [c for c in cat["captures"] if _processable(c) and select(c)]
         if len(cands) != 1:
             return f"--out needs exactly one capture, but {len(cands)} match: narrow it with --only"
     return None
