@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.31
+
+- Split the general and stacking options out of turning planetproc's command line into settings; it reads the command line the same (#104).
+
 ## 1.12.30
 
 - Split reading one entry of a named section out of merging config sections; settings files load the same (#104).
