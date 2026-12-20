@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.162
+
+- Split calibrating a frame into its dark and flat steps; frames come out the same (#104).
+
 ## 1.27.161
 
 - Split the calibration library's median exposure out of reading a folder's sets; it finds the same sets (#104).
