@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.35
+
+- Split the copy of an earlier run's records when a comet run reuses its stages; it copies the same files (#104).
+
 ## 0.29.34
 
 - Internal: the sky check's first plate-solve hint and each frame's solve have their own helpers, with no change in the solves (part of #104).
