@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.29
+
+- Split one step of the disc fit's Nelder-Mead search out of its loop; it fits the same discs (#104).
+
 ## 1.12.28
 
 - Split saying what narrowed the planets down out of identifying the planet; it names the same planets (#104).
