@@ -120,18 +120,28 @@ def _scale_pick_lines(e: dict, prefix: str = "") -> list[GearLine]:
         why = str(sp.get("why") or "the image scale couldn't be measured")
         return [GearLine(prefix + f"'{sp['chosen']}' taken, the first setup listed: {why}; {FIX_FOR_GOOD}", "warning")]
     if sp.get("chosen"):
-        text = f"chosen by the measured image scale {_scale(sp.get('measured_scale_arcsec_px'))}".rstrip()
-        if sp.get("runner_up"):
-            text += f" (runner-up '{sp['runner_up']}'" + (", which fits about equally)" if sp.get("tied") else ")")
-        if sp.get("tied"):
-            return [GearLine(prefix + text + f"; the nearest was taken on a tie; {FIX_FOR_GOOD}", "warning")]
-        return [GearLine(prefix + text + f"; {FIX_FOR_GOOD}")]
+        return [_scale_chosen_line(sp, prefix)]
+    return [_scale_unchosen_line(sp, prefix)]
+
+
+def _scale_chosen_line(sp: dict, prefix: str) -> GearLine:
+    """The setup the measured image scale chose, with the runner-up and whether it was a tie."""
+    text = f"chosen by the measured image scale {_scale(sp.get('measured_scale_arcsec_px'))}".rstrip()
+    if sp.get("runner_up"):
+        text += f" (runner-up '{sp['runner_up']}'" + (", which fits about equally)" if sp.get("tied") else ")")
+    if sp.get("tied"):
+        return GearLine(prefix + text + f"; the nearest was taken on a tie; {FIX_FOR_GOOD}", "warning")
+    return GearLine(prefix + text + f"; {FIX_FOR_GOOD}")
+
+
+def _scale_unchosen_line(sp: dict, prefix: str) -> GearLine:
+    """The image scale couldn't choose: why, and the setups it had to choose among."""
     names = ", ".join(f"'{c.get('setup')}'" + (f" {_scale(c.get('expected_scale_arcsec_px'))}"
                                               if _scale(c.get("expected_scale_arcsec_px")) else "")
                       for c in sp.get("candidates") or [] if isinstance(c, dict))
     why = sp.get("why") or "it couldn't choose"
-    return [GearLine(prefix + f"the image scale couldn't choose the setup ({why}) among {names}; {FIX_FOR_GOOD}",
-                     "warning")]
+    return GearLine(prefix + f"the image scale couldn't choose the setup ({why}) among {names}; {FIX_FOR_GOOD}",
+                    "warning")
 
 
 def _setup_line(e: dict, prefix: str = "") -> GearLine:

@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.55
+
+- Split the chosen and couldn't-choose wording out of the image-scale setup note; it writes the same notes (#104).
+
 ## 1.30.54
 
 - Split the console's general help and a command's help out of its help lookup; it shows the same help (#104).
