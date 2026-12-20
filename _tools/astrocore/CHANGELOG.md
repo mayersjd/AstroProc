@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.159
+
+- Split the StarNet finder's list of usual folders out of it; it finds the same program (#104).
+
 ## 1.27.158
 
 - Split the sky image download into smaller steps; it fetches the same image with the same notes (#104).
