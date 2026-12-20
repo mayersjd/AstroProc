@@ -109,18 +109,22 @@ class Scrubber:
         """Collect site names and coordinates from parsed JSON (a site file, settings, a report)."""
         if isinstance(obj, dict):
             for k, v in obj.items():
-                key = str(k).lower()
-                last = key.rsplit(".", 1)[-1]
-                words = key_words(key)
-                if words & _COORD_WORDS and not words & NOT_LOCATION_WORDS:
-                    self.add_coordinate(v)
-                if isinstance(v, str) and (last in _NAME_KEYS or (inside_site and last == "name")
-                                           or (last == "locked" and "sites" in obj)):
-                    self.add_site_name(v)
-                self.learn(v, inside_site or key in ("site", "sites"))
+                self._learn_entry(obj, k, v, inside_site)
         elif isinstance(obj, (list, tuple)):
             for v in obj:
                 self.learn(v, inside_site)
+
+    def _learn_entry(self, obj: dict, k, v, inside_site: bool) -> None:
+        """learn() for one key of a dict: a coordinate, a site's name, then what is inside it."""
+        key = str(k).lower()
+        last = key.rsplit(".", 1)[-1]
+        words = key_words(key)
+        if words & _COORD_WORDS and not words & NOT_LOCATION_WORDS:
+            self.add_coordinate(v)
+        if isinstance(v, str) and (last in _NAME_KEYS or (inside_site and last == "name")
+                                   or (last == "locked" and "sites" in obj)):
+            self.add_site_name(v)
+        self.learn(v, inside_site or key in ("site", "sites"))
 
     def learn_text(self, text: str) -> None:
         """Collect site names and coordinates from a command line or a log."""
