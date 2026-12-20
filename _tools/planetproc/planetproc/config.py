@@ -230,23 +230,29 @@ def _merge_open(section: str, base: dict, extra, path: str) -> dict:
             raise ValueError(f"Setting '{section}.{name}' must be an object like "
                              f"{json.dumps(next(iter(DEFAULTS[section].values())))}")
         cur = out.get(name, {})
-        for k, v in entry.items():
-            if k.startswith("_"):
-                continue
-            if k in GEAR_KEYS:
-                _ignore(f"{section}.{name}.{k}")
-                continue
-            if k not in allowed:
-                raise ValueError(f"Unknown setting '{section}.{name}.{k}' in config "
-                                 f"(allowed: {', '.join(allowed)})")
-            if not isinstance(v, allowed[k]):
-                raise ValueError(f"Setting '{section}.{name}.{k}' has the wrong type ({type(v).__name__})")
-            cur[k] = v
+        _open_entry(section, name, entry, cur, allowed)
         missing = [k for k in allowed if k not in cur and k not in OPTIONAL_KEYS.get(section, ())]
         if missing:
             raise ValueError(f"New entry '{section}.{name}' needs: {', '.join(missing)}")
         out[name] = cur
     return out
+
+
+def _open_entry(section: str, name: str, entry: dict, cur: dict, allowed: dict) -> None:
+    """Put one entry's settings into cur (the entry as it stands): comments skipped, gear keys
+    ignored, unknown keys and wrong types refused."""
+    for k, v in entry.items():
+        if k.startswith("_"):
+            continue
+        if k in GEAR_KEYS:
+            _ignore(f"{section}.{name}.{k}")
+            continue
+        if k not in allowed:
+            raise ValueError(f"Unknown setting '{section}.{name}.{k}' in config "
+                             f"(allowed: {', '.join(allowed)})")
+        if not isinstance(v, allowed[k]):
+            raise ValueError(f"Setting '{section}.{name}.{k}' has the wrong type ({type(v).__name__})")
+        cur[k] = v
 
 
 def _merge(base: dict, extra: dict, path: str = "") -> dict:
