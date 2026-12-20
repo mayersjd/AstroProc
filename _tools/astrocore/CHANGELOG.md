@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.168
+
+- Split the disc tools' resume command's options out of it; it writes the same command (#104).
+
 ## 1.27.167
 
 - Split the colour channel shift for planets into smaller steps; it measures the same shifts (#104).
