@@ -447,6 +447,26 @@ def _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep
     """Step 5: the pictures: the looks, and the tail look turned with the tail to the right."""
     # 5. pictures
     images = []
+    looks = _stretched_looks(composite, comet, valid, noise, fs)
+    for name, img in looks.items():
+        images += _look_files(fdir, name, np.where(valid[..., None], img, 0), fs)
+    lum = comet.mean(axis=2)
+    for name, g in structure_images(lum, x, y, r_coma, noise, fs, valid & ~c_hole).items():
+        images += _look_files(fdir, name, np.repeat(g[..., None], 3, axis=2), fs)
+
+    # tail look, and the same turned with the tail (away from the Sun) to the right
+    ts = settings["tail"]
+    if ts["enabled"]:
+        try:
+            _tail_pictures(images, c_hole, comet, fdir, fs, loc, noise, r_coma, ts, valid, x, y)
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"tail pictures not made ({type(e).__name__}: {e})")
+            rep.warning(notes[-1])
+    return images, looks, ts
+
+
+def _stretched_looks(composite, comet, valid, noise, fs) -> dict:
+    """The looks asked for (composite, comet, hdr; the comet when none of them is), stretched."""
     looks = {}
     fsn = {**fs}
     if "composite" in fs["looks"]:
@@ -456,37 +476,29 @@ def _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep
     if "hdr" in fs["looks"]:
         hc, _ = _dfin.hdr_compress(composite, valid, noise, fsn)
         looks["hdr"], _ = _dfin.stretch_natural(hc, valid, noise, fsn)
-    for name, img in looks.items():
-        img = np.where(valid[..., None], img, 0)
-        hist = _xmp.with_look(name)
-        images.append(write_jpeg(fdir / f"{name}.jpg", img, fs["jpeg_quality"], history=hist))
-        if fs["tiff16"]:
-            images.append(write_tiff16(fdir / f"{name}.tif", img, history=hist))
-    lum = comet.mean(axis=2)
-    for name, g in structure_images(lum, x, y, r_coma, noise, fs, valid & ~c_hole).items():
-        rgb = np.repeat(g[..., None], 3, axis=2)
-        hist = _xmp.with_look(name)
-        images.append(write_jpeg(fdir / f"{name}.jpg", rgb, fs["jpeg_quality"], history=hist))
-        if fs["tiff16"]:
-            images.append(write_tiff16(fdir / f"{name}.tif", rgb, history=hist))
+    return looks
 
-    # tail look, and the same turned with the tail (away from the Sun) to the right
-    ts = settings["tail"]
-    tail_img = None
-    if ts["enabled"]:
-        try:
-            from .tail import sun_right, tail_look, tail_params
-            tp = tail_params(comet, valid & ~c_hole, x, y, r_coma, noise, ts)
-            tail_img = tail_look(comet, valid, x, y, tp, fs["saturation"])
-            images.append(write_jpeg(fdir / "tail.jpg", tail_img, fs["jpeg_quality"], history=_xmp.with_look("tail")))
-            anti = (loc.get("sky") or {}).get("antisolar_deg")
-            if ts["sun_right"] and anti is not None:
-                images.append(write_jpeg(fdir / "tail_sun_right.jpg", sun_right(tail_img, x, y, float(anti)),
-                                         fs["jpeg_quality"], history=_xmp.with_look("tail_sun_right")))
-        except Exception as e:  # noqa: BLE001
-            notes.append(f"tail pictures not made ({type(e).__name__}: {e})")
-            rep.warning(notes[-1])
-    return images, looks, ts
+
+def _look_files(fdir, name: str, img, fs) -> list:
+    """Write one look as <name>.jpg (and <name>.tif when 16-bit TIFFs are on); the files written."""
+    hist = _xmp.with_look(name)
+    files = [write_jpeg(fdir / f"{name}.jpg", img, fs["jpeg_quality"], history=hist)]
+    if fs["tiff16"]:
+        files.append(write_tiff16(fdir / f"{name}.tif", img, history=hist))
+    return files
+
+
+def _tail_pictures(images, c_hole, comet, fdir, fs, loc, noise, r_coma, ts, valid, x, y) -> None:
+    """The tail look, and the same turned with the tail (away from the Sun) to the right when asked and
+    the Sun's direction is known; each added to images as it is written."""
+    from .tail import sun_right, tail_look, tail_params
+    tp = tail_params(comet, valid & ~c_hole, x, y, r_coma, noise, ts)
+    tail_img = tail_look(comet, valid, x, y, tp, fs["saturation"])
+    images.append(write_jpeg(fdir / "tail.jpg", tail_img, fs["jpeg_quality"], history=_xmp.with_look("tail")))
+    anti = (loc.get("sky") or {}).get("antisolar_deg")
+    if ts["sun_right"] and anti is not None:
+        images.append(write_jpeg(fdir / "tail_sun_right.jpg", sun_right(tail_img, x, y, float(anti)),
+                                 fs["jpeg_quality"], history=_xmp.with_look("tail_sun_right")))
 
 
 def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):

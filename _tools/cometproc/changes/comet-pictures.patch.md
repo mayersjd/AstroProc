@@ -1,0 +1,1 @@
+- Split the stretched looks, writing one look and the tail pictures out of making the finished pictures; it makes the same pictures (#104).
