@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.179
+
+- Split reading a SER file's header and its colour pattern out of opening it; it opens the same captures (#104).
+
 ## 1.27.178
 
 - Split the FITS axis and colour check out of the capture reader's header pass; it reads the same files (#104).
