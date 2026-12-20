@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.53
+
+- Split the wording of the "pick up where AstroProc stopped" question out of the queue; it asks the same (#104).
+
 ## 1.30.52
 
 - Split the planner's nights table rows out of the plan view; it shows the same nights (#104).

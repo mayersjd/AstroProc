@@ -14,6 +14,25 @@ from ..core.runner import JobProcess
 from ..core.state import QueueStore
 
 
+def _resume_words(stopped: str | None, n: int, waiting: bool) -> str:
+    """The question for picking up after AstroProc closed: the run it stopped (described), if any, and
+    the n runs left waiting in a queue that was running; `waiting`: runs wait in the queue now."""
+    more = f"{n} more run{'s' if n != 1 else ''}" if n else ""
+    if stopped is not None:
+        head = f"AstroProc was closed while “{stopped}” was running"
+        head += f", with {more} waiting in the queue." if more else "."
+        ask = "Run it again from the start" + (" and carry on with the queue?" if n else "?")
+    else:
+        head = f"AstroProc was closed while the queue was running, with {more} waiting."
+        ask = "Carry on with the queue?"
+    later = ["Not now: nothing starts."]
+    if waiting:
+        later.append("The waiting runs stay in the Queue tab.")
+    if stopped is not None:
+        later.append("Run again in the Queue tab runs the stopped run.")
+    return f"{head}\n\n{ask}\n\n" + " ".join(later)
+
+
 class _Bridge(QObject):
     """Carries callbacks from the job's reader threads into the GUI thread."""
     event = Signal(str, object)
@@ -293,20 +312,7 @@ class QueueController(QObject):
         n = len(self.queued()) if point.get("queue") else 0
         if j is None and not n:
             return ""
-        more = f"{n} more run{'s' if n != 1 else ''}" if n else ""
-        if j is not None:
-            head = f"AstroProc was closed while “{j.describe()}” was running"
-            head += f", with {more} waiting in the queue." if more else "."
-            ask = "Run it again from the start" + (" and carry on with the queue?" if n else "?")
-        else:
-            head = f"AstroProc was closed while the queue was running, with {more} waiting."
-            ask = "Carry on with the queue?"
-        later = ["Not now: nothing starts."]
-        if self.queued():
-            later.append("The waiting runs stay in the Queue tab.")
-        if j is not None:
-            later.append("Run again in the Queue tab runs the stopped run.")
-        return f"{head}\n\n{ask}\n\n" + " ".join(later)
+        return _resume_words(j.describe() if j is not None else None, n, bool(self.queued()))
 
     def resume(self, point: dict | None) -> Job | None:
         """Pick up where AstroProc stopped: the stopped run again, first in the queue, then the queue if it was
