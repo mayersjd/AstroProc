@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.153
+
+- Finding hot pixels without a dark keeps its lights in a temporary file when they would take more than a quarter of the free memory, so large sensors hold about four frames in memory instead of nineteen; the hot pixels found are the same (part of #328).
+
 ## 1.27.152
 
 - Split the planet halo removal into smaller steps; it removes the same glow (#104).
