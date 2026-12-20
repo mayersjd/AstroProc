@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.174
+
+- Split the plate solver's "ASTAP isn't installed" message out of solving a picture; it solves and reports the same (#104).
+
 ## 1.27.173
 
 - Split the colour calibration's gain fit into smaller steps; it finds the same gains (#104).
