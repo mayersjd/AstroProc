@@ -378,17 +378,42 @@ the common tool for it; there the user fits an outline to each image by hand [[1
 the axis from the stacks themselves, so it runs without help, and the tests check it against a known
 globe [[85](#ref-planetproc-derotate)].
 
+### Mars across nights
+
+`planetproc nights` combines results of Mars from several nights. Mars turns 15 degrees an hour, so a
+face comes round about 37 minutes later each night, but between nights the disc's size, the tilt of
+its axis and the phase change. Each night's picture is therefore put on the planet's latitude and
+longitude: the axis's direction in the picture from the night's derotation, the central meridian (the
+longitude facing us), the tilt and the Sun's direction from the ephemeris [[87](#ref-planetproc-nights-geometry), [88](#ref-astrocore-planets-central_meridian)]. Which side the Sun is on in the picture is read from the disc's
+own brightness, since a mirrored picture swaps it. The disc's centre comes from its limb's arc, as the
+outline leans to the lit side when there is a phase.
+
+Each night's brightness is taken as the ground's albedo times Minnaert's law, `μ0^k μ^(k-1)`, with `μ`
+the cosine from the line of sight and `μ0` from the Sun [[70](#ref-minnaert1941)]. On the night with the biggest
+disc, each pixel is looked up in the other nights. Their axis and longitude are nudged by up to 3
+degrees where their details line up best, and a night that wasn't derotated has its axis searched all
+round [[89](#ref-planetproc-nights)]. The albedo of each night is scaled to the target's on ground both saw
+well, and the nights are averaged, each weighted by how squarely it saw and lit each point. The result
+is lit again as the target night was, and also drawn as a map. The test renders a made-up Mars for
+three nights, with the Sun where the ephemeris puts it: the searched axis comes within 3 degrees, the
+combined albedo follows the truth (correlation above 0.97) over more of the disc than the target night
+saw, and the map matches the truth [[90](#ref-planetproc-test_nights)].
+
+**Why.** Albedo, not brightness, is what stays the same from night to night, so the lighting is taken
+out before the nights are compared and put back afterwards. Looking each point up on the globe handles
+the changing size, tilt and phase in one step, where shifting and scaling pictures can't.
+
 ## Testing against a known answer
 
 `tools/truth_test.py` films a planet whose every detail is known, drawn from its OPAL map. The light passes
 through a simulated telescope and a turbulent atmosphere with Kolmogorov statistics, set by Fried's
 parameter `r0` [[1](#ref-fried1978), [3](#ref-fried1966)], onto a colour sensor with photon and read noise. The tool runs the result through stacking and
 both finishes, and measures, ring by ring of spatial frequency, how much of the true detail each
-result holds and how much else it adds [[87](#ref-planetproc-truth_test)]. It needs the OPAL maps, about 750 MB, which
-`tools/opal_maps.py` downloads [[88](#ref-planetproc-opal_maps)].
+result holds and how much else it adds [[91](#ref-planetproc-truth_test)]. It needs the OPAL maps, about 750 MB, which
+`tools/opal_maps.py` downloads [[92](#ref-planetproc-opal_maps)].
 
 `tools/truth_calibrate.py` makes the simulation match one real capture, and compares the alignment
-methods on it [[89](#ref-planetproc-truth_calibrate)].
+methods on it [[93](#ref-planetproc-truth_calibrate)].
 
 These tools measure; the guide states only what the unit tests above check.
 
@@ -483,6 +508,10 @@ statistics of real turbulence gives one [[1](#ref-fried1978), [3](#ref-fried1966
 84. <a id="ref-taylor1997"></a>J. R. Taylor (1997), *An Introduction to Error Analysis*, 2nd edition, University Science Books: chapter 7, weighted averages.
 85. <a id="ref-planetproc-derotate"></a>[`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/derotate.py).
 86. <a id="ref-planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth"></a>Tests: [`test_derotation_map_turns_back_to_the_truth`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L65), [`test_the_axis_is_found_from_the_stacks`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L98) and [`test_derotated_stacks_combine_nearer_the_truth`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L118).
-87. <a id="ref-planetproc-truth_test"></a>[`planetproc/tools/truth_test.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/truth_test.py).
-88. <a id="ref-planetproc-opal_maps"></a>[`planetproc/tools/opal_maps.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/opal_maps.py).
-89. <a id="ref-planetproc-truth_calibrate"></a>[`planetproc/tools/truth_calibrate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/truth_calibrate.py).
+87. <a id="ref-planetproc-nights-geometry"></a>Code: [`planetproc/nights.py, view_to_body`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/planetproc/nights.py#L51), [`sun_geometry`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/planetproc/nights.py#L82), [`sun_side`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/planetproc/nights.py#L164) and [`read_night`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/planetproc/nights.py#L126).
+88. <a id="ref-astrocore-planets-central_meridian"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd ed., chapters 42 and 43; the poles and rotations of the IAU WGCCRE (2015). Code: [`astrocore/planets.py`, `central_meridian`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/astrocore/astrocore/planets.py#L123-L144) and [`planetproc/ephem.py`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/planetproc/planetproc/ephem.py#L73-L101). Tests: [`astrocore/tests/test_central_meridian.py`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/astrocore/tests/test_central_meridian.py#L30-L49) and [`test_central_meridian_in_the_middle_of_a_capture`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/planetproc/tests/test_planet_gear.py#L58).
+89. <a id="ref-planetproc-nights"></a>Code: [`planetproc/nights.py, combine`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/planetproc/nights.py#L263), [`place`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/planetproc/nights.py#L217), [`albedo_on`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/planetproc/nights.py#L181), [`lighting`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/planetproc/nights.py#L105) and [`planet_map`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/planetproc/nights.py#L314).
+90. <a id="ref-planetproc-test_nights"></a>Test: [`planetproc/tests/test_nights.py, test_the_nights_combine_on_the_planets_longitude`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/tests/test_nights.py#L100) and [`test_the_map_matches_the_planet`](https://github.com/mayersjd/AstroProc/blob/2e8c359cf5a5e7e5abcbf1de40f08b7cde548d1e/_tools/planetproc/tests/test_nights.py#L120).
+91. <a id="ref-planetproc-truth_test"></a>[`planetproc/tools/truth_test.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/truth_test.py).
+92. <a id="ref-planetproc-opal_maps"></a>[`planetproc/tools/opal_maps.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/opal_maps.py).
+93. <a id="ref-planetproc-truth_calibrate"></a>[`planetproc/tools/truth_calibrate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tools/truth_calibrate.py).
