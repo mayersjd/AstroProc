@@ -329,28 +329,39 @@ def _unconfirmed(c: dict) -> dict:
 
 def describe(e: dict, tzi) -> str:
     """One or two lines for sky.txt / eclipses.txt."""
-    hm = sky.hm
     day = e["greatest"].astimezone(tzi).strftime("%Y-%m-%d")
     if not e["confirmed"]:
         return f"{day}: possible {e['kind']} eclipse (the Moon {abs(e['beta']):.1f}° from the ecliptic; needs " \
                "internet to work out)"
     if e["kind"] == "lunar":
-        t, loc = e["times"], e["local"]
-        what = {"total": "total", "partial": "partial", "penumbral": "penumbral"}[e["type"]]
-        span = {"total": ("U2", "U3"), "partial": ("U1", "U4"), "penumbral": ("P1", "P4")}[e["type"]]
-        s = (f"{day}: {what} lunar eclipse (umbral magnitude {e['umbral_mag']:.2f}); "
-             f"{'totality' if e['type'] == 'total' else 'eclipse'} {hm(t.get(span[0]), tzi)}-{hm(t.get(span[1]), tzi)}, "
-             f"greatest {hm(e['greatest'], tzi)}")
-        g = loc["greatest"]
-        if e["visible"]:
-            s += (f"; Moon {g['moon_alt']:.0f} deg up towards {sky.compass(g['moon_az'])} at greatest"
-                  if g["moon_alt"] > 0 else "; the Moon is below your horizon at greatest")
-            hidden = [n for n in ("P1", "U1", "U2", "U3", "U4", "P4") if n in loc and n not in e["visible_contacts"]]
-            if hidden:
-                s += f" (below the horizon at {', '.join(hidden)})"
-        else:
-            s += "; not visible from your site (the Moon is down)"
-        return s
+        return _describe_lunar(e, tzi, day)
+    return _describe_solar(e, tzi)
+
+
+def _describe_lunar(e: dict, tzi, day: str) -> str:
+    """describe() for a worked-out lunar eclipse."""
+    hm = sky.hm
+    t, loc = e["times"], e["local"]
+    what = {"total": "total", "partial": "partial", "penumbral": "penumbral"}[e["type"]]
+    span = {"total": ("U2", "U3"), "partial": ("U1", "U4"), "penumbral": ("P1", "P4")}[e["type"]]
+    s = (f"{day}: {what} lunar eclipse (umbral magnitude {e['umbral_mag']:.2f}); "
+         f"{'totality' if e['type'] == 'total' else 'eclipse'} {hm(t.get(span[0]), tzi)}-{hm(t.get(span[1]), tzi)}, "
+         f"greatest {hm(e['greatest'], tzi)}")
+    g = loc["greatest"]
+    if e["visible"]:
+        s += (f"; Moon {g['moon_alt']:.0f} deg up towards {sky.compass(g['moon_az'])} at greatest"
+              if g["moon_alt"] > 0 else "; the Moon is below your horizon at greatest")
+        hidden = [n for n in ("P1", "U1", "U2", "U3", "U4", "P4") if n in loc and n not in e["visible_contacts"]]
+        if hidden:
+            s += f" (below the horizon at {', '.join(hidden)})"
+    else:
+        s += "; not visible from your site (the Moon is down)"
+    return s
+
+
+def _describe_solar(e: dict, tzi) -> str:
+    """describe() for a worked-out solar eclipse."""
+    hm = sky.hm
     loc = e["local"]
     where = {"total": "total somewhere on Earth", "annular": "annular somewhere on Earth",
              "hybrid": "hybrid (total/annular) somewhere on Earth", "partial": "partial only"}[e["type"]]
