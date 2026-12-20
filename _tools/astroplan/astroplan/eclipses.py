@@ -298,21 +298,28 @@ def find(start: dt.datetime, end: dt.datetime, site: dict, timeout_s: float = 30
                 rep.warning(f"eclipses: {sg.get('error') or mg.get('error')}; possible eclipses are listed unconfirmed")
             out.append(_unconfirmed(c))
             continue
-        if c["kind"] == "lunar":
-            e = lunar(sg["rows"], mg["rows"], lat, lon)
-            if e:
-                e["confirmed"] = True
-                out.append(e)
-            continue
-        g = solar_global(sg["rows"], mg["rows"])
-        if not g:
-            continue
-        st, mt = q("10", True), q("301", True)
-        loc = solar_local(st["rows"], mt["rows"], lat, lon) if st["ok"] and mt["ok"] else None
-        e = {"kind": "solar", "type": g["type"], "greatest": g["greatest"], "gamma": g["gamma"], "confirmed": True,
-             "local": loc, "visible": bool(loc and loc["visible"])}
-        out.append(e)
+        e = _worked_out(c, sg["rows"], mg["rows"], q, lat, lon)
+        if e:
+            out.append(e)
     return out
+
+
+def _worked_out(c: dict, sun: list, moon: list, q, lat: float, lon: float) -> dict | None:
+    """A candidate eclipse worked out from the Sun's and Moon's geocentric positions (`q` fetches the
+    site's own for a solar one); None when there is none."""
+    if c["kind"] == "lunar":
+        e = lunar(sun, moon, lat, lon)
+        if not e:
+            return None
+        e["confirmed"] = True
+        return e
+    g = solar_global(sun, moon)
+    if not g:
+        return None
+    st, mt = q("10", True), q("301", True)
+    loc = solar_local(st["rows"], mt["rows"], lat, lon) if st["ok"] and mt["ok"] else None
+    return {"kind": "solar", "type": g["type"], "greatest": g["greatest"], "gamma": g["gamma"], "confirmed": True,
+            "local": loc, "visible": bool(loc and loc["visible"])}
 
 
 def _unconfirmed(c: dict) -> dict:
