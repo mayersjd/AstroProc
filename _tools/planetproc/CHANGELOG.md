@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.27
+
+- Split the status messages and the outputs out of reporting a finished capture; it reports the same (#104).
+
 ## 1.12.26
 
 - Split the work folder, the opening log line and the cleanup out of processing one capture; captures process and clean up the same (#104).

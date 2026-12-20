@@ -625,6 +625,28 @@ def _source_of(rec):
 def _capture_end(rep: Reporter, rec, res, out):
     """stage_done / capture_done / session_done for one capture (after it ran, here or in a worker)."""
     status = res.get("status")
+    _say_capture_status(rep, rec, res, status)
+    g = res.get("gear")
+    if g is not None:
+        rep.info(f"{rec['id']}: {gearcheck.summary(g)}")
+    images = [p for p in res.get("images", []) if Path(p).exists()]
+    summary = {k: res.get(k) for k in ("status", "reason", "planet", "elapsed_s")}
+    summary["frames"] = (res.get("stack") or {}).get("frames_contributing")
+    outputs = _done_outputs(res, out, images)
+    if g is not None:
+        summary["gear_setup"] = g.get("setup")
+        summary["gear_check"] = gearcheck.status(g)
+    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
+    rep.emit("capture_done", capture=rec["id"], status=status, output=str(out))
+    rep.session_done({"ok": "ok", "failed": "error", "no_target": "nothing", GEAR_HELD: "paused"}.get(status, status),
+                     out)
+    return images
+
+
+
+def _say_capture_status(rep: Reporter, rec, res, status) -> None:
+    """A finished capture's warnings, then its failure (with the stack trace of a fault), why nothing
+    was made, or that it was held back."""
     for w in res.get("warnings", []):
         rep.warning(w)
     if status == "failed":
@@ -636,25 +658,17 @@ def _capture_end(rep: Reporter, rec, res, out):
         rep.info(f"{rec['id']}: {res.get('reason')}")
     elif status == GEAR_HELD:
         rep.warning(f"{rec['id']}: held back, {res.get('reason')}")
-    g = res.get("gear")
-    if g is not None:
-        rep.info(f"{rec['id']}: {gearcheck.summary(g)}")
-    images = [p for p in res.get("images", []) if Path(p).exists()]
-    summary = {k: res.get(k) for k in ("status", "reason", "planet", "elapsed_s")}
-    summary["frames"] = (res.get("stack") or {}).get("frames_contributing")
+
+
+def _done_outputs(res, out, images) -> dict:
+    """A capture's outputs for stage_done: its folder, report and pictures, the cover, and what it left
+    for AutoStakkert!."""
     outputs = {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images}
     if cover.pick(images):
         outputs["cover"] = cover.pick(images)        # the finished picture (final.jpg first)
     if res.get("autostakkert_input"):
         outputs["autostakkert_input"] = res["autostakkert_input"]
-    if g is not None:
-        summary["gear_setup"] = g.get("setup")
-        summary["gear_check"] = gearcheck.status(g)
-    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
-    rep.emit("capture_done", capture=rec["id"], status=status, output=str(out))
-    rep.session_done({"ok": "ok", "failed": "error", "no_target": "nothing", GEAR_HELD: "paused"}.get(status, status),
-                     out)
-    return images
+    return outputs
 
 
 def _worker(args):
