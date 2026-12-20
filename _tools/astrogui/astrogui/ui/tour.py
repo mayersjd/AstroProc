@@ -115,11 +115,22 @@ class TourOverlay(QWidget):
         self.title_lab.setFont(scaled_font(rel=1.25, bold=True))
         self.title_lab.setText(step.title)
         self.text_lab.setText(rich(step.text.replace("{tool}", self.tool_title or "a tool")))
+        self._show_docs_link(step)
+        ok = self._set_buttons(step, last)
+        self.place()
+        (self.sample_btn if self.sample_btn.isVisible() and ok else self.next_btn).setFocus()
+
+    def _show_docs_link(self, step) -> None:
+        """The step's link to its page in the docs, hidden when it has none."""
         url = tour_core.docs_url(step)
         self.docs_lab.setText(f"More in the docs: <a href='{html.escape(url)}'>{html.escape(step.docs_label)}</a>"
                               if url else "")
         self.docs_lab.setToolTip(f"{url}\n\nThe same page is in the Help tab, without the internet." if url else "")
         self.docs_lab.setVisible(bool(url))
+
+    def _set_buttons(self, step, last: bool) -> bool:
+        """Back, Skip, Next or Finish, and the sample library's button (on the last step) for this step;
+        whether the sample library can be used."""
         set_applies(self.back_btn, self.index > 0, "This is the first step.")
         self.skip_btn.setVisible(not last)                    # the last step's Finish closes it
         self.next_btn.setText("Finish" if last else "Next")
@@ -134,8 +145,7 @@ class TourOverlay(QWidget):
         for b in (self.next_btn, self.sample_btn):         # the object name decides its look
             b.style().unpolish(b)
             b.style().polish(b)
-        self.place()
-        (self.sample_btn if self.sample_btn.isVisible() and ok else self.next_btn).setFocus()
+        return ok
 
     def next(self) -> None:
         if self.index >= len(self.steps) - 1:
