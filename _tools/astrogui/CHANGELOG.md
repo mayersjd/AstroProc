@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.48
+
+- Split the choose dialog's filter into smaller steps; it shows the same items (#104).
+
 ## 1.30.47
 
 - Split how the frame browser reads one light from manifest.csv; it reads the same frames (#104).

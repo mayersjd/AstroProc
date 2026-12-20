@@ -18,6 +18,34 @@ class _Bridge(QObject):
     done = Signal(object, object)          # items or None, error or None
 
 
+def filtered(items: list[dict], ids: list[str], text: str) -> set[str]:
+    """The ids (of `ids`) the list shows for a filter text: those whose id or detail holds it, their
+    parents, and the children of a parent whose id holds it; all of them for no text."""
+    t = text.strip().lower()
+    by_id = {i["id"]: i for i in items}
+    show = {iid for iid in ids if not t or t in iid.lower() or t in (by_id[iid].get("detail") or "").lower()}
+    _add_parents(show, by_id)
+    if t:
+        _add_children(show, ids, t)
+    return show
+
+
+def _add_parents(show: set[str], by_id: dict) -> None:
+    """Keep the parents of what matches."""
+    for iid in list(show):
+        p = by_id[iid].get("parent")
+        while p in by_id:
+            show.add(p)
+            p = by_id[p].get("parent")
+
+
+def _add_children(show: set[str], ids: list[str], t: str) -> None:
+    """And the children of a parent whose id holds the text."""
+    for iid in list(show):
+        if t in iid.lower():
+            show |= {c for c in ids if c.lower().startswith(iid.lower() + "/")}
+
+
 class ChooseDialog(QDialog):
     """Lists what `tool` would process in `root` and lets you tick some. After exec(), `chosen` is the
     list of --only ids ([] = everything the tool finds, i.e. no --only)."""
@@ -181,18 +209,7 @@ class ChooseDialog(QDialog):
         self.set_ticked({i for i in leaves(self.items) if not by_id[i].get("done")})
 
     def _apply_filter(self, text: str) -> None:
-        t = text.strip().lower()
-        by_id = {i["id"]: i for i in self.items}
-        show = {iid for iid in self._nodes
-                if not t or t in iid.lower() or t in (by_id[iid].get("detail") or "").lower()}
-        for iid in list(show):                       # keep the parents of what matches
-            p = by_id[iid].get("parent")
-            while p in by_id:
-                show.add(p)
-                p = by_id[p].get("parent")
-        for iid in list(show):                       # and the children of a matching parent
-            if t and t in iid.lower():
-                show |= {c for c in self._nodes if c.lower().startswith(iid.lower() + "/")}
+        show = filtered(self.items, list(self._nodes), text)
         for iid, node in self._nodes.items():
             node.setHidden(iid not in show)
 
