@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.6.0
+
+- `solarproc fit STACK RESULT` learns a look from a picture finished by hand: the sharpening, contrast, limb flattening and gamma of solarproc's own finish that come closest, and the colour it was given, written to a reference file (one set of settings per kind of light, `--light`). `finish.reference` names the file, and captures of that light start from its settings; a setting given explicitly still wins (#321).
+
 ## 0.5.0
 
 - The sunspot report (`finish.sunspots`, on by default): spots and groups counted, the relative sunspot number R = 10 × groups + spots, each group's latitude, Carrington longitude and distance from the central meridian from the Sun's P, B0 and L0, its area in millionths of the hemisphere, and `spots.png` / `.jpg` with the groups numbered. It is in `report.json` under `sunspots` (#322).

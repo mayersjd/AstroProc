@@ -140,6 +140,14 @@ _processed/Sun/<date>/mosaic_HHMM-HHMM_processed-…/ a mosaic, with coverage.pn
 - **`file FILE…`** processes one capture file, or several images as one burst, from outside the library.
 - **`scan`** and **`process`** run one stage each; **`init-config FILE`** writes every setting with its
   default.
+- **`fit STACK RESULT`** learns a look from a picture you finished by hand [[11](#ref-solarproc-teach-fit_pair)].
+  `STACK` is a run's `stack_linear.tif` (or another unsharpened stack), and `RESULT` is the picture you made
+  from it, at the same scale and orientation (a crop is fine, a turn to north isn't). It finds the
+  sharpening, contrast, limb flattening and gamma of solarproc's own finish that come closest, and the colour
+  you gave it. It writes them to `solarproc_reference.json` next to the result (or `--out`), and adds the
+  pair when the file is already there. `--light` says which kind of light the pair is (`white-light`,
+  `h-alpha` or `ca-k`), and each kind keeps its own settings. Set `finish.reference` to the file, and
+  captures of that light start from its settings. A setting you give yourself still wins.
 
 ## Options
 
@@ -242,6 +250,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `finish.orientation` | `"solar"` | 'solar' (the Sun's north up, from the P angle) \| 'celestial' (north up, east left) \| 'as-shot'. North comes from finish.camera_pa_deg, else the disc's drift (tracking off); when neither is known, as shot. Choices: `"solar"`, `"celestial"`, `"as-shot"`. |
 | `finish.camera_pa_deg` | `null` | The position angle of the frame's up direction (deg from north through east), when known; leave empty to measure it from the drift |
 | `finish.margin` | `0.08` | Space around a whole disc in the finished picture (share of its diameter) |
+| `finish.reference` | `""` | A reference file made with `solarproc fit` from pictures finished by hand: each kind of light starts from its settings there (those set here win) |
 | `finish.sunspots` | `true` | Count the sunspots and their groups (a relative sunspot number), where each group lies on the Sun, and a picture with the groups numbered |
 
 **`mosaic`**
@@ -261,7 +270,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 - **White light only:** H-alpha and Ca-K captures are processed as white light, with a warning.
 - **A mosaic's north** needs the camera's angle, `finish.camera_pa_deg`.
 - **Tested on synthetic captures:** the end-to-end check builds a drifting whole disc with darks and a
-  flat, four mosaic panels, an eclipse capture, and a wrong and a mirrored gear setup [[11](#ref-solarproc-synthetic_check-3)].
+  flat, four mosaic panels, an eclipse capture, and a wrong and a mirrored gear setup [[12](#ref-solarproc-synthetic_check-3)].
 
 ## Tests
 
@@ -286,4 +295,5 @@ From the `_tools/solarproc` folder:
 8. <a id="ref-solarproc-spots-report"></a>Code: [`solarproc/spots.py, report`](https://github.com/mayersjd/AstroProc/blob/7e7a482223f1e29763ff4b4e421a05f445a78abd/_tools/solarproc/solarproc/spots.py#L182) and [`solarproc/pipeline.py, _sunspot_report`](https://github.com/mayersjd/AstroProc/blob/7e7a482223f1e29763ff4b4e421a05f445a78abd/_tools/solarproc/solarproc/pipeline.py#L71). Test: [`solarproc/tests/test_spots.py, test_spots_groups_and_positions`](https://github.com/mayersjd/AstroProc/blob/7e7a482223f1e29763ff4b4e421a05f445a78abd/_tools/solarproc/tests/test_spots.py#L50).
 9. <a id="ref-astrocore-health-capture_report"></a>Code: [`astrocore/health.py, capture_report`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/health.py#L507). Test: [`astrocore/tests/test_health.py, test_capture_cloud_lost_drift_seeing`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_health.py#L156).
 10. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
-11. <a id="ref-solarproc-synthetic_check-3"></a>Test: [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/synthetic_check.py).
+11. <a id="ref-solarproc-teach-fit_pair"></a>Code: [`solarproc/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/2bf1731904c7ac171c296792acb562cf293f8a0d/_tools/solarproc/solarproc/teach.py#L191) and [`solarproc/pipeline.py, _with_reference`](https://github.com/mayersjd/AstroProc/blob/2bf1731904c7ac171c296792acb562cf293f8a0d/_tools/solarproc/solarproc/pipeline.py#L73). Test: [`solarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/2bf1731904c7ac171c296792acb562cf293f8a0d/_tools/solarproc/tests/test_teach.py#L51).
+12. <a id="ref-solarproc-synthetic_check-3"></a>Test: [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/synthetic_check.py).
