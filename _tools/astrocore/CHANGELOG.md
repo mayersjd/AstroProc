@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.180
+
+- Split building a SER file's header out of writing one; it writes the same files (#104).
+
 ## 1.27.179
 
 - Split reading a SER file's header and its colour pattern out of opening it; it opens the same captures (#104).
