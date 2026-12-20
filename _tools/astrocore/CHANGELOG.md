@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.153
+
+- Split how a FITS capture's header details are read; it reads the same details (#104).
+
 ## 1.27.152
 
 - Split the planet halo removal into smaller steps; it removes the same glow (#104).

@@ -658,6 +658,23 @@ class RawSource:
 
 
 # --------------------------------------------------------------------------- FITS
+def _header_text(value) -> str | None:
+    """A FITS header value as trimmed text, or None when it is empty."""
+    return str(value or "").strip() or None
+
+
+def _header_number(hdr, names) -> float | None:
+    """The first of `names` the header has, as a number (None when it has none, or the first it
+    has isn't a number)."""
+    for n in names:
+        if hdr.get(n) is not None:
+            try:
+                return float(hdr[n])
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
 class FitsSource:
     """FITS from astronomy cameras (SharpCap, FireCapture, ASIAIR, NINA ...): a file, a folder's files
     or a multi-frame cube (NAXIS3 frames of a mono or Bayer sensor). Mono frames stay mono (often
@@ -723,19 +740,13 @@ class FitsSource:
 
     @staticmethod
     def _meta(hdr):
-        m = {"camera": str(hdr.get("INSTRUME", "") or "").strip() or None,
-             "filter": str(hdr.get("FILTER", "") or "").strip() or None,
-             "frame_type": str(hdr.get("IMAGETYP", hdr.get("FRAMETYP", "")) or "").strip() or None,
-             "telescope": str(hdr.get("TELESCOP", "") or "").strip() or None}
+        m = {"camera": _header_text(hdr.get("INSTRUME", "")),
+             "filter": _header_text(hdr.get("FILTER", "")),
+             "frame_type": _header_text(hdr.get("IMAGETYP", hdr.get("FRAMETYP", ""))),
+             "telescope": _header_text(hdr.get("TELESCOP", ""))}
         for key, names in (("exposure_s", ("EXPTIME", "EXPOSURE")), ("gain", ("GAIN", "ISOSPEED")),
                            ("focal_mm", ("FOCALLEN",)), ("temperature_c", ("CCD-TEMP", "SET-TEMP"))):
-            for n in names:
-                if hdr.get(n) is not None:
-                    try:
-                        m[key] = float(hdr[n])
-                    except (TypeError, ValueError):
-                        pass
-                    break
+            m[key] = _header_number(hdr, names)
         return {k: v for k, v in m.items() if v is not None}
 
     def _map(self, k):
