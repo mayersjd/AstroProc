@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.183
+
+- The finish's noise reduction, sky model and stretch let go of each working frame as soon as they are done with it and work in place where that changes no number, so on a large sensor they hold about a third as much memory (noise reduction 200 → 74 bytes a pixel, sky model 108 → 29, stretch 105 → 57); the pictures are the same, to the bit (part of #328).
+
 ## 1.27.182
 
 - Finding hot pixels without a dark keeps its lights in a temporary file when they would take more than a quarter of the free memory, so large sensors hold about four frames in memory instead of nineteen; the hot pixels found are the same (part of #328).

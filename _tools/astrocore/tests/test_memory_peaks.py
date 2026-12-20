@@ -128,3 +128,68 @@ def test_frames_buffer_choice():
     buf, spill = C._frames_buffer((4, 10, 10), np.float32, avail=100.0)
     assert spill is not None and isinstance(buf, np.memmap)
     C._drop_buffer(buf, spill)
+
+
+def test_finish_steps_peak():
+    """The finish's own steps (shared by deepskyproc and cometproc) on a large frame: the noise reduction held
+    about 200 bytes a pixel, the sky model 108 (216 at degree 4) and the stretch 105; now under 90, 40 (70)
+    and 70."""
+    from astrocore import finish as F
+    h, w = 1200, 2000
+    rgb, valid, n = _sky(h, w), np.ones((h, w), bool), h * w
+    fs = {"shadows_mad": 2.8, "sky_level": 0.12, "saturation": 1.3, "hdr_scale": 0.01, "hdr_strength": 0.6}
+    for what, fn, limit in (("denoise", lambda: F.denoise_builtin(rgb, valid, 1.0, 1.5), 90),
+                            ("sky model", lambda: F.background_builtin(rgb, valid, 2, 32), 40),
+                            ("sky model, degree 4", lambda: F.background_builtin(rgb, valid, 4, 32), 70),
+                            ("stretch", lambda: F.stretch_natural(rgb, valid, 0.001, fs), 70),
+                            ("hdr", lambda: F.hdr_compress(rgb, valid, 0.001, fs), 45)):
+        _, peak = _peak(fn)
+        assert peak / n < limit, (what, peak / n)
+
+
+def test_sky_model_in_bands_is_the_whole_frame_fit():
+    """The sky model, made a band of rows at a time, is the polynomial over the whole frame, to the bit."""
+    from astrocore import finish as F
+    rng = np.random.default_rng(3)
+    for h, w, degree in ((F.MODEL_ROWS * 2 + 37, 301, 2), (130, 90, 4), (F.MODEL_ROWS, 64, 1)):
+        cks = [rng.normal(size=(degree + 1) * (degree + 2) // 2) for _ in range(3)]
+        yy, xx = np.mgrid[0:h, 0:w]
+        full = F._poly(yy.astype(np.float32), xx.astype(np.float32), h, w, degree)
+        want = np.stack([(full @ ck).astype(np.float32) for ck in cks], axis=-1)
+        got = np.empty((h, w, 3), np.float32)
+        F._fill_model(got, cks, degree)
+        assert got.tobytes() == want.tobytes()
+
+
+def _colour_stretch_as_written(rgb, lum_new, lum_old, saturation, keep_colour=None):
+    """colour_stretch as its formulas read, each step a new array (as it was before #328)."""
+    ratio = rgb / np.maximum(lum_old, 1e-12)[..., None]
+    t = np.clip((lum_new - 0.6) / 0.4, 0, 1)[..., None] ** 2
+    if keep_colour is not None:
+        t = t * (1 - keep_colour[..., None])
+    ratio = ratio * (1 - t) + t
+    if isinstance(saturation, np.ndarray) and saturation.ndim == 2:
+        saturation = saturation[..., None]
+    out = lum_new[..., None] * ratio
+    mean = out.mean(axis=2, keepdims=True)
+    out = mean + saturation * (out - mean)
+    mx = out.max(axis=2, keepdims=True)
+    out = np.where(mx > 1, out / np.maximum(mx, 1e-12), out)
+    return np.clip(out, 0, 1).astype(np.float32)
+
+
+def test_colour_stretch_in_place_matches_its_formulas():
+    """Working in one frame's memory changes no number, whatever mix of 32- and 64-bit inputs it gets."""
+    from astrocore import finish as F
+    rng = np.random.default_rng(5)
+    h, w = 60, 80
+    for dt_rgb, dt_new, dt_old in ((np.float32,) * 3, (np.float32, np.float64, np.float32),
+                                   (np.float64, np.float32, np.float32), (np.float32, np.float32, np.float64)):
+        rgb = rng.uniform(0, 0.4, (h, w, 3)).astype(dt_rgb)
+        lum_new = rng.uniform(0, 1.3, (h, w)).astype(dt_new)
+        lum_old = rgb.mean(axis=2).astype(dt_old)
+        for sat in (1.0, 1.3, np.float64(1.2), rng.uniform(0, 2, (h, w)).astype(np.float32)):
+            for keep in (None, rng.uniform(0, 1, (h, w)).astype(np.float32)):
+                got = F.colour_stretch(rgb, lum_new, lum_old, sat, keep_colour=keep)
+                want = _colour_stretch_as_written(rgb, lum_new, lum_old, sat, keep_colour=keep)
+                assert got.dtype == want.dtype and got.tobytes() == want.tobytes()
