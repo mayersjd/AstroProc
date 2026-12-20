@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.60
+
+- Split the count of differing settings and the note on where they come from out of comparing two runs; the dialog shows the same (#104).
+
 ## 1.30.59
 
 - Split finding the screen a window mostly covers and keeping it on that screen out of fitting windows to the screen; windows open in the same place (#104).

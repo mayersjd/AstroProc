@@ -64,16 +64,25 @@ class CompareDialog(QDialog):
             self.table.insertRow(r)
             for c, text in enumerate((d["key"], d["a_text"], d["b_text"])):
                 self.table.setItem(r, c, QTableWidgetItem(text))
-        n = len(diff)
-        if n:
-            head += f"<br><br><b>{n} setting{'s' if n != 1 else ''} differ</b>" + \
-                    (f"; {res['same']} recorded alike." if res["same"] else ".")
-        else:
-            head += "<br><br><b>The two runs used the same recorded settings.</b>"
+        if not diff:
             self.table.hide()
-        self.head.setText(head)
-        missing = [w for w, rep in (("this run", res["a"]), ("the other run", res["b"])) if not rep]
-        self.note.setText(("Only " + " and ".join(w for w in ("this run", "the other run") if w not in missing)
-                           + f" recorded its settings, so {missing[0]}'s are shown as defaults. ") if missing else
-                          "From the settings each run's report.json recorded: a finish's look options, and the "
-                          "settings a run changed from the tool's defaults.")
+        self.head.setText(head + _count_text(res))
+        self.note.setText(_source_note(res))
+
+
+def _count_text(res: dict) -> str:
+    """How many settings differ (and how many are alike), or that none do, for under the heading."""
+    n = len(res["differences"])
+    if n:
+        return f"<br><br><b>{n} setting{'s' if n != 1 else ''} differ</b>" + \
+               (f"; {res['same']} recorded alike." if res["same"] else ".")
+    return "<br><br><b>The two runs used the same recorded settings.</b>"
+
+
+def _source_note(res: dict) -> str:
+    """Where the settings come from, and which run's are shown as defaults when only one recorded them."""
+    missing = [w for w, rep in (("this run", res["a"]), ("the other run", res["b"])) if not rep]
+    return (("Only " + " and ".join(w for w in ("this run", "the other run") if w not in missing)
+             + f" recorded its settings, so {missing[0]}'s are shown as defaults. ") if missing else
+            "From the settings each run's report.json recorded: a finish's look options, and the "
+            "settings a run changed from the tool's defaults.")
