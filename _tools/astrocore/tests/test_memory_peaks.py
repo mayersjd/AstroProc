@@ -86,3 +86,45 @@ def test_hot_from_lights_peak(monkeypatch):
     assert all(found[y, x] for y, x in hot)
     assert found.sum() <= 4, found.sum()
     assert peak / frame < n + 5, peak / frame
+
+
+def test_hot_from_lights_spills_large_stacks(monkeypatch):
+    """When the lights' stack is large next to the free memory it goes to a temporary file: the same hot
+    pixels, about four frames held in memory (not nineteen), and the file is gone afterwards."""
+    h, w, n = 300, 400, 12
+
+    def fake_read(path):
+        rng = np.random.default_rng(int(Path(path).stem))
+        m = rng.normal(100.0, 3.0, (h, w)).astype(np.float32)
+        m[77, 150] += 400
+        m[rng.integers(20, h - 20), rng.integers(20, w - 20)] += 500
+        return m, {}
+
+    monkeypatch.setattr(C._frames, "read_mosaic", fake_read)
+    paths = [f"{i}.raw" for i in range(n)]
+    args = (paths, lambda m, meta: m, [[0, 1], [3, 2]], 5.0)
+    in_memory = C.hot_from_lights(*args, n=n)
+    made = []
+    real = C._frames_buffer
+
+    def spill_always(shape, dtype, avail=None):
+        buf, spill = real(shape, dtype, avail=1.0)
+        made.append(spill.name)
+        return buf, spill
+
+    monkeypatch.setattr(C, "_frames_buffer", spill_always)
+    spilled, peak = _peak(lambda: C.hot_from_lights(*args, n=n))
+    np.testing.assert_array_equal(spilled, in_memory)
+    assert in_memory[77, 150]
+    assert made and not Path(made[0]).exists()
+    print(f"hot_from_lights spilled: {peak / (h * w * 4):.1f} frames held in memory")
+    assert peak / (h * w * 4) < 5, peak / (h * w * 4)
+
+
+def test_frames_buffer_choice():
+    """In memory while the stack is up to a quarter of the free memory, or when that is unknown."""
+    buf, spill = C._frames_buffer((4, 10, 10), np.float32, avail=1e6)
+    assert spill is None and not isinstance(buf, np.memmap)
+    buf, spill = C._frames_buffer((4, 10, 10), np.float32, avail=100.0)
+    assert spill is not None and isinstance(buf, np.memmap)
+    C._drop_buffer(buf, spill)
