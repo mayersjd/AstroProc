@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.61
+
+- Split listing the documents out of rebuilding the Help tab's list; it lists the same documents (#104).
+
 ## 1.30.60
 
 - Split the count of differing settings and the note on where they come from out of comparing two runs; the dialog shows the same (#104).
