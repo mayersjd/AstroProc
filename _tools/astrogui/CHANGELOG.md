@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.56
+
+- Split the pictures, other files and time taken lines out of the Results tab's run summary; it writes the same summary (#104).
+
 ## 1.30.55
 
 - Split the chosen and couldn't-choose wording out of the image-scale setup note; it writes the same notes (#104).
