@@ -154,6 +154,35 @@ class ImageViewer(QDialog):
         self.fit()
 
 
+def _walk_results(d: Path, depth: int, max_depth: int, imgs: list, others: list) -> None:
+    """Add a run folder's pictures (up to MAX_IMAGES) to imgs and its other files (in the top two levels)
+    to others, going max_depth folders down; hidden and _tmp folders are skipped."""
+    try:
+        entries = sorted(os.scandir(d), key=lambda e: e.name.lower())
+    except OSError:
+        return
+    subdirs = []
+    for e in entries:
+        if e.is_dir(follow_symlinks=False):
+            if not e.name.startswith((".", "_tmp")):
+                subdirs.append(Path(e.path))
+            continue
+        ext = os.path.splitext(e.name)[1].lower()
+        if ext in IMAGE_EXT and len(imgs) < MAX_IMAGES:
+            imgs.append(e.path)
+        elif ext in OTHER_EXT and depth <= 1:
+            others.append(e.path)
+    if depth < max_depth:
+        for sd in subdirs:
+            _walk_results(sd, depth + 1, max_depth, imgs, others)
+
+
+def _finished_first(p: str):
+    """Sort key: pictures in a `finished` folder first, then by path."""
+    parts = Path(p).parts
+    return (0 if "finished" in parts else 1, p.lower())
+
+
 class ResultsPanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -655,32 +684,8 @@ class ResultsPanel(QWidget):
         if not folder.is_dir():
             return imgs, others
         max_depth = MAX_DEPTH if self.sub_cb.isChecked() else 0
-
-        def walk(d: Path, depth: int):
-            try:
-                entries = sorted(os.scandir(d), key=lambda e: e.name.lower())
-            except OSError:
-                return
-            subdirs = []
-            for e in entries:
-                if e.is_dir(follow_symlinks=False):
-                    if not e.name.startswith((".", "_tmp")):
-                        subdirs.append(Path(e.path))
-                    continue
-                ext = os.path.splitext(e.name)[1].lower()
-                if ext in IMAGE_EXT and len(imgs) < MAX_IMAGES:
-                    imgs.append(e.path)
-                elif ext in OTHER_EXT and depth <= 1:
-                    others.append(e.path)
-            if depth < max_depth:
-                for sd in subdirs:
-                    walk(sd, depth + 1)
-        walk(folder, 0)
-
-        def rank(p: str):
-            parts = Path(p).parts
-            return (0 if "finished" in parts else 1, p.lower())
-        imgs.sort(key=rank)
+        _walk_results(folder, 0, max_depth, imgs, others)
+        imgs.sort(key=_finished_first)
         return imgs, others
 
     def _thumb_loaded(self, path: str, gen: int, img: QImage) -> None:
