@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.31
+
+- Split picking the gear setup out of the eclipse shooting plan's setup step; it picks the same setup (#104).
+
 ## 1.3.30
 
 - Split working out one eclipse out of the eclipse finder; it finds the same eclipses (#104).
