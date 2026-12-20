@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.170
+
+- Split the light path's "does the picture disagree with the filter" test out of the choice; it chooses and warns the same (#104).
+
 ## 1.27.169
 
 - Split the disc tools' gear check of a lens's focal length out of it; it finds the same mismatches (#104).

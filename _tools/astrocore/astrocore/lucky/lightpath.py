@@ -54,15 +54,23 @@ def _guess(img, mask=None) -> dict:
     return {"light": "white-light", "ratios": ratios, "reason": "near neutral colour"}
 
 
+def _disagrees(setup_light: str, seen_light: str | None) -> bool:
+    """Whether the picture's light is worth questioning the setup's filter over: any other light for a
+    solar filter; for the Moon, colour against white light either way."""
+    if not seen_light or seen_light == setup_light:
+        return False
+    moon_clash = (setup_light in ("white-light", "uv-pass") and seen_light in ("red", "blue")) or \
+        (setup_light in ("red", "blue") and seen_light == "white-light")
+    return setup_light in SOLAR_PATHS or moon_clash
+
+
 def choose(setup_light: str | None, seen: dict | None, default: str = "white-light") -> dict:
     """The path to take: the setup's filter first, else what the picture says, else `default`.
     Returns {"light", "how", "disagreement" (a message, or None)}."""
     seen_light = (seen or {}).get("light")
     if setup_light:
         msg = None
-        moon_clash = (setup_light in ("white-light", "uv-pass") and seen_light in ("red", "blue")) or \
-            (setup_light in ("red", "blue") and seen_light == "white-light")
-        if seen_light and seen_light != setup_light and (setup_light in SOLAR_PATHS or moon_clash):
+        if _disagrees(setup_light, seen_light):
             msg = (f"the gear setup's filter says {setup_light}, but the picture looks like {seen_light} "
                    f"({(seen or {}).get('reason')}): is the setup's filter right?")
         return {"light": setup_light, "how": "the gear setup's filter", "disagreement": msg}
