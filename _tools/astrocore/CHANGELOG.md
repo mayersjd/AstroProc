@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.175
+
+- Split reading a FITS file's header out of reading its picture; it reads the same pictures (#104).
+
 ## 1.27.174
 
 - Split the plate solver's "ASTAP isn't installed" message out of solving a picture; it solves and reports the same (#104).
