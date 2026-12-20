@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.156
+
+- Split the sample-run comparison's JSON differ into smaller steps; it lists the same changes (#104).
+
 ## 1.27.155
 
 - Split the worker planner's memory message out of it; it plans the same workers and says the same (#104).
