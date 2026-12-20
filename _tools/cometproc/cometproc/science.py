@@ -472,18 +472,36 @@ def _write_rows(path: Path, rows: list[dict]) -> None:
             w.writerow({k: (f"{v:.5g}" if isinstance(v, float) else v) for k, v in r.items()})
 
 
+def _label_font(size: int):
+    """PIL's default font at `size` (older Pillow: at its one size)."""
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _draw_curves(d, curves: dict, px, colour, lw: int, size, font, label, dy: int) -> None:
+    """Draw each curve (sky offsets, turned into pixels by px) and label its last point on the picture,
+    `dy` below it."""
+    W, H = size
+    for key, pts in curves.items():
+        p = [px(o) for o in pts]
+        d.line(p, fill=colour, width=lw)
+        end = next((q for q in reversed(p) if 0 <= q[0] < W and 0 <= q[1] < H), None)
+        if end:
+            d.text((end[0] + 3, end[1] + dy), label(key), fill=colour, font=font)
+
+
 def draw_tail_model(path: Path, img01: np.ndarray, xy: tuple[float, float], tm: dict, sky: dict, scale: float,
                     quality: int) -> str:
     """Syndynes (orange, labelled with β) and synchrones (cyan, labelled with days) over the picture."""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
     im = Image.fromarray((np.clip(img01, 0, 1) * 255 + 0.5).astype(np.uint8))
     d = ImageDraw.Draw(im)
     W, H = im.size
     fsz = max(12, W // 90)
-    try:
-        font = ImageFont.load_default(size=fsz)
-    except TypeError:
-        font = ImageFont.load_default()
+    font = _label_font(fsz)
     n, e = math.radians(sky["north_deg"]), math.radians(sky["east_deg"])
     un, ue = np.array([math.cos(n), -math.sin(n)]), np.array([math.cos(e), -math.sin(e)])
     x0 = np.array(xy, float)
@@ -491,18 +509,8 @@ def draw_tail_model(path: Path, img01: np.ndarray, xy: tuple[float, float], tm: 
     def px(off):
         return tuple(x0 + (off[0] * ue + off[1] * un) / scale)
     lw = max(1, W // 1200)
-    for b, pts in tm["syndynes"].items():
-        p = [px(o) for o in pts]
-        d.line(p, fill=(255, 170, 60), width=lw)
-        end = next((q for q in reversed(p) if 0 <= q[0] < W and 0 <= q[1] < H), None)
-        if end:
-            d.text((end[0] + 3, end[1] + 3), f"beta {b:g}", fill=(255, 170, 60), font=font)
-    for days, pts in tm["synchrones"].items():
-        p = [px(o) for o in pts]
-        d.line(p, fill=(90, 220, 255), width=lw)
-        end = next((q for q in reversed(p) if 0 <= q[0] < W and 0 <= q[1] < H), None)
-        if end:
-            d.text((end[0] + 3, end[1] - fsz - 3), f"-{days:g} d", fill=(90, 220, 255), font=font)
+    _draw_curves(d, tm["syndynes"], px, (255, 170, 60), lw, (W, H), font, lambda b: f"beta {b:g}", 3)
+    _draw_curves(d, tm["synchrones"], px, (90, 220, 255), lw, (W, H), font, lambda days: f"-{days:g} d", -fsz - 3)
     d.text((fsz, fsz), "dust tail model: orange syndynes (beta = radiation pressure / gravity), "
                        "cyan synchrones (days since release)", fill=(230, 230, 230), font=font)
     im.save(path, quality=quality)
