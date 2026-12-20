@@ -30,6 +30,7 @@ Geometry helpers: `tangent()` and `untangent()` convert between RA/Dec and stand
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import json
 import math
@@ -376,19 +377,29 @@ def get(ra: float, dec: float, fov_deg: float, cache_dir: Path, *, size_px: int 
         notes.append("offline: no sky image of this field in the cache yet (the chart is drawn without one)")
         return None, notes
     fetch = fetch or _download
+    get_one = functools.partial(_from_service, ra, dec, fov, size_px, sv, fetch, timeout_s, cache_dir, endpoints)
+    return _first_download(services, get_one, notes), notes
+
+
+def _from_service(ra, dec, fov, size_px, sv, fetch, timeout_s, cache_dir, endpoints, svc):
+    """(image or None, note) downloaded from one service ("skyview" or "hips2fits")."""
+    if svc == "skyview":
+        return from_skyview(ra, dec, fov, size_px, sv, fetch, timeout_s, cache_dir)
+    return _from_hips2fits(ra, dec, fov, size_px, sv, fetch, timeout_s, cache_dir, endpoints)
+
+
+def _first_download(services: list[str], get_one, notes: list[str]):
+    """The first image the services give, in order (None when none does); notes say what failed."""
     errors = []
     for i, svc in enumerate(services):
-        if svc == "skyview":
-            img, note = from_skyview(ra, dec, fov, size_px, sv, fetch, timeout_s, cache_dir)
-        else:
-            img, note = _from_hips2fits(ra, dec, fov, size_px, sv, fetch, timeout_s, cache_dir, endpoints)
+        img, note = get_one(svc)
         if img is not None:
             if i:
                 notes.append(f"{services[0]} gave no image (" + "; ".join(errors) + "): " + note)
-            return img, notes
+            return img
         errors.append(note)
     notes.append("sky image not downloaded (" + "; ".join(errors) + "): the chart is drawn without one")
-    return None, notes
+    return None
 
 
 # --------------------------------------------------------------------------- the tangent plane
