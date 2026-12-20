@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.28
+
+- Split saying what narrowed the planets down out of identifying the planet; it names the same planets (#104).
+
 ## 1.12.27
 
 - Split the status messages and the outputs out of reporting a finished capture; it reports the same (#104).
