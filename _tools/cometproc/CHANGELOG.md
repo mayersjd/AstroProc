@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.39
+
+- Split the stretched looks, writing one look and the tail pictures out of making the finished pictures; it makes the same pictures (#104).
+
 ## 0.29.38
 
 - Split the trailing check and the soft or faint checks out of grading a comet frame; it grades the same frames (#104).
