@@ -225,11 +225,39 @@ def hot_from_dark(dark: np.ndarray, cfa, sigma: float) -> np.ndarray:
     return hot
 
 
+SPILL_SHARE = 0.25          # a frame buffer larger than this share of the free memory goes to a temporary file
+
+
+def _frames_buffer(shape, dtype, avail: float | None = None):
+    """(an array for several frames, the temporary folder holding it or None). In memory when it is
+    small next to the free memory; otherwise in a temporary file, which the system pages in as the
+    median reads it in bands, so large sensors don't hold every frame in memory at once. The values
+    are the same either way."""
+    import tempfile
+    from .resources import available_ram
+    need = float(np.prod(shape)) * np.dtype(dtype).itemsize
+    avail = available_ram() if avail is None else avail
+    if avail is None or need <= SPILL_SHARE * avail:
+        return np.empty(shape, dtype), None
+    spill = tempfile.TemporaryDirectory(prefix="astrocore_hot_")
+    return np.lib.format.open_memmap(Path(spill.name) / "frames.npy", mode="w+", dtype=dtype, shape=shape), spill
+
+
+def _drop_buffer(buf, spill) -> None:
+    """Remove the temporary file behind a spilled frame buffer (nothing for one in memory)."""
+    if spill is None:
+        return
+    mm = getattr(buf, "_mmap", None)
+    if mm is not None:
+        mm.close()                                  # Windows can't delete a file that is still mapped
+    spill.cleanup()
+
+
 def hot_from_lights(paths: list[str], calib_fn, cfa, sigma: float, n: int = 15) -> np.ndarray | None:
     """Hot pixels without a dark: in the median of several lights (stars drift between frames,
     so they fade), a pixel far above all eight same-colour neighbours."""
     picks = _evenly(paths, n)
-    buf = None                                      # one block for all frames: no second copy to stack them
+    buf, spill = None, None                         # one block for all frames: no second copy to stack them
     k = 0
     for p in picks:
         try:
@@ -239,15 +267,17 @@ def hot_from_lights(paths: list[str], calib_fn, cfa, sigma: float, n: int = 15) 
         img = calib_fn(m, meta)
         del m
         if buf is None:
-            buf = np.empty((len(picks), *img.shape), img.dtype)
+            buf, spill = _frames_buffer((len(picks), *img.shape), img.dtype)
         buf[k] = img
         k += 1
     if k < 5:
+        _drop_buffer(buf, spill)
         return None
     med = np.empty(buf.shape[1:], buf.dtype)
     band = max(8, med.shape[0] // 32)               # in bands: the median's own copy stays small
     for y0 in range(0, med.shape[0], band):
         med[y0:y0 + band] = np.median(buf[:k, y0:y0 + band], axis=0)
+    _drop_buffer(buf, spill)
     del buf
     hot = np.zeros(med.shape, bool)
     for _, sl in channel_slices(cfa).items():

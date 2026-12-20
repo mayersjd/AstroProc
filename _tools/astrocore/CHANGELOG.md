@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.182
+
+- Finding hot pixels without a dark keeps its lights in a temporary file when they would take more than a quarter of the free memory, so large sensors hold about four frames in memory instead of nineteen; the hot pixels found are the same (part of #328).
+
 ## 1.27.181
 
 - Split the other-time-zone and eclipse-folder checks out of finding a capture's eclipse; it finds the same eclipses (#104).
