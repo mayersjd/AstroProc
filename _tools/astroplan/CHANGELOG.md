@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.29
+
+- Split the target chart's sky into smaller steps; it draws the same stars, planets and path (#104).
+
 ## 1.3.28
 
 - Internal: the settings check's horizon and gear.use checks each have their own helper, with no change in what is accepted or the messages (part of #104).
