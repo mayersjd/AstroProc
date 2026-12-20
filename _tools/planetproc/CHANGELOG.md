@@ -1,5 +1,53 @@
 # planetproc changelog
 
+## 1.12.31
+
+- Split the general and stacking options out of turning planetproc's command line into settings; it reads the command line the same (#104).
+
+## 1.12.30
+
+- Split reading one entry of a named section out of merging config sections; settings files load the same (#104).
+
+## 1.12.29
+
+- Split one step of the disc fit's Nelder-Mead search out of its loop; it fits the same discs (#104).
+
+## 1.12.28
+
+- Split saying what narrowed the planets down out of identifying the planet; it names the same planets (#104).
+
+## 1.12.27
+
+- Split the status messages and the outputs out of reporting a finished capture; it reports the same (#104).
+
+## 1.12.26
+
+- Split the work folder, the opening log line and the cleanup out of processing one capture; captures process and clean up the same (#104).
+
+## 1.12.25
+
+- Split the grain limits, the worst measure against them and the reached values out of keeping a finish no grainier than its reference; it finishes the same (#104).
+
+## 1.12.24
+
+- Split the results gallery's cards out of the page; the page reads the same (#104).
+
+## 1.12.23
+
+- Split how a planet reference averages its pairs into smaller steps; it averages them the same (#104).
+
+## 1.12.22
+
+- Split the planet finish's sharpening plan a little further; it plans the same sharpening (#104).
+
+## 1.12.21
+
+- Split which stacks can be combined across image scales into its own test; it picks the same stacks (#104).
+
+## 1.12.20
+
+- Split the fit command's reading of an earlier reference and its warnings; it fits and reports the same (#104).
+
 ## 1.12.19
 
 - Internal: processing captures side by side is its own helper, with no change in the results or their order (part of #104).

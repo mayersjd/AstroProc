@@ -203,6 +203,19 @@ def _parse_words(job: Job, tool: Tool, command: str, name: str, words: list[str]
     return values, extra
 
 
+def _place_values(job: Job, positionals: list[OptionSpec], values: list[str], help_cmd: str, name: str) -> str:
+    """The values given without an option, put on the command's positional option; the reason
+    when it has none."""
+    if not values:
+        return ""
+    if not positionals:
+        return (f"{name} takes no {'value' if len(values) == 1 else 'values'} without an option: "
+                f"{' '.join(values)}. Put the option's name before it ({help_cmd}).")
+    spec = positionals[0]
+    job.options[spec.flag] = values if spec.repeatable or len(values) > 1 else values[0]
+    return ""
+
+
 def _options(tool: Tool, command: str, words: list[str], default_root: str = "") -> Result:
     name = f"{tool.name} {command}"
     job = _new_job(tool, command)
@@ -211,12 +224,9 @@ def _options(tool: Tool, command: str, words: list[str], default_root: str = "")
         values, extra = _parse_words(job, tool, command, name, words)
     except _OptionError as e:
         return _error(str(e))
-    if values:
-        if not positionals:
-            return _error(f"{name} takes no {'value' if len(values) == 1 else 'values'} without an option: "
-                          f"{' '.join(values)}. Put the option's name before it (help {tool.name} {command}).")
-        spec = positionals[0]
-        job.options[spec.flag] = values if spec.repeatable or len(values) > 1 else values[0]
+    problem = _place_values(job, positionals, values, f"help {tool.name} {command}", name)
+    if problem:
+        return _error(problem)
     if extra:
         job.extra = " ".join(shlex.quote(x) if " " in x else x for x in extra)
     if not job.root and default_root and tool.supports(command, "--root"):
@@ -364,17 +374,27 @@ def tools_text(tools: dict[str, Tool]) -> str:
 
 def help_text(args: list[str], tools: dict[str, Tool]) -> str:
     if not args:
-        own = "\n".join(f"  {k:<9} {v}" for k, v in HELPERS.items())
-        return ("Type a tool command as on a terminal, for example\n"
-                "  deepskyproc run --root D:\\Astro --from stack\n"
-                "Enter adds it to the queue; Shift+Enter starts it now. Tab completes tools, commands and options; "
-                "Up and Down go through what you typed before.\n\nAstroProc's own commands:\n" + own)
+        return _general_help()
     tool = tools.get(args[0])
     if tool is None:
         return f"{args[0]} is not a tool here." + _near(args[0], tools)
     command = args[1] if len(args) > 1 else ""
     if command and command not in tool.commands:
         return f"{tool.name} has no command {command}. Its commands: {', '.join(runnable_commands(tool))}."
+    return _command_help(tool, command)
+
+
+def _general_help() -> str:
+    """help with nothing after it: how the console works, and AstroProc's own commands."""
+    own = "\n".join(f"  {k:<9} {v}" for k, v in HELPERS.items())
+    return ("Type a tool command as on a terminal, for example\n"
+            "  deepskyproc run --root D:\\Astro --from stack\n"
+            "Enter adds it to the queue; Shift+Enter starts it now. Tab completes tools, commands and options; "
+            "Up and Down go through what you typed before.\n\nAstroProc's own commands:\n" + own)
+
+
+def _command_help(tool: Tool, command: str) -> str:
+    """A tool's help for one command ("" for the tool): its own text, else its options listed."""
     text = tool.help_text.get(command) or tool.help_text.get("") or tool.help_text.get("run") or ""
     if not text:
         opts = tool.options.get(command or "run", [])

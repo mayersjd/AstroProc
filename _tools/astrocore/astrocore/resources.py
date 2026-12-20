@@ -72,25 +72,32 @@ def plan(kind: str, pixels: int, requested: int = 0, cap: int = 3, parent_bytes:
     cpu = max(1, (os.cpu_count() or 2) - 1)
     per = OVERHEAD + BYTES_PER_PX[kind] * pixels
     avail = available_ram() if avail is None else avail
+    label = what or kind
     if requested:
         n = int(requested)
         if avail and parent_bytes + n * per > 0.9 * avail and reporter:
-            reporter.warning(f"{what or kind}: {n} workers need about {gb(parent_bytes + n * per)} but "
+            reporter.warning(f"{label}: {n} workers need about {gb(parent_bytes + n * per)} but "
                              f"{gb(avail)} is free; expect swapping (fewer workers: --workers 1)")
         return n
     n = min(cap, cpu)
-    if avail:
-        fit = int((0.85 * avail - parent_bytes) // per)
-        if fit < n:
-            n = max(1, fit)
-            if reporter:
-                if fit < 1:
-                    reporter.warning(f"{what or kind}: needs about {gb(parent_bytes + per)} and only "
-                                     f"{gb(avail)} is free; close other programs if this is slow or fails")
-                else:
-                    reporter.info(f"{what or kind}: {n} worker{'s' if n > 1 else ''} "
-                                  f"({gb(per)} each, {gb(avail)} free)")
+    if not avail:
+        return n
+    fit = int((0.85 * avail - parent_bytes) // per)
+    if fit >= n:
+        return n
+    n = max(1, fit)
+    if reporter:
+        _say_memory_limit(reporter, label, n, fit, per, parent_bytes, avail)
     return n
+
+
+def _say_memory_limit(reporter, label: str, n: int, fit: int, per: float, parent_bytes: float, avail: float) -> None:
+    """Report that free memory cut the workers to `n` (or that even one barely fits)."""
+    if fit < 1:
+        reporter.warning(f"{label}: needs about {gb(parent_bytes + per)} and only "
+                         f"{gb(avail)} is free; close other programs if this is slow or fails")
+    else:
+        reporter.info(f"{label}: {n} worker{'s' if n > 1 else ''} ({gb(per)} each, {gb(avail)} free)")
 
 
 def sum_precision(setting: str, pixels: int, workers_wanted: int, avail: float | None = None) -> str:

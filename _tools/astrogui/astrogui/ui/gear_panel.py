@@ -183,6 +183,22 @@ def _source_text(src: str) -> str:
     return f"Numbers from: {links}"
 
 
+def _choosable(items: list[dict], used) -> list[str]:
+    """The names of the gear a setup can pick: all but the retired, unless the setup already uses it."""
+    have = used or []
+    have = set(have) if isinstance(have, list) else {have}
+    return [x["name"] for x in items if not x.get("retired") or x["name"] in have]
+
+
+def _add_checkable(w, names: list[str]) -> None:
+    """The names as unticked, tickable rows of a list."""
+    for name in names:
+        it = QListWidgetItem(name)
+        it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        it.setCheckState(Qt.CheckState.Unchecked)
+        w.addItem(it)
+
+
 class PartEditor(QWidget):
     """A list of your items of one part (cameras, optics ...) and a form for the selected one."""
     changed = Signal()
@@ -424,25 +440,16 @@ class PartEditor(QWidget):
             w = self.widgets[key]
             if kind not in ("ref", "ref?", "refs"):
                 continue
-            have = cur.get(key) or []
-            have = set(have) if isinstance(have, list) else {have}
-            names = [x["name"] for x in g.get(part, []) if not x.get("retired") or x["name"] in have]
-            if kind in ("ref", "ref?"):
-                w.blockSignals(True)
-                w.clear()
+            names = _choosable(g.get(part, []), cur.get(key))
+            w.blockSignals(True)
+            w.clear()
+            if kind == "refs":
+                _add_checkable(w, [y["name"] for y in g.get(part, []) if y["name"] in names])
+            else:
                 if kind == "ref?":
                     w.addItem(NONE)
                 w.addItems(names)
-                w.blockSignals(False)
-            elif kind == "refs":
-                w.blockSignals(True)
-                w.clear()
-                for x in [y for y in g.get(part, []) if y["name"] in names]:
-                    it = QListWidgetItem(x["name"])
-                    it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                    it.setCheckState(Qt.CheckState.Unchecked)
-                    w.addItem(it)
-                w.blockSignals(False)
+            w.blockSignals(False)
 
     def _show(self, row: int) -> None:
         if self._loading:
@@ -741,20 +748,32 @@ class PartEditor(QWidget):
             if r != QMessageBox.StandardButton.Yes:
                 return
         self.items().remove(x)
-        if self.part == "setups":
-            self.panel.gear["folders"] = {k: v for k, v in self.panel.gear.get("folders", {}).items() if v != x["name"]}
-        elif self.part in LISTED_IN:
-            for s in self.panel.gear.get("setups", []):
-                for k in LISTED_IN[self.part]:
-                    if x["name"] in (s.get(k) or []):
-                        kept = [a for a in s[k] if a != x["name"]]
-                        if kept:
-                            s[k] = kept
-                        else:
-                            s.pop(k, None)
+        _forget(self.panel.gear, self.part, x["name"])
         self.panel.mark_dirty()
         self.refresh()
         self.panel.parts_changed(self.part)
+
+
+def _forget(gear: dict, part: str, name: str) -> None:
+    """After a part is removed: a setup's folders no longer point at it, and a removed accessory (or
+    other listed part) leaves the setups' lists, the key going when its list empties."""
+    if part == "setups":
+        gear["folders"] = {k: v for k, v in gear.get("folders", {}).items() if v != name}
+        return
+    if part in LISTED_IN:
+        for s in gear.get("setups", []):
+            _drop_listed(s, LISTED_IN[part], name)
+
+
+def _drop_listed(setup: dict, keys, name: str) -> None:
+    """`name` taken out of the setup's lists under `keys`; a list it empties goes."""
+    for k in keys:
+        if name in (setup.get(k) or []):
+            kept = [a for a in setup[k] if a != name]
+            if kept:
+                setup[k] = kept
+            else:
+                setup.pop(k, None)
 
 
 def _set_ref(w, kind, v) -> None:

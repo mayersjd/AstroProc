@@ -92,37 +92,45 @@ def write_json(path, obj):
     _w(path, obj)
 
 
-def gallery(out_root, results):
-    """Static HTML index of every processed capture (newest session first)."""
-    out_root = Path(out_root)
-    rows = []
-    for r in sorted(results, key=lambda r: (r.get("planet") or "", r.get("start_utc") or ""), reverse=False):
-        out = Path(r.get("output", ""))
-        fin = out / "final.png"
-        prev = out / "preview.jpg"
-        rel = lambda p: os.path.relpath(p, out_root).replace(os.sep, "/")
-        warn = "; ".join(r.get("warnings", []))
-        img = f'<a href="{html.escape(rel(prev))}"><img src="{html.escape(rel(fin))}" loading="lazy"></a>' \
-            if fin.exists() else '<div class="na">no result</div>'
-        st = r.get("stack") or {}
-        vers = r.get("versions") or [r.get("output", "")]
-        older = vers[:-1]
-        vtxt = ""
-        if older:
-            links = " ".join(
-                f'<a href="{html.escape(rel(Path(v) / "final.png"))}" title="{html.escape(Path(v).name)}">'
-                f'v{k}</a>' for k, v in enumerate(older, 1))
-            vtxt = f"<br>result {len(vers)} of {len(vers)} &middot; earlier: {links}"
-        gif = out / "timelapse.gif"
-        tl = f'<br><a href="{html.escape(rel(gif))}">rotation timelapse</a>' if gif.exists() else ""
-        cm = ephem.central_meridian_text(r.get("central_meridian"))
-        cm = f" &middot; {html.escape(cm)}" if cm else ""
-        rows.append(f"""<figure class="card {html.escape(str(r.get('status','')))}">{img}
+def _versions_text(vers: list, rel) -> str:
+    """Links to a capture's earlier results (the last of `vers` is the one shown); "" with none."""
+    older = vers[:-1]
+    if not older:
+        return ""
+    links = " ".join(
+        f'<a href="{html.escape(rel(Path(v) / "final.png"))}" title="{html.escape(Path(v).name)}">'
+        f'v{k}</a>' for k, v in enumerate(older, 1))
+    return f"<br>result {len(vers)} of {len(vers)} &middot; earlier: {links}"
+
+
+def _card(r: dict, out_root: Path) -> str:
+    """One capture's card in the gallery: its picture, what it is and how it went."""
+    out = Path(r.get("output", ""))
+    fin = out / "final.png"
+    prev = out / "preview.jpg"
+    rel = lambda p: os.path.relpath(p, out_root).replace(os.sep, "/")
+    warn = "; ".join(r.get("warnings", []))
+    img = f'<a href="{html.escape(rel(prev))}"><img src="{html.escape(rel(fin))}" loading="lazy"></a>' \
+        if fin.exists() else '<div class="na">no result</div>'
+    st = r.get("stack") or {}
+    vtxt = _versions_text(r.get("versions") or [r.get("output", "")], rel)
+    gif = out / "timelapse.gif"
+    tl = f'<br><a href="{html.escape(rel(gif))}">rotation timelapse</a>' if gif.exists() else ""
+    cm = ephem.central_meridian_text(r.get("central_meridian"))
+    cm = f" &middot; {html.escape(cm)}" if cm else ""
+    return f"""<figure class="card {html.escape(str(r.get('status','')))}">{img}
 <figcaption><b>{html.escape(str(r.get('planet')))}</b> {html.escape(str(r.get('start_utc') or ''))}{cm}<br>
 {html.escape(str(r.get('camera') or ''))} &middot; {html.escape(str(r.get('kind') or ''))}<br>
 {st.get('frames_contributing', '–')} of {st.get('frames_total', '–')} frames &middot; {html.escape(str(r.get('status','')))}
 {('<br><span class=w>' + html.escape(warn) + '</span>') if warn else ''}
-{tl}{vtxt}<br><small>{html.escape(r.get('id',''))}</small></figcaption></figure>""")
+{tl}{vtxt}<br><small>{html.escape(r.get('id',''))}</small></figcaption></figure>"""
+
+
+def gallery(out_root, results):
+    """Static HTML index of every processed capture (newest session first)."""
+    out_root = Path(out_root)
+    rows = [_card(r, out_root) for r in sorted(results, key=lambda r: (r.get("planet") or "", r.get("start_utc") or ""),
+                                               reverse=False)]
     page = f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Planetary results</title><style>
 :root{{color-scheme:dark}}body{{background:#0d0f12;color:#ddd;font:14px system-ui,sans-serif;margin:16px}}

@@ -119,26 +119,41 @@ def _projector(ra0: float, dec0: float, k: float, S: int):
 
 def _draw_sky(d, P, S: int, n: dict, ns: list[dict], moving: bool, fs) -> None:
     """Bright stars, planets and the Moon, and a moving target's path over the planned nights."""
+    _draw_bright_stars(d, P, S, fs)
+    _draw_bodies(d, P, n["neighbours"], fs)
+    if moving:
+        _draw_path(d, P, ns)
+
+
+def _draw_bright_stars(d, P, S: int, fs) -> None:
+    """The bright stars on the chart, sized by magnitude and named."""
     for name, sra, sdec, smag in BRIGHT_STARS:
         p = P(sra, sdec)
         if p and 0 <= p[0] < S and 0 <= p[1] < S:
             r = max(2.0, 7 - 2 * smag)
             d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=(235, 235, 255))
             d.text((p[0] + r + 3, p[1] - 7), name, fill=(200, 200, 230), font=fs)
-    for nb in n["neighbours"]:
+
+
+def _draw_bodies(d, P, neighbours: list[dict], fs) -> None:
+    """The planets and the Moon near the target, ringed and named."""
+    for nb in neighbours:
         if nb["kind"] in ("planet", "moon"):
             p = P(nb["ra"], nb["dec"])
             if p:
                 r = 9 if nb["kind"] == "moon" else 6
                 d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], outline=(255, 200, 90), width=2)
                 d.text((p[0] + r + 3, p[1] - 7), nb["name"], fill=(255, 200, 90), font=fs)
-    if moving:
-        path_pts = [P(x["ra"], x["dec"]) for x in ns]
-        path_pts = [p for p in path_pts if p]
-        if len(path_pts) > 1:
-            d.line(path_pts, fill=(90, 200, 120), width=1)
-            for p in path_pts:
-                d.ellipse([p[0] - 2, p[1] - 2, p[0] + 2, p[1] + 2], fill=(90, 200, 120))
+
+
+def _draw_path(d, P, ns: list[dict]) -> None:
+    """A moving target's path over the planned nights, a dot a night."""
+    path_pts = [P(x["ra"], x["dec"]) for x in ns]
+    path_pts = [p for p in path_pts if p]
+    if len(path_pts) > 1:
+        d.line(path_pts, fill=(90, 200, 120), width=1)
+        for p in path_pts:
+            d.ellipse([p[0] - 2, p[1] - 2, p[0] + 2, p[1] + 2], fill=(90, 200, 120))
 
 
 def _draw_outline(d, k: float, S: int, tgt, size_deg: float) -> None:

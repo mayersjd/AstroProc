@@ -143,6 +143,22 @@ def _tiles(run: Path) -> dict[str, tuple]:
     return out
 
 
+def _text(r: dict, key: str) -> str:
+    return (r.get(key) or "").strip()
+
+
+def _frame(r: dict, cls: str, tiles: dict) -> Frame:
+    """One light's manifest row as a Frame, with its tile if the stack measured one."""
+    path = r["path"]
+    name = Path(path.replace("\\", "/")).name
+    reasons = [q.strip() for q in (r.get("quality") or "").split("; ") if q.strip() and q.strip() != "ok"]
+    return Frame(path=path, name=name, timestamp=_text(r, "timestamp"), cls=cls,
+                 auto=_text(r, "auto_class"), group=_text(r, "group"),
+                 reasons=reasons, score=_f(r.get("score")), fwhm=_f(r.get("fwhm_px")),
+                 stars=_f(r.get("stars")), elong=_f(r.get("elong")), sky=_f(r.get("sky")),
+                 notes=_text(r, "notes"), tile=tiles.get(path) or tiles.get("name:" + name))
+
+
 def load(manifest) -> list[Frame]:
     """The lights in the manifest, in the order they were taken (then by name)."""
     m = Path(manifest)
@@ -151,17 +167,8 @@ def load(manifest) -> list[Frame]:
     with open(m, newline="", encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
             cls = (r.get("cls") or "").strip()
-            if cls not in LIGHTS or not r.get("path"):
-                continue
-            path = r["path"]
-            name = Path(path.replace("\\", "/")).name
-            reasons = [q.strip() for q in (r.get("quality") or "").split("; ") if q.strip() and q.strip() != "ok"]
-            frames.append(Frame(path=path, name=name, timestamp=(r.get("timestamp") or "").strip(), cls=cls,
-                                auto=(r.get("auto_class") or "").strip(), group=(r.get("group") or "").strip(),
-                                reasons=reasons, score=_f(r.get("score")), fwhm=_f(r.get("fwhm_px")),
-                                stars=_f(r.get("stars")), elong=_f(r.get("elong")), sky=_f(r.get("sky")),
-                                notes=(r.get("notes") or "").strip(),
-                                tile=tiles.get(path) or tiles.get("name:" + name)))
+            if cls in LIGHTS and r.get("path"):
+                frames.append(_frame(r, cls, tiles))
     frames.sort(key=lambda f: (f.timestamp or "~", f.name))
     return frames
 

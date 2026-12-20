@@ -93,8 +93,7 @@ def limit_grain(lum, nlum, geo, strength, cut, k, targets):
     detail keep theirs. If that is not enough (a noise estimate that sees too little of the noise),
     the filter's cut-off is lowered, to no less than GRAIN_MIN_CUT of its value: the finest scales go.
     Returns (weights, k factor, cut, report); weights None when nothing needs doing or can be measured."""
-    limits = {key: allow * targets[key] for key, allow in (("grain", GRAIN_ALLOW), ("fine", FINE_ALLOW))
-              if targets.get(key)}
+    limits = _grain_limits(targets)
 
     def weights(factor):
         return signal_weight(lum, nlum, geo["inner"], k * factor)
@@ -103,28 +102,41 @@ def limit_grain(lum, nlum, geo, strength, cut, k, targets):
         return look.metrics(radial_filter(lum, sharpen_transfer(geo["sigma"], strength, c, w)),
                             geo["look"], geo["diameter"]) or {}
 
-    def excess(m):          # the worst of the measures against its limit; <= 1 is within
-        r = [m[key] / lim for key, lim in limits.items() if m.get(key)]
-        return max(r) if r else None
     m0 = measured(weights(1.0))
-    e0 = excess(m0)
+    e0 = _worst_excess(m0, limits)
     if e0 is None:
         return None, 1.0, cut, None
     rep = {key: {"limit": round(lim, 3), "measured": round(m0[key], 3)} for key, lim in limits.items() if m0.get(key)}
     if e0 <= 1.0:
         return None, 1.0, cut, rep
-    inv, e1, n = look.solve(lambda x: excess(measured(weights(1.0 / x))), 1.0, 1.0 / GRAIN_MAX_K, 1.0)
+    inv, e1, n = look.solve(lambda x: _worst_excess(measured(weights(1.0 / x)), limits), 1.0, 1.0 / GRAIN_MAX_K, 1.0)
     w = weights(1.0 / inv)
     rep.update({"noise_limit_factor": round(1.0 / inv, 1), "evaluations": n + 1})
     if e1 > 1.03:
-        cf, _, n2 = look.solve(lambda x: excess(measured(w, cut * x)), 1.0, GRAIN_MIN_CUT, 1.0)
+        cf, _, n2 = look.solve(lambda x: _worst_excess(measured(w, cut * x), limits), 1.0, GRAIN_MIN_CUT, 1.0)
         cut = cut * cf
         rep.update({"cut": round(cut, 2), "evaluations": n + n2 + 1})
-    m1 = measured(w, cut)
+    _note_reached(rep, limits, measured(w, cut))
+    return w, 1.0 / inv, cut, rep
+
+
+def _grain_limits(targets) -> dict:
+    """limit_grain's limits: GRAIN_ALLOW times the reference's grain and FINE_ALLOW times its fine, for those it has."""
+    return {key: allow * targets[key] for key, allow in (("grain", GRAIN_ALLOW), ("fine", FINE_ALLOW))
+            if targets.get(key)}
+
+
+def _worst_excess(m: dict, limits: dict):
+    """The worst of the measures against its limit (<= 1 is within); None when none was measured."""
+    r = [m[key] / lim for key, lim in limits.items() if m.get(key)]
+    return max(r) if r else None
+
+
+def _note_reached(rep: dict, limits: dict, m1: dict) -> None:
+    """Add what each limited measure reached after the change to limit_grain's report."""
     for key in limits:
         if key in rep:
             rep[key]["reached"] = round(m1[key], 3)
-    return w, 1.0 / inv, cut, rep
 
 
 FAITHFUL_TOP = 0.95
@@ -475,16 +487,13 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     clipped = flat_top > 0.15
     if clipped:
         report["overexposed"] = round(flat_top, 3)
-    sharpening = pc["sharpen"] != "none" and bool(inner.any())
-    faithful_sharpen = sharpening and faithful_style
-    if faithful_style:
-        sharpening = False
+    sharpening, faithful_sharpen = _sharpen_modes(pc, inner, faithful_style)
     k = par["noise_k"] * float(pc["denoise"]) ** 2
     nlum = to_lum(noise) if noise is not None else None
     wl = signal_weight(lum, nlum, inner, k) if sharpening else None
     strength, black, cut = par["strength"], par["black"], par["cut"]
     amount = float(np.clip(pc.get("adapt", 0.5), 0.0, 1.0))
-    if sharpening and ref is not None and same_planet and ref.get("targets") and amount > 0 and not clipped:
+    if sharpening and amount > 0 and not clipped and _reference_applies(ref, same_planet):
         strength, black = _fit_to_reference(lum, geo, wl, par, ref, amount, lossy, report)
     chroma_ratio = par["chroma_strength"] / max(par["strength"], 1e-6)
     strength *= float(pc["sharpen_strength"])
@@ -492,11 +501,27 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     if psf:
         strength = _small_disc_sharpening(strength, lum, psf, report)
     if clipped:
-        # a flat-topped disc is overexposed: there is no detail under the flat part, and its edge
-        # would be sharpened into rings
-        strength *= 0.35
-        report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
+        strength = _gentle_for_overexposed(strength, flat_top, report)
     return black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl
+
+
+def _sharpen_modes(pc: dict, inner, faithful_style: bool) -> tuple[bool, bool]:
+    """(the usual sharpening, the faithful style's own): sharpening is on with a disc to sharpen, and
+    the faithful style sharpens its own way instead."""
+    sharpening = pc["sharpen"] != "none" and bool(inner.any())
+    return sharpening and not faithful_style, sharpening and faithful_style
+
+
+def _reference_applies(ref, same_planet: bool) -> bool:
+    """A reference look to fit to: one for this planet, with targets."""
+    return bool(ref is not None and same_planet and ref.get("targets"))
+
+
+def _gentle_for_overexposed(strength: float, flat_top: float, report: dict) -> float:
+    """A flat-topped disc is overexposed: there is no detail under the flat part, and its edge would be
+    sharpened into rings, so it is sharpened gently."""
+    report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
+    return strength * 0.35
 
 
 def _flat_top(img, core, color) -> float:

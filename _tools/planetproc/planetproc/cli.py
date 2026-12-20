@@ -238,6 +238,19 @@ def _settings(args) -> dict:
     def put(section, key, value):
         over.setdefault(section, {})[key] = value
 
+    _general_options(args, put)
+    _stack_options(args, put)
+    if getattr(args, "sharpen", None):
+        put("post", "sharpen", args.sharpen)
+    if getattr(args, "strength", None) is not None:
+        put("post", "sharpen_strength", args.strength)
+    from astrocore.settings import apply_sets
+    apply_sets(over, getattr(args, "sets", None))
+    return load_config(args.config, over)
+
+
+def _general_options(args, put) -> None:
+    """--root, --output-dir, --workers and --review into the general section."""
     if getattr(args, "root", None):
         put("general", "root", str(args.root))
     if getattr(args, "output_dir", None):
@@ -248,6 +261,10 @@ def _settings(args) -> dict:
         put("general", "workers", args.workers)
     if getattr(args, "review", False):
         put("general", "review", True)
+
+
+def _stack_options(args, put) -> None:
+    """--backend, --drizzle and --keep into the stack section."""
     if getattr(args, "backend", None):
         put("stack", "backend", args.backend)
     if getattr(args, "drizzle", None):
@@ -262,13 +279,6 @@ def _settings(args) -> dict:
             put("stack", "keep_fraction", k)
         else:
             put("stack", "keep_fraction", "auto")
-    if getattr(args, "sharpen", None):
-        put("post", "sharpen", args.sharpen)
-    if getattr(args, "strength", None) is not None:
-        put("post", "sharpen_strength", args.strength)
-    from astrocore.settings import apply_sets
-    apply_sets(over, getattr(args, "sets", None))
-    return load_config(args.config, over)
 
 
 def _q(v: str) -> str:
@@ -734,32 +744,52 @@ def _cmd_post(args, cfg, rep: Reporter) -> int:
     return EXIT_OK
 
 
+def _arg_error(rep: Reporter, message: str) -> int:
+    """Report what is wrong with the command and end the run."""
+    rep.error(message)
+    rep.run_done("error", {})
+    return EXIT_ARGS
+
+
+def _earlier_pairs(out: Path, planet: str, stack: Path, result: Path) -> tuple[list, str | None]:
+    """The pairs already in the reference file `out` (less this stack and result) and its name;
+    ValueError when it can't be read or is another planet's."""
+    from . import reference
+
+    old = reference.load(out)
+    if str(old.get("planet", "")).lower() != planet.lower():
+        raise ValueError(f"{out} is a reference for {old.get('planet')}, not {planet}: a reference is for one planet "
+                         f"(give another --out)")
+    pairs = [p for p in old.get("pairs", []) if (p.get("stack"), p.get("result")) != (stack.name, result.name)]
+    return pairs, old.get("name")
+
+
+def _fit_warnings(rep: Reporter, pair: dict) -> None:
+    """Warn when the fit hit its limits or still differs a lot from the hand-made picture."""
+    if pair["at_limit"]:
+        rep.warning("the fit ran into its limit for these settings. The hand-made picture may have been made in "
+                    "a way planetproc's finish cannot follow (strong curves, heavy denoise)", items=pair["at_limit"])
+    if pair["difference"] > 0.5:
+        rep.warning(f"the best fit still differs from the hand-made picture by {pair['difference']:.0%} of its "
+                    f"contrast: check that it is this stack's result, at the same scale")
+
+
 def _cmd_fit(args, cfg, rep: Reporter) -> int:
     from . import reference
 
     stack, result = Path(args.stack), Path(args.result)
     for f in (stack, result):
         if not f.is_file():
-            rep.error(f"file not found: {f}")
-            rep.run_done("error", {})
-            return EXIT_ARGS
+            return _arg_error(rep, f"file not found: {f}")
     planet = args.planet.capitalize()
     out = Path(args.out) if args.out else result.parent / f"planetproc_reference_{planet.lower()}.json"
     pairs, name = [], args.name
     if out.is_file():
         try:
-            old = reference.load(out)
+            pairs, old_name = _earlier_pairs(out, planet, stack, result)
         except ValueError as e:
-            rep.error(str(e))
-            rep.run_done("error", {})
-            return EXIT_ARGS
-        if str(old.get("planet", "")).lower() != planet.lower():
-            rep.error(f"{out} is a reference for {old.get('planet')}, not {planet}: a reference is for one planet "
-                      f"(give another --out)")
-            rep.run_done("error", {})
-            return EXIT_ARGS
-        pairs = [p for p in old.get("pairs", []) if (p.get("stack"), p.get("result")) != (stack.name, result.name)]
-        name = name or old.get("name")
+            return _arg_error(rep, str(e))
+        name = name or old_name
     rep.run_start(["fit"], result.parent, out.parent, [])
     _warn_ignored(rep)
     rep.stage_start("fit", total=None, text=f"{stack.name} -> {result.name}")
@@ -769,19 +799,12 @@ def _cmd_fit(args, cfg, rep: Reporter) -> int:
     try:
         pair = reference.fit_pair(stack, result, planet, fcfg, rep.info)
     except ValueError as e:
-        rep.error(str(e))
-        rep.run_done("error", {})
-        return EXIT_ARGS
+        return _arg_error(rep, str(e))
     pair["lossy"] = bool(getattr(args, "lossy", False))
     pairs.append(pair)
     ref = reference.combine(pairs, planet, name or f"{planet} by hand", __version__)
     reference.save(ref, out)
-    if pair["at_limit"]:
-        rep.warning("the fit ran into its limit for these settings. The hand-made picture may have been made in "
-                    "a way planetproc's finish cannot follow (strong curves, heavy denoise)", items=pair["at_limit"])
-    if pair["difference"] > 0.5:
-        rep.warning(f"the best fit still differs from the hand-made picture by {pair['difference']:.0%} of its "
-                 f"contrast: check that it is this stack's result, at the same scale")
+    _fit_warnings(rep, pair)
     par = ref["params"]
     rep.info(f"wrote {out} ({len(pairs)} pair{'s' if len(pairs) != 1 else ''}): strength {par['strength']:.2f}, "
              f"cut {par['cut']:.2f}, black point {par['black']:.2f}, colour {ref['wb_target']}")

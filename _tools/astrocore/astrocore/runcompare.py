@@ -157,16 +157,23 @@ def _moved(a, b) -> bool:
     if isinstance(a, bool) or isinstance(b, bool):
         return a != b
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
-            return False
-        tol = max(NUMBER_FLOOR, NUMBER_CHANGE * max(abs(a), abs(b)))
-        return abs(a - b) > tol
-    if isinstance(a, str) and isinstance(b, str):
-        if _ISO.match(a) and _ISO.match(b):
-            return False
-        if _PATH.search(a) and _PATH.search(b):
-            return False                       # folders differ from run to run
+        return _number_moved(a, b)
+    if isinstance(a, str) and isinstance(b, str) and _both_vary(a, b):
+        return False
     return a != b
+
+
+def _number_moved(a: float, b: float) -> bool:
+    """Two numbers differ by more than the tolerance (two NaNs are the same)."""
+    if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
+        return False
+    tol = max(NUMBER_FLOOR, NUMBER_CHANGE * max(abs(a), abs(b)))
+    return abs(a - b) > tol
+
+
+def _both_vary(a: str, b: str) -> bool:
+    """Two texts that are both times, or both paths: those differ from run to run."""
+    return bool((_ISO.match(a) and _ISO.match(b)) or (_PATH.search(a) and _PATH.search(b)))
 
 
 def _show(v) -> str:
@@ -178,27 +185,33 @@ def _show(v) -> str:
 
 def json_changes(a, b, path: str = "") -> list[str]:
     """The key paths whose values moved between two JSON documents, as "path: old -> new"."""
-    out: list[str] = []
     if isinstance(a, dict) and isinstance(b, dict):
-        for k in sorted(set(a) | set(b), key=str):
-            if _skip_key(k):
-                continue
-            p = f"{path}.{k}" if path else str(k)
-            if k not in a:
-                out.append(f"{p}: new ({_show(b[k])})")
-            elif k not in b:
-                out.append(f"{p}: gone (was {_show(a[k])})")
-            else:
-                out += json_changes(a[k], b[k], p)
-        return out
+        return _dict_changes(a, b, path)
     if isinstance(a, list) and isinstance(b, list):
         if len(a) != len(b):
             return [f"{path or '(top)'}: {len(a)} -> {len(b)} items"]
+        out: list[str] = []
         for i, (x, y) in enumerate(zip(a, b, strict=True)):
             out += json_changes(x, y, f"{path}[{i}]")
         return out
     if _moved(a, b):
-        out.append(f"{path or '(top)'}: {_show(a)} -> {_show(b)}")
+        return [f"{path or '(top)'}: {_show(a)} -> {_show(b)}"]
+    return []
+
+
+def _dict_changes(a: dict, b: dict, path: str) -> list[str]:
+    """json_changes for two objects: keys new, gone or moved (keys that differ run to run left out)."""
+    out: list[str] = []
+    for k in sorted(set(a) | set(b), key=str):
+        if _skip_key(k):
+            continue
+        p = f"{path}.{k}" if path else str(k)
+        if k not in a:
+            out.append(f"{p}: new ({_show(b[k])})")
+        elif k not in b:
+            out.append(f"{p}: gone (was {_show(a[k])})")
+        else:
+            out += json_changes(a[k], b[k], p)
     return out
 
 

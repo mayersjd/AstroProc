@@ -211,6 +211,15 @@ def transform_between(w_src: WCS, w_dst: WCS, shape: tuple[int, int]) -> np.ndar
     return _stars.similarity_lsq(src, dst)
 
 
+def _say_no_astap(reporter, mode) -> None:
+    """Say ASTAP isn't installed: a warning when plate solving was asked for, else a note."""
+    if not reporter:
+        return
+    msg = ("ASTAP not found: no plate solve (install it with a star database such as D50 from "
+           "https://www.hnsky.org/astap.htm, or set platesolve.astap_path)")
+    (reporter.warning if mode is True or str(mode).lower() == "true" else reporter.info)(msg)
+
+
 def solve_picture(lum: np.ndarray, settings: dict, library: Path | None, workdir: Path,
                   scale_arcsec: float | None = None, ra_deg: float | None = None, dec_deg: float | None = None,
                   reporter=None, name: str = "picture") -> tuple[WCS | None, str]:
@@ -226,19 +235,14 @@ def solve_picture(lum: np.ndarray, settings: dict, library: Path | None, workdir
         return None, "plate solving off (platesolve.enabled)"
     exe = find_astap(settings, library)
     if not exe:
-        msg = ("ASTAP not found: no plate solve (install it with a star database such as D50 from "
-               "https://www.hnsky.org/astap.htm, or set platesolve.astap_path)")
-        if reporter:
-            (reporter.warning if mode is True or str(mode).lower() == "true" else reporter.info)(msg)
+        _say_no_astap(reporter, mode)
         return None, "ASTAP not installed"
     half = block_mean(np.nan_to_num(lum.astype(np.float32)), 2)
     extra = ["-D", str(ps["database"])] if ps.get("database") else []
     timeout = float(ps.get("timeout_s", 180))
     if reporter:
         reporter.info(f"plate solving {name} with {Path(exe).name}...")
-    tries = [(scale_arcsec, ra_deg, dec_deg)]
-    if scale_arcsec or ra_deg is not None:
-        tries.append((None, None, None))
+    tries = [(scale_arcsec, ra_deg, dec_deg)] + ([(None, None, None)] if scale_arcsec or ra_deg is not None else [])
     msg = "not solved"
     for sc, ra, dec in tries:
         w, msg = solve(exe, half, name, workdir, scale_half=2 * sc if sc else None, ra_deg=ra, dec_deg=dec,

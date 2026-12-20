@@ -82,6 +82,18 @@ def _baseline(pts: list) -> float:
     return vals[m // 2] if m % 2 else 0.5 * (vals[m // 2 - 1] + vals[m // 2])
 
 
+def _history_note(err: str, data: dict, cp) -> str:
+    """The line under the setups: the error, how to start the history, or where it comes from."""
+    if err:
+        return err
+    if not data:
+        return (f"No sessions yet: {TOOL_TITLES.get('deepskyproc', 'Deep-sky processing')} (after "
+                f"stacking) and {TOOL_TITLES.get('cometproc', 'Comet processing')} (after locating the "
+                f"comet) add a row per night to {cp}.")
+    return (f"From {cp}. A setup is compared once it has 4 nights: its newest 2 against the "
+            f"earlier ones (a night's light groups count as one). Rule-based; it only reports.")
+
+
 class Chart(QWidget):
     """Values against the night's date: points coloured by tool, joined in time order, the earlier
     sessions' median as a dashed line (the level the newest are compared with)."""
@@ -303,6 +315,16 @@ class HistoryDialog(QDialog):
             err = ""
         except historylib.HistoryUnavailable as e:
             self.data, err = {}, str(e)
+        self._fill_setups(keep)
+        cp = self.csv()
+        have = cp is not None and cp.is_file()
+        for b in self.csv_btns:
+            set_applies(b, have, "There is no history file yet: it is written by the first deep-sky or comet run.")
+        self.note.setText(_history_note(err, self.data, cp))
+        self._show()
+
+    def _fill_setups(self, keep: str) -> None:
+        """The setups list, a drifting setup marked, keeping the one shown (`keep`) when it is still there."""
         self.setup_cb.blockSignals(True)
         self.setup_cb.clear()
         warn_icon = look.icon("warn")
@@ -317,20 +339,6 @@ class HistoryDialog(QDialog):
         i = next((k for k in range(self.setup_cb.count()) if self.setup_cb.itemText(k) == keep), 0)
         self.setup_cb.setCurrentIndex(i)
         self.setup_cb.blockSignals(False)
-        cp = self.csv()
-        have = cp is not None and cp.is_file()
-        for b in self.csv_btns:
-            set_applies(b, have, "There is no history file yet: it is written by the first deep-sky or comet run.")
-        if err:
-            self.note.setText(err)
-        elif not self.data:
-            self.note.setText(f"No sessions yet: {TOOL_TITLES.get('deepskyproc', 'Deep-sky processing')} (after "
-                              f"stacking) and {TOOL_TITLES.get('cometproc', 'Comet processing')} (after locating the "
-                              f"comet) add a row per night to {cp}.")
-        else:
-            self.note.setText(f"From {cp}. A setup is compared once it has 4 nights: its newest 2 against the "
-                              f"earlier ones (a night's light groups count as one). Rule-based; it only reports.")
-        self._show()
 
     def current(self) -> tuple[str, dict]:
         s = self.setup_cb.currentData()

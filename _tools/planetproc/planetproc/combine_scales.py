@@ -55,14 +55,14 @@ def units(results, combined) -> list[tuple[dict, dict]]:
     for rec, res in results:
         if res.get("status") == "ok" and rec["id"] not in inside:
             out.append((rec, res))
-    keep = []
-    for rec, res in out:
-        lin = res.get("linear") or {}
-        note = str((res.get("post") or {}).get("note") or "")
-        if not lin.get("stack") or note.startswith("overexposed") or _mid(rec) is None:
-            continue
-        keep.append((rec, res))
-    return keep
+    return [(rec, res) for rec, res in out if _combinable(rec, res)]
+
+
+def _combinable(rec: dict, res: dict) -> bool:
+    """A result with a linear stack and a time, that isn't overexposed."""
+    lin = res.get("linear") or {}
+    note = str((res.get("post") or {}).get("note") or "")
+    return bool(lin.get("stack")) and not note.startswith("overexposed") and _mid(rec) is not None
 
 
 def candidates(units_, cfg) -> list[list[tuple[dict, dict]]]:

@@ -1,8 +1,124 @@
 # Changelog
 
-## 1.27.153
+## 1.27.182
 
 - Finding hot pixels without a dark keeps its lights in a temporary file when they would take more than a quarter of the free memory, so large sensors hold about four frames in memory instead of nineteen; the hot pixels found are the same (part of #328).
+
+## 1.27.181
+
+- Split the other-time-zone and eclipse-folder checks out of finding a capture's eclipse; it finds the same eclipses (#104).
+
+## 1.27.180
+
+- Split building a SER file's header out of writing one; it writes the same files (#104).
+
+## 1.27.179
+
+- Split reading a SER file's header and its colour pattern out of opening it; it opens the same captures (#104).
+
+## 1.27.178
+
+- Split the FITS axis and colour check out of the capture reader's header pass; it reads the same files (#104).
+
+## 1.27.177
+
+- Split the eclipse contact search and the search for greatest eclipse out of the local-circumstances calculation; it gives the same contacts and magnitudes (#104).
+
+## 1.27.176
+
+- Split the star matcher's pick of the strongest pairs out of its triangle voting; it matches the same stars (#104).
+
+## 1.27.175
+
+- Split reading a FITS file's header out of reading its picture; it reads the same pictures (#104).
+
+## 1.27.174
+
+- Split the plate solver's "ASTAP isn't installed" message out of solving a picture; it solves and reports the same (#104).
+
+## 1.27.173
+
+- Split the colour calibration's gain fit into smaller steps; it finds the same gains (#104).
+
+## 1.27.172
+
+- Split the mosaic's reading of one panel out of its panel list; it reads the same panels (#104).
+
+## 1.27.171
+
+- Split reading a capture program's settings file into smaller steps; it reads the same settings (#104).
+
+## 1.27.170
+
+- Split the light path's "does the picture disagree with the filter" test out of the choice; it chooses and warns the same (#104).
+
+## 1.27.169
+
+- Split the disc tools' gear check of a lens's focal length out of it; it finds the same mismatches (#104).
+
+## 1.27.168
+
+- Split the disc tools' resume command's options out of it; it writes the same command (#104).
+
+## 1.27.167
+
+- Split the colour channel shift for planets into smaller steps; it measures the same shifts (#104).
+
+## 1.27.166
+
+- Split how the optics history folds a night's light groups into one entry; the nights are the same (#104).
+
+## 1.27.165
+
+- Split reading a Gaia answer from VizieR into smaller steps; it reads the same stars (#104).
+
+## 1.27.164
+
+- Split choosing a camera's colour matrix and daylight balance out of reading them; the colours are the same (#104).
+
+## 1.27.163
+
+- Split running GraXpert's program out of the finish step; it runs and falls back the same (#104).
+
+## 1.27.162
+
+- Split calibrating a frame into its dark and flat steps; frames come out the same (#104).
+
+## 1.27.161
+
+- Split the calibration library's median exposure out of reading a folder's sets; it finds the same sets (#104).
+
+## 1.27.160
+
+- Split running StarNet's program out of the star layer step; it runs and falls back the same (#104).
+
+## 1.27.159
+
+- Split the StarNet finder's list of usual folders out of it; it finds the same program (#104).
+
+## 1.27.158
+
+- Split the sky image download into smaller steps; it fetches the same image with the same notes (#104).
+
+## 1.27.157
+
+- Split the sample-run comparison's "did this value move" test into smaller steps; it decides the same (#104).
+
+## 1.27.156
+
+- Split the sample-run comparison's JSON differ into smaller steps; it lists the same changes (#104).
+
+## 1.27.155
+
+- Split the worker planner's memory message out of it; it plans the same workers and says the same (#104).
+
+## 1.27.154
+
+- Split the colour calibration's star matching into smaller steps; it matches the same stars (#104).
+
+## 1.27.153
+
+- Split how a FITS capture's header details are read; it reads the same details (#104).
 
 ## 1.27.152
 

@@ -189,12 +189,18 @@ def identify(meas: dict | None, scale: float | None, t: dt.datetime | None, site
     ruled_out: dict = {}
     by_time = _by_time(names, t, site, ruled_out)
     left, used = _by_disc(by_time, t, meas, scale, ruled_out)
-    disc = [u for u in used if len(left) < len(by_time)]
-    hows = (["the capture time"] if t is not None and len(by_time) < len(names) else []) + \
-        (["the disc's " + " and ".join(disc)] if disc else [])
+    hows = _how_found(names, by_time, left, used, t)
     found = left[0] if len(left) == 1 and hows else None
     return {"planet": found, "from": " and ".join(hows) if found else None, "left": left,
             "ruled_out": ruled_out}
+
+
+def _how_found(names, by_time, left, used, t) -> list[str]:
+    """What narrowed the planets down: the capture time (when it ruled any out) and the disc's
+    measures (when they did)."""
+    disc = [u for u in used if len(left) < len(by_time)]
+    return (["the capture time"] if t is not None and len(by_time) < len(names) else []) + \
+        (["the disc's " + " and ".join(disc)] if disc else [])
 
 
 def describe(found: dict) -> str:

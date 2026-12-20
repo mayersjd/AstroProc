@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.29.40
+
+- Split drawing and labelling the curves, and loading the label font, out of drawing the dust tail model; it draws the same picture (#104).
+
+## 0.29.39
+
+- Split the stretched looks, writing one look and the tail pictures out of making the finished pictures; it makes the same pictures (#104).
+
+## 0.29.38
+
+- Split the trailing check and the soft or faint checks out of grading a comet frame; it grades the same frames (#104).
+
+## 0.29.37
+
+- Split the check of a guided match and the unguided match out of matching stars between two frames; it matches the same frames (#104).
+
+## 0.29.36
+
+- Split the sky check's per-frame look at where the comet is; it keeps, re-finds and drops the same frames (#104).
+
+## 0.29.35
+
+- Split the copy of an earlier run's records when a comet run reuses its stages; it copies the same files (#104).
+
 ## 0.29.34
 
 - Internal: the sky check's first plate-solve hint and each frame's solve have their own helpers, with no change in the solves (part of #104).

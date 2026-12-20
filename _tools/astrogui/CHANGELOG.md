@@ -2,6 +2,98 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.67
+
+- Split the docs link and the buttons out of showing a step of the tour; the tour shows the same steps (#104).
+
+## 1.30.66
+
+- Split making a setting's list of choices and its text box out of making its editor; the Settings tab shows the same editors (#104).
+
+## 1.30.65
+
+- Split showing a value in a setting's editor out of resetting one setting to its default; it resets the same (#104).
+
+## 1.30.64
+
+- Split why a tool's settings can't be edited and finding its editing state out of choosing a tool on the Settings tab; it shows the same (#104).
+
+## 1.30.63
+
+- Split walking a run folder out of the Results tab's scan; it finds the same pictures and files (#104).
+
+## 1.30.62
+
+- Split checking a queued run's tool and gathering what earlier runs say about timing out of starting the run; runs start the same (#104).
+
+## 1.30.61
+
+- Split listing the documents out of rebuilding the Help tab's list; it lists the same documents (#104).
+
+## 1.30.60
+
+- Split the count of differing settings and the note on where they come from out of comparing two runs; the dialog shows the same (#104).
+
+## 1.30.59
+
+- Split finding the screen a window mostly covers and keeping it on that screen out of fitting windows to the screen; windows open in the same place (#104).
+
+## 1.30.58
+
+- Split the handling of one key out of learning site names and coordinates for a shared bundle; it learns the same (#104).
+
+## 1.30.57
+
+- Split reading a cover file and checking the picture it names out of finding a run's cover; it finds the same covers (#104).
+
+## 1.30.56
+
+- Split the pictures, other files and time taken lines out of the Results tab's run summary; it writes the same summary (#104).
+
+## 1.30.55
+
+- Split the chosen and couldn't-choose wording out of the image-scale setup note; it writes the same notes (#104).
+
+## 1.30.54
+
+- Split the console's general help and a command's help out of its help lookup; it shows the same help (#104).
+
+## 1.30.53
+
+- Split the wording of the "pick up where AstroProc stopped" question out of the queue; it asks the same (#104).
+
+## 1.30.52
+
+- Split the planner's nights table rows out of the plan view; it shows the same nights (#104).
+
+## 1.30.51
+
+- Split the optics history dialog's reload into smaller steps; it shows the same setups and note (#104).
+
+## 1.30.50
+
+- Split the Gear tab's clean-up after removing a part; it leaves the same setups and folders (#104).
+
+## 1.30.49
+
+- Split how the Gear tab fills a setup's camera, optic, accessory and mount choices; it offers the same choices (#104).
+
+## 1.30.48
+
+- Split the choose dialog's filter into smaller steps; it shows the same items (#104).
+
+## 1.30.47
+
+- Split how the frame browser reads one light from manifest.csv; it reads the same frames (#104).
+
+## 1.30.46
+
+- Split how AstroProc finds the way to start a tool into smaller steps; it finds the same one (#104).
+
+## 1.30.45
+
+- Split how the console puts a command's plain values on its positional option; it reads commands the same (#104).
+
 ## 1.30.44
 
 - Internal: importing settings reads the file, and asks about another tool's settings, in their own methods, with no change in what it does (part of #104).

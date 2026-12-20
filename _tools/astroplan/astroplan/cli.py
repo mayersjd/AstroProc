@@ -431,6 +431,11 @@ def main(argv: list[str] | None = None) -> int:
              "sky": sky_command, "update": update_command, "frame": frame_command}.get(args.command)
     if other is not None:
         return other(args, rep)
+    return _plan_command(args, rep)
+
+
+def _plan_command(args, rep) -> int:
+    """The planning run (no subcommand): a plan for each target asked for."""
     got = _plan_inputs(args, rep)
     if isinstance(got, int):
         return got
@@ -737,17 +742,22 @@ def _write_eclipses(args, settings: dict, d0: dt.date, start: dt.datetime, lib: 
     return ecl, images
 
 
-def _shoot_setup(settings: dict) -> tuple[str, float, bool, float | None, tuple[float, float] | None]:
-    """(name, focal ratio, fixed tripod, arcsec per pixel, field in degrees) of the setup to shoot with:
-    --gear, else gear.use's first, else the only one; shoot.f_ratio (--f-ratio) overrides its ratio."""
+def _gear_pick(settings: dict) -> tuple[list, list]:
+    """([the setup to shoot with] or [], every setup): --gear's first, else the only one."""
     from . import gear as G
-    f_over = settings["shoot"].get("f_ratio")
     use = settings["gear"].get("use") or []
     try:
         all_ = G.all_setups(settings, retired=bool(use))      # a retired setup named in --gear still counts
     except G.NoGear:
         all_ = []
-    pick = [s for s in all_ if s.name in use][:1] or (all_ if len(all_) == 1 else [])
+    return [s for s in all_ if s.name in use][:1] or (all_ if len(all_) == 1 else []), all_
+
+
+def _shoot_setup(settings: dict) -> tuple[str, float, bool, float | None, tuple[float, float] | None]:
+    """(name, focal ratio, fixed tripod, arcsec per pixel, field in degrees) of the setup to shoot with:
+    --gear, else gear.use's first, else the only one; shoot.f_ratio (--f-ratio) overrides its ratio."""
+    f_over = settings["shoot"].get("f_ratio")
+    pick, all_ = _gear_pick(settings)
     if not pick:
         if f_over:
             return "(no gear setup)", float(f_over), False, None, None

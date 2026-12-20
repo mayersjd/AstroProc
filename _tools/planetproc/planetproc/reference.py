@@ -178,20 +178,34 @@ def save(ref: dict, path) -> None:
     Path(path).write_text(json.dumps(ref, indent=2) + "\n", encoding="utf-8")
 
 
-def combine(pairs: list[dict], planet: str, name: str, version: str) -> dict:
-    """One reference from its pairs: strengths and the look's numbers are averaged as ratios
-    (geometric mean), the rest plainly."""
-    def gmean(vals):
-        return float(np.exp(np.mean(np.log(np.maximum(vals, 1e-9)))))
+def _gmean(vals) -> float:
+    return float(np.exp(np.mean(np.log(np.maximum(vals, 1e-9)))))
+
+
+def _mean_params(pairs: list[dict]) -> dict:
+    """The pairs' finish settings averaged: strengths as ratios (geometric mean), the rest plainly."""
     par = {}
     for k in PARAM_KEYS:
         vals = [p["params"][k] for p in pairs]
-        par[k] = round(gmean(vals) if k in ("strength", "chroma_strength") else float(np.mean(vals)), 4)
+        par[k] = round(_gmean(vals) if k in ("strength", "chroma_strength") else float(np.mean(vals)), 4)
+    return par
+
+
+def _look_targets(pairs: list[dict]) -> dict:
+    """The look's numbers the pairs have, each averaged as a ratio (geometric mean)."""
     targets = {}
     for k in ("coarse", "detail", "fine", "grain"):
         vals = [p["look"][k] for p in pairs if p.get("look") and p["look"].get(k)]
         if vals:
-            targets[k] = round(gmean(vals), 5)
+            targets[k] = round(_gmean(vals), 5)
+    return targets
+
+
+def combine(pairs: list[dict], planet: str, name: str, version: str) -> dict:
+    """One reference from its pairs: strengths and the look's numbers are averaged as ratios
+    (geometric mean), the rest plainly."""
+    par = _mean_params(pairs)
+    targets = _look_targets(pairs)
     wb = [p["wb_target"] for p in pairs if p.get("wb_target")]
     lossy = [bool(p.get("lossy")) for p in pairs]
     return {"name": name, "planet": planet, "made_with": f"planetproc {version}",

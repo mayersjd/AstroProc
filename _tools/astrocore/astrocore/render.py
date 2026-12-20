@@ -130,12 +130,8 @@ def write_xisf(path: Path, rgb: np.ndarray, header: dict | None = None) -> str:
     return xisf.write(path, np.clip(np.nan_to_num(rgb), 0, 1).astype(np.float32), header)
 
 
-def read_fits(path: Path) -> np.ndarray:
-    """Primary image of a FITS file as float32, (H, W, 3) for colour or (H, W).
-
-    Handles BITPIX 8/16/32/-32/-64, BZERO/BSCALE, colour as 3 planes (NAXIS3 = 3) or
-    pixel-interleaved (NAXIS1 = 3), and ROWORDER (bottom-up unless TOP-DOWN)."""
-    raw = Path(path).read_bytes()
+def _fits_header(raw: bytes) -> tuple[dict, int]:
+    """The primary header's cards {key: text value} and where its data starts; ValueError with no END."""
     hdr, pos = {}, 0
     while True:
         card = raw[pos:pos + 80].decode("ascii", "replace")
@@ -149,7 +145,16 @@ def read_fits(path: Path) -> np.ndarray:
             hdr[key] = val
         if pos > len(raw):
             raise ValueError("no END card")
-    pos = ((pos + 2879) // 2880) * 2880
+    return hdr, ((pos + 2879) // 2880) * 2880
+
+
+def read_fits(path: Path) -> np.ndarray:
+    """Primary image of a FITS file as float32, (H, W, 3) for colour or (H, W).
+
+    Handles BITPIX 8/16/32/-32/-64, BZERO/BSCALE, colour as 3 planes (NAXIS3 = 3) or
+    pixel-interleaved (NAXIS1 = 3), and ROWORDER (bottom-up unless TOP-DOWN)."""
+    raw = Path(path).read_bytes()
+    hdr, pos = _fits_header(raw)
     bitpix = int(hdr["BITPIX"])
     naxis = int(hdr["NAXIS"])
     dims = [int(hdr[f"NAXIS{i}"]) for i in range(1, naxis + 1)]

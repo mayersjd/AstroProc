@@ -221,21 +221,32 @@ def _disagreements(G, s, rec, cam, f) -> list[str]:
         out.append(f"it was taken with a {cam}, but '{s.name}' uses the {s.camera_name}")
     still = rec.get("kind") in ("burst", "single")
     if s.is_lens:
-        if f:
-            if s.zoom:
-                lo, hi = s.zoom
-                if not lo * (1 - G.FOCAL_TOLERANCE) <= f <= hi * (1 + G.FOCAL_TOLERANCE):
-                    out.append(f"it was taken at {f:g} mm, outside '{s.name}''s zoom ({lo:.0f}-{hi:.0f} mm)")
-            elif abs(f - s.native_focal_mm) > G.FOCAL_TOLERANCE * s.native_focal_mm:
-                out.append(f"it was taken at {f:g} mm, but '{s.name}''s lens is {s.native_focal_mm:.0f} mm")
-        elif still:
-            out.append(f"its images have no lens focal length in EXIF, but '{s.name}' is a lens setup "
-                       f"({s.native_focal_mm:.0f} mm): a telescope?")
+        why = _lens_focal_problem(G, s, f, still)
+        if why:
+            out.append(why)
     elif f:
         why = G.scope_focal_mismatch(s, f)
         if why:
             out.append(f"its images have {why}")
     return out
+
+
+def _lens_focal_problem(G, s, f, still: bool) -> str | None:
+    """How the capture's focal length `f` disagrees with a lens setup's (its zoom range or its one
+    focal length); for a still with no focal length, that a lens setup may be the wrong one."""
+    if not f:
+        if still:
+            return (f"its images have no lens focal length in EXIF, but '{s.name}' is a lens setup "
+                    f"({s.native_focal_mm:.0f} mm): a telescope?")
+        return None
+    if s.zoom:
+        lo, hi = s.zoom
+        if not lo * (1 - G.FOCAL_TOLERANCE) <= f <= hi * (1 + G.FOCAL_TOLERANCE):
+            return f"it was taken at {f:g} mm, outside '{s.name}''s zoom ({lo:.0f}-{hi:.0f} mm)"
+        return None
+    if abs(f - s.native_focal_mm) > G.FOCAL_TOLERANCE * s.native_focal_mm:
+        return f"it was taken at {f:g} mm, but '{s.name}''s lens is {s.native_focal_mm:.0f} mm"
+    return None
 
 
 # --------------------------------------------------------------------------- the disc's size

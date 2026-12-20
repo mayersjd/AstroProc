@@ -188,24 +188,39 @@ def summarize(folder: Path, processed: Path | None = None) -> Summary:
     return s
 
 
+_UNREADABLE = object()          # a cover file that is there but can't be read
+
+
+def _cover_record(p: Path):
+    """The cover file in folder p, as read; None when there is none, _UNREADABLE when it can't be read."""
+    try:
+        return json.loads((p / COVER_FILE).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return _UNREADABLE
+
+
+def _cover_picture(p: Path, rec) -> Path | None:
+    """The picture a cover file in folder p names, when it is a plain path inside p and is there."""
+    rel = rec.get("picture") if isinstance(rec, dict) else None
+    if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in rel.split("/"):
+        return None
+    pic = p.joinpath(*rel.split("/"))
+    return pic if pic.is_file() else None
+
+
 def cover_of(folder: Path, processed: Path | None = None) -> Path | None:
     """The cover picture a tool named for the run `folder` is, or is inside of (its cover.json, written by
     the tools: astro-pipeline-interface.md), or None: none named, or a picture that is gone. The picture
     must lie in the folder that names it."""
     folder = Path(folder)
     for p in (folder, *folder.parents)[:MAX_DEPTH + 1]:
-        try:
-            rec = json.loads((p / COVER_FILE).read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            rec = None
-        except (OSError, ValueError):
+        rec = _cover_record(p)
+        if rec is _UNREADABLE:
             return None
         if rec is not None:
-            rel = rec.get("picture") if isinstance(rec, dict) else None
-            if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in rel.split("/"):
-                return None
-            pic = p.joinpath(*rel.split("/"))
-            return pic if pic.is_file() else None
+            return _cover_picture(p, rec)
         if (processed is not None and p == Path(processed)) or parse_run(p, processed):
             break                   # a run's folder ends the search: a cover above it is not its own
     return None
@@ -335,18 +350,33 @@ def summary_lines(s: Summary) -> list[str]:
     out: list[str] = []
     if s.run:
         out.append(f"Run {s.run.when:%Y-%m-%d %H:%M}, version {s.run.version}")
+    out.append(_pictures_line(s))
+    if s.files:
+        out.append(_files_line(s))
+    out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
+    if s.stage_times:
+        out.append(_took_line(s.stage_times))
+    return out
+
+
+def _pictures_line(s: Summary) -> str:
+    """How many pictures, how many finished, and whether the count stopped early."""
     pics = f"{s.pictures} picture{'s' if s.pictures != 1 else ''}"
     if s.finished:
         pics += f", {s.finished} of them finished"
-    out.append(pics + (" (counting stopped early)" if s.truncated else ""))
-    if s.files:
-        top = sorted(s.files.items(), key=lambda kv: (-kv[1], kv[0]))
-        shown = ", ".join(f"{n} {ext.upper()}" for ext, n in top[:6])
-        more = f" and {len(top) - 6} more kinds" if len(top) > 6 else ""
-        out.append(f"{s.other_files} other file{'s' if s.other_files != 1 else ''}: {shown}{more}")
-    out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
-    if s.stage_times:
-        total = sum(sec for _st, sec in s.stage_times)
-        each = ", ".join(f"{st} {duration_text(sec)}" for st, sec in s.stage_times)
-        out.append(f"Took {duration_text(total)}: {each}" if len(s.stage_times) > 1 else f"Took {each}")
-    return out
+    return pics + (" (counting stopped early)" if s.truncated else "")
+
+
+def _files_line(s: Summary) -> str:
+    """The other files, by kind, the six most common named."""
+    top = sorted(s.files.items(), key=lambda kv: (-kv[1], kv[0]))
+    shown = ", ".join(f"{n} {ext.upper()}" for ext, n in top[:6])
+    more = f" and {len(top) - 6} more kinds" if len(top) > 6 else ""
+    return f"{s.other_files} other file{'s' if s.other_files != 1 else ''}: {shown}{more}"
+
+
+def _took_line(stage_times) -> str:
+    """How long the run took, in all and stage by stage."""
+    total = sum(sec for _st, sec in stage_times)
+    each = ", ".join(f"{st} {duration_text(sec)}" for st, sec in stage_times)
+    return f"Took {duration_text(total)}: {each}" if len(stage_times) > 1 else f"Took {each}"

@@ -821,6 +821,17 @@ class Calibrator:
         g = self.groups.get(group, {})
         img = mosaic.astype(np.float32, copy=True)
         self.last_dark_k = None
+        self._subtract_dark(img, g, meta)
+        if cosmetic and g.get("hot"):
+            fix_hot(img, self._load(g["hot"]).astype(bool), meta["cfa"])
+        mask = None
+        if g.get("flat"):
+            mask = self._divide_flat(img, g)
+        return img, mask
+
+    def _subtract_dark(self, img: np.ndarray, g: dict, meta: dict) -> None:
+        """Take the dark (scaled, when optimised or scaled, over the bias), else the bias, else the
+        camera's black level off `img`, in place."""
         if g.get("dark") and g.get("bias") and (g.get("dark_optimise") or g.get("dark_scale")):
             bias = self._load(g["bias"])
             img -= bias
@@ -835,12 +846,11 @@ class Calibrator:
             img -= self._load(g["bias"])
         else:
             img -= float(np.mean(meta["black"]))
-        if cosmetic and g.get("hot"):
-            fix_hot(img, self._load(g["hot"]).astype(bool), meta["cfa"])
-        mask = None
-        if g.get("flat"):
-            flat = self._load(g["flat"])
-            mask = self._load(g["flat_mask"]).astype(bool) if g.get("flat_mask") else flat > 0.05
-            np.divide(img, flat, out=img, where=mask)
-            img[~mask] = 0.0
-        return img, mask
+
+    def _divide_flat(self, img: np.ndarray, g: dict) -> np.ndarray:
+        """Divide `img` by the group's flat in place, zeroing where the flat is unusable; the usable mask."""
+        flat = self._load(g["flat"])
+        mask = self._load(g["flat_mask"]).astype(bool) if g.get("flat_mask") else flat > 0.05
+        np.divide(img, flat, out=img, where=mask)
+        img[~mask] = 0.0
+        return mask
