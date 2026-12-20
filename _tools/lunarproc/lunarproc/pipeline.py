@@ -128,6 +128,7 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     if lp["light"] == "colour" and kind != "colour" and not result.get("colour_set"):
         result["warnings"].append("a capture through a colour filter is finished grey on its own: lunarproc combines "
                                   "red, green and blue captures taken one after another into colour (colour_sets)")
+    fc = _with_reference(fc, lp["light"], result)
     rep = _moon_state(result, t_mid, site, prog)
     geo = F.measure(to_lum(img), r_hint)
     _check_lit_share(result, rep, img, geo["fit"])
@@ -143,6 +144,16 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
     sources.imwrite(out / "final.jpg", to_uint8(final))
+
+
+def _with_reference(fc: dict, light, result) -> dict:
+    """The finish settings with finish.reference's for this kind of light (a reference made with `lunarproc
+    fit`) where they are still the defaults: a setting given explicitly wins (astrocore.lucky.teach)."""
+    from astrocore.lucky import teach as _T
+
+    from .config import DEFAULTS
+    from .teach import TEACHER
+    return _T.with_reference(TEACHER, fc, DEFAULTS["finish"], light, result)
 
 
 TOOL_SPEC = D.DiscTool(
