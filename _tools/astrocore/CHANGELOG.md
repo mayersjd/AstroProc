@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.171
+
+- Split reading a capture program's settings file into smaller steps; it reads the same settings (#104).
+
 ## 1.27.170
 
 - Split the light path's "does the picture disagree with the filter" test out of the choice; it chooses and warns the same (#104).
