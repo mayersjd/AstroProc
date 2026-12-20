@@ -226,14 +226,7 @@ def render(lk: Look, r_px: float, rot_deg: float = 0.0):
     xw = X * cr + Y * sr                                       # towards sky west (right at angle 0)
     yn = X * sr - Y * cr                                       # towards sky north (up at angle 0)
     # (west, north, towards us) is a right-handed frame
-    pa = (lk.pole_pa if lk.pole_pa is not None else 0.0) * D2R
-    b = (lk.tilt if lk.tilt is not None else 0.0) * D2R
-    p = np.array([-math.cos(b) * math.sin(pa), math.cos(b) * math.cos(pa), math.sin(b)])
-    if lk.sun_pa is not None:
-        i, sp = lk.phase_deg * D2R, lk.sun_pa * D2R
-        s = np.array([-math.sin(i) * math.sin(sp), math.sin(i) * math.cos(sp), math.cos(i)])
-    else:
-        s = np.array([0.0, 0.0, 1.0])
+    p, s, b = _pole_and_sun(lk)
     # flattening: stretch along the pole's direction on the sky so the globe becomes a sphere
     f = FLATTENING.get(lk.name, 0.0)
     q = math.sqrt(max(0.0, 1 - (2 * f - f * f) * math.cos(b) ** 2))
@@ -250,25 +243,7 @@ def render(lk: Look, r_px: float, rot_deg: float = 0.0):
         rgb = _sun(lk, gx, gy, gz, on, rgb)
         alpha = on.astype(np.float32)
     else:
-        mu0 = gx * s[0] + gy * s[1] + gz * s[2]
-        lat = np.arcsin(np.clip(gx * p[0] + gy * p[1] + gz * p[2], -1, 1))
-        m0 = np.array([0.0, 0.0, 1.0]) - p[2] * p
-        m0 = m0 / (np.linalg.norm(m0) or 1.0)
-        e0 = np.cross(p, m0)                                    # east on the globe
-        dlon = np.arctan2(gx * e0[0] + gy * e0[1] + gz * e0[2], gx * m0[0] + gy * m0[1] + gz * m0[2])
-        lon = (lk.sub_lon_east or 0.0) * D2R + dlon
-        width = int(2 ** max(8, min(11, math.ceil(math.log2(max(4 * r_px * ss, 1.0))))))
-        tex = _sample(_map(lk.name, width), lon / (2 * math.pi) + 0.5, 0.5 - lat / math.pi)
-        k = MINNAERT.get(lk.name, GAS_K)
-        lit = np.clip(mu0, 0, 1)
-        shade = np.where(lit > 0, lit ** k * np.maximum(gz, 1e-3) ** (k - 1), 0.0)
-        shade = np.clip(shade, 0, 1.4) * np.clip(mu0 * 12 + 0.5, 0, 1)        # a soft terminator
-        rgb = np.where(on[..., None], tex * shade[..., None], rgb)
-        if lk.kind == T.MOON:                                   # the dark side hides the stars, in earthshine
-            rgb = rgb + np.where(on, 0.0015, 0.0)[..., None] * tex / max(float(tex.mean()), 1e-3)
-            alpha = on.astype(np.float32)
-        else:                                                   # a planet's night side doesn't show
-            alpha = np.where(on, np.clip(mu0 * 12 + 0.5, 0, 1), 0.0).astype(np.float32)
+        rgb, alpha = _lit_globe(lk, (gx, gy, gz), on, p, s, rgb, r_px * ss)
         if lk.name == "Saturn" and abs(p[2]) > 1e-3:
             rgb, alpha = _rings(xw, yn, gz, on, p, s, rgb, alpha)
     out = np.dstack([np.clip(rgb, 0, 1) ** (1 / 2.2), alpha])
@@ -276,6 +251,49 @@ def render(lk: Look, r_px: float, rot_deg: float = 0.0):
     if ss > 1:
         im = im.resize((2 * half, 2 * half), Image.BOX)
     return im
+
+
+def _pole_and_sun(lk: Look):
+    """(the pole, the direction to the Sun, the pole's tilt towards us in radians) for render():
+    unit vectors in (west, north, towards us); the Sun behind us when the phase isn't known."""
+    import numpy as np
+    pa = (lk.pole_pa if lk.pole_pa is not None else 0.0) * D2R
+    b = (lk.tilt if lk.tilt is not None else 0.0) * D2R
+    p = np.array([-math.cos(b) * math.sin(pa), math.cos(b) * math.cos(pa), math.sin(b)])
+    if lk.sun_pa is not None:
+        i, sp = lk.phase_deg * D2R, lk.sun_pa * D2R
+        s = np.array([-math.sin(i) * math.sin(sp), math.sin(i) * math.cos(sp), math.cos(i)])
+    else:
+        s = np.array([0.0, 0.0, 1.0])
+    return p, s, b
+
+
+def _lit_globe(lk: Look, g, on, p, s, rgb, scale_px: float):
+    """A Moon's or planet's globe for render(): its map, shaded by the Sun (Minnaert, with a soft
+    terminator), and its alpha (the Moon's dark side hides the stars; a planet's night side
+    doesn't show). g: the globe's (x, y, z) per pixel; scale_px: globe radius in supersampled pixels."""
+    import numpy as np
+    gx, gy, gz = g
+    mu0 = gx * s[0] + gy * s[1] + gz * s[2]
+    lat = np.arcsin(np.clip(gx * p[0] + gy * p[1] + gz * p[2], -1, 1))
+    m0 = np.array([0.0, 0.0, 1.0]) - p[2] * p
+    m0 = m0 / (np.linalg.norm(m0) or 1.0)
+    e0 = np.cross(p, m0)                                    # east on the globe
+    dlon = np.arctan2(gx * e0[0] + gy * e0[1] + gz * e0[2], gx * m0[0] + gy * m0[1] + gz * m0[2])
+    lon = (lk.sub_lon_east or 0.0) * D2R + dlon
+    width = int(2 ** max(8, min(11, math.ceil(math.log2(max(4 * scale_px, 1.0))))))
+    tex = _sample(_map(lk.name, width), lon / (2 * math.pi) + 0.5, 0.5 - lat / math.pi)
+    k = MINNAERT.get(lk.name, GAS_K)
+    lit = np.clip(mu0, 0, 1)
+    shade = np.where(lit > 0, lit ** k * np.maximum(gz, 1e-3) ** (k - 1), 0.0)
+    shade = np.clip(shade, 0, 1.4) * np.clip(mu0 * 12 + 0.5, 0, 1)        # a soft terminator
+    rgb = np.where(on[..., None], tex * shade[..., None], rgb)
+    if lk.kind == T.MOON:                                   # the dark side hides the stars, in earthshine
+        rgb = rgb + np.where(on, 0.0015, 0.0)[..., None] * tex / max(float(tex.mean()), 1e-3)
+        alpha = on.astype(np.float32)
+    else:                                                   # a planet's night side doesn't show
+        alpha = np.where(on, np.clip(mu0 * 12 + 0.5, 0, 1), 0.0).astype(np.float32)
+    return rgb, alpha
 
 
 def _sun(lk, gx, gy, gz, on, rgb):
