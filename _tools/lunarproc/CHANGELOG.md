@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.4.2
+
+- Split the Moon finish's tone step (terminator lift, local contrast, white point) into smaller steps; the pictures come out the same (#104).
+
 ## 0.4.1
 
 - Split the finish step (the Moon's report, the lit share check and orientation) into smaller steps; it finishes the same (#104).
