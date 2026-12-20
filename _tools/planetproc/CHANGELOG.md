@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.22
+
+- Split the planet finish's sharpening plan a little further; it plans the same sharpening (#104).
+
 ## 1.12.21
 
 - Split which stacks can be combined across image scales into its own test; it picks the same stacks (#104).
