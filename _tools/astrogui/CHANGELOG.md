@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.30.46
+
+- Split how AstroProc finds the way to start a tool into smaller steps; it finds the same one (#104).
+
 ## 1.30.45
 
 - Split how the console puts a command's plain values on its positional option; it reads commands the same (#104).
