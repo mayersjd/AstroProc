@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.12.23
+
+- Split how a planet reference averages its pairs into smaller steps; it averages them the same (#104).
+
 ## 1.12.22
 
 - Split the planet finish's sharpening plan a little further; it plans the same sharpening (#104).
