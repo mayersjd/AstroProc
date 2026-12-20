@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.35
+
+- Split the planning run out of the command line's entry point; every command runs the same (#104).
+
 ## 1.3.34
 
 - Split the pole and Sun directions and the shading of a Moon or planet out of drawing its disc; it draws the same pictures (#104).

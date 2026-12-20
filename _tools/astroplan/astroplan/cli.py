@@ -431,6 +431,11 @@ def main(argv: list[str] | None = None) -> int:
              "sky": sky_command, "update": update_command, "frame": frame_command}.get(args.command)
     if other is not None:
         return other(args, rep)
+    return _plan_command(args, rep)
+
+
+def _plan_command(args, rep) -> int:
+    """The planning run (no subcommand): a plan for each target asked for."""
     got = _plan_inputs(args, rep)
     if isinstance(got, int):
         return got
