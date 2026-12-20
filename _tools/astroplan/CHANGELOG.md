@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.37
+
+- Split one kind's line and the comets not up out of the sky summary's list by kind; it writes the same list (#104).
+
 ## 1.3.36
 
 - Split the night's conjunctions and the eclipses ahead out of gathering the night's events; it finds the same events (#104).
