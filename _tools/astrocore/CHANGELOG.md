@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.165
+
+- Split reading a Gaia answer from VizieR into smaller steps; it reads the same stars (#104).
+
 ## 1.27.164
 
 - Split choosing a camera's colour matrix and daylight balance out of reading them; the colours are the same (#104).
