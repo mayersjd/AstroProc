@@ -188,24 +188,39 @@ def summarize(folder: Path, processed: Path | None = None) -> Summary:
     return s
 
 
+_UNREADABLE = object()          # a cover file that is there but can't be read
+
+
+def _cover_record(p: Path):
+    """The cover file in folder p, as read; None when there is none, _UNREADABLE when it can't be read."""
+    try:
+        return json.loads((p / COVER_FILE).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return _UNREADABLE
+
+
+def _cover_picture(p: Path, rec) -> Path | None:
+    """The picture a cover file in folder p names, when it is a plain path inside p and is there."""
+    rel = rec.get("picture") if isinstance(rec, dict) else None
+    if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in rel.split("/"):
+        return None
+    pic = p.joinpath(*rel.split("/"))
+    return pic if pic.is_file() else None
+
+
 def cover_of(folder: Path, processed: Path | None = None) -> Path | None:
     """The cover picture a tool named for the run `folder` is, or is inside of (its cover.json, written by
     the tools: astro-pipeline-interface.md), or None: none named, or a picture that is gone. The picture
     must lie in the folder that names it."""
     folder = Path(folder)
     for p in (folder, *folder.parents)[:MAX_DEPTH + 1]:
-        try:
-            rec = json.loads((p / COVER_FILE).read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            rec = None
-        except (OSError, ValueError):
+        rec = _cover_record(p)
+        if rec is _UNREADABLE:
             return None
         if rec is not None:
-            rel = rec.get("picture") if isinstance(rec, dict) else None
-            if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in rel.split("/"):
-                return None
-            pic = p.joinpath(*rel.split("/"))
-            return pic if pic.is_file() else None
+            return _cover_picture(p, rec)
         if (processed is not None and p == Path(processed)) or parse_run(p, processed):
             break                   # a run's folder ends the search: a cover above it is not its own
     return None
