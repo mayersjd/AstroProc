@@ -1,1 +1,0 @@
-- Split drawing and labelling the curves, and loading the label font, out of drawing the dust tail model; it draws the same picture (#104).

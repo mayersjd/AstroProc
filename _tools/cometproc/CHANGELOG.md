@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.40
+
+- Split drawing and labelling the curves, and loading the label font, out of drawing the dust tail model; it draws the same picture (#104).
+
 ## 0.29.39
 
 - Split the stretched looks, writing one look and the tail pictures out of making the finished pictures; it makes the same pictures (#104).
