@@ -135,6 +135,24 @@ A wrong camera clock is a common error, and the lit share catches it from the pi
 eclipse processing [[23](#ref-astrocore-sunmoon-eclipse_at)]. Unlike a solar eclipse, a lunar eclipse looks the same from everywhere the
 Moon is up, so no site is needed [[24](#ref-espenak2009)]. The test checks the windows [[25](#ref-astrocore-test_lucky_sun-test_eclipse_windows)].
 
+## A finish others can teach
+
+**The problem.** Someone who finishes their Moon pictures by hand has a look in mind: how far the
+terminator is lifted, how crisp the craters are. Those choices are hard to write down as settings.
+
+**The method.** `lunarproc fit` takes the stack and the picture made from it by hand, finds where the
+picture sits on the stack, and runs lunarproc's own finish many times [[26](#ref-lunarproc-teach)]. It searches the
+sharpening strength and cut-off, the terminator lift, the contrast and the gamma for the settings whose
+picture is closest to the hand-made one on the lit part of the disc. The closeness is the rms difference
+of the brightness after matching the middle tone, as a share of the hand-made picture's own contrast. The
+search is astrocore's, shared with solarproc's `fit`, and works as planetproc's does
+[[27](#ref-astrocore-teach), [28](#ref-planetproc-reference)]. The test finishes a made-up Moon with known settings, crops it
+and fits it: the difference falls to under half of what the defaults give, and the terminator lift
+comes back within 0.3 of the one used [[29](#ref-lunarproc-test_teach)].
+
+**Why.** The finished picture is what the person judged, so the fit matches pictures rather than asking
+for numbers. Only the lit part is compared, since the night side holds nothing a setting changes.
+
 ## References
 
 1. <a id="ref-astrocore-disks-fit_limb"></a>Code: [`astrocore/disks.py, fit_limb`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/disks.py#L318).
@@ -162,3 +180,7 @@ Moon is up, so no site is needed [[24](#ref-espenak2009)]. The test checks the w
 23. <a id="ref-astrocore-sunmoon-eclipse_at"></a>Code: [`astrocore/sunmoon.py, eclipse_at`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L862).
 24. <a id="ref-espenak2009"></a>F. Espenak and J. Meeus (2009), *Five Millennium Canon of Lunar Eclipses: −1999 to +3000*, NASA/TP-2009-214172, [eclipse.gsfc.nasa.gov/SEpubs/5MCLE.html](https://eclipse.gsfc.nasa.gov/SEpubs/5MCLE.html).
 25. <a id="ref-astrocore-test_lucky_sun-test_eclipse_windows"></a>Test: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211).
+26. <a id="ref-lunarproc-teach"></a>Code: [`lunarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/lunarproc/lunarproc/teach.py#L50), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/astrocore/astrocore/lucky/teach.py#L229) and [`lunarproc/pipeline.py, _with_reference`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/lunarproc/lunarproc/pipeline.py#L149). Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/lunarproc/tests/test_teach.py#L48).
+27. <a id="ref-astrocore-teach"></a>Code: [`astrocore/lucky/teach.py`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/astrocore/astrocore/lucky/teach.py). Test: [`astrocore/tests/test_lucky_teach.py, test_the_search_finds_the_settings_of_a_made_picture`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/astrocore/tests/test_lucky_teach.py#L26).
+28. <a id="ref-planetproc-reference"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/reference.py). Test: [`planetproc/tests/test_reference.py`, `test_builtin_reference_and_resolve`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_reference.py#L69).
+29. <a id="ref-lunarproc-test_teach"></a>Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/lunarproc/tests/test_teach.py#L48).

@@ -145,6 +145,16 @@ _processed/Moon/<date>/colour_HHMM-HHMM_processed-…/  a colour set
 - **`scan`** and **`process`** run one stage each; **`init-config FILE`** writes every setting with its
   default.
 
+- **`fit STACK RESULT`** learns a look from a picture you finished by hand [[13](#ref-lunarproc-teach)].
+  `STACK` is a run's `stack_linear.tif` (or another unsharpened stack), and `RESULT` is the picture you made
+  from it, at the same scale and orientation (a crop is fine, a turn to north isn't). It finds the
+  sharpening, terminator lift, contrast and gamma of lunarproc's own finish that come closest on the lit
+  part of the disc. It writes them to `lunarproc_reference.json` next to the result (or `--out`), and adds
+  the pair when the file is already there. `--light` says which kind of light the pair is
+  (`white-light`, `red` or `blue`). Set `finish.reference` to the file, and captures of that light start
+  from its settings. A setting you give yourself still wins. A grey picture also sets a grey finish; a
+  coloured one leaves `finish.colour` as it is.
+
 ## Options
 
 The options of `run`, written from the tool's own help:
@@ -251,6 +261,7 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 | `finish.orientation` | `"lunar"` | 'lunar' (the Moon's north up, from its axis) \| 'celestial' (north up, east left) \| 'as-shot'. North comes from finish.camera_pa_deg, else the disc's drift (tracking off), else where the lit side lies (any phase but full). Choices: `"lunar"`, `"celestial"`, `"as-shot"`. |
 | `finish.camera_pa_deg` | `null` | The position angle of the frame's up direction (deg from north through east), when known; leave empty to measure it |
 | `finish.margin` | `0.08` | Space around a whole disc in the finished picture (share of its diameter) |
+| `finish.reference` | `""` | A reference file made with `lunarproc fit` from pictures finished by hand: each kind of light starts from its settings there (those set here win) |
 
 **`mosaic`**
 
@@ -279,7 +290,7 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 
 - **Tested on synthetic captures:** the end-to-end check builds a drifting gibbous Moon with darks and a
   flat, a colour camera turned 25°, and four mosaic panels. It adds an LRGB set with field rotation, a
-  lunar eclipse capture and a wrong gear setup [[13](#ref-lunarproc-synthetic_check)]. Reports from real captures are welcome.
+  lunar eclipse capture and a wrong gear setup [[14](#ref-lunarproc-synthetic_check)]. Reports from real captures are welcome.
 - **No feature labels, no earthshine HDR,** and no finish fitted to hand-processed pictures, as planetary
   processing's `fit` does.
 - **A colour set** must be whole discs, or close-ups of one field; mosaics of colour sets aren't assembled.
@@ -310,4 +321,5 @@ From the `_tools/lunarproc` folder:
 10. <a id="ref-astrocore-sunmoon-eclipse_at-2"></a>Code: [`astrocore/sunmoon.py, eclipse_at`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L862) and [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184). Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`lunarproc/tests/synthetic_check.py, the hand-off`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L262).
 11. <a id="ref-astrocore-health-capture_report"></a>Code: [`astrocore/health.py, capture_report`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/health.py#L507). Test: [`astrocore/tests/test_health.py, test_capture_cloud_lost_drift_seeing`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_health.py#L156).
 12. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
-13. <a id="ref-lunarproc-synthetic_check"></a>Test: [`lunarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py).
+13. <a id="ref-lunarproc-teach"></a>Code: [`lunarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/lunarproc/lunarproc/teach.py#L50), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/astrocore/astrocore/lucky/teach.py#L229) and [`lunarproc/pipeline.py, _with_reference`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/lunarproc/lunarproc/pipeline.py#L149). Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/dd6abc57633ad779e9aeef18010f67e81d98a3d4/_tools/lunarproc/tests/test_teach.py#L48).
+14. <a id="ref-lunarproc-synthetic_check"></a>Test: [`lunarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py).
