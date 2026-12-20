@@ -834,12 +834,7 @@ def fit_to_screen(win: QWidget, default_w: int = 1400, default_h: int = 900) -> 
     frame = win.frameGeometry()
     geo = QRect(win.pos(), win.size())
     # the screen the window mostly sits on: the one with the largest overlap, else the primary one
-    best, best_area = None, 0
-    for a in areas:
-        inter = a.intersected(frame)
-        size = max(inter.width(), 0) * max(inter.height(), 0)
-        if size > best_area:
-            best, best_area = a, size
+    best, best_area = _most_covered(areas, frame)
     visible = best is not None and best_area >= 0.25 * max(frame.width() * frame.height(), 1)
     target = best if visible else areas[0]
     extra_w = max(frame.width() - win.width(), 8)       # title bar and borders (guessed before the first show)
@@ -849,14 +844,29 @@ def fit_to_screen(win: QWidget, default_w: int = 1400, default_h: int = 900) -> 
     w = min(geo.width() or default_w, max_w)
     h = min(geo.height() or default_h, max_h)
     win.resize(max(w, 200), max(h, 150))
-    frame = win.frameGeometry()
+    win.move(*_kept_on_screen(win.frameGeometry(), target, visible))
+
+
+def _most_covered(areas, frame):
+    """(the screen area the frame overlaps most, that overlap in pixels); (None, 0) when it overlaps none."""
+    best, best_area = None, 0
+    for a in areas:
+        inter = a.intersected(frame)
+        size = max(inter.width(), 0) * max(inter.height(), 0)
+        if size > best_area:
+            best, best_area = a, size
+    return best, best_area
+
+
+def _kept_on_screen(frame, target, visible: bool) -> tuple[int, int]:
+    """Where to move a window: kept inside the target screen when it was visible there, else in its middle."""
     if not visible:
         x = target.x() + (target.width() - frame.width()) // 2
         y = target.y() + (target.height() - frame.height()) // 2
     else:
         x = min(max(frame.x(), target.x()), target.x() + target.width() - frame.width())
         y = min(max(frame.y(), target.y()), target.y() + target.height() - frame.height())
-    win.move(x, y)
+    return x, y
 
 
 class ElidedLabel(QLabel):
