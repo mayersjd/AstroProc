@@ -6,7 +6,6 @@ import tracemalloc
 
 import numpy as np
 
-from astrocore.render import write_float
 from cometproc import finish as F
 from cometproc import science
 from cometproc.config import DEFAULTS
@@ -33,7 +32,7 @@ def _night(tmp_path, h, w):
         a = (rng.normal(0.05, 0.003, (h, w, 3)) + (extra + 0.01 * xx / w)[..., None]).astype(np.float32)
         for x, y in zip(rng.integers(10, w - 10, 300), rng.integers(10, h - 10, 300), strict=True):
             a[y - 2:y + 3, x - 2:x + 3] += 0.3
-        write_float(sdir / name / "stack_float32.tif", a)
+        F.write_float(sdir / name / "stack_float32.tif", a)
         np.savez(sdir / name / "maps.npz", hole=rng.random((h, w)) < 0.001, coverage=cov, depth=cov * 20)
     np.savez(sdir / "star_mask.npz", mask=rng.random((h, w)) < 0.01)
     (sdir / "stacks.json").write_text(json.dumps({"star_stack": True}))
