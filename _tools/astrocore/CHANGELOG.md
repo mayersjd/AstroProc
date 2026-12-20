@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.178
+
+- Split the FITS axis and colour check out of the capture reader's header pass; it reads the same files (#104).
+
 ## 1.27.177
 
 - Split the eclipse contact search and the search for greatest eclipse out of the local-circumstances calculation; it gives the same contacts and magnitudes (#104).
