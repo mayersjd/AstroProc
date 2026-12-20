@@ -197,20 +197,31 @@ def eclipse_of(T: DiscTool, rec, cfg) -> dict | None:
         if e and gps:
             e["how"] = e["how"].replace("at the site", "where the frames' GPS puts them")
         if e is None and gps:
-            # the camera's clock may be in another zone than this computer (a trip): the eclipse seen
-            # where the frames were, within 17 h
-            near = sunmoon.eclipse_near(T.body, t)
-            local = near and sunmoon.eclipse_at(T.body, near["max"], gps, pad_s=sunmoon.GLOBAL_SOLAR_HALF_H * 3600)
-            if local:
-                e = dict(local, how="seen where the frames' GPS puts them, within 17 h as the camera clock's zone "
-                                    "is not known")
+            e = _eclipse_other_zone(T, t, gps)
         if e is None and named_for_eclipse(T, rec):
-            e = sunmoon.eclipse_near(T.body, t)
-            if e:
-                e["how"] = f"the folder is named for an eclipse, {e['how']}"
+            e = _eclipse_by_folder(T, t)
         return e
     except Exception:  # noqa: BLE001 - the ephemeris must not stop the scan
         return None
+
+
+def _eclipse_other_zone(T: DiscTool, t, gps) -> dict | None:
+    """The eclipse seen where the frames' GPS puts them within 17 h of `t`, or None: the camera's
+    clock may be in another zone than this computer (a trip)."""
+    near = sunmoon.eclipse_near(T.body, t)
+    local = near and sunmoon.eclipse_at(T.body, near["max"], gps, pad_s=sunmoon.GLOBAL_SOLAR_HALF_H * 3600)
+    if not local:
+        return None
+    return dict(local, how="seen where the frames' GPS puts them, within 17 h as the camera clock's zone "
+                           "is not known")
+
+
+def _eclipse_by_folder(T: DiscTool, t) -> dict | None:
+    """For a capture whose folder is named for an eclipse: the eclipse anywhere within 17 h of `t`, or None."""
+    e = sunmoon.eclipse_near(T.body, t)
+    if e:
+        e["how"] = f"the folder is named for an eclipse, {e['how']}"
+    return e
 
 
 def groups_of(cat) -> list[dict]:

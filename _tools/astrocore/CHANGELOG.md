@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.181
+
+- Split the other-time-zone and eclipse-folder checks out of finding a capture's eclipse; it finds the same eclipses (#104).
+
 ## 1.27.180
 
 - Split building a SER file's header out of writing one; it writes the same files (#104).
