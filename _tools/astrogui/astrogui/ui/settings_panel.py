@@ -77,6 +77,17 @@ def _filter_section(sec: QTreeWidgetItem, text: str, only: bool, changed: set) -
     return visible
 
 
+def _not_editable(tool) -> str:
+    """Why the Settings tab can't edit this tool's settings, or "" when it can."""
+    if not tool:
+        return "Pick a tool on the left."
+    if not tool.ok:
+        return f"{tool_title(tool)} can't run yet: see the Run tab."
+    if not tool.settings:
+        return f"{tool_title(tool)} has no settings to edit."
+    return ""
+
+
 class SettingsPanel(QWidget):
     changed = Signal(str)            # tool name
 
@@ -171,13 +182,7 @@ class SettingsPanel(QWidget):
     # ---------------------------------------------------------------- public
     def set_tool(self, tool: Tool | None) -> None:
         self.tool = tool
-        why = ""
-        if not tool:
-            why = "Pick a tool on the left."
-        elif not tool.ok:
-            why = f"{tool_title(tool)} can't run yet: see the Run tab."
-        elif not tool.settings:
-            why = f"{tool_title(tool)} has no settings to edit."
+        why = _not_editable(tool)
         self._set_enabled(not why, why)
         if not tool or not tool.ok:
             self.tree.clear()
@@ -191,6 +196,13 @@ class SettingsPanel(QWidget):
             self._show_empty(f"{tool_title(tool)} has no settings to edit here. Its options are in the Run tab.")
         else:
             self._show_empty("")
+        st = self._state_for(tool)
+        self._fill_profiles(st)
+        self._build_tree(st)
+
+    def _state_for(self, tool: Tool):
+        """The tool's editing state: the one kept for it, or a new one (keeping unsaved edits across a
+        tool reload)."""
         st = self.states.get(tool.name)
         if st is None or st.tool is not tool:
             old = st
@@ -201,8 +213,7 @@ class SettingsPanel(QWidget):
                     if k in st.values:
                         st.values[k] = v
                 st.dirty = True
-        self._fill_profiles(st)
-        self._build_tree(st)
+        return st
 
     def config_for(self, tool: Tool):
         """(profile label, config dict or None, has unsaved edits, problems) for a run of this tool."""
