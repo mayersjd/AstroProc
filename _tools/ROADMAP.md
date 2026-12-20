@@ -311,8 +311,6 @@ on synthetic captures only so far.
   view; uneven H-alpha fields (the etalon's sweet spot) corrected with the flats.
 - **queued: a finish others can teach** (#321), as planetproc's `fit`: references made from hand-processed
   pairs, one per filter kind.
-- **queued: sunspot report.** (#322) Groups and spots counted (a relative sunspot number), their heliographic
-  positions from P, B0 and L0, and labelled pictures.
 - **queued: time-lapse within a session.** (#323) Prominences and active regions change in minutes, so short
   stacks in sequence, aligned and animated; across days, the Sun's rotation.
 - **Later:** the Moon's disc masked on close-ups too when eclipse frames are processed.
