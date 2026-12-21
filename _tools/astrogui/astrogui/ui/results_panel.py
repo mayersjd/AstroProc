@@ -6,16 +6,15 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QDir, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
-from PySide6.QtGui import QIcon, QImage, QImageReader, QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileSystemModel, QFrame, QGraphicsPixmapItem,
-                               QGraphicsScene, QGraphicsView, QHBoxLayout, QInputDialog, QLabel, QListWidget,
-                               QListWidgetItem, QMessageBox, QPushButton, QSplitter, QToolTip, QTreeView, QVBoxLayout,
+from PySide6.QtGui import QIcon, QImage, QImageReader, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout, QInputDialog, QLabel, QListWidget,
+                               QListWidgetItem, QMessageBox, QPushButton, QSplitter, QTreeView, QVBoxLayout,
                                QWidget)
 
-from ..core import contactsheet, framebrowser, gearinfo, overtime, runs
-from . import look
+from ..core import framebrowser, gearinfo, overtime, runs
+from .file_viewer import FileViewer, PictureView
 from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, muted, open_path,
-                     set_applies, show_in_folder)
+                     set_applies)
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
 OTHER_EXT = {".csv", ".json", ".txt", ".html", ".tif", ".tiff", ".fits", ".fit", ".mp4", ".gif", ".npz",
@@ -49,19 +48,6 @@ class _ThumbJob(QRunnable):
                 pass    # the panel (and its signals) was closed while this picture loaded: nobody wants it now
 
 
-class _ZoomView(QGraphicsView):
-    on_hover = None          # fn(scene point, global point), when the picture has something to say on hover
-
-    def wheelEvent(self, ev) -> None:  # noqa: N802 (Qt name)
-        f = 1.25 if ev.angleDelta().y() > 0 else 0.8
-        self.scale(f, f)
-
-    def mouseMoveEvent(self, ev) -> None:  # noqa: N802 (Qt name)
-        super().mouseMoveEvent(ev)
-        if self.on_hover is not None and not ev.buttons():
-            self.on_hover(self.mapToScene(ev.position().toPoint()), ev.globalPosition().toPoint())
-
-
 NO_LIBRARY = ("No photo library chosen yet. Choose it in AstroProc settings… (toolbar), or press Run now in the "
               "Run tab: AstroProc asks for it. Results then show here.")
 NO_LIBRARY_WHY = "Choose your photo library first (AstroProc settings…)."
@@ -70,88 +56,37 @@ NO_RESULTS = ("No results yet. Pick a tool on the left and press Run now in the 
 
 
 class ImageViewer(QDialog):
-    """Fit-to-window viewer; wheel to zoom, drag to pan, arrow keys for the next/previous picture."""
+    """A picture viewer window of its own (the stages' pictures use it): the file viewer's PictureView, so
+    the wheel zooms, a drag pans and Left / Right step through `paths`."""
 
     def __init__(self, paths: list[str], index: int, parent=None):
         super().__init__(parent)
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
-        self.paths, self.index = paths, index
         self.resize(1200, 850)
         lay = QVBoxLayout(self)
-        self.scene = QGraphicsScene(self)
-        self.view = _ZoomView(self.scene)
-        self.view.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
-        self.view.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
-        self.view.setMouseTracking(True)
-        self.view.viewport().setMouseTracking(True)
-        self.view.on_hover = self._hover
-        self.sheet: contactsheet.Sheet | None = None   # a contact sheet's thumbnails (#225), else None
-        self._tip = ""
-        lay.addWidget(self.view, 1)
-        row = FlowLayout()
-        self.lab = ElidedLabel(min_width=80, hint_cap=640)
-        self.lab.setObjectName("muted")
-        row.addWidget(self.lab, 1)
-        for text, art, fn, tip in (
-                ("◀", "left", lambda: self.step(-1), "Previous picture (Left arrow)"),
-                ("Fit", "", self.fit, "The whole picture in the window"),
-                ("100 %", "", self.actual, "One screen pixel per picture pixel"),
-                ("▶", "right", lambda: self.step(1), "Next picture (Right arrow)"),
-                ("Open", "", lambda: open_path(self.paths[self.index], self), "Open it in your picture viewer"),
-                ("Show in folder", "", lambda: show_in_folder(self.paths[self.index], self),
-                 "Show the file in your file manager")):
-            b = QPushButton(text)
-            b.setToolTip(tip)
-            if art:
-                look.decorate(b, art, glyph=text)
-            b.clicked.connect(fn)
-            row.addWidget(b)
-        lay.addLayout(row)
-        for key, d in ((Qt.Key.Key_Left, -1), (Qt.Key.Key_Right, 1)):
-            sc = QShortcut(QKeySequence(key), self)
-            sc.activated.connect(lambda d=d: self.step(d))
-        self.item: QGraphicsPixmapItem | None = None
-        self.load()
+        self.picture = PictureView(paths, index, self)
+        lay.addWidget(self.picture)
+        self.setWindowTitle(Path(self.picture.path).name)
 
-    def load(self) -> None:
-        p = self.paths[self.index]
-        pm = QPixmap(p)
-        self.scene.clear()
-        self.item = self.scene.addPixmap(pm)
-        self.scene.setSceneRect(self.item.boundingRect())
-        self.setWindowTitle(Path(p).name)
-        self.sheet = contactsheet.load(p)
-        self._tip = ""
-        QToolTip.hideText()
-        hint = "   Point at a frame to see why it was rejected." if self.sheet else ""
-        self.lab.setText(f"{p}   ({pm.width()} × {pm.height()})   {self.index + 1} of {len(self.paths)}{hint}")
-        self.fit()
+    def picture_changed(self, view) -> None:
+        self.setWindowTitle(Path(view.path).name)
 
-    def _hover(self, at, global_pos) -> None:
-        """On a contact sheet: the frame under the pointer, from manifest.csv (#225)."""
-        text = self.sheet.text_at(at.x(), at.y()) if self.sheet else None
-        if text:
-            QToolTip.showText(global_pos, text, self.view)
-        elif self._tip:
-            QToolTip.hideText()
-        self._tip = text or ""
+    # the picture view's own, for the stages' window and the checks
+    paths = property(lambda self: self.picture.paths)
+    index = property(lambda self: self.picture.index)
+    view = property(lambda self: self.picture.view)
+    lab = property(lambda self: self.picture.lab)
+    sheet = property(lambda self: self.picture.sheet)
+    item = property(lambda self: self.picture.item)
 
     def step(self, d: int) -> None:
-        if self.paths:
-            self.index = (self.index + d) % len(self.paths)
-            self.load()
+        self.picture.step(d)
 
     def fit(self) -> None:
-        if self.item:
-            self.view.resetTransform()
-            self.view.fitInView(self.item, Qt.AspectRatioMode.KeepAspectRatio)
+        self.picture.fit()
 
-    def actual(self) -> None:
-        self.view.resetTransform()
-
-    def showEvent(self, ev) -> None:
-        super().showEvent(ev)
-        self.fit()
+    def _hover(self, at, global_pos) -> None:
+        self.picture._hover(at, global_pos)
 
 
 def _walk_results(d: Path, depth: int, max_depth: int, imgs: list, others: list) -> None:
@@ -189,6 +124,8 @@ class ResultsPanel(QWidget):
         self.root: Path | None = None
         self.folder: Path | None = None
         self.tools_dir: Path | None = None      # set by the main window: where astrocore's history.py is
+        self.viewer: FileViewer | None = None   # the file viewer (#81), made when a file is first opened
+        self.writing = None                     # set by the main window: fn(path) -> is a run still writing it?
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(max(2, min(6, (os.cpu_count() or 4) // 2)))
         self.sig = _Signals()
@@ -336,9 +273,10 @@ class ResultsPanel(QWidget):
         trl.addWidget(self.images, 1)
         right.addWidget(top_right)
         self.files = QListWidget()
-        self.files.itemDoubleClicked.connect(lambda it: open_path(it.data(Qt.ItemDataRole.UserRole), self))
-        self.files.setToolTip("Double-click a file to open it in the program your system uses for it (a CSV list a "
-                              "tool asks you to check opens in your spreadsheet program)")
+        self.files.itemDoubleClicked.connect(lambda it: self.open_file(it.data(Qt.ItemDataRole.UserRole)))
+        self.files.setToolTip("Double-click a file to open it in AstroProc's file viewer (a CSV list a tool asks "
+                              "you to check can be edited and saved there); each file there can also open in "
+                              "your system's program")
         right.addWidget(self.files)
         right.setSizes([600, 180])
         split.addWidget(right)
@@ -697,7 +635,15 @@ class ResultsPanel(QWidget):
 
     def _open_image(self, item: QListWidgetItem) -> None:
         p = item.data(Qt.ItemDataRole.UserRole)
-        paths = getattr(self, "_paths", [p])
-        idx = paths.index(p) if p in paths else 0
-        dlg = ImageViewer(paths, idx, self)
-        dlg.show()
+        self.open_file(p, getattr(self, "_paths", [p]))
+
+    def open_file(self, path: str, pictures: list[str] | None = None):
+        """A file of this folder in the file viewer (#81): one window, a tab for each file."""
+        if self.viewer is None:
+            self.viewer = FileViewer(self, writing=lambda p: bool(self.writing and self.writing(p)))
+        tab = self.viewer.open_file(path, pictures)
+        if tab is not None:
+            self.viewer.show()
+            self.viewer.raise_()
+            self.viewer.activateWindow()
+        return tab
