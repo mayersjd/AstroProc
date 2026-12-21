@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.4
+
+- **The finish's clean sky holds less memory** (#328): `finish.clean_background` lets each map go once it is used and returns its picture without a last copy. It falls from about 88 bytes a pixel to about 52, with the results byte for byte the same. On a 6-megapixel integration, deepskyproc's whole finish peaks at about 148 bytes a pixel, about 12 colour frames. Its looks set that peak now, since each finished look is kept for the comparison, the star layers and the diagnostics.
+
 ## 1.31.3
 
 - `disks.fit_discs` finds the Moon on a small Sun (#318, a short lens): the outline points it needs grow with the disc (`disks.moon_points`), 30 left over and 40 on the Moon's edge from a radius of about 30 px as before, down to 10 and 12, so a Moon that bites into a Sun 20 to 60 px across is found; no Moon is made up on a full small disc (tested on discs 16 to 40 px across). Results change only for discs under about 30 px in radius.

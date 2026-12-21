@@ -133,7 +133,7 @@ def test_frames_buffer_choice():
 def test_finish_steps_peak():
     """The finish's own steps (shared by deepskyproc and cometproc) on a large frame: the noise reduction held
     about 200 bytes a pixel, the sky model 108 (216 at degree 4) and the stretch 105; now under 90, 40 (70)
-    and 70."""
+    and 70. The clean sky held about 88; now under 60."""
     from astrocore import finish as F
     h, w = 1200, 2000
     rgb, valid, n = _sky(h, w), np.ones((h, w), bool), h * w
@@ -142,7 +142,9 @@ def test_finish_steps_peak():
                             ("sky model", lambda: F.background_builtin(rgb, valid, 2, 32), 40),
                             ("sky model, degree 4", lambda: F.background_builtin(rgb, valid, 4, 32), 70),
                             ("stretch", lambda: F.stretch_natural(rgb, valid, 0.001, fs), 70),
-                            ("hdr", lambda: F.hdr_compress(rgb, valid, 0.001, fs), 45)):
+                            ("hdr", lambda: F.hdr_compress(rgb, valid, 0.001, fs), 45),
+                            # the clean sky for the pictures held about 88 bytes a pixel; now about 52 (#328)
+                            ("clean sky", lambda: F.clean_background(rgb, valid, 0.001, {}), 60)):
         _, peak = _peak(fn)
         assert peak / n < limit, (what, peak / n)
 
