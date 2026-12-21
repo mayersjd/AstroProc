@@ -175,13 +175,14 @@ def test_a_run_merges_them_and_turns_the_picture_like_its_own(runs, tmp_path):
     assert E.run_auto(copies, cfg, rep, "lunarproc", "0.0.0") == []
 
 
-def test_stage_process_merges_after_the_captures(monkeypatch):
+def test_a_run_merges_after_the_captures(monkeypatch):
+    """The command line's run goes through astrocore's stage_process, which calls the tool's after_process."""
     from lunarproc import pipeline
     seen = {}
-    monkeypatch.setattr(pipeline.D, "stage_process",
-                        lambda *a, **k: ("ok", {"processed": 3}, {"captures": {"a": "/x/a", "b": "/x/b"}, "images": ["p"]}))
     monkeypatch.setattr(E, "run_auto", lambda folders, cfg, rep, tool, version:
                         seen.update(folders=folders) or [{"folder": "/x/es", "images": ["/x/es/earthshine.png"]}])
-    status, summary, outputs = pipeline.stage_process({}, {}, None)
+    assert pipeline.TOOL_SPEC.after_process is not None
+    summary, outputs = {"processed": 3}, {"captures": {"a": "/x/a", "b": "/x/b"}, "images": ["p"]}
+    pipeline.TOOL_SPEC.after_process({}, None, summary, outputs)
     assert seen["folders"] == ["/x/a", "/x/b"] and summary["earthshine"] == 1
     assert outputs["earthshine"] == ["/x/es"] and outputs["images"] == ["p", "/x/es/earthshine.png"]

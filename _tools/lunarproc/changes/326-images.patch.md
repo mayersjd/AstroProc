@@ -1,1 +1,0 @@
-- Fix: the earthshine picture a run makes (#326) is listed among the run's pictures by its full path, so AstroProc shows it with the others (it was listed by its file name alone).
