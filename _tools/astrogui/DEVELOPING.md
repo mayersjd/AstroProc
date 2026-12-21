@@ -63,7 +63,7 @@ this for the window [[9](#ref-repo-setup_all-main)]:
 3. It makes a desktop shortcut (Windows) or menu entry (Linux), and starts AstroProc.
 
 **Only when something changed.** `build_exe.py` records what the last build was made from: the window's code,
-`astrogui.spec`, `requirements.txt`, and the Python, PySide6 and PyInstaller versions, in
+`astrogui.spec`, `requirements.txt` and `requirements.lock`, and the Python, PySide6 and PyInstaller versions, in
 `build/astroproc-build.json` [[10](#ref-astrogui-build_exe-stamp)]. If none of these changed (a tool or a guide doesn't count), it says
 "up to date" and builds nothing. Windows can't replace a running program, so close AstroProc before setup
 rebuilds it.

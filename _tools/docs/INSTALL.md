@@ -164,8 +164,11 @@ tab. To do it yourself, you need Python 3.10 or newer [[11](#ref-astrogui-pyproj
 
 | System | Commands |
 |---|---|
-| Windows | `py -3.13 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -r requirements.txt` |
-| macOS and Linux | `python3 -m venv .venv`, then `.venv/bin/python -m pip install -r requirements.txt` |
+| Windows | `py -3.13 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -r requirements.lock` |
+| macOS and Linux | `python3 -m venv .venv`, then `.venv/bin/python -m pip install -r requirements.lock` |
+
+`requirements.lock` holds the versions setup installs, so your `.venv` matches everyone else's. A tool of
+your own without one installs from `requirements.txt` instead.
 
 ## What is in the AstroProc folder
 

@@ -285,8 +285,11 @@ def pip_setup_steps(tool: Tool) -> list[list[str]]:
             raise RuntimeError("No Python 3 found. Install Python 3.13 (64-bit) from python.org first.")
         steps.append(py + ["-m", "venv", ".venv"])
     steps.append([str(vp), "-m", "pip", "install", "--upgrade", "pip"])
-    if (tool.folder / "requirements.txt").exists():
-        steps.append([str(vp), "-m", "pip", "install", "-r", "requirements.txt"])
+    # the tool's lock file when it has one: the versions setup_all.py installs too (#240)
+    for name in ("requirements.lock", "requirements.txt"):
+        if (tool.folder / name).exists():
+            steps.append([str(vp), "-m", "pip", "install", "-r", name])
+            break
     return steps
 
 
