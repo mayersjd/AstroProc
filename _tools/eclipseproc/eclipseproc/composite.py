@@ -131,7 +131,7 @@ def _stack_phase(args) -> dict:
     del num, den
     lum = im.luminance(full)
     f = {"ok": False}
-    for smooth in (1.5, 3.0, 5.0):                               # more smoothing for faint stacks
+    for smooth in smoothings(r_sun):                             # more smoothing for faint stacks
         f = disks.fit_discs(lum, r_sun=r_sun, moon_ratio=moon_ratio, smooth=smooth)
         if f["ok"]:
             break
@@ -150,6 +150,24 @@ def _stack_phase(args) -> dict:
     return {"idx": idx, "ok": True, "stack": stack, "fit": f, "frames": used, "cam_time": t_mean, "notes": notes}
 
 
+MAX_ENLARGE = 2.5          # a phase is drawn at most this many times its own size ...
+MIN_DISPLAY_R = 60.0       # ... but at least this radius (px), so its label stays readable
+
+
+def display_radius(wanted: float, r_sun: float) -> float:
+    """The Sun's radius in the composites: composite.disk_radius_px, unless the stacks' discs (r_sun, px) are so
+    small (a short lens) that they would be enlarged more than MAX_ENLARGE times, which only blurs them."""
+    return min(wanted, max(MIN_DISPLAY_R, MAX_ENLARGE * r_sun))
+
+
+def smoothings(r_sun: float, steps=(1.5, 3.0, 5.0)) -> tuple[float, ...]:
+    """The blurs (px) tried in turn when fitting the discs, more for faint stacks: up to a tenth of the Sun's
+    radius (a 5 px blur on a 15 px disc, from a short lens, smears its Moon's edge away and pulls its limb in),
+    each once."""
+    cap = max(1.0, r_sun / 10.0)
+    return tuple(dict.fromkeys(min(s, cap) for s in steps))
+
+
 def _measure_radius(rows, cal, r_prior: float, n: int = 6) -> float | None:
     """The Sun's radius (superpixel units) from frames spread over the eclipse."""
     from .hdr import load_calibrated
@@ -161,7 +179,7 @@ def _measure_radius(rows, cal, r_prior: float, n: int = 6) -> float | None:
         except Exception:  # noqa: BLE001
             continue
         lum = im.luminance(im.superpixel_rgb(img, meta["cfa"]))
-        f = disks.fit_discs(lum, r_sun_range=(0.85 * r_prior, 1.15 * r_prior), smooth=3.0)
+        f = disks.fit_discs(lum, r_sun_range=(0.85 * r_prior, 1.15 * r_prior), smooth=min(3.0, max(1.0, r_prior / 10.0)))
         if f["ok"] and f["sun"]["span_deg"] > 150:
             rs.append(f["sun"]["r"])
     return float(np.median(rs)) if rs else None
@@ -200,10 +218,13 @@ def _fit_angle(use: list[dict], mirrored: bool) -> dict:
         hours.append((p["t_utc"] - t0).total_seconds() / 3600)
     d = np.unwrap(np.radians(diffs))
     h = np.array(hours)
+    a, b = float(np.mean(d)), 0.0
     if len(use) >= 4 and np.ptp(h) > 0.5:
-        b, a = np.polyfit(h, d, 1)
-    else:
-        a, b = float(np.mean(d)), 0.0
+        b1, a1 = np.polyfit(h, d, 1)
+        s = math.sqrt(float(np.sum((d - (a1 + b1 * h)) ** 2)) / (len(h) - 2))
+        se_b = s / math.sqrt(float(np.sum((h - h.mean()) ** 2)))
+        if abs(b1) >= 2 * se_b:          # a drift beyond the scatter (a small disc's Moon directions scatter by a
+            a, b = float(a1), float(b1)  # degree or so): else the angle is taken as steady
     res = np.degrees(d - (a + b * h))
     return {"mirrored": mirrored, "psi0_deg": float(np.degrees(a)) % 360, "drift_deg_per_h": float(np.degrees(b)),
             "rms_deg": float(np.sqrt(np.mean(res ** 2))), "t0": t0,
@@ -214,7 +235,8 @@ def solve_camera_angle(phases: list[dict], setup_mirrored: bool | None = None) -
     """Camera angle psi (deg) with image_y_up_angle = psi + sky_display_angle (mirrored or not).
 
     Sky display: north up, east left (as seen). Fits psi = a + b * hours, so a
-    slow field rotation (imperfect polar alignment) is allowed for.
+    slow field rotation (imperfect polar alignment) is allowed for, when the
+    drift b is at least twice its standard error (else psi is steady).
 
     Both ways are fitted. The better one is used when it is clearly better (MIRROR_RATIO and
     MIRROR_MIN_DEG); otherwise the gear setup's mirrored flag decides (setup_mirrored; None: no
@@ -289,6 +311,8 @@ def solve_clock(phases: list[dict], site: dict, offset0: dt.timedelta, span_s: f
     Robust: phases far off at the starting offset (a wrong Moon fit) are left
     out, and the rest are combined with a Huber loss, so one bad fit cannot
     drag the clock (a squared loss let a single 0.06-radius outlier move it 15 s).
+    A shift smaller than twice its own standard error (_clock_error_s) is not
+    made: the starting offset stands.
     """
     use = [p for p in phases if p.get("sep_rs") is not None]
     if len(use) < 3:
@@ -331,8 +355,21 @@ def solve_clock(phases: list[dict], site: dict, offset0: dt.timedelta, span_s: f
         den = y0 - 2 * y1 + y2
         if den > 0:
             best += 0.5 * 0.5 * (y0 - y2) / den
-    rms = float(np.sqrt(np.mean(resid(best) ** 2)))
+    r_best = resid(best)
+    rms = float(np.sqrt(np.mean(r_best ** 2)))
+    if abs(best) < 2 * _clock_error_s(resid, best, rms, len(use)):
+        best = 0.0                      # a shift within the Moon fits' own scatter: the starting clock stands
     return offset0 + dt.timedelta(seconds=best), rms
+
+
+def _clock_error_s(resid, best: float, rms: float, n: int) -> float:
+    """The standard error (s) of solve_clock's shift: the separations' scatter (rms, Sun radii) over how fast the
+    separation changes (Sun radii per second, measured at the best shift), over the square root of the phases.
+    On a small disc (a short lens) each Moon fit is a few tenths of a pixel off, which is tens of seconds of the
+    Moon's motion, so a shift of a few seconds there is noise."""
+    slope = (resid(best + 2.0) - resid(best - 2.0)) / 4.0
+    rate = float(np.sqrt(np.mean(slope ** 2)))
+    return float("inf") if rate <= 0 else rms / rate / math.sqrt(max(n, 1))
 
 
 # --------------------------------------------------------------------------- rendering
@@ -896,7 +933,10 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
 
     # ---- 5. images of each phase, oriented
     colour = cs["colour"]
-    R = float(cs["disk_radius_px"])
+    R = display_radius(float(cs["disk_radius_px"]), r_sun)
+    if R < float(cs["disk_radius_px"]):
+        rep.info(f"composite: the discs are small, so each is drawn {2 * R:.0f} px across instead of "
+                 f"{2 * float(cs['disk_radius_px']):.0f} (composite.disk_radius_px), which would only blur them")
     tz_h = clock.get("assumed_zone_hours", 0)
     local = lambda p: (p["t_utc"] + dt.timedelta(hours=tz_h)) if site else p["cam_time"]   # noqa: E731
     for p in phases:
