@@ -371,7 +371,7 @@ def run_auto(folders, cfg: dict, rep, tool: str, version: str) -> list[dict]:
         images = write(out, hdr, picture, report)
         rep.info(f"earthshine: {names} merged; earthlit part / sunlit crescent {srep['earthlit_to_sunlit']:.2e}; "
                  f"wrote {out}")
-        made.append({"folder": str(out), "images": images, "runs": [str(f) for f in runs_]})
+        made.append({"folder": str(out), "images": [str(out / i) for i in images], "runs": [str(f) for f in runs_]})
     return made
 
 

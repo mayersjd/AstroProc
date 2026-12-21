@@ -165,6 +165,7 @@ def test_a_run_merges_them_and_turns_the_picture_like_its_own(runs, tmp_path):
     assert report["orientation"]["rotation_deg"] == 90.0 and report["orientation"]["from"].endswith("long")
     assert sorted(Path(r).name for r in report["runs"]) == ["long", "mid", "short"]
     assert any(i.endswith("earthshine.png") for i in made[0]["images"])
+    assert all(Path(i).is_file() for i in made[0]["images"]), "the pictures are named by their full paths"
     # turned by the longest's angle: the crescent, lit on the scene's right, ends up at the top
     pic = sources._imread(str(out / "earthshine.png"))
     lum = pic.mean(axis=2) if pic.ndim == 3 else pic
