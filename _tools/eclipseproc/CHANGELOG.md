@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.13.0
+
+- **The Earth's-shadow composite** (#319): a lunar eclipse's composite stage also writes `phases_shadow` (.tif, .jpg), every moment where the Moon was against the centre of Earth's shadow, north up and on one brightness scale, so the shadowed parts together draw the umbra's outline. `composite.lunar_shadow` draws the ephemeris umbra as a thin circle ("outline", the default), leaves it out ("plain") or doesn't make the picture ("off"). It needs the camera's clock and its angle on the sky, which the composite already finds; without them it is skipped with a warning. On the synthetic eclipse, the Moons brighten most steeply within 2.5 % of the umbra's radius, and none of the Moon just inside it is sunlit.
+
 ## 1.12.0
 
 - **Short lenses and small discs** (#318, with astrocore 1.31.3). The phase composite on a Sun 60 px across now finds its Moon in the phases where it bites in, keeps the clock from the totality frames, and solves the camera's angle (within 1.5 deg on the synthetic eclipse; before, no phase showed its Moon and the angle wasn't found). The disc fits blur a small disc less (at most a tenth of its radius: `composite.smoothings`; its measured size was 7 % short, now 5 %). The composites draw a small disc at most 2.5 times its size (at least 120 px across) instead of `composite.disk_radius_px`, which only blurred it, and say so. Two changes that apply to every disc: the clock's refinement from the Moon's positions is made only when it is at least twice its own standard error (a small disc's Moon fits are tens of seconds of the Moon's motion apart, so a few seconds' shift is noise), and the camera's drift only when it is at least twice its standard error (else the angle is steady). Results change a little for large discs too: on the synthetic eclipse at its usual size, a 1.1 s refinement was within the scatter and is no longer made, so the clock is 0.2 s off the truth instead of 1.3 s and the phase pictures' names move by a second. `composite_check.py --small` and `small_disc_check.py` are new checks.

@@ -110,6 +110,7 @@ DEFAULTS: dict = {
         "layouts": ["sky", "arc"],    # "sky": along the Sun's track in the sky; "arc": around totality
         "orientation": "zenith",      # "zenith" (as seen, zenith up), "north" (north up) or "camera"
         "lunar_brightness": "each",   # lunar eclipse: "each" phase its own HDR picture, or "true" (one scale)
+        "lunar_shadow": "outline",    # lunar eclipse: the Moons against Earth's shadow, umbra drawn; "plain", "off"
         "centre": "auto",             # "auto": corona (total), ring of fire (annular), greatest eclipse (partial); "none"
         "colour": "orange",           # Sun colour: "orange", "yellow" or "white"
         "disk_radius_px": 200,        # the Sun's radius in the composites
@@ -243,6 +244,7 @@ HELP: dict = {
     "composite.layouts": "sky: suns along the Sun's track across the sky. arc: suns in an arc around totality.",
     "composite.orientation": "zenith: as seen, zenith up. north: celestial north up. camera: as the camera was turned.",
     "composite.lunar_brightness": "Lunar eclipse: each phase shown as its own HDR picture (each), or all on one brightness scale so the Moon darkens as it did (true).",
+    "composite.lunar_shadow": "Lunar eclipse: one more composite with each Moon where it was against the centre of Earth's shadow, north up and on one brightness scale, so the dark parts draw the umbra's outline; with the umbra drawn as a circle (outline), without it (plain), or not made (off).",
     "composite.centre": "auto: the HDR corona (total eclipse), the ring of fire (annular), the greatest-eclipse phase (partial only) or mid-totality (lunar) in the centre. none: leave it out.",
     "composite.colour": "Colour of the Sun's disc in the partial phases.",
     "composite.disk_radius_px": "The Sun's radius in the composites, pixels.",
@@ -298,6 +300,7 @@ CHOICES: dict = {
     "composite.orientation": ["zenith", "north", "camera"],
     "composite.centre": ["auto", "none"],
     "composite.lunar_brightness": ["each", "true"],
+    "composite.lunar_shadow": ["outline", "plain", "off"],
     "composite.colour": ["orange", "yellow", "white"],
     "timelapse.versions": [["stepping", "smooth"], ["stepping"], ["smooth"]],
     "timelapse.orientation": ["zenith-fixed", "zenith", "north", "camera"],
