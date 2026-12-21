@@ -2,6 +2,15 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.31.0
+
+- A file viewer: a result's files open inside AstroProc, one window with a tab for each. Pictures keep the
+zoom, pan and arrow keys; 16-bit and 32-bit TIFF and FITS pictures are stretched for display, with a FITS
+file's header beside it; GIFs and MP4s play; JSON shows as a tree, Markdown and HTML as pages, text and logs
+with Find; SER, NPY and NPZ files get a summary. A CSV can be edited and saved, changing only the edited
+cells (a .bak keeps the file as it was); one a run is still writing opens read-only. numpy and astropy are
+now among AstroProc's requirements. Closes #81.
+
 ## 1.30.67
 
 - Split the docs link and the buttons out of showing a step of the tour; the tour shows the same steps (#104).
