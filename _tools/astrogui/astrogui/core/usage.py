@@ -57,9 +57,28 @@ HELPERS = {"conhost.exe"}
 LAUNCHERS = {"py.exe", "pyw.exe"}     # Windows' Python launcher: it starts the Python it picks as its one child
 
 
-def is_helper(name: str, exe: str = "", children: int = 0) -> bool:
-    """Is this process one of Windows' helpers (HELPERS, or a venv's python.exe starting its one child)?"""
+def _cmd(p) -> list[str]:
+    try:
+        return p.cmdline()
+    except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+        return []
+
+
+def passes_on(cmd: list[str], child_cmd: list[str]) -> bool:
+    """Does a process with this command only start its one child with the same arguments, as a launcher does?
+    A venv's python.exe and py.exe start the real Python with what they were given (py.exe drops its own
+    -3.13 first), whatever the launcher is called or wherever it lives (#850); a worker is started with other
+    arguments."""
+    rest = child_cmd[1:]
+    return bool(rest) and len(cmd) > len(rest) and cmd[-len(rest):] == rest
+
+
+def is_helper(name: str, exe: str = "", children: int = 0, cmd: list[str] | None = None,
+              child_cmd: list[str] | None = None) -> bool:
+    """Is this process one of Windows' helpers (HELPERS, or a launcher starting its one child)?"""
     if name.lower() in HELPERS or (name.lower() in LAUNCHERS and children == 1):
+        return True
+    if children == 1 and cmd and child_cmd and passes_on(cmd, child_cmd):
         return True
     if children == 1 and name.lower() in ("python.exe", "pythonw.exe") and exe:
         scripts = os.path.dirname(exe)
@@ -108,7 +127,9 @@ class UsageMeter:
                 p = self._proc(p.pid)
                 cpu += p.cpu_percent(None)
                 mem += p.memory_info().rss
-                helper = os.name == "nt" and is_helper(p.name(), _exe(p), len(p.children()))
+                kids = p.children() if os.name == "nt" else []
+                helper = os.name == "nt" and is_helper(p.name(), _exe(p), len(kids), _cmd(p),
+                                                       _cmd(kids[0]) if len(kids) == 1 else None)
             except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
                 continue
             alive.add(p.pid)
