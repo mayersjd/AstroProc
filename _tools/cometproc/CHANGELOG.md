@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0
+
+- `calibrate.synthetic_flat` (#330, with astrocore 1.30, off by default): a night with no flats can use the vignetting fitted to the lights' own sky, marked approximate in the calibration log and `calibration.json`. Results change only with the setting on.
+
 ## 0.29.41
 
 - The finish works on its stacks in place, lets them go once the comet and star layers are made, and makes the structure pictures without full-frame grids, so on a large sensor it holds about 13 colour frames' worth of memory instead of 24; the pictures are the same, to the bit (part of #328).

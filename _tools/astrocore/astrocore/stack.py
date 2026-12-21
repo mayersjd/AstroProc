@@ -1191,6 +1191,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         report["fwhm_arcsec_median"] = round(report["fwhm_px_median"] * scale, 2)
     _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, report, ss, t_fixed, t_mode, t_opts)
     _flatness_report(stack, valid, out_dir, group, images, report, rep)
+    report["flat"] = flat_kind(cal_dir, group)
     write_json(out_dir / "report.json", report)
     rep.info(_summary_line(group, frames, total_exp, report, scale))
     return {"status": "ok", "group": group, "frames": len(frames), "left_out": len(left_out), "iso": iso,
@@ -1200,7 +1201,17 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
             "fwhm_px": report["fwhm_px_median"], "noise": float(np.median(bg_noise)),
             "reference": Path(ref["path"]).name, "images": images, "out": str(out_dir), "calibration_check": cal_check,
             "trails": {k: report["trails"][k] for k in ("mode", "frames_with_trails", "trails", "masked_fraction")},
-            "stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg")}
+            "stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg"),
+            "notes": "synthetic flat (approximate)" if report["flat"] == "synthetic" else ""}
+
+
+def flat_kind(cal_dir, group: str) -> str:
+    """The flat a group's frames were divided by: "flat", "synthetic" (calibrate.synthetic_flat, approximate)
+    or "none"."""
+    g = (_CALIBS.get(str(cal_dir)) or Calibrator(Path(cal_dir))).describe(group)
+    if not g.get("flat"):
+        return "none"
+    return "synthetic" if (g.get("synthetic_flat") or {}).get("used") else "flat"
 
 
 def _header_keys(object_name, ref_row, used_rows, total_exp, exp, iso, n_frames, gear_info, dz) -> dict:
@@ -1295,7 +1306,7 @@ def _write_stacks_csv(path: Path, results: list[dict]) -> None:
                         "iso": r["iso"], "exposure_s": f"{r['exposure_s']:g}",
                         "total_exposure_s": f"{r['total_exposure_s']:g}", "optics": r["optics"],
                         "fwhm_px": f"{r['fwhm_px']:.2f}", "noise": f"{r['noise']:.4g}", "reference": r["reference"],
-                        "stack": r["stack"], "preview": r["preview"], "notes": ""})
+                        "stack": r["stack"], "preview": r["preview"], "notes": r.get("notes", "")})
 
 
 def _stack_summary(results: list[dict], skipped: list[dict], stacks_dir: Path) -> dict:
