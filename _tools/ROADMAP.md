@@ -264,7 +264,6 @@ synthetic only so far.
 
 - **more input formats** (#34). CR3, NEF and ARW raws checked on real frames (the reader recognises them); JPEG/TIFF-only sets; FITS from mono astro
   cameras (often with a solar filter).
-- **queued: untracked (tripod) sequences.** (#317) The Sun drifts across the frame and turns between frames.
 - **queued: short lenses and small discs** (#318) (the Sun and Moon only tens of pixels across). The phase
   composite works with the Sun 60 px across; the HDR corona, the timelapse and an annular eclipse at that size
   are still to check.
