@@ -288,8 +288,8 @@ on synthetic captures only so far.
 - **H-alpha and Ca-K** (#36). Separate stretches for the disc and the prominences (a limb mask, the
   prominence layer from the same stack or a second, longer capture), colourised (or not) and an inverted
   view; uneven H-alpha fields (the etalon's sweet spot) corrected with the flats.
-- **queued: time-lapse within a session.** (#323) Prominences and active regions change in minutes, so short
-  stacks in sequence, aligned and animated; across days, the Sun's rotation.
+- **queued: time-lapse across days** (part of #323). A session's time-lapse is done (timelapse_processed-*); across
+  days, one capture a day aligned on the Sun's rotation.
 - **Later:** the Moon's disc masked on close-ups too when eclipse frames are processed.
 
 ## lunarproc

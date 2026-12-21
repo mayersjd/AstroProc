@@ -114,6 +114,7 @@ _processed/Sun/<date>/<capture>_processed-<date and time>_v<version>/
     capture_advice.md, .json                       what to change next time
     best_frames.ser                                with stack.best_frames: the best frames, cropped
 _processed/Sun/<date>/mosaic_HHMM-HHMM_processed-…/ a mosaic, with coverage.png
+_processed/Sun/<date>/timelapse_processed-…/        a session's time-lapse: timelapse.gif and frames/
 ```
 
 - **`stack.best_frames`** (a share such as `0.25` or `"25%"`, or a number of frames such as `500`) also
