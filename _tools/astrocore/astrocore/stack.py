@@ -542,9 +542,10 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple,
 
 
 def measure(path: str, group: str, cal_dir: str, max_stars: int, sat_level: float, star_sigma: float,
-            aperture: float = 4.0, deband: bool = False, trail_opts: dict | None = None) -> dict:
+            aperture: float = 4.0, deband: bool = False, trail_opts: dict | None = None, sky: bool = False) -> dict:
     """Stars, sky and noise of one calibrated frame at half resolution; with trail_opts ({"sigma",
-    "min_length"}), its satellite and plane trails too (astrocore.trails, full-resolution pixels)."""
+    "min_length"}), its satellite and plane trails too (astrocore.trails, full-resolution pixels); with sky,
+    its sky in cells for local normalization (astrocore.localnorm.sky_map)."""
     try:
         mosaic, meta, img, mask = _load_calibrated(path, group, cal_dir, deband=deband)
         dark_k = _CALIBS[cal_dir].last_dark_k
@@ -574,6 +575,9 @@ def measure(path: str, group: str, cal_dir: str, max_stars: int, sat_level: floa
         # how large each star looked when detected
         st["aflux"] = _stars.aperture_flux(lum, st["x"], st["y"], aperture)
         found = _find_trails(lum, valid, rgb, trail_opts)
+        if sky:
+            from . import localnorm
+            found["sky_map"] = localnorm.sky_map(rgb, valid)
         return {**found, "path": path, "ok": True, "stars": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
                                                     for k, v in st.items()},
                 "bg": bg, "noise": noise, "noise8": noise8, "noise_lum": float(st["noise"]), "fwhm": 2 * shape["fwhm"],
@@ -638,6 +642,16 @@ def trail_rows(fr: dict, job: dict, field: np.ndarray, m, full, y0: int, y1: int
     return mask_rows(t, m, full, y0, y1, 0.001)
 
 
+def normalise_frame(rgb: np.ndarray, fr: dict, ref_bg) -> np.ndarray:
+    """A frame's brightness matched to the reference's: x k (stack.normalise), then the reference's sky level per
+    colour, or with local normalization (fr["ln"], astrocore.localnorm) the reference's sky place by place."""
+    k = np.float32(fr["k"])
+    if fr.get("ln") is not None:
+        from . import localnorm
+        return localnorm.apply(rgb, fr["ln"], k)
+    return (rgb - np.asarray(fr["bg"], np.float32)) * k + np.asarray(ref_bg, np.float32)
+
+
 def accumulate(job: dict) -> dict:
     """Pass 1 (sums for mean and spread) or pass 2 (clipped sums) over a chunk of frames.
 
@@ -682,8 +696,7 @@ def accumulate(job: dict) -> dict:
         mosaic = None
         rgb = demosaic(img, meta["cfa"])
         img = None
-        k = np.float32(fr["k"])
-        rgb = (rgb - np.asarray(fr["bg"], np.float32)) * k + np.asarray(job["ref_bg"], np.float32)
+        rgb = normalise_frame(rgb, fr, job["ref_bg"])
         m = np.asarray(fr["m"], np.float64)
         rgb = warp_rows(rgb, m, full, y0, y1, job["interp"])
         cov = mask_rows(field, m, full, y0, y1, 0.999)
@@ -776,7 +789,8 @@ def _measure_group(cal_dir, gen, group, paths, rep, rows, ss, star_sigma):
     workers = plan("measure", manifest_pixels(rows), gen["workers"], cap=16, reporter=rep, what=f"{group}: measuring")
     with _workers.pool(max_workers=workers) as pool:
         futs = [pool.submit(measure, p, group, str(cal_dir), ss["max_stars"], ss["saturation_level"], star_sigma,
-                            aperture, bool(ss.get("deband_frames", True)), t_opts) for p in paths]
+                            aperture, bool(ss.get("deband_frames", True)), t_opts,
+                            ss.get("local_normalization", "off") != "off") for p in paths]
         for done, fut in enumerate(as_completed(futs), 1):
             r = fut.result()
             meas[r["path"]] = r
@@ -821,12 +835,25 @@ def _register_group(left_out, ok, ref, shape, ss, t_opts):
             left_out[m["path"]] = f"brightness ratio to the reference {k:.3g} (cloud?)"
             continue
         frames.append({"path": m["path"], "m": to_full_res(res["m"]).tolist(), "k": k, "bg": m["bg"],
+                       **_local_norm(m, ref, to_full_res(res["m"]), k, ss),
                        "noise_norm": float(np.median(m["noise"])) * k, "matches": res["matches"],
                        "rms_px": 2 * res["rms"], "rotation": res["rotation"], "scale": res["scale"],
                        "fwhm": m["fwhm"], "elong": m.get("elong"), "stars": int(m["stars"]["count"]),
                        "dark_k": m.get("dark_k"),
                        "banding": m.get("deband"), **({"trails": m.get("trails", [])} if t_opts else {})})
     return frames
+
+
+def _local_norm(m: dict, ref: dict, mm, k: float, ss: dict) -> dict:
+    """With stack.local_normalization, the frame's sky surface against the reference's (astrocore.localnorm):
+    {"ln": surface, "ln_spread": how much it varies, as a share of the sky}; {} when off or not possible."""
+    from . import localnorm
+    if "sky_map" not in m or "sky_map" not in ref:
+        return {}
+    surf = localnorm.correction(m["sky_map"], ref["sky_map"], mm, k, ss.get("local_normalization", "off"))
+    if surf is None:
+        return {}
+    return {"ln": surf, "ln_spread": localnorm.spread(surf, float(np.median(ref["bg"])))}
 
 
 WEIGHT_FORMULAS = {
@@ -1192,6 +1219,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, report, ss, t_fixed, t_mode, t_opts)
     _flatness_report(stack, valid, out_dir, group, images, report, rep)
     report["flat"] = flat_kind(cal_dir, group)
+    report["local_normalization"] = _ln_report(frames, ss, group, rep)
     write_json(out_dir / "report.json", report)
     rep.info(_summary_line(group, frames, total_exp, report, scale))
     return {"status": "ok", "group": group, "frames": len(frames), "left_out": len(left_out), "iso": iso,
@@ -1202,7 +1230,28 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
             "reference": Path(ref["path"]).name, "images": images, "out": str(out_dir), "calibration_check": cal_check,
             "trails": {k: report["trails"][k] for k in ("mode", "frames_with_trails", "trails", "masked_fraction")},
             "stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg"),
-            "notes": "synthetic flat (approximate)" if report["flat"] == "synthetic" else ""}
+            "notes": _stack_notes(report)}
+
+
+def _stack_notes(report: dict) -> str:
+    """stacks.csv's notes for a stack: what a reader should know before using it."""
+    return "synthetic flat (approximate)" if report.get("flat") == "synthetic" else ""
+
+
+def _ln_report(frames: list[dict], ss: dict, group: str, rep) -> dict:
+    """stack.local_normalization in the report: the mode, how many frames got a surface, and how much the frames'
+    gradients differed from the reference's (each surface's spread, a share of the sky); a log line when on."""
+    mode = ss.get("local_normalization", "off")
+    if mode == "off":
+        return {"mode": "off"}
+    sp = [f["ln_spread"] for f in frames if f.get("ln") is not None and math.isfinite(f.get("ln_spread", math.nan))]
+    out = {"mode": mode, "frames": len(sp), "of": len(frames),
+           "spread_median": round(float(np.median(sp)), 4) if sp else None,
+           "spread_max": round(float(np.max(sp)), 4) if sp else None}
+    rep.info(f"{group}: local normalization ({mode}) on {len(sp)} of {len(frames)} frames"
+             + (f"; their gradients differed from the reference's by {100 * out['spread_median']:.1f} % of the sky "
+                f"(at most {100 * out['spread_max']:.1f} %)" if sp else ""))
+    return out
 
 
 def flat_kind(cal_dir, group: str) -> str:
@@ -1241,8 +1290,9 @@ def _noise_report(bg_noise, one, frames) -> dict:
 
 
 def _frame_rows(frames) -> list[dict]:
-    """The report's frames, rounded, without their background models."""
-    return [{k: (round(v, 5) if isinstance(v, float) else v) for k, v in f.items() if k != "bg"} for f in frames]
+    """The report's frames, rounded, without their background models and local normalization surfaces."""
+    return [{k: (round(v, 5) if isinstance(v, float) else v) for k, v in f.items() if k not in ("bg", "ln")}
+            for f in frames]
 
 
 def _summary_line(group, frames, total_exp, report, scale) -> str:

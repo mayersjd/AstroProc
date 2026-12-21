@@ -840,6 +840,25 @@ def main() -> int:
         else:
             check(False, f"stack with drizzle ran (exit {code}, {dz_dir})")
 
+        # local normalization (stack.local_normalization, #331): every frame gets a sky surface, the stack's sky
+        # level stays the plain stack's
+        code = run_cli(["stack", *base, "--night", "2024-01-10", "--set", 'stack.local_normalization="smooth"'])
+        ln_dir = runs_of(b1)[-1] / "stacks" / "300mm_ISO800_30s"
+        if code == 0 and (ln_dir / "report.json").exists():
+            from deepskyproc.render import read_float
+            rl = json.loads((ln_dir / "report.json").read_text())
+            ln = rl.get("local_normalization") or {}
+            st0 = read_float(n1 / "stacks" / "300mm_ISO800_30s" / "stack_float32.tif")
+            stl = read_float(ln_dir / "stack_float32.tif")
+            core = (slice(60, -60), slice(60, -60))
+            lvl0, lvll = float(np.median(st0[core])), float(np.median(stl[core]))
+            check(ln.get("mode") == "smooth" and ln.get("frames") == ln.get("of") == rl["frames_used"]
+                  and ln.get("spread_median") is not None and abs(lvll / lvl0 - 1) < 0.05,
+                  f"local normalization: a surface on {ln.get('frames')} of {ln.get('of')} frames, gradients "
+                  f"{ln.get('spread_median')} of the sky apart, sky {lvl0:.4g} vs {lvll:.4g} without")
+        else:
+            check(False, f"stack with local normalization ran (exit {code}, {ln_dir})")
+
         # info and config contract
         import io
         import contextlib

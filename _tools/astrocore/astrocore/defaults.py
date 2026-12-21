@@ -93,6 +93,8 @@ DEFAULTS: dict = {
                                       # colour and lands where it falls on the finer grid; needs dithered frames
         "saturation_level": 0.85,     # raw level (fraction of clipping) treated as saturated
         "normalise": "stars",         # "stars" (matched star fluxes) or "background" (noise scale)
+        "local_normalization": "off", # each frame's sky matched to the reference's place by place, so a gradient that
+                                      # moves during the night averages out: "off", "plane", "quadratic" or "smooth"
         "weights": "noise",           # "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count) or "equal"
         "pattern_removal": True,      # measure the fixed sensor pattern from the lights and remove it
                                       # (stops 'walking noise' streaks when frames drift without dithering)

@@ -387,6 +387,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `stack.drizzle` | `"off"` | Bayer drizzle for undersampled fields (short lenses, big pixels): "off", or the stack's scale, 1.5 or 2 (x the sensor's pixels). Each raw sample keeps its own colour and lands where it falls on the finer grid; needs dithered frames. Choices: `"off"`, `1.5`, `2`. |
 | `stack.saturation_level` | `0.85` | Raw level (fraction of clipping) treated as saturated |
 | `stack.normalise` | `"stars"` | "stars" (matched star fluxes) or "background" (noise scale). Choices: `"stars"`, `"background"`. |
+| `stack.local_normalization` | `"off"` | Each frame's sky matched to the reference's place by place, so a gradient that moves during the night averages out: "off", "plane", "quadratic" or "smooth". Choices: `"off"`, `"plane"`, `"quadratic"`, `"smooth"`. |
 | `stack.weights` | `"noise"` | "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count) or "equal". Choices: `"noise"`, `"quality"`, `"equal"`. |
 | `stack.pattern_removal` | `true` | Measure the fixed sensor pattern from the lights and remove it (stops 'walking noise' streaks when frames drift without dithering) |
 | `stack.pattern_frames` | `24` | Frames used to measure it (memory: ~16 MB each) |
