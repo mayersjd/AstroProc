@@ -87,6 +87,43 @@ def shadow_check(path: Path, lay: dict) -> None:
     assert lit_in < 0.05 and dark_out < 0.05, (lit_in, dark_out)
 
 
+def model_check(out: Path, tl: dict) -> None:
+    """The smooth timelapse's shadow between photographs (#320): frames between moments are rendered and
+    marked, the photographs' own frames aren't; and the model, fitted to every moment but one partial
+    moment, draws that moment's Moon: its brightness and its shadow's edge."""
+    from eclipseproc import imaging, lunar_timelapse as LT, shadowmodel
+    from eclipseproc.sessions import resolve_composite, resolve_lunar
+    rep = json.loads((out / "timelapse" / "report.json").read_text())
+    n_r = sum(e["rendered"] for e in tl["smooth"])
+    print(f"smooth: {n_r} of {len(tl['smooth'])} frames rendered from the shadow model, gains "
+          f"{min(rep['shadow_model']['gains']):.2f}-{max(rep['shadow_model']['gains']):.2f}")
+    assert rep["shadow_model"] and 0.3 * len(tl["smooth"]) < n_r < 0.95 * len(tl["smooth"]), n_r
+    assert not any(e["rendered"] for e in tl["stepping"])
+    ldir, cdir = resolve_lunar(out), resolve_composite(out)
+    lrep = json.loads((ldir / "report.json").read_text())
+    comp = json.loads((cdir / "report.json").read_text())
+    offset = dt.timedelta(seconds=comp["clock"]["camera_minus_utc_s"])
+    cam = LT._camera_angle(comp)
+    moms = LT._moments(lrep, comp, ldir, offset)
+    for m in moms:
+        m["_mat"] = LT._tile_matrix("north", cam, m, None, 0.0)
+    inp = LT.model_inputs(moms, lrep, {"W": 960, "H": 540, "r_out": 100.0, "cam": cam})
+    k = min(range(len(moms)), key=lambda i: abs((moms[i]["coverage"] or 0) - 0.5))
+    keep = [i for i in range(len(moms)) if i != k]
+    model = shadowmodel.fit([inp["lins"][i] for i in keep], [inp["xs"][i] for i in keep], inp["disc"])
+    secs = [(moms[i]["t_utc"] - moms[0]["t_utc"]).total_seconds() for i in keep]
+    gain = float(np.interp((moms[k]["t_utc"] - moms[0]["t_utc"]).total_seconds(), secs, model.gains))
+    disc = inp["disc"]
+    pred = imaging.luminance(model.render(inp["xs"][k], gain))[disc]
+    true = imaging.luminance(inp["lins"][k])[disc]
+    lit = imaging.luminance(model.albedo)[disc] * gain
+    err = float(np.median(np.abs(pred - true) / np.maximum(true, 1e-9)))
+    cov_p, cov_t = float((pred < lit / 30).mean()), float((true < lit / 30).mean())
+    print(f"shadow model, moment {moms[k]['idx']} left out ({moms[k]['coverage']:.2f} in the umbra): drawn within "
+          f"{err:.1%} of the photograph (median), shadowed part {cov_p:.3f} drawn, {cov_t:.3f} photographed")
+    assert err < 0.12 and abs(cov_p - cov_t) < 0.03, (err, cov_p, cov_t)
+
+
 def main() -> None:
     keep = (Path(sys.argv[sys.argv.index("--keep") + 1]) if "--keep" in sys.argv  # dev/compare_runs.py check
             else Path(sys.argv[1]) if len(sys.argv) > 1 else None)
@@ -210,6 +247,7 @@ def main() -> None:
         assert first_tot["time"][:5] in (u2_local, (sim.ecl["U2"] - dt.timedelta(hours=5, minutes=-1)).strftime("%H:%M"))
         assert any("in Earth's umbra" in t["phase"] for t in texts) and any(t["phase"] == "Penumbral eclipse"
                                                                             for t in texts)
+        model_check(out, tl)
     print("lunar check passed")
 
 

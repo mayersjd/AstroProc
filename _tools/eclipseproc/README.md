@@ -364,6 +364,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `timelapse.step_dissolve_frames` | `3` | Stepping version: video frames dissolving into the next stack (0 = hard cut). |
 | `timelapse.frames_per_step` | `6` | Photographs stacked into each short stack (less noise, less detail in motion). |
 | `timelapse.centre_stack_s` | `4.0` | Annular eclipse: ring-of-fire and contact frames taken within this many seconds are stacked together (the ring changes quickly near the contacts). |
+| `timelapse.lunar_model` | `true` | Lunar eclipse, smooth version: between the photographs, draw Earth's shadow where it was at each instant, from a model of the shadow fitted to the photographs (the frames are marked as rendered). Off: each photo is held and dissolves into the next. |
+| `timelapse.lunar_photo_hold` | `0.15` | Lunar eclipse, smooth version with the shadow model: each photograph is shown for this fraction of the time to its neighbours on either side, then the model's frames take over. |
 | `timelapse.lunar_dissolve` | `0.25` | Lunar eclipse, smooth version: each photo is held and dissolves into the next over this fraction of the time between them (1 = a continuous cross-fade). |
 | `timelapse.max_steps_per_burst` | `4` | A burst of partial-phase frames gives at most this many stacks. |
 | `timelapse.burst_gap_s` | `30` | Frames further apart than this many seconds start a new burst. |

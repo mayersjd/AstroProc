@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.14.0
+
+- **A lunar eclipse's smooth timelapse draws Earth's shadow between the photographs** (#320). Each moment's photograph is held for `timelapse.lunar_photo_hold` (0.15) of the gap on either side. In between, the shadow is drawn where the ephemeris puts it at that instant, from a model fitted to the photographs (`shadowmodel.py`): the sunlit Moon pixel by pixel, how much light is left at each distance from the shadow's axis in each colour, and each moment's overall brightness. Those frames are marked as rendered, and `timeline.json` and the report say how many. Before, each photo was held and dissolved into the next, so the shadow jumped. `timelapse.lunar_model` turns it off, and it is skipped without the camera's clock and angle. On the synthetic eclipse, fitted without a moment 58 % in the umbra, the model draws that moment within 3.3 % of the photograph (median), with its shadowed part 0.503 of the disc against 0.524.
+
 ## 1.13.0
 
 - **The Earth's-shadow composite** (#319): a lunar eclipse's composite stage also writes `phases_shadow` (.tif, .jpg), every moment where the Moon was against the centre of Earth's shadow, north up and on one brightness scale, so the shadowed parts together draw the umbra's outline. `composite.lunar_shadow` draws the ephemeris umbra as a thin circle ("outline", the default), leaves it out ("plain") or doesn't make the picture ("off"). It needs the camera's clock and its angle on the sky, which the composite already finds; without them it is skipped with a warning. On the synthetic eclipse, the Moons brighten most steeply within 2.5 % of the umbra's radius, and none of the Moon just inside it is sunlit.

@@ -137,7 +137,9 @@ DEFAULTS: dict = {
         "step_dissolve_frames": 3,    # ...then this many frames dissolving into the next stack
         "frames_per_step": 6,         # frames stacked into each short stack
         "centre_stack_s": 4.0,
-        "lunar_dissolve": 0.25,       # lunar eclipse, smooth version: dissolve over this fraction of each gap        # annular eclipse: ring-of-fire frames within this many s share a stack
+        "lunar_model": True,          # lunar eclipse, smooth version: the shadow between photos drawn from a model
+        "lunar_photo_hold": 0.15,     # ...each photo held for this fraction of the gap on either side
+        "lunar_dissolve": 0.25,       # ...without the model: dissolve over this fraction of each gap        # annular eclipse: ring-of-fire frames within this many s share a stack
         "max_steps_per_burst": 4,     # a burst of partial-phase frames gives at most this many stacks
         "burst_gap_s": 30,            # frames further apart than this start a new burst
         "sun_radius": 0.18,           # the Sun's radius as a fraction of the video's height
@@ -269,6 +271,8 @@ HELP: dict = {
     "timelapse.step_dissolve_frames": "Stepping version: video frames dissolving into the next stack (0 = hard cut).",
     "timelapse.frames_per_step": "Photographs stacked into each short stack (less noise, less detail in motion).",
     "timelapse.centre_stack_s": "Annular eclipse: ring-of-fire and contact frames taken within this many seconds are stacked together (the ring changes quickly near the contacts).",
+    "timelapse.lunar_model": "Lunar eclipse, smooth version: between the photographs, draw Earth's shadow where it was at each instant, from a model of the shadow fitted to the photographs (the frames are marked as rendered). Off: each photo is held and dissolves into the next.",
+    "timelapse.lunar_photo_hold": "Lunar eclipse, smooth version with the shadow model: each photograph is shown for this fraction of the time to its neighbours on either side, then the model's frames take over.",
     "timelapse.lunar_dissolve": "Lunar eclipse, smooth version: each photo is held and dissolves into the next over this fraction of the time between them (1 = a continuous cross-fade).",
     "timelapse.max_steps_per_burst": "A burst of partial-phase frames gives at most this many stacks.",
     "timelapse.burst_gap_s": "Frames further apart than this many seconds start a new burst.",
