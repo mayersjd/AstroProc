@@ -167,10 +167,6 @@ an issue.
   (for large stacks) and generalized extreme studentized deviate (ESD, for small ones), picked by frame
   count when `stack.rejection` is `auto`. The stacks use leave-one-out sigma clipping with Student-t
   limits today. In PixInsight, Siril and DeepSkyStacker.
-- **idea (tier 1, effort M): local normalization per frame.** (#331) Match each frame's local brightness and
-  gradient to a reference before stacking, so a gradient that moves during the night (the Moon rising,
-  twilight) averages out instead of leaving a trace. PixInsight LocalNormalization and APP's local
-  normalization correction. `integrate.gradient_match` does this between stacks only.
 - **idea (tier 2, effort M): lens and field distortion in registration.** Fit a SIP polynomial to the
   plate solve and use it when aligning, so wide lenses and big fields line up to the edges. Siril 1.4
   and APP do this. The WCS is already written into the FITS output; needed by *fields and focal lengths
