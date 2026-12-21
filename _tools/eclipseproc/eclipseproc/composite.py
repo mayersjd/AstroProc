@@ -305,6 +305,9 @@ def display_matrix(cam: dict | None, t_utc, mode: str, q_deg: float) -> np.ndarr
 
 # --------------------------------------------------------------------------- clock
 
+MIN_CLOCK_PHASES = 5     # phases with a usable Moon fit that a refinement of the clock needs
+
+
 def solve_clock(phases: list[dict], site: dict, offset0: dt.timedelta, span_s: float = 240.0) -> tuple[dt.timedelta, float]:
     """Refine camera offset so the measured Sun-Moon separations match the ephemeris.
 
@@ -312,10 +315,11 @@ def solve_clock(phases: list[dict], site: dict, offset0: dt.timedelta, span_s: f
     out, and the rest are combined with a Huber loss, so one bad fit cannot
     drag the clock (a squared loss let a single 0.06-radius outlier move it 15 s).
     A shift smaller than twice its own standard error (_clock_error_s) is not
-    made: the starting offset stands.
+    made: the starting offset stands. Nor is any shift from fewer than MIN_CLOCK_PHASES phases with
+    a Moon fit (a short lens's 4 phases moved a right clock by 47 s on one platform, #318).
     """
     use = [p for p in phases if p.get("sep_rs") is not None]
-    if len(use) < 3:
+    if len(use) < MIN_CLOCK_PHASES:
         return offset0, float("nan")
 
     def resid(ds):
@@ -336,7 +340,7 @@ def solve_clock(phases: list[dict], site: dict, offset0: dt.timedelta, span_s: f
     for p, k in zip(use, keep, strict=True):
         p["clock_outlier"] = not bool(k)
     use = [p for p, k in zip(use, keep, strict=True) if k]
-    if len(use) < 3:
+    if len(use) < MIN_CLOCK_PHASES:
         return offset0, float("nan")
     delta = 0.01
 
