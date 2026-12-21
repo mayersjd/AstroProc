@@ -8,6 +8,7 @@ returns None and nothing is shown.
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 from .runs import human_size
@@ -37,8 +38,32 @@ class Usage:
                 f"{human_size(self.memory)} of its {human_size(self.total_memory)} of memory.")
 
 
+def _exe(p) -> str:
+    try:
+        return p.exe()
+    except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+        return ""
+
+
 def available() -> bool:
     return psutil is not None
+
+
+# Windows' helpers that run beside a program rather than as its work: the console host each console program
+# gets, and a virtual environment's python.exe, which only starts the real Python as its child. They are
+# measured with the rest but not counted as worker processes (#227: 2 workers showed as 4 on Windows).
+HELPERS = {"conhost.exe"}
+
+
+def is_helper(name: str, exe: str = "", children: int = 0) -> bool:
+    """Is this process one of Windows' helpers (HELPERS, or a venv's python.exe starting its one child)?"""
+    if name.lower() in HELPERS:
+        return True
+    if children == 1 and name.lower() in ("python.exe", "pythonw.exe") and exe:
+        scripts = os.path.dirname(exe)
+        return os.path.basename(scripts).lower() == "scripts" and os.path.isfile(
+            os.path.join(os.path.dirname(scripts), "pyvenv.cfg"))
+    return False
 
 
 class UsageMeter:
@@ -81,10 +106,11 @@ class UsageMeter:
                 p = self._proc(p.pid)
                 cpu += p.cpu_percent(None)
                 mem += p.memory_info().rss
+                helper = os.name == "nt" and is_helper(p.name(), _exe(p), len(p.children()))
             except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
                 continue
             alive.add(p.pid)
-            n += 1
+            n += not helper
         for gone in set(self._procs) - alive:       # finished workers are dropped
             del self._procs[gone]
         if not n:
