@@ -218,9 +218,6 @@ serve as regression data for telling a comet from a star.
   movers, brightness changes of variables or supernovae, a Minor Planet Center report. The aperture
   photometry and Gaia zero point here do the hard part, but reports need astrometry good enough for the
   MPC and an observatory code.
-- **idea (tier 1, effort M): one `accumulate` for deepskyproc's and cometproc's stacks.** (#333) The two per-frame loops share the
-  band driver (`two_pass`) but differ in the comet and star exclusions, the animation sums, the
-  throughput map and single-precision sums; one loop with options would replace two.
 - Also shared with deepskyproc: result diagnostics and known objects in the picture (see *deepskyproc*).
 
 ## planetproc

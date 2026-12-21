@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.1
+
+- Internal (#333): deepskyproc's and cometproc's stacks share one per-frame loop, `stack.accumulate`, with options for cometproc's needs (`transform`, `patterns`, `exclusions`, `noise_floor`, the animation sums); the frame's exclusions (`stack.exclusion`) moved here from cometproc. Both stacks' sums are the same to the bit (checked on made-up frames, whole and in bands, and cometproc's synthetic run compared file by file). Results are unchanged.
+
 ## 1.31.0
 
 - **Local normalization per frame** (#331), new module `localnorm` and setting `stack.local_normalization`: "off" (the default, as before), "plane", "quadratic" or "smooth". While each frame is measured its sky is kept per colour in cells of 64 x 64 pixels (medians, so the stars drop out); after registration the reference's cells are read where the frame's land, the difference from the frame (scaled by its brightness factor) is fitted by the chosen surface (the nebula cancels in it), and that surface takes the place of the single offset per colour when the frame is stacked, plain or drizzled. A gradient that moves during the night (the Moon rising, twilight) then averages out instead of leaving a trace. Each frame's row in `report.json` gains `ln_spread` (how much its gradient differed from the reference's, as a share of the sky), the report a `local_normalization` summary, and the log a line. Results change only with the setting on.
