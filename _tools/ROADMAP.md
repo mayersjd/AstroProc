@@ -314,10 +314,6 @@ captures only so far.
 
 - **queued: labels.** (#325) The named features near the terminator from a small bundled catalogue, and an
   optional labelled picture (the report gives the colongitude and libration to place them).
-- **queued: earthshine, the rest.** (#326) `lunarproc earthshine RUN RUN…` now merges runs of a crescent at
-  different exposures, so the earthlit part and the sunlit crescent show together. Still to do: finding
-  which captures of a night are one bracket (so a run makes the picture without naming the runs), and
-  turning it to north as the run's own pictures are.
 - **idea (tier 3, effort M): a lunation sequence.** Captures from several nights aligned for libration and shown as the
   phases across a month.
 - **idea (tier 2, effort M): planning in astroplan.** When a chosen feature is on the terminator (colongitude), and the best
