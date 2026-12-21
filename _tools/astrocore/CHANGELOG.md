@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.1
+
+- **Fix** ([#50](https://github.com/mayersjd/AstroProc/issues/50)): on Windows, a stand-in program (`astrocore.standin`, used by the tests in place of ASTAP and StarNet) now starts when Python or the folder has characters outside ASCII in its path, also hidden (`CREATE_NO_WINDOW`, as plate solving starts ASTAP). Its `.cmd` file holds only ASCII: it finds its script beside itself and names such a Python by its short path, or through an environment variable. Results are unchanged.
+
 ## 1.28.0
 
 - `astrocore.lucky.teach`: references made from hand-processed pictures for the Sun and Moon tools (each tool's `fit` command, from `discargs.add_fit_parser`): the settings of the tool's own finish that reproduce a hand-made picture best, averaged per kind of light, and `with_reference` to start a capture's finish from them (#321, #324).
