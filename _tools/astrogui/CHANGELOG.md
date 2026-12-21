@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.35.0
+
+- A results gallery (#80): **Gallery** in the Results tab shows one 200 px tile per session (a target on a night, or a capture) with its cover picture, target, date and tool, filtered by tool, target and date. A tile opens its newest run in **Folders**, and its menu lists the earlier runs. The cover is the picture you chose with **Use as cover**, else the tool's, else the tool's usual main picture. The tab opens on the view you used last.
+
 ## 1.34.1
 
 - **Fix** ([#850](https://github.com/mayersjd/AstroProc/issues/850)): on Windows, the CPU and memory in the status bar no longer counts the console host or a `.venv`'s `python.exe` launcher as worker processes, so a run with 2 workers says 2, not 4. Their use is still added in.

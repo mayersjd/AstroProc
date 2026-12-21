@@ -160,6 +160,22 @@ was chosen or no results exist yet, the tab says why there is nothing to show.
 All results are in one place, `<photo library>/_processed`, by object and date; each run is a folder
 stamped with its date, time and version [[11](#ref-astrogui-runs-find_runs)].
 
+**Gallery** and **Folders** at the top switch between two views of the same runs, and the tab opens on the
+one you used last.
+
+- **Gallery** shows one tile per session: a target on one night, or one capture. A tile is about 200 px,
+  with the session's cover picture and its target, date and tool under it. Runs of the same session again
+  show once, by the newest; right-click a tile for its earlier runs. **Show** filters the tiles by tool, by a
+  part of the target's name, and by year, month or day (`2026`, `2026-11`, `2026-11-12`). Double-click a
+  tile, or press Enter, to see its newest run in Folders.
+- **The cover** is the picture you chose, else the one the tool named as the run's cover, else the tool's
+  usual main picture (the finished JPEG for deep sky and comets, the corona for an eclipse, the final
+  picture for the planets, the Sun and the Moon, `best_night.png` for the planner), else the largest JPEG
+  in `finished`. In Folders, right-click a picture and pick **Use as cover** to show it on its session's
+  tile; **Reset to automatic cover** undoes it. Your choice is kept in AstroProc's settings, relative to
+  the photo library, so it survives moving the library, and nothing is written into `_processed`.
+- **Folders** is the folder tree, Latest runs, and a run's summary, note, pictures and files, as below.
+
 - **Latest runs** lists the newest runs of every tool, newest first. When a run ends, **Show results**
   in the status bar opens its folder.
 - **This run produced** says when the run was made and with which version, how many pictures it made,
