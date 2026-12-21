@@ -140,6 +140,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `ring/ring_natural.jpg`, `ring_enhanced.jpg`, `beads_C2.jpg`, `beads_C3.jpg` | An annular eclipse's ring of fire and beads |
 | `composite/phases_sky.jpg` | The phases along the Sun's real track across your sky |
 | `composite/phases_arc.jpg` | The phases on an arc around the centre |
+| `composite/phases_shadow.jpg` | A lunar eclipse's Moons against Earth's shadow, drawing the umbra's edge |
 | `timelapse/*_stepping.mp4` and `.gif` | Photographs only, the gaps between bursts cut out |
 | `timelapse/*_smooth.mp4` and `.gif` | An even clock, with frames rendered where no photograph is near |
 
