@@ -97,6 +97,19 @@ check(tl == "Took 1 h 05 min: inventory 12.3 s, stack 3 min 05 s, finish 1 h 02 
 (run_b / "stage_times.json").write_text("{not json")
 check(runs.summarize(run_b, proc).stage_times == [], "an unreadable stage_times.json is left out")
 (run_b / "stage_times.json").unlink()
+# a synthetic flat (#330) is named in the summary, approximate
+(run_b / "calibration").mkdir()
+(run_b / "calibration" / "calibration.json").write_text(json.dumps({"groups": {
+    "lights_2": {"flat": "x.npy", "synthetic_flat": {"used": True}}, "lights_1": {"flat": None},
+    "lights_3": {"flat": None, "synthetic_flat": {"used": False, "why": "almost no vignetting"}}}}))
+sf = runs.summarize(run_b / "finished", proc)
+check(sf.synthetic_flats == ["lights_2"] and runs.summary_lines(sf)[-1]
+      == "Synthetic flat (approximate, fitted to the lights' sky): lights_2",
+      f"the groups with a synthetic flat are named ({runs.summary_lines(sf)[-1]})")
+(run_b / "calibration" / "calibration.json").write_text("{not json")
+check(runs.summarize(run_b, proc).synthetic_flats == [], "an unreadable calibration.json names none")
+(run_b / "calibration" / "calibration.json").unlink()
+(run_b / "calibration").rmdir()
 
 # ---------------------------------------------------------------- a note on a run (#219)
 before = runs.summarize(run_a, proc)

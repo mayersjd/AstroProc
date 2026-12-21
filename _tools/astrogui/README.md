@@ -179,7 +179,8 @@ one you used last.
 - **Latest runs** lists the newest runs of every tool, newest first. When a run ends, **Show results**
   in the status bar opens its folder.
 - **This run produced** says when the run was made and with which version, how many pictures it made,
-  its other files, its size, how long it took, stage by stage, and how many gear warnings it gave.
+  its other files, its size, how long it took, stage by stage, how many gear warnings it gave, and
+  which light groups had only a synthetic flat (approximate, `calibrate.synthetic_flat`).
 - **Your note**: **Add note…** keeps a note of your own on a run, such as what you changed or how it came
   out, in `note.txt` in the run's folder. It shows under the summary and in the Latest runs list's
   tooltip; **Edit note…** changes it, and an empty note removes it.
