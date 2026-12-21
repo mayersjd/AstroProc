@@ -4,7 +4,7 @@ AstroProc (the window, `_tools/astrogui`). Newest first.
 
 ## 1.34.1
 
-- **Fix** ([#850](https://github.com/mayersjd/AstroProc/issues/850)): on Windows, the CPU and memory in the status bar no longer counts the console host, the Python launcher (`py.exe`) a `.venv`'s `python.exe` launcher, or any other launcher that starts the real Python with its own arguments, as worker processes, so a run with 2 workers says 2, not 4. Their use is still added in.
+- **Fix** ([#850](https://github.com/mayersjd/AstroProc/issues/850)): on Windows, the CPU and memory in the status bar no longer counts the console host, the Python launcher (`py.exe`) a `.venv`'s `python.exe` launcher, or any other launcher that starts the real Python with its own arguments (its own console host aside), as worker processes, so a run with 2 workers says 2, not 4. Their use is still added in.
 
 ## 1.34.0
 
