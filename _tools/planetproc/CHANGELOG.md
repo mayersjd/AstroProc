@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.13.1
+
+- An overexposed capture is listed after the other captures of its night in `_processed/index.html`, marked **Overexposed** with its warning, so a better capture of the same night comes first; nothing is left out (#311).
+
 ## 1.13.0
 
 - New `planetproc nights RESULT RESULT…`: derotated results of Mars from several nights are put on the
