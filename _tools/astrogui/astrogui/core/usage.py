@@ -45,6 +45,13 @@ def _exe(p) -> str:
         return ""
 
 
+def _name(p) -> str:
+    try:
+        return p.name().lower()
+    except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+        return ""
+
+
 def available() -> bool:
     return psutil is not None
 
@@ -127,7 +134,9 @@ class UsageMeter:
                 p = self._proc(p.pid)
                 cpu += p.cpu_percent(None)
                 mem += p.memory_info().rss
-                kids = p.children() if os.name == "nt" else []
+                # a console program's console host is its child too (py.exe's, seen on Windows CI, #850): not
+                # one that the launcher starts, so it doesn't count against "its one child"
+                kids = [k for k in p.children() if _name(k) not in HELPERS] if os.name == "nt" else []
                 helper = os.name == "nt" and is_helper(p.name(), _exe(p), len(kids), _cmd(p),
                                                        _cmd(kids[0]) if len(kids) == 1 else None)
             except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
