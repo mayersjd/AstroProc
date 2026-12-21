@@ -215,7 +215,7 @@ def test_integrate_helpers():
     stars, _ = _star_field(h, w, 60, rng)
     img += stars[..., None]
     cover = np.ones((h, w), np.float32)
-    out, info = integrate.colour_vignetting(img, cover)
+    out, info = integrate.colour_vignetting(img.copy(), cover)      # in place: a copy, to compare with
     corner = (r2 > 0.8)
     centre = (r2 < 0.1)
     rg_c = float(np.median((out[..., 0] / out[..., 1])[corner])) / float(np.median((out[..., 0] / out[..., 1])[centre]))
@@ -261,7 +261,69 @@ def test_integrate_helpers():
     check("...and not when it doesn't", not bad["ok"] and not other["ok"])
 
 
+def _integration_stack(d: Path, h: int, w: int, stars, dx: float, dy: float, k: float, seed: int,
+                       part: bool = False, core: bool = False) -> None:
+    """A night's stack for the integration: a sky, the same stars shifted and scaled, its maps."""
+    from astrocore import render
+    d.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+    img = np.full((h, w, 3), 0.02, np.float32) + rng.normal(0, 0.002, (h, w, 3)).astype(np.float32)
+    yy, xx = np.mgrid[-4:5, -4:5]
+    for y, x, f in zip(stars[0] + dy, stars[1] + dx, stars[2], strict=True):
+        iy, ix = int(y), int(x)
+        if 5 <= iy < h - 5 and 5 <= ix < w - 5:
+            g = np.exp(-((yy - (y - iy)) ** 2 + (xx - (x - ix)) ** 2) / (2 * 1.5 ** 2)) * f * k
+            img[iy - 4:iy + 5, ix - 4:ix + 5] += g[..., None].astype(np.float32)
+    cov, sat = np.ones((h, w), np.float32), np.zeros((h, w), np.float32)
+    if part:                                  # this night covers part of the field only
+        cov[:, int(0.7 * w):] = 0
+        img[:, int(0.7 * w):] = 0
+    if core:                                  # and this one has a saturated core
+        sat[h // 3:h // 3 + 40, w // 3:w // 3 + 40] = 1.0
+        img[h // 3:h // 3 + 40, w // 3:w // 3 + 40] = 1.5
+    render.write_float(d / "stack_float32.tif", img)
+    np.savez_compressed(d / "maps.npz", coverage=cov.astype(np.float16), saturated=sat.astype(np.float16),
+                        throughput=np.ones((h, w), np.float16))
+
+
+def test_integration_memory():
+    """Integrating three nights holds about 190 bytes a pixel at its peak (#328), from about 310: each
+    stack's own arrays are let go before the next is read, the sums and the brightest value are added to
+    in place, the colour vignetting is taken out in place, a polynomial sky is drawn in bands of rows, and
+    the sums are let go before the files are written. Measured with tracemalloc (numpy reports its arrays
+    to it), on a frame under 2400 px wide, where the sky matching works at full size."""
+    import copy
+    import tracemalloc
+    from deepskyproc import integrate
+    from deepskyproc.config import DEFAULTS
+
+    class Quiet:
+        def info(self, *a, **k):
+            pass
+        warning = progress = info
+
+    h, w = 1200, 1800                  # (smaller frames carry fixed costs: their colour map is full size)
+    rng = np.random.default_rng(1)
+    stars = (rng.uniform(20, h - 20, 600), rng.uniform(20, w - 20, 600), rng.uniform(0.02, 0.6, 600))
+    with tempfile.TemporaryDirectory() as td:
+        entries = []
+        for i, (dx, dy, k) in enumerate([(0, 0, 1.0), (3.2, -2.1, 0.8), (-5.5, 4.0, 1.2)]):
+            d = Path(td) / f"n{i}" / "g"
+            _integration_stack(d, h, w, stars, dx, dy, k, 10 + i, part=i == 1, core=i == 2)
+            entries.append({"night": f"n{i}", "group": "g", "dir": str(d), "iso": 800, "exposure_s": 60.0,
+                            "total_exposure_s": 3600.0 - i * 100, "frames": 60, "fwhm_px": 3.0})
+        tracemalloc.start()
+        try:
+            r = integrate.integrate_optics("lens", entries, Path(td) / "out", copy.deepcopy(DEFAULTS), Quiet())
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+    check("integration: three nights in", r["status"] == "ok" and r["stacks"] == 3, str(r.get("stacks")))
+    check("integration: peak memory under 210 bytes a pixel", peak / (h * w) < 210, f"{peak / (h * w):.0f}")
+
+
 if __name__ == "__main__":
+    test_integration_memory()
     test_integrate_helpers()
     test_astrocore()
     test_folders()
