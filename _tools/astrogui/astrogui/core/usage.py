@@ -51,13 +51,15 @@ def available() -> bool:
 
 # Windows' helpers that run beside a program rather than as its work: the console host each console program
 # gets, and a virtual environment's python.exe, which only starts the real Python as its child. They are
-# measured with the rest but not counted as worker processes (#227: 2 workers showed as 4 on Windows).
+# measured with the rest but not counted as worker processes (#227: 2 workers showed as 4 on Windows). So is
+# the Python launcher (py.exe) that AstroProc starts a tool with when it has no .venv.
 HELPERS = {"conhost.exe"}
+LAUNCHERS = {"py.exe", "pyw.exe"}     # Windows' Python launcher: it starts the Python it picks as its one child
 
 
 def is_helper(name: str, exe: str = "", children: int = 0) -> bool:
     """Is this process one of Windows' helpers (HELPERS, or a venv's python.exe starting its one child)?"""
-    if name.lower() in HELPERS:
+    if name.lower() in HELPERS or (name.lower() in LAUNCHERS and children == 1):
         return True
     if children == 1 and name.lower() in ("python.exe", "pythonw.exe") and exe:
         scripts = os.path.dirname(exe)

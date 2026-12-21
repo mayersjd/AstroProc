@@ -75,6 +75,8 @@ venv = Path(tempfile.mkdtemp(prefix="venv_")) / ".venv"
 (venv / "Scripts").mkdir(parents=True)
 (venv / "pyvenv.cfg").write_text("home = C:\\Python313\n")
 launcher = str(venv / "Scripts" / "python.exe")
+check(usage.is_helper("py.exe", "", 1) and not usage.is_helper("py.exe", "", 0),
+      "Windows' Python launcher starting the tool isn't counted either")
 check(usage.is_helper("conhost.exe") and usage.is_helper("python.exe", launcher, 1),
       "Windows' console host and a .venv's python.exe starting the real one aren't counted as workers")
 check(not usage.is_helper("python.exe", launcher, 0) and not usage.is_helper("python.exe", launcher, 2)
