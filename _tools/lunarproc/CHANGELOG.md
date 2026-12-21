@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.7.0
+
+- A run merges a crescent's bracketed exposures by itself (#326): after its captures, `run` and `process` look for crescents through the same filter taken minutes apart at different exposures (settings `earthshine.*`) and merge each set into an `earthshine_processed-*` folder beside the runs, turned to the Moon's north like the run's own pictures.
+
 ## 0.6.0
 
 - New `lunarproc earthshine RUN RUN…`: runs of one crescent taken at different exposures are merged into one
