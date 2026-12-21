@@ -154,6 +154,7 @@ class ResultsPanel(QWidget):
         self.gallery = GalleryView()
         self.gallery.run_opened.connect(self.open_run)
         self.gallery.cover_reset.connect(self.reset_cover)
+        self.gallery.compare_requested.connect(self.compare_from_gallery)
         self.pages.addWidget(self.gallery)
         split = QSplitter(Qt.Orientation.Horizontal)
         self.model = QFileSystemModel(self)
@@ -224,9 +225,9 @@ class ResultsPanel(QWidget):
         if ic is not None:
             self.star_btn.setIcon(ic)
         self.star_btn.toggled.connect(self.set_star)
-        self.compare_btn = QPushButton("Compare settings…")
-        self.compare_btn.setToolTip("Which settings differ between this run and another run of the same target, "
-                                    "from what each run's report.json recorded")
+        self.compare_btn = QPushButton("Compare…")
+        self.compare_btn.setToolTip("This run beside another run of the same target: their pictures with a "
+                                    "before/after slider, and the settings that differ (#213)")
         self.compare_btn.clicked.connect(self.compare_settings)
         self.frames_btn = QPushButton("Frames…")
         self.frames_btn.setToolTip("Step through the run's light frames with their grades and why a frame was "
@@ -424,6 +425,11 @@ class ResultsPanel(QWidget):
     def restore_view(self) -> None:
         """The view chosen last time (the main window calls this once it has given the settings)."""
         self.set_view(self._setting("results_view", "Folders"))
+
+    def compare_from_gallery(self, folder: str):
+        """A tile's Compare with another run…: its newest run in Folders, then the comparison."""
+        self.open_run(folder)
+        return self.compare_settings()
 
     def open_run(self, folder: str) -> None:
         """A tile opened: its run in the Folders view."""
@@ -709,8 +715,8 @@ class ResultsPanel(QWidget):
         return dlg
 
     def compare_settings(self, other: Path | None = None):
-        """Compare the settings of the run shown with another run of the same target (chosen from a list unless
-        `other` is given); returns the dialog, or None."""
+        """Compare the run shown with another run of the same target (chosen from a list unless `other` is
+        given): their pictures and the settings that differ (#199, #213); returns the dialog, or None."""
         from ..core import settingsdiff
         from .compare_dialog import CompareDialog
         if self._note_run is None or self.root is None or self.tools_dir is None:
@@ -722,18 +728,18 @@ class ResultsPanel(QWidget):
         if other is not None:
             pick = runs.parse_run(Path(other), self.root)
         elif not others:
-            QMessageBox.information(self, "Compare settings", f"There is no other run of {run.obj} to compare "
+            QMessageBox.information(self, "Compare runs", f"There is no other run of {run.obj} to compare "
                                     "this one with yet.")
             return None
         else:
             labels = [r.label for r in others]
-            text, ok = QInputDialog.getItem(self, "Compare settings", f"Compare {run.label} with:", labels, 0, False)
+            text, ok = QInputDialog.getItem(self, "Compare runs", f"Compare {run.label} with:", labels, 0, False)
             if not ok:
                 return None
             pick = others[labels.index(text)]
         if pick is None:
             return None
-        dlg = CompareDialog(self.tools_dir, run, pick, self)
+        dlg = CompareDialog(self.tools_dir, run, pick, self, processed=self.root)
         dlg.show()
         return dlg
 

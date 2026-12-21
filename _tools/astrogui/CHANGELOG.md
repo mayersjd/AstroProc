@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.36.0
+
+- Compare two runs of one target (#213): **Compare…** in the Results tab (it was Compare settings…) now shows a picture of each run over the other, with a line you drag or a slider to see one or the other, or **Side by side**, above the settings that differ. Each run starts on its cover, and the other on its picture of the same name. In the gallery, a tile's **Compare with another run…** opens it for the tile's newest run.
+
 ## 1.35.0
 
 - A results gallery (#80): **Gallery** in the Results tab shows one 200 px tile per session (a target on a night, or a capture) with its cover picture, target, date and tool, filtered by tool, target and date. A tile opens its newest run in **Folders**, and its menu lists the earlier runs. The cover is the picture you chose with **Use as cover**, else the tool's, else the tool's usual main picture. The tab opens on the view you used last.

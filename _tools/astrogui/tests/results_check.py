@@ -261,15 +261,15 @@ else:
     panel.set_root(proc2)
     panel.select_folder(str(cmp_a / "optics1" / "finished"))
     check(not panel.compare_btn.isHidden() and panel.compare_btn.isVisibleTo(panel.note_box),
-          "a run shows Compare settings… beside its note")
+          "a run shows Compare… beside its note")
     QInputDialog.getItem = staticmethod(lambda *a, **k: (a[3][0], True))
     dlg = panel.compare_settings()
     check(dlg is not None and dlg.table.rowCount() == 2 and dlg.table.item(1, 0).text() == "finish.stretch"
-          and dlg.table.item(1, 2).text() == "gentle" and "2 settings differ" in dlg.head.text(),
-          "Compare settings… lists what differs from the run picked")
+          and dlg.table.item(1, 2).text() == "gentle" and "2 settings differ" in dlg.settings_head.text(),
+          "Compare… lists the settings that differ from the run picked")
     dlg.close()
     same = panel.compare_settings(cmp_a)
-    check(same is not None and same.table.isHidden() and "same recorded settings" in same.head.text(),
+    check(same is not None and same.table.isHidden() and "same recorded settings" in same.settings_head.text(),
           "a run compared with itself: the same settings")
     same.close()
     told = []
