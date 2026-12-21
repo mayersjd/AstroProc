@@ -1,0 +1,1022 @@
+[
+ {
+  "frame": "light_0028.CR2",
+  "run": "01",
+  "t_s": 4.0,
+  "exposure_s": 0.00025,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   426.06620541005947,
+   320.9201857218335,
+   114.60162893667079
+  ],
+  "moon_inliers": 332,
+  "moon_rms": 0.40907364789622225,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9890781040216361,
+  "moon_track_residual_px": 0.6694329442449815
+ },
+ {
+  "frame": "light_0029.CR2",
+  "run": "01",
+  "t_s": 5.4,
+  "exposure_s": 0.00025,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   424.365566682431,
+   322.0939971058779,
+   114.55522014389528
+  ],
+  "moon_inliers": 336,
+  "moon_rms": 0.44444525143285163,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9887154258288504,
+  "moon_track_residual_px": 0.5697150542910643
+ },
+ {
+  "frame": "light_0030.CR2",
+  "run": "01",
+  "t_s": 6.8,
+  "exposure_s": 0.00025,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   423.1200772055903,
+   323.82283740038736,
+   114.57614995172355
+  ],
+  "moon_inliers": 339,
+  "moon_rms": 0.4358613459686155,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 1.0,
+  "moon_track_residual_px": 0.6118860294956087
+ },
+ {
+  "frame": "light_0031.CR2",
+  "run": "01",
+  "t_s": 8.2,
+  "exposure_s": 0.00025,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   420.67152266693813,
+   324.85980801382925,
+   114.52288413607215
+  ],
+  "moon_inliers": 336,
+  "moon_rms": 0.48190487990063147,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9870334206545878,
+  "moon_track_residual_px": 0.7136033568299734
+ },
+ {
+  "frame": "light_0032.CR2",
+  "run": "01",
+  "t_s": 9.6,
+  "exposure_s": 0.00025,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   419.494827262092,
+   325.52581971578434,
+   114.5380714641354
+  ],
+  "moon_inliers": 321,
+  "moon_rms": 0.4673261794506716,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9858287014899022,
+  "moon_track_residual_px": 0.6443453223011165
+ },
+ {
+  "frame": "light_0033.CR2",
+  "run": "02",
+  "t_s": 13.0,
+  "exposure_s": 0.001,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   415.1178105027591,
+   328.74672652543455,
+   114.59970575572093
+  ],
+  "moon_inliers": 325,
+  "moon_rms": 0.4364839921917324,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9843860070629218,
+  "moon_track_residual_px": 0.19131730394210555
+ },
+ {
+  "frame": "light_0034.CR2",
+  "run": "02",
+  "t_s": 14.4,
+  "exposure_s": 0.001,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   413.50343367892344,
+   329.50379557711136,
+   114.66789820404081
+  ],
+  "moon_inliers": 339,
+  "moon_rms": 0.41898461723144254,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9847605577280593,
+  "moon_track_residual_px": 0.03678279773828887
+ },
+ {
+  "frame": "light_0035.CR2",
+  "run": "02",
+  "t_s": 15.8,
+  "exposure_s": 0.001,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   411.1013406885589,
+   331.1640206636701,
+   114.64242555043913
+  ],
+  "moon_inliers": 342,
+  "moon_rms": 0.4281230682736253,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 1.0,
+  "moon_track_residual_px": 0.1035011603813643
+ },
+ {
+  "frame": "light_0036.CR2",
+  "run": "02",
+  "t_s": 17.2,
+  "exposure_s": 0.001,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   410.1018981508049,
+   332.58817403617417,
+   114.59047595604127
+  ],
+  "moon_inliers": 335,
+  "moon_rms": 0.43801920071816874,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9861731548089939,
+  "moon_track_residual_px": 0.09438348695531919
+ },
+ {
+  "frame": "light_0037.CR2",
+  "run": "02",
+  "t_s": 18.6,
+  "exposure_s": 0.001,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   407.9892062736514,
+   333.12597029299366,
+   114.52664368136459
+  ],
+  "moon_inliers": 327,
+  "moon_rms": 0.4051930260173965,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9831309574854188,
+  "moon_track_residual_px": 0.0761436266953142
+ },
+ {
+  "frame": "light_0038.CR2",
+  "run": "03",
+  "t_s": 22.0,
+  "exposure_s": 0.004,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   403.93984821597513,
+   336.7092107609753,
+   114.74726491549347
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.22263766844320554,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9850538728031888,
+  "moon_track_residual_px": 0.4107356085040139
+ },
+ {
+  "frame": "light_0039.CR2",
+  "run": "03",
+  "t_s": 23.4,
+  "exposure_s": 0.004,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   401.74198099872535,
+   337.26830001788545,
+   114.77266738653138
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.2217457978922841,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9876669857652126,
+  "moon_track_residual_px": 0.48652335953022763
+ },
+ {
+  "frame": "light_0040.CR2",
+  "run": "03",
+  "t_s": 24.8,
+  "exposure_s": 0.004,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   400.7426682692401,
+   338.41299603203834,
+   114.77272711823484
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.2186980735840763,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 1.0,
+  "moon_track_residual_px": 0.5511911083602009
+ },
+ {
+  "frame": "light_0041.CR2",
+  "run": "03",
+  "t_s": 26.2,
+  "exposure_s": 0.004,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   398.38717432589465,
+   340.2011126346022,
+   114.75799079762076
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.22529633686426656,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9858820775363146,
+  "moon_track_residual_px": 0.5947272321062984
+ },
+ {
+  "frame": "light_0042.CR2",
+  "run": "03",
+  "t_s": 27.6,
+  "exposure_s": 0.004,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   396.7736757936363,
+   341.14653685238176,
+   114.74337218417546
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.22461626518744168,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9836162326184819,
+  "moon_track_residual_px": 0.6662202646896915
+ },
+ {
+  "frame": "light_0043.CR2",
+  "run": "04",
+  "t_s": 31.0,
+  "exposure_s": 0.016666666666666666,
+  "iso": 100,
+  "sat_frac": 0.001448148148148148,
+  "moon_ok": true,
+  "moon": [
+   392.3490054825245,
+   344.2540375126535,
+   114.75126101301434
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.21026605963396633,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9845275739879846,
+  "moon_track_residual_px": 0.2477810154102605
+ },
+ {
+  "frame": "light_0044.CR2",
+  "run": "04",
+  "t_s": 32.4,
+  "exposure_s": 0.016666666666666666,
+  "iso": 100,
+  "sat_frac": 0.0009777777777777777,
+  "moon_ok": true,
+  "moon": [
+   391.24858887516336,
+   345.2185332968401,
+   114.75507573093384
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.21303266430746648,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9860198002957545,
+  "moon_track_residual_px": 0.2481424706234726
+ },
+ {
+  "frame": "light_0045.CR2",
+  "run": "04",
+  "t_s": 33.8,
+  "exposure_s": 0.016666666666666666,
+  "iso": 100,
+  "sat_frac": 0.004557407407407408,
+  "moon_ok": true,
+  "moon": [
+   388.7876304404775,
+   345.9347770605861,
+   114.75523476624677
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.20669424397341185,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 1.0,
+  "moon_track_residual_px": 0.2924281571962363
+ },
+ {
+  "frame": "light_0046.CR2",
+  "run": "04",
+  "t_s": 35.2,
+  "exposure_s": 0.016666666666666666,
+  "iso": 100,
+  "sat_frac": 0.0011796296296296296,
+  "moon_ok": true,
+  "moon": [
+   387.4368091501094,
+   347.57716183159397,
+   114.75746747413338
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.2157690854684901,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9890239133104733,
+  "moon_track_residual_px": 0.2647082580626958
+ },
+ {
+  "frame": "light_0047.CR2",
+  "run": "04",
+  "t_s": 36.6,
+  "exposure_s": 0.016666666666666666,
+  "iso": 100,
+  "sat_frac": 0.003201851851851852,
+  "moon_ok": true,
+  "moon": [
+   385.86958331573805,
+   349.02981184397646,
+   114.73921547546084
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.19722918388943445,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9910484006071589,
+  "moon_track_residual_px": 0.3137124301816009
+ },
+ {
+  "frame": "light_0048.CR2",
+  "run": "05",
+  "t_s": 40.0,
+  "exposure_s": 4.0,
+  "iso": 100,
+  "sat_frac": 0.9709740740740741,
+  "moon_ok": false,
+  "moon": [
+   450.0,
+   300.0,
+   115.0
+  ],
+  "moon_inliers": 0,
+  "moon_rms": null,
+  "moon_attempts": [
+   "frame centre: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points"
+  ],
+  "method": "time",
+  "ecc_cc": null,
+  "moon_track_residual_px": null
+ },
+ {
+  "frame": "light_0049.CR2",
+  "run": "05",
+  "t_s": 41.4,
+  "exposure_s": 4.0,
+  "iso": 100,
+  "sat_frac": 0.9657148148148148,
+  "moon_ok": false,
+  "moon": [
+   450.0,
+   300.0,
+   115.0
+  ],
+  "moon_inliers": 0,
+  "moon_rms": null,
+  "moon_attempts": [
+   "frame centre: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points"
+  ],
+  "method": "time",
+  "ecc_cc": null,
+  "moon_track_residual_px": null
+ },
+ {
+  "frame": "light_0050.CR2",
+  "run": "05",
+  "t_s": 42.8,
+  "exposure_s": 4.0,
+  "iso": 100,
+  "sat_frac": 0.9686074074074074,
+  "moon_ok": false,
+  "moon": [
+   450.0,
+   300.0,
+   115.0
+  ],
+  "moon_inliers": 0,
+  "moon_rms": null,
+  "moon_attempts": [
+   "frame centre: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points"
+  ],
+  "method": "time",
+  "ecc_cc": 1.0,
+  "moon_track_residual_px": null
+ },
+ {
+  "frame": "light_0051.CR2",
+  "run": "05",
+  "t_s": 44.2,
+  "exposure_s": 4.0,
+  "iso": 100,
+  "sat_frac": 0.9713388888888889,
+  "moon_ok": false,
+  "moon": [
+   450.0,
+   300.0,
+   115.0
+  ],
+  "moon_inliers": 0,
+  "moon_rms": null,
+  "moon_attempts": [
+   "frame centre: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points"
+  ],
+  "method": "time",
+  "ecc_cc": null,
+  "moon_track_residual_px": null
+ },
+ {
+  "frame": "light_0052.CR2",
+  "run": "05",
+  "t_s": 45.6,
+  "exposure_s": 4.0,
+  "iso": 100,
+  "sat_frac": 0.9659462962962962,
+  "moon_ok": false,
+  "moon": [
+   450.0,
+   300.0,
+   115.0
+  ],
+  "moon_inliers": 0,
+  "moon_rms": null,
+  "moon_attempts": [
+   "frame centre: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame: only 0 limb points found",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points",
+   "neighbour frame, fixed radius: fixed radius: only 0 limb points"
+  ],
+  "method": "time",
+  "ecc_cc": null,
+  "moon_track_residual_px": null
+ },
+ {
+  "frame": "light_0053.CR2",
+  "run": "06",
+  "t_s": 49.0,
+  "exposure_s": 0.06666666666666667,
+  "iso": 100,
+  "sat_frac": 0.08682962962962963,
+  "moon_ok": true,
+  "moon": [
+   369.80600387741686,
+   358.94537615462406,
+   114.68091242511562
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.2116329980857572,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9931291789583262,
+  "moon_track_residual_px": 0.30102936423518706
+ },
+ {
+  "frame": "light_0054.CR2",
+  "run": "06",
+  "t_s": 50.4,
+  "exposure_s": 0.06666666666666667,
+  "iso": 100,
+  "sat_frac": 0.06472037037037037,
+  "moon_ok": true,
+  "moon": [
+   368.7989495946615,
+   360.745761634627,
+   114.68028275820272
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.22608301745501783,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9620830091299972,
+  "moon_track_residual_px": 0.1353779692270889
+ },
+ {
+  "frame": "light_0055.CR2",
+  "run": "06",
+  "t_s": 51.8,
+  "exposure_s": 0.06666666666666667,
+  "iso": 100,
+  "sat_frac": 0.08557777777777778,
+  "moon_ok": true,
+  "moon": [
+   366.7076499443711,
+   361.6613331665254,
+   114.6730395738452
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.24184251012765579,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 1.0,
+  "moon_track_residual_px": 0.22066833417053003
+ },
+ {
+  "frame": "light_0056.CR2",
+  "run": "06",
+  "t_s": 53.2,
+  "exposure_s": 0.06666666666666667,
+  "iso": 100,
+  "sat_frac": 0.08872592592592593,
+  "moon_ok": true,
+  "moon": [
+   364.75610023038536,
+   362.3862330368324,
+   114.67440170928408
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.2255019106948903,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9946687319268831,
+  "moon_track_residual_px": 0.1989201357326169
+ },
+ {
+  "frame": "light_0057.CR2",
+  "run": "06",
+  "t_s": 54.6,
+  "exposure_s": 0.06666666666666667,
+  "iso": 100,
+  "sat_frac": 0.07502407407407408,
+  "moon_ok": true,
+  "moon": [
+   363.640956090246,
+   364.07241970056884,
+   114.66517211705184
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.22565249812352706,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9757432008017896,
+  "moon_track_residual_px": 0.2789558389742644
+ },
+ {
+  "frame": "light_0058.CR2",
+  "run": "07",
+  "t_s": 58.0,
+  "exposure_s": 0.25,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   359.4039816015299,
+   366.4479966881783,
+   114.80126531626146
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.21877936572106288,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.977812398211868,
+  "moon_track_residual_px": 0.24628021532004335
+ },
+ {
+  "frame": "light_0059.CR2",
+  "run": "07",
+  "t_s": 59.4,
+  "exposure_s": 0.25,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   357.10868767345636,
+   368.13912232669287,
+   114.81140507766791
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.21797950049465528,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9929679705064901,
+  "moon_track_residual_px": 0.24886127784077497
+ },
+ {
+  "frame": "light_0060.CR2",
+  "run": "07",
+  "t_s": 60.8,
+  "exposure_s": 0.25,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   355.4246444863211,
+   369.60414562353185,
+   114.81280681717429
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.21000849013122727,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 1.0,
+  "moon_track_residual_px": 0.30151391284403617
+ },
+ {
+  "frame": "light_0061.CR2",
+  "run": "07",
+  "t_s": 62.2,
+  "exposure_s": 0.25,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   354.1525808121382,
+   370.1409390363849,
+   114.81735202935432
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.21938347252521637,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9957997819759453,
+  "moon_track_residual_px": 0.34914205031464685
+ },
+ {
+  "frame": "light_0062.CR2",
+  "run": "07",
+  "t_s": 63.6,
+  "exposure_s": 0.25,
+  "iso": 100,
+  "sat_frac": 0.0,
+  "moon_ok": true,
+  "moon": [
+   351.73416683914263,
+   371.4179199011142,
+   114.80328693026992
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.20507984996085177,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.994552991400756,
+  "moon_track_residual_px": 0.3094720942746949
+ },
+ {
+  "frame": "light_0063.CR2",
+  "run": "08",
+  "t_s": 67.0,
+  "exposure_s": 1.0,
+  "iso": 100,
+  "sat_frac": 0.6415777777777778,
+  "moon_ok": true,
+  "moon": [
+   347.55645853960186,
+   374.2507430223876,
+   114.67757633096048
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.22550071970648689,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "moon",
+  "ecc_cc": 0.9835766767493482,
+  "moon_track_residual_px": 3.7573208473047566
+ },
+ {
+  "frame": "light_0064.CR2",
+  "run": "08",
+  "t_s": 68.4,
+  "exposure_s": 1.0,
+  "iso": 100,
+  "sat_frac": 0.5715833333333333,
+  "moon_ok": true,
+  "moon": [
+   346.12241683755553,
+   375.4928823230465,
+   114.67375121372838
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.23161814358988597,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "moon",
+  "ecc_cc": 0.8659783129800669,
+  "moon_track_residual_px": 2.5579066368183208
+ },
+ {
+  "frame": "light_0065.CR2",
+  "run": "08",
+  "t_s": 69.8,
+  "exposure_s": 1.0,
+  "iso": 100,
+  "sat_frac": 0.6409722222222223,
+  "moon_ok": true,
+  "moon": [
+   344.6619733275512,
+   377.2749062640962,
+   114.66536553142691
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.24305676108239874,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "moon",
+  "ecc_cc": 1.0,
+  "moon_track_residual_px": 2.475036987541183
+ },
+ {
+  "frame": "light_0066.CR2",
+  "run": "08",
+  "t_s": 71.2,
+  "exposure_s": 1.0,
+  "iso": 100,
+  "sat_frac": 0.5839018518518518,
+  "moon_ok": true,
+  "moon": [
+   342.2503684452604,
+   378.1462467241256,
+   114.68575568409388
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.22605079245151666,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.895178504549258,
+  "moon_track_residual_px": 0.6785291239109605
+ },
+ {
+  "frame": "light_0067.CR2",
+  "run": "08",
+  "t_s": 72.6,
+  "exposure_s": 1.0,
+  "iso": 100,
+  "sat_frac": 0.6309351851851852,
+  "moon_ok": true,
+  "moon": [
+   341.22925859258936,
+   378.9220695690683,
+   114.66630172736954
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.21505341276583745,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "ecc",
+  "ecc_cc": 0.9761245750677874,
+  "moon_track_residual_px": 1.4537993668481337
+ },
+ {
+  "frame": "light_0068.CR2",
+  "run": "09",
+  "t_s": 76.0,
+  "exposure_s": 2.0,
+  "iso": 100,
+  "sat_frac": 0.8205074074074074,
+  "moon_ok": true,
+  "moon": [
+   336.87185672957276,
+   382.2901330015945,
+   114.66654515359562
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.2166429236263079,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "moon",
+  "ecc_cc": 0.8469787085879945,
+  "moon_track_residual_px": 19.665418920180148
+ },
+ {
+  "frame": "light_0069.CR2",
+  "run": "09",
+  "t_s": 77.4,
+  "exposure_s": 2.0,
+  "iso": 100,
+  "sat_frac": 0.8352851851851851,
+  "moon_ok": true,
+  "moon": [
+   335.1056882083246,
+   383.00997654109165,
+   114.68197859461577
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.21509157330870207,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "moon",
+  "ecc_cc": 0.8105727992933422,
+  "moon_track_residual_px": 18.959664827472686
+ },
+ {
+  "frame": "light_0070.CR2",
+  "run": "09",
+  "t_s": 78.8,
+  "exposure_s": 2.0,
+  "iso": 100,
+  "sat_frac": 0.7573277777777778,
+  "moon_ok": true,
+  "moon": [
+   332.8766453230601,
+   384.7655665307367,
+   114.68091543852056
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.21316998766673198,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "moon",
+  "ecc_cc": 1.0,
+  "moon_track_residual_px": 15.34794825167821
+ },
+ {
+  "frame": "light_0071.CR2",
+  "run": "09",
+  "t_s": 80.2,
+  "exposure_s": 2.0,
+  "iso": 100,
+  "sat_frac": 0.7575796296296297,
+  "moon_ok": true,
+  "moon": [
+   331.8816064254754,
+   386.16116436171643,
+   114.67652387440685
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.2242447615175876,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "moon",
+  "ecc_cc": 0.9927197454673177,
+  "moon_track_residual_px": 14.52878006808822
+ },
+ {
+  "frame": "light_0072.CR2",
+  "run": "09",
+  "t_s": 81.6,
+  "exposure_s": 2.0,
+  "iso": 100,
+  "sat_frac": 0.7823166666666667,
+  "moon_ok": true,
+  "moon": [
+   329.562816651914,
+   386.7445471495422,
+   114.6836967470743
+  ],
+  "moon_inliers": 360,
+  "moon_rms": 0.22418162686640333,
+  "moon_attempts": [
+   "dark disk: ok"
+  ],
+  "method": "moon",
+  "ecc_cc": 0.912046731123143,
+  "moon_track_residual_px": 12.358584189430967
+ }
+]

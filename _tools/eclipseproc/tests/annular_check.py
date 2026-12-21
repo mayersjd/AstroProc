@@ -7,6 +7,8 @@ wrong camera clock, a drifting camera angle, seeing and haze:
     clock 6 min 17 s fast on MDT, bead sequences around C2 and C3;
   * partial only: New York, 2024-04-08 (90% covered), clock 6 min 17 s fast
     on EDT.
+  * tripod (--case tripod, its own step): the annular session on a fixed tripod, aimed every 90 s, the
+    Sun drifting up to 300 px between aims and the sky turning 30 deg in the picture (#317).
 
 Checks:
   * inventory: the eclipse type found from the frames alone (no site given
