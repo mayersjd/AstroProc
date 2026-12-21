@@ -122,6 +122,8 @@ check({"Ctrl+Return", "Ctrl+Shift+Return", "Ctrl+1", "Ctrl+7"} <= keys and "Ctrl
 acts = {a.text(): a.shortcut().toString() for a in w.findChildren(type(w.check_action))}
 check("Reload tools" not in acts and acts.get("AstroProc settings…") == QKeySequence("Ctrl+,").toString()
       and acts.get("User guide") == "F1", "menu shortcuts: Ctrl+, and F1; no Reload tools (#137)")
+check(acts.get("Focus on the run") == "Ctrl+Shift+F" and "(Ctrl+Shift+F)" in w.focus_action.toolTip(),
+      "the focus view's shortcut, in its tooltip (#136)")
 check(w.queue_panel.up_btn.accessibleName() == "Move up" and w.site_panel.down_btn.accessibleName() == "Move down",
       "icon-only arrow buttons have names a screen reader can say")
 w.tabs.setCurrentIndex(0)

@@ -178,6 +178,8 @@ class MainWindow(QMainWindow):
         main.addWidget(right)
         main.setSizes([260, 1140])
         self.setCentralWidget(main)
+        self._left = left               # hidden in the focus view (View ▸ Focus on the run: #136)
+        self.focused = False
 
     def _build_menus(self):
         """The menu bar (#137): File, Tools and Help, with the photo library in use at its right end."""
@@ -201,6 +203,17 @@ class MainWindow(QMainWindow):
              "The photo library, the tools folder, Python per tool and the UI scale (Ctrl+,)", "Ctrl+,")
         file_menu.addSeparator()
         item(file_menu, "Quit", "", self.close, "Close AstroProc (Ctrl+Q)", "Ctrl+Q")
+        view_menu = bar.addMenu("&View")
+        view_menu.setToolTipsVisible(True)
+        self.focus_action = view_menu.addAction("Focus on the run")
+        self.focus_action.setCheckable(True)
+        self.focus_action.setShortcut(QKeySequence("Ctrl+Shift+F"))
+        tip = ("Hide the tool list and give the run's log most of the window; the tabs, the Queue and Add to "
+               "queue stay (Ctrl+Shift+F). It ends by itself when the queue has finished, but not at a pause for "
+               "review.")
+        self.focus_action.setToolTip(tip)
+        self.focus_action.setStatusTip(tip)
+        self.focus_action.toggled.connect(self.set_focus)
         tools_menu = bar.addMenu("&Tools")
         tools_menu.setToolTipsVisible(True)
         self.check_action = item(tools_menu, "Check setup", "doctor", self.check_setup,
@@ -232,6 +245,7 @@ class MainWindow(QMainWindow):
         self.run_panel.readme_requested.connect(self.show_tool_readme)
         self.run_panel.library_requested.connect(self.ensure_library)
         self.run_panel.add_photos_requested.connect(self.add_photos)
+        self.run_panel.options_folded.connect(lambda _on: self._give_log_room())
         self.help_panel.tour_requested.connect(lambda: self.start_tour())
         self.run_panel.edit_settings.connect(lambda: self.tabs.setCurrentWidget(self.settings_panel))
         self.settings_panel.changed.connect(lambda name: self.run_panel.refresh_settings_summary())
@@ -326,7 +340,41 @@ class MainWindow(QMainWindow):
         if idle:
             self._right.setSizes([total, 0])           # the panel keeps its one line (its minimum)
         elif sizes[1] < total * 0.25 or was_peeking:
-            self._right.setSizes([int(total * 0.6), total - int(total * 0.6)])
+            self._right.setSizes([int(total * self._tab_share()), total - int(total * self._tab_share())])
+
+    def _tab_share(self) -> float:
+        """The tabs' share of the height above the run pane while a run is shown on the Run or Queue tab:
+        less when the Run tab's options are folded away or in the focus view, so the log has the room (#136)."""
+        if getattr(self, "focused", False):
+            return 0.3
+        if self.run_panel.folded and self.tabs.currentWidget() is self.run_panel:
+            return 0.4
+        return 0.6
+
+    def _give_log_room(self) -> None:
+        """The run pane's height again after the options fold or unfold, or the focus view starts or ends."""
+        if self.progress.is_idle() or self._run_pane_peeks():
+            return
+        try:
+            total = max(sum(int(x) for x in self._right.sizes()), 1)
+        except TypeError:       # the stand-in Qt of the window checks has no geometry
+            return
+        self._right.setSizes([int(total * self._tab_share()), total - int(total * self._tab_share())])
+
+    def set_focus(self, on: bool) -> None:
+        """The focus view (View ▸ Focus on the run, Ctrl+Shift+F: #136): the tool list hidden and the log given
+        most of the height. The tabs stay, so the Queue and the Run tab's Add to queue are a click away."""
+        on = bool(on)
+        if self.focus_action.isChecked() != on:
+            self.focus_action.setChecked(on)          # toggled calls this again
+            return
+        if on == self.focused:
+            return
+        self.focused = on
+        self._left.setVisible(not on)
+        self._give_log_room()
+        self.statusBar().showMessage("Focus on the run: the tool list is hidden. Ctrl+Shift+F brings it back."
+                                     if on else "The tool list is back.", 8000)
 
     def showEvent(self, ev) -> None:  # noqa: N802 (Qt name)
         super().showEvent(ev)
@@ -895,6 +943,8 @@ class MainWindow(QMainWindow):
         self.run_panel.set_busy(self.queue.running_job is not None)
         if self.queue.running_job is None:
             self._stop_usage()          # the next run in the queue starts it again
+            if self.focused and job.status != STATUS_PAUSED and not (self.queue.auto and self.queue.queued()):
+                self.set_focus(False)   # the queue has finished: the tool list comes back (#136)
         if self.progress.job is job:
             self.progress.update_job()
         if job.command in ("setup", SETUP_ALL):

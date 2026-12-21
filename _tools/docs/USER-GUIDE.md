@@ -132,6 +132,10 @@ you press **Start queue**. Drag a queued run up or down to change the order. **S
 queue by itself at a time you choose, say once you've gone to bed. AstroProc has to be open then; if the
 computer sleeps through it, the queue starts when it wakes.
 
+While a run is going, the **Run** tab folds its options away to give the log room. Press **Show options**,
+or pick another tool, to set up the next run and add it to the queue. **Ctrl+Shift+F** (View ▸ Focus on
+the run) hides the tool list as well, until the queue has finished.
+
 **Pause** (or **Pause run** above the log) stops the running run where it is, so you can use the
 computer for something else, and **Resume** carries on from the same point. The queue waits with it, and
 the stage's time leaves the pause out. This is not a review point: there's nothing to check, and

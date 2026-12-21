@@ -176,6 +176,9 @@ f.set(["M1/2026-01-02", "M2"])
 rp._changed()
 
 # a run: pause for review, continue to the end
+folds = []
+w.run_panel.options_folded.connect(folds.append)
+check(w.run_panel.fold_btn.isHidden(), "no Show options button while no run is going (#136)")
 w.run_panel.run_btn.click()
 q = w.queue
 check(wait(lambda: q.jobs and q.jobs[-1].status == "paused"), "run pauses for review")
@@ -184,8 +187,42 @@ check("only: ['M1/2026-01-02', 'M2']" in Path(q.jobs[-1].log_path).read_text(enc
       "the run got the chosen --only ids")
 shot("review")
 check((w.width(), w.height()) == size0, f"a run pausing for review does not resize the window ({w.width()}x{w.height()})")
+check(folds[:1] == [True] and not w.run_panel.folded,
+      f"the run's options folded while it ran, and came back at the pause ({folds})")
+w.focus_action.trigger()
+app.processEvents()
+check(w.focused and w._left.isHidden() and w.tabs.isVisible(), "focus view: the tool list hidden, the tabs stay")
 w.progress.cont_nopause.click()
 check(wait(lambda: q.jobs[-1].status == "done" and q.running_job is None), "continued to the end")
+app.processEvents()
+check(not w.focused and not w._left.isHidden() and not w.focus_action.isChecked(),
+      "the focus view ends by itself when the queue has finished")
+
+# the Run tab during a run (#136): folded, a click shows the options, another tool shows them, queuing works
+rp = w.run_panel
+w.tabs.setCurrentWidget(rp)
+rp.set_busy(True)
+app.processEvents()
+check(rp.folded and rp.form_box.isHidden() and rp.fold_btn.text() == "Show options" and rp.queue_btn.isEnabled()
+      and not rp.run_btn.isEnabled(), "a run folds the options; Add to queue stays on")
+total = sum(w._right.sizes())
+check(w._right.sizes()[1] > total * 0.5, f"and the log gets the room ({w._right.sizes()})")
+rp.fold_btn.click()
+app.processEvents()
+check(not rp.folded and not rp.form_box.isHidden() and rp.fold_btn.text() == "Hide options", "Show options shows them")
+rp.fold_btn.click()
+other = next(i for i, n in enumerate(names) if n != "fakeproc")
+w.tool_list.setCurrentRow(other)
+app.processEvents()
+check(not rp.folded and not rp.form_box.isHidden(), "picking another tool during a run shows its options, to queue it")
+w.tool_list.setCurrentRow(names.index("fakeproc"))
+rp.set_busy(False)
+app.processEvents()
+check(not rp.folded and rp.fold_btn.isHidden() and rp.run_btn.isEnabled(), "the run over: options shown, Run now on")
+w.set_focus(True)
+check(w.focused and w._left.isHidden(), "Ctrl+Shift+F's focus view also starts with no run")
+w.set_focus(False)
+check(not w.focused and not w._left.isHidden(), "and ends")
 shot("done")
 check((w.width(), w.height()) == size0, f"a run finishing does not resize the window ({w.width()}x{w.height()})")
 
