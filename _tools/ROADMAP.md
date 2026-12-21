@@ -239,9 +239,6 @@ serve as regression data for telling a comet from a star.
 
 - **idea (tier 2, effort M): OPAL curves per filter** for mono cameras with colour or IR filters, and Mars's curve from a
   colour map rather than its bolometric albedo.
-- **queued: overexposed captures.** (#311) A disc saturated in the video has no detail to recover and comes out
-  flat. The report and the index say so, and the ring where the channels clip takes the disc's colour;
-  still to do: consider skipping such captures when a better one of the same night exists.
 - **idea (tier 2, effort S): the truth test's calibration grid** extended to finer r0 below 13 mm, for captures blurrier
   than any point of today's grid.
 - **idea (tier 2, effort S-M): derotation's edges.** The axis of a round planet (Mars) is found from the
