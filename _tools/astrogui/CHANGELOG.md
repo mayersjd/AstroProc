@@ -2,6 +2,13 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.32.0
+
+- A menu bar (File, Tools, Help) in place of the toolbar. The help opens in a window of its own (Help ▸
+User guide, F1) instead of a tab. Reload tools (F5) and the toolbar's Open results folder are gone:
+AstroProc reads the tools when it starts, and the Results tab has its own Open folder. The Planner tab is
+greyed unless the planner is the tool picked. Ctrl+1 to Ctrl+7 go to the tabs, and Ctrl+Q quits. Closes #137.
+
 ## 1.31.0
 
 - A file viewer: a result's files open inside AstroProc, one window with a tab for each. Pictures keep the

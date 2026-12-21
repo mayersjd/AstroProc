@@ -48,7 +48,7 @@ class _ThumbJob(QRunnable):
                 pass    # the panel (and its signals) was closed while this picture loaded: nobody wants it now
 
 
-NO_LIBRARY = ("No photo library chosen yet. Choose it in AstroProc settings… (toolbar), or press Run now in the "
+NO_LIBRARY = ("No photo library chosen yet. Choose it in AstroProc settings… (File menu), or press Run now in the "
               "Run tab: AstroProc asks for it. Results then show here.")
 NO_LIBRARY_WHY = "Choose your photo library first (AstroProc settings…)."
 NO_RESULTS = ("No results yet. Pick a tool on the left and press Run now in the Run tab: what it makes shows "

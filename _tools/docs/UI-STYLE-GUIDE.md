@@ -233,9 +233,9 @@ plain Qt widget wherever the text or the number of items can grow:
   queue** and **Run now** are the example. Don't use a `FlowLayout` there. Its height-for-width makes the
   scroll area's page as tall as the whole form, which scrolls the bar out of view again. Grey the bar with
   its form.
-- **A path in a toolbar** is an `ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)` with an expanding size
-  policy, so the end of the path stays. When the toolbar's words won't fit, its buttons show icons only.
-  Otherwise Qt moves a control that doesn't fit into the toolbar's overflow menu.
+- **The menu bar** (File, Tools, Help) holds the window's commands; there is no toolbar (#137). A path
+  beside it (the photo library, at its right end) is an `ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)`,
+  so the end of the path stays.
 
 ## Controls and states
 
@@ -302,13 +302,13 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 
 | Keys | Does |
 | --- | --- |
-| F1 | Help (the user guide) |
-| F5 | Reload tools |
+| F1 | Help (the user guide, in its own window) |
+| Ctrl+Q | Quit |
 | Ctrl+, | AstroProc settings |
 | Ctrl+Enter | Run now (the Run tab's run, from any tab) |
 | Ctrl+Shift+Enter | Add to queue |
 | F8 / Shift+F8 | Continue a paused run / Continue to the end (from any tab) |
-| Ctrl+1 … Ctrl+8 | the main tabs, in order (shown in each tab's tooltip) |
+| Ctrl+1 … Ctrl+7 | the main tabs, in order (shown in each tab's tooltip) |
 | Alt+Up / Alt+Down | move the selected gear setup |
 | Left / Right | the previous / next picture in the picture viewer; the previous / next step of the tour |
 | Ctrl+W | close the file viewer's tab |

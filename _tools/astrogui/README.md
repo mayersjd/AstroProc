@@ -25,9 +25,12 @@ things [[1](#ref-astrogui-discovery)]:
 have no `.venv`, it offers **Set up all tools**: one run in the queue that sets every tool up. It asks
 once each time AstroProc starts; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
 
-**The toolbar** names the photo library, shortened in the middle when the window is narrow; hold the mouse
-over it for the whole library and tools paths. When the window is too narrow for the buttons' words, the
-buttons show their icons only, with the words on hover.
+**The menu bar** has **File** (Add photos…, AstroProc settings…, Quit), **Tools** (Check setup) and **Help**
+(User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
+middle when the window is narrow; hold the mouse over it for the whole library and tools paths.
+
+**After an update**, start AstroProc again: it reads the tools when it starts. How to update a download or
+the source is in [Installing AstroProc](../docs/INSTALL.md#updating-the-download).
 
 **Greyed out:** a control, setting or tab that makes no sense for what is selected is greyed, not
 hidden. Hold the mouse over it for the reason [[3](#ref-astrogui-grey_check)].
@@ -35,7 +38,7 @@ hidden. Hold the mouse over it for the reason [[3](#ref-astrogui-grey_check)].
 ## The Run tab
 
 **Choose library…** opens the photo library chooser, starting in your Pictures folder, when no library has been set.
-Its **How to arrange it…** button, and the link in AstroProc settings, open *Library folders* in the Help tab.
+Its **How to arrange it…** button, and the link in AstroProc settings, open *Library folders* in the help.
 
 - **Folder:** the whole photo library, since each tool finds its own material, or one folder inside
   it. **Choose…**, for tools that offer it, lists what the tool finds there with tick boxes and each
@@ -144,8 +147,8 @@ where **Run again** runs the stopped one.
 
 ## The Results tab
 
-**Open results folder** on the toolbar opens the photo library's processed results folder. If no library
-was chosen or no results exist yet, it tells you why there is nothing to open.
+**Open folder** at the top of the Results tab opens the folder shown in your file manager. If no library
+was chosen or no results exist yet, the tab says why there is nothing to show.
 
 All results are in one place, `<photo library>/_processed`, by object and date; each run is a folder
 stamped with its date, time and version [[11](#ref-astrogui-runs-find_runs)].
@@ -280,18 +283,18 @@ Where you observe from, in one file every tool reads; it isn't part of the repos
   field named (a mistyped position is never shown), and a key the tools don't use is listed and left out
   when you save.
 
-## The Help tab and the tour
+## The help and the tour
 
-**The Help tab (F1)** shows the guides and every tool's README and changelog, readable without the
+**Help ▸ User guide (F1)** opens a window of its own with the guides and every tool's README and changelog, readable without the
 internet. Links between pages open in the reader, with **Back** and **Forward**; **Find** searches the
 open page; a citation number goes to its entry under References. The documents for people working on
-AstroProc itself come last, under **For developers**. The Run tab's **README** button opens the selected tool's guide here [[22](#ref-astrogui-helpdocs)].
+AstroProc itself come last, under **For developers**. The Run tab's **README** button opens the selected tool's guide there [[22](#ref-astrogui-helpdocs)].
 **Find next** (or Enter in the search box) jumps to the next match on the page.
 
 **The first-run tour** shows you around the window, one part at a time, the first time AstroProc starts.
 Its last step offers **Try the sample**: a copy of the sample library is processed in AstroProc's own
 folder, with the sample's gear and site, so your photo library, gear and site aren't touched. **Take the
-tour** in the Help tab shows it again [[23](#ref-astrogui-tour)].
+tour** in the Help menu shows it again [[23](#ref-astrogui-tour)].
 
 ## The progress and the log
 
@@ -329,7 +332,7 @@ settings, the reports it wrote, and the versions [[25](#ref-astrogui-bundle-make
 
 ## Check setup
 
-**Check setup**, in the toolbar, checks what a run quietly depends on and names the fix for each problem
+**Check setup**, in the Tools menu, checks what a run quietly depends on and names the fix for each problem
 [[26](#ref-repo-doctor)]:
 
 - **Tools:** each tool's `.venv`, its Python version, that every requirement loads, and that the tool
@@ -355,7 +358,7 @@ changed or installed. The same check runs without the window, from the `_tools` 
 
 ## AstroProc settings
 
-In the toolbar: the photo library and the **UI scale**. The UI scale, from 80 % to 200 %, makes everything
+In the File menu: the photo library and the **UI scale**. The UI scale, from 80 % to 200 %, makes everything
 bigger or smaller together. It applies when AstroProc starts again, and AstroProc offers to restart
 [[28](#ref-astrogui-common-ui_scales)]. Under **Runs**, a run can be stopped when a
 stage runs far longer than usual (see *The progress and the log*).
@@ -369,8 +372,8 @@ licence, and links to the guides.
 
 **Ctrl+Enter** runs the Run tab's run now, and **Ctrl+Shift+Enter** adds it to the queue, from any tab.
 **F8** continues a paused run, and **Shift+F8** continues it to the end, from any tab, such as Results while
-you look over what it made. **Ctrl+1** to **Ctrl+8** go to the tabs, **F5** reloads the tools, **Ctrl+,**
-opens AstroProc settings, and **F1** the Help tab. In the file viewer, **Ctrl+W** closes the tab. Moving with **Tab** shows an outline around the control
+you look over what it made. **Ctrl+1** to **Ctrl+7** go to the tabs, **Ctrl+,**
+opens AstroProc settings, **F1** the help, and **Ctrl+Q** quits. In the file viewer, **Ctrl+W** closes the tab. Moving with **Tab** shows an outline around the control
 that has the keyboard focus; a click doesn't. The full list is in the
 [UI style guide](../docs/UI-STYLE-GUIDE.md#keyboard-and-accessibility).
 

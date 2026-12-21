@@ -22,8 +22,8 @@ SEEN_KEY = "tour_seen"                       # in AstroProc's settings
 DOCS_SITE = "https://mayersjd.github.io/AstroProc/"
 
 # what a step points at: None (the middle of the window), "tools" (the tool list), "progress" (the run panel),
-# "run-buttons" (the Run tab's Run now and Add to queue) or "tab:<title>" (one of the main tabs, which the tour
-# also switches to)
+# "run-buttons" (the Run tab's Run now and Add to queue), "tab:<title>" (one of the main tabs, which the tour
+# also switches to) or "menu:<title>" (one of the menu bar's menus)
 
 
 @dataclass(frozen=True)
@@ -45,7 +45,7 @@ STEPS: tuple[Step, ...] = (
          "AstroProc finds your astro photos, keeps the sharpest, corrects them for your camera and optics, adds "
          "them together into one cleaner picture and finishes it, by itself. This short tour shows you around "
          "the window; it takes about a minute.\n\nUse **Next** or the arrow keys. "
-         "**Skip tour** (Esc) closes it, and **Take the tour** in the **Help** tab brings it back.",
+         "**Skip tour** (Esc) closes it, and **Take the tour** in the **Help** menu brings it back.",
          (GUIDE, ""), "The user guide"),
     Step("tools", "tools", "Pick a tool",
          "Each tool processes one kind of target: deep sky, planets, comets, eclipses, the Sun and the Moon, plus "
@@ -75,7 +75,7 @@ STEPS: tuple[Step, ...] = (
          (GUIDE, "6. Find and read the results"), "Find and read the results"),
     Step("planner", "tab:Planner", "Plan a night",
          "What to shoot and when: which targets are up tonight, how they fit your camera's frame, and the "
-         "eclipses and comets to come.",
+         "eclipses and comets to come. Pick the planner in the tool list to use this tab.",
          ("_tools/astroplan/README.md", ""), "The planner"),
     Step("gear", "tab:Gear", "Your gear",
          "Add your camera and your telescope or lens once, then put them together as setups. The tools use "
@@ -85,22 +85,22 @@ STEPS: tuple[Step, ...] = (
          "Where you observe from. The tools and the planner use it for where things are in the sky and when. "
          "It is kept on this computer only.",
          (WINDOW, "The Site tab"), "The AstroProc window"),
-    Step("help", "tab:Help", "Help (F1)",
-         "The user guide and every tool's README, readable here without the internet. The same pages are on the "
-         "docs website, with search. If something goes wrong, **Check setup** in the toolbar finds the cause "
-         "and says how to fix it.",
+    Step("help", "menu:Help", "Help (F1)",
+         "The user guide and every tool's README, readable in AstroProc without the internet, from the **Help** "
+         "menu. The same pages are on the docs website, with search. If something goes wrong, **Check setup** "
+         "in the **Tools** menu finds the cause and says how to fix it.",
          (GUIDE, "7. If something goes wrong"), "If something goes wrong"),
     Step("finish", None, "Try it on the sample library",
          "AstroProc comes with a small synthetic photo library to practise on. **Try the sample** runs "
          "{tool} on it: in a copy kept in AstroProc's own folder, with the sample's own gear and site, so your "
          "photo library, gear and site are not touched. It takes a minute or two, and the Results tab opens "
-         "when it's done.\n\n**Take the tour** in the **Help** tab shows this tour again.",
+         "when it's done.\n\n**Take the tour** in the **Help** menu shows this tour again.",
          (GUIDE, "1. Try the sample library"), "Try the sample library"),
 )
 
 WELCOME_UPDATE = Step("welcome", None, "New in AstroProc",
                       "AstroProc has something new since you last took the tour. Here it is; **Take the tour** in "
-                      "the **Help** tab shows the whole tour.\n\nUse **Next** or the arrow keys, or **Skip tour** (Esc).",
+                      "the **Help** menu shows the whole tour.\n\nUse **Next** or the arrow keys, or **Skip tour** (Esc).",
                       (GUIDE, ""), "The user guide")
 
 # the tools the sample run may use, best first: quick, and with a picture worth looking at

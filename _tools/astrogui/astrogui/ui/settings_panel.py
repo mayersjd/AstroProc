@@ -208,7 +208,7 @@ class SettingsPanel(QWidget):
             self.note.setText("")
             self._show_empty("Pick a tool on the left to see its settings." if not tool else
                              f"{tool_title(tool)} needs attention, so its settings can't be read yet. "
-                             f"See the Run tab for what to do, then click Reload tools.")
+                             f"See the Run tab for what to do, then start AstroProc again.")
             return
         if not tool.settings:
             self._show_empty(f"{tool_title(tool)} has no settings to edit here. Its options are in the Run tab.")

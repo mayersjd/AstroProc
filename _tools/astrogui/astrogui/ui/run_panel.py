@@ -106,7 +106,7 @@ class RunPanel(QWidget):
         self.folder_btn.clicked.connect(lambda: self.tool and open_path(self.tool.folder, self))
         head.addWidget(self.folder_btn)
         self.readme_btn = QPushButton("README")
-        self.readme_btn.setToolTip("Read the tool's README in the Help tab: what it needs, its stages and settings")
+        self.readme_btn.setToolTip("Read the tool's README in AstroProc's help: what it needs, its stages and settings")
         self.readme_btn.clicked.connect(self._open_readme)
         head.addWidget(self.readme_btn)
         lay.addLayout(head)
@@ -488,10 +488,10 @@ class RunPanel(QWidget):
         self.error_lab.setText(f"<b>{html.escape(tool_title(tool))} can't run yet.</b><br>"
                                f"{breakable(tool.error)}<br><br>"
                                + ("<b>What to do:</b> click <b>Set up environment…</b> above (needs internet, "
-                                  "a few minutes), or run setup in the AstroProc folder for every tool at once. "
-                                  "Then click <b>Reload tools</b>." if self._needs_setup()
+                                  "a few minutes; the tool is read again when it ends), or run setup in the "
+                                  "AstroProc folder for every tool at once and start AstroProc again." if self._needs_setup()
                                   else "<b>What to do:</b> fix the problem above (an old tool: update it to the "
-                                  "version that came with this AstroProc), then click <b>Reload tools</b>. The "
+                                  "version that came with this AstroProc), then start AstroProc again. The "
                                   "tool's README (button above) says what it needs."))
         self.error_box.show()
 
@@ -803,7 +803,7 @@ class RunPanel(QWidget):
 
     def _open_readme(self) -> None:
         if self.tool:
-            self.readme_requested.emit(self.tool)       # read inside AstroProc (the Help tab)
+            self.readme_requested.emit(self.tool)       # read inside AstroProc (the help window)
 
     # ---------------------------------------------------------------- job
     def build_job(self) -> Job | None:
