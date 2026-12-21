@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.2
+
+- Three older CHANGELOG entries that described particular captures (two telescope stacks and one set of eclipse frames) are reworded to say only what changed; no code or result changes (#141).
+
 ## 1.28.1
 
 - **Fix** ([#50](https://github.com/mayersjd/AstroProc/issues/50)): on Windows, a stand-in program (`astrocore.standin`, used by the tests in place of ASTAP and StarNet) now starts when Python or the folder has characters outside ASCII in its path, also hidden (`CREATE_NO_WINDOW`, as plate solving starts ASTAP). Its `.cmd` file holds only ASCII: it finds its script beside itself and names such a Python by its short path, or through an environment variable. Results are unchanged.
@@ -1166,8 +1170,8 @@ Fix: a placeholder focal length with no lens. Nothing else changes.
 
 - **A placeholder focal length with no lens is not a lens**: a camera with a telescope on a
   T-ring still writes a FocalLength (a Canon EOS DSLR writes 50), with an empty `LensModel` and an
-  all-zero `LensSpecification`. `read_exif` read it as a 50 mm lens, so the 2024 eclipse frames
-  (the Moon 1017 px across, where 50 mm gives 56 px) matched no gear setup and the gear check
+  all-zero `LensSpecification`. `read_exif` read it as a 50 mm lens, so eclipse frames through a
+  telescope (a Moon about 1000 px across, where 50 mm gives 56 px) matched no gear setup and the gear check
   paused. `focal_mm` is now left out when the file has a LensModel or LensSpecification tag and
   both are empty (`frames.lens_reported`), in both readers (exifread and astrocore's own); a file
   with neither tag (older bodies, phones) keeps its FocalLength, as nothing says it has no lens.
@@ -1627,8 +1631,8 @@ uses them), outputs unchanged.
 - `finish.deband(..., local=True)`: banding whose level changes along the line (a DSLR's rows
   drifting from one side to the other; undithered frames that drifted along the rows keep it in
   the stack) is measured in windows of ~1/16 of the line and removed while it stands out from the
-  same measurement along the diagonals. Report: `banding.rows_local`. On the M45 telescope stack
-  (83 x 3 s, drifted 690 px along the rows) the rows' leftover level fell from 4.5x to 2.9x the
+  same measurement along the diagonals. Report: `banding.rows_local`. On a stack of short
+  undithered frames that drifted several hundred pixels along the rows, the rows' leftover level fell from 4.5x to 2.9x the
   noise (a whole-row offset alone: 4.5x, from 6.8x).
 - `stars.detect(..., noise_in_valid=False)`: with `noise_in_valid=True` the noise is measured
   inside `valid` only. With less than half the image usable, the zeros outside made the noise
@@ -1659,8 +1663,8 @@ uses them), outputs unchanged.
   are 10); `choose_balance(..., dark_stars=)` judges "few" by them. `ColourBook` trusts a balance
   only with 40 dark-sky stars (`dark_stars` in new rows; rows from before need 150 stars), and
   `camera_reference` offers the balance the same camera gave with its other optics when this
-  optics has none -- on the M42 telescope stack the 72 stars, most inside the nebula, had asked
-  for red x0.54 blue x0.86 (a teal core; and through the Pleiades, cyan stars).
+  optics has none -- a balance from stars mostly inside a nebula had halved red and cut
+  blue (a teal core, and cyan stars across the field).
   `star_balance_ex` also returns the dark-sky count.
 
 ## 0.10.0
