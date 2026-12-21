@@ -82,6 +82,14 @@ check(usage.is_helper("conhost.exe") and usage.is_helper("python.exe", launcher,
 check(not usage.is_helper("python.exe", launcher, 0) and not usage.is_helper("python.exe", launcher, 2)
       and not usage.is_helper("python.exe", r"C:\Python313\python.exe", 1) and not usage.is_helper("python3", "", 0),
       "a Python doing the work is")
+real = [r"C:\Python313\python.exe", "-m", "fakeproc", "stack", "--root", "L"]
+check(usage.is_helper("python.exe", r"C:\tools\python.exe", 1, [r"C:\tools\python.exe", *real[1:]], real)
+      and usage.is_helper("py.exe", "", 1, ["py", "-3.13", *real[1:]], real),
+      "a launcher starting the real Python with its own arguments isn't counted, wherever it lives (#850)")
+check(not usage.is_helper("python.exe", r"C:\Python313\python.exe", 1, real,
+                          [r"C:\Python313\python.exe", "-c", "import time"])
+      and not usage.is_helper("python.exe", "", 1, real, [r"C:\Python313\python.exe"]),
+      "a tool with one worker of its own is")
 saved, usage.psutil = usage.psutil, None
 check(not usage.available() and usage.UsageMeter().sample(os.getpid()) is None,
       "without psutil (an older setup) nothing is shown and nothing fails")
@@ -125,9 +133,12 @@ job = jobs.Job(tool="fakeproc", root=str(lib), env={"FAKEPROC_SLOW": "stack=4", 
 w._run_requested(job, True)
 check(wait(lambda: w.queue.running_job is job, 30), "the run starts")
 seen = []
+trees = []
 
 
 def busy_shown():
+    if w.usage_label.isVisible() and "worker process" in w.usage_label.toolTip() and not trees:
+        trees.append(tree_names())       # what was running when the use was first shown, if the check fails
     if (w.usage_label.isVisible() and "2 worker processes" in w.usage_label.toolTip()
             and not w.usage_label.text().startswith("CPU 0 %")):
         seen.append((w.usage_label.text(), w.usage_label.toolTip()))
@@ -140,13 +151,13 @@ def tree_names() -> str:
     try:
         import psutil
         root = psutil.Process(w._running_pid())
-        return ", ".join(p.name() for p in [root, *root.children(recursive=True)])
+        return ", ".join(f"{p.name()} {p.cmdline()[1:3]}" for p in [root, *root.children(recursive=True)])
     except Exception as e:   # noqa: BLE001
         return f"? {e}"
 
 
 check(wait(busy_shown, 30), f"during the slow stage the status bar shows the CPU and memory of the tool and its 2 workers "
-                            f"({seen[-1] if seen else w.usage_label.toolTip() + '; ' + tree_names()})")
+                            f"({seen[-1] if seen else w.usage_label.toolTip() + '; ' + (trees[0] if trees else tree_names())})")
 check(bool(seen) and seen[-1][0].startswith("CPU ") and "Memory" in seen[-1][0], "as CPU and memory")
 check(w.usage_timer.isActive() and w.usage_timer.interval() == 300, "updated every few seconds")
 check(wait(lambda: w.queue.running_job is None and job.status not in ("queued", "running"), 60) and job.status == "done",
