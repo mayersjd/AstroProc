@@ -72,7 +72,7 @@ an issue.
     and eclipseproc; the session health findings and the capture advice in each row; the drift's
     direction for elongation; a "since this date" marker when a setup was changed on purpose
     (re-collimated, new spacer); the history feeding astroplan's site conditions and deepskyproc's
-    field flatness map.
+    field flatness map (per stack since #329; across nights not yet).
   - Capture advisor: the read noise for a night with no bias or dark at its ISO (from another night's
     bias, or the camera's published figure); a DSLR's best ISO from its read noise; the session health
     findings turned into advice; the lucky-imaging rules confirmed by planetproc's simulator; combined
@@ -135,11 +135,6 @@ an issue.
   saturation, sky level, star colour amount, noise) to a hand-processed picture of the same target,
   then finish new targets in that style, from statistics only: no generative recolouring, and the linear
   data stay untouched.
-- **idea (tier 1, effort S-M): field flatness map (tilt and back focus).** (#329) From a stack's star list: star
-  size and elongation per zone as a heat map, with the direction of the tilt. State only the pattern
-  ("top-left stars 30 % larger: tilt, or spacing too short"); which screw to turn cannot be read reliably
-  from one frame. Also a tile of the four corners and the centre at full size, as PixInsight's
-  AberrationInspector shows.
 - **idea (tier 2, effort M): known objects in your picture** (also cometproc). After a plate solve, label
   known asteroids and comets (astroplan's JPL orbit lists, marked approximate), named stars, and more
   catalogues than NGC, IC and Messier (Sharpless, LDN, Barnard, Abell; each needs a licence check like
