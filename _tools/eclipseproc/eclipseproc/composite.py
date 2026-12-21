@@ -204,7 +204,20 @@ MIRROR_RATIO = 3.0
 MIRROR_MIN_DEG = 2.0
 
 
+ALTAZ_RATIO = 0.7      # a fixed tripod (#317) is taken when its fit's residual is at most this times the drift's
+ALTAZ_MIN_TURN = 3.0   # ...and the sky turned at least this many degrees between the phases
+
+
 def _fit_angle(use: list[dict], mirrored: bool) -> dict:
+    """The camera's angle psi from each phase's measured and predicted Moon direction, two ways:
+
+      tracked   psi = a + b * hours (a mount following the sky; b, a slow field rotation from imperfect
+                polar alignment, only when at least twice its standard error);
+      altaz     psi = a - q (a + q mirrored): a fixed tripod, the camera level, so the sky turns in the
+                picture with the parallactic angle q (#317). Tried when every phase has its q
+                (p["q"]) and the sky turned at least ALTAZ_MIN_TURN degrees; used when its residual is
+                at most ALTAZ_RATIO times the tracked fit's.
+    """
     t0 = use[0]["t_utc"]
     hours, diffs = [], []
     for p in use:
@@ -226,12 +239,28 @@ def _fit_angle(use: list[dict], mirrored: bool) -> dict:
         if abs(b1) >= 2 * se_b:          # a drift beyond the scatter (a small disc's Moon directions scatter by a
             a, b = float(a1), float(b1)  # degree or so): else the angle is taken as steady
     res = np.degrees(d - (a + b * h))
-    return {"mirrored": mirrored, "psi0_deg": float(np.degrees(a)) % 360, "drift_deg_per_h": float(np.degrees(b)),
-            "rms_deg": float(np.sqrt(np.mean(res ** 2))), "t0": t0,
-            "residuals_deg": [round(float(x), 2) for x in res]}
+    out = {"mirrored": mirrored, "psi0_deg": float(np.degrees(a)) % 360, "drift_deg_per_h": float(np.degrees(b)),
+           "rms_deg": float(np.sqrt(np.mean(res ** 2))), "t0": t0,
+           "residuals_deg": [round(float(x), 2) for x in res], "mount": "tracked"}
+    if len(use) >= 4 and all(p.get("q") is not None for p in use):
+        q = np.unwrap(np.radians([p["q"] for p in use]))
+        if math.degrees(float(np.ptp(q))) >= ALTAZ_MIN_TURN:
+            sign = 1.0 if mirrored else -1.0
+            a2 = float(np.mean(d - sign * q))
+            res2 = np.degrees(d - (a2 + sign * q))
+            rms2 = float(np.sqrt(np.mean(res2 ** 2)))
+            out["rms_tracked_deg"] = round(out["rms_deg"], 3)
+            out["rms_altaz_deg"] = round(rms2, 3)
+            if rms2 <= ALTAZ_RATIO * out["rms_deg"]:
+                turn = math.degrees(sign * float(q[-1] - q[0])) / max(float(h[-1] - h[0]), 1e-9)
+                out.update(psi0_deg=float(np.degrees(a2 + sign * q[0])) % 360, drift_deg_per_h=turn,
+                           rms_deg=rms2, residuals_deg=[round(float(x), 2) for x in res2], mount="altaz",
+                           q0_deg=float(math.degrees(q[0])))
+    return out
 
 
-def solve_camera_angle(phases: list[dict], setup_mirrored: bool | None = None) -> dict | None:
+def solve_camera_angle(phases: list[dict], setup_mirrored: bool | None = None, site: dict | None = None,
+                       body: str = "sun") -> dict | None:
     """Camera angle psi (deg) with image_y_up_angle = psi + sky_display_angle (mirrored or not).
 
     Sky display: north up, east left (as seen). Fits psi = a + b * hours, so a
@@ -241,6 +270,9 @@ def solve_camera_angle(phases: list[dict], setup_mirrored: bool | None = None) -
     Both ways are fitted. The better one is used when it is clearly better (MIRROR_RATIO and
     MIRROR_MIN_DEG); otherwise the gear setup's mirrored flag decides (setup_mirrored; None: no
     setup, the better fit is used). result["mirroring"] says which and how clearly.
+
+    With the site, a fixed tripod's turning sky is tried too (_fit_angle); the result then keeps the
+    site and the body ("sun" or "moon") so that _psi_at can follow the parallactic angle.
     """
     use = [p for p in phases if p.get("moon_vec") is not None and p.get("pa_sky") is not None]
     if len(use) < 2:
@@ -260,6 +292,11 @@ def solve_camera_angle(phases: list[dict], setup_mirrored: bool | None = None) -
                         "setup_mirrored": setup_mirrored,
                         "rms_not_mirrored_deg": round(fits[False]["rms_deg"], 3),
                         "rms_mirrored_deg": round(fits[True]["rms_deg"], 3)}
+    if out["mount"] == "altaz":
+        if site is None:                  # no way to follow the sky's turn later: the tracked fit stands
+            return {**_fit_angle([{k: v for k, v in p.items() if k != "q"} for p in use], chosen),
+                    "mirroring": out["mirroring"]}
+        out.update(site={k: site[k] for k in ("lat", "lon", "h")}, body=body)
     return out
 
 
@@ -283,9 +320,19 @@ def mirroring_text(cam: dict) -> str:
             f"taken as {'' if mi.get('used') else 'not '}mirrored")
 
 
+def parallactic(body: str, t_utc, site: dict) -> float:
+    """The parallactic angle of the Sun or the Moon at the site, degrees."""
+    if body == "moon":
+        return ephem.moon_sky(t_utc, site["lat"], site["lon"], site["h"])["parallactic_deg"]
+    return ephem.circumstances(t_utc, site["lat"], site["lon"], site["h"])["parallactic_deg"]
+
+
 def _psi_at(cam: dict | None, t_utc) -> float:
     if cam is None:
         return 0.0
+    if cam.get("mount") == "altaz":       # a fixed tripod: the sky turns with the parallactic angle (#317)
+        dq = _wrap(parallactic(cam.get("body", "sun"), t_utc, cam["site"]) - cam["q0_deg"])
+        return cam["psi0_deg"] + (dq if cam["mirrored"] else -dq)
     return cam["psi0_deg"] + cam["drift_deg_per_h"] * (t_utc - cam["t0"]).total_seconds() / 3600
 
 
@@ -711,13 +758,14 @@ def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_ou
         p["moon_vec"] = None
     if bad:
         rep.info(f"{len(bad)} phase(s) with a doubtful Moon fit; their Moon is shown as photographed")
-    cam = solve_camera_angle(phases, setup_mirrored(session_out)) if site else None
+    cam = solve_camera_angle(phases, setup_mirrored(session_out), site) if site else None
     mode = cs["orientation"] if cam else "camera"
     if site and cam is None:
         rep.warning("composite: too few phases show the Moon to find the camera's angle; using the camera's view")
     if cam:
+        how = ("on a fixed tripod: the sky turns in the picture by" if cam["mount"] == "altaz" else "drift")
         rep.info(f"camera angle on the sky {cam['psi0_deg']:.1f} deg"
-                 f"{' (mirrored)' if cam['mirrored'] else ''}, drift {cam['drift_deg_per_h']:+.2f} deg/h, "
+                 f"{' (mirrored)' if cam['mirrored'] else ''}, {how} {cam['drift_deg_per_h']:+.2f} deg/h, "
                  f"fit residual {cam['rms_deg']:.2f} deg")
         rep.info("composite: " + mirroring_text(cam))
     return cam, clock, mode, offset

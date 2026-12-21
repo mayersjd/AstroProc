@@ -51,7 +51,11 @@ CASES = {
                     folder="Annular Eclipse 2023-10-14"),
     "partial": dict(day=dt.date(2024, 4, 8), lat=40.7128, lon=-74.0060, h=10.0, tz=-4.0,
                     folder="Eclipse 2024-04-08 New York"),
+    # a fixed tripod (#317): aimed every 90 s, the Sun drifting up to 300 px between aims, the sky turning 30 deg
+    "tripod": dict(day=dt.date(2023, 10, 14), lat=35.09168, lon=-106.65566, h=1520.0, tz=-6.0,
+                   folder="Annular Eclipse 2023-10-14 tripod", tripod=True),
 }
+DEFAULT = ["annular", "partial"]      # the tripod is its own step in run_all_tests.py (--case tripod)
 CLOCK_FAST = 377.0
 PSI0, DRIFT = -24.0, 0.6
 
@@ -128,7 +132,7 @@ def check_video(sim: Sim, folder: Path, version: str, rep: dict) -> dict:
 def one(case: str, tmp: Path, keep: Path | None) -> None:
     c = CASES[case]
     sim = Sim(c["day"], c["lat"], c["lon"], c["h"], utc_offset_h=c["tz"], clock_fast_s=CLOCK_FAST,
-              psi0_deg=PSI0, drift_deg_h=DRIFT)
+              psi0_deg=PSI0, drift_deg_h=DRIFT, tripod=c.get("tripod", False))
     lib = tmp / case / "Astrophotography"
     sim.shoot(lib / c["folder"])
     sim.install()                      # after shooting: the frames go to every worker with it
@@ -217,7 +221,7 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
     comp = json.loads((out / "composite" / "report.json").read_text())
     clk, camang = comp["clock"], comp["camera_angle"]
     t0 = dt.datetime.fromisoformat(camang["t0"])
-    psi_t0 = PSI0 + DRIFT * (t0 - sim.lc["C1"]).total_seconds() / 3600
+    psi_t0 = sim.psi_deg(t0)
     print(f"composite: centre {comp['centre']}, clock error {clk['camera_clock_error_s']} s (truth {CLOCK_FAST}), "
           f"zone {clk['assumed_zone_hours']}, camera {camang['psi0_deg']:.2f} deg (truth {psi_t0 % 360:.2f}), "
           f"drift {camang['drift_deg_per_h']:.2f}")
@@ -252,8 +256,9 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
 
 def main() -> None:
     keep = (Path(sys.argv[sys.argv.index("--keep") + 1]) if "--keep" in sys.argv  # dev/compare_runs.py check
-            else Path(sys.argv[1]) if len(sys.argv) > 1 else None)
-    which = [a for a in sys.argv[2:] if a != "--keep" and a != str(keep)] or list(CASES)
+            else Path(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else None)
+    which = ([sys.argv[sys.argv.index("--case") + 1]] if "--case" in sys.argv
+             else [a for a in sys.argv[2:] if a != "--keep" and a != str(keep)] or DEFAULT)
     with tempfile.TemporaryDirectory() as td:
         for case in which:
             one(case, Path(td), keep)

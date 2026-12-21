@@ -169,8 +169,10 @@ def _camera_angle(cs, lrep, offset, rep, seq, session_out, site):
             m["shadow_dir_fit_deg"] = round(ang, 2)
             a = math.radians(ang)
             ph.append({"moon_vec": (math.cos(a), -math.sin(a)), "pa_sky": ephem.shadow(m["t_utc"])["pa"],
-                       "t_utc": m["t_utc"]})
-        cam = solve_camera_angle(ph, setup_mirrored(session_out)) if len(ph) >= 2 else None
+                       "t_utc": m["t_utc"],
+                       "q": ephem.moon_sky(m["t_utc"], site["lat"], site["lon"], site["h"])["parallactic_deg"]
+                       if site else None})
+        cam = solve_camera_angle(ph, setup_mirrored(session_out), site, "moon") if len(ph) >= 2 else None
     mode = cs["orientation"] if (cam and site) else ("north" if cam else "camera")
     if cam:
         rep.info(f"camera angle on the sky {cam['psi0_deg']:.1f} deg{' (mirrored)' if cam['mirrored'] else ''}, "
