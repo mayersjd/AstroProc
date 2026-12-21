@@ -265,7 +265,9 @@ synthetic only so far.
 - **more input formats** (#34). CR3, NEF and ARW raws checked on real frames (the reader recognises them); JPEG/TIFF-only sets; FITS from mono astro
   cameras (often with a solar filter).
 - **queued: untracked (tripod) sequences.** (#317) The Sun drifts across the frame and turns between frames.
-- **queued: short lenses and small discs** (#318) (the Sun and Moon only tens of pixels across).
+- **queued: short lenses and small discs** (#318) (the Sun and Moon only tens of pixels across). The phase
+  composite works with the Sun 60 px across; the HDR corona, the timelapse and an annular eclipse at that size
+  are still to check.
 - **queued: lunar Earth's-shadow composite** (#319) (phases placed so the umbra's outline shows).
 - **queued: lunar model-rendered smooth timelapse** (#320) (the shadow drawn moving between moments).
 - **idea (tier 1, effort S): the timelapse's totality step split further** (part of #104) (`timelapse._totality_frames`, about 160 lines,
