@@ -268,7 +268,6 @@ synthetic only so far.
 - **queued: short lenses and small discs** (#318) (the Sun and Moon only tens of pixels across). The phase
   composite works with the Sun 60 px across; the HDR corona, the timelapse and an annular eclipse at that size
   are still to check.
-- **queued: lunar Earth's-shadow composite** (#319) (phases placed so the umbra's outline shows).
 - **queued: lunar model-rendered smooth timelapse** (#320) (the shadow drawn moving between moments).
 - **idea (tier 1, effort S): the timelapse's totality step split further** (part of #104) (`timelapse._totality_frames`, about 160 lines,
   is one large `if`).
