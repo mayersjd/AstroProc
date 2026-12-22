@@ -303,8 +303,9 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
   half an hour, `{"group", "frames", "left_out", "span_s", "sharp_px", "median_px", "px_per_hour",
   "r_time", "fit_time", "temperature", "temp_start", "temp_end", "temp_min", "temp_max",
   "c_per_hour", "px_per_c", "r_temp", "fit_temp", "refocus_every_min", "refocus_every_c",
-  "steady", "advice", "points"}` (absent numbers left out; `points` are `[t_s, fwhm_px, temp_c,
-  used]`), and `focus_chart`: `session_health_focus.png` beside the report, listed in `outputs` as
+  "step", "steady", "advice", "points"}` (absent numbers left out; `points` are `[t_s, fwhm_px, temp_c,
+  used]`; `step` is one jump in star size, `{"t", "from_px", "to_px", "jump_px"}`, taken out before the
+  fits), and `focus_chart`: `session_health_focus.png` beside the report, listed in `outputs` as
   `session_health_focus_chart`. The temperature is manifest.csv's `temperature_c`: a Canon raw's
   camera temperature (maker notes), EXIF's AmbientTemperature, or a FITS header's `AMB-TEMP`,
   `AMBTEMP`, `AOCAMBT`, `FOCTEMP`, `FOCUSTEM` or `CCD-TEMP` (the first present, -50 to 80 °C).
