@@ -114,6 +114,7 @@ _processed/Sun/<date>/<capture>_processed-<date and time>_v<version>/
     capture_advice.md, .json                       what to change next time
     best_frames.ser                                with stack.best_frames: the best frames, cropped
 _processed/Sun/<date>/mosaic_HHMM-HHMM_processed-…/ a mosaic, with coverage.png
+_processed/Sun/<date>/timelapse_processed-…/        a session's time-lapse: timelapse.gif and frames/
 ```
 
 - **`stack.best_frames`** (a share such as `0.25` or `"25%"`, or a number of frames such as `500`) also
@@ -263,6 +264,15 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `mosaic.rotate` | `true` | Panels may be turned against each other (alt-az mounts, field rotation) |
 | `mosaic.brightness` | `"gain_offset"` | 'gain_offset' \| 'gradient' \| 'none': how each panel is matched. Choices: `"gain_offset"`, `"gradient"`, `"none"`. |
 | `mosaic.blend` | `"multiband"` | 'multiband' \| 'feather'. Choices: `"multiband"`, `"feather"`. |
+
+**`timelapse`**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `timelapse.enabled` | `true` | A run turns a session's whole-disc captures into an aligned time-lapse (timelapse_processed-*: timelapse.gif and its frames) |
+| `timelapse.max_gap_min` | `30.0` | A capture starting more than this after the one before starts a new session |
+| `timelapse.min_captures` | `3` | A session needs at least this many captures |
+| `timelapse.fps` | `4.0` | Timelapse.gif's frames per second |
 <!-- settings: end -->
 
 ## Limits

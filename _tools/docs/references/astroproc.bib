@@ -70,8 +70,8 @@
 }
 
 @misc{lunarproc-earthshine-run_auto,
-  text = {Code: [`lunarproc/earthshine.py, bracket_sets`](pin:lunarproc/earthshine.py#bracket_sets), [`run_auto`](pin:lunarproc/earthshine.py#run_auto) and [`turn_to_north`](pin:lunarproc/earthshine.py#turn_to_north); [`lunarproc/pipeline.py, stage_process`](pin:lunarproc/pipeline.py#stage_process). Test: [`lunarproc/tests/test_earthshine.py, test_a_run_merges_them_and_turns_the_picture_like_its_own`](pin:lunarproc/tests/test_earthshine.py#test_a_run_merges_them_and_turns_the_picture_like_its_own).},
-  commit = {75e9c4d998283a32281d697b7b8c4ea89e392620},
+  text = {Code: [`lunarproc/earthshine.py, bracket_sets`](pin:lunarproc/earthshine.py#bracket_sets), [`run_auto`](pin:lunarproc/earthshine.py#run_auto) and [`turn_to_north`](pin:lunarproc/earthshine.py#turn_to_north); [`lunarproc/pipeline.py, after_process`](pin:lunarproc/pipeline.py#after_process). Tests: [`lunarproc/tests/test_earthshine.py, test_a_run_merges_them_and_turns_the_picture_like_its_own`](pin:lunarproc/tests/test_earthshine.py#test_a_run_merges_them_and_turns_the_picture_like_its_own) and [`test_a_run_merges_after_the_captures`](pin:lunarproc/tests/test_earthshine.py#test_a_run_merges_after_the_captures).},
+  commit = {7cd3969aca32f44211400e49c959ddf9b293e84b},
 }
 
 @misc{astrocore-flatness-measure,
@@ -92,6 +92,11 @@
 @misc{astrocore-localnorm-correction,
   text = {Code: [`astrocore/localnorm.py, correction`](pin:astrocore/localnorm.py#correction), [`sky_map`](pin:astrocore/localnorm.py#sky_map) and [`apply`](pin:astrocore/localnorm.py#apply); [`astrocore/stack.py, normalise_frame`](pin:astrocore/stack.py#normalise_frame). Tests: [`astrocore/tests/test_localnorm.py`](pin:astrocore/tests/test_localnorm.py).},
   commit = {9bc04a50f49a7c58b821ce705c731ca65f895da3},
+}
+
+@misc{solarproc-timelapse,
+  text = {Code: [`solarproc/timelapse.py, sessions`](pin:solarproc/timelapse.py#sessions), [`align`](pin:solarproc/timelapse.py#align) and [`run_auto`](pin:solarproc/timelapse.py#run_auto). Tests: [`solarproc/tests/test_timelapse.py`](pin:solarproc/tests/test_timelapse.py) and [`solarproc/tests/synthetic_check.py`](pin:solarproc/tests/synthetic_check.py), step 4b.},
+  commit = {7cd3969aca32f44211400e49c959ddf9b293e84b},
 }
 
 @string{pin = {86bcfe92959282634a772b56c12abc82101e24a6}}

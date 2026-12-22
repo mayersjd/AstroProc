@@ -163,7 +163,7 @@ TOOL_SPEC = D.DiscTool(
                    "from these frames",
     anyway_note="processed anyway (general.eclipse_frames = process): the Earth's shadow darkens part of the "
                 "disc, so the stretch and the colour are the eclipse's",
-    mask_moon=False, colour_sets=True)
+    mask_moon=False, colour_sets=True, after_process=lambda *a: after_process(*a))
 
 
 # --------------------------------------------------------------------------- the stages (astrocore's)
@@ -191,17 +191,19 @@ def process_capture(rec, cfg, calibration, prog, out, prev=None, gear=None, keep
     return D.process_capture(TOOL_SPEC, rec, cfg, calibration, prog, out, prev, gear, keep_work, keep_panel)
 
 
+def after_process(cfg, rep, summary, outputs) -> None:
+    """After the shared pipeline's processing (DiscTool.after_process): the night's bracketed exposures of a
+    crescent merged into an earthshine picture (earthshine.py, #326)."""
+    from . import earthshine
+    made = earthshine.run_auto(list(outputs["captures"].values()), cfg, rep, TOOL, __version__)
+    if made:
+        summary["earthshine"] = len(made)
+        outputs["earthshine"] = [m["folder"] for m in made]
+        outputs.setdefault("images", []).extend(i for m in made for i in m["images"])
+
+
 def stage_process(cfg, cat, rep, select=None, mode="reprocess", keep_work=False, out_override=None,
                   gear_choice="auto", gear_confirmed=False, group_select=None):
-    """The shared pipeline's processing, then the night's bracketed exposures of a crescent merged into an
-    earthshine picture (earthshine.py, #326)."""
-    status, summary, outputs = D.stage_process(TOOL_SPEC, cfg, cat, rep, select, mode, keep_work, out_override,
-                                               gear_choice, gear_confirmed, group_select)
-    if status == "ok" and outputs.get("captures"):
-        from . import earthshine
-        made = earthshine.run_auto(list(outputs["captures"].values()), cfg, rep, TOOL, __version__)
-        if made:
-            summary["earthshine"] = len(made)
-            outputs["earthshine"] = [m["folder"] for m in made]
-            outputs.setdefault("images", []).extend(i for m in made for i in m["images"])
-    return status, summary, outputs
+    """The shared pipeline's processing (with after_process: the earthshine pictures)."""
+    return D.stage_process(TOOL_SPEC, cfg, cat, rep, select, mode, keep_work, out_override, gear_choice,
+                           gear_confirmed, group_select)

@@ -98,7 +98,8 @@ def _sunspot_report(result, out, img, final, geo, rot, moon, prog):
 
 
 TOOL_SPEC = D.DiscTool(tool=TOOL, version=__version__, body="sun", target=TARGET, finish=write_and_finish,
-                       site_of=site_of, targets_of=targets_of, non_defaults=non_defaults, write_json=write_json)
+                       site_of=site_of, targets_of=targets_of, non_defaults=non_defaults, write_json=write_json,
+                       after_process=lambda *a: after_process(*a))
 
 
 # --------------------------------------------------------------------------- the stages (astrocore's)
@@ -150,6 +151,17 @@ def stage_process(cfg, cat, rep, select=None, mode="reprocess", keep_work=False,
                   gear_choice="auto", gear_confirmed=False, mosaic_select=None):
     return D.stage_process(TOOL_SPEC, cfg, cat, rep, select, mode, keep_work, out_override, gear_choice,
                            gear_confirmed, mosaic_select)
+
+
+def after_process(cfg, rep, summary, outputs) -> None:
+    """After the shared pipeline's processing (DiscTool.after_process): each session of whole-disc captures
+    aligned into a time-lapse (timelapse.py, #323)."""
+    from . import timelapse
+    made = timelapse.run_auto(list(outputs["captures"].values()), cfg, rep, TOOL, __version__)
+    if made:
+        summary["timelapses"] = len(made)
+        outputs["timelapses"] = [m["folder"] for m in made]
+        outputs.setdefault("images", []).extend(i for m in made for i in m["images"])
 
 
 _source_of = D.source_of

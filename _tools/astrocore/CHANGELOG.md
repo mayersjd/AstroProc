@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.2
+
+- `lucky.disctool.DiscTool.after_process` (#323): a tool's step after a run's captures (lunarproc's earthshine, solarproc's time-lapse), called by the shared `stage_process` with the run's summary and outputs, also when some captures were held back by the gear check. Results are unchanged.
+
 ## 1.31.1
 
 - Internal (#333): deepskyproc's and cometproc's stacks share one per-frame loop, `stack.accumulate`, with options for cometproc's needs (`transform`, `patterns`, `exclusions`, `noise_floor`, the animation sums); the frame's exclusions (`stack.exclusion`) moved here from cometproc. Both stacks' sums are the same to the bit (checked on made-up frames, whole and in bands, and cometproc's synthetic run compared file by file). Results are unchanged.

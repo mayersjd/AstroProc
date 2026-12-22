@@ -61,6 +61,13 @@ DEFAULTS: dict = {
                                        # each group lies on the Sun, and a picture with the groups numbered
     },
     "mosaic": copy.deepcopy(_dc.SHARED["mosaic"]),
+    "timelapse": {
+        "enabled": True,               # a run turns a session's whole-disc captures into an aligned time-lapse
+                                       # (timelapse_processed-*: timelapse.gif and its frames)
+        "max_gap_min": 30.0,           # a capture starting more than this after the one before starts a new session
+        "min_captures": 3,             # a session needs at least this many captures
+        "fps": 4.0,                    # timelapse.gif's frames per second
+    },
 }
 
 CHOICES = {

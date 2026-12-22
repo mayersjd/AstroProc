@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.7.1
+
+- Fix (#326): `lunarproc run` now makes the earthshine picture of a crescent's bracketed exposures itself, as 0.7.0 meant to (the step only ran when the pipeline was called from Python, not from the command line or AstroProc), and lists it among the run's pictures by its full path.
+
 ## 0.7.0
 
 - A run merges a crescent's bracketed exposures by itself (#326): after its captures, `run` and `process` look for crescents through the same filter taken minutes apart at different exposures (settings `earthshine.*`) and merge each set into an `earthshine_processed-*` folder beside the runs, turned to the Moon's north like the run's own pictures.
