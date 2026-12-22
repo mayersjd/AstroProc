@@ -29,7 +29,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: From `<tool> info`, or the title bar of AstroProc.
+      description: The title bar of AstroProc (all of it, with +dev if it's there), and the tool's own version from About AstroProc or `<tool> info`.
     validations:
       required: true
   - type: input
