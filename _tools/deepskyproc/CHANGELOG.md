@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.14.0
+
+- **Local normalization per frame** (#331, with astrocore 1.31): `stack.local_normalization` = `plane`, `quadratic` or `smooth` matches each frame's sky to the reference frame's place by place before stacking, so a gradient that moves during the night (the Moon rising, twilight) averages out instead of leaving a trace; `off` (the default) keeps one offset per colour, as before. The stack's `report.json` and log say how much the frames' gradients differed. The synthetic check stacks a night with it. Results change only with the setting on.
+
 ## 1.13.0
 
 - **A synthetic flat when there are no flats** (#330, with astrocore 1.30): `calibrate.synthetic_flat` (off by default) fits the vignetting to the lights' own sky for a night with no flats and divides by it, leaving the sky's gradient for the finish. It is marked approximate in the calibration log, `calibration.json`, each stack's `report.json` (`flat`: "synthetic") and `stacks.csv`. Results change only with the setting on.
