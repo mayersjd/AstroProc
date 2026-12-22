@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QInputDialog, QLabel, QLayo
 
 from .. import __version__
 from ..core.discovery import Tool, discover
+from ..core.dropped import folder_from_drop
 from ..core import jobs as jobs_mod
 from ..core.jobs import SETUP_ALL, STATUS_PAUSED, Job, offer_setup_all
 from ..core import bundle, fingerprint, gearlib, resultslink, sitelib, usage
@@ -58,6 +59,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"AstroProc {__version__}")
+        self.setAcceptDrops(True)          # a folder dropped from the file manager sets the Run tab's folder (#27)
         app_icon = look.app_icon()
         if app_icon is not None:
             self.setWindowIcon(app_icon)         # title bar, taskbar, Alt-Tab (app.py sets it for every window)
@@ -1229,6 +1231,38 @@ class MainWindow(QMainWindow):
         return job
 
     # ---------------------------------------------------------------- closing
+    # -- a folder dropped from the file manager (#27)
+
+    @staticmethod
+    def _dropped_paths(mime) -> list[str]:
+        return [u.toLocalFile() if u.isLocalFile() else "" for u in mime.urls()] if mime.hasUrls() else []
+
+    def dragEnterEvent(self, ev) -> None:  # noqa: N802 (Qt name)
+        if ev.mimeData().hasUrls():          # anything with a path or link: a wrong one is refused at the drop, with why
+            ev.acceptProposedAction()
+        else:
+            ev.ignore()
+
+    def dragMoveEvent(self, ev) -> None:  # noqa: N802 (Qt name)
+        self.dragEnterEvent(ev)
+
+    def dropEvent(self, ev) -> None:  # noqa: N802 (Qt name)
+        ev.acceptProposedAction()
+        self.drop_paths(self._dropped_paths(ev.mimeData()))
+
+    def drop_paths(self, paths: list[str]) -> bool:
+        """A drop onto the window: one folder becomes the Run tab's folder, ready for Run now or Add to queue.
+        Anything else is refused with one line in the status line saying why. True when the folder was taken."""
+        folder, why = folder_from_drop(paths)
+        if not why:
+            why = self.run_panel.take_folder(folder)
+        if why:
+            self.statusBar().showMessage(why, 15000)
+            return False
+        self.tabs.setCurrentWidget(self.run_panel)
+        self.statusBar().showMessage(f"Folder to process: {folder}. Press Run now, or Add to queue.", 15000)
+        return True
+
     def closeEvent(self, ev) -> None:  # noqa: N802 (Qt name)
         if not self.gear_panel.confirm_close() or not self.site_panel.confirm_close():
             ev.ignore()
