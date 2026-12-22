@@ -374,7 +374,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 **Small (effort S)**
 
-- **recent and favourite folders** (#30) in the Choose… dialog, and recent targets in the Planner.
 - **idea (tier 2, effort S): an update notice** when `main` has moved on, with a button that pulls and runs
   setup, and a "What's new" page from the changelogs.
 - **idea (tier 2, effort S): a red night mode** for the window, for using the Planner at the telescope.

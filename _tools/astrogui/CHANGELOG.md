@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.45.0
+
+- **Recent** on the Run tab lists your favourite folders and the last ten folders you ran or queued, and marks
+the folder in the box as a favourite; in the Planner's Target view, **Recent** plans one of the last ten
+targets you planned again. The lists are kept between starts (#30).
+
 ## 1.44.0
 
 - The Planner tab's What's up list has a **Field** filter: any target, the ones that fit your best setup's
