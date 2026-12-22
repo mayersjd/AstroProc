@@ -1531,6 +1531,9 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, report, ss, t_fixed, t_mode, t_opts)
     _flatness_report(stack, valid, out_dir, group, images, report, rep)
     report["flat"] = flat_kind(cal_dir, group)
+    dust = (_CALIBS.get(str(cal_dir)) or Calibrator(Path(cal_dir))).describe(group).get("flat_dust")
+    if dust:
+        report["flat_dust"] = {k: v for k, v in dust.items() if k != "list"}
     report["local_normalization"] = _ln_report(frames, ss, group, rep)
     write_json(out_dir / "report.json", report)
     rep.info(_summary_line(group, frames, total_exp, report, scale))

@@ -8,6 +8,8 @@ masters each light group needs:
              each light from the hot/warm-pixel pattern (dark optimisation), else the exposure ratio)
   flat       calibrated by its dark flat (else bias, else the black level), each Bayer
              channel normalised to 1.0 at its 95th percentile, plus a mask of the usable field
+  flat dust  (calibrate.flat_dust, a flat from another session) dust shadows that the lights don't have
+             are filled in, in the group's own copy of the flat (astrocore.flatdust)
   synthetic flat  (calibrate.synthetic_flat, a group with no flat) the vignetting fitted to the lights'
              own sky (astrocore.synthflat), approximate: marked so in calibration.json and the log
   hot        the bad-pixel map: hot pixels, cold pixels and dead rows and columns, from the dark
@@ -527,11 +529,41 @@ def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path
         hp = cal / f"hot_{_slug(row['group'])}.npy"
         np.save(hp, hot.astype(np.uint8))
         info["hot"] = str(hp)
+    if info["flat"] and cs.get("flat_dust", True) and (sets.get(row.get("flat")) or {}).get("source") != "session":
+        _flat_dust(row["group"], info, flat_img, cal, out)
     if not info["flat"] and cs.get("synthetic_flat"):
         _synthetic_flat(row["group"], info, cs, cal, out)
     elif not info["flat"]:
         info["notes"].append("no flat")
     return info
+
+
+def _flat_dust(g: str, info: dict, flat: np.ndarray, cal: Path, out: Path) -> None:
+    """A flat from another session (calibrate.flat_dust): the dust shadows that this group's lights don't have
+    are filled in (astrocore.flatdust), in a copy of the master that only this group uses. What was found is in
+    info["flat_dust"] and, when something was filled in, its notes."""
+    from . import flatdust
+    calib = Calibrator(cal, info_override={g: {**info, "flat": None}})
+
+    def unflatted(mosaic, meta):
+        if not (info["bias"] or info["dark"] or float(np.mean(meta["black"])) > 0):
+            raise ValueError("the lights' black level isn't known: there is no bias or dark")
+        return calib.apply(mosaic, g, meta)[0]
+    try:
+        clean, found = flatdust.repair(flat, _group_lights(out, g), unflatted, _frames.read_mosaic)
+    except Exception as e:  # noqa: BLE001 - the flat as it is still works
+        info["flat_dust"] = {"spots": None, "filled": 0, "why": f"not checked ({e})"}
+        info["notes"].append(f"the flat's dust was not checked ({e})")
+        return
+    info["flat_dust"] = found
+    if clean is None:
+        return
+    fp = cal / f"flat_dust_{_slug(g)}.npy"
+    np.save(fp, clean)
+    save_preview(clean, cal / "previews" / f"flat_dust_{_slug(g)}.png", "flat")
+    info["flat_master"], info["flat"] = info["flat"], str(fp)
+    info["notes"].append(f"{found['filled']} of the flat's {found['spots']} dust shadows are not in the lights: "
+                         "filled in")
 
 
 def _synthetic_flat(g: str, info: dict, cs: dict, cal: Path, out: Path) -> None:
@@ -759,6 +791,8 @@ def _group_line(g, info) -> str:
     return (f"{g}: bias {'yes' if info['bias'] else 'no'}, dark "
             f"{('scaled x%.3g' % info['dark_scale']) if info['dark_scale'] else ('yes' if info['dark'] else 'no')}, "
             f"flat {('synthetic (approximate)' if info.get('synthetic_flat', {}).get('used') else 'yes') if info['flat'] else 'no'}"
+            + (f" ({n} of its {info['flat_dust']['spots']} dust shadows are not in the lights: filled in)"
+               if (n := (info.get("flat_dust") or {}).get("filled")) else "")
             + (f", {int(np.load(info['hot']).sum())} bad pixels"
                + (f" ({info['bad_pixels']['from']})" if info.get("bad_pixels") else "") if info["hot"] else ""))
 
@@ -770,6 +804,7 @@ def _calibrate_summary(entries, groups, cal, shared, maps_dir) -> dict:
             "reused": sum(bool(e.get("reused")) for e in entries.values()),
             "groups": {g: {"bias": bool(i["bias"]), "dark": bool(i["dark"]), "flat": bool(i["flat"]),
                            "synthetic_flat": bool((i.get("synthetic_flat") or {}).get("used")),
+                           "flat_dust_filled": (i.get("flat_dust") or {}).get("filled", 0),
                            "bad_pixels": (i.get("bad_pixels") or {}).get("from")}
                        for g, i in groups.items()},
             "outputs": {"calibration": str(cal / "calibration.json"), "previews": str(cal / "previews"),
