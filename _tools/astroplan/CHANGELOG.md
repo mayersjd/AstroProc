@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Each target in sky.json has a `fill`: how it fills its best setup's field (`fits` from a tenth of the field's
+short side up to all of it, `mosaic` beyond it with the panels needed, `small` below, `unknown` without a
+size), for the Planner tab's field filter (#28).
+
 ## 1.3.38
 
 - `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.

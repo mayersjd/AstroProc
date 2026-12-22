@@ -132,8 +132,83 @@ target = w._tour_target("menu:Help")
 check(target is not None and target[0] is w.menuBar() and target[1].width() > 0, "the tour's Help step finds the Help menu")
 check(w.tabs.count() == 7 and all(w.tabs.tabText(i) != "Help" for i in range(w.tabs.count())), "no Help tab")
 
+# a folder dropped from the file manager (#27): it becomes the Run tab's folder; a file or two folders are refused
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl  # noqa: E402
+from PySide6.QtGui import QDropEvent  # noqa: E402
+w.tool_list.setCurrentRow(names.index("fakeproc"))
+w.tabs.setCurrentWidget(w.queue_panel)
+app.processEvents()
+night = lib / "M42" / "2026-01-15"
+night.mkdir(parents=True)
+(night / "IMG_0001.CR2").write_bytes(b"x")
+
+
+entered = []
+
+
+def drop(*paths):
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(str(p)) if not str(p).startswith("http") else QUrl(str(p)) for p in paths])
+    ev = QDropEvent(QPointF(20, 20), Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton,
+                    Qt.KeyboardModifier.NoModifier)
+    w.dragEnterEvent(ev)                 # offscreen Qt has no drag in progress, so a sent drop isn't delivered:
+    entered.append(ev.isAccepted())      # the window's own handlers are called, as Qt would call them
+    w.dropEvent(ev)
+    app.processEvents()
+    return w.statusBar().currentMessage()
+
+
+was = w.run_panel.root.text()
+said = drop(night / "IMG_0001.CR2")
+check(w.run_panel.root.text() == was and "is a file" in said and "drop the folder" in said, f"a dropped file is refused, saying why ({said})")
+said = drop(night, lib / "M42")
+check(w.run_panel.root.text() == was and "one folder at a time" in said, f"two folders are refused ({said})")
+said = drop("https://example.com/m42")
+check(w.run_panel.root.text() == was and "on this computer" in said, f"a web link is refused ({said})")
+said = drop(night)
+check(w.run_panel.root.text() == str(night) and w.tabs.currentWidget() is w.run_panel and "Add to queue" in said,
+      f"a dropped folder becomes the Run tab's folder, ready to queue ({said})")
+job = w.run_panel.build_job()
+check(job is not None and job.root == str(night), "and the run it makes processes that folder")
+w.run_panel.set_busy(True)
+check(w.run_panel.folded, "a run folds the options away")
+drop(lib / "M42")
+check(not w.run_panel.folded and w.run_panel.root.text() == str(lib / "M42"),
+      "a folder dropped during a run brings the options back, to queue the next run")
+w.run_panel.set_busy(False)
+app.processEvents()
+# recent and favourite folders on the Run tab (#30)
+from astrogui.core import recent  # noqa: E402
+rp_ = w.run_panel
+rp_._note_recent(str(night))
+rp_._note_recent(str(lib / "M42"))
+rp_.root.setText(str(night))
+rp_.recent_menu.aboutToShow.emit()
+acts = [a for a in rp_.recent_menu.actions() if not a.isSeparator()]
+texts = [a.text() for a in acts]
+check(texts.index("No favourite folders yet") < texts.index("M42") < texts.index(str(Path("M42") / "2026-01-15")),
+      f"Recent lists the recent folders newest first, under the library's name ({texts})")
+next(a for a in acts if a.text() == "Add this folder to favourites").trigger()
+check(w.app_settings.get("favourite_folders") == [str(night)], "Add this folder to favourites marks it")
+rp_.root.setText("")
+rp_.recent_menu.aboutToShow.emit()
+acts = [a for a in rp_.recent_menu.actions() if not a.isSeparator()]
+fav = next(a for a in acts if a.data() == str(night))
+check([a.data() for a in acts].count(str(night)) == 1 and not next(
+      a for a in acts if "favourites" in a.text()).isEnabled(), "a favourite is listed once; with no folder, nothing to mark")
+fav.trigger()
+check(rp_.root.text() == str(night), "picking a folder in Recent sets it")
+rp_.recent_menu.aboutToShow.emit()
+next(a for a in rp_.recent_menu.actions() if a.text() == "Remove this folder from favourites").trigger()
+next(a for a in rp_.recent_menu.actions() if a.text() == "Clear recent folders").trigger()
+check(w.app_settings.get("favourite_folders") == [] and w.app_settings.get("recent_folders") == [],
+      "a favourite can be taken off, and the recent list cleared")
+saved = json.loads((Path(os.environ["ASTROGUI_HOME"]) / "settings.json").read_text(encoding="utf-8"))
+check(saved.get("recent_folders") == [] and "favourite_folders" in saved, "the lists are kept in AstroProc's settings")
+check(w.acceptDrops() and all(entered), "the window takes drags with paths in them")
+check(not w.run_panel.root.acceptDrops(), "the folder box leaves a drop to the window (no file: link typed into it)")
+
 # Choose...: the tool lists what it finds, you tick some, --only is filled in
-from PySide6.QtCore import Qt  # noqa: E402
 w.tool_list.setCurrentRow(names.index("fakeproc"))
 app.processEvents()
 rp = w.run_panel
@@ -182,6 +257,8 @@ check(w.run_panel.fold_btn.isHidden(), "no Show options button while no run is g
 w.run_panel.run_btn.click()
 q = w.queue
 check(wait(lambda: q.jobs and q.jobs[-1].status == "paused"), "run pauses for review")
+check(recent.has(w.app_settings.get("recent_folders") or [], q.jobs[-1].root),
+      "a run's folder is added to the recent folders (#30)")
 check(wait(lambda: w.progress.banner.isVisible(), 10), "review banner shown")
 check("only: ['M1/2026-01-02', 'M2']" in Path(q.jobs[-1].log_path).read_text(encoding="utf-8"),
       "the run got the chosen --only ids")
