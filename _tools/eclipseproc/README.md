@@ -136,6 +136,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine |
 | `hdr/corona_enhanced_*.jpg` | The corona's fine structure brought out |
 | `hdr/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
+| `hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
 | `hdr/contacts/` | The diamond rings and Baily's beads |
 | `ring/ring_natural.jpg`, `ring_enhanced.jpg`, `beads_C2.jpg`, `beads_C3.jpg` | An annular eclipse's ring of fire and beads |
 | `composite/phases_sky.jpg` | The phases along the Sun's real track across your sky |
