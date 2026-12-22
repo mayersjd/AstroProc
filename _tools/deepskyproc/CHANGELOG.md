@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.14.1
+
+- **Integrating nights holds less memory** (#328). On three 2-megapixel stacks the integration's peak falls from about 310 bytes a pixel to about 190. At 3000 px wide it falls from 247 to 168, about 4 GB less on a 24-megapixel sensor. Each stack's own arrays are let go before the next is read. The sums and the brightest value are added to in place, and the colour vignetting is taken out in place. A polynomial sky is drawn in bands of rows, and the sums are let go before the files are written. The results are byte for byte the same. `unit_check.py` measures the peak.
+
 ## 1.14.0
 
 - **Local normalization per frame** (#331, with astrocore 1.31): `stack.local_normalization` = `plane`, `quadratic` or `smooth` matches each frame's sky to the reference frame's place by place before stacking, so a gradient that moves during the night (the Moon rising, twilight) averages out instead of leaving a trace; `off` (the default) keeps one offset per colour, as before. The stack's `report.json` and log say how much the frames' gradients differed. The synthetic check stacks a night with it. Results change only with the setting on.

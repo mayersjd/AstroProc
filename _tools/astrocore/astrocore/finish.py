@@ -1075,18 +1075,22 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
     n1 = max(noise, 1e-12)
     # stars and other small things clearly above their surroundings (with their glow)
     k = _smoothstep(R / n1, 3.0, 7.0)
+    del R                                   # (each map let go once used: #328)
     k = np.clip(np.maximum(k, 1.5 * cv2.GaussianBlur(k, (0, 0), 2.0)), 0, 1)
     k = np.maximum(k, cv2.dilate(k, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) * 0.8)
     # faint extended signal: brightness without stars, averaged over ~8 px, against the sky's noise there
     starless = np.where(k > 0.15, B, L).astype(np.float32)
     Ls = cv2.GaussianBlur(starless, (0, 0), 8.0)
+    del starless
     skyreg = valid & (B <= np.percentile(B[valid], 40))
     s0 = float(np.median(Ls[skyreg]))
     d = (Ls - B)[skyreg]
     n8 = 1.4826 * float(np.median(np.abs(d - np.median(d))))
     n8 = max(n8, 1e-3 * n1)
     w = _smoothstep((np.maximum(Ls, B) - s0) / n8, 2.0, 6.0)
+    del Ls, B
     g = np.maximum(w, k)
+    del w
     g[~valid] = 1.0
     out = rgb.copy()
     # dark specks in the sky: filled from their surroundings
@@ -1094,6 +1098,7 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
     pit = (L < around - 3.5 * n1) & (g < 0.5) & valid
     n_pits = int(cv2.connectedComponents(pit.astype(np.uint8))[0]) - 1 if pit.any() else 0
     pit = cv2.dilate(pit.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valid & (g < 0.5)
+    del around, L
     if pit.any():
         for c in range(3):
             ch = np.ascontiguousarray(out[..., c], np.float32)
@@ -1110,6 +1115,7 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
         ch = np.ascontiguousarray(out[..., c], np.float32)
         avg = cv2.GaussianBlur(ch * wt, (0, 0), sig) / den
         out[..., c] = avg + (ch - avg) * keep[..., 0]
+    del keep, wt, den, ch, avg
     # small stars keep red and blue edges from demosaicing and registration (too faint to be
     # repainted one colour): their colour is averaged over ~2 px, so each is one colour
     if fs.get("star_fringes", True):
@@ -1123,7 +1129,7 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
     info = {"applied": True, "smoothing_px": round(sig, 1), "grain": grain, "specks_filled": n_pits,
             "sky_fraction": round(float((g[valid] < 0.5).mean()), 3), "sky_noise_before": float(n1),
             "sky_noise_after": float(after)}
-    return out.astype(np.float32), g, info
+    return out.astype(np.float32, copy=False), g, info
 
 
 # --------------------------------------------------------------------------- stretches
