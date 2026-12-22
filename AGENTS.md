@@ -108,9 +108,11 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 
   CI's 3.10 job catches both. Check locally with a 3.10 interpreter if you have one.
 - **Rebuilding the sample library:** `sample_data/make_sample_data.py` rebuilds it with fixed seeds.
+  - It isn't committed (#336): `run_samples.py`, `compare_runs.py samples` and the window's sample run make
+    what they use on first use. Raise `RECIPE` in it whenever a generator changes what it draws.
   - Don't byte-compare a rebuilt library in a test.
   - The sample DSLR frames are lossless-JPEG DNGs written by `dng.py`.
-- **A missing requirement can pass CI.** CI installs every tool's requirements into one environment, so a requirement missing from one tool's `requirements.txt` only fails in that tool's own `.venv`. Add new imports to the right tool's requirements.
+- **A missing requirement can pass CI.** CI installs every tool's requirements into one environment, so a requirement missing from one tool's `requirements.txt` only fails in that tool's own `.venv`. Add new imports to the right tool's requirements, then run `python dev/locks.py` in `_tools` and commit the tool's `requirements.lock` with them (CI checks it; see CONTRIBUTING.md, *Dependencies and lock files*).
 - **New top-level files are ignored by default.** The top of a clone is also where users keep their photo folders, so `.gitignore` ignores everything there except what it lists. A new top-level file needs its own `!/name` line in `.gitignore`.
 - **Start worker processes with `astrocore.workers.pool()`,** never a plain `ProcessPoolExecutor`: on Windows workers are spawned and don't see the readers the main process set up, so a plain pool reads frames differently there than on Linux, where workers are forked and CI runs. `dev/tests/test_sources.py` checks. To try a run as Windows starts workers, force `spawn` (as `astrocore/tests/test_spawned_workers.py` does).
 - **Keep the `--json` event schema stable.** Every tool can emit events with `--json`, and AstroProc parses them. Extra keys are fine; renamed or removed keys break the window.

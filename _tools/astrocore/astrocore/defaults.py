@@ -71,6 +71,8 @@ DEFAULTS: dict = {
         "hot_from_lights": True,      # no dark at all: find hot pixels from the median of the lights
         "cold_sigma": 10.0,           # cold pixels: this many robust sigmas below the master dark's median
         "cold_flat_level": 0.5,       # cold pixels: below this fraction of their neighbours in the flat (0 = off)
+        "synthetic_flat": False,      # no flat: fit the vignetting to the lights' own sky and divide by it (approximate;
+                                      # corrects the fall-off toward the corners, not dust)
         "bad_line_fraction": 0.5,     # a row or column with more than this share of bad pixels is dead
         "keep_bad_pixel_maps": True,  # keep each camera's bad-pixel map; a night with no darks uses it
         "share_library_masters": True,     # masters from the calibration library are built once and shared
@@ -91,6 +93,8 @@ DEFAULTS: dict = {
                                       # colour and lands where it falls on the finer grid; needs dithered frames
         "saturation_level": 0.85,     # raw level (fraction of clipping) treated as saturated
         "normalise": "stars",         # "stars" (matched star fluxes) or "background" (noise scale)
+        "local_normalization": "off", # each frame's sky matched to the reference's place by place, so a gradient that
+                                      # moves during the night averages out: "off", "plane", "quadratic" or "smooth"
         "weights": "noise",           # "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count) or "equal"
         "pattern_removal": True,      # measure the fixed sensor pattern from the lights and remove it
                                       # (stops 'walking noise' streaks when frames drift without dithering)

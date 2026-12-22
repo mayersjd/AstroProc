@@ -233,9 +233,13 @@ plain Qt widget wherever the text or the number of items can grow:
   queue** and **Run now** are the example. Don't use a `FlowLayout` there. Its height-for-width makes the
   scroll area's page as tall as the whole form, which scrolls the bar out of view again. Grey the bar with
   its form.
-- **A path in a toolbar** is an `ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)` with an expanding size
-  policy, so the end of the path stays. When the toolbar's words won't fit, its buttons show icons only.
-  Otherwise Qt moves a control that doesn't fit into the toolbar's overflow menu.
+- **The menu bar** (File, View, Tools, Help) holds the window's commands; there is no toolbar (#137). A path
+  beside it (the photo library, at its right end) is an `ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)`,
+  so the end of the path stays.
+- **Room for the log during a run** (#136): the Run tab's form folds away when a run starts and comes
+  back when it ends; **Show options** (in the action bar) and picking another tool bring it back sooner,
+  so queuing another run never waits. The focus view hides only the tool list, never the tabs, so the
+  Queue stays a click away.
 
 ## Controls and states
 
@@ -302,18 +306,24 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 
 | Keys | Does |
 | --- | --- |
-| F1 | Help (the user guide) |
-| F5 | Reload tools |
+| F1 | Help (the user guide, in its own window) |
+| Ctrl+Q | Quit |
 | Ctrl+, | AstroProc settings |
 | Ctrl+Enter | Run now (the Run tab's run, from any tab) |
 | Ctrl+Shift+Enter | Add to queue |
+| Ctrl+Shift+F | Focus on the run: hide the tool list and give the log the room (again to bring it back) |
 | F8 / Shift+F8 | Continue a paused run / Continue to the end (from any tab) |
-| Ctrl+1 … Ctrl+8 | the main tabs, in order (shown in each tab's tooltip) |
+| Ctrl+L | open or fold the run's full log (while a run is shown) |
+| Ctrl+1 … Ctrl+7 | the main tabs, in order (shown in each tab's tooltip) |
 | Alt+Up / Alt+Down | move the selected gear setup |
-| Left / Right | the previous / next picture in the picture viewer; the previous / next step of the tour |
+| Left / Right | the previous / next picture in the picture viewer and in Check frames…; the previous / next step of the tour |
+| A / R / T | Check frames…: accept, reject, or the tool's choice |
+| Ctrl+W | close the file viewer's tab |
+| Enter / Shift+Enter, Tab, Up / Down, Esc | the command line: queue / start the typed run, complete, history, close the answer |
 | Esc | close the tour (Skip tour) |
 
-- A new shortcut goes in this table and in the control's tooltip, in brackets.
+- A new shortcut goes in this table, in the control's tooltip, in brackets, and in the user guide's
+  *Keyboard shortcuts* table (USER-GUIDE.md, section 8), which lists them for people using the window.
 - Every control has a name a screen reader can say: its text, or for an icon-only button the name
   `look.decorate()` gives it (`look.ACCESSIBLE`: "Move up", "Previous"…), and a tooltip.
 - Enter in a dialog's text box doesn't close the dialog unless that box is the dialog's question:

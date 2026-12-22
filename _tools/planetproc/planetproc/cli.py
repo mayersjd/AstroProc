@@ -60,7 +60,7 @@ def tool_info() -> dict:
                      "leaves out captures that already have a result; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["scan"],
-        "commands": ["info", "init-config", "scan", "process", "run", "file", "post", "fit", "list"],
+        "commands": ["info", "init-config", "scan", "process", "run", "file", "post", "fit", "nights", "list"],
         "extra_commands": [
             {"name": "list", "title": "List captures",
              "description": "What a run would process: every planet, date folder and capture, and which have "
@@ -76,7 +76,12 @@ def tool_info() -> dict:
              "description": "Measures a stack and the picture made from it by hand (AutoStakkert + RegiStax, "
                             "say) and writes a reference file; set post.reference to it and captures of that "
                             "planet are finished to look like it. Run it again with another pair to add it.",
-             "root": "none", "outputs": "planetproc_reference_<planet>.json next to the result (or --out)"}],
+             "root": "none", "outputs": "planetproc_reference_<planet>.json next to the result (or --out)"},
+            {"name": "nights", "title": "Combine Mars across nights",
+             "description": "Puts derotated results of Mars from several nights on the planet's longitude and "
+                            "combines them: a picture at the best night's view, and a map of the planet.",
+             "root": "none", "outputs": "mars_nights_processed-<date-time>_v<version> next to the first result "
+                                       "(or --out)"}],
         "choose": {"command": "list", "option": "--only", "title": "Choose captures",
                    "help": "Tick planets, date folders or single captures."},
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done",
@@ -84,6 +89,10 @@ def tool_info() -> dict:
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments", "3": "paused for review",
                        "4": "stage failed"},
         "settings": describe_settings(),
+        # the options that only set one setting for a run (#843): a GUI keeps them with the settings
+        "setting_flags": {"--output-dir": "general.output_dir", "--backend": "stack.backend", "--drizzle": "stack.drizzle",
+                          "--keep": "stack.keep_fraction", "--sharpen": "post.sharpen",
+                          "--strength": "post.sharpen_strength"},
     }
 
 
@@ -229,6 +238,18 @@ def build_parser() -> argparse.ArgumentParser:
     fi.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
     fi.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                     help="change one setting (repeatable; the value is JSON, else text)")
+    ni = sub.add_parser("nights", help="combine results of Mars from several nights (by longitude)",
+                        description="Puts results of Mars from several nights (derotated results: each night's "
+                                    "axis comes from its derotation) on the planet's longitude and combines them, "
+                                    "with the disc's size, tilt and phase changing between nights. Writes the "
+                                    "combined picture at the best night's view and a map of the planet.")
+    ni.add_argument("results", nargs="+", metavar="RESULT", help="a result folder (two or more nights)")
+    ni.add_argument("--out", metavar="DIR",
+                    help="where to write (default: mars_nights_processed-<date-time>_v<version> next to the first)")
+    ni.add_argument("--config", metavar="FILE", help="JSON settings file")
+    ni.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
+    ni.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
+                    help="change one setting (repeatable; the value is JSON, else text)")
     return p
 
 
@@ -351,6 +372,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_post(args, cfg, rep)
         if args.command == "fit":
             return _cmd_fit(args, cfg, rep)
+        if args.command == "nights":
+            return _cmd_nights(args, cfg, rep)
         if args.command == "file":
             return _cmd_file(args, cfg, rep)
         if args.command == "list":
@@ -741,6 +764,35 @@ def _cmd_post(args, cfg, rep: Reporter) -> int:
     rep.stage_done({k: v for k, v in info.items() if k != "wavelet_layers"},
                    {"images": [str(png)], "tif": str(png.with_suffix('.tif'))})
     rep.run_done("ok", {"images": [str(png)]})
+    return EXIT_OK
+
+
+def _cmd_nights(args, cfg, rep: Reporter) -> int:
+    """planetproc nights RESULT RESULT [...]: Mars across nights (nights.py)."""
+    import datetime as _dt
+
+    from . import nights
+    folders = [Path(f) for f in args.results]
+    missing = [str(f) for f in folders if not f.is_dir()]
+    if missing:
+        return _arg_error(rep, f"not a folder: {', '.join(missing)}")
+    out = Path(args.out) if args.out else \
+        folders[0].parent / f"mars_nights_processed-{_dt.datetime.now():%Y%m%d-%H%M}_v{__version__}"
+    rep.run_start(["nights"], folders[0].parent, out, [f.name for f in folders])
+    rep.stage_start("nights", total=None, text=f"{len(folders)} results")
+    try:
+        result = nights.run(folders, cfg, out, rep.info)
+    except ValueError as e:
+        rep.error(str(e))
+        rep.run_done("error", {})
+        return EXIT_FAILED
+    for w in result["warnings"]:
+        rep.warning(w)
+    rep.info(f"wrote {out}: {result['nights']['coverage']:.0%} of the target's disc combined; the map shows "
+             f"{result['map']['seen_share']:.0%} of the planet")
+    rep.stage_done({"nights": len(folders), "target": result["nights"]["target"]},
+                   {"folder": str(out), "images": ["final.png", "map.png"]})
+    rep.run_done("ok", {"folder": str(out)})
     return EXIT_OK
 
 

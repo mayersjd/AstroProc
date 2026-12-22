@@ -21,8 +21,8 @@ on [the real-data issue](https://github.com/mayersjd/AstroProc/issues/31) or ope
 - say what camera, telescope and software made the files;
 - only share what you are happy to have public, and strip location data first (GPS tags in EXIF
   or FITS headers, a site in your settings, your home folder in a log);
-- send a small excerpt, not a whole night. The [sample library](_tools/sample_data) in the repository is synthetic
-  and about 22 MB; real frames go in an issue or a discussion, not into the repository, unless we agree
+- send a small excerpt, not a whole night. The [sample library](_tools/sample_data) is synthetic and made
+  by a script on first use, not stored; real frames go in an issue or a discussion, not into the repository, unless we agree
   otherwise.
 
 ## Reporting a bug or asking for a feature
@@ -187,6 +187,7 @@ python run_all_tests.py --quick      # a few minutes; --only astrocore,cometproc
 python run_all_tests.py              # everything, including the slow end-to-end runs
 ruff check .                         # lint: unused names, undefined names, likely bugs (ruff.toml)
 python dev/refs.py --check           # citations: every key in the library, every page numbered (after a doc change)
+python dev/locks.py --check          # lock files: each tool's requirements.lock up to date (needs uv and internet)
 ```
 
 `pytest` from `_tools` also works in one Python with every tool's requirements
@@ -200,6 +201,29 @@ picked up). `run_all_tests.py` fails with a "runner" line when a test file is in
 cannot sit unrun by mistake. A check that can't do part of its work here (no PySide6, no astroplan
 environment) prints a line starting `SKIP:` with the reason and exits 0; the runner shows that step as
 INCOMPLETE and doesn't end with ALL PASSED (`--allow-skips` makes it exit 0 anyway).
+
+### Dependencies and lock files
+
+A tool's packages are listed in two places that must agree: its `requirements.txt` and the `dependencies` of
+its `pyproject.toml` (a test checks this). Each tool except astrocore also has a `requirements.lock`, which pins
+every package it needs, and what those need, to one version for every system and every Python from 3.10 up.
+Setup installs from the lock file, so every `.venv` is built with the same versions. CI's tests install from
+`requirements.txt`, so a new release of a package that breaks a tool shows up there first.
+
+`dev/locks.py` writes the lock files with uv (`python -m pip install uv`; it reads the package index, so it
+needs the internet). In `_tools`:
+
+```
+python dev/locks.py                  # after changing a requirements.txt: brings its lock file up to date
+python dev/locks.py --upgrade        # moves every pinned package to its newest allowed version
+python dev/locks.py --only planetproc --upgrade
+python dev/locks.py --check          # what CI runs: exits 1 when a lock file is missing or out of date
+```
+
+Bringing a lock file up to date keeps the versions it already has wherever `requirements.txt` still allows
+them, so a pull request that adds one package changes only the lines for that package. Commit the lock files
+with the `requirements.txt` change. Moving everything with `--upgrade` belongs in a pull request of its own,
+with the quick tests run in a fresh setup (`setup_all.py --rebuild`).
 
 ### The docs site
 

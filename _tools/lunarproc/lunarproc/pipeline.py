@@ -128,6 +128,7 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     if lp["light"] == "colour" and kind != "colour" and not result.get("colour_set"):
         result["warnings"].append("a capture through a colour filter is finished grey on its own: lunarproc combines "
                                   "red, green and blue captures taken one after another into colour (colour_sets)")
+    fc = _with_reference(fc, lp["light"], result)
     rep = _moon_state(result, t_mid, site, prog)
     geo = F.measure(to_lum(img), r_hint)
     _check_lit_share(result, rep, img, geo["fit"])
@@ -145,6 +146,16 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     sources.imwrite(out / "final.jpg", to_uint8(final))
 
 
+def _with_reference(fc: dict, light, result) -> dict:
+    """The finish settings with finish.reference's for this kind of light (a reference made with `lunarproc
+    fit`) where they are still the defaults: a setting given explicitly wins (astrocore.lucky.teach)."""
+    from astrocore.lucky import teach as _T
+
+    from .config import DEFAULTS
+    from .teach import TEACHER
+    return _T.with_reference(TEACHER, fc, DEFAULTS["finish"], light, result)
+
+
 TOOL_SPEC = D.DiscTool(
     tool=TOOL, version=__version__, body="moon", target=TARGET, finish=write_and_finish, site_of=site_of,
     targets_of=targets_of, non_defaults=non_defaults, write_json=write_json, eclipse_label="lunar eclipse",
@@ -152,7 +163,7 @@ TOOL_SPEC = D.DiscTool(
                    "from these frames",
     anyway_note="processed anyway (general.eclipse_frames = process): the Earth's shadow darkens part of the "
                 "disc, so the stretch and the colour are the eclipse's",
-    mask_moon=False, colour_sets=True)
+    mask_moon=False, colour_sets=True, after_process=lambda *a: after_process(*a))
 
 
 # --------------------------------------------------------------------------- the stages (astrocore's)
@@ -180,7 +191,19 @@ def process_capture(rec, cfg, calibration, prog, out, prev=None, gear=None, keep
     return D.process_capture(TOOL_SPEC, rec, cfg, calibration, prog, out, prev, gear, keep_work, keep_panel)
 
 
+def after_process(cfg, rep, summary, outputs) -> None:
+    """After the shared pipeline's processing (DiscTool.after_process): the night's bracketed exposures of a
+    crescent merged into an earthshine picture (earthshine.py, #326)."""
+    from . import earthshine
+    made = earthshine.run_auto(list(outputs["captures"].values()), cfg, rep, TOOL, __version__)
+    if made:
+        summary["earthshine"] = len(made)
+        outputs["earthshine"] = [m["folder"] for m in made]
+        outputs.setdefault("images", []).extend(i for m in made for i in m["images"])
+
+
 def stage_process(cfg, cat, rep, select=None, mode="reprocess", keep_work=False, out_override=None,
                   gear_choice="auto", gear_confirmed=False, group_select=None):
+    """The shared pipeline's processing (with after_process: the earthshine pictures)."""
     return D.stage_process(TOOL_SPEC, cfg, cat, rep, select, mode, keep_work, out_override, gear_choice,
                            gear_confirmed, group_select)

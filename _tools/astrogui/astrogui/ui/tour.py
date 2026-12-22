@@ -77,7 +77,7 @@ class TourOverlay(QWidget):
         self.docs_lab.setOpenExternalLinks(False)
         self.docs_lab.linkActivated.connect(open_url)
         self.skip_btn = QPushButton("Skip tour")
-        self.skip_btn.setToolTip("Close the tour. Take the tour in the Help tab brings it back (Esc)")
+        self.skip_btn.setToolTip("Close the tour. Take the tour in the Help menu brings it back (Esc)")
         self.skip_btn.clicked.connect(lambda: self.finish("skipped"))
         self.back_btn = QPushButton("Back")
         self.back_btn.setToolTip("The step before (Left arrow)")
@@ -125,7 +125,7 @@ class TourOverlay(QWidget):
         url = tour_core.docs_url(step)
         self.docs_lab.setText(f"More in the docs: <a href='{html.escape(url)}'>{html.escape(step.docs_label)}</a>"
                               if url else "")
-        self.docs_lab.setToolTip(f"{url}\n\nThe same page is in the Help tab, without the internet." if url else "")
+        self.docs_lab.setToolTip(f"{url}\n\nThe same page is in AstroProc's help (F1), without the internet." if url else "")
         self.docs_lab.setVisible(bool(url))
 
     def _set_buttons(self, step, last: bool) -> bool:

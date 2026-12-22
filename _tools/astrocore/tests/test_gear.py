@@ -173,3 +173,27 @@ def test_two_locked_setups_for_one_camera_are_a_problem():
     g["setups"][1].pop("locked")
     g["setups"][1]["default"] = True            # the old key counts too
     assert any("only one setup can be locked" in x for x in gear.validate(g))
+
+
+def test_each_save_keeps_the_old_file_in_backup(tmp_path):
+    """#29: a save first copies the file as it was into _backup beside it; a save that changes nothing adds no copy,
+    and only the newest few copies stay."""
+    p = tmp_path / "astro_gear.json"
+    g = _mine()
+    gear.save(g, p)
+    assert not (tmp_path / "_backup").exists()                     # nothing to keep before the first save
+    first = p.read_bytes()
+    g["setups"][0]["name"] = "Renamed"
+    gear.save(g, p)
+    copies = sorted((tmp_path / "_backup").glob("astro_gear-*.json"))
+    assert len(copies) == 1 and copies[0].read_bytes() == first
+    gear.save(g, p)                                                 # the same again: the newest copy already has it
+    assert len(list((tmp_path / "_backup").glob("astro_gear-*.json"))) == 2
+    gear.save(g, p)
+    assert len(list((tmp_path / "_backup").glob("astro_gear-*.json"))) == 2
+    for i in range(gear.BACKUPS + 3):
+        g["setups"][0]["name"] = f"Name {i}"
+        gear.save(g, p)
+    copies = sorted((tmp_path / "_backup").glob("astro_gear-*.json"))
+    assert len(copies) == gear.BACKUPS
+    assert json.loads(copies[-1].read_text(encoding="utf-8"))["setups"][0]["name"] == f"Name {gear.BACKUPS + 1}"
