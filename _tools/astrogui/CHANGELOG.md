@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.33.1
+
+- **Set up environment…** installs a tool's `requirements.lock` when it has one, the same versions as the one-click setup, so every `.venv` is built alike (#240). The program is built again when astrogui's lock file changes.
+
 ## 1.33.0
 
 - More room for the log during a run (#136). The Run tab's options fold away while a run goes, with **Show options** to bring them back; picking another tool shows its options too, so another run can still be set up and added to the queue. **View ▸ Focus on the run** (Ctrl+Shift+F) hides the tool list and gives the log most of the window; the tabs and the Queue stay, and it ends by itself when the queue has finished.

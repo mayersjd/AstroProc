@@ -497,7 +497,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 **Code and project**
 
-- **idea (tier 1, effort S): lock files** (#240) (`uv lock`) so every `.venv` can be rebuilt the same.
 - **idea (tier 2, effort M): type checking** (pyright or mypy), one tool at a time.
 - **idea (tier 2, effort S-M): coverage reports and fuzz tests** for the file readers.
 - **idea (tier 2, effort M): speed benchmarks** that flag a slower stack or finish.
