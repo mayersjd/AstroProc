@@ -55,8 +55,19 @@ DEFAULTS: dict = {
         "camera_pa_deg": None,         # the position angle of the frame's up direction (deg from north through
                                        # east), when known; leave empty to measure it from the drift
         "margin": 0.08,                # space around a whole disc in the finished picture (share of its diameter)
+        "reference": "",               # a reference file made with `solarproc fit` from pictures finished by hand:
+                                       # each kind of light starts from its settings there (those set here win)
+        "sunspots": True,              # count the sunspots and their groups (a relative sunspot number), where
+                                       # each group lies on the Sun, and a picture with the groups numbered
     },
     "mosaic": copy.deepcopy(_dc.SHARED["mosaic"]),
+    "timelapse": {
+        "enabled": True,               # a run turns a session's whole-disc captures into an aligned time-lapse
+                                       # (timelapse_processed-*: timelapse.gif and its frames)
+        "max_gap_min": 30.0,           # a capture starting more than this after the one before starts a new session
+        "min_captures": 3,             # a session needs at least this many captures
+        "fps": 4.0,                    # timelapse.gif's frames per second
+    },
 }
 
 CHOICES = {

@@ -15,8 +15,9 @@ from cometproc.config import DEFAULTS  # noqa: E402
 H, W = 300, 420
 
 
-def _fake_load(path, group, cal_dir, pattern, fr):
-    """A made-up calibrated frame: stars on a sky, a few saturated pixels, a vignetted corner."""
+def _fake_load(path, group, cal_dir, pattern=None, deband=False):
+    """A made-up calibrated frame: stars on a sky, a few saturated pixels, a vignetted corner (outside its
+    usable mask). The stack leaves each frame's comet out itself (astrocore.stack.exclusion)."""
     i = int(Path(path).stem.split("_")[1])
     rng = np.random.default_rng(i)
     mosaic = rng.normal(2000, 40, (H, W))
@@ -28,9 +29,7 @@ def _fake_load(path, group, cal_dir, pattern, fr):
     img = mosaic.astype(np.float32) / 1000.0
     field = np.ones((H, W), bool)
     field[:12, :30] = False
-    ex = S.exclusion(fr, (H, W))
-    use = field & ~ex if ex is not None else field
-    return mosaic, meta, img, field, use
+    return mosaic, meta, img, field
 
 
 def _frames(n=6):
@@ -53,7 +52,7 @@ def _job(frames, interp, rows, pas, files=None, anim=True):
 
 @pytest.mark.parametrize("interp", ["lanczos", "cubic"])
 def test_bands_equal_the_whole_frame(monkeypatch, tmp_path, interp):
-    monkeypatch.setattr(S, "load_frame", _fake_load)
+    monkeypatch.setattr(_dstack, "_load_calibrated", _fake_load)
     frames = _frames()
     whole = S.accumulate(_job(frames, interp, (0, H), 1))
     files = {}

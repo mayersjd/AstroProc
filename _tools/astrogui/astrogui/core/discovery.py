@@ -212,6 +212,14 @@ class Tool:
         return list((self.info or {}).get("settings") or [])
 
     @property
+    def setting_flags(self) -> dict[str, str]:
+        """The options that only set one of the tool's settings for a run, flag -> section.key (#843): they are
+        edited on the Settings tab, not the Run tab. Only those whose setting the tool lists."""
+        keys = {s.get("key") for s in self.settings}
+        flags = (self.info or {}).get("setting_flags") or {}
+        return {f: k for f, k in flags.items() if isinstance(f, str) and k in keys}
+
+    @property
     def exit_codes(self) -> dict[str, str]:
         return dict((self.info or {}).get("exit_codes") or {})
 

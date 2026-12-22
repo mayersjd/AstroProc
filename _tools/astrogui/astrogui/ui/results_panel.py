@@ -5,64 +5,28 @@ import html
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QDir, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
-from PySide6.QtGui import QIcon, QImage, QImageReader, QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileSystemModel, QFrame, QGraphicsPixmapItem,
-                               QGraphicsScene, QGraphicsView, QHBoxLayout, QInputDialog, QLabel, QListWidget,
-                               QListWidgetItem, QMessageBox, QPushButton, QSplitter, QToolTip, QTreeView, QVBoxLayout,
-                               QWidget)
+from PySide6.QtCore import QDir, QSize, Qt, QThreadPool
+from PySide6.QtGui import QIcon, QImage, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout,
+                               QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
+                               QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
-from ..core import contactsheet, framebrowser, gearinfo, overtime, runs
+from ..core import framebrowser, gallery, gearinfo, overtime, runs
 from . import look
-from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, muted, open_path,
-                     set_applies, show_in_folder)
+from .file_viewer import FileViewer, PictureView
+from .gallery_view import GalleryView
+from .thumbs import THUMB, ThumbJob, ThumbSignals
+from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, copy_path,
+                     copy_picture, muted, open_path, set_applies, show_in_folder)
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
 OTHER_EXT = {".csv", ".json", ".txt", ".html", ".tif", ".tiff", ".fits", ".fit", ".mp4", ".gif", ".npz",
              ".npy", ".ser", ".md", ".log"}
-THUMB = 200
 MAX_IMAGES = 600
 MAX_DEPTH = 4
 
 
-class _Signals(QObject):
-    loaded = Signal(str, int, QImage)
-
-
-class _ThumbJob(QRunnable):
-    def __init__(self, path: str, gen: int, signals: _Signals):
-        super().__init__()
-        self.path, self.gen, self.signals = path, gen, signals
-
-    def run(self) -> None:
-        r = QImageReader(self.path)
-        r.setAutoTransform(True)
-        sz = r.size()
-        if sz.isValid() and sz.width() > 0 and sz.height() > 0:
-            s = min(1.0, THUMB / max(sz.width(), sz.height()))
-            r.setScaledSize(QSize(max(1, int(sz.width() * s)), max(1, int(sz.height() * s))))
-        img = r.read()
-        if not img.isNull():
-            try:
-                self.signals.loaded.emit(self.path, self.gen, img)
-            except RuntimeError:
-                pass    # the panel (and its signals) was closed while this picture loaded: nobody wants it now
-
-
-class _ZoomView(QGraphicsView):
-    on_hover = None          # fn(scene point, global point), when the picture has something to say on hover
-
-    def wheelEvent(self, ev) -> None:  # noqa: N802 (Qt name)
-        f = 1.25 if ev.angleDelta().y() > 0 else 0.8
-        self.scale(f, f)
-
-    def mouseMoveEvent(self, ev) -> None:  # noqa: N802 (Qt name)
-        super().mouseMoveEvent(ev)
-        if self.on_hover is not None and not ev.buttons():
-            self.on_hover(self.mapToScene(ev.position().toPoint()), ev.globalPosition().toPoint())
-
-
-NO_LIBRARY = ("No photo library chosen yet. Choose it in AstroProc settings… (toolbar), or press Run now in the "
+NO_LIBRARY = ("No photo library chosen yet. Choose it in AstroProc settings… (File menu), or press Run now in the "
               "Run tab: AstroProc asks for it. Results then show here.")
 NO_LIBRARY_WHY = "Choose your photo library first (AstroProc settings…)."
 NO_RESULTS = ("No results yet. Pick a tool on the left and press Run now in the Run tab: what it makes shows "
@@ -70,88 +34,37 @@ NO_RESULTS = ("No results yet. Pick a tool on the left and press Run now in the 
 
 
 class ImageViewer(QDialog):
-    """Fit-to-window viewer; wheel to zoom, drag to pan, arrow keys for the next/previous picture."""
+    """A picture viewer window of its own (the stages' pictures use it): the file viewer's PictureView, so
+    the wheel zooms, a drag pans and Left / Right step through `paths`."""
 
     def __init__(self, paths: list[str], index: int, parent=None):
         super().__init__(parent)
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
-        self.paths, self.index = paths, index
         self.resize(1200, 850)
         lay = QVBoxLayout(self)
-        self.scene = QGraphicsScene(self)
-        self.view = _ZoomView(self.scene)
-        self.view.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
-        self.view.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
-        self.view.setMouseTracking(True)
-        self.view.viewport().setMouseTracking(True)
-        self.view.on_hover = self._hover
-        self.sheet: contactsheet.Sheet | None = None   # a contact sheet's thumbnails (#225), else None
-        self._tip = ""
-        lay.addWidget(self.view, 1)
-        row = FlowLayout()
-        self.lab = ElidedLabel(min_width=80, hint_cap=640)
-        self.lab.setObjectName("muted")
-        row.addWidget(self.lab, 1)
-        for text, art, fn, tip in (
-                ("◀", "left", lambda: self.step(-1), "Previous picture (Left arrow)"),
-                ("Fit", "", self.fit, "The whole picture in the window"),
-                ("100 %", "", self.actual, "One screen pixel per picture pixel"),
-                ("▶", "right", lambda: self.step(1), "Next picture (Right arrow)"),
-                ("Open", "", lambda: open_path(self.paths[self.index], self), "Open it in your picture viewer"),
-                ("Show in folder", "", lambda: show_in_folder(self.paths[self.index], self),
-                 "Show the file in your file manager")):
-            b = QPushButton(text)
-            b.setToolTip(tip)
-            if art:
-                look.decorate(b, art, glyph=text)
-            b.clicked.connect(fn)
-            row.addWidget(b)
-        lay.addLayout(row)
-        for key, d in ((Qt.Key.Key_Left, -1), (Qt.Key.Key_Right, 1)):
-            sc = QShortcut(QKeySequence(key), self)
-            sc.activated.connect(lambda d=d: self.step(d))
-        self.item: QGraphicsPixmapItem | None = None
-        self.load()
+        self.picture = PictureView(paths, index, self)
+        lay.addWidget(self.picture)
+        self.setWindowTitle(Path(self.picture.path).name)
 
-    def load(self) -> None:
-        p = self.paths[self.index]
-        pm = QPixmap(p)
-        self.scene.clear()
-        self.item = self.scene.addPixmap(pm)
-        self.scene.setSceneRect(self.item.boundingRect())
-        self.setWindowTitle(Path(p).name)
-        self.sheet = contactsheet.load(p)
-        self._tip = ""
-        QToolTip.hideText()
-        hint = "   Point at a frame to see why it was rejected." if self.sheet else ""
-        self.lab.setText(f"{p}   ({pm.width()} × {pm.height()})   {self.index + 1} of {len(self.paths)}{hint}")
-        self.fit()
+    def picture_changed(self, view) -> None:
+        self.setWindowTitle(Path(view.path).name)
 
-    def _hover(self, at, global_pos) -> None:
-        """On a contact sheet: the frame under the pointer, from manifest.csv (#225)."""
-        text = self.sheet.text_at(at.x(), at.y()) if self.sheet else None
-        if text:
-            QToolTip.showText(global_pos, text, self.view)
-        elif self._tip:
-            QToolTip.hideText()
-        self._tip = text or ""
+    # the picture view's own, for the stages' window and the checks
+    paths = property(lambda self: self.picture.paths)
+    index = property(lambda self: self.picture.index)
+    view = property(lambda self: self.picture.view)
+    lab = property(lambda self: self.picture.lab)
+    sheet = property(lambda self: self.picture.sheet)
+    item = property(lambda self: self.picture.item)
 
     def step(self, d: int) -> None:
-        if self.paths:
-            self.index = (self.index + d) % len(self.paths)
-            self.load()
+        self.picture.step(d)
 
     def fit(self) -> None:
-        if self.item:
-            self.view.resetTransform()
-            self.view.fitInView(self.item, Qt.AspectRatioMode.KeepAspectRatio)
+        self.picture.fit()
 
-    def actual(self) -> None:
-        self.view.resetTransform()
-
-    def showEvent(self, ev) -> None:
-        super().showEvent(ev)
-        self.fit()
+    def _hover(self, at, global_pos) -> None:
+        self.picture._hover(at, global_pos)
 
 
 def _walk_results(d: Path, depth: int, max_depth: int, imgs: list, others: list) -> None:
@@ -166,6 +79,8 @@ def _walk_results(d: Path, depth: int, max_depth: int, imgs: list, others: list)
         if e.is_dir(follow_symlinks=False):
             if not e.name.startswith((".", "_tmp")):
                 subdirs.append(Path(e.path))
+            continue
+        if e.name in runs.OWN_FILES and depth <= 1:       # your note and star are shown beside the summary
             continue
         ext = os.path.splitext(e.name)[1].lower()
         if ext in IMAGE_EXT and len(imgs) < MAX_IMAGES:
@@ -189,9 +104,11 @@ class ResultsPanel(QWidget):
         self.root: Path | None = None
         self.folder: Path | None = None
         self.tools_dir: Path | None = None      # set by the main window: where astrocore's history.py is
+        self.viewer: FileViewer | None = None   # the file viewer (#81), made when a file is first opened
+        self.writing = None                     # set by the main window: fn(path) -> is a run still writing it?
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(max(2, min(6, (os.cpu_count() or 4) // 2)))
-        self.sig = _Signals()
+        self.sig = ThumbSignals()
         self.sig.loaded.connect(self._thumb_loaded)
         self.gen = 0
         self._items: dict[str, QListWidgetItem] = {}
@@ -207,7 +124,10 @@ class ResultsPanel(QWidget):
         self.folder_btns = []
         for text, fn, tip in (("Refresh", lambda: self.refresh(), "Look at the folder again"),
                               ("Open folder", lambda: self.folder and open_path(self.folder, self),
-                               "Open the folder shown in your file manager")):
+                               "Open the folder shown in your file manager"),
+                              ("Copy path", lambda: self.copy_path(),
+                               "Copy the folder shown's full path, to paste into a bug report, a file manager or "
+                               "another program")):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(fn)
@@ -218,8 +138,27 @@ class ResultsPanel(QWidget):
                                     f"flag when a setup drifts ({os.path.join('_processed', '_calibration', 'optics_history.csv')})")
         self.history_btn.clicked.connect(self.show_history)
         top.addWidget(self.history_btn)
+        # Gallery (one tile per session, #80) or Folders (the folder tree and a run's pictures and files)
+        self.view_btns = {}
+        group = QButtonGroup(self)
+        for name, tip in (("Gallery", "One tile per target and night, with its cover picture"),
+                          ("Folders", "The _processed folder, a run's summary, pictures and files")):
+            b = QPushButton(name)
+            b.setCheckable(True)
+            b.setToolTip(tip)
+            group.addButton(b)
+            b.clicked.connect(lambda _c=False, n=name: self.set_view(n))
+            top.addWidget(b)
+            self.view_btns[name] = b
         lay.addLayout(top)
 
+        self.settings = None                    # AstroProc's settings (the main window's): the view, your covers
+        self.pages = QStackedWidget()
+        self.gallery = GalleryView()
+        self.gallery.run_opened.connect(self.open_run)
+        self.gallery.cover_reset.connect(self.reset_cover)
+        self.gallery.compare_requested.connect(self.compare_from_gallery)
+        self.pages.addWidget(self.gallery)
         split = QSplitter(Qt.Orientation.Horizontal)
         self.model = QFileSystemModel(self)
         self.model.setFilter(QDir.Filter.AllDirs | QDir.Filter.NoDotAndDotDot)
@@ -234,7 +173,16 @@ class ResultsPanel(QWidget):
         latest = QWidget()
         ll = QVBoxLayout(latest)
         ll.setContentsMargins(0, 0, 0, 0)
-        ll.addWidget(QLabel("<b>Latest runs</b>"))
+        head = QHBoxLayout()
+        self.latest_lab = QLabel("<b>Latest runs</b>")
+        head.addWidget(self.latest_lab, 1)
+        # the runs you starred as keepers, however old (#220)
+        self.starred_cb = QCheckBox("Starred only")
+        self.starred_cb.setToolTip("List only the runs you starred, from every night and every tool. Star a run "
+                                   "with Star run beside its note.")
+        self.starred_cb.toggled.connect(lambda _on: self.refresh_latest())
+        head.addWidget(self.starred_cb)
+        ll.addLayout(head)
         self.latest = QListWidget()
         self.latest.setWordWrap(True)            # two short lines each, not one that scrolls sideways
         self.latest.setTextElideMode(Qt.TextElideMode.ElideRight)
@@ -272,9 +220,17 @@ class ResultsPanel(QWidget):
         self.note_btn.setToolTip("A note of your own on this run, such as what you changed or how it came out "
                                  f"(kept in {runs.NOTE_FILE} in the run's folder)")
         self.note_btn.clicked.connect(self.edit_note)
-        self.compare_btn = QPushButton("Compare settings…")
-        self.compare_btn.setToolTip("Which settings differ between this run and another run of the same target, "
-                                    "from what each run's report.json recorded")
+        self.star_btn = QPushButton("Star run")
+        self.star_btn.setCheckable(True)
+        self.star_btn.setToolTip("Star this run as a keeper, so Starred only in Latest runs finds it later (kept "
+                                 f"in {runs.STAR_FILE} in the run's folder)")
+        ic = look.icon("star")
+        if ic is not None:
+            self.star_btn.setIcon(ic)
+        self.star_btn.toggled.connect(self.set_star)
+        self.compare_btn = QPushButton("Compare…")
+        self.compare_btn.setToolTip("This run beside another run of the same target: their pictures with a "
+                                    "before/after slider, and the settings that differ (#213)")
         self.compare_btn.clicked.connect(self.compare_settings)
         self.frames_btn = QPushButton("Frames…")
         self.frames_btn.setToolTip("Step through the run's light frames with their grades and why a frame was "
@@ -288,6 +244,7 @@ class ResultsPanel(QWidget):
                                    "stage did, and each stage's before and after side by side")
         self.stages_btn.clicked.connect(lambda: self.open_stages())
         nbtn = QVBoxLayout()
+        nbtn.addWidget(self.star_btn)
         nbtn.addWidget(self.note_btn)
         nbtn.addWidget(self.compare_btn)
         nbtn.addWidget(self.frames_btn)
@@ -336,14 +293,20 @@ class ResultsPanel(QWidget):
         trl.addWidget(self.images, 1)
         right.addWidget(top_right)
         self.files = QListWidget()
-        self.files.itemDoubleClicked.connect(lambda it: open_path(it.data(Qt.ItemDataRole.UserRole), self))
-        self.files.setToolTip("Double-click a file to open it in the program your system uses for it (a CSV list a "
-                              "tool asks you to check opens in your spreadsheet program)")
+        self.files.itemDoubleClicked.connect(lambda it: self.open_file(it.data(Qt.ItemDataRole.UserRole)))
+        self.files.setToolTip("Double-click a file to open it in AstroProc's file viewer (a CSV list a tool asks "
+                              "you to check can be edited and saved there); each file there can also open in "
+                              "your system's program")
         right.addWidget(self.files)
         right.setSizes([600, 180])
         split.addWidget(right)
         split.setSizes([280, 900])
-        lay.addWidget(split, 1)
+        self.pages.addWidget(split)
+        self.folders_page = split
+        lay.addWidget(self.pages, 1)
+        self.images.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.images.customContextMenuRequested.connect(self._picture_menu_at)
+        self.set_view("Folders")
         # before the first run: say so in the middle, and leave the folder tree out (it would show only "/")
         self.images_empty = EmptyOverlay(self.images)
         self.latest_empty = EmptyOverlay(self.latest)
@@ -379,8 +342,16 @@ class ResultsPanel(QWidget):
         self.images_empty.set_text(NO_LIBRARY)
         self.latest_empty.set_text("Each tool's newest runs appear here.")
         self.files_empty.set_text("")
+        self.gallery.set_root(None, None, {})
         for b in (*self.folder_btns, self.history_btn, self.sub_cb):
             set_applies(b, False, NO_LIBRARY_WHY)
+
+    def copy_path(self) -> str:
+        """Copy the folder shown's full path to the clipboard (#85) and say so in the status line; returns it
+        ("" when no folder is shown)."""
+        if not self.folder:
+            return ""
+        return copy_path(self.folder, self)
 
     def show_history(self):
         """The optics history dialog for this library (astrocore.history's CSV); returns it."""
@@ -396,6 +367,7 @@ class ResultsPanel(QWidget):
         self.gen += 1
         self.pool.clear()
         self.pool.waitForDone(3000)
+        self.gallery.shutdown()
 
     # ---------------------------------------------------------------- folders
     def set_root(self, processed: Path) -> None:
@@ -410,12 +382,14 @@ class ResultsPanel(QWidget):
             self.images_empty.set_text(NO_RESULTS)
             self.files_empty.set_text("")
             self.latest_empty.set_text("No runs yet: each tool's newest runs appear here.")
+            self.refresh_gallery()
             return
         self.tree.show()
         self.images_empty.set_text("")
         self.model.setRootPath(str(processed))
         self.tree.setRootIndex(self.model.index(str(processed)))
         self.refresh_latest()
+        self.refresh_gallery()
         if self.folder is None or not str(self.folder).startswith(str(processed)):
             self.show_folder(processed)
 
@@ -425,6 +399,104 @@ class ResultsPanel(QWidget):
             self.set_root(self.root)
         else:
             self.show_folder(self.folder)
+            self.refresh_gallery()
+
+    # ---------------------------------------------------------------- the gallery (#80)
+    def _setting(self, key, default=None):
+        return self.settings.get(key, default) if self.settings is not None else default
+
+    def _save_setting(self, key, value) -> None:
+        if self.settings is not None:
+            self.settings.set(key, value)
+            self.settings.save()
+
+    def covers(self) -> dict:
+        """Your cover choices (AstroProc's settings): {session: picture}, relative to _processed and the library."""
+        c = self._setting(gallery.COVERS_KEY, {})
+        return dict(c) if isinstance(c, dict) else {}
+
+    def library(self) -> Path | None:
+        return Path(self.root).parent if self.root is not None else None
+
+    def refresh_gallery(self) -> None:
+        self.gallery.set_root(self.root, self.library(), self.covers())
+
+    def set_view(self, name: str) -> None:
+        """Gallery or Folders, remembered for the next start."""
+        name = name if name in self.view_btns else "Folders"
+        self.view_btns[name].setChecked(True)
+        self.pages.setCurrentWidget(self.gallery if name == "Gallery" else self.folders_page)
+        if self._setting("results_view") != name and self.settings is not None:
+            self._save_setting("results_view", name)
+
+    def view(self) -> str:
+        return "Gallery" if self.pages.currentWidget() is self.gallery else "Folders"
+
+    def restore_view(self) -> None:
+        """The view chosen last time (the main window calls this once it has given the settings)."""
+        self.set_view(self._setting("results_view", "Folders"))
+
+    def compare_from_gallery(self, folder: str):
+        """A tile's Compare with another run…: its newest run in Folders, then the comparison."""
+        self.open_run(folder)
+        return self.compare_settings()
+
+    def open_run(self, folder: str) -> None:
+        """A tile opened: its run in the Folders view."""
+        self.set_view("Folders")
+        self.select_folder(folder)
+
+    def session_shown(self) -> gallery.Session | None:
+        return gallery.session_of(self.gallery.sessions, self.folder) if self.folder else None
+
+    def use_as_cover(self, picture: str) -> bool:
+        """Make `picture` the cover of the session of the run on show. True when it was kept."""
+        s = self.session_shown()
+        lib = self.library()
+        if s is None or lib is None:
+            return False
+        try:
+            covers = gallery.choose_cover(self.covers(), s, Path(picture), lib)
+        except ValueError:
+            return False
+        self._save_setting(gallery.COVERS_KEY, covers)
+        self.refresh_gallery()
+        return True
+
+    def reset_cover(self, key: str) -> None:
+        """The session back to the automatic cover."""
+        s = self.gallery.session(key)
+        if s is not None:
+            self._save_setting(gallery.COVERS_KEY, gallery.reset_cover(self.covers(), s))
+            self.refresh_gallery()
+
+    def picture_menu(self, item: QListWidgetItem) -> QMenu | None:
+        """A picture's menu in the Folders view: Copy picture, Copy path and Show in folder (#221); for a session's
+        picture, Use as cover and Reset to automatic cover."""
+        if item is None:
+            return None
+        m = QMenu(self)
+        pic = item.data(Qt.ItemDataRole.UserRole)
+        for text, fn in (("Copy picture", lambda _c=False, p=pic: copy_picture(p, self)),
+                         ("Copy path", lambda _c=False, p=pic: copy_path(p, self)),
+                         ("Show in folder", lambda _c=False, p=pic: show_in_folder(p, self))):
+            m.addAction(text).triggered.connect(fn)
+        s = self.session_shown()
+        if s is None:
+            return m
+        m.addSeparator()
+        a = m.addAction("Use as cover")
+        a.setToolTip("Show this picture on the session's tile in the gallery (kept in AstroProc's settings)")
+        a.triggered.connect(lambda _c=False, p=pic: self.use_as_cover(p))
+        if gallery.chosen_cover(s, self.library(), self.covers()) is not None:
+            r = m.addAction("Reset to automatic cover")
+            r.triggered.connect(lambda _c=False, k=s.key: self.reset_cover(k))
+        return m
+
+    def _picture_menu_at(self, pos) -> None:
+        m = self.picture_menu(self.images.itemAt(pos))
+        if m is not None:
+            m.exec(self.images.viewport().mapToGlobal(pos))
 
     def select_folder(self, folder: str | Path) -> None:
         p = Path(folder)
@@ -496,7 +568,7 @@ class ResultsPanel(QWidget):
             it.setSizeHint(QSize(THUMB + 20, THUMB + 40))
             self.images.addItem(it)
             self._items[p] = it
-            self.pool.start(_ThumbJob(p, self.gen, self.sig))
+            self.pool.start(ThumbJob(p, self.gen, self.sig))
 
     def _show_counts(self, folder: Path, imgs: list[str], others: list[str]) -> None:
         """The empty-list messages and the count line under the pictures."""
@@ -518,14 +590,25 @@ class ResultsPanel(QWidget):
         self.latest.clear()
         if not self.root:
             return
-        found = runs.find_runs(self.root)
+        only = self.starred_cb.isChecked()
+        self.latest_lab.setText("<b>Starred runs</b>" if only else "<b>Latest runs</b>")
+        found = runs.starred_runs(self.root) if only else runs.find_runs(self.root)
+        star = look.icon("star")
         for r in found:
-            it = QListWidgetItem(r.short_label)
+            starred = only or runs.is_starred(r.path)
+            it = QListWidgetItem(("★ " if starred and star is None else "") + r.short_label)
+            if starred and star is not None:
+                it.setIcon(star)
             it.setData(Qt.ItemDataRole.UserRole, str(r.path))
             note = runs.read_note(r.path)
-            it.setToolTip(str(r.path) + (f"\n\nYour note: {note}" if note else ""))
+            it.setToolTip(str(r.path) + ("\n\nStarred" if starred else "") + (f"\n\nYour note: {note}" if note else ""))
             self.latest.addItem(it)
-        self.latest_empty.set_text("" if found else "No runs yet: each tool's newest runs appear here.")
+        if found:
+            self.latest_empty.set_text("")
+        elif only:
+            self.latest_empty.set_text("No starred runs yet: show a run and press Star run beside its note.")
+        else:
+            self.latest_empty.set_text("No runs yet: each tool's newest runs appear here.")
 
     def _latest_clicked(self, item: QListWidgetItem) -> None:
         p = item.data(Qt.ItemDataRole.UserRole)
@@ -566,6 +649,10 @@ class ResultsPanel(QWidget):
         self.frames_btn.setVisible(framebrowser.has_frames(run.path))
         self.stages_btn.setVisible(bool(runs.stages_of(run.path)))
         self.overtime_btn.setVisible(bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
+        self.star_btn.blockSignals(True)
+        self.star_btn.setChecked(runs.is_starred(run.path))
+        self.star_btn.setText("Starred" if self.star_btn.isChecked() else "Star run")
+        self.star_btn.blockSignals(False)
         text = runs.read_note(run.path)
         if text:
             self.note_lab.setText("<b>Your note</b><br>" + html.escape(text, quote=False).replace("\n", "<br>"))
@@ -574,6 +661,22 @@ class ResultsPanel(QWidget):
             self.note_lab.setText(f"<span style='color:{MUTED}'>No note on this run yet.</span>")
             self.note_btn.setText("Add note…")
         self.note_box.show()
+
+    def set_star(self, on: bool) -> bool:
+        """Star the run shown, or take its star off (#220). True when that was saved."""
+        if self._note_run is None:
+            return False
+        try:
+            runs.set_starred(self._note_run, on)
+        except OSError as e:
+            QMessageBox.warning(self, "Star run", f"Couldn't change the star on {self._note_run}:\n{e}\n\n"
+                                "Check that you can write to the results folder, then try again.")
+            ok = False
+        else:
+            ok = True
+        self._show_note(self.folder or self._note_run)
+        self.refresh_latest()
+        return ok
 
     def edit_note(self) -> bool:
         """Add or edit the note on the run shown (an empty note removes it). True when it was saved."""
@@ -630,8 +733,8 @@ class ResultsPanel(QWidget):
         return dlg
 
     def compare_settings(self, other: Path | None = None):
-        """Compare the settings of the run shown with another run of the same target (chosen from a list unless
-        `other` is given); returns the dialog, or None."""
+        """Compare the run shown with another run of the same target (chosen from a list unless `other` is
+        given): their pictures and the settings that differ (#199, #213); returns the dialog, or None."""
         from ..core import settingsdiff
         from .compare_dialog import CompareDialog
         if self._note_run is None or self.root is None or self.tools_dir is None:
@@ -643,18 +746,18 @@ class ResultsPanel(QWidget):
         if other is not None:
             pick = runs.parse_run(Path(other), self.root)
         elif not others:
-            QMessageBox.information(self, "Compare settings", f"There is no other run of {run.obj} to compare "
+            QMessageBox.information(self, "Compare runs", f"There is no other run of {run.obj} to compare "
                                     "this one with yet.")
             return None
         else:
             labels = [r.label for r in others]
-            text, ok = QInputDialog.getItem(self, "Compare settings", f"Compare {run.label} with:", labels, 0, False)
+            text, ok = QInputDialog.getItem(self, "Compare runs", f"Compare {run.label} with:", labels, 0, False)
             if not ok:
                 return None
             pick = others[labels.index(text)]
         if pick is None:
             return None
-        dlg = CompareDialog(self.tools_dir, run, pick, self)
+        dlg = CompareDialog(self.tools_dir, run, pick, self, processed=self.root)
         dlg.show()
         return dlg
 
@@ -697,7 +800,15 @@ class ResultsPanel(QWidget):
 
     def _open_image(self, item: QListWidgetItem) -> None:
         p = item.data(Qt.ItemDataRole.UserRole)
-        paths = getattr(self, "_paths", [p])
-        idx = paths.index(p) if p in paths else 0
-        dlg = ImageViewer(paths, idx, self)
-        dlg.show()
+        self.open_file(p, getattr(self, "_paths", [p]))
+
+    def open_file(self, path: str, pictures: list[str] | None = None):
+        """A file of this folder in the file viewer (#81): one window, a tab for each file."""
+        if self.viewer is None:
+            self.viewer = FileViewer(self, writing=lambda p: bool(self.writing and self.writing(p)))
+        tab = self.viewer.open_file(path, pictures)
+        if tab is not None:
+            self.viewer.show()
+            self.viewer.raise_()
+            self.viewer.activateWindow()
+        return tab

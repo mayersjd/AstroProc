@@ -97,6 +97,19 @@ check(tl == "Took 1 h 05 min: inventory 12.3 s, stack 3 min 05 s, finish 1 h 02 
 (run_b / "stage_times.json").write_text("{not json")
 check(runs.summarize(run_b, proc).stage_times == [], "an unreadable stage_times.json is left out")
 (run_b / "stage_times.json").unlink()
+# a synthetic flat (#330) is named in the summary, approximate
+(run_b / "calibration").mkdir()
+(run_b / "calibration" / "calibration.json").write_text(json.dumps({"groups": {
+    "lights_2": {"flat": "x.npy", "synthetic_flat": {"used": True}}, "lights_1": {"flat": None},
+    "lights_3": {"flat": None, "synthetic_flat": {"used": False, "why": "almost no vignetting"}}}}))
+sf = runs.summarize(run_b / "finished", proc)
+check(sf.synthetic_flats == ["lights_2"] and runs.summary_lines(sf)[-1]
+      == "Synthetic flat (approximate, fitted to the lights' sky): lights_2",
+      f"the groups with a synthetic flat are named ({runs.summary_lines(sf)[-1]})")
+(run_b / "calibration" / "calibration.json").write_text("{not json")
+check(runs.summarize(run_b, proc).synthetic_flats == [], "an unreadable calibration.json names none")
+(run_b / "calibration" / "calibration.json").unlink()
+(run_b / "calibration").rmdir()
 
 # ---------------------------------------------------------------- a note on a run (#219)
 before = runs.summarize(run_a, proc)
@@ -110,6 +123,19 @@ check(after.files == before.files and after.size == before.size and after.newest
       "the note isn't counted as something the run produced")
 runs.write_note(run_a, "   ")
 check(not (run_a / runs.NOTE_FILE).exists() and runs.read_note(run_a) == "", "an empty note removes the file")
+
+# ---------------------------------------------------------------- a star on a run (#220)
+check(not runs.is_starred(run_a) and runs.starred_runs(proc) == [], "no run is starred to begin with")
+runs.set_starred(run_a, True)
+runs.set_starred(run_a, True)                                # twice is still one star
+starred = runs.summarize(run_a, proc)
+check(runs.is_starred(run_a) and [r.path for r in runs.starred_runs(proc)] == [run_a]
+      and (run_a / runs.STAR_FILE).read_text(encoding="utf-8").startswith("Starred in AstroProc"),
+      "a star is kept in starred.txt in the run's folder, and the starred runs are listed")
+check(starred.files == before.files and starred.size == before.size, "the star isn't counted as something the run produced")
+check(len(runs.find_runs(proc, limit=None)) == len(found), "every run, with no limit")
+runs.set_starred(run_a, False)
+check(not (run_a / runs.STAR_FILE).exists() and runs.starred_runs(proc) == [], "taking the star off removes the file")
 
 # ---------------------------------------------------------------- the Results link
 top = tmp / "AstroProc"
@@ -149,6 +175,10 @@ else:
     check("Solar Eclipse" in panel.latest.item(0).text(), "the newest run is first in the list")
     panel.latest.itemClicked.emit(panel.latest.item(3))
     check(str(panel.folder) == str(runs.find_runs(proc)[3].path), "clicking a run shows its folder")
+    copy_btn = next(b for b in panel.folder_btns if b.text() == "Copy path")
+    copy_btn.click()
+    check(app.clipboard().text() == str(runs.find_runs(proc)[3].path) and copy_btn.isEnabled(),
+          f"Copy path puts the run folder's full path on the clipboard (#85) ({app.clipboard().text()!r})")
     panel.select_folder(str(run_a))
     txt = panel.sum_lab.text()
     check(not panel.sum_lab.isHidden() and "This run produced" in txt and "3 pictures, 2 of them finished" in txt,
@@ -168,8 +198,28 @@ else:
     QInputDialog.getMultiLineText = staticmethod(lambda *a, **k: asked.append(a[3]) or ("", True))
     check(panel.edit_note() and asked == ["Clouds after 23:00 & <rings> blurred."] and runs.read_note(run_a) == ""
           and panel.note_btn.text() == "Add note…", "Edit note… starts from the note; emptied, the note goes")
+    panel.select_folder(str(run_a))
+    check(not panel.star_btn.isChecked() and panel.star_btn.text() == "Star run", "a run shows Star run (#220)")
+    panel.star_btn.click()
+    check(runs.is_starred(run_a) and panel.star_btn.isChecked() and panel.star_btn.text() == "Starred",
+          "Star run stars it, in the run's folder")
+    item = next(panel.latest.item(i) for i in range(panel.latest.count())
+                if panel.latest.item(i).data(0x0100) == str(run_a))
+    check("Starred" in item.toolTip() and (not item.icon().isNull() or item.text().startswith("★")),
+          "the starred run is marked in Latest runs")
+    check(all(panel.files.item(i).text() != runs.STAR_FILE for i in range(panel.files.count())),
+          "starred.txt isn't listed among the run's files")
+    panel.starred_cb.setChecked(True)
+    check(panel.latest.count() == 1 and panel.latest.item(0).data(0x0100) == str(run_a)
+          and "Starred runs" in panel.latest_lab.text(), "Starred only lists the starred runs")
+    panel.star_btn.click()
+    check(not runs.is_starred(run_a) and panel.latest.count() == 0 and panel.star_btn.text() == "Star run",
+          "taking the star off takes the run off the starred list")
+    panel.starred_cb.setChecked(False)
+    check(panel.latest.count() == 4 and "Latest runs" in panel.latest_lab.text(), "and Latest runs again")
     panel.select_folder(str(proc / "Jupiter"))
     check(panel.note_box.isHidden() and not panel.edit_note(), "a folder that isn't a run has no note")
+    check(not panel.set_star(True), "nor a star")
     empty = tmp / "lib" / "_processed" / "Empty"
     empty.mkdir()
     panel.select_folder(str(empty))
@@ -228,15 +278,15 @@ else:
     panel.set_root(proc2)
     panel.select_folder(str(cmp_a / "optics1" / "finished"))
     check(not panel.compare_btn.isHidden() and panel.compare_btn.isVisibleTo(panel.note_box),
-          "a run shows Compare settings… beside its note")
+          "a run shows Compare… beside its note")
     QInputDialog.getItem = staticmethod(lambda *a, **k: (a[3][0], True))
     dlg = panel.compare_settings()
     check(dlg is not None and dlg.table.rowCount() == 2 and dlg.table.item(1, 0).text() == "finish.stretch"
-          and dlg.table.item(1, 2).text() == "gentle" and "2 settings differ" in dlg.head.text(),
-          "Compare settings… lists what differs from the run picked")
+          and dlg.table.item(1, 2).text() == "gentle" and "2 settings differ" in dlg.settings_head.text(),
+          "Compare… lists the settings that differ from the run picked")
     dlg.close()
     same = panel.compare_settings(cmp_a)
-    check(same is not None and same.table.isHidden() and "same recorded settings" in same.head.text(),
+    check(same is not None and same.table.isHidden() and "same recorded settings" in same.settings_head.text(),
           "a run compared with itself: the same settings")
     same.close()
     told = []

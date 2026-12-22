@@ -1,3 +1,0 @@
-[SampleCam Sun]
-Gain=100
-Exposure=4ms

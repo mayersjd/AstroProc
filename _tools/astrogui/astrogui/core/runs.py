@@ -20,6 +20,8 @@ MAX_DEPTH = 4                      # `_processed/<Object>/<date>/<run>` is 3 dee
 MAX_FILES = 20000                  # a summary of a huge run stops counting here (and says so)
 STAGE_TIMES = "stage_times.json"  # how long each stage took, written by the tools (astrocore.events)
 NOTE_FILE = "note.txt"             # your note on a run (#219), written by AstroProc's Results tab only
+STAR_FILE = "starred.txt"          # a run you starred as a keeper (#220), written by the Results tab only
+OWN_FILES = {NOTE_FILE, STAR_FILE}  # yours, not something the run produced
 COVER_FILE = "cover.json"          # the picture a tool named as its run's cover (#212; astrocore.cover)
 STAGES_FILE = "stages.json"        # a picture and a line for each stage of a run (#239; astrocore.stagegallery)
 
@@ -60,6 +62,7 @@ class Summary:
     gear_warnings: int = 0
     stage_times: list[tuple[str, float]] = field(default_factory=list)   # (stage, seconds), in order
     note: str = ""                 # the run's note (note.txt), "" when it has none
+    synthetic_flats: list[str] = field(default_factory=list)   # light groups calibrated with a synthetic flat
 
     @property
     def other_files(self) -> int:
@@ -85,8 +88,8 @@ def parse_run(path: Path, processed: Path | None = None) -> Run | None:
     return Run(path=path, obj=obj or base, base=base, when=when, version=m["version"], n=int(m["n"] or 1))
 
 
-def find_runs(processed: Path, limit: int = 30) -> list[Run]:
-    """The newest runs under `processed`, newest first (at most `limit`)."""
+def find_runs(processed: Path, limit: int | None = 30) -> list[Run]:
+    """The newest runs under `processed`, newest first (at most `limit`; every run with None)."""
     runs: list[Run] = []
 
     def walk(d: Path, depth: int) -> None:
@@ -110,7 +113,29 @@ def find_runs(processed: Path, limit: int = 30) -> list[Run]:
     if processed.is_dir():
         walk(processed, 1)
     runs.sort(key=lambda r: (r.when, r.n, str(r.path)), reverse=True)
-    return runs[:limit]
+    return runs if limit is None else runs[:limit]
+
+
+def starred_runs(processed: Path) -> list[Run]:
+    """Every run under `processed` you starred, however old, newest first (#220)."""
+    return [r for r in find_runs(processed, None) if is_starred(r.path)]
+
+
+def is_starred(run_folder: Path) -> bool:
+    """Is the run starred (its starred.txt there)?"""
+    return (Path(run_folder) / STAR_FILE).is_file()
+
+
+def set_starred(run_folder: Path, on: bool) -> Path:
+    """Star a run (a keeper) or take its star off. The star is a file of its own in the run's folder, like the
+    note, so it stays with the run when the folder is copied or moved. Raises OSError."""
+    path = Path(run_folder) / STAR_FILE
+    if not on:
+        path.unlink(missing_ok=True)
+        return path
+    if not path.is_file():
+        path.write_text(f"Starred in AstroProc's Results tab on {datetime.now():%Y-%m-%d %H:%M}.\n", encoding="utf-8")
+    return path
 
 
 def run_of(folder: Path, processed: Path | None = None) -> Run | None:
@@ -153,7 +178,7 @@ def _walk(s: Summary, d: Path, depth: int, in_finished: bool, tally: list) -> No
                 if depth < MAX_DEPTH and not e.name.startswith("."):
                     _walk(s, Path(e.path), depth + 1, in_finished or e.name.lower() == "finished", tally)
                 continue
-            if e.name == NOTE_FILE:          # your note, not something the run produced
+            if e.name in OWN_FILES:          # your note and star, not something the run produced
                 continue
             st = e.stat(follow_symlinks=False)
         except OSError:
@@ -168,12 +193,23 @@ def _run_details(s: Summary, folder: Path, processed: Path | None) -> None:
     if s.run is not None:
         s.stage_times = stage_times(s.run.path)
         s.note = read_note(s.run.path)
+        s.synthetic_flats = synthetic_flats(s.run.path)
     try:
         from . import gearinfo
         info = gearinfo.find(folder, processed)
         s.gear_warnings = info.warnings if info else 0
     except Exception:        # noqa: BLE001 - an odd record must never break the summary
         pass
+
+
+def synthetic_flats(run: Path) -> list[str]:
+    """The light groups this run calibrated with a synthetic flat (calibrate.synthetic_flat: approximate), from
+    its calibration/calibration.json; [] when there is none or it can't be read."""
+    try:
+        groups = json.loads((Path(run) / "calibration" / "calibration.json").read_text(encoding="utf-8"))["groups"]
+        return sorted(g for g, i in groups.items() if ((i or {}).get("synthetic_flat") or {}).get("used"))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
 
 
 def summarize(folder: Path, processed: Path | None = None) -> Summary:
@@ -356,6 +392,8 @@ def summary_lines(s: Summary) -> list[str]:
     out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
     if s.stage_times:
         out.append(_took_line(s.stage_times))
+    if s.synthetic_flats:
+        out.append("Synthetic flat (approximate, fitted to the lights' sky): " + ", ".join(s.synthetic_flats))
     return out
 
 

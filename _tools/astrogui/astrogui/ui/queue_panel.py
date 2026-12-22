@@ -5,14 +5,14 @@ from datetime import datetime
 
 from PySide6.QtCore import Qt, QTime, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QLabel, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QLabel, QMenu, QMessageBox, QPushButton,
                                QTimeEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..core import queuetime
 from ..core.jobs import FINISHED, STATUS_PAUSED, STATUS_QUEUED, STATUS_RUNNING, Job
 from . import look
-from .common import (BUG_REPORT_TIP, MUTED, STATUS_COLOUR, STATUS_TEXT, EmptyOverlay, FlowLayout, adjustable_columns, muted,
-                     open_path, set_applies)
+from .common import (BUG_REPORT_TIP, MUTED, STATUS_COLOUR, STATUS_TEXT, EmptyOverlay, FlowLayout, adjustable_columns, copy_path,
+                     muted, open_path, set_applies, show_in_folder)
 from .queue import QueueController
 
 
@@ -129,7 +129,8 @@ class QueuePanel(QWidget):
         self.remove_btn.setToolTip("Take the selected run off the list (its results and log stay on disk)")
         self.remove_btn.clicked.connect(self._remove)
         self.log_btn = QPushButton("Log")
-        self.log_btn.setToolTip("Open the selected run's log file")
+        self.log_btn.setToolTip("Open the selected run's log file (right-click the run to copy its path or show it "
+                                "in its folder)")
         self.log_btn.clicked.connect(self._log)
         self.report_btn = QPushButton("Bug report")
         self.report_btn.setToolTip(BUG_REPORT_TIP)
@@ -157,6 +158,8 @@ class QueuePanel(QWidget):
         self.tree.setHeaderLabels(["Job", "Status", "Settings", "Started", "Finished"])
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.tree.setAlternatingRowColors(True)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)       # the log's menu (#221)
+        self.tree.customContextMenuRequested.connect(self._log_menu_at)
         self.columns = adjustable_columns(self.tree, "queue", [400, 170, 160, 150, None])   # fits "Paused for review"
         self.tree.itemSelectionChanged.connect(self._selected)
         self.tree.itemDoubleClicked.connect(lambda *_: self._selected())
@@ -368,3 +371,20 @@ class QueuePanel(QWidget):
         j = self.current()
         if j and j.log_path:
             open_path(j.log_path, self)
+
+    def log_menu(self) -> QMenu | None:
+        """The selected run's menu (right-click): its log opened, its path copied or shown in its folder (#221)."""
+        j = self.current()
+        if j is None or not j.log_path:
+            return None
+        m = QMenu(self)
+        for text, fn in (("Open log", lambda _c=False: open_path(j.log_path, self)),
+                         ("Copy log path", lambda _c=False: copy_path(j.log_path, self)),
+                         ("Show log in folder", lambda _c=False: show_in_folder(j.log_path, self))):
+            m.addAction(text).triggered.connect(fn)
+        return m
+
+    def _log_menu_at(self, pos) -> None:
+        m = self.log_menu()
+        if m is not None:
+            m.exec(self.tree.viewport().mapToGlobal(pos))

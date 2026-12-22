@@ -11,7 +11,7 @@ Checks: alignment vs true geometry, recovered exposure factors, linearity of
 the merged radiance across radius (seams), the limb (no dark crescent),
 earthshine, and that every output file exists.
 
-Run from the repository root:  python tests/hdr_check.py
+Run from the repository root:  python tests/hdr_check.py [--tripod]
 """
 from __future__ import annotations
 
@@ -47,6 +47,14 @@ C_INNER = 420000.0                           # ADU/s at the limb, ISO 100
 MOON_V = np.array([0.5, -0.12])              # px/s against the Sun
 SKY = 3500.0                                 # ADU/s skylight, also in front of the Moon
 ROT_RATE = 0.0025                            # deg/s field rotation
+# --tripod (or HDR_TRIPOD=1, which the workers inherit): a fixed tripod (#317), the sky drifting 3.5 px/s
+# across the frame (0.25 deg a minute at this scale) and turning with the parallactic angle, 15 deg an hour
+if "--tripod" in sys.argv:
+    __import__("os").environ["HDR_TRIPOD"] = "1"
+TRIPOD = __import__("os").environ.get("HDR_TRIPOD") == "1"
+DRIFT_V = (3.0, -1.8) if TRIPOD else (0.18, 0.11)
+if TRIPOD:
+    ROT_RATE = 0.0042
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 chan = np.zeros((H, W), int)
 for dy in (0, 1):
@@ -85,7 +93,7 @@ def earthshine(u, v):
 
 
 def geometry(t):
-    d = np.array([12.0 + 0.18 * t, -6.0 + 0.11 * t]) + np.array([math.sin(t * 1.7), math.cos(t * 1.3)]) * 0.8
+    d = np.array([12.0 + DRIFT_V[0] * t, -6.0 + DRIFT_V[1] * t]) + np.array([math.sin(t * 1.7), math.cos(t * 1.3)]) * 0.8
     th = math.radians(ROT_RATE * t)
     c, s = math.cos(th), math.sin(th)
     # frame -> sky: rotate about the frame centre, then shift by d
@@ -250,7 +258,11 @@ def main() -> int:
             errs_px.setdefault(f["run"], []).append(float(np.sqrt(np.mean(np.sum((used[:2] - true[:2]) ** 2, 0)))))
         all_err = [e for v in errs_px.values() for e in v]
         print("placement error vs truth by run (px):", {k: round(max(v), 2) for k, v in sorted(errs_px.items())})
-        assert np.median(all_err) < 0.5 and max(all_err) < 2.5, errs_px
+        # on a tripod the runs' links come from frames tens of pixels apart: each frame within 4 px
+        lim_med, lim_max = (0.8, 4.0) if TRIPOD else (0.5, 2.5)
+        print(f"placement error median {np.median(all_err):.2f} px, largest {max(all_err):.2f} px "
+              f"(limits {lim_med}, {lim_max})")
+        assert np.median(all_err) < lim_med and max(all_err) < lim_max, errs_px
         v = np.array(al["moon_velocity_px_s"]) * 2           # work grid is half resolution here
         assert np.allclose(v, MOON_V, atol=0.08), v
         assert abs(al["rotation_rate_deg_s"] + ROT_RATE) < 0.0012, al["rotation_rate_deg_s"]   # map is ref->frame: opposite sense

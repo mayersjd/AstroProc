@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Run the tools on the sample library (make it first with make_sample_data.py, or use the one in
-the repository). Your own gear and site files are NOT used: the run takes sample_gear.json and
+"""Run the tools on the sample library. What the chosen tools use is made first if it isn't there
+(make_sample_data.py; the library isn't kept in the repository, #336). Your own gear and site files are NOT used: the run takes sample_gear.json and
 sample_site.json from this folder, so it behaves the same on every computer.
 
     python sample_data/run_samples.py                    # every tool
@@ -62,6 +62,13 @@ def sample_env() -> dict:
     the library is (--library may be a copy elsewhere)."""
     return dict(os.environ, ASTRO_GEAR=str(HERE / "sample_gear.json"), ASTRO_SITE=str(HERE / "sample_site.json"),
                 PYTHONUTF8="1")
+
+
+def make_library(lib: Path, tools: list[str]) -> int:
+    """Make the targets these tools' sample runs use in `lib`, if they aren't made yet (#336): with deepskyproc's
+    Python (after the one-click setup), which has what make_sample_data.py needs. Its exit code."""
+    return subprocess.call([python_for("deepskyproc"), str(HERE / "make_sample_data.py"), "--out", str(lib),
+                            "--for", ",".join(tools), "--if-missing"], cwd=ROOT, env=dict(os.environ, PYTHONUTF8="1"))
 
 
 def _runcompare():
@@ -128,8 +135,13 @@ def main() -> int:
     ap.add_argument("--before", help=argparse.SUPPRESS)      # --compare's runs from before, for a second Python
     a = ap.parse_args()
     lib = Path(a.library).resolve()
-    if not lib.is_dir():
-        print(f"No sample library at {lib}: run  python sample_data/make_sample_data.py  first.")
+    tools = [t.strip() for t in a.only.split(",") if t.strip()]
+    unknown = [t for t in tools if t not in TOOLS]
+    if unknown:
+        print(f"unknown tool {unknown[0]!r} (choose from {', '.join(TOOLS)})")
+        return 2
+    if not a.compare_only and make_library(lib, tools) != 0:
+        print(f"The sample library could not be made at {lib}: see above.")
         return 2
     if a.compare_only:
         before = None
@@ -141,10 +153,7 @@ def main() -> int:
     before = set(_runcompare()[0].runs(lib / "_processed")) if a.compare else None
     env = sample_env()
     failed = []
-    for tool in [t.strip() for t in a.only.split(",") if t.strip()]:
-        if tool not in TOOLS:
-            print(f"unknown tool {tool!r} (choose from {', '.join(TOOLS)})")
-            return 2
+    for tool in tools:
         for argv in commands(tool, lib):
             print(f"\n=== {tool} {argv[0]} ===", flush=True)
             code = subprocess.call([python_for(tool), "-m", tool, *argv], cwd=ROOT / tool, env=env)

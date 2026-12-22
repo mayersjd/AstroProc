@@ -156,7 +156,8 @@ Also check:
 
 ### 8. Security, dependencies and the release
 
-- **Dependencies:** `pip-audit -r <tool>/requirements.txt` for each tool; any new dependency since the
+- **Dependencies:** `pip-audit -r <tool>/requirements.lock` for each tool (the versions setup installs), and
+  `python dev/locks.py --check`; any new dependency since the
   last release has a compatible licence, is in the right tool's `requirements.txt` and `pyproject.toml`,
   and is credited in [DATA-CREDITS.md](../../DATA-CREDITS.md) if it brings data.
 - **Untrusted input:** files from the photo library and from online services are read defensively
