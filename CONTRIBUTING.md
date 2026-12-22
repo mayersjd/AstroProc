@@ -193,6 +193,37 @@ where it is and release a new version.
 A tool can also be tagged `<tool>-v<version>` (for example `planetproc-v1.1.0`) to mark its own version.
 These tags are bookmarks only: they make no release.
 
+### Stacked pull requests
+
+Pull requests that build on each other are merged together, as a
+[GitHub stack](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs). The stack goes in all
+at once or not at all, and its checks run side by side, so it takes one round of CI however many pull
+requests it has. All its branches must be in this repository, so a pull request from a fork is merged by itself.
+
+**Setting one up.** Start each branch from the one below it, and give each pull request the branch below as
+its base; the lowest has `main`. Say in the description which one it is stacked on.
+
+**Merging one** (the maintainer):
+
+1. Bring it up to date from the bottom: merge `main` into the lowest branch, then each branch into the one
+   above it. Don't rebase a branch whose commits are pinned by [citations](#citations): a rebase replaces them.
+2. Run `python dev/bump.py` once, on the top branch. It gathers the changelog fragments of the whole stack.
+3. Make the stack, from the bottom up. The website offers it on a pull request whose base is another one's
+   branch. By API, with the pull requests' own numbers:
+
+   ```
+   echo '{"pull_requests": [101, 102, 103]}' | gh api repos/mayersjd/AstroProc/stacks -X POST --input -
+   ```
+4. Wait until `lint` and the tests pass on every pull request in it.
+5. Merge from the top one, with **merge commits**. That merges every one below it too. To merge only the
+   lower part of a stack, do the same from the highest one that is ready. By API it is `merge-async`, which
+   answers with a `uuid` to ask after; the ordinary `merge` call can't merge a stack:
+
+   ```
+   gh api repos/mayersjd/AstroProc/pulls/103/merge-async -X PUT -f merge_method=merge -f sha=<its newest commit>
+   gh api repos/mayersjd/AstroProc/pulls/103/merge-async/<uuid>
+   ```
+
 ### Running the checks
 
 The tools, and the commands below, are in `_tools`:
@@ -319,10 +350,12 @@ with a key, in the reference library, `_tools/docs/references/`. A page cites by
   can read it. When the pull request is squash-merged, its branch is deleted. From then on those pins
   fail `refs.py --check` in every other pull request, so move them to the squash commit on `main`
   straight away:
-  - **In a series of pull requests,** do it in the next one, while bringing it up to date with `main`:
+  - **Merged with a merge commit,** as a [stack](#stacked-pull-requests) is, the branch's commits stay in
+    `main`'s history. The pins stay valid, and there is nothing to move.
+  - **In a series of squash merges,** do it in the next one, while bringing it up to date with `main`:
     `python _tools/dev/refs.py --repin <squash commit> --key <key> <key> ...` (one `--key`, then every
     key to move), then `python _tools/dev/refs.py`. Say so in that pull request's description.
-  - **After the last pull request of a series** (or a single one), open a docs-only pull request that
+  - **After the last squash merge of a series** (or a single one), open a docs-only pull request that
     does the same, and merge it before anything else.
 - **On the page,** write `[@key]`, or `[@key1; @key2]` for several sources at one place. Then run
   `python _tools/dev/refs.py`. The page then reads `[[3](#ref-key)]`, with the key kept in the link, so

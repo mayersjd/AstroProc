@@ -2216,6 +2216,21 @@
   commit = {601a016bc7e0d2b69117aef06df535a31534b205},
 }
 
+@misc{eclipseproc-hdr-stack_workers,
+  text = {Code: [`eclipseproc/hdr.py, stack_workers`](pin:eclipseproc/hdr.py#stack_workers).},
+  commit = {e5b5fc488c8a91b7720e9fa498290da3cdcc5d93},
+}
+
+@misc{eclipseproc-workers-pool,
+  text = {Code: [`eclipseproc/workers.py, pool`](pin:eclipseproc/workers.py#pool). Test: [`eclipseproc/tests/stack_memory_check.py, check_out_of_memory`](pin:eclipseproc/tests/stack_memory_check.py#check_out_of_memory).},
+  commit = {e5b5fc488c8a91b7720e9fa498290da3cdcc5d93},
+}
+
+@misc{eclipseproc-stack_memory_check,
+  text = {Test: [`eclipseproc/tests/stack_memory_check.py`](pin:eclipseproc/tests/stack_memory_check.py#check_blocks+22).},
+  commit = {e5b5fc488c8a91b7720e9fa498290da3cdcc5d93},
+}
+
 @misc{eclipseproc-hdr-exposure_factors,
   text = {Code: [`eclipseproc/hdr.py, exposure_factors`](pin:eclipseproc/hdr.py#exposure_factors).},
   commit = {601a016bc7e0d2b69117aef06df535a31534b205},
@@ -2229,6 +2244,56 @@
 @misc{eclipseproc-hdr-linearity,
   text = {Code: [`eclipseproc/hdr.py, linearity`](pin:eclipseproc/hdr.py#linearity).},
   commit = {601a016bc7e0d2b69117aef06df535a31534b205},
+}
+
+@misc{eclipseproc-hdr-SpeckleAcc,
+  text = {Code: [`eclipseproc/hdr.py, SpeckleAcc`](pin:eclipseproc/hdr.py#SpeckleAcc).},
+  commit = {d28cd813c041ad97155d361ba91aafb537561080},
+}
+
+@misc{eclipseproc-noisy_run_check-moving_moon,
+  text = {Test: [`eclipseproc/tests/noisy_run_check.py, check_moving_moon_not_flagged`](pin:eclipseproc/tests/noisy_run_check.py#check_moving_moon_not_flagged).},
+  commit = {d28cd813c041ad97155d361ba91aafb537561080},
+}
+
+@misc{eclipseproc-hdr-refine_moon_centre,
+  text = {Code: [`eclipseproc/hdr.py, refine_moon_centre`](pin:eclipseproc/hdr.py#refine_moon_centre), [`moon_edge_points`](pin:eclipseproc/hdr.py#moon_edge_points) [`refine_rescued`](pin:eclipseproc/hdr.py#refine_rescued) and [`share_refinement`](pin:eclipseproc/hdr.py#share_refinement).},
+  commit = {6479601c794de98d5ac9371ad3595f5831a5c72f},
+}
+
+@misc{eclipseproc-moon_centre_check,
+  text = {Test: [`eclipseproc/tests/moon_centre_check.py`](pin:eclipseproc/tests/moon_centre_check.py#main).},
+  commit = {6479601c794de98d5ac9371ad3595f5831a5c72f},
+}
+
+@misc{eclipseproc-hdr-fit_moon_edge-runs,
+  text = {Code: [`eclipseproc/hdr.py, fit_moon_edge`](pin:eclipseproc/hdr.py#fit_moon_edge) and [`edge_profiles`](pin:eclipseproc/hdr.py#edge_profiles).},
+  commit = {e711fe0bfc7d4225451e2b6f867211ebe5316d0d},
+}
+
+@misc{eclipseproc-moon_edge_check-runs,
+  text = {Test: [`eclipseproc/tests/moon_edge_check.py, check_runs_differ`](pin:eclipseproc/tests/moon_edge_check.py#check_runs_differ), [`check_fit_and_ring`](pin:eclipseproc/tests/moon_edge_check.py#check_fit_and_ring) and [`check_saturated_at_the_edge`](pin:eclipseproc/tests/moon_edge_check.py#check_saturated_at_the_edge).},
+  commit = {e711fe0bfc7d4225451e2b6f867211ebe5316d0d},
+}
+
+@misc{eclipseproc-hdr-moon_edge_check,
+  text = {Code: [`eclipseproc/hdr.py, moon_edge_check`](pin:eclipseproc/hdr.py#moon_edge_check). Test: [`eclipseproc/tests/moon_edge_report_check.py`](pin:eclipseproc/tests/moon_edge_report_check.py#check_low_run_found).},
+  commit = {6dc2cd68e4ed76cd712b8615bfa26ef6b5531aa3},
+}
+
+@misc{eclipseproc-render-matching_picture,
+  text = {Code: [`eclipseproc/render.py, matching_picture`](pin:eclipseproc/render.py#matching_picture). Test: [`eclipseproc/tests/matching_picture_check.py`](pin:eclipseproc/tests/matching_picture_check.py#check_picture).},
+  commit = {c3a421bded41923959321103c9495a18c951cda8},
+}
+
+@misc{eclipseproc-align-limb_direction,
+  text = {Code: [`eclipseproc/align.py, limb_direction`](pin:eclipseproc/align.py#limb_direction) and [`limb_view`](pin:eclipseproc/align.py#limb_view), [`eclipseproc/hdr.py, moon_direction`](pin:eclipseproc/hdr.py#moon_direction).},
+  commit = {e4e981bd3b43f638d5616db8ee36a41144971e3a},
+}
+
+@misc{eclipseproc-moon_direction_check,
+  text = {Test: [`eclipseproc/tests/moon_direction_check.py`](pin:eclipseproc/tests/moon_direction_check.py#check_runs_stay_on_the_sun).},
+  commit = {e4e981bd3b43f638d5616db8ee36a41144971e3a},
 }
 
 @misc{eclipseproc-hdr-merge,

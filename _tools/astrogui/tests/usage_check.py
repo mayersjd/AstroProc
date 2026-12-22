@@ -134,6 +134,8 @@ w._run_requested(job, True)
 check(wait(lambda: w.queue.running_job is job, 30), "the run starts")
 seen = []
 trees = []
+ended = []           # the runs whose end the window has dealt with, a moment after running_job clears (#881)
+w.queue.job_finished.connect(ended.append)
 
 
 def busy_shown():
@@ -160,7 +162,7 @@ check(wait(busy_shown, 30), f"during the slow stage the status bar shows the CPU
                             f"({seen[-1] if seen else w.usage_label.toolTip() + '; ' + (trees[0] if trees else tree_names())})")
 check(bool(seen) and seen[-1][0].startswith("CPU ") and "Memory" in seen[-1][0], "as CPU and memory")
 check(w.usage_timer.isActive() and w.usage_timer.interval() == 300, "updated every few seconds")
-check(wait(lambda: w.queue.running_job is None and job.status not in ("queued", "running"), 60) and job.status == "done",
+check(wait(lambda: job in ended, 60) and job.status == "done",
       f"the run finishes ({job.status})")
 check(wait(lambda: w.usage_label.isHidden(), 5), "after the run the use is gone from the status bar")
 check(not w.usage_timer.isActive(), "and nothing is measured between runs")
