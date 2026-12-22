@@ -284,6 +284,19 @@ def test_eclipse_dim_partials_narrow_bracket_clipped_short():
     assert lv["totality_bracket"]["level"] == A.CHANGE and "4.1 stops" in msg and "shortest" in msg
 
 
+def test_eclipse_very_dim_partials_say_how_dim():
+    # partials ~9 stops under: the level must read as a small number, not "0 %" (no signal)
+    items = A.eclipse_advice(_eclipse_rows(partial_level=0.00104))
+    msg = next(a for a in items if a["kind"] == "partial_exposure")["message"]
+    assert "about 0.1 % of full scale" in msg and "0 % of" not in msg.replace("0.1 % of", ""), msg
+
+
+def test_pct_keeps_small_values():
+    assert A.pct(0.68) == "68 %" and A.pct(0.0) == "0 %" and A.pct(float("nan")) == "?"
+    assert A.pct(0.00104) == "0.1 %" and A.pct(0.000234) == "0.02 %" and A.pct(0.004) == "0.4 %"
+    assert A.pct(0.0049) == "0.5 %" and A.pct(0.012, 1) == "1.2 %" and A.pct(0.0002, 1) == "0.02 %"
+
+
 def test_eclipse_short_longest_frame():
     # 8 stops, but nothing past 1/8 s: the outer corona is short of light
     items = A.eclipse_advice(_eclipse_rows(totality=(1 / 2000, 1 / 500, 1 / 125, 1 / 30, 1 / 8)))
