@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QVBoxLayout, QWidget)
 
 from .. import __version__
+from ..core import suite
+from ..core.bundle import astrocore_version
 from ..core.paths import app_dir, default_tools_dir
 from . import look
 from .common import (DEFAULT_UI_SCALE, STATUS_COLOUR, UI_SCALES, FlowLayout, WrapLabel, clamp_ui_scale, help_link,
@@ -222,10 +224,11 @@ class AppSettingsDialog(QDialog):
 
 
 class AboutDialog(QDialog):
-    """About AstroProc: the icon, the version, the tools found and their versions, the licence, the credits."""
+    """About AstroProc: the icon, the suite's version, the versions of the window, the shared code and the tools
+    found, the licence, the credits."""
     help_requested = Signal(str)          # a document to show in the Help tab
 
-    def __init__(self, tools: dict, parent=None):
+    def __init__(self, tools: dict, tools_dir, parent=None):
         super().__init__(parent)
         self.setWindowTitle("About AstroProc")
         lay = QVBoxLayout(self)
@@ -236,17 +239,23 @@ class AboutDialog(QDialog):
             self.pic.setPixmap(pm)
         top.addWidget(self.pic, 0, Qt.AlignmentFlag.AlignTop)
         head = QVBoxLayout()
-        title = QLabel(f"AstroProc {html.escape(__version__)}")
+        title = QLabel(html.escape(suite.name(tools_dir)))
         title.setObjectName("title")
         head.addWidget(title)
         head.addWidget(muted("Astrophotography processing tools: planetary, deep-sky, comet, eclipse, solar and "
                              "lunar processing, and a target planner, in one window."))
+        v = suite.version(tools_dir)
+        self.dev_note = muted(f"Release {v.removesuffix(suite.DEV)} plus later changes: each part's own version "
+                              "is below.")
+        self.dev_note.setVisible(suite.is_dev(v))
+        head.addWidget(self.dev_note)
         top.addLayout(head, 1)
         lay.addLayout(top)
-        rows = "".join(f"<tr><td>{html.escape(tool_title(t))}&nbsp;&nbsp;</td><td>{html.escape(t.name)}</td>"
-                       f"<td>&nbsp;&nbsp;{html.escape(t.version or '')}</td></tr>"
-                       for t in tools.values()) if tools else ""
-        self.tools_lab = QLabel(f"<table>{rows}</table>" if rows else "No tools found yet.")
+        parts = [("The window", "astrogui", __version__), ("Shared code", "astrocore", astrocore_version(tools_dir)),
+                 *((tool_title(t), t.name, t.version or "") for t in tools.values())]
+        rows = "".join(f"<tr><td>{html.escape(title)}&nbsp;&nbsp;</td><td>{html.escape(name)}</td>"
+                       f"<td>&nbsp;&nbsp;{html.escape(version)}</td></tr>" for title, name, version in parts)
+        self.tools_lab = QLabel(f"<table>{rows}</table>" + ("" if tools else "No tools found yet."))
         self.tools_lab.setTextFormat(Qt.TextFormat.RichText)
         self.tools_lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self.tools_lab)
