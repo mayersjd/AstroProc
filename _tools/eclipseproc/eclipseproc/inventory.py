@@ -496,6 +496,9 @@ def _sun_radius(frames: list[Frame], n: int = 6) -> tuple[float, int] | None:
         except Exception:  # noqa: BLE001
             continue
         f = disks.fit_discs(lum, smooth=3.0)
+        if f["ok"] and f["sun"]["r"] < 30:                 # a small disc (a short lens): less blur, or the
+            r0 = f["sun"]["r"]                              # limb is pulled in by a few per cent
+            f = disks.fit_discs(lum, r_sun_range=(0.85 * r0, 1.2 * r0), smooth=max(1.0, r0 / 10.0))
         if f["ok"] and f["sun"]["span_deg"] > 150:
             rs.append(2 * f["sun"]["r"])
     if not rs:

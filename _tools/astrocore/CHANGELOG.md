@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.3
+
+- `disks.fit_discs` finds the Moon on a small Sun (#318, a short lens): the outline points it needs grow with the disc (`disks.moon_points`), 30 left over and 40 on the Moon's edge from a radius of about 30 px as before, down to 10 and 12, so a Moon that bites into a Sun 20 to 60 px across is found; no Moon is made up on a full small disc (tested on discs 16 to 40 px across). Results change only for discs under about 30 px in radius.
+
 ## 1.31.2
 
 - `lucky.disctool.DiscTool.after_process` (#323): a tool's step after a run's captures (lunarproc's earthshine, solarproc's time-lapse), called by the shared `stage_process` with the run's summary and outputs, also when some captures were held back by the gear check. Results are unchanged.
