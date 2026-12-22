@@ -305,7 +305,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.jpeg_quality` | `95` | JPEG quality (1-100). |
 | `hdr.keep_work` | `false` | Keep the per-run stacks in hdr\_work (large; for diagnosis). |
 | `hdr.save_run_maps` | `false` | Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis. |
-| `hdr.workers` | `0` | Parallel processes for the HDR stage; 0 = min(2, CPU count - 1). Each holds about 1.5 GB at full resolution. |
+| `hdr.workers` | `0` | Parallel processes for stacking the runs; 0 = 1 or 2, as the CPU and the free memory allow. For an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half. |
 
 **`ring`**
 
