@@ -154,6 +154,8 @@ Every setting the tool reports, with its default [[9](#ref-astrogui-settings_pan
 - **Run selected next**, the arrows to reorder, **Run again** and **Log**. Click a run to see its log;
   right-click it to open its log, copy the log's path or show it in its folder.
 - **Clear finished** takes finished runs off the list but keeps runs paused for review.
+- While a run is going, AstroProc keeps the computer from sleeping (the screen can still turn off), and
+  lets it sleep again when the run ends. Where it can't, the run's log says so at the start.
 
 Closing AstroProc stops a running job; queued runs are kept for next time [[10](#ref-astrogui-queue-queuecontroller)]. At the next start, AstroProc
 offers to run the stopped run again from the start, first in the queue, and to carry on with the queue if it

@@ -146,7 +146,9 @@ new folder.
 **Add to queue** on the **Run** tab lines runs up in the **Queue** tab, where they go one at a time once
 you press **Start queue**. Drag a queued run up or down to change the order. **Start at…** starts the
 queue by itself at a time you choose, say once you've gone to bed. AstroProc has to be open then; if the
-computer sleeps through it, the queue starts when it wakes.
+computer sleeps through it, the queue starts when it wakes. Once a run has started, AstroProc keeps the
+computer awake until it ends, so an overnight queue doesn't stall; the screen can still turn off. If it
+can't, the run's log says so at the start.
 
 While a run is going, the **Run** tab folds its options away to give the log room. Press **Show options**,
 or pick another tool, to set up the next run and add it to the queue. **Ctrl+Shift+F** (View ▸ Focus on
