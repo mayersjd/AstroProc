@@ -44,7 +44,7 @@ def test_sample_library_builds(tmp_path):
     for rel in EXPECTED:
         assert (lib / rel).is_file(), rel
     assert (tmp_path / "sample_gear.json").is_file() and (tmp_path / "sample_site.json").is_file()
-    assert sum(f.stat().st_size for f in lib.rglob("*") if f.is_file()) < 60e6     # made on first use: modest
+    assert sum(f.stat().st_size for f in lib.rglob("*") if f.is_file()) < 120e6    # made on first use, not stored: a few tens of MB
     gear = json.loads((tmp_path / "sample_gear.json").read_text(encoding="utf-8"))
     assert {"Sample eclipse", "Sample 200 mm lens"} <= {s["name"] for s in gear["setups"]}
     site = json.loads((tmp_path / "sample_site.json").read_text(encoding="utf-8"))

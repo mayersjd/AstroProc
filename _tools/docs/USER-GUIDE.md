@@ -38,14 +38,15 @@ What is in the sample library [[1](#ref-sample_data-make_sample_data-2)]:
 | `NGC 9999 - Sample Nebula/2026-01-15` | 8 exposures of 120 s of a star field with a nebula, with darks, flats and bias frames | Deep-sky processing |
 | `Jupiter/2026-01-10` | A video of 80 frames of Jupiter, and a dark | Planetary processing |
 | `Moon/2026-05-26` | A video of 30 frames of the Moon, with darks and a flat | Lunar processing |
-| `Sun/2026-05-01` | A video of 30 frames of the Sun with two spots, with darks and a flat | Solar processing |
+| `Sun/2026-05-01` | A video of 30 frames of the Sun with three groups of spots, with darks and a flat | Solar processing |
 | `Total Eclipse/2026-08-12` | 54 raw photos from a camera on a small telescope, from the partial phases to the corona, with flats, darks and bias frames | Eclipse processing |
 | `C2020 F3 NEOWISE/2020-07-18` | 23 raw photos of comet NEOWISE through a 200 mm lens, one of them under passing cloud | Comet processing |
 
 The sample's comet moves along the real comet's path among real stars [[3](#ref-sample_data-sample_comet)], and the eclipse is the
 real one of 12 August 2026, seen from Reykjavík [[4](#ref-sample_data-sample_eclipse)]. The Moon is NASA's LRO map of its surface,
 turned and lit as it was from Greenwich on 26 May 2026, and Jupiter is Cassini's map, turned to the face it
-showed on 10 January 2026 (its spots are where they were in 2000).
+showed on 10 January 2026 (its spots are where they were in 2000). The Sun has the limb darkening,
+granulation, faculae and spots with a penumbra of white light, at their real sizes.
 
 ![The finished pictures of four tools on the sample library](images/sample-results.jpg)
 
