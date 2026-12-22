@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.34.1
+
+- **Fix** ([#850](https://github.com/mayersjd/AstroProc/issues/850)): on Windows, the CPU and memory in the status bar no longer counts the console host, the Python launcher (`py.exe`) a `.venv`'s `python.exe` launcher, or any other launcher that starts the real Python with its own arguments (its own console host aside), as worker processes, so a run with 2 workers says 2, not 4. Their use is still added in.
+
 ## 1.34.0
 
 - Star a run you want to keep (#220): **Star run** beside its note in the Results tab keeps a star in `starred.txt` in the run's folder, Latest runs marks it, and **Starred only** lists every starred run, however old.

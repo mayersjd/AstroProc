@@ -42,8 +42,8 @@ import tempfile as _tempfile  # noqa: E402
 # never the user's own gear file: no setups (EXIF + the built-in camera list), like a fresh install
 _os.environ["ASTRO_GEAR"] = _os.path.join(_tempfile.mkdtemp(prefix="dsp_gear_"), "no_astro_gear.json")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from deepskyproc import frames as F  # noqa: E402  (first: importing deepskyproc finds astrocore beside it)
 from astrocore import untouched  # noqa: E402
-from deepskyproc import frames as F  # noqa: E402
 
 H, W = 800, 1200                      # sensor (Bayer) size
 BLACK, CLIP = 128.0, 4095.0
