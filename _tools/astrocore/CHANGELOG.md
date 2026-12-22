@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.34.0
+
+- **Lens distortion in star alignment** ([#906](https://github.com/mayersjd/AstroProc/issues/906)): new `lensmap`. Two frames whose framing differs by a few hundred pixels or a few degrees are drawn differently by the lens, so a shift, rotation and scale left stars several pixels apart toward the edges. When a frame's stars show such a bend, and a fit that didn't use them puts them clearly closer, the frame is now warped with it, in the plain stack, Bayer drizzle and the fixed-pattern step. `stack.distortion` = `off` goes back to the plain alignment. Each stack's `report.json` has `distortion` (how many frames needed it, and the largest shift in pixels). Results change only for frames that need it.
+
 ## 1.32.0
 
 - Each save of the gear file and the site file first keeps the file as it was in a `_backup` folder beside it, named with the date and time; the newest five stay, and a save that changes nothing adds no copy (#29). The folder is in .gitignore.

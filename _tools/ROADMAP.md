@@ -167,10 +167,10 @@ an issue.
   (for large stacks) and generalized extreme studentized deviate (ESD, for small ones), picked by frame
   count when `stack.rejection` is `auto`. The stacks use leave-one-out sigma clipping with Student-t
   limits today. In PixInsight, Siril and DeepSkyStacker.
-- **idea (tier 2, effort M): lens and field distortion in registration.** Fit a SIP polynomial to the
-  plate solve and use it when aligning, so wide lenses and big fields line up to the edges. Siril 1.4
-  and APP do this. The WCS is already written into the FITS output; needed by *fields and focal lengths
-  combined* (one scale and mosaic) below.
+- **idea (tier 2, effort M): the lens's distortion in the plate solve.** Fit a SIP polynomial to the
+  plate solve and write it with the WCS in the FITS output, for *fields and focal lengths combined* (one
+  scale and mosaic) above, where panels share few stars. Aligning frames and nights already follows the
+  distortion from their own stars. Siril 1.4 and APP do both.
 - **idea (tier 2, effort S-M): dark scaling.** Scale a master dark when the exposure or temperature does
   not match, with the amp glow handled apart (PixInsight, DeepSkyStacker, Siril). Needs the camera's
   temperature coefficient; pairs with *cooling and sensor mode* in *astrocore*.
