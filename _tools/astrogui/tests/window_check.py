@@ -179,9 +179,13 @@ rp._changed()
 folds = []
 w.run_panel.options_folded.connect(folds.append)
 check(w.run_panel.fold_btn.isHidden(), "no Show options button while no run is going (#136)")
-w.run_panel.run_btn.click()
 q = w.queue
-check(wait(lambda: q.jobs and q.jobs[-1].status == "paused"), "run pauses for review")
+# A run's status changes a moment before the run counts as over and the window hears of it (#916). This is
+# connected after the window's own handler, so a job in `ended` is one the window has dealt with.
+ended = []
+q.job_finished.connect(ended.append)
+w.run_panel.run_btn.click()
+check(wait(lambda: q.jobs and q.jobs[-1] in ended) and q.jobs[-1].status == "paused", "run pauses for review")
 check(wait(lambda: w.progress.banner.isVisible(), 10), "review banner shown")
 check("only: ['M1/2026-01-02', 'M2']" in Path(q.jobs[-1].log_path).read_text(encoding="utf-8"),
       "the run got the chosen --only ids")
@@ -194,7 +198,7 @@ app.processEvents()
 check(w.focused and w._left.isHidden() and w.tabs.isVisible(), "focus view: the tool list hidden, the tabs stay")
 check(w.progress.log_shown(), "the focus view opens the full log (#842)")
 w.progress.cont_nopause.click()
-check(wait(lambda: q.jobs[-1].status == "done" and q.running_job is None), "continued to the end")
+check(wait(lambda: q.jobs[-1] in ended) and q.jobs[-1].status == "done", "continued to the end")
 app.processEvents()
 check(not w.focused and not w._left.isHidden() and not w.focus_action.isChecked(),
       "the focus view ends by itself when the queue has finished")
