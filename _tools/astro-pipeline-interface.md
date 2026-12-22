@@ -298,7 +298,7 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
   each `{"kind", "level": "info", "group", "message", "start", "end", "t_start", "t_end", "frames",
   numbers}` in time order. Kinds: `cloud`, `haze`, `fewer_stars`, `sky`, `trailing`, `soft`,
   `cooling`, `focus_drift`, `gap`, `drift`, `no_dither`, `dithered`, `jump`, `lost`, `seeing`,
-  `seeing_trend`. Only reports; a GUI shows `message` and may phrase it. A night's report also has
+  `seeing_trend`, `uneven`. Only reports; a GUI shows `message` and may phrase it. A night's report also has
   `focus` (#233, `astrocore.focus`): per light group with at least 8 measured accepted lights over
   half an hour, `{"group", "frames", "left_out", "span_s", "sharp_px", "median_px", "px_per_hour",
   "r_time", "fit_time", "temperature", "temp_start", "temp_end", "temp_min", "temp_max",
