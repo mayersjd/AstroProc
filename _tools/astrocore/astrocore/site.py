@@ -294,6 +294,33 @@ def save_all(sites: list[dict], locked: str | None = None, path: str | Path | No
     _write(p, body)
     return p
 
+BACKUPS = 5          # copies of the file kept in _backup beside it, the newest (#29)
+
+
+def _back_up(p: Path, keep: int = BACKUPS) -> Path | None:
+    """Before a save: the file as it was, copied into the _backup folder beside it with the time in its name, so a
+    bad edit can be undone by hand; only the newest `keep` copies stay (#29). None when there was no file yet, it
+    is the same as the newest copy, or the copy couldn't be made (the save goes on: it never depends on this).
+    The same in gear.py and site.py, which AstroProc loads on their own, standard library only."""
+    import datetime as _dt
+    if not p.is_file():
+        return None
+    folder = p.parent / "_backup"
+    pattern = f"{p.stem}-*{p.suffix}"
+    try:
+        old = p.read_bytes()
+        copies = sorted(folder.glob(pattern))
+        if copies and copies[-1].read_bytes() == old:
+            return None
+        folder.mkdir(exist_ok=True)
+        dest = folder / f"{p.stem}-{_dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}{p.suffix}"
+        dest.write_bytes(old)
+        for gone in sorted(folder.glob(pattern))[:-keep]:
+            gone.unlink()
+    except OSError:
+        return None
+    return dest
+
 
 def _write(p: Path, body: dict) -> None:
     fd, tmp = tempfile.mkstemp(prefix=".astro_site_", suffix=".json", dir=str(p.parent))
@@ -301,6 +328,7 @@ def _write(p: Path, body: dict) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(body, fh, indent=2)
             fh.write("\n")
+        _back_up(p)
         os.replace(tmp, p)
     except BaseException:
         try:

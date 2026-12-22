@@ -35,6 +35,8 @@ dist/
 astro_site.json
 astro_gear.json
 astro_presets.json
+# the earlier copies of those two files that each save keeps beside them (#29)
+_backup/
 
 # Each tool's own settings file is yours too: <tool>_settings.example.json shows the format, and a copy named
 # <tool>_settings.json is offered by AstroProc as that tool's settings profile

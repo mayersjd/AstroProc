@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.32.0
+
+- Each save of the gear file and the site file first keeps the file as it was in a `_backup` folder beside it, named with the date and time; the newest five stay, and a save that changes nothing adds no copy (#29). The folder is in .gitignore.
+
 ## 1.31.4
 
 - **The finish's clean sky holds less memory** (#328): `finish.clean_background` lets each map go once it is used and returns its picture without a last copy. It falls from about 88 bytes a pixel to about 52, with the results byte for byte the same. On a 6-megapixel integration, deepskyproc's whole finish peaks at about 148 bytes a pixel, about 12 colour frames. Its looks set that peak now, since each finished look is kept for the comparison, the star layers and the diagnostics.
