@@ -396,6 +396,8 @@ def _focus_drift(nt: _Night, busy: list) -> list[dict]:
     if not (rise >= FOCUS_DRIFT and r >= TREND_R):
         return []
     v = col["fwhm"][keep]
+    if _focus.step(t, col["fwhm"], keep & np.isfinite(col["fwhm"]), FOCUS_DRIFT / 2 * float(np.nanmedian(v))):
+        return []                                        # one jump, not a drift: the focus section names it
     msg = (f"star size grew steadily, {rise:.0%} over {duration(np.ptp(t[keep]))}: the focus drifting as the "
            "telescope cools; refocus every hour or so, or after the temperature drops a degree or two")
     return [nt.finding("focus_drift", msg, (int(np.argmax(keep)), n - 1 - int(np.argmax(keep[::-1]))),
@@ -594,7 +596,7 @@ def night_report(out: Path, tool: str, stage: str, title: str = "", settings: di
     findings += gap_findings(np.array([r["t"] for r in rows]), clock)
     findings.sort(key=lambda f: f.get("t_start", 0))
     span = rows[-1]["t"] if rows else 0.0
-    trends = _night_trends(by)
+    trends = _night_trends(by, findings)
     rep = report(tool, stage, "night", title, findings, groups, {
         "start": t0.isoformat() if t0 else None,
         "end": (t0 + dt.timedelta(seconds=span)).isoformat() if t0 else None,
@@ -619,11 +621,15 @@ def _group_health(by: dict[str, list[dict]], clock, limits: dict) -> tuple[list[
     return findings, groups
 
 
-def _night_trends(by: dict[str, list[dict]]) -> list[dict]:
-    """Focus and temperature trends (#233) from each group's accepted lights, the largest group first."""
+def _night_trends(by: dict[str, list[dict]], findings: list[dict]) -> list[dict]:
+    """Focus and temperature trends (#233) from each group's accepted lights, the largest group first. Frames
+    in a stretch of cloud or haze are marked, and don't count: haze swells the stars too."""
     trends = []
     for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
-        tr = _focus.analyse([r for r in rs if r["cls"] == "light"], g)
+        hazy = [(f["t_start"], f["t_end"]) for f in findings
+                if f["group"] == g and f["kind"] in ("cloud", "haze") and "t_start" in f]
+        tr = _focus.analyse([{**r, "cloud": any(a - 0.1 <= r["t"] <= b + 0.1 for a, b in hazy)}
+                             for r in rs if r["cls"] == "light"], g)
         if tr:
             trends.append(tr)
     return trends
