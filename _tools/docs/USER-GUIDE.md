@@ -108,7 +108,8 @@ and every tool reads them.
 3. Leave **All stages** and **Pause at the review points** on, and press **Run now**.
 
 A run goes through the tool's **stages** one after another (for deep-sky: inventory, calibrate, stack,
-integrate, finish [[5](#ref-deepskyproc-cli-stages)]). The progress bar and the log show each one.
+integrate, finish [[5](#ref-deepskyproc-cli-stages)]). The progress bar shows each one, with the tool's
+latest line beside **Full log**, which opens the whole log (**Ctrl+L**).
 
 At a **review point** the run pauses, so you can look at what the tool found before it carries on.
 The message says what to check, such as which frames it rejected. Press **Continue** when you're
@@ -143,7 +144,7 @@ the stage's time leaves the pause out. This is not a review point: there's nothi
 
 ### Typing a run
 
-Under the log is a command line. If you know a tool's commands, you can type a run there as you would
+At the bottom of the run pane is a command line. If you know a tool's commands, you can type a run there as you would
 on a terminal, for example `cometproc run --target "C/2020 F3" --from stack`. **Enter** adds it to the
 queue, and **Shift+Enter** starts it now. It is checked first: a tool, command or option the tool
 doesn't have is refused with the reason, and nothing is queued. With no `--root`, it uses the folder
