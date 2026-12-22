@@ -161,7 +161,8 @@ where **Run again** runs the stopped one.
 
 ## The Results tab
 
-**Open folder** at the top of the Results tab opens the folder shown in your file manager. If no library
+**Open folder** at the top of the Results tab opens the folder shown in your file manager, and **Copy path**
+puts that folder's full path on the clipboard, to paste into a bug report or another program. If no library
 was chosen or no results exist yet, the tab says why there is nothing to show.
 
 All results are in one place, `<photo library>/_processed`, by object and date; each run is a folder

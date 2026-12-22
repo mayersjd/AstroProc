@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QDir, QSize, Qt, QThreadPool
 from PySide6.QtGui import QIcon, QImage, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout,
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
                                QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
@@ -124,7 +124,10 @@ class ResultsPanel(QWidget):
         self.folder_btns = []
         for text, fn, tip in (("Refresh", lambda: self.refresh(), "Look at the folder again"),
                               ("Open folder", lambda: self.folder and open_path(self.folder, self),
-                               "Open the folder shown in your file manager")):
+                               "Open the folder shown in your file manager"),
+                              ("Copy path", lambda: self.copy_path(),
+                               "Copy the folder shown's full path, to paste into a bug report, a file manager or "
+                               "another program")):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(fn)
@@ -342,6 +345,18 @@ class ResultsPanel(QWidget):
         self.gallery.set_root(None, None, {})
         for b in (*self.folder_btns, self.history_btn, self.sub_cb):
             set_applies(b, False, NO_LIBRARY_WHY)
+
+    def copy_path(self) -> str:
+        """Copy the folder shown's full path to the clipboard (#85) and say so in the status line; returns it
+        ("" when no folder is shown)."""
+        if not self.folder:
+            return ""
+        path = str(Path(self.folder))
+        QApplication.clipboard().setText(path)
+        bar = getattr(self.window(), "statusBar", None)
+        if callable(bar):
+            bar().showMessage(f"Copied the path: {path}", 8000)
+        return path
 
     def show_history(self):
         """The optics history dialog for this library (astrocore.history's CSV); returns it."""

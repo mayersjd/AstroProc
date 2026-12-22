@@ -189,7 +189,9 @@ The results go into a new folder next to the file, such as `planetproc_jupiter_0
 ## 6. Find and read the results
 
 Results go into the `_processed` folder of your photo library, sorted by object and date. The
-**Results** tab lists the newest runs of every tool, and **Open results folder** opens the folder.
+**Results** tab lists the newest runs of every tool, and **Open results folder** opens the folder. In the
+Results tab, **Open folder** opens the folder shown and **Copy path** copies its full path, to paste into a
+bug report or another program.
 **Every run makes a new folder**, named with the date and time of the run and the tool's version, so
 nothing is ever overwritten. The sample library's runs, for example, make:
 
