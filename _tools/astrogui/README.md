@@ -167,6 +167,10 @@ stamped with its date, time and version [[11](#ref-astrogui-runs-find_runs)].
 - **Your note**: **Add note…** keeps a note of your own on a run, such as what you changed or how it came
   out, in `note.txt` in the run's folder. It shows under the summary and in the Latest runs list's
   tooltip; **Edit note…** changes it, and an empty note removes it.
+- **Star run** beside the note stars a run you want to keep, such as the best of several tries. The star is
+  kept in `starred.txt` in the run's folder, so it goes wherever the folder goes, and Latest runs marks the
+  run. **Starred only** above Latest runs lists every starred run, however old; press **Starred** to take a
+  star off.
 - **Compare settings…** beside the note lists the settings that differ between the run shown and another
   run of the same target, with both values: a deep-sky finish's look options (the stretch, the noise
   reduction, the star colour, the pictures made) and the settings a lucky-imaging run changed from its

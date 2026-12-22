@@ -111,6 +111,19 @@ check(after.files == before.files and after.size == before.size and after.newest
 runs.write_note(run_a, "   ")
 check(not (run_a / runs.NOTE_FILE).exists() and runs.read_note(run_a) == "", "an empty note removes the file")
 
+# ---------------------------------------------------------------- a star on a run (#220)
+check(not runs.is_starred(run_a) and runs.starred_runs(proc) == [], "no run is starred to begin with")
+runs.set_starred(run_a, True)
+runs.set_starred(run_a, True)                                # twice is still one star
+starred = runs.summarize(run_a, proc)
+check(runs.is_starred(run_a) and [r.path for r in runs.starred_runs(proc)] == [run_a]
+      and (run_a / runs.STAR_FILE).read_text(encoding="utf-8").startswith("Starred in AstroProc"),
+      "a star is kept in starred.txt in the run's folder, and the starred runs are listed")
+check(starred.files == before.files and starred.size == before.size, "the star isn't counted as something the run produced")
+check(len(runs.find_runs(proc, limit=None)) == len(found), "every run, with no limit")
+runs.set_starred(run_a, False)
+check(not (run_a / runs.STAR_FILE).exists() and runs.starred_runs(proc) == [], "taking the star off removes the file")
+
 # ---------------------------------------------------------------- the Results link
 top = tmp / "AstroProc"
 (top / "_tools").mkdir(parents=True)
@@ -168,8 +181,28 @@ else:
     QInputDialog.getMultiLineText = staticmethod(lambda *a, **k: asked.append(a[3]) or ("", True))
     check(panel.edit_note() and asked == ["Clouds after 23:00 & <rings> blurred."] and runs.read_note(run_a) == ""
           and panel.note_btn.text() == "Add note…", "Edit note… starts from the note; emptied, the note goes")
+    panel.select_folder(str(run_a))
+    check(not panel.star_btn.isChecked() and panel.star_btn.text() == "Star run", "a run shows Star run (#220)")
+    panel.star_btn.click()
+    check(runs.is_starred(run_a) and panel.star_btn.isChecked() and panel.star_btn.text() == "Starred",
+          "Star run stars it, in the run's folder")
+    item = next(panel.latest.item(i) for i in range(panel.latest.count())
+                if panel.latest.item(i).data(0x0100) == str(run_a))
+    check("Starred" in item.toolTip() and (not item.icon().isNull() or item.text().startswith("★")),
+          "the starred run is marked in Latest runs")
+    check(all(panel.files.item(i).text() != runs.STAR_FILE for i in range(panel.files.count())),
+          "starred.txt isn't listed among the run's files")
+    panel.starred_cb.setChecked(True)
+    check(panel.latest.count() == 1 and panel.latest.item(0).data(0x0100) == str(run_a)
+          and "Starred runs" in panel.latest_lab.text(), "Starred only lists the starred runs")
+    panel.star_btn.click()
+    check(not runs.is_starred(run_a) and panel.latest.count() == 0 and panel.star_btn.text() == "Star run",
+          "taking the star off takes the run off the starred list")
+    panel.starred_cb.setChecked(False)
+    check(panel.latest.count() == 4 and "Latest runs" in panel.latest_lab.text(), "and Latest runs again")
     panel.select_folder(str(proc / "Jupiter"))
     check(panel.note_box.isHidden() and not panel.edit_note(), "a folder that isn't a run has no note")
+    check(not panel.set_star(True), "nor a star")
     empty = tmp / "lib" / "_processed" / "Empty"
     empty.mkdir()
     panel.select_folder(str(empty))

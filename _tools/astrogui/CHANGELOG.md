@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.34.0
+
+- Star a run you want to keep (#220): **Star run** beside its note in the Results tab keeps a star in `starred.txt` in the run's folder, Latest runs marks it, and **Starred only** lists every starred run, however old.
+
 ## 1.33.1
 
 - **Set up environment…** installs a tool's `requirements.lock` when it has one, the same versions as the one-click setup, so every `.venv` is built alike (#240). The program is built again when astrogui's lock file changes.

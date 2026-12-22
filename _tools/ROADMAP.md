@@ -422,7 +422,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **drag and drop a folder** (#27) onto AstroProc to queue it.
 - **recent and favourite folders** (#30) in the Choose… dialog, and recent targets in the Planner.
 - **more keyboard help**: a shortcut list in the user guide (#83).
-- **idea (tier 1, effort S): keepers** (#220), star a result and filter the Results tab by stars.
 - **Copy path** (#85) in the Results tab; then (idea (tier 1, effort S), #221) Copy path on single results and
   logs, Open folder wherever it is still missing, and copying a result picture to the clipboard.
 - **idea (tier 2, effort S): an update notice** when `main` has moved on, with a button that pulls and runs

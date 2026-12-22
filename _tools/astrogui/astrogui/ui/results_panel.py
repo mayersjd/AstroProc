@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileSyste
                                QWidget)
 
 from ..core import framebrowser, gearinfo, overtime, runs
+from . import look
 from .file_viewer import FileViewer, PictureView
 from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, muted, open_path,
                      set_applies)
@@ -102,6 +103,8 @@ def _walk_results(d: Path, depth: int, max_depth: int, imgs: list, others: list)
             if not e.name.startswith((".", "_tmp")):
                 subdirs.append(Path(e.path))
             continue
+        if e.name in runs.OWN_FILES and depth <= 1:       # your note and star are shown beside the summary
+            continue
         ext = os.path.splitext(e.name)[1].lower()
         if ext in IMAGE_EXT and len(imgs) < MAX_IMAGES:
             imgs.append(e.path)
@@ -171,7 +174,16 @@ class ResultsPanel(QWidget):
         latest = QWidget()
         ll = QVBoxLayout(latest)
         ll.setContentsMargins(0, 0, 0, 0)
-        ll.addWidget(QLabel("<b>Latest runs</b>"))
+        head = QHBoxLayout()
+        self.latest_lab = QLabel("<b>Latest runs</b>")
+        head.addWidget(self.latest_lab, 1)
+        # the runs you starred as keepers, however old (#220)
+        self.starred_cb = QCheckBox("Starred only")
+        self.starred_cb.setToolTip("List only the runs you starred, from every night and every tool. Star a run "
+                                   "with Star run beside its note.")
+        self.starred_cb.toggled.connect(lambda _on: self.refresh_latest())
+        head.addWidget(self.starred_cb)
+        ll.addLayout(head)
         self.latest = QListWidget()
         self.latest.setWordWrap(True)            # two short lines each, not one that scrolls sideways
         self.latest.setTextElideMode(Qt.TextElideMode.ElideRight)
@@ -209,6 +221,14 @@ class ResultsPanel(QWidget):
         self.note_btn.setToolTip("A note of your own on this run, such as what you changed or how it came out "
                                  f"(kept in {runs.NOTE_FILE} in the run's folder)")
         self.note_btn.clicked.connect(self.edit_note)
+        self.star_btn = QPushButton("Star run")
+        self.star_btn.setCheckable(True)
+        self.star_btn.setToolTip("Star this run as a keeper, so Starred only in Latest runs finds it later (kept "
+                                 f"in {runs.STAR_FILE} in the run's folder)")
+        ic = look.icon("star")
+        if ic is not None:
+            self.star_btn.setIcon(ic)
+        self.star_btn.toggled.connect(self.set_star)
         self.compare_btn = QPushButton("Compare settings…")
         self.compare_btn.setToolTip("Which settings differ between this run and another run of the same target, "
                                     "from what each run's report.json recorded")
@@ -225,6 +245,7 @@ class ResultsPanel(QWidget):
                                    "stage did, and each stage's before and after side by side")
         self.stages_btn.clicked.connect(lambda: self.open_stages())
         nbtn = QVBoxLayout()
+        nbtn.addWidget(self.star_btn)
         nbtn.addWidget(self.note_btn)
         nbtn.addWidget(self.compare_btn)
         nbtn.addWidget(self.frames_btn)
@@ -456,14 +477,25 @@ class ResultsPanel(QWidget):
         self.latest.clear()
         if not self.root:
             return
-        found = runs.find_runs(self.root)
+        only = self.starred_cb.isChecked()
+        self.latest_lab.setText("<b>Starred runs</b>" if only else "<b>Latest runs</b>")
+        found = runs.starred_runs(self.root) if only else runs.find_runs(self.root)
+        star = look.icon("star")
         for r in found:
-            it = QListWidgetItem(r.short_label)
+            starred = only or runs.is_starred(r.path)
+            it = QListWidgetItem(("★ " if starred and star is None else "") + r.short_label)
+            if starred and star is not None:
+                it.setIcon(star)
             it.setData(Qt.ItemDataRole.UserRole, str(r.path))
             note = runs.read_note(r.path)
-            it.setToolTip(str(r.path) + (f"\n\nYour note: {note}" if note else ""))
+            it.setToolTip(str(r.path) + ("\n\nStarred" if starred else "") + (f"\n\nYour note: {note}" if note else ""))
             self.latest.addItem(it)
-        self.latest_empty.set_text("" if found else "No runs yet: each tool's newest runs appear here.")
+        if found:
+            self.latest_empty.set_text("")
+        elif only:
+            self.latest_empty.set_text("No starred runs yet: show a run and press Star run beside its note.")
+        else:
+            self.latest_empty.set_text("No runs yet: each tool's newest runs appear here.")
 
     def _latest_clicked(self, item: QListWidgetItem) -> None:
         p = item.data(Qt.ItemDataRole.UserRole)
@@ -504,6 +536,10 @@ class ResultsPanel(QWidget):
         self.frames_btn.setVisible(framebrowser.has_frames(run.path))
         self.stages_btn.setVisible(bool(runs.stages_of(run.path)))
         self.overtime_btn.setVisible(bool(run.obj) and len(overtime.nights_of(self.root, run.obj)) > 1)
+        self.star_btn.blockSignals(True)
+        self.star_btn.setChecked(runs.is_starred(run.path))
+        self.star_btn.setText("Starred" if self.star_btn.isChecked() else "Star run")
+        self.star_btn.blockSignals(False)
         text = runs.read_note(run.path)
         if text:
             self.note_lab.setText("<b>Your note</b><br>" + html.escape(text, quote=False).replace("\n", "<br>"))
@@ -512,6 +548,22 @@ class ResultsPanel(QWidget):
             self.note_lab.setText(f"<span style='color:{MUTED}'>No note on this run yet.</span>")
             self.note_btn.setText("Add note…")
         self.note_box.show()
+
+    def set_star(self, on: bool) -> bool:
+        """Star the run shown, or take its star off (#220). True when that was saved."""
+        if self._note_run is None:
+            return False
+        try:
+            runs.set_starred(self._note_run, on)
+        except OSError as e:
+            QMessageBox.warning(self, "Star run", f"Couldn't change the star on {self._note_run}:\n{e}\n\n"
+                                "Check that you can write to the results folder, then try again.")
+            ok = False
+        else:
+            ok = True
+        self._show_note(self.folder or self._note_run)
+        self.refresh_latest()
+        return ok
 
     def edit_note(self) -> bool:
         """Add or edit the note on the run shown (an empty note removes it). True when it was saved."""

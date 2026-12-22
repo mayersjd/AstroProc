@@ -20,6 +20,8 @@ MAX_DEPTH = 4                      # `_processed/<Object>/<date>/<run>` is 3 dee
 MAX_FILES = 20000                  # a summary of a huge run stops counting here (and says so)
 STAGE_TIMES = "stage_times.json"  # how long each stage took, written by the tools (astrocore.events)
 NOTE_FILE = "note.txt"             # your note on a run (#219), written by AstroProc's Results tab only
+STAR_FILE = "starred.txt"          # a run you starred as a keeper (#220), written by the Results tab only
+OWN_FILES = {NOTE_FILE, STAR_FILE}  # yours, not something the run produced
 COVER_FILE = "cover.json"          # the picture a tool named as its run's cover (#212; astrocore.cover)
 STAGES_FILE = "stages.json"        # a picture and a line for each stage of a run (#239; astrocore.stagegallery)
 
@@ -85,8 +87,8 @@ def parse_run(path: Path, processed: Path | None = None) -> Run | None:
     return Run(path=path, obj=obj or base, base=base, when=when, version=m["version"], n=int(m["n"] or 1))
 
 
-def find_runs(processed: Path, limit: int = 30) -> list[Run]:
-    """The newest runs under `processed`, newest first (at most `limit`)."""
+def find_runs(processed: Path, limit: int | None = 30) -> list[Run]:
+    """The newest runs under `processed`, newest first (at most `limit`; every run with None)."""
     runs: list[Run] = []
 
     def walk(d: Path, depth: int) -> None:
@@ -110,7 +112,29 @@ def find_runs(processed: Path, limit: int = 30) -> list[Run]:
     if processed.is_dir():
         walk(processed, 1)
     runs.sort(key=lambda r: (r.when, r.n, str(r.path)), reverse=True)
-    return runs[:limit]
+    return runs if limit is None else runs[:limit]
+
+
+def starred_runs(processed: Path) -> list[Run]:
+    """Every run under `processed` you starred, however old, newest first (#220)."""
+    return [r for r in find_runs(processed, None) if is_starred(r.path)]
+
+
+def is_starred(run_folder: Path) -> bool:
+    """Is the run starred (its starred.txt there)?"""
+    return (Path(run_folder) / STAR_FILE).is_file()
+
+
+def set_starred(run_folder: Path, on: bool) -> Path:
+    """Star a run (a keeper) or take its star off. The star is a file of its own in the run's folder, like the
+    note, so it stays with the run when the folder is copied or moved. Raises OSError."""
+    path = Path(run_folder) / STAR_FILE
+    if not on:
+        path.unlink(missing_ok=True)
+        return path
+    if not path.is_file():
+        path.write_text(f"Starred in AstroProc's Results tab on {datetime.now():%Y-%m-%d %H:%M}.\n", encoding="utf-8")
+    return path
 
 
 def run_of(folder: Path, processed: Path | None = None) -> Run | None:
@@ -153,7 +177,7 @@ def _walk(s: Summary, d: Path, depth: int, in_finished: bool, tally: list) -> No
                 if depth < MAX_DEPTH and not e.name.startswith("."):
                     _walk(s, Path(e.path), depth + 1, in_finished or e.name.lower() == "finished", tally)
                 continue
-            if e.name == NOTE_FILE:          # your note, not something the run produced
+            if e.name in OWN_FILES:          # your note and star, not something the run produced
                 continue
             st = e.stat(follow_symlinks=False)
         except OSError:
