@@ -151,7 +151,9 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     img: linear image (any units). saturation: level (in raw_level units, or img
     units if raw_level is None) at or above which a star counts as saturated.
     Returns arrays x, y (pixel centres at integer coordinates), flux, peak (in noise units),
-    fwhm, elong (major/minor axis), sat (bool), plus 'noise' and 'background'.
+    fwhm, elong (major/minor axis), sat (bool), plus 'noise' and 'background', 'count' (the stars in the
+    arrays, at most max_stars) and 'found' (all the stars in the image: past max_stars they are counted, not
+    measured, less the share that measuring would have turned down).
     """
     if bg is None:
         bg = background_map(img, valid=valid)
@@ -166,7 +168,7 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     sm = ndimage.gaussian_filter(det, 1.0)
     noise_s = noise * 0.282 * 1.2          # x1.2: the median filter's own noise (approx.)
     empty = {k: np.zeros(0) for k in ("x", "y", "flux", "peak", "fwhm", "elong")}
-    empty.update(sat=np.zeros(0, bool), noise=noise, background=float(np.median(bg)), count=0)
+    empty.update(sat=np.zeros(0, bool), noise=noise, background=float(np.median(bg)), count=0, found=0)
     if noise <= 0:
         return empty
     mask = sm > sigma * noise_s
@@ -180,8 +182,9 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     cand = idx[keep][np.argsort(-peaks[keep])][: max_stars * 3]
     objs = ndimage.find_objects(lab)
     h, w = img.shape
-    rows = []
+    rows, tried = [], 0
     for k in cand:
+        tried += 1
         row = _measure_star(k, objs[k - 1], lab, sm, res, area[k - 1], (h, w), border, noise,
                             raw_level, saturation)
         if row is None:
@@ -196,7 +199,8 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     a = a[order]
     return {"x": a[:, 0], "y": a[:, 1], "flux": a[:, 2], "peak": a[:, 3], "fwhm": a[:, 4],
             "elong": a[:, 5], "sat": a[:, 6].astype(bool), "noise": noise,
-            "background": float(np.median(bg)), "count": int(len(a))}
+            "background": float(np.median(bg)), "count": int(len(a)),
+            "found": int(round(len(a) * int(keep.sum()) / tried))}
 
 
 def shape_stats(st: dict, n: int = 60) -> dict:

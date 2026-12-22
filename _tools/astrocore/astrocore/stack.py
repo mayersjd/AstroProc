@@ -1011,7 +1011,7 @@ def _register_group(left_out, ok, ref, shape, ss, t_opts):
                        **_local_norm(m, ref, m_full, k, ss),
                        "noise_norm": float(np.median(m["noise"])) * k, "matches": res["matches"],
                        "rms_px": 2 * res["rms"], "rotation": res["rotation"], "scale": res["scale"],
-                       "fwhm": m["fwhm"], "elong": m.get("elong"), "stars": int(m["stars"]["count"]),
+                       "fwhm": m["fwhm"], "elong": m.get("elong"), "stars": _found(m),
                        "dark_k": m.get("dark_k"),
                        "banding": m.get("deband"), **({"trails": m.get("trails", [])} if t_opts else {})})
     return frames
@@ -1239,10 +1239,15 @@ SCALE_RANGE = (0.95, 1.05)   # how much a frame's image scale may differ from th
 COVER_SLACK = 0.03           # the reference: the sharpest frame that covers at most this much less than the best-placed one
 
 
+def _found(m: dict) -> int:
+    """How many stars a measured frame shows (its list, used for matching, stops at stack.max_stars)."""
+    return int(m["stars"].get("found", m["stars"]["count"]))
+
+
 def _sharpest(ok: list[dict]) -> dict:
     """The sharpest among the frames with at least 70% of the median star count."""
-    counts = np.array([m["stars"]["count"] for m in ok])
-    cand = [m for m in ok if m["stars"]["count"] >= 0.7 * np.median(counts) and math.isfinite(m["fwhm"])] or ok
+    enough = 0.7 * float(np.median([_found(m) for m in ok]))
+    cand = [m for m in ok if _found(m) >= enough and math.isfinite(m["fwhm"])] or ok
     return min(cand, key=lambda m: m["fwhm"] if math.isfinite(m["fwhm"]) else 1e9)
 
 
