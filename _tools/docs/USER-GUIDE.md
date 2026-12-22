@@ -15,13 +15,19 @@ AstroProc comes with a small sample library: made-up photos of a nebula, Jupiter
 Sun, a total solar eclipse and a comet. Every picture in it was made by a script with a known
 answer, so you can see whether a tool did its job. None of it is a real photo [[1](#ref-sample_data-make_sample_data-2)].
 
+The sample isn't stored as photos: a script makes them, the same every time, the first time they're
+needed, which takes a few seconds for each target.
+
 **In the window:** open the **Help** tab and press **Take the tour**. Its last step, **Try it on the
-sample library**, copies the sample library into AstroProc's own folder and runs Deep-sky processing
+sample library**, makes the sample's nebula in AstroProc's own folder and runs Deep-sky processing
 on it, with the sample's own gear and site. Your library, gear and site are not touched [[2](#ref-astrogui-tour-2)]. When the
 run ends, the **Results** tab shows what it made.
 
-**Another tool on the sample:** pick the tool on the left. On the **Run** tab, press **Browse…** next to
-**Folder** and choose `_tools/sample_data/library` in your AstroProc folder, then press **Run now**.
+**Another tool on the sample:** in the `_tools` folder, `python sample_data/run_samples.py --only lunarproc`
+(or another tool's name) makes the frames that tool uses in `_tools/sample_data/library` and runs it;
+`python sample_data/make_sample_data.py` makes every target. Then you can also pick the tool on the left,
+press **Browse…** next to **Folder** on the **Run** tab, choose `_tools/sample_data/library`, and press
+**Run now**.
 The sample's cameras are not in your gear, so the tool may pause at its gear check and say so.
 Press **Continue** to carry on.
 

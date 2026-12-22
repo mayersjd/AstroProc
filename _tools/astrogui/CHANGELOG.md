@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.39.0
+
+- **Try the sample** makes the sample's frames in AstroProc's own folder the first time, as the run's first step, with the tool's own Python (#336): the sample library is no longer kept in the repository or the download. A run can now have commands that go before the tool's own (`before`), and stops if one fails.
+
 ## 1.38.0
 
 - The tool's own settings are on the Settings tab, not the Run tab (#843): an option that only sets one of the tool's settings for a run, such as lunarproc's `--colour` or planetproc's `--drizzle`, is left off the Run tab's tool options. The **Settings** box there names each one, and a value given one of them on the Run tab in an earlier version is named as no longer passed until you press **Forget**. Runs already in the queue, and the command line, are as before.

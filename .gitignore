@@ -58,9 +58,6 @@ _to_delete/
 *.PEF
 *.ser
 *.avi
-# ...except the small synthetic sample library (_tools/sample_data/)
-!/_tools/sample_data/library/**/*.ser
-!/_tools/sample_data/library/**/*.DNG
 
 # Local scratch batch files and the archive of old versions
 run_v0*_log.txt
@@ -72,3 +69,6 @@ archive/
 .idea/
 Thumbs.db
 .DS_Store
+
+# the sample library: made on first use (sample_data/make_sample_data.py, #336), not kept in the repository
+/_tools/sample_data/library/

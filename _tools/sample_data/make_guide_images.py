@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Make the pictures in docs/USER-GUIDE.md from the sample library's results.
 
-    python sample_data/make_sample_data.py
-    python sample_data/run_samples.py
+    python sample_data/run_samples.py               # makes the sample library first if it isn't there
     python sample_data/make_guide_images.py        # writes docs/images/*.jpg
 
 Uses the newest result of each tool under sample_data/library/_processed.

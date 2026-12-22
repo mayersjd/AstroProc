@@ -51,6 +51,8 @@ class Job:
     config: dict | None = None            # the settings to pass (written to config.json at start)
     title: str = ""
     env: dict = field(default_factory=dict)       # extra environment for the tool (the sample run's gear and site files)
+    before: list = field(default_factory=list)    # commands run first, in the tool's folder (the sample run makes
+    #                                               its frames, #336); the run starts only if they succeed
     id: str = field(default_factory=lambda: dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4])
     status: str = STATUS_QUEUED
     exit_code: int | None = None
