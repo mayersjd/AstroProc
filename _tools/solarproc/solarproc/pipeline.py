@@ -23,9 +23,10 @@ need_astrocore()
 from astrocore import sunmoon  # noqa: E402
 from astrocore.lucky import disctool as D  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
-from astrocore.lucky.imgutil import to_uint8, to_uint16  # noqa: E402
+from astrocore.lucky.imgutil import to_lum, to_uint8, to_uint16  # noqa: E402
 
 from . import finish as F  # noqa: E402
+from . import spots as SP  # noqa: E402
 
 TARGET = "Sun"
 GEAR_HELD = D.GEAR_HELD
@@ -63,6 +64,26 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
     sources.imwrite(out / "final.jpg", to_uint8(final))
+    if fc.get("sunspots", True):
+        _sunspot_report(result, out, img, final, _geo, rot, moon, prog)
+
+
+def _sunspot_report(result, out, img, final, geo, rot, moon, prog):
+    """The sunspot report (spots.py): in report.json, and spots.png / .jpg with the groups numbered."""
+    sun = result.get("sun") if (result.get("orientation") or {}).get("asked") == "solar" else None
+    rep = SP.report(to_lum(img), geo["fit"], rot, sun, exclude=moon)
+    result["sunspots"] = rep
+    if not rep.get("ok"):
+        result["warnings"].append(f"no sunspot report: {rep['reason']}")
+        return
+    prog.log(f"    sunspots: {rep['groups']} groups, {rep['spots']} spots, R = {rep['R']}")
+    pic = SP.labelled(final, rep, geo["fit"], rot, result["finish"].get("crop"))
+    if pic is None:
+        rep["picture"] = "none: the groups' places on a turned close-up can't be told"
+        return
+    sources.imwrite(out / "spots.png", pic)
+    sources.imwrite(out / "spots.jpg", pic)
+    rep["picture"] = "spots.png"
 
 
 TOOL_SPEC = D.DiscTool(tool=TOOL, version=__version__, body="sun", target=TARGET, finish=write_and_finish,

@@ -55,6 +55,8 @@ DEFAULTS: dict = {
         "camera_pa_deg": None,         # the position angle of the frame's up direction (deg from north through
                                        # east), when known; leave empty to measure it from the drift
         "margin": 0.08,                # space around a whole disc in the finished picture (share of its diameter)
+        "sunspots": True,              # count the sunspots and their groups (a relative sunspot number), where
+                                       # each group lies on the Sun, and a picture with the groups numbered
     },
     "mosaic": copy.deepcopy(_dc.SHARED["mosaic"]),
 }

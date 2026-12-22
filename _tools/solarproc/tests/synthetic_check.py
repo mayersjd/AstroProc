@@ -160,6 +160,11 @@ def main():
     lin = sources._imread(out / "stack_linear.tif")
     check(float(np.std(fin[60:-60, 60:-60] / 255.0)) > float(np.std(lin[60:-60, 60:-60] / lin.max())) * 0.8,
           "finish keeps contrast")
+    ss = rep.get("sunspots") or {}
+    check(ss.get("ok") and (ss.get("groups"), ss.get("spots"), ss.get("R")) == (2, 2, 22)
+          and all("lat_deg" in g for g in ss.get("list", [])) and (out / "spots.png").is_file(),
+          f"sunspot report: the two spots, two groups, R = 22, placed on the Sun "
+          f"({ss.get('groups')}, {ss.get('spots')}, R {ss.get('R')})")
     print("1b. the close-ups, carried on with the setup chosen by hand")
     code, ev = run(["run", "--root", str(lib), *site, "--from", "process", "--gear-setup", "Sun close-up",
                     "--only", "Sun/2026-05-01/pan_1410", "--only", "Sun/2026-05-01/pan_1411",
