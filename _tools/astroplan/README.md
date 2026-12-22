@@ -168,7 +168,10 @@ Settings tab and your setups from the Gear tab, and starts again when you change
 - **Top row:** the night, the gear setups to compare, and *Work offline* for no downloads.
 - **What's up:** the whole night, or one time with the slider. Tick the kinds of target and set the
   lowest altitude. The table is ranked as `sky` ranks it; below it are the sky map, the altitudes through
-  the night, the events and the selected target. Double-click a target to plan it.
+  the night, the events and the selected target. Double-click a target to plan it. **Field** keeps the
+  targets that fit the best setup's field, need a mosaic, or are too small for it, from each target's
+  `fill` in sky.json: its class (`fits` from a tenth of the field's short side up to all of it, `mosaic`
+  beyond, `small` below, `unknown` without a size), the fraction of the short side and a mosaic's panels.
 - **Target:** type a name, with suggestions, for its nights, its plan, the best night's altitudes and
   its field with your setups.
 - **Eclipses:** the eclipses ahead, with a chart of each one you can see.

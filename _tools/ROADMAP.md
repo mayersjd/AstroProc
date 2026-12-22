@@ -305,8 +305,6 @@ captures only so far.
 
 ## astroplan
 
-- **the field-fill rating as a filter** (#28) in the Planner tab ("fits", "needs a
-  mosaic: N panels", "too small"), from the existing rating.
 - **idea (tier 2, effort M): site conditions: weather, measured sky brightness, Bortle.** (a) A cloud,
   humidity, dew point and seeing forecast in the Planner tab from a free online forecast; optional and
   cached, so offline still works. (b) Sky brightness in magnitudes per square arcsecond, measured from
@@ -376,9 +374,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 **Small (effort S)**
 
-- **keep the computer awake during a run** (#26) (the system's sleep-prevention call),
-  so an overnight queue does not stall.
-- **drag and drop a folder** (#27) onto AstroProc to queue it.
 - **recent and favourite folders** (#30) in the Choose… dialog, and recent targets in the Planner.
 - **idea (tier 2, effort S): an update notice** when `main` has moved on, with a button that pulls and runs
   setup, and a "What's new" page from the changelogs.

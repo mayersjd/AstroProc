@@ -171,6 +171,8 @@ def test_sky_night(tmp_path):
     assert m42["watch"] and 30 < m42["highest"] < 36
     sat = next(t for t in j["targets"] if t["target"]["name"] == "Saturn")
     assert sat["best_setup"] == "Mak" and 34 < sat["highest"] < 46
+    assert m31["fill"]["class"] in ("fits", "mosaic") and sat["fill"]["class"] == "small"     # the filter's classes (#28)
+    assert all(t["fill"]["class"] in ("fits", "mosaic", "small", "unknown") for t in j["targets"])
     assert j["targets"][0]["score"] == pytest.approx(100)
     assert (out / "sky_map.png").exists() and (out / "tonight.png").exists()
     assert len((out / "sky.csv").read_text(encoding="utf-8").splitlines()) == res["up"] + 1
