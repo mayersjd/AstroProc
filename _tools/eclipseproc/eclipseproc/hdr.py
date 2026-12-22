@@ -809,6 +809,8 @@ def tapers_from_linearity(lin: dict, taper: tuple, margin: float = KNEE_MARGIN) 
 # times its model, the merge lowers the run's weight in step with the extra variance.
 NOISE_EXCESS_TOL = 1.5
 SPECKLE_SIGMA = 4.0           # px: the scale over which a frame's brightness is taken as smooth
+SPECKLE_SHIFT = 0.1           # no speckle is measured where a frame's smoothing window's centre is shifted
+                              # by more than this many SPECKLE_SIGMA: next to a mask edge (#869)
 LUM_VAR = 0.25 ** 2 + 0.5 ** 2 + 0.25 ** 2   # luminance noise variance over one channel's (imaging.luminance)
 
 
@@ -817,7 +819,15 @@ class SpeckleAcc:
     that disagree. Each frame's smooth brightness (its luminance blurred over SPECKLE_SIGMA, within its
     own valid pixels) is stacked twice: with the stack's own weights, and with those weights blurred the
     same way. Where frames agree, or the weights are smooth, the two are equal; noise and the corona's own
-    structure cancel, as every frame sees the same structure. Their difference is the speckle."""
+    structure cancel, as every frame sees the same structure. Their difference is the speckle.
+
+    No speckle is measured where any frame's smoothing window is lopsided: where the centre of its valid
+    part is shifted by more than SPECKLE_SHIFT of SPECKLE_SIGMA (from the gradient of the blurred mask).
+    Next to a mask edge (its Moon, a saturated area, its coverage) a frame's smooth brightness is then a
+    one-sided mean, which the corona's steep fall biases, so frames whose masks differ seemed to disagree
+    and the measure flagged every run along its Moon's edge (#869). Pixels left out one by one, scattered
+    as clipping leaves them, take weight from the whole window about evenly and hardly shift its centre,
+    so their speckle is still measured."""
 
     def __init__(self, shape: tuple):
         self.a = np.zeros(shape, np.float32)
@@ -825,6 +835,7 @@ class SpeckleAcc:
         self.w2 = np.zeros(shape, np.float32)
         self.b = np.zeros(shape, np.float32)
         self.ws = np.zeros(shape, np.float32)
+        self.edge = np.zeros(shape, bool)     # where some frame's smoothing window is cut by its masks
 
     def add(self, lum: np.ndarray, w: np.ndarray) -> None:
         v = (w > 0).astype(np.float32)
@@ -832,6 +843,10 @@ class SpeckleAcc:
         mu = cv2.GaussianBlur(lum * v, (0, 0), SPECKLE_SIGMA) / np.maximum(bv, 1e-6)
         mu = np.where(bv > 1e-3, mu, 0).astype(np.float32)
         ws = cv2.GaussianBlur(w.astype(np.float32), (0, 0), SPECKLE_SIGMA)
+        gx = cv2.Sobel(bv, cv2.CV_32F, 1, 0, ksize=3) / 8.0
+        gy = cv2.Sobel(bv, cv2.CV_32F, 0, 1, ksize=3) / 8.0
+        shift = SPECKLE_SIGMA * np.sqrt(gx * gx + gy * gy) / np.maximum(bv, 1e-6)   # in SPECKLE_SIGMA
+        self.edge |= (w > 0) & (shift > SPECKLE_SHIFT)
         self.a += w * mu
         self.w += w
         self.w2 += w * w
@@ -839,7 +854,7 @@ class SpeckleAcc:
         self.ws += ws
 
     def speckle(self) -> np.ndarray:
-        ok = (self.w > 0) & (self.ws > 1e-6)
+        ok = (self.w > 0) & (self.ws > 1e-6) & ~self.edge
         return np.where(ok, self.a / np.maximum(self.w, 1e-12) - self.b / np.maximum(self.ws, 1e-12), 0)
 
     def excess(self, frame_var: np.ndarray, f: int) -> np.ndarray:
@@ -852,6 +867,9 @@ class SpeckleAcc:
         num = im.block_mean((sp * sp).astype(np.float32), f)
         den = im.block_mean(model.astype(np.float32), f)
         return np.where(den > 0, 1.0 + num / np.maximum(den, 1e-30), 1.0).astype(np.float32)
+
+
+NOISE_REPORT_COUNT = 0.5      # the noise report covers blocks with at least this share of a run's frames
 
 
 def noise_weight(ex: np.ndarray) -> np.ndarray:
@@ -901,9 +919,12 @@ def merge(runs: list[dict], work_dir: Path, factors: dict, read_noise: dict, alp
                 wgt *= _upsample(nw, small_f, (h, w))
             if noise is not None:
                 used = im.block_mean(lv, small_f)[: ex.shape[0], : ex.shape[1]] < hi   # where it has weight
+                cb = im.block_mean(c.astype(np.float32), small_f)[: ex.shape[0], : ex.shape[1]]
+                used &= cb >= NOISE_REPORT_COUNT * max(float(cb.max()), 1e-9)   # not its sparse edges (#869)
                 if used.any():
                     noise[r["key"]] = {"excess": ex, "down_frac": float((nw[used] < 0.99).mean()),
-                                       "max_excess": float(ex[used].max())}
+                                       "max_excess": float(ex[used].max()),
+                                       "p99_excess": float(np.percentile(ex[used], 99))}
         if feather_px > 0:
             dist = cv2.distanceTransform((c > 0).astype(np.uint8), cv2.DIST_L2, 5)
             f = np.clip(dist / feather_px, 0, 1)
@@ -1162,7 +1183,8 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
         if v_["down_frac"] >= 0.005:
             rm_ = next(r_ for r_ in run_meta if r_["key"] == k_)
             rep.info(f"run {k_} ({rm_['exp']:g} s) is noisier than its exposure predicts over "
-                     f"{v_['down_frac'] * 100:.1f}% of its area (up to {v_['max_excess']:.1f}x the variance); "
+                     f"{v_['down_frac'] * 100:.1f}% of its area (up to {v_['p99_excess']:.1f}x the variance, "
+                     f"99th percentile); "
                      f"its weight in the merge is lowered there")
     if hs.get("save_run_maps"):
         maps = {}

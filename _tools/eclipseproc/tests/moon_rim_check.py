@@ -111,8 +111,9 @@ def main() -> int:
     check_weight()
     edge_short, edge_long = RUNS["01"][1], RUNS["02"][1]
     x_from, x_to = int(edge_long + MARGIN + 2), int(edge_long + 60)
-    # Without the rim weight, and without the merge's speckle weight (#556), which also lowers the long
-    # run's weight next to its Moon: the Moon moves between its frames, so they disagree there.
+    # Without the rim weight, and without the merge's speckle weight (#556). Next to the long run's moving
+    # Moon the speckle measure sees only lopsided smoothing windows, which it leaves out (#869), so with
+    # the speckle weight alone the deficit must be the same.
     tol, hdr.NOISE_EXCESS_TOL = hdr.NOISE_EXCESS_TOL, float("inf")
     try:
         with tempfile.TemporaryDirectory() as td:
@@ -127,6 +128,7 @@ def main() -> int:
     print(f"the long run's Moon rim in the merge: deficit {old:.2f}% without the rim weight, {new:.2f}% with it "
           f"({speckle_only:.2f}% with the speckle weight alone)")
     assert old > 2.0, old              # the effect is there to remove
+    assert abs(speckle_only - old) < 0.05, (speckle_only, old)   # the Moon's edge isn't taken as speckle
     assert new < 0.7 and new < old / 4, new
     # where only the short run sees the corona (inside its rim too), the corona is kept, not cut out
     only = lum[H // 2 - 30:H // 2 + 30, int(edge_short + MARGIN + 1):int(edge_long)]
