@@ -420,6 +420,9 @@ MOON_EDGE_FAR = 0.04         # past this (lunar radii, at least 12 px) from its 
 MOON_EDGE_FLOOR = 0.4        # never divide by less than this (the corona deep in the blur stays as it is)
 MOON_EDGE_MIN_BINS = 10      # half-pixel distance bins with data needed for a fit
 MOON_EDGE_MAX_RMS = 0.04     # a fit leaving more than this rms misfit is not trusted
+MOON_EDGE_MIN_UNITS = 6      # comparisons (frame pair x 30 degree sector) a run needs for a blur of its own
+MOON_EDGE_BIN = 0.5          # px: width of the distance bins of an edge profile
+MOON_EDGE_SECTORS = 12       # sectors around the limb, each compared on its own
 
 
 def moon_edge_spread(d, p: dict) -> np.ndarray:
@@ -450,8 +453,10 @@ def moon_edge_factor(shape: tuple, mc: tuple, p: dict) -> np.ndarray | None:
 
 
 def _edge_fit_frame(it, cal, full, shape, box):
-    """One frame on the output grid's annulus `box` (y0, x0, h, w): luminance, raw level, usable mask and the
-    distance past its own Moon's edge."""
+    """One frame on the output grid's annulus `box` (y0, x0, h, w): luminance above the dark Moon's level (NaN
+    where unusable), the distance past its own Moon's edge, and where it is bright enough to compare others
+    with. The Moon's level is taken off because in the shortest exposures a black level off by one ADU
+    would be several percent of the corona."""
     img, (sat, outside), meta, lv = load_calibrated(it["path"], it["iso"], it["exp"], cal, split=True, level=True)
     rgb = im.demosaic_bilinear(img, meta["cfa"]) if full else im.superpixel_rgb(img, meta["cfa"])
     h, w = shape
@@ -472,8 +477,11 @@ def _edge_fit_frame(it, cal, full, shape, box):
     fy = m[1, 0] * xx + m[1, 1] * yy + m[1, 2]
     cx, cy, r = it["moon"]
     d = (np.hypot(fx - cx, fy - cy) - r).astype(np.float32)
-    usable = okw & (lw > 0.01) & (lw < 0.5) & (lum > 0)
-    return np.where(usable, lum, np.nan).astype(np.float32), d
+    usable = okw & (lw < 0.5)
+    dark = usable & (d < -MOON_EDGE_FAR * r) & (d > -4 * MOON_EDGE_FAR * r)
+    if dark.sum() >= 300:
+        lum = lum - float(np.mean(lum[dark]))
+    return np.where(usable, lum, np.nan).astype(np.float32), d, usable & (lw > 0.01) & (lum > 0)
 
 
 WING_REPORT_MIN = 0.005       # wings carrying less of the light than this go unmentioned in the log
@@ -485,15 +493,54 @@ def moon_edge_message(edge: dict) -> str:
     wings = ""
     if edge["wing"] >= WING_REPORT_MIN:
         wings = f", with {edge['wing'] * 100:.1f}% of the light in wings reaching about {edge['wing_px']:.0f} px"
-    return (f"the Moon's edge is blurred by {edge['sigma_px']:.1f} px{wings}; each frame's corona next to its "
+    text = (f"the Moon's edge is blurred by {edge['sigma_px']:.1f} px{wings}; each frame's corona next to its "
             f"Moon is corrected for it ({edge['loss_at_margin'] * 100:.0f}% at the margin)")
+    runs = edge.get("runs")
+    if runs:
+        text += "; by run: " + ", ".join(f"{k} {p['sigma_px']:.1f} px ({p['loss_at_margin'] * 100:.0f}%)"
+                                         for k, p in sorted(runs.items())) + "; the others use the shared blur"
+    return text
 
 
-def fit_moon_edge(jobs: list, margin: float) -> dict | None:
-    """The blur of the Moon's edge, fitted where one run's frames see the corona next to their Moon and
-    another run's frames see the same corona clear of theirs. `jobs` are _stack_run's arguments. None when
-    the runs' Moons never overlap that way, or the fit is poor."""
-    from scipy.optimize import least_squares
+def edge_profiles(la, da, lb, db, ang, far: float) -> list:
+    """One picture's brightness over another's against the distance `da` past the first's own Moon edge,
+    where the second's Moon is clear (`db` >= far): one profile per sector of the limb, in bins of
+    MOON_EDGE_BIN px out to far + 40 (NaN where a bin has too few pixels).
+
+    Each is the ratio of the two sums in a bin, not the median of pixel ratios, and pixels are chosen by
+    the second picture alone, so noise in a faint first picture averages out instead of biasing it. Each
+    is then divided by a straight line fitted from far / 2 on, beyond the blur's reach: haze gradients and
+    exposure differences between the two would otherwise pass for blur."""
+    n = int(round((far + 40) / MOON_EDGE_BIN))
+    ok = np.isfinite(la) & np.isfinite(lb) & (db >= far) & (da >= 0) & (da < n * MOON_EDGE_BIN)
+    if ok.sum() < 300:
+        return []
+    ib = np.minimum((da[ok] / MOON_EDGE_BIN).astype(np.int64), n - 1)
+    sec = (ang[ok] / (360.0 / MOON_EDGE_SECTORS)).astype(np.int64) % MOON_EDGE_SECTORS
+    idx = sec * n + ib
+    size = MOON_EDGE_SECTORS * n
+    sa = np.bincount(idx, la[ok].astype(np.float64), size).reshape(-1, n)
+    sb = np.bincount(idx, lb[ok].astype(np.float64), size).reshape(-1, n)
+    cnt = np.bincount(idx, minlength=size).reshape(-1, n)
+    x = (np.arange(n) + 0.5) * MOON_EDGE_BIN
+    out = []
+    for a, b, c in zip(sa, sb, cnt, strict=True):
+        good = (c >= 40) & (b > 0)
+        trend = good & (x >= far / 2)
+        if trend.sum() < 0.6 * (x >= far / 2).sum() or (good & (x < far / 2)).sum() < 5:
+            continue
+        q = np.where(good, a / np.where(b > 0, b, 1), np.nan)
+        line = np.polyval(np.polyfit(x[trend], q[trend], 1, w=np.sqrt(c[trend])), x)
+        if not (line > 0).all():
+            continue
+        out.append(q / line)
+    return out
+
+
+def _edge_frames(jobs: list) -> dict | None:
+    """The first and middle frame of each run on a ring around the Moons, for comparing their Moon edges:
+    luminance, distance past its own Moon's edge, and position angle. None when fewer than two runs have a
+    Moon in the frame."""
     frames = []
     for j in jobs:
         key, items, cal, full, shape = j[:5]
@@ -502,15 +549,29 @@ def fit_moon_edge(jobs: list, margin: float) -> dict | None:
             frames.append((key, it, cal, full, shape))
     if len({f[0] for f in frames}) < 2:
         return None
-    shape = frames[0][4]
     r = float(np.median([f[1]["moon"][2] for f in frames]))
     far = max(MOON_EDGE_FAR * r, 12.0)
-    # where each frame's Moon falls on the output grid
-    cs = []
-    for f in frames:
-        m = np.asarray(f[1]["m"], np.float64)[:2]
-        cs.append(np.linalg.solve(m[:, :2], np.asarray(f[1]["moon"][:2], np.float64) - m[:, 2]))
-    cs = np.array(cs)
+    ring = moon_ring([moon_on_output(f[1]) for f in frames], r, far, frames[0][4])
+    if ring is None:
+        return None
+    data = []
+    for key, it, cal, full, shp in frames:
+        lum, d, bright = _edge_fit_frame(it, cal, full, shp, ring["box"])
+        lum = lum[ring["mask"]]
+        data.append((key, lum, np.where(bright[ring["mask"]], lum, np.nan), d[ring["mask"]].astype(np.float16)))
+    return {"data": data, "r": r, "far": far, "ang": ring["ang"]}
+
+
+def moon_on_output(it: dict) -> np.ndarray:
+    """Where a frame's Moon centre falls on the output grid."""
+    m = np.asarray(it["m"], np.float64)[:2]
+    return np.linalg.solve(m[:, :2], np.asarray(it["moon"][:2], np.float64) - m[:, 2])
+
+
+def moon_ring(centres: list, r: float, far: float, shape: tuple) -> dict | None:
+    """The part of the output grid within far + 40 px of some Moon's edge, for Moons at `centres`: its
+    bounding box (y0, x0, h, w), the mask within it, and the masked pixels' position angles (degrees)."""
+    cs = np.array(centres)
     spread = float(np.max(np.hypot(*(cs - np.median(cs, axis=0)).T))) + 4
     reach = r + far + 40 + spread
     cx, cy = np.median(cs, axis=0)
@@ -518,68 +579,82 @@ def fit_moon_edge(jobs: list, margin: float) -> dict | None:
     x0, x1 = max(int(cx - reach), 0), min(int(cx + reach) + 1, shape[1])
     if y0 >= y1 or x0 >= x1:
         return None
-    box = (y0, x0, y1 - y0, x1 - x0)
     yy, xx = np.mgrid[y0:y1, x0:x1]
     rr = np.hypot(xx - cx, yy - cy)
-    ring = (rr > r - spread) & (rr < reach)         # where some frame is within far + 40 px of its Moon's edge
-    del yy, xx, rr
-    data = []
-    for key, it, cal, full, shp in frames:
-        lum, d = _edge_fit_frame(it, cal, full, shp, box)
-        data.append((key, lum[ring], d[ring].astype(np.float16)))
-    ds, qs = [], []
-    rng = np.random.default_rng(0)
-    for ka, la, da in data:
-        for kb, lb, db in data:
-            if ka == kb:
-                continue
-            both = np.isfinite(la) & np.isfinite(lb) & (db >= far)
-            ref = both & (da >= far) & (da < far + 40)
-            near = both & (da >= 0) & (da < far)
-            if ref.sum() < 300 or near.sum() < 300:
-                continue
-            s = float(np.median(la[ref] / lb[ref]))
-            if not s > 0:
-                continue
-            idx = np.flatnonzero(near)
-            if idx.size > 200_000:
-                idx = rng.choice(idx, 200_000, replace=False)
-            ds.append(da[idx].astype(np.float32))
-            qs.append(la[idx] / lb[idx] / s)
-    if not ds:
+    mask = (rr > r - spread) & (rr < reach)
+    ang = (np.degrees(np.arctan2(yy - cy, xx - cx))[mask] % 360).astype(np.float32)
+    return {"box": (y0, x0, y1 - y0, x1 - x0), "mask": mask, "ang": ang}
+
+
+def _fit_edge_profile(units: list, r: float, far: float, margin: float, wings: tuple | None = None) -> dict | None:
+    """The edge spread fitted to the median of `units` (edge_profiles). With `wings` (share, reach) given,
+    only the core and the shift are fitted: the wings are the optics' and the same for every run, and one
+    run's few comparisons can't tell faint wings from haze. None when too few bins have data."""
+    from scipy.optimize import least_squares
+    n = len(units[0])
+    x = (np.arange(n) + 0.5) * MOON_EDGE_BIN
+    u = np.array(units)
+    cnt = np.isfinite(u).sum(axis=0)
+    use = (cnt >= max(2, 0.3 * len(units))) & (x < far) if len(units) > 1 else (cnt > 0) & (x < far)
+    if use.sum() < MOON_EDGE_MIN_BINS or (use & (x < far / 2)).sum() < 5:
         return None
-    d_all, q_all = np.concatenate(ds), np.concatenate(qs)
-    edges = np.arange(0.0, far + 0.5, 0.5)
-    b = np.digitize(d_all, edges) - 1
-    xb, yb, nb = [], [], []
-    for i in range(len(edges) - 1):
-        sel = b == i
-        if sel.sum() >= 50:
-            xb.append(0.5 * (edges[i] + edges[i + 1]))
-            yb.append(float(np.median(q_all[sel])))
-            nb.append(int(sel.sum()))
-    if len(xb) < MOON_EDGE_MIN_BINS:
-        return None
-    xb, yb, wb = np.array(xb), np.array(yb), np.sqrt(np.array(nb, np.float64))
+    xb, yb = x[use], np.nanmedian(u[:, use], axis=0)
     names = ("sigma_px", "shift_px", "wing", "wing_px")
 
+    def spread_of(v):
+        return dict(zip(names, (*v, *wings) if wings else v, strict=True))
+
     def resid(v):
-        return (1 - moon_edge_spread(xb, dict(zip(names, v, strict=True))) - yb) * wb
+        return 1 - moon_edge_spread(xb, spread_of(v)) - yb
 
     lo = [0.3, -0.01 * r - 1, 0.0, 1.0]
     hi = [0.015 * r + 1, 0.01 * r + 1, 0.5, far / 2]
+    starts = ([0.003 * r + 0.5, 0.0, 0.05, far / 6], [0.006 * r + 0.5, 0.002 * r, 0.15, far / 3])
+    k = 2 if wings else 4
     best = None
-    for x0_ in ([0.003 * r + 0.5, 0.0, 0.05, far / 6], [0.006 * r + 0.5, 0.002 * r, 0.15, far / 3]):
-        x0_ = np.clip(x0_, np.array(lo) + 1e-6, np.array(hi) - 1e-6)
-        res = least_squares(resid, x0_, bounds=(lo, hi))
+    for v0 in starts:
+        v0 = np.clip(v0[:k], np.array(lo[:k]) + 1e-6, np.array(hi[:k]) - 1e-6)
+        res = least_squares(resid, v0, bounds=(lo[:k], hi[:k]), loss="soft_l1", f_scale=0.02)
         if best is None or res.cost < best.cost:
             best = res
-    p = {k: float(v) for k, v in zip(names, best.x, strict=True)}
-    misfit = float(np.sqrt(np.mean((1 - moon_edge_spread(xb, p) - yb) ** 2)))
-    p.update({"rms": misfit, "bins": len(xb), "pairs": len(ds), "radius_px": r,
-              "loss_at_margin": float(moon_edge_spread(margin, p))})
-    if misfit > MOON_EDGE_MAX_RMS:
+    p = {a: float(b) for a, b in spread_of(best.x).items()}
+    p.update({"rms": float(np.sqrt(np.mean(resid(best.x) ** 2))), "bins": int(use.sum()), "comparisons": len(units),
+              "radius_px": r, "loss_at_margin": float(moon_edge_spread(margin, p))})
+    if p["rms"] > MOON_EDGE_MAX_RMS:
         p["rejected"] = True
+    return p
+
+
+def fit_moon_edge(jobs: list, margin: float) -> dict | None:
+    """The blur of the Moon's edge, fitted where one run's frames see the corona next to their Moon and
+    another run's frames see the same corona clear of theirs. `jobs` are _stack_run's arguments. None when
+    the runs' Moons never overlap that way.
+
+    One blur is fitted to all the runs together, and then, under "runs", each run's own core and shift
+    where the run has at least MOON_EDGE_MIN_UNITS comparisons and the fit holds. Runs do differ (#868):
+    the seeing changes, a long exposure adds the mount's drift, and the Moon's fitted radius falls short of
+    the dark edge by more in a short exposure. Under one blur for all, some runs are corrected too
+    little next to their Moon and others too much."""
+    e = _edge_frames(jobs)
+    if e is None:
+        return None
+    by_run: dict = {}
+    for ka, la, _, da in e["data"]:
+        for kb, _, lb, db in e["data"]:
+            if ka != kb:
+                by_run.setdefault(ka, []).extend(edge_profiles(la, da, lb, db, e["ang"], e["far"]))
+    every = [u for us in by_run.values() for u in us]
+    if not every:
+        return None
+    p = _fit_edge_profile(every, e["r"], e["far"], margin)
+    if p is None or p.get("rejected"):
+        return p
+    p["runs"] = {}
+    for k, us in by_run.items():
+        if len(us) >= MOON_EDGE_MIN_UNITS:
+            q = _fit_edge_profile(us, e["r"], e["far"], margin, (p["wing"], p["wing_px"]))
+            if q is not None and not q.get("rejected"):
+                p["runs"][k] = q
     return p
 
 
@@ -1316,7 +1391,7 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
                      "next to the Moon is left as it is")
         else:
             rep.info(moon_edge_message(edge))
-            jobs = [(*j, edge) for j in jobs]
+            jobs = [(*j, edge["runs"].get(j[0], edge)) for j in jobs]
     # each frame's alignment, for later stages (the timelapse)
     frame_maps = {"grid": "full" if full else "half", "shape": list(shape), "ref": sol["ref"], "frames": [],
                   "moon_edge_blur": edge}
