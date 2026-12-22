@@ -292,6 +292,19 @@ def _edge_fit_frame(it, cal, full, shape, box):
     return np.where(usable, lum, np.nan).astype(np.float32), d
 
 
+WING_REPORT_MIN = 0.005       # wings carrying less of the light than this go unmentioned in the log
+
+
+def moon_edge_message(edge: dict) -> str:
+    """The log line for a fitted Moon-edge blur. The wings' share has one decimal place, and is left out
+    when it rounds below WING_REPORT_MIN: "0% in wings reaching about 20 px" read as a contradiction."""
+    wings = ""
+    if edge["wing"] >= WING_REPORT_MIN:
+        wings = f", with {edge['wing'] * 100:.1f}% of the light in wings reaching about {edge['wing_px']:.0f} px"
+    return (f"the Moon's edge is blurred by {edge['sigma_px']:.1f} px{wings}; each frame's corona next to its "
+            f"Moon is corrected for it ({edge['loss_at_margin'] * 100:.0f}% at the margin)")
+
+
 def fit_moon_edge(jobs: list, margin: float) -> dict | None:
     """The blur of the Moon's edge, fitted where one run's frames see the corona next to their Moon and
     another run's frames see the same corona clear of theirs. `jobs` are _stack_run's arguments. None when
@@ -1087,9 +1100,7 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
             rep.info(f"the blur of the Moon's edge didn't fit well ({edge['rms'] * 100:.1f}% rms); the corona "
                      "next to the Moon is left as it is")
         else:
-            rep.info(f"the Moon's edge is blurred by {edge['sigma_px']:.1f} px, with {edge['wing'] * 100:.0f}% in wings "
-                     f"reaching about {edge['wing_px']:.0f} px; each frame's corona next to its Moon is corrected "
-                     f"for it ({edge['loss_at_margin'] * 100:.0f}% at the margin)")
+            rep.info(moon_edge_message(edge))
             jobs = [(*j, edge) for j in jobs]
     # each frame's alignment, for later stages (the timelapse)
     frame_maps = {"grid": "full" if full else "half", "shape": list(shape), "ref": sol["ref"], "frames": [],
