@@ -170,6 +170,27 @@ def check_runs_differ() -> None:
     assert "by run: a " in text and "the others use the shared blur" in text, text
 
 
+def check_saturated_at_the_edge() -> None:
+    """A long exposure is saturated next to its Moon, so only its blur's tail is seen. Fitted freely, a wide
+    core with the edge far inside passes for it; held loosely to the other runs' blur, the fit follows the
+    data where there is some and stays sensible closer in."""
+    far, true = 40.0, {"sigma_px": 4.5, "shift_px": 2.5, "wing": 0.0, "wing_px": 1.0}
+    x = (np.arange(160) + 0.5) * hdr.MOON_EDGE_BIN
+    rng = np.random.default_rng(8)
+    units = [np.where(x < 9.0, np.nan, (1 - hdr.moon_edge_spread(x, true)) * (1 + 0.002 * np.sin(x / 9 + i))
+                      + rng.normal(0, 0.004, x.size)) for i in range(12)]
+    units = [u - 0.015 * np.exp(-((x - 16) / 8) ** 2) for u in units]       # a trace of haze, as on real frames
+    free = hdr._fit_edge_profile(units, RM, far, MARGIN, (0.0, 1.0))
+    held = hdr._fit_edge_profile(units, RM, far, MARGIN, (0.0, 1.0), (5.0, 3.0))
+    d = np.arange(MARGIN, 30.0, 0.5)
+    off = {n: float(np.max(np.abs(hdr.moon_edge_spread(d, q) - hdr.moon_edge_spread(d, true))))
+           for n, q in (("free", free), ("held", held))}
+    print(f"no data within 9 px: fitted freely, blur {free['sigma_px']:.1f} px, shift {free['shift_px']:.1f}, loss off by "
+          f"up to {off['free'] * 100:.0f}%; held to the others', {held['sigma_px']:.1f} px, {held['shift_px']:.1f}, "
+          f"{off['held'] * 100:.0f}%")
+    assert off["free"] > 0.1 and off["held"] < 0.05, off
+
+
 def check_no_overlap() -> None:
     """With one run there is nothing to fit against: no correction."""
     hdr.load_calibrated = fake_load

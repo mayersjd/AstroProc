@@ -421,6 +421,8 @@ MOON_EDGE_FLOOR = 0.4        # never divide by less than this (the corona deep i
 MOON_EDGE_MIN_BINS = 10      # half-pixel distance bins with data needed for a fit
 MOON_EDGE_MAX_RMS = 0.04     # a fit leaving more than this rms misfit is not trusted
 MOON_EDGE_MIN_UNITS = 6      # comparisons (frame pair x 30 degree sector) a run needs for a blur of its own
+MOON_EDGE_NEAR = 3.0         # px past the margin by which a run's data must start to fit its blur freely
+MOON_EDGE_ANCHOR = 0.005     # else each px of blur or shift off the other runs' costs like this much misfit
 MOON_EDGE_BIN = 0.5          # px: width of the distance bins of an edge profile
 MOON_EDGE_SECTORS = 12       # sectors around the limb, each compared on its own
 
@@ -586,10 +588,12 @@ def moon_ring(centres: list, r: float, far: float, shape: tuple) -> dict | None:
     return {"box": (y0, x0, y1 - y0, x1 - x0), "mask": mask, "ang": ang}
 
 
-def _fit_edge_profile(units: list, r: float, far: float, margin: float, wings: tuple | None = None) -> dict | None:
+def _fit_edge_profile(units: list, r: float, far: float, margin: float, wings: tuple | None = None,
+                      anchor: tuple | None = None) -> dict | None:
     """The edge spread fitted to the median of `units` (edge_profiles). With `wings` (share, reach) given,
     only the core and the shift are fitted: the wings are the optics' and the same for every run, and one
-    run's few comparisons can't tell faint wings from haze. None when too few bins have data."""
+    run's few comparisons can't tell faint wings from haze. `anchor` (core, shift) holds the fit loosely to
+    those values, for a run with no data close to the edge. None when too few bins have data."""
     from scipy.optimize import least_squares
     n = len(units[0])
     x = (np.arange(n) + 0.5) * MOON_EDGE_BIN
@@ -604,8 +608,13 @@ def _fit_edge_profile(units: list, r: float, far: float, margin: float, wings: t
     def spread_of(v):
         return dict(zip(names, (*v, *wings) if wings else v, strict=True))
 
-    def resid(v):
+    def misfit(v):
         return 1 - moon_edge_spread(xb, spread_of(v)) - yb
+
+    def resid(v):
+        if anchor is None:
+            return misfit(v)
+        return np.append(misfit(v), MOON_EDGE_ANCHOR * math.sqrt(len(xb)) * (np.array(v[:2]) - np.array(anchor)))
 
     lo = [0.3, -0.01 * r - 1, 0.0, 1.0]
     hi = [0.015 * r + 1, 0.01 * r + 1, 0.5, far / 2]
@@ -618,7 +627,7 @@ def _fit_edge_profile(units: list, r: float, far: float, margin: float, wings: t
         if best is None or res.cost < best.cost:
             best = res
     p = {a: float(b) for a, b in spread_of(best.x).items()}
-    p.update({"rms": float(np.sqrt(np.mean(resid(best.x) ** 2))), "bins": int(use.sum()), "comparisons": len(units),
+    p.update({"rms": float(np.sqrt(np.mean(misfit(best.x) ** 2))), "nearest_px": float(xb[0]), "bins": int(use.sum()), "comparisons": len(units),
               "radius_px": r, "loss_at_margin": float(moon_edge_spread(margin, p))})
     if p["rms"] > MOON_EDGE_MAX_RMS:
         p["rejected"] = True
@@ -649,12 +658,23 @@ def fit_moon_edge(jobs: list, margin: float) -> dict | None:
     p = _fit_edge_profile(every, e["r"], e["far"], margin)
     if p is None or p.get("rejected"):
         return p
-    p["runs"] = {}
+    wings = (p["wing"], p["wing_px"])
+    fits = {}
     for k, us in by_run.items():
         if len(us) >= MOON_EDGE_MIN_UNITS:
-            q = _fit_edge_profile(us, e["r"], e["far"], margin, (p["wing"], p["wing_px"]))
+            q = _fit_edge_profile(us, e["r"], e["far"], margin, wings)
             if q is not None and not q.get("rejected"):
-                p["runs"][k] = q
+                fits[k] = q
+    near = {k: q for k, q in fits.items() if q["nearest_px"] <= margin + MOON_EDGE_NEAR}
+    # A long exposure is saturated right at its Moon's edge. From the blur's tail alone, a wide core with the
+    # edge far inside fits as well as the true one, and corrects wildly closer in: hold it near the others'.
+    base = near.values() or [p]
+    anchor = tuple(float(np.median([q[n] for q in base])) for n in ("sigma_px", "shift_px"))
+    for k in fits.keys() - near.keys():
+        q = _fit_edge_profile(by_run[k], e["r"], e["far"], margin, wings, anchor)
+        q["anchored"] = True
+        fits[k] = q
+    p["runs"] = dict(sorted(fits.items()))
     return p
 
 
