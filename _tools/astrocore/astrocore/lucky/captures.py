@@ -320,6 +320,26 @@ def _family(ext: str) -> str | None:
     return None
 
 
+def _still_key(it) -> tuple:
+    m = it[4]
+    return (it[3], m.get("width"), m.get("height"), m.get("exposure_ms"), m.get("filter"), m.get("frame_type"))
+
+
+def _bursts(items: list[tuple], gap_s: float) -> list[list[tuple]]:
+    """Still files (time, name, path, family, meta) in bursts: the same family, size, exposure,
+    filter and frame type, each file within gap_s of the one before."""
+    items = sorted(items, key=lambda x: (x[3], x[0], x[1]))
+    groups, cur = [], []
+    for it in items:
+        if cur and (_still_key(it) != _still_key(cur[-1]) or it[0] - cur[-1][0] > gap_s):
+            groups.append(cur)
+            cur = []
+        cur.append(it)
+    if cur:
+        groups.append(cur)
+    return groups
+
+
 def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S) -> tuple[list[dict], list[dict]]:
     """A folder's still files grouped into captures: (groups, ignored). Each group is a dict with
     "files", "times", "meta" (the first file's), "family"; a FITS cube is a group of its own."""
@@ -345,19 +365,7 @@ def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S) -> tuple[list[
             cubes.append({"files": [str(p)], "times": [t], "meta": meta, "family": fam, "cube": True})
             continue
         items.append((t, n, p, fam, meta))
-    items.sort(key=lambda x: (x[3], x[0], x[1]))
-    groups, cur = [], []
-
-    def key(it):
-        m = it[4]
-        return (it[3], m.get("width"), m.get("height"), m.get("exposure_ms"), m.get("filter"), m.get("frame_type"))
-    for it in items:
-        if cur and (key(it) != key(cur[-1]) or it[0] - cur[-1][0] > gap_s):
-            groups.append(cur)
-            cur = []
-        cur.append(it)
-    if cur:
-        groups.append(cur)
+    groups = _bursts(items, gap_s)
     out = [{"files": [str(i[2]) for i in g], "times": [i[0] for i in g], "meta": g[0][4], "family": g[0][3],
             "cube": False} for g in groups]
     return out + cubes, ignored
@@ -531,24 +539,33 @@ def scan(root, targets: dict, out_root=None, *, skip_dirs=(), calibration_dirs=(
 
 
 # --------------------------------------------------------------------------- mosaics
+def _mosaic_candidate(c: dict) -> bool:
+    """A close-up to process, with a start time: it can be a mosaic's panel."""
+    return (c.get("frame_kind") == "surface" and not c.get("error") and c.get("process", "yes") != "no"
+            and utc_of(c) is not None)
+
+
+def _starts_new_mosaic(c: dict, p: dict, same, max_gap_s: float) -> bool:
+    """Whether capture c can't follow panel p in the same mosaic: another folder, a difference in
+    one of `same`, or a start more than max_gap_s after p's."""
+    gap = (utc_of(c) - utc_of(p)).total_seconds()
+    return (Path(c["id"]).parent != Path(p["id"]).parent or any(c.get(k) != p.get(k) for k in same)
+            or gap > max_gap_s)
+
+
 def mosaic_groups(captures: list[dict], max_gap_s: float = MOSAIC_GAP_S, min_panels: int = 2,
                   same=("camera", "width", "height", "bayer", "filter", "gear_setup")) -> list[list[dict]]:
     """Close-ups (frame_kind "surface") taken one after another (each starting within `max_gap_s`
     of the one before), in the same folder, with the same camera, frame size, filter and gear: the
     panels of one mosaic. A capture with process = no, or with no start time, is in none. Returns
     the groups (each oldest first) of at least `min_panels`."""
-    cands = [c for c in captures if c.get("frame_kind") == "surface" and not c.get("error")
-             and c.get("process", "yes") != "no" and utc_of(c) is not None]
+    cands = [c for c in captures if _mosaic_candidate(c)]
     cands.sort(key=lambda c: (str(Path(c["id"]).parent), *(str(c.get(k)) for k in same), utc_of(c)))
     groups, cur = [], []
     for c in cands:
-        if cur:
-            p = cur[-1]
-            gap = (utc_of(c) - utc_of(p)).total_seconds()
-            if (Path(c["id"]).parent != Path(p["id"]).parent or any(c.get(k) != p.get(k) for k in same)
-                    or gap > max_gap_s):
-                groups.append(cur)
-                cur = []
+        if cur and _starts_new_mosaic(c, cur[-1], same, max_gap_s):
+            groups.append(cur)
+            cur = []
         cur.append(c)
     if cur:
         groups.append(cur)

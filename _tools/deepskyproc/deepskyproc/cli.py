@@ -91,6 +91,8 @@ def tool_info() -> dict:
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
         "settings": describe_settings(),
+        # the options that only set one setting for a run (#843): a GUI keeps them with the settings
+        "setting_flags": {"--no-folder-hints": "inventory.folder_hints", "--no-sheets": "inventory.contact_sheets"},
     }
 
 

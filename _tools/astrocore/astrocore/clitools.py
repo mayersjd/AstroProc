@@ -91,12 +91,63 @@ def add_preset_parser(sub):
     return pr
 
 
+def _save_result(P, args, tool: str, finish_defaults: dict, choices: dict) -> tuple[list[dict], str]:
+    """--save: a preset from a finished run's report and/or finish.KEY=VALUE options."""
+    from .settings import apply_sets
+    finish, source = {}, None
+    if args.run:
+        finish, rp = P.from_report(args.run)
+        source = str(rp)
+    over = apply_sets({}, args.options)
+    if set(over) - {"finish"}:
+        raise ValueError("a preset holds only finish options (--option finish.KEY=VALUE)")
+    finish.update(over.get("finish", {}))
+    if not finish:
+        raise ValueError("--save needs --run (a finished run) or --option finish.KEY=VALUE")
+    p = P.save(tool, args.save, finish, finish_defaults, choices, args.store, args.replace, source)
+    return [p], "saved " + P.describe(p)
+
+
+def _delete_result(P, args, tool: str) -> tuple[list[dict], str]:
+    if not P.delete(tool, args.delete, args.store):
+        raise ValueError(f"no saved preset named {args.delete!r} (built-in presets can't be deleted)")
+    return [], f"deleted {args.delete}"
+
+
+def _export_result(P, args, tool: str, choices: dict) -> tuple[list[dict], str]:
+    if not args.to:
+        raise ValueError("--export needs --to FILE")
+    p = P.get(tool, args.export, choices, args.store)
+    f = P.export(p, args.to)
+    return [p], f"wrote {p['name']} to {f}"
+
+
+def _preset_result(P, args, tool: str, finish_defaults: dict, choices: dict) -> tuple[list[dict], str]:
+    """What the preset command did: the presets it touched and the text to print."""
+    store = args.store
+    if args.list:
+        allp = list(P.every(tool, choices, store).values())
+        return allp, "\n".join(P.describe(p) for p in allp)
+    if args.show:
+        p = P.get(tool, args.show, choices, store)
+        return [p], P.describe(p)
+    if args.save:
+        return _save_result(P, args, tool, finish_defaults, choices)
+    if args.delete:
+        return _delete_result(P, args, tool)
+    if args.export:
+        return _export_result(P, args, tool, choices)
+    p = P.read_export(args.import_file, tool)
+    p = P.save(tool, args.new_name or p["name"], p["finish"], finish_defaults, choices, store,
+               args.replace, str(args.import_file))
+    return [p], "imported " + P.describe(p)
+
+
 def preset_command(args, tool: str, finish_defaults: dict, choices: dict) -> int:
     """Run the preset command. Human mode prints the result on stdout; --json gives a presets event
     with the presets it touched and a run_done."""
     from . import presets as P
     from .events import Reporter
-    from .settings import apply_sets
     rep = Reporter(tool, json_mode=args.json)
 
     def done(items: list[dict], text: str) -> int:
@@ -108,40 +159,7 @@ def preset_command(args, tool: str, finish_defaults: dict, choices: dict) -> int
             print(text)
         return EXIT_OK
     try:
-        store = args.store
-        if args.list:
-            allp = list(P.every(tool, choices, store).values())
-            return done(allp, "\n".join(P.describe(p) for p in allp))
-        if args.show:
-            p = P.get(tool, args.show, choices, store)
-            return done([p], P.describe(p))
-        if args.save:
-            finish, source = {}, None
-            if args.run:
-                finish, rp = P.from_report(args.run)
-                source = str(rp)
-            over = apply_sets({}, args.options)
-            if set(over) - {"finish"}:
-                raise ValueError("a preset holds only finish options (--option finish.KEY=VALUE)")
-            finish.update(over.get("finish", {}))
-            if not finish:
-                raise ValueError("--save needs --run (a finished run) or --option finish.KEY=VALUE")
-            p = P.save(tool, args.save, finish, finish_defaults, choices, store, args.replace, source)
-            return done([p], "saved " + P.describe(p))
-        if args.delete:
-            if not P.delete(tool, args.delete, store):
-                raise ValueError(f"no saved preset named {args.delete!r} (built-in presets can't be deleted)")
-            return done([], f"deleted {args.delete}")
-        if args.export:
-            if not args.to:
-                raise ValueError("--export needs --to FILE")
-            p = P.get(tool, args.export, choices, store)
-            f = P.export(p, args.to)
-            return done([p], f"wrote {p['name']} to {f}")
-        p = P.read_export(args.import_file, tool)
-        p = P.save(tool, args.new_name or p["name"], p["finish"], finish_defaults, choices, store,
-                   args.replace, str(args.import_file))
-        return done([p], "imported " + P.describe(p))
+        return done(*_preset_result(P, args, tool, finish_defaults, choices))
     except (OSError, ValueError, json.JSONDecodeError) as e:
         rep.error(f"preset: {e}")
         if args.json:

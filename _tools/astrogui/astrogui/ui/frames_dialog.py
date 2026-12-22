@@ -122,6 +122,15 @@ class FramesDialog(QDialog):
         want = cur.path if (keep and cur) else None
         only = self.only_rejected.isChecked()
         self._shown = [f for f in self.frames if not only or not f.accepted or f.by_hand]
+        self._fill_rows()
+        at = next((i for i, f in enumerate(self._shown) if f.path == want), 0)
+        if self._shown:
+            self.table.setCurrentCell(at, 1)
+        self._show_current()
+        self._show_counts()
+
+    def _fill_rows(self) -> None:
+        """A row for each frame shown: its number, name, class, grade and the reasons (in full as a tooltip)."""
         self.table.blockSignals(True)
         self.table.setRowCount(len(self._shown))
         for i, f in enumerate(self._shown):
@@ -133,10 +142,9 @@ class FramesDialog(QDialog):
                     it.setToolTip("\n".join(f.reasons))
                 self.table.setItem(i, c, it)
         self.table.blockSignals(False)
-        at = next((i for i, f in enumerate(self._shown) if f.path == want), 0)
-        if self._shown:
-            self.table.setCurrentCell(at, 1)
-        self._show_current()
+
+    def _show_counts(self) -> None:
+        """The heading: how many frames, accepted, rejected and set by hand, and the run."""
         a, r, h = fb.counts(self.frames)
         if self.frames:
             self.head.setText(f"<b>{len(self.frames)} frames</b>: {a} accepted, {r} rejected"

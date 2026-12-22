@@ -27,11 +27,19 @@ def _bgr(rgb):
     return np.ascontiguousarray(rgb[..., ::-1]) if rgb.ndim == 3 else rgb
 
 
+def _to_int(rgb01: np.ndarray, top: int, dtype) -> np.ndarray:
+    """rgb01 clipped to 0..1 and rounded to 0..top, with one float temporary instead of three."""
+    t = np.clip(rgb01, 0, 1)
+    t *= top
+    t += 0.5
+    return t.astype(dtype)
+
+
 def write_tiff16(path: Path, rgb01: np.ndarray, history: dict | None = None) -> str:
     """A 16-bit TIFF. It carries the processing history as XMP (astrocore.xmp): `history`, or the
     one the tool set with xmp.processing(), when there is one."""
     from . import cvfiles
-    cvfiles.imwrite(path, _bgr((np.clip(rgb01, 0, 1) * 65535 + 0.5).astype(np.uint16)))
+    cvfiles.imwrite(path, _bgr(_to_int(rgb01, 65535, np.uint16)))
     _xmp.embed(path, history)
     return str(path)
 
@@ -41,7 +49,7 @@ def write_jpeg(path: Path, rgb01: np.ndarray, quality: int = 95, history: dict |
     import cv2
 
     from . import cvfiles
-    cvfiles.imwrite(path, _bgr((np.clip(rgb01, 0, 1) * 255 + 0.5).astype(np.uint8)),
+    cvfiles.imwrite(path, _bgr(_to_int(rgb01, 255, np.uint8)),
                     [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
     _xmp.embed(path, history)
     return str(path)
@@ -122,12 +130,8 @@ def write_xisf(path: Path, rgb: np.ndarray, header: dict | None = None) -> str:
     return xisf.write(path, np.clip(np.nan_to_num(rgb), 0, 1).astype(np.float32), header)
 
 
-def read_fits(path: Path) -> np.ndarray:
-    """Primary image of a FITS file as float32, (H, W, 3) for colour or (H, W).
-
-    Handles BITPIX 8/16/32/-32/-64, BZERO/BSCALE, colour as 3 planes (NAXIS3 = 3) or
-    pixel-interleaved (NAXIS1 = 3), and ROWORDER (bottom-up unless TOP-DOWN)."""
-    raw = Path(path).read_bytes()
+def _fits_header(raw: bytes) -> tuple[dict, int]:
+    """The primary header's cards {key: text value} and where its data starts; ValueError with no END."""
     hdr, pos = {}, 0
     while True:
         card = raw[pos:pos + 80].decode("ascii", "replace")
@@ -141,7 +145,16 @@ def read_fits(path: Path) -> np.ndarray:
             hdr[key] = val
         if pos > len(raw):
             raise ValueError("no END card")
-    pos = ((pos + 2879) // 2880) * 2880
+    return hdr, ((pos + 2879) // 2880) * 2880
+
+
+def read_fits(path: Path) -> np.ndarray:
+    """Primary image of a FITS file as float32, (H, W, 3) for colour or (H, W).
+
+    Handles BITPIX 8/16/32/-32/-64, BZERO/BSCALE, colour as 3 planes (NAXIS3 = 3) or
+    pixel-interleaved (NAXIS1 = 3), and ROWORDER (bottom-up unless TOP-DOWN)."""
+    raw = Path(path).read_bytes()
+    hdr, pos = _fits_header(raw)
     bitpix = int(hdr["BITPIX"])
     naxis = int(hdr["NAXIS"])
     dims = [int(hdr[f"NAXIS{i}"]) for i in range(1, naxis + 1)]
@@ -212,8 +225,11 @@ def fit_background(ch: np.ndarray, valid: np.ndarray | None, degree: int) -> np.
         if new.sum() < max(6, a.shape[1] * 2) or (new == keep).all():
             break
         keep = new
-    yy, xx = np.mgrid[0:h, 0:w]
-    return (_poly_terms(yy.astype(np.float32), xx.astype(np.float32), h, w, degree) @ coef).astype(np.float32)
+    out = np.empty((h, w), np.float32)
+    for y0 in range(0, h, 256):                     # in bands: the terms take 50 bytes a pixel at once
+        yy, xx = np.mgrid[y0:min(y0 + 256, h), 0:w]
+        out[y0:y0 + yy.shape[0]] = _poly_terms(yy.astype(np.float32), xx.astype(np.float32), h, w, degree) @ coef
+    return out
 
 
 def remove_background(rgb: np.ndarray, valid: np.ndarray | None, degree: int) -> np.ndarray:
@@ -274,15 +290,27 @@ def _stats(lum: np.ndarray, valid: np.ndarray | None):
     return med, mad, v
 
 
+def _mtf_inplace(m: float, x: np.ndarray) -> np.ndarray:
+    """mtf(m, x), computed in x (one temporary)."""
+    den = (2 * m - 1) * x
+    den -= m
+    x *= m - 1
+    x /= den
+    return x
+
+
 def stretch_stf(rgb: np.ndarray, valid: np.ndarray | None, target: float, shadows: float) -> np.ndarray:
     lum = rgb.mean(axis=2)
     med, mad, v = _stats(lum, valid)
+    del lum
     c0 = med - shadows * mad
     white = float(np.percentile(v, 99.995))
-    x = np.clip((rgb - c0) / max(white - c0, 1e-12), 0, 1)
+    x = rgb - c0                                    # computed in place from here: large frames
+    x /= max(white - c0, 1e-12)
+    np.clip(x, 0, 1, out=x)
     x0 = (med - c0) / max(white - c0, 1e-12)
     m = x0 * (target - 1) / (2 * target * x0 - target - x0) if 0 < x0 < 1 else 0.5
-    return mtf(float(np.clip(m, 1e-6, 0.999)), x).astype(np.float32)
+    return _mtf_inplace(float(np.clip(m, 1e-6, 0.999)), x).astype(np.float32, copy=False)
 
 
 def stretch_asinh(rgb: np.ndarray, valid: np.ndarray | None, target: float, shadows: float,
@@ -302,16 +330,34 @@ def stretch_asinh(rgb: np.ndarray, valid: np.ndarray | None, target: float, shad
         lo, hi = ((lo + hi) / 2, hi) if y0 < target else (lo, (lo + hi) / 2)
     a = max(math.exp((lo + hi) / 2), strength)
     y = np.arcsinh(a * x) / math.asinh(a)
-    ratio = np.where(x[..., None] > 0, np.clip(rgb - c0, 0, None) / np.maximum(lum - c0, 1e-12)[..., None], 1.0)
-    out = np.clip(y[..., None] * ratio / np.maximum(ratio.max(axis=2, keepdims=True), 1.0), 0, 1)
-    return out.astype(np.float32)
+    # the colour ratios, computed in place (large frames): rgb - c0 over lum - c0, 1 where x is 0
+    out = rgb - c0
+    np.clip(out, 0, None, out=out)
+    lum -= c0
+    np.maximum(lum, 1e-12, out=lum)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out /= lum[..., None]
+    del lum
+    out[~(x > 0)] = 1.0
+    top_r = out.max(axis=2, keepdims=True)
+    np.maximum(top_r, 1.0, out=top_r)
+    out *= y[..., None]
+    out /= top_r
+    np.clip(out, 0, 1, out=out)
+    return out.astype(np.float32, copy=False)
 
 
-def saturate(rgb01: np.ndarray, s: float) -> np.ndarray:
+def saturate(rgb01: np.ndarray, s: float, inplace: bool = False) -> np.ndarray:
+    """Colour saturation around each pixel's grey. inplace=True reuses rgb01 (for a temporary)."""
     if s == 1.0:
         return rgb01
     lum = rgb01.mean(axis=2, keepdims=True)
-    return np.clip(lum + s * (rgb01 - lum), 0, 1)
+    out = rgb01 if inplace else rgb01.copy()
+    out -= lum
+    out *= s
+    out += lum
+    np.clip(out, 0, 1, out=out)
+    return out
 
 
 def previews(rgb: np.ndarray, valid: np.ndarray | None, rs: dict, out_dir: Path, name: str,
@@ -319,19 +365,21 @@ def previews(rgb: np.ndarray, valid: np.ndarray | None, rs: dict, out_dir: Path,
     """Write <name>.jpg/.tif (auto-stretch) and <name>_hdr.jpg (asinh). Returns paths and what was done."""
     x = remove_background(rgb, valid, rs["gradient_degree"]) if rs["gradient_degree"] >= 0 else rgb.copy()
     gains = star_white_balance(x, valid)
-    x = x * gains
+    x *= gains                                      # x is this function's own copy
     if valid is not None:
         x[~valid] = 0.0
     out = {"white_balance": [round(float(g), 4) for g in gains], "images": []}
-    y = saturate(stretch_stf(x, valid, rs["stf_target"], rs["stf_shadows_mad"]), rs["colour_saturation"])
+    y = saturate(stretch_stf(x, valid, rs["stf_target"], rs["stf_shadows_mad"]), rs["colour_saturation"],
+                 inplace=True)
     if valid is not None:
         y[~valid] = 0.0
     out["images"].append(write_jpeg(out_dir / f"{name}.jpg", y, quality))
     if tiff16:
         out["images"].append(write_tiff16(out_dir / f"{name}.tif", y))
+    del y
     if hdr:
         y = saturate(stretch_asinh(x, valid, rs["stf_target"], rs["stf_shadows_mad"], rs["hdr_strength"]),
-                     rs["colour_saturation"])
+                     rs["colour_saturation"], inplace=True)
         if valid is not None:
             y[~valid] = 0.0
         out["images"].append(write_jpeg(out_dir / f"{name}_hdr.jpg", y, quality))

@@ -37,11 +37,10 @@ def _q(v: str) -> str:
     return f'"{v}"' if (not v or any(c in v for c in ' \t&()[]{}^=;!\'+,`~')) else v
 
 
-def resume_command(T: D.DiscTool, args, root: Path, gear_confirmed: bool = False, lists=(), values=()) -> str:
-    """The exact command that continues this run after the review (or the gear check). A tool's own
-    options go in too: `lists`, (flag, attribute) of repeatable ones, before --only (planetproc's
-    --planet and --kind); `values`, (flag, attribute) of single ones, after --match (its --limit)."""
-    parts = [clitools.command(T.tool), "run", "--root", f'"{root}"']
+def _given_options(args, lists=(), values=()) -> list[str]:
+    """The run's own choices as command words: the repeatable options and --only, the single ones
+    (--match, the tool's, --out, --output-dir, --config), then each --set."""
+    parts: list[str] = []
     for flag, attr in (*lists, ("--only", "only")):
         for v in getattr(args, attr, None) or []:
             parts += [flag, _q(v)]
@@ -53,6 +52,14 @@ def resume_command(T: D.DiscTool, args, root: Path, gear_confirmed: bool = False
             parts += [flag, _q(str(val))]
     for s in getattr(args, "sets", None) or []:
         parts += ["--set", _q(s)]
+    return parts
+
+
+def resume_command(T: D.DiscTool, args, root: Path, gear_confirmed: bool = False, lists=(), values=()) -> str:
+    """The exact command that continues this run after the review (or the gear check). A tool's own
+    options go in too: `lists`, (flag, attribute) of repeatable ones, before --only (planetproc's
+    --planet and --kind); `values`, (flag, attribute) of single ones, after --match (its --limit)."""
+    parts = [clitools.command(T.tool), "run", "--root", f'"{root}"', *_given_options(args, lists, values)]
     if args.overwrite:
         parts.append("--overwrite")
     if getattr(args, "skip_done", False):
@@ -82,17 +89,23 @@ def picked(cid: str, ids) -> bool:
     return any(low == i.lower() or low.startswith(i.lower() + "/") for i in ids)
 
 
+def _named_group_members(ids, groups: list[dict]) -> set[str]:
+    """The members (lower case) of each mosaic or colour set that --only names."""
+    group_ids = {m["id"].lower(): m for m in groups}
+    want = set()
+    for i in ids:
+        if i.lower() in group_ids:
+            want |= {p.lower() for p in group_ids[i.lower()]["panels"]}
+    return want
+
+
 def selector(args, cat):
     """(select(capture), group_select(mosaic or colour set)) for --only and --match. A mosaic or a
     colour set named in --only brings its members."""
     ids = only_ids(args)
     groups = D.groups_of(cat)
-    group_ids = {m["id"].lower(): m for m in groups}
     panel_of = {p.lower(): m["id"].lower() for m in groups for p in m["panels"]}
-    want = set()
-    for i in ids:
-        if i.lower() in group_ids:
-            want |= {p.lower() for p in group_ids[i.lower()]["panels"]}
+    want = _named_group_members(ids, groups)
 
     def select(c):
         if ids and not (picked(c["id"], ids) or c["id"].lower() in want):
@@ -296,16 +309,26 @@ def _scan_stage(T, args, cfg, rep, root, only, folder, mode, pause_at, outputs):
     return cat, None
 
 
+def _known_name(name: str, cat) -> bool:
+    """Whether --only's `name` picks a capture (or folder) or names a mosaic or colour set."""
+    return (any(picked(c["id"], [name]) for c in cat["captures"])
+            or any(m["id"].lower() == name.lower() for m in D.groups_of(cat)))
+
+
+def _processable(c: dict) -> bool:
+    """A capture that read and isn't marked not to process."""
+    return not c.get("error") and c.get("process") != "no"
+
+
 def _process_args_problem(T, args, cat, select) -> str | None:
     """What is wrong with --only or --out for this catalogue, or None."""
-    missing = [i for i in only_ids(args) if not any(picked(c["id"], [i]) for c in cat["captures"])
-               and not any(m["id"].lower() == i.lower() for m in D.groups_of(cat))]
+    missing = [i for i in only_ids(args) if not _known_name(i, cat)]
     if missing:
         what = "folder, capture, mosaic or colour set" if T.colour_sets else "folder, capture or mosaic"
         return (f"--only: no {what} called " + ", ".join(f"'{m}'" for m in missing)
                 + " (the list command shows the names)")
     if args.out:
-        cands = [c for c in cat["captures"] if not c.get("error") and c.get("process") != "no" and select(c)]
+        cands = [c for c in cat["captures"] if _processable(c) and select(c)]
         if len(cands) != 1:
             return f"--out needs exactly one capture, but {len(cands)} match: narrow it with --only"
     return None
@@ -325,6 +348,29 @@ def _process_stage(T, args, cfg, rep, root, cat, folder, select, group_select, m
     return {"ok": EXIT_OK, "nothing": EXIT_NOTHING}.get(status, EXIT_FAILED)
 
 
+def _run_stages(args, cfg):
+    """The stages this command runs and the review point it pauses at (None: it doesn't pause)."""
+    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    review = args.command == "run" and cfg["general"]["review"]
+    pause_at = next((s for s in stages[:-1] if s in cfg["general"]["review_points"]), None) if review else None
+    return stages, pause_at
+
+
+def _known_rows(cat) -> list[dict]:
+    """The saved catalogue's captures (those without an error), as run_start lists them."""
+    return [{"name": c["id"], "source": D.source_of(c), "date": c.get("date"), "out": c["output"]}
+            for c in (cat or {}).get("captures", []) if not c.get("error")]
+
+
+def _selection(args, cat, only):
+    """The captures and groups the command's arguments pick, kept within `only` (a folder inside the
+    library) when it is given."""
+    select, group_select = selector(args, cat)
+    if only is not None:
+        select = within(select, only)
+    return select, group_select
+
+
 def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
     root = _pipeline_root(cfg, rep)
     if root is None:
@@ -332,14 +378,10 @@ def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
     lib, out_root = library(T, cfg, root)
     only = root if lib != root else None
     mode = "overwrite" if args.overwrite else ("skip_done" if args.skip_done else "reprocess")
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
-    review = args.command == "run" and cfg["general"]["review"]
-    pause_at = next((s for s in stages[:-1] if s in cfg["general"]["review_points"]), None) if review else None
+    stages, pause_at = _run_stages(args, cfg)
     folder = D.catalog_dir(T, cfg)
     cat = _saved_catalog(folder)
-    rep.run_start(stages, root, out_root,
-                  [{"name": c["id"], "source": D.source_of(c), "date": c.get("date"), "out": c["output"]}
-                   for c in (cat or {}).get("captures", []) if not c.get("error")])
+    rep.run_start(stages, root, out_root, _known_rows(cat))
     outputs: dict = {}
     if "scan" in stages:
         cat, code = _scan_stage(T, args, cfg, rep, root, only, folder, mode, pause_at, outputs)
@@ -348,9 +390,7 @@ def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
     if cat is None:
         rep.info("no catalogue yet: scanning first")
         cat = D.stage_scan(T, cfg, rep, only)
-    select, group_select = selector(args, cat)
-    if only is not None:
-        select = within(select, only)
+    select, group_select = _selection(args, cat, only)
     problem = _process_args_problem(T, args, cat, select)
     if problem:
         rep.error(problem)
@@ -360,40 +400,17 @@ def cmd_pipeline(T: D.DiscTool, args, cfg, rep) -> int:
 
 
 def cmd_file(T: D.DiscTool, args, cfg, rep) -> int:
-    from . import sources
     paths = [Path(p).resolve() for p in args.paths]
     missing = [str(p) for p in paths if not p.is_file()]
     if missing:
-        rep.error(f"file not found: {', '.join(missing)}")
-        rep.run_done("error", {})
-        return EXIT_ARGS
+        return _file_error(rep, f"file not found: {', '.join(missing)}")
     first = paths[0]
     if not cfg["general"].get("root"):
         cfg["general"]["root"] = str(first.parent)
-    if len(paths) == 1 and first.suffix.lower() in sources.VIDEO_EXTS:
-        rec = captures.video_record(first)
-        if rec.get("error"):
-            rep.error(f"cannot read {first}: {rec['error']}")
-            rep.run_done("error", {})
-            return EXIT_ARGS
-    else:
-        groups, bad = captures.still_groups(first.parent, [p.name for p in paths], gap_s=1e12)
-        if not groups:
-            rep.error(f"cannot read {first}: {bad[0]['reason'] if bad else 'not a capture'}")
-            rep.run_done("error", {})
-            return EXIT_ARGS
-        g = groups[0]
-        rec = {**g["meta"], "files": g["files"], "kind": "burst" if len(g["files"]) > 1 else "single",
-               "start_utc": captures.fmt_utc(min(g["times"])), "n_frames": len(g["files"]) if not g["cube"] else
-               g["meta"].get("n_frames")}
-    rec.update(id=first.stem, relpath=first.name, target=T.target,
-               date=captures.capture_date(first.parent.parts, rec.get("start_utc")))
-    try:
-        rec.update(captures.probe(rec))
-    except Exception as e:  # noqa: BLE001
-        rec["probe_error"] = str(e)
-    e = D.eclipse_of(T, rec, cfg)
-    rec["eclipse"] = D.eclipse_name(T, e) if e else ""
+    rec, why = _capture_record(paths)
+    if rec is None:
+        return _file_error(rep, why)
+    _describe_record(T, rec, first, cfg)
     base = Path(args.out) if args.out else first.parent / f"{T.tool}_{first.stem}"
     out, prev = runs.plan_run_folder(base, T.version, "overwrite" if args.overwrite else "reprocess",
                                      stamp_first=not args.out)
@@ -408,3 +425,38 @@ def cmd_file(T: D.DiscTool, args, cfg, rep) -> int:
     status = "ok" if st in ("ok", D.HANDOFF) else ("nothing" if st == "no_target" else "error")
     rep.run_done(status, {"process": {"images": images, "captures": {rec["id"]: str(out)}}})
     return {"ok": EXIT_OK, "nothing": EXIT_NOTHING}.get(status, EXIT_FAILED)
+
+
+def _file_error(rep, message: str) -> int:
+    rep.error(message)
+    rep.run_done("error", {})
+    return EXIT_ARGS
+
+
+def _capture_record(paths: list[Path]) -> tuple[dict | None, str]:
+    """The capture record for the files given (one video, or stills read as one burst): (record, ""), or
+    (None, why not)."""
+    from . import sources
+    first = paths[0]
+    if len(paths) == 1 and first.suffix.lower() in sources.VIDEO_EXTS:
+        rec = captures.video_record(first)
+        return (None, f"cannot read {first}: {rec['error']}") if rec.get("error") else (rec, "")
+    groups, bad = captures.still_groups(first.parent, [p.name for p in paths], gap_s=1e12)
+    if not groups:
+        return None, f"cannot read {first}: {bad[0]['reason'] if bad else 'not a capture'}"
+    g = groups[0]
+    return {**g["meta"], "files": g["files"], "kind": "burst" if len(g["files"]) > 1 else "single",
+            "start_utc": captures.fmt_utc(min(g["times"])), "n_frames": len(g["files"]) if not g["cube"] else
+            g["meta"].get("n_frames")}, ""
+
+
+def _describe_record(T: D.DiscTool, rec: dict, first: Path, cfg) -> None:
+    """The record's name, date, what the files hold, and the eclipse it was taken in, if any."""
+    rec.update(id=first.stem, relpath=first.name, target=T.target,
+               date=captures.capture_date(first.parent.parts, rec.get("start_utc")))
+    try:
+        rec.update(captures.probe(rec))
+    except Exception as e:  # noqa: BLE001
+        rec["probe_error"] = str(e)
+    e = D.eclipse_of(T, rec, cfg)
+    rec["eclipse"] = D.eclipse_name(T, e) if e else ""

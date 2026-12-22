@@ -1,4 +1,5 @@
-"""The main window: tool list, Run / Settings / Queue / Results / Planner / Gear / Site / Help tabs, progress and log."""
+"""The main window: a menu bar, the tool list, Run / Settings / Queue / Results / Planner / Gear / Site tabs, progress
+and log; the help in a window of its own."""
 from __future__ import annotations
 
 import os
@@ -6,9 +7,9 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QFrame, QInputDialog, QLabel, QLayout, QListWidget, QListWidgetItem, QMainWindow,
-                               QMenu, QMessageBox, QScrollArea, QSizePolicy, QSplitter, QToolBar, QToolButton, QVBoxLayout,
+                               QMessageBox, QScrollArea, QSplitter, QVBoxLayout,
                                QWidget)
 
 from .. import __version__
@@ -27,7 +28,7 @@ from .addphotos_dialog import AddPhotosDialog
 from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library, pictures_dir
 from .doctor_dialog import DoctorDialog
 from .gear_panel import GearPanel
-from .help_panel import HelpPanel
+from .help_panel import HelpPanel, HelpWindow
 from .planner_panel import PlannerPanel
 from .progress_panel import ProgressPanel, result_folder
 from .queue import QueueController
@@ -45,6 +46,7 @@ from .tour import TourOverlay
 # wider than a monitor, spanning two and impossible to shrink (the window-size bugs came back).
 MIN_WINDOW = (720, 460)
 FIRST_TOOL = "deepskyproc"           # the tool shown at the first start, when it is there
+PLANNER_TOOL = "astroplan"           # the tool the Planner tab plans with (#137)
 USAGE_EVERY_MS = 3000        # how often the status bar's CPU and memory use is updated during a run (#227)
 
 
@@ -84,7 +86,7 @@ class MainWindow(QMainWindow):
         self._sample_jobs: set[str] = set()     # the tour's sample runs: their results open when they're done
 
         self._build_widgets()
-        self._build_toolbar()
+        self._build_menus()
         self._connect_signals()
         # after a run: one click from the status bar to what it wrote
         self._last_results = ""
@@ -134,18 +136,24 @@ class MainWindow(QMainWindow):
         self.queue_panel = QueuePanel(self.queue)
         self.results_panel = ResultsPanel()
         self.results_panel.tools_dir = self.tools_dir
+        self.results_panel.writing = self._being_written
+        self.results_panel.settings = self.app_settings      # the Gallery or Folders view, your covers (#80)
+        self.results_panel.restore_view()
         self.planner_panel = PlannerPanel(self.app_settings, self.settings_panel.config_for)
         self.gear_panel = GearPanel()
         self.site_panel = SitePanel()
-        self.help_panel = HelpPanel()
+        self.help_panel = HelpPanel()           # in a window of its own (Help ▸ User guide, F1: #137)
         self.help_panel.set_tools(self.tools_dir, {})      # the suite's guides don't wait for the tools
+        self.help_window: HelpWindow | None = None
         self.progress = ProgressPanel()
+        self.progress.settings = self.app_settings      # the full log open or folded, as last time (#842)
+        self.progress.restore_log_shown()
 
         self.tabs = ScrollTabs()
         for panel, title, art in ((self.run_panel, "Run", "run"), (self.settings_panel, "Settings", "sliders"),
                                   (self.queue_panel, "Queue", "queue"), (self.results_panel, "Results", "results"),
                                   (self.planner_panel, "Planner", "frame"), (self.gear_panel, "Gear", "camera"),
-                                  (self.site_panel, "Site", "site"), (self.help_panel, "Help", "book")):
+                                  (self.site_panel, "Site", "site")):
             i = self.tabs.addPanel(panel, title)
             ic = look.icon(art)
             if ic is not None:
@@ -168,74 +176,66 @@ class MainWindow(QMainWindow):
         right.setCollapsible(1, False)          # idle, the run panel is one line; never hidden entirely
         self._right = right
         self.progress.idle_changed.connect(self._progress_idle)
+        self.progress.log_shown_changed.connect(self._log_shown_changed)
         self._progress_idle(self.progress.is_idle())
         main = QSplitter(Qt.Orientation.Horizontal)
         main.addWidget(left)
         main.addWidget(right)
         main.setSizes([260, 1140])
         self.setCentralWidget(main)
+        self._left = left               # hidden in the focus view (View ▸ Focus on the run: #136)
+        self.focused = False
 
-    def _build_toolbar(self):
-        """The toolbar."""
-        # -- toolbar
-        tb = QToolBar("Main")
-        self._toolbar = tb
-        tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        tb.setIconSize(QSize(18, 18))
-        self.addToolBar(tb)
+    def _build_menus(self):
+        """The menu bar (#137): File, Tools and Help, with the photo library in use at its right end."""
+        bar = self.menuBar()
 
-        def with_icon(action, art):
-            ic = look.icon(art)
+        def item(menu, text, art, fn, tip="", key=""):
+            a = menu.addAction(text)
+            ic = look.icon(art) if art else None
             if ic is not None:
-                action.setIcon(ic)
-            return action
-        a = with_icon(QAction("Reload tools", self), "reload")
-        a.setShortcut(QKeySequence("F5"))
-        a.setToolTip("Ask every tool again what it can do, after you updated one (F5)")
-        a.triggered.connect(lambda: self.load_tools(force=True))
-        tb.addAction(a)
-        a = with_icon(QAction("Open results folder", self), "folder")
-        a.setToolTip("Open the photo library's _processed folder in your file manager")
-        a.triggered.connect(lambda *_: self.open_results_folder())
-        tb.addAction(a)
-        a = with_icon(QAction("AstroProc settings…", self), "settings")
-        a.setShortcut(QKeySequence("Ctrl+,"))
-        a.setToolTip("The photo library, the tools folder, Python per tool and the UI scale (Ctrl+,)")
-        a.triggered.connect(self.open_settings)
-        tb.addAction(a)
-        a = with_icon(QAction("Check setup", self), "doctor")
-        a.setToolTip("Check what runs depend on (environments, ASTAP, disk space, gear and site files, online "
-                     "services) and see how to fix any problem")
-        a.triggered.connect(lambda *_: self.check_setup())
-        tb.addAction(a)
-        self.check_action = a
-        a = with_icon(QAction("Help", self), "help")
-        a.setShortcut(QKeySequence("F1"))
-        a.setToolTip("The user guide and every README, inside AstroProc (F1). The arrow: About AstroProc.")
-        a.triggered.connect(lambda *_: self.show_help())
-        menu = QMenu(self)
-        guide = with_icon(menu.addAction("User guide"), "book")
-        guide.triggered.connect(lambda *_: self.show_help())
-        tour = with_icon(menu.addAction("Take the tour"), "star")
-        tour.setToolTip("A short walk around the window, ending with a run on the sample library")
-        tour.triggered.connect(lambda *_: self.start_tour())
-        self.tour_action = tour
-        about = with_icon(menu.addAction("About AstroProc"), "info")
-        about.triggered.connect(lambda *_: self.show_about())
-        self.about_action = about
-        a.setMenu(menu)
-        tb.addAction(a)
-        btn = tb.widgetForAction(a)
-        if isinstance(btn, QToolButton):
-            btn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)      # click: Help; arrow: the menu
-        tb.addSeparator()
-        # elided in the middle, and happy at any width: a plain label longer than the room left was moved
-        # into the toolbar's overflow menu, so the library in use vanished once one was chosen (#461)
+                a.setIcon(ic)
+            if key:
+                a.setShortcut(QKeySequence(key))
+            a.setToolTip(tip)
+            a.setStatusTip(tip)
+            a.triggered.connect(lambda *_: fn())
+            return a
+        file_menu = bar.addMenu("&File")
+        file_menu.setToolTipsVisible(True)
+        item(file_menu, "Add photos…", "", self.add_photos, "Copy photos from a card or folder into your photo library")
+        item(file_menu, "AstroProc settings…", "settings", self.open_settings,
+             "The photo library, the tools folder, Python per tool and the UI scale (Ctrl+,)", "Ctrl+,")
+        file_menu.addSeparator()
+        item(file_menu, "Quit", "", self.close, "Close AstroProc (Ctrl+Q)", "Ctrl+Q")
+        view_menu = bar.addMenu("&View")
+        view_menu.setToolTipsVisible(True)
+        self.focus_action = view_menu.addAction("Focus on the run")
+        self.focus_action.setCheckable(True)
+        self.focus_action.setShortcut(QKeySequence("Ctrl+Shift+F"))
+        tip = ("Hide the tool list and give the run's log most of the window; the tabs, the Queue and Add to "
+               "queue stay (Ctrl+Shift+F). It ends by itself when the queue has finished, but not at a pause for "
+               "review.")
+        self.focus_action.setToolTip(tip)
+        self.focus_action.setStatusTip(tip)
+        self.focus_action.toggled.connect(self.set_focus)
+        tools_menu = bar.addMenu("&Tools")
+        tools_menu.setToolTipsVisible(True)
+        self.check_action = item(tools_menu, "Check setup", "doctor", self.check_setup,
+                                 "Check what runs depend on (environments, ASTAP, disk space, gear and site files, "
+                                 "online services) and see how to fix any problem")
+        help_menu = bar.addMenu("&Help")
+        help_menu.setToolTipsVisible(True)
+        item(help_menu, "User guide", "book", self.show_help, "The user guide and every README, inside AstroProc (F1)",
+             "F1")
+        self.tour_action = item(help_menu, "Take the tour", "star", self.start_tour,
+                                "A short walk around the window, ending with a run on the sample library")
+        self.about_action = item(help_menu, "About AstroProc", "info", self.show_about)
+        # elided in the middle, so a long path never pushes the menus aside (#461)
         self.lib_lab = ElidedLabel(min_width=80, mode=Qt.TextElideMode.ElideMiddle)
         self.lib_lab.setObjectName("muted")
-        self.lib_lab.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        tb.addWidget(self.lib_lab)
+        self.lib_lab.setContentsMargins(0, 0, 8, 0)
+        bar.setCornerWidget(self.lib_lab, Qt.Corner.TopRightCorner)
         self._show_library()
 
     def _connect_signals(self):
@@ -250,6 +250,7 @@ class MainWindow(QMainWindow):
         self.run_panel.readme_requested.connect(self.show_tool_readme)
         self.run_panel.library_requested.connect(self.ensure_library)
         self.run_panel.add_photos_requested.connect(self.add_photos)
+        self.run_panel.options_folded.connect(lambda _on: self._give_log_room())
         self.help_panel.tour_requested.connect(lambda: self.start_tour())
         self.run_panel.edit_settings.connect(lambda: self.tabs.setCurrentWidget(self.settings_panel))
         self.settings_panel.changed.connect(lambda name: self.run_panel.refresh_settings_summary())
@@ -297,11 +298,22 @@ class MainWindow(QMainWindow):
     def _run_pane_peeks(self) -> bool:
         """True when the run pane shows only its top (title, chips, progress, a pause or failure banner) and
         leaves the rest of the height to the tab: a run is shown, and the tab is neither Run nor Queue. It
-        took half of every tab, cutting the Results tab's thumbnails off (#477)."""
+        took half of every tab, cutting the Results tab's thumbnails off (#477). On every tab while the full
+        log is folded away (#842)."""
         tabs = getattr(self, "tabs", None)
         if tabs is None or self.progress.is_idle():
             return False
+        if not self.progress.log_shown():     # the full log folded away: the pane is as tall as what it shows
+            return True
+        if getattr(self, "_log_opened_here", False):   # Full log pressed on this tab: show it, until the tab changes
+            return False
         return tabs.currentWidget() not in (getattr(self, "run_panel", None), getattr(self, "queue_panel", None))
+
+    def _log_shown_changed(self, shown: bool) -> None:
+        """Full log pressed (#842): opened, the log gets its room on whatever tab is showing; folded, the pane
+        shrinks to what it shows."""
+        self._log_opened_here = bool(shown)
+        self._progress_idle(self.progress.is_idle())
 
     def _fit_run_pane(self) -> None:
         """The run pane's height for the tab on show: see _run_pane_peeks."""
@@ -315,9 +327,13 @@ class MainWindow(QMainWindow):
         total = max(sum(sizes), 1)
         self.progress.adjustSize()
         log = self.progress.log
-        # everything above the log: the title, chips and progress, and a pause (Continue) or failure banner
+        # everything above the log: the title, chips and progress, a pause (Continue) or failure banner, and the
+        # row with Full log and the latest line; with the log folded away (#842), all of the panel
         try:
-            peek = int(log.mapTo(self.progress, log.rect().topLeft()).y()) + 2
+            if self.progress.log_shown():
+                peek = int(log.mapTo(self.progress, log.rect().topLeft()).y()) + 2
+            else:
+                peek = int(self.progress.sizeHint().height()) + 2
         except TypeError:       # the stand-in Qt of the window checks has no geometry
             return
         peek = max(min(peek, int(total * 0.45)), 60)
@@ -344,34 +360,43 @@ class MainWindow(QMainWindow):
         if idle:
             self._right.setSizes([total, 0])           # the panel keeps its one line (its minimum)
         elif sizes[1] < total * 0.25 or was_peeking:
-            self._right.setSizes([int(total * 0.6), total - int(total * 0.6)])
+            self._right.setSizes([int(total * self._tab_share()), total - int(total * self._tab_share())])
 
-    LIB_LABEL_ROOM = 240                # px the library label needs beside the toolbar's words
+    def _tab_share(self) -> float:
+        """The tabs' share of the height above the run pane while a run is shown on the Run or Queue tab:
+        less when the Run tab's options are folded away or in the focus view, so the log has the room (#136)."""
+        if getattr(self, "focused", False):
+            return 0.3
+        if self.run_panel.folded and self.tabs.currentWidget() is self.run_panel:
+            return 0.4
+        return 0.6
 
-    def _fit_toolbar(self) -> None:
-        """Words beside the toolbar's icons while they leave room for the library label, icons alone when
-        not: a narrow window otherwise pushed the label into the toolbar's overflow menu (#461)."""
-        tb = getattr(self, "_toolbar", None)
-        if tb is None:
+    def _give_log_room(self) -> None:
+        """The run pane's height again after the options fold or unfold, or the focus view starts or ends."""
+        if self.progress.is_idle() or self._run_pane_peeks():
             return
-        need = self.LIB_LABEL_ROOM
-        for a in tb.actions():
-            wd = tb.widgetForAction(a)
-            if wd is not None and wd is not self.lib_lab:
-                if isinstance(wd, QToolButton):
-                    # the width with words, whatever the style is now
-                    fm = wd.fontMetrics()
-                    need += fm.horizontalAdvance(a.text()) + tb.iconSize().width() + 24 + (14 if a.menu() else 0)
-                else:
-                    need += wd.sizeHint().width()
-        style = (Qt.ToolButtonStyle.ToolButtonTextBesideIcon if tb.width() >= need
-                 else Qt.ToolButtonStyle.ToolButtonIconOnly)
-        if tb.toolButtonStyle() != style:
-            tb.setToolButtonStyle(style)
+        try:
+            total = max(sum(int(x) for x in self._right.sizes()), 1)
+        except TypeError:       # the stand-in Qt of the window checks has no geometry
+            return
+        self._right.setSizes([int(total * self._tab_share()), total - int(total * self._tab_share())])
 
-    def resizeEvent(self, ev) -> None:  # noqa: N802 (Qt name)
-        super().resizeEvent(ev)
-        self._fit_toolbar()
+    def set_focus(self, on: bool) -> None:
+        """The focus view (View ▸ Focus on the run, Ctrl+Shift+F: #136): the tool list hidden and the log given
+        most of the height. The tabs stay, so the Queue and the Run tab's Add to queue are a click away."""
+        on = bool(on)
+        if self.focus_action.isChecked() != on:
+            self.focus_action.setChecked(on)          # toggled calls this again
+            return
+        if on == self.focused:
+            return
+        self.focused = on
+        self._left.setVisible(not on)
+        if on and not self.progress.is_idle() and not self.progress.log_shown():
+            self.progress.log_toggle.setChecked(True)     # the focus view is for the log: open it (#842)
+        self._give_log_room()
+        self.statusBar().showMessage("Focus on the run: the tool list is hidden. Ctrl+Shift+F brings it back."
+                                     if on else "The tool list is back.", 8000)
 
     def showEvent(self, ev) -> None:  # noqa: N802 (Qt name)
         super().showEvent(ev)
@@ -456,6 +481,17 @@ class MainWindow(QMainWindow):
             self._job_selected(shown)
         self.planner_panel.set_tools(self.tools, self.library)
         self.help_panel.set_tools(self.tools_dir, self.tools)
+        sel_row = self._fill_tool_list(tools)
+        self._tools_note(tools)
+        self.tools_note.setToolTip(f"Tools are read from {self.tools_dir}. After updating AstroProc, start it again.")
+        self.statusBar().showMessage("Tools reloaded" if forced else "Ready", 6000)
+        if tools:
+            self.tool_list.setCurrentRow(sel_row)
+        self._offer_at_start(tools)
+
+    def _fill_tool_list(self, tools: list[Tool]) -> int:
+        """List the tools, each with its icon, tip and colour; returns the row to select: the tool picked
+        before, else the last one used."""
         # at the first start, a processing tool rather than the planner, which comes first in the list (#484)
         want = self.app_settings.get("last_tool") or FIRST_TOOL
         cur = self.tool_list.currentItem()
@@ -477,25 +513,28 @@ class MainWindow(QMainWindow):
             if t.name == want:
                 sel_row = i
         self.tool_list.blockSignals(False)
-        ok = sum(t.ok for t in tools)
+        return sel_row
+
+    def _tools_note(self, tools: list[Tool]) -> None:
+        """The line under the list: how many tools are ready, or why none were found."""
         self.tool_empty.set_text("" if tools else "No tools found")
         if not tools:
             self.tools_note.setText(f"No tools found in {breakable(str(self.tools_dir))}. Set the tools folder "
-                                    f"in AstroProc settings (toolbar).")
+                                    f"in AstroProc settings (File menu).")
             if translocated():
                 self.tools_note.setText(
                     "macOS is running AstroProc from a protected copy, so it can't see the _tools folder beside it. "
                     "Quit AstroProc, run  xattr -dr com.apple.quarantine  on the AstroProc folder in Terminal "
                     "(see the README), then open AstroProc.app again.")
         else:
+            ok = sum(t.ok for t in tools)
             bad = len(tools) - ok
             self.tools_note.setText(f"{ok} of {len(tools)} tools ready"
                                     + (f"; {bad} need{'s' if bad == 1 else ''} attention (pick one to see why)"
                                        if bad else "") + ".")
-        self.tools_note.setToolTip(f"Tools are read from {self.tools_dir}. After updating one, click Reload tools.")
-        self.statusBar().showMessage("Tools reloaded" if forced else "Ready", 6000)
-        if tools:
-            self.tool_list.setCurrentRow(sel_row)
+
+    def _offer_at_start(self, tools: list[Tool]) -> None:
+        """Once per start: offer to set up every tool, offer to resume an unfinished run, and start a due tour."""
         if not self._setup_all_offered:
             self._setup_all_offered = True
             if offer_setup_all(tools, self.tools_dir):
@@ -561,6 +600,26 @@ class MainWindow(QMainWindow):
         self.run_panel.set_tool(tool)
         self.run_panel.refresh_settings_summary()
         self._apply_settings_tab()
+        self._apply_planner_tab()
+
+    def _apply_planner_tab(self) -> None:
+        """Grey the Planner tab unless the planner is the selected tool (#137): it plans with astroplan, so
+        another tool picked beside it made no sense. Never while it is showing, as with Settings."""
+        item = self.tool_list.currentItem()
+        name = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        i = self.tabs.indexOf(self.planner_panel)
+        on = name == PLANNER_TOOL or self.tabs.currentWidget() is self.planner_panel
+        self.tabs.setTabEnabled(i, on)
+        why = "" if name == PLANNER_TOOL else "The Planner plans with astroplan: pick it in the tool list first."
+        self.tabs.setTabToolTip(i, why or f"Planner (Ctrl+{i + 1})")
+
+    def show_planner(self) -> None:
+        """The planner picked in the tool list, and its tab shown (the tour's Planner step)."""
+        for r in range(self.tool_list.count()):
+            if self.tool_list.item(r).data(Qt.ItemDataRole.UserRole) == PLANNER_TOOL:
+                self.tool_list.setCurrentRow(r)
+                break
+        self.tabs.setCurrentWidget(self.planner_panel)
 
     def _apply_settings_tab(self) -> None:
         """Grey the Settings tab when the selected tool has none to edit. Never while it is showing: the tab
@@ -605,7 +664,9 @@ class MainWindow(QMainWindow):
         self.run_panel.set_gear_setups(names, note, retired=gone)
 
     def _tab_changed(self, idx: int) -> None:
+        self._log_opened_here = False
         self._apply_settings_tab()
+        self._apply_planner_tab()
         self._fit_run_pane()
         if self.tabs.widget(idx) is self.results_panel and self.library:
             self.results_panel.set_root(processed_dir(Path(self.library)))
@@ -635,16 +696,26 @@ class MainWindow(QMainWindow):
         dlg.open()
         return dlg
 
+    def _help(self) -> HelpWindow:
+        """The help window, shown and in front."""
+        if self.help_window is None:
+            self.help_window = HelpWindow(self.help_panel, self)
+        self.help_window.show()
+        self.help_window.raise_()
+        self.help_window.activateWindow()
+        return self.help_window
+
     def show_help(self, rel: str | None = None) -> None:
-        """Switch to the Help tab (at a document, if given; "docs/USER-GUIDE.md#heading" at that heading)."""
-        self.tabs.setCurrentWidget(self.help_panel)
+        """The help window (Help ▸ User guide, F1), at a document if given ("docs/USER-GUIDE.md#heading" at
+        that heading)."""
+        self._help()
         if rel:
             path, _, frag = rel.partition("#")
             if self.help_panel.show_rel(path) and frag:
                 self.help_panel.go_to_anchor(frag)
 
     def show_tool_readme(self, tool: Tool) -> None:
-        self.tabs.setCurrentWidget(self.help_panel)
+        self._help()
         self.help_panel.show_tool_readme(tool, self)
 
     def _shortcuts(self) -> None:
@@ -666,13 +737,14 @@ class MainWindow(QMainWindow):
             if not self.progress.banner.isHidden() and not btn.isHidden() and btn.isEnabled():
                 btn.click()
         key("F8", lambda: resume(self.progress.cont))
+        key("Ctrl+L", lambda: self.progress.log_toggle.toggle() if not self.progress.is_idle() else None)
         key("Shift+F8", lambda: resume(self.progress.cont_nopause))
         for i in range(min(self.tabs.count(), 9)):
             key(f"Ctrl+{i + 1}", lambda i=i: self.tabs.setCurrentIndex(i))
             self.tabs.setTabToolTip(i, f"{self.tabs.tabText(i)} (Ctrl+{i + 1})")
 
     def open_results_folder(self) -> None:
-        """The toolbar's Open results folder: says why when there is nothing to open (it did nothing)."""
+        """Open the library's results folder: says why when there is nothing to open (it did nothing)."""
         if not self.library:
             QMessageBox.information(self, "Open results folder",
                                     "No photo library is chosen yet. Choose it in AstroProc settings…, then this "
@@ -895,6 +967,8 @@ class MainWindow(QMainWindow):
         self.run_panel.set_busy(self.queue.running_job is not None)
         if self.queue.running_job is None:
             self._stop_usage()          # the next run in the queue starts it again
+            if self.focused and job.status != STATUS_PAUSED and not (self.queue.auto and self.queue.queued()):
+                self.set_focus(False)   # the queue has finished: the tool list comes back (#136)
         if self.progress.job is job:
             self.progress.update_job()
         if job.command in ("setup", SETUP_ALL):
@@ -903,6 +977,10 @@ class MainWindow(QMainWindow):
                "nothing": "found nothing to process", "cancelled": "was cancelled"}.get(job.status, job.status)
         self.statusBar().showMessage(f"{job.describe()} {msg}", 0)
         QApplication.alert(self, 0)
+        self._show_job_results(job)
+
+    def _show_job_results(self, job: Job) -> None:
+        """After a run: the Show results link, the paused run's progress, the Results tab and the tour's results."""
         folder = result_folder(job) if job.status in ("done", STATUS_PAUSED) else None
         if folder:
             self._last_results = folder
@@ -1023,6 +1101,21 @@ class MainWindow(QMainWindow):
             self.progress.update_job()
             self._fit_run_pane()
 
+    def _being_written(self, path) -> bool:
+        """Whether a run is still writing where `path` is (the file viewer opens it read-only, #81): inside
+        the running run's results folder, or, before that folder is known, anywhere in the library's
+        results. A run paused for review isn't running."""
+        job = self.queue.running_job
+        if job is None:
+            return False
+        folder = result_folder(job) or (str(processed_dir(Path(self.library))) if self.library else None)
+        if not folder:
+            return False
+        try:
+            return Path(path).resolve().is_relative_to(Path(folder).resolve())
+        except OSError:
+            return False
+
     def _show_results(self, folder: str) -> None:
         self.tabs.setCurrentWidget(self.results_panel)
         own = next((p for p in Path(folder).parents if p.name == "_processed"), None)
@@ -1049,7 +1142,7 @@ class MainWindow(QMainWindow):
             self.start_tour(steps)
 
     def start_tour(self, steps: list | None = None) -> TourOverlay | None:
-        """The tour over the window (Take the tour, in the Help tab and the Help menu: every step). Returns it, or None if one is showing."""
+        """The tour over the window (Take the tour, in the Help menu and the help window: every step). Returns it, or None if one is showing."""
         if self.tour is not None:
             return None
         tool = tour_core.sample_tool(self.tools)
@@ -1072,6 +1165,11 @@ class MainWindow(QMainWindow):
             for i in range(self.tabs.count()):
                 if self.tabs.tabText(i) == target[4:]:
                     return bar, bar.tabRect(i)
+        if target.startswith("menu:"):               # a menu of the menu bar (#137)
+            bar = self.menuBar()
+            for a in bar.actions():
+                if a.text().replace("&", "") == target[5:]:
+                    return bar, bar.actionGeometry(a)
         return None
 
     def _tour_enter(self, step) -> None:
@@ -1079,6 +1177,7 @@ class MainWindow(QMainWindow):
         title = step.target[4:] if step.target and step.target.startswith("tab:") else "Run"
         for i in range(self.tabs.count()):
             if self.tabs.tabText(i) == title:
+                self.tabs.setTabEnabled(i, True)        # the Planner, greyed for another tool, is shown all the same
                 self.tabs.setCurrentIndex(i)
 
     def _tour_finished(self, how: str) -> None:
@@ -1096,11 +1195,11 @@ class MainWindow(QMainWindow):
         if tour_core.sample_tool(self.tools) is None:
             if any(j.command in ("setup", SETUP_ALL) and j.status in ("queued", "running") for j in self.queue.jobs):
                 return False, ("The tools are being set up (see the Queue tab). When that's done, Take the tour in "
-                               "the Help tab offers the sample again.")
+                               "Take the tour in the Help menu offers the sample again.")
             names = ", ".join(tool_title(t) for n in tour_core.SAMPLE_TOOLS if (t := self.tools.get(n)) is not None)
             return False, (f"None of the tools that can run the sample is set up yet ({names or 'none found'}). "
                            f"Set one up with Set up environment… in its Run tab, then take the tour again from "
-                           f"Take the tour in the Help tab.")
+                           f"Take the tour in the Help menu.")
         return True, ""
 
     def run_sample(self) -> Job | None:
@@ -1111,17 +1210,17 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Try the sample library", why)
             return None
         tool = tour_core.sample_tool(self.tools)
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            lib = tour_core.prepare_sample(self.tools_dir, sub_dir("sample") / "library")
-        except OSError as e:
-            QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, "Try the sample library", f"The sample library could not be copied: {e}\n\n"
-                                f"Check that there is room on the disk, then try again from Take the tour in the Help tab.")
+        lib = sub_dir("sample") / "library"
+        # the frames are made in AstroProc's own folder the first time (#336), before the run, as its first step
+        make = tour_core.sample_make_argv(self.tools_dir, tool, lib)
+        if make is None:
+            QMessageBox.information(self, "Try the sample library", f"{tool_title(tool)} has no Python of its own "
+                                    f"here, so the sample's frames can't be made. Set it up with Set up environment… "
+                                    f"in its Run tab, then try again from Take the tour in the Help menu.")
             return None
-        QApplication.restoreOverrideCursor()
         job = Job(tool=tool.name, command="run", root=str(lib), env=tour_core.sample_env(self.tools_dir),
-                  config=dict(tour_core.SAMPLE_CONFIG), title=f"{tool_title(tool)} on the sample library")
+                  config=dict(tour_core.SAMPLE_CONFIG), title=f"{tool_title(tool)} on the sample library",
+                  before=[make])
         self._sample_jobs.add(job.id)
         busy = self.queue.running_job is not None
         self.queue.add(job, front=True, start=True)

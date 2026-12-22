@@ -96,9 +96,30 @@ def _comet_track(library, order, ref, rep, session, settings, t0, tmin):
     return rows, target, utc
 
 
+def _first_hint(out, rows, utc, ref: str, ps: dict):
+    """The first solve's image scale (half resolution, from the gear check's pixel size and focal
+    length) and its position hint (ra, dec, radius) from the comet's ephemeris at the reference's time."""
+    from . import gearcheck
+    co = gearcheck.read(out)
+    pu, focal = co.get("pixel_um"), co.get("focal_mm")
+    scale_half = 2 * 206.265 * pu / focal if pu and focal else None
+    hint = None
+    if rows is not None:
+        r = _ephem.at(rows, utc(ref))
+        hint = (r["ra"], r["dec"], float(ps.get("radius_deg", 10)))
+    return scale_half, hint
+
+
+def _solve_one(exe, lum, name: str, workdir: Path, scale_half, hint, ps: dict, extra: list):
+    """One frame plate-solved, near hint (ra, dec, radius) when there is one, else anywhere."""
+    return _ps.solve(exe, lum, name, workdir, scale_half=scale_half,
+                     ra_deg=hint[0] if hint else None, dec_deg=hint[1] if hint else None,
+                     radius_deg=hint[2] if hint else 180, timeout_s=float(ps.get("timeout_s", 180)),
+                     extra=extra)
+
+
 def _solve_frames(cal_dir, exe, frames, meta, out, out_d, ps, ref, rep, rows, utc):
-    """The frames plate-solved: the reference first (hinted by the comet's position), then the others near it.
-    The frames plate-solved: the reference first (hinted by the comet's position), then the others near it."""
+    """The frames plate-solved: the reference first (hinted by the comet's position), then the others near it."""
     # solve: the reference first (hinted by the comet's position), then the others near it
     workdir = out / "platesolve"
     extra = ["-D", str(ps["database"])] if ps.get("database") else []
@@ -110,24 +131,14 @@ def _solve_frames(cal_dir, exe, frames, meta, out, out_d, ps, ref, rep, rows, ut
             lum_cache.clear()
             lum_cache[p] = _frames.superpixel(img, mt["cfa"]).mean(axis=2)
         return lum_cache[p]
-    from . import gearcheck
-    co = gearcheck.read(out)
-    pu, focal = co.get("pixel_um"), co.get("focal_mm")
-    scale_half = 2 * 206.265 * pu / focal if pu and focal else None
-    hint = None
-    if rows is not None:
-        r = _ephem.at(rows, utc(ref))
-        hint = (r["ra"], r["dec"], float(ps.get("radius_deg", 10)))
+    scale_half, hint = _first_hint(out, rows, utc, ref, ps)
     rep.info(f"plate solving {len(frames)} frame{'s' if len(frames) != 1 else ''} with {Path(exe).name} ...")
     for i, p in enumerate(frames, 1):
         rep.progress(i, len(frames), "plate solving")
         out_d["tried"] += 1
         try:
             lum = lum_of(p)
-            w, msg = _ps.solve(exe, lum, Path(p).stem, workdir, scale_half=scale_half,
-                               ra_deg=hint[0] if hint else None, dec_deg=hint[1] if hint else None,
-                               radius_deg=hint[2] if hint else 180, timeout_s=float(ps.get("timeout_s", 180)),
-                               extra=extra)
+            w, msg = _solve_one(exe, lum, Path(p).stem, workdir, scale_half, hint, ps, extra)
         except Exception as e:  # noqa: BLE001
             w, msg = None, f"{type(e).__name__}: {e}"
         if w is None:
@@ -153,8 +164,7 @@ def _check_comet_position(lim, out_d, ps, ref, remeasure, res, rows, shape_half,
             r = _ephem.at(rows, utc(p))
             mx, my = res[p]["comet"]["x"], res[p]["comet"]["y"]
             ra, dec = w.pix2world([mx, my])[0]
-            off[p] = np.array([((ra - r["ra"] + 180) % 360 - 180) * math.cos(math.radians(r["dec"])) * 60,
-                               (dec - r["dec"]) * 60])
+            off[p] = _sky_offset(ra, dec, r)
             pred[p] = r
         mo = _ephem.motion(pred[ref] if ref in pred else next(iter(pred.values())))
         shift, minutes = consensus(off, mo["pa_deg"], mo["speed_arcsec_min"] / 60, lim,
@@ -166,37 +176,44 @@ def _check_comet_position(lim, out_d, ps, ref, remeasure, res, rows, shape_half,
                 f"times: the camera clock looks {abs(minutes):.0f} min {'slow' if minutes > 0 else 'fast'} "
                 f"(set site.clock_offset_s to {minutes * 60:+.0f}, or check site.timezone)")
         for p, o in off.items():
-            d = float(math.hypot(*(o - shift)))
-            if d <= lim:
-                continue
-            w = out_d["wcs"][p]
-            r = pred[p]
-            # where the comet should be in this frame (allowing for a clock error)
-            ra_c = r["ra"] + shift[0] / 60 / max(math.cos(math.radians(r["dec"])), 1e-6)
-            dec_c = r["dec"] + shift[1] / 60
-            px = w.world2pix([ra_c % 360, dec_c])[0]
-            h, wd = shape_half
-            inside = 0 <= px[0] < wd and 0 <= px[1] < h
-            new = None
-            if inside and remeasure is not None:
-                new = remeasure(p, 2 * px + 0.5, lim * 60 / w.scale_arcsec)
-            if new is not None and new.get("ok"):
-                ra2, dec2 = w.pix2world([new["comet"]["x"], new["comet"]["y"]])[0]
-                o2 = np.array([((ra2 - r["ra"] + 180) % 360 - 180) * math.cos(math.radians(r["dec"])) * 60,
-                               (dec2 - r["dec"]) * 60])
-                if math.hypot(*(o2 - shift)) <= lim:
-                    out_d["remeasured"][p] = new
-                    out_d["notes"].append(f"{Path(p).name}: the bright object {d:.1f}' from {target} wasn't it; "
-                                          f"the comet found where it should be")
-                    continue
-            if inside:
-                why = (f"not the comet: the tracked object is {d:.1f}' from where {target} should be, and "
-                       "there is no coma there")
-            else:
-                why = (f"not the comet: {target} is outside this frame ({d:.1f}' from the tracked object, "
-                       "a star or planet framed by mistake?)")
-            out_d["drop"][p] = why
+            _check_frame(out_d, p, o, shift, pred[p], lim, shape_half, remeasure, target)
 
+
+def _sky_offset(ra: float, dec: float, r: dict) -> np.ndarray:
+    """(east, north) arcminutes from the ephemeris position r to (ra, dec)."""
+    return np.array([((ra - r["ra"] + 180) % 360 - 180) * math.cos(math.radians(r["dec"])) * 60, (dec - r["dec"]) * 60])
+
+
+def _check_frame(out_d, p, o, shift, r, lim, shape_half, remeasure, target) -> None:
+    """One frame of check 1: fine when its comet is within `lim` of where Horizons puts it (less the
+    clock shift); else the comet looked for where it should be, and the frame dropped when it isn't."""
+    d = float(math.hypot(*(o - shift)))
+    if d <= lim:
+        return
+    w = out_d["wcs"][p]
+    # where the comet should be in this frame (allowing for a clock error)
+    ra_c = r["ra"] + shift[0] / 60 / max(math.cos(math.radians(r["dec"])), 1e-6)
+    dec_c = r["dec"] + shift[1] / 60
+    px = w.world2pix([ra_c % 360, dec_c])[0]
+    h, wd = shape_half
+    inside = 0 <= px[0] < wd and 0 <= px[1] < h
+    new = None
+    if inside and remeasure is not None:
+        new = remeasure(p, 2 * px + 0.5, lim * 60 / w.scale_arcsec)
+    if new is not None and new.get("ok"):
+        ra2, dec2 = w.pix2world([new["comet"]["x"], new["comet"]["y"]])[0]
+        if math.hypot(*(_sky_offset(ra2, dec2, r) - shift)) <= lim:
+            out_d["remeasured"][p] = new
+            out_d["notes"].append(f"{Path(p).name}: the bright object {d:.1f}' from {target} wasn't it; "
+                                  f"the comet found where it should be")
+            return
+    if inside:
+        why = (f"not the comet: the tracked object is {d:.1f}' from where {target} should be, and "
+               "there is no coma there")
+    else:
+        why = (f"not the comet: {target} is outside this frame ({d:.1f}' from the tracked object, "
+               "a star or planet framed by mistake?)")
+    out_d["drop"][p] = why
 
 def _check_alignment(out_d, ps, ref, shape_half, star_m, wref):
     """Checks 2 and 3: the frames' alignment through the sky."""

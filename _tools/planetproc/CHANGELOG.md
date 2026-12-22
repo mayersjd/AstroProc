@@ -1,5 +1,159 @@
 # planetproc changelog
 
+## 1.13.2
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
+## 1.13.1
+
+- An overexposed capture is listed after the other captures of its night in `_processed/index.html`, marked **Overexposed** with its warning, so a better capture of the same night comes first; nothing is left out (#311).
+
+## 1.13.0
+
+- New `planetproc nights RESULT RESULT…`: derotated results of Mars from several nights are put on the
+planet's longitude and combined, with the disc's size, tilt and phase changing between nights. It writes
+the combined picture at the best night's view and a map of the ground the nights saw. Closes #315.
+
+## 1.12.31
+
+- Split the general and stacking options out of turning planetproc's command line into settings; it reads the command line the same (#104).
+
+## 1.12.30
+
+- Split reading one entry of a named section out of merging config sections; settings files load the same (#104).
+
+## 1.12.29
+
+- Split one step of the disc fit's Nelder-Mead search out of its loop; it fits the same discs (#104).
+
+## 1.12.28
+
+- Split saying what narrowed the planets down out of identifying the planet; it names the same planets (#104).
+
+## 1.12.27
+
+- Split the status messages and the outputs out of reporting a finished capture; it reports the same (#104).
+
+## 1.12.26
+
+- Split the work folder, the opening log line and the cleanup out of processing one capture; captures process and clean up the same (#104).
+
+## 1.12.25
+
+- Split the grain limits, the worst measure against them and the reached values out of keeping a finish no grainier than its reference; it finishes the same (#104).
+
+## 1.12.24
+
+- Split the results gallery's cards out of the page; the page reads the same (#104).
+
+## 1.12.23
+
+- Split how a planet reference averages its pairs into smaller steps; it averages them the same (#104).
+
+## 1.12.22
+
+- Split the planet finish's sharpening plan a little further; it plans the same sharpening (#104).
+
+## 1.12.21
+
+- Split which stacks can be combined across image scales into its own test; it picks the same stacks (#104).
+
+## 1.12.20
+
+- Split the fit command's reading of an earlier reference and its warnings; it fits and reports the same (#104).
+
+## 1.12.19
+
+- Internal: processing captures side by side is its own helper, with no change in the results or their order (part of #104).
+
+## 1.12.18
+
+- Internal: the finish's choice of the disc's target colour is its own helper, with no change in the colour chosen (part of #104).
+
+## 1.12.17
+
+- Internal: the timelapse's brightness matching and its central meridians each have their own helper, with no change in the timelapse (part of #104).
+
+## 1.12.16
+
+- Internal: combining across image scales measures each stack's blur and noise in its own helper, with no change in the stacks combined (part of #104).
+
+## 1.12.15
+
+- Internal: the check of one planet against the disc's size, shape and symmetry is its own helper, with no change in which planet is named (part of #104).
+
+## 1.12.14
+
+- Internal: the capture filter for --only, --planet, --kind and --match is its own helper, with no change in what is selected (part of #104).
+
+## 1.12.13
+
+- Internal: the truth calibration tool's per-mode verdict is its own helper, with no change in the result (part of #104).
+
+## 1.12.12
+
+- Split the atmospheric dispersion check into smaller steps; it reports the same (#104).
+
+## 1.12.11
+
+- Split the planet's apparent diameter lookup into smaller steps; it finds the same (#104).
+
+## 1.12.10
+
+- Split the process stage's reporting and library files into smaller steps; it runs the same (#104).
+
+## 1.12.9
+
+- Split the AutoStakkert hand-off's wait for the stack into smaller steps; it waits and reads the same (#104).
+
+## 1.12.8
+
+- Split the scan stage into smaller steps; it catalogues the same (#104).
+
+## 1.12.7
+
+- Split the single-file command into smaller steps; it runs the same (#104).
+
+## 1.12.6
+
+- Split the faithful finish's sharpening into smaller steps; it restores the same (#104).
+
+## 1.12.5
+
+- Split the pipeline command's setup into smaller steps; runs go the same way (#104).
+
+## 1.12.4
+
+- Split the limb fit into smaller steps; it fits the same (#104).
+
+## 1.12.3
+
+- Split the derotation's combine-at-a-time step into smaller helpers (no change in behaviour).
+
+## 1.12.2
+
+- The focal length check across a session (`session_focal`) split into writing the CSV, a session's summary and the warning (#104); its file, summary and warnings are unchanged.
+
+## 1.12.1
+
+- The finish's `post.process` split: the grain limit step and the saturation are functions of their own (#104); results are unchanged.
+
+## 1.12.0
+
+- No bright rim inside the planet's limb: just inside the edge the finish now stays below the stack's brightest nearby value, and the colours are lined up by the disc's outline when the correlation disagrees, so smooth discs no longer shift by a few pixels.
+
+## 1.11.0
+
+- The finish now reads whether the capture's gear setup has an ADC (atmospheric dispersion corrector) and, with a saved site and the capture time, the planet's altitude. With an ADC, a separation of the colours that it should have taken out is reported as a warning (the ADC may have been off or set for another altitude); without one, the faithful finish takes the length of the dispersion smear it undoes from the altitude rather than from the measured separation, which is a pixel or two off on smooth or noisy discs. The report's `dispersion` record gives the altitude, the separation expected without an ADC and the one measured (#316).
+
+## 1.10.0
+
+- A stack that comes without a noise image (AutoStakkert's or RegiStax's, finished with `post` or the AutoStakkert hand-off) is now finished against a noise image estimated from the sky around the planet: its texture and colour correlation from the sky, its level on the disc from the disc's finest detail against the sky's. Before, the finish measured the noise from the stack's own finest frequencies, which the alignment had already smoothed, so it sharpened grain. The log and the report (`noise_estimate`) say how it was measured; a crop with too little sky falls back as before. The estimate is only measured from, never saved as the stack's noise image (#312).
+
+## 1.9.0
+
+- A capture whose folder and file name don't say which planet it is (a file run on its own, or `Unknown` in `catalog.csv`) is now named from the capture time and the disc when only one planet fits: planets too close to the Sun or (with a saved site) below the horizon are ruled out, then those whose size at the setup's image scale, outline (Saturn's rings, the phase of Venus or Mercury) or symmetry doesn't match. The log and `result.json` (`planet_found`) say what told it, or which planets were left (#332).
+
 ## 1.8.0
 
 - Each capture's image scale and effective focal length, measured from the planet's size, now go into `_processed/focal_lengths.csv`, and a night whose focal length changed by more than 1 % across three or more captures with one setup is reported at the end of the run, as deepskyproc and eclipseproc do for frames.

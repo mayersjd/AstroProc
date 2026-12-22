@@ -159,6 +159,33 @@ def normalise(data: dict) -> dict:
     g["version"] = VERSION
     return g
 
+BACKUPS = 5          # copies of the file kept in _backup beside it, the newest (#29)
+
+
+def _back_up(p: Path, keep: int = BACKUPS) -> Path | None:
+    """Before a save: the file as it was, copied into the _backup folder beside it with the time in its name, so a
+    bad edit can be undone by hand; only the newest `keep` copies stay (#29). None when there was no file yet, it
+    is the same as the newest copy, or the copy couldn't be made (the save goes on: it never depends on this).
+    The same in gear.py and site.py, which AstroProc loads on their own, standard library only."""
+    import datetime as _dt
+    if not p.is_file():
+        return None
+    folder = p.parent / "_backup"
+    pattern = f"{p.stem}-*{p.suffix}"
+    try:
+        old = p.read_bytes()
+        copies = sorted(folder.glob(pattern))
+        if copies and copies[-1].read_bytes() == old:
+            return None
+        folder.mkdir(exist_ok=True)
+        dest = folder / f"{p.stem}-{_dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}{p.suffix}"
+        dest.write_bytes(old)
+        for gone in sorted(folder.glob(pattern))[:-keep]:
+            gone.unlink()
+    except OSError:
+        return None
+    return dest
+
 
 def save(gear: dict, path: str | Path | None = None) -> Path:
     """Check and write the gear file (atomically). Raises ValueError listing the problems."""
@@ -173,6 +200,7 @@ def save(gear: dict, path: str | Path | None = None) -> Path:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(g, f, indent=2, ensure_ascii=False)
             f.write("\n")
+        _back_up(p)
         os.replace(tmp, p)
     except BaseException:
         try:
@@ -257,9 +285,9 @@ def _part_problems(g: dict) -> list[str]:
     return out
 
 
-def _setup_problems(s: dict, have: dict[str, set]) -> list[str]:
+def _missing_parts(s: dict, have: dict[str, set], n: str) -> list[str]:
+    """Parts a setup names that are not in the file's own part lists."""
     out: list[str] = []
-    n = s["name"]
     if s.get("camera") not in have["cameras"]:
         out.append(f"setup {n}: camera {s.get('camera')!r} is not in your cameras")
     if s.get("optic") not in have["optics"]:
@@ -271,6 +299,12 @@ def _setup_problems(s: dict, have: dict[str, set]) -> list[str]:
         for f in s.get(key) or []:
             if f not in have["filters"]:
                 out.append(f"setup {n}: {what} entry {f!r} is not in your filters")
+    return out
+
+
+def _setup_problems(s: dict, have: dict[str, set]) -> list[str]:
+    n = s["name"]
+    out = _missing_parts(s, have, n)
     both = sorted(set(s.get("filters") or []) & set(s.get("wheel") or []))
     if both:
         out.append(f"setup {n}: {', '.join(both)} cannot be both always in the light path and on the wheel")
@@ -333,24 +367,34 @@ _TYPE_WORDS = {"text": "text", "bool": "true or false", "number": "a number", "t
 TOP_KEYS = ("version",) + PARTS + ("setups", "folders")
 
 
+def _is_number(value) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+
+
+_TYPE_CHECKS = {
+    "text": lambda v: isinstance(v, str),
+    "bool": lambda v: isinstance(v, bool),
+    "number": _is_number,
+    "texts": lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v),
+}
+
+
+def _fits_pair(value, kind: str) -> bool:
+    """Two numbers; a range's second may be null (no upper end)."""
+    if not isinstance(value, list) or len(value) != 2:
+        return False
+    last = (None,) if kind == "range" else ()
+    return all(_fits_type(x, "number") and x is not None for x in value[:1]) and \
+        (value[1] in last or _fits_type(value[1], "number"))
+
+
 def _fits_type(value, kind: str) -> bool:
     if value is None:
         return kind not in ("bool", "texts")       # an empty number, text or pair is the same as leaving it out
-    if kind == "text":
-        return isinstance(value, str)
-    if kind == "bool":
-        return isinstance(value, bool)
-    if kind == "number":
-        return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
-    if kind == "texts":
-        return isinstance(value, list) and all(isinstance(x, str) for x in value)
     if kind in ("pair", "range"):
-        if not isinstance(value, list) or len(value) != 2:
-            return False
-        last = (None,) if kind == "range" else ()
-        return all(_fits_type(x, "number") and x is not None for x in value[:1]) and \
-            (value[1] in last or _fits_type(value[1], "number"))
-    return True
+        return _fits_pair(value, kind)
+    check = _TYPE_CHECKS.get(kind)
+    return check(value) if check else True
 
 
 def _shown(value) -> str:
@@ -1365,28 +1409,34 @@ def gear_offers(gear: dict, sightings, dismissed=()) -> list[dict]:
     return offers
 
 
-def apply_offer(gear: dict, offer: dict) -> dict:
-    """Add an offer's entries (gear_offers) to gear, in place: a camera or optic already there (added by an
-    earlier offer) is reused, a name taken gets " (2)". Returns {part: [the names added]}."""
-    added: dict = {"cameras": [], "optics": [], "setups": []}
-    rename: dict = {}
-    for part in ("cameras", "optics"):
-        gear.setdefault(part, [])
-        for e in (offer.get("add") or {}).get(part, []):
-            if part == "cameras":
-                have = [c for c in camera_for_model(gear, offer.get("camera") or e.get("name", ""))
-                        if not c.get("retired")]
-            else:
-                have = [o for o in gear[part] if o.get("name") == e.get("name") and o.get("kind") == e.get("kind")
-                        and _num(o.get("focal_mm")) == _num(e.get("focal_mm"))]
-            if have:
-                rename[(part, e["name"])] = have[0]["name"]
-                continue
-            new = json.loads(json.dumps(e))
-            new["name"] = _unique_name(gear, part, e["name"])
-            rename[(part, e["name"])] = new["name"]
-            gear[part].append(new)
-            added[part].append(new["name"])
+def _already_there(gear: dict, part: str, e: dict, offer: dict) -> list[dict]:
+    """apply_offer: the gear's entries that an offered camera or optic would duplicate (a camera of the
+    same model still in use; an optic of the same name, kind and focal length)."""
+    if part == "cameras":
+        return [c for c in camera_for_model(gear, offer.get("camera") or e.get("name", "")) if not c.get("retired")]
+    return [o for o in gear[part] if o.get("name") == e.get("name") and o.get("kind") == e.get("kind")
+            and _num(o.get("focal_mm")) == _num(e.get("focal_mm"))]
+
+
+def _add_part(gear: dict, offer: dict, part: str, added: dict, rename: dict) -> None:
+    """apply_offer: the offer's cameras or optics into gear, reusing one already there; `rename` maps
+    each offered name to the name it has in gear."""
+    gear.setdefault(part, [])
+    for e in (offer.get("add") or {}).get(part, []):
+        have = _already_there(gear, part, e, offer)
+        if have:
+            rename[(part, e["name"])] = have[0]["name"]
+            continue
+        new = json.loads(json.dumps(e))
+        new["name"] = _unique_name(gear, part, e["name"])
+        rename[(part, e["name"])] = new["name"]
+        gear[part].append(new)
+        added[part].append(new["name"])
+
+
+def _add_setups(gear: dict, offer: dict, added: dict, rename: dict) -> None:
+    """apply_offer: the offer's setups into gear, naming the camera and optic as gear has them; a setup
+    of the same camera and optic without accessories is not added twice."""
     gear.setdefault("setups", [])
     for s in (offer.get("add") or {}).get("setups", []):
         new = dict(s)
@@ -1398,4 +1448,14 @@ def apply_offer(gear: dict, offer: dict) -> dict:
         new["name"] = _unique_name(gear, "setups", f"{new['camera']} + {new['optic']}")
         gear["setups"].append(new)
         added["setups"].append(new["name"])
+
+
+def apply_offer(gear: dict, offer: dict) -> dict:
+    """Add an offer's entries (gear_offers) to gear, in place: a camera or optic already there (added by an
+    earlier offer) is reused, a name taken gets " (2)". Returns {part: [the names added]}."""
+    added: dict = {"cameras": [], "optics": [], "setups": []}
+    rename: dict = {}
+    for part in ("cameras", "optics"):
+        _add_part(gear, offer, part, added, rename)
+    _add_setups(gear, offer, added, rename)
     return added

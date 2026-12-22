@@ -180,6 +180,24 @@ def test_the_channels_offset():
     assert how in ("registered", "centroid") and abs(dx - 1.4) < 0.15 and abs(dy + 0.6) < 0.15
 
 
+def test_the_channels_offset_from_their_outlines():
+    """A channel whose brightness changes across the disc (here one side 15 % brighter, and darker
+    towards the limb than green): its centroid moves by pixels, its outline doesn't (#313)."""
+    yy, xx = np.mgrid[0:200, 0:200].astype(np.float32)
+
+    def disc(cx, ld, grad):
+        rr = np.hypot(xx - cx, yy - 100)
+        mu = np.sqrt(np.clip(1 - (rr / 60) ** 2, 0, 1))
+        d = np.where(rr < 60, (1 - ld * (1 - mu)) * (1 + grad * (xx - cx) / 60), 0).astype(np.float32)
+        return cv2.GaussianBlur(d, (0, 0), 2.5) + 0.02
+    g, r = disc(100.0, 0.5, 0.0), disc(100.7, 0.8, 0.15)
+    box = (20, 180, 20, 180)
+    (gx, gy), (rx, ry) = align.outline_centre(g, box), align.outline_centre(r, box)
+    assert abs(rx - gx - 0.7) < 0.1 and abs(ry - gy) < 0.1
+    assert abs(align._centroid(r, box)[0] - align._centroid(g, box)[0] - 0.7) > 2   # what it replaces
+    assert align.outline_centre(np.zeros((200, 200), np.float32), box) is None
+
+
 # ---------------------------------------------------------------------------------------- 0.19
 # A close-up of the Sun's or Moon's surface, no limb: a texture larger than the crop, a vignette
 # fixed to the sensor (it doesn't move with the texture), whole-frame jitter, a seeing warp that

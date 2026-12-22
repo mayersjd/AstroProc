@@ -8,6 +8,8 @@ masters each light group needs:
              each light from the hot/warm-pixel pattern (dark optimisation), else the exposure ratio)
   flat       calibrated by its dark flat (else bias, else the black level), each Bayer
              channel normalised to 1.0 at its 95th percentile, plus a mask of the usable field
+  synthetic flat  (calibrate.synthetic_flat, a group with no flat) the vignetting fitted to the lights'
+             own sky (astrocore.synthflat), approximate: marked so in calibration.json and the log
   hot        the bad-pixel map: hot pixels, cold pixels and dead rows and columns, from the dark
              (and the flat); a night with no dark uses the camera's stored map (else the hot
              pixels from the lights themselves)
@@ -225,19 +227,60 @@ def hot_from_dark(dark: np.ndarray, cfa, sigma: float) -> np.ndarray:
     return hot
 
 
+SPILL_SHARE = 0.25          # a frame buffer larger than this share of the free memory goes to a temporary file
+
+
+def _frames_buffer(shape, dtype, avail: float | None = None):
+    """(an array for several frames, the temporary folder holding it or None). In memory when it is
+    small next to the free memory; otherwise in a temporary file, which the system pages in as the
+    median reads it in bands, so large sensors don't hold every frame in memory at once. The values
+    are the same either way."""
+    import tempfile
+    from .resources import available_ram
+    need = float(np.prod(shape)) * np.dtype(dtype).itemsize
+    avail = available_ram() if avail is None else avail
+    if avail is None or need <= SPILL_SHARE * avail:
+        return np.empty(shape, dtype), None
+    spill = tempfile.TemporaryDirectory(prefix="astrocore_hot_")
+    return np.lib.format.open_memmap(Path(spill.name) / "frames.npy", mode="w+", dtype=dtype, shape=shape), spill
+
+
+def _drop_buffer(buf, spill) -> None:
+    """Remove the temporary file behind a spilled frame buffer (nothing for one in memory)."""
+    if spill is None:
+        return
+    mm = getattr(buf, "_mmap", None)
+    if mm is not None:
+        mm.close()                                  # Windows can't delete a file that is still mapped
+    spill.cleanup()
+
+
 def hot_from_lights(paths: list[str], calib_fn, cfa, sigma: float, n: int = 15) -> np.ndarray | None:
     """Hot pixels without a dark: in the median of several lights (stars drift between frames,
     so they fade), a pixel far above all eight same-colour neighbours."""
-    imgs = []
-    for p in _evenly(paths, n):
+    picks = _evenly(paths, n)
+    buf, spill = None, None                         # one block for all frames: no second copy to stack them
+    k = 0
+    for p in picks:
         try:
             m, meta = _frames.read_mosaic(Path(p))
         except Exception:  # noqa: BLE001
             continue
-        imgs.append(calib_fn(m, meta))
-    if len(imgs) < 5:
+        img = calib_fn(m, meta)
+        del m
+        if buf is None:
+            buf, spill = _frames_buffer((len(picks), *img.shape), img.dtype)
+        buf[k] = img
+        k += 1
+    if k < 5:
+        _drop_buffer(buf, spill)
         return None
-    med = np.median(np.stack(imgs), axis=0)
+    med = np.empty(buf.shape[1:], buf.dtype)
+    band = max(8, med.shape[0] // 32)               # in bands: the median's own copy stays small
+    for y0 in range(0, med.shape[0], band):
+        med[y0:y0 + band] = np.median(buf[:k, y0:y0 + band], axis=0)
+    _drop_buffer(buf, spill)
+    del buf
     hot = np.zeros(med.shape, bool)
     for _, sl in channel_slices(cfa).items():
         for s in sl:
@@ -461,27 +504,55 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     groups = {}
     for row in plan:
         g = row["group"]
-        info = _group_masters(row, entries, cs)
-        # bad pixels: hot, cold and dead lines from the dark (and flat); else the camera's stored map
-        flat_img = np.load(info["flat"]) if info["flat"] else None
-        flat_mask = np.load(info["flat_mask"]).astype(bool) if info["flat_mask"] else None
-        if info["dark"]:
-            hot = _bad_from_dark(row, info, entries, sets, cs, maps_dir, flat_img, flat_mask)
-        else:
-            hot = _bad_without_dark(row, info, entries, cs, cal, maps_dir, out, flat_img, flat_mask)
-        if hot is not None:
-            hp = cal / f"hot_{_slug(g)}.npy"
-            np.save(hp, hot.astype(np.uint8))
-            info["hot"] = str(hp)
-        if not info["flat"]:
-            info["notes"].append("no flat")
-        groups[g] = info
+        groups[g] = info = _group_calibration(row, entries, sets, cs, cal, maps_dir, out)
         rep.info(_group_line(g, info))
 
     index = {"version": 1, "groups": groups,
              "masters": {sid: {k: v for k, v in e.items() if k != "sources"} for sid, e in entries.items()}}
     write_json(cal / "calibration.json", index)
     return _calibrate_summary(entries, groups, cal, shared, maps_dir)
+
+
+def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path, maps_dir: Path, out: Path) -> dict:
+    """One light group's masters and its bad-pixel map: hot, cold and dead lines from the dark (and
+    flat), else the camera's stored map."""
+    info = _group_masters(row, entries, cs)
+    flat_img = np.load(info["flat"]) if info["flat"] else None
+    flat_mask = np.load(info["flat_mask"]).astype(bool) if info["flat_mask"] else None
+    if info["dark"]:
+        hot = _bad_from_dark(row, info, entries, sets, cs, maps_dir, flat_img, flat_mask)
+    else:
+        hot = _bad_without_dark(row, info, entries, cs, cal, maps_dir, out, flat_img, flat_mask)
+    if hot is not None:
+        hp = cal / f"hot_{_slug(row['group'])}.npy"
+        np.save(hp, hot.astype(np.uint8))
+        info["hot"] = str(hp)
+    if not info["flat"] and cs.get("synthetic_flat"):
+        _synthetic_flat(row["group"], info, cs, cal, out)
+    elif not info["flat"]:
+        info["notes"].append("no flat")
+    return info
+
+
+def _synthetic_flat(g: str, info: dict, cs: dict, cal: Path, out: Path) -> None:
+    """No flat, and calibrate.synthetic_flat on: the vignetting fitted to the lights' sky (astrocore.synthflat)
+    becomes the group's flat, marked approximate in info["synthetic_flat"] and its notes; or the note says
+    why there is none."""
+    from . import synthflat
+    lights = _group_lights(out, g)
+    calib = Calibrator(cal, info_override={g: info})
+    flat, found = synthflat.build(lights, lambda m, meta: calib.apply(m, g, meta)[0], _frames.read_mosaic)
+    info["synthetic_flat"] = found
+    if flat is None:
+        info["notes"].append(f"no flat; no synthetic flat either: {found['why']}")
+        return
+    fp, mp = cal / f"flat_synthetic_{_slug(g)}.npy", cal / f"flat_synthetic_{_slug(g)}_mask.npy"
+    np.save(fp, flat)
+    np.save(mp, (flat >= cs["flat_min_level"]).astype(np.uint8))
+    save_preview(flat, cal / "previews" / f"flat_synthetic_{_slug(g)}.png", "flat")
+    info["flat"], info["flat_mask"] = str(fp), str(mp)
+    info["notes"].append(f"{synthflat.NOTE}: fitted to {found['frames']} lights' sky, corners "
+                         f"{found['corner_fall']:.0%} darker")
 
 
 def _master_dest(where, sid: str, kind: str, key: str) -> Path:
@@ -687,7 +758,7 @@ def _group_line(g, info) -> str:
     """The log line for a light group: which masters it uses and its bad pixels."""
     return (f"{g}: bias {'yes' if info['bias'] else 'no'}, dark "
             f"{('scaled x%.3g' % info['dark_scale']) if info['dark_scale'] else ('yes' if info['dark'] else 'no')}, "
-            f"flat {'yes' if info['flat'] else 'no'}"
+            f"flat {('synthetic (approximate)' if info.get('synthetic_flat', {}).get('used') else 'yes') if info['flat'] else 'no'}"
             + (f", {int(np.load(info['hot']).sum())} bad pixels"
                + (f" ({info['bad_pixels']['from']})" if info.get("bad_pixels") else "") if info["hot"] else ""))
 
@@ -698,6 +769,7 @@ def _calibrate_summary(entries, groups, cal, shared, maps_dir) -> dict:
             "by_kind": {k: sum(e["kind"] == k for e in entries.values()) for k in ("bias", "dark", "flat")},
             "reused": sum(bool(e.get("reused")) for e in entries.values()),
             "groups": {g: {"bias": bool(i["bias"]), "dark": bool(i["dark"]), "flat": bool(i["flat"]),
+                           "synthetic_flat": bool((i.get("synthetic_flat") or {}).get("used")),
                            "bad_pixels": (i.get("bad_pixels") or {}).get("from")}
                        for g, i in groups.items()},
             "outputs": {"calibration": str(cal / "calibration.json"), "previews": str(cal / "previews"),
@@ -775,6 +847,17 @@ class Calibrator:
         g = self.groups.get(group, {})
         img = mosaic.astype(np.float32, copy=True)
         self.last_dark_k = None
+        self._subtract_dark(img, g, meta)
+        if cosmetic and g.get("hot"):
+            fix_hot(img, self._load(g["hot"]).astype(bool), meta["cfa"])
+        mask = None
+        if g.get("flat"):
+            mask = self._divide_flat(img, g)
+        return img, mask
+
+    def _subtract_dark(self, img: np.ndarray, g: dict, meta: dict) -> None:
+        """Take the dark (scaled, when optimised or scaled, over the bias), else the bias, else the
+        camera's black level off `img`, in place."""
         if g.get("dark") and g.get("bias") and (g.get("dark_optimise") or g.get("dark_scale")):
             bias = self._load(g["bias"])
             img -= bias
@@ -789,12 +872,11 @@ class Calibrator:
             img -= self._load(g["bias"])
         else:
             img -= float(np.mean(meta["black"]))
-        if cosmetic and g.get("hot"):
-            fix_hot(img, self._load(g["hot"]).astype(bool), meta["cfa"])
-        mask = None
-        if g.get("flat"):
-            flat = self._load(g["flat"])
-            mask = self._load(g["flat_mask"]).astype(bool) if g.get("flat_mask") else flat > 0.05
-            np.divide(img, flat, out=img, where=mask)
-            img[~mask] = 0.0
-        return img, mask
+
+    def _divide_flat(self, img: np.ndarray, g: dict) -> np.ndarray:
+        """Divide `img` by the group's flat in place, zeroing where the flat is unusable; the usable mask."""
+        flat = self._load(g["flat"])
+        mask = self._load(g["flat_mask"]).astype(bool) if g.get("flat_mask") else flat > 0.05
+        np.divide(img, flat, out=img, where=mask)
+        img[~mask] = 0.0
+        return mask

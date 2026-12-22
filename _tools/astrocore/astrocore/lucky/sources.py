@@ -47,20 +47,34 @@ def _ticks_to_unix(t):
 
 
 # --------------------------------------------------------------------------- SER
+def _read_ser_header(path, name):
+    """A SER file's 178-byte header: (colour id, width, height, bit depth, frame count,
+    (observer, instrument, telescope), UTC date ticks). `name` is the path as given, for the error."""
+    with open(path, "rb") as f:
+        hdr = f.read(178)
+    if len(hdr) < 178 or not hdr[:6].startswith(b"LUCAM-"):
+        raise ValueError(f"{name}: not a SER file")
+    (_lu, color, _le, w, h, depth, n) = struct.unpack("<7i", hdr[14:42])
+    names = tuple(hdr[a:b].split(b"\0")[0].decode("latin1").strip()
+                  for a, b in ((42, 82), (82, 122), (122, 162)))
+    _dt_local, dt_utc = struct.unpack("<2q", hdr[162:178])
+    return color, w, h, depth, n, names, dt_utc
+
+
+def _ser_colour(color, bayer_override):
+    """A SER colour id's Bayer pattern (or the override) and its RGB/BGR order, each None when not one."""
+    cfa = _SER_COLOR.get(color)
+    bayer = bayer_override or (cfa if cfa in ("RGGB", "GRBG", "GBRG", "BGGR") else None)
+    return bayer, (cfa if cfa in ("RGB", "BGR") else None)
+
+
 class SerSource:
     kind = "ser"
 
     def __init__(self, path, bayer_override=None):
         self.path = Path(path)
-        with open(self.path, "rb") as f:
-            hdr = f.read(178)
-        if len(hdr) < 178 or not hdr[:6].startswith(b"LUCAM-"):
-            raise ValueError(f"{path}: not a SER file")
-        (_lu, color, le, w, h, depth, n) = struct.unpack("<7i", hdr[14:42])
-        self.observer = hdr[42:82].split(b"\0")[0].decode("latin1").strip()
-        self.instrument = hdr[82:122].split(b"\0")[0].decode("latin1").strip()
-        self.telescope = hdr[122:162].split(b"\0")[0].decode("latin1").strip()
-        dt_local, dt_utc = struct.unpack("<2q", hdr[162:178])
+        color, w, h, depth, n, names, dt_utc = _read_ser_header(self.path, path)
+        self.observer, self.instrument, self.telescope = names
         self.width, self.height, self.depth = w, h, depth
         self.color_id = color
         planes = 3 if color in (100, 101) else 1
@@ -73,9 +87,7 @@ class SerSource:
             n = int(avail)
         self.n_frames = int(n)
         self.channels = planes
-        cfa = _SER_COLOR.get(color)
-        self.bayer = bayer_override or (cfa if cfa in ("RGGB", "GRBG", "GBRG", "BGGR") else None)
-        self._rgb_order = cfa if cfa in ("RGB", "BGR") else None
+        self.bayer, self._rgb_order = _ser_colour(color, bayer_override)
         # Most writers (SharpCap, FireCapture) store 16-bit little-endian whatever the flag says.
         dtype = np.dtype("<u2") if bpp == 2 else np.dtype("u1")
         shape = (self.n_frames, h, w, planes) if planes == 3 else (self.n_frames, h, w)
@@ -168,28 +180,36 @@ class RawAviSource:
                 f.seek(pos + 8)
                 self._walk(pos + 12, pos + 8 + csz)
             elif cid == b"strh":
-                d = f.read(min(csz, 56))
-                if d[:4] == b"vids" and len(d) >= 28:
-                    scale, rate = struct.unpack("<2I", d[20:28])
-                    if scale:
-                        self.fps = rate / scale
+                self._stream_header(f.read(min(csz, 56)))
             elif cid == b"strf" and self.width is None:
-                d = f.read(min(csz, 40))
-                if len(d) >= 16:
-                    _bs, w, hgt, _pl, bc = struct.unpack("<IiiHH", d[:16])
-                    comp = d[16:20] if len(d) >= 20 else b"\0\0\0\0"
-                    if comp not in (b"\0\0\0\0", b"Y800", b"Y8  ", b"GREY", b"Y16 "):
-                        raise ValueError(f"compressed AVI ({comp!r})")
-                    self.width, self.bitcount = w, bc
-                    self.height = abs(hgt)
-                    self.bottom_up = hgt > 0 and comp == b"\0\0\0\0"
-                    if bc not in (8, 16):
-                        raise ValueError(f"unsupported AVI bit depth {bc}")
+                self._stream_format(f.read(min(csz, 40)))
             elif cid[2:4] in (b"db", b"dc") and self.width:
                 stride = ((self.width * self.bitcount // 8) + 3) & ~3
                 if csz >= stride * self.height:
                     self._offsets.append(pos + 8)
             pos += 8 + csz + (csz & 1)
+
+    def _stream_header(self, d: bytes) -> None:
+        """A stream header (strh): the video stream's frame rate."""
+        if d[:4] == b"vids" and len(d) >= 28:
+            scale, rate = struct.unpack("<2I", d[20:28])
+            if scale:
+                self.fps = rate / scale
+
+    def _stream_format(self, d: bytes) -> None:
+        """The video stream's format (strf, a BITMAPINFOHEADER): its size and bit depth; raises ValueError
+        for a compressed AVI or a bit depth other than 8 or 16."""
+        if len(d) < 16:
+            return
+        _bs, w, hgt, _pl, bc = struct.unpack("<IiiHH", d[:16])
+        comp = d[16:20] if len(d) >= 20 else b"\0\0\0\0"
+        if comp not in (b"\0\0\0\0", b"Y800", b"Y8  ", b"GREY", b"Y16 "):
+            raise ValueError(f"compressed AVI ({comp!r})")
+        self.width, self.bitcount = w, bc
+        self.height = abs(hgt)
+        self.bottom_up = hgt > 0 and comp == b"\0\0\0\0"
+        if bc not in (8, 16):
+            raise ValueError(f"unsupported AVI bit depth {bc}")
 
     def timestamps(self):
         return None
@@ -456,19 +476,30 @@ def _num(s):
     return float(m.group()) if m else None
 
 
+def _exposure_ms(exp) -> float | None:
+    """A settings file's exposure in milliseconds ("12.5ms", "0.5s", or a plain number of ms)."""
+    exp_ms = _num(exp)
+    if exp_ms is not None and exp and "s" in exp and "ms" not in exp:
+        exp_ms *= 1000.0
+    return exp_ms
+
+
+def _first_given(d: dict, keys) -> str | None:
+    """The first of `keys` the settings give a value for."""
+    for k in keys:
+        if d.get(k):
+            return d.get(k)
+    return None
+
+
 def settings_summary(d):
     """Normalise a SharpCap/FireCapture settings dict to a few common fields."""
     if not d:
         return {}
-    gain = _num(d.get("Gain"))
-    exp = d.get("Exposure") or d.get("Shutter")
-    exp_ms = _num(exp)
-    if exp_ms is not None and exp and "s" in exp and "ms" not in exp:
-        exp_ms *= 1000.0
     out = {
         "camera": d.get("Camera"),
-        "gain": gain,
-        "exposure_ms": exp_ms,
+        "gain": _num(d.get("Gain")),
+        "exposure_ms": _exposure_ms(d.get("Exposure") or d.get("Shutter")),
         "colour_space": d.get("Colour Space") or d.get("ColorSpace"),
         "temperature_c": _num(d.get("Temperature")),
         "frame_count": _num(d.get("FrameCount")),
@@ -476,8 +507,7 @@ def settings_summary(d):
         "start_utc": d.get("StartCapture"),
         "end_utc": d.get("EndCapture"),
         "frame_type": d.get("FrameType"),
-        "filter": (d.get("Filter") or d.get("FilterWheel") or d.get("Filter Wheel") or d.get("FilterName")
-                   or None),
+        "filter": _first_given(d, ("Filter", "FilterWheel", "Filter Wheel", "FilterName")),
     }
     return {k: v for k, v in out.items() if v is not None}
 
@@ -522,14 +552,19 @@ def write_ser(path, frames, bayer=None, instrument="planetproc", times=None, obs
         if times is not None and len(times) == n:
             f.write((np.asarray(times, np.float64) * 1e7 + _NET_EPOCH_TICKS).astype("<i8").tobytes())
         f.seek(0)
-        hdr = b"LUCAM-RECORDER" + struct.pack("<7i", 0, color or 0, 0, w or 0, h or 0, depth or 8, n)
-        hdr += observer.encode("latin1", "replace")[:40].ljust(40, b"\0") + \
-            instrument.encode("latin1", "replace")[:40].ljust(40, b"\0")
-        hdr += b"".ljust(40, b"\0")
-        t0 = int(times[0] * 1e7 + _NET_EPOCH_TICKS) if times is not None and n else 0
-        hdr += struct.pack("<2q", t0, t0)
-        f.write(hdr)
+        f.write(_ser_header_bytes(color, w, h, depth, n, observer, instrument, times))
     return path, n
+
+
+def _ser_header_bytes(color, w, h, depth, n, observer, instrument, times):
+    """The 178-byte SER header for what write_ser wrote (zeros where no frame came), dated by the
+    first frame's time when `times` is given."""
+    hdr = b"LUCAM-RECORDER" + struct.pack("<7i", 0, color or 0, 0, w or 0, h or 0, depth or 8, n)
+    hdr += observer.encode("latin1", "replace")[:40].ljust(40, b"\0") + \
+        instrument.encode("latin1", "replace")[:40].ljust(40, b"\0")
+    hdr += b"".ljust(40, b"\0")
+    t0 = int(times[0] * 1e7 + _NET_EPOCH_TICKS) if times is not None and n else 0
+    return hdr + struct.pack("<2q", t0, t0)
 
 
 # --------------------------------------------------------------------------- shared helpers
@@ -650,6 +685,36 @@ class RawSource:
 
 
 # --------------------------------------------------------------------------- FITS
+def _header_text(value) -> str | None:
+    """A FITS header value as trimmed text, or None when it is empty."""
+    return str(value or "").strip() or None
+
+
+def _fits_layout(path, hdr):
+    """A FITS header's axis lengths (NAXIS1 first) and whether it holds three colour planes
+    (a Bayer pattern means a mono cube instead); errors for no image or more than three axes."""
+    naxis = int(hdr.get("NAXIS", 0))
+    if naxis < 2:
+        raise ValueError(f"{path}: no image in the primary HDU")
+    dims = [int(hdr[f"NAXIS{i}"]) for i in range(1, naxis + 1)]
+    colour = naxis == 3 and dims[2] == 3 and not hdr.get("BAYERPAT")
+    if naxis > 3:
+        raise ValueError(f"{path}: unsupported FITS layout {dims}")
+    return dims, colour
+
+
+def _header_number(hdr, names) -> float | None:
+    """The first of `names` the header has, as a number (None when it has none, or the first it
+    has isn't a number)."""
+    for n in names:
+        if hdr.get(n) is not None:
+            try:
+                return float(hdr[n])
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
 class FitsSource:
     """FITS from astronomy cameras (SharpCap, FireCapture, ASIAIR, NINA ...): a file, a folder's files
     or a multi-frame cube (NAXIS3 frames of a mono or Bayer sensor). Mono frames stay mono (often
@@ -687,14 +752,8 @@ class FitsSource:
         shape0 = None
         for p in self.paths:
             hdr, off = self._readers.read_fits_header(p)
-            naxis = int(hdr.get("NAXIS", 0))
-            if naxis < 2:
-                raise ValueError(f"{p}: no image in the primary HDU")
-            dims = [int(hdr[f"NAXIS{i}"]) for i in range(1, naxis + 1)]
-            h, w = dims[1], dims[0]
-            colour = naxis == 3 and dims[2] == 3 and not hdr.get("BAYERPAT")
-            if naxis > 3:
-                raise ValueError(f"{p}: unsupported FITS layout {dims}")
+            dims, colour = _fits_layout(p, hdr)
+            naxis, h, w = len(dims), dims[1], dims[0]
             if shape0 is None:
                 shape0 = (h, w, colour)
             elif (h, w, colour) != shape0:
@@ -715,19 +774,13 @@ class FitsSource:
 
     @staticmethod
     def _meta(hdr):
-        m = {"camera": str(hdr.get("INSTRUME", "") or "").strip() or None,
-             "filter": str(hdr.get("FILTER", "") or "").strip() or None,
-             "frame_type": str(hdr.get("IMAGETYP", hdr.get("FRAMETYP", "")) or "").strip() or None,
-             "telescope": str(hdr.get("TELESCOP", "") or "").strip() or None}
+        m = {"camera": _header_text(hdr.get("INSTRUME", "")),
+             "filter": _header_text(hdr.get("FILTER", "")),
+             "frame_type": _header_text(hdr.get("IMAGETYP", hdr.get("FRAMETYP", ""))),
+             "telescope": _header_text(hdr.get("TELESCOP", ""))}
         for key, names in (("exposure_s", ("EXPTIME", "EXPOSURE")), ("gain", ("GAIN", "ISOSPEED")),
                            ("focal_mm", ("FOCALLEN",)), ("temperature_c", ("CCD-TEMP", "SET-TEMP"))):
-            for n in names:
-                if hdr.get(n) is not None:
-                    try:
-                        m[key] = float(hdr[n])
-                    except (TypeError, ValueError):
-                        pass
-                    break
+            m[key] = _header_number(hdr, names)
         return {k: v for k, v in m.items() if v is not None}
 
     def _map(self, k):

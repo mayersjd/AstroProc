@@ -66,18 +66,27 @@ def validate(finish: dict, defaults: dict, choices: dict) -> list[str]:
     if not isinstance(finish, dict) or not finish:
         return ["a preset needs at least one finish option"]
     for k, v in finish.items():
-        if k not in LOOK_KEYS:
-            problems.append(f"finish.{k} is not a look option (a preset holds only {', '.join(LOOK_KEYS)})")
-        elif k not in defaults:
-            problems.append(f"finish.{k} is not a setting of this tool")
-        elif f"finish.{k}" in choices and v not in choices[f"finish.{k}"]:
-            problems.append(f"finish.{k}: {v!r} is not one of {', '.join(map(str, choices[f'finish.{k}']))}")
-        elif k == "looks" and not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
-            problems.append("finish.looks must be a list of look names")
-        elif k != "looks" and defaults[k] is not None and not isinstance(defaults[k], str) \
-                and v is not None and not isinstance(v, (int, float)):
-            problems.append(f"finish.{k}: {v!r} must be a number")
+        why = _option_problem(k, v, defaults, choices)
+        if why:
+            problems.append(why)
     return problems
+
+
+def _option_problem(k: str, v, defaults: dict, choices: dict) -> str | None:
+    """What is wrong with one finish option of a preset; None when it is fine."""
+    if k not in LOOK_KEYS:
+        return f"finish.{k} is not a look option (a preset holds only {', '.join(LOOK_KEYS)})"
+    if k not in defaults:
+        return f"finish.{k} is not a setting of this tool"
+    if f"finish.{k}" in choices and v not in choices[f"finish.{k}"]:
+        return f"finish.{k}: {v!r} is not one of {', '.join(map(str, choices[f'finish.{k}']))}"
+    if k == "looks":
+        return None if isinstance(v, list) and all(isinstance(x, str) for x in v) else \
+            "finish.looks must be a list of look names"
+    if defaults[k] is not None and not isinstance(defaults[k], str) and v is not None \
+            and not isinstance(v, (int, float)):
+        return f"finish.{k}: {v!r} must be a number"
+    return None
 
 
 def _read(path: Path) -> list[dict]:

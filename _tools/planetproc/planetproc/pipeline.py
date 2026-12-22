@@ -20,7 +20,8 @@ from . import __version__
 from . import calibration as calib
 from astrocore.lucky import flats as lflats
 from . import catalog as catmod
-from . import combine, combine_scales, derotate, ephem, gearcheck, post, reference, report, runs, stack
+from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, identify, post, reference, report, runs, stack
+from . import stacknoise
 from astrocore import cover
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sources
@@ -67,11 +68,8 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
     out = Path(out or rec["output"])
     result, gear, cm = _new_result(rec, out, prev, gear)
     reused = dict(reused or {})
-    work = Path(combine_dir) if combine_dir else \
-        Path(cfg["general"].get("work_dir") or tempfile.gettempdir()) / f"planetproc_{uuid.uuid4().hex[:10]}"
-    cm_txt = ephem.central_meridian_text(cm)
-    prog.log(f"[{rec['planet']}] {rec['id']}  ({rec.get('n_frames')} frames, {rec.get('camera')}"
-             + (f", {cm_txt} mid-capture" if cm_txt else "") + ")")
+    work = _work_folder(cfg, combine_dir)
+    _say_capture(prog, rec, cm)
     held = {"src": None, "fs": None}          # what the cleanup below closes and releases
     try:
         early = _run_capture(held, rec, cfg, calibration, prog, out, result, reused, gear, horizons_dir,
@@ -81,14 +79,34 @@ def process_capture(rec, cfg, calibration=(), prog=None, keep_work=False, out=No
     except Exception as e:  # noqa: BLE001 - one bad capture must not stop the batch
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     finally:
-        if held["src"] is not None:
-            held["src"].close()
-        if held["fs"] is not None:
-            D.release(held["fs"])
-            held["fs"] = None
-        if not keep_work and not combine_dir and work.exists():
-            shutil.rmtree(work, ignore_errors=True)
+        _release_capture(held, work, keep_work, combine_dir)
     return _finish(result, out, t0, rec, cfg, reused)
+
+
+def _work_folder(cfg, combine_dir) -> Path:
+    """Where a capture's frames are extracted: the combine folder when it may be combined, else a new
+    folder in the work directory (or the system's temporary one)."""
+    return Path(combine_dir) if combine_dir else \
+        Path(cfg["general"].get("work_dir") or tempfile.gettempdir()) / f"planetproc_{uuid.uuid4().hex[:10]}"
+
+
+def _say_capture(prog, rec, cm) -> None:
+    """The log line that starts a capture: planet, id, frames, camera and the central meridian."""
+    cm_txt = ephem.central_meridian_text(cm)
+    prog.log(f"[{rec['planet']}] {rec['id']}  ({rec.get('n_frames')} frames, {rec.get('camera')}"
+             + (f", {cm_txt} mid-capture" if cm_txt else "") + ")")
+
+
+def _release_capture(held, work: Path, keep_work, combine_dir) -> None:
+    """process_capture's cleanup: close the source, release the frames, and delete the work folder
+    unless it is kept or is the combine folder."""
+    if held["src"] is not None:
+        held["src"].close()
+    if held["fs"] is not None:
+        D.release(held["fs"])
+        held["fs"] = None
+    if not keep_work and not combine_dir and work.exists():
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def _run_capture(held, rec, cfg, calibration, prog, out, result, reused, gear, horizons_dir, combine_dir, work, t0):
@@ -109,8 +127,9 @@ def _run_capture(held, rec, cfg, calibration, prog, out, result, reused, gear, h
         return _finish(result, out, t0, rec, cfg, reused)
     _attach_calibration(fs, master, hot, flat)
     result["extract"] = fs.info
+    lum = _find_planet(rec, fs, cfg, gear, result, prog) if identify.is_unknown(rec.get("planet")) else None
     # ---- gear check: the planet's measured size against the setup's image scale
-    if gear is not None and _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog):
+    if gear is not None and _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog, lum):
         return result
     out.mkdir(parents=True, exist_ok=True)
     D.best_frames_ser(SPEC, fs, cfg, rec, out, result, prog)
@@ -229,11 +248,42 @@ def _flat(rec, calibration, cfg, src, cal_dir, result, reused, prog):
     return flat
 
 
-def _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog) -> bool:
-    """The planet's measured disc against the gear's image scale. True when they disagree and the gear
-    isn't confirmed: the capture is held back (result's status GEAR_HELD)."""
+def _find_planet(rec, fs, cfg, gear, result, prog):
+    """No folder or file name gave the planet: find it from the capture time and the disc
+    (identify.py), and name the capture after it when only one planet fits. Returns the disc's
+    reference image, for the gear check."""
+    lum = gearcheck.reference_image(fs)
+    meas = gearcheck.measure_disc(lum) if lum is not None else None
+    if meas is not None:
+        meas = dict(meas, symmetry=identify.symmetry(lum))
+    start, stop = gearcheck.capture_time(rec)
+    mid = start + (stop - start) / 2 if start is not None else None
     try:
-        msg = gearcheck.disc_check(gear, rec, gearcheck.reference_image(fs),
+        from astrocore import site as _site
+        here = _site.get()
+    except (ValueError, OSError):
+        here = None
+    found = identify.identify(meas, (gear or {}).get("expected_scale_arcsec_px"), mid, here,
+                              cfg["general"]["targets"])
+    result["planet_found"] = found
+    prog.log(f"    planet: {identify.describe(found)}")
+    if found["planet"]:
+        rec["planet"] = result["planet"] = found["planet"]
+        cm = ephem.central_meridian_mid(rec["planet"], rec.get("start_utc"), rec.get("duration_s"))
+        if cm:
+            result["central_meridian"] = cm
+        if "size" in found["from"]:
+            result["warnings"].append(f"{found['planet']} was found from its size at the setup's image scale, "
+                                      "so the gear check can't also check that scale")
+    return lum
+
+
+def _gear_held(gear, rec, fs, cfg, horizons_dir, result, prog, lum=None) -> bool:
+    """The planet's measured disc against the gear's image scale. True when they disagree and the gear
+    isn't confirmed: the capture is held back (result's status GEAR_HELD). `lum`: the disc's reference
+    image when it was made already."""
+    try:
+        msg = gearcheck.disc_check(gear, rec, lum if lum is not None else gearcheck.reference_image(fs),
                                    fs.info.get("median_saturated_fraction", 0.0), horizons_dir,
                                    bool(cfg["general"].get("use_horizons", True)))
     except Exception as e:  # noqa: BLE001 - a failed measurement must not stop the capture
@@ -306,18 +356,38 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
         sources.imwrite(out / NOISE_FILE, (noise / norm * 0.9).astype(np.float32))
     result["linear"] = {"stack": "stack_linear.tif", "noise": NOISE_FILE if noise is not None else None,
                         "scale": round(float(scale), 4), "lossy": bool(lossy)}
-    optics = optics_of(gear, result.get("start_utc") or result.get("date"))
-    final, prep = post.process(stacked, None if noise is None else noise.copy(),
+    optics = optics_of(gear, result.get("start_utc") or result.get("date"), planet, result.get("start_utc"),
+                       result.get("duration_s"))
+    measure_noise, estimated = _noise_for_finish(noise, stacked, prog)
+    final, prep = post.process(stacked, None if measure_noise is None else measure_noise.copy(),
                                planet_profile(ccfg, planet), ccfg, scale, prog.log, lossy=lossy, planet=planet,
                                optics=optics)
+    if estimated is not None:
+        prep["noise_estimate"] = estimated
     result["post"] = prep
     _overexposed_warning(result, prep)
+    _dispersion_warning(result, prep, prog)
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
     report.preview(best, stacked, final, out / "preview.jpg")
     if sres is not None:
         report.quality_plot(sres["quality"], sres["valid"], sres["used"], out / "quality.png")
     return final
+
+
+def _noise_for_finish(noise, img, prog):
+    """The noise the finish measures from: the stack's own noise image, else one estimated from the sky
+    around the planet (stacknoise.py: an AutoStakkert stack, a single picture, fewer than six frames).
+    Returns (noise or None, what the estimate measured or None when the stack had its own)."""
+    if noise is not None:
+        return noise, None
+    est, info = stacknoise.estimate(img)
+    if est is None:
+        prog.log(f"  noise: no noise image, and {info['reason']}; the finish measures it from the stack")
+    else:
+        prog.log("  noise: no noise image; estimated from the sky around the planet "
+                 f"({info['sky_px']} px)")
+    return est, info
 
 
 def _overexposed_warning(result, prep):
@@ -327,6 +397,14 @@ def _overexposed_warning(result, prep):
     if share and not any(str(w).startswith("overexposed") for w in warns):
         warns.append(f"overexposed: {share:.0%} of the disc is at its brightest value; "
                      "detail there cannot be recovered")
+
+
+def _dispersion_warning(result, prep, prog):
+    """Say when the colours stayed apart though the setup has an ADC (dispersion.py)."""
+    w = (prep.get("dispersion") or {}).get("warning")
+    if w:
+        result.setdefault("warnings", []).append(w)
+        prog.log(f"  dispersion: {w}")
 
 
 def _pct(share: float) -> str:
@@ -430,58 +508,85 @@ def _autostakkert_handoff(fs, rec, cfg, out, prog):
         res["autostakkert_launched"] = True
     wait = float(cfg["autostakkert"].get("wait_for_output_s") or 0)
     if wait > 0:
-        t_end = time.time() + wait
-        start = time.time()
-        while time.time() < t_end:
-            hits = [p for p in ser.parent.rglob("*.tif") if p.stat().st_mtime > start] + \
-                   [p for p in ser.parent.rglob("*.png") if p.stat().st_mtime > start]
-            if hits:
-                time.sleep(2)
-                img = sources._imread(max(hits, key=lambda p: p.stat().st_mtime))
-                if img is not None:
-                    a = img.astype(np.float32) / (65535.0 if img.dtype == np.uint16 else 255.0)
-                    if a.ndim == 3 and a.shape[2] == 4:
-                        a = a[..., :3]
-                    res.update(status="ok", _image=a, autostakkert_output=str(hits[0]))
-                    return res
-            time.sleep(5)
-        res.update(status="waiting", reason="AutoStakkert output not found before timeout")
-        return res
+        return _wait_for_autostakkert(ser, wait, res)
     res.update(status="handoff", reason="frames exported for AutoStakkert; run 'planetproc post' on its output")
     return res
 
 
+def _wait_for_autostakkert(ser: Path, wait: float, res: dict) -> dict:
+    """Wait up to `wait` seconds for AutoStakkert's stack (a new TIFF or PNG beside the SER) and take it in."""
+    t_end = time.time() + wait
+    start = time.time()
+    while time.time() < t_end:
+        hits = [p for p in ser.parent.rglob("*.tif") if p.stat().st_mtime > start] + \
+               [p for p in ser.parent.rglob("*.png") if p.stat().st_mtime > start]
+        if hits:
+            time.sleep(2)
+            a = _stack_image(max(hits, key=lambda p: p.stat().st_mtime))
+            if a is not None:
+                res.update(status="ok", _image=a, autostakkert_output=str(hits[0]))
+                return res
+        time.sleep(5)
+    res.update(status="waiting", reason="AutoStakkert output not found before timeout")
+    return res
+
+
+def _stack_image(path: Path):
+    """A stacked picture as floats 0..1 (an alpha channel dropped); None when it can't be read."""
+    img = sources._imread(path)
+    if img is None:
+        return None
+    a = img.astype(np.float32) / (65535.0 if img.dtype == np.uint16 else 255.0)
+    if a.ndim == 3 and a.shape[2] == 4:
+        a = a[..., :3]
+    return a
+
+
 # =========================================================================== stage: scan
-def stage_scan(cfg, rep: Reporter, only=None):
-    """Catalogue every capture and calibration file under the library (or only under `only`, a
-    folder inside it: the rest of the catalogue is kept). Returns the catalogue."""
-    out_root = catmod.out_root_of(cfg)
-    rep.stage_start("scan", total=None, text=f"cataloguing captures under {only or cfg['general']['root']}")
-    cat = catmod.scan(cfg, log=rep.say, progress=lambda d, t, m: rep.progress(d, t, m), only=only)
-    if only is not None and (out_root / "catalog.json").exists():
-        try:
-            old = json.loads((out_root / "catalog.json").read_text(encoding="utf-8"))
-            keep = [c for c in old.get("captures", [])
-                    if not any(catmod.within(f, only) for f in c.get("files", []))]
-            cat["captures"] = sorted(keep + cat["captures"], key=lambda c: c["id"])
-            cat["ignored"] = [i for i in old.get("ignored", []) if not catmod.within(i["file"], only)] + cat["ignored"]
-        except (OSError, ValueError, KeyError):
-            pass
-    catmod.apply_edits(cat, out_root, cfg["general"]["targets"])   # keep your catalog.csv edits
-    path = catmod.save_catalog(cat, out_root, rep.warning)
+def _keep_outside(cat, out_root, only) -> None:
+    """With `only`: the saved catalogue's captures and ignored files outside that folder kept beside the
+    new scan's (left as scanned when the saved catalogue can't be read)."""
+    if only is None or not (out_root / "catalog.json").exists():
+        return
+    try:
+        old = json.loads((out_root / "catalog.json").read_text(encoding="utf-8"))
+        keep = [c for c in old.get("captures", [])
+                if not any(catmod.within(f, only) for f in c.get("files", []))]
+        cat["captures"] = sorted(keep + cat["captures"], key=lambda c: c["id"])
+        cat["ignored"] = [i for i in old.get("ignored", []) if not catmod.within(i["file"], only)] + cat["ignored"]
+    except (OSError, ValueError, KeyError):
+        pass
+
+
+def _scan_summary(cat):
+    """The catalogue's counts, as the scan stage reports them, and its unreadable captures."""
     by_planet: dict = {}
     for c in cat["captures"]:
         by_planet[c["planet"]] = by_planet.get(c["planet"], 0) + 1
     done = sum(1 for c in cat["captures"] if c.get("results"))
     excluded = sum(1 for c in cat["captures"] if c.get("process") == "no")
     errors = [c for c in cat["captures"] if c.get("error")]
-    rep.info(f"Found {len(cat['captures'])} captures {by_planet}, {len(cat['calibration'])} calibration captures, "
-             f"{len(cat['ignored'])} ignored files; {done} already processed, {excluded} set to process = no.")
-    for c in errors:
-        rep.warning(f"unreadable capture {c['id']}: {c['error']}")
     summary = {"captures": len(cat["captures"]), "by_planet": by_planet, "calibration": len(cat["calibration"]),
                "ignored": len(cat["ignored"]), "already_processed": done, "excluded": excluded,
                "unreadable": len(errors)}
+    return summary, errors
+
+
+def stage_scan(cfg, rep: Reporter, only=None):
+    """Catalogue every capture and calibration file under the library (or only under `only`, a
+    folder inside it: the rest of the catalogue is kept). Returns the catalogue."""
+    out_root = catmod.out_root_of(cfg)
+    rep.stage_start("scan", total=None, text=f"cataloguing captures under {only or cfg['general']['root']}")
+    cat = catmod.scan(cfg, log=rep.say, progress=lambda d, t, m: rep.progress(d, t, m), only=only)
+    _keep_outside(cat, out_root, only)
+    catmod.apply_edits(cat, out_root, cfg["general"]["targets"])   # keep your catalog.csv edits
+    path = catmod.save_catalog(cat, out_root, rep.warning)
+    summary, errors = _scan_summary(cat)
+    rep.info(f"Found {summary['captures']} captures {summary['by_planet']}, {summary['calibration']} calibration "
+             f"captures, {summary['ignored']} ignored files; {summary['already_processed']} already processed, "
+             f"{summary['excluded']} set to process = no.")
+    for c in errors:
+        rep.warning(f"unreadable capture {c['id']}: {c['error']}")
     rep.stage_done(summary, {"catalog_csv": str(out_root / "catalog.csv"), "catalog_json": str(path),
                              "folder": str(out_root), "images": []})
     return cat
@@ -520,6 +625,28 @@ def _source_of(rec):
 def _capture_end(rep: Reporter, rec, res, out):
     """stage_done / capture_done / session_done for one capture (after it ran, here or in a worker)."""
     status = res.get("status")
+    _say_capture_status(rep, rec, res, status)
+    g = res.get("gear")
+    if g is not None:
+        rep.info(f"{rec['id']}: {gearcheck.summary(g)}")
+    images = [p for p in res.get("images", []) if Path(p).exists()]
+    summary = {k: res.get(k) for k in ("status", "reason", "planet", "elapsed_s")}
+    summary["frames"] = (res.get("stack") or {}).get("frames_contributing")
+    outputs = _done_outputs(res, out, images)
+    if g is not None:
+        summary["gear_setup"] = g.get("setup")
+        summary["gear_check"] = gearcheck.status(g)
+    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
+    rep.emit("capture_done", capture=rec["id"], status=status, output=str(out))
+    rep.session_done({"ok": "ok", "failed": "error", "no_target": "nothing", GEAR_HELD: "paused"}.get(status, status),
+                     out)
+    return images
+
+
+
+def _say_capture_status(rep: Reporter, rec, res, status) -> None:
+    """A finished capture's warnings, then its failure (with the stack trace of a fault), why nothing
+    was made, or that it was held back."""
     for w in res.get("warnings", []):
         rep.warning(w)
     if status == "failed":
@@ -531,25 +658,17 @@ def _capture_end(rep: Reporter, rec, res, out):
         rep.info(f"{rec['id']}: {res.get('reason')}")
     elif status == GEAR_HELD:
         rep.warning(f"{rec['id']}: held back, {res.get('reason')}")
-    g = res.get("gear")
-    if g is not None:
-        rep.info(f"{rec['id']}: {gearcheck.summary(g)}")
-    images = [p for p in res.get("images", []) if Path(p).exists()]
-    summary = {k: res.get(k) for k in ("status", "reason", "planet", "elapsed_s")}
-    summary["frames"] = (res.get("stack") or {}).get("frames_contributing")
+
+
+def _done_outputs(res, out, images) -> dict:
+    """A capture's outputs for stage_done: its folder, report and pictures, the cover, and what it left
+    for AutoStakkert!."""
     outputs = {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images}
     if cover.pick(images):
         outputs["cover"] = cover.pick(images)        # the finished picture (final.jpg first)
     if res.get("autostakkert_input"):
         outputs["autostakkert_input"] = res["autostakkert_input"]
-    if g is not None:
-        summary["gear_setup"] = g.get("setup")
-        summary["gear_check"] = gearcheck.status(g)
-    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
-    rep.emit("capture_done", capture=rec["id"], status=status, output=str(out))
-    rep.session_done({"ok": "ok", "failed": "error", "no_target": "nothing", GEAR_HELD: "paused"}.get(status, status),
-                     out)
-    return images
+    return outputs
 
 
 def _worker(args):
@@ -763,9 +882,16 @@ def _process_all(todo, cfg, rep, calibration, keep_work, reused, infos, hdir, cd
             results.append(res)
             folders[rec["id"]] = str(out)
         return results, images, folders
+    return _process_side_by_side(todo, workers, begin, cfg, rep, calibration, keep_work, reused, infos, hdir, cdirs)
+
+
+def _process_side_by_side(todo, workers: int, begin, cfg, rep, calibration, keep_work, reused, infos, hdir, cdirs):
+    """_process_all's captures processed by `workers` processes side by side, reported as each one
+    finishes: (results, images, folders), put back in the planned order."""
     from concurrent.futures import as_completed
 
     from astrocore import workers as _workers
+    results, folders = [], {}
     imgs_of: dict[str, list] = {}
     with _workers.pool(workers) as ex:      # spawned workers (Windows) get the main process's readers too
         futs = {ex.submit(_worker, (rec, cfg, calibration, keep_work, out, prev, reused, infos[rec["id"]],
@@ -785,7 +911,7 @@ def _process_all(todo, cfg, rep, calibration, keep_work, reused, infos, hdir, cd
     # in the planned order, not the order the workers finished in
     order = {rec["id"]: i for i, (rec, _, _) in enumerate(todo)}
     results.sort(key=lambda r: order.get(r.get("id"), len(order)))
-    images += [x for rec, _, _ in todo for x in imgs_of.get(rec["id"], [])]
+    images = [x for rec, _, _ in todo for x in imgs_of.get(rec["id"], [])]
     folders = {rec["id"]: folders[rec["id"]] for rec, _, _ in todo if rec["id"] in folders}
     return results, images, folders
 
@@ -859,11 +985,7 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
     infos = gear_checks([t[0] for t in todo], gear_choice, gear_confirmed, rep)
     todo, held = _hold_back(todo, infos, gear_confirmed, rep)
     hdir = horizons_cache(cfg) if library_outputs else None
-    if excluded:
-        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
-    if skipped:
-        rep.info(f"{len(skipped)} captures already have results (kept): use --reprocess to process them again "
-                 "into a new folder, or --overwrite to replace the newest result")
+    _say_left_out(rep, excluded, skipped)
     if not todo and not held:
         rep.warning("nothing to process")
         return "nothing", {"processed": 0, "skipped": len(skipped), "excluded": len(excluded)}, {}
@@ -873,18 +995,9 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
                                             hdir, cdirs)
     combined = _combine_all(todo, results, cgroups, croot, cfg, rep, mode, reused, keep_work, library_outputs,
                             out_override)
-    for crec, cres, cout in combined:
-        if cres.get("status") == "ok":
-            images += [p for p in cres.get("images", []) if Path(p).exists()]
-            folders[crec["id"]] = str(cout)
+    _add_combined(combined, images, folders)
     held_all = _note_gear(todo, results, held)
-    gallery, focal = None, {}
-    if library_outputs:
-        write_pause(cfg, [cid for cid, _m in held_all])
-        gallery = write_gallery(out_root)
-        focal = write_focal(out_root, results, rep)
-        catmod.save_catalog(cat, out_root, rep.warning)      # refresh results/latest columns
-        rep.info(f"Gallery: {gallery}")
+    gallery, focal = _library_files(cfg, cat, out_root, results, held_all, rep) if library_outputs else (None, {})
     status, summary = _summary(results, skipped, excluded, combined, held_all)
     if library_outputs and focal:
         summary["focal"] = focal
@@ -892,6 +1005,34 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
     if library_outputs:
         outputs.update(gallery=str(gallery), catalog_csv=str(out_root / "catalog.csv"))
     return status, summary, outputs
+
+
+def _say_left_out(rep: Reporter, excluded: list, skipped: list) -> None:
+    """Say how many captures are set to process = no and how many already have results."""
+    if excluded:
+        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
+    if skipped:
+        rep.info(f"{len(skipped)} captures already have results (kept): use --reprocess to process them again "
+                 "into a new folder, or --overwrite to replace the newest result")
+
+
+def _add_combined(combined: list, images: list, folders: dict) -> None:
+    """The combined captures' pictures and folders, beside the single captures' (in place)."""
+    for crec, cres, cout in combined:
+        if cres.get("status") == "ok":
+            images += [p for p in cres.get("images", []) if Path(p).exists()]
+            folders[crec["id"]] = str(cout)
+
+
+def _library_files(cfg, cat, out_root: Path, results, held_all, rep: Reporter):
+    """The library's own files after a run: the gear pause list, the gallery, the focal lengths and the
+    catalogue. Returns (gallery, focal lengths)."""
+    write_pause(cfg, [cid for cid, _m in held_all])
+    gallery = write_gallery(out_root)
+    focal = write_focal(out_root, results, rep)
+    catmod.save_catalog(cat, out_root, rep.warning)      # refresh results/latest columns
+    rep.info(f"Gallery: {gallery}")
+    return gallery, focal
 
 
 # =========================================================================== gallery
@@ -946,10 +1087,11 @@ def write_focal(out_root, results, rep: Reporter) -> dict:
     return summ
 
 
-def optics_of(gear, date=None):
-    """What the faithful finish needs from a gear record: the aperture (mm), the image scale
-    ("/px at the stack's native scale), Saturn's ring tilt (deg), and the year (for the planet's
-    Hubble curve of that year)."""
+def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
+    """What the finish needs from a gear record: the aperture (mm), the image scale ("/px at the
+    stack's native scale), Saturn's ring tilt (deg), the year (for the planet's Hubble curve of that
+    year), whether the setup has an ADC (None: no setup), and the planet's altitude at the capture's
+    middle with the site's elevation (dispersion.altitude; None without a time or a saved site)."""
     g = gear or {}
     year = None
     if date:
@@ -957,9 +1099,11 @@ def optics_of(gear, date=None):
             year = int(str(date)[:4])
         except ValueError:
             year = None
+    alt = dispersion.altitude(planet, start_utc, duration_s)
     return {"aperture_mm": g.get("aperture_mm"),
             "arcsec_px": g.get("measured_scale_arcsec_px") or g.get("expected_scale_arcsec_px"),
-            "ring_tilt_deg": g.get("saturn_ring_tilt_deg"), "year": year}
+            "ring_tilt_deg": g.get("saturn_ring_tilt_deg"), "year": year, "adc": g.get("adc"),
+            "altitude_deg": alt[0] if alt else None, "elevation_m": alt[1] if alt else None}
 
 
 def finish_inputs(image_path):
@@ -993,10 +1137,16 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
     if (not planet or planet == "Unknown") and res.get("planet"):
         planet = res["planet"]
     scale = float(lin.get("scale") or 1.0)
-    final, rep = post.process(a, noise, planet_profile(cfg, planet), cfg, scale, prog.log,
+    measure_noise, estimated = _noise_for_finish(noise, a, prog)
+    final, rep = post.process(a, measure_noise, planet_profile(cfg, planet), cfg, scale, prog.log,
                               lossy=bool(lin.get("lossy")), planet=planet,
-                              optics=optics_of(res.get("gear"), res.get("start_utc") or res.get("date")))
+                              optics=optics_of(res.get("gear"), res.get("start_utc") or res.get("date"), planet,
+                                               res.get("start_utc"), res.get("duration_s")))
+    if (rep.get("dispersion") or {}).get("warning"):
+        prog.log(f"  dispersion: {rep['dispersion']['warning']}")
     rep["noise_image"] = noise is not None
+    if estimated is not None:
+        rep["noise_estimate"] = estimated
     png, tif = _post_paths(Path(out_dir), Path(image_path).stem)
     sources.imwrite(png, to_uint8(final))
     sources.imwrite(tif, to_uint16(final))

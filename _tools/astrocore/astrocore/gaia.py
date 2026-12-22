@@ -33,21 +33,28 @@ def parse_vizier(text: str) -> list[dict]:
     hdr = next((i for i, ln in enumerate(lines) if "RA_ICRS" in ln), None)
     if hdr is None:
         return []
-    cols = [c.strip() for c in lines[hdr].split("\t")]
-    ix = {k: cols.index(k) for k in ("RA_ICRS", "DE_ICRS", "Gmag", "BP-RP") if k in cols}
-    out = []
-    for ln in lines[hdr + 1:]:
-        f = ln.split("\t")
-        try:
-            ra, de, g = float(f[ix["RA_ICRS"]]), float(f[ix["DE_ICRS"]]), float(f[ix["Gmag"]])
-        except (ValueError, IndexError, KeyError):
-            continue
-        try:
-            c = float(f[ix["BP-RP"]])
-        except (ValueError, IndexError, KeyError):
-            c = float("nan")
-        out.append({"ra": ra, "dec": de, "g": g, "bprp": c, "v": gaia_v(g, c) if math.isfinite(c) else float("nan")})
-    return out
+    ix = _vizier_columns(lines[hdr])
+    rows = [_vizier_row(ln.split("\t"), ix) for ln in lines[hdr + 1:]]
+    return [r for r in rows if r is not None]
+
+
+def _vizier_columns(header: str) -> dict:
+    """Where each column wanted is in the answer's header line."""
+    cols = [c.strip() for c in header.split("\t")]
+    return {k: cols.index(k) for k in ("RA_ICRS", "DE_ICRS", "Gmag", "BP-RP") if k in cols}
+
+
+def _vizier_row(f: list[str], ix: dict) -> dict | None:
+    """One star of the answer (its colour NaN when it has none); None without a position and magnitude."""
+    try:
+        ra, de, g = float(f[ix["RA_ICRS"]]), float(f[ix["DE_ICRS"]]), float(f[ix["Gmag"]])
+    except (ValueError, IndexError, KeyError):
+        return None
+    try:
+        c = float(f[ix["BP-RP"]])
+    except (ValueError, IndexError, KeyError):
+        c = float("nan")
+    return {"ra": ra, "dec": de, "g": g, "bprp": c, "v": gaia_v(g, c) if math.isfinite(c) else float("nan")}
 
 
 TILE_DEG = 1.25         # wider fields are asked for in cones of this radius: one 3-degree cone of Gaia

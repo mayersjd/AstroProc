@@ -114,7 +114,7 @@ Kept as it was.
 def test_numbers_follow_first_use_and_round_trip(tmp_path, lib):
     entries, strings = lib
     page = tmp_path / "page.md"
-    page.write_text(PAGE, encoding="utf-8")
+    page.write_text(PAGE, encoding="utf-8", newline="\n")
     p = R.build(page, entries, strings)
     assert p.problems == [] and p.keys == ["fried1978", "meeus1998-ch41"]
     assert "frames [[1](#ref-fried1978)], as the book says [[1](#ref-fried1978), [2](#ref-meeus1998-ch41)]." in p.new
@@ -123,11 +123,11 @@ def test_numbers_follow_first_use_and_round_trip(tmp_path, lib):
     assert "## References\n\nThese are the sources.\n\n1. <a id=\"ref-fried1978\"></a>D. L. Fried (1978)" in p.new
     assert "\n2. <a id=\"ref-meeus1998-ch41\"></a>J. Meeus (1998)" in p.new
     assert p.new.endswith("## After\n\nKept as it was.\n")
-    page.write_text(p.new, encoding="utf-8")
+    page.write_text(p.new, encoding="utf-8", newline="\n")
     again = R.build(page, entries, strings)                    # the output is its own source
     assert again.problems == [] and again.new == p.new
     # a new citation before the others renumbers the page
-    page.write_text(p.new.replace("# A page\n", "# A page\n\nFirst [@usno].\n"), encoding="utf-8")
+    page.write_text(p.new.replace("# A page\n", "# A page\n\nFirst [@usno].\n"), encoding="utf-8", newline="\n")
     third = R.build(page, entries, strings)
     assert "First [[1](#ref-usno)]" in third.new and "frames [[2](#ref-fried1978)]" in third.new
     assert "\n1. <a id=\"ref-usno\"></a>U.S. Naval Observatory" in third.new

@@ -16,6 +16,7 @@ from ..core.discovery import Tool
 from ..core.helpparse import MANAGED, OptionSpec
 from ..core.jobs import Job, build_args, quote_cmd
 from . import look
+from .settings_panel import setting_label
 from .common import (BASE_POINT_SIZE, MUTED, STATUS_COLOUR, ElidedLabel, FlowLayout, WrapLabel, breakable, muted, open_path,
                      relax_combo, scaled_font, set_applies, tool_glyph, tool_title, WrapCheckBox)
 
@@ -46,6 +47,7 @@ class RunPanel(QWidget):
     readme_requested = Signal(object)           # Tool: show its README in the Help tab
     library_requested = Signal()                # the first run's Choose library… (the main window asks for it)
     add_photos_requested = Signal()             # Add photos…: copy photos into the library (#479)
+    options_folded = Signal(bool)               # the form folded away during a run, or shown again (#136)
 
     def __init__(self, app_settings, config_provider, parent=None):
         super().__init__(parent)
@@ -57,8 +59,12 @@ class RunPanel(QWidget):
         self.library_gate = lambda: True       # the main window's: False while no library is chosen
         self._fields: list[_OptionField] = []
         self._fields_cmd: str | None = None
+        self._moved: list[str] = []              # the command's options that are settings (#843): their labels
+        self._moved_lost: dict[str, tuple[str, object]] = {}   # flag -> (label, value): once set on this tab,
+        #                                                         no longer passed; kept until forgotten
         self._restoring = False
         self._busy = False                     # a run is going (set_busy)
+        self.folded = False                    # the form is folded away to give the log room (#136)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -106,7 +112,7 @@ class RunPanel(QWidget):
         self.folder_btn.clicked.connect(lambda: self.tool and open_path(self.tool.folder, self))
         head.addWidget(self.folder_btn)
         self.readme_btn = QPushButton("README")
-        self.readme_btn.setToolTip("Read the tool's README in the Help tab: what it needs, its stages and settings")
+        self.readme_btn.setToolTip("Read the tool's README in AstroProc's help: what it needs, its stages and settings")
         self.readme_btn.clicked.connect(self._open_readme)
         head.addWidget(self.readme_btn)
         lay.addLayout(head)
@@ -294,8 +300,17 @@ class RunPanel(QWidget):
         # -- settings
         g5 = QGroupBox("Settings")
         g5l = QHBoxLayout(g5)
+        col = QVBoxLayout()
         self.settings_lab = WrapLabel()
-        g5l.addWidget(self.settings_lab, 1)
+        col.addWidget(self.settings_lab)
+        # the tool's own settings that its command line also takes as options (#843): edited on the Settings tab,
+        # named here so they can be found
+        self.moved_lab = WrapLabel()
+        self.moved_lab.setObjectName("muted")
+        self.moved_lab.hide()
+        self.moved_lab.linkActivated.connect(lambda _href: self._forget_moved())
+        col.addWidget(self.moved_lab)
+        g5l.addLayout(col, 1)
         eb2 = self.edit_btn = QPushButton("Edit settings…")
         eb2.clicked.connect(self.edit_settings.emit)
         g5l.addWidget(eb2)
@@ -314,6 +329,18 @@ class RunPanel(QWidget):
         # tab's page scrolled the bar out of view again at the minimum window
         btns = QHBoxLayout(self.action_bar)
         btns.setContentsMargins(9, 6, 9, 6)
+        # during a run the form folds away so the log has the room (#136); this brings it back, so that
+        # another run can still be set up and queued
+        self.fold_btn = QPushButton("Show options")
+        self.fold_btn.setToolTip("Show this tool's run options again, to change them and add another run to "
+                                 "the queue")
+        self.fold_btn.clicked.connect(lambda: self.fold(not self.folded))
+        btns.addWidget(self.fold_btn)
+        self.fold_lab = ElidedLabel("Folded while a run goes, to give the log room", min_width=40)
+        self.fold_lab.setObjectName("muted")
+        btns.addWidget(self.fold_lab, 1)
+        self.fold_btn.hide()
+        self.fold_lab.hide()
         btns.addStretch(1)
         self.queue_btn = QPushButton("Add to queue")
         self.queue_btn.setToolTip("Put this run at the end of the queue (Ctrl+Shift+Enter)")
@@ -397,16 +424,21 @@ class RunPanel(QWidget):
         elif first is not None and first <= cls.DESC_SHORT + 230:
             cut = first
         else:
-            # no sentence ends soon enough: stop at the last clause break (", " or ": " outside brackets)
-            depth, cut = 0, -1
-            for i, ch in enumerate(text[:cls.DESC_SHORT + 90]):
-                depth += (ch == "(") - (ch == ")")
-                if depth == 0 and ch in ",:" and text[i + 1:i + 2] == " " and i >= 60:
-                    cut = i
-            if cut < 0:
-                cut = text.rfind(" ", 0, cls.DESC_SHORT)
-            return text[:cut if cut > 60 else cls.DESC_SHORT].rstrip(" ,;:(") + "…"
+            return cls._clause_cut(text)
         return text[:cut].rstrip(";").rstrip() + ("." if text[cut - 1] == ";" else "")
+
+    @classmethod
+    def _clause_cut(cls, text: str) -> str:
+        """short_desc when no sentence ends soon enough: up to the last clause break (", " or ": " outside
+        brackets), else the last space, with "…"."""
+        depth, cut = 0, -1
+        for i, ch in enumerate(text[:cls.DESC_SHORT + 90]):
+            depth += (ch == "(") - (ch == ")")
+            if depth == 0 and ch in ",:" and text[i + 1:i + 2] == " " and i >= 60:
+                cut = i
+        if cut < 0:
+            cut = text.rfind(" ", 0, cls.DESC_SHORT)
+        return text[:cut if cut > 60 else cls.DESC_SHORT].rstrip(" ,;:(") + "…"
 
     def _set_desc(self, text: str, open_: bool = False) -> None:
         self._desc_full, self._desc_open = text, open_
@@ -423,18 +455,43 @@ class RunPanel(QWidget):
     def set_tool(self, tool: Tool | None) -> None:
         if self.tool is not None and not self._restoring:
             self._remember()
+        if self.folded and tool is not self.tool:
+            self.fold(False)              # another tool picked during a run: its options, to queue it (#136)
         self.tool = tool
         for w in (self.folder_btn, self.readme_btn):          # greyed with the reason, not hidden (principle 2)
             set_applies(w, tool is not None, PICK_TOOL)
         if tool is None:
-            set_applies(self.setup_btn, False, PICK_TOOL)
-            self.title.setText("Pick a tool on the left")
-            self.title_icon.hide()
-            self._set_desc("")
-            self.launcher_lab.setText("")
-            self._blank_form("Pick a tool on the left.")
-            self.error_box.hide()
+            self._no_tool()
             return
+        self._show_title(tool)
+        self._show_error(tool)
+        if not tool.ok:
+            self._blank_form(f"{tool_title(tool)} can't run yet: see the message at the top of this tab.")
+            self._apply_run_buttons()
+            return
+        self._form_applies(True)
+        self._apply_run_buttons()
+        title = tool_title(tool)
+        set_applies(self.edit_btn, bool(tool.settings), f"{title} has no settings to edit.")
+        self.input_hint.setText(_input_hint(tool))
+        self._restoring = True
+        self._fill_commands(tool, title)
+        self._restore()
+        self._restoring = False
+        self._command_changed()
+
+    def _no_tool(self) -> None:
+        """The tab with no tool picked."""
+        set_applies(self.setup_btn, False, PICK_TOOL)
+        self.title.setText("Pick a tool on the left")
+        self.title_icon.hide()
+        self._set_desc("")
+        self.launcher_lab.setText("")
+        self._blank_form("Pick a tool on the left.")
+        self.error_box.hide()
+
+    def _show_title(self, tool: Tool) -> None:
+        """The tool's icon, title and version, description, and the Python it runs with."""
         pm = look.pixmap(look.tool_icon(tool), 32, self)
         if pm is not None:
             self.title_icon.setPixmap(pm)
@@ -451,34 +508,24 @@ class RunPanel(QWidget):
         lab = tool.launcher.label if tool.launcher else "no Python found"
         self.launcher_lab.setText(f"runs with: {lab}")
         self.launcher_lab.setToolTip(" ".join(tool.launcher.argv) if tool.launcher else "")
-        if tool.error:
-            self.error_lab.setText(f"<b>{html.escape(tool_title(tool))} can't run yet.</b><br>"
-                                   f"{breakable(tool.error)}<br><br>"
-                                   + ("<b>What to do:</b> click <b>Set up environment…</b> above (needs internet, "
-                                      "a few minutes), or run setup in the AstroProc folder for every tool at once. "
-                                      "Then click <b>Reload tools</b>." if self._needs_setup()
-                                      else "<b>What to do:</b> fix the problem above (an old tool: update it to the "
-                                      "version that came with this AstroProc), then click <b>Reload tools</b>. The "
-                                      "tool's README (button above) says what it needs."))
-            self.error_box.show()
-        else:
+
+    def _show_error(self, tool: Tool) -> None:
+        """Why the tool can't run, and what to do about it; hidden when it can."""
+        if not tool.error:
             self.error_box.hide()
-        if not tool.ok:
-            self._blank_form(f"{tool_title(tool)} can't run yet: see the message at the top of this tab.")
-            self._apply_run_buttons()
             return
-        self._form_applies(True)
-        self._apply_run_buttons()
-        title = tool_title(tool)
-        set_applies(self.edit_btn, bool(tool.settings), f"{title} has no settings to edit.")
-        contains = ((tool.info or {}).get("input") or {}).get("contains", "")
-        contains = contains.replace("\\", os.sep)          # the tools write Windows paths ("Cameras\\")
-        if contains.lower().startswith("nothing is read"):
-            hint = contains[:1].upper() + contains[1:]       # astroplan: "Nothing is read: …", not "looks for: nothing"
-        else:
-            hint = f"{tool_title(tool)} looks for: {contains}" if contains else ""
-        self.input_hint.setText(hint)
-        self._restoring = True
+        self.error_lab.setText(f"<b>{html.escape(tool_title(tool))} can't run yet.</b><br>"
+                               f"{breakable(tool.error)}<br><br>"
+                               + ("<b>What to do:</b> click <b>Set up environment…</b> above (needs internet, "
+                                  "a few minutes; the tool is read again when it ends), or run setup in the "
+                                  "AstroProc folder for every tool at once and start AstroProc again." if self._needs_setup()
+                                  else "<b>What to do:</b> fix the problem above (an old tool: update it to the "
+                                  "version that came with this AstroProc), then start AstroProc again. The "
+                                  "tool's README (button above) says what it needs."))
+        self.error_box.show()
+
+    def _fill_commands(self, tool: Tool, title: str) -> None:
+        """The start stage, single stage and other command lists for the tool."""
         self.start_box.clear()
         self.start_box.addItems(tool.stages)
         self.stage_box.clear()
@@ -491,9 +538,6 @@ class RunPanel(QWidget):
         set_applies(self.other_row, bool(tool.extra_commands),
                     f"{title} has nothing to run outside its processing stages.")
         self.other_desc.setVisible(False)
-        self._restore()
-        self._restoring = False
-        self._command_changed()
 
     def _form_applies(self, on: bool, reason: str = "") -> None:
         """The form and the Run now / Add to queue bar below it are greyed (or not) together: the bar is
@@ -521,9 +565,27 @@ class RunPanel(QWidget):
         return bool(t and t.package is not None and (t.launcher is None or t.launcher.kind != "venv" or not t.ok))
 
     def set_busy(self, busy: bool) -> None:
-        """A run is going (or has just finished): what would start another one now is greyed."""
-        self._busy = bool(busy)
+        """A run is going (or has just finished): what would start another one now is greyed. When a run
+        starts the form folds away, to give the log the room; when the last one ends it comes back (#136)."""
+        was, self._busy = self._busy, bool(busy)
+        self.fold_btn.setVisible(self._busy)
+        if self._busy and not was:
+            self.fold(True)
+        elif not self._busy:
+            self.fold(False)
         self._apply_run_buttons()
+
+    def fold(self, on: bool) -> None:
+        """Fold the form away (the title, Add to queue and Run now stay), or show it again."""
+        on = bool(on) and self._busy
+        self.form_box.setVisible(not on)
+        self.fold_lab.setVisible(on)
+        self.fold_btn.setText("Show options" if on else "Hide options")
+        self.fold_btn.setToolTip("Show this tool's run options again, to change them and add another run to the "
+                                 "queue" if on else "Fold the run options away to give the log more room")
+        if on != self.folded:
+            self.folded = on
+            self.options_folded.emit(on)
 
     def _apply_run_buttons(self) -> None:
         t = self.tool
@@ -570,6 +632,19 @@ class RunPanel(QWidget):
         set_applies(self.start_box, is_run and has_from,
                     "Choose All stages to pick where to start." if has_from
                     else f"{name} always starts at its first stage.")
+        rp = self._review_state(is_run, name)
+        self._flag_rows_state(cmd, name, what_cmd)
+        self._choose_state(cmd, name, what_cmd)
+        self.stages_lab.setText("Stages: " + " → ".join(self.tool.stages)
+                                + ("    Review points: " + ", ".join(rp) if rp else ""))
+        self._other_desc_state(cmd)
+        if not self._restoring:
+            self._remember()
+        self._build_options(cmd)
+        self._changed()
+
+    def _review_state(self, is_run: bool, name: str) -> list[str]:
+        """The pause-at-review-points box for this command; returns the tool's review points."""
         rv = self.tool.option("run", "--review")
         rp = self.tool.review_points
         set_applies(self.review_cb, True)
@@ -578,6 +653,10 @@ class RunPanel(QWidget):
         set_applies(self.review_cb, rv is not None and is_run,
                     f"{name} has no review points to pause at." if rv is None
                     else "Pausing at the review points is for All stages only.")
+        return rp
+
+    def _flag_rows_state(self, cmd: str, name: str, what_cmd: str) -> None:
+        """The workers, overwrite, gear and site rows: each applies when the command takes its flag."""
         for w, flag, what in ((self.workers, "--workers", "a number of workers"),
                               (self.overwrite_cb, "--overwrite", "an overwrite option"),
                               (self.gear_row, "--gear-setup", "a gear setup"),
@@ -586,30 +665,31 @@ class RunPanel(QWidget):
         wo = self.tool.option(cmd, "--workers")
         if wo is not None:                                # what a worker is differs per tool (#119)
             self.workers.setToolTip(workers_tip(wo.help))
+
+    def _choose_state(self, cmd: str, name: str, what_cmd: str) -> None:
+        """The Choose button: on when the tool can list what it would process for this command."""
         spec = choose_spec(self.tool, cmd)
         set_applies(self.choose_btn, True)
         if spec is None:
             set_applies(self.choose_btn, False, f"{name} can't list what it would process for {what_cmd}, so there "
                                                 "is nothing to tick.")
-        else:
-            opt = next((f.spec.label for f in self._fields if spec["option"] in f.spec.flags), None)
-            self.choose_btn.setToolTip((spec.get("title") or "Choose") + ": list what the tool finds in this folder "
-                                       "and tick what to process" + (f" (fills {opt})" if opt else ""))
-        self.stages_lab.setText("Stages: " + " → ".join(self.tool.stages)
-                                + ("    Review points: " + ", ".join(rp) if rp else ""))
+            return
+        opt = next((f.spec.label for f in self._fields if spec["option"] in f.spec.flags), None)
+        self.choose_btn.setToolTip((spec.get("title") or "Choose") + ": list what the tool finds in this folder "
+                                   "and tick what to process" + (f" (fills {opt})" if opt else ""))
+
+    def _other_desc_state(self, cmd: str) -> None:
+        """The description of a command other than All stages, with its results and whether a folder is needed."""
         ex = self.tool.extra(cmd)
         self.other_desc.setVisible(ex is not None)
-        if ex is not None:
-            txt = ex.get("description") or ""
-            if ex.get("outputs"):
-                txt += f"  Results: {ex['outputs']}"
-            if not self.tool.root_required(cmd):
-                txt += "  (The folder is optional for this.)"
-            self.other_desc.setText(txt.strip())
-        if not self._restoring:
-            self._remember()
-        self._build_options(cmd)
-        self._changed()
+        if ex is None:
+            return
+        txt = ex.get("description") or ""
+        if ex.get("outputs"):
+            txt += f"  Results: {ex['outputs']}"
+        if not self.tool.root_required(cmd):
+            txt += "  (The folder is optional for this.)"
+        self.other_desc.setText(txt.strip())
 
     def _cmd_words(self, cmd: str) -> str:
         """A command in words, for a greyed control's reason: "a whole run", "the stack stage on its own", or an
@@ -627,6 +707,8 @@ class RunPanel(QWidget):
             self.opt_form.removeRow(0)
         self._fields = []
         self._fields_cmd = None
+        self._moved, self._moved_lost = [], {}
+        self._show_moved()
 
     def _build_options(self, cmd: str) -> None:
         self._clear_options()
@@ -634,6 +716,16 @@ class RunPanel(QWidget):
         specs = [o for o in self.tool.options.get(cmd, []) if not (set(o.flags) & MANAGED)]
         specs.sort(key=lambda o: not o.positional)      # the files a command works on come first (#159)
         saved = self.app_settings.tool_state(self.tool.name).get("options", {}).get(cmd, {})
+        # an option that only sets one of the tool's settings is edited on the Settings tab (#843), where the
+        # profiles keep it; the command line still takes it
+        setting = self.tool.setting_flags
+        moved = [o for o in specs if set(o.flags) & set(setting)]
+        specs = [o for o in specs if o not in moved]
+        self._moved = list(dict.fromkeys(self._setting_name(setting[next(f for f in o.flags if f in setting)])
+                                         for o in moved))
+        self._moved_lost = {o.flag: (o.label, saved[o.flag]) for o in moved
+                            if saved.get(o.flag) not in (None, "", False, [])}
+        self._show_moved()
         for spec in specs:
             f = self._field(spec)
             self._fields.append(f)
@@ -650,28 +742,74 @@ class RunPanel(QWidget):
             set_applies(self.opt_group, False, f"{tool_title(self.tool)} has no options of its own for "
                                                f"{self._cmd_words(cmd)}.")
 
+    def _forget_moved(self) -> None:
+        """Drop the values once given on this tab to options that are settings now (#843)."""
+        if self.tool and self._fields_cmd:
+            saved = self.app_settings.tool_state(self.tool.name).get("options", {}).get(self._fields_cmd, {})
+            for flag in self._moved_lost:
+                saved.pop(flag, None)
+        self._moved_lost = {}
+        self._show_moved()
+
+    def _setting_name(self, key: str) -> str:
+        """A setting as the Settings tab names it: "Finish > Orientation"."""
+        info = next((x for x in self.tool.settings if x.get("key") == key), {}) if self.tool else {}
+        sec, _, name = key.rpartition(".")
+        label = info.get("title") or setting_label(name or key)
+        return f"{setting_label(sec)} > {label}" if sec else label
+
+    def _show_moved(self) -> None:
+        """Under the settings line: which of the command's options are settings now (#843), and any value once
+        given one of them on this tab, which a run no longer passes."""
+        lab = getattr(self, "moved_lab", None)
+        if lab is None:
+            return
+        if not self._moved:
+            lab.hide()
+            return
+        text = "Set on the Settings tab: " + html.escape(", ".join(self._moved)) + "."
+        if self._moved_lost:
+            given = ", ".join(f"{label} ({'on' if v is True else v})" for label, v in self._moved_lost.values())
+            text += (f"<br><span style='color:{STATUS_COLOUR['paused']}'>Earlier set here and no longer passed: "
+                     + html.escape(given) + ". Set it on the Settings tab to keep it.</span> "
+                     "<a href='forget'>Forget</a>")
+        lab.setText(text)
+        lab.show()
+
     def _field(self, spec: OptionSpec) -> _OptionField:
         tip = spec.help + (f"\n({spec.metavar})" if spec.positional
                            else f"\n({spec.flag} {spec.metavar or ''})" if spec.flag else "")
         if spec.kind == "switch":
-            text = spec.help or spec.label
-            cb = WrapCheckBox(text[:1].upper() + text[1:])         # the tool's help as a label: sentence case
-            cb.setToolTip(spec.flag)
-            cb.toggled.connect(self._changed)
-            return _OptionField(spec, cb, lambda: True if cb.isChecked() else None,
-                                lambda v: cb.setChecked(bool(v)))
+            return self._switch_field(spec)
         if spec.kind == "choice":
-            box = relax_combo(QComboBox(), 12)
-            box.addItem("(Tool default)", None)
-            for c in spec.choices or []:
-                box.addItem(c, c)
-            box.setToolTip(tip)
-            box.currentIndexChanged.connect(self._changed)
+            return self._choice_field(spec, tip)
+        return self._text_field(spec, tip)
 
-            def set_choice(v, b=box):
-                i = b.findData(v)
-                b.setCurrentIndex(i if i >= 0 else 0)
-            return _OptionField(spec, box, lambda: box.currentData(), set_choice)
+    def _switch_field(self, spec: OptionSpec) -> _OptionField:
+        """A tick box for an option that takes no value."""
+        text = spec.help or spec.label
+        cb = WrapCheckBox(text[:1].upper() + text[1:])         # the tool's help as a label: sentence case
+        cb.setToolTip(spec.flag)
+        cb.toggled.connect(self._changed)
+        return _OptionField(spec, cb, lambda: True if cb.isChecked() else None,
+                            lambda v: cb.setChecked(bool(v)))
+
+    def _choice_field(self, spec: OptionSpec, tip: str) -> _OptionField:
+        """A list of the option's choices, with the tool's default first."""
+        box = relax_combo(QComboBox(), 12)
+        box.addItem("(Tool default)", None)
+        for c in spec.choices or []:
+            box.addItem(c, c)
+        box.setToolTip(tip)
+        box.currentIndexChanged.connect(self._changed)
+
+        def set_choice(v, b=box):
+            i = b.findData(v)
+            b.setCurrentIndex(i if i >= 0 else 0)
+        return _OptionField(spec, box, lambda: box.currentData(), set_choice)
+
+    def _text_field(self, spec: OptionSpec, tip: str) -> _OptionField:
+        """A text box (several values separated with ;), with Browse… for a folder or file."""
         w = QWidget()
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 0, 0, 0)
@@ -758,18 +896,14 @@ class RunPanel(QWidget):
 
     def _open_readme(self) -> None:
         if self.tool:
-            self.readme_requested.emit(self.tool)       # read inside AstroProc (the Help tab)
+            self.readme_requested.emit(self.tool)       # read inside AstroProc (the help window)
 
     # ---------------------------------------------------------------- job
     def build_job(self) -> Job | None:
         if not self.tool or not self.tool.ok:
             return None
         cmd = self.command()
-        options = {}
-        for f in self._fields:
-            v = f.get()
-            if v not in (None, "", []):
-                options[f.spec.flag] = v
+        options = self._field_options()
         label, cfg, dirty, problems = self.config_provider(self.tool)
         ex = self.tool.extra(cmd)
         return Job(tool=self.tool.name, command=cmd, root=self.root.text().strip(),
@@ -778,9 +912,22 @@ class RunPanel(QWidget):
                    review=self.review_cb.isChecked() and self.review_cb.isEnabled() and cmd == "run",
                    overwrite=self.overwrite_cb.isChecked() and self.overwrite_cb.isEnabled(),
                    workers=self.workers.value() or None, options=options, extra=self.extra.text(),
-                   gear_setup=(self.gear_box.currentData() or "auto") if self.tool.supports(cmd, "--gear-setup") else "",
-                   site_name=(self.site_box.currentData() or "auto") if self.tool.supports(cmd, "--site-name") else "",
+                   gear_setup=self._choice_for(self.gear_box, cmd, "--gear-setup"),
+                   site_name=self._choice_for(self.site_box, cmd, "--site-name"),
                    profile=label, config=cfg)
+
+    def _field_options(self) -> dict:
+        """The options filled in on the form ({flag: value}); empty fields left out."""
+        options = {}
+        for f in self._fields:
+            v = f.get()
+            if v not in (None, "", []):
+                options[f.spec.flag] = v
+        return options
+
+    def _choice_for(self, box, cmd: str, flag: str) -> str:
+        """The box's choice ("auto" when none) for an option the command takes; "" when it doesn't take it."""
+        return (box.currentData() or "auto") if self.tool.supports(cmd, flag) else ""
 
     def _changed(self, *_):
         if self._restoring or not self.tool or not self.tool.ok:
@@ -804,36 +951,51 @@ class RunPanel(QWidget):
             return
         if job.start_stage == (self.tool.stages[0] if self.tool.stages else None):
             job.start_stage = None
-        need_root = self.tool.root_required(job.command)
-        title = f"Run {tool_title(self.tool)}"
-        if not job.root and need_root:
-            QMessageBox.warning(self, title, "Choose the folder to process first: press Browse…, or Whole library.")
-            return
-        if job.root and not Path(job.root).exists():
-            QMessageBox.warning(self, title, f"The folder to process doesn't exist:\n{job.root}\n\nChoose another with "
-                                "Browse…, or press Whole library.")
-            return
-        # a file typed in Extra arguments, as the guide once said, still counts for a positional one
-        missing = [f.spec.label for f in self._fields if f.spec.required and f.get() in (None, "", [])
-                   and not (f.spec.positional and job.extra.strip())]
-        if missing:
-            QMessageBox.warning(self, title, f"Fill in {', '.join(missing)} under Tool options, then press "
-                                f"{'Run now' if now else 'Add to queue'} again.")
-            return
-        _, _, _, problems = self.config_provider(self.tool)
-        if problems:
-            r = QMessageBox.question(self, title, "Some settings can't be used:\n\n" + "\n".join(problems)
-                                     + "\n\nRun anyway (those settings keep their previous value)? To fix them, press "
-                                     "No and see the Settings tab.")
-            if r != QMessageBox.StandardButton.Yes:
-                return
-        if job.overwrite and QMessageBox.question(
-                self, "Overwrite results", "Write into the newest existing results folder, replacing what's there?") \
-                != QMessageBox.StandardButton.Yes:
+        if not self._job_ready(job, f"Run {tool_title(self.tool)}", now):
             return
         self._remember()
         self.app_settings.save()
         self.run_requested.emit(job, now)
+
+    def _job_ready(self, job: Job, title: str, now: bool) -> bool:
+        """Whether the job can go: its folder and required options are there, and the person agreed to any
+        settings that can't be used and to an overwrite."""
+        problem = self._folder_problem(job) or self._missing_problem(job, now)
+        if problem:
+            QMessageBox.warning(self, title, problem)
+            return False
+        return self._settings_ok(title) and self._overwrite_ok(job)
+
+    def _folder_problem(self, job: Job) -> str | None:
+        if not job.root and self.tool.root_required(job.command):
+            return "Choose the folder to process first: press Browse…, or Whole library."
+        if job.root and not Path(job.root).exists():
+            return (f"The folder to process doesn't exist:\n{job.root}\n\nChoose another with "
+                    "Browse…, or press Whole library.")
+        return None
+
+    def _missing_problem(self, job: Job, now: bool) -> str | None:
+        # a file typed in Extra arguments, as the guide once said, still counts for a positional one
+        missing = [f.spec.label for f in self._fields if f.spec.required and f.get() in (None, "", [])
+                   and not (f.spec.positional and job.extra.strip())]
+        if not missing:
+            return None
+        return (f"Fill in {', '.join(missing)} under Tool options, then press "
+                f"{'Run now' if now else 'Add to queue'} again.")
+
+    def _settings_ok(self, title: str) -> bool:
+        _, _, _, problems = self.config_provider(self.tool)
+        if not problems:
+            return True
+        r = QMessageBox.question(self, title, "Some settings can't be used:\n\n" + "\n".join(problems)
+                                 + "\n\nRun anyway (those settings keep their previous value)? To fix them, press "
+                                 "No and see the Settings tab.")
+        return r == QMessageBox.StandardButton.Yes
+
+    def _overwrite_ok(self, job: Job) -> bool:
+        return not job.overwrite or QMessageBox.question(
+            self, "Overwrite results",
+            "Write into the newest existing results folder, replacing what's there?") == QMessageBox.StandardButton.Yes
 
     # ---------------------------------------------------------------- remember choices per tool
     def remember(self) -> None:
@@ -858,6 +1020,8 @@ class RunPanel(QWidget):
             opts = st.setdefault("options", {})
             cmd = self._fields_cmd or self.command()
             opts[cmd] = {f.spec.flag: f.get() for f in self._fields if f.get() not in (None, "", [])}
+            if cmd == self._fields_cmd:     # a value once set here on what is a setting now: kept until forgotten
+                opts[cmd].update({flag: v for flag, (_label, v) in self._moved_lost.items()})
 
     def _restore(self) -> None:
         st = self.app_settings.tool_state(self.tool.name)
@@ -880,3 +1044,12 @@ class RunPanel(QWidget):
         self.site_box.setCurrentIndex(max(s, 0))
         self.extra.setText(st.get("extra", ""))
         self.overwrite_cb.setChecked(False)
+
+
+def _input_hint(tool: Tool) -> str:
+    """What the tool looks for in the folder, from its info; "" when it doesn't say."""
+    contains = ((tool.info or {}).get("input") or {}).get("contains", "")
+    contains = contains.replace("\\", os.sep)          # the tools write Windows paths ("Cameras\\")
+    if contains.lower().startswith("nothing is read"):
+        return contains[:1].upper() + contains[1:]       # astroplan: "Nothing is read: …", not "looks for: nothing"
+    return f"{tool_title(tool)} looks for: {contains}" if contains else ""

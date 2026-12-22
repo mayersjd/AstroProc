@@ -25,7 +25,8 @@ Three things are added to what RegiStax does. The boost is scaled per frequency 
 disc's signal stands above the noise there (noise from the difference of two half-stacks; without
 one, from the stack's own high-frequency floor), so a noisy stack is sharpened less instead of turning
 grainy. The limb cannot overshoot outwards: outside the limb the result is held within the values the
-stack has nearby (no bright halo, no dark moat in the sky), and the colour boost fades out at the limb
+stack has nearby (no bright halo, no dark moat in the sky), and just inside it below the stack's
+brightest nearby value (no bright rim), and the colour boost fades out at the limb
 (no coloured rim). A flat-topped (overexposed) disc and a lossy source (phone video) are sharpened
 less.
 """
@@ -34,7 +35,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from . import faithful, limbfit, look, reference
+from . import dispersion, faithful, limbfit, look, reference
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore.lucky.align import _centroid, rgb_shift  # noqa: F401
 from astrocore.lucky.sharpen import (_F_CENTERS, _F_EDGES, _ring_power, estimate_psf_sigma,  # noqa: F401
@@ -92,8 +93,7 @@ def limit_grain(lum, nlum, geo, strength, cut, k, targets):
     detail keep theirs. If that is not enough (a noise estimate that sees too little of the noise),
     the filter's cut-off is lowered, to no less than GRAIN_MIN_CUT of its value: the finest scales go.
     Returns (weights, k factor, cut, report); weights None when nothing needs doing or can be measured."""
-    limits = {key: allow * targets[key] for key, allow in (("grain", GRAIN_ALLOW), ("fine", FINE_ALLOW))
-              if targets.get(key)}
+    limits = _grain_limits(targets)
 
     def weights(factor):
         return signal_weight(lum, nlum, geo["inner"], k * factor)
@@ -102,28 +102,41 @@ def limit_grain(lum, nlum, geo, strength, cut, k, targets):
         return look.metrics(radial_filter(lum, sharpen_transfer(geo["sigma"], strength, c, w)),
                             geo["look"], geo["diameter"]) or {}
 
-    def excess(m):          # the worst of the measures against its limit; <= 1 is within
-        r = [m[key] / lim for key, lim in limits.items() if m.get(key)]
-        return max(r) if r else None
     m0 = measured(weights(1.0))
-    e0 = excess(m0)
+    e0 = _worst_excess(m0, limits)
     if e0 is None:
         return None, 1.0, cut, None
     rep = {key: {"limit": round(lim, 3), "measured": round(m0[key], 3)} for key, lim in limits.items() if m0.get(key)}
     if e0 <= 1.0:
         return None, 1.0, cut, rep
-    inv, e1, n = look.solve(lambda x: excess(measured(weights(1.0 / x))), 1.0, 1.0 / GRAIN_MAX_K, 1.0)
+    inv, e1, n = look.solve(lambda x: _worst_excess(measured(weights(1.0 / x)), limits), 1.0, 1.0 / GRAIN_MAX_K, 1.0)
     w = weights(1.0 / inv)
     rep.update({"noise_limit_factor": round(1.0 / inv, 1), "evaluations": n + 1})
     if e1 > 1.03:
-        cf, _, n2 = look.solve(lambda x: excess(measured(w, cut * x)), 1.0, GRAIN_MIN_CUT, 1.0)
+        cf, _, n2 = look.solve(lambda x: _worst_excess(measured(w, cut * x), limits), 1.0, GRAIN_MIN_CUT, 1.0)
         cut = cut * cf
         rep.update({"cut": round(cut, 2), "evaluations": n + n2 + 1})
-    m1 = measured(w, cut)
+    _note_reached(rep, limits, measured(w, cut))
+    return w, 1.0 / inv, cut, rep
+
+
+def _grain_limits(targets) -> dict:
+    """limit_grain's limits: GRAIN_ALLOW times the reference's grain and FINE_ALLOW times its fine, for those it has."""
+    return {key: allow * targets[key] for key, allow in (("grain", GRAIN_ALLOW), ("fine", FINE_ALLOW))
+            if targets.get(key)}
+
+
+def _worst_excess(m: dict, limits: dict):
+    """The worst of the measures against its limit (<= 1 is within); None when none was measured."""
+    r = [m[key] / lim for key, lim in limits.items() if m.get(key)]
+    return max(r) if r else None
+
+
+def _note_reached(rep: dict, limits: dict, m1: dict) -> None:
+    """Add what each limited measure reached after the change to limit_grain's report."""
     for key in limits:
         if key in rep:
             rep[key]["reached"] = round(m1[key], 3)
-    return w, 1.0 / inv, cut, rep
 
 
 FAITHFUL_TOP = 0.95
@@ -250,33 +263,85 @@ def _sharpen_report(halo, source, planet, optics, limb, h, d_true, share, ft, sn
     return rep
 
 
+RIM_DEPTH = 2.0                 # the band inside the limb held from a bright rim, in limb-blur sigmas
+
+
+def _hold_rim(new, old, sd, sig):
+    """Inside the limb, in a band RIM_DEPTH sigmas deep (fading out inwards), the sharpened image is
+    held below the brightest the stack has within 1.5 sigma. Sharpening the limb's step rings, and its
+    first lobe lands just inside the limb as a bright rim that isn't on the planet (#313); detail in
+    the band can still gain contrast up to its neighbourhood's brightest value."""
+    r = max(1, int(round(1.5 * sig)))
+    ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    w = np.clip((RIM_DEPTH * sig - sd) / sig, 0.0, 1.0) * (sd > -0.5 * sig)
+    if new.ndim == 3:
+        w = w[..., None]
+        hi = np.dstack([cv2.dilate(old[..., c], ker) for c in range(old.shape[2])])
+    else:
+        hi = cv2.dilate(old, ker)
+    return w * np.minimum(new, hi) + (1.0 - w) * new
+
+
 def _keep_sky(new, img, sd, sig):
     """Hold the limb, and keep the stack's sky beyond the limb's glow: it holds no detail, so the
     restoration's faint ripples off the bright limb don't show as rings around the planet."""
     if sd is not None:
-        new = hold_limb(new, img, sd, sig)
+        new = _hold_rim(hold_limb(new, img, sd, sig), img, sd, sig)
         w = np.clip((sd + 3.0 * sig) / (2.0 * sig), 0.0, 1.0)
         new = img + (w[..., None] if new.ndim == 3 else w) * (new - img)
     return new
+
+
+def _without_halo(img, noise, lum, geo):
+    """The wide halo taken out (faithful.remove_halo) when the disc's edge was measured: (img, noise, lum,
+    halo), halo None when none was taken out."""
+    halo = None
+    if geo["sd"] is not None and FAITHFUL_HALO:
+        img, noise, halo = faithful.remove_halo(img, lum, geo["sd"], geo["sigma"], geo["diameter"], noise)
+        if halo is not None:
+            lum = to_lum(img) if img.ndim == 3 else img
+    return img, noise, lum, halo
+
+
+def _cutoff(optics, scale):
+    """The optics (an empty dict for none), the image's arcsec per pixel and its diffraction cutoff (None
+    when unknown)."""
+    optics = optics or {}
+    arcsec_px = (optics.get("arcsec_px") or 0) / max(scale, 1e-6) or None
+    return optics, arcsec_px, faithful.diffraction_cutoff(optics.get("aperture_mm"), arcsec_px)
+
+
+def _gentle(tl, clipped):
+    """A flat-topped (clipped) disc gets little of the restoration, or its edge rings."""
+    if not clipped:
+        return tl
+    return lambda f: 1.0 + 0.35 * (tl(f) - 1.0)
+
+
+def _restored(img, noise, lum, nlum, new_lum, k, rep, color, clipped, share):
+    """The restored image: through the local Wiener filter where the noise is known (and the disc isn't
+    clipped), else the global one; the colour too when there is one."""
+    if FAITHFUL_LOCAL and noise is not None and not clipped:
+        g = faithful.restore_transfer(_F_CENTERS, k["h"], k["ft"], fc=k["fc"])
+        new_lum, wts = faithful.local_wiener(radial_filter(lum, g), radial_filter(nlum, g), share)
+        rep["local_weight"] = [round(x, 2) for x in wts]
+        return _local_colour(img, noise, lum, nlum, new_lum, k, rep) if color else new_lum
+    if color:
+        return _global_colour(img, noise, lum, nlum, new_lum, k, clipped)
+    return new_lum
 
 
 def _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, planet=None, disp=None):
     """The faithful finish's restoration (faithful.py): a Wiener filter from the measured noise, blur
     and diffraction limit, on the luminance and, with the colour's own noise, on the colour."""
     sig, sd = geo["sigma"], geo["sd"]
-    halo = None
-    if sd is not None and FAITHFUL_HALO:
-        img, noise, halo = faithful.remove_halo(img, lum, sd, sig, geo["diameter"], noise)
-        if halo is not None:
-            lum = to_lum(img) if img.ndim == 3 else img
+    img, noise, lum, halo = _without_halo(img, noise, lum, geo)
     if sd is None:         # a disc under 12 px: no signed distance was measured
         return img, {"halo": halo, "skipped": "the disc is too small to measure its detail"}
     inner, win = faithful.disc_window(sd, geo["diameter"], sig)
     if int(inner.sum()) < 12:
         return img, {"halo": halo, "skipped": "the disc is too small to measure its detail"}
-    optics = optics or {}
-    arcsec_px = (optics.get("arcsec_px") or 0) / max(scale, 1e-6) or None
-    fc = faithful.diffraction_cutoff(optics.get("aperture_mm"), arcsec_px)
+    optics, arcsec_px, fc = _cutoff(optics, scale)
     nlum = to_lum(noise) if noise is not None else None
 
     def curve(x, nx):
@@ -287,23 +352,12 @@ def _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, plane
     ft = faithful.supported_cutoff(_F_CENTERS, snr, fc)
     # restored to a response that falls smoothly past the finest scale the data support (no rings
     # from stopping abruptly), and the Wiener factor where the noise wins
-    tl = faithful.wiener_transfer(_F_CENTERS, snr, h, ft, fc=fc)
-    if clipped:                # a flat-topped disc: little of the restoration, or its edge rings
-        base = tl
-        tl = lambda f: 1.0 + 0.35 * (base(f) - 1.0)  # noqa: E731
+    tl = _gentle(faithful.wiener_transfer(_F_CENTERS, snr, h, ft, fc=fc), clipped)
     new_lum = radial_filter(lum, tl)
     rep = _sharpen_report(halo, source, planet, optics, limb, h, d_true, share, ft, snr, tl, arcsec_px, fc)
     k = {"sd": sd, "sig": sig, "curve": curve, "h": h, "ft": ft, "fc": fc, "source": source, "planet": planet,
          "d_true": d_true, "optics": optics, "disp": disp}
-    if FAITHFUL_LOCAL and noise is not None and not clipped:
-        g = faithful.restore_transfer(_F_CENTERS, h, ft, fc=fc)
-        new_lum, wts = faithful.local_wiener(radial_filter(lum, g), radial_filter(nlum, g), share)
-        rep["local_weight"] = [round(x, 2) for x in wts]
-        new = _local_colour(img, noise, lum, nlum, new_lum, k, rep) if color else new_lum
-    elif color:
-        new = _global_colour(img, noise, lum, nlum, new_lum, k, clipped)
-    else:
-        new = new_lum
+    new = _restored(img, noise, lum, nlum, new_lum, k, rep, color, clipped, share)
     return np.maximum(_keep_sky(new, img, sd, sig), 0), rep
 
 
@@ -337,6 +391,21 @@ def adapt_to_reference(lum, geo, weights, par, targets, amount):
     return strength, black, rep
 
 
+def _wb_target(params, pc: dict, planet: str, planet_prof: dict, ref, same_planet: bool):
+    """The disc's target colour and where it came from: the planet's true colour in sunlight (its
+    published albedos, as the faithful finish), or with white_balance "reference" the hand results'
+    (whose blue zones are a tint); given params win."""
+    wb_target = faithful.true_colour(planet) or planet_prof.get("wb_target")
+    wb_from = "true colour" if faithful.true_colour(planet) else "planet profile"
+    if params is not None and params.get("wb_target"):
+        return params["wb_target"], "given"
+    if pc["white_balance"] == "reference":
+        if ref is not None and same_planet and ref.get("wb_target"):
+            return ref["wb_target"], "reference"
+        return planet_prof.get("wb_target"), "planet profile"
+    return wb_target, wb_from
+
+
 def _look(faithful_style, params, pc, planet, planet_prof, report):
     """The look: a reference's values or the built-in filter, and the disc's target colour."""
     # ---- the look: a reference's values, or the built-in filter
@@ -347,17 +416,7 @@ def _look(faithful_style, params, pc, planet, planet_prof, report):
         report["reference"] = {"name": ref.get("name"), "planet": ref.get("planet"), "for_this_planet": same_planet}
     if params is not None:
         par.update({k: v for k, v in params.items() if k != "wb_target"})
-    # the disc's colour: the planet's true colour in sunlight (its published albedos, as the faithful
-    # finish), or with white_balance "reference" the hand results' (whose blue zones are a tint)
-    wb_target = faithful.true_colour(planet) or planet_prof.get("wb_target")
-    wb_from = "true colour" if faithful.true_colour(planet) else "planet profile"
-    if params is not None and params.get("wb_target"):
-        wb_target, wb_from = params["wb_target"], "given"
-    elif pc["white_balance"] == "reference":
-        if ref is not None and same_planet and ref.get("wb_target"):
-            wb_target, wb_from = ref["wb_target"], "reference"
-        else:
-            wb_target, wb_from = planet_prof.get("wb_target"), "planet profile"
+    wb_target, wb_from = _wb_target(params, pc, planet, planet_prof, ref, same_planet)
     if faithful_style:
         ref, same_planet = None, False
         report.pop("reference", None)
@@ -428,16 +487,13 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     clipped = flat_top > 0.15
     if clipped:
         report["overexposed"] = round(flat_top, 3)
-    sharpening = pc["sharpen"] != "none" and bool(inner.any())
-    faithful_sharpen = sharpening and faithful_style
-    if faithful_style:
-        sharpening = False
+    sharpening, faithful_sharpen = _sharpen_modes(pc, inner, faithful_style)
     k = par["noise_k"] * float(pc["denoise"]) ** 2
     nlum = to_lum(noise) if noise is not None else None
     wl = signal_weight(lum, nlum, inner, k) if sharpening else None
     strength, black, cut = par["strength"], par["black"], par["cut"]
     amount = float(np.clip(pc.get("adapt", 0.5), 0.0, 1.0))
-    if sharpening and ref is not None and same_planet and ref.get("targets") and amount > 0 and not clipped:
+    if sharpening and amount > 0 and not clipped and _reference_applies(ref, same_planet):
         strength, black = _fit_to_reference(lum, geo, wl, par, ref, amount, lossy, report)
     chroma_ratio = par["chroma_strength"] / max(par["strength"], 1e-6)
     strength *= float(pc["sharpen_strength"])
@@ -445,11 +501,27 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     if psf:
         strength = _small_disc_sharpening(strength, lum, psf, report)
     if clipped:
-        # a flat-topped disc is overexposed: there is no detail under the flat part, and its edge
-        # would be sharpened into rings
-        strength *= 0.35
-        report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
+        strength = _gentle_for_overexposed(strength, flat_top, report)
     return black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl
+
+
+def _sharpen_modes(pc: dict, inner, faithful_style: bool) -> tuple[bool, bool]:
+    """(the usual sharpening, the faithful style's own): sharpening is on with a disc to sharpen, and
+    the faithful style sharpens its own way instead."""
+    sharpening = pc["sharpen"] != "none" and bool(inner.any())
+    return sharpening and not faithful_style, sharpening and faithful_style
+
+
+def _reference_applies(ref, same_planet: bool) -> bool:
+    """A reference look to fit to: one for this planet, with targets."""
+    return bool(ref is not None and same_planet and ref.get("targets"))
+
+
+def _gentle_for_overexposed(strength: float, flat_top: float, report: dict) -> float:
+    """A flat-topped disc is overexposed: there is no detail under the flat part, and its edge would be
+    sharpened into rings, so it is sharpened gently."""
+    report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
+    return strength * 0.35
 
 
 def _flat_top(img, core, color) -> float:
@@ -572,15 +644,30 @@ def _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig
     else:
         new = new_lum
     if sd is not None:
-        new = hold_limb(new, img, sd, sig)
+        new = _hold_rim(hold_limb(new, img, sd, sig), img, sd, sig)
     return np.maximum(new, 0)
 
 
-def _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report):
-    """The faithful style's own sharpening, with the dispersion the alignment measured."""
-    disp = None
+def _setup_dispersion(color, scale, optics, report):
+    """The measured separation of the colours against the setup's ADC and the planet's altitude
+    (dispersion.py): the report's "dispersion" record (with a warning when an ADC should have taken it
+    out), and the smear for the faithful style to undo (None: the measured one)."""
+    if not color:
+        return None
+    rec, warning, smear = dispersion.assess(report.get("rgb_shift_native_px"), scale, optics)
+    if rec is not None:
+        if warning:
+            rec["warning"] = warning
+        report["dispersion"] = rec
+    return smear
+
+
+def _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report, smear=None):
+    """The faithful style's own sharpening, with the dispersion the alignment measured (its length from
+    the planet's altitude when `smear` gives it)."""
+    disp = smear
     sh = report.get("rgb_shift_native_px")
-    if sh and sh.get("B") and sh.get("R") and not sh.get("B_from") and not sh.get("R_from"):
+    if disp is None and sh and sh.get("B") and sh.get("R") and not sh.get("B_from") and not sh.get("R_from"):
         # the red-blue offset the alignment took out (stack px): the dispersion's size and direction
         disp = ((sh["B"][0] - sh["R"][0]) * scale, (sh["B"][1] - sh["R"][1]) * scale)
     img, report["faithful"] = _faithful_sharpen(img, noise, lum, geo, color, clipped, scale, optics, planet,
@@ -658,6 +745,7 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
     report = {}
     par, ref, same_planet, wb_from, wb_target = _look(faithful_style, params, pc, planet, planet_prof, report)
     img = _background_and_dispersion(color, img, mask, noise, pc, report, scale)
+    smear = _setup_dispersion(color, scale, optics, report)
     core, img, lum, noise = _white_balance(color, img, mask, noise, pc, report, wb_from, wb_target)
     # ---- the planet and its limb
     geo = geometry(lum, mask, scale)
@@ -668,30 +756,45 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
             color, core, faithful_style, geo, img, inner, lossy, lum, noise, par, pc, psf, ref, report,
             same_planet)
     ring = _clip_ring(img, core, mask) if color and clipped else None
-    if (sharpening and strength > 0 and ref is not None and same_planet and params is None
-            and ref.get("targets")):
-        if clipped:
-            # an overexposed disc has no fine detail to keep grain off, and on its flat top the limit only
-            # lowers the cut-off and softens the limb; the per-capture fit is skipped there too
-            report["grain"] = {"skipped": "overexposed"}
-        else:
-            wl, k, cut = _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report)
+    if sharpening and strength > 0 and params is None and _fits_reference(ref, same_planet):
+        wl, k, cut = _grain_step(lum, nlum, geo, strength, cut, k, wl, ref, clipped, report)
     if sharpening and strength > 0:
         img = _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig, sd, inner, k, wl,
                        clipped, report)
     if faithful_sharpen:
-        img = _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report)
+        img = _faithful_step(img, noise, lum, geo, color, clipped, flat_top, scale, optics, planet, report, smear)
     if ring is not None:
         img = _clip_ring_colour(img, ring, core, mask, report)
     if faithful_style:
         black = 0.0
-    if color and pc["saturation"] != 1.0:
-        y = to_lum(img)[..., None]
-        img = np.maximum(y + float(pc["saturation"]) * (img - y), 0)
+    img = _saturate(img, color, pc)
     img = _stretch(img, mask, geo, black, color, faithful_style, par, pc, planet_prof, report)
     if full_frame:
         return img.astype(np.float32), report
     return _crop_and_scale(img, mask, pc), report
+
+
+def _fits_reference(ref, same_planet):
+    """Whether the reference is for this planet and has targets to fit the grain limit to."""
+    return ref is not None and same_planet and bool(ref.get("targets"))
+
+
+def _grain_step(lum, nlum, geo, strength, cut, k, wl, ref, clipped, report):
+    """The grain limit on the sharpening (wl, k, cut), or the values as they were on an overexposed disc:
+    it has no fine detail to keep grain off, and on its flat top the limit only lowers the cut-off and
+    softens the limb; the per-capture fit is skipped there too."""
+    if clipped:
+        report["grain"] = {"skipped": "overexposed"}
+        return wl, k, cut
+    return _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report)
+
+
+def _saturate(img, color, pc):
+    """The style's saturation around each pixel's luminance; the image as it is at 1."""
+    if not color or pc["saturation"] == 1.0:
+        return img
+    y = to_lum(img)[..., None]
+    return np.maximum(y + float(pc["saturation"]) * (img - y), 0)
 
 
 def _crop_pad(img, cx, cy, half):

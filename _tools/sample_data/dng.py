@@ -89,6 +89,21 @@ def _huffman_lengths(freq: np.ndarray) -> np.ndarray:
     """Code lengths (at most 16 bits, no all-ones code) for symbols with these counts: ITU T.81
     Annex K.2, as libjpeg does it."""
     freq = [int(f) for f in freq] + [1]                   # a reserved symbol: no code is all ones
+    size = _code_sizes(freq)
+    bits = _limited_bits(size)
+    # hand lengths out again, shortest to the most frequent symbols
+    order = sorted(range(len(size) - 1), key=lambda k: (size[k] == 0, size[k], k))
+    lengths = np.zeros(len(size) - 1, int)
+    k = 0
+    for length in range(1, 17):
+        for _ in range(bits[length]):
+            lengths[order[k]] = length
+            k += 1
+    return lengths
+
+
+def _code_sizes(freq: list[int]) -> list[int]:
+    """Each symbol's Huffman code size, unlimited (Annex K.2, figure K.1)."""
     n = len(freq)
     size, others = [0] * n, [-1] * n
     freq = [f if f > 0 else 0 for f in freq]
@@ -100,15 +115,30 @@ def _huffman_lengths(freq: np.ndarray) -> np.ndarray:
         c2 = min((i for i in live if i != c1), key=lambda i: (freq[i], -i))
         freq[c1] += freq[c2]
         freq[c2] = 0
-        size[c1] += 1
-        while others[c1] >= 0:
-            c1 = others[c1]
-            size[c1] += 1
-        others[c1] = c2
-        size[c2] += 1
-        while others[c2] >= 0:
-            c2 = others[c2]
-            size[c2] += 1
+        _deepen(size, others, c1)
+        others[_last(others, c1)] = c2
+        _deepen(size, others, c2)
+    return size
+
+
+def _deepen(size: list[int], others: list[int], c: int) -> None:
+    """One bit more for c and every symbol chained after it."""
+    size[c] += 1
+    while others[c] >= 0:
+        c = others[c]
+        size[c] += 1
+
+
+def _last(others: list[int], c: int) -> int:
+    """The last symbol in c's chain."""
+    while others[c] >= 0:
+        c = others[c]
+    return c
+
+
+def _limited_bits(size: list[int]) -> list[int]:
+    """How many codes of each length, at most 16 bits (Annex K.3), the reserved symbol's code
+    dropped."""
     bits = [0] * 33
     for s in size:
         if s:
@@ -126,15 +156,7 @@ def _huffman_lengths(freq: np.ndarray) -> np.ndarray:
     while bits[i] == 0:
         i -= 1
     bits[i] -= 1                                           # drop the reserved symbol's code
-    # hand lengths out again, shortest to the most frequent symbols
-    order = sorted(range(n - 1), key=lambda k: (size[k] == 0, size[k], k))
-    lengths = np.zeros(n - 1, int)
-    k = 0
-    for length in range(1, 17):
-        for _ in range(bits[length]):
-            lengths[order[k]] = length
-            k += 1
-    return lengths
+    return bits
 
 
 def ljpeg(img: np.ndarray) -> bytes:

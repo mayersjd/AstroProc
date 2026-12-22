@@ -117,10 +117,31 @@ def sun_right(img01: np.ndarray, x: float, y: float, antisolar_deg: float) -> np
 def series(tdir: Path, crop: tuple[slice, slice], colour: dict, gains: np.ndarray, xy: tuple[float, float],
            r_coma: float, noise: float, ts: dict, fs: dict, out_dir: Path, label_time, rep) -> list[str]:
     """tail_series.gif/.mp4 and tail_changes.gif from the comet-aligned time-window stacks."""
+    info, imgs, wts = _window_stacks(tdir, crop)
+    if len(imgs) < 2:
+        return []
+    common = np.min(np.stack(wts), axis=0) > 0.3
+    if common.mean() < 0.2:
+        common = np.ones_like(common)
+    s = info["scale"]
+    x, y = xy[0] * s, xy[1] * s
+    proc = [_prepared(img, wt, common, colour, gains) for img, wt in zip(imgs, wts, strict=True)]
+    med = np.median(np.stack(proc), axis=0)
+    # windows are shorter than the night: noisier than the full stack
+    p = tail_params(med, common, x, y, r_coma * s, noise, ts)
+    labelled = _labeller(proc[0].shape[1])
+    looks = [labelled(tail_look(z, common, x, y, p, fs["saturation"]), label_time(fi["time_min"]))
+             for z, fi in zip(proc, info["frames"], strict=True)]
+    ch = [labelled(np.repeat(g[..., None], 3, axis=2), label_time(fi["time_min"]) + "  minus the median")
+          for g, fi in zip(_changes(proc, med, common, x, y, p, ts), info["frames"], strict=True)]
+    out = _write_animations(looks, ch, out_dir, fs)
+    rep.info(f"tail series: {len(looks)} windows of {info['window_min']:g} min")
+    return out
+
+
+def _window_stacks(tdir: Path, crop: tuple[slice, slice]) -> tuple[dict, list, list]:
+    """frames.json, and each time window's image and weight, cut to the crop (at the stacks' scale)."""
     import json
-    import cv2
-    from PIL import Image, ImageDraw, ImageFont
-    from astrocore import finish as _dfin
     from astrocore.render import load_npz
     info = json.loads((tdir / "frames.json").read_text(encoding="utf-8"))
     data = load_npz(tdir / "frames.npz")
@@ -133,29 +154,30 @@ def series(tdir: Path, crop: tuple[slice, slice], colour: dict, gains: np.ndarra
         b = fi["bin"]
         imgs.append(data[f"f{b:03d}"].astype(np.float32)[sl])
         wts.append(data[f"w{b:03d}"].astype(np.float32)[sl])
-    if len(imgs) < 2:
-        return []
-    common = np.min(np.stack(wts), axis=0) > 0.3
-    if common.mean() < 0.2:
-        common = np.ones_like(common)
-    x, y = xy[0] * s, xy[1] * s
-    proc = []
-    for img, wt in zip(imgs, wts, strict=True):
-        z = img.copy()
-        hole = wt <= 0
-        if hole.any() and (~hole).any():                 # stars left out of every frame of the window
-            idx = ndimage.distance_transform_edt(hole, return_distances=False, return_indices=True)
-            z = z[idx[0], idx[1]]
-        for c in range(3):
-            z[..., c] -= float(np.median(z[..., c][common]))
-        if colour.get("matrix") is not None:
-            z = _dfin.apply_matrix(z, colour["daylight_wb"], colour["matrix"])
-        proc.append(z * gains)
-    med = np.median(np.stack(proc), axis=0)
-    # windows are shorter than the night: noisier than the full stack
-    p = tail_params(med, common, x, y, r_coma * s, noise, ts)
+    return info, imgs, wts
+
+
+def _prepared(img: np.ndarray, wt: np.ndarray, common: np.ndarray, colour: dict, gains: np.ndarray) -> np.ndarray:
+    """A window's image with its holes filled from the nearest pixel, its background taken off, and
+    the night's colour and gains applied."""
+    from astrocore import finish as _dfin
+    z = img.copy()
+    hole = wt <= 0
+    if hole.any() and (~hole).any():                 # stars left out of every frame of the window
+        idx = ndimage.distance_transform_edt(hole, return_distances=False, return_indices=True)
+        z = z[idx[0], idx[1]]
+    for c in range(3):
+        z[..., c] -= float(np.median(z[..., c][common]))
+    if colour.get("matrix") is not None:
+        z = _dfin.apply_matrix(z, colour["daylight_wb"], colour["matrix"])
+    return z * gains
+
+
+def _labeller(width: int):
+    """A function that turns a 0-1 image into a picture with a label at its top left."""
+    from PIL import Image, ImageDraw, ImageFont
     try:
-        font = ImageFont.load_default(size=max(12, proc[0].shape[1] // 50))
+        font = ImageFont.load_default(size=max(12, width // 50))
     except TypeError:
         font = ImageFont.load_default()
 
@@ -163,9 +185,11 @@ def series(tdir: Path, crop: tuple[slice, slice], colour: dict, gains: np.ndarra
         im = Image.fromarray((np.clip(a01, 0, 1) * 255 + 0.5).astype(np.uint8))
         ImageDraw.Draw(im).text((10, 10), text, fill=(255, 255, 255), font=font)
         return im
-    looks = [labelled(tail_look(z, common, x, y, p, fs["saturation"]), label_time(fi["time_min"]))
-             for z, fi in zip(proc, info["frames"], strict=True)]
-    # changes: each window minus the median, in noise units of the median-window difference
+    return labelled
+
+
+def _changes(proc: list, med: np.ndarray, common: np.ndarray, x: float, y: float, p: dict, ts: dict) -> list:
+    """Each window minus the median, 0.5 for no change, in units of the typical change at each place."""
     med_s = adaptive_smooth(med.mean(axis=2), common, x, y, p["r0"], p["r1"], p["smax"])
     diffs = [ndimage.gaussian_filter(adaptive_smooth(z.mean(axis=2), common, x, y, p["r0"], p["r1"], p["smax"])
                                      - med_s, 1.5) for z in proc]
@@ -173,11 +197,17 @@ def series(tdir: Path, crop: tuple[slice, slice], colour: dict, gains: np.ndarra
     loc = 1.4826 * np.median(np.abs(np.stack(diffs)), axis=0)
     loc = ndimage.gaussian_filter(np.where(common, loc, float(np.median(loc[common]))), 3) + 1e-9
     k = float(ts["change_sigma"]) * loc
-    ch = []
-    for d, fi in zip(diffs, info["frames"], strict=True):
+    out = []
+    for d in diffs:
         g = np.clip(0.5 + 0.5 * d / k, 0, 1)
         g[~common] = 0.5
-        ch.append(labelled(np.repeat(g[..., None], 3, axis=2), label_time(fi["time_min"]) + "  minus the median"))
+        out.append(g)
+    return out
+
+
+def _write_animations(looks: list, ch: list, out_dir: Path, fs: dict) -> list[str]:
+    """tail_series.gif, tail_changes.gif and (where the video writer works) tail_series.mp4."""
+    import cv2
     out = []
     dur = int(1000 / max(float(fs["animation_fps"]), 0.5))
     looks[0].save(out_dir / "tail_series.gif", save_all=True, append_images=looks[1:], duration=dur, loop=0)
@@ -193,5 +223,4 @@ def series(tdir: Path, crop: tuple[slice, slice], colour: dict, gains: np.ndarra
             vid.write(cv2.cvtColor(np.asarray(im)[:vh, :vw], cv2.COLOR_RGB2BGR))
         vid.release()
         out.append(str(out_dir / "tail_series.mp4"))
-    rep.info(f"tail series: {len(looks)} windows of {info['window_min']:g} min")
     return out

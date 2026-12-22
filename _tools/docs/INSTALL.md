@@ -70,7 +70,7 @@ The download is built for Apple silicon (M1 and later) [[4](#ref-github-release-
 
 Download the new release and unpack it beside the old folder. Copy two files from the old
 `_tools` folder to the new one: `astro_gear.json` (your gear) and `astro_site.json` (your sites).
-Your photos, your results and AstroProc's own settings are kept elsewhere, so they stay as they are.
+Your photos, your results and AstroProc's own settings are kept elsewhere, so they stay as they are. Close AstroProc first: it reads the tools again when it starts.
 
 ## The source
 
@@ -113,7 +113,7 @@ starts [[8](#ref-repo-setup_all-2)].
 
 ### Updating the source
 
-Get the new code, then run the setup again:
+Close AstroProc (it reads the tools again when it starts), get the new code, then run the setup again:
 
 ```
 git pull
@@ -164,8 +164,11 @@ tab. To do it yourself, you need Python 3.10 or newer [[11](#ref-astrogui-pyproj
 
 | System | Commands |
 |---|---|
-| Windows | `py -3.13 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -r requirements.txt` |
-| macOS and Linux | `python3 -m venv .venv`, then `.venv/bin/python -m pip install -r requirements.txt` |
+| Windows | `py -3.13 -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -r requirements.lock` |
+| macOS and Linux | `python3 -m venv .venv`, then `.venv/bin/python -m pip install -r requirements.lock` |
+
+`requirements.lock` holds the versions setup installs, so your `.venv` matches everyone else's. A tool of
+your own without one installs from `requirements.txt` instead.
 
 ## What is in the AstroProc folder
 

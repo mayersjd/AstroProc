@@ -27,6 +27,21 @@ from astrocore.planets import (  # noqa: F401
 _HORIZONS_DOWN = False      # after one failure, don't wait on Horizons again in this process
 
 
+def _horizons_diameter(planet: str, start: dt.datetime, stop: dt.datetime, mid: dt.datetime, cache_dir, fetch):
+    """The angular diameter from JPL Horizons (or its cache): (result, None), or (None, why not)."""
+    try:
+        from astrocore import horizons
+        r = horizons.query(HORIZONS_ID[planet], start, stop, {}, step_min=10, timeout_s=15,
+                           cache_dir=cache_dir, quantities="13,20", fetch=fetch)
+        v = horizons.at(r["rows"], mid).get("ang_diam") if r.get("ok") else None
+        if v is not None and math.isfinite(v) and v > 0:
+            cached = str(r.get("source", "")).startswith("cache")
+            return {"ang_diam": round(float(v), 3), "source": "JPL Horizons" + (" (cached)" if cached else "")}, None
+        return None, r.get("error") or "no angular diameter in the answer"
+    except Exception as e:  # noqa: BLE001 - astrocore missing or broken: use the built-in
+        return None, f"{type(e).__name__}: {e}"
+
+
 def angular_diameter(planet: str, start: dt.datetime, stop: dt.datetime | None = None,
                      cache_dir: Path | None = None, use_horizons: bool = True, fetch=None) -> dict | None:
     """The planet's equatorial angular diameter (arcsec) in the middle of a capture:
@@ -43,18 +58,7 @@ def angular_diameter(planet: str, start: dt.datetime, stop: dt.datetime | None =
     if os.environ.get("PLANETPROC_OFFLINE"):              # tests: never reach the internet
         use_horizons = False
     if use_horizons and not _HORIZONS_DOWN:
-        try:
-            from astrocore import horizons
-            r = horizons.query(HORIZONS_ID[planet], start, stop, {}, step_min=10, timeout_s=15,
-                               cache_dir=cache_dir, quantities="13,20", fetch=fetch)
-            v = horizons.at(r["rows"], mid).get("ang_diam") if r.get("ok") else None
-            if v is not None and math.isfinite(v) and v > 0:
-                cached = str(r.get("source", "")).startswith("cache")
-                out = {"ang_diam": round(float(v), 3), "source": "JPL Horizons" + (" (cached)" if cached else "")}
-            else:
-                err = r.get("error") or "no angular diameter in the answer"
-        except Exception as e:  # noqa: BLE001 - astrocore missing or broken: use the built-in
-            err = f"{type(e).__name__}: {e}"
+        out, err = _horizons_diameter(planet, start, stop, mid, cache_dir, fetch)
         if out is None:
             _HORIZONS_DOWN = True
     if out is None:

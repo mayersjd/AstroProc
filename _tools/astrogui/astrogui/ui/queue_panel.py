@@ -5,14 +5,14 @@ from datetime import datetime
 
 from PySide6.QtCore import Qt, QTime, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QLabel, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QLabel, QMenu, QMessageBox, QPushButton,
                                QTimeEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..core import queuetime
 from ..core.jobs import FINISHED, STATUS_PAUSED, STATUS_QUEUED, STATUS_RUNNING, Job
 from . import look
-from .common import (BUG_REPORT_TIP, MUTED, STATUS_COLOUR, STATUS_TEXT, EmptyOverlay, FlowLayout, adjustable_columns, muted,
-                     open_path, set_applies)
+from .common import (BUG_REPORT_TIP, MUTED, STATUS_COLOUR, STATUS_TEXT, EmptyOverlay, FlowLayout, adjustable_columns, copy_path,
+                     muted, open_path, set_applies, show_in_folder)
 from .queue import QueueController
 
 
@@ -129,7 +129,8 @@ class QueuePanel(QWidget):
         self.remove_btn.setToolTip("Take the selected run off the list (its results and log stay on disk)")
         self.remove_btn.clicked.connect(self._remove)
         self.log_btn = QPushButton("Log")
-        self.log_btn.setToolTip("Open the selected run's log file")
+        self.log_btn.setToolTip("Open the selected run's log file (right-click the run to copy its path or show it "
+                                "in its folder)")
         self.log_btn.clicked.connect(self._log)
         self.report_btn = QPushButton("Bug report")
         self.report_btn.setToolTip(BUG_REPORT_TIP)
@@ -157,6 +158,8 @@ class QueuePanel(QWidget):
         self.tree.setHeaderLabels(["Job", "Status", "Settings", "Started", "Finished"])
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.tree.setAlternatingRowColors(True)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)       # the log's menu (#221)
+        self.tree.customContextMenuRequested.connect(self._log_menu_at)
         self.columns = adjustable_columns(self.tree, "queue", [400, 170, 160, 150, None])   # fits "Paused for review"
         self.tree.itemSelectionChanged.connect(self._selected)
         self.tree.itemDoubleClicked.connect(lambda *_: self._selected())
@@ -179,34 +182,46 @@ class QueuePanel(QWidget):
         sel_id = sel.id if sel else None
         self.tree.blockSignals(True)
         self.tree.clear()
-        # One row per run: a run that paused and was continued shows as its newest part, with the earlier
-        # parts folded under it (they were separate rows, so one run looked like two or three).
-        jobs = self.queue.jobs
-        by_id = {j.id: j for j in jobs}
-        continued_by = {j.continues: j for j in jobs if j.continues and j.continues in by_id}
-        heads = [j for j in jobs if j.id not in continued_by]
-        # newest first among finished; running and queued on top
-        active = [j for j in heads if j.status not in FINISHED]
-        done = [j for j in heads if j.status in FINISHED][::-1]
-        for j in active + done:
-            it = self._row(j, sel_id)
-            self.tree.addTopLevelItem(it)
-            for part in self._job_parts(j, by_id):
-                it.addChild(self._row(part, sel_id))
-            n_parts = sum(1 for _ in self._job_parts(j, by_id))
-            if n_parts:
-                it.setToolTip(0, self._job_tip(j) + f"\n\nContinued after a review: its earlier "
-                              f"part{'s are' if n_parts > 1 else ' is'} folded under it.")
+        runs, by_id = self._runs(self.queue.jobs)
+        for j in runs:
+            self._add_run(j, by_id, sel_id)
         self.tree.blockSignals(False)
         self.empty.set_text("" if self.queue.jobs else
                             "Nothing queued yet. In the Run tab, pick a tool and press Add to queue; "
                             "runs then go one at a time.")
-        n = len(self.queue.queued())
-        self.hint.setText(f"{n} queued. Runs go one at a time; drag a queued run to change the order. A run "
-                          f"that pauses for review waits for you to <b>Continue</b> it while the queue moves on."
-                          if n else
-                          "Add runs from the Run tab with <b>Add to queue</b>. Runs go one at a time.")
+        self.hint.setText(self._hint(len(self.queue.queued())))
         self._buttons()
+
+    @staticmethod
+    def _runs(jobs: list[Job]) -> tuple[list[Job], dict]:
+        """One row per run, running and queued on top, then the finished newest first; and every job by
+        id. A run that paused and was continued shows as its newest part, with the earlier parts folded
+        under it (they were separate rows, so one run looked like two or three)."""
+        by_id = {j.id: j for j in jobs}
+        continued_by = {j.continues: j for j in jobs if j.continues and j.continues in by_id}
+        heads = [j for j in jobs if j.id not in continued_by]
+        active = [j for j in heads if j.status not in FINISHED]
+        done = [j for j in heads if j.status in FINISHED][::-1]
+        return active + done, by_id
+
+    def _add_run(self, j: Job, by_id: dict, sel_id: str | None) -> None:
+        """A run's row, with its earlier parts (before a review) folded under it."""
+        it = self._row(j, sel_id)
+        self.tree.addTopLevelItem(it)
+        for part in self._job_parts(j, by_id):
+            it.addChild(self._row(part, sel_id))
+        n_parts = sum(1 for _ in self._job_parts(j, by_id))
+        if n_parts:
+            it.setToolTip(0, self._job_tip(j) + f"\n\nContinued after a review: its earlier "
+                          f"part{'s are' if n_parts > 1 else ' is'} folded under it.")
+
+    @staticmethod
+    def _hint(n: int) -> str:
+        """The line under the list, for `n` queued runs."""
+        return (f"{n} queued. Runs go one at a time; drag a queued run to change the order. A run "
+                f"that pauses for review waits for you to <b>Continue</b> it while the queue moves on."
+                if n else
+                "Add runs from the Run tab with <b>Add to queue</b>. Runs go one at a time.")
 
     def _row(self, j: Job, sel_id: str | None) -> QTreeWidgetItem:
         held = self.queue.held(j)
@@ -253,30 +268,32 @@ class QueuePanel(QWidget):
 
     def _buttons(self) -> None:
         j = self.current()
-        st = j.status if j else None
-        pick = "Select a run in the list first."
-        queued = "Only for a run that is still queued."
-        logged = "This run has no log yet." if j else pick
-        held = self.queue.held()
-        self.hold_btn.setText("Resume" if held else "Pause")
-        running = self.queue.running_job
+        self.hold_btn.setText("Resume" if self.queue.held() else "Pause")
         set_applies(self.hold_btn, True)
-        if running is None:
+        if self.queue.running_job is None:
             set_applies(self.hold_btn, False, "No run is going.")
-        for b, ok, why in (
-                (self.now_btn, st == STATUS_QUEUED, queued if j else pick),
-                (self.cont_btn, st == STATUS_PAUSED and bool(j and j.resume_from),
-                 "Only for a run that paused for review." if j else pick),
-                (self.retry_btn, bool(j) and st in FINISHED, "Only for a run that has finished." if j else pick),
-                (self.up_btn, st == STATUS_QUEUED, queued if j else pick),
-                (self.down_btn, st == STATUS_QUEUED, queued if j else pick),
-                (self.remove_btn, bool(j) and st != STATUS_RUNNING,
-                 "Cancel the run before removing it." if j else pick),
-                (self.log_btn, bool(j and j.log_path), logged),
-                (self.report_btn, bool(j and j.log_path), logged)):
+        for b, ok, why in self._button_rules(j):
             set_applies(b, True)
             if not ok:
                 set_applies(b, False, why)
+
+    def _button_rules(self, j: Job | None) -> list[tuple]:
+        """Each run button, whether it applies to the selected run `j`, and why not when it doesn't."""
+        st = j.status if j else None
+        pick = "Select a run in the list first."
+        queued = "Only for a run that is still queued." if j else pick
+        logged = "This run has no log yet." if j else pick
+        has_log = bool(j and j.log_path)
+        return [(self.now_btn, st == STATUS_QUEUED, queued),
+                (self.cont_btn, st == STATUS_PAUSED and bool(j and j.resume_from),
+                 "Only for a run that paused for review." if j else pick),
+                (self.retry_btn, bool(j) and st in FINISHED, "Only for a run that has finished." if j else pick),
+                (self.up_btn, st == STATUS_QUEUED, queued),
+                (self.down_btn, st == STATUS_QUEUED, queued),
+                (self.remove_btn, bool(j) and st != STATUS_RUNNING,
+                 "Cancel the run before removing it." if j else pick),
+                (self.log_btn, has_log, logged),
+                (self.report_btn, has_log, logged)]
 
     def _selected(self) -> None:
         self._buttons()
@@ -354,3 +371,20 @@ class QueuePanel(QWidget):
         j = self.current()
         if j and j.log_path:
             open_path(j.log_path, self)
+
+    def log_menu(self) -> QMenu | None:
+        """The selected run's menu (right-click): its log opened, its path copied or shown in its folder (#221)."""
+        j = self.current()
+        if j is None or not j.log_path:
+            return None
+        m = QMenu(self)
+        for text, fn in (("Open log", lambda _c=False: open_path(j.log_path, self)),
+                         ("Copy log path", lambda _c=False: copy_path(j.log_path, self)),
+                         ("Show log in folder", lambda _c=False: show_in_folder(j.log_path, self))):
+            m.addAction(text).triggered.connect(fn)
+        return m
+
+    def _log_menu_at(self, pos) -> None:
+        m = self.log_menu()
+        if m is not None:
+            m.exec(self.tree.viewport().mapToGlobal(pos))

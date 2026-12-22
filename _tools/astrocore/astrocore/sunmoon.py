@@ -380,6 +380,50 @@ def obscuration(sep: float, r_sun: float, r_moon: float) -> float:
     return (a + b - k) / (math.pi * r_sun ** 2)
 
 
+def _bisect(fn, lo, hi):
+    """Where fn changes sign between lo and hi (40 halvings)."""
+    flo = fn(lo) > 0
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if (fn(mid) > 0) == flo:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def _contact_span(outer, span, step=60.0):
+    """First and last contact (seconds) where `outer` dips below zero and rises again
+    within `span`, stepping by `step`; None when the discs never touch in full."""
+    prev, s, c1 = outer(0.0), step, None
+    while s <= span:
+        cur = outer(s)
+        if prev > 0 >= cur and c1 is None:
+            c1 = _bisect(outer, s - step, s)
+        elif prev <= 0 < cur and c1 is not None:
+            return c1, _bisect(outer, s - step, s)
+        prev = cur
+        s += step
+    return None
+
+
+def _golden_min(fn, a, b):
+    """Where fn is least between a and b (golden-section search, 60 steps)."""
+    g = (math.sqrt(5) - 1) / 2
+    x1, x2 = b - g * (b - a), a + g * (b - a)
+    f1, f2 = fn(x1), fn(x2)
+    for _ in range(60):
+        if f1 < f2:
+            b, x2, f2 = x2, x1, f1
+            x1 = b - g * (b - a)
+            f1 = fn(x1)
+        else:
+            a, x1, f1 = x1, x2, f2
+            x2 = a + g * (b - a)
+            f2 = fn(x2)
+    return 0.5 * (a + b)
+
+
 def local_circumstances(day_start, lat, lon, height_m=0.0, hours: float = 24.0) -> dict:
     """The eclipse as seen from one site, searched from day_start over `hours`.
 
@@ -399,46 +443,14 @@ def local_circumstances(day_start, lat, lon, height_m=0.0, hours: float = 24.0) 
         c = at(sec)
         return c["sep_deg"] - abs(c["sd_moon_umbral_deg"] - c["sd_sun_deg"])
 
-    def bisect(fn, lo, hi):
-        flo = fn(lo) > 0
-        for _ in range(40):
-            mid = 0.5 * (lo + hi)
-            if (fn(mid) > 0) == flo:
-                lo = mid
-            else:
-                hi = mid
-        return 0.5 * (lo + hi)
-
     out = {"C1": None, "C2": None, "C3": None, "C4": None, "max": None, "type": None,
            "magnitude": 0.0, "obscuration": 0.0, "sun_alt": {}}
-    step, span = 60.0, hours * 3600
-    prev, s, c1 = outer(0.0), step, None
-    while s <= span:
-        cur = outer(s)
-        if prev > 0 >= cur and c1 is None:
-            c1 = bisect(outer, s - step, s)
-        elif prev <= 0 < cur and c1 is not None:
-            c4 = bisect(outer, s - step, s)
-            break
-        prev = cur
-        s += step
-    else:
+    contacts = _contact_span(outer, hours * 3600)
+    if contacts is None:
         return out
-    # maximum: least separation between first and last contact (golden section)
-    g = (math.sqrt(5) - 1) / 2
-    a, b = c1, c4
-    x1, x2 = b - g * (b - a), a + g * (b - a)
-    f1, f2 = at(x1)["sep_deg"], at(x2)["sep_deg"]
-    for _ in range(60):
-        if f1 < f2:
-            b, x2, f2 = x2, x1, f1
-            x1 = b - g * (b - a)
-            f1 = at(x1)["sep_deg"]
-        else:
-            a, x1, f1 = x1, x2, f2
-            x2 = a + g * (b - a)
-            f2 = at(x2)["sep_deg"]
-    tmax = 0.5 * (a + b)
+    c1, c4 = contacts
+    # maximum: least separation between first and last contact
+    tmax = _golden_min(lambda sec: at(sec)["sep_deg"], c1, c4)
     cm = at(tmax)
     rs, rm = cm["sd_sun_deg"], cm["sd_moon_umbral_deg"]
     out.update(C1=t0 + dt.timedelta(seconds=c1), C4=t0 + dt.timedelta(seconds=c4),
@@ -446,8 +458,8 @@ def local_circumstances(day_start, lat, lon, height_m=0.0, hours: float = 24.0) 
                magnitude=(rs + rm - cm["sep_deg"]) / (2 * rs),
                obscuration=obscuration(cm["sep_deg"], rs, rm), type="partial")
     if inner(tmax) < 0:
-        out.update(C2=t0 + dt.timedelta(seconds=bisect(inner, c1, tmax)),
-                   C3=t0 + dt.timedelta(seconds=bisect(inner, tmax, c4)),
+        out.update(C2=t0 + dt.timedelta(seconds=_bisect(inner, c1, tmax)),
+                   C3=t0 + dt.timedelta(seconds=_bisect(inner, tmax, c4)),
                    type="total" if rm >= rs else "annular")
     out["sun_alt"] = {k: at((out[k] - t0).total_seconds())["sun_alt"]
                       for k in ("C1", "C2", "max", "C3", "C4") if out[k] is not None}

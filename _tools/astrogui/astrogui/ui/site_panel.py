@@ -358,15 +358,25 @@ class SitePanel(QWidget):
         sites, probs = self._parsed()
         mine = sites[self.cur] if sites is not None else None
         self._horizon_summary(mine)
-        unsaved = "   — unsaved changes" if self.dirty else ""
-        lock = f"   — locked: every tool uses {self._locked_name()}" if self._locked_name() else ""
-        if mine is None and not probs:
-            self.status.setText("")
-        elif mine is not None and mine.get("latitude") is not None and not [p for p in probs if "latitude" in p]:
-            self.status.setText(self.mod.describe(mine) + lock + unsaved)
-        else:
-            self.status.setText("No site set yet: fill in the form below" + unsaved)
+        self.status.setText(self._status_text(mine, probs))
         self.lock_btn.setText("Unlock" if self.locked == self.cur else "Lock to this site")
+        self._button_states()
+        text = ("⚠ To fix before saving: " + "; ".join(probs)) if probs else ""
+        note = getattr(self, "file_note", "")
+        self.problems.setText("\n".join(t for t in (text, note) if t))
+
+    def _status_text(self, mine: dict | None, probs: list[str]) -> str:
+        """The line under the list: the shown site as the tools will read it, or what is missing."""
+        unsaved = "   — unsaved changes" if self.dirty else ""
+        if mine is None and not probs:
+            return ""
+        if mine is not None and mine.get("latitude") is not None and not [p for p in probs if "latitude" in p]:
+            lock = f"   — locked: every tool uses {self._locked_name()}" if self._locked_name() else ""
+            return self.mod.describe(mine) + lock + unsaved
+        return "No site set yet: fill in the form below" + unsaved
+
+    def _button_states(self) -> None:
+        """Enable the buttons that apply to the shown site, and say why the others don't."""
         on = self.mod is not None
         named = bool((self.sites[self.cur].get("name") or "").strip())
         for b, ok, why in ((self.up_btn, on and self.cur > 0, "Already at the top."),
@@ -377,9 +387,6 @@ class SitePanel(QWidget):
             set_applies(b, True)
             if not ok:
                 set_applies(b, False, why)
-        text = ("⚠ To fix before saving: " + "; ".join(probs)) if probs else ""
-        note = getattr(self, "file_note", "")
-        self.problems.setText("\n".join(t for t in (text, note) if t))
 
     def _horizon_summary(self, site: dict | None) -> None:
         hz = (site or {}).get("horizon")

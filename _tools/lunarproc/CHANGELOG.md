@@ -1,5 +1,35 @@
 # lunarproc changelog
 
+## 0.7.2
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
+## 0.7.1
+
+- Fix (#326): `lunarproc run` now makes the earthshine picture of a crescent's bracketed exposures itself, as 0.7.0 meant to (the step only ran when the pipeline was called from Python, not from the command line or AstroProc), and lists it among the run's pictures by its full path.
+
+## 0.7.0
+
+- A run merges a crescent's bracketed exposures by itself (#326): after its captures, `run` and `process` look for crescents through the same filter taken minutes apart at different exposures (settings `earthshine.*`) and merge each set into an `earthshine_processed-*` folder beside the runs, turned to the Moon's north like the run's own pictures.
+
+## 0.6.0
+
+- New `lunarproc earthshine RUN RUN…`: runs of one crescent taken at different exposures are merged into one
+picture that shows the earthlit part and the sunlit crescent together (earthshine.png/.tif/.jpg, the merged
+earthshine_linear.tif and a report with the earthlit part's brightness against the crescent's). Part of #326.
+
+## 0.5.0
+
+- `lunarproc fit STACK RESULT` learns a look from a picture finished by hand: the sharpening, terminator lift, contrast and gamma of lunarproc's own finish that come closest on the lit part of the disc (and a grey finish when the picture is grey), written to a reference file (one set of settings per kind of light, `--light`). `finish.reference` names the file, and captures of that light start from its settings; a setting given explicitly still wins. Needs astrocore 1.28.0 (#324).
+
+## 0.4.2
+
+- Split the Moon finish's tone step (terminator lift, local contrast, white point) into smaller steps; the pictures come out the same (#104).
+
+## 0.4.1
+
+- Split the finish step (the Moon's report, the lit share check and orientation) into smaller steps; it finishes the same (#104).
+
 ## 0.4.0
 
 - A single capture now uses several cores while it stacks: its frames are measured for alignment in worker processes (`stack.measure_workers`, 'auto'), with the same result; needs astrocore 1.27.0 (#133)

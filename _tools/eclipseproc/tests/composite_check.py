@@ -9,7 +9,11 @@ cloud makes the frames 5x fainter from 25 min before to 20 min after totality.
 Checks: the clock and the camera angle are recovered; in every output phase
 the Moon sits where the ephemeris puts it relative to the zenith; images exist.
 
-Run from the repository root:  python tests/composite_check.py
+With --small the same eclipse is shot through a short lens (the Sun 60 px across, #318): the clock is
+kept from the totality frames (the small Moon fits are too rough to refine it), the camera angle is found
+from the phases that show their Moon, within 1.5 deg, and the discs are drawn no larger than they bear.
+
+Run from the repository root:  python tests/composite_check.py [--small]
 """
 from __future__ import annotations
 
@@ -39,10 +43,12 @@ from eclipseproc.config import load_config  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 
 LAT, LON, HGT = 32.7767, -96.7970, 131.0
-H, W = 1200, 1800
+# --small (#318): a short lens, the Sun 60 px across, on a smaller frame
+SMALL = "--small" in sys.argv
+H, W = (400, 600) if SMALL else (1200, 1800)
 CFA = [[0, 1], [3, 2]]
 BLACK = 2048.0
-R_SUN = 230.0                         # full-resolution pixels
+R_SUN = 30.0 if SMALL else 230.0      # full-resolution pixels
 PSI0, DRIFT = 37.0, 0.8               # camera angle (deg) at C1, drift (deg/h)
 CLOCK_FAST = 641.0                    # s
 CDT = dt.timezone(dt.timedelta(hours=-5))
@@ -171,9 +177,14 @@ def main() -> int:
         assert cam and not cam["mirrored"], cam
         t0 = dt.datetime.fromisoformat(rep["phases"][0]["utc"])
         psi_t0 = PSI0 + DRIFT * (t0 - C["C1"]).total_seconds() / 3600
-        assert abs(((cam["psi0_deg"] - psi_t0) + 180) % 360 - 180) < 1.0, (cam["psi0_deg"], psi_t0)
-        assert abs(cam["drift_deg_per_h"] - DRIFT) < 0.5, cam
-        assert abs(rep["sun_radius_px_full"] - R_SUN) < 0.02 * R_SUN, rep["sun_radius_px_full"]
+        assert abs(((cam["psi0_deg"] - psi_t0) + 180) % 360 - 180) < (1.5 if SMALL else 1.0), (cam["psi0_deg"],
+                                                                                               psi_t0)
+        assert abs(cam["drift_deg_per_h"] - DRIFT) < (1.0 if SMALL else 0.5), cam
+        assert abs(rep["sun_radius_px_full"] - R_SUN) < (0.06 if SMALL else 0.02) * R_SUN, rep["sun_radius_px_full"]
+        if SMALL:
+            assert "the discs are small" in log.getvalue()
+            print("small discs: the Moon found in", sum(p["moon_px"] is not None for p in rep["phases"]), "phases")
+            return 0
         # every output phase: the Moon where the sky says, relative to the zenith
         errs = []
         for p in rep["phases"]:

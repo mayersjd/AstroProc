@@ -1,5 +1,25 @@
 # solarproc changelog
 
+## 0.7.1
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
+## 0.7.0
+
+- **A session's time-lapse** (#323, new module `timelapse`, with astrocore 1.31.2): after a run, whole-disc captures through the same filter and camera, each starting within `timelapse.max_gap_min` (30) of the one before, at least `timelapse.min_captures` (3), become a `timelapse_processed-*` folder beside them: `timelapse.gif` (`timelapse.fps`, 4) and `frames/frame_NNN.png`, each capture's finished picture placed on the middle capture's disc (moved and scaled) with its brightness matched, so prominences and active regions move without the disc jumping or flickering; `report.json` says how each was placed. On by default (`timelapse.enabled`); new pictures only, each capture's own results are unchanged. A time-lapse across days, with the Sun's rotation, is still to come.
+
+## 0.6.1
+
+- `fit` and `finish.reference` now run on astrocore's shared code (`astrocore.lucky.teach`), which lunarproc's `fit` uses too; they work as before. Needs astrocore 1.28.0 (#324).
+
+## 0.6.0
+
+- `solarproc fit STACK RESULT` learns a look from a picture finished by hand: the sharpening, contrast, limb flattening and gamma of solarproc's own finish that come closest, and the colour it was given, written to a reference file (one set of settings per kind of light, `--light`). `finish.reference` names the file, and captures of that light start from its settings; a setting given explicitly still wins (#321).
+
+## 0.5.0
+
+- The sunspot report (`finish.sunspots`, on by default): spots and groups counted, the relative sunspot number R = 10 × groups + spots, each group's latitude, Carrington longitude and distance from the central meridian from the Sun's P, B0 and L0, its area in millionths of the hemisphere, and `spots.png` / `.jpg` with the groups numbered. It is in `report.json` under `sunspots` (#322).
+
 ## 0.4.1
 
 - The finish step's tone stage (`tone`) is split into smaller helpers. Results are unchanged.

@@ -157,16 +157,23 @@ def _moved(a, b) -> bool:
     if isinstance(a, bool) or isinstance(b, bool):
         return a != b
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
-            return False
-        tol = max(NUMBER_FLOOR, NUMBER_CHANGE * max(abs(a), abs(b)))
-        return abs(a - b) > tol
-    if isinstance(a, str) and isinstance(b, str):
-        if _ISO.match(a) and _ISO.match(b):
-            return False
-        if _PATH.search(a) and _PATH.search(b):
-            return False                       # folders differ from run to run
+        return _number_moved(a, b)
+    if isinstance(a, str) and isinstance(b, str) and _both_vary(a, b):
+        return False
     return a != b
+
+
+def _number_moved(a: float, b: float) -> bool:
+    """Two numbers differ by more than the tolerance (two NaNs are the same)."""
+    if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
+        return False
+    tol = max(NUMBER_FLOOR, NUMBER_CHANGE * max(abs(a), abs(b)))
+    return abs(a - b) > tol
+
+
+def _both_vary(a: str, b: str) -> bool:
+    """Two texts that are both times, or both paths: those differ from run to run."""
+    return bool((_ISO.match(a) and _ISO.match(b)) or (_PATH.search(a) and _PATH.search(b)))
 
 
 def _show(v) -> str:
@@ -178,27 +185,33 @@ def _show(v) -> str:
 
 def json_changes(a, b, path: str = "") -> list[str]:
     """The key paths whose values moved between two JSON documents, as "path: old -> new"."""
-    out: list[str] = []
     if isinstance(a, dict) and isinstance(b, dict):
-        for k in sorted(set(a) | set(b), key=str):
-            if _skip_key(k):
-                continue
-            p = f"{path}.{k}" if path else str(k)
-            if k not in a:
-                out.append(f"{p}: new ({_show(b[k])})")
-            elif k not in b:
-                out.append(f"{p}: gone (was {_show(a[k])})")
-            else:
-                out += json_changes(a[k], b[k], p)
-        return out
+        return _dict_changes(a, b, path)
     if isinstance(a, list) and isinstance(b, list):
         if len(a) != len(b):
             return [f"{path or '(top)'}: {len(a)} -> {len(b)} items"]
+        out: list[str] = []
         for i, (x, y) in enumerate(zip(a, b, strict=True)):
             out += json_changes(x, y, f"{path}[{i}]")
         return out
     if _moved(a, b):
-        out.append(f"{path or '(top)'}: {_show(a)} -> {_show(b)}")
+        return [f"{path or '(top)'}: {_show(a)} -> {_show(b)}"]
+    return []
+
+
+def _dict_changes(a: dict, b: dict, path: str) -> list[str]:
+    """json_changes for two objects: keys new, gone or moved (keys that differ run to run left out)."""
+    out: list[str] = []
+    for k in sorted(set(a) | set(b), key=str):
+        if _skip_key(k):
+            continue
+        p = f"{path}.{k}" if path else str(k)
+        if k not in a:
+            out.append(f"{p}: new ({_show(b[k])})")
+        elif k not in b:
+            out.append(f"{p}: gone (was {_show(a[k])})")
+        else:
+            out += json_changes(a[k], b[k], p)
     return out
 
 
@@ -312,33 +325,45 @@ def moved(results: list[dict]) -> int:
     return sum(bool(r["changed"] or r["added"] or r["removed"]) for r in results)
 
 
-def markdown(results: list[dict], processed=None, versions: dict | None = None) -> str:
-    processed = Path(processed) if processed else None
+def _header(versions: dict | None) -> list[str]:
+    """The report's title, when it was made and the versions now and at the last comparison."""
     lines = ["# What changed in the sample runs", "",
              f"Compared on {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}."]
     if versions:
         lines += ["", "Versions now: " + ", ".join(f"{k} {v}" for k, v in sorted(versions.items()))]
         if versions.get("_before"):
             lines += ["Versions at the last comparison: " + versions["_before"]]
+    return lines
+
+
+def _run_section(r: dict, processed: Path | None) -> list[str]:
+    """One run's part of the report: what it was compared with and what moved."""
+    lines = ["", f"## {_where(processed, r['new'])}"]
+    if r.get("first"):
+        lines.append("A first run of this data: nothing to compare it with yet.")
+        return lines
+    lines.append(f"Against {_where(processed, r['old'])} (v{r.get('old_version')} -> v{r.get('new_version')}), "
+                 f"{r['compared']} files compared.")
+    if not (r["changed"] or r["added"] or r["removed"]):
+        lines.append("Nothing moved.")
+    for c in r["changed"]:
+        lines.append(f"- `{c['file']}`: {c['what']}")
+        lines += [f"  - {d}" for d in c.get("details", [])]
+    if r["added"]:
+        lines.append("- New: " + ", ".join(f"`{a}`" for a in r["added"]))
+    if r["removed"]:
+        lines.append("- Gone: " + ", ".join(f"`{a}`" for a in r["removed"]))
+    return lines
+
+
+def markdown(results: list[dict], processed=None, versions: dict | None = None) -> str:
+    processed = Path(processed) if processed else None
+    lines = _header(versions)
     if not results:
         return "\n".join(lines + ["", "No runs to compare: run the samples twice (before and after an update)."]) + "\n"
     n = moved(results)
     lines += ["", f"{n} of {len(results)} runs have outputs that moved." if n else
               f"Nothing moved in {len(results)} runs."]
     for r in results:
-        lines += ["", f"## {_where(processed, r['new'])}"]
-        if r.get("first"):
-            lines.append("A first run of this data: nothing to compare it with yet.")
-            continue
-        lines.append(f"Against {_where(processed, r['old'])} (v{r.get('old_version')} -> v{r.get('new_version')}), "
-                     f"{r['compared']} files compared.")
-        if not (r["changed"] or r["added"] or r["removed"]):
-            lines.append("Nothing moved.")
-        for c in r["changed"]:
-            lines.append(f"- `{c['file']}`: {c['what']}")
-            lines += [f"  - {d}" for d in c.get("details", [])]
-        if r["added"]:
-            lines.append("- New: " + ", ".join(f"`{a}`" for a in r["added"]))
-        if r["removed"]:
-            lines.append("- Gone: " + ", ".join(f"`{a}`" for a in r["removed"]))
+        lines += _run_section(r, processed)
     return "\n".join(lines) + "\n"

@@ -114,6 +114,39 @@ def test_no_halo_outside_the_limb():
     assert inside.max() < 1.25 * prof[int(edge * 0.5)], np.round(inside, 3)
 
 
+def _rim(out):
+    """How much brighter (share) the band just inside the limb (2 blur sigmas) comes out than the
+    disc just inside that: above 0, a bright rim."""
+    lum = to_lum(out)
+    m = post.disc_mask(lum, rel=0.12, dilate=0)
+    ys, xs = np.nonzero(m)
+    cy, cx = ys.mean(), xs.mean()
+    yy, xx = np.mgrid[0:lum.shape[0], 0:lum.shape[1]]
+    d = np.hypot(xx - cx, yy - cy) - np.sqrt(m.sum() / np.pi)
+    band = max(lum[(d >= a) & (d < a + 0.5)].mean() for a in np.arange(-2 * BLUR, 0, 0.5))
+    inner = max(lum[(d >= a) & (d < a + 0.5)].mean() for a in np.arange(-4.7 * BLUR, -2 * BLUR, 0.5))
+    return band / inner - 1
+
+
+def test_no_bright_rim_inside_the_limb():
+    """Sharpening the limb's step rings; its first lobe, just inside the limb, is held to the stack's
+    brightest nearby value (#313)."""
+    img, nimg = _planet(belts=False)
+    cfg = _cfg()
+    out, rep = post.process(img.copy(), nimg.copy(), config.planet_profile(cfg, "Jupiter"), cfg, 1.0,
+                            lambda *a: None, planet="Jupiter")
+    assert rep["sharpen"]["peak_gain"] > 5                 # sharpened as hard as the look asks
+    assert _rim(out) < -0.05, _rim(out)
+    keep = post._hold_rim
+    post._hold_rim = lambda new, old, sd, sig: new          # without the hold: a bright rim
+    try:
+        out, _ = post.process(img.copy(), nimg.copy(), config.planet_profile(cfg, "Jupiter"), cfg, 1.0,
+                              lambda *a: None, planet="Jupiter")
+    finally:
+        post._hold_rim = keep
+    assert _rim(out) > 0.0, _rim(out)
+
+
 def test_detail_increases():
     img, nimg = _planet()
     crop = slice(N // 2 - 30, N // 2 + 30)
@@ -279,9 +312,9 @@ def test_rgb_alignment_finds_dispersion():
     assert abs(sh["R"][1] - 1.5) < 0.3 and abs(sh["B"][1] + 1.2) < 0.3, sh
 
 
-def test_rgb_shift_falls_back_to_centroids():
-    """When the correlation disagrees with the discs' centroids (it can, on a small disc in a big
-    smooth frame) the centroids are used."""
+def test_rgb_shift_falls_back_to_the_outline():
+    """When the correlation disagrees with the discs' outlines (it can, on a small disc in a big
+    smooth frame) the outlines are used."""
     img, _ = _planet(shift_r=(0.0, 0.8))
     mask = post.disc_mask(to_lum(img), rel=0.12, dilate=0)
     from astrocore.lucky import align as core_align       # rgb_shift's own Registrar
@@ -298,7 +331,7 @@ def test_rgb_shift_falls_back_to_centroids():
         dx, dy, how = post.rgb_shift(img[..., 1], img[..., 2], mask)
     finally:
         core_align.Registrar = orig
-    assert how == "centroid" and abs(dy - 0.8) < 0.3, (dx, dy, how)
+    assert how == "outline" and abs(dy - 0.8) < 0.2, (dx, dy, how)
 
 
 def test_saturn_gap_stays_dark():

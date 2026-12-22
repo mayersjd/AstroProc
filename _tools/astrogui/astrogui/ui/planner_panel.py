@@ -37,7 +37,7 @@ from .common import (STATUS_COLOUR, ElidedLabel, EmptyOverlay, FlowLayout, adjus
 
 PROTOCOL = "astroplan/1"
 NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later) in the tools folder. "
-              "Check the tools folder in AstroProc settings (toolbar), then click Reload tools.")
+              "Check the tools folder in AstroProc settings (File menu), then start AstroProc again.")
 NEEDS_SITE = (0, 1, 2)                      # the views (What's up, Target, Eclipses) that work only for a site
 NO_SITE = "Needs your site: set it in the Site tab. (Framing works without one for a fixed target.)"
 SLIDER_OFF = "Tick At one time to move through the night."
@@ -59,6 +59,29 @@ def _f(v, fmt="{:.1f}", none="") -> str:
 
 def _hm(iso: str | None) -> str:
     return iso[11:16] if iso and len(iso) >= 16 else ""
+
+
+def _planner_changed(tool, old) -> bool:
+    """Whether the planner tool came, went, or is another tool or version than before."""
+    return (tool is None) != (old is None) or bool(tool and old and
+                                                    (tool.name, tool.version) != (old.name, old.version))
+
+
+def _no_planner_text(tools: dict) -> str:
+    """Why the Planner can't start: astroplan needs attention, or there is none."""
+    broken = next((t for t in tools.values() if t.name == "astroplan" and not t.ok), None)
+    return ("astroplan is in the tools folder but needs attention, so the Planner can't start. Pick "
+            "Target planning on the left: the Run tab says what is wrong and offers Set up environment…; "
+            "then start AstroProc again." if broken else NO_PLANNER)
+
+
+def _night_row(n: dict) -> list[str]:
+    """One night of the plan as a row of the nights table."""
+    nb = next((x for x in n.get("neighbours") or [] if x.get("kind") != "moon"), None)
+    when = f"{_hm(n.get('obs_from'))}-{_hm(n.get('obs_to'))}" if n.get("obs_from") else ""
+    moon = f"{_f((n.get('moon_illum') or 0) * 100, '{:.0f}')} % {_f(n.get('moon_sep'), '{:.0f}')}°"
+    return [n["date"], _f(n.get("hours")), _f(n.get("blocked_hours")), when, _f(n.get("alt"), "{:.0f}°"),
+            _compass(n.get("az")), _f(n.get("magnitude")), moon, f"{nb['name']} {nb['sep_deg']:.1f}°" if nb else ""]
 
 
 class ImageView(QLabel):
@@ -628,17 +651,12 @@ class PlannerPanel(QWidget):
     # ------------------------------------------------------------------ tool and process
     def set_tools(self, tools: dict, library: str) -> None:
         tool = next((t for t in tools.values() if t.ok and (interactive(t) or {}).get("protocol") == PROTOCOL), None)
-        changed = (tool is None) != (self.tool is None) or (tool and self.tool and
-                                                             (tool.name, tool.version) != (self.tool.name, self.tool.version))
+        changed = _planner_changed(tool, self.tool)
         self.tool = tool
         self.library = library
         self._show_enabled(tool is not None)
         if tool is None:
-            broken = next((t for t in tools.values() if t.name == "astroplan" and not t.ok), None)
-            self.placeholder.setText(
-                "astroplan is in the tools folder but needs attention, so the Planner can't start. Pick "
-                "Target planning on the left: the Run tab says what is wrong and offers Set up environment…; "
-                "then click Reload tools." if broken else NO_PLANNER)
+            self.placeholder.setText(_no_planner_text(tools))
         if tool is not None:
             self.title.setText(f"<b>{interactive(tool).get('title', 'Planner')}</b> ({tool.name} {tool.version})")
         if changed and self.client is not None:
@@ -713,7 +731,7 @@ class PlannerPanel(QWidget):
         try:
             self.client.start()
         except OSError as e:
-            self._say(f"The planner couldn't start: {e}. Check setup (toolbar) says what is missing.", "error")
+            self._say(f"The planner couldn't start: {e}. Check setup (Tools menu) says what is missing.", "error")
 
     def _say(self, text: str, level: str = "") -> None:
         """The status line: the tools' own prefix ("eclipses: …") taken off and a capital put on, in the
@@ -942,6 +960,30 @@ class PlannerPanel(QWidget):
 
     def _show_hello(self, res: dict) -> None:
         self.hello = res
+        self._fill_gear(res)
+        self._fill_frame(res.get("frame") or {})
+        if res.get("gear_error"):
+            self._say(res["gear_error"], "warning")
+        self._fill_sky(res)
+        lists = res.get("lists") or {}
+        parts = [f"{k}: {v['count']} ({v['age_h']:.0f} h old)" if v.get("age_h") is not None else f"{k}: none yet"
+                 for k, v in lists.items()]
+        site = res.get("site") or {}
+        self._apply_site(site.get("latitude") is not None)
+        if self.no_site:
+            self._say("Set your site in the Site tab (or site.latitude / site.longitude in astroplan's "
+                                "settings), then Restart.")
+            return
+        hz = (f" Horizon profile: {len(site['horizon'])} points; targets behind it don't count as up."
+              if site.get("horizon") else "")
+        self.sky_note.setText(f"Site {_deg(site['latitude'])}, {_deg(site['longitude'])}.{hz} Orbit lists: "
+                              + "; ".join(parts))
+        self._request_sky()
+        if self.views.currentIndex() == 2:
+            self._request_eclipses()
+
+    def _fill_gear(self, res: dict) -> None:
+        """The gear menu (each setup ticked when the planner uses it) and the framing's setup list."""
         self.gear_menu.clear()
         self.gear_actions = []
         use = set(res.get("gear_use") or [])
@@ -963,7 +1005,9 @@ class PlannerPanel(QWidget):
         i = self.f_setup.findData(cur)
         self.f_setup.setCurrentIndex(max(i, 0))
         self.f_setup.blockSignals(False)
-        fr = res.get("frame") or {}
+
+    def _fill_frame(self, fr: dict) -> None:
+        """The framing's angle and overlap from the planner's settings, without re-planning."""
         for wdg, key in ((self.f_angle_box, "angle_deg"), (self.f_overlap, "overlap_pct")):
             if key in fr:
                 wdg.blockSignals(True)
@@ -973,8 +1017,9 @@ class PlannerPanel(QWidget):
         self.f_angle.blockSignals(True)
         self.f_angle.setValue(self.f_angle_box.value())
         self.f_angle.blockSignals(False)
-        if res.get("gear_error"):
-            self._say(res["gear_error"], "warning")
+
+    def _fill_sky(self, res: dict) -> None:
+        """The sky list's kinds, lowest altitude, length and days from the planner's settings, without re-planning."""
         sky = res.get("sky") or {}
         for k, cb in self.kind_boxes.items():
             cb.blockSignals(True)
@@ -987,22 +1032,6 @@ class PlannerPanel(QWidget):
         self.days.blockSignals(True)
         self.days.setValue(int((res.get("plan") or {}).get("days", 14)))
         self.days.blockSignals(False)
-        lists = res.get("lists") or {}
-        parts = [f"{k}: {v['count']} ({v['age_h']:.0f} h old)" if v.get("age_h") is not None else f"{k}: none yet"
-                 for k, v in lists.items()]
-        site = res.get("site") or {}
-        self._apply_site(site.get("latitude") is not None)
-        if self.no_site:
-            self._say("Set your site in the Site tab (or site.latitude / site.longitude in astroplan's "
-                                "settings), then Restart.")
-            return
-        hz = (f" Horizon profile: {len(site['horizon'])} points; targets behind it don't count as up."
-              if site.get("horizon") else "")
-        self.sky_note.setText(f"Site {_deg(site['latitude'])}, {_deg(site['longitude'])}.{hz} Orbit lists: "
-                              + "; ".join(parts))
-        self._request_sky()
-        if self.views.currentIndex() == 2:
-            self._request_eclipses()
 
     def _apply_site(self, have: bool) -> None:
         """Grey the views that need a site while none is set, and go back to the one left when it is."""
@@ -1116,13 +1145,7 @@ class PlannerPanel(QWidget):
         self._request_plan()
 
     def _show_plan(self, res: dict) -> None:
-        rows = []
-        for n in res.get("nights") or []:
-            nb = next((x for x in n.get("neighbours") or [] if x.get("kind") != "moon"), None)
-            rows.append([n["date"], _f(n.get("hours")), _f(n.get("blocked_hours")), f"{_hm(n.get('obs_from'))}-{_hm(n.get('obs_to'))}"
-                         if n.get("obs_from") else "", _f(n.get("alt"), "{:.0f}°"), _compass(n.get("az")),
-                         _f(n.get("magnitude")), f"{_f((n.get('moon_illum') or 0) * 100, '{:.0f}')} % "
-                         f"{_f(n.get('moon_sep'), '{:.0f}')}°", f"{nb['name']} {nb['sep_deg']:.1f}°" if nb else ""])
+        rows = [_night_row(n) for n in res.get("nights") or []]
         _fill(self.nights_table, rows)
         hz = bool((res.get("site") or {}).get("horizon"))
         self.nights_table.setColumnHidden(2, not hz)
@@ -1141,25 +1164,37 @@ class PlannerPanel(QWidget):
 
     def _show_frame(self, res: dict) -> None:
         imgs = res.get("images") or {}
-        chosen = res.get("chosen", "")
         self.f_all.show_file(imgs.get("framing"))
-        cam = next((s.get("camera_view") for s in res.get("setups") or [] if s.get("name") == chosen), None)
-        self.f_camera.show_file(cam)
+        self.f_camera.show_file(self._chosen(res, "camera_view"))
         self.f_text.setPlainText(res.get("text", ""))
         _fill(self.f_panels_table, [[str(p["panel"]), str(p["row"]), str(p["col"]), p["ra_hms"], p["dec_dms"]]
                                     for p in res.get("panels") or []])
-        ba = next((s.get("best_angle") for s in res.get("setups") or [] if s.get("name") == chosen), None)
+        self._show_best_angle(self._chosen(res, "best_angle"))
+        self.f_note.setText(self._frame_note(res))
+
+    @staticmethod
+    def _chosen(res: dict, key: str):
+        """`key` of the chosen setup's framing; None when there is none."""
+        chosen = res.get("chosen", "")
+        return next((s.get(key) for s in res.get("setups") or [] if s.get("name") == chosen), None)
+
+    def _show_best_angle(self, ba) -> None:
+        """The best-angle button: the angle, or switched off with why when none was worked out."""
         set_applies(self.f_best, True)
         if ba is None:
             set_applies(self.f_best, False, "No best angle was worked out for this framing.")
         self.f_best.setProperty("angle", ba)
         self.f_best.setText(f"{BEST_ANGLE}: {ba:.0f}°" if ba is not None else BEST_ANGLE)
+
+    @staticmethod
+    def _frame_note(res: dict) -> str:
+        """Where the sky image came from (or why there is none), and the framing's warnings."""
         sk = res.get("sky_image")
         note = (f"{sk['label']} ({'cached' if sk['source'] == 'cache' else 'downloaded'}). {sk['credit']}. "
                 f"Image cut-out by {sk.get('service') or 'hips2fits (CDS)'}." if sk else
                 "No sky image: " + ((res.get("notes") or [""])[-1]))
         warns = res.get("warnings") or []
-        self.f_note.setText(note + ("\n\n" + "\n".join(warns) if warns else ""))
+        return note + ("\n\n" + "\n".join(warns) if warns else "")
 
     def _show_eclipses(self, res: dict) -> None:
         self.ecl_list.clear()
@@ -1212,37 +1247,52 @@ class PlannerPanel(QWidget):
         cfg = self._site_cfg(cfg)
         gear = self._gear() or []
         night = self._night_iso()
-        if what == "sky":
-            t = self._slider_time() if self.at_time.isChecked() else None
-            kinds = self._kinds()
-            opts = {"--start": night, "--time": t.strftime("%H:%M") if t else None,
-                    "--kind": kinds if len(kinds) < len(self.kind_boxes) else [], "--gear": gear,
-                    "--min-alt": str(self.min_alt.value()), "--limit": str(self.limit.value()),
-                    "--offline": True if self.offline.isChecked() else None}
-            title = f"What's up {night}" + (f" {t:%H:%M}" if t else "")
-        elif what == "plan":
-            name = self.target.text().strip()
-            if not name:
-                return
-            opts = {"--target": [name], "--start": night, "--days": str(self.days.value()), "--gear": gear}
-            title = f"Plan {name}"
-        elif what == "frame":
-            name = self.f_target.text().strip()
-            if not name:
-                return
-            setup = self.f_setup.currentData()
-            fgear = ([setup] + [g for g in gear if g != setup]) if setup else gear
-            opts = {"--target": [name], "--start": night, "--gear": fgear, "--angle": str(self.f_angle_box.value()),
-                    "--panels": self._panels(), "--overlap": str(self.f_overlap.value()),
-                    "--survey": self.f_survey.currentData(), "--offline": True if self.offline.isChecked() else None}
-            title = f"Frame {name}"
-        else:
-            opts = {"--start": night, "--months": str(self.months.value())}
-            title = f"Eclipses from {night}"
+        req = self._save_request(what, night, gear)
+        if req is None:
+            return
+        opts, title = req
         job = Job(tool=self.tool.name, command=what, root=self.library, options=opts, profile=label, config=cfg,
                   title_of_command=title)          # named by describe(): "Target planning: Plan Jupiter · …"
         self.run_requested.emit(job, True)
         self._say(f"Saving “{title}” to the library: its progress is below, the result in Results")
+
+    def _save_request(self, what: str, night: str, gear: list):
+        """The options and title of a saved run of `what` ("sky", "plan", "frame", else the eclipses); None
+        when it needs a target and none is typed."""
+        if what == "sky":
+            return self._sky_request(night, gear)
+        if what == "plan":
+            name = self.target.text().strip()
+            if not name:
+                return None
+            return {"--target": [name], "--start": night, "--days": str(self.days.value()), "--gear": gear}, \
+                f"Plan {name}"
+        if what == "frame":
+            return self._frame_request(night, gear)
+        return {"--start": night, "--months": str(self.months.value())}, f"Eclipses from {night}"
+
+    def _sky_request(self, night: str, gear: list):
+        """What's up tonight (or at the slider's time): the options and title."""
+        t = self._slider_time() if self.at_time.isChecked() else None
+        kinds = self._kinds()
+        opts = {"--start": night, "--time": t.strftime("%H:%M") if t else None,
+                "--kind": kinds if len(kinds) < len(self.kind_boxes) else [], "--gear": gear,
+                "--min-alt": str(self.min_alt.value()), "--limit": str(self.limit.value()),
+                "--offline": True if self.offline.isChecked() else None}
+        return opts, f"What's up {night}" + (f" {t:%H:%M}" if t else "")
+
+    def _frame_request(self, night: str, gear: list):
+        """A framing of the typed target (the chosen setup first): the options and title; None without a
+        target."""
+        name = self.f_target.text().strip()
+        if not name:
+            return None
+        setup = self.f_setup.currentData()
+        fgear = ([setup] + [g for g in gear if g != setup]) if setup else gear
+        opts = {"--target": [name], "--start": night, "--gear": fgear, "--angle": str(self.f_angle_box.value()),
+                "--panels": self._panels(), "--overlap": str(self.f_overlap.value()),
+                "--survey": self.f_survey.currentData(), "--offline": True if self.offline.isChecked() else None}
+        return opts, f"Frame {name}"
 
     @staticmethod
     def _tonight() -> QDate:

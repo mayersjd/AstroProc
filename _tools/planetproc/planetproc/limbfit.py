@@ -93,38 +93,34 @@ def _rings(region):
     return cx, cy, ang, big, math.asin(min(small / big, 1.0))
 
 
-def fit(lum, region, planet, fc=None, ring_tilt_deg=None, sigma_hint=2.0, k_fixed=None):
-    """Fit the limb of `lum` (background-subtracted luminance; `region` the planet's mask). Returns
-    {"f0", "p", "k", "radius_px", "pixels", "rms"} or None when the limb cannot be fitted (a disc too
-    small, a crescent, too little limb in the clear)."""
-    m = region > 0
-    if m.sum() < 200:
-        return None
+def _geometry(m, planet, ring_tilt_deg):
+    """The disc's centre, orientation, equatorial radius and apparent flattening, and the rings' tilt (None
+    for a planet without rings): (cx, cy, ang, R0, ratio, tilt). None when Saturn's rings can't be found or
+    are edge-on."""
     ratio = ephem.POLAR_RATIO.get(planet, 1.0)
-    saturn = planet == "Saturn"
-    if saturn:
-        rg = _rings(m)
-        if rg is None:
-            return None
-        cx, cy, ang, ring_a, tilt = rg
-        if ring_tilt_deg is not None:
-            tilt = math.radians(abs(ring_tilt_deg))
-        if tilt < math.radians(4):                 # rings edge-on: the globe's limb is clear but the rings cut it
-            return None
-        R0 = ring_a / ephem.SATURN_RING_RATIO
-        sb, cb = math.sin(tilt), math.cos(tilt)
-        ratio = math.sqrt(sb ** 2 + (ratio * cb) ** 2)
-    else:
+    if planet != "Saturn":
         cx, cy, ang, R0 = _orientation(m)
-        tilt = None
-    half = int(R0 * (2.6 if saturn else 1.6) + 12)
-    x0, y0 = max(int(cx) - half, 0), max(int(cy) - half, 0)
-    sub = np.asarray(lum, np.float64)[y0:int(cy) + half + 1, x0:int(cx) + half + 1]
-    ccx, ccy = cx - x0, cy - y0
-    u, v = _frame(sub.shape, ccx, ccy, ang)
+        return cx, cy, ang, R0, ratio, None
+    rg = _rings(m)
+    if rg is None:
+        return None
+    cx, cy, ang, ring_a, tilt = rg
+    if ring_tilt_deg is not None:
+        tilt = math.radians(abs(ring_tilt_deg))
+    if tilt < math.radians(4):                 # rings edge-on: the globe's limb is clear but the rings cut it
+        return None
+    R0 = ring_a / ephem.SATURN_RING_RATIO
+    sb, cb = math.sin(tilt), math.cos(tilt)
+    return cx, cy, ang, R0, math.sqrt(sb ** 2 + (ratio * cb) ** 2), tilt
+
+
+def _fit_area(shape, ccx, ccy, ang, R0, ratio, tilt):
+    """The pixels fitted: the annulus round the limb, less Saturn's rings and their shadow (`tilt` not None).
+    None when too little of the limb itself is in it."""
+    u, v = _frame(shape, ccx, ccy, ang)
     rho = np.sqrt((u / R0) ** 2 + (v / (R0 * ratio)) ** 2)
     use = (rho > ANNULUS[0]) & (rho < ANNULUS[1])
-    if saturn:                                     # leave the rings (and their shadow) out
+    if tilt is not None:                           # leave the rings (and their shadow) out
         rr = np.sqrt((u / R0) ** 2 + (v / (R0 * math.sin(tilt))) ** 2)
         band = ((rr > RING_BAND[0]) & (rr < RING_BAND[1])).astype(np.uint8)
         band = cv2.dilate(band, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
@@ -132,6 +128,51 @@ def fit(lum, region, planet, fc=None, ring_tilt_deg=None, sigma_hint=2.0, k_fixe
     # the limb itself (not just the sky and the disc's middle) must be there all round enough
     limb = use & (np.abs(rho - 1) < 0.1)
     if limb.sum() < 40:
+        return None
+    return use
+
+
+def _start(R0, sigma_hint, k_fixed):
+    """The fit's starting point and its bounds: radius, centre shift (x, y), limb darkening k, log f0, p."""
+    f0 = 0.15 / max(sigma_hint, 0.5)
+    q0 = [R0, 0.0, 0.0, k_fixed or 0.7, math.log(f0), 1.4]
+    lo = [0.85 * R0, -3, -3, (k_fixed - 1e-6) if k_fixed else 0.05, math.log(0.005), 1.0]
+    hi = [1.20 * R0, 3, 3, (k_fixed + 1e-6) if k_fixed else 2.5, math.log(2.0), 2.2]
+    return q0, lo, hi
+
+
+def _two_pass(resid, R0, sigma_hint, k_fixed):
+    """Fit, then fit again without the pixels the model cannot be (moons, a bright spot, a satellite's
+    shadow); the second solution and the pixels' weights."""
+    from scipy.optimize import least_squares
+    q0, lo, hi = _start(R0, sigma_hint, k_fixed)
+    x_scale = [R0 * 0.02, 0.3, 0.3, 0.1, 0.2, 0.1]
+    sol = least_squares(resid, q0, bounds=(lo, hi), x_scale=x_scale, diff_step=1e-3, max_nfev=200)
+    r = sol.fun
+    s = 1.4826 * float(np.median(np.abs(r))) or 1.0
+    w = (np.abs(r) < 4 * s).astype(np.float64)
+    sol = least_squares(lambda q: resid(q, w), sol.x, bounds=(lo, hi), x_scale=x_scale, diff_step=1e-3,
+                        max_nfev=200)
+    return sol, w
+
+
+def fit(lum, region, planet, fc=None, ring_tilt_deg=None, sigma_hint=2.0, k_fixed=None):
+    """Fit the limb of `lum` (background-subtracted luminance; `region` the planet's mask). Returns
+    {"f0", "p", "k", "radius_px", "pixels", "rms"} or None when the limb cannot be fitted (a disc too
+    small, a crescent, too little limb in the clear)."""
+    m = region > 0
+    if m.sum() < 200:
+        return None
+    g = _geometry(m, planet, ring_tilt_deg)
+    if g is None:
+        return None
+    cx, cy, ang, R0, ratio, tilt = g
+    half = int(R0 * (1.6 if tilt is None else 2.6) + 12)
+    x0, y0 = max(int(cx) - half, 0), max(int(cy) - half, 0)
+    sub = np.asarray(lum, np.float64)[y0:int(cy) + half + 1, x0:int(cx) + half + 1]
+    ccx, ccy = cx - x0, cy - y0
+    use = _fit_area(sub.shape, ccx, ccy, ang, R0, ratio, tilt)
+    if use is None:
         return None
     data = sub[use]
     ones = np.ones_like(data)
@@ -153,21 +194,14 @@ def fit(lum, region, planet, fc=None, ring_tilt_deg=None, sigma_hint=2.0, k_fixe
         r = data - A @ coef
         return r if w is None else r * w
 
-    from scipy.optimize import least_squares
-    f0 = 0.15 / max(sigma_hint, 0.5)
-    q0 = [R0, 0.0, 0.0, k_fixed or 0.7, math.log(f0), 1.4]
-    lo = [0.85 * R0, -3, -3, (k_fixed - 1e-6) if k_fixed else 0.05, math.log(0.005), 1.0]
-    hi = [1.20 * R0, 3, 3, (k_fixed + 1e-6) if k_fixed else 2.5, math.log(2.0), 2.2]
-    sol = least_squares(resid, q0, bounds=(lo, hi), x_scale=[R0 * 0.02, 0.3, 0.3, 0.1, 0.2, 0.1],
-                        diff_step=1e-3, max_nfev=200)
-    # once more without the pixels the model cannot be (moons, a bright spot, a satellite's shadow)
-    r = sol.fun
-    s = 1.4826 * float(np.median(np.abs(r))) or 1.0
-    w = (np.abs(r) < 4 * s).astype(np.float64)
-    sol = least_squares(lambda q: resid(q, w), sol.x, bounds=(lo, hi),
-                        x_scale=[R0 * 0.02, 0.3, 0.3, 0.1, 0.2, 0.1], diff_step=1e-3, max_nfev=200)
-    R, dx, dy, k, lf0, p = sol.x
+    sol, w = _two_pass(resid, R0, sigma_hint, k_fixed)
     _, coef = model(sol.x)
+    return _result(sol, w, coef, data, use, ratio, tilt, halo_sigma, fc_)
+
+
+def _result(sol, w, coef, data, use, ratio, tilt, halo_sigma, fc_):
+    """fit()'s answer from the solution, its weights and the core and halo's share of the light (`coef`)."""
+    R, dx, dy, k, lf0, p = sol.x
     halo = float(np.clip(coef[1] / max(coef[0] + coef[1], 1e-12), 0.0, 0.9)) if coef[0] > 0 else 0.0
     scale = float(np.max(np.abs(data))) or 1.0
     return {"f0": float(math.exp(lf0)), "p": float(p), "halo": halo, "halo_sigma_px": float(halo_sigma), "k": float(k), "radius_px": float(R),

@@ -197,16 +197,8 @@ def _background(img_info, size: int, fov_rad_half: float):
 
 def _overlay_catalogue(d, P, ra0, dec0, half_rad, tgt, k, f):
     """Catalogue objects (and bright stars) in the field: a circle the catalogue size, labelled."""
-    from astrocore import skycat
-    lim = math.degrees(math.atan(half_rad * 1.42)) + 0.05
     seen = 0
-    objs = []
-    for o in skycat.catalogue():
-        if abs(o.dec - dec0) > lim + 1 or sky.separation(o.ra, o.dec, ra0, dec0) > lim:
-            continue
-        size = o.maj_arcmin if math.isfinite(o.maj_arcmin) else 1.0
-        objs.append((-(size if o.messier == 0 else size + 1000), o))
-    for _, o in sorted(objs, key=lambda x: x[0])[:40]:
+    for o in _field_objects(ra0, dec0, half_rad):
         p = P(o.ra, o.dec)
         if p is None or (tgt.kind == T.DEEPSKY and sky.separation(o.ra, o.dec, tgt.ra, tgt.dec) < 1e-3):
             continue
@@ -217,6 +209,25 @@ def _overlay_catalogue(d, P, ra0, dec0, half_rad, tgt, k, f):
         name = f"M {o.messier}" if o.messier else o.name
         d.text((p[0] + a * 0.72 + 3, p[1] - a * 0.72 - 12), name, fill=(150, 255, 170), font=f)
         seen += 1
+    return seen + _overlay_bright_stars(d, P, f)
+
+
+def _field_objects(ra0: float, dec0: float, half_rad: float) -> list:
+    """The catalogue objects in the field, at most 40: Messier objects first, then the largest."""
+    from astrocore import skycat
+    lim = math.degrees(math.atan(half_rad * 1.42)) + 0.05
+    objs = []
+    for o in skycat.catalogue():
+        if abs(o.dec - dec0) > lim + 1 or sky.separation(o.ra, o.dec, ra0, dec0) > lim:
+            continue
+        size = o.maj_arcmin if math.isfinite(o.maj_arcmin) else 1.0
+        objs.append((-(size if o.messier == 0 else size + 1000), o))
+    return [o for _, o in sorted(objs, key=lambda x: x[0])[:40]]
+
+
+def _overlay_bright_stars(d, P, f) -> int:
+    """The bright stars in the field, circled and named: how many."""
+    seen = 0
     for name, sra, sdec, _smag in sky.BRIGHT_STARS:
         p = P(sra, sdec)
         if p is not None:

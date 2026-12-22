@@ -79,6 +79,9 @@ class DiscTool:
     scale_from: str = ""           # what the image scale is measured from (default: the target's disc)
     frame_times: Callable | None = None    # (rec, n) -> each frame's time, for a capture with none (health)
     advice_target: Callable | None = None  # rec -> what the capture advice names (default: the target)
+    after_process: Callable | None = None  # (cfg, rep, summary, outputs): more results from a run's captures, made
+                                           # after them (lunarproc's earthshine, solarproc's time-lapse); it adds
+                                           # to summary and outputs
     extra: dict = field(default_factory=dict)
 
     @property
@@ -197,20 +200,31 @@ def eclipse_of(T: DiscTool, rec, cfg) -> dict | None:
         if e and gps:
             e["how"] = e["how"].replace("at the site", "where the frames' GPS puts them")
         if e is None and gps:
-            # the camera's clock may be in another zone than this computer (a trip): the eclipse seen
-            # where the frames were, within 17 h
-            near = sunmoon.eclipse_near(T.body, t)
-            local = near and sunmoon.eclipse_at(T.body, near["max"], gps, pad_s=sunmoon.GLOBAL_SOLAR_HALF_H * 3600)
-            if local:
-                e = dict(local, how="seen where the frames' GPS puts them, within 17 h as the camera clock's zone "
-                                    "is not known")
+            e = _eclipse_other_zone(T, t, gps)
         if e is None and named_for_eclipse(T, rec):
-            e = sunmoon.eclipse_near(T.body, t)
-            if e:
-                e["how"] = f"the folder is named for an eclipse, {e['how']}"
+            e = _eclipse_by_folder(T, t)
         return e
     except Exception:  # noqa: BLE001 - the ephemeris must not stop the scan
         return None
+
+
+def _eclipse_other_zone(T: DiscTool, t, gps) -> dict | None:
+    """The eclipse seen where the frames' GPS puts them within 17 h of `t`, or None: the camera's
+    clock may be in another zone than this computer (a trip)."""
+    near = sunmoon.eclipse_near(T.body, t)
+    local = near and sunmoon.eclipse_at(T.body, near["max"], gps, pad_s=sunmoon.GLOBAL_SOLAR_HALF_H * 3600)
+    if not local:
+        return None
+    return dict(local, how="seen where the frames' GPS puts them, within 17 h as the camera clock's zone "
+                           "is not known")
+
+
+def _eclipse_by_folder(T: DiscTool, t) -> dict | None:
+    """For a capture whose folder is named for an eclipse: the eclipse anywhere within 17 h of `t`, or None."""
+    e = sunmoon.eclipse_near(T.body, t)
+    if e:
+        e["how"] = f"the folder is named for an eclipse, {e['how']}"
+    return e
 
 
 def groups_of(cat) -> list[dict]:
@@ -219,6 +233,11 @@ def groups_of(cat) -> list[dict]:
 
 
 # =========================================================================== stage: scan
+def _outside(records: list[dict], only) -> list[dict]:
+    """The catalogue records with none of their files in the folder `only`."""
+    return [c for c in records if not any(captures.within(f, only) for f in c.get("files", []))]
+
+
 def _keep_saved(cat: dict, folder: Path, only) -> None:
     """A scan of one folder (`only`): keep the saved catalogue's captures and calibration from
     everywhere else."""
@@ -226,9 +245,9 @@ def _keep_saved(cat: dict, folder: Path, only) -> None:
         return
     try:
         old = json.loads((folder / "catalog.json").read_text(encoding="utf-8"))
-        keep = [c for c in old.get("captures", []) if not any(captures.within(f, only) for f in c.get("files", []))]
+        keep = _outside(old.get("captures", []), only)
         cat["captures"] = sorted(keep + cat["captures"], key=lambda c: c["id"])
-        kcal = [c for c in old.get("calibration", []) if not any(captures.within(f, only) for f in c.get("files", []))]
+        kcal = _outside(old.get("calibration", []), only)
         seen = {tuple(c.get("files") or []) for c in cat["calibration"]}
         cat["calibration"] += [c for c in kcal if tuple(c.get("files") or []) not in seen]
     except (OSError, ValueError, KeyError):
@@ -302,29 +321,19 @@ def stage_scan(T: DiscTool, cfg, rep, only=None) -> dict:
     folder = catalog_dir(T, cfg)
     rep.stage_start("scan", total=None, text=f"cataloguing {T.target} captures under {only or gen['root']}")
     cat = build_catalog(T, cfg, rep, only)
-    cols = captures.CSV_COLS if not T.colour_sets else \
-        captures.CSV_COLS[:captures.CSV_COLS.index("mosaic") + 1] + ["colour_set"] + \
-        captures.CSV_COLS[captures.CSV_COLS.index("mosaic") + 1:]
-    path = captures.save_catalog(cat, folder, cols=cols, log=rep.warning)
-    done = sum(1 for c in cat["captures"] if c.get("results"))
-    excluded = sum(1 for c in cat["captures"] if c.get("process") == "no")
-    errors = [c for c in cat["captures"] if c.get("error")]
-    ecl = [c for c in cat["captures"] if c.get("eclipse")]
-    kinds: dict = {}
-    for c in cat["captures"]:
-        kinds[c.get("frame_kind") or "unknown"] = kinds.get(c.get("frame_kind") or "unknown", 0) + 1
+    path = captures.save_catalog(cat, folder, cols=_catalog_cols(T), log=rep.warning)
+    caps = cat["captures"]
+    done = sum(1 for c in caps if c.get("results"))
+    excluded = sum(1 for c in caps if c.get("process") == "no")
+    errors = [c for c in caps if c.get("error")]
+    ecl = [c for c in caps if c.get("eclipse")]
+    kinds = _frame_kinds(caps)
     sets = f"{len(cat['colour_sets'])} colour sets, " if T.colour_sets else ""
-    rep.info(f"Found {len(cat['captures'])} {T.target} captures ({', '.join(f'{v} {k}' for k, v in sorted(kinds.items()))}), "
+    rep.info(f"Found {len(caps)} {T.target} captures ({', '.join(f'{v} {k}' for k, v in sorted(kinds.items()))}), "
              f"{len(cat['mosaics'])} mosaics, {sets}{len(cat['calibration'])} calibration captures, "
              f"{len(cat['ignored'])} ignored files; {done} already processed, {excluded} set to process = no.")
-    if ecl:
-        how = "processed anyway (general.eclipse_frames = process)" if gen["eclipse_frames"] == "process" else \
-            "handed to eclipseproc, not processed here"
-        rep.warning(f"{len(ecl)} captures were taken during a {T.eclipse_label} ({ecl[0]['eclipse']}, "
-                    f"{ecl[0].get('date')}): {how}")
-    for c in errors:
-        rep.warning(f"unreadable capture {c['id']}: {c['error']}")
-    summary = {"captures": len(cat["captures"]), "frame_kinds": kinds, "mosaics": len(cat["mosaics"]),
+    _scan_warnings(T, gen, rep, ecl, errors)
+    summary = {"captures": len(caps), "frame_kinds": kinds, "mosaics": len(cat["mosaics"]),
                "calibration": len(cat["calibration"]), "ignored": len(cat["ignored"]), "already_processed": done,
                "excluded": excluded, "eclipse": len(ecl), "unreadable": len(errors)}
     if T.colour_sets:
@@ -334,11 +343,35 @@ def stage_scan(T: DiscTool, cfg, rep, only=None) -> dict:
     return cat
 
 
+def _frame_kinds(caps: list[dict]) -> dict:
+    """How many captures of each frame kind ("unknown" when not known), in the order first seen."""
+    kinds: dict = {}
+    for c in caps:
+        kinds[c.get("frame_kind") or "unknown"] = kinds.get(c.get("frame_kind") or "unknown", 0) + 1
+    return kinds
+
+
+def _scan_warnings(T: DiscTool, gen: dict, rep, ecl: list[dict], errors: list[dict]) -> None:
+    """The scan's warnings: captures taken during an eclipse, and captures that couldn't be read."""
+    if ecl:
+        how = "processed anyway (general.eclipse_frames = process)" if gen["eclipse_frames"] == "process" else \
+            "handed to eclipseproc, not processed here"
+        rep.warning(f"{len(ecl)} captures were taken during a {T.eclipse_label} ({ecl[0]['eclipse']}, "
+                    f"{ecl[0].get('date')}): {how}")
+    for c in errors:
+        rep.warning(f"unreadable capture {c['id']}: {c['error']}")
+
+
+def _catalog_cols(T: DiscTool) -> list[str]:
+    """The catalog's CSV columns: a colour_set column after mosaic for a tool that has colour sets."""
+    if not T.colour_sets:
+        return captures.CSV_COLS
+    i = captures.CSV_COLS.index("mosaic") + 1
+    return captures.CSV_COLS[:i] + ["colour_set"] + captures.CSV_COLS[i:]
+
+
 def save_catalog(T: DiscTool, cat, cfg, log=None):
-    cols = captures.CSV_COLS if not T.colour_sets else \
-        captures.CSV_COLS[:captures.CSV_COLS.index("mosaic") + 1] + ["colour_set"] + \
-        captures.CSV_COLS[captures.CSV_COLS.index("mosaic") + 1:]
-    return captures.save_catalog(cat, catalog_dir(T, cfg), cols=cols, log=log)
+    return captures.save_catalog(cat, catalog_dir(T, cfg), cols=_catalog_cols(T), log=log)
 
 
 # =========================================================================== planning and the gear
@@ -427,40 +460,55 @@ def calibrate(T: DiscTool, rec, src, cfg, calibration, result, log):
     cache = calibration_cache(T, cfg)
     master = hot = flat = None
     if cc["use_darks"]:
-        drec, kind = calib.find_dark(rec, calibration, float(cc["max_exposure_mismatch"]))
-        if drec is not None:
-            try:
-                m = calib.build_master(drec, cache, int(cc["max_frames"]), log)
-                if m.shape[:2] == (src.height, src.width) and m.ndim == (2 if src.channels == 1 else 3):
-                    master = m if m.ndim == 2 else None
-                    if master is not None:
-                        hot = calib.hot_pixel_map(master, src.bayer, float(cc["hot_pixel_sigma"]))
-                        result["calibration"] = {"type": kind, "file": drec.get("relpath"), "hot_pixels": int(hot.sum())}
-            except Exception as e:  # noqa: BLE001
-                result["warnings"].append(f"the {kind} could not be used: {type(e).__name__}: {e}")
+        master, hot = _dark(rec, src, cc, cache, calibration, result, log)
     if master is None and src.channels == 1 and src.kind in ("ser", "avi_raw", "fits") and src.n_frames >= 15:
         med = calib.median_of_frames(src, 25)
         hot = calib.hot_pixel_map(med, src.bayer, float(cc["hot_pixel_sigma"]) + 2)
         result["calibration"] = {"type": "hot-pixel map from the lights", "hot_pixels": int(hot.sum())}
     if cc["use_flats"]:
-        mt = flats.match(rec, calibration, float(cc["flat_max_days"]))
-        if mt is not None:
-            try:
-                flat, frep = calib.build_flat(mt, cache, src.bayer, 0.0, int(cc["max_frames"]), log)
-                if flat.shape[:2] != (src.height, src.width):
-                    flat = None
-                else:
-                    result["flat"] = frep
-                    if mt.get("note"):
-                        result["warnings"].append(f"flat: {mt['note']}")
-                    frep["check"] = flats.check(flat, mt, src.bayer)      # its dust and age
-                    for f in frep["check"]:
-                        if f["level"] == "warning":
-                            result["warnings"].append(f"flat: {f['message']}")
-            except Exception as e:  # noqa: BLE001
-                result["warnings"].append(f"the flat could not be used: {type(e).__name__}: {e}")
-                flat = None
+        flat = _flat(rec, src, cc, cache, calibration, result, log)
     return master, hot, flat
+
+
+def _dark(rec, src, cc, cache, calibration, result, log):
+    """The capture's master dark (or bias) and its hot pixels: (master, hot), None for what there isn't. A dark
+    that doesn't fit the capture is not used; one that can't be read is a warning."""
+    master = hot = None
+    drec, kind = calib.find_dark(rec, calibration, float(cc["max_exposure_mismatch"]))
+    if drec is None:
+        return master, hot
+    try:
+        m = calib.build_master(drec, cache, int(cc["max_frames"]), log)
+        if m.shape[:2] == (src.height, src.width) and m.ndim == (2 if src.channels == 1 else 3):
+            master = m if m.ndim == 2 else None
+            if master is not None:
+                hot = calib.hot_pixel_map(master, src.bayer, float(cc["hot_pixel_sigma"]))
+                result["calibration"] = {"type": kind, "file": drec.get("relpath"), "hot_pixels": int(hot.sum())}
+    except Exception as e:  # noqa: BLE001
+        result["warnings"].append(f"the {kind} could not be used: {type(e).__name__}: {e}")
+    return master, hot
+
+
+def _flat(rec, src, cc, cache, calibration, result, log):
+    """The capture's flat, or None; its report (with its dust and age check) goes in `result`."""
+    mt = flats.match(rec, calibration, float(cc["flat_max_days"]))
+    if mt is None:
+        return None
+    try:
+        flat, frep = calib.build_flat(mt, cache, src.bayer, 0.0, int(cc["max_frames"]), log)
+        if flat.shape[:2] != (src.height, src.width):
+            return None
+        result["flat"] = frep
+        if mt.get("note"):
+            result["warnings"].append(f"flat: {mt['note']}")
+        frep["check"] = flats.check(flat, mt, src.bayer)      # its dust and age
+        for f in frep["check"]:
+            if f["level"] == "warning":
+                result["warnings"].append(f"flat: {f['message']}")
+    except Exception as e:  # noqa: BLE001
+        result["warnings"].append(f"the flat could not be used: {type(e).__name__}: {e}")
+        return None
+    return flat
 
 
 def moon_mask_fn(ratio):
@@ -953,11 +1001,7 @@ def process_colour(T: DiscTool, s, members, cfg, prog, out, prev=None):
     rec = {"id": s["id"], "files": [f for r, _res in members for f in r.get("files", [])], "kind": "colour",
            "camera": first.get("camera"), "date": s.get("date"), "start_utc": first.get("start_utc")}
     try:
-        imgs, scales = {}, set()
-        for ch, cid in s["channels"].items():
-            p = by_id[cid][1]["_panel"]
-            imgs[ch] = to_lum(np.asarray(p["image"], np.float32))
-            scales.add(round(float(p["scale"]), 4))
+        imgs, scales = _channel_images(s["channels"], by_id)
         if len(scales) > 1:
             result["warnings"].append(f"the channels were stacked at different scales {sorted(scales)}: the "
                                       "reference channel's is kept")
@@ -969,12 +1013,7 @@ def process_colour(T: DiscTool, s, members, cfg, prog, out, prev=None):
         if missing:
             raise RuntimeError(f"the {', '.join(missing)} channel could not be registered on {ref_ch}")
         ref = reg[ref_ch]
-        f0 = disks.fit_limb(ref)
-        mask = disks.circle_mask(ref.shape, f0["cx"], f0["cy"], 0.95 * f0["r"]) if f0.get("ok") else None
-        if mask is not None:
-            lit = disks.lit_region(ref)
-            if lit is not None:
-                mask &= lit["mask"].astype(bool)
+        f0, mask = _disc_mask(ref)
         img, crep = lrgb.combine(reg, mask, float(cc["lum_weight"]), log=prog.log)
         result["combine"] = crep
         out.mkdir(parents=True, exist_ok=True)
@@ -986,6 +1025,28 @@ def process_colour(T: DiscTool, s, members, cfg, prog, out, prev=None):
     except Exception as e:  # noqa: BLE001
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     return finish_result(T, result, out, t0, rec, cfg)
+
+
+def _channel_images(channels: dict, by_id: dict) -> tuple[dict, set]:
+    """Each channel's stack as a luminance image, and the image scales they were stacked at."""
+    imgs, scales = {}, set()
+    for ch, cid in channels.items():
+        p = by_id[cid][1]["_panel"]
+        imgs[ch] = to_lum(np.asarray(p["image"], np.float32))
+        scales.add(round(float(p["scale"]), 4))
+    return imgs, scales
+
+
+def _disc_mask(ref: np.ndarray):
+    """The reference channel's limb fit, and the lit part of its disc (inside 0.95 of the radius) to
+    balance the colours on, None when no disc is found."""
+    f0 = disks.fit_limb(ref)
+    mask = disks.circle_mask(ref.shape, f0["cx"], f0["cy"], 0.95 * f0["r"]) if f0.get("ok") else None
+    if mask is not None:
+        lit = disks.lit_region(ref)
+        if lit is not None:
+            mask &= lit["mask"].astype(bool)
+    return f0, mask
 
 
 # =========================================================================== stage: process
@@ -1120,15 +1181,33 @@ def _summary(T: DiscTool, results, mres, skipped, excluded, held_all):
         summary["handed_to_eclipseproc"] = hand
     if held_all:
         summary["gear_held"] = held_all
+    return _process_status(counts, held_all), summary
+
+
+def _process_status(counts: dict, held_all) -> str:
+    """A process stage's status from its result counts: paused (the gear check held captures back),
+    error, ok or nothing."""
     if held_all:
-        status = "paused"
-    elif counts.get("failed"):
-        status = "error"
-    elif counts.get("ok") or counts.get(HANDOFF):
-        status = "ok"
-    else:
-        status = "nothing"
-    return status, summary
+        return "paused"
+    if counts.get("failed"):
+        return "error"
+    if counts.get("ok") or counts.get(HANDOFF):
+        return "ok"
+    return "nothing"
+
+
+def _say_left_out(rep, excluded: list, skipped: list) -> None:
+    if excluded:
+        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
+    if skipped:
+        rep.info(f"{len(skipped)} captures already have results (kept)")
+
+
+def _held_all(held: list, results: list[dict]) -> list[tuple]:
+    """The captures the gear check held back, before processing or during it: (id, mismatches)."""
+    return [(r["id"], i["mismatches"]) for r, i in held] + \
+        [(r["id"], (r.get("gear") or {}).get("mismatches") or [r.get("reason")]) for r in results
+         if r.get("status") == GEAR_HELD]
 
 
 def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", keep_work=False, out_override=None,
@@ -1138,10 +1217,7 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
     todo, skipped, excluded = _todo(T, cfg, cat, rep, select, mode, out_override, gear_confirmed)
     infos = gear_checks(T, [t[0] for t in todo], gear_choice, gear_confirmed, rep)
     todo, held = _hold_back(todo, infos, gear_confirmed, rep)
-    if excluded:
-        rep.info(f"{len(excluded)} captures set to process = no in catalog.csv")
-    if skipped:
-        rep.info(f"{len(skipped)} captures already have results (kept)")
+    _say_left_out(rep, excluded, skipped)
     if not todo and not held:
         rep.warning("nothing to process")
         return "nothing", {"processed": 0, "skipped": len(skipped), "excluded": len(excluded)}, {}
@@ -1153,12 +1229,12 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
     mres = _process_groups(T, mosaics, csets, by_id, cfg, rep, mode, images, folders)
     for r in results:
         r.pop("_panel", None)
-    held_all = [(r["id"], i["mismatches"]) for r, i in held] + \
-        [(r["id"], (r.get("gear") or {}).get("mismatches") or [r.get("reason")]) for r in results
-         if r.get("status") == GEAR_HELD]
+    held_all = _held_all(held, results)
     if out_override is None:
         write_pause(T, cfg, [cid for cid, _m in held_all])
         save_catalog(T, cat, cfg, log=rep.warning)
     status, summary = _summary(T, results, mres, skipped, excluded, held_all)
     outputs = {"captures": folders, "images": images, "catalog_csv": str(catalog_dir(T, cfg) / "catalog.csv")}
+    if T.after_process is not None and folders:          # also when some captures were held: the rest are done
+        T.after_process(cfg, rep, summary, outputs)
     return status, summary, outputs

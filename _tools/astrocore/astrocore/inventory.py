@@ -79,12 +79,16 @@ def temporal_pass(frames: list[Frame]) -> None:
     for f in frames:
         if f.auto_class not in ("dark", "bias") or "folder name" in f.notes or not f.time:
             continue
-        ts = by_set.get((f.iso, CL.fmt_exposure(f.exposure_s)), [])
-        before = [t for t in ts if t < f.time and (f.time - t).total_seconds() < 600]
-        after = [t for t in ts if t > f.time and (t - f.time).total_seconds() < 600]
-        if before and after:
+        if _between_lights(f.time, by_set.get((f.iso, CL.fmt_exposure(f.exposure_s)), [])):
             f.auto_class = "light"
             f.add_note("no stars, but taken between lights with the same settings (cloud?)")
+
+
+def _between_lights(t0, ts) -> bool:
+    """Whether a light was taken within 10 minutes before t0 and another within 10 minutes after."""
+    before = [t for t in ts if t < t0 and (t0 - t).total_seconds() < 600]
+    after = [t for t in ts if t > t0 and (t - t0).total_seconds() < 600]
+    return bool(before and after)
 
 
 def reject_lit_darks(frames: list[Frame], max_lit: float) -> None:
@@ -107,24 +111,34 @@ def assign_light_groups(frames: list[Frame], tol: float) -> dict[str, list[Frame
             by_key[(f.optics, f.iso)].append(f)
     groups: dict[str, list[Frame]] = {}
     for (optics, iso), fs in sorted(by_key.items(), key=lambda kv: (kv[0][0], kv[0][1])):
-        fs = sorted(fs, key=lambda f: (f.exposure_s if math.isfinite(f.exposure_s) else 0.0, f.path))
-        clusters: list[list[Frame]] = []
-        for f in fs:
-            e = f.exposure_s if math.isfinite(f.exposure_s) else 0.0
-            if clusters:
-                e0 = clusters[-1][0].exposure_s if math.isfinite(clusters[-1][0].exposure_s) else 0.0
-                if e <= e0 * (1 + tol) + 1e-9:
-                    clusters[-1].append(f)
-                    continue
-            clusters.append([f])
-        for c in clusters:
-            exp = statistics.median(f.exposure_s for f in c if math.isfinite(f.exposure_s)) \
-                if any(math.isfinite(f.exposure_s) for f in c) else float("nan")
-            name = f"{optics}_ISO{iso}_{CL.exposure_slug(exp)}"
+        for c in _exposure_clusters(fs, tol):
+            name = f"{optics}_ISO{iso}_{CL.exposure_slug(_cluster_exposure(c))}"
             for f in c:
                 f.group = name
             groups[name] = c
     return groups
+
+
+def _exposure_or_zero(f: Frame) -> float:
+    return f.exposure_s if math.isfinite(f.exposure_s) else 0.0
+
+
+def _exposure_clusters(fs: list[Frame], tol: float) -> list[list[Frame]]:
+    """Frames by exposure, shortest first: each cluster takes exposures up to tol above its first
+    (an unknown exposure counts as 0)."""
+    clusters: list[list[Frame]] = []
+    for f in sorted(fs, key=lambda f: (_exposure_or_zero(f), f.path)):
+        if clusters and _exposure_or_zero(f) <= _exposure_or_zero(clusters[-1][0]) * (1 + tol) + 1e-9:
+            clusters[-1].append(f)
+        else:
+            clusters.append([f])
+    return clusters
+
+
+def _cluster_exposure(c: list[Frame]) -> float:
+    """A cluster's median known exposure (NaN when none is known)."""
+    known = [f.exposure_s for f in c if math.isfinite(f.exposure_s)]
+    return statistics.median(known) if known else float("nan")
 
 
 def _group_medians(good: list[Frame]) -> dict:
@@ -259,30 +273,44 @@ def flat_check(light_smalls: list[np.ndarray], cands: list[tuple[CL.CalSet, CL.C
     and 'none' could fit better than the right flat (#56)."""
     if not light_smalls:
         return {}
-    b = np.median(np.stack([s.mean(axis=2) for s in light_smalls]), axis=0)
-    if lights_under is not None:
-        key = ("lights", lights_under.id)
-        if key not in cache:
-            cache[key] = _lowres(lights_under.files, n_frames, b.shape, full_scale=True)
-        d = cache[key]
-        if d is not None and d.shape == b.shape:
-            b = b - d
+    b = _lights_background(light_smalls, n_frames, cache, lights_under)
     scores = {"none": _plane_residual(b, np.ones_like(b))}
     for flat, under in cands:
-        key = (flat.id, under.id if under else "")
-        if key not in cache:
-            f = _lowres(flat.files, n_frames, b.shape)
-            if f is not None and under is not None:
-                if under.id not in cache:
-                    cache[under.id] = _lowres(under.files, n_frames, b.shape)
-                if cache[under.id] is not None:
-                    f = f - cache[under.id]
-            p = float(np.percentile(f, 95)) if f is not None else 0.0
-            cache[key] = f / p if p > 0 else None
-        f = cache[key]
+        f = _flat_model(flat, under, n_frames, b.shape, cache)
         if f is not None and f.shape == b.shape:
             scores[flat.id] = _plane_residual(b, f)
     return scores
+
+
+def _lights_background(light_smalls: list[np.ndarray], n_frames: int, cache: dict,
+                       lights_under: CL.CalSet | None) -> np.ndarray:
+    """The lights' median background, less the level of the dark or bias that calibrates them (cached)."""
+    b = np.median(np.stack([s.mean(axis=2) for s in light_smalls]), axis=0)
+    if lights_under is None:
+        return b
+    key = ("lights", lights_under.id)
+    if key not in cache:
+        cache[key] = _lowres(lights_under.files, n_frames, b.shape, full_scale=True)
+    d = cache[key]
+    if d is not None and d.shape == b.shape:
+        b = b - d
+    return b
+
+
+def _flat_model(flat: CL.CalSet, under: CL.CalSet | None, n_frames: int, shape, cache: dict):
+    """A candidate flat at the lights' size, less its own dark flat or bias, scaled to its 95th percentile;
+    None when it can't be read or is black (cached)."""
+    key = (flat.id, under.id if under else "")
+    if key not in cache:
+        f = _lowres(flat.files, n_frames, shape)
+        if f is not None and under is not None:
+            if under.id not in cache:
+                cache[under.id] = _lowres(under.files, n_frames, shape)
+            if cache[under.id] is not None:
+                f = f - cache[under.id]
+        p = float(np.percentile(f, 95)) if f is not None else 0.0
+        cache[key] = f / p if p > 0 else None
+    return cache[key]
 
 
 # --------------------------------------------------------------------------- calibration plan
@@ -338,17 +366,23 @@ def _checked_flat(row: dict, notes: list, flats: list, under, lights: list[Frame
                         lights_under)
     ranked = sorted((s for s in flats[:6] if s.id in scores), key=lambda s: scores[s.id])
     if ranked:
-        best = scores[ranked[0].id]
-        # among flats that fit about as well as the best, take the one closest in time
-        close = [s for s in ranked if scores[s.id] <= best * 1.15]
-        chosen = min(close, key=lambda s: (s.source != "session", CL._days(s.date, night)))
-        row["flat_score"] = f"{scores[chosen.id]:.4f}"
-        alts = [f"{s.id} ({scores[s.id]:.4f})" for s in ranked if s is not chosen]
-        alts.append(f"no flat ({scores['none']:.4f})")
-        row["flat_alternatives"] = "; ".join(alts)
-        if scores.get("none", float("inf")) <= scores[chosen.id]:
-            notes.append(f"CHECK flat: the lights' background fits no flat at all as well as {chosen.id} "
-                         f"({scores['none']:.4f} vs {scores[chosen.id]:.4f})")
+        chosen = _best_flat(row, notes, ranked, scores, night)
+    return chosen
+
+
+def _best_flat(row: dict, notes: list, ranked: list[CL.CalSet], scores: dict, night: str) -> CL.CalSet:
+    """Among the checked flats (best fit first) that fit about as well as the best, the one closest in
+    time; fills the row's flat score and alternatives, and notes when no flat at all fits as well."""
+    best = scores[ranked[0].id]
+    close = [s for s in ranked if scores[s.id] <= best * 1.15]
+    chosen = min(close, key=lambda s: (s.source != "session", CL._days(s.date, night)))
+    row["flat_score"] = f"{scores[chosen.id]:.4f}"
+    alts = [f"{s.id} ({scores[s.id]:.4f})" for s in ranked if s is not chosen]
+    alts.append(f"no flat ({scores['none']:.4f})")
+    row["flat_alternatives"] = "; ".join(alts)
+    if scores.get("none", float("inf")) <= scores[chosen.id]:
+        notes.append(f"CHECK flat: the lights' background fits no flat at all as well as {chosen.id} "
+                     f"({scores['none']:.4f} vs {scores[chosen.id]:.4f})")
     return chosen
 
 
@@ -453,18 +487,79 @@ def read_plan(path: Path) -> list[dict]:
 TILES_FILE = "tiles.json"
 
 
+_LABEL_H, _PAD = 52, 6                     # contact sheet: room for a tile's three lines, and the gap between tiles
+
+
+def _sheet_font():
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size=13)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _third_line(f: Frame, cls: str) -> tuple[str, tuple[int, int, int]] | None:
+    """A contact sheet tile's third line and its colour: the stars for a light, why for a reject; None
+    for calibration frames."""
+    if cls not in ("light", "reject"):
+        return None
+    if cls == "reject":
+        return (f.quality if f.quality and f.quality != "ok" else "set by hand")[:34], (255, 120, 110)
+    return (f"FWHM {f.fwhm_px:.1f}px  {f.stars}*" if math.isfinite(f.fwhm_px) else f"{f.stars} stars"), \
+        (150, 230, 150)
+
+
+def _draw_tile(sheet, draw, font, f: Frame, thumb: np.ndarray, cls: str, x: int, y: int, th: int) -> None:
+    """One frame's thumbnail on its sheet at (x, y), with its name, time, exposure and ISO, and the
+    class's third line under it."""
+    from PIL import Image
+    sheet.paste(Image.fromarray(thumb).convert("RGB"), (x, y))
+    clock = f.timestamp[11:19] if f.timestamp else "--:--:--"
+    draw.text((x + 2, y + th + 2), Path(f.path).name, fill=(230, 230, 230), font=font)
+    draw.text((x + 2, y + th + 18), f"{clock} {CL.fmt_exposure(f.exposure_s)} ISO{f.iso}",
+              fill=(170, 200, 255), font=font)
+    line3 = _third_line(f, cls)
+    if line3:
+        draw.text((x + 2, y + th + 34), line3[0], fill=line3[1], font=font)
+
+
+def _write_sheet(path: Path, chunk: list[Frame], thumbs: dict, cls: str, tw: int, th: int, cols: int,
+                 font) -> list[dict]:
+    """One page of a class's contact sheet, saved at `path`; returns where each tile is on it."""
+    from PIL import Image, ImageDraw
+    rows = math.ceil(len(chunk) / cols)
+    sheet = Image.new("RGB", (cols * (tw + _PAD) + _PAD, rows * (th + _LABEL_H + _PAD) + _PAD), (24, 24, 24))
+    draw = ImageDraw.Draw(sheet)
+    tiles = []
+    for i, f in enumerate(chunk):
+        x = _PAD + (i % cols) * (tw + _PAD)
+        y = _PAD + (i // cols) * (th + _LABEL_H + _PAD)
+        tiles.append({"x": x, "y": y, "w": tw, "h": th + _LABEL_H, "path": f.path, "name": Path(f.path).name})
+        _draw_tile(sheet, draw, font, f, thumbs[f.path], cls, x, y, th)
+    sheet.save(path, quality=88)
+    return tiles
+
+
+def _write_class(cls: str, items: list[Frame], smalls: dict, out_dir: Path, per_page: int, cols: int, font):
+    """A class's contact sheet, in pages of `per_page` (named cls_p1.jpg, ... when there is more than
+    one): yields each page's file name and where its tiles are."""
+    items.sort(key=lambda f: (f.group, f.timestamp or "9999", f.path))
+    thumbs = {f.path: _frames.make_thumb(smalls[f.path], "light" if cls in ("light", "reject") else "calib")
+              for f in items}
+    tw = max(t.shape[1] for t in thumbs.values())
+    th = max(t.shape[0] for t in thumbs.values())
+    for page in range(0, len(items), per_page):
+        name = f"{cls}.jpg" if len(items) <= per_page else f"{cls}_p{page // per_page + 1}.jpg"
+        yield name, _write_sheet(out_dir / name, items[page:page + per_page], thumbs, cls, tw, th, cols, font)
+
+
 def write_contact_sheets(frames: list[Frame], smalls: dict[str, np.ndarray], out_dir: Path,
                          per_page: int = 48, cols: int = 6) -> list[str]:
     """One sheet per class (pages of `per_page`), and tiles.json beside them: where each frame's thumbnail
     is on its sheet, so a viewer can show that frame's row of manifest.csv on hover (#225):
     {"version": 1, "sheets": {"reject.jpg": [{"x", "y", "w", "h", "path", "name"}, ...]}}."""
-    from PIL import Image, ImageDraw, ImageFont
-
     out_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        font = ImageFont.load_default(size=13)
-    except TypeError:
-        font = ImageFont.load_default()
+    font = _sheet_font()
     written = []
     tiles: dict[str, list[dict]] = {}
     by_cls = defaultdict(list)
@@ -472,37 +567,8 @@ def write_contact_sheets(frames: list[Frame], smalls: dict[str, np.ndarray], out
         if f.path in smalls:
             by_cls[f.cls].append(f)
     for cls, items in by_cls.items():
-        items.sort(key=lambda f: (f.group, f.timestamp or "9999", f.path))
-        thumbs = {f.path: _frames.make_thumb(smalls[f.path], "light" if cls in ("light", "reject") else "calib")
-                  for f in items}
-        tw = max(t.shape[1] for t in thumbs.values())
-        th = max(t.shape[0] for t in thumbs.values())
-        label_h, pad = 52, 6
-        for page in range(0, len(items), per_page):
-            chunk = items[page:page + per_page]
-            rows = math.ceil(len(chunk) / cols)
-            sheet = Image.new("RGB", (cols * (tw + pad) + pad, rows * (th + label_h + pad) + pad), (24, 24, 24))
-            draw = ImageDraw.Draw(sheet)
-            name = f"{cls}.jpg" if len(items) <= per_page else f"{cls}_p{page // per_page + 1}.jpg"
-            tiles[name] = []
-            for i, f in enumerate(chunk):
-                x = pad + (i % cols) * (tw + pad)
-                y = pad + (i // cols) * (th + label_h + pad)
-                tiles[name].append({"x": x, "y": y, "w": tw, "h": th + label_h, "path": f.path,
-                                    "name": Path(f.path).name})
-                sheet.paste(Image.fromarray(thumbs[f.path]).convert("RGB"), (x, y))
-                clock = f.timestamp[11:19] if f.timestamp else "--:--:--"
-                draw.text((x + 2, y + th + 2), Path(f.path).name, fill=(230, 230, 230), font=font)
-                draw.text((x + 2, y + th + 18), f"{clock} {CL.fmt_exposure(f.exposure_s)} ISO{f.iso}",
-                          fill=(170, 200, 255), font=font)
-                if cls in ("light", "reject"):
-                    line3 = f"FWHM {f.fwhm_px:.1f}px  {f.stars}*" if math.isfinite(f.fwhm_px) else f"{f.stars} stars"
-                    colour = (150, 230, 150)
-                    if cls == "reject":
-                        line3 = (f.quality if f.quality and f.quality != "ok" else "set by hand")[:34]
-                        colour = (255, 120, 110)
-                    draw.text((x + 2, y + th + 34), line3, fill=colour, font=font)
-            sheet.save(out_dir / name, quality=88)
+        for name, where in _write_class(cls, items, smalls, out_dir, per_page, cols, font):
+            tiles[name] = where
             written.append(str(out_dir / name))
     write_json(out_dir / TILES_FILE, {"version": 1, "sheets": tiles})
     return written
@@ -880,6 +946,22 @@ def _r(x, nd=2):
     return None if x is None or not isinstance(x, (int, float)) or not math.isfinite(x) else round(float(x), nd)
 
 
+def _plan_lines(r: dict) -> list[str]:
+    """One light group's calibration plan, as print_summary shows it."""
+    lines = [f"  {r['group']}:", f"      bias {r['bias']}",
+             f"      dark {r['dark']}" + (f"  (scaled x{r['dark_scale']})" if r["dark_scale"] else ""),
+             f"      flat {r['flat']}" + (f"  (fit {r['flat_score']})" if r["flat_score"] else "")]
+    if r["flat"] != "none":
+        lines.append(f"           calibrated with {r['flat_dark'] if r['flat_dark'] != 'none' else r['flat_bias']}")
+    return lines
+
+
+def _check_lines(findings: list[dict]) -> list[str]:
+    """The calibration check's information findings under their heading (nothing when none)."""
+    infos = [f for f in findings if f.get("level") == "info"]
+    return ["Calibration check:"] + [f"  {f['message']}" for f in infos] if infos else []
+
+
 def print_summary(s: dict, file=None) -> None:
     file = file or sys.stderr
     if s.get("status") != "ok":
@@ -895,17 +977,10 @@ def print_summary(s: dict, file=None) -> None:
           + ("" if g["stacked"] else "  (too few to stack)"))
     p("Calibration:")
     for r in s["calibration_plan"]:
-        p(f"  {r['group']}:")
-        p(f"      bias {r['bias']}")
-        p(f"      dark {r['dark']}" + (f"  (scaled x{r['dark_scale']})" if r["dark_scale"] else ""))
-        p(f"      flat {r['flat']}" + (f"  (fit {r['flat_score']})" if r["flat_score"] else ""))
-        if r["flat"] != "none":
-            p(f"           calibrated with {r['flat_dark'] if r['flat_dark'] != 'none' else r['flat_bias']}")
-    infos = [f for f in s.get("calibration_check", []) if f.get("level") == "info"]
-    if infos:
-        p("Calibration check:")
-        for f in infos:
-            p(f"  {f['message']}")
+        for line in _plan_lines(r):
+            p(line)
+    for line in _check_lines(s.get("calibration_check", [])):
+        p(line)
     for w in s["warnings"]:
         p(f"WARNING: {w}")
     p(f"\nManifest: {s['outputs']['manifest']}")

@@ -363,6 +363,14 @@ def _night_events(cands, dark_idx, day, hz_fetch, kinds, lat, lib, lon, moon_alt
     # ---- events
     samples = [{"t": ts[k], "moon_alt": moon_alt[k], "moon_illum": sky.moon_illumination(ts[k])} for k in dark_idx]
     met = EV.showers(day, samples, lat, lon, float(ss["meteor_min_zhr"]))
+    conj = _conjunctions_tonight(cands, kinds, ref_t, ss["conjunction_deg"])
+    moon_info = _moon_info(ts, moon_alt, lat, lon, ref_t, tzi)
+    ecl = _eclipses_ahead(settings, t0, float(ss["eclipse_months"]), lib, rep, offline, hz_fetch)
+    return conj, ecl, met, moon_info
+
+
+def _conjunctions_tonight(cands, kinds, ref_t, within_deg) -> list:
+    """Close pairs tonight among the planets, the Moon and comets brighter than 9th magnitude, both up."""
     pair_pool = [{"name": c["target"].name, "ra": c["ra"], "dec": c["dec"], "kind": c["target"].kind, "mag": c["mag"]}
                  for c in cands if c["target"].kind in (T.PLANET, T.MOON)
                  or (c["target"].kind == T.COMET and math.isfinite(c["mag"]) and c["mag"] < 9)]
@@ -370,16 +378,19 @@ def _night_events(cands, dark_idx, day, hz_fetch, kinds, lat, lib, lon, moon_alt
         mr, md, _ = sky.moon_radec_j2000(ref_t)           # the other targets are J2000
         pair_pool.append({"name": "Moon", "ra": mr, "dec": md, "kind": T.MOON, "mag": -10})
     by_name = {c["target"].name: c for c in cands}
-    conj = [p for p in EV.conjunctions(pair_pool, float(ss["conjunction_deg"]))
+    return [p for p in EV.conjunctions(pair_pool, float(within_deg))
             if max(by_name.get(p["a"], {"hours": 1}).get("hours", 1), 0) > 0 and
             max(by_name.get(p["b"], {"hours": 1}).get("hours", 1), 0) > 0]
-    moon_info = _moon_info(ts, moon_alt, lat, lon, ref_t, tzi)
+
+
+def _eclipses_ahead(settings, t0, months: float, lib, rep, offline, hz_fetch) -> list:
+    """The eclipses in the next `months` (none when 0), each marked whether it is tonight."""
     ecl = []
-    if float(ss["eclipse_months"]) > 0:
-        ecl = upcoming_eclipses(settings, t0, float(ss["eclipse_months"]), lib, rep, offline, hz_fetch)
+    if months > 0:
+        ecl = upcoming_eclipses(settings, t0, months, lib, rep, offline, hz_fetch)
         for e in ecl:
             e["tonight"] = t0 <= e["greatest"] < t0 + dt.timedelta(days=1)
-    return conj, ecl, met, moon_info
+    return ecl
 
 
 def _sky_grid(day: dt.date, tzi, lat: float, lon: float, step: float):
@@ -615,15 +626,25 @@ def _by_kind(up, cands, ss) -> list[str]:
     for kind in KINDS:
         ks = [c for c in up if c["target"].kind == kind][:int(ss["per_kind"])]
         if ks:
-            lines.append(f"  {kind}: " + ", ".join(
-                f"{c['target'].name}{' (mag %.1f)' % c['mag'] if kind in (T.COMET, T.ASTEROID) and math.isfinite(c['mag']) else ''}"
-                for c in ks))
+            lines.append(_kind_line(kind, ks))
+    return lines + _comets_not_up(up, cands)
+
+
+def _kind_line(kind: str, ks: list) -> str:
+    """One kind's targets that are up, by name (comets and asteroids with their magnitude)."""
+    return f"  {kind}: " + ", ".join(
+        f"{c['target'].name}{' (mag %.1f)' % c['mag'] if kind in (T.COMET, T.ASTEROID) and math.isfinite(c['mag']) else ''}"
+        for c in ks)
+
+
+def _comets_not_up(up, cands) -> list[str]:
+    """A line for up to five comets bright enough but not up in the dark, brightest first; none when there are none."""
     comets_all = sorted([c for c in cands if c["target"].kind == T.COMET], key=lambda c: c["mag"])
     down = [c for c in comets_all if c not in up][:5]
-    if down:
-        lines.append("  comets bright enough but not up in the dark: " + ", ".join(
-            f"{c['target'].name} (mag {c['mag']:.1f}, {c.get('elong', float('nan')):.0f} deg from the Sun)" for c in down))
-    return lines
+    if not down:
+        return []
+    return ["  comets bright enough but not up in the dark: " + ", ".join(
+        f"{c['target'].name} (mag {c['mag']:.1f}, {c.get('elong', float('nan')):.0f} deg from the Sun)" for c in down)]
 
 
 def _text(day, when, tzi, tzname, site, ts, sun, setups, up, cands, met, conj, moon, lists_note, ss, minalt, ecl=()):
@@ -740,6 +761,38 @@ def sky_map(path: Path, top: list[dict], cands: list[dict], t: dt.datetime, lat:
     return str(path)
 
 
+def _sky_colour(sun_alt: float) -> tuple:
+    """The chart's sky colour for the Sun's altitude: night, astronomical, nautical and civil twilight, day."""
+    if sun_alt < -18:
+        return (10, 12, 20)
+    if sun_alt < -12:
+        return (20, 26, 48)
+    if sun_alt < -6:
+        return (36, 46, 80)
+    return (70, 90, 130) if sun_alt < 0 else (110, 130, 170)
+
+
+def _hour_ticks(d, f, ta, tb, tzi, X, y0: float) -> None:
+    """A tick and the local time at each whole hour between ta and tb, under the chart (at y0)."""
+    t = ta.astimezone(tzi).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
+    while t < tb:
+        d.line([X(t), y0, X(t), y0 + 5], fill=(200, 200, 200))
+        d.text((X(t) - 16, y0 + 8), t.strftime("%H:%M"), fill=(200, 200, 200), font=f)
+        t += dt.timedelta(hours=1)
+
+
+def _altitude_curve(d, points: list, col, w: int) -> None:
+    """A curve through the points, broken where one is None (below the horizon); single points are left out."""
+    seg = []
+    for p in points + [None]:
+        if p is not None:
+            seg.append(p)
+            continue
+        if len(seg) > 1:
+            d.line(seg, fill=col, width=w)
+        seg = []
+
+
 def tonight_chart(path: Path, top: list[dict], ts, sun, moon_alt, tzi, minalt: float, day: dt.date, when) -> str:
     """Altitudes of the top targets and the Moon through the night, sky shaded by the Sun."""
     from PIL import Image, ImageDraw
@@ -759,19 +812,12 @@ def tonight_chart(path: Path, top: list[dict], ts, sun, moon_alt, tzi, minalt: f
     def Y(a):
         return Tm + (H - Tm - B) * (1 - max(min(a, 90), 0) / 90)
     for k in range(k0, k1 + 1):
-        s = sun[k]
-        c = (10, 12, 20) if s < -18 else (20, 26, 48) if s < -12 else (36, 46, 80) if s < -6 else (70, 90, 130) \
-            if s < 0 else (110, 130, 170)
-        d.rectangle([X(ts[k]), Tm, X(ts[k] + step), H - B], fill=c)
+        d.rectangle([X(ts[k]), Tm, X(ts[k] + step), H - B], fill=_sky_colour(sun[k]))
     f = _font(14)
     for a in range(0, 91, 15):
         d.line([L, Y(a), W - Rm, Y(a)], fill=(60, 60, 70))
         d.text((10, Y(a) - 8), f"{a}°", fill=(200, 200, 200), font=f)
-    t = ta.astimezone(tzi).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
-    while t < tb:
-        d.line([X(t), H - B, X(t), H - B + 5], fill=(200, 200, 200))
-        d.text((X(t) - 16, H - B + 8), t.strftime("%H:%M"), fill=(200, 200, 200), font=f)
-        t += dt.timedelta(hours=1)
+    _hour_ticks(d, f, ta, tb, tzi, X, H - B)
     d.line([L, Y(minalt), W - Rm, Y(minalt)], fill=(150, 80, 80))
     if when is not None and ta <= when <= tb:
         d.line([X(when), Tm, X(when), H - B], fill=(255, 255, 255), width=1)
@@ -779,14 +825,7 @@ def tonight_chart(path: Path, top: list[dict], ts, sun, moon_alt, tzi, minalt: f
                (255, 170, 210), (200, 255, 120)]
 
     def curve(vals, col, w):
-        seg = []
-        for k in list(range(k0, k1 + 1)) + [None]:
-            if k is not None and vals[k] > 0:
-                seg.append((X(ts[k]), Y(vals[k])))
-                continue
-            if len(seg) > 1:
-                d.line(seg, fill=col, width=w)
-            seg = []
+        _altitude_curve(d, [(X(ts[k]), Y(vals[k])) if vals[k] > 0 else None for k in range(k0, k1 + 1)], col, w)
     curve(moon_alt, (170, 170, 170), 2)
     for i, c in enumerate(top):
         curve(c["alts"], palette[i % len(palette)], 3)

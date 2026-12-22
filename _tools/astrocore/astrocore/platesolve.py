@@ -148,16 +148,7 @@ def solve(astap: str, lum_half: np.ndarray, name: str, workdir: Path, scale_half
     base = workdir / name
     for ext in (".ini", ".wcs"):
         (Path(str(base) + ext)).unlink(missing_ok=True)
-    cmd = [astap, "-f", str(fits), "-o", str(base), "-z", "0"]
-    if scale_half:
-        cmd += ["-fov", f"{img.shape[0] * scale_half / 3600:.4f}"]
-    else:
-        cmd += ["-fov", "0"]
-    if ra_deg is not None and dec_deg is not None:
-        cmd += ["-ra", f"{(ra_deg / 15.0) % 24:.5f}", "-spd", f"{dec_deg + 90:.5f}", "-r", f"{radius_deg:g}"]
-    else:
-        cmd += ["-r", "180"]
-    cmd += extra or []
+    cmd = _astap_command(astap, fits, base, img.shape[0], scale_half, ra_deg, dec_deg, radius_deg, extra)
     try:
         cp = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -173,18 +164,41 @@ def solve(astap: str, lum_half: np.ndarray, name: str, workdir: Path, scale_half
         return None, f"not solved ({k.get('ERROR') or k.get('WARNING') or 'no match'})"
     w = wcs_from_keys(k)
     if w is None:
-        wcs_file = Path(str(base) + ".wcs")
-        if wcs_file.exists():
-            from .readers import read_fits_header
-            try:
-                w = wcs_from_keys(read_fits_header(wcs_file)[0])
-            except (OSError, ValueError, KeyError):
-                w = None
+        w = _wcs_file_solution(base)
     if w is None:
         return None, "solution not readable"
     if not os.environ.get("COMETPROC_KEEP_SOLVE"):
         fits.unlink(missing_ok=True)
     return w, "solved"
+
+
+def _astap_command(astap: str, fits: Path, base: Path, rows: int, scale_half: float | None,
+                   ra_deg: float | None, dec_deg: float | None, radius_deg: float,
+                   extra: list[str] | None) -> list[str]:
+    """ASTAP's command line: the field of view from the scale (else let ASTAP find it), and a
+    search around ra/dec within radius_deg when both are known (else the whole sky)."""
+    cmd = [astap, "-f", str(fits), "-o", str(base), "-z", "0"]
+    if scale_half:
+        cmd += ["-fov", f"{rows * scale_half / 3600:.4f}"]
+    else:
+        cmd += ["-fov", "0"]
+    if ra_deg is not None and dec_deg is not None:
+        cmd += ["-ra", f"{(ra_deg / 15.0) % 24:.5f}", "-spd", f"{dec_deg + 90:.5f}", "-r", f"{radius_deg:g}"]
+    else:
+        cmd += ["-r", "180"]
+    return cmd + (extra or [])
+
+
+def _wcs_file_solution(base: Path) -> WCS | None:
+    """The solution from ASTAP's .wcs file, when its .ini had none readable."""
+    wcs_file = Path(str(base) + ".wcs")
+    if not wcs_file.exists():
+        return None
+    from .readers import read_fits_header
+    try:
+        return wcs_from_keys(read_fits_header(wcs_file)[0])
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def transform_between(w_src: WCS, w_dst: WCS, shape: tuple[int, int]) -> np.ndarray:
@@ -195,6 +209,15 @@ def transform_between(w_src: WCS, w_dst: WCS, shape: tuple[int, int]) -> np.ndar
     src = np.column_stack([gx.ravel(), gy.ravel()])
     dst = w_dst.world2pix(w_src.pix2world(src))
     return _stars.similarity_lsq(src, dst)
+
+
+def _say_no_astap(reporter, mode) -> None:
+    """Say ASTAP isn't installed: a warning when plate solving was asked for, else a note."""
+    if not reporter:
+        return
+    msg = ("ASTAP not found: no plate solve (install it with a star database such as D50 from "
+           "https://www.hnsky.org/astap.htm, or set platesolve.astap_path)")
+    (reporter.warning if mode is True or str(mode).lower() == "true" else reporter.info)(msg)
 
 
 def solve_picture(lum: np.ndarray, settings: dict, library: Path | None, workdir: Path,
@@ -212,19 +235,14 @@ def solve_picture(lum: np.ndarray, settings: dict, library: Path | None, workdir
         return None, "plate solving off (platesolve.enabled)"
     exe = find_astap(settings, library)
     if not exe:
-        msg = ("ASTAP not found: no plate solve (install it with a star database such as D50 from "
-               "https://www.hnsky.org/astap.htm, or set platesolve.astap_path)")
-        if reporter:
-            (reporter.warning if mode is True or str(mode).lower() == "true" else reporter.info)(msg)
+        _say_no_astap(reporter, mode)
         return None, "ASTAP not installed"
     half = block_mean(np.nan_to_num(lum.astype(np.float32)), 2)
     extra = ["-D", str(ps["database"])] if ps.get("database") else []
     timeout = float(ps.get("timeout_s", 180))
     if reporter:
         reporter.info(f"plate solving {name} with {Path(exe).name}...")
-    tries = [(scale_arcsec, ra_deg, dec_deg)]
-    if scale_arcsec or ra_deg is not None:
-        tries.append((None, None, None))
+    tries = [(scale_arcsec, ra_deg, dec_deg)] + ([(None, None, None)] if scale_arcsec or ra_deg is not None else [])
     msg = "not solved"
     for sc, ra, dec in tries:
         w, msg = solve(exe, half, name, workdir, scale_half=2 * sc if sc else None, ra_deg=ra, dec_deg=dec,

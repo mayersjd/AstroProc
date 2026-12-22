@@ -92,44 +92,69 @@ def write_json(path, obj):
     _w(path, obj)
 
 
-def gallery(out_root, results):
-    """Static HTML index of every processed capture (newest session first)."""
-    out_root = Path(out_root)
-    rows = []
-    for r in sorted(results, key=lambda r: (r.get("planet") or "", r.get("start_utc") or ""), reverse=False):
-        out = Path(r.get("output", ""))
-        fin = out / "final.png"
-        prev = out / "preview.jpg"
-        rel = lambda p: os.path.relpath(p, out_root).replace(os.sep, "/")
-        warn = "; ".join(r.get("warnings", []))
-        img = f'<a href="{html.escape(rel(prev))}"><img src="{html.escape(rel(fin))}" loading="lazy"></a>' \
-            if fin.exists() else '<div class="na">no result</div>'
-        st = r.get("stack") or {}
-        vers = r.get("versions") or [r.get("output", "")]
-        older = vers[:-1]
-        vtxt = ""
-        if older:
-            links = " ".join(
-                f'<a href="{html.escape(rel(Path(v) / "final.png"))}" title="{html.escape(Path(v).name)}">'
-                f'v{k}</a>' for k, v in enumerate(older, 1))
-            vtxt = f"<br>result {len(vers)} of {len(vers)} &middot; earlier: {links}"
-        gif = out / "timelapse.gif"
-        tl = f'<br><a href="{html.escape(rel(gif))}">rotation timelapse</a>' if gif.exists() else ""
-        cm = ephem.central_meridian_text(r.get("central_meridian"))
-        cm = f" &middot; {html.escape(cm)}" if cm else ""
-        rows.append(f"""<figure class="card {html.escape(str(r.get('status','')))}">{img}
+def _versions_text(vers: list, rel) -> str:
+    """Links to a capture's earlier results (the last of `vers` is the one shown); "" with none."""
+    older = vers[:-1]
+    if not older:
+        return ""
+    links = " ".join(
+        f'<a href="{html.escape(rel(Path(v) / "final.png"))}" title="{html.escape(Path(v).name)}">'
+        f'v{k}</a>' for k, v in enumerate(older, 1))
+    return f"<br>result {len(vers)} of {len(vers)} &middot; earlier: {links}"
+
+
+def _card(r: dict, out_root: Path) -> str:
+    """One capture's card in the gallery: its picture, what it is and how it went."""
+    out = Path(r.get("output", ""))
+    fin = out / "final.png"
+    prev = out / "preview.jpg"
+    rel = lambda p: os.path.relpath(p, out_root).replace(os.sep, "/")
+    warn = "; ".join(r.get("warnings", []))
+    img = f'<a href="{html.escape(rel(prev))}"><img src="{html.escape(rel(fin))}" loading="lazy"></a>' \
+        if fin.exists() else '<div class="na">no result</div>'
+    st = r.get("stack") or {}
+    vtxt = _versions_text(r.get("versions") or [r.get("output", "")], rel)
+    gif = out / "timelapse.gif"
+    tl = f'<br><a href="{html.escape(rel(gif))}">rotation timelapse</a>' if gif.exists() else ""
+    cm = ephem.central_meridian_text(r.get("central_meridian"))
+    cm = f" &middot; {html.escape(cm)}" if cm else ""
+    over = ('<br><span class=w><b>Overexposed</b>: listed after the other captures of its night</span>'
+            if overexposed(r) else "")
+    return f"""<figure class="card {html.escape(str(r.get('status','')))}{' overexposed' if over else ''}">{img}
 <figcaption><b>{html.escape(str(r.get('planet')))}</b> {html.escape(str(r.get('start_utc') or ''))}{cm}<br>
 {html.escape(str(r.get('camera') or ''))} &middot; {html.escape(str(r.get('kind') or ''))}<br>
 {st.get('frames_contributing', '–')} of {st.get('frames_total', '–')} frames &middot; {html.escape(str(r.get('status','')))}
-{('<br><span class=w>' + html.escape(warn) + '</span>') if warn else ''}
-{tl}{vtxt}<br><small>{html.escape(r.get('id',''))}</small></figcaption></figure>""")
+{over}{('<br><span class=w>' + html.escape(warn) + '</span>') if warn else ''}
+{tl}{vtxt}<br><small>{html.escape(r.get('id',''))}</small></figcaption></figure>"""
+
+
+def overexposed(r: dict) -> bool:
+    """Was the capture overexposed (its disc clipped)? From its warnings or its finish's report."""
+    post = r.get("post") or {}
+    return bool(post.get("overexposed")) or str(post.get("note") or "").startswith("overexposed") \
+        or any(str(w).startswith("overexposed") for w in r.get("warnings") or [])
+
+
+def ranked(results: list[dict]) -> list[dict]:
+    """The captures in the index's order: by planet and night, and within a night by time, an overexposed
+    capture after the others (#311). Nothing is left out: it keeps its card and its warning."""
+    def night(r):
+        return str(r.get("date") or (r.get("start_utc") or "")[:10])
+    return sorted(results, key=lambda r: (r.get("planet") or "", night(r), overexposed(r), r.get("start_utc") or ""))
+
+
+def gallery(out_root, results):
+    """Static HTML index of every processed capture: by planet and night, an overexposed capture after the
+    others of its night."""
+    out_root = Path(out_root)
+    rows = [_card(r, out_root) for r in ranked(results)]
     page = f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Planetary results</title><style>
 :root{{color-scheme:dark}}body{{background:#0d0f12;color:#ddd;font:14px system-ui,sans-serif;margin:16px}}
 .grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}}
 .card{{margin:0;background:#171a1f;border-radius:8px;padding:8px}}.card img{{width:100%;border-radius:4px;background:#000}}
-.card.failed,.card.no_target{{opacity:.55}}.w{{color:#f0b35a}}small{{color:#888;word-break:break-all}}.na{{height:120px;display:grid;place-items:center;color:#666}}
-</style></head><body><h1>Planetary results</h1><p style="color:#999">Newest result of each capture; earlier runs are kept in <code>_processed-…</code> folders next to it.</p><div class="grid">{''.join(rows)}</div></body></html>"""
+.card.failed,.card.no_target{{opacity:.55}}.card.overexposed{{opacity:.8}}.w{{color:#f0b35a}}small{{color:#888;word-break:break-all}}.na{{height:120px;display:grid;place-items:center;color:#666}}
+</style></head><body><h1>Planetary results</h1><p style="color:#999">Newest result of each capture, by planet and night; an overexposed capture comes after the others of its night. Earlier runs are kept in <code>_processed-…</code> folders next to it.</p><div class="grid">{''.join(rows)}</div></body></html>"""
     p = out_root / "index.html"
     p.write_text(page, encoding="utf-8")
     return p

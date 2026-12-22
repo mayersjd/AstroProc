@@ -141,26 +141,28 @@ class AddPhotosDialog(QDialog):
         n = len(self.files)
         self.files_lab.setText(f"{n} file{'s' if n != 1 else ''} chosen, {human(sum(_size(f) for f in self.files))}"
                                if n else "No files chosen yet.")
-        self.plan, why = None, ""
         target = self.target.currentText().strip()
-        if not n:
-            why = "Choose the files to copy first."
-        elif not target:
-            why = "Type or pick the target first."
-        else:
-            why = A.target_problem(target)
-        if not why:
-            try:
-                night = self.night.date().toPython() if self.one_night.isChecked() else None
-                self.plan = A.plan(self.files, self.library, target, self.kind.currentData(), night)
-            except (OSError, ValueError) as e:
-                why = str(e)
-        if self.plan:
-            why = A.space_problem(self.plan, self.library)
+        self.plan, why = self._make_plan(n, target)
         self.preview.setText(self._describe(target) if self.plan else
                              (f"<span style='color:{ERROR}'>{why}</span>" if n and target else ""))
         set_applies(self.copy_btn, self.plan is not None and not why and bool(self.plan.to_copy),
                     why or "Every file is already in the library.")
+
+    def _make_plan(self, n: int, target: str):
+        """The copy plan for the chosen files and target, and why it can't go ahead ("" when it can)."""
+        if not n:
+            return None, "Choose the files to copy first."
+        if not target:
+            return None, "Type or pick the target first."
+        why = A.target_problem(target)
+        if why:
+            return None, why
+        try:
+            night = self.night.date().toPython() if self.one_night.isChecked() else None
+            plan = A.plan(self.files, self.library, target, self.kind.currentData(), night)
+        except (OSError, ValueError) as e:
+            return None, str(e)
+        return plan, (A.space_problem(plan, self.library) if plan else why)
 
     def _describe(self, target: str) -> str:
         p = self.plan

@@ -44,6 +44,14 @@ def clean(o):
         return str(o)
     if isinstance(o, (dt.datetime, dt.date)):
         return o.isoformat()
+    o = _plain(o)
+    if isinstance(o, float) and not math.isfinite(o):
+        return None
+    return o
+
+
+def _plain(o):
+    """A numpy array as its (cleaned) list and a numpy scalar as its Python value; anything else as is."""
     if hasattr(o, "tolist") and not isinstance(o, (str, bytes)):
         try:
             return clean(o.tolist())
@@ -54,8 +62,6 @@ def clean(o):
             o = o.item()
         except (ValueError, AttributeError, TypeError):
             pass
-    if isinstance(o, float) and not math.isfinite(o):
-        return None
     return o
 
 

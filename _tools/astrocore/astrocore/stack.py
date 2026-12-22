@@ -46,6 +46,9 @@ Outputs per group, in stacks/<group>/:
   calibration_check.jpg           that pattern as a share of the sky, with the dust the flat missed ringed
                                   (only when there is some; astrocore.calcheck, also in report.json)
   trails.jpg                      the frames that carried trails, each trail drawn in red (only when there are some)
+  flatness.png, flatness_corners.jpg  star size by zone across the field, with tilt and field curvature named
+                                  (astrocore.flatness, also in report.json), and the corners, edges and centre
+                                  at full size
   report.json                     frames used/left out, alignment, photometry, weights, noise, trails
 stacks/stacks.csv lists the groups; set `use` to "no" to leave a stack out of the integrate stage.
 """
@@ -539,9 +542,10 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple,
 
 
 def measure(path: str, group: str, cal_dir: str, max_stars: int, sat_level: float, star_sigma: float,
-            aperture: float = 4.0, deband: bool = False, trail_opts: dict | None = None) -> dict:
+            aperture: float = 4.0, deband: bool = False, trail_opts: dict | None = None, sky: bool = False) -> dict:
     """Stars, sky and noise of one calibrated frame at half resolution; with trail_opts ({"sigma",
-    "min_length"}), its satellite and plane trails too (astrocore.trails, full-resolution pixels)."""
+    "min_length"}), its satellite and plane trails too (astrocore.trails, full-resolution pixels); with sky,
+    its sky in cells for local normalization (astrocore.localnorm.sky_map)."""
     try:
         mosaic, meta, img, mask = _load_calibrated(path, group, cal_dir, deband=deband)
         dark_k = _CALIBS[cal_dir].last_dark_k
@@ -571,6 +575,9 @@ def measure(path: str, group: str, cal_dir: str, max_stars: int, sat_level: floa
         # how large each star looked when detected
         st["aflux"] = _stars.aperture_flux(lum, st["x"], st["y"], aperture)
         found = _find_trails(lum, valid, rgb, trail_opts)
+        if sky:
+            from . import localnorm
+            found["sky_map"] = localnorm.sky_map(rgb, valid)
         return {**found, "path": path, "ok": True, "stars": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
                                                     for k, v in st.items()},
                 "bg": bg, "noise": noise, "noise8": noise8, "noise_lum": float(st["noise"]), "fwhm": 2 * shape["fwhm"],
@@ -635,116 +642,258 @@ def trail_rows(fr: dict, job: dict, field: np.ndarray, m, full, y0: int, y1: int
     return mask_rows(t, m, full, y0, y1, 0.001)
 
 
-def accumulate(job: dict) -> dict:
-    """Pass 1 (sums for mean and spread) or pass 2 (clipped sums) over a chunk of frames.
+def normalise_frame(rgb: np.ndarray, fr: dict, ref_bg) -> np.ndarray:
+    """A frame's brightness matched to the reference's: x k (stack.normalise), then the reference's sky level per
+    colour, or with local normalization (fr["ln"], astrocore.localnorm) the reference's sky place by place."""
+    k = np.float32(fr["k"])
+    if fr.get("ln") is not None:
+        from . import localnorm
+        return localnorm.apply(rgb, fr["ln"], k)
+    return (rgb - np.asarray(fr["bg"], np.float32)) * k + np.asarray(ref_bg, np.float32)
 
-    job["rows"] = [y0, y1]: only those output rows are warped and summed (a band, see two_pass);
-    the 1/8-resolution throughput map covers the whole frame and is made only with job["small_maps"]
-    (the first band)."""
-    full = tuple(job["shape"])
-    y0, y1 = job.get("rows") or (0, full[0])
-    shape = (y1 - y0, full[1])
+
+_MASKS: dict[str, np.ndarray] = {}
+
+
+def _circle(mask: np.ndarray, x: float, y: float, r: float) -> None:
+    h, w = mask.shape
+    x0, x1 = max(0, int(x - r)), min(w, int(x + r) + 2)
+    y0, y1 = max(0, int(y - r)), min(h, int(y + r) + 2)
+    if x0 >= x1 or y0 >= y1:
+        return
+    yy, xx = np.ogrid[y0:y1, x0:x1]
+    mask[y0:y1, x0:x1] |= (xx - x) ** 2 + (yy - y) ** 2 <= r * r
+
+
+def exclusion(fr: dict, shape: tuple[int, int]) -> np.ndarray | None:
+    """Pixels of this frame (sensor coordinates) to leave out of the stack: circles (fr["excl_circles"],
+    [x, y, r] each: cometproc's comet) and/or a mask in the reference's coordinates (fr["excl_starmask"], an
+    npz with "mask", mapped back through fr["m_star"]: cometproc's stars). None when there are none."""
+    ex = None
+    for x, y, r in fr.get("excl_circles", []):
+        if ex is None:
+            ex = np.zeros(shape, bool)
+        _circle(ex, x, y, r)
+    sm = fr.get("excl_starmask")
+    if sm and fr.get("m_star") is not None:
+        import cv2
+        m = _MASKS.get(sm)
+        if m is None:
+            from .render import load_npz
+            _MASKS.clear()
+            m = _MASKS[sm] = load_npz(sm)["mask"].astype(np.float32)
+        inv = cv2.invertAffineTransform(np.asarray(fr["m_star"], np.float64))
+        back = warp_mask(m, inv, shape) > 0.25
+        ex = back if ex is None else (ex | back)
+    return ex
+
+
+def _sums(shape, pass2: bool, job: dict, full) -> dict:
+    """The sums a pass adds frames into (see accumulate)."""
     h, w = full
-    pass2 = job["pass"] == 2
+    sdt = np.float64 if job.get("precision", "double") == "double" else np.float32
+    s = {"sw": np.zeros(shape, np.float32), "swx": np.zeros(shape + (3,), sdt)}
     if pass2:
-        # pass-1 sums, so each frame can be compared with the mean and spread of the *other* frames
-        p_sw = np.load(job["sw_file"], mmap_mode="r")
-        p_swx = np.load(job["swx_file"], mmap_mode="r")
-        p_swx2 = np.load(job["swx2_file"], mmap_mode="r")
-        p_n = np.load(job["n_file"], mmap_mode="r")
-    sw = np.zeros(shape, np.float32)
-    swx = np.zeros(shape + (3,), np.float64)
-    swx2 = np.zeros(shape + (3,), np.float64) if not pass2 else None
-    swsat = np.zeros(shape, np.float32) if not pass2 else None
-    swcov = np.zeros(shape, np.float32) if not pass2 else None
+        s["nrej"] = np.zeros(shape, np.uint16)
+        return s
+    s.update(swx2=np.zeros(shape + (3,), sdt), swsat=np.zeros(shape, np.float32),
+             swcov=np.zeros(shape, np.float32), ncount=np.zeros(shape, np.uint16))
+    if job.get("exclusions"):
+        s["swex"] = np.zeros(shape, np.float32)
     # how much light the optics delivered at each stack pixel (the flat, mapped like the frame,
     # at 1/8 resolution): vignetted corners are noisier after flat-fielding
-    f8 = 8
-    swtp = np.zeros((h // f8 + 1, w // f8 + 1), np.float32) if (not pass2 and job.get("small_maps", True)) else None
-    ncount = np.zeros(shape, np.uint16) if not pass2 else None
-    nrej = np.zeros(shape, np.uint16) if pass2 else None
-    # trails (astrocore.trails): each frame's trail pixels left out of it in both passes
-    ntrail = np.zeros(shape, np.uint16) if (not pass2 and job.get("trail_mask")) else None
-    kappa = job["clip_sigma"]
-    t_table = None
+    if not job.get("exclusions"):
+        s["swtp"] = np.zeros((h // 8 + 1, w // 8 + 1), np.float32) if job.get("small_maps", True) else None
+    if job.get("trail_mask"):
+        s["ntrail"] = np.zeros(shape, np.uint16)
+    if job.get("anim_scale"):
+        s["anim"] = {}
+    return s
+
+
+def _load_frame(fr: dict, job: dict):
+    """A frame calibrated for the stack: (meta, img, field, use, sat). field: its usable pixels;
+    use: field without its exclusions (job["exclusions"]); sat: its saturated pixels, grown by one."""
     import cv2
-    for fr in job["frames"]:
-        # the previous frame's arrays go before the next one is read (else two frames are held at once)
-        mosaic = img = mask = sat = field = rgb = cov = good = None   # noqa: F841
-        mosaic, meta, img, mask = _load_calibrated(fr["path"], job["group"], job["cal_dir"], job.get("pattern"),
-                                                   deband=bool(job.get("deband")))
-        sat = raw_level(mosaic, meta) >= job["sat_level"]
-        sat = cv2.dilate(sat.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-        field = mask if mask is not None else np.ones(full, bool)
-        mosaic = None
-        rgb = demosaic(img, meta["cfa"])
-        img = None
-        k = np.float32(fr["k"])
-        rgb = (rgb - np.asarray(fr["bg"], np.float32)) * k + np.asarray(job["ref_bg"], np.float32)
-        m = np.asarray(fr["m"], np.float64)
-        rgb = warp_rows(rgb, m, full, y0, y1, job["interp"])
-        cov = mask_rows(field, m, full, y0, y1, 0.999)
-        good = cov & mask_rows(field & ~sat, m, full, y0, y1, 0.999)
-        unsat = good
-        tw = trail_rows(fr, job, field, m, full, y0, y1)
-        if tw is not None:
-            good = good & ~tw
-        wgt = np.float32(fr["w"])
-        if not pass2:
-            g = good.astype(np.float32) * wgt
-            tp = _throughput_small(job["cal_dir"], job["group"], f8) if swtp is not None else None
-            if tp is not None:
-                ms = np.asarray(m, np.float64).copy()
-                # the same mapping for pixel centres at 1/f8 resolution
-                ms[:, 2] = (ms[:, 2] + 0.5 + 0.5 * (f8 - 1) * (ms[:, 0] + ms[:, 1])) / f8 - 0.5
-                swtp += cv2.warpAffine(tp, ms, (swtp.shape[1], swtp.shape[0]), flags=cv2.INTER_LINEAR,
-                                       borderMode=cv2.BORDER_CONSTANT, borderValue=0) * wgt
-            sw += g
-            gx = rgb * g[..., None]
-            swx += gx
-            swx2 += gx * rgb
-            swcov += cov.astype(np.float32) * wgt
-            swsat += (cov & ~unsat).astype(np.float32) * wgt
-            ncount += good
-            if ntrail is not None and tw is not None:
-                ntrail += unsat & tw
-        else:
-            # Leave-one-out test: with the frame's own value inside the mean and spread, a single
-            # outlier can never lie more than (N-1)/sqrt(N) sigma out (2.3 sigma for 7 frames), so a
-            # 3-sigma clip would never fire in small stacks. Done in bands to bound memory.
-            floor = 0.5 * fr["noise_norm"]          # guard against a spread that came out ~0 by chance
-            if t_table is None:
-                t_table = _t_thresholds(kappa)
-            out = np.zeros(shape, bool)
-            for r0 in range(0, shape[0], 256):
-                b = slice(r0, min(shape[0], r0 + 256))
-                x = rgb[b].astype(np.float64)
-                gw = np.where(good[b], wgt, 0.0)[..., None]
-                w_o = np.asarray(p_sw[b], np.float64)[..., None] - gw
-                n_o = np.asarray(p_n[b], np.float64) - good[b]
-                with np.errstate(invalid="ignore", divide="ignore"):
-                    m_o = (p_swx[b] - gw * x) / w_o
-                    v_o = (p_swx2[b] - gw * x * x) / w_o - m_o ** 2
-                    v_o *= (n_o / np.maximum(n_o - 1, 1))[..., None]
-                # a new value around the others' mean follows Student's t with n-1 degrees of
-                # freedom, scaled by sqrt(1 + 1/n): thresholds that reject as rarely as kappa sigma would
-                df = np.clip(n_o - 1, 1, len(t_table) - 1).astype(np.int32)
-                fac = t_table[df] * np.sqrt(1 + 1 / np.maximum(n_o, 1))
-                lim = fac[..., None] * np.maximum(np.sqrt(np.clip(np.nan_to_num(v_o), 0, None)), floor)
-                out[b] = (np.abs(x - m_o) > lim).any(axis=2) & (n_o >= job["min_clip_frames"] - 1)
-            keep = good & ~out
-            g = keep.astype(np.float32) * wgt
-            sw += g
-            swx += rgb * g[..., None]
-            nrej += good & out
-    res = {"sw": sw, "swx": swx}
-    if not pass2:
-        res.update(swx2=swx2, swsat=swsat, swcov=swcov, ncount=ncount, swtp=swtp)
-        if ntrail is not None:
-            res["ntrail"] = ntrail
+    group = fr.get("group", job.get("group"))
+    pattern = job["patterns"].get(group) if "patterns" in job else job.get("pattern")
+    mosaic, meta, img, mask = _load_calibrated(fr["path"], group, job["cal_dir"], pattern,
+                                               deband=bool(job.get("deband")))
+    field = mask if mask is not None else np.ones(img.shape, bool)
+    ex = exclusion(fr, img.shape) if job.get("exclusions") else None
+    use = field & ~ex if ex is not None else field
+    sat = raw_level(mosaic, meta) >= job["sat_level"]
+    sat = cv2.dilate(sat.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    return meta, img, field, use, sat
+
+
+def _add_throughput(swtp, job: dict, m, wgt) -> None:
+    """The group's flat (astrocore.calibrate), mapped like the frame at 1/8 resolution, added to swtp."""
+    import cv2
+    f8 = 8
+    tp = _throughput_small(job["cal_dir"], job["group"], f8)
+    if tp is None:
+        return
+    ms = np.asarray(m, np.float64).copy()
+    # the same mapping for pixel centres at 1/f8 resolution
+    ms[:, 2] = (ms[:, 2] + 0.5 + 0.5 * (f8 - 1) * (ms[:, 0] + ms[:, 1])) / f8 - 0.5
+    swtp += cv2.warpAffine(tp, ms, (swtp.shape[1], swtp.shape[0]), flags=cv2.INTER_LINEAR,
+                           borderMode=cv2.BORDER_CONSTANT, borderValue=0) * wgt
+
+
+def _add_animation(anim: dict, job: dict, fr: dict, f: dict, wgt) -> None:
+    """A frame added to its animation bin's sums (cometproc's stack.animation): its pixels at job["anim_scale"],
+    star-aligned with everything but saturation, comet-aligned with its exclusions left out too. In a band
+    the whole frame is warped again for it (f["src"]: the frame before warping)."""
+    import cv2
+    full = tuple(job["shape"])
+    h, w = full
+    s = job["anim_scale"]
+    size = (max(1, int(w * s)), max(1, int(h * s)))
+    if f["whole"]:
+        a_rgb, a_good, a_unsat = f["rgb"], f["good"], f["unsat"]
+    else:                                  # a band: the animation needs the whole frame
+        field, use, sat, m_full = f["field"], f["use"], f["sat"], f["m"]
+        a_rgb = warp(f["src"], m_full, full, job["interp"])
+        a_unsat = mask_rows(field & ~sat, m_full, full, 0, h, 0.999)
+        a_good = a_unsat
+        if use is not field:
+            a_cov = mask_rows(field, m_full, full, 0, h, 0.999)
+            a_good = a_unsat & ~(a_cov & mask_rows(field & ~use, m_full, full, 0, h, 0.001))
+    ga = (a_good if job["transform"] == "m_comet" else a_unsat).astype(np.float32)
+    a_x = cv2.resize(a_rgb * ga[..., None], size, interpolation=cv2.INTER_AREA)
+    a_w = cv2.resize(ga, size, interpolation=cv2.INTER_AREA)
+    b = int(fr["bin"])
+    if b in anim:
+        anim[b][0] += a_x * wgt
+        anim[b][1] += a_w * wgt
     else:
-        res.update(nrej=nrej)
-    return res
+        anim[b] = [a_x * wgt, a_w * wgt]
+
+
+def _pass1_add(s: dict, f: dict, wgt) -> None:
+    """A frame added to pass 1's sums: weights, values and squares where it is good, its footprint, its
+    saturated pixels (not where it was left out anyway: a saturated comet centre masked out of the star stack
+    is not a saturated star), what was left out, and its trail pixels."""
+    rgb, good, cov, unsat, exw, tw = f["rgb"], f["good"], f["cov"], f["unsat"], f["exw"], f["tw"]
+    g = good.astype(np.float32) * wgt
+    s["sw"] += g
+    gx = rgb * g[..., None]
+    s["swx"] += gx
+    s["swx2"] += gx * rgb
+    s["swcov"] += cov.astype(np.float32) * wgt
+    if exw is not None:
+        s["swsat"] += (cov & ~unsat & ~exw).astype(np.float32) * wgt
+        s["swex"] += exw.astype(np.float32) * wgt
+    else:
+        s["swsat"] += (cov & ~unsat).astype(np.float32) * wgt
+    s["ncount"] += good
+    if "ntrail" in s and tw is not None:
+        s["ntrail"] += (unsat & tw) if exw is None else (unsat & tw & ~exw)
+
+
+def _pass2_add(s: dict, f: dict, fr: dict, wgt, job: dict, p: tuple, t_table) -> None:
+    """A frame added to pass 2's sums where it isn't an outlier against the other frames.
+
+    Leave-one-out test: with the frame's own value inside the mean and spread, a single outlier can never lie
+    more than (N-1)/sqrt(N) sigma out (2.3 sigma for 7 frames), so a 3-sigma clip would never fire in small
+    stacks. Half the frame's normalised noise is the least deviation that counts (a guard against a spread
+    that came out ~0 by chance); with job["noise_floor"] = "frame" (cometproc) its own noise (fr["noise"]) x k
+    when that is more, so noisy frames (short exposures scaled up) are not thrown out piecemeal just for
+    being noisy. Done in bands to bound memory."""
+    rgb, good = f["rgb"], f["good"]
+    p_sw, p_swx, p_swx2, p_n = p
+    floor = 0.5 * fr["noise_norm"]
+    if job.get("noise_floor") == "frame":
+        floor = max(floor, float(np.mean(fr.get("noise", [0.0]))) * fr["k"])
+    shape = good.shape
+    out = np.zeros(shape, bool)
+    for r0 in range(0, shape[0], 256):
+        b = slice(r0, min(shape[0], r0 + 256))
+        x = rgb[b].astype(np.float64)
+        gw = np.where(good[b], wgt, 0.0)[..., None]
+        w_o = np.asarray(p_sw[b], np.float64)[..., None] - gw
+        n_o = np.asarray(p_n[b], np.float64) - good[b]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            m_o = (p_swx[b] - gw * x) / w_o
+            v_o = (p_swx2[b] - gw * x * x) / w_o - m_o ** 2
+            v_o *= (n_o / np.maximum(n_o - 1, 1))[..., None]
+        # a new value around the others' mean follows Student's t with n-1 degrees of
+        # freedom, scaled by sqrt(1 + 1/n): thresholds that reject as rarely as kappa sigma would
+        df = np.clip(n_o - 1, 1, len(t_table) - 1).astype(np.int32)
+        fac = t_table[df] * np.sqrt(1 + 1 / np.maximum(n_o, 1))
+        lim = fac[..., None] * np.maximum(np.sqrt(np.clip(np.nan_to_num(v_o), 0, None)), floor)
+        out[b] = (np.abs(x - m_o) > lim).any(axis=2) & (n_o >= job["min_clip_frames"] - 1)
+    keep = good & ~out
+    g = keep.astype(np.float32) * wgt
+    s["sw"] += g
+    s["swx"] += rgb * g[..., None]
+    s["nrej"] += good & out
+
+
+def _frame_on_rows(fr: dict, job: dict, y0: int, y1: int, anim: bool) -> dict:
+    """One frame, calibrated, brightness-matched and warped onto the output rows y0..y1, with its masks there:
+    cov (its footprint), unsat (not saturated), exw (left out: job["exclusions"]), good, tw (its trails)."""
+    full = tuple(job["shape"])
+    meta, img, field, use, sat = _load_frame(fr, job)
+    rgb = demosaic(img, meta["cfa"])
+    img = None
+    rgb = normalise_frame(rgb, fr, job["ref_bg"])
+    m = np.asarray(fr[job.get("transform", "m")], np.float64)
+    whole = y0 == 0 and y1 == full[0]
+    src = rgb if (anim and not whole and fr.get("bin") is not None) else None   # the whole frame, for the animation
+    rgb = warp_rows(rgb, m, full, y0, y1, job["interp"])
+    cov = mask_rows(field, m, full, y0, y1, 0.999)
+    unsat = mask_rows(field & ~sat, m, full, y0, y1, 0.999)
+    exw = cov & mask_rows(field & ~use, m, full, y0, y1, 0.001) if use is not field else None   # left out
+    good = unsat & ~exw if exw is not None else unsat
+    # satellite and plane trails (astrocore.trails): left out of this frame, not counted as saturated
+    tw = trail_rows(fr, job, field, m, full, y0, y1)
+    if tw is not None:
+        good = good & ~tw
+    return {"rgb": rgb, "cov": cov, "unsat": unsat, "exw": exw, "good": good, "tw": tw, "m": m, "whole": whole,
+            "src": src, "field": field, "use": use, "sat": sat}
+
+
+def accumulate(job: dict) -> dict:
+    """Pass 1 (sums for mean and spread) or pass 2 (clipped sums) over a chunk of frames: the per-frame loop of
+    deepskyproc's and cometproc's stacks.
+
+    job["rows"] = [y0, y1]: only those output rows are warped and summed (a band, see two_pass). Options, all
+    left out for deepskyproc's stack:
+      transform    the frame's matrix to use (default "m"; cometproc: "m_star" or "m_comet")
+      patterns     {group: fixed-pattern file} for frames of several groups (fr["group"]), else job["pattern"]
+      exclusions   leave out each frame's exclusion (astrocore.stack.exclusion: cometproc's comet or stars), not
+                   counted as saturated; pass 1 adds swex, the weight left out
+      small_maps   the 1/8-resolution throughput map swtp (default on; None when off; never with exclusions)
+      noise_floor  "frame": a frame's own noise sets the least deviation pass 2 clips (cometproc)
+      precision    "double" (default) or "single" sums
+      trail_mask   leave trails out; pass 1 adds ntrail
+      anim_scale   pass 1 also sums each frame (fr["bin"]) into its animation bin at this scale (cometproc)."""
+    full = tuple(job["shape"])
+    y0, y1 = job.get("rows") or (0, full[0])
+    pass2 = job["pass"] == 2
+    s = _sums((y1 - y0, full[1]), pass2, job, full)
+    p = None
+    if pass2:
+        # pass-1 sums, so each frame can be compared with the mean and spread of the *other* frames
+        p = tuple(np.load(job[k], mmap_mode="r") for k in ("sw_file", "swx_file", "swx2_file", "n_file"))
+    t_table = _t_thresholds(job["clip_sigma"]) if pass2 else None
+    for fr in job["frames"]:
+        f = None                         # the previous frame's arrays go before the next one is read
+        f = _frame_on_rows(fr, job, y0, y1, "anim" in s)
+        wgt = np.float32(fr["w"])
+        if pass2:
+            _pass2_add(s, f, fr, wgt, job, p, t_table)
+            continue
+        if s.get("swtp") is not None:
+            _add_throughput(s["swtp"], job, f["m"], wgt)
+        _pass1_add(s, f, wgt)
+        if "anim" in s and fr.get("bin") is not None:
+            _add_animation(s["anim"], job, fr, f, wgt)
+    if "anim" in s:
+        s["anim"] = {b: (v[0].astype(np.float32), v[1].astype(np.float32)) for b, v in s["anim"].items()}
+    return s
 
 
 # --------------------------------------------------------------------------- one group
@@ -773,7 +922,8 @@ def _measure_group(cal_dir, gen, group, paths, rep, rows, ss, star_sigma):
     workers = plan("measure", manifest_pixels(rows), gen["workers"], cap=16, reporter=rep, what=f"{group}: measuring")
     with _workers.pool(max_workers=workers) as pool:
         futs = [pool.submit(measure, p, group, str(cal_dir), ss["max_stars"], ss["saturation_level"], star_sigma,
-                            aperture, bool(ss.get("deband_frames", True)), t_opts) for p in paths]
+                            aperture, bool(ss.get("deband_frames", True)), t_opts,
+                            ss.get("local_normalization", "off") != "off") for p in paths]
         for done, fut in enumerate(as_completed(futs), 1):
             r = fut.result()
             meas[r["path"]] = r
@@ -818,12 +968,25 @@ def _register_group(left_out, ok, ref, shape, ss, t_opts):
             left_out[m["path"]] = f"brightness ratio to the reference {k:.3g} (cloud?)"
             continue
         frames.append({"path": m["path"], "m": to_full_res(res["m"]).tolist(), "k": k, "bg": m["bg"],
+                       **_local_norm(m, ref, to_full_res(res["m"]), k, ss),
                        "noise_norm": float(np.median(m["noise"])) * k, "matches": res["matches"],
                        "rms_px": 2 * res["rms"], "rotation": res["rotation"], "scale": res["scale"],
                        "fwhm": m["fwhm"], "elong": m.get("elong"), "stars": int(m["stars"]["count"]),
                        "dark_k": m.get("dark_k"),
                        "banding": m.get("deband"), **({"trails": m.get("trails", [])} if t_opts else {})})
     return frames
+
+
+def _local_norm(m: dict, ref: dict, mm, k: float, ss: dict) -> dict:
+    """With stack.local_normalization, the frame's sky surface against the reference's (astrocore.localnorm):
+    {"ln": surface, "ln_spread": how much it varies, as a share of the sky}; {} when off or not possible."""
+    from . import localnorm
+    if "sky_map" not in m or "sky_map" not in ref:
+        return {}
+    surf = localnorm.correction(m["sky_map"], ref["sky_map"], mm, k, ss.get("local_normalization", "off"))
+    if surf is None:
+        return {}
+    return {"ln": surf, "ln_spread": localnorm.spread(surf, float(np.median(ref["bg"])))}
 
 
 WEIGHT_FORMULAS = {
@@ -991,6 +1154,16 @@ def _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, r
                         f"(stack.trails = mask leaves them out)")
     else:
         report["trails"] = _trails.summary(frames, "off")
+
+
+def _flatness_report(stack, valid, out_dir, group, images, report, rep) -> None:
+    """How evenly sharp the stars are across the field (astrocore.flatness): its pictures, report["flatness"]
+    and a log line. Only reports."""
+    from . import flatness as _flatness
+    m = _flatness.report(out_dir, stack, valid, group)
+    images += m.pop("images")
+    report["flatness"] = m
+    rep.info(_flatness.message(group, m))
 
 
 def _reference_frame(ok: list[dict]) -> dict:
@@ -1177,6 +1350,9 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     if scale:
         report["fwhm_arcsec_median"] = round(report["fwhm_px_median"] * scale, 2)
     _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, report, ss, t_fixed, t_mode, t_opts)
+    _flatness_report(stack, valid, out_dir, group, images, report, rep)
+    report["flat"] = flat_kind(cal_dir, group)
+    report["local_normalization"] = _ln_report(frames, ss, group, rep)
     write_json(out_dir / "report.json", report)
     rep.info(_summary_line(group, frames, total_exp, report, scale))
     return {"status": "ok", "group": group, "frames": len(frames), "left_out": len(left_out), "iso": iso,
@@ -1186,7 +1362,38 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
             "fwhm_px": report["fwhm_px_median"], "noise": float(np.median(bg_noise)),
             "reference": Path(ref["path"]).name, "images": images, "out": str(out_dir), "calibration_check": cal_check,
             "trails": {k: report["trails"][k] for k in ("mode", "frames_with_trails", "trails", "masked_fraction")},
-            "stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg")}
+            "stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg"),
+            "notes": _stack_notes(report)}
+
+
+def _stack_notes(report: dict) -> str:
+    """stacks.csv's notes for a stack: what a reader should know before using it."""
+    return "synthetic flat (approximate)" if report.get("flat") == "synthetic" else ""
+
+
+def _ln_report(frames: list[dict], ss: dict, group: str, rep) -> dict:
+    """stack.local_normalization in the report: the mode, how many frames got a surface, and how much the frames'
+    gradients differed from the reference's (each surface's spread, a share of the sky); a log line when on."""
+    mode = ss.get("local_normalization", "off")
+    if mode == "off":
+        return {"mode": "off"}
+    sp = [f["ln_spread"] for f in frames if f.get("ln") is not None and math.isfinite(f.get("ln_spread", math.nan))]
+    out = {"mode": mode, "frames": len(sp), "of": len(frames),
+           "spread_median": round(float(np.median(sp)), 4) if sp else None,
+           "spread_max": round(float(np.max(sp)), 4) if sp else None}
+    rep.info(f"{group}: local normalization ({mode}) on {len(sp)} of {len(frames)} frames"
+             + (f"; their gradients differed from the reference's by {100 * out['spread_median']:.1f} % of the sky "
+                f"(at most {100 * out['spread_max']:.1f} %)" if sp else ""))
+    return out
+
+
+def flat_kind(cal_dir, group: str) -> str:
+    """The flat a group's frames were divided by: "flat", "synthetic" (calibrate.synthetic_flat, approximate)
+    or "none"."""
+    g = (_CALIBS.get(str(cal_dir)) or Calibrator(Path(cal_dir))).describe(group)
+    if not g.get("flat"):
+        return "none"
+    return "synthetic" if (g.get("synthetic_flat") or {}).get("used") else "flat"
 
 
 def _header_keys(object_name, ref_row, used_rows, total_exp, exp, iso, n_frames, gear_info, dz) -> dict:
@@ -1216,8 +1423,9 @@ def _noise_report(bg_noise, one, frames) -> dict:
 
 
 def _frame_rows(frames) -> list[dict]:
-    """The report's frames, rounded, without their background models."""
-    return [{k: (round(v, 5) if isinstance(v, float) else v) for k, v in f.items() if k != "bg"} for f in frames]
+    """The report's frames, rounded, without their background models and local normalization surfaces."""
+    return [{k: (round(v, 5) if isinstance(v, float) else v) for k, v in f.items() if k not in ("bg", "ln")}
+            for f in frames]
 
 
 def _summary_line(group, frames, total_exp, report, scale) -> str:
@@ -1262,16 +1470,45 @@ def load_use_flags(path: Path) -> dict[str, str]:
         return {r["group"]: (r.get("use") or "yes").strip().lower() for r in csv.DictReader(fh)}
 
 
+def _light_groups(rows: list[dict]) -> dict[str, list[dict]]:
+    """The manifest's lights by their group."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("cls") == "light" and r.get("group"):
+            groups.setdefault(r["group"], []).append(r)
+    return groups
+
+
+def _write_stacks_csv(path: Path, results: list[dict]) -> None:
+    """stacks.csv: a row for each stack, with its use flag (which you can edit)."""
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=STACK_FIELDS)
+        w.writeheader()
+        for r in results:
+            w.writerow({"group": r["group"], "use": r["use"], "frames": r["frames"], "left_out": r["left_out"],
+                        "iso": r["iso"], "exposure_s": f"{r['exposure_s']:g}",
+                        "total_exposure_s": f"{r['total_exposure_s']:g}", "optics": r["optics"],
+                        "fwhm_px": f"{r['fwhm_px']:.2f}", "noise": f"{r['noise']:.4g}", "reference": r["reference"],
+                        "stack": r["stack"], "preview": r["preview"], "notes": r.get("notes", "")})
+
+
+def _stack_summary(results: list[dict], skipped: list[dict], stacks_dir: Path) -> dict:
+    """The stage's summary: the stacks (without their pictures and calibration findings, which are listed
+    on their own), what was skipped and the outputs."""
+    return {"status": "ok" if results else "nothing", "stacks": [{k: v for k, v in r.items()
+                                                                  if k not in ("images", "calibration_check")}
+                                                                 for r in results],
+            "calibration_check": [f for r in results for f in r.get("calibration_check", [])],
+            "skipped": skipped, "images": [i for r in results for i in r["images"]],
+            "outputs": {"stacks": str(stacks_dir / "stacks.csv")}}
+
+
 def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_name: str = "",
               gear: dict | None = None) -> dict:
     """gear: {light group: its gear info} from the shared gear file (see stack_group)."""
     from .events import Reporter
     rep = reporter or Reporter(_program())
-    rows = _read_manifest(out)
-    groups: dict[str, list[dict]] = {}
-    for r in rows:
-        if r.get("cls") == "light" and r.get("group"):
-            groups.setdefault(r["group"], []).append(r)
+    groups = _light_groups(_read_manifest(out))
     stacks_dir = out / "stacks"
     stacks_dir.mkdir(parents=True, exist_ok=True)
     flags = load_use_flags(stacks_dir / "stacks.csv")
@@ -1288,20 +1525,7 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_na
             continue
         r["use"] = flags.get(g, "yes")
         results.append(r)
-    with open(stacks_dir / "stacks.csv", "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=STACK_FIELDS)
-        w.writeheader()
-        for r in results:
-            w.writerow({"group": r["group"], "use": r["use"], "frames": r["frames"], "left_out": r["left_out"],
-                        "iso": r["iso"], "exposure_s": f"{r['exposure_s']:g}",
-                        "total_exposure_s": f"{r['total_exposure_s']:g}", "optics": r["optics"],
-                        "fwhm_px": f"{r['fwhm_px']:.2f}", "noise": f"{r['noise']:.4g}", "reference": r["reference"],
-                        "stack": r["stack"], "preview": r["preview"], "notes": ""})
-    summary = {"status": "ok" if results else "nothing", "stacks": [{k: v for k, v in r.items()
-                                                                      if k not in ("images", "calibration_check")}
-                                                                     for r in results],
-               "calibration_check": [f for r in results for f in r.get("calibration_check", [])],
-               "skipped": skipped, "images": [i for r in results for i in r["images"]],
-               "outputs": {"stacks": str(stacks_dir / "stacks.csv")}}
+    _write_stacks_csv(stacks_dir / "stacks.csv", results)
+    summary = _stack_summary(results, skipped, stacks_dir)
     write_json(stacks_dir / "summary.json", summary)
     return clean(summary)

@@ -60,10 +60,20 @@ def crop_around(good: np.ndarray, x: float, y: float, keep_r: float) -> tuple[sl
     small = _frames.block_mean(good.astype(np.float32), f) > 0.999
     sh, swd = small.shape
     cx, cy = int(np.clip(x / f, 0, swd - 1)), int(np.clip(y / f, 0, sh - 1))
-    kr = keep_r / f
     if not small[cy, cx]:
         return slice(None), slice(None)
-    # rows with a run of good cells through cx; for each (top, bottom) the run width containing cx
+    left, right = _runs_through(small, cx)
+    best = _best_box(left, right, cx, cy, keep_r / f)
+    if best is None:
+        return slice(None), slice(None)
+    top, bot, lo, hi = best
+    return slice(top * f, (bot + 1) * f), slice(lo * f, (hi + 1) * f)
+
+
+def _runs_through(small: np.ndarray, cx: int) -> tuple[np.ndarray, np.ndarray]:
+    """For each row, the first and last column of its run of good cells through column cx (left -1
+    where cx itself is not good)."""
+    sh, swd = small.shape
     left = np.zeros_like(small, dtype=np.int32)
     right = np.zeros_like(small, dtype=np.int32)
     for r in range(sh):
@@ -78,6 +88,13 @@ def crop_around(good: np.ndarray, x: float, y: float, keep_r: float) -> tuple[sl
         while b < swd - 1 and row[b + 1]:
             b += 1
         left[r], right[r] = a, b
+    return left, right
+
+
+def _best_box(left: np.ndarray, right: np.ndarray, cx: int, cy: int, kr: float) -> tuple[int, int, int, int] | None:
+    """(top, bottom, left, right) of the largest box of good cells around (cx, cy), one holding the
+    circle of radius kr first; None if there is none."""
+    sh = left.shape[0]
     best = None
     for top in range(cy, -1, -1):
         if left[top, 0] < 0:
@@ -95,10 +112,7 @@ def crop_around(good: np.ndarray, x: float, y: float, keep_r: float) -> tuple[sl
             key = (ok_circle, area)
             if best is None or key > best[0]:
                 best = (key, top, bot, lo2, hi2)
-    if best is None:
-        return slice(None), slice(None)
-    _, top, bot, lo, hi = best
-    return slice(top * f, (bot + 1) * f), slice(lo * f, (hi + 1) * f)
+    return None if best is None else best[1:]
 
 
 def compact_sources(img: np.ndarray, valid: np.ndarray, keep_out: np.ndarray | None, k: float = 4.0,
@@ -161,8 +175,9 @@ def structure_images(lum: np.ndarray, x: float, y: float, r_coma: float, noise: 
     """Coma/tail structure enhancements of a linear, background-free brightness image; 0..1 each."""
     from scipy import ndimage
     h, w = lum.shape
-    yy, xx = np.mgrid[0:h, 0:w]
-    rho = np.hypot(xx - x, yy - y).astype(np.float32)
+    # the distance from the nucleus, from a row and a column (a full grid of each would be a
+    # frame's worth of 64-bit numbers on a large sensor, #328)
+    rho = np.hypot(np.arange(w)[None, :] - x, np.arange(h)[:, None] - y).astype(np.float32)
     L = ndimage.gaussian_filter(np.nan_to_num(lum), 0.8).astype(np.float32)
     out = {}
     region = valid & (rho <= max(3 * r_coma, 60))
@@ -173,14 +188,16 @@ def structure_images(lum: np.ndarray, x: float, y: float, r_coma: float, noise: 
     if "ls" in fs["structure"]:
         a = fs["ls_angle_deg"]
         d = 2 * L - _rotate_about(L, x, y, a, fs["ls_shift_px"]) - _rotate_about(L, x, y, -a, fs["ls_shift_px"])
-        out["structure_ls"] = grey_signed(d)
+        out["structure_ls"] = grey_signed(d).astype(np.float32, copy=False)
+        del d
     if "rho" in fs["structure"]:
         z = np.clip(L, 0, None) * rho
         z = ndimage.gaussian_filter(z, 1.0)
         lo = float(np.percentile(z[region], 1))
         hi = float(np.percentile(z[region], 99.7)) or 1.0
         y0 = np.clip((z - lo) / max(hi - lo, 1e-12), 0, 1)
-        out["structure_rho"] = np.arcsinh(4 * y0) / np.arcsinh(4)
+        out["structure_rho"] = (np.arcsinh(4 * y0) / np.arcsinh(4)).astype(np.float32, copy=False)
+        del z, y0
     if "radial" in fs["structure"]:
         ri = rho.astype(np.int32)
         nmax = int(ri[region].max()) + 1 if region.any() else 1
@@ -195,9 +212,9 @@ def structure_images(lum: np.ndarray, x: float, y: float, r_coma: float, noise: 
         prof = np.nan_to_num(ndimage.uniform_filter1d(np.nan_to_num(prof), 3))
         base = prof[np.clip(ri, 0, nmax - 1)]
         d = (L - base) / (np.abs(base) + 3 * noise)
-        out["structure_radial"] = grey_signed(d)
+        out["structure_radial"] = grey_signed(d).astype(np.float32, copy=False)
     for k in out:
-        out[k] = np.where(valid, out[k], 0).astype(np.float32)
+        out[k][~valid] = 0
     return out
 
 
@@ -246,38 +263,46 @@ def draw_chart(img01: np.ndarray, sky: dict, title: str, lines: list[str]) -> np
 
 # --------------------------------------------------------------------------- animation
 
+def _cropped_frames(info: dict, data, crop: tuple[slice, slice]) -> tuple[list, list]:
+    """Each animation frame and its weight map, cut to the finished picture's crop (in the frames'
+    own scale)."""
+    s = info["scale"]
+    ry, rx = crop
+    sl = (slice(int((ry.start or 0) * s), int(ry.stop * s) if ry.stop else None),
+          slice(int((rx.start or 0) * s), int(rx.stop * s) if rx.stop else None))
+    frames, wts = [], []
+    for fi in info["frames"]:
+        b = fi["bin"]
+        frames.append(data[f"f{b:03d}"].astype(np.float32)[sl])
+        wts.append(data[f"w{b:03d}"].astype(np.float32)[sl])
+    return frames, wts
+
+
+def _balanced_frame(img: np.ndarray, common: np.ndarray, colour: dict, gains: np.ndarray) -> np.ndarray:
+    """One frame with each colour's sky level (its median where every frame has data) taken away,
+    the camera's colour matrix applied when there is one, and the star colour balance."""
+    x = img.copy()
+    for c in range(3):
+        x[..., c] -= float(np.median(x[..., c][common]))
+    if colour.get("matrix") is not None:
+        x = _dfin.apply_matrix(x, colour["daylight_wb"], colour["matrix"])
+    return x * gains
+
+
 def make_animation(adir: Path, crop: tuple[slice, slice], colour: dict, gains: np.ndarray, fs: dict,
                    out_dir: Path, label_time, rep) -> list[str]:
     import cv2
     from PIL import Image, ImageDraw, ImageFont
     info = json.loads((adir / "frames.json").read_text(encoding="utf-8"))
     data = load_npz(adir / "frames.npz")
-    s = info["scale"]
-    ry, rx = crop
-    frames, wts = [], []
-    for fi in info["frames"]:
-        b = fi["bin"]
-        img = data[f"f{b:03d}"].astype(np.float32)
-        wt = data[f"w{b:03d}"].astype(np.float32)
-        sl = (slice(int((ry.start or 0) * s), int(ry.stop * s) if ry.stop else None),
-              slice(int((rx.start or 0) * s), int(rx.stop * s) if rx.stop else None))
-        frames.append(img[sl])
-        wts.append(wt[sl])
+    frames, wts = _cropped_frames(info, data, crop)
     if not frames:
         return []
     common = np.min(np.stack(wts), axis=0) > 0.5
     if common.mean() < 0.2:
         common = np.ones_like(common)
     out = []
-    proc = []
-    for img in frames:
-        x = img.copy()
-        for c in range(3):
-            x[..., c] -= float(np.median(x[..., c][common]))
-        if colour.get("matrix") is not None:
-            x = _dfin.apply_matrix(x, colour["daylight_wb"], colour["matrix"])
-        x = x * gains
-        proc.append(x)
+    proc = [_balanced_frame(img, common, colour, gains) for img in frames]
     med = np.median(np.stack(proc), axis=0)
     lum = med.mean(axis=2)
     v = lum[common]
@@ -355,10 +380,11 @@ def _background_and_colour(C, S, c_hole, fs, h, have_stars, notes, r_coma, ref, 
     near = _comet_disc((h, w), x, y, fs["coma_exclude_scale"] * r_coma)
     bgv = valid & ~c_hole & ~near
     bgc = _dfin.background_builtin(C, bgv, fs["background_degree"], fs["background_cells"])
-    C = C - bgc["model"]
+    # the stacks are this step's own (read for it): changed in place, not copied (#328)
+    C = _in_place(C, bgc.pop("model"), np.subtract)
     if have_stars:
         bgs = _dfin.background_builtin(S, valid & ~s_hole & ~near, fs["background_degree"], fs["background_cells"])
-        S = S - bgs["model"]
+        S = _in_place(S, bgs.pop("model"), np.subtract)
 
     # 3. colour
     colour = {"matrix": None}
@@ -380,10 +406,19 @@ def _background_and_colour(C, S, c_hole, fs, h, have_stars, notes, r_coma, ref, 
                 gains = np.asarray(g, np.float32)
             else:
                 notes.append(f"only {nstars} stars to balance colour: camera colour kept")
-        C = C * gains
+        C = _in_place(C, gains, np.multiply)
         if have_stars:
-            S = S * gains
+            S = _in_place(S, gains, np.multiply)
     return C, S, bgc, colour, gains, nstars
+
+
+def _in_place(a: np.ndarray, b, op) -> np.ndarray:
+    """a op b (op: one of numpy's arithmetic functions), in a's own memory when that gives the very
+    same numbers: on a large sensor each new result would be another frame (#328)."""
+    if (a.flags.writeable and a.shape == np.broadcast_shapes(a.shape, np.shape(b))
+            and np.result_type(a, b) == a.dtype):
+        return op(a, b, out=a)
+    return op(a, b)
 
 
 def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_hole, smask, valid, w, x, y):
@@ -405,12 +440,14 @@ def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_h
         deep = valid & ~s_hole & (s_depth >= 0.5 * float(np.percentile(s_depth[valid], 90)))
         more = compact_sources(S, deep, None, k=5.0)
         sm = (smask | more) & deep
-        starless = inpaint(S, sm | (s_hole & valid))
-        stars = np.where(sm[..., None], np.clip(S - starless, 0, None), 0.0).astype(np.float32)
+        stars = S - inpaint(S, sm | (s_hole & valid))      # S less its starless self
+        np.clip(stars, 0, None, out=stars)
+        stars[~sm] = 0
+        stars = stars.astype(np.float32, copy=False)
         from scipy import ndimage
         soft = ndimage.gaussian_filter(sm.astype(np.float32), 1.0)[..., None]
         stars *= soft
-        composite = comet + fs["stars"] * stars
+        composite = _in_place(fs["stars"] * stars, comet, np.add)      # comet + the stars at their brightness
     else:
         stars = None
         composite = comet.copy()
@@ -425,6 +462,26 @@ def _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep
     """Step 5: the pictures: the looks, and the tail look turned with the tail to the right."""
     # 5. pictures
     images = []
+    looks = _stretched_looks(composite, comet, valid, noise, fs)
+    for name, img in looks.items():
+        images += _look_files(fdir, name, np.where(valid[..., None], img, 0), fs)
+    lum = comet.mean(axis=2)
+    for name, g in structure_images(lum, x, y, r_coma, noise, fs, valid & ~c_hole).items():
+        images += _look_files(fdir, name, np.repeat(g[..., None], 3, axis=2), fs)
+
+    # tail look, and the same turned with the tail (away from the Sun) to the right
+    ts = settings["tail"]
+    if ts["enabled"]:
+        try:
+            _tail_pictures(images, c_hole, comet, fdir, fs, loc, noise, r_coma, ts, valid, x, y)
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"tail pictures not made ({type(e).__name__}: {e})")
+            rep.warning(notes[-1])
+    return images, looks, ts
+
+
+def _stretched_looks(composite, comet, valid, noise, fs) -> dict:
+    """The looks asked for (composite, comet, hdr; the comet when none of them is), stretched."""
     looks = {}
     fsn = {**fs}
     if "composite" in fs["looks"]:
@@ -434,37 +491,29 @@ def _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep
     if "hdr" in fs["looks"]:
         hc, _ = _dfin.hdr_compress(composite, valid, noise, fsn)
         looks["hdr"], _ = _dfin.stretch_natural(hc, valid, noise, fsn)
-    for name, img in looks.items():
-        img = np.where(valid[..., None], img, 0)
-        hist = _xmp.with_look(name)
-        images.append(write_jpeg(fdir / f"{name}.jpg", img, fs["jpeg_quality"], history=hist))
-        if fs["tiff16"]:
-            images.append(write_tiff16(fdir / f"{name}.tif", img, history=hist))
-    lum = comet.mean(axis=2)
-    for name, g in structure_images(lum, x, y, r_coma, noise, fs, valid & ~c_hole).items():
-        rgb = np.repeat(g[..., None], 3, axis=2)
-        hist = _xmp.with_look(name)
-        images.append(write_jpeg(fdir / f"{name}.jpg", rgb, fs["jpeg_quality"], history=hist))
-        if fs["tiff16"]:
-            images.append(write_tiff16(fdir / f"{name}.tif", rgb, history=hist))
+    return looks
 
-    # tail look, and the same turned with the tail (away from the Sun) to the right
-    ts = settings["tail"]
-    tail_img = None
-    if ts["enabled"]:
-        try:
-            from .tail import sun_right, tail_look, tail_params
-            tp = tail_params(comet, valid & ~c_hole, x, y, r_coma, noise, ts)
-            tail_img = tail_look(comet, valid, x, y, tp, fs["saturation"])
-            images.append(write_jpeg(fdir / "tail.jpg", tail_img, fs["jpeg_quality"], history=_xmp.with_look("tail")))
-            anti = (loc.get("sky") or {}).get("antisolar_deg")
-            if ts["sun_right"] and anti is not None:
-                images.append(write_jpeg(fdir / "tail_sun_right.jpg", sun_right(tail_img, x, y, float(anti)),
-                                         fs["jpeg_quality"], history=_xmp.with_look("tail_sun_right")))
-        except Exception as e:  # noqa: BLE001
-            notes.append(f"tail pictures not made ({type(e).__name__}: {e})")
-            rep.warning(notes[-1])
-    return images, looks, ts
+
+def _look_files(fdir, name: str, img, fs) -> list:
+    """Write one look as <name>.jpg (and <name>.tif when 16-bit TIFFs are on); the files written."""
+    hist = _xmp.with_look(name)
+    files = [write_jpeg(fdir / f"{name}.jpg", img, fs["jpeg_quality"], history=hist)]
+    if fs["tiff16"]:
+        files.append(write_tiff16(fdir / f"{name}.tif", img, history=hist))
+    return files
+
+
+def _tail_pictures(images, c_hole, comet, fdir, fs, loc, noise, r_coma, ts, valid, x, y) -> None:
+    """The tail look, and the same turned with the tail (away from the Sun) to the right when asked and
+    the Sun's direction is known; each added to images as it is written."""
+    from .tail import sun_right, tail_look, tail_params
+    tp = tail_params(comet, valid & ~c_hole, x, y, r_coma, noise, ts)
+    tail_img = tail_look(comet, valid, x, y, tp, fs["saturation"])
+    images.append(write_jpeg(fdir / "tail.jpg", tail_img, fs["jpeg_quality"], history=_xmp.with_look("tail")))
+    anti = (loc.get("sky") or {}).get("antisolar_deg")
+    if ts["sun_right"] and anti is not None:
+        images.append(write_jpeg(fdir / "tail_sun_right.jpg", sun_right(tail_img, x, y, float(anti)),
+                                 fs["jpeg_quality"], history=_xmp.with_look("tail_sun_right")))
 
 
 def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
@@ -474,11 +523,23 @@ def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
     mo = loc.get("motion") or {}
     t0 = dt.datetime.fromisoformat(loc["track"]["t0"]) if loc.get("track") else None
     title = sky.get("target") or object_name
-    lines = []
+    lines = _chart_lines(loc, sky)
+    if fs["annotate"] and "composite" in looks:
+        if mo:
+            sky["_vx"], sky["_vy"] = mo.get("vx_px_min", 0), mo.get("vy_px_min", 0)
+        chart = draw_chart(np.where(valid[..., None], looks["composite"], 0), sky, title or "comet", lines)
+        images.append(write_jpeg(fdir / "composite_chart.jpg", chart, fs["jpeg_quality"]))
+    _compare_sheet(fdir, looks, images, notes)
+    return sky, t0
+
+
+def _chart_lines(loc: dict, sky: dict) -> list[str]:
+    """The chart's lines under the title: when, how many frames and how long; the comet's distances and
+    magnitude; its motion and the image scale."""
     nfr = len(loc["frame_list"])
     texp = sum(f["exposure_s"] for f in loc["frame_list"])
-    lines.append(f"{loc['reference_time'][:16].replace('T', ' ')} (camera clock), {nfr} frames, "
-                 f"{texp / 60:.1f} min total")
+    lines = [f"{loc['reference_time'][:16].replace('T', ' ')} (camera clock), {nfr} frames, "
+             f"{texp / 60:.1f} min total"]
     if sky.get("delta_au"):
         lines.append(f"{sky['delta_au']:.3f} au from Earth, {sky['r_au']:.3f} au from the Sun, "
                      f"magnitude {sky.get('magnitude', float('nan')):.1f}")
@@ -486,19 +547,16 @@ def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
     if scale:
         moving = f"moving {sky['sky_motion_arcsec_min']:.2f}\"/min; " if sky.get("sky_motion_arcsec_min") else ""
         lines.append(f"{moving}scale {scale:.2f}\"/px" + (" (plate solved)" if sky.get("solved_scale_arcsec_px") else ""))
-    if fs["annotate"] and "composite" in looks:
-        if mo:
-            sky["_vx"], sky["_vy"] = mo.get("vx_px_min", 0), mo.get("vy_px_min", 0)
-        chart = draw_chart(np.where(valid[..., None], looks["composite"], 0), sky, title or "comet", lines)
-        images.append(write_jpeg(fdir / "composite_chart.jpg", chart, fs["jpeg_quality"]))
+    return lines
 
-    # compare sheet
+
+def _compare_sheet(fdir, looks: dict, images: list, notes: list) -> None:
+    """compare.jpg: the looks side by side (a note when it can't be made)."""
     try:
         images.append(_compare(fdir / "compare.jpg", [looks.get(k) for k in ("composite", "comet", "hdr")
                                                        if k in looks]))
     except Exception as e:  # noqa: BLE001
         notes.append(f"compare.jpg not made ({e})")
-    return sky, t0
 
 
 def _animation(colour, fdir, fs, gains, images, noise, notes, r_coma, rep, rx, ry, sdir, t0, ts, x, y):
@@ -575,6 +633,7 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
 
     comet, composite, fill, noise, stars = _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth,
                                                    s_hole, smask, valid, w, x, y)
+    del C, S, c_depth, s_depth, s_hole, smask       # the stacks and their maps: not needed again (#328)
 
     images, looks, ts = _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep, settings,
                                   valid, x, y)

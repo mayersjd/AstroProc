@@ -120,18 +120,28 @@ def _scale_pick_lines(e: dict, prefix: str = "") -> list[GearLine]:
         why = str(sp.get("why") or "the image scale couldn't be measured")
         return [GearLine(prefix + f"'{sp['chosen']}' taken, the first setup listed: {why}; {FIX_FOR_GOOD}", "warning")]
     if sp.get("chosen"):
-        text = f"chosen by the measured image scale {_scale(sp.get('measured_scale_arcsec_px'))}".rstrip()
-        if sp.get("runner_up"):
-            text += f" (runner-up '{sp['runner_up']}'" + (", which fits about equally)" if sp.get("tied") else ")")
-        if sp.get("tied"):
-            return [GearLine(prefix + text + f"; the nearest was taken on a tie; {FIX_FOR_GOOD}", "warning")]
-        return [GearLine(prefix + text + f"; {FIX_FOR_GOOD}")]
+        return [_scale_chosen_line(sp, prefix)]
+    return [_scale_unchosen_line(sp, prefix)]
+
+
+def _scale_chosen_line(sp: dict, prefix: str) -> GearLine:
+    """The setup the measured image scale chose, with the runner-up and whether it was a tie."""
+    text = f"chosen by the measured image scale {_scale(sp.get('measured_scale_arcsec_px'))}".rstrip()
+    if sp.get("runner_up"):
+        text += f" (runner-up '{sp['runner_up']}'" + (", which fits about equally)" if sp.get("tied") else ")")
+    if sp.get("tied"):
+        return GearLine(prefix + text + f"; the nearest was taken on a tie; {FIX_FOR_GOOD}", "warning")
+    return GearLine(prefix + text + f"; {FIX_FOR_GOOD}")
+
+
+def _scale_unchosen_line(sp: dict, prefix: str) -> GearLine:
+    """The image scale couldn't choose: why, and the setups it had to choose among."""
     names = ", ".join(f"'{c.get('setup')}'" + (f" {_scale(c.get('expected_scale_arcsec_px'))}"
                                               if _scale(c.get("expected_scale_arcsec_px")) else "")
                       for c in sp.get("candidates") or [] if isinstance(c, dict))
     why = sp.get("why") or "it couldn't choose"
-    return [GearLine(prefix + f"the image scale couldn't choose the setup ({why}) among {names}; {FIX_FOR_GOOD}",
-                     "warning")]
+    return GearLine(prefix + f"the image scale couldn't choose the setup ({why}) among {names}; {FIX_FOR_GOOD}",
+                    "warning")
 
 
 def _setup_line(e: dict, prefix: str = "") -> GearLine:
@@ -152,39 +162,48 @@ def _setup_line(e: dict, prefix: str = "") -> GearLine:
     return GearLine(prefix + " ".join(bits))
 
 
-def _measured_lines(e: dict, prefix: str = "") -> list[GearLine]:
-    """Measured image scale and the focal length it implies (one per measurement)."""
-    out: list[GearLine] = []
+def _measurements(e: dict) -> list[dict]:
+    """A gear check entry's scale measurements: one per body (eclipseproc), else its one measurement
+    (cometproc, deepskyproc, planetproc), else none."""
     meas = e.get("measured")
-    items: list[dict] = []
-    if isinstance(meas, list):                              # eclipseproc: one per body measured
-        items = [m for m in meas if isinstance(m, dict)]
-    elif finite_float(e.get("measured_scale_arcsec_px")):   # cometproc, deepskyproc, planetproc
+    if isinstance(meas, list):
+        return [m for m in meas if isinstance(m, dict)]
+    if finite_float(e.get("measured_scale_arcsec_px")):
         src = e.get("measured_from")
         if not src and isinstance(meas, dict):
             src = meas.get("used")
-        items = [{"from": src, "measured_scale_arcsec_px": e.get("measured_scale_arcsec_px"),
-                  "implied_focal_mm": e.get("implied_focal_mm"), "scale_off": e.get("scale_off")}]
+        return [{"from": src, "measured_scale_arcsec_px": e.get("measured_scale_arcsec_px"),
+                 "implied_focal_mm": e.get("implied_focal_mm"), "scale_off": e.get("scale_off")}]
+    return []
+
+
+def _measured_line(m: dict, exp, prefix: str) -> GearLine | None:
+    """One measurement's line: the scale, where it came from, the focal length it implies and how far
+    it is off the setup's (exp, the expected scale) when known. None without a scale."""
+    ms = finite_float(m.get("measured_scale_arcsec_px"))
+    if not ms:
+        return None
+    text = f"measured {_scale(ms)}"
+    if m.get("from"):
+        text += f" from {m['from']}"
+    f = finite_float(m.get("implied_focal_mm"))
+    if f:
+        text += f": about {f:.0f} mm"
+    off = finite_float(m.get("scale_off"))
+    if off is None and exp:
+        off = ms / exp - 1
+    kind = "info"
+    if off is not None:
+        text += f" ({abs(off) * 100:.0f}% {'coarser' if off > 0 else 'finer'} than the setup)"
+        kind = "warning" if abs(off) > 0.10 else "ok"
+    return GearLine(prefix + text, kind)
+
+
+def _measured_lines(e: dict, prefix: str = "") -> list[GearLine]:
+    """Measured image scale and the focal length it implies (one per measurement)."""
     exp = finite_float(e.get("expected_scale_arcsec_px"))
-    for m in items:
-        ms = finite_float(m.get("measured_scale_arcsec_px"))
-        if not ms:
-            continue
-        text = f"measured {_scale(ms)}"
-        if m.get("from"):
-            text += f" from {m['from']}"
-        f = finite_float(m.get("implied_focal_mm"))
-        if f:
-            text += f": about {f:.0f} mm"
-        off = finite_float(m.get("scale_off"))
-        if off is None and exp:
-            off = ms / exp - 1
-        kind = "info"
-        if off is not None:
-            text += f" ({abs(off) * 100:.0f}% {'coarser' if off > 0 else 'finer'} than the setup)"
-            kind = "warning" if abs(off) > 0.10 else "ok"
-        out.append(GearLine(prefix + text, kind))
-    return out
+    lines = (_measured_line(m, exp, prefix) for m in _measurements(e))
+    return [x for x in lines if x is not None]
 
 
 def _frame_focal_lines(ff, prefix: str = "") -> list[GearLine]:

@@ -27,7 +27,8 @@ a = Analysis(
     binaries=[],
     datas=_HELP + _ART,
     hiddenimports=[],
-    excludes=["tkinter", "numpy", "scipy", "PIL", "cv2", "rawpy",
+    # numpy and astropy are in: the file viewer (#81) reads TIFF and FITS pictures with them
+    excludes=["tkinter", "scipy", "PIL", "cv2", "rawpy",
               "deepskyproc", "eclipseproc", "cometproc", "planetproc"],
     noarchive=False,
 )

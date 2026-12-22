@@ -18,6 +18,34 @@ class _Bridge(QObject):
     done = Signal(object, object)          # items or None, error or None
 
 
+def filtered(items: list[dict], ids: list[str], text: str) -> set[str]:
+    """The ids (of `ids`) the list shows for a filter text: those whose id or detail holds it, their
+    parents, and the children of a parent whose id holds it; all of them for no text."""
+    t = text.strip().lower()
+    by_id = {i["id"]: i for i in items}
+    show = {iid for iid in ids if not t or t in iid.lower() or t in (by_id[iid].get("detail") or "").lower()}
+    _add_parents(show, by_id)
+    if t:
+        _add_children(show, ids, t)
+    return show
+
+
+def _add_parents(show: set[str], by_id: dict) -> None:
+    """Keep the parents of what matches."""
+    for iid in list(show):
+        p = by_id[iid].get("parent")
+        while p in by_id:
+            show.add(p)
+            p = by_id[p].get("parent")
+
+
+def _add_children(show: set[str], ids: list[str], t: str) -> None:
+    """And the children of a parent whose id holds the text."""
+    for iid in list(show):
+        if t in iid.lower():
+            show |= {c for c in ids if c.lower().startswith(iid.lower() + "/")}
+
+
 class ChooseDialog(QDialog):
     """Lists what `tool` would process in `root` and lets you tick some. After exec(), `chosen` is the
     list of --only ids ([] = everything the tool finds, i.e. no --only)."""
@@ -112,28 +140,8 @@ class ChooseDialog(QDialog):
         self._nodes = {}
         kids = children_of(self.items)
         by_id = {i["id"]: i for i in self.items}
-
-        def make(iid, parent_node):
-            it = by_id[iid]
-            node = QTreeWidgetItem([it.get("label") or iid, it.get("detail") or "", it.get("done") or ""])
-            node.setData(0, ID_ROLE, iid)
-            node.setToolTip(0, iid)
-            flags = node.flags() | Qt.ItemFlag.ItemIsUserCheckable
-            if kids.get(iid):
-                flags |= Qt.ItemFlag.ItemIsAutoTristate
-            node.setFlags(flags)
-            if parent_node is None:
-                self.tree.addTopLevelItem(node)
-            else:
-                parent_node.addChild(node)
-            self._nodes[iid] = node
-            for c in kids.get(iid, []):
-                make(c, node)
-            if not kids.get(iid):
-                node.setCheckState(0, Qt.CheckState.Checked if iid in ticked else Qt.CheckState.Unchecked)
-            return node
         for top in kids.get(None, []):
-            make(top, None)
+            self._make_node(top, None, kids, by_id, ticked)
         # parents take their state from their children (auto-tristate), deepest first
         for iid in reversed([i["id"] for i in self.items]):
             if kids.get(iid):
@@ -142,6 +150,27 @@ class ChooseDialog(QDialog):
             node.setExpanded(len(self.items) <= 60 or by_id[iid].get("parent") is None)
         self._filling = False
         self._update_count()
+
+    def _make_node(self, iid, parent_node, kids: dict, by_id: dict, ticked: set[str]) -> QTreeWidgetItem:
+        """The tree's row for item iid and, under it, its children's; a leaf ticked when it's in `ticked`."""
+        it = by_id[iid]
+        node = QTreeWidgetItem([it.get("label") or iid, it.get("detail") or "", it.get("done") or ""])
+        node.setData(0, ID_ROLE, iid)
+        node.setToolTip(0, iid)
+        flags = node.flags() | Qt.ItemFlag.ItemIsUserCheckable
+        if kids.get(iid):
+            flags |= Qt.ItemFlag.ItemIsAutoTristate
+        node.setFlags(flags)
+        if parent_node is None:
+            self.tree.addTopLevelItem(node)
+        else:
+            parent_node.addChild(node)
+        self._nodes[iid] = node
+        for c in kids.get(iid, []):
+            self._make_node(c, node, kids, by_id, ticked)
+        if not kids.get(iid):
+            node.setCheckState(0, Qt.CheckState.Checked if iid in ticked else Qt.CheckState.Unchecked)
+        return node
 
     def _sync_parent(self, iid, kids) -> None:
         states = {self._nodes[c].checkState(0) for c in kids[iid]}
@@ -180,18 +209,7 @@ class ChooseDialog(QDialog):
         self.set_ticked({i for i in leaves(self.items) if not by_id[i].get("done")})
 
     def _apply_filter(self, text: str) -> None:
-        t = text.strip().lower()
-        by_id = {i["id"]: i for i in self.items}
-        show = {iid for iid in self._nodes
-                if not t or t in iid.lower() or t in (by_id[iid].get("detail") or "").lower()}
-        for iid in list(show):                       # keep the parents of what matches
-            p = by_id[iid].get("parent")
-            while p in by_id:
-                show.add(p)
-                p = by_id[p].get("parent")
-        for iid in list(show):                       # and the children of a matching parent
-            if t and t in iid.lower():
-                show |= {c for c in self._nodes if c.lower().startswith(iid.lower() + "/")}
+        show = filtered(self.items, list(self._nodes), text)
         for iid, node in self._nodes.items():
             node.setHidden(iid not in show)
 

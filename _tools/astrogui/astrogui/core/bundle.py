@@ -66,43 +66,63 @@ def _read_log(path: Path) -> str:
             + tail.decode("utf-8", "replace"))
 
 
+ANY_AGE = float("-inf")       # a report in a run's own folder counts whenever it was written
+
+
+def _job_since(job: Job) -> float:
+    """When the job started, less a minute; no limit when that is not known."""
+    try:
+        return dt.datetime.fromisoformat(job.started).timestamp() - 60 if job.started else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _take(found: dict[str, Path], p: Path, since: float) -> None:
+    try:
+        if p.is_file() and p.stat().st_mtime >= since:
+            found.setdefault(os.path.normcase(str(p)), p)
+    except OSError:
+        pass
+
+
+def _subfolders(d: Path) -> list[os.DirEntry]:
+    try:
+        return sorted((e for e in os.scandir(d) if e.is_dir(follow_symlinks=False)
+                       and not e.name.startswith((".", "_tmp"))), key=lambda e: e.name)
+    except OSError:
+        return []
+
+
+def _walk(found: dict[str, Path], d: Path, depth: int, since: float) -> None:
+    _take(found, d / "report.json", since)
+    if depth >= MAX_DEPTH or len(found) > MAX_REPORTS:
+        return
+    for e in _subfolders(d):
+        _walk(found, Path(e.path), depth + 1, since)
+
+
+def _in_run(p: Path) -> bool:
+    return any(runs.RUN_RE.match(q.name) for q in (p, *p.parents))
+
+
+def _take_output(found: dict[str, Path], p: Path, since: float) -> None:
+    if p.name == "report.json":
+        _take(found, p, ANY_AGE)
+    elif p.is_dir() and p.name != "_processed":
+        _walk(found, p, 0, ANY_AGE if _in_run(p) else since)
+
+
 def find_reports(job: Job) -> list[Path]:
     """The report.json files of this run: in the folders its tool said it wrote to. In a folder that is
     not itself a run (a target's folder, say), only files written since the job started count."""
-    try:
-        since = dt.datetime.fromisoformat(job.started).timestamp() - 60 if job.started else 0.0
-    except ValueError:
-        since = 0.0
+    since = _job_since(job)
     found: dict[str, Path] = {}
-
-    def take(p: Path, any_age: bool) -> None:
-        try:
-            if p.is_file() and (any_age or p.stat().st_mtime >= since):
-                found.setdefault(os.path.normcase(str(p)), p)
-        except OSError:
-            pass
-
-    def walk(d: Path, depth: int, in_run: bool) -> None:
-        take(d / "report.json", in_run)
-        if depth >= MAX_DEPTH or len(found) > MAX_REPORTS:
-            return
-        try:
-            subs = sorted((e for e in os.scandir(d) if e.is_dir(follow_symlinks=False)
-                           and not e.name.startswith((".", "_tmp"))), key=lambda e: e.name)
-        except OSError:
-            return
-        for e in subs:
-            walk(Path(e.path), depth + 1, in_run)
-
     for text in [*job.sessions.values(), *job.outputs]:
         p = Path(str(text))
         if not p.is_absolute():
             continue
         try:
-            if p.name == "report.json":
-                take(p, True)
-            elif p.is_dir() and p.name != "_processed":
-                walk(p, 0, any(runs.RUN_RE.match(q.name) for q in (p, *p.parents)))
+            _take_output(found, p, since)
         except OSError:
             continue
     return list(found.values())

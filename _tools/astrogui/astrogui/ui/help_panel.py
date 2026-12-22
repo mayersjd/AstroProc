@@ -1,4 +1,4 @@
-"""The Help tab: the guides and READMEs, read inside AstroProc.
+"""The help: the guides and READMEs, read inside AstroProc, in a window of their own (Help ▸ User guide, F1).
 
 A list of documents on the left (the suite's guides, then each tool's README and changelog), a
 reader on the right. Markdown is drawn by Qt itself, pictures and tables included. Links between
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QFont, QImage, QTextCursor, QTextDocument
-from PySide6.QtWidgets import (QLineEdit, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QPushButton, QSplitter, QTextBrowser, QVBoxLayout, QWidget)
 
 from ..core import helpdocs
@@ -127,6 +127,15 @@ class HelpPanel(QWidget):
         self.docs = {}
         self.list.blockSignals(True)
         self.list.clear()
+        self._list_docs(tools)
+        self.list.blockSignals(False)
+        if keep is not None:
+            self._select_path(keep)
+        elif self._current is None and START_DOC in self.docs:
+            self.show_rel(START_DOC)
+
+    def _list_docs(self, tools: dict) -> None:
+        """The list's entries: the suite's documents, each tool's under its name, then the developers' ones."""
         self._header("AstroProc", look.app_icon())
         suite = helpdocs.suite_docs(self.tools_dir)
         for d in suite:
@@ -143,11 +152,6 @@ class HelpPanel(QWidget):
             self._header("For developers")
             for d in dev:
                 self._entry(d, d.title)
-        self.list.blockSignals(False)
-        if keep is not None:
-            self._select_path(keep)
-        elif self._current is None and START_DOC in self.docs:
-            self.show_rel(START_DOC)
 
     def _header(self, text: str, icon=None) -> None:
         it = QListWidgetItem(text)
@@ -192,8 +196,8 @@ class HelpPanel(QWidget):
         d = self.docs.get(rel)
         path = d.path if d else helpdocs.find_doc(rel, self.tools_dir)
         if path is None:
-            self.note.setText(f"There is no {rel} in the tools folder. If the tool is new or was moved, press "
-                              f"Reload tools (F5).")
+            self.note.setText(f"There is no {rel} in the tools folder. If the tool is new or was moved, start "
+                              f"AstroProc again.")
             return False
         self._show(path, self._root_of(path))
         return True
@@ -201,7 +205,7 @@ class HelpPanel(QWidget):
     def show_tool_readme(self, tool, parent=None) -> None:
         """The Run tab's README button: the tool's README, here."""
         if not self.show_rel(f"{tool.name}/README.md"):
-            # said once, in the Help tab's own line (a message box said it a second time)
+            # said once, in the help's own line (a message box said it a second time)
             self.note.setText(f"{tool_title(tool)} has no README.md in {tool.folder}. Its folder (Tool folder, in the "
                               f"Run tab) may have other notes; Check setup says whether the tool is complete.")
 
@@ -314,3 +318,16 @@ class HelpPanel(QWidget):
         found = self.browser.find(text)
         self.note.setText("" if found else f"“{text}” isn't on this page.")
         return found
+
+
+class HelpWindow(QMainWindow):
+    """The help in a window of its own beside the main one (#137: it was a tab, beside a toolbar Help)."""
+
+    def __init__(self, panel: HelpPanel, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("AstroProc help")
+        self.panel = panel
+        self.setCentralWidget(panel)
+        self.resize(1100, 800)
+        from .common import fit_to_screen
+        fit_to_screen(self, 1100, 800)

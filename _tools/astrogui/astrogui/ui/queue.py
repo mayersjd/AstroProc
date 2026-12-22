@@ -14,6 +14,25 @@ from ..core.runner import JobProcess
 from ..core.state import QueueStore
 
 
+def _resume_words(stopped: str | None, n: int, waiting: bool) -> str:
+    """The question for picking up after AstroProc closed: the run it stopped (described), if any, and
+    the n runs left waiting in a queue that was running; `waiting`: runs wait in the queue now."""
+    more = f"{n} more run{'s' if n != 1 else ''}" if n else ""
+    if stopped is not None:
+        head = f"AstroProc was closed while “{stopped}” was running"
+        head += f", with {more} waiting in the queue." if more else "."
+        ask = "Run it again from the start" + (" and carry on with the queue?" if n else "?")
+    else:
+        head = f"AstroProc was closed while the queue was running, with {more} waiting."
+        ask = "Carry on with the queue?"
+    later = ["Not now: nothing starts."]
+    if waiting:
+        later.append("The waiting runs stay in the Queue tab.")
+    if stopped is not None:
+        later.append("Run again in the Queue tab runs the stopped run.")
+    return f"{head}\n\n{ask}\n\n" + " ".join(later)
+
+
 class _Bridge(QObject):
     """Carries callbacks from the job's reader threads into the GUI thread."""
     event = Signal(str, object)
@@ -224,28 +243,42 @@ class QueueController(QObject):
             self._start(nxt)
 
     def _start(self, job: Job) -> None:
-        tool = setup_all_tool(Path(job.root)) if job.command == SETUP_ALL else self.tools.get(job.tool)
-        if tool is None or (job.command not in ("setup", SETUP_ALL) and not tool.ok):
+        tool, error = self._usable_tool(job)
+        if error is not None:
             job.status = "failed"
-            job.error = (f"{job.tool} isn't available" if tool is None else (tool.error or "tool not usable"))
+            job.error = error
             self._save()
             self.job_finished.emit(job)
             self._maybe_next()
             return
         jid = job.id
         b = self._bridge
-        history = [(j.tool, j.input_bytes, j.output_bytes) for j in self.jobs
-                   if j is not job and j.input_bytes and j.output_bytes]
+        history, usual = self._past_runs(job)
         self.current = JobProcess(job, tool,
                                   on_event=lambda ev: b.event.emit(jid, ev),
                                   on_line=lambda s, err, n: b.text.emit(jid, s, err, n),
                                   on_done=lambda j: b.done.emit(jid), history=history,
-                                  usual=stagewatch.usual_times(job.tool, [(j.tool, j.stage_seconds) for j in self.jobs
-                                                                          if j is not job and j.stage_seconds]),
-                                  stop_long=self.stop_long_stages)
+                                  usual=usual, stop_long=self.stop_long_stages)
         self.current.start()
         self._save()
         self.job_started.emit(job)
+
+    def _usable_tool(self, job: Job):
+        """(the tool a job runs with, None when it can; else why it can't): the tool must be there, and
+        usable unless the job sets it up."""
+        tool = setup_all_tool(Path(job.root)) if job.command == SETUP_ALL else self.tools.get(job.tool)
+        if tool is None or (job.command not in ("setup", SETUP_ALL) and not tool.ok):
+            return tool, (f"{job.tool} isn't available" if tool is None else (tool.error or "tool not usable"))
+        return tool, None
+
+    def _past_runs(self, job: Job):
+        """What the other runs in the queue tell a new one: (tool, bytes in, bytes out) for its time
+        guesses, and each stage's usual time for this tool."""
+        history = [(j.tool, j.input_bytes, j.output_bytes) for j in self.jobs
+                   if j is not job and j.input_bytes and j.output_bytes]
+        usual = stagewatch.usual_times(job.tool, [(j.tool, j.stage_seconds) for j in self.jobs
+                                                  if j is not job and j.stage_seconds])
+        return history, usual
 
     def tracker(self):
         return self.current.tracker if self.current else None
@@ -293,20 +326,7 @@ class QueueController(QObject):
         n = len(self.queued()) if point.get("queue") else 0
         if j is None and not n:
             return ""
-        more = f"{n} more run{'s' if n != 1 else ''}" if n else ""
-        if j is not None:
-            head = f"AstroProc was closed while “{j.describe()}” was running"
-            head += f", with {more} waiting in the queue." if more else "."
-            ask = "Run it again from the start" + (" and carry on with the queue?" if n else "?")
-        else:
-            head = f"AstroProc was closed while the queue was running, with {more} waiting."
-            ask = "Carry on with the queue?"
-        later = ["Not now: nothing starts."]
-        if self.queued():
-            later.append("The waiting runs stay in the Queue tab.")
-        if j is not None:
-            later.append("Run again in the Queue tab runs the stopped run.")
-        return f"{head}\n\n{ask}\n\n" + " ".join(later)
+        return _resume_words(j.describe() if j is not None else None, n, bool(self.queued()))
 
     def resume(self, point: dict | None) -> Job | None:
         """Pick up where AstroProc stopped: the stopped run again, first in the queue, then the queue if it was

@@ -104,7 +104,8 @@ def colour_vignetting(img: np.ndarray, cover: np.ndarray, max_change: float = 0.
     nothing in one stack, but the colour matrix and a strong stretch make it a pink corner, and
     where rotated nights' corners overlap it stays. Measured on the sky (stars and nebula left
     out) as red/green and blue/green against the distance from the centre, fitted with a smooth
-    even curve, and divided out (the middle's colour kept; green, and so the brightness, untouched)."""
+    even curve, and divided out (the middle's colour kept; green, and so the brightness, untouched).
+    The image is corrected in place and returned (#328: no second copy of the stack)."""
     import cv2
     h, w = img.shape[:2]
     v = cover > 0.5
@@ -124,10 +125,12 @@ def colour_vignetting(img: np.ndarray, cover: np.ndarray, max_change: float = 0.
     sky = cv2.erode(sky.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
     if sky.mean() < 0.15:
         return img, info
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    del L, bg
+    yy = np.arange(h, dtype=np.float32)[:, None]               # the same values as a full grid, broadcast
+    xx = np.arange(w, dtype=np.float32)[None, :]
     r2 = ((xx - w / 2) ** 2 + (yy - h / 2) ** 2) / ((w / 2) ** 2 + (h / 2) ** 2)
     g = np.maximum(img[..., 1], 1e-6)
-    out = img.copy()
+    out = img                       # red and blue are measured against the untouched green, each on its own
     edges = np.linspace(0, 1, 21)
     rb = np.clip(np.digitize(r2[sky], edges) - 1, 0, 19)
     for c, name in ((0, "red"), (2, "blue")):
@@ -154,7 +157,7 @@ def colour_vignetting(img: np.ndarray, cover: np.ndarray, max_change: float = 0.
             continue
         gain = q0 / np.maximum(coef[0] + coef[1] * r2 + coef[2] * r2 ** 2, 1e-6)
         gain = np.clip(gain, 1 - max_change, 1 + max_change).astype(np.float32)
-        out[..., c] = img[..., c] * gain
+        out[..., c] *= gain
         info["applied"] = True
     return out, info
 
@@ -219,163 +222,221 @@ def _surface(diff: np.ndarray, valid: np.ndarray, degree) -> np.ndarray:
         if new.sum() < a.shape[1] * 3 or (new == keep).all():
             break
         keep = new
-    yy, xx = np.mgrid[0:h, 0:w]
-    return (_render._poly_terms(yy.astype(np.float32), xx.astype(np.float32), h, w, max(degree, 0)) @ coef
-            ).astype(np.float32)
+    # evaluated in bands of rows: the terms of the whole frame took about 90 bytes a pixel (#328)
+    out = np.empty((h, w), np.float32)
+    for y0 in range(0, h, 256):
+        yy, xb = np.mgrid[y0:min(h, y0 + 256), 0:w]
+        out[y0:y0 + yy.shape[0]] = (_render._poly_terms(yy.astype(np.float32), xb.astype(np.float32), h, w,
+                                                        max(degree, 0)) @ coef).astype(np.float32)
+    return out
+
+
+class _Sums:
+    """What the stacks add up to while integrating: the weighted sums (float64), the integration depth, the
+    brightest value seen and which stack weighs most where."""
+
+    def __init__(self, shape):
+        from astrocore.skycolour import AgreementMap
+        self.num = np.zeros(shape + (3,), np.float64)
+        self.den = np.zeros(shape, np.float64)
+        self.depth = np.zeros(shape, np.float64)  # integration depth (weights ignoring saturation), for the crop
+        self.brightest = np.zeros(shape + (3,), np.float32)
+        self.covered = np.zeros(shape, bool)
+        self.dominant = np.full(shape, -1, np.int16)
+        self.best_w = np.zeros(shape, np.float32)
+        self.agree = AgreementMap(shape)
 
 
 def _add_stacks(entries, ins, optics, ref, ref_cov, ref_e, ref_lum, ref_sat, ref_st, ref_tp, rep, settings, shape,
                 vign):
     """Each stack aligned onto the reference, colour-matched and added (weighted by its noise); those that can't
-    be are left out."""
-    num = np.zeros(shape + (3,), np.float64)
-    den = np.zeros(shape, np.float64)
-    depth = np.zeros(shape, np.float64)      # integration depth (weights ignoring saturation), for the finish crop
-    brightest = np.zeros(shape + (3,), np.float32)
-    covered = np.zeros(shape, bool)
-    dominant = np.full(shape, -1, np.int16)
-    best_w = np.zeros(shape, np.float32)
+    be are left out. One stack at a time (_add_one), so that nothing of one stack is held while the next is
+    read (#328)."""
+    acc = _Sums(shape)
     used, skipped = [], []
-    from astrocore.skycolour import AgreementMap
-    agree = AgreementMap(shape)
-    import cv2
     queue = sorted(entries, key=lambda e: e is not ref_e)
+    ref_parts = {"img": ref, "cov": ref_cov, "sat": ref_sat, "tp": ref_tp, "st": ref_st, "lum": ref_lum}
     for i, e in enumerate(queue):
         rep.progress(min(i, len(entries) - 1), len(entries), f"{optics}: {e['night']} {e['group']}", every_s=0)
-        if e is ref_e:
-            img, cov, sat, tp = ref, ref_cov, ref_sat, ref_tp
-            res = {"ok": True, "m": np.array([[1.0, 0, 0], [0, 1.0, 0]]), "matches": ref_st["count"],
-                   "rms": 0.0, "scale": 1.0, "rotation": 0.0}
-            st = ref_st
-            m_full = res["m"]
-        else:
-            img = _render.read_float(Path(e["dir"]) / "stack_float32.tif")
-            mp = _render.load_npz(Path(e["dir"]) / "maps.npz")
-            cov0, sat0 = mp["coverage"].astype(np.float32), mp["saturated"].astype(np.float32)
-            if ins.get("colour_vignetting", True):
-                img, vign[id(e)] = colour_vignetting(img, cov0)
-            tp0 = mp["throughput"].astype(np.float32) if "throughput" in mp.files else None
-            st, lum_e = _detect(img, sat0 > 0.01, cov0 > 0.5)
-            res = _stars.match(st, ref_st, tol_px=1.5, min_matches=ins["min_star_matches"], scale_range=(0.2, 5.0))
-            if not res["ok"] and not e.get("_second_try"):
-                # try again once the other stacks are in: a short stack with few stars can still
-                # be placed when a stack of the same night agrees on its rotation and scale
-                queue.append({**e, "_second_try": True, "_first_reason": res.get("reason", "")})
-                continue
-            if not res["ok"]:
-                res = _same_night_match(st, ref_st, e, used)
-            if not res["ok"]:
-                why = e.get("_first_reason") or res.get("reason", "")
-                skipped.append({k: v for k, v in e.items() if not k.startswith("_")} | {"reason": f"not aligned: {why}"})
-                rep.warning(f"{e['night']} {e['group']}: could not be aligned to the reference ({why})")
-                continue
-            if res.get("note"):
-                rep.info(f"{e['night']} {e['group']}: {res['note']}")
-            m_full = to_full_res(res["m"])
-            img = warp(img, m_full, shape, settings["stack"]["interpolation"])
-            cov = warp_mask(cov0, m_full, shape)
-            sat = warp_mask(sat0, m_full, shape)
-            tp = warp_mask(tp0, m_full, shape) if tp0 is not None else None
-        # photometry from stars unsaturated in both
-        if e is ref_e:
-            k = flux_ratio = 1.0
-        else:
-            # same aperture on the sky in both stacks (their own, unwarped pixels)
-            flux_ratio, _ = _stars.flux_ratio(lum_e, st, ref_lum, ref_st, res["pairs"], float(res["scale"]))
-            if not math.isfinite(flux_ratio):
-                flux_ratio = (ref_e["exposure_s"] * ref_e["iso"]) / max(e["exposure_s"] * e["iso"], 1e-9)
-            # A star's total flux doesn't depend on the image scale, but pixel values do: a stack
-            # whose pixels cover scale^2 more sky (e.g. with a focal reducer) has scale^2 brighter
-            # pixels for the same sky, and warping resamples without changing them.
-            k = flux_ratio / float(res["scale"]) ** 2
-        expected = (ref_e["exposure_s"] * ref_e["iso"]) / max(e["exposure_s"] * e["iso"], 1e-9)
-        x = img * np.float32(k)
-        valid_e = (cov > 0.5) & (sat < 0.01)
-        # sky difference to the reference: offset/plane/quadratic per colour
-        offsets = []
-        if e is not ref_e:
-            both = valid_e & (ref_cov > 0.5) & (ref_sat < 0.01)
-            if both.mean() < 0.05:
-                skipped.append({k: v for k, v in e.items() if not k.startswith("_")} | {"reason": "too little overlap with the reference"})
-                rep.warning(f"{e['night']} {e['group']}: too little overlap with the reference, left out")
-                continue
-            # brightness matched with integrate.gradient_match (a smooth surface by default, so no
-            # seams), colour differences only with integrate.colour_match (quadratic): a smooth
-            # colour match would copy the reference night's large-scale colour blotches onto every
-            # stack, so averaging the nights couldn't even them out
-            f = max(1, shape[1] // 1200)
-            v_small = _frames.block_mean(both.astype(np.float32), f) > 0.99
-            d_small = [_frames.block_mean(x[..., c] - ref[..., c], f) for c in range(3)]
-            d_lum = (d_small[0] + d_small[1] + d_small[2]) / 3
-            s_lum = _surface(d_lum, v_small, ins["gradient_match"])
-            for c in range(3):
-                surf = s_lum + _surface(d_small[c] - d_lum, v_small, ins.get("colour_match", "quadratic"))
-                if f > 1:
-                    surf = cv2.resize(surf, (shape[1], shape[0]), interpolation=cv2.INTER_LINEAR)
-                x[..., c] -= surf
-                offsets.append(float(np.median(surf)))
-        lum = x.mean(axis=2)
-        noise = _stars.robust_noise(np.where(valid_e, lum, np.nan)) or 1e-9
-        w = 1.0 / noise ** 2
-        # weight map: coverage, and less weight where part of the stack's frames were saturated
-        # (zero from half of them on): a bright core hands over to shorter exposures, while a
-        # hot pixel that read as saturated in a frame or two of a drifting night costs nothing
-        # -- before, any saturation dropped the stack there, leaving streaks of the other nights
-        unsat = np.clip(1.0 - sat / 0.5, 0, 1).astype(np.float32)
-        fe = ins["saturation_feather_px"]
-        if fe > 0:
-            unsat = np.minimum(unsat, cv2.GaussianBlur(unsat, (0, 0), fe))
-        # fade in from the edge of each stack's coverage, so any small mismatch leaves no step
-        inside = (cov > 0.5).astype(np.float32)
-        ef = ins["edge_feather_px"]
-        if ef is None:
-            ef = 0.08 * shape[1]          # ~8% of the width: residual vignetting at a field's edge fades out
-        if ef > 0:
-            dist = cv2.distanceTransform((inside > 0).astype(np.uint8), cv2.DIST_L2, 5)
-            inside = np.clip(dist / ef, 0, 1) ** 2
-        # flat-fielding lifts the noise where the optics deliver less light (vignetted corners):
-        # weight by the square of the light delivered, relative to the stack's middle
-        if tp is not None:
-            mid = float(np.percentile(tp[cov > 0.5], 90)) if (cov > 0.5).any() else 1.0
-            light = np.clip(tp / max(mid, 1e-6), 0, 1) ** 2
-        else:
-            light = 1.0
-        wmap = (w * inside * unsat ** 2 * light).astype(np.float32)
-        if e is ref_e:
-            wmap = np.maximum(wmap, 1e-6 * w * (cov > 0.5))      # the reference always fills its own field
-        num += x * wmap[..., None]
-        den += wmap
-        agree.add(x, wmap, cov > 0.5)
-        depth += w * inside * light
-        cv_ = cov > 0.5
-        brightest = np.where(cv_[..., None], np.maximum(brightest, x), brightest)
-        covered |= cv_
-        better = wmap > best_w
-        dominant[better] = len(used)
-        best_w = np.maximum(best_w, wmap)
-        used.append({"night": e["night"], "group": e["group"], "frames": e["frames"],
-                     "total_exposure_s": e["total_exposure_s"], "exposure_s": e["exposure_s"], "iso": e["iso"],
-                     "matches": int(res["matches"]), "rms_px": round(2 * float(res["rms"]), 3),
-                     "scale": round(float(res["scale"]), 5), "rotation_deg": round(float(res["rotation"]), 3),
-                     "brightness_factor": round(k, 5), "star_flux_ratio": round(flux_ratio, 5),
-                     "expected_from_exposure_iso": round(expected, 5),
-                     "sky_offsets_rgb": [round(o, 4) for o in offsets], "noise": noise,
-                     "relative_weight": None, "is_reference": e is ref_e,
-                     **({"aligned_by": "same night"} if res.get("note") else {}),
-                     "colour_vignetting": vign.get(id(e))})
-        del img
-    return agree, brightest, covered, den, depth, dominant, num, skipped, used
+        out = _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc, rep)
+        if isinstance(out, dict) and "again" in out:
+            # try again once the other stacks are in: a short stack with few stars can still be placed when
+            # a stack of the same night agrees on its rotation and scale
+            queue.append({**e, "_second_try": True, "_first_reason": out["again"]})
+        elif isinstance(out, dict) and "reason" in out:
+            skipped.append(out)
+        elif out is not None:
+            used.append(out)
+    return (acc.agree, acc.brightest, acc.covered, acc.den, acc.depth, acc.dominant, acc.num, skipped, used)
+
+
+def _align_one(e: dict, ref_parts: dict, ins: dict, settings: dict, shape, vign: dict, used: list, rep):
+    """A stack read, its colour vignetting taken out, aligned on the reference by its stars and warped onto its
+    grid: (img, cov, sat, tp, st, lum_e, res), {"again": reason} for a second try later, or a left-out row."""
+    img = _render.read_float(Path(e["dir"]) / "stack_float32.tif")
+    mp = _render.load_npz(Path(e["dir"]) / "maps.npz")
+    cov0, sat0 = mp["coverage"].astype(np.float32), mp["saturated"].astype(np.float32)
+    if ins.get("colour_vignetting", True):
+        img, vign[id(e)] = colour_vignetting(img, cov0)
+    tp0 = mp["throughput"].astype(np.float32) if "throughput" in mp.files else None
+    del mp
+    st, lum_e = _detect(img, sat0 > 0.01, cov0 > 0.5)
+    ref_st = ref_parts["st"]
+    res = _stars.match(st, ref_st, tol_px=1.5, min_matches=ins["min_star_matches"], scale_range=(0.2, 5.0))
+    if not res["ok"] and not e.get("_second_try"):
+        return {"again": res.get("reason", "")}
+    if not res["ok"]:
+        res = _same_night_match(st, ref_st, e, used)
+    if not res["ok"]:
+        why = e.get("_first_reason") or res.get("reason", "")
+        rep.warning(f"{e['night']} {e['group']}: could not be aligned to the reference ({why})")
+        return {k: v for k, v in e.items() if not k.startswith("_")} | {"reason": f"not aligned: {why}"}
+    if res.get("note"):
+        rep.info(f"{e['night']} {e['group']}: {res['note']}")
+    m_full = to_full_res(res["m"])
+    img = warp(img, m_full, shape, settings["stack"]["interpolation"])
+    cov = warp_mask(cov0, m_full, shape)
+    del cov0
+    sat = warp_mask(sat0, m_full, shape)
+    del sat0
+    tp = warp_mask(tp0, m_full, shape) if tp0 is not None else None
+    return img, cov, sat, tp, st, lum_e, res
+
+
+def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, rep):
+    """One stack into the sums: its row for the report, {"again": reason}, or a left-out row (with "reason")."""
+    import cv2
+    ref, ref_cov, ref_sat = ref_parts["img"], ref_parts["cov"], ref_parts["sat"]
+    if e is ref_e:
+        img, cov, sat, tp = ref, ref_cov, ref_sat, ref_parts["tp"]
+        res = {"ok": True, "m": np.array([[1.0, 0, 0], [0, 1.0, 0]]), "matches": ref_parts["st"]["count"],
+               "rms": 0.0, "scale": 1.0, "rotation": 0.0}
+    else:
+        got = _align_one(e, ref_parts, ins, settings, shape, vign, used, rep)
+        if not isinstance(got, tuple):
+            return got
+        img, cov, sat, tp, st, lum_e, res = got
+    # photometry from stars unsaturated in both
+    if e is ref_e:
+        k = flux_ratio = 1.0
+    else:
+        # same aperture on the sky in both stacks (their own, unwarped pixels)
+        flux_ratio, _ = _stars.flux_ratio(lum_e, st, ref_parts["lum"], ref_parts["st"], res["pairs"],
+                                          float(res["scale"]))
+        del lum_e
+        if not math.isfinite(flux_ratio):
+            flux_ratio = (ref_e["exposure_s"] * ref_e["iso"]) / max(e["exposure_s"] * e["iso"], 1e-9)
+        # A star's total flux doesn't depend on the image scale, but pixel values do: a stack
+        # whose pixels cover scale^2 more sky (e.g. with a focal reducer) has scale^2 brighter
+        # pixels for the same sky, and warping resamples without changing them.
+        k = flux_ratio / float(res["scale"]) ** 2
+    expected = (ref_e["exposure_s"] * ref_e["iso"]) / max(e["exposure_s"] * e["iso"], 1e-9)
+    # brightness to the reference's: the stack's own copy is scaled in place; the reference (k = 1) is
+    # used as it is, since the other stacks are compared with it
+    if e is ref_e:
+        x = img
+    else:
+        x = img
+        x *= np.float32(k)
+    del img
+    valid_e = (cov > 0.5) & (sat < 0.01)
+    # sky difference to the reference: offset/plane/quadratic per colour
+    offsets = []
+    if e is not ref_e:
+        both = valid_e & (ref_cov > 0.5) & (ref_sat < 0.01)
+        if both.mean() < 0.05:
+            rep.warning(f"{e['night']} {e['group']}: too little overlap with the reference, left out")
+            return {k_: v for k_, v in e.items() if not k_.startswith("_")} | {"reason": "too little overlap with the reference"}
+        # brightness matched with integrate.gradient_match (a smooth surface by default, so no
+        # seams), colour differences only with integrate.colour_match (quadratic): a smooth
+        # colour match would copy the reference night's large-scale colour blotches onto every
+        # stack, so averaging the nights couldn't even them out
+        f = max(1, shape[1] // 1200)
+        v_small = _frames.block_mean(both.astype(np.float32), f) > 0.99
+        del both
+        d_small = [_frames.block_mean(x[..., c] - ref[..., c], f) for c in range(3)]
+        d_lum = (d_small[0] + d_small[1] + d_small[2]) / 3
+        s_lum = _surface(d_lum, v_small, ins["gradient_match"])
+        for c in range(3):
+            surf = s_lum + _surface(d_small[c] - d_lum, v_small, ins.get("colour_match", "quadratic"))
+            if f > 1:
+                surf = cv2.resize(surf, (shape[1], shape[0]), interpolation=cv2.INTER_LINEAR)
+            x[..., c] -= surf
+            offsets.append(float(np.median(surf)))
+        del surf
+    lum = x.mean(axis=2)
+    noise = _stars.robust_noise(np.where(valid_e, lum, np.nan)) or 1e-9
+    del lum, valid_e
+    w = 1.0 / noise ** 2
+    # weight map: coverage, and less weight where part of the stack's frames were saturated
+    # (zero from half of them on): a bright core hands over to shorter exposures, while a
+    # hot pixel that read as saturated in a frame or two of a drifting night costs nothing
+    # -- before, any saturation dropped the stack there, leaving streaks of the other nights
+    unsat = np.clip(1.0 - sat / 0.5, 0, 1).astype(np.float32)
+    fe = ins["saturation_feather_px"]
+    if fe > 0:
+        unsat = np.minimum(unsat, cv2.GaussianBlur(unsat, (0, 0), fe))
+    # fade in from the edge of each stack's coverage, so any small mismatch leaves no step
+    inside = (cov > 0.5).astype(np.float32)
+    ef = ins["edge_feather_px"]
+    if ef is None:
+        ef = 0.08 * shape[1]          # ~8% of the width: residual vignetting at a field's edge fades out
+    if ef > 0:
+        dist = cv2.distanceTransform((inside > 0).astype(np.uint8), cv2.DIST_L2, 5)
+        inside = np.clip(dist / ef, 0, 1) ** 2
+        del dist
+    # flat-fielding lifts the noise where the optics deliver less light (vignetted corners):
+    # weight by the square of the light delivered, relative to the stack's middle
+    if tp is not None:
+        mid = float(np.percentile(tp[cov > 0.5], 90)) if (cov > 0.5).any() else 1.0
+        light = np.clip(tp / max(mid, 1e-6), 0, 1) ** 2
+    else:
+        light = 1.0
+    del tp
+    wmap = (w * inside * unsat ** 2 * light).astype(np.float32)
+    del unsat
+    if e is ref_e:
+        wmap = np.maximum(wmap, 1e-6 * w * (cov > 0.5))      # the reference always fills its own field
+    cv_ = cov > 0.5
+    del cov, sat
+    acc.agree.add(x, wmap, cv_)
+    acc.depth += w * inside * light
+    del inside, light
+    # the brightest value seen, where the stack covers (in place: the same values np.where gave)
+    np.maximum(acc.brightest, x, out=acc.brightest, where=cv_[..., None])
+    acc.covered |= cv_
+    for c in range(3):                     # the weighted sum a colour at a time: one colour's product at once
+        acc.num[..., c] += x[..., c] * wmap
+    acc.den += wmap
+    better = wmap > acc.best_w
+    acc.dominant[better] = len(used)
+    np.maximum(acc.best_w, wmap, out=acc.best_w)
+    return {"night": e["night"], "group": e["group"], "frames": e["frames"],
+            "total_exposure_s": e["total_exposure_s"], "exposure_s": e["exposure_s"], "iso": e["iso"],
+            "matches": int(res["matches"]), "rms_px": round(2 * float(res["rms"]), 3),
+            "scale": round(float(res["scale"]), 5), "rotation_deg": round(float(res["rotation"]), 3),
+            "brightness_factor": round(k, 5), "star_flux_ratio": round(flux_ratio, 5),
+            "expected_from_exposure_iso": round(expected, 5),
+            "sky_offsets_rgb": [round(o, 4) for o in offsets], "noise": noise,
+            "relative_weight": None, "is_reference": e is ref_e,
+            **({"aligned_by": "same night"} if res.get("note") else {}),
+            "colour_vignetting": vign.get(id(e))}
 
 
 def _combine(brightest, covered, den, num, used):
-    """The weighted mean of the stacks; where none has weight, the brightest value seen."""
+    """The weighted mean of the stacks; where none has weight, the brightest value seen. A colour at a time, and
+    the gaps filled in place, so the mean is the only new frame (#328)."""
     wsum = sum(1.0 / u["noise"] ** 2 for u in used)
     for u in used:
         u["relative_weight"] = round((1.0 / u["noise"] ** 2) / wsum, 4)
+    comb = np.empty(num.shape, np.float32)
     with np.errstate(invalid="ignore", divide="ignore"):
-        comb = (num / den[..., None]).astype(np.float32)
-    has = den > 0
-    comb = np.where(has[..., None], comb, np.where(covered[..., None], brightest, 0.0)).astype(np.float32)
+        for c in range(3):
+            comb[..., c] = num[..., c] / den
+    gap = den <= 0
+    comb[gap] = 0.0
+    gap &= covered
+    comb[gap] = brightest[gap]
     valid = covered
 
     return comb, valid
@@ -433,13 +494,16 @@ def integrate_optics(optics: str, entries: list[dict], out_dir: Path, settings: 
             vign)
     if not used:
         return {"status": "nothing", "optics": optics, "skipped": skipped}
+    hdr_filled = float((covered & (ref_sat > 0.01)).mean())
+    del ref, ref_cov, ref_sat, ref_tp, ref_lum
     comb, valid = _combine(brightest, covered, den, num, used)
+    del brightest, den, num              # the sums: not needed for the files and previews (#328)
     images, keep, pv, total_exp = _write_integration(agree, comb, depth, dominant, ins, optics, out_dir, settings,
                                                      used, valid)
     report = {"optics": optics, "reference": {"night": ref_e["night"], "group": ref_e["group"]},
               "stacks": used, "left_out": skipped, "total_exposure_s": total_exp,
               "frames": sum(u["frames"] for u in used), "white_balance_preview": pv["white_balance"],
-              "hdr_filled_fraction": float((covered & (ref_sat > 0.01)).mean()),
+              "hdr_filled_fraction": hdr_filled,
               "colour_agreement": {"stacks": agree.n, "kept_median": (float(np.nanmedian(keep))
                                                                       if np.isfinite(keep).any() else None)},
               "seconds": round(time.time() - t0, 1)}

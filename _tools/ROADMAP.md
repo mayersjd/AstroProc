@@ -25,8 +25,8 @@ captures). How to share them: #31.
 The current direction is a suite that is easy to try and to contribute to. Best first; each is described
 in the section named.
 
-1. **The results gallery** (#80), **files opened inside the window** (#81), **presets and the compare
-   view** (*AstroProc*, *The whole suite*).
+1. **Presets** (*The whole suite*), now that the results gallery (#80), the compare view (#213) and files
+   opened inside the window (#81) are done.
 2. **Better deep-sky data handling**, from a comparison with other programs (2026-12): drizzle,
    deconvolution and the frame browser (*deepskyproc*), then frame weights and more rejection methods.
 
@@ -72,7 +72,7 @@ an issue.
     and eclipseproc; the session health findings and the capture advice in each row; the drift's
     direction for elongation; a "since this date" marker when a setup was changed on purpose
     (re-collimated, new spacer); the history feeding astroplan's site conditions and deepskyproc's
-    field flatness map.
+    field flatness map (per stack since #329; across nights not yet).
   - Capture advisor: the read noise for a night with no bias or dark at its ISO (from another night's
     bias, or the camera's published figure); a DSLR's best ISO from its read noise; the session health
     findings turned into advice; the lucky-imaging rules confirmed by planetproc's simulator; combined
@@ -135,11 +135,6 @@ an issue.
   saturation, sky level, star colour amount, noise) to a hand-processed picture of the same target,
   then finish new targets in that style, from statistics only: no generative recolouring, and the linear
   data stay untouched.
-- **idea (tier 1, effort S-M): field flatness map (tilt and back focus).** (#329) From a stack's star list: star
-  size and elongation per zone as a heat map, with the direction of the tilt. State only the pattern
-  ("top-left stars 30 % larger: tilt, or spacing too short"); which screw to turn cannot be read reliably
-  from one frame. Also a tile of the four corners and the centre at full size, as PixInsight's
-  AberrationInspector shows.
 - **idea (tier 2, effort M): known objects in your picture** (also cometproc). After a plate solve, label
   known asteroids and comets (astroplan's JPL orbit lists, marked approximate), named stars, and more
   catalogues than NGC, IC and Messier (Sharpless, LDN, Barnard, Abell; each needs a licence check like
@@ -172,10 +167,6 @@ an issue.
   (for large stacks) and generalized extreme studentized deviate (ESD, for small ones), picked by frame
   count when `stack.rejection` is `auto`. The stacks use leave-one-out sigma clipping with Student-t
   limits today. In PixInsight, Siril and DeepSkyStacker.
-- **idea (tier 1, effort M): local normalization per frame.** (#331) Match each frame's local brightness and
-  gradient to a reference before stacking, so a gradient that moves during the night (the Moon rising,
-  twilight) averages out instead of leaving a trace. PixInsight LocalNormalization and APP's local
-  normalization correction. `integrate.gradient_match` does this between stacks only.
 - **idea (tier 2, effort M): lens and field distortion in registration.** Fit a SIP polynomial to the
   plate solve and use it when aligning, so wide lenses and big fields line up to the edges. Siril 1.4
   and APP do this. The WCS is already written into the FITS output; needed by *fields and focal lengths
@@ -183,9 +174,6 @@ an issue.
 - **idea (tier 2, effort S-M): dark scaling.** Scale a master dark when the exposure or temperature does
   not match, with the amp glow handled apart (PixInsight, DeepSkyStacker, Siril). Needs the camera's
   temperature coefficient; pairs with *cooling and sensor mode* in *astrocore*.
-- **idea (tier 1, effort M): a synthetic flat when there are no flats.** (#330) A vignetting model fitted to
-  the lights' sky, labelled approximate in the report and the Results tab (APP's artificial flats,
-  StarTools Wipe). The flat check already fits the lights' vignetting.
 - **idea (tier 2, effort M): spectrophotometric colour (SPCC style).** Replace today's Gaia colour fit
   with one that uses the camera's sensitivity curve and the filter's passband from the gear file (plus
   an atmosphere term for low targets), so a narrow filter or a modified camera gets a true colour
@@ -230,32 +218,18 @@ serve as regression data for telling a comet from a star.
   movers, brightness changes of variables or supernovae, a Minor Planet Center report. The aperture
   photometry and Gaia zero point here do the hard part, but reports need astrometry good enough for the
   MPC and an observatory code.
-- **idea (tier 1, effort M): one `accumulate` for deepskyproc's and cometproc's stacks.** (#333) The two per-frame loops share the
-  band driver (`two_pass`) but differ in the comet and star exclusions, the animation sums, the
-  throughput map and single-precision sums; one loop with options would replace two.
 - Also shared with deepskyproc: result diagnostics and known objects in the picture (see *deepskyproc*).
 
 ## planetproc
 
 - **idea (tier 2, effort M): OPAL curves per filter** for mono cameras with colour or IR filters, and Mars's curve from a
   colour map rather than its bolometric albedo.
-- **queued: overexposed captures.** (#311) A disc saturated in the video has no detail to recover and comes out
-  flat. The report and the index say so, and the ring where the channels clip takes the disc's colour;
-  still to do: consider skipping such captures when a better one of the same night exists.
-- **queued: AutoStakkert stacks without a noise image** (#312) (`planetproc file` on a finished stack) rely on
-  the cut-off alone and can stay grainy; estimate the noise from the stack.
-- **queued: a slight bright rim inside the limb** (#313) on some results; and RGB alignment falls back to the
-  discs' centroids on smooth phone discs (shifts of a pixel or two that may not be real).
 - **idea (tier 2, effort S): the truth test's calibration grid** extended to finer r0 below 13 mm, for captures blurrier
   than any point of today's grid.
-- **queued: Mars across nights.** (#315) Derotation combines a night's stacks; Mars turns only 15 degrees an
-  hour, so a face is seen again about 37 minutes later each night, and stacks of several nights could be
-  derotated together (by longitude, with the disc's size and phase changing between nights).
 - **idea (tier 2, effort S-M): derotation's edges.** The axis of a round planet (Mars) is found from the
   stacks only, and its gibbous phase biases the disc's centre; Saturn's rings in front of the globe are
   turned with it. The ephemeris's pole angle and the camera's angle (where known), the terminator, and
   the rings' own ellipse would each make these sure.
-- **idea (tier 1, effort S): find the planet from the image or the capture time** (#332), not only from folder names.
 - **idea (tier 3, effort L): the truth test picks each capture's settings.** Simulate a capture matched to this one (its
   image scale, measured seeing, signal-to-noise per scale, frame count) and choose by trying them against
   the known answer: the share of frames kept, alignment points or not, how far the faithful finish
@@ -265,9 +239,6 @@ serve as regression data for telling a comet from a star.
   and choose gain and frame count by trial against the known answer.
 - **idea (tier 2, effort M): Saturn's rings and the atmosphere's dispersion in the truth test**, the two parts of the
   faithful finish it hasn't checked (the limb fit with rings; the dispersion smear correction).
-- **queued (tier 2, effort S): use the setup's ADC.** (#316) Read `adc` from the run's gear setup: with one, the
-  colours' separation the stacker measures is expected to be small, and a large one is flagged (ADC off
-  or set wrongly); without one, the dispersion smear left to undo is taken from the target's altitude.
 - **idea (tier 2, effort M): show what's trustworthy.** In the index and report: the finest scale the data support for each
   result (the faithful finish's supported cut-off) and a map of where the noise wins, so "is this detail
   real?" has an answer on the page.
@@ -293,10 +264,9 @@ synthetic only so far.
 
 - **more input formats** (#34). CR3, NEF and ARW raws checked on real frames (the reader recognises them); JPEG/TIFF-only sets; FITS from mono astro
   cameras (often with a solar filter).
-- **queued: untracked (tripod) sequences.** (#317) The Sun drifts across the frame and turns between frames.
-- **queued: short lenses and small discs** (#318) (the Sun and Moon only tens of pixels across).
-- **queued: lunar Earth's-shadow composite** (#319) (phases placed so the umbra's outline shows).
-- **queued: lunar model-rendered smooth timelapse** (#320) (the shadow drawn moving between moments).
+- **queued: short lenses and small discs** (#318) (the Sun and Moon only tens of pixels across). The phase
+  composite works with the Sun 60 px across; the HDR corona, the timelapse and an annular eclipse at that size
+  are still to check.
 - **idea (tier 1, effort S): the timelapse's totality step split further** (part of #104) (`timelapse._totality_frames`, about 160 lines,
   is one large `if`).
 - **Later, for finished features:** the rest of its calibration on astrocore (masters per ISO, its own
@@ -317,12 +287,8 @@ on synthetic captures only so far.
 - **H-alpha and Ca-K** (#36). Separate stretches for the disc and the prominences (a limb mask, the
   prominence layer from the same stack or a second, longer capture), colourised (or not) and an inverted
   view; uneven H-alpha fields (the etalon's sweet spot) corrected with the flats.
-- **queued: a finish others can teach** (#321), as planetproc's `fit`: references made from hand-processed
-  pairs, one per filter kind.
-- **queued: sunspot report.** (#322) Groups and spots counted (a relative sunspot number), their heliographic
-  positions from P, B0 and L0, and labelled pictures.
-- **queued: time-lapse within a session.** (#323) Prominences and active regions change in minutes, so short
-  stacks in sequence, aligned and animated; across days, the Sun's rotation.
+- **queued: time-lapse across days** (part of #323). A session's time-lapse is done (timelapse_processed-*); across
+  days, one capture a day aligned on the Sun's rotation.
 - **Later:** the Moon's disc masked on close-ups too when eclipse frames are processed.
 
 ## lunarproc
@@ -330,11 +296,8 @@ on synthetic captures only so far.
 The Moon, any phase, full disc or close-up, results in `_processed\Moon\<date>\…`. Checked on synthetic
 captures only so far.
 
-- **queued: a finish others can teach** (#324), as planetproc's `fit`.
 - **queued: labels.** (#325) The named features near the terminator from a small bundled catalogue, and an
   optional labelled picture (the report gives the colongitude and libration to place them).
-- **queued: earthshine.** (#326) Bracketed exposures of a crescent merged (HDR, as eclipseproc's corona), so the
-  earthlit part and the sunlit crescent show together.
 - **idea (tier 3, effort M): a lunation sequence.** Captures from several nights aligned for libration and shown as the
   phases across a month.
 - **idea (tier 2, effort M): planning in astroplan.** When a chosen feature is on the terminator (colongitude), and the best
@@ -363,16 +326,6 @@ captures only so far.
 
 ## AstroProc (the GUI)
 
-- **a results gallery** (#80). Every tool's results in one place: deep-sky, comet, planetary,
-  eclipse and planner. Each session shows once (its newest run folder) with a cover picture, and its
-  earlier runs are a click away. The cover is the user's choice (kept in AstroProc's settings), else the
-  tool's own choice (`cover.json` in the run folder), else a rule for each tool.
-- **open result files inside the window** (#81): one viewer window with a tab for each file. It has a
-  JSON tree, an editable CSV table (review files such as `manifest.csv`, with a backup and read-only while
-  a run writes), Markdown and logs, TIFF and FITS with a stretch, and GIF and MP4. It replaces opening
-  them in other programs.
-- **idea (tier 1, effort S-M): compare view in the results gallery** (#213). Two runs of one target side by
-  side, with a before/after slider; builds on the gallery and on presets (see *The whole suite*).
 - **idea (tier 2, effort M): a once-over of the settings screen.** Plain names, one line of help each, the common
   settings first and the rest under "Advanced", presets where several settings are linked.
 - **idea (tier 2, effort S): default setup names from the imaging train.** A setup with no name gets one built
@@ -402,7 +355,7 @@ captures only so far.
   of the same tool on similar frame counts.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; icons for the tabs
-  and buttons, a light theme; a search across all documents in the Help tab.
+  and buttons, a light theme; a search across all documents in the help.
 
 ## Clean-up and optimization (whole suite)
 
@@ -410,11 +363,6 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **queued: the rest of a run on large sensors.** (#328) With the stacks in bands, the main process's peak is
-  the previews (`render.previews`, about 80 bytes per pixel on top of the stack);
-  `calibrate.hot_from_lights` (no darks) holds 15 full frames at once. deepskyproc's integration across
-  nights and its finish, cometproc's finish and eclipseproc's composites aren't measured on large frames
-  yet.
 - **idea (tier 1, effort S-M): one gear-check record format** (#335) for both tool families, so AstroProc needs one reader.
 - **idea (tier 2, effort M): a small test set from real data.** A few real frames (cropped eclipse raws,
   a cropped planet SER, a handful of deep-sky subs), each checked against saved numbers (star size,
@@ -432,10 +380,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
   so an overnight queue does not stall.
 - **drag and drop a folder** (#27) onto AstroProc to queue it.
 - **recent and favourite folders** (#30) in the Choose… dialog, and recent targets in the Planner.
-- **more keyboard help**: a shortcut list in the user guide (#83).
-- **idea (tier 1, effort S): keepers** (#220), star a result and filter the Results tab by stars.
-- **Copy path** (#85) in the Results tab; then (idea (tier 1, effort S), #221) Copy path on single results and
-  logs, Open folder wherever it is still missing, and copying a result picture to the clipboard.
 - **idea (tier 2, effort S): an update notice** when `main` has moved on, with a button that pulls and runs
   setup, and a "What's new" page from the changelogs.
 - **idea (tier 2, effort S): a red night mode** for the window, for using the Planner at the telescope.
@@ -508,7 +452,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 **Code and project**
 
-- **idea (tier 1, effort S): lock files** (#240) (`uv lock`) so every `.venv` can be rebuilt the same.
 - **idea (tier 2, effort M): type checking** (pyright or mypy), one tool at a time.
 - **idea (tier 2, effort S-M): coverage reports and fuzz tests** for the file readers.
 - **idea (tier 2, effort M): speed benchmarks** that flag a slower stack or finish.

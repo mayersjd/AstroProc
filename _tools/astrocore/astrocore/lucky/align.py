@@ -114,28 +114,103 @@ def _centroid(ch, box):
     return float((xs * w).sum() / w.sum()), float((ys * w).sum() / w.sum())
 
 
+def _circle(P):
+    """Centre (x, y) and radius of the circle through points P (n x 2), by least squares (Kasa)."""
+    A = np.c_[2 * P[:, 0], 2 * P[:, 1], np.ones(len(P))]
+    sol = np.linalg.lstsq(A, (P ** 2).sum(axis=1), rcond=None)[0]
+    return sol[0], sol[1], float(np.sqrt(max(sol[2] + sol[0] ** 2 + sol[1] ** 2, 0.0)))
+
+
+OUTLINE_RAYS = 180
+
+
+def outline_centre(ch, box):
+    """The disc's centre from its outline: on each ray from the disc's middle, the point where the
+    edge falls most steeply, and a circle fitted to those points (outliers, such as a terminator's or
+    a ring's, left out). Unlike a centroid it doesn't follow the brightness inside the disc, so a
+    colour that changes across the disc (a phase, limb darkening that differs by colour, an uneven
+    flat) doesn't move it. None when the disc has too little edge."""
+    y0, y1, x0, x1 = box
+    a = cv2.GaussianBlur(np.asarray(ch[y0:y1, x0:x1], np.float32), (0, 0), 1.0)
+    pk = float(np.percentile(a, 99.9))
+    m = a > 0.5 * pk
+    if pk <= 0 or m.sum() < 20:
+        return None
+    ys, xs = np.nonzero(m)
+    cx, cy, r0 = float(xs.mean()), float(ys.mean()), float(np.sqrt(m.sum() / np.pi))
+    t = r0 * np.linspace(0.7, 1.3, 121)
+    th = np.linspace(0.0, 2 * np.pi, OUTLINE_RAYS, endpoint=False)
+    mx = (cx + np.cos(th)[:, None] * t[None, :]).astype(np.float32)
+    my = (cy + np.sin(th)[:, None] * t[None, :]).astype(np.float32)
+    prof = cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    g = -np.gradient(prof, axis=1)
+    j = np.argmax(g[:, 2:-2], axis=1) + 2
+    k = np.arange(OUTLINE_RAYS)
+    gm, g0, g1 = g[k, j - 1], g[k, j], g[k, j + 1]
+    ok = g0 > 0.25 * float(np.median(g0))          # a ray that crosses a real edge
+    den = gm - 2 * g0 + g1
+    f = np.where(den < 0, 0.5 * (gm - g1) / np.where(den < 0, den, -1.0), 0.0)
+    r = t[j] + np.clip(f, -0.5, 0.5) * (t[1] - t[0])
+    P = np.c_[cx + np.cos(th) * r, cy + np.sin(th) * r][ok]
+    if len(P) < OUTLINE_RAYS // 3:
+        return None
+    keep = np.ones(len(P), bool)
+    for _ in range(3):
+        ccx, ccy, rr = _circle(P[keep])
+        res = np.hypot(P[:, 0] - ccx, P[:, 1] - ccy) - rr
+        mid = np.median(res[keep])
+        mad = np.median(np.abs(res[keep] - mid)) + 1e-6
+        keep = np.abs(res - mid) < 4 * 1.4826 * mad
+        if keep.sum() < OUTLINE_RAYS // 4:
+            return None
+    ccx, ccy, _ = _circle(P[keep])
+    return float(ccx + x0), float(ccy + y0)
+
+
+def _disc_box(xs, ys, ext: int, shape) -> tuple[int, int, int, int]:
+    """(y0, y1, x0, x1): the disc's pixels with a margin of about a third of its size, inside the frame."""
+    pad = int(0.35 * ext) + 8
+    h, w = shape
+    return max(0, ys.min() - pad), min(h, ys.max() + pad + 1), max(0, xs.min() - pad), min(w, xs.max() + pad + 1)
+
+
+def _disc_centres(ref, ch, box) -> tuple:
+    """(the reference's centre, the channel's, "outline"), from their disc outlines; their centroids
+    ("centroid") when an outline can't be found."""
+    cr, cc = outline_centre(ref, box), outline_centre(ch, box)
+    if cr is None or cc is None:
+        return _centroid(ref, box), _centroid(ch, box), "centroid"
+    return cr, cc, "outline"
+
+
 def rgb_shift(ref, ch, mask):
     """Shift of one colour channel against the reference (green): phase correlation on the planet's
-    own box, checked against the channels' disc centroids. A small disc in a large, smooth frame
-    (an AutoStakkert stack, a drizzled Mars) can fool the correlation by several pixels, in the same
-    direction for red and blue, which is not dispersion; then the centroids are used. Returns
-    (dx, dy, "registered" | "centroid") or (None, None, reason)."""
+    own box, checked against the channels' disc outlines (outline_centre; their centroids when an
+    outline can't be found). A small disc in a large, smooth frame (an AutoStakkert stack, a drizzled
+    Mars, a phone's smooth disc) can fool the correlation by several pixels, in the same direction for
+    red and blue, which is not dispersion; then the outlines are used. Returns
+    (dx, dy, "registered" | "outline" | "centroid") or (None, None, reason)."""
     ys, xs = np.nonzero(mask)
     if len(xs) < 20:
         return None, None, "no disc"
     ext = max(np.ptp(xs), np.ptp(ys)) + 1
-    pad = int(0.35 * ext) + 8
-    h, w = ref.shape
-    box = (max(0, ys.min() - pad), min(h, ys.max() + pad + 1), max(0, xs.min() - pad), min(w, xs.max() + pad + 1))
+    box = _disc_box(xs, ys, ext, ref.shape)
     y0, y1, x0, x1 = box
     dx, dy, q = Registrar(ref[y0:y1, x0:x1]).shift(ch[y0:y1, x0:x1])
-    cr, cc = _centroid(ref, box), _centroid(ch, box)
+    cr, cc, how = _disc_centres(ref, ch, box)
+    return _checked_shift(dx, dy, q, cr, cc, how, ext)
+
+
+def _checked_shift(dx: float, dy: float, q: float, cr, cc, how: str, ext: int) -> tuple:
+    """The correlation's shift (dx, dy; quality q) checked against the discs' centres (cr, cc, found by
+    `how`): the centres' shift when the correlation is weak or disagrees with them; None, None and why
+    when the shift is too large or unreliable."""
     limit = max(8.0, 0.08 * ext)
     if cr is not None and cc is not None:
         cdx, cdy = cc[0] - cr[0], cc[1] - cr[1]
-        if q <= 3 or np.hypot(dx - cdx, dy - cdy) > max(1.0, 0.015 * ext):
+        if q <= 3 or np.hypot(dx - cdx, dy - cdy) > (max(0.25, 0.003 * ext) if how == "outline" else max(1.0, 0.015 * ext)):
             if abs(cdx) < limit and abs(cdy) < limit:
-                return cdx, cdy, "centroid"
+                return cdx, cdy, how
             return None, None, "too large"
     if abs(dx) < limit and abs(dy) < limit and q > 3:
         return dx, dy, "registered"

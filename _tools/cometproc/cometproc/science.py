@@ -256,10 +256,7 @@ def run_science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Pat
     sky = loc.get("sky") or {}
     ref = next(f for f in loc["frame_list"] if f["path"] == loc["reference"])
     cx, cy = ref["comet"]["x"], ref["comet"]["y"]
-    cache = (library / settings["general"]["output_dirname"] / "_calibration" / "cometproc" / "catalog") \
-        if library else out / "_cache"
-    hcache = (library / settings["general"]["output_dirname"] / "_calibration" / "cometproc" / "horizons") \
-        if library else out / "_cache"
+    cache, hcache = _cache_dirs(out, library, settings)
     w = sky.get("wcs")
     wcs = WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"]) if w else None
     scale = sky.get("solved_scale_arcsec_px") or sky.get("measured_scale_arcsec_px")
@@ -276,14 +273,28 @@ def run_science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Pat
 
     # --- dust tail model
     tm = None
-    if sc["tail_model"] and sky.get("utc_reference") and sky.get("designation") and sky.get("north_deg") is not None \
-            and scale:
+    if sc["tail_model"] and _tail_ready(sky, scale):
         tm = _tail(sc, sky, settings, hcache, look, fdir, (cx - crop[0], cy - crop[1]), scale, report)
     report["tail_model"] = tm
     report["phase_angle_deg"] = phase
     report["r_au"], report["delta_au"] = r_h, delta
     _write_science(fdir, report, sky, tm)
     return report
+
+
+def _cache_dirs(out: Path, library: Path | None, settings: dict) -> tuple[Path, Path]:
+    """Where the star catalogue and the Horizons answers are kept: the library's calibration folder,
+    else the run's own _cache."""
+    if not library:
+        return out / "_cache", out / "_cache"
+    base = library / settings["general"]["output_dirname"] / "_calibration" / "cometproc"
+    return base / "catalog", base / "horizons"
+
+
+def _tail_ready(sky: dict, scale) -> bool:
+    """Whether the sky solution has what the dust-tail model needs (time, comet, north, scale)."""
+    return bool(sky.get("utc_reference") and sky.get("designation") and sky.get("north_deg") is not None
+                and scale)
 
 
 def _phase_angle(out: Path, sky: dict) -> float | None:
@@ -342,19 +353,24 @@ def _photometry(sdir, fdir, loc, sc, wcs, cache, cxy, delta, r_h, report) -> dic
             "star_aperture_px": zp["aperture_px"], "catalog": cat["source"],
             "band": "V (camera green, Gaia DR3 G and BP-RP)", "apertures": ap,
             "sky_ring_px": cf["sky_ring_px"], "core_saturated_fraction": sat_core}
-    good = [r for r in ap if math.isfinite(r["mag_v"]) and r["error"] < 0.1]
-    if good:
-        phot["m1_estimate"] = good[-1]["mag_v"]
-        phot["m1_aperture_arcsec"] = good[-1]["radius_arcsec"]
+    phot.update(_m1_estimate(ap))
     if sat_core > 0.99:
         report["notes"].append("the comet's centre is saturated in every frame: the small-"
                                "aperture magnitudes are too faint (take some short exposures)")
     _write_rows(fdir / "photometry_stars.csv", zp["matched"])
     _write_rows(fdir / "photometry_comet.csv", ap)
-    km = [r for r in ap if r.get("afrho_cm")]
-    if km:
-        report["afrho"] = {r["aperture"]: r["afrho_cm"] for r in km}
+    afrho_cm = {r["aperture"]: r["afrho_cm"] for r in ap if r.get("afrho_cm")}
+    if afrho_cm:
+        report["afrho"] = afrho_cm
     return phot
+
+
+def _m1_estimate(ap: list[dict]) -> dict:
+    """The total magnitude estimate: the widest aperture measured to better than 0.1 mag ({} if none)."""
+    good = [r for r in ap if math.isfinite(r["mag_v"]) and r["error"] < 0.1]
+    if not good:
+        return {}
+    return {"m1_estimate": good[-1]["mag_v"], "m1_aperture_arcsec": good[-1]["radius_arcsec"]}
 
 
 def _aperture_radii(sc, delta, h, wd, wcs) -> list[tuple[float, str]]:
@@ -456,18 +472,36 @@ def _write_rows(path: Path, rows: list[dict]) -> None:
             w.writerow({k: (f"{v:.5g}" if isinstance(v, float) else v) for k, v in r.items()})
 
 
+def _label_font(size: int):
+    """PIL's default font at `size` (older Pillow: at its one size)."""
+    from PIL import ImageFont
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _draw_curves(d, curves: dict, px, colour, lw: int, size, font, label, dy: int) -> None:
+    """Draw each curve (sky offsets, turned into pixels by px) and label its last point on the picture,
+    `dy` below it."""
+    W, H = size
+    for key, pts in curves.items():
+        p = [px(o) for o in pts]
+        d.line(p, fill=colour, width=lw)
+        end = next((q for q in reversed(p) if 0 <= q[0] < W and 0 <= q[1] < H), None)
+        if end:
+            d.text((end[0] + 3, end[1] + dy), label(key), fill=colour, font=font)
+
+
 def draw_tail_model(path: Path, img01: np.ndarray, xy: tuple[float, float], tm: dict, sky: dict, scale: float,
                     quality: int) -> str:
     """Syndynes (orange, labelled with β) and synchrones (cyan, labelled with days) over the picture."""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
     im = Image.fromarray((np.clip(img01, 0, 1) * 255 + 0.5).astype(np.uint8))
     d = ImageDraw.Draw(im)
     W, H = im.size
     fsz = max(12, W // 90)
-    try:
-        font = ImageFont.load_default(size=fsz)
-    except TypeError:
-        font = ImageFont.load_default()
+    font = _label_font(fsz)
     n, e = math.radians(sky["north_deg"]), math.radians(sky["east_deg"])
     un, ue = np.array([math.cos(n), -math.sin(n)]), np.array([math.cos(e), -math.sin(e)])
     x0 = np.array(xy, float)
@@ -475,18 +509,8 @@ def draw_tail_model(path: Path, img01: np.ndarray, xy: tuple[float, float], tm: 
     def px(off):
         return tuple(x0 + (off[0] * ue + off[1] * un) / scale)
     lw = max(1, W // 1200)
-    for b, pts in tm["syndynes"].items():
-        p = [px(o) for o in pts]
-        d.line(p, fill=(255, 170, 60), width=lw)
-        end = next((q for q in reversed(p) if 0 <= q[0] < W and 0 <= q[1] < H), None)
-        if end:
-            d.text((end[0] + 3, end[1] + 3), f"beta {b:g}", fill=(255, 170, 60), font=font)
-    for days, pts in tm["synchrones"].items():
-        p = [px(o) for o in pts]
-        d.line(p, fill=(90, 220, 255), width=lw)
-        end = next((q for q in reversed(p) if 0 <= q[0] < W and 0 <= q[1] < H), None)
-        if end:
-            d.text((end[0] + 3, end[1] - fsz - 3), f"-{days:g} d", fill=(90, 220, 255), font=font)
+    _draw_curves(d, tm["syndynes"], px, (255, 170, 60), lw, (W, H), font, lambda b: f"beta {b:g}", 3)
+    _draw_curves(d, tm["synchrones"], px, (90, 220, 255), lw, (W, H), font, lambda days: f"-{days:g} d", -fsz - 3)
     d.text((fsz, fsz), "dust tail model: orange syndynes (beta = radiation pressure / gravity), "
                        "cyan synchrones (days since release)", fill=(230, 230, 230), font=font)
     im.save(path, quality=quality)

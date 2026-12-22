@@ -113,18 +113,27 @@ def normalise_horizon(points) -> list[list[float]] | None:
         return None
     if not isinstance(points, (list, tuple)):
         raise ValueError(f"horizon is not a list of [azimuth, altitude] points: {points!r}")
-    out = []
-    for i, pt in enumerate(points):
-        if not isinstance(pt, (list, tuple)) or len(pt) != 2:
-            raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
-        az, alt = _num(pt[0], f"horizon point {i + 1}'s azimuth"), _num(pt[1], f"horizon point {i + 1}'s altitude")
-        if az is None or alt is None:
-            raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
-        out.append([az, alt])
+    out = [_horizon_point(i, pt) for i, pt in enumerate(points)]
     if any(p[0] == 360 for p in out):
-        has_north = any(p[0] == 0 for p in out)
-        out = [p for p in out if p[0] != 360] + ([] if has_north else [[0.0, next(p[1] for p in out if p[0] == 360)]])
+        out = _north_once(out)
     return sorted(out, key=lambda p: p[0])
+
+
+def _horizon_point(i: int, pt) -> list[float]:
+    """Horizon point i (from 0) as [azimuth, altitude] floats; ValueError when it isn't a number pair."""
+    if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+        raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
+    az, alt = _num(pt[0], f"horizon point {i + 1}'s azimuth"), _num(pt[1], f"horizon point {i + 1}'s altitude")
+    if az is None or alt is None:
+        raise ValueError(f"horizon point {i + 1} is not [azimuth, altitude]: {pt!r}")
+    return [az, alt]
+
+
+def _north_once(out: list) -> list:
+    """The points at azimuth 360 as the one at 0: dropped when there is a point at 0, else the first becomes
+    one at 0."""
+    has_north = any(p[0] == 0 for p in out)
+    return [p for p in out if p[0] != 360] + ([] if has_north else [[0.0, next(p[1] for p in out if p[0] == 360)]])
 
 
 def validate(site: dict) -> list[str]:
@@ -225,21 +234,26 @@ def validate_all(sites: list[dict], locked: str | None) -> list[str]:
     """What is wrong with a list of (normalised) sites and the locked name; [] when it is fine.
     One site may be empty (no position: the same as no file); with several, each needs a name
     that is not repeated and a position."""
-    out = []
-    for s in sites:
-        out += [f"{s.get('name') or 'a site'}: {m}" for m in validate(s)] if len(sites) > 1 else validate(s)
     if len(sites) > 1:
-        names = [s["name"] for s in sites]
-        if any(not n for n in names):
-            out.append("with several sites each needs a name")
-        dup = sorted({n for n in names if n and names.count(n) > 1})
-        if dup:
-            out.append("site names must be different: " + ", ".join(dup))
-        for s in sites:
-            if s["name"] and (s["latitude"] is None or s["longitude"] is None):
-                out.append(f"{s['name']}: needs a latitude and longitude")
+        out = [f"{s.get('name') or 'a site'}: {m}" for s in sites for m in validate(s)] + _several_problems(sites)
+    else:
+        out = [m for s in sites for m in validate(s)]
     if locked and locked not in [s["name"] for s in sites]:
         out.append(f"the locked site {locked!r} is not in the list")
+    return out
+
+
+def _several_problems(sites: list[dict]) -> list[str]:
+    """What only a list of several sites can get wrong: missing or repeated names, a named site with no position."""
+    out = []
+    names = [s["name"] for s in sites]
+    if any(not n for n in names):
+        out.append("with several sites each needs a name")
+    dup = sorted({n for n in names if n and names.count(n) > 1})
+    if dup:
+        out.append("site names must be different: " + ", ".join(dup))
+    out += [f"{s['name']}: needs a latitude and longitude" for s in sites
+            if s["name"] and (s["latitude"] is None or s["longitude"] is None)]
     return out
 
 
@@ -280,6 +294,33 @@ def save_all(sites: list[dict], locked: str | None = None, path: str | Path | No
     _write(p, body)
     return p
 
+BACKUPS = 5          # copies of the file kept in _backup beside it, the newest (#29)
+
+
+def _back_up(p: Path, keep: int = BACKUPS) -> Path | None:
+    """Before a save: the file as it was, copied into the _backup folder beside it with the time in its name, so a
+    bad edit can be undone by hand; only the newest `keep` copies stay (#29). None when there was no file yet, it
+    is the same as the newest copy, or the copy couldn't be made (the save goes on: it never depends on this).
+    The same in gear.py and site.py, which AstroProc loads on their own, standard library only."""
+    import datetime as _dt
+    if not p.is_file():
+        return None
+    folder = p.parent / "_backup"
+    pattern = f"{p.stem}-*{p.suffix}"
+    try:
+        old = p.read_bytes()
+        copies = sorted(folder.glob(pattern))
+        if copies and copies[-1].read_bytes() == old:
+            return None
+        folder.mkdir(exist_ok=True)
+        dest = folder / f"{p.stem}-{_dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}{p.suffix}"
+        dest.write_bytes(old)
+        for gone in sorted(folder.glob(pattern))[:-keep]:
+            gone.unlink()
+    except OSError:
+        return None
+    return dest
+
 
 def _write(p: Path, body: dict) -> None:
     fd, tmp = tempfile.mkstemp(prefix=".astro_site_", suffix=".json", dir=str(p.parent))
@@ -287,6 +328,7 @@ def _write(p: Path, body: dict) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(body, fh, indent=2)
             fh.write("\n")
+        _back_up(p)
         os.replace(tmp, p)
     except BaseException:
         try:

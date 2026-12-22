@@ -89,7 +89,7 @@ def setup_record(setup) -> dict:
                 expected_scale_arcsec_px=round(setup.scale_arcsec_px, 4) if setup.scale_arcsec_px else None,
                 aperture_mm=setup.aperture_mm, filters=[f.get("name") for f in setup.filters],
                 wheel=[f.get("name") for f in setup.wheel], light=setup.light, solar_filter=setup.solar_filter,
-                tracking=setup.tracking)
+                tracking=setup.tracking, adc=bool(setup.adc))
 
 
 def check_capture(g, rec, choice: str | None, confirmed: bool, read_error=None, path=None) -> dict:
@@ -221,21 +221,32 @@ def _disagreements(G, s, rec, cam, f) -> list[str]:
         out.append(f"it was taken with a {cam}, but '{s.name}' uses the {s.camera_name}")
     still = rec.get("kind") in ("burst", "single")
     if s.is_lens:
-        if f:
-            if s.zoom:
-                lo, hi = s.zoom
-                if not lo * (1 - G.FOCAL_TOLERANCE) <= f <= hi * (1 + G.FOCAL_TOLERANCE):
-                    out.append(f"it was taken at {f:g} mm, outside '{s.name}''s zoom ({lo:.0f}-{hi:.0f} mm)")
-            elif abs(f - s.native_focal_mm) > G.FOCAL_TOLERANCE * s.native_focal_mm:
-                out.append(f"it was taken at {f:g} mm, but '{s.name}''s lens is {s.native_focal_mm:.0f} mm")
-        elif still:
-            out.append(f"its images have no lens focal length in EXIF, but '{s.name}' is a lens setup "
-                       f"({s.native_focal_mm:.0f} mm): a telescope?")
+        why = _lens_focal_problem(G, s, f, still)
+        if why:
+            out.append(why)
     elif f:
         why = G.scope_focal_mismatch(s, f)
         if why:
             out.append(f"its images have {why}")
     return out
+
+
+def _lens_focal_problem(G, s, f, still: bool) -> str | None:
+    """How the capture's focal length `f` disagrees with a lens setup's (its zoom range or its one
+    focal length); for a still with no focal length, that a lens setup may be the wrong one."""
+    if not f:
+        if still:
+            return (f"its images have no lens focal length in EXIF, but '{s.name}' is a lens setup "
+                    f"({s.native_focal_mm:.0f} mm): a telescope?")
+        return None
+    if s.zoom:
+        lo, hi = s.zoom
+        if not lo * (1 - G.FOCAL_TOLERANCE) <= f <= hi * (1 + G.FOCAL_TOLERANCE):
+            return f"it was taken at {f:g} mm, outside '{s.name}''s zoom ({lo:.0f}-{hi:.0f} mm)"
+        return None
+    if abs(f - s.native_focal_mm) > G.FOCAL_TOLERANCE * s.native_focal_mm:
+        return f"it was taken at {f:g} mm, but '{s.name}''s lens is {s.native_focal_mm:.0f} mm"
+    return None
 
 
 # --------------------------------------------------------------------------- the disc's size
@@ -246,26 +257,19 @@ def disc_check(info: dict, body: str, t, fit: dict, site: dict | None = None, sa
     scale. Records it in `info`; returns a message when they are more than SCALE_TOLERANCE apart."""
     from .. import sunmoon
     name = "the Sun" if body == "sun" else "the Moon"
-    if t is None:
-        info["disc_check"] = "skipped: no capture time"
-        return pending(info, "there is no capture time for the disc's size")
-    if not fit or not fit.get("ok"):
-        info["disc_check"] = "skipped: the disc could not be measured" + (f" ({fit.get('reason')})" if fit else "")
-        return pending(info, "the disc could not be measured")
+    skip = _unmeasurable(t, fit)
+    if skip:
+        info["disc_check"] = "skipped: " + skip[0]
+        return pending(info, skip[1])
     r_px = float(fit["r"]) / max(scale, 1e-9)
     r_deg, how = sunmoon.apparent_radius_deg(body, t, site)
     r_arcsec = r_deg * 3600.0
     info["disc"] = {"body": body, "radius_px": round(r_px, 2), "span_deg": round(float(fit.get("span_deg", 0)), 1),
                     "whole": bool(fit.get("whole_disc")), "radius_arcsec": round(r_arcsec, 2), "ephemeris": how}
-    if r_px < MIN_RADIUS_PX:
-        info["disc_check"] = f"skipped: the disc is only {2 * r_px:.0f} px across"
-        return pending(info, f"the disc is only {2 * r_px:.0f} px across, too small to measure the scale")
-    if float(fit.get("span_deg", 0)) < MIN_ARC_DEG:
-        info["disc_check"] = f"skipped: only {fit.get('span_deg', 0):.0f} deg of the limb is in the frame"
-        return pending(info, f"only {fit.get('span_deg', 0):.0f} deg of the limb is in the frame")
-    if saturated > 0.05:
-        info["disc_check"] = f"skipped: {saturated:.0%} of the frame is overexposed, the limb isn't reliable"
-        return pending(info, f"{saturated:.0%} of the frame is overexposed, so the limb isn't reliable")
+    skip = _unreliable(r_px, fit, saturated)
+    if skip:
+        info["disc_check"] = "skipped: " + skip[0]
+        return pending(info, skip[1])
     measured = r_arcsec / r_px
     info["measured_scale_arcsec_px"] = round(measured, 4)
     pu = info.get("pixel_um")
@@ -275,6 +279,36 @@ def disc_check(info: dict, body: str, t, fit: dict, site: dict | None = None, sa
     if unsettled:
         info["disc_check"] = "unsettled: the image scale couldn't choose the setup"
         return unsettled
+    return _against_gear(info, name, r_px, r_arcsec, measured, picked, pu)
+
+
+def _unmeasurable(t, fit: dict) -> tuple[str, str] | None:
+    """Why the disc's size can't be checked at all: (what to record, what to say), or None."""
+    if t is None:
+        return "no capture time", "there is no capture time for the disc's size"
+    if not fit or not fit.get("ok"):
+        return ("the disc could not be measured" + (f" ({fit.get('reason')})" if fit else ""),
+                "the disc could not be measured")
+    return None
+
+
+def _unreliable(r_px: float, fit: dict, saturated: float) -> tuple[str, str] | None:
+    """Why the measured disc can't be trusted for the image scale: (what to record, what to say), or None."""
+    if r_px < MIN_RADIUS_PX:
+        return (f"the disc is only {2 * r_px:.0f} px across",
+                f"the disc is only {2 * r_px:.0f} px across, too small to measure the scale")
+    if float(fit.get("span_deg", 0)) < MIN_ARC_DEG:
+        span = f"only {fit.get('span_deg', 0):.0f} deg of the limb is in the frame"
+        return span, span
+    if saturated > 0.05:
+        return (f"{saturated:.0%} of the frame is overexposed, the limb isn't reliable",
+                f"{saturated:.0%} of the frame is overexposed, so the limb isn't reliable")
+    return None
+
+
+def _against_gear(info: dict, name: str, r_px: float, r_arcsec: float, measured: float, picked: bool,
+                  pu) -> str | None:
+    """The measured image scale against the gear's: recorded in `info`; a message when they disagree."""
     exp = info.get("expected_scale_arcsec_px")
     if not exp:
         info["disc_check"] = "measured only (no image scale from the gear)"

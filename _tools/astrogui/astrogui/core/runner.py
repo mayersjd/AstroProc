@@ -207,28 +207,45 @@ class JobProcess:
         try:
             self._lines = _count_lines(job.log_path)
             self._log = open(job.log_path, "a", encoding="utf-8")
-            if job.command == SETUP_ALL:
-                steps = setup_all_steps(self.tool.folder)
-            elif job.command == "setup":
-                steps = setup_steps(self.tool)
-            else:
-                job.config_path = write_config(job, run_dir)
-                steps = [self.tool.argv(build_args(job, self.tool, job.config_path))]
+            steps = self._steps(run_dir)
             job.argv = steps[-1]
             if job.command not in ("setup", SETUP_ALL):
                 self._space_check()
             (run_dir / "job.json").write_text(json.dumps(job.to_dict(), indent=2), encoding="utf-8")
-            for argv in steps:
-                if self.cancelled:
-                    break
-                self._text(f"> {quote_cmd(argv)}", False)
-                code = self._run_one(argv)
-                if code != 0:
-                    break
+            code = self._run_steps(steps)
         except Exception as e:   # noqa: BLE001 - report anything to the GUI
             job.error = f"{type(e).__name__}: {e}"
             self._text(job.error, True)
             code = -1
+        self._settle(code)
+        self._finish(run_dir, code)
+
+    def _steps(self, run_dir: Path) -> list[list[str]]:
+        """The commands this job runs, in order; a tool run's config file is written first."""
+        job = self.job
+        if job.command == SETUP_ALL:
+            return setup_all_steps(self.tool.folder)
+        if job.command == "setup":
+            return setup_steps(self.tool)
+        job.config_path = write_config(job, run_dir)
+        return [*[list(a) for a in job.before], self.tool.argv(build_args(job, self.tool, job.config_path))]
+
+    def _run_steps(self, steps: list[list[str]]) -> int | None:
+        """Run the steps in turn until one fails or the job is cancelled; the last step's exit code (None if
+        none ran)."""
+        code: int | None = None
+        for argv in steps:
+            if self.cancelled:
+                break
+            self._text(f"> {quote_cmd(argv)}", False)
+            code = self._run_one(argv)
+            if code != 0:
+                break
+        return code
+
+    def _settle(self, code: int | None) -> None:
+        """The finished job's exit code, status, error and output size."""
+        job = self.job
         job.exit_code = code
         job.status = status_for_exit(code, self.cancelled)
         if job.command in ("setup", SETUP_ALL) and job.status == STATUS_NOTHING:
@@ -238,6 +255,10 @@ class JobProcess:
         job.finished = now_iso()
         if job.status in ("done", "paused") and job.input_bytes:
             job.output_bytes = diskspace.output_bytes(job.sessions) or 0
+
+    def _finish(self, run_dir: Path, code: int | None) -> None:
+        """Say how the job ended, save it, close the log and tell the window."""
+        job = self.job
         # a cancelled run's code is the kill's (1 on Windows, the interface's "nothing to process"), not the tool's
         self._text("Finished: cancelled (stopped with Cancel)" if job.status == "cancelled"
                    else f"Finished: {job.status} (exit {code})", job.status == "failed")

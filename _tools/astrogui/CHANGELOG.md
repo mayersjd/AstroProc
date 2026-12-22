@@ -2,6 +2,338 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.41.0
+
+- **Copy path** and **Show in folder** on single results and logs, and **Copy picture** (#221): every tab of the file viewer has Copy path, a picture tab also Copy picture; in the Results tab, right-click a picture to copy it, copy its path or show it in its folder; in the Queue tab, right-click a run to open its log, copy the log's path or show it in its folder.
+
+## 1.40.0
+
+- **Copy path** beside **Open folder** in the Results tab puts the folder shown's full path on the clipboard and says so in the status line (#85).
+
+## 1.39.0
+
+- **Try the sample** makes the sample's frames in AstroProc's own folder the first time, as the run's first step, with the tool's own Python (#336): the sample library is no longer kept in the repository or the download. A run can now have commands that go before the tool's own (`before`), and stops if one fails.
+
+## 1.38.0
+
+- The tool's own settings are on the Settings tab, not the Run tab (#843): an option that only sets one of the tool's settings for a run, such as lunarproc's `--colour` or planetproc's `--drizzle`, is left off the Run tab's tool options. The **Settings** box there names each one, and a value given one of them on the Run tab in an earlier version is named as no longer passed until you press **Forget**. Runs already in the queue, and the command line, are as before.
+
+## 1.37.0
+
+- A simpler run panel (#842): during a run the pane shows the stage chips, the progress bar and one row with **Full log**, the number of warnings so far and the tool's latest line. The full log is folded away until you press **Full log** (or **Ctrl+L**), and AstroProc remembers whether you left it open. Opened on any tab, the log gets its room there; the focus view opens it too.
+
+## 1.36.1
+
+- The Results tab's summary names the light groups a run calibrated with a synthetic flat (`calibrate.synthetic_flat`, #330), marked approximate.
+
+## 1.36.0
+
+- Compare two runs of one target (#213): **Compare…** in the Results tab (it was Compare settings…) now shows a picture of each run over the other, with a line you drag or a slider to see one or the other, or **Side by side**, above the settings that differ. Each run starts on its cover, and the other on its picture of the same name. In the gallery, a tile's **Compare with another run…** opens it for the tile's newest run.
+
+## 1.35.0
+
+- A results gallery (#80): **Gallery** in the Results tab shows one 200 px tile per session (a target on a night, or a capture) with its cover picture, target, date and tool, filtered by tool, target and date. A tile opens its newest run in **Folders**, and its menu lists the earlier runs. The cover is the picture you chose with **Use as cover**, else the tool's, else the tool's usual main picture. The tab opens on the view you used last.
+
+## 1.34.1
+
+- **Fix** ([#850](https://github.com/mayersjd/AstroProc/issues/850)): on Windows, the CPU and memory in the status bar no longer counts the console host, the Python launcher (`py.exe`) a `.venv`'s `python.exe` launcher, or any other launcher that starts the real Python with its own arguments (its own console host aside), as worker processes, so a run with 2 workers says 2, not 4. Their use is still added in.
+
+## 1.34.0
+
+- Star a run you want to keep (#220): **Star run** beside its note in the Results tab keeps a star in `starred.txt` in the run's folder, Latest runs marks it, and **Starred only** lists every starred run, however old.
+
+## 1.33.1
+
+- **Set up environment…** installs a tool's `requirements.lock` when it has one, the same versions as the one-click setup, so every `.venv` is built alike (#240). The program is built again when astrogui's lock file changes.
+
+## 1.33.0
+
+- More room for the log during a run (#136). The Run tab's options fold away while a run goes, with **Show options** to bring them back; picking another tool shows its options too, so another run can still be set up and added to the queue. **View ▸ Focus on the run** (Ctrl+Shift+F) hides the tool list and gives the log most of the window; the tabs and the Queue stay, and it ends by itself when the queue has finished.
+
+## 1.32.0
+
+- A menu bar (File, Tools, Help) in place of the toolbar. The help opens in a window of its own (Help ▸
+User guide, F1) instead of a tab. Reload tools (F5) and the toolbar's Open results folder are gone:
+AstroProc reads the tools when it starts, and the Results tab has its own Open folder. The Planner tab is
+greyed unless the planner is the tool picked. Ctrl+1 to Ctrl+7 go to the tabs, and Ctrl+Q quits. Closes #137.
+
+## 1.31.0
+
+- A file viewer: a result's files open inside AstroProc, one window with a tab for each. Pictures keep the
+zoom, pan and arrow keys; 16-bit and 32-bit TIFF and FITS pictures are stretched for display, with a FITS
+file's header beside it; GIFs and MP4s play; JSON shows as a tree, Markdown and HTML as pages, text and logs
+with Find; SER, NPY and NPZ files get a summary. A CSV can be edited and saved, changing only the edited
+cells (a .bak keeps the file as it was); one a run is still writing opens read-only. numpy and astropy are
+now among AstroProc's requirements. Closes #81.
+
+## 1.30.67
+
+- Split the docs link and the buttons out of showing a step of the tour; the tour shows the same steps (#104).
+
+## 1.30.66
+
+- Split making a setting's list of choices and its text box out of making its editor; the Settings tab shows the same editors (#104).
+
+## 1.30.65
+
+- Split showing a value in a setting's editor out of resetting one setting to its default; it resets the same (#104).
+
+## 1.30.64
+
+- Split why a tool's settings can't be edited and finding its editing state out of choosing a tool on the Settings tab; it shows the same (#104).
+
+## 1.30.63
+
+- Split walking a run folder out of the Results tab's scan; it finds the same pictures and files (#104).
+
+## 1.30.62
+
+- Split checking a queued run's tool and gathering what earlier runs say about timing out of starting the run; runs start the same (#104).
+
+## 1.30.61
+
+- Split listing the documents out of rebuilding the Help tab's list; it lists the same documents (#104).
+
+## 1.30.60
+
+- Split the count of differing settings and the note on where they come from out of comparing two runs; the dialog shows the same (#104).
+
+## 1.30.59
+
+- Split finding the screen a window mostly covers and keeping it on that screen out of fitting windows to the screen; windows open in the same place (#104).
+
+## 1.30.58
+
+- Split the handling of one key out of learning site names and coordinates for a shared bundle; it learns the same (#104).
+
+## 1.30.57
+
+- Split reading a cover file and checking the picture it names out of finding a run's cover; it finds the same covers (#104).
+
+## 1.30.56
+
+- Split the pictures, other files and time taken lines out of the Results tab's run summary; it writes the same summary (#104).
+
+## 1.30.55
+
+- Split the chosen and couldn't-choose wording out of the image-scale setup note; it writes the same notes (#104).
+
+## 1.30.54
+
+- Split the console's general help and a command's help out of its help lookup; it shows the same help (#104).
+
+## 1.30.53
+
+- Split the wording of the "pick up where AstroProc stopped" question out of the queue; it asks the same (#104).
+
+## 1.30.52
+
+- Split the planner's nights table rows out of the plan view; it shows the same nights (#104).
+
+## 1.30.51
+
+- Split the optics history dialog's reload into smaller steps; it shows the same setups and note (#104).
+
+## 1.30.50
+
+- Split the Gear tab's clean-up after removing a part; it leaves the same setups and folders (#104).
+
+## 1.30.49
+
+- Split how the Gear tab fills a setup's camera, optic, accessory and mount choices; it offers the same choices (#104).
+
+## 1.30.48
+
+- Split the choose dialog's filter into smaller steps; it shows the same items (#104).
+
+## 1.30.47
+
+- Split how the frame browser reads one light from manifest.csv; it reads the same frames (#104).
+
+## 1.30.46
+
+- Split how AstroProc finds the way to start a tool into smaller steps; it finds the same one (#104).
+
+## 1.30.45
+
+- Split how the console puts a command's plain values on its positional option; it reads commands the same (#104).
+
+## 1.30.44
+
+- Internal: importing settings reads the file, and asks about another tool's settings, in their own methods, with no change in what it does (part of #104).
+
+## 1.30.43
+
+- Internal: the Planner's check for a changed planning tool, and its note when there is none, each have their own helper, with no change in what it does (part of #104).
+
+## 1.30.42
+
+- Internal: what the main window shows of a finished run's results is its own method, with no change in what it does (part of #104).
+
+## 1.30.41
+
+- Internal: the optics history window's findings, baseline and sessions table each have their own helper, with no change in what it shows (part of #104).
+
+## 1.30.40
+
+- Internal: the Add photos dialog makes its copy plan, and the reason it can't, in its own method, with no change in what it shows (part of #104).
+
+## 1.30.39
+
+- Internal: the Choose dialog builds each row of its list in its own method, with no change in the list (part of #104).
+
+## 1.30.38
+
+- Internal: the console sets job options through a table and two small helpers, with no change in what a command line does (part of #104).
+
+## 1.30.37
+
+- Internal: the packaged program's self-test checks its icons and writes its report in their own helpers, with no change in its output (part of #104).
+
+## 1.30.36
+
+- Internal: the frame browser's class changes are made in their own helper, with no change in what is written (part of #104).
+
+## 1.30.35
+
+- Internal: tool discovery reads its cache, and decides whether a tool's cached answer fits, in their own helpers, with no change in the tools found (part of #104).
+
+## 1.30.34
+
+- Internal: the gear readout's measured scale lines are built by their own helpers, with no change in the lines (part of #104).
+
+## 1.30.33
+
+- Internal: the disk space count's test for folders to skip is its own helper, with no change in the counts (part of #104).
+
+## 1.30.32
+
+- Split the support bundle's scrubbing of JSON into smaller steps; it scrubs the same (#104).
+
+## 1.30.31
+
+- Split the frames dialog's list filling into smaller steps; it lists the same (#104).
+
+## 1.30.30
+
+- Split the Gear tab's field greying into smaller steps; it greys the same fields (#104).
+
+## 1.30.29
+
+- Split the Gear tab's form-field maker into smaller steps; it makes the same fields (#104).
+
+## 1.30.28
+
+- Split the Run tab's job building into smaller steps; it builds the same jobs (#104).
+
+## 1.30.27
+
+- Split the Run tab's short tool description into smaller steps; it shortens the same (#104).
+
+## 1.30.26
+
+- Split the planner's Save to library step into smaller steps; it saves the same runs (#104).
+
+## 1.30.25
+
+- Split the planner's framing preview into smaller steps; it shows the same (#104).
+
+## 1.30.24
+
+- Split a job's description (its name in the queue and its tooltip) into smaller steps; it reads the same (#104).
+
+## 1.30.23
+
+- Split the Results tab's run summary and stage list into smaller steps; they read runs the same (#104).
+
+## 1.30.22
+
+- Split the job runner's main step into smaller steps; jobs run the same (#104).
+
+## 1.30.21
+
+- Split the history chart's drawing into smaller steps; it draws the same (#104).
+
+## 1.30.20
+
+- Split the queue panel's list refresh and its button states into small steps; the queue tab looks and behaves exactly as before (#104).
+
+## 1.30.19
+
+- Split the frame browser's frame description into smaller helpers (no change in behaviour).
+
+## 1.30.18
+
+- Window layout: the wrapping row layout's placement is split into packing items into lines, sharing a line's spare width and laying out one line (#104); nothing visible changes.
+
+## 1.30.17
+
+- Settings import: the check of a value against its setting is split into a choice check and a kind check (#104); the same values are accepted, with the same messages.
+
+## 1.30.16
+
+- Gear tab: the values worked out under a part's fields (pixel and sensor size, focal ratio, a setup's scale, a filter's band) each come from their own function (#104); nothing visible changes.
+
+## 1.30.15
+
+- Run tab: the checks before a run (its folder, required options, settings that can't be used, overwrite) are split into one method each (#104); nothing visible changes.
+
+## 1.30.14
+
+- Settings tab: the filter's work on each section and its "no setting matches" message are split out (#104); nothing visible changes.
+
+## 1.30.13
+
+- Bug report: finding a run's report.json files is split into small steps (#104); the zip holds the same reports.
+
+## 1.30.12
+
+- Gear tab: a field's value is read through a table by kind in place of a chain of ifs (#104); nothing visible changes.
+
+## 1.30.11
+
+- Run tab: the option field builder `_field` split into a tick box, a choice list and a text box (#104); nothing visible changes.
+
+## 1.30.10
+
+- Run tab: `set_tool` split into the empty tab, the title, the error box, the input hint and the command lists (#104); nothing visible changes.
+
+## 1.30.9
+
+- Choosing targets: the list run's reader split into reading stderr, parsing a line and passing events on (#104); nothing visible changes.
+
+## 1.30.8
+
+- Gear tab: `refresh_offers` split into reading the runs, finding the offers and drawing one row (#104); nothing visible changes.
+
+## 1.30.7
+
+- Results tab: `show_folder` split into the cover, the thumbnails and the counts (#104); nothing visible changes.
+
+## 1.30.6
+
+- Split how the main window lists the tools it found (`ui/main_window._fill_tools`) into steps for the tool list, the line under it and the questions asked once at start (complexity 27 to 10); the window shows the same as before (#104).
+
+## 1.30.5
+
+- Split how the Planner tab fills itself in when the planner starts (`ui/planner_panel._show_hello`) into steps for the gear, the framing and the sky list (complexity 24 to 10); the tab fills in the same as before (#104).
+
+## 1.30.4
+
+- Split what the Run tab updates when the command changes (`ui/run_panel._command_changed`) into steps for the review box, the option rows, the Choose button and the command's description (complexity 23 to 7); the tab shows the same as before (#104).
+
+## 1.30.3
+
+- Split the Site tab's status refresh (`ui/site_panel._status`) into the line that describes the site and the step that enables its buttons (complexity 23 to 10); the tab shows the same text and buttons as before (#104).
+
+## 1.30.2
+
+- Split how a queued job becomes command-line arguments (`core/jobs.build_args`) into a table of the flags a job may pass and one step that adds each (complexity 23 to 10); every job runs with the same arguments as before (#104).
+
+## 1.30.1
+
+- Split the help-text reader (`core/helpparse.parse_help`) into the steps that start, close and type each argument (complexity 27 to 8); the Run tab reads every tool's options as before (#104).
+
 ## 1.30.0
 
 - **Add photos…** in the Run tab copies photos from a camera card or another folder into the photo library, into the folders the tools look for ([#479](https://github.com/mayersjd/AstroProc/issues/479)). You choose the files, say what they are (lights, darks, flats, bias or dark flats) and name the target; nights come from the files' times, noon to noon. Files are copied, never moved or changed; a file already there is skipped, and a different one with the same name gets a new name, so nothing is overwritten.

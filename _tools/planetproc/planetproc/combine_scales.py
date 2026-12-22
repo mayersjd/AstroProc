@@ -55,14 +55,14 @@ def units(results, combined) -> list[tuple[dict, dict]]:
     for rec, res in results:
         if res.get("status") == "ok" and rec["id"] not in inside:
             out.append((rec, res))
-    keep = []
-    for rec, res in out:
-        lin = res.get("linear") or {}
-        note = str((res.get("post") or {}).get("note") or "")
-        if not lin.get("stack") or note.startswith("overexposed") or _mid(rec) is None:
-            continue
-        keep.append((rec, res))
-    return keep
+    return [(rec, res) for rec, res in out if _combinable(rec, res)]
+
+
+def _combinable(rec: dict, res: dict) -> bool:
+    """A result with a linear stack and a time, that isn't overexposed."""
+    lin = res.get("linear") or {}
+    note = str((res.get("post") or {}).get("note") or "")
+    return bool(lin.get("stack")) and not note.startswith("overexposed") and _mid(rec) is not None
 
 
 def candidates(units_, cfg) -> list[list[tuple[dict, dict]]]:
@@ -127,16 +127,20 @@ def measure(group) -> list[dict]:
         d = S.disc(a)
         if d is None or d["diameter"] < 12:
             continue
-        a = _bg(a, d)
-        lum = a.mean(axis=2) if a.ndim == 3 else a
-        inner = S.disc_mask(a.shape, d, grow=0.8) > 0.5
-        level = float(np.median(lum[inner])) if inner.any() else 0.0
-        nl = None if n is None else (n.mean(axis=2) if n.ndim == 3 else n)
-        rel = float(np.std(nl[inner])) / level if (nl is not None and level > 0) else None
-        sigma = float((res.get("post") or {}).get("psf_sigma_px") or 0) or 1.5 * float(res["linear"].get("scale") or 1)
-        out.append({"rec": rec, "res": res, "image": a, "noise": n, "disc": d, "sigma": sigma, "rel_noise": rel,
-                    "channels": 1 if a.ndim == 2 else a.shape[2], "mid": _mid(rec)})
+        out.append(_measured_stack(rec, res, _bg(a, d), n, d))
     return out
+
+
+def _measured_stack(rec: dict, res: dict, a, n, d: dict) -> dict:
+    """One stack (image a with its background off, noise n, disc d) with its blur and relative noise."""
+    lum = a.mean(axis=2) if a.ndim == 3 else a
+    inner = S.disc_mask(a.shape, d, grow=0.8) > 0.5
+    level = float(np.median(lum[inner])) if inner.any() else 0.0
+    nl = None if n is None else (n.mean(axis=2) if n.ndim == 3 else n)
+    rel = float(np.std(nl[inner])) / level if (nl is not None and level > 0) else None
+    sigma = float((res.get("post") or {}).get("psf_sigma_px") or 0) or 1.5 * float(res["linear"].get("scale") or 1)
+    return {"rec": rec, "res": res, "image": a, "noise": n, "disc": d, "sigma": sigma, "rel_noise": rel,
+            "channels": 1 if a.ndim == 2 else a.shape[2], "mid": _mid(rec)}
 
 
 def choose(stacks, cfg) -> tuple[dict | None, list, list]:

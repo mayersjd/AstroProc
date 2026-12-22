@@ -144,17 +144,24 @@ def in_field(wcs, shape: tuple[int, int], max_objects: int = 40, min_size_px: fl
     turn = 1.0 if ((east - north) % 360) < 180 else -1.0       # east counter-clockwise from north (sky as seen)
     out = []
     for o, (x, y) in zip(cand, xy, strict=True):
-        if not (-margin_px <= x < w + margin_px and -margin_px <= y < h + margin_px):
-            continue
-        maj = o.maj_arcmin / scale if math.isfinite(o.maj_arcmin) else 0.0
-        mn = (o.min_arcmin / scale if math.isfinite(o.min_arcmin) else maj)
-        if maj < min_size_px and not (o.messier or o.common):
-            continue
-        pa = o.pa_deg if math.isfinite(o.pa_deg) else 0.0
-        out.append({"obj": o, "x": float(x), "y": float(y), "maj_px": float(maj), "min_px": float(mn),
-                    "angle_deg": float((north + turn * pa) % 360)})
+        if -margin_px <= x < w + margin_px and -margin_px <= y < h + margin_px:
+            d = _placed(o, x, y, scale, north, turn, min_size_px)
+            if d is not None:
+                out.append(d)
     out.sort(key=lambda d: _priority(d["obj"], scale))
     return out[:max_objects]
+
+
+def _placed(o, x: float, y: float, scale: float, north: float, turn: float, min_size_px: float) -> dict | None:
+    """An object on the picture: its size (pixels) and the major axis' direction; None for a galaxy smaller
+    than min_size_px that has neither a name nor a Messier number."""
+    maj = o.maj_arcmin / scale if math.isfinite(o.maj_arcmin) else 0.0
+    mn = (o.min_arcmin / scale if math.isfinite(o.min_arcmin) else maj)
+    if maj < min_size_px and not (o.messier or o.common):
+        return None
+    pa = o.pa_deg if math.isfinite(o.pa_deg) else 0.0
+    return {"obj": o, "x": float(x), "y": float(y), "maj_px": float(maj), "min_px": float(mn),
+            "angle_deg": float((north + turn * pa) % 360)}
 
 
 def _sep(ra1, dec1, ra2, dec2) -> float:

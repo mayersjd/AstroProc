@@ -3,6 +3,30 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.14.2
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
+## 1.14.1
+
+- **Integrating nights holds less memory** (#328). On three 2-megapixel stacks the integration's peak falls from about 310 bytes a pixel to about 190. At 3000 px wide it falls from 247 to 168, about 4 GB less on a 24-megapixel sensor. Each stack's own arrays are let go before the next is read. The sums and the brightest value are added to in place, and the colour vignetting is taken out in place. A polynomial sky is drawn in bands of rows, and the sums are let go before the files are written. The results are byte for byte the same. `unit_check.py` measures the peak.
+
+## 1.14.0
+
+- **Local normalization per frame** (#331, with astrocore 1.31): `stack.local_normalization` = `plane`, `quadratic` or `smooth` matches each frame's sky to the reference frame's place by place before stacking, so a gradient that moves during the night (the Moon rising, twilight) averages out instead of leaving a trace; `off` (the default) keeps one offset per colour, as before. The stack's `report.json` and log say how much the frames' gradients differed. The synthetic check stacks a night with it. Results change only with the setting on.
+
+## 1.13.0
+
+- **A synthetic flat when there are no flats** (#330, with astrocore 1.30): `calibrate.synthetic_flat` (off by default) fits the vignetting to the lights' own sky for a night with no flats and divides by it, leaving the sky's gradient for the finish. It is marked approximate in the calibration log, `calibration.json`, each stack's `report.json` (`flat`: "synthetic") and `stacks.csv`. Results change only with the setting on.
+
+## 1.12.0
+
+- **Field flatness map** (#329, with astrocore 1.29): each stack's folder gains `flatness.png`, star size by zone across the field with tilt or field curvature (back focus) named, and `flatness_corners.jpg`, the corners, edges and centre at full size side by side; `report.json` → `flatness` and a log line per stack. Results unchanged.
+
+## 1.11.2
+
+- Older CHANGELOG entries that described particular capture nights (targets, lenses, telescope stacks) are reworded to say only what changed in the tool; no code or result changes (#141).
+
 ## 1.11.1
 
 - **Fix** ([#47](https://github.com/mayersjd/AstroProc/issues/47)): a later stage run with `--overwrite` continues in the newest run folder, but the log said "new run folder; reusing earlier stages from" that same folder. It now says "continuing in <folder>; reusing its earlier stages". A run in a new folder logs as before. Text only: results are unchanged. Needs astrocore 1.27.35.
@@ -168,8 +192,8 @@ Needs astrocore 1.1.5. Results elsewhere are unchanged.
 
 - **Row banding removed from each frame before stacking** (astrocore 0.13, `stack.deband_frames`,
   on): 0.15 removed what was left of it in the finished picture; now each frame's rows are evened
-  out before the frames are added, so undithered frames that drifted along the rows (the M45
-  telescope nights) no longer stack it into streaks. Only frames whose rows clearly stand out from
+  out before the frames are added, so undithered frames that drifted along the rows no longer
+  stack it into streaks. Only frames whose rows clearly stand out from
   their noise are changed. The stack log says how many; `frame_banding` in each stack's report.
 - **Each frame's focal length** (`stacks/focal_lengths.csv`: frame, group, time, scale to the
   reference, focal length): from how much its stars had to be scaled to line up with the stack's
@@ -181,19 +205,19 @@ Needs astrocore 1.1.5. Results elsewhere are unchanged.
 
 ## 0.15.0 — short stacks aligned, colour corners, row banding
 
-- **Short stacks aligned**: three of the M42 telescope stacks (6-8 frames, spread over several
+- **Short stacks aligned**: short stacks (6-8 frames, spread over several
   pointings, so usable over only a quarter to half of their field) were left out as "too few
   stars": star detection measured the noise with the unusable part counted as zeros and found
   nothing. Now it measures it where the stack is usable (astrocore 0.12), and a stack with fewer
   than the usual 8 matches is accepted with 4 when a stack of the same night agrees on its
-  rotation and scale (`aligned_by: "same night"` in the report). All three are now used.
+  rotation and scale (`aligned_by: "same night"` in the report), so such stacks are now used.
 - **Colour vignetting** (`integrate.colour_vignetting`, on): each stack's colour change from the
-  middle of the field to its edge (a flat from another night: on the 200 mm M42 nights the sky is
-  0.9-1.7 % redder in the corners) is measured on the sky and divided out before the stacks are
+  middle of the field to its edge (a flat from another night can leave the corners of the sky
+  around 1-2 % redder) is measured on the sky and divided out before the stacks are
   combined; green, and so the brightness, untouched. Report: `colour_vignetting` per stack.
   (0.14's finish already hid the pink corner in the pictures; this fixes it in the linear data.)
-- **Row banding that changes along the row** (astrocore 0.12's finish): the horizontal streaks of
-  the M45 telescope picture (3 s frames, undithered, drifted along the rows).
+- **Row banding that changes along the row** (astrocore 0.12's finish): the horizontal streaks left
+  by short, undithered frames that drifted along the rows.
 - Needs astrocore 0.12.
 
 ## 0.14.0 — a cleaner, darker finish
@@ -204,16 +228,16 @@ grainier and blotchier sky, black specks, and stars in solid, clipped colours. W
 - **`natural` is new**: the sky about 14-18 of 255 (it was 33) and clean -- where there is only sky,
   brightness and colour are averaged out (`finish.background_smoothing`, `sky_smoothing_px`,
   `sky_grain`); the black specks are gone; faint nebulosity and galaxy arms keep their
-  brightness above the darker sky (`finish.stretch_level`). On M42, M31 and M45 (200 mm) the
-  sky's grain fell 2-3x and its blotches 2x.
+  brightness above the darker sky (`finish.stretch_level`). On test targets the sky's grain
+  fell 2-3x and its blotches 2x.
 - **Stars**: in their true (pale) colour by default (`finish.star_colour = "true"`), without the
   saturation boost (`finish.star_saturation`), cores fading to white; small stars lose their
   red/blue fringes. Stars with a clipped colour channel: 10-20 % -> 1-2 %.
-- **Edge tints**: a colour tint along a frame edge (the red strip on the M45 and M31 200 mm
-  pictures) is removed with the sky (`finish.background_colour_detail`).
+- **Edge tints**: a colour tint along a frame edge (such as a red strip along one side)
+  is removed with the sky (`finish.background_colour_detail`).
 - **Colour balance**: stars inside a bright nebula are no longer trusted; with too few others, the
-  balance this camera gave with its other optics is used (the M42 telescope picture's teal core
-  and the cyan Pleiades stars came from 72 stars mostly inside M42's glow).
+  balance this camera gave with its other optics is used (a balance taken from stars mostly
+  inside a nebula's glow had turned the nebula's core teal and the field's stars cyan).
 - `eye` is no longer made by default (`natural` now shows stars the same way); add it with
   `finish.looks`.
 - Needs astrocore 0.11. Only the finish changed: `run --from finish` re-finishes every target in
@@ -278,14 +302,14 @@ grainier and blotchier sky, black specks, and stars in solid, clipped colours. W
 ## 0.10.0 — no more colour blotches in the sky
 
 - **Large colour blotches in the faint sky** (red, green and blue patches a few hundred pixels
-  across, as in the 200 mm M42) are faded: `finish.sky_colour` = `compare` (default: the colour all
+  across) are faded: `finish.sky_colour` = `compare` (default: the colour all
   nights agree on is kept, colour that changes from night to night is faded), `smooth` (faded where
   the sky has no brightness to carry colour; used for single-night targets), `neutral` (stronger) or
   `keep`. The comparison is measured while integrating (`maps.npz`), so re-run `--from integrate`.
 - **Integration no longer copies one night's sky colour onto the others**: each stack's brightness is
   still matched to the reference with a smooth surface, but its colour only with a quadratic
   (`integrate.colour_match`). Before, the combined picture's large-scale colour was the reference
-  night's (0.9 correlation on the 200 mm M42), so adding nights didn't even it out.
+  night's (closely correlated with it), so adding nights didn't even it out.
 - **Photometric colour for wide fields**: Gaia is asked for in ~1.25-degree cones (a 200 mm field
   needs ~20), each answered in seconds, instead of one cone the servers took minutes over; the
   wait per request is 120 s.
@@ -304,8 +328,8 @@ grainier and blotchier sky, black specks, and stars in solid, clipped colours. W
     "from the preset" and still win when given.
   - `report.json` of each finish lists the options used.
 - **Your own processing is left alone**: folders named like "Manual Processing", "Edits", "Exports",
-  "Final", "Backup" or "Temp" are not searched for targets (`general.skip_folders`). 0.8 took the DSS
-  results in `Manual Processing\M42 …` (JPEG/TIFF) for targets and made a second, partial set of
+  "Final", "Backup" or "Temp" are not searched for targets (`general.skip_folders`). 0.8 took hand-processed
+  results in such a folder (JPEG/TIFF) for targets and made a second, partial set of
   combined folders. Two target folders with the same name: the top-level one is used, with a warning.
 - **Gaia mirrors**: photometric colour asks VizieR's mirrors (Harvard, Pune, Tokyo) when Strasbourg
   doesn't answer, and stops asking for the rest of the run when none does.
@@ -371,15 +395,15 @@ grainier and blotchier sky, black specks, and stars in solid, clipped colours. W
 ## 0.5.0 — colour and noise fixes
 
 - Sky neutralisation on a smoothed copy, repeated after noise reduction
-  (fixes a red cast on faint fields such as M45).
+  (fixes a red cast on faint fields).
 - Noise reduction measures the noise per scale and smooths colour linearly at
   low signal, with a large-scale sky colour average and dark-speck fill
-  (cleaner M78).
+  (a cleaner faint nebula).
 - Row/column banding removal checked against a diagonal null (no false fixes).
 - Colour balance remembered per camera + optics (`colour_balance.json`) and
   used for fields with unusual stars.
 - Integration: saturation weighting and a wider edge feather (fewer streaks
-  and seams at 200 mm).
+  and seams in wide fields).
 
 ## 0.4.0 — "eye" star colours
 

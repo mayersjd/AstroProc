@@ -66,6 +66,59 @@ class Alignment:
         self.ref, self.star_m, self.method, self.nmatch = ref, star_m, method, nmatch
 
 
+def _fastest_system(systems: list[dict]) -> dict:
+    """The system whose bright object moves fastest against its stars, among those long enough to tell (5 min,
+    3 frames); without any, the one with most frames."""
+    timed = [sd for sd in systems if sd["speed"] is not None and sd["span"] >= 5 and len(sd["frames"]) >= 3]
+    if timed:
+        return max(timed, key=lambda sd: (sd["speed"], len(sd["frames"])))
+    return max(systems, key=lambda sd: (len(sd["frames"]), sd["span"]))
+
+
+def _clearly_slower(sd: dict, main_s: dict, v_main: float) -> bool:
+    """A system whose bright object clearly moves slower than the comet's: a different object."""
+    if sd["speed"] is None:
+        return False
+    return sd["span"] >= 5 and sd["speed"] < 0.4 * v_main and \
+        (v_main - sd["speed"]) * sd["span"] >= max(3.0, 4 * max(sd["rms"] or 0, main_s["rms"] or 0))
+
+
+
+def _ring_level(r: dict, r_in: float, r_out: float) -> float:
+    """A frame's mean coma level in the ring from r_in to r_out (NaN when the ring is too narrow or the core
+    is saturated out into it)."""
+    pr = np.asarray(r["profile"], np.float64)
+    seg = pr[int(r_in):int(math.ceil(r_out))]
+    seg = seg[np.isfinite(seg)]
+    return float(np.mean(seg)) if seg.size >= 2 and r["comet"]["r_sat"] < r_in else float("nan")
+
+
+def _ring_scales(ring: dict, s_ref: float, good: list[str]) -> dict:
+    """Each frame's scale to the reference from their ring levels, where both were measured."""
+    k = {}
+    for p in good:
+        if math.isfinite(ring[p]) and ring[p] > 0 and math.isfinite(s_ref) and s_ref > 0:
+            k[p] = s_ref / ring[p]
+    return k
+
+
+def _rotation_trend(tf: np.ndarray, rf: np.ndarray, wf: np.ndarray) -> np.ndarray:
+    """A straight line of rotation against time (weights wf), refitted up to five times without the frames
+    more than 4 robust sigmas off it; flat at the median when all times are the same."""
+    use = np.ones(len(tf), bool)
+    cr = None
+    for _ in range(5):
+        cr = np.polyfit(tf[use], rf[use], 1, w=wf[use]) if np.ptp(tf[use]) > 0 else \
+            np.array([0.0, float(np.median(rf[use]))])
+        dev = np.abs(np.polyval(cr, tf) - rf)
+        sc = 1.4826 * float(np.median(dev[use])) + 1e-4
+        nu = dev <= 4 * sc
+        if (nu == use).all():
+            break
+        use = nu
+    return cr
+
+
 class Night:
     """One night's measured frames while they are aligned: times, stars, comet positions,
     the frames still in (good, in time order) and the ones left out (failed, with why)."""
@@ -120,16 +173,26 @@ class Night:
         win = min(400.0, 15.0 + ls["max_motion_px_min"] / 2 * abs(tmin[q] - tmin[p]))
         mg = ls["min_matches_guided"]
         m1, n1, rms1 = guided_shift(st[p], st[q], self.shape_half, d0, win, tol, mg, nuc[p])
-        if m1 is not None and n1 >= mg and rms1 <= 0.5 * tol and \
-                self._beats_chance(p, q, m1, guided_trials(win, tol, 1, self.shape_half)):
+        if self._guided_ok(p, q, m1, n1, rms1, win, 1):
             return m1, int(n1)
         if scan_rotation:
             rmax = min(30.0, 2.0 + ls["max_rotation_deg_per_hour"] * abs(tmin[q] - tmin[p]) / 60.0)
             rots = np.arange(-rmax, rmax + 0.01, 1.5)
             m1, n1, rms1 = guided_shift(st[p], st[q], self.shape_half, d0, win, tol, mg, nuc[p], rots)
-            if m1 is not None and n1 >= mg and rms1 <= 0.5 * tol and \
-                    self._beats_chance(p, q, m1, guided_trials(win, tol, len(rots), self.shape_half)):
+            if self._guided_ok(p, q, m1, n1, rms1, win, len(rots)):
                 return m1, int(n1)
+        return self._unguided_pair(p, q)
+
+    def _guided_ok(self, p: str, q: str, m, n, rms, win: float, n_rotations: int) -> bool:
+        """Whether a guided match p -> q is good: enough stars, a small scatter, and more stars than
+        chance would give over a search of that window and those rotations."""
+        tol = self.tol
+        return m is not None and n >= self.ls["min_matches_guided"] and rms <= 0.5 * tol and \
+            self._beats_chance(p, q, m, guided_trials(win, tol, n_rotations, self.shape_half))
+
+    def _unguided_pair(self, p: str, q: str):
+        """pair() without a guide: triangle patterns, when both frames have three stars or more."""
+        st, tol = self.st, self.tol
         if st[p]["count"] >= 3 and st[q]["count"] >= 3:
             r = _stars.match(st[p], st[q], tol_px=tol, min_matches=self.unguided_min, scale_range=(0.97, 1.03))
             if r["ok"] and self._beats_chance(p, q, r["m"], unguided_trials(self.shape_half, tol)):
@@ -214,18 +277,14 @@ class Night:
         tf = np.array([tmin[p] for p in firm] + [tmin[bref]])
         rf = np.array([_stars.rotation_of(mats[p]) for p in firm] + [_stars.rotation_of(mats[bref])])
         wf = np.sqrt(np.array([nm[p] for p in firm] + [max(nm.values())], float))
-        use = np.ones(len(tf), bool)
-        cr = None
-        for _ in range(5):
-            cr = np.polyfit(tf[use], rf[use], 1, w=wf[use]) if np.ptp(tf[use]) > 0 else \
-                np.array([0.0, float(np.median(rf[use]))])
-            dev = np.abs(np.polyval(cr, tf) - rf)
-            sc = 1.4826 * float(np.median(dev[use])) + 1e-4
-            nu = dev <= 4 * sc
-            if (nu == use).all():
-                break
-            use = nu
+        cr = _rotation_trend(tf, rf, wf)
         sc_med = float(np.median([_stars.scale_of(mats[p]) for p in firm]))
+        self._rerotate(members, bref, mats, cr, sc_med)
+        return cr
+
+    def _rerotate(self, members: list[str], bref: str, mats: dict, cr, sc_med: float) -> None:
+        """Each frame's stars matched again with the rotation the trend gives at its time (in place)."""
+        tmin = self.tmin
         for p in members:
             if p == bref or p not in mats or not len(self.sxy[p]):
                 continue
@@ -234,7 +293,6 @@ class Night:
                               allow_rotation=False)
             if m1 is not None:
                 mats[p] = m1
-        return cr
 
     def batch_info(self, batches: list[list[str]], link: dict) -> list[dict]:
         """Each batch on its own reference frame, and how the object moves against its stars."""
@@ -338,20 +396,13 @@ class Night:
         """The comet's system: the one whose bright object moves fastest against its stars (a
         comet moves faster than the planets and, of course, the stars), among systems long enough
         to tell. Systems clearly slower are a different object: their frames are left out."""
-        timed = [sd for sd in systems if sd["speed"] is not None and sd["span"] >= 5 and len(sd["frames"]) >= 3]
-        if timed:
-            main_s = max(timed, key=lambda sd: (sd["speed"], len(sd["frames"])))
-        else:
-            main_s = max(systems, key=lambda sd: (len(sd["frames"]), sd["span"]))
+        main_s = _fastest_system(systems)
         v_main = main_s["speed"] or 0.0
         if main_s["speed"] is not None and v_main * main_s["span"] < max(3.0, 3 * (main_s["rms"] or 0)):
             self.notes.append(f"the comet hardly moves against the stars over {main_s['span']:.0f} min "
                               f"({v_main:.2f} px/min): the star and comet stacks will look alike")
         for sd in systems:
-            if sd is main_s or sd["speed"] is None:
-                continue
-            if sd["span"] >= 5 and sd["speed"] < 0.4 * v_main and \
-                    (v_main - sd["speed"]) * sd["span"] >= max(3.0, 4 * max(sd["rms"] or 0, main_s["rms"] or 0)):
+            if sd is not main_s and _clearly_slower(sd, main_s, v_main):
                 sd["not_comet"] = True
                 self.drop(sd["frames"], f"not the comet: this bright object moves {sd['speed']:.2f} px/min against "
                                         f"the stars, the comet {v_main:.2f} (a planet or star used for aiming?)")
@@ -391,8 +442,25 @@ class Night:
         if sc is None or not sc["tried"]:
             return sc, None, None
         self.notes += sc["notes"]
+        self._take_sky_results(al, sc)
+        if len(self.good) < ss["min_frames"]:
+            self.notes.append(f"{len(sc['drop'])} frames don't show the comet")
+            return sc, None, {**self.too_few(), "notes": self.notes}
+        if al.ref in sc["drop"] and not self._new_reference(al, sc):
+            return sc, None, {"status": "too_few_frames", "frames": len(self.good), "failed": self.failed,
+                              "notes": self.notes}
+        self._sky_alignment(al, sc)
+        sky_pre = None
+        if al.ref in sc["wcs"]:
+            sh = res[al.ref]["shape"]
+            sky_pre = (sc["wcs"][al.ref].scaled(2.0, 0.5), (sh[0], sh[1]))
+        return sc, sky_pre, None
+
+    def _take_sky_results(self, al: Alignment, sc: dict) -> None:
+        """The sky checks' remeasured comets, and the frames they found don't show the comet left out (said
+        once, with an example)."""
         for p, new in sc["remeasured"].items():
-            res[p] = new
+            self.res[p] = new
             self.nuc[p] = np.array([new["comet"]["x"], new["comet"]["y"]])
         if sc["drop"]:
             p0 = next(iter(sc["drop"]))
@@ -401,32 +469,29 @@ class Night:
         for p, why in sc["drop"].items():
             self.drop([p], why)
             al.star_m.pop(p, None)
-        if len(self.good) < ss["min_frames"]:
-            self.notes.append(f"{len(sc['drop'])} frames don't show the comet")
-            return sc, None, {**self.too_few(), "notes": self.notes}
-        if al.ref in sc["drop"]:
-            # the reference frame's object wasn't the comet: another frame becomes the reference
-            new_ref = max((p for p in al.star_m),
-                          key=lambda p: (self.st[p]["count"], -abs(self.tmin[p] - self.tmin[al.ref])), default=None)
-            if new_ref is None:
-                return sc, None, {"status": "too_few_frames", "frames": len(self.good), "failed": self.failed,
-                                  "notes": self.notes}
-            inv = np.linalg.inv(_h3(al.star_m[new_ref]))
-            al.star_m = {p: (inv @ _h3(m))[:2] for p, m in al.star_m.items()}
-            sc["sky_m"] = {}                            # expressed on the old reference: not used
-            al.ref = new_ref
-            self.notes.append(f"reference frame is now {Path(al.ref).name}")
+
+    def _new_reference(self, al: Alignment, sc: dict) -> bool:
+        """The reference frame's object wasn't the comet: another frame becomes the reference (the one with
+        most stars, nearest in time), the alignment re-expressed on it. False when no frame is left."""
+        new_ref = max((p for p in al.star_m),
+                      key=lambda p: (self.st[p]["count"], -abs(self.tmin[p] - self.tmin[al.ref])), default=None)
+        if new_ref is None:
+            return False
+        inv = np.linalg.inv(_h3(al.star_m[new_ref]))
+        al.star_m = {p: (inv @ _h3(m))[:2] for p, m in al.star_m.items()}
+        sc["sky_m"] = {}                            # expressed on the old reference: not used
+        al.ref = new_ref
+        self.notes.append(f"reference frame is now {Path(al.ref).name}")
+        return True
+
+    def _sky_alignment(self, al: Alignment, sc: dict) -> None:
+        """Frames aligned through the sky take that alignment; every frame's method and match count."""
         for p, (m, why) in sc["sky_m"].items():
             if p in self.good:
                 al.star_m[p], al.method[p], al.nmatch[p] = np.asarray(m), why, 0
         al.method = {p: al.method.get(p, "stars") for p in al.star_m}
         al.method[al.ref] = "reference"
         al.nmatch = {p: al.nmatch.get(p, 0) for p in al.star_m}
-        sky_pre = None
-        if al.ref in sc["wcs"]:
-            sh = res[al.ref]["shape"]
-            sky_pre = (sc["wcs"][al.ref].scaled(2.0, 0.5), (sh[0], sh[1]))
-        return sc, sky_pre, None
 
     # ----------------------------------------------------------------- 3. the comet's path
 
@@ -532,18 +597,9 @@ class Night:
         rcoma = np.array([res[p]["comet"]["r_coma"] for p in good])
         r_in = float(max(1.5 * np.percentile(rsat, 90), 2.0 * np.median(rhalf), 3.0))
         r_out = float(min(max(2.0 * r_in, r_in + 6), max(np.median(rcoma), r_in + 4)))
-        ring = {}
-        for p in good:
-            pr = np.asarray(res[p]["profile"], np.float64)
-            seg = pr[int(r_in):int(math.ceil(r_out))]
-            seg = seg[np.isfinite(seg)]
-            ring[p] = float(np.mean(seg)) if seg.size >= 2 and res[p]["comet"]["r_sat"] < r_in else float("nan")
+        ring = {p: _ring_level(res[p], r_in, r_out) for p in good}
         exp = {p: _f(self.meta[p]["exposure_s"], 1.0) for p in good}
-        s_ref = ring[ref]
-        k = {}
-        for p in good:
-            if math.isfinite(ring[p]) and ring[p] > 0 and math.isfinite(s_ref) and s_ref > 0:
-                k[p] = s_ref / ring[p]
+        k = _ring_scales(ring, ring[ref], good)
         trans = [k[p] * exp[p] / exp[ref] for p in k]
         t_med = float(np.median(trans)) if trans else 1.0
         for p in good:
@@ -559,25 +615,12 @@ class Night:
                    scales: dict | None = None) -> list[dict]:
         """Per frame: star and comet transforms at full resolution, brightness scale, weight, and
         (scales, from frame_scales) the frame's own scale against the reference."""
-        res, meta, tmin, ls, ref = self.res, self.meta, self.tmin, self.ls, al.ref
+        res, meta, tmin = self.res, self.meta, self.tmin
         nuc_full = {p: 2 * self.nuc[p] + 0.5 for p in self.good}
-        ref_full = nuc_full[ref]
         frames = []
         for p in self.order:
             wgt = 1.0 if self.ss["weights"] == "equal" else 1.0 / max(br["noise_norm"][p], 1e-9) ** 2
-            ms = _dstack.to_full_res(np.asarray(al.star_m[p], np.float64)) if p in al.star_m else None
-            if ms is not None:
-                mc = ms.copy()
-                if ls["align_on"] == "track" and track is not None:
-                    cxp, cyp = track[0], track[1]
-                    tgt = 2 * np.array([np.polyval(cxp, tmin[ref]), np.polyval(cyp, tmin[ref])]) + 0.5
-                    cur = 2 * np.array([np.polyval(cxp, tmin[p]), np.polyval(cyp, tmin[p])]) + 0.5
-                    mc[:, 2] += tgt - cur
-                else:
-                    mc[:, 2] += ref_full - _stars.apply(ms, nuc_full[p][None])[0]
-            else:
-                a = _rotation(float(np.polyval(rot_fit, tmin[p])) if rot_fit is not None else 0.0)
-                mc = np.hstack([a, (ref_full - a @ nuc_full[p])[:, None]])
+            ms, mc = self._frame_transforms(al, p, track, rot_fit, nuc_full)
             c = res[p]["comet"]
             frames.append({
                 "path": p, "group": meta[p]["group"], "time_min": round(tmin[p], 4), "timestamp": meta[p]["timestamp"],
@@ -596,6 +639,26 @@ class Night:
         for f in frames:
             f["w"] = f["w"] / wsum * len(frames)
         return frames
+
+    def _frame_transforms(self, al: Alignment, p: str, track, rot_fit, nuc_full: dict):
+        """Frame p's star transform at full resolution (None when it wasn't aligned on stars) and its
+        comet transform: the star transform shifted to follow the comet's track (or its measured
+        nucleus), else the comet's rotation and nucleus alone."""
+        tmin, ref = self.tmin, al.ref
+        ref_full = nuc_full[ref]
+        ms = _dstack.to_full_res(np.asarray(al.star_m[p], np.float64)) if p in al.star_m else None
+        if ms is None:
+            a = _rotation(float(np.polyval(rot_fit, tmin[p])) if rot_fit is not None else 0.0)
+            return None, np.hstack([a, (ref_full - a @ nuc_full[p])[:, None]])
+        mc = ms.copy()
+        if self.ls["align_on"] == "track" and track is not None:
+            cxp, cyp = track[0], track[1]
+            tgt = 2 * np.array([np.polyval(cxp, tmin[ref]), np.polyval(cyp, tmin[ref])]) + 0.5
+            cur = 2 * np.array([np.polyval(cxp, tmin[p]), np.polyval(cyp, tmin[p])]) + 0.5
+            mc[:, 2] += tgt - cur
+        else:
+            mc[:, 2] += ref_full - _stars.apply(ms, nuc_full[p][None])[0]
+        return ms, mc
 
     def motion(self, al: Alignment, track, have: list[str]) -> dict | None:
         """The comet's motion in the reference frame (full-res px per minute) at the reference time."""

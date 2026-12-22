@@ -9,7 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPalette, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextOption
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QTextEdit,
-                               QVBoxLayout, QWidget)
+                               QToolButton, QVBoxLayout, QWidget)
 
 from ..core.jobs import (EXIT_TEXT, STATUS_FAILED, STATUS_NOTHING, STATUS_PAUSED, STATUS_RUNNING, WARN_ITEM, EventTracker, Job,
                          review_text)
@@ -67,12 +67,15 @@ class ProgressPanel(QWidget):
     copy_error_requested = Signal(object)            # Job: copy its crash's error and stack trace (#241)
     frames_requested = Signal(list)                  # the run folders with frames to check (#202)
     idle_changed = Signal(bool)                      # True: no run shown, the panel is one line
+    log_shown_changed = Signal(bool)                 # the full log opened or folded away (#842)
     help_requested = Signal(str)                     # a guide to show in the Help tab (docs/LIBRARY.md)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.job: Job | None = None
         self.tracker = None
+        self.settings = None             # AstroProc's settings (the main window sets them): the log open or not
+        self._warnings = 0
         lay = QVBoxLayout(self)
         lay.setContentsMargins(6, 4, 6, 4)
 
@@ -109,7 +112,7 @@ class ProgressPanel(QWidget):
         self.cancel_btn = QPushButton("Cancel run")
         self.cancel_btn.setToolTip("Stop this run now (you are asked first)")
         self.cancel_btn.clicked.connect(self.cancel_requested.emit)
-        for b in (self.results_btn, self.log_btn, self.report_btn, self.hold_btn, self.cancel_btn):
+        for b in (self.results_btn, self.hold_btn, self.cancel_btn):
             top.addWidget(b)
         lay.addLayout(top)
 
@@ -200,6 +203,32 @@ class ProgressPanel(QWidget):
         self.nothing_banner.hide()
         self.input_hints: dict[str, tuple[str, str]] = {}      # tool -> (title, what it looks for): the main window
 
+        # At a glance (#842): what runs, how far it has got and whether anything needs you. The tool's own lines
+        # are a click away: the latest one shows beside Full log, with how many warnings there were, and every
+        # line stays in the log file (Open log file, the bug report).
+        self.details = QWidget()
+        dl = QHBoxLayout(self.details)
+        dl.setContentsMargins(0, 0, 0, 0)
+        self.log_toggle = QToolButton()
+        self.log_toggle.setCheckable(True)
+        self.log_toggle.setText("Full log")
+        self.log_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.log_toggle.setArrowType(Qt.ArrowType.RightArrow)
+        self.log_toggle.setToolTip("Every line the tool writes during the run (Ctrl+L)")
+        self.log_toggle.toggled.connect(self._log_toggled)
+        dl.addWidget(self.log_toggle)
+        self.warn_lab = QLabel()
+        self.warn_lab.setStyleSheet(f"color: {WARN_COLOUR};")
+        self.warn_lab.setToolTip("The warnings are in the full log")
+        self.warn_lab.hide()
+        dl.addWidget(self.warn_lab)
+        self.last_line = ElidedLabel(min_width=40, hint_cap=600)
+        self.last_line.setObjectName("muted")
+        dl.addWidget(self.last_line, 1)
+        dl.addWidget(self.log_btn)
+        dl.addWidget(self.report_btn)
+        lay.addWidget(self.details)
+
         # A rich-text box, not a plain-text one: a warning is a bullet with a hanging indent and a little space
         # around it, and a plain-text box ignores both. Lines wrap at the window's edge (anywhere inside a long
         # path with no spaces), so nothing needs the horizontal scroll bar.
@@ -219,8 +248,8 @@ class ProgressPanel(QWidget):
         # the command line (#214): always there, idle or not, so a run can be typed at any time
         self.console = ConsoleLine()
         lay.addWidget(self.console)
-        self._busy_parts = (self.chip_strip, self.bar, self.msg, self.session_lab, self.log, self.results_btn,
-                            self.log_btn, self.report_btn, self.cancel_btn)
+        self._busy_parts = (self.chip_strip, self.bar, self.msg, self.session_lab, self.details, self.results_btn,
+                            self.cancel_btn)
         self._refresh_buttons()
         self._set_idle(True)
 
@@ -239,6 +268,7 @@ class ProgressPanel(QWidget):
         took 40 % of the window."""
         for w in self._busy_parts:
             w.setVisible(not idle)
+        self.log.setVisible(not idle and self.log_toggle.isChecked())
         self.idle_hint.setVisible(idle)
         if idle:
             self.title.setText(IDLE_TITLE)
@@ -247,10 +277,47 @@ class ProgressPanel(QWidget):
             self.banner.hide()
             self.fail_banner.hide()
             self.nothing_banner.hide()
-        self.setSizePolicy(QSizePolicy.Policy.Preferred,
-                           QSizePolicy.Policy.Maximum if idle else QSizePolicy.Policy.Expanding)
-        self.updateGeometry()
+        self._fit_policy()
         self.idle_changed.emit(idle)
+
+    # ---------------------------------------------------------------- the full log, folded or open (#842)
+
+    def log_shown(self) -> bool:
+        return self.log_toggle.isChecked()
+
+    def restore_log_shown(self) -> None:
+        """Open the full log if it was open when AstroProc last closed (folded at first)."""
+        if self.settings is not None:
+            self.log_toggle.setChecked(bool(self.settings.get("full_log", False)))
+
+    def _log_toggled(self, shown: bool) -> None:
+        self.log_toggle.setArrowType(Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow)
+        self.log.setVisible(shown and not self.is_idle())
+        if shown:
+            bar = self.log.verticalScrollBar()
+            bar.setValue(bar.maximum())
+        if self.settings is not None:
+            self.settings.set("full_log", bool(shown))
+        self._fit_policy()
+        self.log_shown_changed.emit(shown)
+
+    def _fit_policy(self) -> None:
+        """Only an open log asks for room; otherwise the panel is as tall as what it shows."""
+        grow = not self.is_idle() and self.log_toggle.isChecked()
+        self.setSizePolicy(QSizePolicy.Policy.Preferred,
+                           QSizePolicy.Policy.Expanding if grow else QSizePolicy.Policy.Maximum)
+        self.updateGeometry()
+
+    def _note_line(self, text: str) -> None:
+        """The latest line beside Full log, and the warnings counted."""
+        if text.startswith(WARN_ITEM) or not text.strip():    # a warning's items stay with it in the full log
+            return
+        if text.startswith("WARNING"):
+            self._warnings += 1
+            n = self._warnings
+            self.warn_lab.setText(f"{n} warning{'s' if n != 1 else ''}")
+            self.warn_lab.show()
+        self.last_line.setText(WARN_PREFIX.sub("", text.strip()))
 
     # ---------------------------------------------------------------- showing a job
     def show_job(self, job: Job, tracker=None, stages: list[str] | None = None) -> None:
@@ -265,6 +332,9 @@ class ProgressPanel(QWidget):
         self.title.setToolTip(job.describe(long=True))
         chip_stages = tracker.stages if tracker else (stages or [])
         self.log.clear()
+        self._warnings = 0
+        self.warn_lab.hide()
+        self.last_line.setText("")
         self._loaded_lines, self._log_states = 0, {}
         # A live job is reloaded from its log file too: clearing without it left a running job's log blank
         # whenever the job was shown again (clicked in the Queue tab), with only new lines appearing.
@@ -498,6 +568,7 @@ class ProgressPanel(QWidget):
         for i, ln in enumerate(lines):
             nxt_item = i + 1 < len(lines) and lines[i + 1].startswith(WARN_ITEM)
             self._append_line(ln, err, nxt_item)
+            self._note_line(ln)
         if at_end:
             self.log.moveCursor(QTextCursor.MoveOperation.End)
             bar.setValue(bar.maximum())
