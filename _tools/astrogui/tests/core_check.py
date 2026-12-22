@@ -506,5 +506,28 @@ for _paths, _word in (([], "drop a folder"), ([str(_dd), str(_dd)], "one folder 
     _f, _why = folder_from_drop(_paths)
     check(_f == "" and _word in _why, f"a drop of {_paths!r} is refused: {_why}")
 
+# ---------------------------------------------------------------- recent and favourite folders, recent targets (#30)
+from astrogui.core import recent  # noqa: E402
+
+_rd = Path(tempfile.mkdtemp(prefix="recent_"))
+_fs = [str(_rd / f"n{i}") for i in range(12)]
+for _f in _fs:
+    Path(_f).mkdir()
+_lst = []
+for _f in _fs:
+    _lst = recent.remember(_lst, _f)
+check(_lst == list(reversed(_fs))[:recent.KEEP], "recent folders: newest first, ten kept")
+_lst = recent.remember(_lst, _fs[5] + os.sep)
+check(_lst[0] == _fs[5] + os.sep and len(_lst) == recent.KEEP and sum(recent.folder_key(x) == recent.folder_key(_fs[5])
+      for x in _lst) == 1, "a folder used again moves to the top, once, whatever its spelling")
+check(len(recent.remember(_fs, "x", keep=0)) == 13, "favourites (keep=0) are all kept")
+check(recent.forget(_lst, _fs[5]) == _lst[1:] and recent.has(_lst, _fs[5]) and not recent.has([], _fs[5]),
+      "forget and has")
+check(recent.remember(_lst, "  ") == _lst, "an empty folder isn't remembered")
+shutil.rmtree(_fs[11])
+check(_fs[11] not in recent.existing(_lst) and _fs[10] in recent.existing(_lst), "a folder that's gone isn't offered")
+_t = recent.remember(["M 42", "Jupiter"], "m  42", key=recent.target_key)
+check(_t == ["m  42", "Jupiter"], "a target typed again in another spelling moves to the top, once")
+
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}"))
 sys.exit(1 if fails else 0)

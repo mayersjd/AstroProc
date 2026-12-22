@@ -177,6 +177,34 @@ check(not w.run_panel.folded and w.run_panel.root.text() == str(lib / "M42"),
       "a folder dropped during a run brings the options back, to queue the next run")
 w.run_panel.set_busy(False)
 app.processEvents()
+# recent and favourite folders on the Run tab (#30)
+from astrogui.core import recent  # noqa: E402
+rp_ = w.run_panel
+rp_._note_recent(str(night))
+rp_._note_recent(str(lib / "M42"))
+rp_.root.setText(str(night))
+rp_.recent_menu.aboutToShow.emit()
+acts = [a for a in rp_.recent_menu.actions() if not a.isSeparator()]
+texts = [a.text() for a in acts]
+check(texts.index("No favourite folders yet") < texts.index("M42") < texts.index(str(Path("M42") / "2026-01-15")),
+      f"Recent lists the recent folders newest first, under the library's name ({texts})")
+next(a for a in acts if a.text() == "Add this folder to favourites").trigger()
+check(w.app_settings.get("favourite_folders") == [str(night)], "Add this folder to favourites marks it")
+rp_.root.setText("")
+rp_.recent_menu.aboutToShow.emit()
+acts = [a for a in rp_.recent_menu.actions() if not a.isSeparator()]
+fav = next(a for a in acts if a.data() == str(night))
+check([a.data() for a in acts].count(str(night)) == 1 and not next(
+      a for a in acts if "favourites" in a.text()).isEnabled(), "a favourite is listed once; with no folder, nothing to mark")
+fav.trigger()
+check(rp_.root.text() == str(night), "picking a folder in Recent sets it")
+rp_.recent_menu.aboutToShow.emit()
+next(a for a in rp_.recent_menu.actions() if a.text() == "Remove this folder from favourites").trigger()
+next(a for a in rp_.recent_menu.actions() if a.text() == "Clear recent folders").trigger()
+check(w.app_settings.get("favourite_folders") == [] and w.app_settings.get("recent_folders") == [],
+      "a favourite can be taken off, and the recent list cleared")
+saved = json.loads((Path(os.environ["ASTROGUI_HOME"]) / "settings.json").read_text(encoding="utf-8"))
+check(saved.get("recent_folders") == [] and "favourite_folders" in saved, "the lists are kept in AstroProc's settings")
 check(w.acceptDrops() and all(entered), "the window takes drags with paths in them")
 check(not w.run_panel.root.acceptDrops(), "the folder box leaves a drop to the window (no file: link typed into it)")
 
@@ -229,6 +257,8 @@ check(w.run_panel.fold_btn.isHidden(), "no Show options button while no run is g
 w.run_panel.run_btn.click()
 q = w.queue
 check(wait(lambda: q.jobs and q.jobs[-1].status == "paused"), "run pauses for review")
+check(recent.has(w.app_settings.get("recent_folders") or [], q.jobs[-1].root),
+      "a run's folder is added to the recent folders (#30)")
 check(wait(lambda: w.progress.banner.isVisible(), 10), "review banner shown")
 check("only: ['M1/2026-01-02', 'M2']" in Path(q.jobs[-1].log_path).read_text(encoding="utf-8"),
       "the run got the chosen --only ids")

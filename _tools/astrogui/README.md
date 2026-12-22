@@ -44,6 +44,9 @@ Its **How to arrange it…** button, and the link in AstroProc settings, open *L
   it. **Choose…**, for tools that offer it, lists what the tool finds there with tick boxes and each
   item's newest results; OK fills the tool's `--only` option with what you ticked [[4](#ref-astrogui-choose)].
   **Whole library** sets the folder back to the photo library so the tool can find everything it recognizes.
+  **Recent** lists your favourite folders and the last ten folders you ran or queued, and marks the folder
+  in the box as a favourite (or takes it off); **Choose…** then lists what is in the one you pick. The
+  lists are kept between starts.
   **Add photos…** copies photos from a camera card or another folder into the library; see below.
   A folder dragged from the file manager and dropped anywhere on the window becomes the folder, ready for
   **Run now** or **Add to queue**; a file, more than one folder or a web link is refused, with a line in
@@ -257,7 +260,8 @@ A live view of the planner, astroplan [[17](#ref-astrogui-live-liveclient)]:
     field (a tenth of its short side up to all of it), that need a mosaic (or fit, or need up to 4 panels), or
     that are too small for it; the list changes at once, and AstroProc remembers the choice.
     **Plan the selected target** does the same as double-clicking: it opens the Target view with its best nights.
-  - **Target:** a target's nights, plan, best-night chart and field with your setups. When your site
+  - **Target:** a target's nights, plan, best-night chart and field with your setups. **Recent**, beside
+    **Plan**, plans one of the last ten targets you planned again. When your site
     has a horizon profile (the Site tab), a *Behind horizon* column shows the hours it hides.
     **Frame this target** opens it in the Framing view with the gear setups' fields over the sky image.
   - **Eclipses:** the eclipses ahead, with a chart of each one you can see.
@@ -420,8 +424,10 @@ stage runs far longer than usual (see *The progress and the log*).
 **Advanced** holds the tools folder and a different Python for one tool, which few need; it starts open
 when either is set. **Open AstroProc's data folder** opens the folder containing profiles, run logs, the queue and window settings.
 
-**About AstroProc**, in the menu beside **Help**, shows AstroProc's version, each tool's version, the
-licence, and links to the guides.
+The title bar shows the version of the whole suite. A release is a plain number, such as 1.5.0. A copy with
+later changes, from `git pull`, says 1.5.0+dev.
+**About AstroProc**, in the menu beside **Help**, shows it too, with the version of each part (the window, the
+shared code and each tool), the licence, and links to the guides.
 
 ## Keyboard
 
