@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.1
+
+- Internal (#333): the stack's per-frame loop is astrocore's (`astrocore.stack.accumulate`, with astrocore 1.31.1); `stack.accumulate` and `stack.exclusion` remain as names for it. The synthetic run's files are identical to before (`dev/compare_runs.py trees`). Results are unchanged.
+
 ## 0.30.0
 
 - `calibrate.synthetic_flat` (#330, with astrocore 1.30, off by default): a night with no flats can use the vignetting fitted to the lights' own sky, marked approximate in the calibration log and `calibration.json`. Results change only with the setting on.

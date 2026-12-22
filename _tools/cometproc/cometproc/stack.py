@@ -45,39 +45,9 @@ from astrocore import stars as _stars
 from astrocore.events import clean, write_json
 from astrocore.render import load_npz, previews, write_fits, write_float
 
-_MASKS: dict[str, np.ndarray] = {}
-
-
 # --------------------------------------------------------------------------- per frame (workers)
 
-def _circle(mask: np.ndarray, x: float, y: float, r: float) -> None:
-    h, w = mask.shape
-    x0, x1 = max(0, int(x - r)), min(w, int(x + r) + 2)
-    y0, y1 = max(0, int(y - r)), min(h, int(y + r) + 2)
-    if x0 >= x1 or y0 >= y1:
-        return
-    yy, xx = np.ogrid[y0:y1, x0:x1]
-    mask[y0:y1, x0:x1] |= (xx - x) ** 2 + (yy - y) ** 2 <= r * r
-
-
-def exclusion(fr: dict, shape: tuple[int, int]) -> np.ndarray | None:
-    """Pixels of this frame (sensor coordinates) to leave out: the comet, and/or the stars."""
-    ex = None
-    for x, y, r in fr.get("excl_circles", []):
-        if ex is None:
-            ex = np.zeros(shape, bool)
-        _circle(ex, x, y, r)
-    sm = fr.get("excl_starmask")
-    if sm and fr.get("m_star") is not None:
-        import cv2
-        m = _MASKS.get(sm)
-        if m is None:
-            _MASKS.clear()
-            m = _MASKS[sm] = load_npz(sm)["mask"].astype(np.float32)
-        inv = cv2.invertAffineTransform(np.asarray(fr["m_star"], np.float64))
-        back = _dstack.warp_mask(m, inv, shape) > 0.25
-        ex = back if ex is None else (ex | back)
-    return ex
+exclusion = _dstack.exclusion            # a frame's comet and/or stars, left out (astrocore.stack.exclusion)
 
 
 def load_frame(path: str, group: str, cal_dir: str, pattern: str | None, fr: dict):
@@ -90,141 +60,10 @@ def load_frame(path: str, group: str, cal_dir: str, pattern: str | None, fr: dic
 
 
 def accumulate(job: dict) -> dict:
-    """deepskyproc's two-pass stack over a chunk of frames, with per-frame exclusions
-    (left out, not counted as saturated) and, in pass 1, optional animation sums.
-
-    job["rows"] = [y0, y1]: only those output rows are warped and summed (a band, so a large
-    sensor's sums fit in memory); the animation sums, from the whole frame, only with the first
-    band."""
-    import cv2
-    full = tuple(job["shape"])
-    h, w = full
-    y0, y1 = job.get("rows") or (0, h)
-    whole = y0 == 0 and y1 == h
-    shape = (y1 - y0, w)
-    pass2 = job["pass"] == 2
-    if pass2:
-        p_sw = np.load(job["sw_file"], mmap_mode="r")
-        p_swx = np.load(job["swx_file"], mmap_mode="r")
-        p_swx2 = np.load(job["swx2_file"], mmap_mode="r")
-        p_n = np.load(job["n_file"], mmap_mode="r")
-    sdt = np.float64 if job.get("precision", "double") == "double" else np.float32
-    sw = np.zeros(shape, np.float32)
-    swx = np.zeros(shape + (3,), sdt)
-    swx2 = np.zeros(shape + (3,), sdt) if not pass2 else None
-    swsat = np.zeros(shape, np.float32) if not pass2 else None
-    swcov = np.zeros(shape, np.float32) if not pass2 else None
-    swex = np.zeros(shape, np.float32) if not pass2 else None
-    ncount = np.zeros(shape, np.uint16) if not pass2 else None
-    nrej = np.zeros(shape, np.uint16) if pass2 else None
-    ntrail = np.zeros(shape, np.uint16) if (not pass2 and job.get("trail_mask")) else None
-    anim = {} if (not pass2 and job.get("anim_scale")) else None
-    kappa = job["clip_sigma"]
-    t_table = None
-    for fr in job["frames"]:
-        # the previous frame's arrays go before the next one is read (else two frames are held at once)
-        mosaic = img = field = use = sat = src = rgb = cov = unsat = exw = good = None   # noqa: F841
-        mosaic, meta, img, field, use = load_frame(fr["path"], fr["group"], job["cal_dir"],
-                                                   job["patterns"].get(fr["group"]), fr)
-        sat = _dstack.raw_level(mosaic, meta) >= job["sat_level"]
-        sat = cv2.dilate(sat.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-        rgb = _dstack.demosaic(img, meta["cfa"])
-        k = np.float32(fr["k"])
-        rgb = (rgb - np.asarray(fr["bg"], np.float32)) * k + np.asarray(job["ref_bg"], np.float32)
-        m_full = np.asarray(fr[job["transform"]], np.float64)
-        src = rgb
-        rgb = _dstack.warp_rows(src, m_full, full, y0, y1, job["interp"])
-        cov = _dstack.mask_rows(field, m_full, full, y0, y1, 0.999)
-        unsat = _dstack.mask_rows(field & ~sat, m_full, full, y0, y1, 0.999)
-        if use is not field:
-            exw = cov & _dstack.mask_rows(field & ~use, m_full, full, y0, y1, 0.001)    # left out (comet or stars)
-            good = unsat & ~exw
-        else:
-            exw = None
-            good = unsat
-        # satellite and plane trails (astrocore.trails): left out of this frame, not counted as saturated
-        tw = _dstack.trail_rows(fr, job, field, m_full, full, y0, y1)
-        if tw is not None:
-            good = good & ~tw
-        if whole or anim is None or fr.get("bin") is None:
-            src = None                                 # the whole frame is needed only for the animation
-        mosaic = img = None
-        wgt = np.float32(fr["w"])
-        if not pass2:
-            g = good.astype(np.float32) * wgt
-            sw += g
-            gx = rgb * g[..., None]
-            swx += gx
-            swx2 += gx * rgb
-            swcov += cov.astype(np.float32) * wgt
-            # saturated only where the frame wasn't left out anyway (a saturated comet centre that is
-            # masked out of the star stack must not count as a saturated star)
-            if exw is not None:
-                swsat += (cov & ~unsat & ~exw).astype(np.float32) * wgt
-                swex += exw.astype(np.float32) * wgt
-            else:
-                swsat += (cov & ~unsat).astype(np.float32) * wgt
-            ncount += good
-            if ntrail is not None and tw is not None:
-                ntrail += (unsat & tw) if exw is None else (unsat & tw & ~exw)
-            if anim is not None and fr.get("bin") is not None:
-                s = job["anim_scale"]
-                size = (max(1, int(w * s)), max(1, int(h * s)))
-                # star-aligned animation: everything but saturation; comet-aligned tail series: stars left out too
-                if whole:
-                    a_rgb, a_good, a_unsat = rgb, good, unsat
-                else:                                  # a band: the animation needs the whole frame
-                    a_rgb = _dstack.warp(src, m_full, full, job["interp"])
-                    a_unsat = _dstack.mask_rows(field & ~sat, m_full, full, 0, h, 0.999)
-                    a_good = a_unsat
-                    if use is not field:
-                        a_cov = _dstack.mask_rows(field, m_full, full, 0, h, 0.999)
-                        a_good = a_unsat & ~(a_cov & _dstack.mask_rows(field & ~use, m_full, full, 0, h, 0.001))
-                ga = (a_good if job["transform"] == "m_comet" else a_unsat).astype(np.float32)
-                a_x = cv2.resize(a_rgb * ga[..., None], size, interpolation=cv2.INTER_AREA)
-                a_w = cv2.resize(ga, size, interpolation=cv2.INTER_AREA)
-                b = int(fr["bin"])
-                if b in anim:
-                    anim[b][0] += a_x * wgt
-                    anim[b][1] += a_w * wgt
-                else:
-                    anim[b] = [a_x * wgt, a_w * wgt]
-        else:
-            # a frame's own noise sets the least deviation that counts as an outlier: noisy frames (short
-            # exposures scaled up) are not thrown out piecemeal just for being noisy
-            floor = max(0.5 * fr["noise_norm"], float(np.mean(fr.get("noise", [0.0]))) * fr["k"])
-            if t_table is None:
-                t_table = _dstack._t_thresholds(kappa)
-            out = np.zeros(shape, bool)
-            for r0 in range(0, shape[0], 256):
-                b = slice(r0, min(shape[0], r0 + 256))
-                x = rgb[b].astype(np.float64)
-                gw = np.where(good[b], wgt, 0.0)[..., None]
-                w_o = np.asarray(p_sw[b], np.float64)[..., None] - gw
-                n_o = np.asarray(p_n[b], np.float64) - good[b]
-                with np.errstate(invalid="ignore", divide="ignore"):
-                    m_o = (p_swx[b] - gw * x) / w_o
-                    v_o = (p_swx2[b] - gw * x * x) / w_o - m_o ** 2
-                    v_o *= (n_o / np.maximum(n_o - 1, 1))[..., None]
-                df = np.clip(n_o - 1, 1, len(t_table) - 1).astype(np.int32)
-                fac = t_table[df] * np.sqrt(1 + 1 / np.maximum(n_o, 1))
-                lim = fac[..., None] * np.maximum(np.sqrt(np.clip(np.nan_to_num(v_o), 0, None)), floor)
-                out[b] = (np.abs(x - m_o) > lim).any(axis=2) & (n_o >= job["min_clip_frames"] - 1)
-            keep = good & ~out
-            g = keep.astype(np.float32) * wgt
-            sw += g
-            swx += rgb * g[..., None]
-            nrej += good & out
-    res = {"sw": sw, "swx": swx}
-    if not pass2:
-        res.update(swx2=swx2, swsat=swsat, swcov=swcov, swex=swex, ncount=ncount)
-        if ntrail is not None:
-            res["ntrail"] = ntrail
-        if anim is not None:
-            res["anim"] = {b: (v[0].astype(np.float32), v[1].astype(np.float32)) for b, v in anim.items()}
-    else:
-        res.update(nrej=nrej)
-    return res
+    """The per-frame loop shared with deepskyproc (astrocore.stack.accumulate), with each frame's exclusions
+    left out (not counted as saturated; their weight in swex), a frame's own noise as the least deviation pass 2
+    clips and, in pass 1 with job["anim_scale"], the animation sums. job["transform"]: "m_star" or "m_comet"."""
+    return _dstack.accumulate({**job, "exclusions": True, "noise_floor": "frame"})
 
 
 # --------------------------------------------------------------------------- fixed sensor pattern
@@ -502,7 +341,7 @@ def _star_stack(cal_dir, calibration_checks, frames, meta, patterns, ref, rep, s
         corridor = np.zeros(shape, bool)
         for f in frames:
             p = _stars.apply(np.asarray(f["m_star"]), np.array([[f["comet"]["x"], f["comet"]["y"]]]))[0]
-            _circle(corridor, p[0], p[1], scale * f["comet"].get("r_bright", f["comet"]["r_coma"]))
+            _dstack._circle(corridor, p[0], p[1], scale * f["comet"].get("r_bright", f["comet"]["r_coma"]))
         sm, nst = star_mask(st_img, valid, ss["star_mask_px"], maps["depth"], ss["star_mask_sigma"])
         np.savez_compressed(sdir / "star_mask.npz", mask=sm, corridor=corridor)
         rep.info(f"{nst} stars found in the star stack; left out of the comet stack")
