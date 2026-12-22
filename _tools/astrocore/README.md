@@ -52,6 +52,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 | `inventory` | Sorting frames into lights, darks, flats and bias, light groups, the calibration plan, contact sheets | deepskyproc, cometproc |
 | `calibrate`, `calib_library` | Master bias, darks and flats, dark scaling, and the calibration library | deepskyproc, cometproc |
 | `calcheck` | Checking flats and dust against the lights | every tool that uses flats |
+| `flatdust` | A library flat's dust that the lights don't have, filled in | deepskyproc, cometproc |
 | `stars` | Finding and matching stars, transforms, aperture photometry | deepskyproc, cometproc |
 | `stack` | The two-pass stack with outlier rejection, fixed-pattern removal and masked trails | deepskyproc, cometproc |
 | `lensmap` | Lens distortion between two framings, measured from their stars | deepskyproc |
