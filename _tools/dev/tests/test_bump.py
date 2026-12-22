@@ -85,6 +85,7 @@ def repo(tmp_path):
     tools = r / "_tools"
     tools.mkdir(parents=True)
     _tool(tools, "eclipseproc", "1.0.1")
+    (tools / "VERSION").write_text("1.4.0+dev\n")
     (tools / "eclipseproc/eclipseproc/cli.py").write_text("x = 1\n")
     (tools / "eclipseproc/tests").mkdir()
     _git(r, "init", "-q", "-b", "main")
@@ -139,3 +140,131 @@ def test_verify_raised_version_needs_its_section(repo):
     (tools / "eclipseproc/eclipseproc/__init__.py").write_text('__version__ = "1.0.2"\n')
     problems = B.verify("main", tools, r)
     assert len(problems) == 1 and "newest section is 1.0.1" in problems[0]
+
+
+# the suite's own version (#898): raised only at a release
+
+def _commit(r: Path, message: str) -> None:
+    _git(r, "add", "-A")
+    _git(r, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", message)
+
+
+def _suite(tools: Path) -> str:
+    return (tools / "VERSION").read_bytes().decode()
+
+
+def _raise(tools: Path, version: str) -> None:
+    """eclipseproc at `version`, with its CHANGELOG section."""
+    (tools / "eclipseproc/eclipseproc/__init__.py").write_text(f'__version__ = "{version}"\n')
+    log = tools / "eclipseproc/CHANGELOG.md"
+    log.write_text(log.read_text().replace("# Changelog\n", f"# Changelog\n\n## {version}\n\n- new\n", 1))
+
+
+@pytest.fixture
+def released(repo):
+    """`repo`, with main at release 1.4.0 (tagged), and a feature branch from it."""
+    r, tools = repo
+    _git(r, "checkout", "-q", "main")
+    (tools / "VERSION").write_text("1.4.0\n")
+    _commit(r, "release")
+    _git(r, "tag", "v1.4.0")
+    _git(r, "checkout", "-q", "-B", "feature")
+    return r, tools
+
+
+def test_the_first_bump_after_a_release_marks_the_suite_dev(tmp_path):
+    (tmp_path / "VERSION").write_bytes(b"1.5.0\r\n")
+    assert B.mark_dev(tmp_path) == "1.5.0+dev" and _suite(tmp_path) == "1.5.0+dev\n"
+    assert B.mark_dev(tmp_path) is None and _suite(tmp_path) == "1.5.0+dev\n", "said once"
+
+
+def test_verify_wants_dev_once_a_tool_moved_past_the_release(released):
+    r, tools = released
+    assert B.verify("main", tools, r) == [] and not B.past_release(tools, r)
+    _raise(tools, "1.0.2")
+    problems = B.verify("main", tools, r)
+    assert len(problems) == 1 and "must say 1.4.0+dev" in problems[0]
+    assert B.past_release(tools, r)
+    B.mark_dev(tools)
+    assert B.verify("main", tools, r) == []
+
+
+def _write_section(tools: Path) -> None:
+    """Replace the line --release leaves to be written."""
+    log = tools / "CHANGELOG.md"
+    log.write_text(log.read_text().replace(B.TO_WRITE, "Better eclipses."))
+
+
+def test_release_takes_the_lowest_version_allowed(released):
+    r, tools = released
+    _raise(tools, "1.0.2")
+    B.mark_dev(tools)
+    assert B.release("", tools, r)[0] == "1.4.1" and _suite(tools) == "1.4.1\n"
+    _raise(tools, "1.1.0")
+    (tools / "VERSION").write_text("1.4.0+dev\n")
+    assert B.release("1.4.1", tools, r)[0] is None and _suite(tools) == "1.4.0+dev\n", "refused: nothing written"
+    assert B.release("", tools, r)[0] == "1.5.0"
+    _write_section(tools)
+    assert B.verify("main", tools, r) == []
+    assert B.release("v2.0.0", tools, r)[0] == "2.0.0", "higher is the maintainer's choice"
+    for bad in ("1.5", "1.5.0+dev", "next"):
+        assert B.release(bad, tools, r)[0] is None
+
+
+def test_release_refuses_waiting_fragments_and_a_missing_tag(released):
+    r, tools = released
+    _raise(tools, "1.1.0")
+    B.mark_dev(tools)
+    frag = _frag(tools, "eclipseproc", "15.patch.md", "Fixed.")
+    version, lines = B.release("", tools, r)
+    assert version is None and "fragments are waiting in eclipseproc" in lines[0]
+    (tools / "VERSION").write_text("1.5.0\n")
+    assert "still waiting in eclipseproc" in B.verify("main", tools, r)[0]
+    frag.unlink()
+    (tools / "VERSION").write_text("1.4.0+dev\n")
+    _git(r, "tag", "-d", "v1.4.0")
+    version, lines = B.release("", tools, r)
+    assert version is None and "fetch the tags" in lines[0]
+
+
+def test_verify_catches_a_suite_version_that_is_wrong(released):
+    r, tools = released
+    for text, want in (("1.3.9\n", "is below main's 1.4.0"), ("1.4\n", "isn't one line"), ("", "isn't one line")):
+        (tools / "VERSION").write_text(text)
+        problems = B.verify("main", tools, r)
+        assert len(problems) == 1 and want in problems[0], text
+    _raise(tools, "1.1.0")
+    (tools / "VERSION").write_text("1.4.1\n")
+    assert "must be 1.5.0 or higher" in B.verify("main", tools, r)[0]
+
+
+def test_release_starts_its_section_and_verify_waits_for_it(released):
+    r, tools = released
+    log = tools / "CHANGELOG.md"
+    log.write_text("# Releases\n\nIntro.\n\n## 1.4.0\n\n- old\n")
+    _raise(tools, "1.1.0")
+    B.mark_dev(tools)
+    B.release("", tools, r)
+    assert log.read_text() == f"# Releases\n\nIntro.\n\n## 1.5.0\n\n- {B.TO_WRITE}\n\n## 1.4.0\n\n- old\n"
+    assert "still to be written" in B.verify("main", tools, r)[0]
+    _write_section(tools)
+    assert B.verify("main", tools, r) == []
+    B.release("2.0.0", tools, r)
+    assert "## 2.0.0\n\n- Better eclipses.\n" in log.read_text() and "1.5.0" not in log.read_text(), "kept, renamed"
+    log.write_text("# Releases\n")
+    assert "no section says what the release brings" in B.verify("main", tools, r)[0]
+
+
+def test_a_release_names_every_tool_with_breaking_changes(released):
+    r, tools = released
+    _raise(tools, "2.0.0")
+    B.mark_dev(tools)
+    assert B.release("", tools, r)[0] == "1.5.0"
+    log = tools / "CHANGELOG.md"
+    assert "**Breaking change** in eclipseproc" in log.read_text()
+    _write_section(tools)
+    assert "still to be written" in B.verify("main", tools, r)[0]
+    log.write_text("# Releases\n\n## 1.5.0\n\n- Better.\n")
+    assert "eclipseproc has breaking changes" in B.verify("main", tools, r)[0]
+    log.write_text("# Releases\n\n## 1.5.0\n\n- **Breaking change** in eclipseproc: `--x` is gone.\n")
+    assert B.verify("main", tools, r) == []
