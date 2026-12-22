@@ -226,6 +226,18 @@ def test_integrate_helpers():
     flat[..., 0] = 50
     out2, info2 = integrate.colour_vignetting(flat + rng.normal(0, 0.5, sky.shape).astype(np.float32), cover)
     check("colour vignetting: an even sky is left alone", not info2["applied"], str(info2))
+    # a short exposure: a sky of 0.5 ADU and 0.3 ADU left of the dark, divided by a flat that falls to 0.4
+    fall = 1 - 0.6 * r2
+    faint = np.stack([0.4 + 0.3 / fall, np.full((h, w), 0.5), 0.5 - 0.1 / fall], -1).astype(np.float32)
+    faint += rng.normal(0, 0.05, faint.shape).astype(np.float32)
+    out3, info3 = integrate.colour_vignetting(faint.copy(), cover)
+    check("colour vignetting: a sky too faint to show its colour is left alone",
+          not info3["applied"] and "faint" in info3.get("skipped", "") and np.array_equal(out3, faint), str(info3))
+    # a change within its own error: blotchy rings, no steady change toward the corners
+    blotch = sky.copy()
+    blotch[..., 0] = 50 * (1 + 0.02 * np.sin(18 * r2))
+    _, info4 = integrate.colour_vignetting(blotch + rng.normal(0, 0.5, sky.shape).astype(np.float32), cover)
+    check("colour vignetting: a change under 3 times its error is left alone", not info4["applied"], str(info4))
     # a stack usable over only a third of its field still finds its stars
     lum, pos = _star_field(h, w, 40, rng)
     cov = np.zeros((h, w), np.float32)
