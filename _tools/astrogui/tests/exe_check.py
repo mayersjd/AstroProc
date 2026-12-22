@@ -344,6 +344,8 @@ if have_qt:
         text = report.read_text(encoding="utf-8") if report.exists() else p.stdout + p.stderr
         check(p.returncode == 0 and "selftest ok" in text and "window: opened and closed" in text,
               "astrogui_main.py --selftest opens and closes the window")
+        suite_version = (build_exe.TOOLS / "VERSION").read_text(encoding="utf-8").strip()
+        check(f"title: AstroProc {suite_version}\n" in text, "... and its title has the suite's version")
         if p.returncode != 0:
             print(text)
 else:

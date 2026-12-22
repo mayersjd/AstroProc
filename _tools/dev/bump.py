@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set tool versions from changelog fragments, just before a pull request merges.
+"""Set tool versions from changelog fragments just before a pull request merges, and the suite's at a release.
 
 A pull request doesn't edit a tool's `__version__` or `CHANGELOG.md` by hand. For each tool it changes it adds
 a fragment, `_tools/<tool>/changes/<name>.<level>.md`:
@@ -21,10 +21,21 @@ The fragments become one section, `## <new version>`, at the top of CHANGELOG.md
 names (numbers in numeric order), and are deleted. The last line printed is the tools and versions, for the
 squash commit's title.
 
+The suite has a version of its own, in _tools/VERSION (CONTRIBUTING.md, *Version numbers*). It is raised only at
+a release, in a pull request of its own:
+
+    python dev/bump.py --release          # the lowest version the release may have (1.5.0 after 1.4.0 when a tool
+                                          # had a minor step or more, 1.4.1 when all had patches)
+    python dev/bump.py --release 2.0.0    # this one; refused when it is too low
+
+The first plain run after a release that raises a tool's version turns 1.5.0 into 1.5.0+dev: that release plus
+later changes.
+
 --verify compares the branch with where it leaves `main` (`--base`, default origin/main): a tool whose package
 code (`_tools/<tool>/<tool>/`) changed needs a fragment, or a version raised above the base's with a CHANGELOG
 section of that version at the top. It also fails on a version that went down or stayed the same while its
-CHANGELOG got a new section, and on a badly named fragment. Exit 0 when all is well, 1 with one line per problem.
+CHANGELOG got a new section, on a badly named fragment, and on a suite version that went down, is too low for
+its release, still has fragments waiting, or doesn't say +dev once a tool has moved past the release. Exit 0 when all is well, 1 with one line per problem.
 
 Only the standard library and git are used.
 """
@@ -37,25 +48,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from release_notes import HEADING_RE, REPO, TOOLS, VERSION_RE, tools, version_key, version_of  # noqa: E402
+from release_notes import (DEV, HEADING_RE, REPO, SUITE_FILE, SUITE_RE, TOOLS, VERSION_RE, check,  # noqa: E402
+                           last_release, least_release, previous_tag, raise_version, read_suite, suite_version,
+                           tools, version_key, version_of, versions)
 
 LEVELS = ("patch", "minor", "major")
 FRAGMENT_RE = re.compile(r"^(?P<name>[\w-]+(?:\.[\w-]+)*?)\.(?P<level>patch|minor|major)\.md$")
 CHANGES = "changes"
-
-
-def raise_version(version: str, level: str) -> str:
-    """X.Y.Z raised by one level; a tool at 0.x takes a major or minor step as a minor one."""
-    parts = [int(p) for p in re.findall(r"\d+", version)[:3]]
-    parts += [0] * (3 - len(parts))
-    major, minor, patch = parts
-    if major == 0 and level == "major":
-        level = "minor"
-    if level == "major":
-        return f"{major + 1}.0.0"
-    if level == "minor":
-        return f"{major}.{minor + 1}.0"
-    return f"{major}.{minor}.{patch + 1}"
 
 
 def _name_key(path: Path) -> tuple:
@@ -133,6 +132,52 @@ def apply(steps: dict[str, dict], root: Path = TOOLS) -> None:
             folder.rmdir()
 
 
+def write_suite(version: str, root: Path = TOOLS) -> None:
+    (root / SUITE_FILE).write_text(version + "\n", encoding="utf-8", newline="\n")
+
+
+def mark_dev(root: Path = TOOLS) -> str | None:
+    """After a release, say that the suite has moved on: 1.5.0 becomes 1.5.0+dev. The new version, or None when
+    it already said so."""
+    v = suite_version(root)
+    if not v or v.endswith(DEV):
+        return None
+    write_suite(v + DEV, root)
+    return v + DEV
+
+
+def past_release(root: Path = TOOLS, repo: Path = REPO) -> bool:
+    """Has any tool's version changed since the release VERSION names (when that release is tagged)? True for a
+    branch bumped before a release and merged after it."""
+    v = suite_version(root)
+    if not v or v.endswith(DEV) or _git("rev-parse", "-q", "--verify", f"v{v}^{{commit}}", repo=repo) is None:
+        return False
+    return any(old != new for old, new in versions(f"v{v}", root, repo).values())
+
+
+def release(wanted: str = "", root: Path = TOOLS, repo: Path = REPO) -> tuple[str | None, list[str]]:
+    """Set the suite's version for a release: `wanted`, or the lowest the changes since the last one allow.
+    (the version set, or None when refused; the lines to print)"""
+    current = suite_version(root)
+    if not current:
+        return None, check(None, root, repo)[1]
+    waiting = [t for t in tools(root) if any(fragments(t, root))]
+    if waiting:
+        return None, [f"Changelog fragments are waiting in {', '.join(waiting)}: run dev/bump.py first."]
+    previous = previous_tag(current, repo)
+    if previous is None or (current.endswith(DEV) and previous != f"v{last_release(current)}"):
+        return None, [f"The last release's tag, v{last_release(current)}, isn't here: fetch the tags "
+                      f"(git fetch --tags)."]
+    version = wanted.removeprefix("v") or least_release(previous, root, repo)[0]
+    if not SUITE_RE.fullmatch(version) or version.endswith(DEV):
+        return None, [f"{version} isn't a release version: write it as X.Y.Z."]
+    ok, lines = check(previous, root, repo, current=version)
+    if not ok:
+        return None, lines
+    write_suite(version, root)
+    return version, lines
+
+
 def title(steps: dict[str, dict]) -> str:
     return ", ".join(f"{t} {s['new']}" for t, s in steps.items())
 
@@ -140,6 +185,29 @@ def title(steps: dict[str, dict]) -> str:
 def _git(*args: str, repo: Path = REPO) -> str | None:
     r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8")
     return r.stdout if r.returncode == 0 else None
+
+
+def _suite_problems(base: str, raised: list[str], root: Path, repo: Path) -> list[str]:
+    """What is wrong with the suite's version on this branch: `raised` are the tools whose version rose."""
+    now = suite_version(root)
+    if not now:
+        return check(None, root, repo)[1]
+    rel = root.relative_to(repo).as_posix()
+    was = read_suite(_git("show", f"{base}:{rel}/{SUITE_FILE}", repo=repo))
+    if was and version_key(now) < version_key(was):
+        return [f"the suite's version {now} is below {base}'s {was}: bring the branch up to date and set it again"]
+    if now.endswith(DEV):
+        return []
+    if now == was:
+        return [f"{', '.join(raised)} moved past release {now}: _tools/{SUITE_FILE} must say {now}{DEV} "
+                f"(dev/bump.py writes it)"] if raised else []
+    # a release's pull request
+    waiting = [t for t in tools(root) if fragments(t, root)[0]]
+    if waiting:
+        return [f"release {now}: changelog fragments are still waiting in {', '.join(waiting)}: run dev/bump.py, "
+                f"then dev/bump.py --release {now}"]
+    ok, lines = check(previous_tag(now, repo), root, repo)
+    return [] if ok else lines[-1:]
 
 
 def verify(base: str, root: Path = TOOLS, repo: Path = REPO) -> list[str]:
@@ -152,6 +220,7 @@ def verify(base: str, root: Path = TOOLS, repo: Path = REPO) -> list[str]:
     changed = (_git("diff", "--name-only", fork, "--", rel, repo=repo) or "").split()
     untracked = (_git("ls-files", "--others", "--exclude-standard", "--", rel, repo=repo) or "").split()
     changed = set(changed) | set(untracked)
+    moved = []
     for tool in tools(root):
         frags, _ = fragments(tool, root)
         code = any(p.startswith(f"{rel}/{tool}/{tool}/") for p in changed)
@@ -164,6 +233,7 @@ def verify(base: str, root: Path = TOOLS, repo: Path = REPO) -> list[str]:
                             f"take the next version (dev/bump.py)")
             continue
         if raised:
+            moved.append(tool)
             top = next((m.group(1) for line in (root / tool / "CHANGELOG.md").read_text(encoding="utf-8").splitlines()
                         if (m := HEADING_RE.match(line))), None)
             if top != new:
@@ -175,7 +245,7 @@ def verify(base: str, root: Path = TOOLS, repo: Path = REPO) -> list[str]:
         elif log_changed and not frags:
             problems.append(f"{tool}: CHANGELOG.md changed but the version stayed {new}: write a fragment in "
                             f"{tool}/{CHANGES}/ instead, and leave the numbers to dev/bump.py")
-    return problems
+    return problems + _suite_problems(base, moved, root, repo)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -183,6 +253,8 @@ def main(argv: list[str] | None = None) -> int:
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--check", action="store_true", help="say what would change, change nothing")
     g.add_argument("--verify", action="store_true", help="CI: fragments, versions and changelogs agree")
+    g.add_argument("--release", nargs="?", const="", metavar="VERSION",
+                   help="set the suite's version for a release (default: the lowest the changes allow)")
     ap.add_argument("--base", default="origin/main", help="what --verify compares with (default origin/main)")
     a = ap.parse_args(argv)
     if a.verify:
@@ -191,6 +263,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: {p}")
         print("versions and fragments: " + ("ok" if not problems else f"{len(problems)} problem(s)"))
         return 1 if problems else 0
+    if a.release is not None:
+        version, lines = release(a.release)
+        print(*lines, sep="\n")
+        print(f"set: AstroProc {version}" if version else "nothing set")
+        return 0 if version else 1
     steps, problems = plan()
     for p in problems:
         print(f"ERROR: {p}")
@@ -198,12 +275,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if not steps:
         print("no fragments: nothing to raise")
+        if past_release() and not a.check:
+            print(f"the suite is now {mark_dev()}: a tool has moved past the release")
         return 0
     for tool, s in steps.items():
         names = ", ".join(f.name for f, _ in s["fragments"])
         print(f"{tool}: {s['old']} -> {s['new']} ({s['level']}; {names})")
     if not a.check:
         apply(steps)
+        if dev := mark_dev():
+            print(f"the suite is now {dev}: {last_release(dev)} plus later changes")
     print(("would set: " if a.check else "set: ") + title(steps))
     return 0
 

@@ -424,8 +424,10 @@ stage runs far longer than usual (see *The progress and the log*).
 **Advanced** holds the tools folder and a different Python for one tool, which few need; it starts open
 when either is set. **Open AstroProc's data folder** opens the folder containing profiles, run logs, the queue and window settings.
 
-**About AstroProc**, in the menu beside **Help**, shows AstroProc's version, each tool's version, the
-licence, and links to the guides.
+The title bar shows the version of the whole suite. A release is a plain number, such as 1.5.0. A copy with
+later changes, from `git pull`, says 1.5.0+dev.
+**About AstroProc**, in the menu beside **Help**, shows it too, with the version of each part (the window, the
+shared code and each tool), the licence, and links to the guides.
 
 ## Keyboard
 
