@@ -99,7 +99,7 @@ DEFAULTS: dict = {
         "normalise": "stars",         # "stars" (matched star fluxes) or "background" (noise scale)
         "local_normalization": "off", # each frame's sky matched to the reference's place by place, so a gradient that
                                       # moves during the night averages out: "off", "plane", "quadratic" or "smooth"
-        "weights": "noise",           # "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count) or "equal"
+        "weights": "auto",            # "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count), "equal", or "auto" (quality when many frames are much softer or more trailed than the best, else noise)
         "pattern_removal": True,      # measure the fixed sensor pattern from the lights and remove it
                                       # (stops 'walking noise' streaks when frames drift without dithering)
         "pattern_frames": 24,         # frames used to measure it (memory: ~16 MB each)

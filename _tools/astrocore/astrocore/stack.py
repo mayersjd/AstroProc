@@ -1064,6 +1064,48 @@ WEIGHT_FORMULAS = {
 }
 
 
+UNEVEN = 1.7                 # stack.weights "auto": quality weights when the median star covers this many times the sky
+                             # that the best quarter's does
+UNEVEN_MIN = 12              # ... in a group of at least this many frames: among a few, scatter alone makes a best one
+
+
+def unevenness(fwhm, elong) -> dict | None:
+    """How far a group's usual frame is from its best ones: the sky that a star covers (FWHM^2 x elongation),
+    the median frame's against the median of the best quarter. {"ratio", "fwhm", "elong", "best_fwhm",
+    "best_elong"}, or None with fewer than UNEVEN_MIN measured frames."""
+    fw, el = np.asarray(fwhm, float), np.asarray(elong, float)
+    good = np.isfinite(fw) & (fw > 0) & np.isfinite(el) & (el > 0)
+    if good.sum() < UNEVEN_MIN:
+        return None
+    fw, el = fw[good], np.maximum(el[good], 1.0)
+    area = fw ** 2 * el
+    best = np.argsort(area, kind="stable")[:max(3, len(area) // 4)]
+    return {"ratio": round(float(np.median(area) / np.median(area[best])), 3),
+            "fwhm": round(float(np.median(fw)), 2), "elong": round(float(np.median(el)), 2),
+            "best_fwhm": round(float(np.median(fw[best])), 2), "best_elong": round(float(np.median(el[best])), 2)}
+
+
+def _auto_method(frames: list[dict]) -> tuple[str, dict]:
+    """stack.weights "auto": "quality" for a group whose usual frame is much softer or longer than its best
+    ones, else "noise"; with the numbers and the reason for report.json."""
+    un = unevenness([_f(f.get("fwhm")) for f in frames], [_f(f.get("elong")) for f in frames])
+    if un is None:
+        return "noise", {"asked": "auto", "why": f"fewer than {UNEVEN_MIN} measured frames"}
+    if un["ratio"] < UNEVEN:
+        return "noise", {"asked": "auto", "unevenness": un, "why": "the frames' stars are about alike"}
+    return "quality", {"asked": "auto", "unevenness": un,
+                       "why": f"the usual star covers {un['ratio']:.1f} times the sky that the best quarter's does"}
+
+
+def _weights_line(group: str, info: dict, rep) -> None:
+    """A log line when "auto" chose the quality weights."""
+    un = info.get("unevenness")
+    if info.get("asked") == "auto" and info["method"] == "quality":
+        rep.info(f"{group}: an uneven group: half the frames' stars are {un['fwhm']:.1f} px or more across (elongation "
+                 f"{un['elong']:.2f}), the best quarter's {un['best_fwhm']:.1f} px ({un['best_elong']:.2f}); sharper and "
+                 "rounder frames count for more (stack.weights: auto chose quality)")
+
+
 def frame_weights(frames: list[dict], method: str = "noise") -> tuple[np.ndarray, dict]:
     """Each frame's weight in the stack, the best frame at 1, and what went into it for report.json.
 
@@ -1076,11 +1118,16 @@ def frame_weights(frames: list[dict], method: str = "noise") -> tuple[np.ndarray
       stars (thin cloud, dew, a passing branch) are weighted down by the share they lost against the
       group's median.
     - "equal": every frame alike.
+    - "auto": "quality" when the group's usual frame is much poorer than its best ones (unevenness, at least
+      UNEVEN), else "noise". info["method"] is the one used, info["asked"] is "auto" and info["why"] the reason.
     A measure a frame lacks (not finite, or 0) counts as the group's median."""
     n = len(frames)
+    chosen: dict = {}
+    if method == "auto":
+        method, chosen = _auto_method(frames)
     if method not in WEIGHT_FORMULAS:
-        raise ValueError(f"stack.weights: unknown {method!r} (choose from {', '.join(WEIGHT_FORMULAS)})")
-    info: dict = {"method": method, "formula": WEIGHT_FORMULAS[method]}
+        raise ValueError(f"stack.weights: unknown {method!r} (choose from auto, {', '.join(WEIGHT_FORMULAS)})")
+    info: dict = {"method": method, "formula": WEIGHT_FORMULAS[method], **chosen}
     if n == 0:
         return np.zeros(0), info
     if method == "equal":
@@ -1466,6 +1513,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     wts, weighting = frame_weights(frames, ss["weights"])
     for f, w in zip(frames, wts, strict=True):
         f["w"] = float(w)
+    _weights_line(group, weighting, rep)
     rep.info(f"{group}: {len(frames)} frames aligned to {Path(ref['path']).name}"
              + (f", {len(left_out)} left out" if left_out else "")
              + f"; brightness x{min(f['k'] for f in frames):.2f}..x{max(f['k'] for f in frames):.2f}")

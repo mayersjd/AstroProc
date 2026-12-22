@@ -250,7 +250,7 @@ def night_findings(rows: list[dict], group: str, clock: Clock, limits: dict | No
     out += [e for _i, e in events]
     busy = [(f["t_start"], f["t_end"]) for f in out if "t_start" in f]
     _cooling(nt, out, busy)
-    out += _focus_drift(nt, busy)
+    out += _focus_drift(nt, busy) + _uneven(nt, rows)
     # drift and dithering (after registration)
     out += drift_findings(rows, group, clock, t)
     return out, clear
@@ -384,6 +384,20 @@ def _cooling(nt: _Night, out: list[dict], busy: list) -> None:
                "refocus once it has settled)")
         out.insert(0, nt.finding("cooling", msg, (0, k), fwhm_start=float(fw[0]), fwhm_settled=settled))
         busy.append((t[0], t[k]))
+
+
+def _uneven(nt: _Night, rows: list[dict]) -> list[dict]:
+    """A group whose usual accepted frame is much softer or longer than its best ones: every other limit is
+    relative to the group's median, and so misses it."""
+    from . import stack as _stack
+    ok = np.array([r.get("cls", "light") == "light" for r in rows], bool)
+    un = _stack.unevenness(nt.col["fwhm"][ok], nt.col["elong"][ok])
+    if un is None or un["ratio"] < _stack.UNEVEN:
+        return []
+    msg = (f"half the frames are much poorer than the best ones: stars {un['fwhm']:.1f} px across with an elongation of "
+           f"{un['elong']:.2f}, against {un['best_fwhm']:.1f} px and {un['best_elong']:.2f} in the best quarter. The optics "
+           "can do better: look at the wind, the tracking and the focus")
+    return [nt.finding("uneven", msg, (0, nt.n - 1), **un)]
 
 
 def _focus_drift(nt: _Night, busy: list) -> list[dict]:

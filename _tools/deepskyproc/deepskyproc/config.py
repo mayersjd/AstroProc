@@ -34,7 +34,7 @@ CHOICES = {
     "stack.interpolation": ["lanczos", "cubic", "linear"],
     "stack.normalise": ["stars", "background"],
     "stack.local_normalization": ["off", "plane", "quadratic", "smooth"],
-    "stack.weights": ["noise", "quality", "equal"],
+    "stack.weights": ["auto", "noise", "quality", "equal"],
     "stack.trails": ["mask", "report", "off"],
     "stack.drizzle": ["off", 1.5, 2],
     "integrate.gradient_match": ["smooth", "quadratic", "plane", "offset"],
