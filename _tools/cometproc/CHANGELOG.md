@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.41
+
+- The finish works on its stacks in place, lets them go once the comet and star layers are made, and makes the structure pictures without full-frame grids, so on a large sensor it holds about 13 colour frames' worth of memory instead of 24; the pictures are the same, to the bit (part of #328).
+
 ## 0.29.40
 
 - Split drawing and labelling the curves, and loading the label font, out of drawing the dust tail model; it draws the same picture (#104).

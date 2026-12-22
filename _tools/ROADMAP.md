@@ -407,8 +407,9 @@ item is its own pull request, with outputs checked byte for byte before and afte
   `calibrate.hot_from_lights` (no darks) holds its 15 frames once (from about 47 frames' worth at the median),
   and in a temporary file instead of memory when they would take more than a quarter of the free memory.
   The finish's shared steps hold about a third of what they did (noise reduction 200 → 74 bytes per pixel,
-  sky model 108 → 29, stretch 105 → 57). deepskyproc's integration across nights and the rest of its finish,
-  cometproc's finish and eclipseproc's composites aren't measured on large frames yet.
+  sky model 108 → 29, stretch 105 → 57), and cometproc's finish as a whole about 13 colour frames' worth
+  (from 24). deepskyproc's integration across nights and the rest of its finish, and eclipseproc's
+  composites, aren't measured on large frames yet.
 - **idea (tier 1, effort S-M): one gear-check record format** (#335) for both tool families, so AstroProc needs one reader.
 - **idea (tier 2, effort M): a small test set from real data.** A few real frames (cropped eclipse raws,
   a cropped planet SER, a handful of deep-sky subs), each checked against saved numbers (star size,
