@@ -39,6 +39,7 @@ def run(argv: list[str] | None = None) -> int:
         win.show()
         for _ in range(5):
             app.processEvents()
+        lines.append(f"title: {win.windowTitle()}")          # with the suite's version, read from _tools/VERSION
         win.close()
         lines.append("window: opened and closed")
         missing = _missing_icons()

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.33.0
+
+- The built-in gear list has 18 more camera lenses, for Canon RF, Sony FE, Nikon Z, Fujifilm X and Micro Four
+Thirds, and from Samyang, Sigma and Laowa: fast wide primes for the Milky Way, the 85 and 135 mm short
+telephotos, and two long zooms. Each names the maker's or a retailer's page for its numbers (#86).
+
 ## 1.32.0
 
 - Each save of the gear file and the site file first keeps the file as it was in a `_backup` folder beside it, named with the date and time; the newest five stay, and a save that changes nothing adds no copy (#29). The folder is in .gitignore.
