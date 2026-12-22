@@ -49,21 +49,23 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "sample_data" / "library"
 # The recipe: raise it whenever a generator changes what it draws, so that a library made before is made again.
-RECIPE = 1
+RECIPE = 2                                             # 2: the Moon from the LRO map (#336)
 STAMP = ".sample.json"                                  # in the library: the recipe and the targets made
 PARTS = ("jupiter", "nebula", "moon", "sun", "eclipse", "comet")
 # the targets each tool's sample run uses
 FOR_TOOL = {"planetproc": ("jupiter",), "deepskyproc": ("nebula",), "lunarproc": ("moon",), "solarproc": ("sun",),
             "eclipseproc": ("eclipse",), "cometproc": ("comet",), "astroplan": ()}
 sys.path.insert(0, str(Path(__file__).resolve().parent))          # dng, sample_dslr, sample_eclipse, sample_comet
-for tool in ("astrocore", "deepskyproc", "planetproc", "solarproc", "lunarproc"):
+for tool in ("astrocore", "deepskyproc", "planetproc", "solarproc", "lunarproc", "astroplan"):
     sys.path.insert(0, str(ROOT / tool))
 sys.path.insert(0, str(ROOT / "deepskyproc" / "tests"))
 
 SITE = {"lat": 51.4779, "lon": -0.0015, "h": 45.0}      # the Royal Observatory, Greenwich
 PIXEL_UM = 3.75
-H, W = 200, 240                                        # the Sun and Moon frames
+H, W = 200, 240                                        # the Sun frames
 R_PX = 62.0                                            # the disc's radius in them
+MOON_H, MOON_W = 600, 800                              # the Moon frames (#336)
+MOON_R = 240.0                                         # the Moon's radius in them
 
 
 def ser(path: Path, frames, t0: float, camera: str, bayer=None, step: float = 0.05, settings: str = ""):
@@ -267,23 +269,46 @@ def nebula(out: Path):
 
 
 # ------------------------------------------------------------------------------ the Moon
+def moon_truth(t0: dt.datetime, h: int, w: int, r: float) -> np.ndarray:
+    """The Moon as a mono camera sees it at t0 from the sample site (float32, 0..1, north up, east left): the
+    LRO colour mosaic that astroplan bundles (data/maps/moon.jpg, NASA/GSFC/Arizona State University; see
+    DATA-CREDITS.md) on the globe turned by the libration and the axis, lit at the phase and from the bright
+    limb's direction, as astroplan's framing preview draws it (#336)."""
+    from astroplan import discs
+    from astroplan import targets as T
+
+    from astrocore import sunmoon
+    md = sunmoon.moon_disc(t0, SITE)
+    lk = discs.Look(name="Moon", kind=T.MOON, diam_arcsec=2 * md["sd_deg"] * 3600, illum=md["illuminated"],
+                    sun_pa=md["bright_limb_pa_deg"], phase_deg=md["phase_angle_deg"], pole_pa=md["P_deg"],
+                    tilt=md["libration_lat_deg"], sub_lon_east=md["libration_lon_deg"])
+    rgba = np.asarray(discs.render(lk, r), dtype=np.float32) / 255.0
+    lin = rgba[..., :3] ** 2.2 * rgba[..., 3:]                          # back to linear light
+    lum = lin @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    side = lum.shape[0]
+    truth = np.zeros((h, w), np.float32)
+    y0, x0 = int(round(h / 2 - side / 2)), int(round(w / 2 - side / 2))
+    truth[y0:y0 + side, x0:x0 + side] = lum
+    return np.clip(truth * (0.82 / max(float(np.percentile(lum[lum > 0], 99.9)), 1e-6)), 0, 1)
+
+
 def moon(out: Path, gear_focal: dict):
     from astrocore import sunmoon
     from astrocore.lucky import orient, synthetic
     t0 = dt.datetime(2026, 5, 26, 2, 0, tzinfo=dt.timezone.utc)
-    md = sunmoon.moon_disc(t0, SITE)
     day = out / "Moon" / "2026-05-26"
-    truth = synthetic.moon(H, W, W / 2, H / 2, R_PX, phase_deg=md["phase_angle_deg"],
-                           bright_pa_deg=md["bright_limb_pa_deg"], seed=1, craters=90)
+    h, w, r = MOON_H, MOON_W, MOON_R
+    truth = moon_truth(t0, h, w, r)
     off = np.radians(orient.drift_offset_deg("moon", t0, SITE)["offset_deg"])
-    frames, _b, _s = synthetic.capture(truth, 30, seed=2, drift_px=(0.6 * np.cos(off), -0.6 * np.sin(off)), max_value=255)
-    vig = vignette(H, W, (W * 0.58, H * 0.45))
+    frames, _b, _s = synthetic.capture(truth, 30, seed=2, drift_px=(1.2 * np.cos(off), -1.2 * np.sin(off)),
+                                       max_value=255, blur=(0.9, 2.2))
+    vig = vignette(h, w, (w * 0.58, h * 0.45))
     frames = [np.clip(f.astype(np.float32) * vig + 12, 0, 255).astype(np.uint8) for f in frames]
     ser(day / "moon_0200.ser", frames, t0.timestamp(), "SampleCam Moon")
     ser(day / "flats" / "flat.ser", flat_frames(vig, 5, 190, 12, 3), t0.timestamp() + 900, "SampleCam Moon")
-    ser(day / "darks" / "dark_4ms.ser", dark_frames(5, (H, W), 12, 4), t0.timestamp() + 600, "SampleCam Moon")
+    ser(day / "darks" / "dark_4ms.ser", dark_frames(5, (h, w), 12, 4), t0.timestamp() + 600, "SampleCam Moon")
     r_arcsec = sunmoon.apparent_radius_deg("moon", t0, SITE)[0] * 3600
-    gear_focal["Moon"] = 206.265 * PIXEL_UM / (r_arcsec / R_PX)
+    gear_focal["Moon"] = 206.265 * PIXEL_UM / (r_arcsec / r)
 
 
 # ------------------------------------------------------------------------------ the Sun
@@ -313,7 +338,7 @@ def write_gear_and_site(beside: Path, focal: dict, eclipse: dict, comet: dict):
             {"name": "Sample Sun Cam", "kind": "planetary", "exif": ["SampleCam Sun"], "pixel_um": PIXEL_UM,
              "pixels": [W, H], "colour": False},
             {"name": "Sample Moon Cam", "kind": "planetary", "exif": ["SampleCam Moon"], "pixel_um": PIXEL_UM,
-             "pixels": [W, H], "colour": False},
+             "pixels": [MOON_W, MOON_H], "colour": False},
             {"name": "ZWO ASI224MC", "kind": "planetary", "exif": ["ZWO ASI224MC"], "pixel_um": PIXEL_UM,
              "pixels": [1304, 976], "colour": True},
             {"name": "ZWO ASI533MC Pro", "kind": "astro", "exif": ["ZWO ASI533MC Pro"], "pixel_um": 3.76,
