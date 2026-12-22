@@ -885,3 +885,78 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
             if earthshine_src else 0.0
         outputs["contacts"] = render_contacts(contacts_src, wb, hs, out / "contacts", t_mid, rep)
     return outputs
+
+
+# --------------------------------------------------------------------------- diagnosis
+
+MATCH_BLUE, MATCH_MID, MATCH_RED = (0x2A, 0x78, 0xD6), (0xF0, 0xEF, 0xEC), (0xE3, 0x49, 0x48)
+MATCH_NONE, MATCH_BG, MATCH_TEXT = (0x55, 0x55, 0x52), (0x1A, 0x1A, 0x19), (0xE8, 0xE7, 0xE2)
+MATCH_LIMITS = (1, 2, 5, 10, 15, 20, 30, 50, 100)     # percent: the scales a picture can have
+
+
+def matching_scale(gains: dict, cover: dict) -> int:
+    """The smallest of MATCH_LIMITS (percent) that holds nearly all of every run's corrections."""
+    top = 0.0
+    for k, g in gains.items():
+        v = g[cover[k]]
+        if v.size:
+            top = max(top, float(np.percentile(np.abs(np.expm1(v)), 99)) * 100)
+    return next((x for x in MATCH_LIMITS if x >= top), MATCH_LIMITS[-1])
+
+
+def matching_tile(g: np.ndarray, cover: np.ndarray, limit: float) -> np.ndarray:
+    """One run's correction in color (RGB, uint8): blue where the run was made brighter, red where dimmer,
+    near white where left alone, gray where it has no data."""
+    t = np.clip(np.expm1(g.astype(np.float32)) * 100 / limit, -1, 1)[..., None]
+    mid = np.array(MATCH_MID, np.float32)
+    rgb = np.where(t >= 0, mid + t * (np.array(MATCH_BLUE, np.float32) - mid),
+                   mid - t * (np.array(MATCH_RED, np.float32) - mid))
+    return np.where(cover[..., None], rgb, np.array(MATCH_NONE, np.float32)).round().astype(np.uint8)
+
+
+def matching_picture(run_meta: list, gains: dict, counts: dict, path: Path, quality: int = 92) -> str | None:
+    """hdr/brightness_matching.jpg: the smooth brightness correction each run got in the merge
+    (hdr.gain_fields), a tile per run, all on one scale (#893). Haze shows as a gradient across a tile; a
+    patch hugging the Moon or the frame's edge points at something else. None without corrections."""
+    from PIL import Image, ImageDraw, ImageFont
+    runs = [r for r in run_meta if r["key"] in gains]
+    if not runs:
+        return None
+    cover = {r["key"]: counts[r["key"]] > 0.5 * max(float(counts[r["key"]].max()), 1e-9) for r in runs}
+    limit = matching_scale({r["key"]: gains[r["key"]] for r in runs}, cover)
+
+    def font(size):
+        try:
+            return ImageFont.load_default(size=size)
+        except TypeError:                                # Pillow older than 10.1
+            return ImageFont.load_default()
+    h, w = gains[runs[0]["key"]].shape
+    z = 480.0 / w                                        # tiles 480 px wide
+    tw, th = 480, round(h * z)
+    cols = min(4, len(runs))
+    rows = -(-len(runs) // cols)
+    gap, head, top, foot = 16, 48, 64, 84
+    img = Image.new("RGB", (gap + cols * (tw + gap), top + rows * (th + head + gap) + foot), MATCH_BG)
+    dr = ImageDraw.Draw(img)
+    dr.text((gap, 18), "Brightness correction of each exposure run in the HDR merge", font=font(24), fill=MATCH_TEXT)
+    for i, r in enumerate(runs):
+        k = r["key"]
+        x, y = gap + (i % cols) * (tw + gap), top + (i // cols) * (th + head + gap)
+        t = r["exp"]
+        exp = f"{t:g} s" if t >= 0.3 else f"1/{1 / t:.0f} s"
+        v = np.expm1(gains[k][cover[k]]) * 100
+        span = f"{np.percentile(v, 5):+.1f} to {np.percentile(v, 95):+.1f} %" if v.size else "no data"
+        dr.text((x, y + 2), f"run {k}, {exp}, ISO {r['iso']}", font=font(18), fill=MATCH_TEXT)
+        dr.text((x, y + 24), span, font=font(16), fill=MATCH_TEXT)
+        tile = Image.fromarray(matching_tile(gains[k], cover[k], limit))
+        img.paste(tile.resize((tw, th), Image.Resampling.BILINEAR), (x, y + head))
+    y = img.height - foot + 6
+    bw = min(480, img.width - 2 * gap)
+    bar = np.log1p(np.linspace(-limit, limit, bw) / 100 * 0.9999)[None].repeat(18, 0)
+    img.paste(Image.fromarray(matching_tile(bar, np.ones(bar.shape, bool), limit)), (gap, y))
+    for f, text, anchor in ((0, f"-{limit} %, made dimmer", "la"), (0.5, "0", "ma"), (1, f"+{limit} %, made brighter", "ra")):
+        dr.text((gap + f * bw, y + 24), text, font=font(16), fill=MATCH_TEXT, anchor=anchor)
+    if img.width > bw + 380:
+        dr.rectangle((gap + bw + 40, y, gap + bw + 58, y + 18), fill=MATCH_NONE)
+        dr.text((gap + bw + 68, y), "no data: Moon, saturated or outside the frame", font=font(16), fill=MATCH_TEXT)
+    return write_jpeg(path, np.asarray(img, np.float32) / 255, quality)

@@ -17,6 +17,7 @@ import math
 import cv2
 import numpy as np
 from scipy import ndimage
+from scipy.optimize import minimize
 
 from .imaging import disk_mask
 
@@ -555,15 +556,131 @@ def _run_spread(frames: list[dict], maps: dict, method: dict, byid: dict, stat=n
     return out
 
 
+# ---- the Moon's direction from the detail next to the limb (#914). The track's speed comes from the ephemeris,
+# but its direction, fitted from the few frames ECC aligns well, can be tens of degrees off when those span
+# little of totality; every run placed by the Moon then drifts off the Sun. Prominences and the inner corona's
+# fine structure stand still on the Sun, so in the right direction they agree between all runs.
+LIMB_R = 400.0               # px: views are shrunk to this Moon radius at most, for speed
+LIMB_MIN_R = 100.0           # px: with a smaller Moon the limb shows too little detail to try
+LIMB_REACH = 1.12            # detail is compared out to this many lunar radii
+LIMB_MIN_SCORE = 0.10        # the mean correlation the best direction must reach
+LIMB_MIN_LEAD = 1.4          # and how far above the typical direction it must stand, against the best rival
+LIMB_RIVAL_DEG = 25.0        # directions further than this from the best count as rivals
+
+
+def limb_view(lum: np.ndarray, bad: np.ndarray, moon: tuple, t: float) -> dict | None:
+    """One frame's detail just outside its Moon, on a patch centred on it: brightness over its own smooth
+    surroundings, less 1, and where that can be trusted. lum, bad and moon (cx, cy, r) share one grid."""
+    cx, cy, r = moon
+    if r < LIMB_MIN_R:
+        return None
+    h, w = lum.shape
+    half = int(math.ceil(r * (LIMB_REACH + 0.12)))
+    m = np.array([[1, 0, cx - half], [0, 1, cy - half]], np.float32)
+    n = 2 * half + 1
+    flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
+    a = cv2.warpAffine(lum.astype(np.float32), m, (n, n), flags=flags, borderValue=0)
+    b = cv2.warpAffine(bad.astype(np.float32), m, (n, n), flags=flags, borderValue=1)
+    scale = min(1.0, LIMB_R / r)
+    if scale < 1:
+        k = int(round(n * scale))
+        a, b = (cv2.resize(x, (k, k), interpolation=cv2.INTER_AREA) for x in (a, b))
+        scale = k / n
+    c = (a.shape[0] - 1) / 2
+    yy, xx = np.ogrid[: a.shape[0], : a.shape[1]]
+    ok = ((b < 0.01) & (np.hypot(xx - c, yy - c) > r * scale * 1.012 + 2)).astype(np.float32)
+
+    def smooth(sigma):
+        return cv2.GaussianBlur(a * ok, (0, 0), sigma) / np.maximum(cv2.GaussianBlur(ok, (0, 0), sigma), 1e-3)
+    s1 = max(0.003 * r * scale, 1.0)
+    q = smooth(s1) / np.maximum(smooth(5 * s1), 1e-6) - 1
+    good = (ok > 0) & (cv2.GaussianBlur(ok, (0, 0), s1) > 0.98)
+    # Next to the mask of the Moon the surroundings are one-sided, and the corona's steep fall leaves a ring
+    # there that moves with the Moon, not the Sun: take each distance's median off
+    ring = np.minimum(np.hypot(xx - c, yy - c).astype(np.int64), a.shape[0] - 1)
+    order = np.flatnonzero(good)
+    order = order[np.argsort(ring.ravel()[order], kind="stable")]
+    rs, at = np.unique(ring.ravel()[order], return_index=True)
+    for i, part in zip(rs, np.split(order, at[1:]), strict=True):
+        if i <= r * scale * (LIMB_REACH + 0.1):
+            q.ravel()[part] -= np.median(q.ravel()[part])
+    return {"img": np.clip(q, -0.5, 2).astype(np.float32), "mask": good.astype(np.float32), "r": r * scale,
+            "scale": scale, "t": float(t)}
+
+
+def limb_direction(views: list, speed: float, rot0: float = 0.0) -> dict | None:
+    """The direction of the Moon's motion over the Sun, and the field's rotation, for which the detail next to
+    the limb agrees best between all pairs of `views` (limb_view, one per run). speed: px/s on the views'
+    original grid. rot0: the rotation rate (deg/s) to start from. Returns angle_deg (x right, y down),
+    rot_deg_s and the scores; None when no direction stands out."""
+    views = [v for v in views if v is not None and v["mask"].any()]
+    if len(views) < 3 or not speed or speed <= 0:
+        return None
+    t0 = float(np.mean([v["t"] for v in views]))
+    span = max(v["t"] for v in views) - min(v["t"] for v in views)
+    r = float(np.median([v["r"] for v in views]))
+    sp = speed * float(np.median([v["scale"] for v in views]))
+    if sp * span < 6:                                    # the Moon hardly moved: every direction looks alike
+        return None
+    half = int(r * LIMB_REACH) + 2
+    n = 2 * half + 1
+    yy, xx = np.mgrid[-half:half + 1, -half:half + 1]
+    rr = np.hypot(xx, yy)
+    ring = (rr > r) & (rr < r * LIMB_REACH)
+    flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
+
+    def score(deg, rot):
+        got = []
+        for v in views:
+            dt = v["t"] - t0
+            th, ph = math.radians(rot * dt), math.radians(deg)
+            vx, vy = sp * math.cos(ph) * dt + half, sp * math.sin(ph) * dt + half
+            c, s = math.cos(th), math.sin(th)
+            o = (v["img"].shape[0] - 1) / 2
+            m = np.array([[c, -s, o - c * vx + s * vy], [s, c, o - s * vx - c * vy]], np.float32)
+            got.append((cv2.warpAffine(v["img"], m, (n, n), flags=flags)[ring],
+                        cv2.warpAffine(v["mask"], m, (n, n), flags=flags)[ring] > 0.99, v["t"]))
+        num = den = 0.0
+        for i, (a, ma, ta) in enumerate(got):
+            for b, mb, tb in got[:i]:
+                both = ma & mb
+                if both.sum() < 0.02 * both.size:
+                    continue
+                x, y = a[both], b[both]
+                x, y = x - x.mean(), y - y.mean()
+                g = abs(ta - tb)                         # far apart in time, a wrong direction shows most
+                num += g * float(x @ y) / math.sqrt(float(x @ x) * float(y @ y) + 1e-12)
+                den += g
+        return num / den if den else 0.0
+
+    coarse = np.arange(0.0, 360.0, 4.0)
+    sc = np.array([score(d, rot0) for d in coarse])
+    # The direction and the field's rotation trade off against each other, so both are refined together: steps of
+    # 4 degrees and of 1 mdeg/s
+    best = float(coarse[int(sc.argmax())])
+    fit = minimize(lambda p: -score(best + 4 * p[0], rot0 + 1e-3 * p[1]), [0.0, 0.0], method="Nelder-Mead",
+                   options={"initial_simplex": [[-0.7, -0.6], [0.9, 0.0], [0.0, 0.9]], "xatol": 0.02, "fatol": 1e-5,
+                            "maxfev": 120})
+    best, rot, top = best + 4 * float(fit.x[0]), rot0 + 1e-3 * float(fit.x[1]), -float(fit.fun)
+    away = np.abs((coarse - best + 180) % 360 - 180) > LIMB_RIVAL_DEG
+    rival, typical = float(sc[away].max()), float(np.median(sc))
+    out = {"angle_deg": (best + 180) % 360 - 180, "rot_deg_s": rot, "t0": t0, "score": top, "rival": rival, "typical": typical,
+           "runs": len(views)}
+    out["clear"] = bool(top >= LIMB_MIN_SCORE and top - typical >= LIMB_MIN_LEAD * max(rival - typical, 0.0))
+    return out
+
+
 def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=None,
-          moon_speed: float | None = None) -> dict:
+          moon_speed: float | None = None, limb: dict | None = None) -> dict:
     """Align all totality frames to one Sun-fixed reference (work-grid coords).
 
     frames: dicts with keys id, run, t (s), t_eff, reg (img, mask), moon
             ({ok, cx, cy, r}). Returns {"maps": {id: 3x3 ref->frame},
             "method": {id: str}, "moon_track": (p0, v, t_mid), "rot_track":
             (theta0, rate), "ref": id, "report": {...}}. moon_speed (px/s on the
-            work grid), when known, sets the speed of the Moon's track (_track).
+            work grid), when known, sets the speed of the Moon's track (_track). limb
+    (limb_direction), when clear, sets its direction and the field's rotation:
+    every frame whose Moon is fitted is then placed by that track.
     """
     say = log or (lambda *_: None)
     runs, run_ref, order, ref_run = _group_runs(frames)
@@ -576,6 +693,9 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
     byid = {f["id"]: f for f in frames}
     trusted = [i for i, m in method.items() if m == "ecc"]
     ts, px, py, th = _tracks(trusted, byid, maps)
+    limb = limb if limb and limb.get("clear") and moon_speed and run_ref[ref_run]["moon"]["ok"] else None
+    if len(ts) < 4 and limb:
+        ts, px, py, th = _tracks([f["id"] for f in frames], byid, maps)      # for the report only
     if len(ts) < 4:
         say("too few well-aligned frames to fit the Moon's track; using direct alignment only")
         return {"maps": maps, "method": method, "ref": ref_id, "moon_track": None, "rot_track": None,
@@ -585,13 +705,29 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
     fit_y, _ = _robust_line(ts - t_mid, py)
     speed_fit = float(np.hypot(fit_x[1], fit_y[1]))
     cx, cy, rx, ry = _track(ts - t_mid, px, py, moon_speed)
-    if moon_speed and speed_fit > 0:
+    if limb:
+        # through the reference frame's own Moon, so the reference stays where it is
+        r0 = run_ref[ref_run]
+        turned = limb["rot_deg_s"] * (r0["t"] - limb.get("t0", r0["t"]))      # onto the reference frame's grid
+        ang = math.radians(limb["angle_deg"] + turned)
+        vel = moon_speed * np.array([math.cos(ang), math.sin(ang)])
+        at_mid = np.array([r0["moon"]["cx"], r0["moon"]["cy"]]) + vel * (t_mid - r0["t"])
+        was = math.degrees(math.atan2(fit_y[1], fit_x[1]))
+        say(f"the Moon's direction from the detail next to the limb in {limb['runs']} runs: {limb['angle_deg']:.1f} deg "
+            f"on the picture (agreement {limb['score']:.2f}, next best {limb['rival']:.2f}); the aligned frames alone "
+            f"gave {was:.1f} deg")
+        cx, cy = np.array([at_mid[0], vel[0]]), np.array([at_mid[1], vel[1]])
+        rx, ry = px - (cx[0] + cx[1] * (ts - t_mid)), py - (cy[0] + cy[1] * (ts - t_mid))
+        moon_tol_ = 0.0                                  # the Moon now places a frame better than ECC does
+    elif moon_speed and speed_fit > 0:
         say(f"the Moon's track: fitted speed {speed_fit:.4f} px/s, ephemeris {moon_speed:.4f} px/s "
             f"({(speed_fit / moon_speed - 1) * 100:+.0f}%); using the ephemeris")
     ct, _ = _robust_line(ts - t_mid, th)
+    if limb:
+        ct = np.array([limb["rot_deg_s"] * (t_mid - run_ref[ref_run]["t"]), limb["rot_deg_s"]])
 
     # 4) check every frame against the Moon's predicted position
-    resid = _check_against_moon(frames, maps, method, (cx, cy, ct, t_mid), moon_tol)
+    resid = _check_against_moon(frames, maps, method, (cx, cy, ct, t_mid), moon_tol_ if limb else moon_tol)
     outliers = _run_outliers(frames, maps, method, byid, 2 * moon_tol)
     # 5) frames with no usable Moon
     ctx = {"runs": runs, "run_ref": run_ref, "order": order, "within": within, "byid": byid}
@@ -601,6 +737,7 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
            "within_run_rejected": ctx.get("within_rejected", []),
            "moon_velocity_px_s": [float(cx[1]), float(cy[1])],
            "moon_speed_fitted_px_s": speed_fit, "moon_speed_ephemeris_px_s": moon_speed or None,
+           "moon_direction_from_limb": limb,
            "trusted_span_s": [float(ts.min()), float(ts.max())],
            "moon_run_spread_px": _run_spread(frames, maps, method, byid),
            "moon_run_max_offset_px": _run_spread(frames, maps, method, byid, stat=np.max),
