@@ -253,7 +253,9 @@ A live view of the planner, astroplan [[17](#ref-astrogui-live-liveclient)]:
 - Pick the night, the gear setups to compare, and *Work offline* if you have no internet. Then use the views:
   - **What's up:** the whole night, or one moment with the time slider. A ranked table, a sky map,
     altitudes through the night, events such as meteor showers and eclipses, and the selected target's
-    details. Double-click a target to plan it.
+    details. Double-click a target to plan it. **Field** keeps only the targets that fit your best setup's
+    field (a tenth of its short side up to all of it), that need a mosaic (or fit, or need up to 4 panels), or
+    that are too small for it; the list changes at once, and AstroProc remembers the choice.
     **Plan the selected target** does the same as double-clicking: it opens the Target view with its best nights.
   - **Target:** a target's nights, plan, best-night chart and field with your setups. When your site
     has a horizon profile (the Site tab), a *Behind horizon* column shows the hours it hides.

@@ -11,6 +11,9 @@ setup from 0 (no use) to 1 (ideal), with a one-line reason:
 * comets: by the coma and tail their brightness suggests (a bright comet's tail spans degrees);
 * asteroids and positions: points of light, any setup will do; longer focal lengths show the
   motion of a near-Earth asteroid sooner.
+
+fill_class() sorts a target into fits / needs a mosaic / too small for the setup, which the Planner's sky
+list can filter on.
 """
 from __future__ import annotations
 
@@ -144,9 +147,8 @@ def _deepsky_fit(tgt: T.Target, s: Setup) -> tuple[float, str]:
     r = size / short
     sc = _fill_score(r)
     if r > 1:
-        n = math.ceil(size / (0.85 * short)) * math.ceil((tgt.min_arcmin / 60 if math.isfinite(tgt.min_arcmin)
-                                                          else size) / (0.85 * max(s.field_deg)))
-        return sc, f"{size * 60:.0f}' wide: {r * 100:.0f}% of the field's short side, needs a mosaic (~{max(n, 2)} panels)"
+        n = _panels(size, tgt.min_arcmin / 60 if math.isfinite(tgt.min_arcmin) else size, s)
+        return sc, f"{size * 60:.0f}' wide: {r * 100:.0f}% of the field's short side, needs a mosaic (~{n} panels)"
     return sc, f"{size * 60:.1f}' wide: fills {r * 100:.0f}% of the field's short side"
 
 
@@ -182,6 +184,49 @@ def fit(tgt: T.Target, s: Setup, night: dict | None = None, seeing_arcsec: float
         return _fill_score(r), f"{what}: coma and tail about {ext:.1f} deg, {r * 100:.0f}% of the field's short side"
     # asteroids and positions: points of light
     return 1.0, "a point of light: any field will do"
+
+
+# The field-fill classes the Planner can filter on (#28), from the same fraction of the field's short side that
+# fit() rates: "small" fills under a tenth of it (where fit() rates it about one half), "fits" from a tenth up to
+# the whole short side, "mosaic" beyond it (with the panels needed), "unknown" without a size.
+SMALL_BELOW = 0.1
+FILLS = ("fits", "mosaic", "small", "unknown")
+
+
+def _panels(maj_deg: float, min_deg: float, s: Setup) -> int:
+    """Panels of a mosaic for an object maj_deg x min_deg, each panel overlapping its neighbours by 15%."""
+    return max(2, math.ceil(maj_deg / (0.85 * min(s.field_deg))) * math.ceil(min_deg / (0.85 * max(s.field_deg))))
+
+
+def _extent_deg(tgt: T.Target, night: dict) -> tuple[float, float]:
+    """The target's size (major, minor) in degrees as fit() sees it; nan when it isn't known."""
+    nan = float("nan")
+    if tgt.kind == T.DEEPSKY:
+        maj = tgt.maj_arcmin / 60 if math.isfinite(tgt.maj_arcmin) else nan
+        return maj, (tgt.min_arcmin / 60 if math.isfinite(tgt.min_arcmin) else maj)
+    if tgt.kind in (T.MOON, T.SUN):
+        d = (night.get("ang_diam") or (1865.0 if tgt.kind == T.MOON else 1919.0)) / 3600
+        return d, d
+    if tgt.kind == T.PLANET:
+        d = night.get("ang_diam")
+        return (d / 3600, d / 3600) if d and math.isfinite(d) else (nan, nan)
+    if tgt.kind == T.COMET:
+        e = comet_extent_deg(night.get("magnitude", float("nan")))
+        return e, e
+    return 0.0, 0.0                                       # asteroids and positions: points of light
+
+
+def fill_class(tgt: T.Target, s: Setup, night: dict | None = None) -> dict:
+    """How the target fills setup s's field, for the Planner's filter (#28): {"class": one of FILLS, "ratio":
+    the fraction of the field's short side it spans (None without a size), "panels": the mosaic's panels (0
+    when it fits)}."""
+    maj, mn = _extent_deg(tgt, night or {})
+    if not math.isfinite(maj):
+        return {"class": "unknown", "ratio": None, "panels": 0}
+    r = maj / min(s.field_deg)
+    if r > 1:
+        return {"class": "mosaic", "ratio": r, "panels": _panels(maj, mn, s)}
+    return {"class": "small" if r < SMALL_BELOW else "fits", "ratio": r, "panels": 0}
 
 
 def sampling_notes(s: Setup, tgt: T.Target, seeing: float) -> list[tuple[str, str]]:

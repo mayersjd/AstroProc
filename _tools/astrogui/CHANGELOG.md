@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.44.0
+
+- The Planner tab's What's up list has a **Field** filter: any target, the ones that fit your best setup's
+field, the ones that fit or need a mosaic of up to 4 panels, the ones that need a mosaic, or the ones too
+small for it. The list changes at once without planning again, and the choice is remembered (#28).
+
 ## 1.43.0
 
 - A folder dragged from the file manager and dropped onto the window becomes the Run tab's folder, ready to run
