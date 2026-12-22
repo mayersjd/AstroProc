@@ -305,8 +305,6 @@ captures only so far.
 
 ## astroplan
 
-- **the field-fill rating as a filter** (#28) in the Planner tab ("fits", "needs a
-  mosaic: N panels", "too small"), from the existing rating.
 - **idea (tier 2, effort M): site conditions: weather, measured sky brightness, Bortle.** (a) A cloud,
   humidity, dew point and seeing forecast in the Planner tab from a free online forecast; optional and
   cached, so offline still works. (b) Sky brightness in magnitudes per square arcsecond, measured from
