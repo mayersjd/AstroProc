@@ -246,16 +246,19 @@ factors [[37](#ref-astrocore-stack-wts)]. The weights, the formula and each part
 
 With `stack.weights` on `auto` (the default), the group's own best frames decide between the two. The sky
 that a star covers, FWHM² × elongation, is compared: the median frame's against the median of the best
-quarter. At 1.5 times or more the group is uneven and gets the `quality` weights; below that, or with fewer
-than 8 measured frames, it gets the `noise` weights. In the tests, a group of like frames and one with 30 %
+quarter. At 1.7 times or more the group is uneven and gets the `quality` weights; below that, or with fewer
+than 12 measured frames, it gets the `noise` weights. In the tests, a group of like frames and one with 30 %
 poor frames keep exactly the noise weights, and one with 70 % trailed frames gives stars at least 15 %
 rounder than with noise weights [[38](#ref-astrocore-stack-auto-weights)].
 
 **Why `auto`.** The grading's limits are relative to the group's median, so they move with a night on which
 most frames are poor. Rejecting more frames would lose light: a soft frame still adds signal on a smooth
 nebula. Weighting keeps it and lets the sharp frames set the stars. It has a price: weights further from
-one over the noise squared raise the background noise a little, so an even night, which has nothing to
-gain, keeps the plain weights. The 1.5 is a judgement.
+one over the noise squared raise the background noise, the more the fewer frames carry the weight. When a
+third of the frames hold nearly all of it, the noise is about 1.7 times higher (the square root of 3) than
+with all of them. So an even night, which has nothing to gain, keeps the plain weights, and `noise` can be
+set for a target that is all faint, smooth nebula. The 1.7 and the 12 are judgements: the scatter of a few
+frames' measurements alone makes one of them look best.
 
 The stack is made in two streaming passes, so memory doesn't grow with the frame count. The first pass
 makes each pixel's weighted mean and spread. The second compares each frame's value with the mean and
@@ -641,7 +644,7 @@ variance is 10 times the read noise's, the read noise raises the total by √1.1
 35. <a id="ref-stone1974"></a>M. Stone (1974), "Cross-validatory choice and assessment of statistical predictions", *Journal of the Royal Statistical Society B* 36(2), 111-147, [doi:10.1111/j.2517-6161.1974.tb00994.x](https://doi.org/10.1111/j.2517-6161.1974.tb00994.x).
 36. <a id="ref-astrocore-stack"></a>Code: [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L1-L38).
 37. <a id="ref-astrocore-stack-wts"></a>Code: [`astrocore/stack.py, the weights`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L954).
-38. <a id="ref-astrocore-stack-auto-weights"></a>Code: [`astrocore/stack.py, unevenness`](https://github.com/mayersjd/AstroProc/blob/fa949ad8fa4e0573655c5828fba608d4bd8d0ad3/_tools/astrocore/astrocore/stack.py#L1072) and [`_auto_method`](https://github.com/mayersjd/AstroProc/blob/fa949ad8fa4e0573655c5828fba608d4bd8d0ad3/_tools/astrocore/astrocore/stack.py#L1088). Tests: [`astrocore/tests/test_frame_weights.py, test_auto_keeps_noise_weights_for_an_even_group`](https://github.com/mayersjd/AstroProc/blob/fa949ad8fa4e0573655c5828fba608d4bd8d0ad3/_tools/astrocore/tests/test_frame_weights.py#L112), [`test_auto_takes_quality_weights_when_most_frames_are_poor`](https://github.com/mayersjd/AstroProc/blob/fa949ad8fa4e0573655c5828fba608d4bd8d0ad3/_tools/astrocore/tests/test_frame_weights.py#L119) and [`test_auto_gives_rounder_stars_when_most_frames_are_trailed`](https://github.com/mayersjd/AstroProc/blob/fa949ad8fa4e0573655c5828fba608d4bd8d0ad3/_tools/astrocore/tests/test_frame_weights.py#L136).
+38. <a id="ref-astrocore-stack-auto-weights"></a>Code: [`astrocore/stack.py, unevenness`](https://github.com/mayersjd/AstroProc/blob/42dde427584fad4f02936e77bad661d5b17815ef/_tools/astrocore/astrocore/stack.py#L1072) and [`_auto_method`](https://github.com/mayersjd/AstroProc/blob/42dde427584fad4f02936e77bad661d5b17815ef/_tools/astrocore/astrocore/stack.py#L1088). Tests: [`astrocore/tests/test_frame_weights.py, test_auto_keeps_noise_weights_for_an_even_group`](https://github.com/mayersjd/AstroProc/blob/42dde427584fad4f02936e77bad661d5b17815ef/_tools/astrocore/tests/test_frame_weights.py#L112), [`test_auto_takes_quality_weights_when_most_frames_are_poor`](https://github.com/mayersjd/AstroProc/blob/42dde427584fad4f02936e77bad661d5b17815ef/_tools/astrocore/tests/test_frame_weights.py#L119) and [`test_auto_gives_rounder_stars_when_most_frames_are_trailed`](https://github.com/mayersjd/AstroProc/blob/42dde427584fad4f02936e77bad661d5b17815ef/_tools/astrocore/tests/test_frame_weights.py#L136).
 39. <a id="ref-astrocore-stack-_t_thresholds"></a>Code: [`astrocore/stack.py, _t_thresholds`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L609-L618) and [`the clip`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L705-L726).
 40. <a id="ref-deepskyproc-synthetic_check-9"></a>Test: [`deepskyproc/tests/synthetic_check.py, few good pixels rejected`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L393).
 41. <a id="ref-deepskyproc-synthetic_check-10"></a>Test: [`deepskyproc/tests/synthetic_check.py, the noise reduction`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L375-L376).
