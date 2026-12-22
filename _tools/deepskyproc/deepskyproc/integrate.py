@@ -106,7 +106,10 @@ def colour_vignetting(img: np.ndarray, cover: np.ndarray, max_change: float = 0.
     where rotated nights' corners overlap it stays. Measured on the sky (stars and nebula left
     out) as red/green and blue/green against the distance from the centre, fitted with a smooth
     even curve, and divided out (the middle's colour kept; green, and so the brightness, untouched).
-    The image is corrected in place and returned (#328: no second copy of the stack)."""
+    Nothing is applied when the sky can't show it: a change past twice max_change in either colour isn't a
+    flat's mismatch but a sky so faint that what is left of the dark's level decides its colour (short
+    exposures through a telescope), and a change under 3 times its own error isn't there. info["skipped"]
+    then says why. The image is corrected in place and returned (#328: no second copy of the stack)."""
     import cv2
     h, w = img.shape[:2]
     v = cover > 0.5
@@ -131,36 +134,60 @@ def colour_vignetting(img: np.ndarray, cover: np.ndarray, max_change: float = 0.
     xx = np.arange(w, dtype=np.float32)[None, :]
     r2 = ((xx - w / 2) ** 2 + (yy - h / 2) ** 2) / ((w / 2) ** 2 + (h / 2) ** 2)
     g = np.maximum(img[..., 1], 1e-6)
-    out = img                       # red and blue are measured against the untouched green, each on its own
     edges = np.linspace(0, 1, 21)
     rb = np.clip(np.digitize(r2[sky], edges) - 1, 0, 19)
-    for c, name in ((0, "red"), (2, "blue")):
-        ratio = (img[..., c] / g)[sky]
-        if not np.isfinite(ratio).any() or np.median(ratio) <= 0:
+    fits = {}
+    for c, name in ((0, "red"), (2, "blue")):           # both against the green, which stays as it is
+        fit = _corner_change((img[..., c] / g)[sky], rb, edges)
+        if fit is not None:
+            fits[c] = fit
+            info[name] = {"centre": round(float(fit[0][0]), 5), **{
+                k: round(v, 4) if math.isfinite(v) else None for k, v in (("corner_change", fit[1]), ("error", fit[2]))}}
+    if any(coef[0] <= 0 or abs(change) > 2 * max_change for coef, change, _ in fits.values()):
+        info["skipped"] = "the sky is too faint to show its colour"
+        return img, info
+    for c, (coef, change, err) in fits.items():
+        if abs(change) < max(0.003, 3 * err):
             continue
-        xs, ys, ws = [], [], []
-        for b in range(20):
-            sel = rb == b
-            if sel.sum() >= 500:
-                xs.append(0.5 * (edges[b] + edges[b + 1]))
-                ys.append(float(np.median(ratio[sel])))
-                ws.append(math.sqrt(sel.sum()))
-        if len(xs) < 6:
-            continue
-        xs, ys, ws = np.array(xs), np.array(ys), np.array(ws)
-        a = np.stack([np.ones_like(xs), xs, xs ** 2], axis=1)          # 1, r^2, r^4
-        coef, *_ = np.linalg.lstsq(a * ws[:, None], ys * ws, rcond=None)
-        q0 = coef[0]
-        q1 = float(coef @ [1, 1, 1])
-        change = q1 / q0 - 1                       # at the corner
-        info[name] = {"centre": round(float(q0), 5), "corner_change": round(float(change), 4)}
-        if abs(change) < 0.003 or q0 <= 0:
-            continue
-        gain = q0 / np.maximum(coef[0] + coef[1] * r2 + coef[2] * r2 ** 2, 1e-6)
-        gain = np.clip(gain, 1 - max_change, 1 + max_change).astype(np.float32)
-        out[..., c] *= gain
+        gain = coef[0] / np.maximum(coef[0] + coef[1] * r2 + coef[2] * r2 ** 2, 1e-6)
+        img[..., c] *= np.clip(gain, 1 - max_change, 1 + max_change).astype(np.float32)
         info["applied"] = True
-    return out, info
+    return img, info
+
+
+def _even_colour(img: np.ndarray, cover: np.ndarray, e: dict, rep) -> tuple[np.ndarray, dict]:
+    """colour_vignetting for one stack, with a log line when its sky was too faint for it."""
+    img, info = colour_vignetting(img, cover)
+    if info.get("skipped"):
+        rep.info(f"{e['night']} {e['group']}: colour toward the corners left as it is: {info['skipped']}")
+    return img, info
+
+
+def _corner_change(ratio: np.ndarray, ring: np.ndarray, edges: np.ndarray) -> tuple[np.ndarray, float, float] | None:
+    """A smooth even curve (1, r^2, r^4) through a colour ratio's medians in rings: (its coefficients, the
+    change from the centre to the corner as a share, that change's error from how the rings scatter about the
+    curve); None when there are too few rings or no colour."""
+    if not np.isfinite(ratio).any() or np.median(ratio) <= 0:
+        return None
+    xs, ys, ws = [], [], []
+    for b in range(len(edges) - 1):
+        sel = ring == b
+        if sel.sum() >= 500:
+            xs.append(0.5 * (edges[b] + edges[b + 1]))
+            ys.append(float(np.median(ratio[sel])))
+            ws.append(math.sqrt(sel.sum()))
+    if len(xs) < 6:
+        return None
+    xs, ys, ws = np.array(xs), np.array(ys), np.array(ws)
+    a = np.stack([np.ones_like(xs), xs, xs ** 2], axis=1) * ws[:, None]
+    coef, *_ = np.linalg.lstsq(a, ys * ws, rcond=None)
+    left = ys * ws - a @ coef
+    cov = np.linalg.pinv(a.T @ a) * float(left @ left) / (len(xs) - 3)
+    corner = np.array([0.0, 1.0, 1.0])                     # the corner (r = 1) less the centre
+    q0 = float(coef[0])
+    if q0 <= 0:
+        return coef, float("inf"), float("inf")
+    return coef, float(corner @ coef) / q0, float(math.sqrt(max(corner @ cov @ corner, 0.0))) / q0
 
 
 def _surface_smooth(diff: np.ndarray, valid: np.ndarray, cells: int = 24) -> np.ndarray:
@@ -278,7 +305,7 @@ def _align_one(e: dict, ref_parts: dict, ins: dict, settings: dict, shape, vign:
     mp = _render.load_npz(Path(e["dir"]) / "maps.npz")
     cov0, sat0 = mp["coverage"].astype(np.float32), mp["saturated"].astype(np.float32)
     if ins.get("colour_vignetting", True):
-        img, vign[id(e)] = colour_vignetting(img, cov0)
+        img, vign[id(e)] = _even_colour(img, cov0, e, rep)
     tp0 = mp["throughput"].astype(np.float32) if "throughput" in mp.files else None
     del mp
     st, lum_e = _detect(img, sat0 > 0.01, cov0 > 0.5)
@@ -506,7 +533,7 @@ def integrate_optics(optics: str, entries: list[dict], out_dir: Path, settings: 
     ref_cov = rmaps["coverage"].astype(np.float32)
     vign = {}
     if ins.get("colour_vignetting", True):
-        ref, vign[id(ref_e)] = colour_vignetting(ref, ref_cov)
+        ref, vign[id(ref_e)] = _even_colour(ref, ref_cov, ref_e, rep)
     ref_sat = rmaps["saturated"].astype(np.float32)
     ref_tp = rmaps["throughput"].astype(np.float32) if "throughput" in rmaps.files else None
     ref_st, ref_lum = _detect(ref, ref_sat > 0.01, ref_cov > 0.5)
