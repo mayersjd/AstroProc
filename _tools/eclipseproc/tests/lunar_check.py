@@ -57,6 +57,36 @@ def run_cli(argv):
     return code, [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
 
 
+def shadow_check(path: Path, lay: dict) -> None:
+    """The Earth's-shadow composite (#319): the Moons' dark parts lie inside the umbra's circle and their
+    sunlit parts outside it, all around where there are Moons; turned or mirrored the wrong way, sunlit
+    parts would fall inside."""
+    from eclipseproc.lunar_composite import shadow_positions
+    t = dt.datetime(2022, 5, 16, 4, 11, tzinfo=dt.timezone.utc)
+    (x, y), = shadow_positions([t], 100.0)[0]
+    sh = ephem.shadow(t)
+    assert (y < 0) == (math.cos(math.radians(sh["pa"])) < 0) and (x > 0) == (math.sin(math.radians(sh["pa"])) > 0)
+    img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED).astype(np.float32).sum(-1) / (3 * 65535)
+    cx, cy = lay["shadow_centre_px"]
+    ru = lay["umbra_radius_moon_radii"] * lay["moon_radius_px"]
+    yy, xx = np.indices(img.shape, dtype=np.float32)
+    d = np.hypot(xx - cx, yy - cy) / ru
+    moon = img > 0.02
+    edges = np.arange(0.7, 1.3001, 0.025)
+    prof = np.array([np.median(img[moon & (d >= a) & (d < a + 0.025)]) for a in edges[:-1]])
+    step = edges[int(np.argmax(np.diff(prof))) + 1]          # where the brightness rises most steeply
+    inside = img[moon & (d > 0.8) & (d < 0.95)]
+    outside = img[moon & (d > 1.05) & (d < 1.2)]
+    cut = 0.5 * (np.median(inside) + np.median(outside))
+    lit_in, dark_out = float((inside > cut).mean()), float((outside < cut).mean())
+    print(f"shadow composite: umbra {lay['umbra_radius_moon_radii']:.2f} Moon radii, the Moons brighten most "
+          f"steeply at {step:.3f} of it; just inside {lit_in:.1%} sunlit, just outside {dark_out:.1%} shadowed "
+          f"({inside.size} and {outside.size} px)")
+    # each Moon turned 40 deg the wrong way: 25 % and 28 %
+    assert inside.size > 1000 and outside.size > 1000 and 0.95 <= step <= 1.07, step
+    assert lit_in < 0.05 and dark_out < 0.05, (lit_in, dark_out)
+
+
 def main() -> None:
     keep = (Path(sys.argv[sys.argv.index("--keep") + 1]) if "--keep" in sys.argv  # dev/compare_runs.py check
             else Path(sys.argv[1]) if len(sys.argv) > 1 else None)
@@ -142,7 +172,9 @@ def main() -> None:
         assert clk["assumed_zone_hours"] == ZONE and abs(clk["camera_clock_error_s"] - CLOCK_FAST) < 60, clk
         assert not ca["mirrored"] and abs(((ca["psi0_deg"] - psi_t0) + 180) % 360 - 180) < 1.5, ca
         assert sorted(Path(x).name for x in comp["images"]) == ["phases_arc.jpg", "phases_arc.tif",
+                                                                "phases_shadow.jpg", "phases_shadow.tif",
                                                                 "phases_sky.jpg", "phases_sky.tif"]
+        shadow_check(out / "composite" / "phases_shadow.tif", comp["layouts"]["shadow"])
         # timelapse: Moon held still, labels in daylight time
         tdir = out / "timelapse"
         tl = json.loads((tdir / "timeline.json").read_text())

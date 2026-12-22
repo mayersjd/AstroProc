@@ -16,8 +16,11 @@ Uses the HDR moments of stage 3 (lunar/report.json and their stored radiance).
               or all on one brightness scale ("true": the Moon darkens as it did).
 4. layouts    "sky": along the Moon's real track across the sky, zenith up;
               "arc": on an arc around the centre. Labels: local time.
+5. shadow     Earth's shadow (`composite.lunar_shadow`): every moment where the Moon
+              was against the shadow's centre, north up, on one brightness scale, so
+              the dark parts together draw the umbra's outline (#319).
 
-Outputs in <session>/composite/: phases_sky / phases_arc (.tif, .jpg), report.json.
+Outputs in <session>/composite/: phases_sky / phases_arc / phases_shadow (.tif, .jpg), report.json.
 """
 from __future__ import annotations
 
@@ -275,6 +278,61 @@ def _moon_frame(pos, label_xy: list, labels: bool, R: float) -> tuple[float, flo
     return x0, y0, wpx, hpx
 
 
+def shadow_positions(times: list, R: float) -> tuple[np.ndarray, float]:
+    """(positions, umbra radius) in pixels, for a Moon of radius R: each moment's Moon centre against the
+    centre of Earth's shadow, north up and east left (the sky as seen), y down. The ephemeris gives the
+    shadow's position angle from the Moon (pa, north through east); the Moon is the other way. The umbra's
+    radius is its middle value over the moments, in the same Moon radii."""
+    pos, ru = [], []
+    for t in times:
+        sh = ephem.shadow(t)
+        d = sh["sep"] / sh["sd_moon"] * R
+        a = math.radians(sh["pa"])
+        pos.append((d * math.sin(a), d * math.cos(a)))
+        ru.append(sh["r_umbra"] / sh["sd_moon"] * R)
+    return np.array(pos, dtype=np.float64), float(np.median(ru))
+
+
+def _ring(canvas: np.ndarray, centre, radius: float, width: float, level: float = 0.35) -> None:
+    """A thin grey circle (lighten-blended, so it shows only where the Moons are darker)."""
+    h, w = canvas.shape[:2]
+    yy, xx = np.indices((h, w), dtype=np.float32)
+    dd = np.abs(np.hypot(xx - centre[0], yy - centre[1]) - radius)
+    a = np.clip(1.0 - (dd - width / 2) / 1.0, 0, 1) * level
+    np.maximum(canvas, a[..., None] * np.ones(3, np.float32), out=canvas)
+
+
+def _shadow_layout(elems: list[dict], cam, cs: dict, ls: dict, wb: np.ndarray, R: float, out: Path, rep) -> tuple:
+    """Step 5: the Earth's-shadow composite (#319). Every moment on one brightness scale ("true"), since a
+    totality moment toned on its own would be as bright as the sunlit Moon and hide the shadow. Each Moon is
+    turned north up and placed against the shadow's centre; lighten-blended, the sunlit parts all lie outside
+    the umbra and the shadowed parts inside, so the overlap keeps the outline. With "outline", the ephemeris
+    umbra is drawn as a thin circle. Returns (files, what the report says)."""
+    from .render import write_jpeg, write_tiff16
+    timed = [m for m in elems if m["t_utc"]]
+    imgs = _toned_moments(timed, wb, {**cs, "lunar_brightness": "true"}, ls)
+    pos, r_umbra = shadow_positions([m["t_utc"] for m in timed], R)
+    ring = r_umbra + R / 50                                  # the whole umbra in the picture, and every Moon
+    lo = np.minimum(pos.min(axis=0) - 1.15 * R, -ring) - 0.6 * R
+    hi = np.maximum(pos.max(axis=0) + 1.15 * R, ring) + 0.6 * R
+    x0, y0 = float(lo[0]), float(lo[1])
+    wpx, hpx = (int(v) for v in np.ceil(hi - lo))
+    canvas = np.zeros((hpx, wpx, 3), np.float32)
+    for m, (x, y) in zip(timed, pos, strict=True):
+        z = m["_z"]
+        _place(canvas, imgs[m["idx"]], z["centre"], (x - x0, y - y0), display_matrix(cam, m["t_utc"], "north", 0.0),
+               R / z["r"])
+    if cs.get("lunar_shadow") == "outline":
+        _ring(canvas, (-x0, -y0), r_umbra, max(1.0, R / 100))
+    base = out / "phases_shadow"
+    files = [write_tiff16(base.with_suffix(".tif"), canvas), write_jpeg(base.with_suffix(".jpg"), canvas,
+                                                                     cs["jpeg_quality"])]
+    rep.info(f"shadow layout: {len(timed)} Moons against Earth's shadow, {wpx} x {hpx} px")
+    return files, {"umbra_radius_moon_radii": round(r_umbra / R, 3), "shadow_centre_px": [round(-x0, 1),
+                                                                                         round(-y0, 1)],
+                   "moon_radius_px": R, "outline": cs.get("lunar_shadow") == "outline"}
+
+
 def _lunar_report(cam, centre, clock, ecl, elems, main, mode, summ, layouts_done, files) -> dict:
     """The run's report.json."""
     return {"status": "ok", "kind": "lunar", "eclipse_type": summ.get("eclipse_type"), "setup_used": main,
@@ -325,6 +383,13 @@ def _render_and_lay_out(cam, centre, clock, cs, ecl, elems, gen, lrep, ls, main,
         files.append(write_tiff16(base.with_suffix(".tif"), canvas))
         files.append(write_jpeg(base.with_suffix(".jpg"), canvas, cs["jpeg_quality"]))
         rep.info(f"{layout} layout: {len(elems)} images, {wpx} x {hpx} px")
+    if cs.get("lunar_shadow", "outline") != "off":
+        if cam is None or offset is None:
+            rep.warning("composite: the Earth's-shadow layout needs the camera's clock and its angle on the sky; "
+                        "skipped")
+        else:
+            more, layouts_done["shadow"] = _shadow_layout(elems, cam, cs, ls, wb, R, out, rep)
+            files += more
 
     report = _lunar_report(cam, centre, clock, ecl, elems, main, mode, summ, layouts_done, files)
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

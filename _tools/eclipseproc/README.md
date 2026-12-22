@@ -140,6 +140,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `ring/ring_natural.jpg`, `ring_enhanced.jpg`, `beads_C2.jpg`, `beads_C3.jpg` | An annular eclipse's ring of fire and beads |
 | `composite/phases_sky.jpg` | The phases along the Sun's real track across your sky |
 | `composite/phases_arc.jpg` | The phases on an arc around the centre |
+| `composite/phases_shadow.jpg` | A lunar eclipse's Moons against Earth's shadow, drawing the umbra's edge |
 | `timelapse/*_stepping.mp4` and `.gif` | Photographs only, the gaps between bursts cut out |
 | `timelapse/*_smooth.mp4` and `.gif` | An even clock, with frames rendered where no photograph is near |
 
@@ -333,6 +334,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `composite.layouts` | `["sky", "arc"]` | Sky: suns along the Sun's track across the sky. arc: suns in an arc around totality. Choices: `["sky", "arc"]`, `["sky"]`, `["arc"]`. |
 | `composite.orientation` | `"zenith"` | Zenith: as seen, zenith up. north: celestial north up. camera: as the camera was turned. Choices: `"zenith"`, `"north"`, `"camera"`. |
 | `composite.lunar_brightness` | `"each"` | Lunar eclipse: each phase shown as its own HDR picture (each), or all on one brightness scale so the Moon darkens as it did (true). Choices: `"each"`, `"true"`. |
+| `composite.lunar_shadow` | `"outline"` | Lunar eclipse: one more composite with each Moon where it was against the centre of Earth's shadow, north up and on one brightness scale, so the dark parts draw the umbra's outline; with the umbra drawn as a circle (outline), without it (plain), or not made (off). Choices: `"outline"`, `"plain"`, `"off"`. |
 | `composite.centre` | `"auto"` | Auto: the HDR corona (total eclipse), the ring of fire (annular), the greatest-eclipse phase (partial only) or mid-totality (lunar) in the centre. none: leave it out. Choices: `"auto"`, `"none"`. |
 | `composite.colour` | `"orange"` | Colour of the Sun's disc in the partial phases. Choices: `"orange"`, `"yellow"`, `"white"`. |
 | `composite.disk_radius_px` | `200` | The Sun's radius in the composites, pixels. |
