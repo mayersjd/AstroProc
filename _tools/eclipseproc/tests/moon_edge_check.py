@@ -135,6 +135,17 @@ def check_no_overlap() -> None:
     print("one run: no fit")
 
 
+def check_message() -> None:
+    """The log line gives the wings' share to one decimal place, and leaves the wings out when they carry
+    under half a percent of the light."""
+    base = {"sigma_px": 5.4, "wing_px": 20.4, "loss_at_margin": 0.34}
+    faint = hdr.moon_edge_message({**base, "wing": 0.0039})
+    assert "wings" not in faint and "5.4 px;" in faint, faint
+    some = hdr.moon_edge_message({**base, "wing": 0.08})
+    assert "8.0% of the light in wings reaching about 20 px" in some, some
+    print("log line: wings under 0.5 % left out, otherwise one decimal")
+
+
 def main() -> int:
     checks = [(n, f) for n, f in sorted(globals().items()) if n.startswith("check_") and callable(f)]
     for name, fn in checks:
