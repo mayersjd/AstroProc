@@ -22,7 +22,7 @@ def main() -> None:
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            failed = hdr._prepare(("synthetic", "synthetic.dng", 100, 1.0, ".", 2, 5.0))
+            failed = hdr._prepare(("synthetic", "synthetic.dng", 100, 1.0, ".", 2, 5.0, True))
         assert not any("overflow" in str(w.message).lower() for w in caught), caught
         assert not failed["moon"]["ok"]                       # flat scene has no Moon limb
         wl, valid, wl_m, valid_m = failed["work"]
@@ -32,7 +32,7 @@ def main() -> None:
         assert valid.any() and valid_m.any()
 
         hdr.fit_moon_checked = lambda *args, **kwargs: {"ok": True, "cx": 16.0, "cy": 16.0, "r": 5.0}
-        successful = hdr._prepare(("synthetic", "synthetic.dng", 100, 1.0, ".", 2, 5.0))
+        successful = hdr._prepare(("synthetic", "synthetic.dng", 100, 1.0, ".", 2, 5.0, True))
         assert successful["moon"]["ok"]
         assert successful["work"] is None                       # no retry images retained
     finally:

@@ -202,11 +202,13 @@ check(con.edit.text().endswith("--tagret M31") and "--tagret" in con.output.text
       and con.output.objectName() == "errortext", "a refused line stays to be corrected, with the reason under it")
 check(len(w.queue.jobs) == n0, "... and nothing is queued")
 
+ended = []             # a run's status changes a moment before the window hears that the run is over (#881)
+w.queue.job_finished.connect(ended.append)
 type_line(f"fakeproc run --root {L}", now=True)
 started = w.queue.jobs[-1] if len(w.queue.jobs) > n0 else None
 check(started is not None and wait(lambda: started.status not in ("queued",), 30),
       "Shift+Enter starts the typed run now")
-check(started is not None and wait(lambda: started.status == "done", 60), "... and it runs to the end")
+check(started is not None and wait(lambda: started in ended, 60) and started.status == "done", "... and it runs to the end")
 
 type_line("queue")
 check(con.output.isVisible() and ("empty" in con.output.text() or "Running" in con.output.text()), "queue answers")
@@ -217,7 +219,7 @@ check("No run is waiting" in con.output.text(), "continue with nothing paused sa
 type_line(f"fakeproc run --root {L} --review --overwrite", now=True)
 paused = w.queue.jobs[-1]
 check("Overwrite results" in ASKED, "--overwrite asks first, as the Run tab does")
-check(wait(lambda: paused.status == "paused", 60), "a typed --review run pauses for review")
+check(wait(lambda: paused in ended, 60) and paused.status == "paused", "a typed --review run pauses for review")
 type_line("queue")
 check("Paused for review" in con.output.text(), "queue shows the paused run")
 type_line("continue")

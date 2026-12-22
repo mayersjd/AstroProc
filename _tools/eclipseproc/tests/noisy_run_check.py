@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 from eclipseproc import hdr  # noqa: E402
+from eclipseproc import imaging as im  # noqa: E402
 
 H, W, FS = 256, 1024, 16000.0      # image size; full scale (ADU)
 ALPHA, SIG_R = 0.42, 6.0           # ADU per electron at ISO 100; read noise (ADU)
@@ -105,6 +106,44 @@ def check_noisy_run_weighted_down() -> None:
     assert n_on["02"]["down_frac"] > 0.0 and n_on["02"]["max_excess"] > 4.0, n_on
 
 
+def moving_moon_excess(shift: float) -> float:
+    """The worst block excess of a clean run (frames agree, photon and read noise only) whose Moon moves
+    1.5 px between frames, its edge crossing a corona that falls steeply from it, as next to the limb."""
+    old = hdr.SPECKLE_SHIFT
+    hdr.SPECKLE_SHIFT = shift
+    try:
+        rng = np.random.default_rng(869)
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float64)
+        rm = 900.0
+        spk = hdr.SpeckleAcc((H, W))
+        num, cnt = np.zeros((H, W)), np.zeros((H, W))
+        for i in range(10):
+            mx = -rm + 120 + 1.5 * i                           # the Moon's centre, off the frame to the left
+            r = np.hypot(xx - mx, yy - H / 2)
+            rad = 0.6 * FS * (np.maximum(r, rm) / rm) ** -8   # the inner corona's steep fall
+            keep = r > rm + 4
+            raw = rng.poisson(np.maximum(rad, 0) / ALPHA) * ALPHA + rng.normal(0, SIG_R, rad.shape)
+            num += np.where(keep, raw, 0)
+            cnt += keep
+            spk.add(raw.astype(np.float32), keep.astype(np.float32))
+        stack = num / np.maximum(cnt, 1)
+        ex = spk.excess(ALPHA * np.maximum(stack, 0) + SIG_R ** 2, 8)
+        cb = im.block_mean(cnt.astype(np.float32), 8)[: ex.shape[0], : ex.shape[1]]
+        return float(ex[cb > 0].max())
+    finally:
+        hdr.SPECKLE_SHIFT = old
+
+
+def check_moving_moon_not_flagged() -> None:
+    """A clean run next to its moving Moon is not taken as speckled (#869)."""
+    before = moving_moon_excess(1e9)
+    after = moving_moon_excess(hdr.SPECKLE_SHIFT)
+    print(f"clean run, moving Moon: worst excess {before:.1f}x counting one-sided means at the Moon's edge, "
+          f"{after:.2f}x without them (tolerance {hdr.NOISE_EXCESS_TOL})")
+    assert before > hdr.NOISE_EXCESS_TOL, before          # the false flag is there to remove
+    assert after < hdr.NOISE_EXCESS_TOL, after
+
+
 def check_weight() -> None:
     ex = np.array([0.5, 1.0, 1.5, 2.0, 4.0], np.float32)
     w = hdr.noise_weight(ex)
@@ -115,7 +154,8 @@ def check_weight() -> None:
 def main() -> None:
     check_weight()
     check_noisy_run_weighted_down()
-    print("noisy run checks passed (2)")
+    check_moving_moon_not_flagged()
+    print("noisy run checks passed (3)")
 
 
 if __name__ == "__main__":
