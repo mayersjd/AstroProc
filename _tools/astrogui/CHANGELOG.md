@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.42.0
+
+- The computer stays awake while a run is going, so an overnight queue no longer stalls when the computer
+goes to sleep. The screen can still turn off. Where AstroProc can't hold the computer awake, the run's log
+says so at the start (#26).
+
 ## 1.41.0
 
 - **Copy path** and **Show in folder** on single results and logs, and **Copy picture** (#221): every tab of the file viewer has Copy path, a picture tab also Copy picture; in the Results tab, right-click a picture to copy it, copy its path or show it in its folder; in the Queue tab, right-click a run to open its log, copy the log's path or show it in its folder.
