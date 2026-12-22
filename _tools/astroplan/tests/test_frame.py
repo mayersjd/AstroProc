@@ -344,3 +344,33 @@ def test_frame_a_planet_draws_it(tmp_path, monkeypatch):
     sun = F.run_frame(T.resolve("Sun"), dt.date(2026, 12, 1), None, s, tmp_path / "s", Rep(), tmp_path, offline=True)
     assert any("solar filter" in w for w in sun["result"]["warnings"])
     assert "a plain disc" in (tmp_path / "s" / "frame.txt").read_text(encoding="utf-8")   # offline: no SDO picture
+
+
+def test_fill_class_boundaries():
+    """The Planner's field-fill filter (#28): fits from a tenth of the short side up to all of it, a mosaic
+    beyond, too small below; with the panels a mosaic needs."""
+    s = G.Setup("t", "c", 1000, 4.0, (22.3, 14.9))                 # short side 0.854 deg = 51.2'
+    short = min(s.field_deg) * 60
+
+    def dso(maj, mn=None):
+        return T.Target("x", T.DEEPSKY, "x", "x", maj_arcmin=maj, min_arcmin=mn if mn is not None else maj)
+    at = G.fill_class(dso(short), s)
+    assert at["class"] == "fits" and at["ratio"] == pytest.approx(1.0) and at["panels"] == 0      # the whole side
+    over = G.fill_class(dso(short * 1.01), s)
+    assert over["class"] == "mosaic" and over["panels"] >= 2
+    assert G.fill_class(dso(short * 0.1), s)["class"] == "fits"                                     # a tenth
+    assert G.fill_class(dso(short * 0.099), s)["class"] == "small"
+    big = G.fill_class(dso(180, 60), s)                                                             # M 31-like
+    assert big["class"] == "mosaic" and big["panels"] == math.ceil(3 / (0.85 * 0.854)) * math.ceil(1 / (0.85 * 1.278))
+    assert G.fill_class(T.Target("y", T.DEEPSKY, "y", "y"), s) == {"class": "unknown", "ratio": None, "panels": 0}
+    # the Moon fits at 1000 mm and needs a mosaic at 2000 mm; a planet and an asteroid are small
+    moon = T.Target("Moon", T.MOON, "Moon", "Moon")
+    assert G.fill_class(moon, s)["class"] == "fits"
+    assert G.fill_class(moon, G.Setup("2000", "c", 2000, 4.0, (22.3, 14.9)))["class"] == "mosaic"
+    assert G.fill_class(T.Target("Jupiter", T.PLANET, "Jupiter", "Jupiter"), s, {"ang_diam": 45.0})["class"] == "small"
+    assert G.fill_class(T.Target("Jupiter", T.PLANET, "Jupiter", "Jupiter"), s)["class"] == "unknown"
+    assert G.fill_class(T.Target("1 Ceres", T.ASTEROID, "1 Ceres", "1 Ceres"), s)["class"] == "small"
+    # the boundary is where fit() rates the target about one half
+    assert G.fit(dso(short * 0.1), s)[0] == pytest.approx(0.5, abs=0.05)
+    # the mosaic's panels are the ones fit() names in its reason
+    assert f"~{big['panels']} panels" in G.fit(dso(180, 60), s)[1]
