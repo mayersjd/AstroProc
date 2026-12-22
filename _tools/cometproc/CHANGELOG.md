@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.30.1
+
+- Internal (#333): the stack's per-frame loop is astrocore's (`astrocore.stack.accumulate`, with astrocore 1.31.1); `stack.accumulate` and `stack.exclusion` remain as names for it. The synthetic run's files are identical to before (`dev/compare_runs.py trees`). Results are unchanged.
+
+## 0.30.0
+
+- `calibrate.synthetic_flat` (#330, with astrocore 1.30, off by default): a night with no flats can use the vignetting fitted to the lights' own sky, marked approximate in the calibration log and `calibration.json`. Results change only with the setting on.
+
+## 0.29.41
+
+- The finish works on its stacks in place, lets them go once the comet and star layers are made, and makes the structure pictures without full-frame grids, so on a large sensor it holds about 13 colour frames' worth of memory instead of 24; the pictures are the same, to the bit (part of #328).
+
 ## 0.29.40
 
 - Split drawing and labelling the curves, and loading the label font, out of drawing the dust tail model; it draws the same picture (#104).

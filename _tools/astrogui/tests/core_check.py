@@ -6,6 +6,7 @@ import dataclasses
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -57,6 +58,8 @@ check([d["name"] for d in fake.extra_commands] == ["plan"] and fake.extra("plan"
 check({o.flag for o in fake.options.get("plan", [])} >= {"--designation", "--days", "--root"}, "extra command options parsed")
 check(not fake.root_required("plan") and fake.root_required("run"), "root optional for the extra command")
 check(any(s.get("choices") == ["mean", "median"] for s in fake.settings), "setting choices passed through")
+check(fake.setting_flags == {"--method": "stack.method"},
+      f"an option that sets one setting is known as one, a setting the tool doesn't list left out ({fake.setting_flags})")
 
 # a tool with no .venv whose fallback Python lacks its requirements is flagged before any run
 _req = tools_dir / "fakeproc" / "requirements.txt"
@@ -225,10 +228,23 @@ jp7 = runner.JobProcess(j7, fake)
 _popen = runner.subprocess.Popen
 
 
+pressed = []
+
+
 def popen_then_cancel(*a, **k):
     p = _popen(*a, **k)
-    jp7.cancel()                           # self.proc isn't set yet: cancel() has no process to stop
+    if not pressed:                        # the tool's start only, not the taskkill that the Cancel runs
+        pressed.append(p)
+        jp7.cancel()                       # self.proc isn't set yet: cancel() has no process to stop
     return p
+
+
+def has_ended(p) -> bool:
+    try:
+        p.wait(10)                         # Windows may report the end a moment after the job's thread
+        return True
+    except subprocess.TimeoutExpired:
+        return False
 
 
 runner.subprocess.Popen = popen_then_cancel
@@ -240,7 +256,8 @@ finally:
     runner.subprocess.Popen = _popen
 check(ended and j7.status == "cancelled" and time.time() - t0 < 20,
       f"a Cancel while the tool is starting stops it ({j7.status}, {time.time() - t0:.1f} s)")
-check(jp7.proc is not None and jp7.proc.poll() is not None, "and its process has ended")
+check(jp7.proc is not None and has_ended(jp7.proc),
+      f"and its process has ended ({'none started' if jp7.proc is None else jp7.proc.poll()})")
 log = Path(j7.log_path).read_text(encoding="utf-8") if j7.log_path else ""
 check("Finished: cancelled (stopped with Cancel)" in log and "Finished: cancelled (exit" not in log,
       "a cancelled run's last line says Cancel, not the kill's exit code (#486)")

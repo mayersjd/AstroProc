@@ -15,13 +15,19 @@ AstroProc comes with a small sample library: made-up photos of a nebula, Jupiter
 Sun, a total solar eclipse and a comet. Every picture in it was made by a script with a known
 answer, so you can see whether a tool did its job. None of it is a real photo [[1](#ref-sample_data-make_sample_data-2)].
 
+The sample isn't stored as photos: a script makes them, the same every time, the first time they're
+needed, which takes a few seconds for each target.
+
 **In the window:** open the **Help** tab and press **Take the tour**. Its last step, **Try it on the
-sample library**, copies the sample library into AstroProc's own folder and runs Deep-sky processing
+sample library**, makes the sample's nebula in AstroProc's own folder and runs Deep-sky processing
 on it, with the sample's own gear and site. Your library, gear and site are not touched [[2](#ref-astrogui-tour-2)]. When the
 run ends, the **Results** tab shows what it made.
 
-**Another tool on the sample:** pick the tool on the left. On the **Run** tab, press **Browse…** next to
-**Folder** and choose `_tools/sample_data/library` in your AstroProc folder, then press **Run now**.
+**Another tool on the sample:** in the `_tools` folder, `python sample_data/run_samples.py --only lunarproc`
+(or another tool's name) makes the frames that tool uses in `_tools/sample_data/library` and runs it;
+`python sample_data/make_sample_data.py` makes every target. Then you can also pick the tool on the left,
+press **Browse…** next to **Folder** on the **Run** tab, choose `_tools/sample_data/library`, and press
+**Run now**.
 The sample's cameras are not in your gear, so the tool may pause at its gear check and say so.
 Press **Continue** to carry on.
 
@@ -30,14 +36,18 @@ What is in the sample library [[1](#ref-sample_data-make_sample_data-2)]:
 | Folder in `_tools/sample_data/library` | What is in it | Tool |
 |---|---|---|
 | `NGC 9999 - Sample Nebula/2026-01-15` | 8 exposures of 120 s of a star field with a nebula, with darks, flats and bias frames | Deep-sky processing |
-| `Jupiter/2026-01-10` | A video of 80 frames of a banded planet, and a dark | Planetary processing |
+| `Jupiter/2026-01-10` | A video of 80 frames of Jupiter, and a dark | Planetary processing |
 | `Moon/2026-05-26` | A video of 30 frames of the Moon, with darks and a flat | Lunar processing |
-| `Sun/2026-05-01` | A video of 30 frames of the Sun with two spots, with darks and a flat | Solar processing |
+| `Sun/2026-05-01` | A video of 30 frames of the Sun with three groups of spots, with darks and a flat | Solar processing |
 | `Total Eclipse/2026-08-12` | 54 raw photos from a camera on a small telescope, from the partial phases to the corona, with flats, darks and bias frames | Eclipse processing |
 | `C2020 F3 NEOWISE/2020-07-18` | 23 raw photos of comet NEOWISE through a 200 mm lens, one of them under passing cloud | Comet processing |
 
 The sample's comet moves along the real comet's path among real stars [[3](#ref-sample_data-sample_comet)], and the eclipse is the
-real one of 12 August 2026, seen from Reykjavík [[4](#ref-sample_data-sample_eclipse)].
+real one of 12 August 2026, seen from Reykjavík [[4](#ref-sample_data-sample_eclipse)]. The Moon is NASA's LRO map of its surface,
+turned and lit as it was from Greenwich on 26 May 2026, and Jupiter is Cassini's map, turned to the face it
+showed on 10 January 2026 (its spots are where they were in 2000). The Sun has the limb darkening,
+granulation, faculae and spots with a penumbra of white light, at their real sizes. The nebula is made up,
+with structure at every scale and dark dust lanes, in a star field with the sky's own star counts and colours.
 
 ![The finished pictures of four tools on the sample library](images/sample-results.jpg)
 
@@ -98,7 +108,8 @@ nothing is off, they need to know your equipment and where you are.
   hidden.
 
 Both are saved in your AstroProc folder (`_tools/astro_gear.json` and `_tools/astro_site.json`),
-and every tool reads them.
+and every tool reads them. Each save first keeps the file as it was in `_tools/_backup`, named with
+the date and time, so a bad edit can be undone by copying an earlier one back; the newest five stay.
 
 ## 4. Run a tool
 
@@ -107,8 +118,13 @@ and every tool reads them.
    choose its folder instead, or press **Choose…** and tick what to process.
 3. Leave **All stages** and **Pause at the review points** on, and press **Run now**.
 
+The **Run** tab holds what to process and how this one run goes. How the tool does its work every time,
+such as which way up the Moon is turned or how hard planetproc sharpens, is on the **Settings** tab, where
+you can keep it in a profile.
+
 A run goes through the tool's **stages** one after another (for deep-sky: inventory, calibrate, stack,
-integrate, finish [[5](#ref-deepskyproc-cli-stages)]). The progress bar and the log show each one.
+integrate, finish [[5](#ref-deepskyproc-cli-stages)]). The progress bar shows each one, with the tool's
+latest line beside **Full log**, which opens the whole log (**Ctrl+L**).
 
 At a **review point** the run pauses, so you can look at what the tool found before it carries on.
 The message says what to check, such as which frames it rejected. Press **Continue** when you're
@@ -132,6 +148,10 @@ you press **Start queue**. Drag a queued run up or down to change the order. **S
 queue by itself at a time you choose, say once you've gone to bed. AstroProc has to be open then; if the
 computer sleeps through it, the queue starts when it wakes.
 
+While a run is going, the **Run** tab folds its options away to give the log room. Press **Show options**,
+or pick another tool, to set up the next run and add it to the queue. **Ctrl+Shift+F** (View ▸ Focus on
+the run) hides the tool list as well, until the queue has finished.
+
 **Pause** (or **Pause run** above the log) stops the running run where it is, so you can use the
 computer for something else, and **Resume** carries on from the same point. The queue waits with it, and
 the stage's time leaves the pause out. This is not a review point: there's nothing to check, and
@@ -139,7 +159,7 @@ the stage's time leaves the pause out. This is not a review point: there's nothi
 
 ### Typing a run
 
-Under the log is a command line. If you know a tool's commands, you can type a run there as you would
+At the bottom of the run pane is a command line. If you know a tool's commands, you can type a run there as you would
 on a terminal, for example `cometproc run --target "C/2020 F3" --from stack`. **Enter** adds it to the
 queue, and **Shift+Enter** starts it now. It is checked first: a tool, command or option the tool
 doesn't have is refused with the reason, and nothing is queued. With no `--root`, it uses the folder
@@ -170,7 +190,9 @@ The results go into a new folder next to the file, such as `planetproc_jupiter_0
 ## 6. Find and read the results
 
 Results go into the `_processed` folder of your photo library, sorted by object and date. The
-**Results** tab lists the newest runs of every tool, and **Open results folder** opens the folder.
+**Results** tab lists the newest runs of every tool, and **Open results folder** opens the folder. In the
+Results tab, **Open folder** opens the folder shown and **Copy path** copies its full path, to paste into a
+bug report or another program.
 **Every run makes a new folder**, named with the date and time of the run and the tool's version, so
 nothing is ever overwritten. The sample library's runs, for example, make:
 
@@ -210,7 +232,8 @@ finishing in another program (deep-sky processing writes an XISF copy for PixIns
 `stack.outputs` or `integrate.outputs` has `"xisf": true`), and `report.json` files with everything the tool measured and chose.
 
 To see what you changed between two runs of one target, choose one of them in the **Results** tab and
-press **Compare settings…**. It lists each setting that differs, with both values, from what each run's
+press **Compare…**. Their pictures lie over each other with a line you drag to see one or the other, or
+side by side, and below them each setting that differs, with both values, from what each run's
 `report.json` recorded.
 
 To see what each stage of a run did, choose the run and press **Stages…**. Each stage shows in the
@@ -243,6 +266,33 @@ Press **Check setup** at the top of the window. It checks the tools, ASTAP (the 
 solver), the free disk space, your gear and site files and the online services, and says how to fix
 each problem. [Troubleshooting](TROUBLESHOOTING.md) explains the messages you are most likely to see,
 and how to send a bug report.
+
+## 8. Keyboard shortcuts
+
+Most of the window has a key as well as a button. The button's tooltip shows its key, in brackets.
+
+| Keys | What it does | Where |
+|---|---|---|
+| **F1** | Opens the user guide and every tool's README | Anywhere |
+| **Ctrl+,** | Opens AstroProc settings | Anywhere |
+| **Ctrl+Q** | Quits AstroProc | Anywhere |
+| **Ctrl+1** to **Ctrl+7** | Goes to the Run, Settings, Queue, Results, Planner, Gear or Site tab | Anywhere |
+| **Ctrl+Enter** | Runs the Run tab's run now | Anywhere |
+| **Ctrl+Shift+Enter** | Adds the Run tab's run to the queue | Anywhere |
+| **F8** | Continues a run paused for review | Anywhere, while a run is paused |
+| **Shift+F8** | Continues a paused run to the end, without stopping at later review points | Anywhere, while a run is paused |
+| **Ctrl+L** | Opens or folds the run's full log | Anywhere, while a run is shown |
+| **Ctrl+Shift+F** | Focus on the run: hides the tool list and gives the log most of the window; again to bring the list back | Anywhere |
+| **Alt+Up**, **Alt+Down** | Moves the selected gear setup up or down the list | The Gear tab |
+| **Left**, **Right** | The previous or next picture | The file viewer's picture tab, and **Check frames…** |
+| **A**, **R**, **T** | Accepts the frame, rejects it, or gives it back to the tool's choice | **Check frames…** |
+| **Ctrl+W** | Closes the tab | The file viewer |
+| **Enter**, **Shift+Enter** | Adds the typed run to the queue, or starts it now | The command line under the run pane |
+| **Tab**, **Up**, **Down** | Completes the word, or goes through what you typed before | The command line under the run pane |
+| **Esc** | Closes the command line's answer | The command line under the run pane |
+| **Left**, **Right**, **Esc** | The previous or next step of the tour, or closes it | The tour |
+
+Moving with **Tab** shows an outline around the control that has the keyboard focus.
 
 ## References
 

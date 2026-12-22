@@ -241,6 +241,41 @@ for sel in ("fakeproc", "cometproc"):
         print("      form needs %d, room %d" % (inner.widget().minimumSizeHint().width(), inner.viewport().width()))
         widest(inner.widget())
 
+# the tool's own settings are on the Settings tab, not the Run tab (#843): --method only sets stack.method
+w.app_settings.tool_state("fakeproc").setdefault("options", {})["run"] = {"--method": "median", "--mode": "slow"}
+w.tool_list.setCurrentRow(list(w.tools).index("fakeproc"))
+w.tabs.setCurrentWidget(w.run_panel)
+rpn = w.run_panel
+rpn.all_radio.setChecked(True)
+rpn._build_options("run")
+app.processEvents()
+flags = {f.spec.flag for f in rpn._fields}
+check("--mode" in flags and "--method" not in flags, f"the Run tab keeps --mode and leaves out --method ({sorted(flags)})")
+mtext = rpn.moved_lab.text()
+check(rpn.moved_lab.isVisibleTo(rpn) and "Stack &gt; Method" in mtext,
+      f"the Run tab names the setting and where it is ({mtext!r})")
+check("Method (median)" in mtext, f"a value once set here is named, as no longer passed ({mtext!r})")
+rpn._remember()
+rpn._build_options("run")
+check("Method (median)" in rpn.moved_lab.text(), "and it stays named after the form is saved and built again")
+rpn._forget_moved()
+rpn._remember()
+rpn._build_options("run")
+check("median" not in rpn.moved_lab.text() and rpn.moved_lab.isVisibleTo(rpn)
+      and "--method" not in w.app_settings.tool_state("fakeproc")["options"]["run"],
+      f"Forget drops it; the setting is still named ({rpn.moved_lab.text()!r})")
+job = rpn.build_job()
+check(job is not None and "--method" not in (job.options or {}) and (job.options or {}).get("--mode") == "slow",
+      f"a run passes --mode and not --method ({job.options if job else None})")
+w.tabs.setCurrentWidget(w.settings_panel)
+app.processEvents()
+keys = [w.settings_panel.tree.topLevelItem(i).child(j).toolTip(0) + " " + w.settings_panel.tree.topLevelItem(i).child(j).text(0)
+        for i in range(w.settings_panel.tree.topLevelItemCount())
+        for j in range(w.settings_panel.tree.topLevelItem(i).childCount())]
+check(any("Method" in k for k in keys), "the Settings tab has it")
+w.tabs.setCurrentWidget(w.run_panel)
+app.processEvents()
+
 # a run shows: the full panel, with room
 job = Job(tool="fakeproc", command="run", root=str(lib), title="fakeproc run")
 job.status = "running"
@@ -248,9 +283,27 @@ pp.show_job(job, None, ["scan", "stack", "finish"])
 w.resize(1100, 800)
 app.processEvents()
 sizes = w._right.sizes()
-check(not pp.is_idle() and pp.log.isVisibleTo(pp) and pp.bar.isVisibleTo(pp) and not pp.idle_hint.isVisibleTo(pp),
-      "a run shown: stages, progress bar and log")
-check(sizes[1] >= 0.25 * sum(sizes), f"the run panel gets room when a run shows ({sizes})")
+check(not pp.is_idle() and pp.bar.isVisibleTo(pp) and pp.details.isVisibleTo(pp) and not pp.idle_hint.isVisibleTo(pp),
+      "a run shown: stages, progress bar, and the row with Full log")
+# at a glance (#842): the tool's lines are folded away, the latest one and the warnings counted beside Full log
+check(not pp.log_shown() and not pp.log.isVisibleTo(pp), "the full log is folded away at first")
+pp.append("reading 12 frames")
+pp.append("WARNING: no flats\nWARNING:  - group A\nWARNING:  - group B")
+pp.append("stacking 12 frames")
+check(pp.last_line.text() == "stacking 12 frames", f"the latest line shows beside Full log ({pp.last_line.text()!r})")
+check(pp.warn_lab.isVisibleTo(pp) and pp.warn_lab.text() == "1 warning", f"one warning counted, not its items "
+      f"({pp.warn_lab.text()!r})")
+check("stacking 12 frames" in pp.log.toPlainText() and "group B" in pp.log.toPlainText(),
+      "every line is still in the log")
+folded = w._right.sizes()
+check(folded[1] <= 0.45 * sum(folded) + 2, f"folded, the run panel is as tall as what it shows ({folded})")
+pp.log_toggle.click()
+w.resize(1100, 800)
+app.processEvents()
+sizes = w._right.sizes()
+check(pp.log_shown() and pp.log.isVisibleTo(pp) and w.app_settings.get("full_log") is True,
+      "Full log opens the log, and AstroProc remembers it")
+check(sizes[1] >= 0.25 * sum(sizes), f"the run panel gets room when the log is open ({sizes})")
 
 # UI scale in AstroProc settings: the dialog shows the saved value and gives back the pick
 from astrogui.ui.dialogs import AppSettingsDialog  # noqa: E402

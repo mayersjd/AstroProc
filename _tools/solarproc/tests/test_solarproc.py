@@ -159,7 +159,13 @@ def test_list_on_an_empty_library_says_what_it_looks_for(tmp_path):
     assert next(e for e in ev if e["event"] == "items")["items"] == []
 
 
-SAMPLE_SER = HERE.parents[1] / "sample_data" / "library" / "Sun/2026-05-01/sun_1400.ser"
+@pytest.fixture(scope="module")
+def sample_ser(tmp_path_factory) -> Path:
+    """The sample library's capture, made for these tests: the library isn't kept in the repository (#336)."""
+    lib = tmp_path_factory.mktemp("sample") / "library"
+    subprocess.run([sys.executable, str(HERE.parents[1] / "sample_data" / "make_sample_data.py"), "--out", str(lib),
+                    "--only", "sun"], check=True, capture_output=True)
+    return lib / "Sun/2026-05-01/sun_1400.ser"
 
 
 def _cut_short(ser: Path, dst: Path, keep: int) -> Path:
@@ -173,10 +179,10 @@ def _cut_short(ser: Path, dst: Path, keep: int) -> Path:
     return dst
 
 
-def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path):
+def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path, sample_ser):
     """A SER that ends before its header's frame count, as after a crash or a full disk (#109): the
     frames that are there are stacked, and the report and the log say the capture was cut short."""
-    short = _cut_short(SAMPLE_SER, tmp_path / "cut.ser", 12)
+    short = _cut_short(sample_ser, tmp_path / "cut.ser", 12)
     out = tmp_path / "out"
     env = dict(os.environ, ASTRO_GEAR=str(HERE.parents[1] / "sample_data" / "sample_gear.json"),
                ASTRO_SITE=str(HERE.parents[1] / "sample_data" / "sample_site.json"), PYTHONUTF8="1")
@@ -189,15 +195,13 @@ def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path):
     assert want in r.stdout + r.stderr
 
 
-def test_best_frames_written_as_a_ser(tmp_path):
+def test_best_frames_written_as_a_ser(tmp_path, sample_ser):
     """stack.best_frames (#210): the best frames, cropped and centred, beside the results as
     best_frames.ser, which astrocore's reader opens with each frame's time."""
-    if not SAMPLE_SER.is_file():
-        pytest.skip("no sample library")
     out = tmp_path / "out"
     env = dict(os.environ, ASTRO_GEAR=str(HERE.parents[1] / "sample_data" / "sample_gear.json"),
                ASTRO_SITE=str(HERE.parents[1] / "sample_data" / "sample_site.json"), PYTHONUTF8="1")
-    r = subprocess.run([sys.executable, "-m", "solarproc", "file", str(SAMPLE_SER), "--out", str(out), "--overwrite",
+    r = subprocess.run([sys.executable, "-m", "solarproc", "file", str(sample_ser), "--out", str(out), "--overwrite",
                         "--set", "stack.best_frames=10"], capture_output=True, text=True, env=env, cwd=str(HERE.parent))
     assert r.returncode == 0, r.stderr[-2000:]
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))

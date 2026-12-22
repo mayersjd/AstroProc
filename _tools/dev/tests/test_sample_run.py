@@ -2,11 +2,10 @@
 
 For many people it is their first result, and a warning there (flats under-exposed, a plate solve that
 couldn't succeed on invented stars) made the project's own demo look broken. This runs Deep-sky processing
-on a copy of the sample library exactly as the window does: the sample's gear and site files
+on the sample library made and run exactly as the window does: the sample's gear and site files
 (``tour.sample_env``) and its settings (``tour.SAMPLE_CONFIG``), with ``--json``. Any warning fails it."""
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,12 +18,20 @@ sys.path.insert(0, str(TOOLS / "astrogui"))
 from astrogui.core import tour  # noqa: E402
 
 
+class _Deepsky:
+    name = "deepskyproc"
+
+    class launcher:  # noqa: N801 - stands in for the tool's launcher
+        python = [sys.executable]
+
+
 def test_the_sample_run_has_no_warnings(tmp_path):
     pytest.importorskip("cv2")
     pytest.importorskip("rawpy")
     lib = tmp_path / "library"
-    shutil.copytree(tour.sample_dir(TOOLS) / "library", lib,
-                    ignore=shutil.ignore_patterns("_processed"))
+    # made as the window makes it, before the run (#336)
+    subprocess.run([sys.executable, *tour.sample_make_argv(TOOLS, _Deepsky(), lib)[1:]], cwd=TOOLS, check=True,
+                   capture_output=True)
     cfg = tmp_path / "config.json"
     cfg.write_text(json.dumps(tour.SAMPLE_CONFIG), encoding="utf-8")
     env = {**os.environ, **tour.sample_env(TOOLS), "PYTHONIOENCODING": "utf-8"}
