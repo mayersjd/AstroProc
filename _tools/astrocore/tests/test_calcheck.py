@@ -91,6 +91,53 @@ def test_bright_mask_leaves_out_a_bright_core():
     assert m.shape == (200, 300) and m[100, 150] and not m[10, 10]
 
 
+def _dark_cornered(tmp_path, h=800, w=1200, floor=0.07):
+    """A telescope with a reducer: the flat falls to 7 % in the corners. The pattern left in the lights has
+    their noise and a 0.6 ADU error of the dark in one corner, divided by that flat."""
+    yy, xx = np.mgrid[:h, :w]
+    r = np.hypot(xx - w / 2, yy - h / 2) / np.hypot(w / 2, h / 2)
+    flat = np.clip(1.08 - 1.15 * r ** 2.2, floor, 1.0)
+    np.save(tmp_path / "flat.npy", flat.astype(np.float32))
+    (tmp_path / "calibration").mkdir()
+    (tmp_path / "calibration" / "calibration.json").write_text(json.dumps(
+        {"groups": {"g": {"flat": str(tmp_path / "flat.npy")}, "h": {"flat": None}}}), encoding="utf-8")
+    raw = np.random.default_rng(3).normal(0, 0.08, (h, w))
+    for x, y in ((1165, 35), (1175, 85), (1130, 25)):
+        raw -= 0.6 * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 10 ** 2))
+    return flat, raw, xx, yy
+
+
+FRAMES = [{"bg": [10.0, 10.0, 10.0], "m": [[1, 0, dx], [0, 1, 0]]} for dx in (0, 20, 40)]
+
+
+def test_a_flats_dark_corners_are_not_searched_for_dust(tmp_path):
+    flat, raw, xx, yy = _dark_cornered(tmp_path)
+    pat = (raw / flat).astype(np.float32)
+    f = C.stack_check(tmp_path, "g", pat, FRAMES, None, {"used": True})
+    assert [x["kind"] for x in f] == ["dust_ok"], f
+    assert 0.03 < f[0]["dark_corner_share"] < 0.3 and "not searched" in f[0]["message"]
+    # without the flat to say so, that corner looked dusty: this is what the check used to report
+    bare = C.stack_check(tmp_path, "h", pat, FRAMES, None, {"used": True})
+    assert bare[0]["kind"] == "dust_uncovered" and "not searched" not in bare[0]["message"]
+    # real dust, nearer the middle, is still found
+    pat -= 0.4 * (np.hypot(xx - 400, yy - 300) < 30)
+    f = C.stack_check(tmp_path, "g", pat, FRAMES, None, {"used": True})
+    assert f[0]["kind"] == "dust_uncovered" and len(f[0]["spots"]) == 1 and f[0]["spots"][0]["where"] == "middle-left"
+
+
+def test_a_shadow_deeper_than_all_the_light_is_no_shadow():
+    h, w = 800, 1200
+    yy, xx = np.mgrid[:h, :w]
+    pat = np.random.default_rng(3).normal(0, 0.3, (h, w)) - 14.0 * (np.hypot(xx - 200, yy - 150) < 30)
+    found, sp = C.residual_check(pat.astype(np.float32), 10.0, "g", {"flat": "F"})
+    assert [f["kind"] for f in found] == ["dust_ok"] and sp["dark"] == []
+
+
+def test_dark_field():
+    assert C.dark_field(None) is None
+    assert not C.dark_field(np.ones((200, 300), np.float32)).any()
+
+
 def test_stack_check_reads_the_plan_and_names_the_flat(tmp_path):
     with open(tmp_path / "calibration_plan.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["group", "flat", "flat_score", "flat_alternatives"])

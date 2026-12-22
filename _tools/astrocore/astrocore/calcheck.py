@@ -40,6 +40,7 @@ import numpy as np
 DUST_DEPTH = 0.012          # a spot this much darker (or brighter) than its surroundings, at least
 DUST_SIGMA = 5.0            # ... and this many times the map's noise (both after smoothing)
 DUST_MIN_RADIUS = 1 / 300   # smallest spot, as a share of the frame's width (dust shadows are rarely smaller)
+FLAT_DARK = 0.25            # where the flat is under this share of its brightest part, dust isn't looked for
 WORK_WIDTH = 1200           # the maps are searched at about this many pixels across
 MAX_SPOTS = 8               # at most this many spots in a finding (the largest, deepest first)
 FLAT_AGE_WARN_DAYS = 30     # a library flat older than this against the lights is a warning
@@ -385,14 +386,16 @@ def residual_check(pattern: np.ndarray, sky: float, group: str, plan_row: dict |
     """Dust the flat did not correct, from the fixed sensor pattern (stack.measure_pattern: a Bayer
     mosaic in the frames' ADU, NaN where unusable) and the frames' sky level (ADU above black).
     `plan_row` / `plan_findings`: the group's calibration plan row and its plan_check findings, so
-    a finding names the flat, its age and a better-fitting flat. `exclude`: where not to look (bright_mask), at the 2x2
-    resolution. Returns (findings, spots)."""
+    a finding names the flat, its age and a better-fitting flat. `exclude`: where not to look (bright_mask,
+    dark_field), at the 2x2 resolution. A shadow deeper than all the light is no shadow but a failed
+    measurement, and is left out. Returns (findings, spots)."""
     if pattern is None or not (sky and math.isfinite(sky) and sky > 0):
         return [], {}
     lum, ok = _superpixel_lum(pattern)
     if exclude is not None and exclude.shape == ok.shape:
         ok &= ~exclude
     sp = spots(lum / float(sky), ok, **kw)
+    _drop_impossible(sp, lum.shape)
     flat = (plan_row or {}).get("flat") or "none"
     tail = _flat_tail(flat, plan_findings)
     out = []
@@ -404,6 +407,17 @@ def residual_check(pattern: np.ndarray, sky: float, group: str, plan_row: dict |
     if not out:
         out.append(_no_dust(group, flat))
     return out, sp
+
+
+def _drop_impossible(sp: dict, shape) -> None:
+    """Take out of `sp` the shadows deeper than all the light, and the bright rims beside them that taking the
+    broad shape away leaves."""
+    h, w = shape
+    bad = [d for d in sp["dark"] if d["depth"] <= -1.0]
+    sp["dark"] = [d for d in sp["dark"] if d["depth"] > -1.0]
+    sp["bright"] = [b for b in sp["bright"]
+                    if not any(math.hypot((b["x"] - d["x"]) * w, (b["y"] - d["y"]) * h)
+                               < max(4 * d["radius_px"], w / 12) for d in bad)]
 
 
 def _no_dust(group: str, flat: str) -> dict:
@@ -588,7 +602,37 @@ def bright_mask(stack: np.ndarray, valid: np.ndarray | None, sky: float, drift_p
     return ndimage.binary_dilation(big, iterations=grow) if big.any() else big
 
 
+def dark_field(flat: np.ndarray | None, below: float = FLAT_DARK) -> np.ndarray | None:
+    """Where the master flat (a Bayer mosaic) is under `below` times its brightest part, at the pattern's 2x2
+    resolution: a corner that the optics leave nearly dark. The lights are divided by the flat, so there a
+    small error in the dark level, and the noise, are multiplied by more than 1 / below and can look like
+    dust. None without a flat."""
+    if flat is None:
+        return None
+    lum, ok = _superpixel_lum(flat)
+    if not ok.any():
+        return None
+    k = max(1, int(math.ceil(lum.shape[1] / 300)))
+    small, good = _block(lum, ok, k)
+    top = float(np.percentile(small[good], 99)) if good.any() else float(lum[ok].max())
+    return _smooth(lum, ok, 3.0) < below * top
+
+
 # ============================================================================ the stack stage, for the tools
+def _group_flat(night_out, group: str) -> np.ndarray | None:
+    """The master flat that the group's lights were divided by, or None (no flat, or it can't be read)."""
+    import json
+    from pathlib import Path
+
+    from .sessions import resolve_calibration
+    try:
+        cal = resolve_calibration(Path(night_out)) or Path(night_out) / "calibration"
+        info = json.loads((Path(cal) / "calibration.json").read_text(encoding="utf-8"))["groups"][group]
+        return np.load(info["flat"]) if info.get("flat") else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _plan_row(night_out, group: str) -> tuple[dict | None, dict, str]:
     """The group's calibration_plan.csv row, the night's calibration sets (id -> dict) and the night."""
     import csv
@@ -628,7 +672,8 @@ def stack_check(night_out, group: str, pattern: np.ndarray | None, frames: list[
     if pattern is None:
         found.append(_dust_not_checked(group, pattern_info))
     else:
-        found += _dust_findings(pattern, frames, stack, valid, group, row, found, picture)
+        found += _dust_findings(pattern, frames, stack, valid, group, row, found, picture,
+                                _group_flat(night_out, group))
     if rep is not None:
         _report_findings(rep, found)
     return found
@@ -652,15 +697,25 @@ def _sky_and_drift(frames: list[dict]) -> tuple[float, float]:
 
 
 def _dust_findings(pattern: np.ndarray, frames: list[dict], stack, valid, group: str, row, found: list,
-                   picture) -> list[dict]:
-    """The dust left in the fixed pattern (bright objects left out), with the picture when it
-    shows something."""
+                   picture, flat: np.ndarray | None = None) -> list[dict]:
+    """The dust left in the fixed pattern (bright objects and the flat's dark corners left out), with the
+    picture when it shows something."""
     sky, drift = _sky_and_drift(frames)
     excl = bright_mask(stack, valid, sky, drift / 2)        # the drift in the pattern's 2x2 pixels
+    dim = dark_field(flat)
+    if dim is not None and dim.any() and dim.shape == tuple(n // 2 for n in pattern.shape):
+        excl = dim if excl is None else excl | dim
+    else:
+        dim = None
     res, sp = residual_check(pattern, sky, group, row, found, exclude=excl)
     if excl is not None and excl.any():
         for f in res:
             f["left_out_share"] = round(float(excl.mean()), 4)
+    if dim is not None and dim.mean() >= 0.01:
+        for f in res:
+            f["dark_corner_share"] = round(float(dim.mean()), 4)
+            f["message"] += (f" ({100 * dim.mean():.0f} % of the field not searched: the flat is under "
+                             f"{100 * FLAT_DARK:.0f} % of its brightest there)")
     if sp and (sp.get("dark") or sp.get("bright")) and picture is not None:
         _attach_picture(pattern, sky, sp, picture, res)
     return res
