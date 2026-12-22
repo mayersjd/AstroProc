@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.12.0
+
+- **Field flatness map** (#329, with astrocore 1.29): each stack's folder gains `flatness.png`, star size by zone across the field with tilt or field curvature (back focus) named, and `flatness_corners.jpg`, the corners, edges and centre at full size side by side; `report.json` → `flatness` and a log line per stack. Results unchanged.
+
 ## 1.11.2
 
 - Older CHANGELOG entries that described particular capture nights (targets, lenses, telescope stacks) are reworded to say only what changed in the tool; no code or result changes (#141).

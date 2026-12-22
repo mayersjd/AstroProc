@@ -46,6 +46,9 @@ Outputs per group, in stacks/<group>/:
   calibration_check.jpg           that pattern as a share of the sky, with the dust the flat missed ringed
                                   (only when there is some; astrocore.calcheck, also in report.json)
   trails.jpg                      the frames that carried trails, each trail drawn in red (only when there are some)
+  flatness.png, flatness_corners.jpg  star size by zone across the field, with tilt and field curvature named
+                                  (astrocore.flatness, also in report.json), and the corners, edges and centre
+                                  at full size
   report.json                     frames used/left out, alignment, photometry, weights, noise, trails
 stacks/stacks.csv lists the groups; set `use` to "no" to leave a stack out of the integrate stage.
 """
@@ -993,6 +996,16 @@ def _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, r
         report["trails"] = _trails.summary(frames, "off")
 
 
+def _flatness_report(stack, valid, out_dir, group, images, report, rep) -> None:
+    """How evenly sharp the stars are across the field (astrocore.flatness): its pictures, report["flatness"]
+    and a log line. Only reports."""
+    from . import flatness as _flatness
+    m = _flatness.report(out_dir, stack, valid, group)
+    images += m.pop("images")
+    report["flatness"] = m
+    rep.info(_flatness.message(group, m))
+
+
 def _reference_frame(ok: list[dict]) -> dict:
     """The frame the others are aligned to: the sharpest among those with at least 70% of the median
     star count."""
@@ -1177,6 +1190,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     if scale:
         report["fwhm_arcsec_median"] = round(report["fwhm_px_median"] * scale, 2)
     _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, report, ss, t_fixed, t_mode, t_opts)
+    _flatness_report(stack, valid, out_dir, group, images, report, rep)
     write_json(out_dir / "report.json", report)
     rep.info(_summary_line(group, frames, total_exp, report, scale))
     return {"status": "ok", "group": group, "frames": len(frames), "left_out": len(left_out), "iso": iso,

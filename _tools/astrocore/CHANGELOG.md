@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.0
+
+- **Field flatness** (#329), new module `flatness`: how evenly sharp the stars are across a stack. The field is split into 5 x 5 zones, the stars found in each (up to 1500 in all), and each zone's median star size and elongation kept. A fit of star size over the field names **tilt** (stars growing toward one side, with the side: "stars toward the top-left are 28 % larger than toward the bottom-right") and **field curvature** (growing toward every corner alike, as when the back focus of a flattener or reducer is off) once either reaches 15 %; it states the pattern only, not which screw to turn. `stack_group` writes `flatness.png` (the zones as a heat map with an arrow toward the larger stars), `flatness_corners.jpg` (the corners, the edges' middles and the centre at full size in a 3 x 3 tile, as PixInsight's AberrationInspector shows) and `report.json` → `flatness`, and logs one line per stack. A stack covering under 60 % of the field, or with fewer than 30 measurable stars, gets a note instead. Only reports: the stacks are unchanged.
+
 ## 1.28.2
 
 - Three older CHANGELOG entries that described particular captures (two telescope stacks and one set of eclipse frames) are reworded to say only what changed; no code or result changes (#141).
