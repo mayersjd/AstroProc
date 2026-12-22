@@ -109,8 +109,6 @@ an issue.
 - **idea (tier 3, effort M): Hyperstar and RASA.** f/2 systems do not fit the single focal-length factor
   (they replace the secondary and change the aperture and obstruction). Give them their own accessory
   kind or optic variant so field of view, sampling and exposure estimates come out right.
-- **more camera lenses in the gear list** (#86): 20 lenses are in it today (f-number and focal range from
-  their sources, as for the telescopes); wide-field and short-telephoto lenses for more mounts.
 - **idea (tier 3, effort M): dedicated H-alpha solar scopes** (Lunt, Coronado) with their etalon
   (bandwidth, tuning, blocking filter) as one gear part, once solarproc handles H-alpha.
 - **Later, for finished features:**
@@ -305,8 +303,6 @@ captures only so far.
 
 ## astroplan
 
-- **the field-fill rating as a filter** (#28) in the Planner tab ("fits", "needs a
-  mosaic: N panels", "too small"), from the existing rating.
 - **idea (tier 2, effort M): site conditions: weather, measured sky brightness, Bortle.** (a) A cloud,
   humidity, dew point and seeing forecast in the Planner tab from a free online forecast; optional and
   cached, so offline still works. (b) Sky brightness in magnitudes per square arcsecond, measured from
@@ -376,10 +372,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 
 **Small (effort S)**
 
-- **keep the computer awake during a run** (#26) (the system's sleep-prevention call),
-  so an overnight queue does not stall.
-- **drag and drop a folder** (#27) onto AstroProc to queue it.
-- **recent and favourite folders** (#30) in the Choose… dialog, and recent targets in the Planner.
 - **idea (tier 2, effort S): an update notice** when `main` has moved on, with a button that pulls and runs
   setup, and a "What's new" page from the changelogs.
 - **idea (tier 2, effort S): a red night mode** for the window, for using the Planner at the telescope.

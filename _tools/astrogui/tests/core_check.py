@@ -145,6 +145,82 @@ nxt, rv = jobs.parse_resume("check it", "stack", ["inventory", "calibrate", "sta
 check((nxt, rv) == ("integrate", False), "resume derived from stage")
 
 
+# ---------------------------------------------------------------- keeping the computer awake (#26)
+from astrogui.core import awake  # noqa: E402
+
+
+class _K32:
+    def __init__(self, ok=1):
+        self.calls, self.ok = [], ok
+
+    def SetThreadExecutionState(self, flags):  # noqa: N802 (the Windows name)
+        self.calls.append(flags)
+        return self.ok
+
+
+k = _K32()
+a = awake.Awake("win32", kernel32=k)
+check(a.hold() == "" and a.held and k.calls == [awake.ES_CONTINUOUS | awake.ES_SYSTEM_REQUIRED],
+      "Windows: a run asks the system to stay awake")
+a.release()
+a.release()
+check(not a.held and k.calls[1:] == [awake.ES_CONTINUOUS], "and lets go once when it ends")
+check("refused" in awake.Awake("win32", kernel32=_K32(0)).hold(), "Windows saying no is reported")
+
+
+class _Proc:
+    def __init__(self, argv, quits=False):
+        self.argv, self.quits, self.returncode, self.ended = argv, quits, (1 if quits else None), False
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.ended, self.returncode = True, 0
+
+    def wait(self, t=None):
+        return self.returncode
+
+    def kill(self):
+        self.ended = True
+
+
+made = []
+mac = awake.Awake("darwin", popen=lambda argv, **kw: made.append(_Proc(argv)) or made[-1], which=lambda n: "/usr/bin/" + n,
+                  settle_s=0.05)
+check(mac.hold() == "" and made[-1].argv[:3] == ["caffeinate", "-i", "-w"] and made[-1].argv[3] == str(os.getpid()),
+      "macOS: caffeinate holds it, for as long as AstroProc runs")
+mac.release()
+check(made[-1].ended and not mac.held, "and is stopped when the run ends")
+lin = awake.Awake("linux", popen=lambda argv, **kw: made.append(_Proc(argv)) or made[-1], which=lambda n: n, settle_s=0.05)
+check(lin.hold("a test") == "" and made[-1].argv[0] == "systemd-inhibit" and "--why=a test" in made[-1].argv,
+      "Linux: systemd-inhibit holds it")
+lin.release()
+check(made[-1].ended, "and is stopped")
+no_tool = awake.Awake("linux", which=lambda n: None)
+check("isn't on this computer" in no_tool.hold() and not no_tool.held, "without systemd-inhibit nothing is held, and says why")
+quick = awake.Awake("linux", popen=lambda argv, **kw: _Proc(argv, quits=True), which=lambda n: n, settle_s=0.05)
+check("stopped at once" in quick.hold() and not quick.held, "a helper that fails at once (no logind) is reported")
+
+held_by_jobs = []
+
+
+class _Stand:
+    def __init__(self):
+        self.held = False
+
+    def hold(self, why="x"):
+        self.held = True
+        held_by_jobs.append("hold")
+        return "a test says no" if len(held_by_jobs) == 1 else ""
+
+    def release(self):
+        held_by_jobs.append("release")
+
+
+runner.AWAKE = _Stand
+
+
 # ---------------------------------------------------------------- running
 def run(job, tool):
     events, texts = [], []
@@ -161,6 +237,9 @@ check((j1.resume_from, j1.resume_review) == ("calibrate", True), f"resume from c
 check(any('config seen: {"stack": {"sigma": 2.5}}' in s for s, e in tx), "config file reached the tool")
 check(jp.tracker.stage_state["inventory"] == "done", "inventory marked done")
 check(Path(j1.log_path).exists() and "@ {" in Path(j1.log_path).read_text(), "log written with events")
+check(held_by_jobs[:2] == ["hold", "release"], f"a job holds the computer awake while it runs, and lets go ({held_by_jobs})")
+check("couldn't keep it awake here (a test says no)" in Path(j1.log_path).read_text(),
+      "where it can't, the run's log says so")
 check(j1.sessions.get("Fake 2026-11-01", "").endswith("2026-11-01"), "session folder recorded")
 
 j2 = j1.continuation()
@@ -414,6 +493,41 @@ for plat, frozen, want, never in (("win32", False, "setup.bat", "setup.sh"),
     check(m.startswith("AstroProc needs PySide6: No module named 'PySide6'") and want in m and never not in m
           and "py -3" not in m and "pip" not in m,
           f"the PySide6 message fits {plat}{' (download)' if frozen else ''}: {want!r}")
+
+# ---------------------------------------------------------------- a dropped folder (#27)
+from astrogui.core.dropped import folder_from_drop  # noqa: E402
+
+_dd = Path(tempfile.mkdtemp(prefix="drop_"))
+(_dd / "a.fits").write_bytes(b"x")
+check(folder_from_drop([str(_dd)]) == (str(_dd), ""), "a dropped folder is taken")
+for _paths, _word in (([], "drop a folder"), ([str(_dd), str(_dd)], "one folder at a time"),
+                      ([""], "on this computer"), ([str(_dd / "a.fits")], "is a file"),
+                      ([str(_dd / "gone")], "can't be found")):
+    _f, _why = folder_from_drop(_paths)
+    check(_f == "" and _word in _why, f"a drop of {_paths!r} is refused: {_why}")
+
+# ---------------------------------------------------------------- recent and favourite folders, recent targets (#30)
+from astrogui.core import recent  # noqa: E402
+
+_rd = Path(tempfile.mkdtemp(prefix="recent_"))
+_fs = [str(_rd / f"n{i}") for i in range(12)]
+for _f in _fs:
+    Path(_f).mkdir()
+_lst = []
+for _f in _fs:
+    _lst = recent.remember(_lst, _f)
+check(_lst == list(reversed(_fs))[:recent.KEEP], "recent folders: newest first, ten kept")
+_lst = recent.remember(_lst, _fs[5] + os.sep)
+check(_lst[0] == _fs[5] + os.sep and len(_lst) == recent.KEEP and sum(recent.folder_key(x) == recent.folder_key(_fs[5])
+      for x in _lst) == 1, "a folder used again moves to the top, once, whatever its spelling")
+check(len(recent.remember(_fs, "x", keep=0)) == 13, "favourites (keep=0) are all kept")
+check(recent.forget(_lst, _fs[5]) == _lst[1:] and recent.has(_lst, _fs[5]) and not recent.has([], _fs[5]),
+      "forget and has")
+check(recent.remember(_lst, "  ") == _lst, "an empty folder isn't remembered")
+shutil.rmtree(_fs[11])
+check(_fs[11] not in recent.existing(_lst) and _fs[10] in recent.existing(_lst), "a folder that's gone isn't offered")
+_t = recent.remember(["M 42", "Jupiter"], "m  42", key=recent.target_key)
+check(_t == ["m  42", "Jupiter"], "a target typed again in another spelling moves to the top, once")
 
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}"))
 sys.exit(1 if fails else 0)

@@ -61,7 +61,8 @@ nav = [
     { "Notes for AI assistants" = "agents.md" },
   ] },
   { "Changelogs" = [
-    { "AstroProc" = "astrogui/changelog.md" },
+    { "Releases" = "changelog.md" },
+    { "The AstroProc window" = "astrogui/changelog.md" },
     { "deepskyproc" = "deepskyproc/changelog.md" },
     { "planetproc" = "planetproc/changelog.md" },
     { "cometproc" = "cometproc/changelog.md" },
