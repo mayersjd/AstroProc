@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Make the sample photo library: small SYNTHETIC captures with known answers, so you can try the
-tools before pointing them at your own library. Nothing here is a real photo.
+"""Make the sample photo library: SYNTHETIC captures with known answers, so you can try the tools
+before pointing them at your own library. Nothing here is a real photo, though the Moon and Jupiter
+are drawn from real maps of them.
 
     python sample_data/make_sample_data.py                 # writes sample_data/library (replaces it)
     python sample_data/make_sample_data.py --out D:\\Sample # somewhere else
@@ -13,7 +14,7 @@ which targets are made and with which recipe; a library made with an older recip
 
 The library (a photo library as the tools expect it, one folder per target and date):
 
-  Jupiter/2026-01-10/         80-frame SER video of Jupiter, belts and all (colour camera), and darks
+  Jupiter/2026-01-10/         80-frame SER video of Jupiter (colour camera, a 400 x 320 region), and darks
   NGC 9999 - Sample Nebula/2026-01-15/8 light, 3 dark, 3 flat and 3 bias FITS frames of a star field with a nebula
   Moon/2026-05-26/            a whole lunar disc (30-frame SER, mono camera, drifting), darks and a flat
   Sun/2026-05-01/             a whole solar disc (30-frame SER, mono camera, drifting), darks and a flat
@@ -28,12 +29,15 @@ sample_site.json (the Royal Observatory, Greenwich, first: the Moon's phase is d
 and Hallgrimskirkja, Reykjavik, where the eclipse frames' GPS puts them) and sample_astroplan.json
 (astroplan's watch list for the sample run; not made by this script).
 
-The pictures are made from the suites' own test generators (astrocore.lucky.synthetic, and the
-deepskyproc test scene) and from sample_eclipse.py and sample_comet.py, small and kept to 8 or 16
-bits (the DSLR's raws are DNG with lossless compression, dng.py) so the whole library stays about
-20 MB. The Sun, the Moon and the comet are where the ephemeris and JPL Horizons put them, and the
-comet's stars are Gaia's (comet_neowise_sky.json, so no internet is needed). The seeds are fixed:
-the same script writes the same library.
+The pictures (#336): the Moon and Jupiter from the maps astroplan bundles (NASA's LRO mosaic and
+Cassini's map), turned and lit for their dates; the Sun with limb darkening, granulation, faculae and
+spot groups; the nebula with structure at every scale and dust lanes, in a star field with the sky's
+star counts and colours; the eclipse and the comet from sample_eclipse.py and sample_comet.py. The
+frames get seeing, drift, noise, vignetting and calibration frames from astrocore.lucky.synthetic and
+the code here, in 8 or 16 bits (the DSLR's raws are DNG with lossless compression, dng.py); the whole
+library is about 80 MB. The Sun, the Moon and the comet are where the ephemeris and JPL Horizons put
+them, and the comet's stars are Gaia's (comet_neowise_sky.json, so no internet is needed). The seeds
+are fixed: the same script writes the same library.
 """
 from __future__ import annotations
 
@@ -49,7 +53,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "sample_data" / "library"
 # The recipe: raise it whenever a generator changes what it draws, so that a library made before is made again.
-RECIPE = 4                                             # #336: 2 the Moon from the LRO map, 3 Jupiter from Cassini's, 4 the Sun
+RECIPE = 5                                             # #336: 2 the Moon (LRO), 3 Jupiter (Cassini), 4 the Sun, 5 the nebula
 STAMP = ".sample.json"                                  # in the library: the recipe and the targets made
 PARTS = ("jupiter", "nebula", "moon", "sun", "eclipse", "comet")
 # the targets each tool's sample run uses
@@ -184,27 +188,65 @@ def planet(out: Path, gear_focal: dict):
 
 
 # ------------------------------------------------------------------------------ the nebula
-NH, NW = 300, 420                                      # the nebula frames (a Bayer mosaic, RGGB)
+NH, NW = 600, 900                                      # the nebula frames (a Bayer mosaic, RGGB; #336)
 VIGNETTING = 0.4                                       # how much darker the corners are (the flats show it)
 BLACK = 128.0                                          # the sensor's black level, ADU
+NEB_FWHM = 2.6                                         # the stars' FWHM, px: about 6.7" at the lens's 2.6"/px
+NEB_MAG_LIMIT = 17.5                                   # the faintest star drawn (Gaia G)
+NEB_MAG_SAT = 10.5                                     # a star this bright fills one frame's 12 bits in its core
+
+
+def _octaves(rng, h, w, sigmas, slope=0.8):
+    """Multi-scale noise: gaussian-smoothed noise at each sigma, the larger scales stronger (1 / f^slope)."""
+    from scipy import ndimage
+    out = np.zeros((h, w), np.float32)
+    for s in sigmas:
+        n = ndimage.gaussian_filter(rng.normal(0, 1, (h, w)).astype(np.float32), s)
+        out += n / max(float(n.std()), 1e-9) * s ** slope
+    return out / max(float(out.std()), 1e-9)
 
 
 def nebula_scene():
-    """The sky: star positions, fluxes and colours, and the nebula's light in three colours."""
+    """The sky (#336): a star field with Gaia's number counts and colours (about 3,000 stars a square degree
+    brighter than G 17 away from the Milky Way, twice as many each magnitude fainter; BP-RP around 0.9), and
+    an emission nebula with structure at every scale: a bright core and a fainter wing, filaments, knots and
+    dark dust lanes, H-alpha red outside and the oxygen teal of its hot core. Positions in px, fluxes in ADU a
+    frame, the nebula in ADU a pixel."""
     from scipy import ndimage
     rng = np.random.default_rng(11)
-    n = 170
-    x, y = rng.uniform(-12, NW + 12, n), rng.uniform(-12, NH + 12, n)
-    flux = np.minimum(1800 * (1 + rng.pareto(1.15, n)), 60000)        # ADU in the whole star, one frame
-    colour = np.clip(rng.normal([1.0, 1.0, 1.0], [0.22, 0.0, 0.22], (n, 3)), 0.5, 1.6)   # R, G, B gains
+    scale = 206.265 * 3.76 / 300.0                                      # arcsec a px: the sample 300 mm lens
+    area = (NW + 40) * (NH + 40) * (scale / 3600) ** 2
+    n = int(rng.poisson(3000 * 10 ** (0.33 * (NEB_MAG_LIMIT - 17)) * area))
+    g = np.clip(NEB_MAG_LIMIT - rng.exponential(1 / (0.33 * np.log(10)), n), 6.0, NEB_MAG_LIMIT)
+    x, y = rng.uniform(-20, NW + 20, n), rng.uniform(-20, NH + 20, n)
+    peak = 3900.0 * 2 * np.pi * (NEB_FWHM / 2.3548) ** 2                  # total ADU that fills the core
+    flux = peak * 10 ** (-0.4 * (g - NEB_MAG_SAT))
+    bprp = np.clip(rng.normal(0.9, 0.35, n), -0.2, 3.0)
+    c = np.clip(bprp - 0.82, -1.0, 2.5)
+    colour = np.stack([np.exp(0.35 * c), np.ones_like(c), np.exp(-0.45 * c)], axis=-1)   # R, G, B
     yy, xx = np.mgrid[0:NH, 0:NW].astype(np.float32)
-    cx, cy = NW * 0.56, NH * 0.46
-    blob = np.exp(-(((xx - cx) / 70) ** 2 + ((yy - cy) / 48) ** 2))
-    blob += 0.6 * np.exp(-(((xx - cx + 55) / 38) ** 2 + ((yy - cy - 22) / 30) ** 2))
-    fil = ndimage.gaussian_filter(rng.normal(0, 1, (NH, NW)), 6)
-    neb = np.clip(blob * (1 + 1.4 * fil / fil.std()), 0, None)
-    neb = 110 * neb / neb.max()
-    return x, y, flux, colour, neb
+    cx, cy = NW * 0.55, NH * 0.47
+    u, v = (xx - cx) / 210, (yy - cy) / 150
+    env = np.exp(-(u ** 2 + v ** 2) ** 0.8) + 0.55 * np.exp(-(((xx - cx + 190) / 140) ** 2 + ((yy - cy - 70) / 90) ** 2))
+    tex = _octaves(rng, NH, NW, (2, 4, 8, 16, 32, 64))
+    # filaments: ridges of noise drawn out along one direction, only where a larger pattern allows (wisps)
+    big = max(NH, NW) + 200
+    streak = ndimage.gaussian_filter(rng.normal(0, 1, (big, big)).astype(np.float32), (6, 30))
+    streak = ndimage.rotate(streak, 35, reshape=False, order=1)[100:100 + NH, 100:100 + NW]
+    ridge = ndimage.gaussian_filter(np.clip(1 - np.abs(streak / max(float(streak.std()), 1e-9)), 0, None) ** 4, 2.0)
+    patch = np.clip(_octaves(rng, NH, NW, (40, 80)) - 0.2, 0, None)
+    fil = ridge * patch
+    knots = ndimage.gaussian_filter((rng.random((NH, NW)) > 0.99993).astype(np.float32), 2.0) * 40
+    # dust: fractal clouds of every size, and one dark lane curving across the core
+    lane = np.exp(-((yy - cy - 25 - 0.0018 * (xx - cx) ** 2 + 0.25 * (xx - cx)) / 14) ** 2)
+    dust = (np.clip(_octaves(rng, NH, NW, (5, 12, 25, 50)) - 0.7, 0, None) * 0.9
+            + lane * np.clip(0.6 + 0.5 * _octaves(rng, NH, NW, (4, 9)), 0, None))
+    gas = env * np.exp(0.5 * tex) * (0.8 + 0.8 * fil) + env * knots
+    gas *= np.exp(-1.8 * dust)
+    gas = 300 * gas / float(np.percentile(gas, 99.95))
+    core = np.exp(-((u / 0.55) ** 2 + (v / 0.5) ** 2))                    # the hot core: oxygen's teal
+    neb = np.stack([gas * (1.0 - 0.35 * core), gas * (0.38 + 0.35 * core), gas * (0.30 + 0.55 * core)])
+    return x, y, flux, colour, neb.astype(np.float32)
 
 
 def nebula_frame(kind, exposure, seed, dither=(0.0, 0.0), scene=None):
@@ -215,19 +257,20 @@ def nebula_frame(kind, exposure, seed, dither=(0.0, 0.0), scene=None):
     rgb = np.zeros((3, NH, NW), np.float32)
     if kind == "light":
         x, y, flux, colour, neb = scene
-        sig = 1.7
+        beta = 3.0
+        alpha = NEB_FWHM / (2 * np.sqrt(2 ** (1 / beta) - 1))
         for xs, ys, f, c in zip(x + dither[0], y + dither[1], flux, colour, strict=True):
-            x0, x1, y0, y1 = int(xs) - 8, int(xs) + 9, int(ys) - 8, int(ys) + 9
+            half = 6 if f < 2e4 else 16
+            x0, x1, y0, y1 = int(xs) - half, int(xs) + half + 1, int(ys) - half, int(ys) + half + 1
             if x1 < 0 or y1 < 0 or x0 >= NW or y0 >= NH:
                 continue
             x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, NW), min(y1, NH)
-            g = np.exp(-(((xx[y0:y1, x0:x1] - xs) ** 2 + (yy[y0:y1, x0:x1] - ys) ** 2) / (2 * sig ** 2)))
-            g *= f / (2 * np.pi * sig ** 2)
+            r2 = ((xx[y0:y1, x0:x1] - xs) ** 2 + (yy[y0:y1, x0:x1] - ys) ** 2) / alpha ** 2
+            g = (beta - 1) / (np.pi * alpha ** 2) * (1 + r2) ** (-beta) * f        # a Moffat star (beta 3)
             for ch in range(3):
                 rgb[ch, y0:y1, x0:x1] += g * c[ch]
-        shifted = ndimage.shift(neb, (dither[1], dither[0]), order=1, mode="nearest")
-        for ch, k in enumerate((1.0, 0.45, 0.65)):                    # pink-red: strong in R, weaker in G, B
-            rgb[ch] += shifted * k
+        for ch in range(3):
+            rgb[ch] += ndimage.shift(neb[ch], (dither[1], dither[0]), order=1, mode="nearest")
         sky = 400 * (1 + 0.08 * xx / NW) * exposure / 120.0       # a faint sky glow
         rgb += sky[None] * np.array([1.1, 1.0, 0.8], np.float32)[:, None, None]
         rgb *= (1 - VIGNETTING * (np.hypot(xx - NW / 2, yy - NH / 2) / (0.6 * NW)) ** 2)[None]   # vignetting
@@ -243,7 +286,7 @@ def nebula_frame(kind, exposure, seed, dither=(0.0, 0.0), scene=None):
     raw[1::2, 1::2] = rgb[2][1::2, 1::2]
     if kind not in ("bias", "flat"):
         raw += 0.04 * exposure                                          # dark current
-        hot = np.random.default_rng(5).integers(0, [NH, NW], (14, 2))   # the same hot pixels in every frame
+        hot = np.random.default_rng(5).integers(0, [NH, NW], (30, 2))   # the same hot pixels in every frame
         raw[hot[:, 0], hot[:, 1]] += 0.9 * exposure
     raw += rng.normal(0, 1, raw.shape) * np.sqrt(np.clip(raw, 0, None) + 9)          # shot and read noise
     raw += BLACK + np.random.default_rng(6).normal(0, 1.5, (NH, 1))                  # bias, with row banding
