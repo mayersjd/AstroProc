@@ -193,5 +193,15 @@ def process_capture(rec, cfg, calibration, prog, out, prev=None, gear=None, keep
 
 def stage_process(cfg, cat, rep, select=None, mode="reprocess", keep_work=False, out_override=None,
                   gear_choice="auto", gear_confirmed=False, group_select=None):
-    return D.stage_process(TOOL_SPEC, cfg, cat, rep, select, mode, keep_work, out_override, gear_choice,
-                           gear_confirmed, group_select)
+    """The shared pipeline's processing, then the night's bracketed exposures of a crescent merged into an
+    earthshine picture (earthshine.py, #326)."""
+    status, summary, outputs = D.stage_process(TOOL_SPEC, cfg, cat, rep, select, mode, keep_work, out_override,
+                                               gear_choice, gear_confirmed, group_select)
+    if status == "ok" and outputs.get("captures"):
+        from . import earthshine
+        made = earthshine.run_auto(list(outputs["captures"].values()), cfg, rep, TOOL, __version__)
+        if made:
+            summary["earthshine"] = len(made)
+            outputs["earthshine"] = [m["folder"] for m in made]
+            outputs.setdefault("images", []).extend(i for m in made for i in m["images"])
+    return status, summary, outputs

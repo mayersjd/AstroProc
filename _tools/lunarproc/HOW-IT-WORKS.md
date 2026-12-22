@@ -176,6 +176,12 @@ merges a made-up crescent shot at 1, 20 and 300 times, shifted between exposures
 back within 2 %, the places within 0.6 px, and the brightness ratio within 5 % of the true one
 [[34](#ref-lunarproc-test_earthshine)].
 
+A normal run does this by itself. After its captures it groups the crescents taken through the same filter,
+each starting within ten minutes of the one before, and keeps a group whose longest exposure is at least
+twice its shortest. Each group is merged as above and turned by the angle the longest exposure's run was
+turned, since the merge is on that run's frame, so the picture has the Moon's north up like the run's own
+[[35](#ref-lunarproc-earthshine-run_auto)].
+
 **Why.** Merging the linear stacks, rather than the finished pictures, keeps the earthlit part's
 brightness true to the crescent's, so the ratio can be read off and one stretch shows both.
 
@@ -215,3 +221,4 @@ brightness true to the crescent's, so the ratio can be read off and one stretch 
 32. <a id="ref-lunarproc-earthshine-read_run"></a>Code: [`lunarproc/earthshine.py, read_run`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L43) and [`effective_exposures`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L62).
 33. <a id="ref-qiu2003"></a>J. Qiu, P. R. Goode, E. Pallé, V. Yurchyshyn, J. Hickey, P. Montañés Rodriguez, M.-C. Chu, E. Kolbe, C. T. Brown and S. E. Koonin (2003), "Earthshine and the Earth's albedo: 1. Earthshine observations and measurements of the lunar phase function for accurate measurements of the Earth's Bond albedo", *Journal of Geophysical Research: Atmospheres* 108(D22), [doi:10.1029/2003JD003610](https://doi.org/10.1029/2003JD003610).
 34. <a id="ref-lunarproc-test_earthshine"></a>Test: [`lunarproc/tests/test_earthshine.py, test_merge_scales_places_and_keeps_the_earthlit_part`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/tests/test_earthshine.py#L67).
+35. <a id="ref-lunarproc-earthshine-run_auto"></a>Code: [`lunarproc/earthshine.py, bracket_sets`](https://github.com/mayersjd/AstroProc/blob/75e9c4d998283a32281d697b7b8c4ea89e392620/_tools/lunarproc/lunarproc/earthshine.py#L284), [`run_auto`](https://github.com/mayersjd/AstroProc/blob/75e9c4d998283a32281d697b7b8c4ea89e392620/_tools/lunarproc/lunarproc/earthshine.py#L332) and [`turn_to_north`](https://github.com/mayersjd/AstroProc/blob/75e9c4d998283a32281d697b7b8c4ea89e392620/_tools/lunarproc/lunarproc/earthshine.py#L321); [`lunarproc/pipeline.py, stage_process`](https://github.com/mayersjd/AstroProc/blob/75e9c4d998283a32281d697b7b8c4ea89e392620/_tools/lunarproc/lunarproc/pipeline.py#L194). Test: [`lunarproc/tests/test_earthshine.py, test_a_run_merges_them_and_turns_the_picture_like_its_own`](https://github.com/mayersjd/AstroProc/blob/75e9c4d998283a32281d697b7b8c4ea89e392620/_tools/lunarproc/tests/test_earthshine.py#L142).

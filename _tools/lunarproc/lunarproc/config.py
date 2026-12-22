@@ -64,6 +64,13 @@ DEFAULTS: dict = {
                                        # each kind of light starts from its settings there (those set here win)
     },
     "mosaic": copy.deepcopy(_dc.SHARED["mosaic"]),
+    "earthshine": {
+        "enabled": True,               # a run merges a crescent's bracketed exposures into one picture that shows
+                                       # the earthlit part and the sunlit crescent together (earthshine_processed-*)
+        "max_gap_min": 10.0,           # a capture starting more than this after the one before starts a new set
+        "min_exposure_ratio": 2.0,     # the longest exposure of a set is at least this many times the shortest
+        "max_illuminated": 0.4,        # only a crescent this lit or less (0.4 = 40 % of the disc)
+    },
     "colour_sets": {
         "enabled": True,               # a mono camera's captures through red, green and blue (and luminance or
                                        # IR-pass) filters, one after another, combined into a colour picture
@@ -90,6 +97,11 @@ def _colour_checks(cfg: dict) -> None:
     cs = cfg["finish"]["colour_smooth_px"]
     if cs != "auto" and (not isinstance(cs, (int, float)) or cs < 0):
         raise ValueError(f"finish.colour_smooth_px must be 'auto' or a number 0 or more, got {cs!r}")
+    ec = cfg["earthshine"]
+    if not isinstance(ec["min_exposure_ratio"], (int, float)) or ec["min_exposure_ratio"] < 1:
+        raise ValueError(f"earthshine.min_exposure_ratio must be 1 or more, got {ec['min_exposure_ratio']!r}")
+    if not isinstance(ec["max_illuminated"], (int, float)) or not 0 <= ec["max_illuminated"] <= 1:
+        raise ValueError(f"earthshine.max_illuminated must be between 0 and 1, got {ec['max_illuminated']!r}")
     lw = cfg["colour_sets"]["lum_weight"]
     if not isinstance(lw, (int, float)) or not 0 <= lw <= 1:
         raise ValueError(f"colour_sets.lum_weight must be between 0 and 1, got {lw!r}")

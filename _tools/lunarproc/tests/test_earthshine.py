@@ -104,3 +104,83 @@ def test_one_exposure_or_no_stack_is_refused(runs, tmp_path):
     (tmp_path / "empty").mkdir()
     assert cli.main(["earthshine", str(folders[0]), str(tmp_path / "empty"), "--out", str(tmp_path / "b")]) != 0
     assert cli.main(["earthshine", str(folders[0]), str(tmp_path / "nowhere")]) != 0
+
+
+# ---------------------------------------------------------------- a normal run finds them by itself (#326)
+def _rep(rid, start, ms, lit=0.2, status="ok", flt="", mosaic=""):
+    return {"id": rid, "start_utc": start, "exposure_ms": ms, "status": status, "filter": flt, "mosaic": mosaic,
+            "moon": {"illuminated": lit}, "output": f"/x/{rid}"}
+
+
+def test_bracket_sets_find_a_crescents_exposures_minutes_apart():
+    reps = [_rep("a", "2026-03-01T19:00:00Z", 2.0), _rep("b", "2026-03-01T19:03:00Z", 40.0),
+            _rep("c", "2026-03-01T19:06:00Z", 600.0),
+            _rep("later", "2026-03-01T20:30:00Z", 2.0), _rep("later2", "2026-03-01T20:32:00Z", 2.5),  # alike
+            _rep("half", "2026-03-02T19:00:00Z", 2.0, lit=0.6), _rep("half2", "2026-03-02T19:02:00Z", 600.0, lit=0.6),
+            _rep("failed", "2026-03-03T19:00:00Z", 2.0, status="failed"),
+            _rep("ok", "2026-03-03T19:01:00Z", 600.0),
+            _rep("red", "2026-03-04T19:00:00Z", 2.0, flt="R"), _rep("blue", "2026-03-04T19:01:00Z", 600.0, flt="B"),
+            _rep("p1", "2026-03-05T19:00:00Z", 2.0, mosaic="m"), _rep("p2", "2026-03-05T19:01:00Z", 600.0, mosaic="m")]
+    sets = E.bracket_sets(reps)
+    assert [[r["id"] for r in s] for s in sets] == [["a", "b", "c"]]
+    assert E.bracket_sets(reps, min_ratio=1.1)[1][0]["id"] == "later"      # 2.5 / 2.0 is enough at 1.1
+    assert [r["id"] for r in E.bracket_sets(reps, max_lit=0.7)[1]] == ["half", "half2"]
+    assert E.bracket_sets(reps, max_gap_min=2.0) == []                      # 3 minutes apart: no set
+
+
+class _Rep:
+    def __init__(self):
+        self.warnings, self.infos = [], []
+
+    def warning(self, m):
+        self.warnings.append(m)
+
+    def info(self, m):
+        self.infos.append(m)
+
+
+def test_a_run_merges_them_and_turns_the_picture_like_its_own(runs, tmp_path):
+    folders, _scene_, _true = runs
+    night = tmp_path / "Moon" / "2026-03-01"
+    times = {"short": "2026-03-01T19:00:00Z", "mid": "2026-03-01T19:03:00Z", "long": "2026-03-01T19:06:00Z"}
+    copies = []
+    for f in folders:
+        dst = night / f.name
+        dst.mkdir(parents=True)
+        for p in f.iterdir():
+            dst.joinpath(p.name).write_bytes(p.read_bytes())
+        rep = json.loads((dst / "report.json").read_text())
+        rep.update(status="ok", start_utc=times[f.name], moon={"illuminated": 0.18},
+                   orientation={"rotation_deg": 90.0 if f.name == "long" else 0.0})
+        (dst / "report.json").write_text(json.dumps(rep))
+        copies.append(dst)
+    from lunarproc import config
+    cfg = config.load_config()
+    rep = _Rep()
+    made = E.run_auto(copies, cfg, rep, "lunarproc", "0.0.0")
+    assert len(made) == 1 and not rep.warnings
+    out = Path(made[0]["folder"])
+    assert out.parent == night and out.name.startswith("earthshine_processed-")
+    report = json.loads((out / "report.json").read_text())
+    assert report["orientation"]["rotation_deg"] == 90.0 and report["orientation"]["from"].endswith("long")
+    assert sorted(Path(r).name for r in report["runs"]) == ["long", "mid", "short"]
+    assert any(i.endswith("earthshine.png") for i in made[0]["images"])
+    # turned by the longest's angle: the crescent, lit on the scene's right, ends up at the top
+    pic = sources._imread(str(out / "earthshine.png"))
+    lum = pic.mean(axis=2) if pic.ndim == 3 else pic
+    h = lum.shape[0]
+    assert lum[: h // 3].mean() > 2 * lum[2 * h // 3:].mean()
+    cfg["earthshine"]["enabled"] = False
+    assert E.run_auto(copies, cfg, rep, "lunarproc", "0.0.0") == []
+
+
+def test_stage_process_merges_after_the_captures(monkeypatch):
+    from lunarproc import pipeline
+    seen = {}
+    monkeypatch.setattr(pipeline.D, "stage_process",
+                        lambda *a, **k: ("ok", {"processed": 3}, {"captures": {"a": "/x/a", "b": "/x/b"}, "images": ["p"]}))
+    monkeypatch.setattr(E, "run_auto", lambda folders, cfg, rep, tool, version:
+                        seen.update(folders=folders) or [{"folder": "/x/es", "images": ["/x/es/earthshine.png"]}])
+    status, summary, outputs = pipeline.stage_process({}, {}, None)
+    assert seen["folders"] == ["/x/a", "/x/b"] and summary["earthshine"] == 1
+    assert outputs["earthshine"] == ["/x/es"] and outputs["images"] == ["p", "/x/es/earthshine.png"]

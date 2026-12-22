@@ -19,6 +19,13 @@ exposures (each with its stack_linear.tif and report.json, as `lunarproc run` or
 
 The report gives the brightness ratio of the earthlit part to the sunlit crescent, which follows the
 Earth's phase as seen from the Moon.
+
+A normal run (`lunarproc run` and `process`) does this by itself (earthshine.enabled): after its captures it
+looks for bracketed exposures among them (`bracket_sets`: crescents through the same filter, each starting
+within earthshine.max_gap_min of the one before, whose longest exposure is at least
+earthshine.min_exposure_ratio times the shortest) and merges each set into an earthshine_processed-* folder
+beside the runs. That picture is turned to the Moon's north like the run's own pictures: by the angle the
+longest exposure's run was turned (report.json's orientation.rotation_deg), as the merge is on its frame.
 """
 from __future__ import annotations
 
@@ -255,6 +262,119 @@ def write(out: Path, hdr: np.ndarray, picture: np.ndarray, report: dict) -> list
     return ["earthshine.jpg", "earthshine.png", "earthshine.tif", "earthshine_linear.tif"]
 
 
+def _start(rep: dict) -> float | None:
+    """A capture's start (report.json's start_utc) in seconds, or None."""
+    from datetime import datetime
+    t = rep.get("start_utc")
+    if not t:
+        return None
+    try:
+        return datetime.fromisoformat(str(t).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _bracketable(rep: dict, max_lit: float) -> bool:
+    """A crescent's whole-disc capture that finished, with its exposure and time (not a mosaic panel)."""
+    lit = (rep.get("moon") or {}).get("illuminated")
+    return (rep.get("status") == "ok" and not rep.get("mosaic") and bool(rep.get("exposure_ms"))
+            and lit is not None and float(lit) <= max_lit and _start(rep) is not None)
+
+
+def bracket_sets(reports: list[dict], max_gap_min: float = 10.0, min_ratio: float = 2.0,
+                 max_lit: float = 0.4) -> list[list[dict]]:
+    """The night's bracketed exposures of a crescent among a run's results (report.json contents with an
+    "output" folder): crescents through the same filter, each starting within max_gap_min of the one before,
+    with at least two different exposures, the longest at least min_ratio times the shortest. Each set in
+    time order; a capture is in one set at most."""
+    by_filter: dict[str, list[dict]] = {}
+    for r in reports:
+        if _bracketable(r, max_lit):
+            by_filter.setdefault(str(r.get("filter") or ""), []).append(r)
+    out = []
+    for rs in by_filter.values():
+        rs.sort(key=_start)
+        run = [rs[0]]
+        for r in rs[1:] + [None]:
+            if r is not None and _start(r) - _start(run[-1]) <= max_gap_min * 60:
+                run.append(r)
+                continue
+            exps = [float(x["exposure_ms"]) for x in run]
+            if len(run) >= 2 and max(exps) >= min_ratio * min(exps):
+                out.append(run)
+            run = [r] if r is not None else []
+    return sorted(out, key=lambda s: _start(s[0]))
+
+
+def merge_folders(folders, log=print) -> tuple[np.ndarray, dict, dict, np.ndarray, dict]:
+    """The run folders merged: (hdr, merge report, the merged disc's fit, the picture, its report).
+    Raises ValueError."""
+    runs = [read_run(f) for f in folders]
+    hdr, mrep = merge(runs, log)
+    fit = disks.fit_limb(to_lum(hdr))
+    if not fit.get("ok"):
+        raise ValueError("no limb found in the merged picture")
+    picture, srep = show(hdr, fit)
+    return hdr, mrep, fit, picture, srep
+
+
+def turn_to_north(picture: np.ndarray, fit: dict, rotation_deg: float | None, margin: float):
+    """The picture turned by the angle its frame's run was turned (to the Moon's north, or as the run's
+    orientation asked) and cropped round the disc like the run's own pictures; (picture, report)."""
+    from astrocore.lucky import orient
+    return orient.rotate_crop(picture, fit, rotation_deg, margin)
+
+
+def _longest(reports: list[dict]) -> dict:
+    return max(reports, key=lambda r: float(r.get("exposure_ms") or 0))
+
+
+def run_auto(folders, cfg: dict, rep, tool: str, version: str) -> list[dict]:
+    """After a run: each set of bracketed exposures among its capture folders merged and turned to north, into
+    an earthshine_processed-* folder beside them. Returns one {"folder", "images", "runs"} for each set made;
+    a set that can't be merged is a warning, and the run goes on."""
+    from datetime import datetime
+    ec = cfg.get("earthshine") or {}
+    if not ec.get("enabled", True):
+        return []
+    reports = []
+    for f in folders:
+        try:
+            r = json.loads((Path(f) / "report.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        reports.append({**r, "output": str(f)})
+    made = []
+    for s in bracket_sets(reports, float(ec.get("max_gap_min", 10.0)), float(ec.get("min_exposure_ratio", 2.0)),
+                          float(ec.get("max_illuminated", 0.4))):
+        runs_ = [Path(r["output"]) for r in s]
+        names = ", ".join(f"{r.get('exposure_ms')} ms" for r in s)
+        try:
+            hdr, mrep, fit, picture, srep = merge_folders(runs_, rep.info)
+        except ValueError as e:
+            rep.warning(f"earthshine: the bracketed exposures ({names}) could not be merged: {e}")
+            continue
+        rot = (_longest(s).get("orientation") or {}).get("rotation_deg")
+        picture, orep = turn_to_north(picture, fit, rot, float((cfg.get("finish") or {}).get("margin", 0.08)))
+        out = runs_[0].parent / f"earthshine_processed-{datetime.now():%Y%m%d-%H%M}_v{version}"
+        k = 2
+        while out.exists():
+            out = runs_[0].parent / f"earthshine_processed-{datetime.now():%Y%m%d-%H%M}-{k}_v{version}"
+            k += 1
+        report = {"tool": tool, "version": version, "command": "run (earthshine)", "runs": [str(f) for f in runs_],
+                  "merge": mrep, "picture": srep,
+                  "orientation": {"rotation_deg": orep.get("rotation_deg"),
+                                  "from": str(_longest(s).get("output"))}}
+        if mrep["clipped_left"]:
+            rep.warning("earthshine: the shortest exposure is clipped too, so the brightest part of the crescent "
+                        "stays flat. Add a shorter exposure")
+        images = write(out, hdr, picture, report)
+        rep.info(f"earthshine: {names} merged; earthlit part / sunlit crescent {srep['earthlit_to_sunlit']:.2e}; "
+                 f"wrote {out}")
+        made.append({"folder": str(out), "images": images, "runs": [str(f) for f in runs_]})
+    return made
+
+
 def run_cli(args, reporter, tool: str, version: str) -> int:
     """`lunarproc earthshine RUN RUN [...]`: the runs merged and written (see the module's notes).
     Returns the exit code."""
@@ -276,12 +396,7 @@ def run_cli(args, reporter, tool: str, version: str) -> int:
     rep.run_start(["earthshine"], folders[0].parent, out, [f.name for f in folders])
     rep.stage_start("earthshine", total=None, text=f"{len(folders)} exposure{'s' if len(folders) != 1 else ''}")
     try:
-        runs = [read_run(f) for f in folders]
-        hdr, mrep = merge(runs, rep.info)
-        fit = disks.fit_limb(to_lum(hdr))
-        if not fit.get("ok"):
-            raise ValueError("no limb found in the merged picture")
-        picture, srep = show(hdr, fit)
+        hdr, mrep, fit, picture, srep = merge_folders(folders, rep.info)
     except ValueError as e:
         return error(str(e), EXIT_FAILED)
     report = {"tool": tool, "version": version, "command": "earthshine", "runs": [str(f) for f in folders],
