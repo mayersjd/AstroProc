@@ -214,7 +214,7 @@ def test_a_pull_request_list_that_does_not_fit_goes_to_the_changes_file(tmp_path
     assert not rn.fits(many)
     n, c, g = tmp_path / "notes.md", tmp_path / "changes.md", tmp_path / "pulls.md"
     n.write_text("## What's new\n", encoding="utf-8")
-    c.write_text("## What changed\n", encoding="utf-8")
+    c.write_text("## What changed\n", encoding="utf-8", newline="\n")         # as --changes writes it
     g.write_text(many, encoding="utf-8")
     assert rn.main(["--fits", str(g)]) == 1
     assert rn.main(["--add-pulls", str(g), "--output", str(n), "--changes", str(c)]) == 0

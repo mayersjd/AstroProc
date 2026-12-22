@@ -85,7 +85,7 @@ def repo(tmp_path):
     tools = r / "_tools"
     tools.mkdir(parents=True)
     _tool(tools, "eclipseproc", "1.0.1")
-    (tools / "VERSION").write_text("1.4.0+dev\n")
+    (tools / "VERSION").write_text("1.4.0+dev\n", newline="\n")
     (tools / "eclipseproc/eclipseproc/cli.py").write_text("x = 1\n")
     (tools / "eclipseproc/tests").mkdir()
     _git(r, "init", "-q", "-b", "main")
@@ -165,7 +165,7 @@ def released(repo):
     """`repo`, with main at release 1.4.0 (tagged), and a feature branch from it."""
     r, tools = repo
     _git(r, "checkout", "-q", "main")
-    (tools / "VERSION").write_text("1.4.0\n")
+    (tools / "VERSION").write_text("1.4.0\n", newline="\n")
     _commit(r, "release")
     _git(r, "tag", "v1.4.0")
     _git(r, "checkout", "-q", "-B", "feature")
@@ -201,7 +201,7 @@ def test_release_takes_the_lowest_version_allowed(released):
     B.mark_dev(tools)
     assert B.release("", tools, r)[0] == "1.4.1" and _suite(tools) == "1.4.1\n"
     _raise(tools, "1.1.0")
-    (tools / "VERSION").write_text("1.4.0+dev\n")
+    (tools / "VERSION").write_text("1.4.0+dev\n", newline="\n")
     assert B.release("1.4.1", tools, r)[0] is None and _suite(tools) == "1.4.0+dev\n", "refused: nothing written"
     assert B.release("", tools, r)[0] == "1.5.0"
     _write_section(tools)
@@ -218,10 +218,10 @@ def test_release_refuses_waiting_fragments_and_a_missing_tag(released):
     frag = _frag(tools, "eclipseproc", "15.patch.md", "Fixed.")
     version, lines = B.release("", tools, r)
     assert version is None and "fragments are waiting in eclipseproc" in lines[0]
-    (tools / "VERSION").write_text("1.5.0\n")
+    (tools / "VERSION").write_text("1.5.0\n", newline="\n")
     assert "still waiting in eclipseproc" in B.verify("main", tools, r)[0]
     frag.unlink()
-    (tools / "VERSION").write_text("1.4.0+dev\n")
+    (tools / "VERSION").write_text("1.4.0+dev\n", newline="\n")
     _git(r, "tag", "-d", "v1.4.0")
     version, lines = B.release("", tools, r)
     assert version is None and "fetch the tags" in lines[0]
@@ -230,11 +230,11 @@ def test_release_refuses_waiting_fragments_and_a_missing_tag(released):
 def test_verify_catches_a_suite_version_that_is_wrong(released):
     r, tools = released
     for text, want in (("1.3.9\n", "is below main's 1.4.0"), ("1.4\n", "isn't one line"), ("", "isn't one line")):
-        (tools / "VERSION").write_text(text)
+        (tools / "VERSION").write_text(text, newline="\n")
         problems = B.verify("main", tools, r)
         assert len(problems) == 1 and want in problems[0], text
     _raise(tools, "1.1.0")
-    (tools / "VERSION").write_text("1.4.1\n")
+    (tools / "VERSION").write_text("1.4.1\n", newline="\n")
     assert "must be 1.5.0 or higher" in B.verify("main", tools, r)[0]
 
 

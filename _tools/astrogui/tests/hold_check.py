@@ -206,6 +206,8 @@ else:
     held_seen = []
     q.job_held.connect(lambda j, h: held_seen.append(h))
     q.job_started.connect(lambda j: prog.show_job(j, q.tracker()))
+    ended = []                    # a run's status changes a moment before the queue counts it as over (#881)
+    q.job_finished.connect(ended.append)
     q.tick(datetime(2026, 12, 13, 22, 31))
     check(q.auto and q.start_time is None and not q._clock.isActive(), "at the time, the queue starts by itself")
     check(pump(lambda: q.running_job is c and q.tracker() and q.tracker().stage == "stack"), "c is running")
@@ -222,7 +224,7 @@ else:
     check(q.running_job is c, "the queue waits with it")
     q.resume_current()
     check(held_seen == [True, False] and not q.held(), "Resume carries on")
-    check(pump(lambda: c.status == "done"), f"and the run finishes ({c.status})")
+    check(pump(lambda: c in ended) and c.status == "done", f"and the run finishes ({c.status})")
     panel.refresh()
     check(not panel.hold_btn.isEnabled(), "with nothing going, Pause doesn't apply")
 
