@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.40.0
+
+- **Copy path** beside **Open folder** in the Results tab puts the folder shown's full path on the clipboard and says so in the status line (#85).
+
 ## 1.39.0
 
 - **Try the sample** makes the sample's frames in AstroProc's own folder the first time, as the run's first step, with the tool's own Python (#336): the sample library is no longer kept in the repository or the download. A run can now have commands that go before the tool's own (`before`), and stops if one fails.

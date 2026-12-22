@@ -175,6 +175,10 @@ else:
     check("Solar Eclipse" in panel.latest.item(0).text(), "the newest run is first in the list")
     panel.latest.itemClicked.emit(panel.latest.item(3))
     check(str(panel.folder) == str(runs.find_runs(proc)[3].path), "clicking a run shows its folder")
+    copy_btn = next(b for b in panel.folder_btns if b.text() == "Copy path")
+    copy_btn.click()
+    check(app.clipboard().text() == str(runs.find_runs(proc)[3].path) and copy_btn.isEnabled(),
+          f"Copy path puts the run folder's full path on the clipboard (#85) ({app.clipboard().text()!r})")
     panel.select_folder(str(run_a))
     txt = panel.sum_lab.text()
     check(not panel.sum_lab.isHidden() and "This run produced" in txt and "3 pictures, 2 of them finished" in txt,
