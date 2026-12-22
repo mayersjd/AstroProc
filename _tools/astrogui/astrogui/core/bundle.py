@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import __version__
-from . import runs, sitelib
+from . import runs, sitelib, suite
 from .discovery import Tool
 from .jobs import Job
 from .paths import app_dir, sub_dir
@@ -135,8 +135,8 @@ def astrocore_version(tools_dir: Path) -> str:
 
 
 def versions(tools: dict[str, Tool], tools_dir: Path, job: Job) -> dict:
-    out = {"astroproc": __version__, "astrocore": astrocore_version(tools_dir), "run_tool": job.tool,
-           "tools": {}, "system": platform.platform(), "machine": platform.machine(),
+    out = {"astroproc": suite.version(tools_dir), "astrogui": __version__,
+           "astrocore": astrocore_version(tools_dir), "run_tool": job.tool, "tools": {}, "system": platform.platform(), "machine": platform.machine(),
            "astroproc_python": platform.python_version(), "built_program": bool(getattr(sys, "frozen", False))}
     for name, t in sorted(tools.items()):
         entry = {"version": t.version, "runs_with": t.launcher.label if t.launcher else ""}
@@ -196,7 +196,7 @@ def crash_text(job: Job, tools_dir: Path, library: str) -> str:
     _learn_site(scrub, tools_dir)
     scrub.add_site_name(job.site_name)
     scrub.learn_text(job.traceback)
-    lines = [f"AstroProc {__version__}, {job.tool} ({platform.system()} {platform.release()}, "
+    lines = [f"{suite.name(tools_dir)} (astrogui {__version__}), {job.tool} ({platform.system()} {platform.release()}, "
              f"Python {sys.version.split()[0]})",
              f"Error: {job.error}" if job.error else "", "", job.traceback.rstrip()]
     return scrub.text("\n".join(ln for i, ln in enumerate(lines) if ln or i == 2)) + "\n"
