@@ -4,6 +4,12 @@ tools before pointing them at your own library. Nothing here is a real photo.
 
     python sample_data/make_sample_data.py                 # writes sample_data/library (replaces it)
     python sample_data/make_sample_data.py --out D:\\Sample # somewhere else
+    python sample_data/make_sample_data.py --only nebula --if-missing   # one target, if it isn't made yet
+    python sample_data/make_sample_data.py --for deepskyproc --if-missing   # what deepskyproc's sample run uses
+
+The library is not kept in the repository (#336): run_samples.py, dev/compare_runs.py samples and AstroProc's
+sample run make it the first time it is needed, only the targets they use. A file in it, .sample.json, says
+which targets are made and with which recipe; a library made with an older recipe is made again.
 
 The library (a photo library as the tools expect it, one folder per target and date):
 
@@ -41,6 +47,14 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_OUT = ROOT / "sample_data" / "library"
+# The recipe: raise it whenever a generator changes what it draws, so that a library made before is made again.
+RECIPE = 1
+STAMP = ".sample.json"                                  # in the library: the recipe and the targets made
+PARTS = ("jupiter", "nebula", "moon", "sun", "eclipse", "comet")
+# the targets each tool's sample run uses
+FOR_TOOL = {"planetproc": ("jupiter",), "deepskyproc": ("nebula",), "lunarproc": ("moon",), "solarproc": ("sun",),
+            "eclipseproc": ("eclipse",), "cometproc": ("comet",), "astroplan": ()}
 sys.path.insert(0, str(Path(__file__).resolve().parent))          # dng, sample_dslr, sample_eclipse, sample_comet
 for tool in ("astrocore", "deepskyproc", "planetproc", "solarproc", "lunarproc"):
     sys.path.insert(0, str(ROOT / tool))
@@ -344,32 +358,100 @@ def write_gear_and_site(beside: Path, focal: dict, eclipse: dict, comet: dict):
     (beside / "sample_site.json").write_text(json.dumps(site, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def made(out: Path) -> set[str]:
+    """The targets already made in the library at `out` with this recipe (none if it was made with another)."""
+    try:
+        stamp = json.loads((Path(out) / STAMP).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(stamp, dict) or stamp.get("recipe") != RECIPE:
+        return set()
+    return set(stamp.get("parts") or []) & set(PARTS)
+
+
+def make(out: Path, parts=PARTS, fresh: bool = True) -> list[str]:
+    """Make these targets in the library at `out` (fresh: the library replaced first; else the targets made
+    there with this recipe are kept). With every target, sample_gear.json and sample_site.json are written beside
+    it. Returns the targets made."""
+    out = Path(out).resolve()
+    parts = [p for p in PARTS if p in set(parts)]
+    have = set() if fresh else made(out)
+    if out.exists() and (fresh or not have):
+        # made with another recipe, or before the recipes: made again from nothing, the results of runs on it
+        # (_processed) kept
+        for p in out.iterdir():
+            if p.name != "_processed":
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+    out.mkdir(parents=True, exist_ok=True)
+    todo = [p for p in parts if p not in have]
+    focal = {"Jupiter": 860.0}
+    eclipse = comet = None
+    for part in todo:
+        if part == "jupiter":
+            print("Jupiter ...", flush=True)
+            planet(out)
+        elif part == "nebula":
+            print("Sample Nebula ...", flush=True)
+            nebula(out)
+        elif part == "moon":
+            print("Moon ...", flush=True)
+            moon(out, focal)
+        elif part == "sun":
+            print("Sun ...", flush=True)
+            sun(out, focal)
+        elif part == "eclipse":
+            import sample_eclipse
+            print("Total Eclipse ...", flush=True)
+            eclipse = sample_eclipse.write(out)
+        elif part == "comet":
+            import sample_comet
+            print("C2020 F3 NEOWISE ...", flush=True)
+            comet = sample_comet.write(out)
+        (out / STAMP).write_text(json.dumps({"recipe": RECIPE, "parts": sorted(have | {part})}) + "\n",
+                                 encoding="utf-8")
+        have.add(part)
+    if set(todo) == set(PARTS):              # the gear's focal lengths come from the targets just made
+        write_gear_and_site(out.parent, focal, eclipse, comet)
+    return todo
+
+
+def ensure(out: Path = DEFAULT_OUT, parts=PARTS) -> Path:
+    """The library at `out` with these targets in it, made now if they aren't (#336). Returns `out`."""
+    if not set(parts) <= made(out):
+        make(out, parts, fresh=False)
+    return Path(out)
+
+
+def parts_for(tools) -> list[str]:
+    """The targets the sample runs of these tools use."""
+    return [p for p in PARTS if any(p in FOR_TOOL.get(t, PARTS) for t in tools)]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--out", default=str(ROOT / "sample_data" / "library"), help="where the library goes (replaced)")
+    ap.add_argument("--out", default=str(DEFAULT_OUT), help="where the library goes (replaced, unless --if-missing)")
+    ap.add_argument("--only", action="append", choices=PARTS, metavar="TARGET",
+                    help=f"make only this target (repeatable): {', '.join(PARTS)}")
+    ap.add_argument("--for", dest="tools", default="", metavar="TOOLS",
+                    help="make only the targets these tools' sample runs use (comma-separated tool names)")
+    ap.add_argument("--if-missing", action="store_true",
+                    help="keep what is already made with this recipe, and make only what is missing")
     a = ap.parse_args()
     out = Path(a.out).resolve()
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    focal = {"Jupiter": 860.0}                           # set below once the planet check has measured it
-    print("Jupiter ...")
-    planet(out)
-    print("Sample Nebula ...")
-    nebula(out)
-    print("Moon ...")
-    moon(out, focal)
-    print("Sun ...")
-    sun(out, focal)
-    import sample_comet
-    import sample_eclipse
-    print("Total Eclipse ...")
-    eclipse = sample_eclipse.write(out)
-    print("C2020 F3 NEOWISE ...")
-    comet = sample_comet.write(out)
-    write_gear_and_site(out.parent, focal, eclipse, comet)
+    parts = list(a.only or [])
+    if a.tools:
+        parts += parts_for([t.strip() for t in a.tools.split(",") if t.strip()])
+    parts = [p for p in PARTS if p in set(parts)] if (a.only or a.tools) else list(PARTS)
+    if not parts:
+        print("nothing to make for those tools")
+        return
+    if a.if_missing and set(parts) <= made(out):
+        print(f"already made: {out}")
+        return
+    make(out, parts, fresh=not a.if_missing)
     total = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
-    print(f"done: {out}  ({total / 1e6:.1f} MB), sample_gear.json and sample_site.json beside it")
+    beside = ", sample_gear.json and sample_site.json beside it" if set(parts) == set(PARTS) else ""
+    print(f"done: {out}  ({total / 1e6:.1f} MB){beside}")
 
 
 if __name__ == "__main__":

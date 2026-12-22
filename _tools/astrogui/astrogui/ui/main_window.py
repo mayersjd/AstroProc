@@ -1210,17 +1210,17 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Try the sample library", why)
             return None
         tool = tour_core.sample_tool(self.tools)
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            lib = tour_core.prepare_sample(self.tools_dir, sub_dir("sample") / "library")
-        except OSError as e:
-            QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, "Try the sample library", f"The sample library could not be copied: {e}\n\n"
-                                f"Check that there is room on the disk, then try again from Take the tour in the Help menu.")
+        lib = sub_dir("sample") / "library"
+        # the frames are made in AstroProc's own folder the first time (#336), before the run, as its first step
+        make = tour_core.sample_make_argv(self.tools_dir, tool, lib)
+        if make is None:
+            QMessageBox.information(self, "Try the sample library", f"{tool_title(tool)} has no Python of its own "
+                                    f"here, so the sample's frames can't be made. Set it up with Set up environment… "
+                                    f"in its Run tab, then try again from Take the tour in the Help menu.")
             return None
-        QApplication.restoreOverrideCursor()
         job = Job(tool=tool.name, command="run", root=str(lib), env=tour_core.sample_env(self.tools_dir),
-                  config=dict(tour_core.SAMPLE_CONFIG), title=f"{tool_title(tool)} on the sample library")
+                  config=dict(tour_core.SAMPLE_CONFIG), title=f"{tool_title(tool)} on the sample library",
+                  before=[make])
         self._sample_jobs.add(job.id)
         busy = self.queue.running_job is not None
         self.queue.add(job, front=True, start=True)

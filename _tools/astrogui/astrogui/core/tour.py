@@ -13,7 +13,6 @@ No Qt here: the window draws the tour (ui/tour.py); this decides what it says an
 from __future__ import annotations
 
 import re
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -91,8 +90,8 @@ STEPS: tuple[Step, ...] = (
          "in the **Tools** menu finds the cause and says how to fix it.",
          (GUIDE, "7. If something goes wrong"), "If something goes wrong"),
     Step("finish", None, "Try it on the sample library",
-         "AstroProc comes with a small synthetic photo library to practise on. **Try the sample** runs "
-         "{tool} on it: in a copy kept in AstroProc's own folder, with the sample's own gear and site, so your "
+         "AstroProc comes with a small synthetic photo library to practise on. **Try the sample** makes its "
+         "frames in AstroProc's own folder and runs {tool} on them, with the sample's own gear and site, so your "
          "photo library, gear and site are not touched. It takes a minute or two, and the Results tab opens "
          "when it's done.\n\n**Take the tour** in the **Help** menu shows this tour again.",
          (GUIDE, "1. Try the sample library"), "Try the sample library"),
@@ -176,13 +175,26 @@ def sample_env(tools_dir: Path) -> dict:
 
 
 def sample_problem(tools_dir: Path) -> str:
-    """Why the sample can't run from this tools folder, or ""."""
+    """Why the sample can't run from this tools folder, or "". The library itself is made when it is first
+    needed (#336), by make_sample_data.py."""
     d = sample_dir(tools_dir)
-    missing = [p.name for p in (d / "library", d / "sample_gear.json", d / "sample_site.json") if not p.exists()]
+    missing = [p.name for p in (d / MAKER, d / "sample_gear.json", d / "sample_site.json") if not p.exists()]
     if missing:
-        return (f"The sample library isn't in this tools folder ({', '.join(missing)} missing from {d}). A "
-                f"download or a clone of AstroProc has it in _tools/sample_data.")
+        return (f"The sample isn't in this tools folder ({', '.join(missing)} missing from {d}). A download or a "
+                f"clone of AstroProc has it in _tools/sample_data.")
     return ""
+
+
+MAKER = "make_sample_data.py"          # makes the sample library's frames, with fixed seeds (#336)
+
+
+def sample_make_argv(tools_dir: Path, tool, dest: Path) -> list[str] | None:
+    """The command that makes the frames the tool's sample run uses in `dest`, unless they are there already:
+    with the tool's own Python, which has what the maker needs. None when the tool has no Python of its own."""
+    py = getattr(getattr(tool, "launcher", None), "python", None)
+    if not py:
+        return None
+    return [*py, str(sample_dir(tools_dir) / MAKER), "--out", str(dest), "--for", tool.name, "--if-missing"]
 
 
 def sample_tool(tools: dict):
@@ -197,21 +209,3 @@ def sample_tool(tools: dict):
 # the sample run's settings: its stars are invented, so plate solving can't match them to a catalogue, and with
 # ASTAP installed every sample run ended with a "not solved" warning (#476)
 SAMPLE_CONFIG = {"platesolve": {"enabled": False}}
-
-
-def prepare_sample(tools_dir: Path, dest: Path) -> Path:
-    """Copy the sample library to `dest` (AstroProc's own folder) and return it. Frames are copied once and
-    kept; a copy left half-made is finished. Earlier results (_processed) stay where they are."""
-    src = sample_dir(tools_dir) / "library"
-    dest = Path(dest)
-    for f in src.rglob("*"):
-        rel = f.relative_to(src)
-        if rel.parts and rel.parts[0] == "_processed":       # a sample run from the command line wrote here
-            continue
-        out = dest / rel
-        if f.is_dir():
-            out.mkdir(parents=True, exist_ok=True)
-        elif not out.exists() or out.stat().st_size != f.stat().st_size:
-            out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(f, out)
-    return dest

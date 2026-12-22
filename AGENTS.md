@@ -108,6 +108,8 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 
   CI's 3.10 job catches both. Check locally with a 3.10 interpreter if you have one.
 - **Rebuilding the sample library:** `sample_data/make_sample_data.py` rebuilds it with fixed seeds.
+  - It isn't committed (#336): `run_samples.py`, `compare_runs.py samples` and the window's sample run make
+    what they use on first use. Raise `RECIPE` in it whenever a generator changes what it draws.
   - Don't byte-compare a rebuilt library in a test.
   - The sample DSLR frames are lossless-JPEG DNGs written by `dng.py`.
 - **A missing requirement can pass CI.** CI installs every tool's requirements into one environment, so a requirement missing from one tool's `requirements.txt` only fails in that tool's own `.venv`. Add new imports to the right tool's requirements, then run `python dev/locks.py` in `_tools` and commit the tool's `requirements.lock` with them (CI checks it; see CONTRIBUTING.md, *Dependencies and lock files*).

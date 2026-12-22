@@ -665,6 +665,7 @@ def _compare_samples(a, cos, gear, site, keep, tmp) -> dict | None:
             # and caches are named from the frames' paths, sizes and times, so both runs get the
             # same ones (copytree keeps the times). Each run starts with no _processed.
             src = cos[0].tools / "sample_data" / "library"
+            make_sample(cos[0].tools, src, tool)
             # A root named "library-eclipseproc" is itself an eclipse session,
             # so its results would go outside the library we compare.
             dst = tmp / tool / "library"
@@ -675,6 +676,20 @@ def _compare_samples(a, cos, gear, site, keep, tmp) -> dict | None:
         results.append(run_tool_pair(cos, tool, lib_for, [], gear, site, a.timeout, keep, a.versions, tmp, samples=True))
     results.append(cli_pair(cos, [t.strip() for t in a.only.split(",") if t.strip()], gear, site, a.versions, tmp))
     return merge(results)
+
+
+def make_sample(tools: Path, lib: Path, tool: str) -> None:
+    """Make the frames this tool's sample run uses in a checkout's sample library, if they aren't there: the
+    library isn't kept in the repository since #336, so a checkout makes it with its own maker. A checkout from
+    before that has it already, and its maker can't make one target only, so it is left as it is."""
+    maker = tools / "sample_data" / "make_sample_data.py"
+    try:
+        if "--if-missing" not in maker.read_text(encoding="utf-8"):
+            return
+    except OSError:
+        return
+    subprocess.run([sys.executable, str(maker), "--out", str(lib), "--for", tool, "--if-missing"], cwd=tools,
+                   check=True, stdout=subprocess.DEVNULL, env=dict(os.environ, PYTHONUTF8="1"))
 
 
 def _compare_library(a, cos, gear, site, keep, tmp) -> dict | None:
