@@ -48,7 +48,8 @@ The commands run from `_tools` unless they say otherwise. `v<previous>` is the l
 
 - `git log --oneline v<previous>..main` and the merged pull requests: every one is linked to an issue,
   and every tool whose code changed has a version raise and a CHANGELOG section.
-- `python dev/release_notes.py --check`: AstroProc's version has risen enough. `python dev/release_notes.py`:
+- `python dev/release_notes.py --check`: the lowest version the release may have, and the tools with breaking
+  changes, which its notes must name. `python dev/release_notes.py`:
   the notes read well.
 - `python dev/compare_runs.py samples --a v<previous>` and `python dev/compare_runs.py cli --a v<previous>`:
   every result or command that changed is explained in a CHANGELOG. A change nobody wrote down is a finding.

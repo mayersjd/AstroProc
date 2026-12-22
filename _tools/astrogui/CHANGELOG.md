@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.46.0
+
+- **The suite has a version of its own** (#898), no longer the window's. The title bar shows it: `AstroProc 1.5.0` for a release, `AstroProc 1.5.0+dev` for a copy with later changes. **About AstroProc** also lists the versions of the window (astrogui) and the shared code (astrocore) beside the tools'. The bug-report zip and a crash's copied error give the suite's version and the window's; Check setup's report and exported settings give the suite's. In the zip's `versions.json`, `astroproc` is now the suite's version and `astrogui` the window's. The number in the title bar is therefore lower than in window versions up to now; nothing was taken back.
+
 ## 1.45.0
 
 - **Recent** on the Run tab lists your favourite folders and the last ten folders you ran or queued, and marks

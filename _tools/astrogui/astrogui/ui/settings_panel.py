@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, Q
                                QLabel, QLineEdit, QMessageBox, QPushButton, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
-from .. import __version__
 from ..core import profiles as P
+from ..core import suite
 from ..core.discovery import Tool
 from ..core.helpparse import LABEL_WORDS
 from .common import (STATUS_COLOUR, EmptyOverlay, FlowLayout, adjustable_columns, empty_state, muted, relax_combo,
@@ -696,7 +696,7 @@ class SettingsPanel(QWidget):
         if not fn:
             return
         path = Path(fn) if fn.lower().endswith(".json") else Path(fn + ".json")
-        note = (f"AstroProc {__version__}, {st.tool.name} {st.tool.version}, profile {st.profile.display}"
+        note = (f"{suite.name(st.tool.folder.parent)}, {st.tool.name} {st.tool.version}, profile {st.profile.display}"
                 + (" with unsaved changes" if st.dirty else ""))
         cfg = P.export_config(st.values, st.tool.settings, st.comments, st.tool.name, note)
         try:
