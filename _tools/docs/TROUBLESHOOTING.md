@@ -45,7 +45,14 @@ the tool's **Settings** tab.
 A settings file from an older version has a setting that is gone. The run goes on without it. Remove
 it from the file, or save the settings again from the **Settings** tab.
 
-**"AstroProc needs PySide6"** [[9](#ref-astrogui-app-pyside_missing)]
+**"… the computer ran out of memory. To need less: …"** (eclipse processing) [[9](#ref-eclipseproc-workers-pool)]
+
+Several large frames are worked on at once. Close other programs and run again; the finished stages are
+kept, so start from the one that failed. If it happens again, run with `--workers 1`. In the HDR stage you
+can also set `hdr.resolution` to `half` in the tool's **Settings** tab: it needs less than half the memory, and
+the picture has half the width and height.
+
+**"AstroProc needs PySide6"** [[10](#ref-astrogui-app-pyside_missing)]
 
 AstroProc's window library is missing. From the source, run the one-click setup again. With the
 download, download it again: on Linux, check that your system is new enough (see
@@ -64,15 +71,15 @@ It doesn't apply to what is selected. Hold the mouse over it, and it says why. W
 
 The tools work offline. A few steps use online services, and fall back when they can't reach them:
 
-- Planet sizes come from JPL Horizons; offline, planetary processing uses its built-in ephemeris [[10](#ref-planetproc-config-4)].
-- Comet and asteroid orbits need JPL's Small-Body Database. A comet's positions are downloaded once and kept [[11](#ref-astrocore-horizons-2)].
+- Planet sizes come from JPL Horizons; offline, planetary processing uses its built-in ephemeris [[11](#ref-planetproc-config-4)].
+- Comet and asteroid orbits need JPL's Small-Body Database. A comet's positions are downloaded once and kept [[12](#ref-astrocore-horizons-2)].
 - Deep-sky and comet processing need a plate solve and Gaia star colours (from VizieR) for colour
 from a star catalogue. Without them, they use the stars' own balance [[6](#ref-astrocore-finish)].
 - Target planning's sky pictures come from SkyView or hips2fits.
 
 ## How a run ended
 
-The **Queue** tab and the log say how each run ended. The same codes come back from the command line [[12](#ref-astrocore-clitools)]:
+The **Queue** tab and the log say how each run ended. The same codes come back from the command line [[13](#ref-astrocore-clitools)]:
 
 | Code | Meaning |
 |---|---|
@@ -85,7 +92,7 @@ The **Queue** tab and the log say how each run ended. The same codes come back f
 ## Reporting a bug
 
 Press **Bug report** beside the run's log. (For an earlier run, select it in the **Queue** tab first.)
-It saves a zip in AstroProc's data folder with the run's log, settings, reports and the versions [[13](#ref-astrogui-bundle)].
+It saves a zip in AstroProc's data folder with the run's log, settings, reports and the versions [[14](#ref-astrogui-bundle)].
 It leaves out your photos, your gear and site files, and it takes your user name, your folder paths
 and your site out of the text. Nothing is sent. Look through the zip first: the names of folders and
 files inside your library are kept. Then open an [issue](https://github.com/mayersjd/AstroProc/issues)
@@ -101,8 +108,9 @@ and attach it. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) says what else helps.
 6. <a id="ref-astrocore-finish"></a>[`astrocore/finish.py`, the fallback to the stars' own white balance](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/finish.py#L1282).
 7. <a id="ref-astrocore-settings"></a>[`astrocore/settings.py`, `merge`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/settings.py#L18). Test: [`astroplan/tests/test_plan.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astroplan/tests/test_plan.py#L497).
 8. <a id="ref-planetproc-config-retired"></a>Code: [`planetproc/config.py`, `RETIRED`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/planetproc/config.py#L170-L172) and [`deepskyproc/config.py`, `RETIRED`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/deepskyproc/deepskyproc/config.py#L25-L27). Tests: [`planetproc/tests/test_post.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/tests/test_post.py#L306) and [`deepskyproc/tests/unit_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/deepskyproc/tests/unit_check.py#L156).
-9. <a id="ref-astrogui-app-pyside_missing"></a>Code: [`astrogui/ui/app.py`, `pyside_missing`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/ui/app.py#L21-L35). Test: [`astrogui/tests/core_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/core_check.py#L266).
-10. <a id="ref-planetproc-config-4"></a>[`planetproc/config.py`, `use_horizons`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/planetproc/config.py#L35).
-11. <a id="ref-astrocore-horizons-2"></a>[`astrocore/horizons.py`, its cache](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/horizons.py#L15-L16).
-12. <a id="ref-astrocore-clitools"></a>Code: [`astrocore/clitools.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/clitools.py#L14); the rule: [the pipeline interface, *Exit codes*](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astro-pipeline-interface.md#L212).
-13. <a id="ref-astrogui-bundle"></a>Code: [`astrogui/core/bundle.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/core/bundle.py#L4-L6). Test: [`astrogui/tests/bundle_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/bundle_check.py#L1).
+9. <a id="ref-eclipseproc-workers-pool"></a>Code: [`eclipseproc/workers.py, pool`](https://github.com/mayersjd/AstroProc/blob/e5b5fc488c8a91b7720e9fa498290da3cdcc5d93/_tools/eclipseproc/eclipseproc/workers.py#L28). Test: [`eclipseproc/tests/stack_memory_check.py, check_out_of_memory`](https://github.com/mayersjd/AstroProc/blob/e5b5fc488c8a91b7720e9fa498290da3cdcc5d93/_tools/eclipseproc/tests/stack_memory_check.py#L141).
+10. <a id="ref-astrogui-app-pyside_missing"></a>Code: [`astrogui/ui/app.py`, `pyside_missing`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/ui/app.py#L21-L35). Test: [`astrogui/tests/core_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/core_check.py#L266).
+11. <a id="ref-planetproc-config-4"></a>[`planetproc/config.py`, `use_horizons`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/planetproc/config.py#L35).
+12. <a id="ref-astrocore-horizons-2"></a>[`astrocore/horizons.py`, its cache](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/horizons.py#L15-L16).
+13. <a id="ref-astrocore-clitools"></a>Code: [`astrocore/clitools.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/clitools.py#L14); the rule: [the pipeline interface, *Exit codes*](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astro-pipeline-interface.md#L212).
+14. <a id="ref-astrogui-bundle"></a>Code: [`astrogui/core/bundle.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/core/bundle.py#L4-L6). Test: [`astrogui/tests/bundle_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/bundle_check.py#L1).
