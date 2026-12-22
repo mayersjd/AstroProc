@@ -89,7 +89,7 @@ DEFAULTS: dict = {
         "jpeg_quality": 95,
         "keep_work": False,           # keep per-run stacks in hdr/_work
         "save_run_maps": False,       # save small per-run maps (brightness, coverage, level, gain, speckle) for diagnosis
-        "workers": 0,                 # 0 = min(2, CPU count - 1); each worker holds ~1.5 GB at full res
+        "workers": 0,                 # 0 = up to 2, as the CPU and free memory allow
     },
     "ring": {                         # stage 3 for an annular eclipse (ring of fire, beads)
         "max_frames": 12,             # sharpest frames stacked for the ring
@@ -233,7 +233,7 @@ HELP: dict = {
     "hdr.jpeg_quality": "JPEG quality (1-100).",
     "hdr.keep_work": "Keep the per-run stacks in hdr\\_work (large; for diagnosis).",
     "hdr.save_run_maps": "Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis.",
-    "hdr.workers": "Parallel processes for the HDR stage; 0 = min(2, CPU count - 1). Each holds about 1.5 GB at full resolution.",
+    "hdr.workers": "Parallel processes for stacking the runs; 0 = 1 or 2, as the CPU and the free memory allow. For an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half.",
     "ring.max_frames": "Annular eclipse: the sharpest this many frames are stacked into the ring of fire.",
     "ring.max_motion_px": "...all taken while the Moon moves at most this far across the Sun (full-resolution pixels), so its edge stays sharp.",
     "ring.bead_frames": "Frames shown around each internal contact (Baily's beads) in beads_C2/beads_C3.",

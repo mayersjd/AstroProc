@@ -744,6 +744,32 @@ def edge_check_message(chk: dict) -> str:
             f"edge; {len(chk['by_run'])} runs could be compared)")
 
 
+STACK_ROWS = 64               # rows of the frame the stacking arithmetic takes at a time
+# A stacking worker's memory, bytes per sensor pixel on top of Python's own (astrocore.resources.OVERHEAD):
+# its measured peak (up to 134 and 52), rounded up.
+STACK_BYTES_PER_PX = {"full": 145, "half": 60}
+HALF_ADVICE = "set hdr.resolution to half"
+
+
+def stack_workers(requested: int, sensor_px: int, full: bool, rep=None, avail: float | None = None) -> int:
+    """Worker processes for stacking the runs: `requested` if given, else up to 2, as many as the CPU and
+    the free memory allow (#900). Says so in the log when memory decides, or when it looks too short."""
+    from astrocore import resources as R
+    per = STACK_BYTES_PER_PX["full" if full else "half"]
+    model = {"worker_fixed": per, "worker_band": 0, "parent_loop_fixed": 0, "parent_loop_band": 0, "parent_pictures": 0}
+    avail = R.available_ram() if avail is None else avail
+    n = R.band_workers(requested, sensor_px, 1, model, 2, avail)
+    each, _ = R.band_memory(sensor_px, 1, model)
+    if rep is not None and avail:
+        if n * each > 0.85 * avail:
+            ways = ["close other programs", *(["use fewer workers"] if n > 1 else []), *([HALF_ADVICE] if full else [])]
+            rep.warning(f"stacking the runs needs about {R.gb(n * each)} of memory and {R.gb(avail)} is free; if it is "
+                        f"slow or fails, {', or '.join(ways)}")
+        elif not requested and n < R.band_workers(0, sensor_px, 1, model, 2):
+            rep.info(f"stacking one run at a time: each takes about {R.gb(each)} of memory, and {R.gb(avail)} is free")
+    return n
+
+
 def _stack_run(args) -> dict:
     """Warp every frame of one run onto the reference grid and combine them.
 
@@ -775,11 +801,12 @@ def _stack_run(args) -> dict:
 
     def load(it):
         img, (sat, outside), meta, lv = load_calibrated(it["path"], it["iso"], it["exp"], cal, split=True, level=True)
-        rgb = im.demosaic_bilinear(img, meta["cfa"]) if full else im.superpixel_rgb(img, meta["cfa"])
+        rgb = (im.demosaic_bilinear(img, meta["cfa"]) if full else im.superpixel_rgb(img, meta["cfa"]))[:h, :w]
+        del img
         satg = im.mask_to_rgb_grid(sat, full)[:h, :w]
         cover = ~im.mask_to_rgb_grid(outside, full)[:h, :w]
         lvg = im.level_to_rgb_grid(lv, full)[:h, :w]
-        rgb = rgb[:h, :w]
+        del sat, outside, lv
         mc = it.get("moon")
         rim_w = None
         if mc is not None:
@@ -788,11 +815,13 @@ def _stack_run(args) -> dict:
             if edge is not None:
                 ef = moon_edge_factor((h, w), mc, edge)
                 if ef is not None:
-                    rgb = rgb / ef[..., None]
+                    rgb /= ef[..., None]
+                del ef
         valid = cover & ~satg
         m = np.asarray(it["m"], np.float32)[:2]
         flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
         rgbw = cv2.warpAffine(rgb, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        del rgb
         vw = cv2.warpAffine(valid.astype(np.float32), m, (w, h), flags=flags,
                             borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.999
         cw = cv2.warpAffine(cover.astype(np.float32), m, (w, h), flags=flags,
@@ -803,16 +832,16 @@ def _stack_run(args) -> dict:
             wt *= cv2.warpAffine(rim_w, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
         return rgbw, vw, lw, wt, cw
 
-    ref_rgb, ref_v, ref_l, _, _ = load(items[len(items) // 2])
-    ref_lum = im.luminance(ref_rgb)
-    del ref_rgb
+    def every_4th(rgbw, vw, lw):
+        return im.luminance(rgbw[::4, ::4]), vw[::4, ::4].copy(), lw[::4, ::4].copy()
+
+    rl, rv, r4 = every_4th(*load(items[len(items) // 2])[:3])
 
     def scale_of(rgbw, vw, lw):
         # well-exposed pixels first; faint runs fall back to dimmer ones (the
         # median of many noisy ratios is still accurate)
-        lum = im.luminance(rgbw[::4, ::4])
-        both = (vw & ref_v)[::4, ::4]
-        l4, r4, rl = lw[::4, ::4], ref_l[::4, ::4], ref_lum[::4, ::4]
+        lum, v4, l4 = every_4th(rgbw, vw, lw)
+        both = v4 & rv
         for lo_l, hi_l in ((0.03, 0.6), (0.004, 0.6)):
             sel = both & (l4 > lo_l) & (l4 < hi_l) & (r4 > lo_l) & (r4 < hi_l)
             if sel.sum() >= 2000:
@@ -822,6 +851,9 @@ def _stack_run(args) -> dict:
                 return float(np.median(num / np.maximum(den, 1e-9)))
         return 1.0
 
+    # The arithmetic below goes in blocks of rows: the same values, without a temporary the size of the frame
+    # for each step of it. With the arrays dropped as soon as they are used, that halves the memory (#900).
+    rows = [slice(y, min(y + STACK_ROWS, h)) for y in range(0, h, STACK_ROWS)]
     wsum = np.zeros((h, w), np.float32)
     w2sum = np.zeros((h, w), np.float32)
     mean = np.zeros((h, w, 3), np.float32)
@@ -829,62 +861,80 @@ def _stack_run(args) -> dict:
     lsum = np.zeros((h, w), np.float32)
     ncov = np.zeros((h, w), np.float32)
     scales = []
-    spk = SpeckleAcc((h, w))                                 # the speckle from per-pixel weights (#556)
     two_pass = len(items) >= 4
+    spk = None if two_pass else SpeckleAcc((h, w))           # the speckle from per-pixel weights (#556)
     for it in items:                                         # pass 1: weighted Welford
-        rgbw, vw, lw, wt, cw = load(it)
-        sc = scale_of(rgbw, vw, lw)
+        x, vw, lw, wt, cw = load(it)
+        sc = scale_of(x, vw, lw)
+        del vw
         scales.append(sc)
-        x = rgbw / sc
-        if not two_pass:
-            spk.add(im.luminance(x), wt)
-        w_new = wsum + wt
-        r = np.where(w_new > 0, wt / np.maximum(w_new, 1e-12), 0)[..., None]
-        d = x - mean
-        mean += r * d
-        m2 += wt[..., None] * d * (x - mean)
-        wsum = w_new
-        w2sum += wt * wt
-        lsum += cw * lw
+        x /= sc
+        for b in rows:
+            wb = wt[b]
+            w_new = wsum[b] + wb
+            r = np.where(w_new > 0, wb / np.maximum(w_new, 1e-12), 0)[..., None]
+            d = x[b] - mean[b]
+            mean[b] += r * d
+            m2[b] += wb[..., None] * d * (x[b] - mean[b])
+            wsum[b] = w_new
+            w2sum[b] += wb * wb
+            lsum[b] += cw[b] * lw[b]
         ncov += cw
+        del lw, cw
+        if spk is not None:
+            lum = im.luminance(x)
+            del x
+            spk.add(lum, wt)
     level = np.where(ncov > 0, lsum / np.maximum(ncov, 1e-6), 1.0).astype(np.float16)
-    del lsum, ncov
+    del lsum, ncov, wt
+    base = Path(work_dir) / f"run_{key}"
+    np.save(f"{base}_level.npy", level)
+    np.save(f"{base}_smalll.npy", im.block_mean(level.astype(np.float32), small_f).astype(np.float32))
+    del level
     if two_pass:                                             # pass 2: clipped weighted mean
-        std = np.sqrt(m2 / np.maximum(wsum, 1e-6)[..., None])
-        expected = 0.7 * np.sqrt(gain_e * np.maximum(mean, 0) + read_sig ** 2)   # demosaicing averages a little
-        tol = clip_sigma * np.maximum(std, expected) + 1e-3 * np.abs(mean) + 1.0
-        n_eff = wsum * wsum / np.maximum(w2sum, 1e-12)
-        clip_ok = n_eff >= 3.0
-        del expected
-        acc = np.zeros((h, w, 3), np.float32)
-        wk = np.zeros((h, w), np.float32)
+        tol, clip_ok = m2, np.empty((h, w), bool)            # the tolerance takes the place of the variance
+        for b in rows:
+            std = np.sqrt(m2[b] / np.maximum(wsum[b], 1e-6)[..., None])
+            expected = 0.7 * np.sqrt(gain_e * np.maximum(mean[b], 0) + read_sig ** 2)   # demosaicing averages a little
+            tol[b] = clip_sigma * np.maximum(std, expected) + 1e-3 * np.abs(mean[b]) + 1.0
+            clip_ok[b] = wsum[b] * wsum[b] / np.maximum(w2sum[b], 1e-12) >= 3.0     # effective number of frames
+        del m2, w2sum, std, expected
+        stack = np.zeros((h, w, 3), np.float32)
+        spk = SpeckleAcc((h, w))                             # its weight sum is the stack's own
         for it, sc in zip(items, scales, strict=True):
-            rgbw, vw, lw, wt, _ = load(it)
-            x = rgbw / sc
-            keep = (wt > 0) & ((np.abs(x - mean) <= tol).all(axis=-1) | ~clip_ok)
-            wk_i = np.where(keep, wt, 0).astype(np.float32)
-            spk.add(im.luminance(x), wk_i)
-            acc += wk_i[..., None] * x
-            wk += wk_i
-        stack = np.where(wk[..., None] > 0, acc / np.maximum(wk, 1e-6)[..., None], mean)
-        count = np.where(wk > 0, wk, wsum).astype(np.float32)
+            x, vw, lw, wt, cw = load(it)
+            del vw, lw, cw
+            x /= sc
+            for b in rows:
+                keep = (wt[b] > 0) & ((np.abs(x[b] - mean[b]) <= tol[b]).all(axis=-1) | ~clip_ok[b])
+                wt[b] = np.where(keep, wt[b], 0)
+                stack[b] += wt[b][..., None] * x[b]
+            lum = im.luminance(x)
+            del x
+            spk.add(lum, wt)
+            del lum, wt
+        del tol, clip_ok
+        count = np.empty((h, w), np.float32)
+        for b in rows:
+            wk = spk.w[b]
+            stack[b] = np.where(wk[..., None] > 0, stack[b] / np.maximum(wk, 1e-6)[..., None], mean[b])
+            count[b] = np.where(wk > 0, wk, wsum[b])
+        del mean, wsum
     else:
         stack, count = mean, wsum
-    base = Path(work_dir) / f"run_{key}"
-    np.save(f"{base}_stack.npy", stack.astype(np.float32))
-    np.save(f"{base}_count.npy", count.astype(np.float32))
-    np.save(f"{base}_level.npy", level)
+        del mean, wsum, m2, w2sum
+    _CAL.clear()                                             # the next run has masters of its own
+    np.save(f"{base}_stack.npy", stack)
+    np.save(f"{base}_count.npy", count)
     # each block's mean weighted by the run's count: a block half outside the run would read half as bright,
     # and the gain fields use blocks next to the Moon, where coverage ends and the blurred rim has little weight
-    cnt = count.astype(np.float32)
-    small = (im.block_mean(im.luminance(stack) * cnt, small_f)
-             / np.maximum(im.block_mean(cnt, small_f), 1e-12)).astype(np.float32)
-    small_c = im.block_mean(count.astype(np.float32), small_f).astype(np.float32)
+    lum = im.luminance(stack)
+    del stack
+    small_c = im.block_mean(count, small_f).astype(np.float32)
+    small = (im.block_mean(lum * count, small_f) / np.maximum(im.block_mean(count, small_f), 1e-12)).astype(np.float32)
     np.save(f"{base}_small.npy", small)
     np.save(f"{base}_smallc.npy", small_c)
-    np.save(f"{base}_smalll.npy", im.block_mean(level.astype(np.float32), small_f).astype(np.float32))
-    lum_s = np.maximum(im.luminance(stack), 0)
-    frame_var = LUM_VAR * 0.49 * (gain_e * lum_s + read_sig ** 2)   # demosaicing averages a little (0.7^2)
+    frame_var = LUM_VAR * 0.49 * (gain_e * np.maximum(lum, 0) + read_sig ** 2)   # demosaicing averages a little (0.7^2)
     np.save(f"{base}_smallx.npy", spk.excess(frame_var, small_f))
     return {"key": key, "frames": len(items), "coverage": float((count > 0).mean()),
             "frame_scales": [round(x, 4) for x in scales]}
@@ -1183,18 +1233,27 @@ class SpeckleAcc:
         self.edge = np.zeros(shape, bool)     # where some frame's smoothing window is cut by its masks
 
     def add(self, lum: np.ndarray, w: np.ndarray) -> None:
-        v = (w > 0).astype(np.float32)
+        on = w > 0
+        v = on.astype(np.float32)
         bv = cv2.GaussianBlur(v, (0, 0), SPECKLE_SIGMA)
-        mu = cv2.GaussianBlur(lum * v, (0, 0), SPECKLE_SIGMA) / np.maximum(bv, 1e-6)
-        mu = np.where(bv > 1e-3, mu, 0).astype(np.float32)
-        ws = cv2.GaussianBlur(w.astype(np.float32), (0, 0), SPECKLE_SIGMA)
+        v *= lum
+        mu = cv2.GaussianBlur(v, (0, 0), SPECKLE_SIGMA)
+        del v
+        far = ~(bv > 1e-3)
+        np.maximum(bv, 1e-6, out=bv)
+        mu /= bv
+        mu[far] = 0
+        # how far the smoothing window's centre is shifted, in SPECKLE_SIGMA
         gx = cv2.Sobel(bv, cv2.CV_32F, 1, 0, ksize=3) / 8.0
         gy = cv2.Sobel(bv, cv2.CV_32F, 0, 1, ksize=3) / 8.0
-        shift = SPECKLE_SIGMA * np.sqrt(gx * gx + gy * gy) / np.maximum(bv, 1e-6)   # in SPECKLE_SIGMA
-        self.edge |= (w > 0) & (shift > SPECKLE_SHIFT)
+        shift = SPECKLE_SIGMA * np.sqrt(gx * gx + gy * gy) / bv
+        del gx, gy, bv
+        self.edge |= on & (shift > SPECKLE_SHIFT)
+        del shift
         self.a += w * mu
         self.w += w
         self.w2 += w * w
+        ws = cv2.GaussianBlur(w.astype(np.float32), (0, 0), SPECKLE_SIGMA)
         self.b += ws * mu
         self.ws += ws
 
@@ -1465,7 +1524,7 @@ def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=N
 
 
 def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, runs_rows, s_, shape, sol, tmap,
-                to_out, work, workers):
+                to_out, work, sensor_px):
     """Step 3: each exposure run stacked; each frame's alignment recorded for later stages."""
     # ---- 3. stack runs
     cal_idx = json.loads((Path(cal_dir) / "calibration.json").read_text())["masters"] if (Path(cal_dir) / "calibration.json").exists() else []
@@ -1524,7 +1583,9 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
     (out / "frames.json").write_text(json.dumps(frame_maps, indent=1), encoding="utf-8")
     done = 0
     transparency = {}
-    with worker_pool(max_workers=workers) as pool:
+    _CAL.clear()                          # the masters the blur's fit read: the workers load their own (#900)
+    workers = stack_workers(int(hs["workers"]), sensor_px, full, rep)
+    with worker_pool(max_workers=workers, advice=HALF_ADVICE if full else "") as pool:
         for res in pool.map(_stack_run, jobs):
             done += 1
             transparency[res["key"]] = res["frame_scales"]
@@ -1751,7 +1812,6 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
         rep.warning("no totality frames in the manifest")
         return {"status": "nothing", "outputs": {}}
     full = hs["resolution"] == "full"
-    workers = hs["workers"] or max(1, min(2, (os.cpu_count() or 2) - 1))
 
     (b, frames_in, prepared, r_guess, r_known, shape_raw, tmap) = _prepare_frames(
             cal, full, rep, runs_rows, summary_inv, refine=bool(hs.get("moon_refine", True)))
@@ -1762,9 +1822,12 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
         with worker_pool(max_workers=max(1, min(4, (os.cpu_count() or 2) - 1))) as pool:
             limb = moon_direction(frames_in, prepared, cal, b, speed, pool.map)
     o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed, limb)
+    for p in prepared.values():
+        p["reg"] = None                   # the registration images: stacking needs the memory (#900)
 
     read_noise, run_meta, transparency = _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep,
-                                                     runs_rows, s_, shape, sol, tmap, to_out, work, workers)
+                                                     runs_rows, s_, shape, sol, tmap, to_out, work,
+                                                     int(shape_raw[0]) * int(shape_raw[1]))
 
     dyn, edge_check, ef, gain_stats, geo, lin, rad, tapers, valid = _merge_runs(
             frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise, rep, run_meta, runs_rows, s_, shape,

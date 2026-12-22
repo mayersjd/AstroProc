@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.33.1
+
+- Capture advice: a level that would round to "0 %" keeps one significant figure ("0.1 %", "0.02 %"), so frames far below full scale no longer read as having no signal. The eclipse advice for very dim partial phases said "about 0 % of full scale".
+
 ## 1.33.0
 
 - The built-in gear list has 18 more camera lenses, for Canon RF, Sony FE, Nikon Z, Fujifilm X and Micro Four
