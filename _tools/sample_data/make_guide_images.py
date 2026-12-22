@@ -60,7 +60,7 @@ def main() -> None:
     sun = newest("Sun/*/*/final.png")
     # the four tools' finished pictures, side by side
     save("sample-results.jpg", row([
-        panel(cv2.imread(str(neb)), "deepskyproc: star field, 8 x 120 s"),
+        panel(cv2.imread(str(neb)), "deepskyproc: a nebula, 8 x 120 s"),
         panel(cv2.imread(str(jup)), "planetproc: Jupiter"),
         panel(cv2.imread(str(moon)), "lunarproc: the Moon"),
         panel(cv2.imread(str(sun)), "solarproc: the Sun"),
