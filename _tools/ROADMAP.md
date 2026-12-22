@@ -244,9 +244,6 @@ serve as regression data for telling a comet from a star.
   still to do: consider skipping such captures when a better one of the same night exists.
 - **idea (tier 2, effort S): the truth test's calibration grid** extended to finer r0 below 13 mm, for captures blurrier
   than any point of today's grid.
-- **queued: Mars across nights.** (#315) Derotation combines a night's stacks; Mars turns only 15 degrees an
-  hour, so a face is seen again about 37 minutes later each night, and stacks of several nights could be
-  derotated together (by longitude, with the disc's size and phase changing between nights).
 - **idea (tier 2, effort S-M): derotation's edges.** The axis of a round planet (Mars) is found from the
   stacks only, and its gibbous phase biases the disc's centre; Saturn's rings in front of the globe are
   turned with it. The ephemeris's pole angle and the camera's angle (where known), the terminator, and

@@ -328,7 +328,7 @@ def main() -> int:
         check(len(keys) == len(set(keys)) and all(k.count(".") >= 1 for k in keys), "settings keys unique section.name")
         check(not list(out.glob("*")) if out.exists() else True, "info has no side effects")
         top, _ = tool("--help")
-        check("{info,init-config,scan,process,run,list,file,post,fit}" in top.stdout.replace(" ", ""), "all commands listed")
+        check("{info,init-config,scan,process,run,list,file,post,fit,nights}" in top.stdout.replace(" ", ""), "all commands listed")
         r, _ = tool("run", "--help")
         for flag in ("--root", "--out", "--config", "--json", "--workers", "--set", "--review", "--from",
                      "--overwrite", "--skip-done", "--planet", "--match", "--kind", "--limit", "--backend",
