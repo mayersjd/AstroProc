@@ -26,9 +26,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-# Built-in references, one per planet. Jupiter: four hand-processed AutoStakkert + RegiStax 6 results (a 90 mm
-# Maksutov and a ZWO ASI224MC), made with `planetproc fit` on each stack and its result.
-BUILTIN: dict[str, dict] = {"jupiter": {'name': 'AutoStakkert + RegiStax 6 by hand: 90 mm Maksutov, ZWO ASI224MC',
+# Built-in references, one per planet. Jupiter: four hand-processed AutoStakkert + RegiStax 6 results (a small
+# telescope and a colour planetary camera), made with `planetproc fit` on each stack and its result.
+BUILTIN: dict[str, dict] = {"jupiter": {'name': 'AutoStakkert + RegiStax 6 by hand: a small telescope (90 mm aperture), a colour planetary camera',
  'planet': 'Jupiter',
  'made_with': 'planetproc 0.7.0',
  'params': {'strength': 1.5535,
@@ -99,10 +99,10 @@ BUILTIN: dict[str, dict] = {"jupiter": {'name': 'AutoStakkert + RegiStax 6 by ha
             'difference': 0.166,
             'difference_unfitted': 0.2467,
             'at_limit': []}]},
- # Saturn: a hand-processed AutoStakkert + RegiStax 6 result of a phone video through the same telescope,
+ # Saturn: a hand-processed AutoStakkert + RegiStax 6 result of a phone video through a small telescope,
  # made with `planetproc fit --lossy`. One pair, from a lossy source:
  # phone and other compressed captures use it as it is (no quarter-strength rule, see post.py).
- "saturn": {'name': 'AutoStakkert + RegiStax 6 by hand: 90 mm Maksutov, phone through the eyepiece',
+ "saturn": {'name': 'AutoStakkert + RegiStax 6 by hand: a small telescope (90 mm aperture), a phone through the eyepiece',
   'planet': 'Saturn',
   'made_with': 'planetproc 0.8.2',
   'params': {'strength': 0.8187,
