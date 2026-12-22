@@ -109,8 +109,6 @@ an issue.
 - **idea (tier 3, effort M): Hyperstar and RASA.** f/2 systems do not fit the single focal-length factor
   (they replace the secondary and change the aperture and obstruction). Give them their own accessory
   kind or optic variant so field of view, sampling and exposure estimates come out right.
-- **more camera lenses in the gear list** (#86): 20 lenses are in it today (f-number and focal range from
-  their sources, as for the telescopes); wide-field and short-telephoto lenses for more mounts.
 - **idea (tier 3, effort M): dedicated H-alpha solar scopes** (Lunt, Coronado) with their etalon
   (bandwidth, tuning, blocking filter) as one gear part, once solarproc handles H-alpha.
 - **Later, for finished features:**
