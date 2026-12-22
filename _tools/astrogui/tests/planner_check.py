@@ -104,6 +104,30 @@ check(len(panel.gear_actions) == 2, "gear setups from the shared gear file")
 names = [t["target"]["name"] for t in panel.sky["targets"]]
 check(any("M 31" in n for n in names) and "Saturn" in names, "M 31 and Saturn are up on 2026-11-04")
 check(panel.sky_table.rowCount() == panel.limit.value(), "the table shows the 'Targets listed' best")
+
+
+# the field filter (#28): from astroplan's fill class for each target's best setup, without re-planning
+from PySide6.QtCore import Qt  # noqa: E402
+def listed():
+    return [panel.sky_table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in range(panel.sky_table.rowCount())]
+
+
+check(all((t.get("fill") or {}).get("class") in ("fits", "mosaic", "small", "unknown") for t in panel.sky["targets"]),
+      "each target comes with its field-fill class")
+asked = panel.sky
+for lab, cls in (("Needs a mosaic", {"mosaic"}), ("Too small", {"small"}), ("Fits the field", {"fits"})):
+    panel.fill_box.setCurrentIndex(panel.fill_box.findText(lab))
+    got = listed()
+    want = [t for t in panel.sky["targets"] if t["fill"]["class"] in cls]
+    check(got == want[:panel.limit.value()] and panel.sky is asked and lab.lower() in panel.sky_note.text(),
+          f"{lab}: only those targets, from the same list ({len(got)} of {len(panel.sky['targets'])})")
+panel.fill_box.setCurrentIndex(panel.fill_box.findText("Fits, or a mosaic up to 4 panels"))
+check(all(t["fill"]["class"] == "fits" or (t["fill"]["class"] == "mosaic" and t["fill"]["panels"] <= 4) for t in listed()),
+      "fits, or a mosaic of up to 4 panels")
+check(any(t["target"]["name"] == "Saturn" for t in [t for t in panel.sky["targets"] if t["fill"]["class"] == "small"]),
+      "Saturn is too small for the field")
+panel.fill_box.setCurrentIndex(0)
+check(len(listed()) == panel.limit.value() and "of them" not in panel.sky_note.text(), "Any lists them all again")
 check(panel.sky_map.path and Path(panel.sky_map.path).exists(), "sky map shown")
 if shots:
     shots.mkdir(parents=True, exist_ok=True)
