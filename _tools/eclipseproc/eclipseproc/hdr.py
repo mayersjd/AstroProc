@@ -163,6 +163,33 @@ def share_refinement(prepared: dict, run_of: dict) -> dict:
             "by_run": run_moves}
 
 
+def _refine_rescued_one(args) -> tuple:
+    """One frame whose Moon fit came from a neighbour's position: its Moon refined from its own edge, and
+    its registration image, which masks the Moon, made again (None when the Moon didn't move)."""
+    path, iso, exp, cal_dir, b, moon, noise = args
+    w = _work_arrays(path, iso, exp, cal_dir, b)
+    refine_on_work_grid(moon, w["lum_sp"], w["bad_sp"], b)
+    if not moon["refined"]:
+        return moon, None
+    reg = reg_image(w["wl"], w["wv"], (moon["cx"], moon["cy"], moon["r"]), noise)
+    return moon, (reg[0].astype(np.float16), reg[1])
+
+
+def refine_rescued(prepared: dict, frames_in: list, cal, b: int, run_map=map) -> int:
+    """Refine the frames whose Moon fit came after _prepare, from a neighbour's position. They are the ones
+    that need it most: the short exposures, where the coarse fit fails or finds a wrong radius, so their
+    centre is only as good as their neighbour's. Each is read again, rather than kept in memory since
+    _prepare. Returns how many were refined from their own edge."""
+    todo = [f for f in frames_in if prepared[f["id"]]["moon"].get("ok") and "refined" not in prepared[f["id"]]["moon"]]
+    args = [(f["path"], f["iso"], f["exp"], cal, b, prepared[f["id"]]["moon"], prepared[f["id"]]["noise"])
+            for f in todo]
+    for f, (moon, reg) in zip(todo, run_map(_refine_rescued_one, args), strict=True):
+        prepared[f["id"]]["moon"] = moon
+        if reg is not None:
+            prepared[f["id"]]["reg"] = reg
+    return sum(bool(prepared[f["id"]]["moon"]["refined"]) for f in todo)
+
+
 def _refine_report(prepared: dict, frames_in: list, s_: float) -> dict:
     """report.json's summary of the Moon-centre refinement (#868), in output pixels: how many frames were
     refined from their own edge or moved with their run, and each run's median move."""
@@ -1170,6 +1197,8 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv, refine=True):
     n_ok = sum(p["moon"]["ok"] for p in prepared.values())
     rep.info(f"Moon limb fitted in {n_ok}/{len(prepared)} frames ({first_ok} directly, {rescued} from a neighbour's position)")
     if refine:
+        with worker_pool(max_workers=max(1, min(4, (os.cpu_count() or 2) - 1))) as pool:
+            refine_rescued(prepared, frames_in, cal, b, pool.map)
         stats = share_refinement(prepared, {f["id"]: f["run"] for f in frames_in})
         if stats["refined"]:
             to_full = 2 * b                                      # work grid -> full resolution

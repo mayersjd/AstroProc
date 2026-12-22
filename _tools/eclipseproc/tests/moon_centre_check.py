@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 from eclipseproc import hdr  # noqa: E402
+from eclipseproc import imaging as im  # noqa: E402
 
 H, W = 1300, 1300
 TRUE = (652.3, 640.7, 510.0)          # the Moon on the half-resolution grid: cx, cy, r
@@ -110,6 +111,34 @@ def check_shared_with_run() -> None:
     assert prepared["d"]["moon"]["cx"] == 100.5 and prepared["f"]["moon"]["cx"] == 100.0
     assert prepared["e"]["moon"]["cx"] == 100.0 and "refined" not in prepared["e"]["moon"]
     print("a run's frames move by the run's median refinement; a run with few refined frames keeps its own")
+
+
+def check_rescued_frames_refined() -> None:
+    """A frame whose Moon fit came from a neighbour's position, after _prepare, is refined too, and a frame
+    already refined (or refused) in _prepare isn't read again."""
+    b = 4
+    lum, bad = frame(400.0, 3.0)
+    true_w = ((TRUE[0] + 0.5) / b - 0.5, (TRUE[1] + 0.5) / b - 0.5)
+    read = []
+
+    def arrays(path, iso, exp, cal, b_):
+        read.append(path)
+        wl = im.block_mean(lum, b_)
+        return {"lum_sp": lum, "bad_sp": bad, "wl": wl, "wv": np.ones(wl.shape, bool)}
+    old, hdr._work_arrays = hdr._work_arrays, arrays
+    try:
+        prepared = {"rescued": {"noise": 1.0, "moon": {"ok": True, "cx": true_w[0] + 2.0, "cy": true_w[1], "r": TRUE[2] / b}},
+                    "refused": {"noise": 1.0, "moon": {"ok": True, "cx": 0.0, "cy": 0.0, "r": TRUE[2] / b, "refined": False}},
+                    "nofit": {"noise": 1.0, "moon": {"ok": False}}}
+        frames_in = [{"id": i, "path": i, "iso": 100, "exp": 0.001} for i in prepared]
+        n = hdr.refine_rescued(prepared, frames_in, None, b)
+    finally:
+        hdr._work_arrays = old
+    m = prepared["rescued"]["moon"]
+    err = np.hypot(m["cx"] - true_w[0], m["cy"] - true_w[1])
+    print(f"a frame fitted from its neighbour's position, 2 work px off: refined to {err:.3f} work px")
+    assert n == 1 and read == ["rescued"] and err < 0.08, (n, read, m)
+    assert "reg" in prepared["rescued"] and "reg" not in prepared["refused"]
 
 
 def main() -> int:
