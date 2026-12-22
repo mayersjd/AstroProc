@@ -55,10 +55,12 @@ DEFAULTS: dict = {
         "crop": "auto",               # "auto" = crop to the area with data, "none" = full frame
         "min_cc": 0.5,                # minimum registration correlation to trust a frame
         "moon_tol_px": 1.5,           # max disagreement with the Moon's track (registration px)
+        "moon_direction": "auto",     # its direction: auto (detail next to the limb, when clear) or fit
         "moon_speed": "auto",         # the Moon's track speed: "auto" (ephemeris with a site, else fitted), "fit", or lunar radii per second
         "moon_margin_px": 4,          # extra exclusion around the Moon's limb when stacking
         "moon_rim": 0.012,            # past the margin, each frame's weight rises to full over this x Moon radius
         "moon_edge_correction": True,  # measure the blur of the Moon's edge and correct the corona next to it
+        "moon_refine": True,          # refine each frame's Moon centre from its dark edge at full detail
         "min_flat": 0.35,             # ignore pixels where the flat is below this (image-circle fringe)
         "saturation_taper": [0.5, 0.85],  # weight falls from 1 to 0 between these raw levels
         "edge_feather_px": 96,        # weight ramps up over this distance from any coverage edge
@@ -87,7 +89,7 @@ DEFAULTS: dict = {
         "jpeg_quality": 95,
         "keep_work": False,           # keep per-run stacks in hdr/_work
         "save_run_maps": False,       # save small per-run maps (brightness, coverage, level, gain, speckle) for diagnosis
-        "workers": 0,                 # 0 = min(2, CPU count - 1); each worker holds ~1.5 GB at full res
+        "workers": 0,                 # 0 = up to 2, as the CPU and free memory allow
     },
     "ring": {                         # stage 3 for an annular eclipse (ring of fire, beads)
         "max_frames": 12,             # sharpest frames stacked for the ring
@@ -197,10 +199,12 @@ HELP: dict = {
     "hdr.crop": "auto: crop to the area with data. none: keep the full frame.",
     "hdr.min_cc": "Frames aligning worse than this correlation (0-1) are left out.",
     "hdr.moon_tol_px": "Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out.",
+    "hdr.moon_direction": "How the Moon's direction over the Sun is found, for placing frames by the Moon: auto (the direction for which prominences and other detail next to the limb agree between the exposure runs, when one stands out; needs the Moon's speed) or fit (from the aligned frames only).",
     "hdr.moon_speed": "Speed of the Moon's track against the Sun, which places the frames that can't be aligned on the corona: auto (from the ephemeris when the site is known, else fitted to the aligned frames), fit, or a number in lunar radii per second.",
     "hdr.moon_margin_px": "Extra pixels excluded around the Moon's edge when stacking.",
     "hdr.moon_rim": "Width, as a fraction of the Moon's radius, of the band past the Moon's edge (and its margin) where each frame's weight rises from 0 to full, because the blurred edge darkens the corona there. 0 turns it off.",
     "hdr.moon_edge_correction": "Measure how much seeing and the optics blur the dark Moon into the corona (where one run's Moon edge overlaps corona another run sees clear) and correct each frame's corona next to its Moon for it, so no dark ring hugs the black Moon.",
+    "hdr.moon_refine": "Refine each frame's Moon centre from where its dark edge is, at the frame's own resolution, before placing and stacking it; the coarse fit can sit a few pixels off-centre.",
     "hdr.min_flat": "Ignore pixels where the flat is below this (the fringe of the image circle).",
     "hdr.saturation_taper": "Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation.",
     "hdr.edge_feather_px": "Weights ramp up over this many pixels from any edge of a frame's coverage (hides seams).",
@@ -229,7 +233,7 @@ HELP: dict = {
     "hdr.jpeg_quality": "JPEG quality (1-100).",
     "hdr.keep_work": "Keep the per-run stacks in hdr\\_work (large; for diagnosis).",
     "hdr.save_run_maps": "Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis.",
-    "hdr.workers": "Parallel processes for the HDR stage; 0 = min(2, CPU count - 1). Each holds about 1.5 GB at full resolution.",
+    "hdr.workers": "Parallel processes for stacking the runs; 0 = 1 or 2, as the CPU and the free memory allow. For an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half.",
     "ring.max_frames": "Annular eclipse: the sharpest this many frames are stacked into the ring of fire.",
     "ring.max_motion_px": "...all taken while the Moon moves at most this far across the Sun (full-resolution pixels), so its edge stays sharp.",
     "ring.bead_frames": "Frames shown around each internal contact (Baily's beads) in beads_C2/beads_C3.",
@@ -297,6 +301,7 @@ CHOICES: dict = {
     "hdr.looks": [["natural", "enhanced"], ["natural"], ["enhanced"]],
     "hdr.moon": [["black", "earthshine"], ["black"], ["earthshine"]],
     "hdr.moon_disk": ["moon", "sun", "prominences"],
+    "hdr.moon_direction": ["auto", "fit"],
     "hdr.edge_shape": ["data", "circle"],
     "hdr.crop": ["auto", "none"],
     "ring.colour": [None, "orange", "yellow", "white"],

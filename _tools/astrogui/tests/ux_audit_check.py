@@ -177,8 +177,10 @@ check(on_results < on_run and w._peeking, f"on Results the run pane shows only i
 w.tabs.setCurrentWidget(w.run_panel)
 settle()
 check(w._right.sizes()[1] >= on_run - 2 and not w._peeking, "back on Run it has its room again")
+ended = []           # the runs whose end the window has dealt with, a moment after running_job clears (#881)
+w.queue.job_finished.connect(ended.append)
 w.queue.cancel_current()
-check(wait(lambda: w.queue.running_job is None, 30), "the run is cancelled")
+check(wait(lambda: bool(ended), 30) and w.queue.running_job is None, "the run is cancelled")
 
 # ---------------------------------------------------------------- Cancel while paused for review (#474)
 paused = jobs.Job(tool="fakeproc", root=str(lib), status=jobs.STATUS_PAUSED, resume_from="stack")

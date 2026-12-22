@@ -4,6 +4,10 @@
 
 - **Lens distortion in star alignment** ([#906](https://github.com/mayersjd/AstroProc/issues/906)): new `lensmap`. Two frames whose framing differs by a few hundred pixels or a few degrees are drawn differently by the lens, so a shift, rotation and scale left stars several pixels apart toward the edges. When a frame's stars show such a bend, and a fit that didn't use them puts them clearly closer, the frame is now warped with it, in the plain stack, Bayer drizzle and the fixed-pattern step. `stack.distortion` = `off` goes back to the plain alignment. Each stack's `report.json` has `distortion` (how many frames needed it, and the largest shift in pixels). Results change only for frames that need it.
 
+## 1.33.1
+
+- Capture advice: a level that would round to "0 %" keeps one significant figure ("0.1 %", "0.02 %"), so frames far below full scale no longer read as having no signal. The eclipse advice for very dim partial phases said "about 0 % of full scale".
+
 ## 1.33.0
 
 - The built-in gear list has 18 more camera lenses, for Canon RF, Sony FE, Nikon Z, Fujifilm X and Micro Four
