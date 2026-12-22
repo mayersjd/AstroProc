@@ -5,48 +5,25 @@ import html
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QDir, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
-from PySide6.QtGui import QIcon, QImage, QImageReader, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout, QInputDialog, QLabel, QListWidget,
-                               QListWidgetItem, QMessageBox, QPushButton, QSplitter, QTreeView, QVBoxLayout,
-                               QWidget)
+from PySide6.QtCore import QDir, QSize, Qt, QThreadPool
+from PySide6.QtGui import QIcon, QImage, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout,
+                               QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
+                               QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
-from ..core import framebrowser, gearinfo, overtime, runs
+from ..core import framebrowser, gallery, gearinfo, overtime, runs
 from . import look
 from .file_viewer import FileViewer, PictureView
+from .gallery_view import GalleryView
+from .thumbs import THUMB, ThumbJob, ThumbSignals
 from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, muted, open_path,
                      set_applies)
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
 OTHER_EXT = {".csv", ".json", ".txt", ".html", ".tif", ".tiff", ".fits", ".fit", ".mp4", ".gif", ".npz",
              ".npy", ".ser", ".md", ".log"}
-THUMB = 200
 MAX_IMAGES = 600
 MAX_DEPTH = 4
-
-
-class _Signals(QObject):
-    loaded = Signal(str, int, QImage)
-
-
-class _ThumbJob(QRunnable):
-    def __init__(self, path: str, gen: int, signals: _Signals):
-        super().__init__()
-        self.path, self.gen, self.signals = path, gen, signals
-
-    def run(self) -> None:
-        r = QImageReader(self.path)
-        r.setAutoTransform(True)
-        sz = r.size()
-        if sz.isValid() and sz.width() > 0 and sz.height() > 0:
-            s = min(1.0, THUMB / max(sz.width(), sz.height()))
-            r.setScaledSize(QSize(max(1, int(sz.width() * s)), max(1, int(sz.height() * s))))
-        img = r.read()
-        if not img.isNull():
-            try:
-                self.signals.loaded.emit(self.path, self.gen, img)
-            except RuntimeError:
-                pass    # the panel (and its signals) was closed while this picture loaded: nobody wants it now
 
 
 NO_LIBRARY = ("No photo library chosen yet. Choose it in AstroProc settings… (File menu), or press Run now in the "
@@ -131,7 +108,7 @@ class ResultsPanel(QWidget):
         self.writing = None                     # set by the main window: fn(path) -> is a run still writing it?
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(max(2, min(6, (os.cpu_count() or 4) // 2)))
-        self.sig = _Signals()
+        self.sig = ThumbSignals()
         self.sig.loaded.connect(self._thumb_loaded)
         self.gen = 0
         self._items: dict[str, QListWidgetItem] = {}
@@ -158,8 +135,26 @@ class ResultsPanel(QWidget):
                                     f"flag when a setup drifts ({os.path.join('_processed', '_calibration', 'optics_history.csv')})")
         self.history_btn.clicked.connect(self.show_history)
         top.addWidget(self.history_btn)
+        # Gallery (one tile per session, #80) or Folders (the folder tree and a run's pictures and files)
+        self.view_btns = {}
+        group = QButtonGroup(self)
+        for name, tip in (("Gallery", "One tile per target and night, with its cover picture"),
+                          ("Folders", "The _processed folder, a run's summary, pictures and files")):
+            b = QPushButton(name)
+            b.setCheckable(True)
+            b.setToolTip(tip)
+            group.addButton(b)
+            b.clicked.connect(lambda _c=False, n=name: self.set_view(n))
+            top.addWidget(b)
+            self.view_btns[name] = b
         lay.addLayout(top)
 
+        self.settings = None                    # AstroProc's settings (the main window's): the view, your covers
+        self.pages = QStackedWidget()
+        self.gallery = GalleryView()
+        self.gallery.run_opened.connect(self.open_run)
+        self.gallery.cover_reset.connect(self.reset_cover)
+        self.pages.addWidget(self.gallery)
         split = QSplitter(Qt.Orientation.Horizontal)
         self.model = QFileSystemModel(self)
         self.model.setFilter(QDir.Filter.AllDirs | QDir.Filter.NoDotAndDotDot)
@@ -302,7 +297,12 @@ class ResultsPanel(QWidget):
         right.setSizes([600, 180])
         split.addWidget(right)
         split.setSizes([280, 900])
-        lay.addWidget(split, 1)
+        self.pages.addWidget(split)
+        self.folders_page = split
+        lay.addWidget(self.pages, 1)
+        self.images.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.images.customContextMenuRequested.connect(self._picture_menu_at)
+        self.set_view("Folders")
         # before the first run: say so in the middle, and leave the folder tree out (it would show only "/")
         self.images_empty = EmptyOverlay(self.images)
         self.latest_empty = EmptyOverlay(self.latest)
@@ -338,6 +338,7 @@ class ResultsPanel(QWidget):
         self.images_empty.set_text(NO_LIBRARY)
         self.latest_empty.set_text("Each tool's newest runs appear here.")
         self.files_empty.set_text("")
+        self.gallery.set_root(None, None, {})
         for b in (*self.folder_btns, self.history_btn, self.sub_cb):
             set_applies(b, False, NO_LIBRARY_WHY)
 
@@ -355,6 +356,7 @@ class ResultsPanel(QWidget):
         self.gen += 1
         self.pool.clear()
         self.pool.waitForDone(3000)
+        self.gallery.shutdown()
 
     # ---------------------------------------------------------------- folders
     def set_root(self, processed: Path) -> None:
@@ -369,12 +371,14 @@ class ResultsPanel(QWidget):
             self.images_empty.set_text(NO_RESULTS)
             self.files_empty.set_text("")
             self.latest_empty.set_text("No runs yet: each tool's newest runs appear here.")
+            self.refresh_gallery()
             return
         self.tree.show()
         self.images_empty.set_text("")
         self.model.setRootPath(str(processed))
         self.tree.setRootIndex(self.model.index(str(processed)))
         self.refresh_latest()
+        self.refresh_gallery()
         if self.folder is None or not str(self.folder).startswith(str(processed)):
             self.show_folder(processed)
 
@@ -384,6 +388,91 @@ class ResultsPanel(QWidget):
             self.set_root(self.root)
         else:
             self.show_folder(self.folder)
+            self.refresh_gallery()
+
+    # ---------------------------------------------------------------- the gallery (#80)
+    def _setting(self, key, default=None):
+        return self.settings.get(key, default) if self.settings is not None else default
+
+    def _save_setting(self, key, value) -> None:
+        if self.settings is not None:
+            self.settings.set(key, value)
+            self.settings.save()
+
+    def covers(self) -> dict:
+        """Your cover choices (AstroProc's settings): {session: picture}, relative to _processed and the library."""
+        c = self._setting(gallery.COVERS_KEY, {})
+        return dict(c) if isinstance(c, dict) else {}
+
+    def library(self) -> Path | None:
+        return Path(self.root).parent if self.root is not None else None
+
+    def refresh_gallery(self) -> None:
+        self.gallery.set_root(self.root, self.library(), self.covers())
+
+    def set_view(self, name: str) -> None:
+        """Gallery or Folders, remembered for the next start."""
+        name = name if name in self.view_btns else "Folders"
+        self.view_btns[name].setChecked(True)
+        self.pages.setCurrentWidget(self.gallery if name == "Gallery" else self.folders_page)
+        if self._setting("results_view") != name and self.settings is not None:
+            self._save_setting("results_view", name)
+
+    def view(self) -> str:
+        return "Gallery" if self.pages.currentWidget() is self.gallery else "Folders"
+
+    def restore_view(self) -> None:
+        """The view chosen last time (the main window calls this once it has given the settings)."""
+        self.set_view(self._setting("results_view", "Folders"))
+
+    def open_run(self, folder: str) -> None:
+        """A tile opened: its run in the Folders view."""
+        self.set_view("Folders")
+        self.select_folder(folder)
+
+    def session_shown(self) -> gallery.Session | None:
+        return gallery.session_of(self.gallery.sessions, self.folder) if self.folder else None
+
+    def use_as_cover(self, picture: str) -> bool:
+        """Make `picture` the cover of the session of the run on show. True when it was kept."""
+        s = self.session_shown()
+        lib = self.library()
+        if s is None or lib is None:
+            return False
+        try:
+            covers = gallery.choose_cover(self.covers(), s, Path(picture), lib)
+        except ValueError:
+            return False
+        self._save_setting(gallery.COVERS_KEY, covers)
+        self.refresh_gallery()
+        return True
+
+    def reset_cover(self, key: str) -> None:
+        """The session back to the automatic cover."""
+        s = self.gallery.session(key)
+        if s is not None:
+            self._save_setting(gallery.COVERS_KEY, gallery.reset_cover(self.covers(), s))
+            self.refresh_gallery()
+
+    def picture_menu(self, item: QListWidgetItem) -> QMenu | None:
+        """A picture's menu in the Folders view: Use as cover, and Reset to automatic cover."""
+        s = self.session_shown()
+        if item is None or s is None:
+            return None
+        m = QMenu(self)
+        pic = item.data(Qt.ItemDataRole.UserRole)
+        a = m.addAction("Use as cover")
+        a.setToolTip("Show this picture on the session's tile in the gallery (kept in AstroProc's settings)")
+        a.triggered.connect(lambda _c=False, p=pic: self.use_as_cover(p))
+        if gallery.chosen_cover(s, self.library(), self.covers()) is not None:
+            r = m.addAction("Reset to automatic cover")
+            r.triggered.connect(lambda _c=False, k=s.key: self.reset_cover(k))
+        return m
+
+    def _picture_menu_at(self, pos) -> None:
+        m = self.picture_menu(self.images.itemAt(pos))
+        if m is not None:
+            m.exec(self.images.viewport().mapToGlobal(pos))
 
     def select_folder(self, folder: str | Path) -> None:
         p = Path(folder)
@@ -455,7 +544,7 @@ class ResultsPanel(QWidget):
             it.setSizeHint(QSize(THUMB + 20, THUMB + 40))
             self.images.addItem(it)
             self._items[p] = it
-            self.pool.start(_ThumbJob(p, self.gen, self.sig))
+            self.pool.start(ThumbJob(p, self.gen, self.sig))
 
     def _show_counts(self, folder: Path, imgs: list[str], others: list[str]) -> None:
         """The empty-list messages and the count line under the pictures."""

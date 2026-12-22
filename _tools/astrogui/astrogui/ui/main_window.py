@@ -137,6 +137,8 @@ class MainWindow(QMainWindow):
         self.results_panel = ResultsPanel()
         self.results_panel.tools_dir = self.tools_dir
         self.results_panel.writing = self._being_written
+        self.results_panel.settings = self.app_settings      # the Gallery or Folders view, your covers (#80)
+        self.results_panel.restore_view()
         self.planner_panel = PlannerPanel(self.app_settings, self.settings_panel.config_for)
         self.gear_panel = GearPanel()
         self.site_panel = SitePanel()
