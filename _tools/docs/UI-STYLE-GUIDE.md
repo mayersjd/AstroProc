@@ -313,13 +313,17 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 | Ctrl+Shift+Enter | Add to queue |
 | Ctrl+Shift+F | Focus on the run: hide the tool list and give the log the room (again to bring it back) |
 | F8 / Shift+F8 | Continue a paused run / Continue to the end (from any tab) |
+| Ctrl+L | open or fold the run's full log (while a run is shown) |
 | Ctrl+1 … Ctrl+7 | the main tabs, in order (shown in each tab's tooltip) |
 | Alt+Up / Alt+Down | move the selected gear setup |
-| Left / Right | the previous / next picture in the picture viewer; the previous / next step of the tour |
+| Left / Right | the previous / next picture in the picture viewer and in Check frames…; the previous / next step of the tour |
+| A / R / T | Check frames…: accept, reject, or the tool's choice |
 | Ctrl+W | close the file viewer's tab |
+| Enter / Shift+Enter, Tab, Up / Down, Esc | the command line: queue / start the typed run, complete, history, close the answer |
 | Esc | close the tour (Skip tour) |
 
-- A new shortcut goes in this table and in the control's tooltip, in brackets.
+- A new shortcut goes in this table, in the control's tooltip, in brackets, and in the user guide's
+  *Keyboard shortcuts* table (USER-GUIDE.md, section 8), which lists them for people using the window.
 - Every control has a name a screen reader can say: its text, or for an icon-only button the name
   `look.decorate()` gives it (`look.ACCESSIBLE`: "Move up", "Previous"…), and a tooltip.
 - Enter in a dialog's text box doesn't close the dialog unless that box is the dialog's question:
