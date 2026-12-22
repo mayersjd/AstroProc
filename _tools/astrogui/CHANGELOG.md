@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.43.0
+
+- A folder dragged from the file manager and dropped onto the window becomes the Run tab's folder, ready to run
+or queue. A file, more than one folder or a web link is refused, with a line in the status bar saying why
+(#27).
+
 ## 1.42.0
 
 - The computer stays awake while a run is going, so an overnight queue no longer stalls when the computer

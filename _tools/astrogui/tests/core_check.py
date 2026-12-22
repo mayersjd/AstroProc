@@ -494,5 +494,17 @@ for plat, frozen, want, never in (("win32", False, "setup.bat", "setup.sh"),
           and "py -3" not in m and "pip" not in m,
           f"the PySide6 message fits {plat}{' (download)' if frozen else ''}: {want!r}")
 
+# ---------------------------------------------------------------- a dropped folder (#27)
+from astrogui.core.dropped import folder_from_drop  # noqa: E402
+
+_dd = Path(tempfile.mkdtemp(prefix="drop_"))
+(_dd / "a.fits").write_bytes(b"x")
+check(folder_from_drop([str(_dd)]) == (str(_dd), ""), "a dropped folder is taken")
+for _paths, _word in (([], "drop a folder"), ([str(_dd), str(_dd)], "one folder at a time"),
+                      ([""], "on this computer"), ([str(_dd / "a.fits")], "is a file"),
+                      ([str(_dd / "gone")], "can't be found")):
+    _f, _why = folder_from_drop(_paths)
+    check(_f == "" and _word in _why, f"a drop of {_paths!r} is refused: {_why}")
+
 print("\n" + ("ALL OK" if not fails else f"{len(fails)} FAILED: {fails}"))
 sys.exit(1 if fails else 0)

@@ -45,6 +45,9 @@ Its **How to arrange it…** button, and the link in AstroProc settings, open *L
   item's newest results; OK fills the tool's `--only` option with what you ticked [[4](#ref-astrogui-choose)].
   **Whole library** sets the folder back to the photo library so the tool can find everything it recognizes.
   **Add photos…** copies photos from a camera card or another folder into the library; see below.
+  A folder dragged from the file manager and dropped anywhere on the window becomes the folder, ready for
+  **Run now** or **Add to queue**; a file, more than one folder or a web link is refused, with a line in
+  the status bar saying why.
 - **What to run:**
   - all stages, optionally starting at a later one (`--from`);
   - pausing at the review points (`--review`, on by default);

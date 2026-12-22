@@ -132,8 +132,55 @@ target = w._tour_target("menu:Help")
 check(target is not None and target[0] is w.menuBar() and target[1].width() > 0, "the tour's Help step finds the Help menu")
 check(w.tabs.count() == 7 and all(w.tabs.tabText(i) != "Help" for i in range(w.tabs.count())), "no Help tab")
 
+# a folder dropped from the file manager (#27): it becomes the Run tab's folder; a file or two folders are refused
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl  # noqa: E402
+from PySide6.QtGui import QDropEvent  # noqa: E402
+w.tool_list.setCurrentRow(names.index("fakeproc"))
+w.tabs.setCurrentWidget(w.queue_panel)
+app.processEvents()
+night = lib / "M42" / "2026-01-15"
+night.mkdir(parents=True)
+(night / "IMG_0001.CR2").write_bytes(b"x")
+
+
+entered = []
+
+
+def drop(*paths):
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(str(p)) if not str(p).startswith("http") else QUrl(str(p)) for p in paths])
+    ev = QDropEvent(QPointF(20, 20), Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton,
+                    Qt.KeyboardModifier.NoModifier)
+    w.dragEnterEvent(ev)                 # offscreen Qt has no drag in progress, so a sent drop isn't delivered:
+    entered.append(ev.isAccepted())      # the window's own handlers are called, as Qt would call them
+    w.dropEvent(ev)
+    app.processEvents()
+    return w.statusBar().currentMessage()
+
+
+was = w.run_panel.root.text()
+said = drop(night / "IMG_0001.CR2")
+check(w.run_panel.root.text() == was and "is a file" in said and "drop the folder" in said, f"a dropped file is refused, saying why ({said})")
+said = drop(night, lib / "M42")
+check(w.run_panel.root.text() == was and "one folder at a time" in said, f"two folders are refused ({said})")
+said = drop("https://example.com/m42")
+check(w.run_panel.root.text() == was and "on this computer" in said, f"a web link is refused ({said})")
+said = drop(night)
+check(w.run_panel.root.text() == str(night) and w.tabs.currentWidget() is w.run_panel and "Add to queue" in said,
+      f"a dropped folder becomes the Run tab's folder, ready to queue ({said})")
+job = w.run_panel.build_job()
+check(job is not None and job.root == str(night), "and the run it makes processes that folder")
+w.run_panel.set_busy(True)
+check(w.run_panel.folded, "a run folds the options away")
+drop(lib / "M42")
+check(not w.run_panel.folded and w.run_panel.root.text() == str(lib / "M42"),
+      "a folder dropped during a run brings the options back, to queue the next run")
+w.run_panel.set_busy(False)
+app.processEvents()
+check(w.acceptDrops() and all(entered), "the window takes drags with paths in them")
+check(not w.run_panel.root.acceptDrops(), "the folder box leaves a drop to the window (no file: link typed into it)")
+
 # Choose...: the tool lists what it finds, you tick some, --only is filled in
-from PySide6.QtCore import Qt  # noqa: E402
 w.tool_list.setCurrentRow(names.index("fakeproc"))
 app.processEvents()
 rp = w.run_panel
