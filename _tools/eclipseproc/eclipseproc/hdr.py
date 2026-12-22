@@ -1508,7 +1508,10 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
                                     max_level=limits or 0.6)
     if gain_stats:
         worst = max(max(abs(v["p5_pct"]), abs(v["p95_pct"])) for v in gain_stats.values())
-        rep.info(f"matched brightness between runs across the field (largest local correction {worst:.1f}%)")
+        from .render import matching_picture
+        pic = matching_picture(run_meta, gains, small_c, out / "brightness_matching.jpg", hs["jpeg_quality"])
+        rep.info(f"matched brightness between runs across the field (largest local correction {worst:.1f}%"
+                 f"{'; each run is drawn in ' + Path(pic).name if pic else ''})")
     noise: dict = {}
     rad, valid = merge(run_meta, work, ef["factor"], read_noise, hs["alpha_adu_per_e_iso100"], shape,
                        taper=tuple(hs["saturation_taper"]),
