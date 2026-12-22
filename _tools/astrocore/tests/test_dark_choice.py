@@ -74,7 +74,7 @@ def _masters(tmp_path, scale):
 META = {"cfa": np.array([[0, 1], [1, 2]]), "black": [1000] * 4}
 
 
-@pytest.mark.parametrize("scale,true", [(4.0, 4.0), (4.0, 5.5), (0.75, 0.7)])
+@pytest.mark.parametrize("scale,true", [(4.0, 4.0), (4.0, 5.5), (0.75, 0.7), (0.07, 1.0)])
 def test_the_fit_reaches_the_planned_scale(tmp_path, scale, true):
     warm, rng = _masters(tmp_path, scale)
     light = (1100 + true * warm + rng.normal(0, 6, warm.shape)).astype(np.float32)
