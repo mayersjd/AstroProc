@@ -98,6 +98,20 @@ def splat(vals: np.ndarray, ys: np.ndarray, xs: np.ndarray, ch: np.ndarray, ms: 
     return num.reshape(hb, width, 3), den.reshape(hb, width, 3)
 
 
+def _normalised(img, ys, xs, c, fr: dict, k, bg, ref_bg, sensor) -> np.ndarray:
+    """The raw samples at ys, xs (colours c) brightness-matched to the reference: x k, then the reference's sky
+    level per colour, or with local normalization (fr["ln"], astrocore.localnorm) its sky place by place."""
+    if fr.get("ln") is None:
+        return (img[ys, xs] - bg[c]) * k + ref_bg[c]
+    from . import localnorm
+    vals = img[ys, xs] * k
+    for cc in range(3):
+        sel = c == cc
+        if sel.any():
+            vals[sel] += localnorm.upsample(fr["ln"], sensor, cc)[ys[sel], xs[sel]]
+    return vals
+
+
 def accumulate(job: dict) -> dict:
     """stack.accumulate with Bayer drizzle at job["drizzle"]: pass 1 (sums for the mean and spread)
     or pass 2 (clipped sums) over a chunk of frames, for output rows job["rows"]. job["shape"] is the
@@ -154,7 +168,7 @@ def accumulate(job: dict) -> dict:
             tw = S.mask_rows(t, ms, full, y0, y1, 0.001)
         ys, xs = np.nonzero(use)
         c = ch[ys, xs].astype(np.int64)
-        vals = (img[ys, xs] - bg[c]) * k + ref_bg[c]
+        vals = _normalised(img, ys, xs, c, fr, k, bg, ref_bg, sensor)
         img = None
         num, den = splat(vals.astype(np.float64), ys.astype(np.float64), xs.astype(np.float64), c, ms, y0, y1, w)
         del ys, xs, c, vals

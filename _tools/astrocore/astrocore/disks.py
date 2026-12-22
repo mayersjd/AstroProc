@@ -185,11 +185,21 @@ def _limb_points(lum: np.ndarray, reg: dict, smooth: float, r_sun, r_sun_range, 
     return pts
 
 
+def moon_points(r_sun: float) -> tuple[int, int]:
+    """(outline points left over, points on the Moon's edge) that a Moon needs on a Sun of radius r_sun px: 30 and
+    40 from a radius of about 30 px, fewer on a smaller disc (an edge of the Moon across a small Sun has fewer
+    pixels), at least 10 and 12."""
+    return int(max(10, min(30, round(1.0 * r_sun)))), int(max(12, min(40, round(1.4 * r_sun))))
+
+
 def _fit_moon(rest: np.ndarray, lit: np.ndarray, sun: dict, moon_ratio, moon_ratio_range, tol: float,
               rng) -> dict | None:
     """The Moon's limb among the outline points the Sun's fit left over, or None when there is none
-    (too few points, or a circle that does not cut into the Sun's disc as the Moon would)."""
-    if len(rest) < 30:
+    (too few points, or a circle that does not cut into the Sun's disc as the Moon would). How many points
+    it takes grows with the disc, up to 30 left over and 40 on the Moon's edge from a radius of about 30 px
+    (moon_points), so a small disc (a short lens) can show its Moon too."""
+    need_rest, need_inliers = moon_points(sun["r"])
+    if len(rest) < need_rest:
         return None
     if moon_ratio:
         moon = _ransac(rest, lit, False, r=sun["r"] * moon_ratio, tol=tol, rng=rng)
@@ -205,7 +215,7 @@ def _fit_moon(rest: np.ndarray, lit: np.ndarray, sun: dict, moon_ratio, moon_rat
     dcen = math.hypot(moon["cx"] - sun["cx"], moon["cy"] - sun["cy"])
     # (the Moon may also lie wholly inside the Sun: annular eclipse)
     inside = moon["r"] < sun["r"] and dcen <= sun["r"] - moon["r"]
-    if (moon["inliers"] < 40 or moon["span_deg"] < 20 or on_sun < 0.9
+    if (moon["inliers"] < need_inliers or moon["span_deg"] < 20 or on_sun < 0.9
             or not (abs(moon["r"] - sun["r"]) < dcen < moon["r"] + sun["r"] or inside)):
         return None
     return moon

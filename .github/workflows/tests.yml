@@ -44,20 +44,20 @@ jobs:
   lint:
     # unused imports and variables, undefined names and likely bugs (_tools/ruff.toml: pyflakes's and bugbear's checks),
     # citations against the reference library (dev/refs.py --check), and versions against changelog fragments
-    # (dev/bump.py --verify); seconds
+    # (dev/bump.py --verify), and each tool's lock file against its requirements.txt (dev/locks.py --check); seconds
     name: lint
     if: github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0              # bump.py --verify compares with main
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Install ruff
-        run: python -m pip install ruff
+      - name: Install ruff and uv
+        run: python -m pip install ruff uv
       - name: Lint
         run: ruff check .
       - name: Citations (dev/refs.py --check)
@@ -71,6 +71,10 @@ jobs:
         if: github.ref != 'refs/heads/main'
         working-directory: _tools
         run: python dev/bump.py --verify --base "origin/${{ github.base_ref || 'main' }}"
+      - name: Lock files (dev/locks.py --check)
+        # each tool's requirements.lock pins what its requirements.txt asks for (#240): setup installs from it
+        working-directory: _tools
+        run: python dev/locks.py --check
 
   tests:
     name: tests (Python ${{ matrix.python }})
@@ -85,9 +89,9 @@ jobs:
     env:
       FULL: ${{ github.event_name == 'schedule' || inputs.suite == 'full' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -108,7 +112,7 @@ jobs:
 
       - name: Keep the logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-logs-${{ github.run_number }}-py${{ matrix.python }}
           path: _tools/_test_logs/
@@ -127,9 +131,9 @@ jobs:
       run:
         shell: bash               # Git Bash, so the steps read as on Linux
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
@@ -148,7 +152,7 @@ jobs:
 
       - name: Keep the logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-logs-${{ github.run_number }}-windows
           path: _tools/_test_logs/

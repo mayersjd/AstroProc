@@ -102,6 +102,9 @@ Solar Eclipse\
   has one (`astrocore.stagegallery` reads and writes it).
 - AstroProc keeps the user's note on a run in `note.txt` in its run folder
   (plain text, written only by AstroProc's Results tab). Tools leave it alone.
+- AstroProc marks a run the user starred as a keeper with `starred.txt` in its
+  run folder (written and removed only by AstroProc's Results tab). Tools leave
+  it alone.
 - A gallery or catalogue should treat the `<base>_processed-*` folders (and an
   older plain `<base>`) as versions of one session.
 
