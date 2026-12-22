@@ -18,7 +18,8 @@ from astrocore.lucky.imgutil import to_lum, to_uint16  # noqa: E402
 from solarproc import cli  # noqa: E402
 from solarproc import finish as F  # noqa: E402
 from solarproc import pipeline as P  # noqa: E402
-from solarproc import teach as T  # noqa: E402
+from astrocore.lucky import teach as T  # noqa: E402
+from solarproc.teach import TEACHER, colour_of  # noqa: E402
 from solarproc.config import DEFAULTS  # noqa: E402
 
 HAND = {"sharpen_strength": 1.6, "sharpen_cut": 0.7, "flatten_limb": 0.5, "contrast": 2.0, "gamma": 1.4}
@@ -49,7 +50,8 @@ def pair(tmp_path_factory):
 
 
 def test_the_fit_reproduces_the_hand_made_look(pair):
-    got = T.fit_pair(pair / "stack_linear.tif", pair / "hand.tif", copy.deepcopy(DEFAULTS["finish"]), log=lambda *a: None)
+    got = T.fit_pair(TEACHER, pair / "stack_linear.tif", pair / "hand.tif", copy.deepcopy(DEFAULTS["finish"]),
+                     "white-light", log=lambda *a: None)
     assert got["difference_unfitted"] > 0.5 and got["difference"] < 0.1, got
     assert got["offset_px"] == pytest.approx([30, 25], abs=0.3) and got["colour"] == "neutral"
     # the settings that matter most come back close to the ones used
@@ -61,8 +63,8 @@ def test_the_colour_given_is_recognised():
     where = np.ones((50, 50), bool)
     grey = np.full((50, 50, 3), 0.5, np.float32)
     warm = np.dstack([grey[..., 0] * t for t in F.SOLAR_TINT_BGR])
-    assert T.colour_of(grey, where) == "neutral" and T.colour_of(warm, where) == "solar"
-    assert T.colour_of(np.dstack([grey[..., 0] * t for t in (1.0, 0.7, 0.4)]), where) == "as-shot"
+    assert colour_of(grey, where) == "neutral" and colour_of(warm, where) == "solar"
+    assert colour_of(np.dstack([grey[..., 0] * t for t in (1.0, 0.7, 0.4)]), where) == "as-shot"
 
 
 def test_a_resized_or_unrelated_result_is_refused(pair):
@@ -77,14 +79,14 @@ def test_pairs_are_averaged_per_kind_of_light():
     pairs = [{"light": "white-light", "colour": "neutral", "params": dict(HAND, sharpen_strength=1.0)},
              {"light": "white-light", "colour": "neutral", "params": dict(HAND, sharpen_strength=4.0)},
              {"light": "h-alpha", "colour": "as-shot", "params": dict(HAND, gamma=2.0)}]
-    ref = T.combine(pairs, "test", "0")
+    ref = T.combine(TEACHER, pairs, "test")
     assert set(ref["lights"]) == {"white-light", "h-alpha"}
     assert ref["lights"]["white-light"]["params"]["sharpen_strength"] == pytest.approx(2.0)   # a ratio: geometric mean
     assert ref["lights"]["h-alpha"]["params"]["gamma"] == 2.0 and ref["lights"]["h-alpha"]["colour"] == "as-shot"
 
 
 def test_the_finish_starts_from_the_reference_and_explicit_settings_win(tmp_path):
-    ref = T.combine([{"light": "white-light", "colour": "solar", "params": HAND}], "test", "0")
+    ref = T.combine(TEACHER, [{"light": "white-light", "colour": "solar", "params": HAND}], "test")
     T.save(ref, tmp_path / "ref.json")
     fc = dict(copy.deepcopy(DEFAULTS["finish"]), reference=str(tmp_path / "ref.json"), gamma=2.2)
     result = {"warnings": []}

@@ -318,7 +318,6 @@ on synthetic captures only so far.
 The Moon, any phase, full disc or close-up, results in `_processed\Moon\<date>\…`. Checked on synthetic
 captures only so far.
 
-- **queued: a finish others can teach** (#324), as planetproc's `fit`.
 - **queued: labels.** (#325) The named features near the terminator from a small bundled catalogue, and an
   optional labelled picture (the report gives the colongitude and libration to place them).
 - **queued: earthshine.** (#326) Bracketed exposures of a crescent merged (HDR, as eclipseproc's corona), so the

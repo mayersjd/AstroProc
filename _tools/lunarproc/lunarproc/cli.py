@@ -53,7 +53,7 @@ def tool_info() -> dict:
                        "a full-disc mosaic. Frames taken during a lunar eclipse are left to eclipseproc. The gear "
                        "comes from the shared gear file and is checked against each capture (camera, and the "
                        "Moon's size against the setup's image scale, crescents too).",
-        "requires": ["astrocore >= 1.27.0 (next to lunarproc in _tools)"],
+        "requires": ["astrocore >= 1.28.0 (next to lunarproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named Moon or Lunar holding SER/AVI/MP4/MOV videos, or bursts of JPEG/TIFF/"
                               "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files, or such files named Moon or Lunar in "
@@ -65,12 +65,17 @@ def tool_info() -> dict:
                      "leaves out captures that already have a result; --overwrite reuses the newest",
         "stages": STAGES,
         "review_points": ["scan"],
-        "commands": ["info", "init-config", "scan", "process", "run", "list", "file"],
+        "commands": ["info", "init-config", "scan", "process", "run", "list", "file", "fit"],
         "extra_commands": [
             {"name": "list", "title": "List captures",
              "description": "What a run would process: every folder, capture, mosaic and colour set, and which "
                             "have results already. Pick some with --only.", "root": "required",
              "outputs": "printed only (nothing is written)"},
+            {"name": "fit", "title": "Learn a look from a hand-made result",
+             "description": "Measures a stack (stack_linear.tif from a run) and the picture made from it by hand, "
+                            "and writes a reference file; set finish.reference to it and captures of that kind "
+                            "of light are finished to look like it. Run it again with another pair to add it.",
+             "root": "none", "outputs": "lunarproc_reference.json next to the result (or --out)"},
             {"name": "file", "title": "Process one capture file",
              "description": "One capture (or several images as one burst), anywhere.", "root": "none",
              "outputs": "lunarproc_<name>_processed-<date-time>_v<version> next to the file"}],
@@ -114,8 +119,11 @@ CLI = _D.DiscCli(
 )
 
 
+TEACH_LIGHTS = ("white-light", "red", "blue")     # teach.LIGHTS (teach.py needs astrocore)
+
+
 def build_parser():
-    return _D.build_parser(CLI)
+    return _D.add_fit_parser(_D.build_parser(CLI), TOOL, TEACH_LIGHTS)
 
 
 # --------------------------------------------------------------------------- commands
@@ -126,9 +134,28 @@ def _tool_spec():
 
 def main(argv: list[str] | None = None) -> int:
     from . import need_astrocore
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["fit"]:
+        return _cmd_fit(build_parser().parse_args(argv))
+    if argv[:1] in (["-h"], ["--help"]):
+        build_parser().parse_args(argv)          # the help, with fit (it exits)
     return _D.main(CLI, argv, tool_info=tool_info, load_config=load_config,
                    write_default_config=write_default_config, reporter=Reporter,
                    need_astrocore=need_astrocore, tool_spec=_tool_spec)
+
+
+def _cmd_fit(args) -> int:
+    """lunarproc fit STACK RESULT: one pair measured and added to a reference file (teach.py)."""
+    from . import need_astrocore
+    try:
+        need_astrocore()
+    except ImportError as e:
+        print(e, file=sys.stderr)
+        return EXIT_ARGS
+    from astrocore.lucky import teach as _T
+
+    from .teach import TEACHER
+    return _T.run_fit(TEACHER, args, load_config, Reporter, "the Moon by hand")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.5.0
+
+- `lunarproc fit STACK RESULT` learns a look from a picture finished by hand: the sharpening, terminator lift, contrast and gamma of lunarproc's own finish that come closest on the lit part of the disc (and a grey finish when the picture is grey), written to a reference file (one set of settings per kind of light, `--light`). `finish.reference` names the file, and captures of that light start from its settings; a setting given explicitly still wins. Needs astrocore 1.28.0 (#324).
+
 ## 0.4.2
 
 - Split the Moon finish's tone step (terminator lift, local contrast, white point) into smaller steps; the pictures come out the same (#104).

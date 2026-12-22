@@ -72,34 +72,11 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
 
 def _with_reference(fc: dict, light, result) -> dict:
     """The finish settings with finish.reference's for this kind of light (a reference made with `solarproc
-    fit`) where they are still the defaults: a setting given explicitly wins. Recorded in result["reference"]."""
-    path = fc.get("reference") or ""
-    if not path:
-        return fc
+    fit`) where they are still the defaults: a setting given explicitly wins (astrocore.lucky.teach)."""
+    from astrocore.lucky import teach as _T
+
     from .config import DEFAULTS
-    try:
-        ref = TE.load(path)
-    except ValueError as e:
-        result["warnings"].append(f"finish.reference not used: {e}")
-        return fc
-    light = light or "white-light"
-    got = TE.settings_for(ref, light)
-    if got is None:
-        result["warnings"].append(f"finish.reference ({ref.get('name')}) has no {light} settings: the finish's own "
-                                  f"are used (it has {', '.join(ref['lights']) or 'none'})")
-        return fc
-    out, kept = dict(fc), []
-    for k, v in [*got["params"].items(), ("colour", got.get("colour"))]:
-        if v is None:
-            continue
-        if fc.get(k) == DEFAULTS["finish"].get(k):
-            out[k] = v
-        else:
-            kept.append(k)
-    result["reference"] = {"file": str(path), "name": ref.get("name"), "light": light,
-                           "used": {k: out[k] for k in (*got["params"], "colour") if k not in kept},
-                           "kept_as_set": kept}
-    return out
+    return _T.with_reference(TE.TEACHER, fc, DEFAULTS["finish"], light, result)
 
 
 def _sunspot_report(result, out, img, final, geo, rot, moon, prog):

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.0
+
+- `astrocore.lucky.teach`: references made from hand-processed pictures for the Sun and Moon tools (each tool's `fit` command, from `discargs.add_fit_parser`): the settings of the tool's own finish that reproduce a hand-made picture best, averaged per kind of light, and `with_reference` to start a capture's finish from them (#321, #324).
+
 ## 1.27.183
 
 - The finish's noise reduction, sky model and stretch let go of each working frame as soon as they are done with it and work in place where that changes no number, so on a large sensor they hold about a third as much memory (noise reduction 200 → 74 bytes a pixel, sky model 108 → 29, stretch 105 → 57); the pictures are the same, to the bit (part of #328).

@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.6.1
+
+- `fit` and `finish.reference` now run on astrocore's shared code (`astrocore.lucky.teach`), which lunarproc's `fit` uses too; they work as before. Needs astrocore 1.28.0 (#324).
+
 ## 0.6.0
 
 - `solarproc fit STACK RESULT` learns a look from a picture finished by hand: the sharpening, contrast, limb flattening and gamma of solarproc's own finish that come closest, and the colour it was given, written to a reference file (one set of settings per kind of light, `--light`). `finish.reference` names the file, and captures of that light start from its settings; a setting given explicitly still wins (#321).
