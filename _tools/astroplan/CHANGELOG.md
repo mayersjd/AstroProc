@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.38
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
 ## 1.3.37
 
 - Split one kind's line and the comets not up out of the sky summary's list by kind; it writes the same list (#104).

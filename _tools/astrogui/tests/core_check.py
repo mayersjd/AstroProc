@@ -58,6 +58,8 @@ check([d["name"] for d in fake.extra_commands] == ["plan"] and fake.extra("plan"
 check({o.flag for o in fake.options.get("plan", [])} >= {"--designation", "--days", "--root"}, "extra command options parsed")
 check(not fake.root_required("plan") and fake.root_required("run"), "root optional for the extra command")
 check(any(s.get("choices") == ["mean", "median"] for s in fake.settings), "setting choices passed through")
+check(fake.setting_flags == {"--method": "stack.method"},
+      f"an option that sets one setting is known as one, a setting the tool doesn't list left out ({fake.setting_flags})")
 
 # a tool with no .venv whose fallback Python lacks its requirements is flagged before any run
 _req = tools_dir / "fakeproc" / "requirements.txt"

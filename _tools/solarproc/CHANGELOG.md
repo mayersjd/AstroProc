@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.7.1
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
 ## 0.7.0
 
 - **A session's time-lapse** (#323, new module `timelapse`, with astrocore 1.31.2): after a run, whole-disc captures through the same filter and camera, each starting within `timelapse.max_gap_min` (30) of the one before, at least `timelapse.min_captures` (3), become a `timelapse_processed-*` folder beside them: `timelapse.gif` (`timelapse.fps`, 4) and `frames/frame_NNN.png`, each capture's finished picture placed on the middle capture's disc (moved and scaled) with its brightness matched, so prominences and active regions move without the disc jumping or flickering; `report.json` says how each was placed. On by default (`timelapse.enabled`); new pictures only, each capture's own results are unchanged. A time-lapse across days, with the Sun's rotation, is still to come.

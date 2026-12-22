@@ -33,6 +33,7 @@ def main():
         sp.add_argument("--only", action="append", metavar="ID", help="exactly this target or TARGET/NIGHT (repeatable)")
         sp.add_argument("--mode", choices=["fast", "slow"], help="how to run")
         sp.add_argument("--fail", action="store_true", help="make the stack stage fail")
+        sp.add_argument("--method", choices=["mean", "median"], help="how frames are combined (default stack.method)")
         sp.add_argument("--config")
         sp.add_argument("--workers", type=int, help="fake items processed in parallel (each needs about 1 MB)")
         sp.add_argument("--json", action="store_true")
@@ -67,6 +68,7 @@ def main():
                                      "help": "Tick targets or nights."},
                           "extra_commands": [{"name": "plan", "title": "Plan a night",
                                               "description": "When to observe.", "root": "optional"}],
+                          "setting_flags": {"--method": "stack.method", "--nope": "stack.missing"},
                           "settings": [{"key": "general.workers", "default": 0, "type": "int"},
                                        {"key": "stack.sigma", "default": 3.0, "type": "float",
                                         "help": "clipping threshold in noise units"},

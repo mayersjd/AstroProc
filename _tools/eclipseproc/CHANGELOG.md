@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.15.1
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
 ## 1.15.0
 
 - **Eclipses photographed from a fixed tripod** (#317). The Sun drifts across the frame and the sky turns in the picture with the parallactic angle. The composite now fits the camera's angle two ways: a tracking mount (a steady angle with a slow drift) and a fixed tripod (the camera level, so the angle follows the Sun's or the Moon's parallactic angle). It uses the tripod when that fit's residual is at most 0.7 times the tracked fit's and the sky turned at least 3 degrees. The report's `camera_angle.mount` says which, and the composites and the time-lapse turn each picture with it. In the totality HDR, each link between two exposure runs starts ECC both from no shift and from phase correlation's shift. A link that turns by more than the sky can (0.3 degrees) is refitted as a shift alone, and a link that doesn't carry one run's Moon to the other's, within the Moon's own motion plus 3 px, is started again from the Moon's two places, or else left to the Moon's track. On a tracking mount the links come out as before. New checks: an annular eclipse on a tripod, aimed every 90 s with the Sun drifting up to 300 px between aims and the sky turning 30 degrees (clock within 0.1 s, camera angle within 0.03 degrees, the time-lapse's Sun within 0.3 px); and the totality HDR with the sky drifting 3.5 px a second (radiance within 0.1 % at every distance, each frame placed within 3.4 px at 1.5 lunar radii, median 0.6 px).
