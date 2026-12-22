@@ -25,8 +25,8 @@ captures). How to share them: #31.
 The current direction is a suite that is easy to try and to contribute to. Best first; each is described
 in the section named.
 
-1. **Presets and the compare view** (*AstroProc*, *The whole suite*), now that the results gallery (#80)
-   and files opened inside the window (#81) are done.
+1. **Presets** (*The whole suite*), now that the results gallery (#80), the compare view (#213) and files
+   opened inside the window (#81) are done.
 2. **Better deep-sky data handling**, from a comparison with other programs (2026-12): drizzle,
    deconvolution and the frame browser (*deepskyproc*), then frame weights and more rejection methods.
 
@@ -349,8 +349,6 @@ captures only so far.
 
 ## AstroProc (the GUI)
 
-- **idea (tier 1, effort S-M): compare view in the results gallery** (#213). Two runs of one target side by
-  side, with a before/after slider; builds on the gallery and on presets (see *The whole suite*).
 - **idea (tier 2, effort M): a once-over of the settings screen.** Plain names, one line of help each, the common
   settings first and the rest under "Advanced", presets where several settings are linked.
 - **idea (tier 2, effort S): default setup names from the imaging train.** A setup with no name gets one built

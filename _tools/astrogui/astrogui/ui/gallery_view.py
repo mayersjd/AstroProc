@@ -22,6 +22,7 @@ ALL_TOOLS = "Every tool"
 class GalleryView(QWidget):
     run_opened = Signal(str)                 # a run's folder, to show in the Folders view
     cover_reset = Signal(str)                # a session's key: back to the automatic cover
+    compare_requested = Signal(str)          # a run's folder, to compare with another run of its target (#213)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -159,8 +160,12 @@ class GalleryView(QWidget):
             text = f"Open the {'newest ' if i == 0 and len(s.runs) > 1 else ''}run of {r.when:%Y-%m-%d %H:%M} (v{r.version})"
             a = m.addAction(text)
             a.triggered.connect(lambda _c=False, p=str(r.path): self.run_opened.emit(p))
+        m.addSeparator()
+        a = m.addAction("Compare with another run…")
+        a.setToolTip("The newest run beside another run of this target: pictures with a slider, and the settings "
+                     "that differ")
+        a.triggered.connect(lambda _c=False, p=str(s.newest.path): self.compare_requested.emit(p))
         if gallery.chosen_cover(s, self.library, self.covers) is not None:
-            m.addSeparator()
             a = m.addAction("Reset to automatic cover")
             a.setToolTip("Show the picture the tool chose, instead of the one you chose")
             a.triggered.connect(lambda _c=False, k=s.key: self.cover_reset.emit(k))

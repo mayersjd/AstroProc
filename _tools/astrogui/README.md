@@ -187,11 +187,15 @@ one you used last.
   kept in `starred.txt` in the run's folder, so it goes wherever the folder goes, and Latest runs marks the
   run. **Starred only** above Latest runs lists every starred run, however old; press **Starred** to take a
   star off.
-- **Compare settings…** beside the note lists the settings that differ between the run shown and another
-  run of the same target, with both values: a deep-sky finish's look options (the stretch, the noise
-  reduction, the star colour, the pictures made) and the settings a lucky-imaging run changed from its
-  defaults, as each run's `report.json` recorded them. A run that recorded none, such as a single
-  night's deep-sky stack, says so.
+- **Compare…** beside the note opens the run shown beside another run of the same target, in one window.
+  On top are a picture of each, over each other with a line between them: drag the line, or the slider
+  under it, to see more of one or the other. **Side by side** puts them next to each other instead. Each
+  run starts on its cover, and the other run on its picture of the same name, so the same look is
+  compared; the lists above pick another picture of either run. Below are the settings that differ, with
+  both values: a deep-sky finish's look options (the stretch, the noise reduction, the star colour, the
+  pictures made) and the settings a lucky-imaging run changed from its defaults, as each run's
+  `report.json` recorded them. A run that recorded none, such as a single night's deep-sky stack, says
+  so. In the gallery, a tile's **Compare with another run…** does the same for its newest run.
 - **Stages…** beside the note shows the run stage by stage, from the `stages.json` the tool kept in the run
   folder: the picture after each stage in the order they ran, with a line on what the stage did, and the
   chosen stage's before and after side by side. A stage that made no picture says so. Double-click a stage

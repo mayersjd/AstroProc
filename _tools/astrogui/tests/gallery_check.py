@@ -180,7 +180,8 @@ else:
     jt = next(g.tiles.item(i) for i in range(g.tiles.count()) if g.tiles.item(i).text().startswith("Jupiter"))
     menu = g.menu_for(jt)
     acts = [a.text() for a in menu.actions()]
-    check(len(acts) == 2 and acts[0].startswith("Open the newest run of 2026-11-13") and "2026-11-12 21:30" in acts[1],
+    check(len(acts) == 4 and acts[0].startswith("Open the newest run of 2026-11-13") and "2026-11-12 21:30" in acts[1]
+      and acts[3] == "Compare with another run…",
           f"a tile's menu lists its runs, newest first ({acts})")
     g.tiles.itemActivated.emit(jt)
     check(panel.view() == "Folders" and panel.folder == jup_new, "opening a tile shows its newest run in Folders")

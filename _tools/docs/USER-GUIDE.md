@@ -214,7 +214,8 @@ finishing in another program (deep-sky processing writes an XISF copy for PixIns
 `stack.outputs` or `integrate.outputs` has `"xisf": true`), and `report.json` files with everything the tool measured and chose.
 
 To see what you changed between two runs of one target, choose one of them in the **Results** tab and
-press **Compare settings…**. It lists each setting that differs, with both values, from what each run's
+press **Compare…**. Their pictures lie over each other with a line you drag to see one or the other, or
+side by side, and below them each setting that differs, with both values, from what each run's
 `report.json` recorded.
 
 To see what each stage of a run did, choose the run and press **Stages…**. Each stage shows in the

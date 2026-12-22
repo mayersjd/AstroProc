@@ -109,7 +109,7 @@ def sessions(processed: Path) -> list[Session]:
     return sorted(out.values(), key=lambda s: (s.when, s.key), reverse=True)
 
 
-def _pictures(folder: Path) -> list[tuple[Path, int, bool]]:
+def pictures(folder: Path) -> list[tuple[Path, int, bool]]:
     """The pictures in a run: (path, size, in a `finished` folder), up to MAX_PICTURES, hidden folders left out."""
     found: list[tuple[Path, int, bool]] = []
 
@@ -137,7 +137,7 @@ def _pictures(folder: Path) -> list[tuple[Path, int, bool]]:
 def rule_cover(run_folder: Path, tool: str = "") -> Path | None:
     """The cover by rule (layer 3): the tool's usual main picture, a finished one first; else the largest
     JPEG in a `finished` folder; else the largest picture in the run; None when it has none."""
-    pics = _pictures(run_folder)
+    pics = pictures(run_folder)
     if not pics:
         return None
     named = _named(pics, RULES.get(tool, ()))
@@ -165,6 +165,11 @@ def _rel(path: Path, library: Path | None) -> str:
         return Path(path).resolve().relative_to(Path(library).resolve()).as_posix() if library else ""
     except (OSError, ValueError):
         return ""
+
+
+def run_cover(run_folder: Path, processed: Path | None = None) -> Path | None:
+    """A single run's main picture: the one its tool named (cover.json), else the rule's."""
+    return runs.cover_of(Path(run_folder), processed) or rule_cover(Path(run_folder), tool_of(run_folder))
 
 
 def chosen_cover(session: Session, library: Path | None, covers: dict) -> Path | None:
