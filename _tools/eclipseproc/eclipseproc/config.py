@@ -55,6 +55,7 @@ DEFAULTS: dict = {
         "crop": "auto",               # "auto" = crop to the area with data, "none" = full frame
         "min_cc": 0.5,                # minimum registration correlation to trust a frame
         "moon_tol_px": 1.5,           # max disagreement with the Moon's track (registration px)
+        "moon_direction": "auto",     # its direction: auto (detail next to the limb, when clear) or fit
         "moon_speed": "auto",         # the Moon's track speed: "auto" (ephemeris with a site, else fitted), "fit", or lunar radii per second
         "moon_margin_px": 4,          # extra exclusion around the Moon's limb when stacking
         "moon_rim": 0.012,            # past the margin, each frame's weight rises to full over this x Moon radius
@@ -198,6 +199,7 @@ HELP: dict = {
     "hdr.crop": "auto: crop to the area with data. none: keep the full frame.",
     "hdr.min_cc": "Frames aligning worse than this correlation (0-1) are left out.",
     "hdr.moon_tol_px": "Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out.",
+    "hdr.moon_direction": "How the Moon's direction over the Sun is found, for placing frames by the Moon: auto (the direction for which prominences and other detail next to the limb agree between the exposure runs, when one stands out; needs the Moon's speed) or fit (from the aligned frames only).",
     "hdr.moon_speed": "Speed of the Moon's track against the Sun, which places the frames that can't be aligned on the corona: auto (from the ephemeris when the site is known, else fitted to the aligned frames), fit, or a number in lunar radii per second.",
     "hdr.moon_margin_px": "Extra pixels excluded around the Moon's edge when stacking.",
     "hdr.moon_rim": "Width, as a fraction of the Moon's radius, of the band past the Moon's edge (and its margin) where each frame's weight rises from 0 to full, because the blurred edge darkens the corona there. 0 turns it off.",
@@ -299,6 +301,7 @@ CHOICES: dict = {
     "hdr.looks": [["natural", "enhanced"], ["natural"], ["enhanced"]],
     "hdr.moon": [["black", "earthshine"], ["black"], ["earthshine"]],
     "hdr.moon_disk": ["moon", "sun", "prominences"],
+    "hdr.moon_direction": ["auto", "fit"],
     "hdr.edge_shape": ["data", "circle"],
     "hdr.crop": ["auto", "none"],
     "ring.colour": [None, "orange", "yellow", "white"],

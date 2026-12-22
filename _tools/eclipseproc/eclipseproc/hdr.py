@@ -30,7 +30,7 @@ from astrocore.values import to_float as _to_float
 
 from . import frames as _frames
 from . import imaging as im
-from .align import convert, reg_image, solve
+from .align import convert, limb_direction, limb_view, reg_image, solve
 from .calibrate import CAL_DIR, Calibrator
 from .workers import pool as worker_pool
 
@@ -1396,7 +1396,35 @@ def _retry_failed_fits(prepared: dict, ok_ids: list, tmap: dict, r_guess: float,
         p.pop("work", None)  # free this frame's work arrays now, not only at the end
     return rescued
 
-def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None):
+MOON_SPEED_WARN = 0.15       # a fitted Moon speed this far off the ephemeris casts doubt on its direction too
+
+
+def _limb_view_one(args) -> dict | None:
+    """One frame's view of the detail next to its limb (align.limb_view), on the half-resolution grid."""
+    path, iso, exp, cal, b, moon, t = args
+    w = _work_arrays(path, iso, exp, cal, b)
+    return limb_view(w["lum_sp"], w["bad_sp"], ((moon[0] + 0.5) * b - 0.5, (moon[1] + 0.5) * b - 0.5, moon[2] * b), t)
+
+
+def moon_direction(frames_in: list, prepared: dict, cal, b: int, moon_speed: float | None, run_map=map) -> dict | None:
+    """The Moon's direction over the Sun from the detail next to the limb, one frame per exposure run: the one
+    nearest the run's middle whose Moon is fitted. moon_speed: px/s on the work grid."""
+    if not moon_speed:
+        return None
+    runs: dict = {}
+    for f in frames_in:
+        if prepared[f["id"]]["moon"]["ok"]:
+            runs.setdefault(f["run"], []).append(f)
+    args = []
+    for fs in runs.values():
+        fs = sorted(fs, key=lambda f: f["t"])
+        f = fs[len(fs) // 2]
+        m = prepared[f["id"]]["moon"]
+        args.append((f["path"], f["iso"], f["exp"], cal, b, (m["cx"], m["cy"], m["r"]), f["t"]))
+    return limb_direction(list(run_map(_limb_view_one, args)), moon_speed * b)
+
+
+def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=None, limb=None):
     """Step 2: every frame aligned on the Moon, from the work grid to the output grid."""
     # ---- 2. align
     solve_in = []
@@ -1405,7 +1433,14 @@ def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=N
         solve_in.append({"id": f["id"], "run": f["run"], "t": f["t"],
                          "t_eff": f["exp"] * f["iso"] / 100.0,
                          "reg": (p["reg"][0].astype(np.float32), p["reg"][1]), "moon": p["moon"]})
-    sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info, moon_speed=moon_speed)
+    sol = solve(solve_in, min_cc=hs["min_cc"], moon_tol=hs["moon_tol_px"], log=rep.info, moon_speed=moon_speed,
+                limb=limb)
+    sr = sol["report"]
+    if moon_speed and not sr.get("moon_direction_from_limb") and sr.get("moon_speed_fitted_px_s"):
+        off = sr["moon_speed_fitted_px_s"] / moon_speed - 1
+        if abs(off) > MOON_SPEED_WARN:
+            rep.warning(f"the Moon's fitted speed is {off * 100:+.0f}% off the ephemeris, and no detail next to the limb "
+                        "shows its direction: runs placed by the Moon may drift off the Sun")
     rep.info(f"alignment: {sol['report'].get('methods')}; reference {sol['ref']}")
     for k_, d_ in (sol["report"].get("moon_run_max_offset_px") or {}).items():
         if d_ > 2 * hs["moon_tol_px"]:
@@ -1722,7 +1757,11 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
             cal, full, rep, runs_rows, summary_inv, refine=bool(hs.get("moon_refine", True)))
 
     speed = moon_speed_px(hs.get("moon_speed", "auto"), r_guess, summary_inv, settings, rep)
-    o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed)
+    limb = None
+    if speed and hs.get("moon_direction", "auto") == "auto":
+        with worker_pool(max_workers=max(1, min(4, (os.cpu_count() or 2) - 1))) as pool:
+            limb = moon_direction(frames_in, prepared, cal, b, speed, pool.map)
+    o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed, limb)
 
     read_noise, run_meta, transparency = _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep,
                                                      runs_rows, s_, shape, sol, tmap, to_out, work, workers)
