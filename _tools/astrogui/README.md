@@ -296,7 +296,7 @@ Your gear, in one file every tool reads [[18](#ref-astrogui-gearlib)]:
   that focal length, and a setup pairing them. Nothing changes until you press Add, and nothing is written
   until Save. **Not now** hides an offer until AstroProc starts again.
 - **Save** checks the file and lists anything to fix. Renaming a camera or optic keeps the setups pointing
-  at it.
+  at it. Each save first keeps the file as it was in `_backup` beside it (the newest five copies).
 - A gear file edited by hand is checked when it opens, field by field: a wrong type (text where a number
   goes) or an entry with no name is named with its place, such as *cameras, entry 2 (ASI 533)*, and a key
   the tools don't use, often a typing mistake, is listed too (it is kept as it is).
@@ -320,7 +320,8 @@ Where you observe from, in one file every tool reads; it isn't part of the repos
   the lists Stellarium, Cartes du Ciel and APT use. A line under the box says how many points there are
   and where the horizon is highest. The planner counts a target behind the horizon as hidden.
 - A site in a tool's settings profile, or given for one run, still wins.
-- **Save** checks the values first and lists anything to fix.
+- **Save** checks the values first and lists anything to fix, and keeps the file as it was in `_backup`
+  beside it (the newest five copies).
 - **Open folder** opens the folder containing the site file.
 - A site file edited by hand is checked when it opens: a wrong type stops it opening, with the site and the
   field named (a mistyped position is never shown), and a key the tools don't use is listed and left out

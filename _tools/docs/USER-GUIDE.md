@@ -108,7 +108,8 @@ nothing is off, they need to know your equipment and where you are.
   hidden.
 
 Both are saved in your AstroProc folder (`_tools/astro_gear.json` and `_tools/astro_site.json`),
-and every tool reads them.
+and every tool reads them. Each save first keeps the file as it was in `_tools/_backup`, named with
+the date and time, so a bad edit can be undone by copying an earlier one back; the newest five stay.
 
 ## 4. Run a tool
 
