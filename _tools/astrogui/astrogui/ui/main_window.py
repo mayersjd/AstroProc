@@ -146,6 +146,8 @@ class MainWindow(QMainWindow):
         self.help_panel.set_tools(self.tools_dir, {})      # the suite's guides don't wait for the tools
         self.help_window: HelpWindow | None = None
         self.progress = ProgressPanel()
+        self.progress.settings = self.app_settings      # the full log open or folded, as last time (#842)
+        self.progress.restore_log_shown()
 
         self.tabs = ScrollTabs()
         for panel, title, art in ((self.run_panel, "Run", "run"), (self.settings_panel, "Settings", "sliders"),
@@ -174,6 +176,7 @@ class MainWindow(QMainWindow):
         right.setCollapsible(1, False)          # idle, the run panel is one line; never hidden entirely
         self._right = right
         self.progress.idle_changed.connect(self._progress_idle)
+        self.progress.log_shown_changed.connect(self._log_shown_changed)
         self._progress_idle(self.progress.is_idle())
         main = QSplitter(Qt.Orientation.Horizontal)
         main.addWidget(left)
@@ -295,11 +298,22 @@ class MainWindow(QMainWindow):
     def _run_pane_peeks(self) -> bool:
         """True when the run pane shows only its top (title, chips, progress, a pause or failure banner) and
         leaves the rest of the height to the tab: a run is shown, and the tab is neither Run nor Queue. It
-        took half of every tab, cutting the Results tab's thumbnails off (#477)."""
+        took half of every tab, cutting the Results tab's thumbnails off (#477). On every tab while the full
+        log is folded away (#842)."""
         tabs = getattr(self, "tabs", None)
         if tabs is None or self.progress.is_idle():
             return False
+        if not self.progress.log_shown():     # the full log folded away: the pane is as tall as what it shows
+            return True
+        if getattr(self, "_log_opened_here", False):   # Full log pressed on this tab: show it, until the tab changes
+            return False
         return tabs.currentWidget() not in (getattr(self, "run_panel", None), getattr(self, "queue_panel", None))
+
+    def _log_shown_changed(self, shown: bool) -> None:
+        """Full log pressed (#842): opened, the log gets its room on whatever tab is showing; folded, the pane
+        shrinks to what it shows."""
+        self._log_opened_here = bool(shown)
+        self._progress_idle(self.progress.is_idle())
 
     def _fit_run_pane(self) -> None:
         """The run pane's height for the tab on show: see _run_pane_peeks."""
@@ -313,9 +327,13 @@ class MainWindow(QMainWindow):
         total = max(sum(sizes), 1)
         self.progress.adjustSize()
         log = self.progress.log
-        # everything above the log: the title, chips and progress, and a pause (Continue) or failure banner
+        # everything above the log: the title, chips and progress, a pause (Continue) or failure banner, and the
+        # row with Full log and the latest line; with the log folded away (#842), all of the panel
         try:
-            peek = int(log.mapTo(self.progress, log.rect().topLeft()).y()) + 2
+            if self.progress.log_shown():
+                peek = int(log.mapTo(self.progress, log.rect().topLeft()).y()) + 2
+            else:
+                peek = int(self.progress.sizeHint().height()) + 2
         except TypeError:       # the stand-in Qt of the window checks has no geometry
             return
         peek = max(min(peek, int(total * 0.45)), 60)
@@ -374,6 +392,8 @@ class MainWindow(QMainWindow):
             return
         self.focused = on
         self._left.setVisible(not on)
+        if on and not self.progress.is_idle() and not self.progress.log_shown():
+            self.progress.log_toggle.setChecked(True)     # the focus view is for the log: open it (#842)
         self._give_log_room()
         self.statusBar().showMessage("Focus on the run: the tool list is hidden. Ctrl+Shift+F brings it back."
                                      if on else "The tool list is back.", 8000)
@@ -644,6 +664,7 @@ class MainWindow(QMainWindow):
         self.run_panel.set_gear_setups(names, note, retired=gone)
 
     def _tab_changed(self, idx: int) -> None:
+        self._log_opened_here = False
         self._apply_settings_tab()
         self._apply_planner_tab()
         self._fit_run_pane()
@@ -716,6 +737,7 @@ class MainWindow(QMainWindow):
             if not self.progress.banner.isHidden() and not btn.isHidden() and btn.isEnabled():
                 btn.click()
         key("F8", lambda: resume(self.progress.cont))
+        key("Ctrl+L", lambda: self.progress.log_toggle.toggle() if not self.progress.is_idle() else None)
         key("Shift+F8", lambda: resume(self.progress.cont_nopause))
         for i in range(min(self.tabs.count(), 9)):
             key(f"Ctrl+{i + 1}", lambda i=i: self.tabs.setCurrentIndex(i))
