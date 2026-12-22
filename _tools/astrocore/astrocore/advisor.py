@@ -393,7 +393,7 @@ def _noise_master(info: dict, by_file: dict[str, dict]) -> tuple[str, dict] | No
 
 def _flat_level(info: dict, by_file: dict[str, dict]) -> float:
     """The light group's master flat's typical level (1.0 when it has none)."""
-    fe = by_file.get(str(info.get("flat") or ""))
+    fe = by_file.get(str(info.get("flat_master") or info.get("flat") or ""))
     return _f((fe or {}).get("stats", {}).get("median"), 1.0) if fe else 1.0
 
 

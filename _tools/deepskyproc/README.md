@@ -255,7 +255,8 @@ The tool repairs a lot, but these help most at capture [[30](#ref-berry2005)]:
 - **Darks:** 15 or more, at about the same temperature, with the optics covered light-tight. Library darks
   at another temperature work too, because each light's dark current is fitted [[32](#ref-astrocore-calibrate-fit_dark-2)].
 - **Flats every session,** without moving the camera, focus or filter between the lights and the flats:
-  dust moves, and a flat from another night leaves dust shadows [[30](#ref-berry2005)].
+  dust moves, and a flat from another night leaves dust shadows [[30](#ref-berry2005)]. Shadows that only
+  the old flat has are filled in (`calibrate.flat_dust`), but new dust in the lights needs a new flat.
 - **Flats at about 45 % of the camera's range:** the inventory measures each flat set and, when it is
   too dark or too bright, warns with an exposure that would reach it (`inventory.flat_target_level`).
 
@@ -363,6 +364,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.scale_darks` | `true` | No matching dark: bias + dark current scaled from another exposure (the least noisy) |
 | `calibrate.min_dark_frames` | `5` | A matching dark set with fewer frames loses to a larger set scaled |
 | `calibrate.dark_optimise` | `true` | Fit the dark current to each light (temperature changes, library darks) |
+| `calibrate.flat_dust` | `true` | A flat from another session: fill in the dust shadows that the lights don't have |
 | `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle |
 | `calibrate.hot_sigma` | `8.0` | Hot pixels: this many robust sigmas above the master dark's median |
 | `calibrate.hot_from_lights` | `true` | No dark at all: find hot pixels from the median of the lights |
