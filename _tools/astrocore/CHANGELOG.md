@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.32.0
+
+- Each save of the gear file and the site file first keeps the file as it was in a `_backup` folder beside it, named with the date and time; the newest five stay, and a save that changes nothing adds no copy (#29). The folder is in .gitignore.
+
+## 1.31.4
+
+- **The finish's clean sky holds less memory** (#328): `finish.clean_background` lets each map go once it is used and returns its picture without a last copy. It falls from about 88 bytes a pixel to about 52, with the results byte for byte the same. On a 6-megapixel integration, deepskyproc's whole finish peaks at about 148 bytes a pixel, about 12 colour frames. Its looks set that peak now, since each finished look is kept for the comparison, the star layers and the diagnostics.
+
+## 1.31.3
+
+- `disks.fit_discs` finds the Moon on a small Sun (#318, a short lens): the outline points it needs grow with the disc (`disks.moon_points`), 30 left over and 40 on the Moon's edge from a radius of about 30 px as before, down to 10 and 12, so a Moon that bites into a Sun 20 to 60 px across is found; no Moon is made up on a full small disc (tested on discs 16 to 40 px across). Results change only for discs under about 30 px in radius.
+
+## 1.31.2
+
+- `lucky.disctool.DiscTool.after_process` (#323): a tool's step after a run's captures (lunarproc's earthshine, solarproc's time-lapse), called by the shared `stage_process` with the run's summary and outputs, also when some captures were held back by the gear check. Results are unchanged.
+
+## 1.31.1
+
+- Internal (#333): deepskyproc's and cometproc's stacks share one per-frame loop, `stack.accumulate`, with options for cometproc's needs (`transform`, `patterns`, `exclusions`, `noise_floor`, the animation sums); the frame's exclusions (`stack.exclusion`) moved here from cometproc. Both stacks' sums are the same to the bit (checked on made-up frames, whole and in bands, and cometproc's synthetic run compared file by file). Results are unchanged.
+
+## 1.31.0
+
+- **Local normalization per frame** (#331), new module `localnorm` and setting `stack.local_normalization`: "off" (the default, as before), "plane", "quadratic" or "smooth". While each frame is measured its sky is kept per colour in cells of 64 x 64 pixels (medians, so the stars drop out); after registration the reference's cells are read where the frame's land, the difference from the frame (scaled by its brightness factor) is fitted by the chosen surface (the nebula cancels in it), and that surface takes the place of the single offset per colour when the frame is stacked, plain or drizzled. A gradient that moves during the night (the Moon rising, twilight) then averages out instead of leaving a trace. Each frame's row in `report.json` gains `ln_spread` (how much its gradient differed from the reference's, as a share of the sky), the report a `local_normalization` summary, and the log a line. Results change only with the setting on.
+
+## 1.30.0
+
+- **A synthetic flat when there are no flats** (#330), new module `synthflat` and setting `calibrate.synthetic_flat` (off by default). For a light group with no flat, up to 15 lights are calibrated without one, each colour's sky taken as block medians (the stars left out) and the frames' median taken; the sky is fitted in logarithms by a plane (the gradient, left for the finish) plus a bowl around a centre near the middle (the vignetting), and the bowl becomes the group's flat, `calibration/flat_synthetic_<group>.npy` with its preview. It is approximate: it corrects the fall-off toward the corners, not dust. It isn't used when the corners fall off by under 2 % or over 70 %, or when the fit misses the sky by more than about 3 % (a nebula filling the field); the note says why. `calibration.json` → `synthetic_flat` and the group's notes, the log line ("flat synthetic (approximate)"), each stack's `report.json` → `flat` ("flat", "synthetic" or "none", new) and `stacks.csv`'s notes say when it was used. Results change only with the setting on.
+
+## 1.29.0
+
+- **Field flatness** (#329), new module `flatness`: how evenly sharp the stars are across a stack. The field is split into 5 x 5 zones, the stars found in each (up to 1500 in all), and each zone's median star size and elongation kept. A fit of star size over the field names **tilt** (stars growing toward one side, with the side: "stars toward the top-left are 28 % larger than toward the bottom-right") and **field curvature** (growing toward every corner alike, as when the back focus of a flattener or reducer is off) once either reaches 15 %; it states the pattern only, not which screw to turn. `stack_group` writes `flatness.png` (the zones as a heat map with an arrow toward the larger stars), `flatness_corners.jpg` (the corners, the edges' middles and the centre at full size in a 3 x 3 tile, as PixInsight's AberrationInspector shows) and `report.json` → `flatness`, and logs one line per stack. A stack covering under 60 % of the field, or with fewer than 30 measurable stars, gets a note instead. Only reports: the stacks are unchanged.
+
+## 1.28.2
+
+- Three older CHANGELOG entries that described particular captures (two telescope stacks and one set of eclipse frames) are reworded to say only what changed; no code or result changes (#141).
+
+## 1.28.1
+
+- **Fix** ([#50](https://github.com/mayersjd/AstroProc/issues/50)): on Windows, a stand-in program (`astrocore.standin`, used by the tests in place of ASTAP and StarNet) now starts when Python or the folder has characters outside ASCII in its path, also hidden (`CREATE_NO_WINDOW`, as plate solving starts ASTAP). Its `.cmd` file holds only ASCII: it finds its script beside itself and names such a Python by its short path, or through an environment variable. Results are unchanged.
+
+## 1.28.0
+
+- `astrocore.lucky.teach`: references made from hand-processed pictures for the Sun and Moon tools (each tool's `fit` command, from `discargs.add_fit_parser`): the settings of the tool's own finish that reproduce a hand-made picture best, averaged per kind of light, and `with_reference` to start a capture's finish from them (#321, #324).
+
+## 1.27.183
+
+- The finish's noise reduction, sky model and stretch let go of each working frame as soon as they are done with it and work in place where that changes no number, so on a large sensor they hold about a third as much memory (noise reduction 200 → 74 bytes a pixel, sky model 108 → 29, stretch 105 → 57); the pictures are the same, to the bit (part of #328).
+
 ## 1.27.182
 
 - Finding hot pixels without a dark keeps its lights in a temporary file when they would take more than a quarter of the free memory, so large sensors hold about four frames in memory instead of nineteen; the hot pixels found are the same (part of #328).
@@ -1154,8 +1202,8 @@ Fix: a placeholder focal length with no lens. Nothing else changes.
 
 - **A placeholder focal length with no lens is not a lens**: a camera with a telescope on a
   T-ring still writes a FocalLength (a Canon EOS DSLR writes 50), with an empty `LensModel` and an
-  all-zero `LensSpecification`. `read_exif` read it as a 50 mm lens, so the 2024 eclipse frames
-  (the Moon 1017 px across, where 50 mm gives 56 px) matched no gear setup and the gear check
+  all-zero `LensSpecification`. `read_exif` read it as a 50 mm lens, so eclipse frames through a
+  telescope (a Moon about 1000 px across, where 50 mm gives 56 px) matched no gear setup and the gear check
   paused. `focal_mm` is now left out when the file has a LensModel or LensSpecification tag and
   both are empty (`frames.lens_reported`), in both readers (exifread and astrocore's own); a file
   with neither tag (older bodies, phones) keeps its FocalLength, as nothing says it has no lens.
@@ -1615,8 +1663,8 @@ uses them), outputs unchanged.
 - `finish.deband(..., local=True)`: banding whose level changes along the line (a DSLR's rows
   drifting from one side to the other; undithered frames that drifted along the rows keep it in
   the stack) is measured in windows of ~1/16 of the line and removed while it stands out from the
-  same measurement along the diagonals. Report: `banding.rows_local`. On the M45 telescope stack
-  (83 x 3 s, drifted 690 px along the rows) the rows' leftover level fell from 4.5x to 2.9x the
+  same measurement along the diagonals. Report: `banding.rows_local`. On a stack of short
+  undithered frames that drifted several hundred pixels along the rows, the rows' leftover level fell from 4.5x to 2.9x the
   noise (a whole-row offset alone: 4.5x, from 6.8x).
 - `stars.detect(..., noise_in_valid=False)`: with `noise_in_valid=True` the noise is measured
   inside `valid` only. With less than half the image usable, the zeros outside made the noise
@@ -1647,8 +1695,8 @@ uses them), outputs unchanged.
   are 10); `choose_balance(..., dark_stars=)` judges "few" by them. `ColourBook` trusts a balance
   only with 40 dark-sky stars (`dark_stars` in new rows; rows from before need 150 stars), and
   `camera_reference` offers the balance the same camera gave with its other optics when this
-  optics has none -- on the M42 telescope stack the 72 stars, most inside the nebula, had asked
-  for red x0.54 blue x0.86 (a teal core; and through the Pleiades, cyan stars).
+  optics has none -- a balance from stars mostly inside a nebula had halved red and cut
+  blue (a teal core, and cyan stars across the field).
   `star_balance_ex` also returns the dark-sky count.
 
 ## 0.10.0

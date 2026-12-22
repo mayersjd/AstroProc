@@ -115,6 +115,31 @@ def build_parser(c: DiscCli) -> argparse.ArgumentParser:
     return p
 
 
+def add_fit_parser(p: argparse.ArgumentParser, tool: str, lights: tuple) -> argparse.ArgumentParser:
+    """`<tool> fit STACK RESULT` (astrocore.lucky.teach.run_fit) added to a tool's parser."""
+    sub = next(a for a in p._actions if isinstance(a, argparse._SubParsersAction))
+    fi = sub.add_parser("fit", help="learn a look from a stack and the picture made from it by hand",
+                        description="Measures one pair: a stack (stack_linear.tif from a run, or another "
+                                    "unsharpened stack) and the hand-made picture of it (same scale and "
+                                    "orientation, not turned to north; a crop is fine). Writes a reference file, "
+                                    "or adds the pair to it when it exists. Use it with "
+                                    "--set finish.reference=FILE (or in a settings file).")
+    fi.add_argument("stack", metavar="STACK", help="the stack (TIF/PNG/FITS)")
+    fi.add_argument("result", metavar="RESULT", help="the picture made from that stack by hand")
+    fi.add_argument("--light", choices=list(lights), default=lights[0],
+                    help=f"the kind of light the pair is (a reference holds settings for each; default {lights[0]})")
+    fi.add_argument("--noise", metavar="FILE",
+                    help="the stack's noise (default: noise_linear.tif next to the stack, when there is one)")
+    fi.add_argument("--out", metavar="FILE",
+                    help=f"the reference file (default: {tool}_reference.json next to the result)")
+    fi.add_argument("--name", metavar="TEXT", help="what the reference is (telescope, camera, who made it)")
+    fi.add_argument("--config", metavar="FILE", help="JSON settings file")
+    fi.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
+    fi.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
+                    help="change one setting (repeatable; the value is JSON, else text)")
+    return p
+
+
 def settings(c: DiscCli, args, load_config) -> dict:
     """The settings: the config file, then the options, then --set."""
     from ..settings import apply_sets

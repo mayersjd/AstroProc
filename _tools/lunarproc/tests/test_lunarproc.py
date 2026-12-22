@@ -169,7 +169,13 @@ def test_list_on_an_empty_library_says_what_it_looks_for(tmp_path):
     assert next(e for e in ev if e["event"] == "items")["items"] == []
 
 
-SAMPLE_SER = HERE.parents[1] / "sample_data" / "library" / "Moon/2026-05-26/moon_0200.ser"
+@pytest.fixture(scope="module")
+def sample_ser(tmp_path_factory) -> Path:
+    """The sample library's capture, made for these tests: the library isn't kept in the repository (#336)."""
+    lib = tmp_path_factory.mktemp("sample") / "library"
+    subprocess.run([sys.executable, str(HERE.parents[1] / "sample_data" / "make_sample_data.py"), "--out", str(lib),
+                    "--only", "moon"], check=True, capture_output=True)
+    return lib / "Moon/2026-05-26/moon_0200.ser"
 
 
 def _cut_short(ser: Path, dst: Path, keep: int) -> Path:
@@ -183,10 +189,10 @@ def _cut_short(ser: Path, dst: Path, keep: int) -> Path:
     return dst
 
 
-def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path):
+def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path, sample_ser):
     """A SER that ends before its header's frame count, as after a crash or a full disk (#109): the
     frames that are there are stacked, and the report and the log say the capture was cut short."""
-    short = _cut_short(SAMPLE_SER, tmp_path / "cut.ser", 12)
+    short = _cut_short(sample_ser, tmp_path / "cut.ser", 12)
     out = tmp_path / "out"
     env = dict(os.environ, ASTRO_GEAR=str(HERE.parents[1] / "sample_data" / "sample_gear.json"),
                ASTRO_SITE=str(HERE.parents[1] / "sample_data" / "sample_site.json"), PYTHONUTF8="1")

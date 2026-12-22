@@ -140,6 +140,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `ring/ring_natural.jpg`, `ring_enhanced.jpg`, `beads_C2.jpg`, `beads_C3.jpg` | An annular eclipse's ring of fire and beads |
 | `composite/phases_sky.jpg` | The phases along the Sun's real track across your sky |
 | `composite/phases_arc.jpg` | The phases on an arc around the centre |
+| `composite/phases_shadow.jpg` | A lunar eclipse's Moons against Earth's shadow, drawing the umbra's edge |
 | `timelapse/*_stepping.mp4` and `.gif` | Photographs only, the gaps between bursts cut out |
 | `timelapse/*_smooth.mp4` and `.gif` | An even clock, with frames rendered where no photograph is near |
 
@@ -334,6 +335,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `composite.layouts` | `["sky", "arc"]` | Sky: suns along the Sun's track across the sky. arc: suns in an arc around totality. Choices: `["sky", "arc"]`, `["sky"]`, `["arc"]`. |
 | `composite.orientation` | `"zenith"` | Zenith: as seen, zenith up. north: celestial north up. camera: as the camera was turned. Choices: `"zenith"`, `"north"`, `"camera"`. |
 | `composite.lunar_brightness` | `"each"` | Lunar eclipse: each phase shown as its own HDR picture (each), or all on one brightness scale so the Moon darkens as it did (true). Choices: `"each"`, `"true"`. |
+| `composite.lunar_shadow` | `"outline"` | Lunar eclipse: one more composite with each Moon where it was against the centre of Earth's shadow, north up and on one brightness scale, so the dark parts draw the umbra's outline; with the umbra drawn as a circle (outline), without it (plain), or not made (off). Choices: `"outline"`, `"plain"`, `"off"`. |
 | `composite.centre` | `"auto"` | Auto: the HDR corona (total eclipse), the ring of fire (annular), the greatest-eclipse phase (partial only) or mid-totality (lunar) in the centre. none: leave it out. Choices: `"auto"`, `"none"`. |
 | `composite.colour` | `"orange"` | Colour of the Sun's disc in the partial phases. Choices: `"orange"`, `"yellow"`, `"white"`. |
 | `composite.disk_radius_px` | `200` | The Sun's radius in the composites, pixels. |
@@ -363,6 +365,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `timelapse.step_dissolve_frames` | `3` | Stepping version: video frames dissolving into the next stack (0 = hard cut). |
 | `timelapse.frames_per_step` | `6` | Photographs stacked into each short stack (less noise, less detail in motion). |
 | `timelapse.centre_stack_s` | `4.0` | Annular eclipse: ring-of-fire and contact frames taken within this many seconds are stacked together (the ring changes quickly near the contacts). |
+| `timelapse.lunar_model` | `true` | Lunar eclipse, smooth version: between the photographs, draw Earth's shadow where it was at each instant, from a model of the shadow fitted to the photographs (the frames are marked as rendered). Off: each photo is held and dissolves into the next. |
+| `timelapse.lunar_photo_hold` | `0.15` | Lunar eclipse, smooth version with the shadow model: each photograph is shown for this fraction of the time to its neighbours on either side, then the model's frames take over. |
 | `timelapse.lunar_dissolve` | `0.25` | Lunar eclipse, smooth version: each photo is held and dissolves into the next over this fraction of the time between them (1 = a continuous cross-fade). |
 | `timelapse.max_steps_per_burst` | `4` | A burst of partial-phase frames gives at most this many stacks. |
 | `timelapse.burst_gap_s` | `30` | Frames further apart than this many seconds start a new burst. |

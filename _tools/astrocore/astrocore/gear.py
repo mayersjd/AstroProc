@@ -159,6 +159,33 @@ def normalise(data: dict) -> dict:
     g["version"] = VERSION
     return g
 
+BACKUPS = 5          # copies of the file kept in _backup beside it, the newest (#29)
+
+
+def _back_up(p: Path, keep: int = BACKUPS) -> Path | None:
+    """Before a save: the file as it was, copied into the _backup folder beside it with the time in its name, so a
+    bad edit can be undone by hand; only the newest `keep` copies stay (#29). None when there was no file yet, it
+    is the same as the newest copy, or the copy couldn't be made (the save goes on: it never depends on this).
+    The same in gear.py and site.py, which AstroProc loads on their own, standard library only."""
+    import datetime as _dt
+    if not p.is_file():
+        return None
+    folder = p.parent / "_backup"
+    pattern = f"{p.stem}-*{p.suffix}"
+    try:
+        old = p.read_bytes()
+        copies = sorted(folder.glob(pattern))
+        if copies and copies[-1].read_bytes() == old:
+            return None
+        folder.mkdir(exist_ok=True)
+        dest = folder / f"{p.stem}-{_dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}{p.suffix}"
+        dest.write_bytes(old)
+        for gone in sorted(folder.glob(pattern))[:-keep]:
+            gone.unlink()
+    except OSError:
+        return None
+    return dest
+
 
 def save(gear: dict, path: str | Path | None = None) -> Path:
     """Check and write the gear file (atomically). Raises ValueError listing the problems."""
@@ -173,6 +200,7 @@ def save(gear: dict, path: str | Path | None = None) -> Path:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(g, f, indent=2, ensure_ascii=False)
             f.write("\n")
+        _back_up(p)
         os.replace(tmp, p)
     except BaseException:
         try:

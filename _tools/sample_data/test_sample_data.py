@@ -44,7 +44,7 @@ def test_sample_library_builds(tmp_path):
     for rel in EXPECTED:
         assert (lib / rel).is_file(), rel
     assert (tmp_path / "sample_gear.json").is_file() and (tmp_path / "sample_site.json").is_file()
-    assert sum(f.stat().st_size for f in lib.rglob("*") if f.is_file()) < 26e6     # stays small
+    assert sum(f.stat().st_size for f in lib.rglob("*") if f.is_file()) < 120e6    # made on first use, not stored: a few tens of MB
     gear = json.loads((tmp_path / "sample_gear.json").read_text(encoding="utf-8"))
     assert {"Sample eclipse", "Sample 200 mm lens"} <= {s["name"] for s in gear["setups"]}
     site = json.loads((tmp_path / "sample_site.json").read_text(encoding="utf-8"))
@@ -81,3 +81,27 @@ def test_a_sample_run_on_a_copy_uses_the_sample_gear_and_site():
     here = Path(run_samples.__file__).resolve().parent
     assert Path(env["ASTRO_GEAR"]) == here / "sample_gear.json" and Path(env["ASTRO_GEAR"]).is_file()
     assert Path(env["ASTRO_SITE"]) == here / "sample_site.json" and Path(env["ASTRO_SITE"]).is_file()
+
+
+def test_made_on_first_use_only_what_a_tool_uses(tmp_path):
+    """The library isn't kept in the repository (#336): a tool's sample run makes only its own target, once, and
+    a library made with an older recipe is made again, keeping the results of runs on it."""
+    import make_sample_data as M
+    lib = tmp_path / "library"
+
+    def make(*args):
+        return subprocess.run([sys.executable, str(HERE / "make_sample_data.py"), "--out", str(lib), *args],
+                              check=True, capture_output=True, text=True).stdout
+
+    make("--for", "lunarproc", "--if-missing")
+    assert (lib / "Moon/2026-05-26/moon_0200.ser").is_file() and not (lib / "Sun").exists()
+    assert M.made(lib) == {"moon"} and not (tmp_path / "sample_gear.json").exists()   # the gear file needs them all
+    first = (lib / "Moon/2026-05-26/moon_0200.ser").stat().st_mtime_ns
+    assert "already made" in make("--for", "lunarproc", "--if-missing")
+    assert (lib / "Moon/2026-05-26/moon_0200.ser").stat().st_mtime_ns == first
+    make("--only", "sun", "--if-missing")
+    assert M.made(lib) == {"moon", "sun"} and (lib / "Moon").is_dir()
+    (lib / "_processed" / "Moon").mkdir(parents=True)
+    (lib / M.STAMP).write_text(json.dumps({"recipe": M.RECIPE - 1, "parts": ["moon", "sun"]}))
+    make("--for", "lunarproc", "--if-missing")
+    assert M.made(lib) == {"moon"} and not (lib / "Sun").exists() and (lib / "_processed" / "Moon").is_dir()

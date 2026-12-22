@@ -8,10 +8,14 @@ across it.
   stepping   every moment (bracket) in turn: shown for `step_hold_frames`,
              dissolving into the next over `step_dissolve_frames`.
   smooth     an even clock from the first moment to the last
-             (`partial_seconds` + `totality_seconds` of video): each moment is held
-             around its own time and dissolves into the next over
-             `lunar_dissolve` of the gap between them (blending two photos taken
-             minutes apart would show the shadow's edge twice).
+             (`partial_seconds` + `totality_seconds` of video). Each photograph is
+             held for `lunar_photo_hold` of the gap on either side of its time; in
+             between, the shadow is drawn where the ephemeris puts it, from a model
+             fitted to the photographs (shadowmodel.py, #320), and those frames are
+             marked as rendered. Without the camera's clock and angle, or with
+             `lunar_model` off, each photo is held and dissolves into the next over
+             `lunar_dissolve` of the gap instead (blending two photos taken minutes
+             apart would show the shadow's edge twice).
 
 Each moment is its own HDR picture (`composite.lunar_brightness` "each": the
 Moon stays visible through totality) or all share one scale ("true").
@@ -22,6 +26,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 from pathlib import Path
 
 import cv2
@@ -31,6 +36,8 @@ from astrocore import sunmoon as ephem
 from .composite import _cam_time, display_matrix, local_time
 from astrocore.events import Reporter
 from .lunar import load_store, moment_levels, tone
+from . import imaging as im
+from . import shadowmodel
 from .sessions import resolve_composite, resolve_lunar
 from .timelapse import VideoSink, _overlay
 
@@ -116,6 +123,85 @@ def _tiles(moms: list[dict], lrep: dict, settings: dict, view: dict) -> list:
     return tiles
 
 
+def model_inputs(moms: list[dict], lrep: dict, view: dict) -> dict:
+    """What the shadow model is fitted to: every moment as a linear crop of the video frame around the Moon
+    (as _tiles places it, before toning), its x map (shadowmodel.shadow_x) and its brightness levels."""
+    W, H, r_out, cam = view["W"], view["H"], view["r_out"], view["cam"]
+    n = 2 * int(math.ceil(1.05 * r_out + 3))
+    yy, xx = np.indices((n, n), dtype=np.float32)
+    disc = np.hypot(xx - n / 2, yy - n / 2) < r_out + 2       # the whole disc and its soft limb, as the photos have it
+    wb = np.array(lrep["white_balance"], np.float32)
+    lins, xs, levels = [], [], []
+    for m in moms:
+        z = load_store(m["store"])
+        a = m["_mat"] * (r_out / z["r"])
+        t = np.array([n / 2, n / 2]) - a @ np.array(z["centre"], np.float64)
+        lins.append(cv2.warpAffine(z["rad"].astype(np.float32), np.hstack([a, t[:, None]]).astype(np.float32),
+                                   (n, n), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT))
+        xs.append(shadowmodel.shadow_x(shadowmodel.sky_offsets(n, r_out, m["_mat"],
+                                                               display_matrix(cam, m["t_utc"], "north", 0.0)),
+                                       m["t_utc"]))
+        levels.append(moment_levels(z["rad"] * wb, z["centre"], z["r"]))
+    return {"n": n, "disc": disc, "lins": lins, "xs": xs, "levels": levels, "wb": wb,
+            "origin": (int(W / 2 - n / 2), int(H / 2 - n / 2))}
+
+
+def _model_renderer(moms: list[dict], lrep: dict, settings: dict, view: dict, rep: Reporter):
+    """A function giving the smooth version's frame (uint8, video-sized) drawn from the shadow model at a
+    time between moments a and b, or None when there is nothing to fit it to."""
+    ts, cs, ls = settings["timelapse"], settings["composite"], settings["lunar"]
+    if not ts.get("lunar_model", True):
+        return None, None
+    if view["cam"] is None or any(m["t_utc"] is None for m in moms):
+        rep.info("timelapse: the shadow between moments needs the camera's clock and angle; photos dissolve "
+                 "instead")
+        return None, None
+    inp = model_inputs(moms, lrep, view)
+    model = shadowmodel.fit(inp["lins"], inp["xs"], inp["disc"])
+    if model is None:
+        rep.info("timelapse: no moment shows the Moon outside the penumbra, so the shadow can't be modelled; "
+                 "photos dissolve instead")
+        return None, None
+    n, (ox, oy), W, H, r_out = inp["n"], inp["origin"], view["W"], view["H"], view["r_out"]
+    true_scale = cs.get("lunar_brightness", "each") == "true"
+    g_hi = max(h for h, _ in inp["levels"])
+    g_lo = min(lo for _, lo in inp["levels"])
+    secs = np.array([(m["t_utc"] - moms[0]["t_utc"]).total_seconds() for m in moms])
+
+    def render(t, a_: int, b: int, w: float) -> np.ndarray:
+        mat = _tile_matrix(view["mode"], view["cam"], {"t_utc": t}, view["site"], view["q_fix"])
+        x = shadowmodel.shadow_x(shadowmodel.sky_offsets(n, r_out, mat, display_matrix(view["cam"], t, "north", 0.0)),
+                                 t)
+        gain = float(np.interp((t - moms[0]["t_utc"]).total_seconds(), secs, model.gains))
+        lin = model.render(x, gain)
+        if true_scale:
+            hi, lo = g_hi, g_lo
+        else:                                    # between the two photos' own levels, so they meet them
+            (ha, la), (hb, lb) = inp["levels"][a_], inp["levels"][b]
+            hi, lo = ha ** (1 - w) * hb ** w, max(la, 1e-12) ** (1 - w) * max(lb, 1e-12) ** w
+        img = tone(lin, (n / 2, n / 2), r_out, inp["wb"], float(ls["shadow_level"]), float(ls["saturation"]),
+                   hi=hi, lo=lo)
+        frame = np.zeros((H, W, 3), np.float32)
+        frame[oy:oy + n, ox:ox + n] = img
+        return frame
+
+    stats = {"gains": [round(v, 3) for v in model.gains],
+             "umbra_light": [round(float(v), 4) for v in model.profile[0]],
+             "moments": len(moms)}
+    left = float(im.luminance(model.profile[:1][None])[0, 0])
+    rep.info(f"timelapse: shadow model fitted to {len(moms)} moments; the umbra's centre keeps {left:.2%} of the "
+             "sunlit Moon's light")
+    return render, stats
+
+
+def _model_weight(w: float, hold: float, fade: float = 0.1) -> float:
+    """How much of a smooth frame at fraction w of the gap between two photos is the model: none within
+    `hold` of either photo, all of it from `fade` further in."""
+    up = min(max((w - hold) / fade, 0.0), 1.0)
+    down = min(max(((1 - hold) - w) / fade, 0.0), 1.0)
+    return min(up, down)
+
+
 def _info_at(t_utc, cam_t, gen: dict, tz_h, ecl: dict) -> dict:
     if t_utc is None:
         return {"time": cam_t.strftime("%H:%M:%S") + " (camera)", "phase": ""}
@@ -181,18 +267,30 @@ def _write_version(version: str, entries: list[tuple], tiles: list, moms: list[d
     sink = VideoSink(mp4, (W, H), fps, gif, int(ts["gif_width"]), int(ts["gif_fps"]),
                      out / f"frames_{version}" if ts["frame_images"] else None)
     tl = []
+    render = ctx.get("render") if version == "smooth" else None
+    n_render = 0
     for k, (a_, b, w, tu, tc) in enumerate(entries):
-        w, rgb = _blend(tiles, a_, b, w, version, ts)
+        mw = _model_weight(w, float(ts["lunar_photo_hold"])) if (render and a_ != b and tu is not None) else 0.0
+        if mw > 0:
+            photo = tiles[a_ if w < 0.5 else b].astype(np.float32) / 255
+            rgb = render(tu, a_, b, w) if mw >= 1 else (1 - mw) * photo + mw * render(tu, a_, b, w)
+        elif render:
+            rgb = tiles[a_ if w < 0.5 else b].astype(np.float32) / 255
+        else:
+            w, rgb = _blend(tiles, a_, b, w, version, ts)
         inf = _info_at(tu, tc, ctx["gen"], ctx["tz_h"], ctx["ecl"])
+        inf["rendered"] = mw >= 0.5
+        n_render += inf["rendered"]
         img8 = _overlay(_frame8(rgb), inf, ts["overlay"], H)
         sink.write(img8)
         tl.append({"frame": k, "moments": [moms[a_]["idx"], moms[b]["idx"]], "w": round(w, 3),
                    "t": tu.isoformat(timespec="seconds") if tu else None, "camera_time": tc.isoformat(timespec="seconds"),
-                   "text": inf})
+                   "text": inf, "rendered": inf["rendered"]})
         if k % 50 == 0:
             rep.progress(k + 1, len(entries), f"writing {version} video", every_s=2)
     files = ([str(mp4)] if mp4 else []) + sink.close()
-    video = {"frames": len(entries), "seconds": round(len(entries) / fps, 1), "codec": sink.codec}
+    video = {"frames": len(entries), "seconds": round(len(entries) / fps, 1), "codec": sink.codec,
+             "rendered_frames": n_render}
     return files, tl, video
 
 
@@ -223,8 +321,10 @@ def run_lunar_timelapse(session_out: Path, settings: dict, reporter: Reporter | 
     view = {"W": W, "H": H, "r_out": float(ts["sun_radius"]) * H, "mode": mode, "cam": cam, "site": site,
             "q_fix": q_fix}
     tiles = _tiles(moms, lrep, settings, view)
+    render, model_stats = (_model_renderer(moms, lrep, settings, view, rep) if "smooth" in ts["versions"]
+                           else (None, None))
     ctx = {"ts": ts, "out": out, "W": W, "H": H, "fps": fps, "gen": gen, "tz_h": clock.get("assumed_zone_hours", 0),
-           "ecl": ecl}
+           "ecl": ecl, "render": render}
 
     files, timeline, videos = [], {}, {}
     for version in ts["versions"]:
@@ -234,6 +334,6 @@ def run_lunar_timelapse(session_out: Path, settings: dict, reporter: Reporter | 
         rep.info(f"{version}: {len(entries)} frames ({len(entries) / fps:.1f} s)")
     (out / "timeline.json").write_text(json.dumps(timeline, indent=1), encoding="utf-8")
     report = {"status": "ok", "kind": "lunar", "videos": videos, "files": files, "moments": len(moms),
-              "orientation": mode, "size": [W, H], "fps": fps}
+              "orientation": mode, "size": [W, H], "fps": fps, "shadow_model": model_stats}
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report

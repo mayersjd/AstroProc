@@ -9,8 +9,8 @@
    ],
    "pixel_um": 3.75,
    "pixels": [
-    240,
-    200
+    800,
+    600
    ],
    "colour": false
   },
@@ -22,8 +22,8 @@
    ],
    "pixel_um": 3.75,
    "pixels": [
-    240,
-    200
+    800,
+    600
    ],
    "colour": false
   },
@@ -72,19 +72,19 @@
    "name": "Sample 50 mm scope (Sun)",
    "kind": "telescope",
    "aperture_mm": 25,
-   "focal_mm": 50.3
+   "focal_mm": 194.9
   },
   {
    "name": "Sample 50 mm scope (Moon)",
    "kind": "telescope",
    "aperture_mm": 25,
-   "focal_mm": 52.7
+   "focal_mm": 204.1
   },
   {
    "name": "Sample planet scope",
    "kind": "telescope",
    "aperture_mm": 150,
-   "focal_mm": 860.0
+   "focal_mm": 2655
   },
   {
    "name": "Sample 300 mm lens",

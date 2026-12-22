@@ -13,7 +13,6 @@ No Qt here: the window draws the tour (ui/tour.py); this decides what it says an
 from __future__ import annotations
 
 import re
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,8 +21,8 @@ SEEN_KEY = "tour_seen"                       # in AstroProc's settings
 DOCS_SITE = "https://mayersjd.github.io/AstroProc/"
 
 # what a step points at: None (the middle of the window), "tools" (the tool list), "progress" (the run panel),
-# "run-buttons" (the Run tab's Run now and Add to queue) or "tab:<title>" (one of the main tabs, which the tour
-# also switches to)
+# "run-buttons" (the Run tab's Run now and Add to queue), "tab:<title>" (one of the main tabs, which the tour
+# also switches to) or "menu:<title>" (one of the menu bar's menus)
 
 
 @dataclass(frozen=True)
@@ -45,7 +44,7 @@ STEPS: tuple[Step, ...] = (
          "AstroProc finds your astro photos, keeps the sharpest, corrects them for your camera and optics, adds "
          "them together into one cleaner picture and finishes it, by itself. This short tour shows you around "
          "the window; it takes about a minute.\n\nUse **Next** or the arrow keys. "
-         "**Skip tour** (Esc) closes it, and **Take the tour** in the **Help** tab brings it back.",
+         "**Skip tour** (Esc) closes it, and **Take the tour** in the **Help** menu brings it back.",
          (GUIDE, ""), "The user guide"),
     Step("tools", "tools", "Pick a tool",
          "Each tool processes one kind of target: deep sky, planets, comets, eclipses, the Sun and the Moon, plus "
@@ -75,7 +74,7 @@ STEPS: tuple[Step, ...] = (
          (GUIDE, "6. Find and read the results"), "Find and read the results"),
     Step("planner", "tab:Planner", "Plan a night",
          "What to shoot and when: which targets are up tonight, how they fit your camera's frame, and the "
-         "eclipses and comets to come.",
+         "eclipses and comets to come. Pick the planner in the tool list to use this tab.",
          ("_tools/astroplan/README.md", ""), "The planner"),
     Step("gear", "tab:Gear", "Your gear",
          "Add your camera and your telescope or lens once, then put them together as setups. The tools use "
@@ -85,22 +84,22 @@ STEPS: tuple[Step, ...] = (
          "Where you observe from. The tools and the planner use it for where things are in the sky and when. "
          "It is kept on this computer only.",
          (WINDOW, "The Site tab"), "The AstroProc window"),
-    Step("help", "tab:Help", "Help (F1)",
-         "The user guide and every tool's README, readable here without the internet. The same pages are on the "
-         "docs website, with search. If something goes wrong, **Check setup** in the toolbar finds the cause "
-         "and says how to fix it.",
+    Step("help", "menu:Help", "Help (F1)",
+         "The user guide and every tool's README, readable in AstroProc without the internet, from the **Help** "
+         "menu. The same pages are on the docs website, with search. If something goes wrong, **Check setup** "
+         "in the **Tools** menu finds the cause and says how to fix it.",
          (GUIDE, "7. If something goes wrong"), "If something goes wrong"),
     Step("finish", None, "Try it on the sample library",
-         "AstroProc comes with a small synthetic photo library to practise on. **Try the sample** runs "
-         "{tool} on it: in a copy kept in AstroProc's own folder, with the sample's own gear and site, so your "
+         "AstroProc comes with a small synthetic photo library to practise on. **Try the sample** makes its "
+         "frames in AstroProc's own folder and runs {tool} on them, with the sample's own gear and site, so your "
          "photo library, gear and site are not touched. It takes a minute or two, and the Results tab opens "
-         "when it's done.\n\n**Take the tour** in the **Help** tab shows this tour again.",
+         "when it's done.\n\n**Take the tour** in the **Help** menu shows this tour again.",
          (GUIDE, "1. Try the sample library"), "Try the sample library"),
 )
 
 WELCOME_UPDATE = Step("welcome", None, "New in AstroProc",
                       "AstroProc has something new since you last took the tour. Here it is; **Take the tour** in "
-                      "the **Help** tab shows the whole tour.\n\nUse **Next** or the arrow keys, or **Skip tour** (Esc).",
+                      "the **Help** menu shows the whole tour.\n\nUse **Next** or the arrow keys, or **Skip tour** (Esc).",
                       (GUIDE, ""), "The user guide")
 
 # the tools the sample run may use, best first: quick, and with a picture worth looking at
@@ -176,13 +175,26 @@ def sample_env(tools_dir: Path) -> dict:
 
 
 def sample_problem(tools_dir: Path) -> str:
-    """Why the sample can't run from this tools folder, or ""."""
+    """Why the sample can't run from this tools folder, or "". The library itself is made when it is first
+    needed (#336), by make_sample_data.py."""
     d = sample_dir(tools_dir)
-    missing = [p.name for p in (d / "library", d / "sample_gear.json", d / "sample_site.json") if not p.exists()]
+    missing = [p.name for p in (d / MAKER, d / "sample_gear.json", d / "sample_site.json") if not p.exists()]
     if missing:
-        return (f"The sample library isn't in this tools folder ({', '.join(missing)} missing from {d}). A "
-                f"download or a clone of AstroProc has it in _tools/sample_data.")
+        return (f"The sample isn't in this tools folder ({', '.join(missing)} missing from {d}). A download or a "
+                f"clone of AstroProc has it in _tools/sample_data.")
     return ""
+
+
+MAKER = "make_sample_data.py"          # makes the sample library's frames, with fixed seeds (#336)
+
+
+def sample_make_argv(tools_dir: Path, tool, dest: Path) -> list[str] | None:
+    """The command that makes the frames the tool's sample run uses in `dest`, unless they are there already:
+    with the tool's own Python, which has what the maker needs. None when the tool has no Python of its own."""
+    py = getattr(getattr(tool, "launcher", None), "python", None)
+    if not py:
+        return None
+    return [*py, str(sample_dir(tools_dir) / MAKER), "--out", str(dest), "--for", tool.name, "--if-missing"]
 
 
 def sample_tool(tools: dict):
@@ -197,21 +209,3 @@ def sample_tool(tools: dict):
 # the sample run's settings: its stars are invented, so plate solving can't match them to a catalogue, and with
 # ASTAP installed every sample run ended with a "not solved" warning (#476)
 SAMPLE_CONFIG = {"platesolve": {"enabled": False}}
-
-
-def prepare_sample(tools_dir: Path, dest: Path) -> Path:
-    """Copy the sample library to `dest` (AstroProc's own folder) and return it. Frames are copied once and
-    kept; a copy left half-made is finished. Earlier results (_processed) stay where they are."""
-    src = sample_dir(tools_dir) / "library"
-    dest = Path(dest)
-    for f in src.rglob("*"):
-        rel = f.relative_to(src)
-        if rel.parts and rel.parts[0] == "_processed":       # a sample run from the command line wrote here
-            continue
-        out = dest / rel
-        if f.is_dir():
-            out.mkdir(parents=True, exist_ok=True)
-        elif not out.exists() or out.stat().st_size != f.stat().st_size:
-            out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(f, out)
-    return dest

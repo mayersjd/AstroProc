@@ -107,24 +107,34 @@ for s in [*T.STEPS, T.WELCOME_UPDATE]:
 check(all("{tool}" not in s.text for s in T.STEPS[:-1]) and "{tool}" in T.STEPS[-1].text,
       "only the last step names the sample's tool")
 
-# ---------------------------------------------------------------- the sample: copied, and the job keeps its files
+# ---------------------------------------------------------------- the sample: made on first use (#336)
 tmp = Path(tempfile.mkdtemp(prefix="tourcheck_"))
 fake_tools = tmp / "fake" / "_tools"
-(fake_tools / "sample_data" / "library" / "M1" / "2026-01-01").mkdir(parents=True)
-(fake_tools / "sample_data" / "library" / "M1" / "2026-01-01" / "a.fits").write_bytes(b"x" * 10)
-(fake_tools / "sample_data" / "library" / "_processed" / "old").mkdir(parents=True)
+(fake_tools / "sample_data").mkdir(parents=True)
+(fake_tools / "sample_data" / T.MAKER).write_text("")
 check("sample_gear.json" in T.sample_problem(fake_tools), "a tools folder without the sample's gear file says so")
 for f in ("sample_gear.json", "sample_site.json"):
     (fake_tools / "sample_data" / f).write_text("{}")
-check(T.sample_problem(fake_tools) == "", "a complete sample is ready")
-dest = T.prepare_sample(fake_tools, tmp / "home" / "sample" / "library")
-check((dest / "M1" / "2026-01-01" / "a.fits").read_bytes() == b"x" * 10 and not (dest / "_processed").exists(),
-      "the frames are copied, an earlier command-line run's results aren't")
-(dest / "_processed").mkdir()
-mtime = (dest / "M1" / "2026-01-01" / "a.fits").stat().st_mtime_ns
-T.prepare_sample(fake_tools, dest)
-check((dest / "M1" / "2026-01-01" / "a.fits").stat().st_mtime_ns == mtime and (dest / "_processed").exists(),
-      "a second time copies nothing and keeps the sample's results")
+check(T.sample_problem(fake_tools) == "", "a complete sample is ready, with no library made yet")
+(fake_tools / "sample_data" / T.MAKER).unlink()
+check(T.MAKER in T.sample_problem(fake_tools), "without the maker it says so")
+
+
+class _L:
+    python = ["/venv/python"]
+
+
+class _T:
+    name, launcher = "deepskyproc", _L()
+
+
+dest = tmp / "home" / "sample" / "library"
+argv = T.sample_make_argv(fake_tools, _T(), dest)
+check(argv is not None and argv[0] == "/venv/python" and argv[1].endswith(T.MAKER)
+      and argv[2:] == ["--out", str(dest), "--for", "deepskyproc", "--if-missing"],
+      f"the frames are made with the tool's own Python, only what it uses, if missing ({argv})")
+_T.launcher = None
+check(T.sample_make_argv(fake_tools, _T(), dest) is None, "a tool with no Python of its own can't make them")
 env = T.sample_env(fake_tools)
 check(env["ASTRO_GEAR"].endswith("sample_gear.json") and env["ASTRO_SITE"].endswith("sample_site.json"),
       "the sample run reads the sample's gear and site files")
@@ -319,13 +329,15 @@ else:
     job = next((j for j in reversed(w.queue.jobs) if j.title.endswith("on the sample library")), None)
     check(job is not None and job.tool == "deepskyproc", "and queues the sample run")
     sample_lib = Path(os.environ["ASTROGUI_HOME"]) / "sample" / "library"
-    check(job is not None and Path(job.root) == sample_lib and (sample_lib / "NGC 9999 - Sample Nebula").is_dir(),
-          "on a copy of the sample library in AstroProc's own folder")
+    check(job is not None and Path(job.root) == sample_lib and job.before and job.before[0][-3:] ==
+          ["--for", "deepskyproc", "--if-missing"], "on the sample library in AstroProc's own folder, made first")
     check(job is not None and job.env.get("ASTRO_GEAR", "").endswith("sample_gear.json"), "with the sample's gear file")
     check(job is not None and job.config == T.SAMPLE_CONFIG and not T.SAMPLE_CONFIG["platesolve"]["enabled"],
           "and without plate solving: the sample's stars are invented (#476)")
     check(wait(lambda: job is not None and job.status not in ("queued", "running"), 300), "the sample run finishes")
     check(job is not None and job.status == "done", f"and is done ({job and job.status}: {job and job.error})")
+    check((sample_lib / "NGC 9999 - Sample Nebula" / "2026-01-15" / "Light_007.fits").is_file()
+          and not (sample_lib / "Jupiter").exists(), "its frames were made, only the ones it uses")
     check(wait(lambda: w.tabs.currentWidget() is w.results_panel, 10), "the Results tab opens when it's done")
     check(w.results_panel.root == sample_lib / "_processed" and str(w.results_panel.folder).startswith(str(sample_lib)),
           "showing the sample's results")

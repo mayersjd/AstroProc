@@ -217,7 +217,8 @@ check("Can't use" in sp.note.text() and "Sigma" in sp.note.text(), "the note und
 sp.delete_profile()
 check(not prof.exists() and sp.config_for(w.tools["fakeproc"])[1] is None, "profile deleted, back to defaults")
 rp._open_readme()
-check(w.tabs.currentWidget() is w.help_panel, "README button goes to the Help tab")
+check(w.help_window is not None and w.help_window.panel is w.help_panel,
+      "README button opens the help window (#137)")
 check("docs/USER-GUIDE.md" in w.help_panel.docs, "Help tab lists the user guide")
 w.help_panel.show_rel("docs/USER-GUIDE.md")
 check("user guide" in w.help_panel.browser.toPlainText().lower(), "the guide is read into the reader")
