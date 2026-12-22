@@ -264,6 +264,33 @@ solver), the free disk space, your gear and site files and the online services, 
 each problem. [Troubleshooting](TROUBLESHOOTING.md) explains the messages you are most likely to see,
 and how to send a bug report.
 
+## 8. Keyboard shortcuts
+
+Most of the window has a key as well as a button. The button's tooltip shows its key, in brackets.
+
+| Keys | What it does | Where |
+|---|---|---|
+| **F1** | Opens the user guide and every tool's README | Anywhere |
+| **Ctrl+,** | Opens AstroProc settings | Anywhere |
+| **Ctrl+Q** | Quits AstroProc | Anywhere |
+| **Ctrl+1** to **Ctrl+7** | Goes to the Run, Settings, Queue, Results, Planner, Gear or Site tab | Anywhere |
+| **Ctrl+Enter** | Runs the Run tab's run now | Anywhere |
+| **Ctrl+Shift+Enter** | Adds the Run tab's run to the queue | Anywhere |
+| **F8** | Continues a run paused for review | Anywhere, while a run is paused |
+| **Shift+F8** | Continues a paused run to the end, without stopping at later review points | Anywhere, while a run is paused |
+| **Ctrl+L** | Opens or folds the run's full log | Anywhere, while a run is shown |
+| **Ctrl+Shift+F** | Focus on the run: hides the tool list and gives the log most of the window; again to bring the list back | Anywhere |
+| **Alt+Up**, **Alt+Down** | Moves the selected gear setup up or down the list | The Gear tab |
+| **Left**, **Right** | The previous or next picture | The file viewer's picture tab, and **Check frames…** |
+| **A**, **R**, **T** | Accepts the frame, rejects it, or gives it back to the tool's choice | **Check frames…** |
+| **Ctrl+W** | Closes the tab | The file viewer |
+| **Enter**, **Shift+Enter** | Adds the typed run to the queue, or starts it now | The command line under the run pane |
+| **Tab**, **Up**, **Down** | Completes the word, or goes through what you typed before | The command line under the run pane |
+| **Esc** | Closes the command line's answer | The command line under the run pane |
+| **Left**, **Right**, **Esc** | The previous or next step of the tour, or closes it | The tour |
+
+Moving with **Tab** shows an outline around the control that has the keyboard focus.
+
 ## References
 
 1. <a id="ref-sample_data-make_sample_data-2"></a>The sample library and what is in it: code, [`sample_data/make_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/sample_data/make_sample_data.py#L8-L20) (the deep-sky exposures: [line 235](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/sample_data/make_sample_data.py#L235)); test, [`sample_data/test_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/sample_data/test_sample_data.py#L40).
