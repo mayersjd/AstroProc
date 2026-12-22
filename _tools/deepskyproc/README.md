@@ -238,7 +238,8 @@ After stacking, three reports sit beside `manifest.csv`. They change no result [
   sky, cooling optics, focus drift, gaps, and drift without dithering. It also says how often to refocus,
   or that the stars grew at one moment, after which the focus was worth a check.
 - **Capture advice** says which sub length would lift the sky well above the camera's read noise,
-  whether and how far to dither, and whether the stars are under- or oversampled.
+  whether and how far to dither, and whether the stars are under- or oversampled, or soft (focus, tracking,
+  tilt).
 - **Optics history** adds one row per light group and night to
   `_processed/_calibration/optics_history.csv`, and flags a setup whose stars have grown, turned less
   round or become fewer since its earlier nights. AstroProc's Results tab draws it.
