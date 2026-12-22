@@ -9,6 +9,8 @@ For every light group with at least stack.min_frames usable frames:
 3. Register: each frame's stars are matched to the reference's (triangle
    patterns, then all stars), giving shift + rotation (+ a tiny scale for
    refraction/focus). Frames that can't be matched are left out and listed.
+   When the framing moved, a lens draws the same star differently in the two
+   frames; the stars then give the bend too (astrocore.lensmap).
 4. Normalise: brightness is matched to the reference with the median flux
    ratio of the matched stars (thin cloud, haze, altitude) and the sky level
    per colour is matched by an offset.
@@ -116,8 +118,12 @@ def to_full_res(m_half: np.ndarray) -> np.ndarray:
 INTERP = {"lanczos": 4, "cubic": 2, "linear": 1}     # cv2.INTER_LANCZOS4, INTER_CUBIC, INTER_LINEAR
 
 
-def warp(img: np.ndarray, m: np.ndarray, shape: tuple[int, int], interp: str = "lanczos") -> np.ndarray:
+def warp(img: np.ndarray, m: np.ndarray, shape: tuple[int, int], interp: str = "lanczos", maps=None) -> np.ndarray:
+    """The image drawn on the reference's grid. maps (astrocore.lensmap): where each output pixel lies in the
+    image, for a frame whose mapping bends with the lens; else the 2x3 matrix m."""
     import cv2
+    if maps is not None:
+        return cv2.remap(img, maps[0], maps[1], INTER_FLAG(interp), borderMode=cv2.BORDER_CONSTANT, borderValue=0)
     return cv2.warpAffine(img, m.astype(np.float64), (shape[1], shape[0]), flags=INTER_FLAG(interp),
                           borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
@@ -126,8 +132,11 @@ def INTER_FLAG(name: str) -> int:  # noqa: N802
     return INTERP.get(name, 4)
 
 
-def warp_mask(mask: np.ndarray, m: np.ndarray, shape) -> np.ndarray:
+def warp_mask(mask: np.ndarray, m: np.ndarray, shape, maps=None) -> np.ndarray:
     import cv2
+    if maps is not None:
+        return cv2.remap(mask.astype(np.float32), maps[0], maps[1], cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_CONSTANT, borderValue=0)
     w = cv2.warpAffine(mask.astype(np.float32), m.astype(np.float64), (shape[1], shape[0]),
                        flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
     return w
@@ -145,11 +154,14 @@ def band_rows(h: int, bands: int) -> list[tuple[int, int]]:
 
 
 def warp_rows(img: np.ndarray, m: np.ndarray, full: tuple[int, int], y0: int, y1: int,
-              interp: str = "lanczos") -> np.ndarray:
+              interp: str = "lanczos", maps=None) -> np.ndarray:
     """Output rows y0..y1 of the image warped onto the reference, exactly as those rows of the whole
     warped image. OpenCV's Lanczos warp gives the same pixels when only those rows are asked for
     (checked); its linear and cubic warps round relative to the first row asked for, so for those
-    the whole image is warped and the rows taken."""
+    the whole image is warped and the rows taken. maps: astrocore.lensmap's, for these rows (a pixel's
+    value depends on its own map entry alone, so rows are exact with every interpolation)."""
+    if maps is not None:
+        return warp(img, m, full, interp, maps)
     if (y0, y1) == (0, full[0]):
         return warp(img, m, full, interp)
     if INTER_FLAG(interp) == INTER_FLAG("lanczos"):
@@ -159,9 +171,12 @@ def warp_rows(img: np.ndarray, m: np.ndarray, full: tuple[int, int], y0: int, y1
     return warp(img, m, full, interp)[y0:y1].copy()
 
 
-def mask_rows(mask: np.ndarray, m: np.ndarray, full: tuple[int, int], y0: int, y1: int, above: float) -> np.ndarray:
+def mask_rows(mask: np.ndarray, m: np.ndarray, full: tuple[int, int], y0: int, y1: int, above: float,
+              maps=None) -> np.ndarray:
     """Rows y0..y1 of a warped mask, thresholded. The whole mask is warped: OpenCV's linear warp
-    rounds relative to the first row asked for, and a threshold would show it."""
+    rounds relative to the first row asked for, and a threshold would show it. (Not with maps, see warp_rows.)"""
+    if maps is not None:
+        return warp_mask(mask, m, full, maps) > above
     return warp_mask(mask, m, full)[y0:y1] > above
 
 
@@ -445,6 +460,8 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple,
     overflow (inf) where a residual doesn't fit (cometproc's), and pixels left out of every frame
     then raise no warning."""
     import cv2
+
+    from . import lensmap
     load = load or (lambda f: (pattern_frame, (f["path"], group, str(cal_dir), bool(ss.get("deband_frames", True)))))
     order = sorted(frames, key=lambda f: f["path"])
     pick = [order[int(i)] for i in np.linspace(0, len(order) - 1, min(ss["pattern_frames"], len(order)))]
@@ -470,8 +487,9 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple,
         img, mask = data[path]
         rgb = (demosaic(img.astype(np.float32), cfa) - np.asarray(f["bg"], np.float32)) * np.float32(f["k"]) + rbg
         m = np.asarray(f[matrix], np.float64)
-        ok = warp_mask(mask if mask is not None else np.ones(fshape, bool), m, shape) > 0.999
-        return warp(rgb, m, shape, "linear"), ok
+        maps = lens_maps(f, {"transform": matrix}, shape, 0, h)
+        ok = warp_mask(mask if mask is not None else np.ones(fshape, bool), m, shape, maps) > 0.999
+        return warp(rgb, m, shape, "linear", maps), ok
 
     # the sky: a clipped mean of these frames, registered (two passes over the frames in memory)
     s1 = np.zeros((h, w, 3), np.float32)
@@ -505,9 +523,11 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple,
         f = by_path[p]
         img, mask = data[p]
         inv = cv2.invertAffineTransform(np.asarray(f[matrix], np.float64))
-        back = warp(sky, inv, fshape, "linear")
+        maps = lensmap.back_maps(f["m"], f["lens"], fshape) if matrix == "m" and f.get("lens") else None
+        back = warp(sky, inv, fshape, "linear", maps)
         back = (back - rbg) / np.float32(f["k"]) + np.asarray(f["bg"], np.float32)
-        okb = warp_mask(have.astype(np.float32), inv, fshape) > 0.999
+        okb = warp_mask(have.astype(np.float32), inv, fshape, maps) > 0.999
+        del maps
         mos = np.zeros(fshape, np.float32)
         for c in range(3):
             mos[cm[c]] = back[..., c][cm[c]]
@@ -632,14 +652,23 @@ def _t_thresholds(kappa: float, max_df: int = 512) -> np.ndarray:
     return stats.t.isf(tail / 2, df)
 
 
-def trail_rows(fr: dict, job: dict, field: np.ndarray, m, full, y0: int, y1: int) -> np.ndarray | None:
+def lens_maps(fr: dict, job: dict, full, y0: int, y1: int):
+    """astrocore.lensmap's maps for output rows y0..y1, for a frame with a lens model (fr["lens"], an offset to
+    its star alignment fr["m"]); None for the others."""
+    if fr.get("lens") is None or job.get("transform", "m") != "m":
+        return None
+    from . import lensmap
+    return lensmap.maps(fr["m"], fr["lens"], full[1], y0, y1)
+
+
+def trail_rows(fr: dict, job: dict, field: np.ndarray, m, full, y0: int, y1: int, maps=None) -> np.ndarray | None:
     """Output rows y0..y1 that the frame's trails cover (job["trail_mask"] on and the frame has some),
     else None. The mask is made in the frame's sensor pixels and mapped like the frame."""
     if not (job.get("trail_mask") and fr.get("trails")):
         return None
     from . import trails as _trails
     t = _trails.mask(fr["trails"], field.shape) & field
-    return mask_rows(t, m, full, y0, y1, 0.001)
+    return mask_rows(t, m, full, y0, y1, 0.001, maps)
 
 
 def normalise_frame(rgb: np.ndarray, fr: dict, ref_bg) -> np.ndarray:
@@ -727,7 +756,7 @@ def _load_frame(fr: dict, job: dict):
     return meta, img, field, use, sat
 
 
-def _add_throughput(swtp, job: dict, m, wgt) -> None:
+def _add_throughput(swtp, job: dict, m, wgt, lens: dict | None = None) -> None:
     """The group's flat (astrocore.calibrate), mapped like the frame at 1/8 resolution, added to swtp."""
     import cv2
     f8 = 8
@@ -737,6 +766,11 @@ def _add_throughput(swtp, job: dict, m, wgt) -> None:
     ms = np.asarray(m, np.float64).copy()
     # the same mapping for pixel centres at 1/f8 resolution
     ms[:, 2] = (ms[:, 2] + 0.5 + 0.5 * (f8 - 1) * (ms[:, 0] + ms[:, 1])) / f8 - 0.5
+    if lens is not None:
+        from . import lensmap
+        maps = lensmap.maps(ms, lensmap.resized(lens, 1 / f8, 1 / f8), swtp.shape[1], 0, swtp.shape[0])
+        swtp += warp_mask(tp, ms, swtp.shape, maps) * wgt
+        return
     swtp += cv2.warpAffine(tp, ms, (swtp.shape[1], swtp.shape[0]), flags=cv2.INTER_LINEAR,
                            borderMode=cv2.BORDER_CONSTANT, borderValue=0) * wgt
 
@@ -842,13 +876,14 @@ def _frame_on_rows(fr: dict, job: dict, y0: int, y1: int, anim: bool) -> dict:
     m = np.asarray(fr[job.get("transform", "m")], np.float64)
     whole = y0 == 0 and y1 == full[0]
     src = rgb if (anim and not whole and fr.get("bin") is not None) else None   # the whole frame, for the animation
-    rgb = warp_rows(rgb, m, full, y0, y1, job["interp"])
-    cov = mask_rows(field, m, full, y0, y1, 0.999)
-    unsat = mask_rows(field & ~sat, m, full, y0, y1, 0.999)
-    exw = cov & mask_rows(field & ~use, m, full, y0, y1, 0.001) if use is not field else None   # left out
+    maps = lens_maps(fr, job, full, y0, y1)
+    rgb = warp_rows(rgb, m, full, y0, y1, job["interp"], maps)
+    cov = mask_rows(field, m, full, y0, y1, 0.999, maps)
+    unsat = mask_rows(field & ~sat, m, full, y0, y1, 0.999, maps)
+    exw = cov & mask_rows(field & ~use, m, full, y0, y1, 0.001, maps) if use is not field else None   # left out
     good = unsat & ~exw if exw is not None else unsat
     # satellite and plane trails (astrocore.trails): left out of this frame, not counted as saturated
-    tw = trail_rows(fr, job, field, m, full, y0, y1)
+    tw = trail_rows(fr, job, field, m, full, y0, y1, maps)
     if tw is not None:
         good = good & ~tw
     return {"rgb": rgb, "cov": cov, "unsat": unsat, "exw": exw, "good": good, "tw": tw, "m": m, "whole": whole,
@@ -887,7 +922,7 @@ def accumulate(job: dict) -> dict:
             _pass2_add(s, f, fr, wgt, job, p, t_table)
             continue
         if s.get("swtp") is not None:
-            _add_throughput(s["swtp"], job, f["m"], wgt)
+            _add_throughput(s["swtp"], job, f["m"], wgt, fr.get("lens"))
         _pass1_add(s, f, wgt)
         if "anim" in s and fr.get("bin") is not None:
             _add_animation(s["anim"], job, fr, f, wgt)
@@ -953,6 +988,9 @@ def _register_group(left_out, ok, ref, shape, ss, t_opts):
         if tuple(m["shape"]) != shape:
             left_out[m["path"]] = f"image size {m['shape']} differs from the reference {list(shape)}"
             continue
+        m_full, lens = to_full_res(res["m"]), {}
+        if m is not ref and ss.get("distortion", "auto") != "off":
+            res, m_full, lens = _bend(res, m_full, m, ref, shape, ss)
         pairs = res["pairs"]
         sa, sb = m["stars"], ref["stars"]
         fa, fb = sa["aflux"][pairs[:, 0]], sb["aflux"][pairs[:, 1]]
@@ -967,14 +1005,42 @@ def _register_group(left_out, ok, ref, shape, ss, t_opts):
         if not (0.05 < k < 20):
             left_out[m["path"]] = f"brightness ratio to the reference {k:.3g} (cloud?)"
             continue
-        frames.append({"path": m["path"], "m": to_full_res(res["m"]).tolist(), "k": k, "bg": m["bg"],
-                       **_local_norm(m, ref, to_full_res(res["m"]), k, ss),
+        frames.append({"path": m["path"], "m": m_full.tolist(), **lens, "k": k, "bg": m["bg"],
+                       **_local_norm(m, ref, m_full, k, ss),
                        "noise_norm": float(np.median(m["noise"])) * k, "matches": res["matches"],
                        "rms_px": 2 * res["rms"], "rotation": res["rotation"], "scale": res["scale"],
                        "fwhm": m["fwhm"], "elong": m.get("elong"), "stars": int(m["stars"]["count"]),
                        "dark_k": m.get("dark_k"),
                        "banding": m.get("deband"), **({"trails": m.get("trails", [])} if t_opts else {})})
     return frames
+
+
+def full_xy(stars: dict) -> np.ndarray:
+    """Star positions measured on 2x2 superpixels, in full-resolution pixels (N x 2)."""
+    return 2.0 * np.column_stack([stars["x"], stars["y"]]) + 0.5
+
+
+def _bend(res: dict, m_full: np.ndarray, m: dict, ref: dict, shape, ss: dict) -> tuple[dict, np.ndarray, dict]:
+    """The lens distortion between a frame's framing and the reference's (astrocore.lensmap), when its stars show
+    one: the match with its pairs and error over them, the matrix, and {"lens": model}; else all as they were."""
+    from . import lensmap
+    got = lensmap.fit(full_xy(m["stars"]), full_xy(ref["stars"]), m_full, m["shape"], shape, ss["match_tol_px"])
+    if got["lens"] is None:
+        return res, m_full, {}
+    mm = got["m"]
+    return ({**res, "pairs": got["pairs"], "matches": len(got["pairs"]), "rms": got["rms"] / 2,
+             "scale": _stars.scale_of(mm), "rotation": _stars.rotation_of(mm)}, mm, {"lens": got["lens"]})
+
+
+def _distortion_report(group: str, frames: list[dict], ss: dict, rep) -> dict:
+    """The report's distortion: how many frames needed a lens model, and how far it moves stars at most."""
+    if ss.get("distortion", "auto") == "off":
+        return {"mode": "off"}
+    bent = [f["lens"]["max_px"] for f in frames if f.get("lens")]
+    if bent:
+        rep.info(f"{group}: the lens draws {len(bent)} of {len(frames)} frames differently from the reference (up to "
+                 f"{max(bent):.1f} px at the edges, from the framing having moved): corrected")
+    return {"mode": "auto", "frames": len(bent), "largest_px": max(bent) if bent else 0.0}
 
 
 def _local_norm(m: dict, ref: dict, mm, k: float, ss: dict) -> dict:
@@ -1293,6 +1359,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     rep.info(f"{group}: {len(frames)} frames aligned to {Path(ref['path']).name}"
              + (f", {len(left_out)} left out" if left_out else "")
              + f"; brightness x{min(f['k'] for f in frames):.2f}..x{max(f['k'] for f in frames):.2f}")
+    distortion = _distortion_report(group, frames, ss, rep)
     # trails: streaks at the same place in several frames are features (spikes, nebula edges), not trails
     from . import trails as _trails
     t_mode = trail_mode(ss) if t_opts else "off"
@@ -1340,6 +1407,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         "fwhm_px_median": float(np.median([f["fwhm"] for f in frames])),
         **_noise_report(bg_noise, one, frames),
         "weighting": weighting,
+        "distortion": distortion,
         "rejected_fraction": rejected_fraction,
         "saturated_area_fraction": saturated_area_fraction,
         "white_balance_preview": pv["white_balance"],

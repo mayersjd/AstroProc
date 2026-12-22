@@ -71,12 +71,15 @@ def channel_index(shape: tuple[int, int], cfa) -> np.ndarray:
 
 
 def splat(vals: np.ndarray, ys: np.ndarray, xs: np.ndarray, ch: np.ndarray, ms: np.ndarray,
-          y0: int, y1: int, width: int) -> tuple[np.ndarray, np.ndarray]:
+          y0: int, y1: int, width: int, at=None) -> tuple[np.ndarray, np.ndarray]:
     """Samples at sensor pixels (xs, ys) of colour ch, placed with registration ms (scaled_m) and
-    spread bilinearly over output rows y0..y1. Returns (num, den), each (y1 - y0, width, 3):
-    sum of weight * value and sum of weight."""
-    u = ms[0, 0] * xs + ms[0, 1] * ys + ms[0, 2]
-    v = ms[1, 0] * xs + ms[1, 1] * ys + ms[1, 2]
+    spread bilinearly over output rows y0..y1. at: their output positions (u, v), for a frame whose mapping
+    bends with the lens. Returns (num, den), each (y1 - y0, width, 3): sum of weight * value and sum of weight."""
+    if at is not None:
+        u, v = at
+    else:
+        u = ms[0, 0] * xs + ms[0, 1] * ys + ms[0, 2]
+        v = ms[1, 0] * xs + ms[1, 1] * ys + ms[1, 2]
     near = (v > y0 - 1) & (v < y1) & (u > -1) & (u < width)
     u, v, vals, ch = u[near], v[near], vals[near], ch[near]
     xi0 = np.floor(u).astype(np.int64)
@@ -117,6 +120,8 @@ def accumulate(job: dict) -> dict:
     or pass 2 (clipped sums) over a chunk of frames, for output rows job["rows"]. job["shape"] is the
     output's (drizzled) shape. sw, and ncount in pass 1, have a value per colour (the last axis)."""
     import cv2
+
+    from . import lensmap
     from . import stack as S
     s = float(job["drizzle"])
     full = tuple(job["shape"])
@@ -157,20 +162,29 @@ def accumulate(job: dict) -> dict:
         m = np.asarray(fr["m"], np.float64)
         ms = scaled_m(m, s)
         # the frame's footprint and its saturated part, on the output grid (as stack.accumulate)
-        cov = S.mask_rows(field, ms, full, y0, y1, 0.999)
-        unsat = cov & S.mask_rows(field & ~sat, ms, full, y0, y1, 0.999)
+        lens = lensmap.resized(fr.get("lens"), s)
+        maps = lensmap.maps(ms, lens, w, y0, y1) if lens else None
+        cov = S.mask_rows(field, ms, full, y0, y1, 0.999, maps)
+        unsat = cov & S.mask_rows(field & ~sat, ms, full, y0, y1, 0.999, maps)
         use = field & ~sat
         tw = None
         if job.get("trail_mask") and fr.get("trails"):
             from . import trails as _trails
             t = _trails.mask(fr["trails"], sensor) & field
             use &= ~t
-            tw = S.mask_rows(t, ms, full, y0, y1, 0.001)
+            tw = S.mask_rows(t, ms, full, y0, y1, 0.001, maps)
+        maps = None
         ys, xs = np.nonzero(use)
         c = ch[ys, xs].astype(np.int64)
         vals = _normalised(img, ys, xs, c, fr, k, bg, ref_bg, sensor)
         img = None
-        num, den = splat(vals.astype(np.float64), ys.astype(np.float64), xs.astype(np.float64), c, ms, y0, y1, w)
+        at = None
+        if lens:
+            mu, mv = lensmap.back_maps(ms, lens, sensor)
+            at = mu[ys, xs].astype(np.float64), mv[ys, xs].astype(np.float64)
+            del mu, mv
+        num, den = splat(vals.astype(np.float64), ys.astype(np.float64), xs.astype(np.float64), c, ms, y0, y1, w, at)
+        at = None
         del ys, xs, c, vals
         wgt = float(fr["w"])
         here = den > 0
@@ -180,9 +194,10 @@ def accumulate(job: dict) -> dict:
             if swtp is not None:
                 tp = S._throughput_small(job["cal_dir"], job["group"], f8)
                 if tp is not None:
-                    swtp += cv2.warpAffine(tp, _small_m(ms, f8), (swtp.shape[1], swtp.shape[0]),
-                                           flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT,
-                                           borderValue=0) * wgt
+                    small = _small_m(ms, f8)
+                    sm = lensmap.maps(small, lensmap.resized(lens, 1 / f8, 1 / f8), swtp.shape[1], 0,
+                                      swtp.shape[0]) if lens else None
+                    swtp += S.warp_mask(tp, small, swtp.shape, sm) * wgt
             g = den * wgt
             sw += g
             swx += num * wgt

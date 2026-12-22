@@ -42,11 +42,12 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import frames as _frames
+from astrocore import lensmap
 from astrocore import render as _render
 from astrocore import stars as _stars
 from astrocore.events import clean, write_json
 from astrocore.sessions import newest_stacks
-from astrocore.stack import to_full_res, warp, warp_mask
+from astrocore.stack import full_xy, to_full_res, warp, warp_mask
 from astrocore.values import to_float as _to_float
 
 
@@ -293,14 +294,36 @@ def _align_one(e: dict, ref_parts: dict, ins: dict, settings: dict, shape, vign:
         return {k: v for k, v in e.items() if not k.startswith("_")} | {"reason": f"not aligned: {why}"}
     if res.get("note"):
         rep.info(f"{e['night']} {e['group']}: {res['note']}")
-    m_full = to_full_res(res["m"])
-    img = warp(img, m_full, shape, settings["stack"]["interpolation"])
-    cov = warp_mask(cov0, m_full, shape)
+    m_full, maps = to_full_res(res["m"]), None
+    if settings["stack"].get("distortion", "auto") != "off":
+        res, m_full, maps = _bend(e, res, m_full, st, ref_st, img.shape, shape, rep)
+    img = warp(img, m_full, shape, settings["stack"]["interpolation"], maps)
+    cov = warp_mask(cov0, m_full, shape, maps)
     del cov0
-    sat = warp_mask(sat0, m_full, shape)
+    sat = warp_mask(sat0, m_full, shape, maps)
     del sat0
-    tp = warp_mask(tp0, m_full, shape) if tp0 is not None else None
+    tp = warp_mask(tp0, m_full, shape, maps) if tp0 is not None else None
+    del maps
     return img, cov, sat, tp, st, lum_e, res
+
+
+def _bend(e: dict, res: dict, m_full, st: dict, ref_st: dict, src_shape, shape, rep):
+    """The lens distortion between two nights' framings (astrocore.lensmap), when the stars show one: the match with
+    its pairs and error over them, the matrix and the maps to warp with; else the match as it was and no maps. Warns
+    when a part of the overlap still doesn't line up."""
+    got = lensmap.fit(full_xy(st), full_xy(ref_st), m_full, src_shape, shape, 3.0)
+    name = f"{e['night']} {e['group']}"
+    if got["zone_px"] > lensmap.ZONE_WARN_PX:
+        rep.warning(f"{name}: part of the field doesn't line up with the reference: stars are {got['zone_px']:.1f} px "
+                    "off there, so they will look doubled or smeared")
+    if got["lens"] is None:
+        return {**res, "zone_px": got["zone_px"]}, m_full, None
+    mm, lens = got["m"], got["lens"]
+    rep.info(f"{name}: the lens draws this framing differently from the reference's (up to {lens['max_px']:.1f} px at "
+             f"the edges): corrected, stars line up to {got['rms']:.2f} px")
+    res = {**res, "m": mm, "pairs": got["pairs"], "matches": len(got["pairs"]), "rms": got["rms"] / 2, "lens": lens,
+           "scale": _stars.scale_of(mm), "rotation": _stars.rotation_of(mm), "zone_px": got["zone_px"]}
+    return res, mm, lensmap.maps(mm, lens, shape[1], 0, shape[0])
 
 
 def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, rep):
@@ -414,6 +437,7 @@ def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, 
     return {"night": e["night"], "group": e["group"], "frames": e["frames"],
             "total_exposure_s": e["total_exposure_s"], "exposure_s": e["exposure_s"], "iso": e["iso"],
             "matches": int(res["matches"]), "rms_px": round(2 * float(res["rms"]), 3),
+            "worst_zone_px": round(float(res.get("zone_px", 0.0)), 3), "distortion_px": (res.get("lens") or {}).get("max_px", 0.0),
             "scale": round(float(res["scale"]), 5), "rotation_deg": round(float(res["rotation"]), 3),
             "brightness_factor": round(k, 5), "star_flux_ratio": round(flux_ratio, 5),
             "expected_from_exposure_iso": round(expected, 5),
