@@ -110,7 +110,7 @@ def check_fit_and_ring() -> None:
     with tempfile.TemporaryDirectory() as td:
         edge = hdr.fit_moon_edge(jobs(Path(td)), MARGIN)
     assert edge is not None and not edge.get("rejected"), edge
-    print("fitted blur: " + ", ".join(f"{k} {v:.3g}" for k, v in edge.items()))
+    print("fitted blur: " + ", ".join(f"{k} {v:.3g}" for k, v in edge.items() if k != "runs"))
     # the fitted spread matches the true one past the margin
     d = np.arange(MARGIN, 30.0, 0.5)
     true_loss = hdr.moon_edge_spread(d, {"sigma_px": SIGMA, "shift_px": EDGE, "wing": WING, "wing_px": WING_PX})
@@ -127,12 +127,87 @@ def check_fit_and_ring() -> None:
     assert new < 2.5, new
 
 
+# Three runs whose Moon edges differ, as a real set's do: key: (exposure s, x of the Moon's edge, blur core
+# px, how far the dark edge reaches past the fitted one). "b" is faint: about 15 ADU of corona under 8 ADU of
+# read noise a pixel, and a black level off by 0.7 ADU. "c" only serves as a clear view of the others' rims.
+DIFFER = {"a": (1.0, 40.0, 3.0, 0.8), "b": (1 / 180, 110.0, 5.0, 4.0), "c": (0.5, -30.0, 4.0, 1.0)}
+
+
+def differing_load(path, iso, exp, cal, split=False, level=False):
+    key, i = path.split(":")
+    te, edge_x, sigma, past = DIFFER[key]
+    mx, my, _ = moon_of(edge_x, int(i))
+    sky = np.where(np.hypot(XX - mx, YY - my) < RM + past, 0.0, TRUTH)
+    rng = np.random.default_rng([868, int(i), ord(key)])
+    raw = BLACK + cv2.GaussianBlur(sky, (0, 0), sigma, borderType=cv2.BORDER_REFLECT) * te
+    raw = (raw + 0.7 + rng.normal(0, 8.0, raw.shape)).astype(np.float32)
+    meta = {"black": [BLACK] * 4, "white": WHITE, "cfa": CFA, "shape": (H, W)}
+    sat = im.saturation_mosaic(raw, meta)
+    return raw - BLACK, (sat, np.zeros_like(sat)), meta, im.raw_level(raw, meta)
+
+
+def check_runs_differ() -> None:
+    """Each run gets its own blur (#868): one for all corrects one run too little and another too much."""
+    hdr.load_calibrated = differing_load
+    js = [(key, [{"path": f"{key}:{i}", "iso": 100, "exp": te, "m": [[1, 0, 0], [0, 1, 0]],
+                  "moon": moon_of(edge_x, i)} for i in range(FRAMES)], None, True, (H, W))
+          for key, (te, edge_x, _, _) in DIFFER.items()]
+    edge = hdr.fit_moon_edge(js, MARGIN)
+    assert edge is not None and set(edge["runs"]) == {"a", "b"}, edge
+    d = np.arange(MARGIN, 30.0, 0.5)
+    worst = {"shared": 0.0, "own": 0.0}
+    for key, own in edge["runs"].items():
+        _, _, sigma, past = DIFFER[key]
+        true = hdr.moon_edge_spread(d, {"sigma_px": sigma, "shift_px": past, "wing": 0.0, "wing_px": 1.0})
+        off = {n: float(np.max(np.abs(hdr.moon_edge_spread(d, q) - true))) for n, q in (("shared", edge), ("own", own))}
+        print(f"run {key}: blur {own['sigma_px']:.1f} px, shift {own['shift_px']:.1f} (true {sigma:.1f}, {past:.1f}); "
+              f"the loss past the margin is off by up to {off['shared'] * 100:.1f}% with the shared blur, "
+              f"{off['own'] * 100:.1f}% with its own")
+        worst = {n: max(worst[n], off[n]) for n in worst}
+    assert worst["shared"] > 0.08, worst            # one blur for all is wrong for some run
+    assert worst["own"] < 0.05, worst
+    text = hdr.moon_edge_message(edge)
+    assert "by run: a " in text and "the others use the shared blur" in text, text
+
+
+def check_saturated_at_the_edge() -> None:
+    """A long exposure is saturated next to its Moon, so only its blur's tail is seen. Fitted freely, a wide
+    core with the edge far inside passes for it; held loosely to the other runs' blur, the fit follows the
+    data where there is some and stays sensible closer in."""
+    far, true = 40.0, {"sigma_px": 4.5, "shift_px": 2.5, "wing": 0.0, "wing_px": 1.0}
+    x = (np.arange(160) + 0.5) * hdr.MOON_EDGE_BIN
+    rng = np.random.default_rng(8)
+    units = [np.where(x < 9.0, np.nan, (1 - hdr.moon_edge_spread(x, true)) * (1 + 0.002 * np.sin(x / 9 + i))
+                      + rng.normal(0, 0.004, x.size)) for i in range(12)]
+    units = [u - 0.015 * np.exp(-((x - 16) / 8) ** 2) for u in units]       # a trace of haze, as on real frames
+    free = hdr._fit_edge_profile(units, RM, far, MARGIN, (0.0, 1.0))
+    held = hdr._fit_edge_profile(units, RM, far, MARGIN, (0.0, 1.0), (5.0, 3.0))
+    d = np.arange(MARGIN, 30.0, 0.5)
+    off = {n: float(np.max(np.abs(hdr.moon_edge_spread(d, q) - hdr.moon_edge_spread(d, true))))
+           for n, q in (("free", free), ("held", held))}
+    print(f"no data within 9 px: fitted freely, blur {free['sigma_px']:.1f} px, shift {free['shift_px']:.1f}, loss off by "
+          f"up to {off['free'] * 100:.0f}%; held to the others', {held['sigma_px']:.1f} px, {held['shift_px']:.1f}, "
+          f"{off['held'] * 100:.0f}%")
+    assert off["free"] > 0.1 and off["held"] < 0.05, off
+
+
 def check_no_overlap() -> None:
     """With one run there is nothing to fit against: no correction."""
     hdr.load_calibrated = fake_load
     with tempfile.TemporaryDirectory() as td:
         assert hdr.fit_moon_edge(jobs(Path(td))[:1], MARGIN) is None
     print("one run: no fit")
+
+
+def check_message() -> None:
+    """The log line gives the wings' share to one decimal place, and leaves the wings out when they carry
+    under half a percent of the light."""
+    base = {"sigma_px": 5.4, "wing_px": 20.4, "loss_at_margin": 0.34}
+    faint = hdr.moon_edge_message({**base, "wing": 0.0039})
+    assert "wings" not in faint and "5.4 px;" in faint, faint
+    some = hdr.moon_edge_message({**base, "wing": 0.08})
+    assert "8.0% of the light in wings reaching about 20 px" in some, some
+    print("log line: wings under 0.5 % left out, otherwise one decimal")
 
 
 def main() -> int:
