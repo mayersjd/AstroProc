@@ -233,9 +233,13 @@ plain Qt widget wherever the text or the number of items can grow:
   queue** and **Run now** are the example. Don't use a `FlowLayout` there. Its height-for-width makes the
   scroll area's page as tall as the whole form, which scrolls the bar out of view again. Grey the bar with
   its form.
-- **The menu bar** (File, Tools, Help) holds the window's commands; there is no toolbar (#137). A path
+- **The menu bar** (File, View, Tools, Help) holds the window's commands; there is no toolbar (#137). A path
   beside it (the photo library, at its right end) is an `ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)`,
   so the end of the path stays.
+- **Room for the log during a run** (#136): the Run tab's form folds away when a run starts and comes
+  back when it ends; **Show options** (in the action bar) and picking another tool bring it back sooner,
+  so queuing another run never waits. The focus view hides only the tool list, never the tabs, so the
+  Queue stays a click away.
 
 ## Controls and states
 
@@ -307,6 +311,7 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 | Ctrl+, | AstroProc settings |
 | Ctrl+Enter | Run now (the Run tab's run, from any tab) |
 | Ctrl+Shift+Enter | Add to queue |
+| Ctrl+Shift+F | Focus on the run: hide the tool list and give the log the room (again to bring it back) |
 | F8 / Shift+F8 | Continue a paused run / Continue to the end (from any tab) |
 | Ctrl+1 … Ctrl+7 | the main tabs, in order (shown in each tab's tooltip) |
 | Alt+Up / Alt+Down | move the selected gear setup |

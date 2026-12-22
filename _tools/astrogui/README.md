@@ -25,8 +25,8 @@ things [[1](#ref-astrogui-discovery)]:
 have no `.venv`, it offers **Set up all tools**: one run in the queue that sets every tool up. It asks
 once each time AstroProc starts; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
 
-**The menu bar** has **File** (Add photos…, AstroProc settings…, Quit), **Tools** (Check setup) and **Help**
-(User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
+**The menu bar** has **File** (Add photos…, AstroProc settings…, Quit), **View** (Focus on the run),
+**Tools** (Check setup) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
 middle when the window is narrow; hold the mouse over it for the whole library and tools paths.
 
 **After an update**, start AstroProc again: it reads the tools when it starts. How to update a download or
@@ -64,6 +64,13 @@ Its **How to arrange it…** button, and the link in AstroProc settings, open *L
 **Run now** starts the run; **Add to queue** queues it. They sit in a bar below the form, so they stay in
 view however far the form scrolls. While a run is going, **Run now** is greyed:
 add the next run to the queue instead. AstroProc remembers the last choices for each tool [[5](#ref-astrogui-run_panel)].
+
+**During a run** the form folds away so the log has the room; the title, **Add to queue** and **Run now**
+stay. **Show options** brings the form back to change it and queue another run, and picking another tool
+in the list shows its options too. The form comes back by itself when the run ends. **View ▸ Focus on the
+run** (**Ctrl+Shift+F**) also hides the tool list and gives the log most of the window. The tabs stay, so
+the **Queue** tab and **Add to queue** are a click away; press **Ctrl+Shift+F** again for the tool list. The
+focus view ends by itself when the queue has finished, but not at a pause for review.
 
 When an earlier run finished with the same inputs, settings and versions, and its results are still
 there, **Run now** and **Add to queue** ask first and name that run's folder. **No** queues nothing and
@@ -373,7 +380,7 @@ licence, and links to the guides.
 **Ctrl+Enter** runs the Run tab's run now, and **Ctrl+Shift+Enter** adds it to the queue, from any tab.
 **F8** continues a paused run, and **Shift+F8** continues it to the end, from any tab, such as Results while
 you look over what it made. **Ctrl+1** to **Ctrl+7** go to the tabs, **Ctrl+,**
-opens AstroProc settings, **F1** the help, and **Ctrl+Q** quits. In the file viewer, **Ctrl+W** closes the tab. Moving with **Tab** shows an outline around the control
+opens AstroProc settings, **Ctrl+Shift+F** the focus view during a run, **F1** the help, and **Ctrl+Q** quits. In the file viewer, **Ctrl+W** closes the tab. Moving with **Tab** shows an outline around the control
 that has the keyboard focus; a click doesn't. The full list is in the
 [UI style guide](../docs/UI-STYLE-GUIDE.md#keyboard-and-accessibility).
 

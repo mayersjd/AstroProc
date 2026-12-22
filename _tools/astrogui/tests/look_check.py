@@ -147,7 +147,8 @@ acts = [a for a in w.findChildren(type(w.check_action)) if a.text() in
         ("AstroProc settings…", "Check setup", "User guide", "Take the tour", "About AstroProc")]
 check(len(acts) == 5 and all(not a.icon().isNull() for a in acts), "every menu command with an icon has it")
 menus = [a.text().replace("&", "") for a in w.menuBar().actions()]
-check(menus == ["File", "Tools", "Help"] and w.findChildren(QToolBar) == [], f"a menu bar (File, Tools, Help), no toolbar ({menus})")
+check(menus == ["File", "View", "Tools", "Help"] and w.findChildren(QToolBar) == [],
+      f"a menu bar (File, View, Tools, Help), no toolbar ({menus})")
 check(all(not w.tabs.tabIcon(i).isNull() for i in range(w.tabs.count())), "every main tab has its icon")
 gt = w.gear_panel.tabs
 check(gt.tabText(2) == "Optics" and gt.tabToolTip(2) == "Telescopes and lenses"

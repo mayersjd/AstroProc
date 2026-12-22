@@ -46,6 +46,7 @@ class RunPanel(QWidget):
     readme_requested = Signal(object)           # Tool: show its README in the Help tab
     library_requested = Signal()                # the first run's Choose library… (the main window asks for it)
     add_photos_requested = Signal()             # Add photos…: copy photos into the library (#479)
+    options_folded = Signal(bool)               # the form folded away during a run, or shown again (#136)
 
     def __init__(self, app_settings, config_provider, parent=None):
         super().__init__(parent)
@@ -59,6 +60,7 @@ class RunPanel(QWidget):
         self._fields_cmd: str | None = None
         self._restoring = False
         self._busy = False                     # a run is going (set_busy)
+        self.folded = False                    # the form is folded away to give the log room (#136)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -314,6 +316,18 @@ class RunPanel(QWidget):
         # tab's page scrolled the bar out of view again at the minimum window
         btns = QHBoxLayout(self.action_bar)
         btns.setContentsMargins(9, 6, 9, 6)
+        # during a run the form folds away so the log has the room (#136); this brings it back, so that
+        # another run can still be set up and queued
+        self.fold_btn = QPushButton("Show options")
+        self.fold_btn.setToolTip("Show this tool's run options again, to change them and add another run to "
+                                 "the queue")
+        self.fold_btn.clicked.connect(lambda: self.fold(not self.folded))
+        btns.addWidget(self.fold_btn)
+        self.fold_lab = ElidedLabel("Folded while a run goes, to give the log room", min_width=40)
+        self.fold_lab.setObjectName("muted")
+        btns.addWidget(self.fold_lab, 1)
+        self.fold_btn.hide()
+        self.fold_lab.hide()
         btns.addStretch(1)
         self.queue_btn = QPushButton("Add to queue")
         self.queue_btn.setToolTip("Put this run at the end of the queue (Ctrl+Shift+Enter)")
@@ -428,6 +442,8 @@ class RunPanel(QWidget):
     def set_tool(self, tool: Tool | None) -> None:
         if self.tool is not None and not self._restoring:
             self._remember()
+        if self.folded and tool is not self.tool:
+            self.fold(False)              # another tool picked during a run: its options, to queue it (#136)
         self.tool = tool
         for w in (self.folder_btn, self.readme_btn):          # greyed with the reason, not hidden (principle 2)
             set_applies(w, tool is not None, PICK_TOOL)
@@ -536,9 +552,27 @@ class RunPanel(QWidget):
         return bool(t and t.package is not None and (t.launcher is None or t.launcher.kind != "venv" or not t.ok))
 
     def set_busy(self, busy: bool) -> None:
-        """A run is going (or has just finished): what would start another one now is greyed."""
-        self._busy = bool(busy)
+        """A run is going (or has just finished): what would start another one now is greyed. When a run
+        starts the form folds away, to give the log the room; when the last one ends it comes back (#136)."""
+        was, self._busy = self._busy, bool(busy)
+        self.fold_btn.setVisible(self._busy)
+        if self._busy and not was:
+            self.fold(True)
+        elif not self._busy:
+            self.fold(False)
         self._apply_run_buttons()
+
+    def fold(self, on: bool) -> None:
+        """Fold the form away (the title, Add to queue and Run now stay), or show it again."""
+        on = bool(on) and self._busy
+        self.form_box.setVisible(not on)
+        self.fold_lab.setVisible(on)
+        self.fold_btn.setText("Show options" if on else "Hide options")
+        self.fold_btn.setToolTip("Show this tool's run options again, to change them and add another run to the "
+                                 "queue" if on else "Fold the run options away to give the log more room")
+        if on != self.folded:
+            self.folded = on
+            self.options_folded.emit(on)
 
     def _apply_run_buttons(self) -> None:
         t = self.tool
