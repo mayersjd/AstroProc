@@ -151,7 +151,8 @@ Every setting the tool reports, with its default [[9](#ref-astrogui-settings_pan
 - Runs go one at a time, in order; **Start queue** runs them all.
 - A run that pauses for review stays *Paused* until you **Continue** it, and the queue moves on to the
   next run.
-- **Run selected next**, the arrows to reorder, **Run again** and **Log**. Click a run to see its log.
+- **Run selected next**, the arrows to reorder, **Run again** and **Log**. Click a run to see its log;
+  right-click it to open its log, copy the log's path or show it in its folder.
 - **Clear finished** takes finished runs off the list but keeps runs paused for review.
 
 Closing AstroProc stops a running job; queued runs are kept for next time [[10](#ref-astrogui-queue-queuecontroller)]. At the next start, AstroProc
@@ -179,8 +180,9 @@ one you used last.
 - **The cover** is the picture you chose, else the one the tool named as the run's cover, else the tool's
   usual main picture (the finished JPEG for deep sky and comets, the corona for an eclipse, the final
   picture for the planets, the Sun and the Moon, `best_night.png` for the planner), else the largest JPEG
-  in `finished`. In Folders, right-click a picture and pick **Use as cover** to show it on its session's
-  tile; **Reset to automatic cover** undoes it. Your choice is kept in AstroProc's settings, relative to
+  in `finished`. In Folders, right-click a picture to copy it (**Copy picture**, to paste into a message
+  or another program), copy its path or show it in its folder, or pick **Use as cover** to show it on its
+  session's tile; **Reset to automatic cover** undoes it. Your choice is kept in AstroProc's settings, relative to
   the photo library, so it survives moving the library, and nothing is written into `_processed`.
 - **Folders** is the folder tree, Latest runs, and a run's summary, note, pictures and files, as below.
 
@@ -225,7 +227,8 @@ one you used last.
   encoding and line endings, and a copy of it as it was goes to `<name>.csv.bak`
   [[13](#ref-astrogui-fileview-save_csv)]. A CSV in a run that is still writing opens read-only and says so, and
   one changed on disk since you opened it asks before it is saved over. A file over 200 MB asks before it
-  loads. Every tab has **Open externally** and **Show in folder**, and **Ctrl+W** closes it.
+  loads. Every tab has **Open externally**, **Show in folder** and **Copy path**, a picture also **Copy
+  picture** (the picture as it is shown), and **Ctrl+W** closes it.
 - **Gear** shows the gear a run used, as its tool recorded it: the setup and how it was matched, the
   image scale it gives and the one measured, each frame's focal length, and anything that disagreed
   [[14](#ref-astrogui-gearinfo-summary)]. **Open record** opens the record; **Focal lengths** opens the per-frame list.

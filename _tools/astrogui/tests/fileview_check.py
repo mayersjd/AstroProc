@@ -164,6 +164,11 @@ if QApplication is not None:
     pic.step(1)
     check(pic.path.endswith("preview.jpg") and viewer.tabs.tabText(0) == "preview.jpg",
           "Right on a picture shows the folder's next picture, and the tab follows")
+    from PySide6.QtWidgets import QApplication as _QA, QPushButton as _QB
+    check(pic.copy_picture() and not _QA.clipboard().image().isNull(), "Copy picture puts the picture on the clipboard (#221)")
+    copy = next(b for b in viewer.tabs.widget(1).findChildren(_QB) if b.text() == "Copy path")
+    copy.click()
+    check(_QA.clipboard().text() == str(d / "report.json"), "every tab has Copy path, which copies the file's path (#221)")
     log = viewer.tabs.widget(4)
     check(log.text.textCursor().atEnd(), "a log opens at its end")
     log.find.setText("line 12")

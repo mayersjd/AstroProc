@@ -161,6 +161,19 @@ else:
     check(not q.move_to(done, a) and not q.move_to(a, done) and not q.move_to(a, a), "only queued runs move")
     from PySide6.QtCore import Qt
     panel.refresh()
+    # a run's log from the Queue tab, by right-click: Open log, Copy log path, Show log in folder (#221)
+    a.log_path = str(lib / "a_log.txt")
+    panel.refresh()
+    row = next(panel.tree.topLevelItem(i) for i in range(panel.tree.topLevelItemCount())
+               if panel.tree.topLevelItem(i).data(0, Qt.ItemDataRole.UserRole) == a.id)
+    panel.tree.setCurrentItem(row)
+    lm = panel.log_menu()
+    check(lm is not None and [x.text() for x in lm.actions()] == ["Open log", "Copy log path", "Show log in folder"],
+          "a run's right-click menu offers its log, its path and its folder")
+    lm.actions()[1].trigger()
+    check(app.clipboard().text() == a.log_path, "Copy log path puts the log's path on the clipboard")
+    panel.tree.clearSelection()
+    check(panel.log_menu() is None, "with no run picked there is no menu")
     flags = {}
     for i in range(panel.tree.topLevelItemCount()):
         it = panel.tree.topLevelItem(i)

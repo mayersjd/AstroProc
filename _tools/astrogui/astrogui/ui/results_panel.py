@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QDir, QSize, Qt, QThreadPool
 from PySide6.QtGui import QIcon, QImage, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout,
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
                                QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
@@ -16,8 +16,8 @@ from . import look
 from .file_viewer import FileViewer, PictureView
 from .gallery_view import GalleryView
 from .thumbs import THUMB, ThumbJob, ThumbSignals
-from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, muted, open_path,
-                     set_applies)
+from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, copy_path,
+                     copy_picture, muted, open_path, set_applies, show_in_folder)
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
 OTHER_EXT = {".csv", ".json", ".txt", ".html", ".tif", ".tiff", ".fits", ".fit", ".mp4", ".gif", ".npz",
@@ -351,12 +351,7 @@ class ResultsPanel(QWidget):
         ("" when no folder is shown)."""
         if not self.folder:
             return ""
-        path = str(Path(self.folder))
-        QApplication.clipboard().setText(path)
-        bar = getattr(self.window(), "statusBar", None)
-        if callable(bar):
-            bar().showMessage(f"Copied the path: {path}", 8000)
-        return path
+        return copy_path(self.folder, self)
 
     def show_history(self):
         """The optics history dialog for this library (astrocore.history's CSV); returns it."""
@@ -476,12 +471,20 @@ class ResultsPanel(QWidget):
             self.refresh_gallery()
 
     def picture_menu(self, item: QListWidgetItem) -> QMenu | None:
-        """A picture's menu in the Folders view: Use as cover, and Reset to automatic cover."""
-        s = self.session_shown()
-        if item is None or s is None:
+        """A picture's menu in the Folders view: Copy picture, Copy path and Show in folder (#221); for a session's
+        picture, Use as cover and Reset to automatic cover."""
+        if item is None:
             return None
         m = QMenu(self)
         pic = item.data(Qt.ItemDataRole.UserRole)
+        for text, fn in (("Copy picture", lambda _c=False, p=pic: copy_picture(p, self)),
+                         ("Copy path", lambda _c=False, p=pic: copy_path(p, self)),
+                         ("Show in folder", lambda _c=False, p=pic: show_in_folder(p, self))):
+            m.addAction(text).triggered.connect(fn)
+        s = self.session_shown()
+        if s is None:
+            return m
+        m.addSeparator()
         a = m.addAction("Use as cover")
         a.setToolTip("Show this picture on the session's tile in the gallery (kept in AstroProc's settings)")
         a.triggered.connect(lambda _c=False, p=pic: self.use_as_cover(p))
