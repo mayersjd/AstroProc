@@ -95,6 +95,7 @@ SUITES = [
                                     ("end-to-end (synthetic)", ["tests/synthetic_check.py"], False, True),
                                     ("end-to-end (realistic)", ["tests/realistic_check.py"], False, True)]),
     ("astrogui", "astrogui", [("core checks", ["tests/core_check.py"], False, False),
+                              ("the suite's version", ["tests/suite_check.py"], False, False),
                               ("window checks", ["tests/ui_smoke.py"], False, False),
                               ("whole window (real Qt)", ["tests/window_check.py"], False, False),
                               ("gear in Results", ["tests/gearinfo_check.py"], False, False),

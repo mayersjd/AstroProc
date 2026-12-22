@@ -20,11 +20,12 @@ Everything is under `_tools/`, one folder per tool, each a Python package with i
 | `astrogui` | The AstroProc window (PySide6). It runs the tools as separate processes and knows them only through the interface. |
 | `deepskyproc`, `cometproc`, `planetproc`, `eclipseproc`, `solarproc`, `lunarproc` | The processing tools |
 | `astroplan` | The planner (what to shoot, when, with which gear) |
-| `dev` | Maintainer scripts: `refs.py` (numbers each page's citations from the reference library), `compare_runs.py` (byte-for-byte comparisons), `release_notes.py`, `bump.py` (versions from changelog fragments), `synthetic_night.py` (deep-sky test nights for any gear, with known answers), `docs_audit.py` (the docs checks), `audit_measure.py` (the release audit's measurements) and `settings_tables.py` (each README's settings and options tables, from the code) |
+| `dev` | Maintainer scripts: `refs.py` (numbers each page's citations from the reference library), `compare_runs.py` (byte-for-byte comparisons), `release_notes.py`, `bump.py` (versions from changelog fragments, and the suite's at a release), `synthetic_night.py` (deep-sky test nights for any gear, with known answers), `docs_audit.py` (the docs checks), `audit_measure.py` (the release audit's measurements) and `settings_tables.py` (each README's settings and options tables, from the code) |
 | `docs` | `INSTALL.md`, `USER-GUIDE.md`, `LIBRARY.md`, `TROUBLESHOOTING.md`, `GLOSSARY.md`, `UI-STYLE-GUIDE.md`, `SYNTHETIC-NIGHT.md` and `RELEASE-AUDIT.md`; `build_site.py`, which builds the docs site |
 | `sample_data` | A small synthetic photo library and the scripts that rebuild it |
 
 Other key files:
+- `_tools/VERSION`: the suite's version, which AstroProc's title bar and the release tags show. `_tools/CHANGELOG.md` says what each release brings; only a release's pull request writes in it.
 - `_tools/astro-pipeline-interface.md`: the contract every tool follows (commands, `info`, `--json` events, exit codes, review points, output layout, the shared gear and site files).
 - `_tools/ROADMAP.md`: what is planned and why. GitHub issues hold the state.
 - `setup.bat`, `setup.command` and `setup.sh` (top level): the one-click setup, which builds every tool's `.venv`.
@@ -38,6 +39,7 @@ Other key files:
 4. **Add a changelog fragment for every tool whose code you change; don't edit its version or `CHANGELOG.md`.**
    - The fragment is `_tools/<tool>/changes/<issue>.<level>.md`, with `<level>` `patch`, `minor` or `major` (CONTRIBUTING, *Version numbers*), and the changelog entry as its text: what a user will notice.
    - The maintainer runs `_tools/dev/bump.py` just before merging, which sets the versions and writes the CHANGELOGs; CI (`bump.py --verify`) fails a code change without a fragment.
+   - The suite's own version is in `_tools/VERSION`, apart from every tool's (astrogui's included). Only a release's pull request sets it (`dev/bump.py --release`); `bump.py` adds the `+dev` after one. Don't edit it.
    - Update the tool's README too, and `_tools/ROADMAP.md` if a planned item is done or changed.
    - The Markdown files are also the docs site: keep links relative, as on GitHub, and give a new page a line in the `nav` of `zensical.toml` (`dev/tests/test_docs_site.py` checks).
    - Citations of code the pull request adds are pinned to the branch's code commit. After each squash merge, re-pin them to `main` (`dev/refs.py --repin <commit> --key <keys>`). In a series, do it in the next pull request; after the last one, in a docs-only pull request (CONTRIBUTING, *Citations*).
