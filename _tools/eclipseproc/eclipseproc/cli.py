@@ -78,6 +78,9 @@ def tool_info() -> dict:
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review (or a gear check)", "4": "stage failed"},
         "settings": describe_settings(),
+        # the options that only set one setting for a run (#843): a GUI keeps them with the settings
+        "setting_flags": {"--resolution": "hdr.resolution", "--no-folder-hints": "inventory.folder_hints",
+                          "--no-sheets": "inventory.contact_sheets"},
     }
 
 

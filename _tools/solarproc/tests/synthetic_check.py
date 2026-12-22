@@ -160,6 +160,11 @@ def main():
     lin = sources._imread(out / "stack_linear.tif")
     check(float(np.std(fin[60:-60, 60:-60] / 255.0)) > float(np.std(lin[60:-60, 60:-60] / lin.max())) * 0.8,
           "finish keeps contrast")
+    ss = rep.get("sunspots") or {}
+    check(ss.get("ok") and (ss.get("groups"), ss.get("spots"), ss.get("R")) == (2, 2, 22)
+          and all("lat_deg" in g for g in ss.get("list", [])) and (out / "spots.png").is_file(),
+          f"sunspot report: the two spots, two groups, R = 22, placed on the Sun "
+          f"({ss.get('groups')}, {ss.get('spots')}, R {ss.get('R')})")
     print("1b. the close-ups, carried on with the setup chosen by hand")
     code, ev = run(["run", "--root", str(lib), *site, "--from", "process", "--gear-setup", "Sun close-up",
                     "--only", "Sun/2026-05-01/pan_1410", "--only", "Sun/2026-05-01/pan_1411",
@@ -211,6 +216,36 @@ def main():
     rep = json.loads((Path(caps[sid]["output"]) / "report.json").read_text())
     check(rep.get("mirrored_corrected") and abs(abs(rep["north"]["drift"]["angle_deg"]) - 180) < 5,
           f"flipped back, the drift reads east to west (angle {rep['north']['drift']['angle_deg']})")
+
+    print("4b. a session of whole-disc captures becomes a time-lapse (#323)")
+    write_gear(tmp / "astro_gear.json", focal_for(t0))
+    lib2 = tmp / "lib2"
+    day2 = lib2 / "Sun" / "2026-05-02"
+    t2 = dt.datetime(2026, 5, 2, 14, 0, tzinfo=dt.timezone.utc)
+    for k in range(3):
+        # the disc a little elsewhere each time (the mount was nudged), a spot growing
+        tk = synthetic.sun(340, 400, 185 + 6 * k, 168 + 3 * k, R_PX, seed=20,
+                           spots=((0.3, -0.2, 0.03 + 0.01 * k, 0.85),))
+        fk, _b, _s = synthetic.capture(tk, 20, seed=21 + k, jitter_px=0.6, max_value=4095)
+        ser(day2 / f"sun_{1400 + 5 * k}.ser", fk, t2.timestamp() + 300 * k)
+        (day2 / f"sun_{1400 + 5 * k}.CameraSettings.txt").write_text("[SunCam 1]\nGain=100\nExposure=2ms\n")
+    code, ev = run(["run", "--root", str(lib2), *site])
+    done = next((e for e in ev if e["event"] == "run_done"), {})
+    tl = ((done.get("outputs") or {}).get("process") or {}).get("timelapses") or []
+    check(code == 0 and len(tl) == 1, f"the run made one time-lapse (exit {code}, {tl})")
+    if tl:
+        tdir = Path(tl[0])
+        trep = json.loads((tdir / "report.json").read_text())
+        frames_ = sorted((tdir / "frames").glob("frame_*.png"))
+        check(tdir.name.startswith("timelapse_processed-") and tdir.parent.name == "2026-05-02"
+              and (tdir / "timelapse.gif").is_file() and len(frames_) == 3,
+              f"timelapse.gif and its 3 frames beside the captures ({tdir.relative_to(lib2)})")
+        fits = [disks.fit_limb(sources._imread(f).astype(np.float32).mean(axis=2)
+                               if sources._imread(f).ndim == 3 else sources._imread(f).astype(np.float32))
+                for f in frames_]
+        spread = max(abs(f["cx"] - fits[1]["cx"]) + abs(f["cy"] - fits[1]["cy"]) for f in fits)
+        check(all(f["ok"] for f in fits) and spread < 1.5 and trep["span_min"] == 10.0,
+              f"the frames' discs line up ({spread:.2f} px apart), 10 minutes spanned")
 
     print("5. list and info")
     from solarproc.cli import tool_info

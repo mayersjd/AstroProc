@@ -48,6 +48,8 @@ SKIP = {"astrocore"}
 # run_all_tests.py skips its pytest steps without it, and some planetproc tests import it
 TEST_PACKAGES = ["pytest>=7"]
 NO_TEST_PACKAGES = {"astrogui"}
+# each tool's pinned versions (dev/locks.py writes them from its requirements.txt: #240)
+LOCK = "requirements.lock"
 # what building the program needs in astrogui's .venv besides its requirements
 BUILD_PACKAGES = ["pyinstaller>=6.6"]
 
@@ -94,6 +96,12 @@ def quiet_uv() -> None:
     os.environ.setdefault("UV_LINK_MODE", "copy")
 
 
+def requirements_file(folder: Path) -> str:
+    """What a tool's .venv is installed from: its lock file, the versions every setup gets (#240), or its
+    requirements.txt when it has none (a tool of your own, say)."""
+    return LOCK if (folder / LOCK).is_file() else "requirements.txt"
+
+
 def setup_tool(uv: str, folder: Path, python: str, rebuild: bool, tests: bool = True) -> bool:
     vp = venv_python(folder)
     if rebuild and (folder / ".venv").exists():
@@ -102,8 +110,8 @@ def setup_tool(uv: str, folder: Path, python: str, rebuild: bool, tests: bool = 
         if run([uv, "venv", "--seed", "--python", python, ".venv"], folder) != 0:
             return False
     # (--seed puts pip in the .venv: run_all_tests.py --install-pytest and AstroProc use it)
-    # reinstalling is cheap when everything is already there, and picks up a changed requirements.txt
-    if run([uv, "pip", "install", "--python", str(vp), "-r", "requirements.txt"], folder) != 0:
+    # reinstalling is cheap when everything is already there, and picks up a changed lock file
+    if run([uv, "pip", "install", "--python", str(vp), "-r", requirements_file(folder)], folder) != 0:
         return False
     if tests and folder.name not in NO_TEST_PACKAGES:
         return run([uv, "pip", "install", "--python", str(vp), *TEST_PACKAGES], folder) == 0

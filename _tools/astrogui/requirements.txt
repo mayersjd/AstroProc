@@ -3,3 +3,5 @@ PySide6-Essentials>=6.6,!=6.12.0; python_version < "3.12"
 PySide6-Essentials>=6.6; python_version >= "3.12"
 tzdata>=2023.3     # time zone database for named zones (Windows has none built in)
 psutil>=5.9        # CPU and memory use of a running tool, in the status bar
+numpy>=1.24        # the file viewer (#81): 16-bit and 32-bit TIFF and FITS pictures, SER/NPY/NPZ summaries
+astropy>=5.3       # the file viewer: FITS files (compressed and multi-part too), loaded only when one opens

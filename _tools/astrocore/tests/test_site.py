@@ -181,3 +181,15 @@ def test_a_named_site_wins_over_the_lock_and_the_sections_own_site(path):
         S.fill(dict(sec), name="Nowhere")
     blank = {"latitude": None, "longitude": None, "elevation_m": 0.0, "timezone": "local"}
     assert S.fill(blank, name="")["name"] == "Home"                                            # blank = automatic (the lock)
+
+
+def test_each_save_keeps_the_old_file_in_backup(path):
+    """#29: the site file's earlier versions, in _backup beside it, the newest few."""
+    S.save(HOME)
+    first = path.read_bytes()
+    S.save(dict(HOME, name="Moved"))
+    copies = sorted((path.parent / "_backup").glob(f"{path.stem}-*{path.suffix}"))
+    assert len(copies) == 1 and copies[0].read_bytes() == first
+    for i in range(S.BACKUPS + 2):
+        S.save(dict(HOME, name=f"Site {i}"))
+    assert len(list((path.parent / "_backup").glob(f"{path.stem}-*{path.suffix}"))) == S.BACKUPS

@@ -57,6 +57,73 @@ def run_cli(argv):
     return code, [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
 
 
+def shadow_check(path: Path, lay: dict) -> None:
+    """The Earth's-shadow composite (#319): the Moons' dark parts lie inside the umbra's circle and their
+    sunlit parts outside it, all around where there are Moons; turned or mirrored the wrong way, sunlit
+    parts would fall inside."""
+    from eclipseproc.lunar_composite import shadow_positions
+    t = dt.datetime(2022, 5, 16, 4, 11, tzinfo=dt.timezone.utc)
+    (x, y), = shadow_positions([t], 100.0)[0]
+    sh = ephem.shadow(t)
+    assert (y < 0) == (math.cos(math.radians(sh["pa"])) < 0) and (x > 0) == (math.sin(math.radians(sh["pa"])) > 0)
+    img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED).astype(np.float32).sum(-1) / (3 * 65535)
+    cx, cy = lay["shadow_centre_px"]
+    ru = lay["umbra_radius_moon_radii"] * lay["moon_radius_px"]
+    yy, xx = np.indices(img.shape, dtype=np.float32)
+    d = np.hypot(xx - cx, yy - cy) / ru
+    moon = img > 0.02
+    edges = np.arange(0.7, 1.3001, 0.025)
+    prof = np.array([np.median(img[moon & (d >= a) & (d < a + 0.025)]) for a in edges[:-1]])
+    step = edges[int(np.argmax(np.diff(prof))) + 1]          # where the brightness rises most steeply
+    inside = img[moon & (d > 0.8) & (d < 0.95)]
+    outside = img[moon & (d > 1.05) & (d < 1.2)]
+    cut = 0.5 * (np.median(inside) + np.median(outside))
+    lit_in, dark_out = float((inside > cut).mean()), float((outside < cut).mean())
+    print(f"shadow composite: umbra {lay['umbra_radius_moon_radii']:.2f} Moon radii, the Moons brighten most "
+          f"steeply at {step:.3f} of it; just inside {lit_in:.1%} sunlit, just outside {dark_out:.1%} shadowed "
+          f"({inside.size} and {outside.size} px)")
+    # each Moon turned 40 deg the wrong way: 25 % and 28 %
+    assert inside.size > 1000 and outside.size > 1000 and 0.95 <= step <= 1.07, step
+    assert lit_in < 0.05 and dark_out < 0.05, (lit_in, dark_out)
+
+
+def model_check(out: Path, tl: dict) -> None:
+    """The smooth timelapse's shadow between photographs (#320): frames between moments are rendered and
+    marked, the photographs' own frames aren't; and the model, fitted to every moment but one partial
+    moment, draws that moment's Moon: its brightness and its shadow's edge."""
+    from eclipseproc import imaging, lunar_timelapse as LT, shadowmodel
+    from eclipseproc.sessions import resolve_composite, resolve_lunar
+    rep = json.loads((out / "timelapse" / "report.json").read_text())
+    n_r = sum(e["rendered"] for e in tl["smooth"])
+    print(f"smooth: {n_r} of {len(tl['smooth'])} frames rendered from the shadow model, gains "
+          f"{min(rep['shadow_model']['gains']):.2f}-{max(rep['shadow_model']['gains']):.2f}")
+    assert rep["shadow_model"] and 0.3 * len(tl["smooth"]) < n_r < 0.95 * len(tl["smooth"]), n_r
+    assert not any(e["rendered"] for e in tl["stepping"])
+    ldir, cdir = resolve_lunar(out), resolve_composite(out)
+    lrep = json.loads((ldir / "report.json").read_text())
+    comp = json.loads((cdir / "report.json").read_text())
+    offset = dt.timedelta(seconds=comp["clock"]["camera_minus_utc_s"])
+    cam = LT._camera_angle(comp)
+    moms = LT._moments(lrep, comp, ldir, offset)
+    for m in moms:
+        m["_mat"] = LT._tile_matrix("north", cam, m, None, 0.0)
+    inp = LT.model_inputs(moms, lrep, {"W": 960, "H": 540, "r_out": 100.0, "cam": cam})
+    k = min(range(len(moms)), key=lambda i: abs((moms[i]["coverage"] or 0) - 0.5))
+    keep = [i for i in range(len(moms)) if i != k]
+    model = shadowmodel.fit([inp["lins"][i] for i in keep], [inp["xs"][i] for i in keep], inp["disc"])
+    secs = [(moms[i]["t_utc"] - moms[0]["t_utc"]).total_seconds() for i in keep]
+    gain = float(np.interp((moms[k]["t_utc"] - moms[0]["t_utc"]).total_seconds(), secs, model.gains))
+    disc = inp["disc"]
+    pred = imaging.luminance(model.render(inp["xs"][k], gain))[disc]
+    true = imaging.luminance(inp["lins"][k])[disc]
+    lit = imaging.luminance(model.albedo)[disc] * gain
+    err = float(np.median(np.abs(pred - true) / np.maximum(true, 1e-9)))
+    cov_p, cov_t = float((pred < lit / 30).mean()), float((true < lit / 30).mean())
+    print(f"shadow model, moment {moms[k]['idx']} left out ({moms[k]['coverage']:.2f} in the umbra): drawn within "
+          f"{err:.1%} of the photograph (median), shadowed part {cov_p:.3f} drawn, {cov_t:.3f} photographed")
+    assert err < 0.12 and abs(cov_p - cov_t) < 0.03, (err, cov_p, cov_t)
+
+
 def main() -> None:
     keep = (Path(sys.argv[sys.argv.index("--keep") + 1]) if "--keep" in sys.argv  # dev/compare_runs.py check
             else Path(sys.argv[1]) if len(sys.argv) > 1 else None)
@@ -142,7 +209,9 @@ def main() -> None:
         assert clk["assumed_zone_hours"] == ZONE and abs(clk["camera_clock_error_s"] - CLOCK_FAST) < 60, clk
         assert not ca["mirrored"] and abs(((ca["psi0_deg"] - psi_t0) + 180) % 360 - 180) < 1.5, ca
         assert sorted(Path(x).name for x in comp["images"]) == ["phases_arc.jpg", "phases_arc.tif",
+                                                                "phases_shadow.jpg", "phases_shadow.tif",
                                                                 "phases_sky.jpg", "phases_sky.tif"]
+        shadow_check(out / "composite" / "phases_shadow.tif", comp["layouts"]["shadow"])
         # timelapse: Moon held still, labels in daylight time
         tdir = out / "timelapse"
         tl = json.loads((tdir / "timeline.json").read_text())
@@ -178,6 +247,7 @@ def main() -> None:
         assert first_tot["time"][:5] in (u2_local, (sim.ecl["U2"] - dt.timedelta(hours=5, minutes=-1)).strftime("%H:%M"))
         assert any("in Earth's umbra" in t["phase"] for t in texts) and any(t["phase"] == "Penumbral eclipse"
                                                                             for t in texts)
+        model_check(out, tl)
     print("lunar check passed")
 
 

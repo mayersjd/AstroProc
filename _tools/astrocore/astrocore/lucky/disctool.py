@@ -79,6 +79,9 @@ class DiscTool:
     scale_from: str = ""           # what the image scale is measured from (default: the target's disc)
     frame_times: Callable | None = None    # (rec, n) -> each frame's time, for a capture with none (health)
     advice_target: Callable | None = None  # rec -> what the capture advice names (default: the target)
+    after_process: Callable | None = None  # (cfg, rep, summary, outputs): more results from a run's captures, made
+                                           # after them (lunarproc's earthshine, solarproc's time-lapse); it adds
+                                           # to summary and outputs
     extra: dict = field(default_factory=dict)
 
     @property
@@ -1232,4 +1235,6 @@ def stage_process(T: DiscTool, cfg, cat, rep, select=None, mode="reprocess", kee
         save_catalog(T, cat, cfg, log=rep.warning)
     status, summary = _summary(T, results, mres, skipped, excluded, held_all)
     outputs = {"captures": folders, "images": images, "catalog_csv": str(catalog_dir(T, cfg) / "catalog.csv")}
+    if T.after_process is not None and folders:          # also when some captures were held: the rest are done
+        T.after_process(cfg, rep, summary, outputs)
     return status, summary, outputs

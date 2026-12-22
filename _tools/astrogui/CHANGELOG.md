@@ -2,6 +2,70 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.41.0
+
+- **Copy path** and **Show in folder** on single results and logs, and **Copy picture** (#221): every tab of the file viewer has Copy path, a picture tab also Copy picture; in the Results tab, right-click a picture to copy it, copy its path or show it in its folder; in the Queue tab, right-click a run to open its log, copy the log's path or show it in its folder.
+
+## 1.40.0
+
+- **Copy path** beside **Open folder** in the Results tab puts the folder shown's full path on the clipboard and says so in the status line (#85).
+
+## 1.39.0
+
+- **Try the sample** makes the sample's frames in AstroProc's own folder the first time, as the run's first step, with the tool's own Python (#336): the sample library is no longer kept in the repository or the download. A run can now have commands that go before the tool's own (`before`), and stops if one fails.
+
+## 1.38.0
+
+- The tool's own settings are on the Settings tab, not the Run tab (#843): an option that only sets one of the tool's settings for a run, such as lunarproc's `--colour` or planetproc's `--drizzle`, is left off the Run tab's tool options. The **Settings** box there names each one, and a value given one of them on the Run tab in an earlier version is named as no longer passed until you press **Forget**. Runs already in the queue, and the command line, are as before.
+
+## 1.37.0
+
+- A simpler run panel (#842): during a run the pane shows the stage chips, the progress bar and one row with **Full log**, the number of warnings so far and the tool's latest line. The full log is folded away until you press **Full log** (or **Ctrl+L**), and AstroProc remembers whether you left it open. Opened on any tab, the log gets its room there; the focus view opens it too.
+
+## 1.36.1
+
+- The Results tab's summary names the light groups a run calibrated with a synthetic flat (`calibrate.synthetic_flat`, #330), marked approximate.
+
+## 1.36.0
+
+- Compare two runs of one target (#213): **Compare…** in the Results tab (it was Compare settings…) now shows a picture of each run over the other, with a line you drag or a slider to see one or the other, or **Side by side**, above the settings that differ. Each run starts on its cover, and the other on its picture of the same name. In the gallery, a tile's **Compare with another run…** opens it for the tile's newest run.
+
+## 1.35.0
+
+- A results gallery (#80): **Gallery** in the Results tab shows one 200 px tile per session (a target on a night, or a capture) with its cover picture, target, date and tool, filtered by tool, target and date. A tile opens its newest run in **Folders**, and its menu lists the earlier runs. The cover is the picture you chose with **Use as cover**, else the tool's, else the tool's usual main picture. The tab opens on the view you used last.
+
+## 1.34.1
+
+- **Fix** ([#850](https://github.com/mayersjd/AstroProc/issues/850)): on Windows, the CPU and memory in the status bar no longer counts the console host, the Python launcher (`py.exe`) a `.venv`'s `python.exe` launcher, or any other launcher that starts the real Python with its own arguments (its own console host aside), as worker processes, so a run with 2 workers says 2, not 4. Their use is still added in.
+
+## 1.34.0
+
+- Star a run you want to keep (#220): **Star run** beside its note in the Results tab keeps a star in `starred.txt` in the run's folder, Latest runs marks it, and **Starred only** lists every starred run, however old.
+
+## 1.33.1
+
+- **Set up environment…** installs a tool's `requirements.lock` when it has one, the same versions as the one-click setup, so every `.venv` is built alike (#240). The program is built again when astrogui's lock file changes.
+
+## 1.33.0
+
+- More room for the log during a run (#136). The Run tab's options fold away while a run goes, with **Show options** to bring them back; picking another tool shows its options too, so another run can still be set up and added to the queue. **View ▸ Focus on the run** (Ctrl+Shift+F) hides the tool list and gives the log most of the window; the tabs and the Queue stay, and it ends by itself when the queue has finished.
+
+## 1.32.0
+
+- A menu bar (File, Tools, Help) in place of the toolbar. The help opens in a window of its own (Help ▸
+User guide, F1) instead of a tab. Reload tools (F5) and the toolbar's Open results folder are gone:
+AstroProc reads the tools when it starts, and the Results tab has its own Open folder. The Planner tab is
+greyed unless the planner is the tool picked. Ctrl+1 to Ctrl+7 go to the tabs, and Ctrl+Q quits. Closes #137.
+
+## 1.31.0
+
+- A file viewer: a result's files open inside AstroProc, one window with a tab for each. Pictures keep the
+zoom, pan and arrow keys; 16-bit and 32-bit TIFF and FITS pictures are stretched for display, with a FITS
+file's header beside it; GIFs and MP4s play; JSON shows as a tree, Markdown and HTML as pages, text and logs
+with Find; SER, NPY and NPZ files get a summary. A CSV can be edited and saved, changing only the edited
+cells (a .bak keeps the file as it was); one a run is still writing opens read-only. numpy and astropy are
+now among AstroProc's requirements. Closes #81.
+
 ## 1.30.67
 
 - Split the docs link and the buttons out of showing a step of the tour; the tour shows the same steps (#104).

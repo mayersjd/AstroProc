@@ -301,14 +301,14 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
     keep = settle(_poly(ys, xs, h, w, 1), keep)
     a = _poly(ys, xs, h, w, degree)
     keep = settle(a, keep)
-    yy, xx = np.mgrid[0:h, 0:w]
-    full = _poly(yy.astype(np.float32), xx.astype(np.float32), h, w, degree)
     model = np.empty_like(rgb)
     at_cells = np.empty((len(vals), 3))
+    cks = []
     for k in range(3):
         ck, *_ = np.linalg.lstsq(a[keep], vals[keep, k], rcond=None)
-        model[..., k] = (full @ ck).astype(np.float32)
+        cks.append(ck)
         at_cells[:, k] = a @ ck
+    _fill_model(model, cks, degree)
     out = {"model": model, "cells": (ys, xs, keep), "cell_px": c, "degree": degree,
            "kept": int(keep.sum()), "total": int(len(vals))}
     if colour_detail:
@@ -324,6 +324,21 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
         out["model"] = model
         out["colour_detail"] = cd
     return out
+
+
+MODEL_ROWS = 256        # rows of the sky model made at a time: the polynomial's terms for a band only
+
+
+def _fill_model(model: np.ndarray, cks: list, degree: int) -> None:
+    """The sky model of each colour, from its polynomial coefficients, a band of rows at a time
+    (the terms of the whole frame would take several frames' worth of memory on a large sensor)."""
+    h, w = model.shape[:2]
+    xx = np.arange(w, dtype=np.float32)[None, :]
+    for r in range(0, h, MODEL_ROWS):
+        yy = np.arange(r, min(r + MODEL_ROWS, h), dtype=np.float32)[:, None]
+        band = _poly(yy, xx, h, w, degree)
+        for k, ck in enumerate(cks):
+            model[r:r + band.shape[0], :, k] = (band @ ck).astype(np.float32)
 
 
 def _sky_cells(rgb: np.ndarray, valid: np.ndarray, c: int, gh: int, gw: int):
@@ -823,18 +838,175 @@ _B3 = np.array([1, 4, 6, 4, 1], np.float32) / 16
 _SCALE_NOISE = [0.889, 0.200, 0.086, 0.041, 0.020, 0.010]
 
 
-def _atrous(x: np.ndarray, scales: int) -> list[np.ndarray]:
+def _atrous_iter(x: np.ndarray, scales: int):
+    """The a trous planes of x, finest first, then the smooth remainder: one at a time, so only the
+    plane in use is held (each is a full frame)."""
     import cv2
-    planes, cur = [], x.astype(np.float32)
+    cur = x.astype(np.float32)
     for j in range(scales):
         step = 2 ** j
         k = np.zeros(4 * step + 1, np.float32)
         k[::step] = _B3
         nxt = cv2.sepFilter2D(cur, -1, k, k, borderType=cv2.BORDER_REFLECT)
-        planes.append(cur - nxt)
+        yield cur - nxt
         cur = nxt
-    planes.append(cur)
-    return planes
+    yield cur
+
+
+def _atrous(x: np.ndarray, scales: int) -> list[np.ndarray]:
+    return list(_atrous_iter(x, scales))
+
+
+def _mix(a: np.ndarray, b: np.ndarray, keep: np.ndarray) -> np.ndarray:
+    """keep * a + (1 - keep) * b. Done in a's and b's own memory (both are used up) when that gives
+    the same numbers: on a large sensor each of the four products and sums is a frame in itself."""
+    w = 1 - keep
+    if (a.shape == b.shape == np.broadcast_shapes(a.shape, keep.shape)
+            and np.result_type(a, b, keep, w) == a.dtype == b.dtype):
+        b *= w
+        a *= keep
+        a += b
+        return a
+    return keep * a + w * b
+
+
+def _pixel_noise(lum: np.ndarray, valid: np.ndarray) -> float:
+    """The pixel noise of a brightness image, from its finest a trous plane."""
+    w1 = _atrous(lum, 1)[0]
+    return 1.4826 * float(np.median(np.abs(w1[valid]))) / _SCALE_NOISE[0]
+
+
+def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: float) -> np.ndarray:
+    """Small dark specks (a pixel or two far below everything around them) are too strong for
+    shrinkage and would stay as black dots in the stretched picture: filled from their
+    surroundings (median of a 7 x 7 neighbourhood). A copy when there are any, rgb itself if not."""
+    import cv2
+    around = cv2.medianBlur(lum0, 5)
+    pit = (lum0 < around - 4.0 * sigma) & valid
+    del around
+    pit = cv2.dilate(pit.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valid
+    if not pit.any():
+        return rgb
+    rgb = rgb.copy()
+    for k in range(3):
+        ch = np.ascontiguousarray(rgb[..., k], dtype=np.float32)
+        fill = cv2.medianBlur(ch, 5)
+        fill = cv2.medianBlur(fill, 5)
+        ch[pit] = fill[pit]
+        rgb[..., k] = ch
+    return rgb
+
+
+def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float,
+                       scales: int) -> np.ndarray:
+    """Soft-thresholded a trous planes of the brightness, the threshold k x each scale's noise.
+
+    The noise at each scale is measured on the faint sky: in a stacked, demosaiced and resampled
+    image it is blotchy -- stronger at coarse scales than white noise would be -- and a threshold
+    scaled for white noise leaves that grain in. Capped at 2x the white-noise level, so faint real
+    structure (which also sits on the sky) isn't counted as noise."""
+    out_l = np.zeros_like(lum)
+    kth = [3.0, 2.0, 1.5, 1.0, 0.7, 0.5]
+    sky_l = valid & (lum <= np.percentile(lum[valid], 60))
+    sub = (slice(None, None, 2), slice(None, None, 2))
+    planes = _atrous_iter(lum, scales)
+    for j in range(scales):
+        p = next(planes)
+        white = sigma * _SCALE_NOISE[min(j, len(_SCALE_NOISE) - 1)]
+        meas = 1.4826 * float(np.median(np.abs(p[sub][sky_l[sub]])))
+        t = strength * kth[j] * min(max(white, meas), 2.0 * white)
+        out_l += np.sign(p) * np.maximum(np.abs(p) - t, 0)
+        del p
+    out_l += next(planes)
+    return out_l
+
+
+def _shrink_colour(chroma: np.ndarray, valid: np.ndarray, lum: np.ndarray, colour_strength: float,
+                   scales: int) -> np.ndarray:
+    """Soft-thresholded a trous planes of each colour (chrominance) channel.
+
+    Colour blotches reach larger scales than brightness noise. Colour noise is measured at every
+    scale on the faint sky: the colour matrix amplifies it, and demosaicing and resampling make it
+    blotchy (more of it at coarse scales than white noise has)."""
+    out_c = np.empty_like(chroma)
+    cscales = scales + 1
+    sky = valid & (lum <= np.percentile(lum[valid], 60))
+    sub = (slice(None, None, 2), slice(None, None, 2))
+    for k in range(3):
+        planes = _atrous(chroma[..., k], cscales)
+        acc = planes.pop()
+        while planes:
+            p = planes.pop(0)
+            sj = 1.4826 * float(np.median(np.abs(p[sub][sky[sub]])))
+            t = colour_strength * 2.0 * sj      # the same multiple of the noise at every scale
+            acc += np.sign(p) * np.maximum(np.abs(p) - t, 0)
+        out_c[..., k] = acc
+    return out_c
+
+
+def _local_colour(out_c: np.ndarray, wt: np.ndarray, s_px: float) -> np.ndarray:
+    """Each colour averaged over s_px, weighted by wt (a plain, linear average)."""
+    import cv2
+    den = np.maximum(cv2.GaussianBlur(wt, (0, 0), s_px), 1e-12)
+    sm = np.empty_like(out_c)
+    for k in range(3):
+        sm[..., k] = cv2.GaussianBlur(out_c[..., k] * wt, (0, 0), s_px) / den
+    return sm
+
+
+def _star_weights(out_l: np.ndarray, sigma: float) -> tuple[np.ndarray, np.ndarray]:
+    """Stars (small, clearly above their surroundings): a soft star map, and the halo around them."""
+    import cv2
+    compact = (out_l - cv2.GaussianBlur(out_l, (0, 0), 6.0)) > 6.0 * sigma
+    grown = cv2.dilate(compact.astype(np.uint8), np.ones((5, 5), np.uint8))
+    del compact
+    star = cv2.GaussianBlur(grown.astype(np.float32), (0, 0), 1.5)[..., None]
+    halo = cv2.dilate(grown, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))).astype(np.float32)
+    return star, halo
+
+
+def _sky_snr8(out_l: np.ndarray, lum: np.ndarray, valid: np.ndarray, sigma: float) -> np.ndarray:
+    """The brightness's signal to noise averaged over ~16 px, against the sky's own level."""
+    import cv2
+    ls = cv2.GaussianBlur(out_l, (0, 0), 8.0)
+    sky_ls = valid & (lum <= np.percentile(lum[valid], 60))
+    n8 = 1.4826 * float(np.median(np.abs(ls[sky_ls] - np.median(ls[sky_ls])))) or sigma
+    snr8 = (ls - float(np.median(ls[sky_ls]))) / n8
+    return snr8
+
+
+def _smooth_faint_colour(out_c: np.ndarray, out_l: np.ndarray, chroma: np.ndarray, lum: np.ndarray,
+                         valid: np.ndarray, sigma: float, colour_strength: float) -> np.ndarray:
+    """Where the signal is weak, colour averaged over a wider area, so no coloured speckle remains
+    in the faint parts; bright regions keep their sharp colour. Uses up out_c and chroma."""
+    import cv2
+    s_px = 4.0 + 6.0 * colour_strength
+    # stars keep their own colour and take no part in the averaging, so they don't paint a
+    # coloured glow onto the sky around them
+    star, halo = _star_weights(out_l, sigma)
+    # where the signal is faint, colour is the local average of the colour itself -- a plain
+    # (linear) average, so the noise can't bias it: averaging colour *ratios* against a
+    # brightness that is clipped at zero would tint the faint sky with the noisiest colour
+    wt = (1.0 - halo) * valid + 1e-6
+    del halo
+    sm = _local_colour(out_c, wt, s_px)
+    snr = cv2.GaussianBlur(out_l, (0, 0), 2.0) / sigma
+    keep = np.clip((snr - 5.0) / 60.0, 0, 1)[..., None]       # 0 at SNR 5, 1 at SNR 65
+    del snr
+    out_c = _mix(out_c, sm, keep)
+    del sm, keep
+    # where there is nothing but sky (no detectable signal even averaged over ~16 px), its
+    # colour is the sky's -- neutral after the background is removed -- so it is averaged over
+    # a much larger area (~2% of the width): no large colour blotches in thin data
+    big = max(20.0, 0.02 * out_l.shape[1])
+    snr8 = _sky_snr8(out_l, lum, valid, sigma)
+    sm2 = _local_colour(out_c, wt, big)
+    del wt
+    keep2 = np.clip((snr8 - 1.0) / 4.0, 0, 1)[..., None]       # pure sky (< 1 sigma): fully averaged
+    del snr8
+    out_c = _mix(out_c, sm2, keep2)
+    del sm2, keep2
+    return _mix(chroma, out_c, star)
 
 
 def denoise_builtin(rgb: np.ndarray, valid: np.ndarray, strength: float, colour_strength: float,
@@ -843,93 +1015,23 @@ def denoise_builtin(rgb: np.ndarray, valid: np.ndarray, strength: float, colour_
 
     Thresholds are k x the noise of each scale, k falling with scale; soft thresholding keeps
     real structure that stands above the noise (it is measured on the sky, so bright regions,
-    whose signal dwarfs it, are hardly touched)."""
-    import cv2
-    w1 = _atrous(rgb.mean(axis=2), 1)[0]
-    sigma = 1.4826 * float(np.median(np.abs(w1[valid]))) / _SCALE_NOISE[0]
-    # small dark specks (a pixel or two far below everything around them) are too strong for
-    # shrinkage and would stay as black dots in the stretched picture: fill them from their
-    # surroundings (median of a 7 x 7 neighbourhood)
-    rgb = rgb.copy()
-    lum0 = np.ascontiguousarray(rgb.mean(axis=2), dtype=np.float32)
-    around = cv2.medianBlur(lum0, 5)
-    pit = (lum0 < around - 4.0 * sigma) & valid
-    pit = cv2.dilate(pit.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valid
-    if pit.any():
-        for k in range(3):
-            ch = np.ascontiguousarray(rgb[..., k], dtype=np.float32)
-            fill = cv2.medianBlur(ch, 5)
-            fill = cv2.medianBlur(fill, 5)
-            ch[pit] = fill[pit]
-            rgb[..., k] = ch
+    whose signal dwarfs it, are hardly touched). Each step's working frames are let go as soon as
+    it is done (#328): on a large sensor they add up to many frames."""
+    lum0 = rgb.mean(axis=2)
+    sigma = _pixel_noise(lum0, valid)
+    rgb = _fill_pits(rgb, valid, np.ascontiguousarray(lum0, dtype=np.float32), sigma)
+    del lum0
     lum = rgb.mean(axis=2)
     chroma = rgb - lum[..., None]
-    out_l = np.zeros_like(lum)
-    kth = [3.0, 2.0, 1.5, 1.0, 0.7, 0.5]
-    planes = _atrous(lum, scales)
-    # noise at each scale, measured on the faint sky: in a stacked, demosaiced and resampled
-    # image it is blotchy -- stronger at coarse scales than white noise would be -- and a
-    # threshold scaled for white noise leaves that grain in. Capped at 2x the white-noise level,
-    # so faint real structure (which also sits on the sky) isn't counted as noise.
-    sky_l = valid & (lum <= np.percentile(lum[valid], 60))
-    sub = (slice(None, None, 2), slice(None, None, 2))
-    for j, p in enumerate(planes[:-1]):
-        white = sigma * _SCALE_NOISE[min(j, len(_SCALE_NOISE) - 1)]
-        meas = 1.4826 * float(np.median(np.abs(p[sub][sky_l[sub]])))
-        t = strength * kth[j] * min(max(white, meas), 2.0 * white)
-        out_l += np.sign(p) * np.maximum(np.abs(p) - t, 0)
-    out_l += planes[-1]
-    out_c = np.empty_like(chroma)
-    cscales = scales + 1                    # colour blotches reach larger scales than brightness noise
-    # colour noise is measured at every scale on the faint sky: the colour matrix amplifies it, and
-    # demosaicing and resampling make it blotchy (more of it at coarse scales than white noise has)
-    sky = valid & (lum <= np.percentile(lum[valid], 60))
-    sub = (slice(None, None, 2), slice(None, None, 2))
-    for k in range(3):
-        planes = _atrous(chroma[..., k], cscales)
-        acc = planes[-1].copy()
-        for _j, p in enumerate(planes[:-1]):
-            sj = 1.4826 * float(np.median(np.abs(p[sub][sky[sub]])))
-            t = colour_strength * 2.0 * sj      # the same multiple of the noise at every scale
-            acc += np.sign(p) * np.maximum(np.abs(p) - t, 0)
-        out_c[..., k] = acc
-    # where the signal is weak, average colour over a wider area (luminance-weighted), so no
-    # coloured speckle remains in the faint parts; bright regions keep their sharp colour
-    import cv2
+    del rgb
+    out_l = _shrink_brightness(lum, valid, sigma, strength, scales)
+    out_c = _shrink_colour(chroma, valid, lum, colour_strength, scales)
     if colour_strength > 0:
-        s_px = 4.0 + 6.0 * colour_strength
-        # stars (small, clearly above their surroundings) keep their own colour and take no part
-        # in the averaging, so they don't paint a coloured glow onto the sky around them
-        compact = (out_l - cv2.GaussianBlur(out_l, (0, 0), 6.0)) > 6.0 * sigma
-        grown = cv2.dilate(compact.astype(np.uint8), np.ones((5, 5), np.uint8))
-        star = cv2.GaussianBlur(grown.astype(np.float32), (0, 0), 1.5)[..., None]
-        halo = cv2.dilate(grown, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))).astype(np.float32)
-        # where the signal is faint, colour is the local average of the colour itself -- a plain
-        # (linear) average, so the noise can't bias it: averaging colour *ratios* against a
-        # brightness that is clipped at zero would tint the faint sky with the noisiest colour
-        wt = (1.0 - halo) * valid + 1e-6
-        den = cv2.GaussianBlur(wt, (0, 0), s_px)
-        sm = np.empty_like(out_c)
-        for k in range(3):
-            sm[..., k] = cv2.GaussianBlur(out_c[..., k] * wt, (0, 0), s_px) / np.maximum(den, 1e-12)
-        snr = cv2.GaussianBlur(out_l, (0, 0), 2.0) / sigma
-        keep = np.clip((snr - 5.0) / 60.0, 0, 1)[..., None]       # 0 at SNR 5, 1 at SNR 65
-        out_c = keep * out_c + (1 - keep) * sm
-        # where there is nothing but sky (no detectable signal even averaged over ~16 px), its
-        # colour is the sky's -- neutral after the background is removed -- so it is averaged over
-        # a much larger area (~2% of the width): no large colour blotches in thin data
-        big = max(20.0, 0.02 * out_l.shape[1])
-        ls = cv2.GaussianBlur(out_l, (0, 0), 8.0)
-        sky_ls = valid & (lum <= np.percentile(lum[valid], 60))
-        n8 = 1.4826 * float(np.median(np.abs(ls[sky_ls] - np.median(ls[sky_ls])))) or sigma
-        snr8 = (ls - float(np.median(ls[sky_ls]))) / n8
-        den2 = cv2.GaussianBlur(wt, (0, 0), big)
-        sm2 = np.empty_like(out_c)
-        for k in range(3):
-            sm2[..., k] = cv2.GaussianBlur(out_c[..., k] * wt, (0, 0), big) / np.maximum(den2, 1e-12)
-        keep2 = np.clip((snr8 - 1.0) / 4.0, 0, 1)[..., None]       # pure sky (< 1 sigma): fully averaged
-        out_c = keep2 * out_c + (1 - keep2) * sm2
-        out_c = star * chroma + (1 - star) * out_c
+        out_c = _smooth_faint_colour(out_c, out_l, chroma, lum, valid, sigma, colour_strength)
+    del chroma, lum
+    if np.result_type(out_l, out_c) == out_c.dtype:
+        out_c += out_l[..., None]
+        return {"rgb": out_c.astype(np.float32, copy=False), "noise": sigma}
     return {"rgb": (out_l[..., None] + out_c).astype(np.float32), "noise": sigma}
 
 
@@ -973,18 +1075,22 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
     n1 = max(noise, 1e-12)
     # stars and other small things clearly above their surroundings (with their glow)
     k = _smoothstep(R / n1, 3.0, 7.0)
+    del R                                   # (each map let go once used: #328)
     k = np.clip(np.maximum(k, 1.5 * cv2.GaussianBlur(k, (0, 0), 2.0)), 0, 1)
     k = np.maximum(k, cv2.dilate(k, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) * 0.8)
     # faint extended signal: brightness without stars, averaged over ~8 px, against the sky's noise there
     starless = np.where(k > 0.15, B, L).astype(np.float32)
     Ls = cv2.GaussianBlur(starless, (0, 0), 8.0)
+    del starless
     skyreg = valid & (B <= np.percentile(B[valid], 40))
     s0 = float(np.median(Ls[skyreg]))
     d = (Ls - B)[skyreg]
     n8 = 1.4826 * float(np.median(np.abs(d - np.median(d))))
     n8 = max(n8, 1e-3 * n1)
     w = _smoothstep((np.maximum(Ls, B) - s0) / n8, 2.0, 6.0)
+    del Ls, B
     g = np.maximum(w, k)
+    del w
     g[~valid] = 1.0
     out = rgb.copy()
     # dark specks in the sky: filled from their surroundings
@@ -992,6 +1098,7 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
     pit = (L < around - 3.5 * n1) & (g < 0.5) & valid
     n_pits = int(cv2.connectedComponents(pit.astype(np.uint8))[0]) - 1 if pit.any() else 0
     pit = cv2.dilate(pit.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valid & (g < 0.5)
+    del around, L
     if pit.any():
         for c in range(3):
             ch = np.ascontiguousarray(out[..., c], np.float32)
@@ -1008,6 +1115,7 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
         ch = np.ascontiguousarray(out[..., c], np.float32)
         avg = cv2.GaussianBlur(ch * wt, (0, 0), sig) / den
         out[..., c] = avg + (ch - avg) * keep[..., 0]
+    del keep, wt, den, ch, avg
     # small stars keep red and blue edges from demosaicing and registration (too faint to be
     # repainted one colour): their colour is averaged over ~2 px, so each is one colour
     if fs.get("star_fringes", True):
@@ -1021,7 +1129,7 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
     info = {"applied": True, "smoothing_px": round(sig, 1), "grain": grain, "specks_filled": n_pits,
             "sky_fraction": round(float((g[valid] < 0.5).mean()), 3), "sky_noise_before": float(n1),
             "sky_noise_after": float(after)}
-    return out.astype(np.float32), g, info
+    return out.astype(np.float32, copy=False), g, info
 
 
 # --------------------------------------------------------------------------- stretches
@@ -1051,15 +1159,45 @@ def colour_stretch(rgb: np.ndarray, lum_new: np.ndarray, lum_old: np.ndarray, sa
     t = np.clip((lum_new - 0.6) / 0.4, 0, 1)[..., None] ** 2
     if keep_colour is not None:
         t = t * (1 - keep_colour[..., None])
-    ratio = ratio * (1 - t) + t
     if isinstance(saturation, np.ndarray) and saturation.ndim == 2:
         saturation = saturation[..., None]
-    out = lum_new[..., None] * ratio
+    # each step in the one frame's memory where that gives the same numbers (#328): on a large
+    # sensor each product would be another frame
+    out = _scale(_affine(ratio, 1 - t, t), lum_new[..., None])
+    del ratio, t
     mean = out.mean(axis=2, keepdims=True)
-    out = mean + saturation * (out - mean)
+    out = _affine(_affine(out, 1, -mean), saturation, mean)
     mx = out.max(axis=2, keepdims=True)
+    if out.dtype.kind == "f" and np.result_type(out, mx) == out.dtype:
+        np.divide(out, np.maximum(mx, 1e-12), out=out, where=mx > 1)
+        return np.clip(out, 0, 1, out=out).astype(np.float32, copy=False)
     out = np.where(mx > 1, out / np.maximum(mx, 1e-12), out)
     return np.clip(out, 0, 1).astype(np.float32)
+
+
+def _same_in_place(a: np.ndarray, *others) -> bool:
+    """Whether a op b can be written into a and give the very numbers a op b would."""
+    return (isinstance(a, np.ndarray) and a.dtype.kind == "f"
+            and np.broadcast_shapes(a.shape, *[np.shape(o) for o in others]) == a.shape
+            and np.result_type(a, *others) == a.dtype)
+
+
+def _scale(a: np.ndarray, m) -> np.ndarray:
+    """a * m (a is used up)."""
+    if _same_in_place(a, m):
+        a *= m
+        return a
+    return a * m
+
+
+def _affine(a: np.ndarray, m, c) -> np.ndarray:
+    """a * m + c (a is used up)."""
+    if _same_in_place(a, m, c):
+        if not (isinstance(m, (int, float)) and m == 1):
+            a *= m
+        a += c
+        return a
+    return a * m + c
 
 
 def darken_sky(y: np.ndarray, s_from: float, s_to: float) -> np.ndarray:
@@ -1103,6 +1241,7 @@ def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
     s_str = float(fs.get("stretch_level") or fs["sky_level"])
     a = _solve_asinh(x0, s_str)
     y = np.arcsinh(a * x) / math.asinh(a)
+    del x
     y = darken_sky(y, s_str, float(fs["sky_level"]))
     # colour as each channel's departure from the brightness, relative to the brightness above
     # the black point -- but never relative to less than a few noise levels: near the black
@@ -1110,7 +1249,8 @@ def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
     # tint the sky with the noisiest colour (red, after the camera matrix)
     lp = np.clip(L - black, 0, None)
     d = np.maximum(lp, 3.0 * max(mad, noise))
-    base = lp[..., None] + (rgb - L[..., None]) * (lp / d)[..., None]
+    base = _affine(rgb - L[..., None], (lp / d)[..., None], lp[..., None])
+    del d, L
     sat = fs["saturation"]
     keep = None
     if star_share is not None:
@@ -1142,7 +1282,8 @@ def hdr_compress(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict) -> 
     ll2 = ll - fs["hdr_strength"] * over
     L2 = np.exp(ll2) - eps
     gain = np.where(L > 0, np.clip(L2, 0, None) / np.maximum(L, 1e-12), 1.0)
-    return (rgb * gain[..., None]).astype(np.float32), {"knee_log": knee, "sigma_px": sigma,
+    del L, ll, ll2, L2, base
+    return (rgb * gain[..., None]).astype(np.float32, copy=False), {"knee_log": knee, "sigma_px": sigma,
                                                          "compression_stops_max": float(over.max() * fs["hdr_strength"] / math.log(2))}
 
 

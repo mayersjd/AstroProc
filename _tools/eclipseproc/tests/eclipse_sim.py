@@ -41,13 +41,17 @@ class Sim:
     def __init__(self, day: dt.date, lat: float, lon: float, height_m: float = 0.0, *,
                  utc_offset_h: float = -6.0, clock_fast_s: float = 377.0, psi0_deg: float = -24.0,
                  drift_deg_h: float = 0.6, H: int = 1200, W: int = 1800, r_sun: float = 230.0,
-                 limb_rms: float = 0.002, seeing=(0.8, 2.2), seed: int = 7, mirrored: bool = False):
+                 limb_rms: float = 0.002, seeing=(0.8, 2.2), seed: int = 7, mirrored: bool = False,
+                 tripod: bool = False, aim_every_s: float = 90.0, roll_deg: float = 4.0):
         self.lat, self.lon, self.h = lat, lon, height_m
         self.H, self.W, self.r_sun = H, W, r_sun
         self.tz = dt.timezone(dt.timedelta(hours=utc_offset_h))
         self.clock_fast = clock_fast_s
         self.psi0, self.drift = psi0_deg, drift_deg_h
         self.mirrored = mirrored                 # a diagonal: east and west swapped
+        # a fixed tripod (#317): the camera level (zenith up, turned by roll_deg), aimed at the Sun every
+        # aim_every_s; between aims the Sun drifts across the frame and the sky turns with the parallactic angle
+        self.tripod, self.aim_every_s, self.roll = tripod, aim_every_s, roll_deg
         self.focal_step = None                   # (UTC, factor): every size times factor from then on
         self.seeing = seeing
         start = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc) - dt.timedelta(hours=12)
@@ -78,6 +82,8 @@ class Sim:
         psi = math.radians(self.psi0 + self.drift * ts / 3600)
         sx = self.W / 2 + 140 * math.sin(ts / 1100)
         sy = self.H / 2 + 60 * math.cos(ts / 800)
+        if self.tripod:
+            sx, sy, psi = self._on_tripod(t, c)
         pa = math.radians(c["pa_deg"])
         r_sun = self.r_sun_at(t)
         sep = c["sep_deg"] / c["sd_sun_deg"] * r_sun
@@ -87,6 +93,29 @@ class Sim:
         v = np.array([[math.cos(psi), -math.sin(psi)], [math.sin(psi), math.cos(psi)]]) @ d
         rm = r_sun * c["sd_moon_umbral_deg"] / c["sd_sun_deg"]
         return {"sun": (sx, sy), "moon": (sx + v[0], sy - v[1]), "r_moon": rm, "r_sun": r_sun, "psi": psi, "circ": c}
+
+    def psi_deg(self, t: dt.datetime) -> float:
+        """The camera's angle on the sky (image y up = psi + north-up east-left angle), degrees."""
+        if self.tripod:
+            return self.roll - ephem.circumstances(t, self.lat, self.lon, self.h)["parallactic_deg"]
+        return self.psi0 + self.drift * (t - self.lc["C1"]).total_seconds() / 3600
+
+    def _on_tripod(self, t: dt.datetime, c: dict) -> tuple[float, float, float]:
+        """Sun centre and camera angle on a fixed tripod: aimed (the Sun a little off centre) at the last
+        aim before t, the Sun moved since by its change in azimuth and altitude, turned by the roll."""
+        k = math.floor((t - self.lc["C1"]).total_seconds() / self.aim_every_s)
+        aim = self.lc["C1"] + dt.timedelta(seconds=k * self.aim_every_s)
+        a0 = ephem.circumstances(aim, self.lat, self.lon, self.h)
+        ppd = self.r_sun_at(t) / c["sd_sun_deg"]                         # pixels per degree
+        daz = ((c["sun_az"] - a0["sun_az"] + 180) % 360 - 180) * math.cos(math.radians(c["sun_alt"]))
+        dalt = c["sun_alt"] - a0["sun_alt"]
+        r = math.radians(self.roll)
+        ex, ey = daz * ppd, dalt * ppd                                  # right, up on a level camera
+        x0 = self.W / 2 - 0.12 * self.W + 40 * math.sin(k)              # aimed a little ahead, not exactly
+        y0 = self.H / 2 + 30 * math.cos(1.7 * k)
+        sx = x0 + ex * math.cos(r) - ey * math.sin(r)
+        sy = y0 - (ex * math.sin(r) + ey * math.cos(r))
+        return sx, sy, math.radians(self.psi_deg(t))
 
     def moon_mask(self, mx, my, rm, psi):
         out = np.zeros((self.H, self.W), bool)
