@@ -79,8 +79,8 @@ def test_the_suite_version_is_read_however_it_was_saved(tmp_path):
     assert rn.version_key("1.5.0") < rn.version_key("1.5.0+dev") < rn.version_key("1.5.1")
 
 
-def test_notes_since_the_previous_release(repo):
-    text = rn.notes("v1.0.0", root=repo / "_tools", repo=repo)
+def test_every_change_since_the_previous_release(repo):
+    text = rn.all_changes("v1.0.0", root=repo / "_tools", repo=repo)
     assert text.startswith("## What changed since v1.0.0\n")
     assert "### astrogui 1.0.0 → 1.1.0\n\n- second window" in text, "the window is a tool like the others"
     assert "first window" not in text, "only what is newer than the previous release"
@@ -92,8 +92,8 @@ def test_notes_since_the_previous_release(repo):
     assert text.index("### astrogui") < text.index("### aproc") < text.index("### cproc")
 
 
-def test_notes_without_an_earlier_release(repo):
-    text = rn.notes(None, root=repo / "_tools", repo=repo)
+def test_every_change_without_an_earlier_release(repo):
+    text = rn.all_changes(None, root=repo / "_tools", repo=repo)
     assert "- second window" in text and "first window" not in text
     assert "### aproc 0.10.0" in text and "- ten" in text and "nine one" not in text, "only the newest section"
     assert "Unchanged" not in text
@@ -167,3 +167,59 @@ def test_prints_on_a_windows_console(args):
 def test_suite_version_alone():
     r = subprocess.run([sys.executable, str(Path(rn.__file__)), "--suite-version"], capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.strip() == rn.suite_version()
+
+
+# the release's text, and GitHub's limit on it (#896)
+
+PULLS = ("## What's Changed\n"
+         + "\n".join(f"* astrocore: change number {i} by @someone in https://github.com/mayersjd/AstroProc/pull/{i}"
+                     for i in range(1, 4))
+         + "\n\n## New Contributors\n* @someone made their first contribution in "
+           "https://github.com/mayersjd/AstroProc/pull/2\n\n"
+           "**Full Changelog**: https://github.com/mayersjd/AstroProc/compare/v1.0.0...v1.1.0")
+
+
+def test_the_notes_have_the_highlights_and_a_version_table(repo):
+    tools = repo / "_tools"
+    assert rn.NO_HIGHLIGHTS in rn.notes("v1.0.0", tools, repo), "between releases there is nothing written yet"
+    suite(tools, "1.1.0")
+    (tools / "CHANGELOG.md").write_text("# Releases\n\n## 1.1.0\n\n- A second window.\n\n## 1.0.0\n\n- Old.\n")
+    text = rn.notes("v1.0.0", tools, repo)
+    assert text.startswith("## What's new\n\n- A second window.\n\n## Versions") and "Old." not in text
+    link = "https://github.com/mayersjd/AstroProc/blob/v1.1.0/_tools/aproc/CHANGELOG.md"
+    assert f"| aproc | 0.9.0 | [0.10.0]({link}) |" in text, "linked at the release's tag"
+    assert "| bproc | 2.0.0 | 2.0.0 (unchanged) |" in text and "| cproc | new | [0.1.0](" in text
+    assert "- ten" not in text, "the changelogs themselves are in the changes file"
+
+
+def test_a_release_with_very_long_changelogs_still_fits(repo):
+    tools = repo / "_tools"
+    write_tool(tools, "aproc", "0.10.0", "## 0.10.0\n\n- " + "a long story " * 12_000 + "\n\n## 0.9.0\n\n- a\n")
+    assert not rn.fits(rn.all_changes("v1.0.0", tools, repo)), "longer than GitHub takes"
+    assert len(rn.notes("v1.0.0", tools, repo)) < 3000
+
+
+def test_pull_requests_are_folded_below_the_notes():
+    body, left = rn.add_pulls("## What's new\n\n- x\n", PULLS.replace("\n", "\r\n"))
+    assert not left and body.startswith("## What's new\n\n- x\n\n<details>\n<summary>Merged pull requests (3)</summary>\n\n* ")
+    assert body.index("</details>") < body.index("## New Contributors") < body.index("**Full Changelog**")
+    assert "What's Changed" not in body and body.count("/pull/") == 4 and "\r" not in body
+    assert rn.add_pulls("a\n", "") == ("a\n", "")
+
+
+def test_a_pull_request_list_that_does_not_fit_goes_to_the_changes_file(tmp_path):
+    many = PULLS.replace("## New Contributors", "\n".join(
+        f"* tool: {'long title ' * 8}{i} by @someone in https://github.com/mayersjd/AstroProc/pull/{i}"
+        for i in range(10, 1500)) + "\n\n## New Contributors")
+    assert not rn.fits(many)
+    n, c, g = tmp_path / "notes.md", tmp_path / "changes.md", tmp_path / "pulls.md"
+    n.write_text("## What's new\n", encoding="utf-8")
+    c.write_text("## What changed\n", encoding="utf-8")
+    g.write_text(many, encoding="utf-8")
+    assert rn.main(["--fits", str(g)]) == 1
+    assert rn.main(["--add-pulls", str(g), "--output", str(n), "--changes", str(c)]) == 0
+    body, changes = n.read_text(encoding="utf-8"), c.read_text(encoding="utf-8")
+    assert rn.main(["--fits", str(n)]) == 0 and "1493 merged pull requests are listed in the" in body
+    assert "## New Contributors" in body and "**Full Changelog**" in body, "these stay in the notes"
+    assert changes.startswith("## What changed\n\n## Merged pull requests\n\n* ") and changes.count("/pull/") == 1493
+    assert b"\r" not in n.read_bytes() + c.read_bytes()
