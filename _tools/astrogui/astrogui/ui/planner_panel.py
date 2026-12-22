@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QComplet
                                QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
+from ..core import recent
 from ..core.jobs import Job
 from ..core.live import LiveClient, interactive
 from ..core.paths import app_dir
@@ -249,6 +250,7 @@ class PlannerPanel(QWidget):
         self.no_site = False                  # the planner said no site is set
         self._view_before: int | None = None
         self.sky: dict = {}
+        self._plan_asked = ""                # the target the last plan was asked for, kept as recent once planned
         self.night_dark: tuple[dt.datetime, dt.datetime] | None = None
         self._message.connect(self._on_message)
         self._exited.connect(self._on_exit)
@@ -469,6 +471,13 @@ class PlannerPanel(QWidget):
         self.target.textEdited.connect(lambda _t: self.timers["names"].start())
         self.target.returnPressed.connect(self._request_plan)
         self.target.setMinimumWidth(180)          # its placeholder was cut to "Jupiter, M 42, C/…"
+        self.recent_btn = QToolButton()
+        self.recent_btn.setText("Recent")
+        self.recent_btn.setToolTip("The targets you planned recently")
+        self.recent_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.recent_menu = QMenu(self.recent_btn)
+        self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
+        self.recent_btn.setMenu(self.recent_menu)
         form.addRow("Target:", self.target)
         self.days = QSpinBox()
         self.days.setRange(1, 366)
@@ -484,7 +493,11 @@ class PlannerPanel(QWidget):
         frame_b = self.plan_frame = QPushButton("Frame this target")
         frame_b.setToolTip("Open it in the Framing view: your setups' fields over a colour sky image")
         frame_b.clicked.connect(self._frame_target)
-        form.addRow(go)
+        prow = QHBoxLayout()                 # Recent beside Plan: beside the target box it widened the view
+        prow.setContentsMargins(0, 0, 0, 0)
+        prow.addWidget(go, 1)
+        prow.addWidget(self.recent_btn)
+        form.addRow(prow)
         form.addRow(save_b)
         form.addRow(frame_b)
         self.plan_note = muted("")
@@ -832,10 +845,30 @@ class PlannerPanel(QWidget):
                    gear=self._gear(), min_alt=self.min_alt.value(), limit=self.limit.value(),
                    offline=self.offline.isChecked())
 
+    def _fill_recent_menu(self) -> None:
+        """The targets planned recently, newest first (#30); picking one plans it."""
+        m = self.recent_menu
+        m.clear()
+        names = [n for n in (self.app_settings.get(recent.RECENT_TARGETS) or []) if isinstance(n, str)]
+        if not names:
+            m.addAction("No recent targets yet").setEnabled(False)
+        for n in names:
+            m.addAction(n).triggered.connect(lambda _=False, n=n: self.plan_target(n))
+        m.addSeparator()
+        a = m.addAction("Clear recent targets")
+        a.setEnabled(bool(names))
+        a.triggered.connect(lambda _=False: (self.app_settings.set(recent.RECENT_TARGETS, []), self.app_settings.save()))
+
+    def plan_target(self, name: str) -> None:
+        """Type a target into the Target view and plan it."""
+        self.target.setText(name)
+        self._request_plan()
+
     def _request_plan(self) -> None:
         name = self.target.text().strip()
         if not name or self.no_site:
             return
+        self._plan_asked = name
         self._send("plan", "plan", target=name, start=self._night_iso(), days=self.days.value(), gear=self._gear(),
                    offline=self.offline.isChecked())
 
@@ -1186,6 +1219,11 @@ class PlannerPanel(QWidget):
         self._request_plan()
 
     def _show_plan(self, res: dict) -> None:
+        if self._plan_asked:                 # planned: a recent target (#30)
+            self.app_settings.set(recent.RECENT_TARGETS, recent.remember(
+                [n for n in (self.app_settings.get(recent.RECENT_TARGETS) or []) if isinstance(n, str)],
+                self._plan_asked, key=recent.target_key))
+            self.app_settings.save()
         rows = [_night_row(n) for n in res.get("nights") or []]
         _fill(self.nights_table, rows)
         hz = bool((res.get("site") or {}).get("horizon"))

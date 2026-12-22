@@ -13,6 +13,7 @@ import sys
 _TOOLS = os.path.abspath(os.path.join(SPECPATH, ".."))
 _ROOT = os.path.dirname(_TOOLS)
 _HELP = [(os.path.join(_TOOLS, f), d) for f, d in [
+    ("VERSION", "help/_tools"),          # the suite's version, for a tools folder without one (core/suite.py)
     ("docs", "help/_tools/docs"), ("astro-pipeline-interface.md", "help/_tools"),
     ("ROADMAP.md", "help/_tools"), (os.path.join("astrogui", "README.md"), "help/_tools/astrogui"),
     (os.path.join("astrogui", "DEVELOPING.md"), "help/_tools/astrogui")]]
@@ -41,8 +42,8 @@ _ICONS = os.path.join(SPECPATH, "icons")
 if sys.platform == "darwin":
     # macOS: a one-folder program wrapped in AstroProc.app (a one-file program inside an .app starts slowly
     # and PyInstaller advises against it)
-    _version = re.search(r'__version__\s*=\s*"([^"]+)"',
-                         open(os.path.join(SPECPATH, "astrogui", "__init__.py"), encoding="utf-8").read()).group(1)
+    # the suite's version at the time of the build; macOS wants numbers and dots only, so without +dev
+    _version = re.match(r"[\d.]+", open(os.path.join(_TOOLS, "VERSION"), encoding="utf-8-sig").read()).group(0)
     exe = EXE(pyz, a.scripts, [], exclude_binaries=True, **_COMMON)
     coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="AstroProc")
     app = BUNDLE(coll, name="AstroProc.app", icon=os.path.join(_ICONS, "AstroProc.icns"),

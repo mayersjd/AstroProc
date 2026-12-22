@@ -8,9 +8,10 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame,
-                               QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-                               QRadioButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+                               QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton,
+                               QRadioButton, QScrollArea, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
+from ..core import recent
 from ..core.choose import choose_spec
 from ..core.discovery import Tool
 from ..core.helpparse import MANAGED, OptionSpec
@@ -169,6 +170,15 @@ class RunPanel(QWidget):
         b.setToolTip("Choose the folder to process")
         b.clicked.connect(self._browse_root)
         row.addWidget(b)
+        self.recent_btn = QToolButton()
+        self.recent_btn.setText("Recent")
+        self.recent_btn.setToolTip("Folders you ran recently and your favourite folders, and marking this one as a "
+                                   "favourite")
+        self.recent_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.recent_menu = QMenu(self.recent_btn)
+        self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
+        self.recent_btn.setMenu(self.recent_menu)
+        row.addWidget(self.recent_btn)
         lib = QPushButton("Whole library")
         lib.setToolTip("Let the tool find everything it recognises in the photo library")
         lib.clicked.connect(lambda: self.root.setText(self.library))
@@ -895,6 +905,65 @@ class RunPanel(QWidget):
         if d:
             self.root.setText(str(Path(d)))
 
+    # -- recent and favourite folders (#30)
+
+    def _folders(self, key: str) -> list[str]:
+        return [str(f) for f in (self.app_settings.get(key) or []) if isinstance(f, str)]
+
+    def _fill_recent_menu(self) -> None:
+        """Favourites first, then recent folders (those still there), then marking the folder in the box."""
+        m = self.recent_menu
+        m.clear()
+        cur = self.root.text().strip()
+        favs = recent.existing(self._folders(recent.FAVOURITE_FOLDERS))
+        rec = [f for f in recent.existing(self._folders(recent.RECENT_FOLDERS)) if not recent.has(favs, f)]
+        for title, folders, empty in (("Favourites", favs, "No favourite folders yet"),
+                                      ("Recent", rec, "No recent folders yet")):
+            m.addSection(title)
+            if not folders:
+                m.addAction(empty).setEnabled(False)
+            for f in folders:
+                a = m.addAction(self._menu_name(f))
+                a.setToolTip(f)
+                a.setData(f)
+                a.triggered.connect(lambda _=False, f=f: self.root.setText(f))
+        m.addSeparator()
+        fav_now = recent.has(self._folders(recent.FAVOURITE_FOLDERS), cur)
+        a = m.addAction("Remove this folder from favourites" if fav_now else "Add this folder to favourites")
+        a.setEnabled(bool(cur) and Path(cur).is_dir())
+        a.triggered.connect(lambda _=False: self.toggle_favourite(cur))
+        a = m.addAction("Clear recent folders")
+        a.setEnabled(bool(self._folders(recent.RECENT_FOLDERS)))
+        a.triggered.connect(self._clear_recent)
+
+    def _menu_name(self, folder: str) -> str:
+        """A folder in the menu: its path under the photo library when it is in it, else the whole path."""
+        try:
+            rel = Path(folder).relative_to(self.library) if self.library else None
+        except ValueError:
+            rel = None
+        if rel is not None:
+            return "Photo library" if str(rel) == "." else str(rel)
+        return folder
+
+    def toggle_favourite(self, folder: str) -> bool:
+        """Mark the folder a favourite, or take it off the favourites; True when it is one now."""
+        favs = self._folders(recent.FAVOURITE_FOLDERS)
+        now = not recent.has(favs, folder)
+        favs = recent.remember(favs, folder, keep=0) if now else recent.forget(favs, folder)
+        self.app_settings.set(recent.FAVOURITE_FOLDERS, favs)
+        self.app_settings.save()
+        return now
+
+    def _clear_recent(self) -> None:
+        self.app_settings.set(recent.RECENT_FOLDERS, [])
+        self.app_settings.save()
+
+    def _note_recent(self, folder: str) -> None:
+        if folder:
+            self.app_settings.set(recent.RECENT_FOLDERS,
+                                  recent.remember(self._folders(recent.RECENT_FOLDERS), str(Path(folder))))
+
     def take_folder(self, folder: str) -> str:
         """A folder dropped onto the window becomes the folder to process, and the options come back into view
         if a run had folded them away (#27). "" when it was taken, else why not."""
@@ -968,6 +1037,7 @@ class RunPanel(QWidget):
         if not self._job_ready(job, f"Run {tool_title(self.tool)}", now):
             return
         self._remember()
+        self._note_recent(job.root)
         self.app_settings.save()
         self.run_requested.emit(job, now)
 
