@@ -197,11 +197,33 @@ def _sky_row(i: int, t: dict, at: bool, star) -> list:
             _f(t.get("score"), "{:.0f}"), f"{t.get('best_setup')} ({_f((t.get('fit') or 0) * 100, '{:.0f}')} %)"]
 
 
-def _sky_note(res: dict, n: int, lim: int, at: bool) -> str:
-    """The line under the sky table: how many targets are up and when, how many are listed, and whether the
-    horizon profile left some out."""
+# The sky list's field-fill filter (#28): (label, what it keeps), from astroplan's fill class for each target's
+# best setup. A list from an astroplan without fill classes keeps everything.
+FILL_CHOICES = [("Any", None),
+                ("Fits the field", ("fits", 0)),
+                ("Fits, or a mosaic up to 4 panels", ("fits", 4)),
+                ("Needs a mosaic", ("mosaic", 0)),
+                ("Too small", ("small", 0))]
+
+
+def fill_keeps(t: dict, want) -> bool:
+    """Does the sky list's field filter `want` (from FILL_CHOICES) keep target t?"""
+    fill = t.get("fill")
+    if want is None or not fill:
+        return True
+    cls, panels = want
+    if fill.get("class") == cls:
+        return True
+    return bool(panels) and fill.get("class") == "mosaic" and 0 < int(fill.get("panels") or 0) <= panels
+
+
+def _sky_note(res: dict, n: int, lim: int, at: bool, kept: int | None = None, what: str = "") -> str:
+    """The line under the sky table: how many targets are up and when, how many the field filter keeps, how
+    many are listed, and whether the horizon profile left some out."""
+    shown = n if kept is None else kept
     return (f"{n} target{'s' if n != 1 else ''} up" + (f" at {res['time'][11:16]}" if at else " tonight") +
-            f" (the best {min(n, lim)} listed). "
+            (f", {kept} of them {what.lower()}" if kept is not None else "") +
+            f" (the best {min(shown, lim)} listed). "
             + ("Targets behind your horizon profile are left out. "
                if (res.get("site") or {}).get("horizon") else "")
             + "Double-click one to plan it.")
@@ -379,6 +401,15 @@ class PlannerPanel(QWidget):
         self.limit.setValue(40)
         self.limit.valueChanged.connect(lambda _=0: self.timers["sky"].start())
         form.addRow("Targets listed:", self.limit)
+        self.fill_box = relax_combo(QComboBox(), 14)     # a long choice doesn't widen the controls
+        for lab, want in FILL_CHOICES:
+            self.fill_box.addItem(lab, want)
+        self.fill_box.setToolTip("Keep only the targets that fill your best setup's field this way: fits (a "
+                                 "tenth of the field's short side up to all of it), needs a mosaic, or too small")
+        i = next((k for k, (lab, _) in enumerate(FILL_CHOICES) if lab == self.app_settings.get("planner_fill")), 0)
+        self.fill_box.setCurrentIndex(i)
+        self.fill_box.currentIndexChanged.connect(self._fill_changed)
+        form.addRow("Field:", self.fill_box)
         plan_b = self.plan_sel_btn = QPushButton("Plan the selected target")
         plan_b.setToolTip("Open the selected target in the Target view, with its best nights (or double-click it)")
         plan_b.clicked.connect(self._plan_selected)
@@ -1070,18 +1101,28 @@ class PlannerPanel(QWidget):
         at = res.get("time") is not None
         self.sky_table.horizontalHeaderItem(5).setText("Now" if at else "Hours")
         star = look.icon("star")
-        targets = res.get("targets") or []
+        every = res.get("targets") or []
+        want = self.fill_box.currentData()
+        targets = [t for t in every if fill_keeps(t, want)]
         rows = [_sky_row(i, t, at, star) for i, t in enumerate(targets, 1)]
         watched = [i for i, t in enumerate(targets) if t.get("watch")]
         lim = self.limit.value()
-        _fill(self.sky_table, rows[:lim], (res.get("targets") or [])[:lim])
+        _fill(self.sky_table, rows[:lim], targets[:lim])
         if star is not None:
             self._mark_watched(watched, lim, star)
         imgs = res.get("images") or {}
         self.sky_map.show_file(imgs.get("sky_map"))
         self.tonight.show_file(imgs.get("tonight"))
         self.events.setPlainText(res.get("text", ""))
-        self.sky_note.setText(_sky_note(res, len(res.get("targets") or []), lim, at))
+        self.sky_note.setText(_sky_note(res, len(every), lim, at, len(targets) if want is not None else None,
+                                        self.fill_box.currentText()))
+
+    def _fill_changed(self, _i: int = 0) -> None:
+        """The field filter: remembered, and the list shown again from the last answer (nothing is re-planned)."""
+        self.app_settings.set("planner_fill", self.fill_box.currentText())
+        self.app_settings.save()
+        if self.sky:
+            self._show_sky(self.sky)
 
     def _set_night(self, dark: dict) -> None:
         """Set the time slider to the night from sunset (to the quarter hour) to sunrise in 15-minute steps,

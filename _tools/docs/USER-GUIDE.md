@@ -115,7 +115,8 @@ the date and time, so a bad edit can be undone by copying an earlier one back; t
 
 1. Pick the tool on the left.
 2. On the **Run** tab, the **Folder** is your photo library. To process one object or one night only,
-   choose its folder instead, or press **Choose…** and tick what to process.
+   choose its folder instead (or drag it from your file manager onto AstroProc's window), or press
+   **Choose…** and tick what to process.
 3. Leave **All stages** and **Pause at the review points** on, and press **Run now**.
 
 The **Run** tab holds what to process and how this one run goes. How the tool does its work every time,
@@ -146,7 +147,9 @@ new folder.
 **Add to queue** on the **Run** tab lines runs up in the **Queue** tab, where they go one at a time once
 you press **Start queue**. Drag a queued run up or down to change the order. **Start at…** starts the
 queue by itself at a time you choose, say once you've gone to bed. AstroProc has to be open then; if the
-computer sleeps through it, the queue starts when it wakes.
+computer sleeps through it, the queue starts when it wakes. Once a run has started, AstroProc keeps the
+computer awake until it ends, so an overnight queue doesn't stall; the screen can still turn off. If it
+can't, the run's log says so at the start.
 
 While a run is going, the **Run** tab folds its options away to give the log room. Press **Show options**,
 or pick another tool, to set up the next run and add it to the queue. **Ctrl+Shift+F** (View ▸ Focus on

@@ -2,6 +2,24 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.44.0
+
+- The Planner tab's What's up list has a **Field** filter: any target, the ones that fit your best setup's
+field, the ones that fit or need a mosaic of up to 4 panels, the ones that need a mosaic, or the ones too
+small for it. The list changes at once without planning again, and the choice is remembered (#28).
+
+## 1.43.0
+
+- A folder dragged from the file manager and dropped onto the window becomes the Run tab's folder, ready to run
+or queue. A file, more than one folder or a web link is refused, with a line in the status bar saying why
+(#27).
+
+## 1.42.0
+
+- The computer stays awake while a run is going, so an overnight queue no longer stalls when the computer
+goes to sleep. The screen can still turn off. Where AstroProc can't hold the computer awake, the run's log
+says so at the start (#26).
+
 ## 1.41.0
 
 - **Copy path** and **Show in folder** on single results and logs, and **Copy picture** (#221): every tab of the file viewer has Copy path, a picture tab also Copy picture; in the Results tab, right-click a picture to copy it, copy its path or show it in its folder; in the Queue tab, right-click a run to open its log, copy the log's path or show it in its folder.
