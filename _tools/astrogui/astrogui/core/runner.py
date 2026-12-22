@@ -12,11 +12,14 @@ import threading
 import time
 from pathlib import Path
 
-from . import bundle, diskspace, fingerprint, stagewatch
+from . import awake, bundle, diskspace, fingerprint, stagewatch
 from .discovery import Tool, child_env
 from .jobs import (SETUP_ALL, STATUS_FAILED, STATUS_NOTHING, STATUS_RUNNING, EventTracker, Job, build_args, now_iso,
                    quote_cmd, setup_all_steps, setup_steps, status_for_exit, write_config)
 from .paths import CREATE_NO_WINDOW, IS_WINDOWS, sub_dir
+
+# what holds the computer awake during a job (#26); the checks put a stand-in here
+AWAKE = awake.Awake
 
 
 try:
@@ -207,6 +210,7 @@ class JobProcess:
         try:
             self._lines = _count_lines(job.log_path)
             self._log = open(job.log_path, "a", encoding="utf-8")
+            self._keep_awake()
             steps = self._steps(run_dir)
             job.argv = steps[-1]
             if job.command not in ("setup", SETUP_ALL):
@@ -219,6 +223,15 @@ class JobProcess:
             code = -1
         self._settle(code)
         self._finish(run_dir, code)
+
+    def _keep_awake(self) -> None:
+        """Ask the system not to sleep while this job runs (#26), from the thread that runs it; say so in the log
+        when it can't. Let go in _finish."""
+        self._awake = AWAKE()
+        why_not = self._awake.hold()
+        if why_not:
+            self._text(f"The computer may go to sleep during this run: AstroProc couldn't keep it awake here "
+                       f"({why_not}). A computer that sleeps holds the run up until it wakes.", False)
 
     def _steps(self, run_dir: Path) -> list[list[str]]:
         """The commands this job runs, in order; a tool run's config file is written first."""
@@ -270,6 +283,8 @@ class JobProcess:
             if self._log:
                 self._log.close()
                 self._log = None
+        if getattr(self, "_awake", None) is not None:
+            self._awake.release()           # the computer may sleep again (#26)
         self._finished = True
         self._safe(self.on_done, job)
 

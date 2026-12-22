@@ -445,6 +445,7 @@ def _score(cands: list[dict], setups, seeing: float, when) -> list[dict]:
     for c in cands:
         rk = G.rank(c["target"], setups, c["night"], seeing)
         c["setup"], c["fit"], c["why"] = rk[0]["setup"], rk[0]["score"], rk[0]["why"]
+        c["fill"] = G.fill_class(c["target"], c["setup"], c["night"])
         c["bright"] = _bright_factor(c) * (1.0 if c.get("watch") else _interest(c))
         c["score"] = c["vis"] * c["fit"] * c["bright"]
     up = [c for c in cands if (c.get("up_now") if when is not None else c["hours"] > 0)]
@@ -690,7 +691,7 @@ def _cand_json(c: dict, tzi, at_time: bool) -> dict:
     d = {"target": t.to_dict(), "query": t.name, "magnitude": c["mag"], "hours": c["hours"],
          "hours_blocked": c.get("hours_blocked", 0.0), "highest": c["max_alt"],
          "best_time": c["best"].astimezone(tzi).isoformat(), "best_az": c["best_az"], "moon_sep": c["moon_sep"],
-         "best_setup": c["setup"].name, "fit": c["fit"], "why": c["why"], "score": c["score_pct"],
+         "best_setup": c["setup"].name, "fit": c["fit"], "fill": c.get("fill"), "why": c["why"], "score": c["score_pct"],
          "watch": bool(c.get("watch")), "ra": c["ra"], "dec": c["dec"], "night": c["night"]}
     for k in ("obs_from", "obs_to"):
         d[k] = c[k].astimezone(tzi).isoformat() if c.get(k) else None
