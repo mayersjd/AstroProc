@@ -163,6 +163,7 @@ class RunPanel(QWidget):
         self.root.setMinimumWidth(160)
         self.root.setPlaceholderText("Photo library, or one folder inside it")
         self.root.textChanged.connect(self._changed)
+        self.root.setAcceptDrops(False)        # a folder dropped here goes to the window (take_folder), not as a file: link
         row.addWidget(self.root, 1)
         b = QPushButton("Browse…")
         b.setToolTip("Choose the folder to process")
@@ -893,6 +894,19 @@ class RunPanel(QWidget):
         d = QFileDialog.getExistingDirectory(self, "Folder to process", self.root.text().strip() or self.library)
         if d:
             self.root.setText(str(Path(d)))
+
+    def take_folder(self, folder: str) -> str:
+        """A folder dropped onto the window becomes the folder to process, and the options come back into view
+        if a run had folded them away (#27). "" when it was taken, else why not."""
+        if self.tool is None:
+            return "Pick a tool on the left first, then drop the folder again."
+        if not self.form_box.isEnabled():
+            why = self.form_box.toolTip().strip()
+            return f"The folder can't be set now: {why}" if why else "The folder can't be set for this tool now."
+        if self.folded:
+            self.fold(False)
+        self.root.setText(folder)
+        return ""
 
     def _open_readme(self) -> None:
         if self.tool:
