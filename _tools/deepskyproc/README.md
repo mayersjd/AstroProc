@@ -109,6 +109,8 @@ With **Pause at the review points** on, the run stops twice.
 
 - `contact_sheets/` shows every frame with its time, exposure, star size and star count, and the
   rejected frames with the reason in red.
+- Groups with fewer than `stack.min_frames` frames, test exposures mostly, aren't stacked. One line in the
+  log names them; the warnings about darks and flats are for the groups that count.
 - In `manifest.csv`, change a frame's `cls` column to `light`, `reject`, `skip`, `bias`, `dark` or
   `flat` to correct it.
 - In `calibration_plan.csv`, change a light group's `bias`, `dark` or `flat` to another set's id (from
