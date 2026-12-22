@@ -59,6 +59,7 @@ DEFAULTS: dict = {
         "moon_margin_px": 4,          # extra exclusion around the Moon's limb when stacking
         "moon_rim": 0.012,            # past the margin, each frame's weight rises to full over this x Moon radius
         "moon_edge_correction": True,  # measure the blur of the Moon's edge and correct the corona next to it
+        "moon_refine": True,          # refine each frame's Moon centre from its dark edge at full detail
         "min_flat": 0.35,             # ignore pixels where the flat is below this (image-circle fringe)
         "saturation_taper": [0.5, 0.85],  # weight falls from 1 to 0 between these raw levels
         "edge_feather_px": 96,        # weight ramps up over this distance from any coverage edge
@@ -201,6 +202,7 @@ HELP: dict = {
     "hdr.moon_margin_px": "Extra pixels excluded around the Moon's edge when stacking.",
     "hdr.moon_rim": "Width, as a fraction of the Moon's radius, of the band past the Moon's edge (and its margin) where each frame's weight rises from 0 to full, because the blurred edge darkens the corona there. 0 turns it off.",
     "hdr.moon_edge_correction": "Measure how much seeing and the optics blur the dark Moon into the corona (where one run's Moon edge overlaps corona another run sees clear) and correct each frame's corona next to its Moon for it, so no dark ring hugs the black Moon.",
+    "hdr.moon_refine": "Refine each frame's Moon centre from where its dark edge is, at the frame's own resolution, before placing and stacking it; the coarse fit can sit a few pixels off-centre.",
     "hdr.min_flat": "Ignore pixels where the flat is below this (the fringe of the image circle).",
     "hdr.saturation_taper": "Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation.",
     "hdr.edge_feather_px": "Weights ramp up over this many pixels from any edge of a frame's coverage (hides seams).",

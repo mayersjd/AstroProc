@@ -72,6 +72,7 @@ SUITES = [
                                     ("HDR noisy run weight", ["tests/noisy_run_check.py"], False, False),
                                     ("HDR Moon rim", ["tests/moon_rim_check.py"], False, False),
                                     ("HDR Moon edge blur", ["tests/moon_edge_check.py"], False, False),
+                                    ("HDR Moon centre refinement", ["tests/moon_centre_check.py"], False, False),
                                     ("HDR within-run alignment", ["tests/within_run_check.py"], False, False),
                                     ("HDR corona", ["tests/hdr_check.py"], False, True),
                                     ("HDR corona on a tripod", ["tests/hdr_check.py", "--tripod"], False, True),
