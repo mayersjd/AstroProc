@@ -1,5 +1,12 @@
 # planetproc changelog
 
+## 1.13.3
+
+- The built-in references' names no longer name the telescope and camera they were made with; they now read
+"AutoStakkert + RegiStax 6 by hand: a small telescope (90 mm aperture), a colour planetary camera" (Jupiter)
+and "... a phone through the eyepiece" (Saturn). This is the reference name written into `report.json`, so a
+new run's report shows the new name; the references themselves are unchanged (#141).
+
 ## 1.13.2
 
 - `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.

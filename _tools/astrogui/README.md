@@ -45,6 +45,9 @@ Its **How to arrange it…** button, and the link in AstroProc settings, open *L
   item's newest results; OK fills the tool's `--only` option with what you ticked [[4](#ref-astrogui-choose)].
   **Whole library** sets the folder back to the photo library so the tool can find everything it recognizes.
   **Add photos…** copies photos from a camera card or another folder into the library; see below.
+  A folder dragged from the file manager and dropped anywhere on the window becomes the folder, ready for
+  **Run now** or **Add to queue**; a file, more than one folder or a web link is refused, with a line in
+  the status bar saying why.
 - **What to run:**
   - all stages, optionally starting at a later one (`--from`);
   - pausing at the review points (`--review`, on by default);
@@ -154,6 +157,8 @@ Every setting the tool reports, with its default [[9](#ref-astrogui-settings_pan
 - **Run selected next**, the arrows to reorder, **Run again** and **Log**. Click a run to see its log;
   right-click it to open its log, copy the log's path or show it in its folder.
 - **Clear finished** takes finished runs off the list but keeps runs paused for review.
+- While a run is going, AstroProc keeps the computer from sleeping (the screen can still turn off), and
+  lets it sleep again when the run ends. Where it can't, the run's log says so at the start.
 
 Closing AstroProc stops a running job; queued runs are kept for next time [[10](#ref-astrogui-queue-queuecontroller)]. At the next start, AstroProc
 offers to run the stopped run again from the start, first in the queue, and to carry on with the queue if it
@@ -248,7 +253,9 @@ A live view of the planner, astroplan [[17](#ref-astrogui-live-liveclient)]:
 - Pick the night, the gear setups to compare, and *Work offline* if you have no internet. Then use the views:
   - **What's up:** the whole night, or one moment with the time slider. A ranked table, a sky map,
     altitudes through the night, events such as meteor showers and eclipses, and the selected target's
-    details. Double-click a target to plan it.
+    details. Double-click a target to plan it. **Field** keeps only the targets that fit your best setup's
+    field (a tenth of its short side up to all of it), that need a mosaic (or fit, or need up to 4 panels), or
+    that are too small for it; the list changes at once, and AstroProc remembers the choice.
     **Plan the selected target** does the same as double-clicking: it opens the Target view with its best nights.
   - **Target:** a target's nights, plan, best-night chart and field with your setups. When your site
     has a horizon profile (the Site tab), a *Behind horizon* column shows the hours it hides.
