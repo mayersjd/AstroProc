@@ -26,6 +26,7 @@ os.environ["ASTROGUI_NO_OPEN"] = "1"
 os.environ.pop("ASTRO_SITE", None)
 os.environ.pop("ASTRO_GEAR", None)
 
+import astrogui  # noqa: E402
 from astrogui.core import bundle  # noqa: E402
 from astrogui.core.discovery import Tool  # noqa: E402
 from astrogui.core.jobs import Job  # noqa: E402
@@ -105,6 +106,7 @@ lib = base / "Astro Library"
 tools_dir = base / "AstroProc" / "_tools"
 (tools_dir / "astrocore" / "astrocore").mkdir(parents=True)
 (tools_dir / "astrocore" / "astrocore" / "__init__.py").write_text('__version__ = "9.9"\n')
+(tools_dir / "VERSION").write_text("7.8.0+dev\n")
 (tools_dir / "fakeproc").mkdir()
 (tools_dir / "fakeproc" / "fakeproc_settings.json").write_text(json.dumps(
     {"general": {"site_lat": 33.7712, "site_name": ""}, "stack": {"keep": 0.5}}))
@@ -147,8 +149,9 @@ reports = [n for n in files if n.startswith("reports/")]
 check(len(reports) == 1 and json.loads(files[reports[0]])["frames"] == 12,
       "this run's report is in, once, and an older run's is not")
 v = json.loads(files["versions.json"])
-check(v["tools"]["fakeproc"]["version"] == "1.2.3" and v["astrocore"] == "9.9" and v["astroproc"]
-      and v["astroproc_python"], "tool, astrocore, AstroProc and Python versions")
+check(v["tools"]["fakeproc"]["version"] == "1.2.3" and v["astrocore"] == "9.9"
+      and v["astroproc"] == "7.8.0+dev" and v["astrogui"] == astrogui.__version__ and v["astroproc_python"],
+      "tool, astrocore, suite, window and Python versions")
 gone(everything, [str(base), str(lib), lib.name, str(Path.home()), "Quarry Hill", "Back Garden", "47.61", "122.33", "12.34",
                   "65.43", "33.77", "America/Los_Angeles"], "no path, site name, coordinate or time zone anywhere")
 check("ERROR in stack: boom" in files["log.txt"] and "<library>" in files["log.txt"], "the log still reads")
@@ -183,6 +186,8 @@ check(cjob.again().traceback == "" and cjob.again().crash_file == "", "Run again
 copied = bundle.crash_text(cjob, tools_dir, str(lib))
 check("ValueError: no stars at" in copied and "stack.py" in copied and "fakeproc" in copied,
       "Copy error: the error and the trace")
+check(copied.startswith(f"AstroProc 7.8.0+dev (astrogui {astrogui.__version__}), fakeproc ("),
+      "Copy error: the suite's version and the window's")
 gone(copied, [str(base), str(lib), lib.name, "Quarry Hill"], "Copy error: no path or site name")
 check(bundle.crash_text(job, tools_dir, str(lib)) == "", "Copy error: nothing for a run with no trace")
 cm = bundle.make_bundle(cjob, {"fakeproc": tool}, tools_dir, str(lib), folder=out)

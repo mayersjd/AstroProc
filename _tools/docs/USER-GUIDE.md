@@ -115,8 +115,8 @@ the date and time, so a bad edit can be undone by copying an earlier one back; t
 
 1. Pick the tool on the left.
 2. On the **Run** tab, the **Folder** is your photo library. To process one object or one night only,
-   choose its folder instead (or drag it from your file manager onto AstroProc's window), or press
-   **Choose…** and tick what to process.
+   choose its folder instead (or drag it from your file manager onto AstroProc's window, or pick it under
+   **Recent**, which keeps your favourite and recent folders), or press **Choose…** and tick what to process.
 3. Leave **All stages** and **Pause at the review points** on, and press **Run now**.
 
 The **Run** tab holds what to process and how this one run goes. How the tool does its work every time,

@@ -122,24 +122,35 @@ Every change in results is noted in the changelog, whatever the level.
   release does not make every tool major: a tool goes major only if its own behaviour breaks, and
   otherwise takes the level that matches what changes for its users. Raise the oldest astrocore a
   tool accepts only when the tool needs the newer one.
-- **The suite's version is AstroProc's version.** At each suite release, AstroProc's version has
-  risen since the last release by at least the largest step of any tool in it: if a tool had a
-  minor change, the release is at least a minor one, and if a tool had a major change, it is a
-  major one. The release workflow checks this (see [Releases](#releases)).
+- **The window is a tool here.** astrogui has its own version like the rest, raised by its own fragments.
 - **Tools still at 0.x** raise the minor number for breaking changes, features and intentional
   changes in results, and the patch number for everything else. A tool goes to 1.0 once it has been
   tested on real user data.
 
+**The suite has a version of its own,** in the file `_tools/VERSION`. AstroProc's title bar, the release tags
+and the downloads show it. No pull request changes it but a [release's](#releases):
+
+| Step | When |
+|---|---|
+| **Major** | The maintainer's choice, for a break across the suite: the photo library's layout, the gear and site files, the output layout or the interface |
+| **Minor** | Any tool had a minor or major step since the last release, or is new |
+| **Patch** | Every tool that changed had only patch steps |
+
+A breaking change in one tool raises that tool's major number, not the suite's, and the release notes name it.
+
+Between releases the file says `1.5.0+dev`: release 1.5.0 plus later changes. `dev/bump.py` adds the `+dev`
+when it first raises a tool's version after a release, and CI's `bump.py --verify` checks it.
+
 ### Releases
 
 A tool's version goes up when the pull request that changes it merges (`dev/bump.py`); that marks a change, not a release. A
-**release** is the whole suite at one commit: a `v<version>` tag, where the version is AstroProc's, with
+**release** is the whole suite at one commit: a `v<version>` tag, where the version is the suite's own, with
 ready-made downloads for each system. Each release bundles everything merged since the one before.
 
 **When to release.** Not for every merged pull request:
 
-- **minor or major** (1.3.0, 2.0.0): when new features have built up and are worth announcing;
-- **patch** (1.3.1): when a fix matters to people using the downloads (a crash, wrong results, a broken
+- **minor or major** (1.5.0, 2.0.0): when new features have built up and are worth announcing;
+- **patch** (1.5.1): when a fix matters to people using the downloads (a crash, wrong results, a broken
   setup). They get fixes only through a release, while a clone gets them with `git pull`;
 - **no release** for documentation, refactors and small fixes alone: they go out with the next one.
 
@@ -151,21 +162,26 @@ checked, and how findings are sorted and filed, is in [The release audit](_tools
 
 1. Merge what goes in. For a minor or major release, run the [release audit](_tools/docs/RELEASE-AUDIT.md)
    and merge its fixes; for a patch release, its short audit.
-   If AstroProc's version hasn't risen by at least the largest step of any tool since the last release ([Version numbers](#version-numbers)), raise it in a pull request of its own, with a
-   fragment in `_tools/astrogui/changes/` of that level that says what the release brings (then `dev/bump.py`). A new tool, or one going from 0.x to 1.0, counts as a
-   minor step. `python _tools/dev/release_notes.py --check` says whether the version is high enough, and
+2. Set the suite's version in a pull request of its own: `python _tools/dev/bump.py --release` writes the
+   lowest version the changes since the last release allow ([Version numbers](#version-numbers)), and
+   `--release 2.0.0` writes the one you give, unless it is too low. A tool going from 0.x to 1.0 counts as a
+   minor step. It also starts the release's section in [`_tools/CHANGELOG.md`](_tools/CHANGELOG.md): write there
+   what the release brings, in a few short points for the people who use AstroProc. The release notes begin with it, and CI fails
+   until it is written and names every tool with a breaking change.
+   `python _tools/dev/release_notes.py --check` shows how far each tool moved, and
    `python _tools/dev/release_notes.py` shows the notes the release will get.
-2. Tag `main` and push the tag: `git tag v1.3.0` and `git push origin v1.3.0`.
-3. The *Release downloads* workflow (`.github/workflows/release.yml`) checks the version rule (a tag that
+3. Merge it, and tag that commit before anything else merges: `git tag v1.5.0` and `git push origin v1.5.0`.
+4. The *Release downloads* workflow (`.github/workflows/release.yml`) checks the version rule (a tag that
    breaks it makes no release), builds the program on Windows, macOS and Linux, packs each with the tagged
-   source, checks that it starts, and makes a **draft** release. Its notes are how to install, the changelogs
-   since the last release (AstroProc's and every tool's whose version moved, from `release_notes.py`), and
-   GitHub's list of the pull requests merged since then.
-4. Read the draft on the Releases page, edit the notes if needed, and **Publish** it.
+   source, checks that it starts, and makes a **draft** release. Its notes are how to install, the release's section of
+   `_tools/CHANGELOG.md`, a table of every tool's version, and GitHub's list of the pull requests merged since the
+   last release. Every tool's changelog since then is a file of the release, `AstroProc-<version>-changes.md`: a
+   release's text has a size limit, and the workflow fails before making a draft that is over it.
+5. Read the draft on the Releases page, edit the notes if needed, and **Publish** it.
 
 To try it first, run the workflow by hand (Actions → *Release downloads* → Run workflow): it builds the
 downloads as the run's artifacts, and shows the version check and the notes in the run's summary, without
-making a release. If a tag was wrong, delete it (`git push --delete origin v1.3.0`, `git tag -d v1.3.0`),
+making a release. If a tag was wrong, delete it (`git push --delete origin v1.5.0`, `git tag -d v1.5.0`),
 fix it in a pull request and tag again. Running again on a tag whose draft still exists replaces the
 draft's files but **keeps its old notes**.
 

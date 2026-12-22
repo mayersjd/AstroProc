@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QPlainTextEdit, QProgressBar, QPushButton, QSplitter,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from .. import __version__
+from ..core import suite
 from ..core.doctor import STATUS_TEXT, DoctorRun, DoctorUnavailable, command, report_text
 from .common import STATUS_COLOUR, WrapLabel, adjustable_columns, fit_to_screen, flow_row, muted
 
@@ -187,7 +187,7 @@ class DoctorDialog(QDialog):
                     return
 
     def report(self) -> str:
-        return report_text(self.checks, self.summary_text, __version__)
+        return report_text(self.checks, self.summary_text, suite.version(self.context()[0]))
 
     def _copy(self) -> None:
         QApplication.clipboard().setText(self.report())

@@ -158,6 +158,16 @@ row = next(r for r in range(panel.sky_table.rowCount()) if panel.sky_table.item(
 panel.sky_table.selectRow(row)
 panel._plan_selected()
 check(spin(lambda: panel.nights_table.rowCount() == 14), "planning Jupiter fills 14 nights")
+check(panel.app_settings.get("recent_targets") == ["Jupiter"], "a planned target is a recent target (#30)")
+panel.recent_menu.aboutToShow.emit()
+check([a.text() for a in panel.recent_menu.actions() if not a.isSeparator()] == ["Jupiter", "Clear recent targets"],
+      "Recent offers it")
+panel.plan_target("M 31")
+check(spin(lambda: panel.app_settings.get("recent_targets") == ["M 31", "Jupiter"]), "and the next one comes first")
+panel.recent_menu.aboutToShow.emit()
+next(a for a in panel.recent_menu.actions() if a.text() == "Jupiter").trigger()
+check(spin(lambda: panel.app_settings.get("recent_targets") == ["Jupiter", "M 31"] and "Jupiter" in
+           panel.plan_text.toPlainText()), "picking a recent target plans it")
 check("Jupiter" in panel.plan_text.toPlainText() and panel.field.path, "plan text and field chart")
 if shots:
     spin(lambda: False, 0.5)
