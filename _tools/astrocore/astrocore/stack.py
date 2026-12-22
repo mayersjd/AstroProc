@@ -1064,9 +1064,9 @@ WEIGHT_FORMULAS = {
 }
 
 
-UNEVEN = 1.5                 # stack.weights "auto": quality weights when the median star covers this many times the sky
+UNEVEN = 1.7                 # stack.weights "auto": quality weights when the median star covers this many times the sky
                              # that the best quarter's does
-UNEVEN_MIN = 8               # ... in a group of at least this many frames
+UNEVEN_MIN = 12              # ... in a group of at least this many frames: among a few, scatter alone makes a best one
 
 
 def unevenness(fwhm, elong) -> dict | None:
