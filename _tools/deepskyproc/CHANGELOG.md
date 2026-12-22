@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.13.0
+
+- **A synthetic flat when there are no flats** (#330, with astrocore 1.30): `calibrate.synthetic_flat` (off by default) fits the vignetting to the lights' own sky for a night with no flats and divides by it, leaving the sky's gradient for the finish. It is marked approximate in the calibration log, `calibration.json`, each stack's `report.json` (`flat`: "synthetic") and `stacks.csv`. Results change only with the setting on.
+
 ## 1.12.0
 
 - **Field flatness map** (#329, with astrocore 1.29): each stack's folder gains `flatness.png`, star size by zone across the field with tilt or field curvature (back focus) named, and `flatness_corners.jpg`, the corners, edges and centre at full size side by side; `report.json` → `flatness` and a log line per stack. Results unchanged.

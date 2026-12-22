@@ -62,6 +62,7 @@ class Summary:
     gear_warnings: int = 0
     stage_times: list[tuple[str, float]] = field(default_factory=list)   # (stage, seconds), in order
     note: str = ""                 # the run's note (note.txt), "" when it has none
+    synthetic_flats: list[str] = field(default_factory=list)   # light groups calibrated with a synthetic flat
 
     @property
     def other_files(self) -> int:
@@ -192,12 +193,23 @@ def _run_details(s: Summary, folder: Path, processed: Path | None) -> None:
     if s.run is not None:
         s.stage_times = stage_times(s.run.path)
         s.note = read_note(s.run.path)
+        s.synthetic_flats = synthetic_flats(s.run.path)
     try:
         from . import gearinfo
         info = gearinfo.find(folder, processed)
         s.gear_warnings = info.warnings if info else 0
     except Exception:        # noqa: BLE001 - an odd record must never break the summary
         pass
+
+
+def synthetic_flats(run: Path) -> list[str]:
+    """The light groups this run calibrated with a synthetic flat (calibrate.synthetic_flat: approximate), from
+    its calibration/calibration.json; [] when there is none or it can't be read."""
+    try:
+        groups = json.loads((Path(run) / "calibration" / "calibration.json").read_text(encoding="utf-8"))["groups"]
+        return sorted(g for g, i in groups.items() if ((i or {}).get("synthetic_flat") or {}).get("used"))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
 
 
 def summarize(folder: Path, processed: Path | None = None) -> Summary:
@@ -380,6 +392,8 @@ def summary_lines(s: Summary) -> list[str]:
     out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
     if s.stage_times:
         out.append(_took_line(s.stage_times))
+    if s.synthetic_flats:
+        out.append("Synthetic flat (approximate, fitted to the lights' sky): " + ", ".join(s.synthetic_flats))
     return out
 
 

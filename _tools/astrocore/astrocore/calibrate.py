@@ -8,6 +8,8 @@ masters each light group needs:
              each light from the hot/warm-pixel pattern (dark optimisation), else the exposure ratio)
   flat       calibrated by its dark flat (else bias, else the black level), each Bayer
              channel normalised to 1.0 at its 95th percentile, plus a mask of the usable field
+  synthetic flat  (calibrate.synthetic_flat, a group with no flat) the vignetting fitted to the lights'
+             own sky (astrocore.synthflat), approximate: marked so in calibration.json and the log
   hot        the bad-pixel map: hot pixels, cold pixels and dead rows and columns, from the dark
              (and the flat); a night with no dark uses the camera's stored map (else the hot
              pixels from the lights themselves)
@@ -525,9 +527,32 @@ def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path
         hp = cal / f"hot_{_slug(row['group'])}.npy"
         np.save(hp, hot.astype(np.uint8))
         info["hot"] = str(hp)
-    if not info["flat"]:
+    if not info["flat"] and cs.get("synthetic_flat"):
+        _synthetic_flat(row["group"], info, cs, cal, out)
+    elif not info["flat"]:
         info["notes"].append("no flat")
     return info
+
+
+def _synthetic_flat(g: str, info: dict, cs: dict, cal: Path, out: Path) -> None:
+    """No flat, and calibrate.synthetic_flat on: the vignetting fitted to the lights' sky (astrocore.synthflat)
+    becomes the group's flat, marked approximate in info["synthetic_flat"] and its notes; or the note says
+    why there is none."""
+    from . import synthflat
+    lights = _group_lights(out, g)
+    calib = Calibrator(cal, info_override={g: info})
+    flat, found = synthflat.build(lights, lambda m, meta: calib.apply(m, g, meta)[0], _frames.read_mosaic)
+    info["synthetic_flat"] = found
+    if flat is None:
+        info["notes"].append(f"no flat; no synthetic flat either: {found['why']}")
+        return
+    fp, mp = cal / f"flat_synthetic_{_slug(g)}.npy", cal / f"flat_synthetic_{_slug(g)}_mask.npy"
+    np.save(fp, flat)
+    np.save(mp, (flat >= cs["flat_min_level"]).astype(np.uint8))
+    save_preview(flat, cal / "previews" / f"flat_synthetic_{_slug(g)}.png", "flat")
+    info["flat"], info["flat_mask"] = str(fp), str(mp)
+    info["notes"].append(f"{synthflat.NOTE}: fitted to {found['frames']} lights' sky, corners "
+                         f"{found['corner_fall']:.0%} darker")
 
 
 def _master_dest(where, sid: str, kind: str, key: str) -> Path:
@@ -733,7 +758,7 @@ def _group_line(g, info) -> str:
     """The log line for a light group: which masters it uses and its bad pixels."""
     return (f"{g}: bias {'yes' if info['bias'] else 'no'}, dark "
             f"{('scaled x%.3g' % info['dark_scale']) if info['dark_scale'] else ('yes' if info['dark'] else 'no')}, "
-            f"flat {'yes' if info['flat'] else 'no'}"
+            f"flat {('synthetic (approximate)' if info.get('synthetic_flat', {}).get('used') else 'yes') if info['flat'] else 'no'}"
             + (f", {int(np.load(info['hot']).sum())} bad pixels"
                + (f" ({info['bad_pixels']['from']})" if info.get("bad_pixels") else "") if info["hot"] else ""))
 
@@ -744,6 +769,7 @@ def _calibrate_summary(entries, groups, cal, shared, maps_dir) -> dict:
             "by_kind": {k: sum(e["kind"] == k for e in entries.values()) for k in ("bias", "dark", "flat")},
             "reused": sum(bool(e.get("reused")) for e in entries.values()),
             "groups": {g: {"bias": bool(i["bias"]), "dark": bool(i["dark"]), "flat": bool(i["flat"]),
+                           "synthetic_flat": bool((i.get("synthetic_flat") or {}).get("used")),
                            "bad_pixels": (i.get("bad_pixels") or {}).get("from")}
                        for g, i in groups.items()},
             "outputs": {"calibration": str(cal / "calibration.json"), "previews": str(cal / "previews"),

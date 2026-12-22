@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.36.1
+
+- The Results tab's summary names the light groups a run calibrated with a synthetic flat (`calibrate.synthetic_flat`, #330), marked approximate.
+
 ## 1.36.0
 
 - Compare two runs of one target (#213): **Compare…** in the Results tab (it was Compare settings…) now shows a picture of each run over the other, with a line you drag or a slider to see one or the other, or **Side by side**, above the settings that differ. Each run starts on its cover, and the other on its picture of the same name. In the gallery, a tile's **Compare with another run…** opens it for the tile's newest run.

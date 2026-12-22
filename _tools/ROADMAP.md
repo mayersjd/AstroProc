@@ -178,9 +178,6 @@ an issue.
 - **idea (tier 2, effort S-M): dark scaling.** Scale a master dark when the exposure or temperature does
   not match, with the amp glow handled apart (PixInsight, DeepSkyStacker, Siril). Needs the camera's
   temperature coefficient; pairs with *cooling and sensor mode* in *astrocore*.
-- **idea (tier 1, effort M): a synthetic flat when there are no flats.** (#330) A vignetting model fitted to
-  the lights' sky, labelled approximate in the report and the Results tab (APP's artificial flats,
-  StarTools Wipe). The flat check already fits the lights' vignetting.
 - **idea (tier 2, effort M): spectrophotometric colour (SPCC style).** Replace today's Gaia colour fit
   with one that uses the camera's sensitivity curve and the filter's passband from the gear file (plus
   an atmosphere term for low targets), so a narrow filter or a modified camera gets a true colour
