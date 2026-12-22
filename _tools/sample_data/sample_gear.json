@@ -84,7 +84,7 @@
    "name": "Sample planet scope",
    "kind": "telescope",
    "aperture_mm": 150,
-   "focal_mm": 860.0
+   "focal_mm": 2655
   },
   {
    "name": "Sample 300 mm lens",

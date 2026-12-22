@@ -49,7 +49,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "sample_data" / "library"
 # The recipe: raise it whenever a generator changes what it draws, so that a library made before is made again.
-RECIPE = 2                                             # 2: the Moon from the LRO map (#336)
+RECIPE = 3                                             # 2: the Moon from the LRO map, 3: Jupiter from Cassini's (#336)
 STAMP = ".sample.json"                                  # in the library: the recipe and the targets made
 PARTS = ("jupiter", "nebula", "moon", "sun", "eclipse", "comet")
 # the targets each tool's sample run uses
@@ -94,58 +94,67 @@ def vignette(h, w, dust_at):
 
 
 # ------------------------------------------------------------------------------ the planet
-# Jupiter's belts and zones, by planetographic latitude (deg, north up): (centre, half-width, depth).
-# The two equatorial belts are the darkest and widest, as through a small telescope; the temperate
-# belts are thinner and fainter. Edges are steep (a super-Gaussian), as real belt edges are.
-BELTS = [(13.0, 6.0, 0.42),      # North Equatorial Belt
-         (-14.0, 6.5, 0.38),     # South Equatorial Belt
-         (25.0, 2.5, 0.20),      # North Temperate Belt
-         (-28.0, 2.5, 0.18),     # South Temperate Belt
-         (35.0, 2.0, 0.12)]      # North North Temperate Belt
-BELT_COLOUR = (1.35, 1.1, 0.8)   # B, G, R: belts darken most in blue, so they come out red-brown
-POLAR_RATIO = 0.935              # Jupiter's polar / equatorial diameter
+JUP_H, JUP_W = 320, 400                                # Jupiter's frames: a region of the camera's sensor (#336)
+JUP_R = 80.0                                           # Jupiter's equatorial radius in them, px
+JUP_T0 = dt.datetime(2026, 1, 10, 3, 0, tzinfo=dt.timezone.utc)
 
 
-def jupiter(h, w, r, seed=11):
-    """A noiseless, unblurred Jupiter (B, G, R float32, 0-1) centred in an h x w frame, equatorial
-    radius r px, north up: horizontal belts and zones, darker polar regions, fine festoon-like detail
-    drawn out along the bands, a Great Red Spot, and limb darkening."""
-    import cv2
-    rng = np.random.default_rng(seed)
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    x, y = (xx - w / 2) / r, (h / 2 - yy) / (r * POLAR_RATIO)       # disc units, y north
-    rho = np.hypot(x, y)
-    lat = np.degrees(np.arcsin(np.clip(y, -1, 1)))
-    dark = np.zeros_like(x)
-    for c, hw, d in BELTS:
-        dark += d * np.exp(-(((lat - c) / hw) ** 4))
-    dark += 0.30 * np.clip((np.abs(lat) - 40) / 25, 0, 1)               # the greyer polar regions
-    # fine detail: noise smoothed far more along the bands than across them (festoons, barges)
-    tex = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), sigmaX=3.0, sigmaY=0.8)
-    tex /= tex.std() + 1e-6
-    edge = sum(np.exp(-(((lat - c) / (hw + 3)) ** 2)) for c, hw, _ in BELTS[:2])   # busiest at the belts' edges
-    dark += 0.05 * tex * (0.4 + edge)
-    # the Great Red Spot: a pale red oval in the South Equatorial Belt's southern edge
-    grs = np.exp(-(((x - 0.3) / 0.13) ** 2 + ((lat + 22) / 4.5) ** 2))
-    dark = dark * (1 - 0.8 * grs)
-    limb = np.clip(1 - rho ** 2, 0, 1) ** 0.2                           # mu^0.4
-    zone = (0.80, 0.86, 0.93)                                           # B, G, R of the zones (cream)
-    img = np.stack([zone[c] * (1 - BELT_COLOUR[c] * dark) * limb for c in range(3)], axis=-1)
-    img[..., 0] *= 1 - 0.25 * grs                                       # the spot is redder
-    img[..., 1] *= 1 - 0.10 * grs
-    return np.where((rho < 1)[..., None], np.clip(img, 0, 1), 0).astype(np.float32)
+def _pa(ra, dec, ra2, dec2) -> float:
+    """The position angle (deg, from north through east) of the direction (ra2, dec2) seen from (ra, dec)."""
+    ra, dec, ra2, dec2 = (np.radians(v) for v in (ra, dec, ra2, dec2))
+    return float(np.degrees(np.arctan2(np.cos(dec2) * np.sin(ra2 - ra),
+                                       np.sin(dec2) * np.cos(dec) - np.cos(dec2) * np.sin(dec) * np.cos(ra2 - ra)))
+                 % 360)
 
 
-def planet(out: Path):
+def jupiter_look(t0: dt.datetime):
+    """How Jupiter looks at t0, from astrocore's built-in ephemeris (no internet): its size, the face turned to
+    us (System II's central meridian), the north pole's tilt and position angle, and the phase and the Sun's
+    direction, as astroplan's framing preview takes them from Horizons."""
+    from astroplan import discs
+    from astroplan import targets as T
+
+    from astrocore import planets as P
+    from astrocore import sunmoon
+    b = P.builtin("Jupiter", t0)
+    pole_pa = _pa(b["ra"], b["dec"], *P.POLES["Jupiter"])
+    g = np.array(P.geocentric("Jupiter", t0))                         # the Earth to Jupiter (au, equatorial)
+    s_ra, s_dec, s_km = sunmoon.geocentric(t0)["sun"]
+    ra, de = np.radians(s_ra), np.radians(s_dec)
+    s_au = s_km / 149597870.7 * np.array([np.cos(de) * np.cos(ra), np.cos(de) * np.sin(ra), np.sin(de)])
+    to_sun, to_earth = s_au - g, -g
+    phase = float(np.degrees(np.arccos(np.dot(to_sun, to_earth) / (np.linalg.norm(to_sun) * np.linalg.norm(to_earth)))))
+    cm = P.central_meridian("Jupiter", t0, "system_II")
+    return discs.Look(name="Jupiter", kind=T.PLANET, diam_arcsec=b["ang_diam"], illum=(1 + np.cos(np.radians(phase))) / 2,
+                      sun_pa=_pa(b["ra"], b["dec"], s_ra, s_dec) if phase > 0.3 else None, phase_deg=phase,
+                      pole_pa=pole_pa, tilt=P.sub_earth_latitude("Jupiter", t0), sub_lon_east=-cm)
+
+
+def jupiter_truth(t0: dt.datetime, h: int, w: int, r: float) -> np.ndarray:
+    """Jupiter at t0 (B, G, R float32, 0..1, north up, east left, centred): Cassini's map that astroplan bundles
+    (data/maps/jupiter.jpg, PIA07782, NASA/JPL/Space Science Institute; see DATA-CREDITS.md) on the flattened
+    globe, as astroplan's framing preview draws it (#336). The map is from December 2000, so its Great Red Spot
+    isn't where it was that night."""
+    from astroplan import discs
+    rgba = np.asarray(discs.render(jupiter_look(t0), r), dtype=np.float32) / 255.0
+    lin = rgba[..., :3] ** 2.2 * rgba[..., 3:]
+    side = lin.shape[0]
+    out = np.zeros((h, w, 3), np.float32)
+    y0, x0 = int(round(h / 2 - side / 2)), int(round(w / 2 - side / 2))
+    out[y0:y0 + side, x0:x0 + side] = lin[..., ::-1]                   # RGB -> BGR
+    return np.clip(out * (0.85 / max(float(np.percentile(lin[lin.sum(axis=2) > 0], 99.9)), 1e-6)), 0, 1)
+
+
+def planet(out: Path, gear_focal: dict):
     import cv2
     rng = np.random.default_rng(7)
-    h, w, r = 128, 160, 26
-    sky = jupiter(h, w, r)
+    h, w, r = JUP_H, JUP_W, JUP_R
+    sky = jupiter_truth(JUP_T0, h, w, r)
 
     def disc():                                         # one frame: drift, seeing blur, noise
-        m = np.float32([[1, 0, rng.normal(0, 2.5)], [0, 1, rng.normal(0, 2.5)]])
+        m = np.float32([[1, 0, rng.normal(0, 3.0)], [0, 1, rng.normal(0, 3.0)]])
         img = cv2.warpAffine(sky, m, (w, h), flags=cv2.INTER_LINEAR)
-        img = cv2.GaussianBlur(img, (0, 0), float(rng.uniform(0.6, 1.6)))
+        img = cv2.GaussianBlur(img, (0, 0), float(rng.uniform(1.2, 3.0)))
         return np.clip(img + rng.normal(0, 0.02, img.shape), 0, 1)
 
     def mosaic(bgr):                                    # RGGB
@@ -156,6 +165,7 @@ def planet(out: Path):
         raw[1::2, 1::2] = bgr[1::2, 1::2, 0]
         return raw
 
+    from astrocore import planets as P
     from astrocore.lucky import sources
     day = out / "Jupiter" / "2026-01-10"
     day.mkdir(parents=True, exist_ok=True)
@@ -171,6 +181,8 @@ def planet(out: Path):
                       bayer="RGGB", instrument="ZWO ASI224MC")
     (dk / "2026-01-09-2200_0_.CameraSettings.txt").write_text(
         template.format(ft="Dark", s="2026-01-09T22:00:00.0000000Z", n=10))
+    r_arcsec = P.builtin("Jupiter", JUP_T0)["ang_diam"] / 2
+    gear_focal["Jupiter"] = round(206.265 * PIXEL_UM / (r_arcsec / r))
 
 
 # ------------------------------------------------------------------------------ the nebula
@@ -409,12 +421,12 @@ def make(out: Path, parts=PARTS, fresh: bool = True) -> list[str]:
                 shutil.rmtree(p) if p.is_dir() else p.unlink()
     out.mkdir(parents=True, exist_ok=True)
     todo = [p for p in parts if p not in have]
-    focal = {"Jupiter": 860.0}
+    focal = {}
     eclipse = comet = None
     for part in todo:
         if part == "jupiter":
             print("Jupiter ...", flush=True)
-            planet(out)
+            planet(out, focal)
         elif part == "nebula":
             print("Sample Nebula ...", flush=True)
             nebula(out)
