@@ -124,47 +124,47 @@ def run_of(folder: Path, processed: Path | None = None) -> Run | None:
     return None
 
 
-def summarize(folder: Path, processed: Path | None = None) -> Summary:
-    """What is in `folder` (a run, or any folder inside one): counts, size, newest file."""
-    s = Summary(run=run_of(folder, processed))
-    newest = 0.0
-    seen = 0
+def _count_file(s: Summary, name: str, size: int, in_finished: bool) -> None:
+    """One file into the summary: its size, and a picture (one in a `finished` folder too) or a file by its
+    extension."""
+    s.size += size
+    ext = os.path.splitext(name)[1].lower()
+    if ext in IMAGE_EXT:
+        s.pictures += 1
+        if in_finished:
+            s.finished += 1
+    elif ext:
+        s.files[ext[1:]] = s.files.get(ext[1:], 0) + 1
 
-    def walk(d: Path, depth: int, in_finished: bool) -> None:
-        nonlocal newest, seen
-        try:
-            entries = list(os.scandir(d))
-        except OSError:
+
+def _walk(s: Summary, d: Path, depth: int, in_finished: bool, tally: list) -> None:
+    """Count the files under `d` into the summary; `tally` is [files seen, newest modification time]. Stops
+    (truncated) at MAX_FILES; hidden folders and those deeper than MAX_DEPTH are left out."""
+    try:
+        entries = list(os.scandir(d))
+    except OSError:
+        return
+    for e in entries:
+        if tally[0] >= MAX_FILES:
+            s.truncated = True
             return
-        for e in entries:
-            if seen >= MAX_FILES:
-                s.truncated = True
-                return
-            try:
-                if e.is_dir(follow_symlinks=False):
-                    if depth < MAX_DEPTH and not e.name.startswith("."):
-                        walk(Path(e.path), depth + 1, in_finished or e.name.lower() == "finished")
-                    continue
-                if e.name == NOTE_FILE:          # your note, not something the run produced
-                    continue
-                st = e.stat(follow_symlinks=False)
-            except OSError:
+        try:
+            if e.is_dir(follow_symlinks=False):
+                if depth < MAX_DEPTH and not e.name.startswith("."):
+                    _walk(s, Path(e.path), depth + 1, in_finished or e.name.lower() == "finished", tally)
                 continue
-            seen += 1
-            s.size += st.st_size
-            newest = max(newest, st.st_mtime)
-            ext = os.path.splitext(e.name)[1].lower()
-            if ext in IMAGE_EXT:
-                s.pictures += 1
-                if in_finished:
-                    s.finished += 1
-            elif ext:
-                s.files[ext[1:]] = s.files.get(ext[1:], 0) + 1
+            if e.name == NOTE_FILE:          # your note, not something the run produced
+                continue
+            st = e.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        tally[0] += 1
+        tally[1] = max(tally[1], st.st_mtime)
+        _count_file(s, e.name, st.st_size, in_finished)
 
-    if folder.is_dir():
-        walk(folder, 0, folder.name.lower() == "finished")
-    if newest:
-        s.newest = datetime.fromtimestamp(newest)
+
+def _run_details(s: Summary, folder: Path, processed: Path | None) -> None:
+    """The run's stage times and note, and the gear warnings for the folder."""
     if s.run is not None:
         s.stage_times = stage_times(s.run.path)
         s.note = read_note(s.run.path)
@@ -174,7 +174,40 @@ def summarize(folder: Path, processed: Path | None = None) -> Summary:
         s.gear_warnings = info.warnings if info else 0
     except Exception:        # noqa: BLE001 - an odd record must never break the summary
         pass
+
+
+def summarize(folder: Path, processed: Path | None = None) -> Summary:
+    """What is in `folder` (a run, or any folder inside one): counts, size, newest file."""
+    s = Summary(run=run_of(folder, processed))
+    tally = [0, 0.0]
+    if folder.is_dir():
+        _walk(s, folder, 0, folder.name.lower() == "finished", tally)
+    if tally[1]:
+        s.newest = datetime.fromtimestamp(tally[1])
+    _run_details(s, folder, processed)
     return s
+
+
+_UNREADABLE = object()          # a cover file that is there but can't be read
+
+
+def _cover_record(p: Path):
+    """The cover file in folder p, as read; None when there is none, _UNREADABLE when it can't be read."""
+    try:
+        return json.loads((p / COVER_FILE).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return _UNREADABLE
+
+
+def _cover_picture(p: Path, rec) -> Path | None:
+    """The picture a cover file in folder p names, when it is a plain path inside p and is there."""
+    rel = rec.get("picture") if isinstance(rec, dict) else None
+    if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in rel.split("/"):
+        return None
+    pic = p.joinpath(*rel.split("/"))
+    return pic if pic.is_file() else None
 
 
 def cover_of(folder: Path, processed: Path | None = None) -> Path | None:
@@ -183,18 +216,11 @@ def cover_of(folder: Path, processed: Path | None = None) -> Path | None:
     must lie in the folder that names it."""
     folder = Path(folder)
     for p in (folder, *folder.parents)[:MAX_DEPTH + 1]:
-        try:
-            rec = json.loads((p / COVER_FILE).read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            rec = None
-        except (OSError, ValueError):
+        rec = _cover_record(p)
+        if rec is _UNREADABLE:
             return None
         if rec is not None:
-            rel = rec.get("picture") if isinstance(rec, dict) else None
-            if not isinstance(rel, str) or not rel or Path(rel).is_absolute() or ".." in rel.split("/"):
-                return None
-            pic = p.joinpath(*rel.split("/"))
-            return pic if pic.is_file() else None
+            return _cover_picture(p, rec)
         if (processed is not None and p == Path(processed)) or parse_run(p, processed):
             break                   # a run's folder ends the search: a cover above it is not its own
     return None
@@ -215,36 +241,49 @@ class Stage:
         return f"{self.number}. {self.stage}" + (f": {self.text}" if self.text else "")
 
 
+def _stage_items(folder: Path):
+    """The stages.json's list of stages and the folder's resolved path; None when there is no list."""
+    try:
+        rec = json.loads((folder / STAGES_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    items = rec.get("stages") if isinstance(rec, dict) else None
+    if not isinstance(items, list):
+        return None
+    try:
+        return items, folder.resolve()
+    except OSError:
+        return None
+
+
+def _stage_picture(folder: Path, top: Path, rel) -> Path | None:
+    """A stage's picture: `rel` inside the folder, a file that is there; None otherwise."""
+    if not (isinstance(rel, str) and rel and not Path(rel).is_absolute() and ".." not in rel.split("/")):
+        return None
+    p = folder.joinpath(*rel.split("/"))
+    try:
+        if p.is_file() and p.resolve().is_relative_to(top):
+            return p
+    except OSError:
+        pass
+    return None
+
+
 def stages_of(run_folder: Path) -> list[Stage]:
     """The stages of the run in `run_folder`, in the order they ran, from its stages.json (written by the tools:
     astro-pipeline-interface.md); [] when it has none. A picture that is gone, or would lie outside the folder,
     counts as none."""
     folder = Path(run_folder)
-    try:
-        rec = json.loads((folder / STAGES_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    found = _stage_items(folder)
+    if found is None:
         return []
-    items = rec.get("stages") if isinstance(rec, dict) else None
-    if not isinstance(items, list):
-        return []
-    try:
-        top = folder.resolve()
-    except OSError:
-        return []
+    items, top = found
     out: list[Stage] = []
     last: Path | None = None
     for s in items:
         if not isinstance(s, dict) or not isinstance(s.get("stage"), str) or not s["stage"]:
             continue
-        pic = None
-        rel = s.get("picture")
-        if isinstance(rel, str) and rel and not Path(rel).is_absolute() and ".." not in rel.split("/"):
-            p = folder.joinpath(*rel.split("/"))
-            try:
-                if p.is_file() and p.resolve().is_relative_to(top):
-                    pic = p
-            except OSError:
-                pass
+        pic = _stage_picture(folder, top, s.get("picture"))
         text = s.get("text") if isinstance(s.get("text"), str) else ""
         out.append(Stage(len(out) + 1, s["stage"], text, pic, last))
         if pic is not None:
@@ -311,18 +350,33 @@ def summary_lines(s: Summary) -> list[str]:
     out: list[str] = []
     if s.run:
         out.append(f"Run {s.run.when:%Y-%m-%d %H:%M}, version {s.run.version}")
+    out.append(_pictures_line(s))
+    if s.files:
+        out.append(_files_line(s))
+    out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
+    if s.stage_times:
+        out.append(_took_line(s.stage_times))
+    return out
+
+
+def _pictures_line(s: Summary) -> str:
+    """How many pictures, how many finished, and whether the count stopped early."""
     pics = f"{s.pictures} picture{'s' if s.pictures != 1 else ''}"
     if s.finished:
         pics += f", {s.finished} of them finished"
-    out.append(pics + (" (counting stopped early)" if s.truncated else ""))
-    if s.files:
-        top = sorted(s.files.items(), key=lambda kv: (-kv[1], kv[0]))
-        shown = ", ".join(f"{n} {ext.upper()}" for ext, n in top[:6])
-        more = f" and {len(top) - 6} more kinds" if len(top) > 6 else ""
-        out.append(f"{s.other_files} other file{'s' if s.other_files != 1 else ''}: {shown}{more}")
-    out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
-    if s.stage_times:
-        total = sum(sec for _st, sec in s.stage_times)
-        each = ", ".join(f"{st} {duration_text(sec)}" for st, sec in s.stage_times)
-        out.append(f"Took {duration_text(total)}: {each}" if len(s.stage_times) > 1 else f"Took {each}")
-    return out
+    return pics + (" (counting stopped early)" if s.truncated else "")
+
+
+def _files_line(s: Summary) -> str:
+    """The other files, by kind, the six most common named."""
+    top = sorted(s.files.items(), key=lambda kv: (-kv[1], kv[0]))
+    shown = ", ".join(f"{n} {ext.upper()}" for ext, n in top[:6])
+    more = f" and {len(top) - 6} more kinds" if len(top) > 6 else ""
+    return f"{s.other_files} other file{'s' if s.other_files != 1 else ''}: {shown}{more}"
+
+
+def _took_line(stage_times) -> str:
+    """How long the run took, in all and stage by stage."""
+    total = sum(sec for _st, sec in stage_times)
+    each = ", ".join(f"{st} {duration_text(sec)}" for st, sec in stage_times)
+    return f"Took {duration_text(total)}: {each}" if len(stage_times) > 1 else f"Took {each}"

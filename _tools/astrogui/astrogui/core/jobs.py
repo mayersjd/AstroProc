@@ -99,18 +99,28 @@ class Job:
             return "Set up all tools"
         if self.command == "setup":
             return f"{name}: set up environment"
+        head = self._head(name)
+        if long:
+            return self._long_text(head, name)
+        target = Path(self.root).name if self.root else ""
+        return head + (f" · {target}" if target else "")
+
+    def _head(self, name: str) -> str:
+        """The run's name, what it does when that isn't a plain run, and where a continued run starts."""
         head = name if self.command == "run" else f"{name}: {self.title_of_command or self.command}"
         if self.command == "run" and self.start_stage:
             head += f", from {self.start_stage}"
-        if long:
-            bits = [head, f"({self.tool})" if name != self.tool else ""]
-            if self.command == "run":
-                bits.append("pausing at review points" if self.review else "")
-            if self.root:
-                bits.append(f"in {self.root}")
-            return " ".join(b for b in bits if b)
-        target = Path(self.root).name if self.root else ""
-        return head + (f" · {target}" if target else "")
+        return head
+
+    def _long_text(self, head: str, name: str) -> str:
+        """describe(long=True)'s text: the tool's folder name when its title differs, whether it pauses for
+        review, and the full folder."""
+        bits = [head, f"({self.tool})" if name != self.tool else ""]
+        if self.command == "run":
+            bits.append("pausing at review points" if self.review else "")
+        if self.root:
+            bits.append(f"in {self.root}")
+        return " ".join(b for b in bits if b)
 
     # what a run is, as opposed to what happened when it ran: Run again copies these (it dropped the gear setup,
     # the site and an extra command's title, so a run that failed was run again with other gear)
@@ -161,35 +171,40 @@ def option_args(tool: Tool, command: str, options: dict) -> list[str]:
     return args + values
 
 
+def _job_flags(job: Job, cmd: str, config_path: str | None) -> list[tuple[str, object]]:
+    """The flags a job may pass, in the order they go on the command line, each with its value: a string to pass
+    after the flag, True for a bare switch, or None/False to leave the flag out."""
+    run = cmd == "run"
+    return [
+        ("--root", job.root or None),
+        ("--from", (job.start_stage or None) if run else None),
+        ("--review", run and bool(job.review)),
+        ("--config", config_path or None),
+        ("--workers", str(int(job.workers)) if job.workers else None),
+        ("--overwrite", bool(job.overwrite)),
+        ("--gear-setup", job.gear_setup or "auto"),
+        ("--site-name", job.site_name if job.site_name and job.site_name != "auto" else None),
+        ("--gear-confirmed", bool(job.gear_confirmed)),
+    ]
+
+
+def _flag_args(tool: Tool, cmd: str, flag: str, value) -> list[str]:
+    """`[flag]` or `[flag, value]` when the job sets the flag and the tool's command takes it, else nothing."""
+    if value is None or value is False or not tool.supports(cmd, flag):
+        return []
+    return [flag] if value is True else [flag, value]
+
+
 def build_args(job: Job, tool: Tool, config_path: str | None = None) -> list[str]:
     """The tool's arguments for this job (everything after `python -m <tool>`)."""
     cmd = job.command
     args = [cmd]
-    if job.root and tool.supports(cmd, "--root"):
-        args += ["--root", job.root]
-    if cmd == "run":
-        if job.start_stage and tool.supports(cmd, "--from"):
-            args += ["--from", job.start_stage]
-        if job.review and tool.supports(cmd, "--review"):
-            args.append("--review")
-    if config_path and tool.supports(cmd, "--config"):
-        args += ["--config", config_path]
-    if job.workers and tool.supports(cmd, "--workers"):
-        args += ["--workers", str(int(job.workers))]
-    if job.overwrite and tool.supports(cmd, "--overwrite"):
-        args.append("--overwrite")
-    if tool.supports(cmd, "--gear-setup"):
-        args += ["--gear-setup", job.gear_setup or "auto"]
-    if job.site_name and job.site_name != "auto" and tool.supports(cmd, "--site-name"):
-        args += ["--site-name", job.site_name]
-    if job.gear_confirmed and tool.supports(cmd, "--gear-confirmed"):
-        args.append("--gear-confirmed")
+    for flag, value in _job_flags(job, cmd, config_path):
+        args += _flag_args(tool, cmd, flag, value)
     args += option_args(tool, cmd, job.options)
     if job.extra.strip():
         args += split_command(job.extra)
-    if tool.supports(cmd, "--json"):
-        args.append("--json")
-    return args
+    return args + _flag_args(tool, cmd, "--json", True)
 
 
 # the command of the job that sets up every tool at once (AstroProc's "Set up all tools"), with the one-click setup

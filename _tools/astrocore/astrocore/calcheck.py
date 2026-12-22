@@ -139,7 +139,6 @@ def spots(rel: np.ndarray, valid: np.ndarray | None = None, smooth_px: float | N
     noise, at least min_radius x the width across. Returns {"dark": [...], "bright": [...],
     "threshold", "noise"}, each spot {"x", "y" (shares of the width and height), "where",
     "radius_px", "depth" (the deepest share, negative for dark), "mean"} in the map's pixels."""
-    from scipy import ndimage
     rel = np.asarray(rel, np.float32)
     valid = np.isfinite(rel) if valid is None else (np.asarray(valid, bool) & np.isfinite(rel))
     if valid.sum() < 0.2 * rel.size:
@@ -167,28 +166,37 @@ def spots(rel: np.ndarray, valid: np.ndarray | None = None, smooth_px: float | N
     out = {"threshold": round(thr, 5), "noise": round(noise, 6)}
     min_area = math.pi * r_min ** 2
     for name, sel in (("dark", d < -thr_map), ("bright", d > thr_map)):
-        sel &= valid
-        lab, n = ndimage.label(sel)
-        found = []
-        if n:
-            for i, sl in enumerate(ndimage.find_objects(lab), 1):
-                if sl is None:
-                    continue
-                mine = lab[sl] == i
-                a = int(mine.sum())
-                if a < min_area:
-                    continue
-                ys, xs = np.nonzero(mine)
-                vals = d[sl][mine]
-                ys, xs = ys + sl[0].start, xs + sl[1].start
-                peak = float(vals.min() if name == "dark" else vals.max())
-                cx, cy = float(xs.mean()) / w, float(ys.mean()) / h
-                found.append({"x": round(cx, 3), "y": round(cy, 3), "where": where(cx, cy),
-                              "radius_px": round(k * math.sqrt(a / math.pi), 1), "depth": round(peak, 4),
-                              "mean": round(float(vals.mean()), 4)})
+        found = _spot_areas(d, sel & valid, name == "dark", k, min_area)
         found.sort(key=lambda s: -s["radius_px"] ** 2 * abs(s["depth"]))
         out[name] = found[:max_spots]
     return out
+
+
+def _spot_areas(d: np.ndarray, sel: np.ndarray, dark: bool, k: int, min_area: float) -> list[dict]:
+    """The connected areas of `sel` at least min_area pixels in size, as spots of `d` (spots' docstring
+    says what each holds; k is how many original pixels one of d's pixels covers)."""
+    from scipy import ndimage
+    h, w = d.shape
+    lab, n = ndimage.label(sel)
+    found = []
+    if not n:
+        return found
+    for i, sl in enumerate(ndimage.find_objects(lab), 1):
+        if sl is None:
+            continue
+        mine = lab[sl] == i
+        a = int(mine.sum())
+        if a < min_area:
+            continue
+        ys, xs = np.nonzero(mine)
+        vals = d[sl][mine]
+        ys, xs = ys + sl[0].start, xs + sl[1].start
+        peak = float(vals.min() if dark else vals.max())
+        cx, cy = float(xs.mean()) / w, float(ys.mean()) / h
+        found.append({"x": round(cx, 3), "y": round(cy, 3), "where": where(cx, cy),
+                      "radius_px": round(k * math.sqrt(a / math.pi), 1), "depth": round(peak, 4),
+                      "mean": round(float(vals.mean()), 4)})
+    return found
 
 
 def _superpixel_lum(mosaic: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -255,26 +263,34 @@ def flat_exposure(measures: list[dict], exposure_s: float, *, flat_name: str = "
             "exposure_s": exposure_s if math.isfinite(exposure_s or float("nan")) else None,
             "suggested_exposure_s": None}
     over = clipped > FLAT_CLIPPED_MAX or level > high
-    under = level < low
-    pct = f"{100 * level:.0f} %"
-    if not (over or under):
-        return {**base, "level": "info",
-                "message": f"{flat_name}: flats at {pct} of the camera's range (target {100 * target:.0f} %)"}
+    if not (over or level < low):
+        return {**base, "level": "info", "message": f"{flat_name}: flats at {100 * level:.0f} % of the camera's "
+                                                    f"range (target {100 * target:.0f} %)"}
     exp = base["exposure_s"]
+    what, suggest = _flat_problem(level, clipped, over, exp, target)
+    return {**base, "level": "warning", "suggested_exposure_s": suggest if math.isfinite(suggest) else None,
+            "message": _flat_message(flat_name, who, what, exp, suggest, target)}
+
+
+def _flat_problem(level: float, clipped: float, over: bool, exp: float | None, target: float) -> tuple[str, float]:
+    """What is wrong with a flat set's level, in words, and the exposure that would reach the target (NaN when
+    there is no exposure to scale)."""
+    pct = f"{100 * level:.0f} %"
     suggest = _nice(exp * target / max(level, 1e-3)) if exp else float("nan")
     if over and clipped > FLAT_CLIPPED_MAX:
-        what = f"over-exposed: {100 * clipped:.1f} % of the pixels clip"
         if math.isfinite(suggest):
             suggest = _nice(min(suggest, exp / 2))            # a clipped level understates the light
-    elif over:
-        what = f"over-exposed: {pct} of the camera's range, near where the sensor stops being linear"
-    else:
-        what = f"under-exposed: {pct} of the camera's range, so the flat adds noise"
+        return f"over-exposed: {100 * clipped:.1f} % of the pixels clip", suggest
+    if over:
+        return f"over-exposed: {pct} of the camera's range, near where the sensor stops being linear", suggest
+    return f"under-exposed: {pct} of the camera's range, so the flat adds noise", suggest
+
+
+def _flat_message(flat_name: str, who: str, what: str, exp: float | None, suggest: float, target: float) -> str:
     tip = (f"; about {suggest:g} s would reach {100 * target:.0f} % (or change the panel's brightness)"
            if math.isfinite(suggest) else f"; aim for about {100 * target:.0f} % of the range")
-    return {**base, "level": "warning", "suggested_exposure_s": suggest if math.isfinite(suggest) else None,
-            "message": f"{flat_name}" + (f" (for {who})" if who else "") + f": flats {what}"
-                       + (f" at {exp:g} s" if exp else "") + tip}
+    return (f"{flat_name}" + (f" (for {who})" if who else "") + f": flats {what}"
+            + (f" at {exp:g} s" if exp else "") + tip)
 
 
 # ============================================================================ deep-sky: the inventory

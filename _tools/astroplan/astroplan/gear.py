@@ -134,35 +134,46 @@ def comet_extent_deg(mag: float) -> float:
     return 0.15
 
 
+def _deepsky_fit(tgt: T.Target, s: Setup) -> tuple[float, str]:
+    """fit for a deep-sky object: how much of the field's short side its catalogued size fills, and
+    the mosaic it needs when it is bigger."""
+    short = min(s.field_deg)
+    size = tgt.maj_arcmin / 60 if math.isfinite(tgt.maj_arcmin) else float("nan")
+    if not math.isfinite(size):
+        return 0.5, "size not in the catalogue"
+    r = size / short
+    sc = _fill_score(r)
+    if r > 1:
+        n = math.ceil(size / (0.85 * short)) * math.ceil((tgt.min_arcmin / 60 if math.isfinite(tgt.min_arcmin)
+                                                          else size) / (0.85 * max(s.field_deg)))
+        return sc, f"{size * 60:.0f}' wide: {r * 100:.0f}% of the field's short side, needs a mosaic (~{max(n, 2)} panels)"
+    return sc, f"{size * 60:.1f}' wide: fills {r * 100:.0f}% of the field's short side"
+
+
+def _planet_fit(diam, s: Setup, seeing_arcsec: float) -> tuple[float, str]:
+    """fit for a planet of diam arcseconds: its pixels across, against what the seeing can use."""
+    if not diam or not math.isfinite(diam):
+        return 0.5, "disc size unknown"
+    px = diam / s.scale_arcsec_px
+    useful = diam / max(seeing_arcsec / 3.0, 0.2)        # pixels beyond ~seeing/3 add nothing
+    sc = min(1.0, px / max(min(useful, 200.0), 1.0))
+    return max(0.02, sc), f"{diam:.1f}\" disc: {px:.0f} px across"
+
+
 def fit(tgt: T.Target, s: Setup, night: dict | None = None, seeing_arcsec: float = 3.0) -> tuple[float, str]:
     """How well tgt suits setup s (0..1) and why. night: the plan's values at the target's best
     time (magnitude, ang_diam ...) for moving targets."""
     short = min(s.field_deg)
     night = night or {}
     if tgt.kind == T.DEEPSKY:
-        size = tgt.maj_arcmin / 60 if math.isfinite(tgt.maj_arcmin) else float("nan")
-        if not math.isfinite(size):
-            return 0.5, "size not in the catalogue"
-        r = size / short
-        sc = _fill_score(r)
-        if r > 1:
-            n = math.ceil(size / (0.85 * short)) * math.ceil((tgt.min_arcmin / 60 if math.isfinite(tgt.min_arcmin)
-                                                              else size) / (0.85 * max(s.field_deg)))
-            return sc, f"{size * 60:.0f}' wide: {r * 100:.0f}% of the field's short side, needs a mosaic (~{max(n, 2)} panels)"
-        return sc, f"{size * 60:.1f}' wide: fills {r * 100:.0f}% of the field's short side"
+        return _deepsky_fit(tgt, s)
     if tgt.kind in (T.MOON, T.SUN):
         diam = night.get("ang_diam") or (1865.0 if tgt.kind == T.MOON else 1919.0)
         r = (diam / 3600) / short
         return _fill_score(r), f"{diam / 60:.1f}' {tgt.name}: {r * 100:.0f}% of the field's short side" + \
             (" (a mosaic for the whole disc)" if r > 1 else "")
     if tgt.kind == T.PLANET:
-        diam = night.get("ang_diam")
-        if not diam or not math.isfinite(diam):
-            return 0.5, "disc size unknown"
-        px = diam / s.scale_arcsec_px
-        useful = diam / max(seeing_arcsec / 3.0, 0.2)        # pixels beyond ~seeing/3 add nothing
-        sc = min(1.0, px / max(min(useful, 200.0), 1.0))
-        return max(0.02, sc), f"{diam:.1f}\" disc: {px:.0f} px across"
+        return _planet_fit(night.get("ang_diam"), s, seeing_arcsec)
     if tgt.kind == T.COMET:
         ext = comet_extent_deg(night.get("magnitude", float("nan")))
         r = ext / short

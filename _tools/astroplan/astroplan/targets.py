@@ -65,19 +65,21 @@ class UnknownTarget(ValueError):
     pass
 
 
-def resolve(text: str) -> Target:
-    q = (text or "").strip()
-    if not q:
-        raise UnknownTarget("no target given")
-    low = q.lower()
-    # a position: "RA,Dec" in degrees
+def _position_target(q: str) -> Target | None:
+    """A position given as "RA,Dec" in degrees (None when q isn't one)."""
     m = re.fullmatch(r"\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*([+-]?\d+(?:\.\d+)?)\s*", q)
-    if m:
-        ra, dec = float(m[1]) % 360, float(m[2])
-        if not -90 <= dec <= 90:
-            raise UnknownTarget(f"'{q}': declination must be between -90 and +90")
-        name = f"RA {ra:.2f} Dec {dec:+.2f}"
-        return Target(q, FIXED, name, safe_folder(name), ra=ra, dec=dec)
+    if not m:
+        return None
+    ra, dec = float(m[1]) % 360, float(m[2])
+    if not -90 <= dec <= 90:
+        raise UnknownTarget(f"'{q}': declination must be between -90 and +90")
+    name = f"RA {ra:.2f} Dec {dec:+.2f}"
+    return Target(q, FIXED, name, safe_folder(name), ra=ra, dec=dec)
+
+
+def _named_body(q: str) -> Target | None:
+    """The Moon, the Sun, a planet or a dwarf planet named by q (None when it names none)."""
+    low = q.lower()
     if low in ("moon", "the moon", "luna"):
         return Target(q, MOON, "Moon", "Moon", command=sky.MOON)
     if low in ("sun", "the sun", "sol"):
@@ -88,6 +90,16 @@ def resolve(text: str) -> Target:
     if low in DWARF_PLANETS:
         name, cmd = DWARF_PLANETS[low]
         return Target(q, ASTEROID, name, name, command=cmd)
+    return None
+
+
+def resolve(text: str) -> Target:
+    q = (text or "").strip()
+    if not q:
+        raise UnknownTarget("no target given")
+    t = _position_target(q) or _named_body(q)
+    if t is not None:
+        return t
     from astrocore import horizons
     des = horizons.designation_from_name(q)
     if des:

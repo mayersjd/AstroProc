@@ -284,29 +284,13 @@ def at_time(stacks, g, pole, when, prof, planet, residual, shape):
         turn = turn_deg(prof, when - s["mid"], planet)
         img, nz, wt = derotated(s, g, pole, turn, shape)
         outs.append((s, turn, img, nz, wt))
-    wsum = sum(o[4] for o in outs)
-    expand = (lambda a, im: a[..., None] if im.ndim == 3 else a)
-    fill = sum(expand(o[4], o[2]) * o[2] for o in outs) / np.maximum(expand(wsum, outs[0][2]), 1e-6)
-    nfill = None
-    if all(o[3] is not None for o in outs):
-        nfill = sum(expand(o[4], o[3]) * o[3] for o in outs) / np.maximum(expand(wsum, outs[0][3]), 1e-6)
+    fill, nfill = _filled_means(outs)
     window = S.disc_mask(shape, {"cx": g["cx"], "cy": g["cy"], "major": 2 * g["R"], "minor": 2 * g["R"] * g["q"],
                                  "angle_deg": (90.0 - pole) % 180.0}, soft=3.0)
     members, imgs, noises = [], [], []
     for s, turn, img, nz, wt in outs:
-        w3 = expand(wt, img)
-        img = w3 * img + (1 - w3) * fill
-        if nz is not None and nfill is not None:
-            nz = w3 * nz + (1 - w3) * nfill
-        f, sig = S.radial_power(img, window)
-        if nz is not None and nfill is not None:
-            _, npw = S.radial_power(nz, window)
-        else:
-            lum = img.mean(axis=2) if img.ndim == 3 else img
-            v = ((s["rel_noise"] or 0.01) * float(np.median(lum[window > 0.5]))) ** 2
-            npw = v * float((window ** 2).sum()) * np.ones_like(f) * S.band_limit(f, 0.5 / s["factor"]) ** 2
-        off = residual * abs(math.radians(turn)) * g["R"]
-        members.append({"f": f, "signal": sig, "noise": npw, "nyquist": 0.5 / s["factor"], "offset_px": off})
+        member, img, nz = _member(s, turn, img, nz, wt, fill, nfill, window, residual * abs(math.radians(turn)) * g["R"])
+        members.append(member)
         imgs.append(img)
         noises.append(nz if nfill is not None else None)
     ws, summary = S.frequency_weights(shape[:2], members)
@@ -314,6 +298,38 @@ def at_time(stacks, g, pole, when, prof, planet, residual, shape):
     noise = S.combine(noises, ws) if all(n is not None for n in noises) else None
     info = [{"id": o[0]["rec"]["id"], "turn_deg": round(o[1], 2), **sm} for o, sm in zip(outs, summary, strict=True)]
     return image, noise, info
+
+
+def _expand(a, im):
+    """A weight map shaped to multiply `im` (a colour image takes it on every channel)."""
+    return a[..., None] if im.ndim == 3 else a
+
+
+def _filled_means(outs: list) -> tuple:
+    """The weighted mean of the derotated stacks, and of their noise when every stack has one (else None):
+    what fills where a stack saw nothing."""
+    wsum = sum(o[4] for o in outs)
+    fill = sum(_expand(o[4], o[2]) * o[2] for o in outs) / np.maximum(_expand(wsum, outs[0][2]), 1e-6)
+    nfill = None
+    if all(o[3] is not None for o in outs):
+        nfill = sum(_expand(o[4], o[3]) * o[3] for o in outs) / np.maximum(_expand(wsum, outs[0][3]), 1e-6)
+    return fill, nfill
+
+
+def _member(s, turn, img, nz, wt, fill, nfill, window, off) -> tuple[dict, object, object]:
+    """One stack's entry for the frequency weighting, with its gaps filled: (member, image, noise)."""
+    w3 = _expand(wt, img)
+    img = w3 * img + (1 - w3) * fill
+    if nz is not None and nfill is not None:
+        nz = w3 * nz + (1 - w3) * nfill
+    f, sig = S.radial_power(img, window)
+    if nz is not None and nfill is not None:
+        _, npw = S.radial_power(nz, window)
+    else:
+        lum = img.mean(axis=2) if img.ndim == 3 else img
+        v = ((s["rel_noise"] or 0.01) * float(np.median(lum[window > 0.5]))) ** 2
+        npw = v * float((window ** 2).sum()) * np.ones_like(f) * S.band_limit(f, 0.5 / s["factor"]) ** 2
+    return {"f": f, "signal": sig, "noise": npw, "nyquist": 0.5 / s["factor"], "offset_px": off}, img, nz
 
 
 # ------------------------------------------------------------------------------------- choosing
@@ -456,12 +472,7 @@ def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, l
     alike; timelapse.gif and timelapse/frame_NNN.png. Returns its summary."""
     dc = cfg["derotate"]
     ok = [s for s in stacks if s["channels"] == tgt["channels"]]
-    for s in ok:
-        if "gain" not in s:          # beyond the derotated result's stacks: lined up by its disc
-            d, _n, wt = derotated(dict(s, gain=None), g, pole, turn_deg(prof, tgt["mid"] - s["mid"], planet),
-                                  tgt["image"].shape)
-            inner = S.disc_mask(tgt["image"].shape, tgt["disc"], grow=0.85) > 0.5
-            s["gain"] = S.match_gain(d, tgt["image"], inner & (wt > 0.9), 2.0)
+    _match_gains(ok, tgt, g, pole, prof, planet)
     t_first, t_last = min(s["mid"] for s in ok), max(s["mid"] for s in ok)
     total = turn_deg(prof, t_last - t_first, planet)
     step = float(dc["timelapse_step_deg"])
@@ -489,11 +500,29 @@ def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, l
     write_gif(gif, pics, fps=float(dc["timelapse_fps"]))
     out_ = {"frames": n, "step_deg": round(total / max(n - 1, 1), 2), "from_utc": _iso(t_first), "to_utc": _iso(t_last),
             "turn_deg": round(total, 1), "gif": gif.name, "folder": frames_dir.name}
+    out_.update(_central_meridians(planet, t_first, t_last))
+    return out_
+
+
+def _match_gains(ok: list[dict], tgt: dict, g, pole, prof, planet: str) -> None:
+    """A brightness gain for each stack that has none (beyond the derotated result's stacks): it is
+    derotated to the target and matched to it on the disc."""
+    for s in ok:
+        if "gain" not in s:
+            d, _n, wt = derotated(dict(s, gain=None), g, pole, turn_deg(prof, tgt["mid"] - s["mid"], planet),
+                                  tgt["image"].shape)
+            inner = S.disc_mask(tgt["image"].shape, tgt["disc"], grow=0.85) > 0.5
+            s["gain"] = S.match_gain(d, tgt["image"], inner & (wt > 0.9), 2.0)
+
+
+def _central_meridians(planet: str, t_first: float, t_last: float) -> dict:
+    """The planet's central meridian at the timelapse's first and last times, where known."""
+    out = {}
     for key, t in (("from", t_first), ("to", t_last)):
         cm = ephem.central_meridian_at(planet, dt.datetime.fromtimestamp(t, dt.timezone.utc))
         if cm:
-            out_[f"central_meridian_{key}"] = {k: v for k, v in cm.items() if k != "at_utc"}
-    return out_
+            out[f"central_meridian_{key}"] = {k: v for k, v in cm.items() if k != "at_utc"}
+    return out
 
 
 def _crop(img, cx, cy, half):

@@ -202,27 +202,42 @@ def _fits_exif(path: Path) -> dict:
             except (TypeError, ValueError):
                 pass
             break
-    ts = hdr.get("DATE-LOC") or hdr.get("DATE-OBS")
-    if ts:
-        s = str(ts).replace("Z", "")
-        if "T" not in s and hdr.get("TIME-OBS"):
-            s = f"{s}T{hdr['TIME-OBS']}"
-        try:
-            out["timestamp"] = dt.datetime.fromisoformat(s[:26]).isoformat(timespec="milliseconds")
-        except ValueError:
-            pass
+    ts = _fits_timestamp(hdr)
+    if ts is not None:
+        out["timestamp"] = ts
     if hdr.get("FOCALLEN"):
         out["focal_mm"] = float(hdr["FOCALLEN"])
     out["camera"] = str(hdr.get("INSTRUME", "") or "FITS camera").strip()
-    for k in FITS_TEMPERATURE_KEYS:        # the air's first (what moves the focus), then the sensor's (#233)
+    t = _fits_temperature(hdr)
+    if t is not None:
+        out["temperature_c"] = t
+    return out
+
+
+def _fits_timestamp(hdr) -> str | None:
+    """The capture time from DATE-LOC, else DATE-OBS (with TIME-OBS when the date has no time)."""
+    ts = hdr.get("DATE-LOC") or hdr.get("DATE-OBS")
+    if not ts:
+        return None
+    s = str(ts).replace("Z", "")
+    if "T" not in s and hdr.get("TIME-OBS"):
+        s = f"{s}T{hdr['TIME-OBS']}"
+    try:
+        return dt.datetime.fromisoformat(s[:26]).isoformat(timespec="milliseconds")
+    except ValueError:
+        return None
+
+
+def _fits_temperature(hdr) -> float | None:
+    """The first plausible temperature: the air's first (what moves the focus), then the sensor's (#233)."""
+    for k in FITS_TEMPERATURE_KEYS:
         try:
             v = float(hdr[k])
         except (KeyError, TypeError, ValueError):
             continue
         if TEMPERATURE_RANGE[0] <= v <= TEMPERATURE_RANGE[1]:
-            out["temperature_c"] = round(v, 1)
-            break
-    return out
+            return round(v, 1)
+    return None
 
 
 FITS_TEMPERATURE_KEYS = ("AMB-TEMP", "AMBTEMP", "AOCAMBT", "FOCTEMP", "FOCUSTEM", "CCD-TEMP")
@@ -406,6 +421,43 @@ def _reuse_frames(out_dir: Path, stamp: Path, key: str) -> list[Path] | None:
     return None
 
 
+def _frame_step(t, t_last, step, fps_guess):
+    """Seconds per video frame: from the gap since the last frame's time when the video gives no frame
+    rate (SER), else `step` as it was."""
+    if t is not None and t_last is not None and t > t_last and fps_guess is None:
+        return (t - t_last).total_seconds()
+    return step
+
+
+def _run_span(t, t_first, step, n_acc: int, fps_guess) -> float:
+    """Seconds a run of video frames covers: from its first frame's start to its last frame's end, or
+    from the frame count when the frames have no times."""
+    return ((t - t_first).total_seconds() + (step or 0.0)) if (t and t_first) else n_acc / (fps_guess or 30.0)
+
+
+def _video_groups(frames, fps_guess, seconds_per_frame: float, progress=None):
+    """Average the video's frames in runs of `seconds_per_frame`: yields (average, frames in it, first
+    frame's time, last frame's time, seconds per video frame) for each run, the last run however short.
+    The seconds per frame come from the timestamps when the video gives no frame rate (SER)."""
+    acc, n_acc, t_first, t_last = None, 0, None, None
+    step = 1.0 / fps_guess if fps_guess else None
+    for i, img, t in frames:
+        step = _frame_step(t, t_last, step, fps_guess)
+        if acc is None:
+            acc = np.zeros_like(img, dtype=np.float64)
+            t_first = t
+        acc += img
+        n_acc += 1
+        t_last = t
+        if _run_span(t, t_first, step, n_acc, fps_guess) >= seconds_per_frame:
+            yield acc / n_acc, n_acc, t_first, t_last, step
+            acc, n_acc = None, 0
+        if progress and i % 200 == 0:
+            progress(i)
+    if acc is not None and n_acc:
+        yield acc / n_acc, n_acc, t_first, t_last, step
+
+
 def extract_video(path: Path, out_dir: Path, seconds_per_frame: float, reporter=None) -> list[Path]:
     """Average every `seconds_per_frame` of a video into one FITS frame. Returns the frames
     (re-uses them if the video hasn't changed since)."""
@@ -417,36 +469,15 @@ def extract_video(path: Path, out_dir: Path, seconds_per_frame: float, reporter=
         return done
     written = []
     frames, cfa, fps_guess, camera, start = _video_source(path)
-    acc, n_acc, t_first, t_last, idx = None, 0, None, None, 0
-    step = 1.0 / fps_guess if fps_guess else None       # seconds per video frame (from the timestamps for SER)
-
-    def flush():
-        nonlocal acc, n_acc, idx
-        if acc is None or n_acc == 0:
-            return
-        img = acc / n_acc
+    progress = (lambda i: reporter.progress(i, i + 1, f"{path.name}: averaging video frames", every_s=2)) \
+        if reporter else None
+    for idx, (img, n_acc, t_first, t_last, step) in enumerate(
+            _video_groups(frames, fps_guess, seconds_per_frame, progress)):
         mosaic = img if img.ndim == 2 else rgb_to_mosaic(img)
         hdr = _video_frame_header(img, n_acc, t_first, t_last, step, fps_guess, start, camera, cfa, path)
         out = out_dir / f"{path.stem}_{idx:04d}.fits"
         write_fits(out, mosaic, hdr)
         written.append(out)
-        idx += 1
-        acc, n_acc = None, 0
-    for i, img, t in frames:
-        if t is not None and t_last is not None and t > t_last and fps_guess is None:
-            step = (t - t_last).total_seconds()
-        if acc is None:
-            acc = np.zeros_like(img, dtype=np.float64)
-            t_first = t
-        acc += img
-        n_acc += 1
-        t_last = t
-        span = ((t - t_first).total_seconds() + (step or 0.0)) if (t and t_first) else n_acc / (fps_guess or 30.0)
-        if span >= seconds_per_frame:
-            flush()
-        if reporter and i % 200 == 0:
-            reporter.progress(i, i + 1, f"{path.name}: averaging video frames", every_s=2)
-    flush()
     stamp.write_text(key, encoding="utf-8")
     return written
 

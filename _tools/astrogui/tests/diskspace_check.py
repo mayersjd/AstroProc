@@ -47,7 +47,14 @@ check(diskspace.tree_size(lib, time_limit=-1) is None, "too slow to measure: unk
 check(diskspace.output_bytes({"night": str(run_folder), "target": str(lib / "M42")}) == 7000,
       "a run's output: its run folders, not the target folder that holds older runs")
 check(diskspace.output_bytes({"target": str(lib / "M42")}) is None, "no run folder: nothing to measure")
-check(diskspace.free_bytes(base / "not" / "yet") == shutil.disk_usage(base).free,
+asked = []                  # the folder it measured: comparing two readings of a shared disk's free space raced (CI)
+_usage = diskspace.shutil.disk_usage
+diskspace.shutil.disk_usage = lambda q: (asked.append(Path(q)), _usage(q))[1]
+try:
+    got = diskspace.free_bytes(base / "not" / "yet")
+finally:
+    diskspace.shutil.disk_usage = _usage
+check(asked == [base] and isinstance(got, int) and got > 0,
       "free space for an output folder not made yet: the disk above it")
 check(diskspace.output_place(str(lib), {"--out": str(base / "out")}) == str(base / "out")
       and diskspace.output_place(str(lib), {}) == str(lib), "the output goes to --out, else beside the input")

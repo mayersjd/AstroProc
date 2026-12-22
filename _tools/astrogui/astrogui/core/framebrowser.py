@@ -57,11 +57,25 @@ class Frame:
 
     def text(self) -> str:
         """What a frame is: its class, whether that was set by hand, why it was graded as poor, its numbers."""
-        state = "accepted" if self.accepted else "rejected"
-        lines = [f"{self.name}: {state}" + (f" by hand (the tool {'accepted' if self.auto == 'light' else 'rejected'} "
-                                            f"it)" if self.by_hand else "")]
+        lines = [self._state_line()]
         if self.reasons:
             lines += ["Graded as poor:" if self.accepted else "Rejected because:", *(f"• {r}" for r in self.reasons)]
+        nums = self._numbers()
+        if nums:
+            lines.append(", ".join(nums))
+        if self.timestamp:
+            lines.append(f"Taken {self.timestamp.replace('T', ' ')}" + (f", group {self.group}" if self.group else ""))
+        lines += [n.strip() for n in self.notes.split("; ") if n.strip()]
+        return "\n".join(lines)
+
+    def _state_line(self) -> str:
+        """"name: accepted" or "rejected", and whether that was set by hand against the tool."""
+        state = "accepted" if self.accepted else "rejected"
+        return f"{self.name}: {state}" + (f" by hand (the tool {'accepted' if self.auto == 'light' else 'rejected'} "
+                                          f"it)" if self.by_hand else "")
+
+    def _numbers(self) -> list[str]:
+        """The frame's grade, star size, star count and elongation, each where it was measured."""
         nums = []
         if math.isfinite(self.score):
             nums.append(f"grade {self.score:.2f} (1 = the group's best)")
@@ -71,12 +85,7 @@ class Frame:
             nums.append(f"{int(self.stars)} stars")
         if math.isfinite(self.elong) and self.elong > 0:
             nums.append(f"elongation {self.elong:.2f}")
-        if nums:
-            lines.append(", ".join(nums))
-        if self.timestamp:
-            lines.append(f"Taken {self.timestamp.replace('T', ' ')}" + (f", group {self.group}" if self.group else ""))
-        lines += [n.strip() for n in self.notes.split("; ") if n.strip()]
-        return "\n".join(lines)
+        return nums
 
 
 def _f(v) -> float:
@@ -134,6 +143,22 @@ def _tiles(run: Path) -> dict[str, tuple]:
     return out
 
 
+def _text(r: dict, key: str) -> str:
+    return (r.get(key) or "").strip()
+
+
+def _frame(r: dict, cls: str, tiles: dict) -> Frame:
+    """One light's manifest row as a Frame, with its tile if the stack measured one."""
+    path = r["path"]
+    name = Path(path.replace("\\", "/")).name
+    reasons = [q.strip() for q in (r.get("quality") or "").split("; ") if q.strip() and q.strip() != "ok"]
+    return Frame(path=path, name=name, timestamp=_text(r, "timestamp"), cls=cls,
+                 auto=_text(r, "auto_class"), group=_text(r, "group"),
+                 reasons=reasons, score=_f(r.get("score")), fwhm=_f(r.get("fwhm_px")),
+                 stars=_f(r.get("stars")), elong=_f(r.get("elong")), sky=_f(r.get("sky")),
+                 notes=_text(r, "notes"), tile=tiles.get(path) or tiles.get("name:" + name))
+
+
 def load(manifest) -> list[Frame]:
     """The lights in the manifest, in the order they were taken (then by name)."""
     m = Path(manifest)
@@ -142,19 +167,29 @@ def load(manifest) -> list[Frame]:
     with open(m, newline="", encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
             cls = (r.get("cls") or "").strip()
-            if cls not in LIGHTS or not r.get("path"):
-                continue
-            path = r["path"]
-            name = Path(path.replace("\\", "/")).name
-            reasons = [q.strip() for q in (r.get("quality") or "").split("; ") if q.strip() and q.strip() != "ok"]
-            frames.append(Frame(path=path, name=name, timestamp=(r.get("timestamp") or "").strip(), cls=cls,
-                                auto=(r.get("auto_class") or "").strip(), group=(r.get("group") or "").strip(),
-                                reasons=reasons, score=_f(r.get("score")), fwhm=_f(r.get("fwhm_px")),
-                                stars=_f(r.get("stars")), elong=_f(r.get("elong")), sky=_f(r.get("sky")),
-                                notes=(r.get("notes") or "").strip(),
-                                tile=tiles.get(path) or tiles.get("name:" + name)))
+            if cls in LIGHTS and r.get("path"):
+                frames.append(_frame(r, cls, tiles))
     frames.sort(key=lambda f: (f.timestamp or "~", f.name))
     return frames
+
+
+def _apply_classes(rows: list[dict], changes: dict[str, str]) -> int:
+    """set_classes's changes made in the rows: how many changed."""
+    changed = 0
+    for r in rows:
+        want = changes.get(r.get("path", ""))
+        if want is None:
+            continue
+        if want == "auto":
+            want = (r.get("auto_class") or "").strip() or r.get("cls", "")
+        if want not in LIGHTS:
+            raise ValueError(f"a frame can only be accepted or rejected here, not set to {want}")
+        if (r.get("cls") or "").strip() not in LIGHTS:
+            continue                       # a dark or a flat is not a light to accept or reject
+        if r.get("cls") != want:
+            r["cls"] = want
+            changed += 1
+    return changed
 
 
 def set_classes(manifest, changes: dict[str, str]) -> int:
@@ -171,20 +206,7 @@ def set_classes(manifest, changes: dict[str, str]) -> int:
     if "cls" not in fields or "path" not in fields:
         raise ValueError(f"{m} has no cls or path column")
     rows = list(reader)
-    changed = 0
-    for r in rows:
-        want = changes.get(r.get("path", ""))
-        if want is None:
-            continue
-        if want == "auto":
-            want = (r.get("auto_class") or "").strip() or r.get("cls", "")
-        if want not in LIGHTS:
-            raise ValueError(f"a frame can only be accepted or rejected here, not set to {want}")
-        if (r.get("cls") or "").strip() not in LIGHTS:
-            continue                       # a dark or a flat is not a light to accept or reject
-        if r.get("cls") != want:
-            r["cls"] = want
-            changed += 1
+    changed = _apply_classes(rows, changes)
     if not changed:
         return 0
     buf = io.StringIO(newline="")

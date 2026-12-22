@@ -1,5 +1,81 @@
 # Changelog
 
+## 1.3.37
+
+- Split one kind's line and the comets not up out of the sky summary's list by kind; it writes the same list (#104).
+
+## 1.3.36
+
+- Split the night's conjunctions and the eclipses ahead out of gathering the night's events; it finds the same events (#104).
+
+## 1.3.35
+
+- Split the planning run out of the command line's entry point; every command runs the same (#104).
+
+## 1.3.34
+
+- Split the pole and Sun directions and the shading of a Moon or planet out of drawing its disc; it draws the same pictures (#104).
+
+## 1.3.33
+
+- Split the lunar and solar wording out of the eclipse description; it writes the same lines (#104).
+
+## 1.3.32
+
+- Split reading the clock offset's number out of the sign and error handling; it reads every offset the same (#104).
+
+## 1.3.31
+
+- Split picking the gear setup out of the eclipse shooting plan's setup step; it picks the same setup (#104).
+
+## 1.3.30
+
+- Split working out one eclipse out of the eclipse finder; it finds the same eclipses (#104).
+
+## 1.3.29
+
+- Split the target chart's sky into smaller steps; it draws the same stars, planets and path (#104).
+
+## 1.3.28
+
+- Internal: the settings check's horizon and gear.use checks each have their own helper, with no change in what is accepted or the messages (part of #104).
+
+## 1.3.27
+
+- Internal: the comet and asteroid list update downloads (with its retry) and saves each list in its own helpers, with no change in what it does (part of #104).
+
+## 1.3.26
+
+- Internal: the framing picture's choice of catalogue objects and its bright stars each have their own helper, with no change in the picture (part of #104).
+
+## 1.3.25
+
+- Internal: looking up a position or a named Sun, Moon or planet is done in its own helper, with no change in the targets found (part of #104).
+
+## 1.3.24
+
+- Internal: how well a deep-sky object or a planet suits a setup is worked out in its own helper, with no change in the scores or reasons (part of #104).
+
+## 1.3.23
+
+- Split the tonight chart's drawing into smaller steps; it draws the same (#104).
+
+## 1.3.22
+
+- Split the eclipses command into smaller helpers (no change in behaviour).
+
+## 1.3.21
+
+- Split the shooting plan's text summary into smaller helpers (no change in behaviour).
+
+## 1.3.20
+
+- The `sky` command split: choosing its folder and ending a failed run are functions of their own (#104); the command works the same.
+
+## 1.3.19
+
+- The comet and asteroid catalogue's `parse` split: the names and designations are read in a function of their own (#104); the catalogue reads the same.
+
 ## 1.3.18
 
 - Working out how a Sun, Moon or planet disc is drawn on the framing chart is split into smaller helpers. Results are unchanged.

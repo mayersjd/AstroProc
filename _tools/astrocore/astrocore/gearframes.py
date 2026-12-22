@@ -97,22 +97,29 @@ def disagreements(s, cam: str, f: float | None, k: int) -> list[str]:
     if cam and G.norm_model(cam) not in names:
         out.append(f"{n(k)} {'is' if k == 1 else 'are'} from a {cam}, but '{s.name}' uses the {s.camera_name}")
     if s.is_lens:
-        if not f:
-            out.append(f"{n(k)} {'has' if k == 1 else 'have'} no lens focal length in EXIF, but '{s.name}' is a lens "
-                       f"setup ({s.native_focal_mm:.0f} mm): a telescope?")
-        elif s.zoom:
-            lo, hi = s.zoom
-            if not lo * (1 - G.FOCAL_TOLERANCE) <= f <= hi * (1 + G.FOCAL_TOLERANCE):
-                out.append(f"{n(k)} {'was' if k == 1 else 'were'} taken at {f:g} mm, outside '{s.name}''s zoom "
-                           f"({lo:.0f}-{hi:.0f} mm)")
-        elif abs(f - s.native_focal_mm) > G.FOCAL_TOLERANCE * s.native_focal_mm:
-            out.append(f"{n(k)} {'was' if k == 1 else 'were'} taken at {f:g} mm, but '{s.name}''s lens is "
-                       f"{s.native_focal_mm:.0f} mm")
+        out += _lens_disagreements(G, s, f, k)
     elif f:
         why = G.scope_focal_mismatch(s, f, one=k == 1)
         if why:
             out.append(f"{n(k)} {'has' if k == 1 else 'have'} {why}")
     return out
+
+
+def _lens_disagreements(G, s, f: float | None, k: int) -> list[str]:
+    """What about k frames' focal length doesn't fit the lens setup s (gear module G)."""
+    if not f:
+        return [f"{n(k)} {'has' if k == 1 else 'have'} no lens focal length in EXIF, but '{s.name}' is a lens "
+                f"setup ({s.native_focal_mm:.0f} mm): a telescope?"]
+    if s.zoom:
+        lo, hi = s.zoom
+        if not lo * (1 - G.FOCAL_TOLERANCE) <= f <= hi * (1 + G.FOCAL_TOLERANCE):
+            return [f"{n(k)} {'was' if k == 1 else 'were'} taken at {f:g} mm, outside '{s.name}''s zoom "
+                    f"({lo:.0f}-{hi:.0f} mm)"]
+        return []
+    if abs(f - s.native_focal_mm) > G.FOCAL_TOLERANCE * s.native_focal_mm:
+        return [f"{n(k)} {'was' if k == 1 else 'were'} taken at {f:g} mm, but '{s.name}''s lens is "
+                f"{s.native_focal_mm:.0f} mm"]
+    return []
 
 
 def chosen_disagreements(s, combos: Counter) -> list[str]:
@@ -258,17 +265,11 @@ def scale_check(entry: dict, measured: float | None, how: str, binned: int = 1,
     picked, unsettled = settle(entry, measured, how, binned)
     exp, pu = entry.get("expected_scale_arcsec_px"), entry.get("pixel_um")
     if unsettled:
-        entry["measured_scale_arcsec_px"] = round(measured, 4)
-        entry["measured_from"] = how
-        if pu:
-            entry["implied_focal_mm"] = round(206.265 * pu * binned / measured)
+        _record_measured(entry, measured, how, binned, pu)
         return unsettled
     if not exp and not record_without_expected:
         return None
-    entry["measured_scale_arcsec_px"] = round(measured, 4)
-    entry["measured_from"] = how
-    if pu:
-        entry["implied_focal_mm"] = round(206.265 * pu * binned / measured)
+    _record_measured(entry, measured, how, binned, pu)
     if not exp:
         return None
     exp = exp * binned
@@ -278,6 +279,19 @@ def scale_check(entry: dict, measured: float | None, how: str, binned: int = 1,
         return None
     if picked and abs(off) <= gear_module().PICK_TOLERANCE:
         return None                        # the scale chose this setup: it is the nearest, if not on its nominal
+    return _scale_message(entry, measured, how, binned, pu, exp, off)
+
+
+def _record_measured(entry: dict, measured: float, how: str, binned: int, pu) -> None:
+    """Put the measured scale, where it came from and the focal length it implies in the entry."""
+    entry["measured_scale_arcsec_px"] = round(measured, 4)
+    entry["measured_from"] = how
+    if pu:
+        entry["implied_focal_mm"] = round(206.265 * pu * binned / measured)
+
+
+def _scale_message(entry: dict, measured: float, how: str, binned: int, pu, exp: float, off: float) -> str:
+    """scale_check's message for a measured scale off the expected one (exp, already binned) by off."""
     what = f"'{entry['setup']}'" if entry.get("setup") else "the EXIF focal length"
     msg = (f"the image scale measured from {how} is {measured:.3f}\"/px, {abs(off) * 100:.0f}% "
            f"{'coarser' if off > 0 else 'finer'} than {what} gives ({exp:.3f}\"/px at {entry.get('focal_mm') or 0:.0f} mm)")
@@ -309,6 +323,18 @@ def prepare(out, lights: list[dict], folder, choice: str | None, confirmed: bool
     choice = choice_of(choice)
     g, read_error = load_gear()
     combos = Counter((r.get("camera") or "", focal(r.get("focal_mm"))) for r in lights)
+    info = _blank_record(choice, combos, confirmed, with_camera)
+    if read_error:
+        info["mismatches"].append(f"the gear file can't be read ({read_error})")
+    setup = _find_setup(info, g, choice, combos, folder, whole, with_camera, rep, no_setups_note)
+    set_zoom(setup, combos)
+    _fill_gear(info, setup, combos, with_camera)
+    write(out, info)
+    return info
+
+
+def _blank_record(choice: str, combos: Counter, confirmed: bool, with_camera: bool) -> dict:
+    """prepare()'s record before the setup is known, its keys in the order gear.json shows them."""
     info: dict = {"choice": choice, "file": str(gear_module().default_path()), "setup": None, "how": ""}
     if with_camera:
         info["camera"] = None
@@ -317,10 +343,15 @@ def prepare(out, lights: list[dict], folder, choice: str | None, confirmed: bool
     if with_camera:
         info["measured"] = []
     info.update(mismatches=[], confirmed=bool(confirmed))
+    return info
+
+
+def _find_setup(info: dict, g, choice: str, combos: Counter, folder, whole: str, with_camera: bool, rep,
+                no_setups_note: str):
+    """The setup chosen for the run, else the one the frames match, else None (with the candidates the
+    measured image scale will choose among, when there are some); says how in info["how"] and adds what
+    disagrees to info["mismatches"]."""
     mm = info["mismatches"]
-    if read_error:
-        mm.append(f"the gear file can't be read ({read_error})")
-    setup = None
     if choice.lower() != AUTO:
         setup, why = resolve_choice(g, choice)
         if why:
@@ -328,29 +359,35 @@ def prepare(out, lights: list[dict], folder, choice: str | None, confirmed: bool
         else:
             info["how"] = "chosen for this run"
             mm += chosen_disagreements(setup, combos)
-    elif g["setups"]:
-        setup, info["how"], more, cands = match_frames(g, combos, folder, whole=whole, subject="the frames")
-        mm += more
-        if cands:                              # the measured image scale chooses (the tool's scale_check)
-            info.update(pending_fields(cands))
-            if not with_camera:
-                info["mirrored"] = bool(info["mirrored"])
-    else:
+        return setup
+    if not g["setups"]:
         info["how"] = "no gear setups yet"
         if rep and no_setups_note:
             rep.info(no_setups_note)
-    set_zoom(setup, combos)
+        return None
+    setup, info["how"], more, cands = match_frames(g, combos, folder, whole=whole, subject="the frames")
+    mm += more
+    if cands:                              # the measured image scale chooses (the tool's scale_check)
+        info.update(pending_fields(cands))
+        if not with_camera:
+            info["mirrored"] = bool(info["mirrored"])
+    return setup
+
+
+def _fill_gear(info: dict, setup, combos: Counter, with_camera: bool) -> None:
+    """The setup's fields, or without a setup (and no candidates) the built-in camera list's pixel size and
+    the frames' focal length."""
     if setup is not None:
         info.update(setup_fields(setup))
-    elif not is_pending(info):
-        ns = no_setup_fields(combos)
-        if with_camera:
-            info["camera"] = ns["database_camera"]
-        info["pixel_um"], info["focal_mm"] = ns["pixel_um"], ns["focal_mm"]
-        if "expected_scale_arcsec_px" in ns:
-            info["expected_scale_arcsec_px"] = ns["expected_scale_arcsec_px"]
-    write(out, info)
-    return info
+        return
+    if is_pending(info):
+        return
+    ns = no_setup_fields(combos)
+    if with_camera:
+        info["camera"] = ns["database_camera"]
+    info["pixel_um"], info["focal_mm"] = ns["pixel_um"], ns["focal_mm"]
+    if "expected_scale_arcsec_px" in ns:
+        info["expected_scale_arcsec_px"] = ns["expected_scale_arcsec_px"]
 
 
 def summary(info: dict, measured_from: str = "", more=None) -> str:

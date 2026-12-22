@@ -114,29 +114,42 @@ def measure(lum: np.ndarray, valid: np.ndarray, clipped: np.ndarray | None = Non
     out = {"ok": True, "psf": psf, "fwhm": psf_fwhm(psf), "stars": int(good.sum()), "half": half,
            "grid": None, "cell_fwhm": None, "noise": float(st["noise"])}
     # star size across the field: a PSF per part when it varies
-    h, w = lum.shape
+    cells = _field_cells(xs, ys, lum.shape)
+    if cells is None:
+        return out                             # too few stars somewhere to tell: one PSF for all
+    fw = st["fwhm"][good]
+    cell_fwhm = {k: float(np.median(fw[s])) for k, s in cells.items()}
+    out["cell_fwhm"] = [[round(cell_fwhm[(i, j)], 2) for j in range(3)] for i in range(3)]
+    if max(cell_fwhm.values()) / max(min(cell_fwhm.values()), 1e-6) <= FIELD_VARIES:
+        return out
+    out["grid"] = _psf_grid(lum, xs, ys, cells, half)
+    return out
+
+
+def _field_cells(xs: np.ndarray, ys: np.ndarray, shape) -> dict | None:
+    """The stars in each ninth of the field (3 x 3), or None when a ninth has fewer than MIN_STARS."""
+    h, w = shape
     gi = np.clip((ys * 3 / h).astype(int), 0, 2)
     gj = np.clip((xs * 3 / w).astype(int), 0, 2)
-    fw = st["fwhm"][good]
     cells = {}
     for i in range(3):
         for j in range(3):
             sel = (gi == i) & (gj == j)
             if sel.sum() < MIN_STARS:
-                return out                     # too few stars somewhere to tell: one PSF for all
+                return None
             cells[(i, j)] = sel
-    cell_fwhm = {k: float(np.median(fw[s])) for k, s in cells.items()}
-    out["cell_fwhm"] = [[round(cell_fwhm[(i, j)], 2) for j in range(3)] for i in range(3)]
-    if max(cell_fwhm.values()) / max(min(cell_fwhm.values()), 1e-6) <= FIELD_VARIES:
-        return out
+    return cells
+
+
+def _psf_grid(lum: np.ndarray, xs: np.ndarray, ys: np.ndarray, cells: dict, half: int) -> dict | None:
+    """A PSF from each ninth's stars, or None when one can't be cut out."""
     grid = {}
     for k, s in cells.items():
         p = _cut_psf(lum, xs[s], ys[s], half)
         if p is None:
-            return out
+            return None
         grid[k] = p
-    out["grid"] = grid
-    return out
+    return grid
 
 
 def richardson_lucy(img: np.ndarray, psf: np.ndarray, n: int) -> np.ndarray:

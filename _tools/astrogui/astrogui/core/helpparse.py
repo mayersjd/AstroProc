@@ -137,6 +137,54 @@ def _positional(inv: str, help_text: str, usage: str) -> OptionSpec | None:
                       repeatable=re.search(rf"{re.escape(mv)}\s+\[{re.escape(mv)}\s+\.\.\.\]", usage) is not None)
 
 
+def _option_kind(long: str, metavar, choices) -> str:
+    """What an option's field is: a choice, a switch, a folder, a file or text."""
+    mv = (metavar or "").upper()
+    if choices:
+        return "choice"
+    if metavar is None:
+        return "switch"
+    if mv in DIR_METAVARS or (long in ("--target", "--session", "--root", "--out") and mv not in TEXT_METAVARS):
+        return "dir"
+    if mv in FILE_METAVARS:
+        return "file"
+    return "text"
+
+
+def _close(cur: dict | None, usage: str, required: set, specs: list, positionals: list) -> None:
+    """The finished entry `cur` as a spec, added to `specs` (an option) or `positionals`."""
+    if cur is None:
+        return
+    help_text = " ".join(cur["help"]).strip()
+    if cur.get("positional"):
+        spec = _positional(cur["inv"], help_text, usage)
+        if spec is not None:
+            positionals.append(spec)
+        return
+    flags, metavar, choices = _parse_invocation(cur["inv"])
+    if flags:
+        long = next((f for f in flags if f.startswith("--")), flags[0])
+        specs.append(OptionSpec(
+            flag=long, flags=flags, metavar=metavar, choices=choices, help=help_text,
+            required=any(f in required for f in flags),
+            repeatable="repeatable" in help_text.lower(), kind=_option_kind(long, metavar, choices)))
+
+
+def _start(line: str, section: str) -> dict | None:
+    """The entry a line of the section starts (a positional argument or an option), or None when it
+    goes on the one before."""
+    if "positional" in section:
+        m = re.match(r"^ {1,4}([A-Za-z]\S*)(?:\s{2,}(.*))?$", line)
+        if m:
+            return {"inv": m.group(1), "help": [m.group(2)] if m.group(2) else [], "positional": True}
+        return None
+    m = _OPT_LINE.match(line)
+    if m:
+        bits = re.split(r"\s{2,}", m.group(1), maxsplit=1)
+        return {"inv": bits[0], "help": [bits[1]] if len(bits) > 1 else []}
+    return None
+
+
 def parse_help(text: str) -> list[OptionSpec]:
     """All the arguments in an argparse help text, in order: the options, then the positional arguments."""
     usage = _usage_block(text)
@@ -145,65 +193,23 @@ def parse_help(text: str) -> list[OptionSpec]:
     positionals: list[OptionSpec] = []
     section = ""
     cur: dict | None = None
-
-    def flush():
-        nonlocal cur
-        if cur is None:
-            return
-        if cur.get("positional"):
-            spec = _positional(cur["inv"], " ".join(cur["help"]).strip(), usage)
-            if spec is not None:
-                positionals.append(spec)
-            cur = None
-            return
-        flags, metavar, choices = _parse_invocation(cur["inv"])
-        if flags:
-            long = next((f for f in flags if f.startswith("--")), flags[0])
-            help_text = " ".join(cur["help"]).strip()
-            mv = (metavar or "").upper()
-            if choices:
-                kind = "choice"
-            elif metavar is None:
-                kind = "switch"
-            elif mv in DIR_METAVARS or (long in ("--target", "--session", "--root", "--out") and mv not in TEXT_METAVARS):
-                kind = "dir"
-            elif mv in FILE_METAVARS:
-                kind = "file"
-            else:
-                kind = "text"
-            specs.append(OptionSpec(
-                flag=long, flags=flags, metavar=metavar, choices=choices, help=help_text,
-                required=any(f in required for f in flags),
-                repeatable="repeatable" in help_text.lower(), kind=kind))
-        cur = None
-
     for raw in text.splitlines():
         line = raw.rstrip()
         if not line.strip():
             continue
         if _HEADER.match(line) and not line.lower().startswith("usage:"):
-            flush()
-            section = line.lower()
+            _close(cur, usage, required, specs, positionals)
+            cur, section = None, line.lower()
             continue
         if section == "":
             continue
-        if "positional" in section:
-            m = re.match(r"^ {1,4}([A-Za-z]\S*)(?:\s{2,}(.*))?$", line)
-            if m:
-                flush()
-                cur = {"inv": m.group(1), "help": [m.group(2)] if m.group(2) else [], "positional": True}
-            elif cur is not None:
-                cur["help"].append(line.strip())
-            continue
-        m = _OPT_LINE.match(line)
-        if m:
-            flush()
-            body = m.group(1)
-            bits = re.split(r"\s{2,}", body, maxsplit=1)
-            cur = {"inv": bits[0], "help": [bits[1]] if len(bits) > 1 else []}
+        new = _start(line, section)
+        if new is not None:
+            _close(cur, usage, required, specs, positionals)
+            cur = new
         elif cur is not None:
             cur["help"].append(line.strip())
-    flush()
+    _close(cur, usage, required, specs, positionals)
     return specs + positionals
 
 

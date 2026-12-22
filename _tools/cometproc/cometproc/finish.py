@@ -60,10 +60,20 @@ def crop_around(good: np.ndarray, x: float, y: float, keep_r: float) -> tuple[sl
     small = _frames.block_mean(good.astype(np.float32), f) > 0.999
     sh, swd = small.shape
     cx, cy = int(np.clip(x / f, 0, swd - 1)), int(np.clip(y / f, 0, sh - 1))
-    kr = keep_r / f
     if not small[cy, cx]:
         return slice(None), slice(None)
-    # rows with a run of good cells through cx; for each (top, bottom) the run width containing cx
+    left, right = _runs_through(small, cx)
+    best = _best_box(left, right, cx, cy, keep_r / f)
+    if best is None:
+        return slice(None), slice(None)
+    top, bot, lo, hi = best
+    return slice(top * f, (bot + 1) * f), slice(lo * f, (hi + 1) * f)
+
+
+def _runs_through(small: np.ndarray, cx: int) -> tuple[np.ndarray, np.ndarray]:
+    """For each row, the first and last column of its run of good cells through column cx (left -1
+    where cx itself is not good)."""
+    sh, swd = small.shape
     left = np.zeros_like(small, dtype=np.int32)
     right = np.zeros_like(small, dtype=np.int32)
     for r in range(sh):
@@ -78,6 +88,13 @@ def crop_around(good: np.ndarray, x: float, y: float, keep_r: float) -> tuple[sl
         while b < swd - 1 and row[b + 1]:
             b += 1
         left[r], right[r] = a, b
+    return left, right
+
+
+def _best_box(left: np.ndarray, right: np.ndarray, cx: int, cy: int, kr: float) -> tuple[int, int, int, int] | None:
+    """(top, bottom, left, right) of the largest box of good cells around (cx, cy), one holding the
+    circle of radius kr first; None if there is none."""
+    sh = left.shape[0]
     best = None
     for top in range(cy, -1, -1):
         if left[top, 0] < 0:
@@ -95,10 +112,7 @@ def crop_around(good: np.ndarray, x: float, y: float, keep_r: float) -> tuple[sl
             key = (ok_circle, area)
             if best is None or key > best[0]:
                 best = (key, top, bot, lo2, hi2)
-    if best is None:
-        return slice(None), slice(None)
-    _, top, bot, lo, hi = best
-    return slice(top * f, (bot + 1) * f), slice(lo * f, (hi + 1) * f)
+    return None if best is None else best[1:]
 
 
 def compact_sources(img: np.ndarray, valid: np.ndarray, keep_out: np.ndarray | None, k: float = 4.0,
@@ -246,38 +260,46 @@ def draw_chart(img01: np.ndarray, sky: dict, title: str, lines: list[str]) -> np
 
 # --------------------------------------------------------------------------- animation
 
+def _cropped_frames(info: dict, data, crop: tuple[slice, slice]) -> tuple[list, list]:
+    """Each animation frame and its weight map, cut to the finished picture's crop (in the frames'
+    own scale)."""
+    s = info["scale"]
+    ry, rx = crop
+    sl = (slice(int((ry.start or 0) * s), int(ry.stop * s) if ry.stop else None),
+          slice(int((rx.start or 0) * s), int(rx.stop * s) if rx.stop else None))
+    frames, wts = [], []
+    for fi in info["frames"]:
+        b = fi["bin"]
+        frames.append(data[f"f{b:03d}"].astype(np.float32)[sl])
+        wts.append(data[f"w{b:03d}"].astype(np.float32)[sl])
+    return frames, wts
+
+
+def _balanced_frame(img: np.ndarray, common: np.ndarray, colour: dict, gains: np.ndarray) -> np.ndarray:
+    """One frame with each colour's sky level (its median where every frame has data) taken away,
+    the camera's colour matrix applied when there is one, and the star colour balance."""
+    x = img.copy()
+    for c in range(3):
+        x[..., c] -= float(np.median(x[..., c][common]))
+    if colour.get("matrix") is not None:
+        x = _dfin.apply_matrix(x, colour["daylight_wb"], colour["matrix"])
+    return x * gains
+
+
 def make_animation(adir: Path, crop: tuple[slice, slice], colour: dict, gains: np.ndarray, fs: dict,
                    out_dir: Path, label_time, rep) -> list[str]:
     import cv2
     from PIL import Image, ImageDraw, ImageFont
     info = json.loads((adir / "frames.json").read_text(encoding="utf-8"))
     data = load_npz(adir / "frames.npz")
-    s = info["scale"]
-    ry, rx = crop
-    frames, wts = [], []
-    for fi in info["frames"]:
-        b = fi["bin"]
-        img = data[f"f{b:03d}"].astype(np.float32)
-        wt = data[f"w{b:03d}"].astype(np.float32)
-        sl = (slice(int((ry.start or 0) * s), int(ry.stop * s) if ry.stop else None),
-              slice(int((rx.start or 0) * s), int(rx.stop * s) if rx.stop else None))
-        frames.append(img[sl])
-        wts.append(wt[sl])
+    frames, wts = _cropped_frames(info, data, crop)
     if not frames:
         return []
     common = np.min(np.stack(wts), axis=0) > 0.5
     if common.mean() < 0.2:
         common = np.ones_like(common)
     out = []
-    proc = []
-    for img in frames:
-        x = img.copy()
-        for c in range(3):
-            x[..., c] -= float(np.median(x[..., c][common]))
-        if colour.get("matrix") is not None:
-            x = _dfin.apply_matrix(x, colour["daylight_wb"], colour["matrix"])
-        x = x * gains
-        proc.append(x)
+    proc = [_balanced_frame(img, common, colour, gains) for img in frames]
     med = np.median(np.stack(proc), axis=0)
     lum = med.mean(axis=2)
     v = lum[common]
@@ -425,6 +447,26 @@ def _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep
     """Step 5: the pictures: the looks, and the tail look turned with the tail to the right."""
     # 5. pictures
     images = []
+    looks = _stretched_looks(composite, comet, valid, noise, fs)
+    for name, img in looks.items():
+        images += _look_files(fdir, name, np.where(valid[..., None], img, 0), fs)
+    lum = comet.mean(axis=2)
+    for name, g in structure_images(lum, x, y, r_coma, noise, fs, valid & ~c_hole).items():
+        images += _look_files(fdir, name, np.repeat(g[..., None], 3, axis=2), fs)
+
+    # tail look, and the same turned with the tail (away from the Sun) to the right
+    ts = settings["tail"]
+    if ts["enabled"]:
+        try:
+            _tail_pictures(images, c_hole, comet, fdir, fs, loc, noise, r_coma, ts, valid, x, y)
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"tail pictures not made ({type(e).__name__}: {e})")
+            rep.warning(notes[-1])
+    return images, looks, ts
+
+
+def _stretched_looks(composite, comet, valid, noise, fs) -> dict:
+    """The looks asked for (composite, comet, hdr; the comet when none of them is), stretched."""
     looks = {}
     fsn = {**fs}
     if "composite" in fs["looks"]:
@@ -434,37 +476,29 @@ def _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep
     if "hdr" in fs["looks"]:
         hc, _ = _dfin.hdr_compress(composite, valid, noise, fsn)
         looks["hdr"], _ = _dfin.stretch_natural(hc, valid, noise, fsn)
-    for name, img in looks.items():
-        img = np.where(valid[..., None], img, 0)
-        hist = _xmp.with_look(name)
-        images.append(write_jpeg(fdir / f"{name}.jpg", img, fs["jpeg_quality"], history=hist))
-        if fs["tiff16"]:
-            images.append(write_tiff16(fdir / f"{name}.tif", img, history=hist))
-    lum = comet.mean(axis=2)
-    for name, g in structure_images(lum, x, y, r_coma, noise, fs, valid & ~c_hole).items():
-        rgb = np.repeat(g[..., None], 3, axis=2)
-        hist = _xmp.with_look(name)
-        images.append(write_jpeg(fdir / f"{name}.jpg", rgb, fs["jpeg_quality"], history=hist))
-        if fs["tiff16"]:
-            images.append(write_tiff16(fdir / f"{name}.tif", rgb, history=hist))
+    return looks
 
-    # tail look, and the same turned with the tail (away from the Sun) to the right
-    ts = settings["tail"]
-    tail_img = None
-    if ts["enabled"]:
-        try:
-            from .tail import sun_right, tail_look, tail_params
-            tp = tail_params(comet, valid & ~c_hole, x, y, r_coma, noise, ts)
-            tail_img = tail_look(comet, valid, x, y, tp, fs["saturation"])
-            images.append(write_jpeg(fdir / "tail.jpg", tail_img, fs["jpeg_quality"], history=_xmp.with_look("tail")))
-            anti = (loc.get("sky") or {}).get("antisolar_deg")
-            if ts["sun_right"] and anti is not None:
-                images.append(write_jpeg(fdir / "tail_sun_right.jpg", sun_right(tail_img, x, y, float(anti)),
-                                         fs["jpeg_quality"], history=_xmp.with_look("tail_sun_right")))
-        except Exception as e:  # noqa: BLE001
-            notes.append(f"tail pictures not made ({type(e).__name__}: {e})")
-            rep.warning(notes[-1])
-    return images, looks, ts
+
+def _look_files(fdir, name: str, img, fs) -> list:
+    """Write one look as <name>.jpg (and <name>.tif when 16-bit TIFFs are on); the files written."""
+    hist = _xmp.with_look(name)
+    files = [write_jpeg(fdir / f"{name}.jpg", img, fs["jpeg_quality"], history=hist)]
+    if fs["tiff16"]:
+        files.append(write_tiff16(fdir / f"{name}.tif", img, history=hist))
+    return files
+
+
+def _tail_pictures(images, c_hole, comet, fdir, fs, loc, noise, r_coma, ts, valid, x, y) -> None:
+    """The tail look, and the same turned with the tail (away from the Sun) to the right when asked and
+    the Sun's direction is known; each added to images as it is written."""
+    from .tail import sun_right, tail_look, tail_params
+    tp = tail_params(comet, valid & ~c_hole, x, y, r_coma, noise, ts)
+    tail_img = tail_look(comet, valid, x, y, tp, fs["saturation"])
+    images.append(write_jpeg(fdir / "tail.jpg", tail_img, fs["jpeg_quality"], history=_xmp.with_look("tail")))
+    anti = (loc.get("sky") or {}).get("antisolar_deg")
+    if ts["sun_right"] and anti is not None:
+        images.append(write_jpeg(fdir / "tail_sun_right.jpg", sun_right(tail_img, x, y, float(anti)),
+                                 fs["jpeg_quality"], history=_xmp.with_look("tail_sun_right")))
 
 
 def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
@@ -474,11 +508,23 @@ def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
     mo = loc.get("motion") or {}
     t0 = dt.datetime.fromisoformat(loc["track"]["t0"]) if loc.get("track") else None
     title = sky.get("target") or object_name
-    lines = []
+    lines = _chart_lines(loc, sky)
+    if fs["annotate"] and "composite" in looks:
+        if mo:
+            sky["_vx"], sky["_vy"] = mo.get("vx_px_min", 0), mo.get("vy_px_min", 0)
+        chart = draw_chart(np.where(valid[..., None], looks["composite"], 0), sky, title or "comet", lines)
+        images.append(write_jpeg(fdir / "composite_chart.jpg", chart, fs["jpeg_quality"]))
+    _compare_sheet(fdir, looks, images, notes)
+    return sky, t0
+
+
+def _chart_lines(loc: dict, sky: dict) -> list[str]:
+    """The chart's lines under the title: when, how many frames and how long; the comet's distances and
+    magnitude; its motion and the image scale."""
     nfr = len(loc["frame_list"])
     texp = sum(f["exposure_s"] for f in loc["frame_list"])
-    lines.append(f"{loc['reference_time'][:16].replace('T', ' ')} (camera clock), {nfr} frames, "
-                 f"{texp / 60:.1f} min total")
+    lines = [f"{loc['reference_time'][:16].replace('T', ' ')} (camera clock), {nfr} frames, "
+             f"{texp / 60:.1f} min total"]
     if sky.get("delta_au"):
         lines.append(f"{sky['delta_au']:.3f} au from Earth, {sky['r_au']:.3f} au from the Sun, "
                      f"magnitude {sky.get('magnitude', float('nan')):.1f}")
@@ -486,19 +532,16 @@ def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
     if scale:
         moving = f"moving {sky['sky_motion_arcsec_min']:.2f}\"/min; " if sky.get("sky_motion_arcsec_min") else ""
         lines.append(f"{moving}scale {scale:.2f}\"/px" + (" (plate solved)" if sky.get("solved_scale_arcsec_px") else ""))
-    if fs["annotate"] and "composite" in looks:
-        if mo:
-            sky["_vx"], sky["_vy"] = mo.get("vx_px_min", 0), mo.get("vy_px_min", 0)
-        chart = draw_chart(np.where(valid[..., None], looks["composite"], 0), sky, title or "comet", lines)
-        images.append(write_jpeg(fdir / "composite_chart.jpg", chart, fs["jpeg_quality"]))
+    return lines
 
-    # compare sheet
+
+def _compare_sheet(fdir, looks: dict, images: list, notes: list) -> None:
+    """compare.jpg: the looks side by side (a note when it can't be made)."""
     try:
         images.append(_compare(fdir / "compare.jpg", [looks.get(k) for k in ("composite", "comet", "hdr")
                                                        if k in looks]))
     except Exception as e:  # noqa: BLE001
         notes.append(f"compare.jpg not made ({e})")
-    return sky, t0
 
 
 def _animation(colour, fdir, fs, gains, images, noise, notes, r_coma, rep, rx, ry, sdir, t0, ts, x, y):

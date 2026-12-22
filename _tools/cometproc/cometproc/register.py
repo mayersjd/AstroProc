@@ -194,33 +194,48 @@ def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: fl
     xy, own = np.vstack(pts), np.concatenate(owner)
     tree = cKDTree(xy)
     need = max(4, int(math.ceil(frac * len(paths))))
-    bad = np.zeros(len(xy), bool)
     neighbours = tree.query_ball_point(xy, r=tol, return_sorted=True)
+    bad = np.zeros(len(xy), bool)
     for j, nb in enumerate(neighbours):
         if len(nb) >= need and len(set(own[nb].tolist())) >= need:
             bad[j] = True
+    if not _spare_drifting(bad, xy, own, neighbours, need, len(pts), min_matches):
+        return 0
+    return _remove_detections(st, paths, bad)
 
-    def supported_frames(mask: np.ndarray) -> int:
-        return np.count_nonzero(np.bincount(own[mask]) >= min_matches)
 
+def _supported_frames(own: np.ndarray, mask: np.ndarray, min_matches: int) -> int:
+    """How many frames keep at least min_matches detections under the mask."""
+    return np.count_nonzero(np.bincount(own[mask]) >= min_matches)
+
+
+def _spare_drifting(bad: np.ndarray, xy: np.ndarray, own: np.ndarray, neighbours, need: int, n_frames: int,
+                    min_matches: int) -> bool:
+    """When dropping the repeated positions would leave too few frames, keep (in `bad`, in place) the ones
+    that drift slowly as stars do. False when the frames should be left as they are."""
     # Slow drift can leave only the ends of a track outside the filter.
-    usable = supported_frames(~bad)
-    if usable < need and supported_frames(bad) >= need:
-        moving = _drifting_detections(xy, own, _sensor_tracks(own, neighbours), need)
-        support = supported_frames(moving)
-        # Clouds can split a short track. Keep the local fit if it recovers
-        # more frames, without pooling detections from different shifts.
-        if support < len(pts):
-            local = _drifting_detections(xy, own, neighbours, need)
-            if supported_frames(local) > support:
-                moving = local
-        if supported_frames(moving) >= need:
-            bad[moving] = False
-        elif usable < 2:
-            return 0
+    usable = _supported_frames(own, ~bad, min_matches)
+    if usable >= need or _supported_frames(own, bad, min_matches) < need:
+        return True
+    moving = _drifting_detections(xy, own, _sensor_tracks(own, neighbours), need)
+    support = _supported_frames(own, moving, min_matches)
+    # Clouds can split a short track. Keep the local fit if it recovers
+    # more frames, without pooling detections from different shifts.
+    if support < n_frames:
+        local = _drifting_detections(xy, own, neighbours, need)
+        if _supported_frames(own, local, min_matches) > support:
+            moving = local
+    if _supported_frames(own, moving, min_matches) >= need:
+        bad[moving] = False
+        return True
+    return usable >= 2
+
+
+def _remove_detections(st: dict, paths: list[str], bad: np.ndarray) -> int:
+    """Take the detections marked bad out of each frame's star lists; how many were taken out."""
     positions = 0
     start = 0
-    for _i, p in enumerate(paths):
+    for p in paths:
         n = st[p]["count"]
         if not n:
             continue

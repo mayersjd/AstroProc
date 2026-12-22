@@ -96,41 +96,55 @@ class ListRun:
                                      creationflags=CREATE_NO_WINDOW)
         errs: list[str] = []
         tail: list[str] = []
-
-        def read_err():
-            for raw in self.proc.stderr:
-                line = raw.decode("utf-8", errors="replace").rstrip()
-                if line:
-                    tail.append(line)
-                    del tail[:-20]
-        t = threading.Thread(target=read_err, daemon=True)
+        t = threading.Thread(target=self._read_err, args=(tail,), daemon=True)
         t.start()
         items = None
         for raw in self.proc.stdout:
-            line = raw.decode("utf-8", errors="replace").strip()
-            if not line.startswith("{"):
+            ev = _event(raw)
+            if ev is None:
                 continue
-            try:
-                ev = json.loads(line)
-            except ValueError:
-                continue
-            kind = ev.get("event")
-            if kind == "items":
+            if ev.get("event") == "items":
                 items = [dict(i) for i in ev.get("items") or [] if isinstance(i, dict) and i.get("id")]
-            elif kind == "progress":
-                done, total = ev.get("done"), ev.get("total")
-                self.on_progress(f"{ev.get('message') or 'working'}: {done} of {total}" if total
-                                 else (ev.get("message") or "working"))
-            elif kind == "message":
-                self.on_progress(ev.get("message") or "")
-            elif kind == "error":
-                errs.append(ev.get("message") or "error")
+            else:
+                self._report(ev, errs)
         code = self.proc.wait()
         t.join(2)
         if items is None:
             why = "; ".join(errs) or (tail[-1] if tail else f"exit code {code}")
             return None, f"{self.tool.name} {self.spec['command']} didn't list anything: {why}"
         return items, None
+
+    def _read_err(self, tail: list[str]) -> None:
+        """Keep the last 20 non-empty lines of the list command's stderr, for when it lists nothing."""
+        for raw in self.proc.stderr:
+            line = raw.decode("utf-8", errors="replace").rstrip()
+            if line:
+                tail.append(line)
+                del tail[:-20]
+
+    def _report(self, ev: dict, errs: list[str]) -> None:
+        """Pass a progress or message event on, or keep an error's message."""
+        kind = ev.get("event")
+        if kind == "progress":
+            done, total = ev.get("done"), ev.get("total")
+            self.on_progress(f"{ev.get('message') or 'working'}: {done} of {total}" if total
+                             else (ev.get("message") or "working"))
+        elif kind == "message":
+            self.on_progress(ev.get("message") or "")
+        elif kind == "error":
+            errs.append(ev.get("message") or "error")
+
+
+def _event(raw: bytes) -> dict | None:
+    """One line of the list command's stdout as a JSON event, or None when it isn't one."""
+    line = raw.decode("utf-8", errors="replace").strip()
+    if not line.startswith("{"):
+        return None
+    try:
+        ev = json.loads(line)
+    except ValueError:
+        return None
+    return ev if isinstance(ev, dict) else None
 
 
 # --------------------------------------------------------------------------- tree logic

@@ -154,6 +154,35 @@ class ImageViewer(QDialog):
         self.fit()
 
 
+def _walk_results(d: Path, depth: int, max_depth: int, imgs: list, others: list) -> None:
+    """Add a run folder's pictures (up to MAX_IMAGES) to imgs and its other files (in the top two levels)
+    to others, going max_depth folders down; hidden and _tmp folders are skipped."""
+    try:
+        entries = sorted(os.scandir(d), key=lambda e: e.name.lower())
+    except OSError:
+        return
+    subdirs = []
+    for e in entries:
+        if e.is_dir(follow_symlinks=False):
+            if not e.name.startswith((".", "_tmp")):
+                subdirs.append(Path(e.path))
+            continue
+        ext = os.path.splitext(e.name)[1].lower()
+        if ext in IMAGE_EXT and len(imgs) < MAX_IMAGES:
+            imgs.append(e.path)
+        elif ext in OTHER_EXT and depth <= 1:
+            others.append(e.path)
+    if depth < max_depth:
+        for sd in subdirs:
+            _walk_results(sd, depth + 1, max_depth, imgs, others)
+
+
+def _finished_first(p: str):
+    """Sort key: pictures in a `finished` folder first, then by path."""
+    parts = Path(p).parts
+    return (0 if "finished" in parts else 1, p.lower())
+
+
 class ResultsPanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -427,17 +456,32 @@ class ResultsPanel(QWidget):
         self.files.clear()
         self._items = {}
         imgs, others = self._scan(folder)
-        cover = runs.cover_of(folder, self.root)
-        cover = os.path.normcase(os.path.abspath(cover)) if cover else None
-        if cover:                   # the tool's cover picture for the run comes first (#212)
-            at = [i for i, p in enumerate(imgs) if os.path.normcase(os.path.abspath(p)) == cover]
-            if at:
-                imgs.insert(0, imgs.pop(at[0]))
-            else:
-                cover = None        # not among the pictures shown (a subfolder outside it, say)
+        cover = self._cover_first(folder, imgs)
         self._paths = imgs
-        # a picture's caption is its file name (the folders were repeated under every thumbnail), with the
-        # folder it is in when another picture has the same name; the whole path is in the tooltip
+        self._add_pictures(imgs, cover)
+        for p in others:
+            it = QListWidgetItem(os.path.relpath(p, folder))
+            it.setData(Qt.ItemDataRole.UserRole, p)
+            self.files.addItem(it)
+        self._show_counts(folder, imgs, others)
+
+    def _cover_first(self, folder: Path, imgs: list[str]) -> str | None:
+        """Move the tool's cover picture for the run to the front of imgs (#212); its normalised path, or
+        None when it isn't among the pictures shown (a subfolder outside it, say)."""
+        cover = runs.cover_of(folder, self.root)
+        if not cover:
+            return None
+        cover = os.path.normcase(os.path.abspath(cover))
+        at = [i for i, p in enumerate(imgs) if os.path.normcase(os.path.abspath(p)) == cover]
+        if not at:
+            return None
+        imgs.insert(0, imgs.pop(at[0]))
+        return cover
+
+    def _add_pictures(self, imgs: list[str], cover: str | None) -> None:
+        """One thumbnail per picture. A picture's caption is its file name (the folders were repeated under
+        every thumbnail), with the folder it is in when another picture has the same name; the whole path
+        is in the tooltip."""
         names: dict[str, int] = {}
         for p in imgs:
             names[os.path.basename(p)] = names.get(os.path.basename(p), 0) + 1
@@ -453,10 +497,9 @@ class ResultsPanel(QWidget):
             self.images.addItem(it)
             self._items[p] = it
             self.pool.start(_ThumbJob(p, self.gen, self.sig))
-        for p in others:
-            it = QListWidgetItem(os.path.relpath(p, folder))
-            it.setData(Qt.ItemDataRole.UserRole, p)
-            self.files.addItem(it)
+
+    def _show_counts(self, folder: Path, imgs: list[str], others: list[str]) -> None:
+        """The empty-list messages and the count line under the pictures."""
         self.files_empty.set_text("" if others else "No other files in this folder.")
         if imgs:
             self.images_empty.set_text("")
@@ -641,32 +684,8 @@ class ResultsPanel(QWidget):
         if not folder.is_dir():
             return imgs, others
         max_depth = MAX_DEPTH if self.sub_cb.isChecked() else 0
-
-        def walk(d: Path, depth: int):
-            try:
-                entries = sorted(os.scandir(d), key=lambda e: e.name.lower())
-            except OSError:
-                return
-            subdirs = []
-            for e in entries:
-                if e.is_dir(follow_symlinks=False):
-                    if not e.name.startswith((".", "_tmp")):
-                        subdirs.append(Path(e.path))
-                    continue
-                ext = os.path.splitext(e.name)[1].lower()
-                if ext in IMAGE_EXT and len(imgs) < MAX_IMAGES:
-                    imgs.append(e.path)
-                elif ext in OTHER_EXT and depth <= 1:
-                    others.append(e.path)
-            if depth < max_depth:
-                for sd in subdirs:
-                    walk(sd, depth + 1)
-        walk(folder, 0)
-
-        def rank(p: str):
-            parts = Path(p).parts
-            return (0 if "finished" in parts else 1, p.lower())
-        imgs.sort(key=rank)
+        _walk_results(folder, 0, max_depth, imgs, others)
+        imgs.sort(key=_finished_first)
         return imgs, others
 
     def _thumb_loaded(self, path: str, gen: int, img: QImage) -> None:

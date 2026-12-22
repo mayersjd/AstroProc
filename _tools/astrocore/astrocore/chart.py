@@ -151,6 +151,39 @@ def _arrow(draw, x0, y0, ang_deg, length, colour, label, font):
     draw.text((lx, ly), label, fill=colour, font=font, anchor="mm", stroke_width=2, stroke_fill=(0, 0, 0))
 
 
+def _object_colour(obj) -> tuple[int, int, int]:
+    """A catalogue object's outline colour: Messier gold, nebulae green, galaxies violet, others blue."""
+    if obj.messier:
+        return (255, 210, 90)
+    if obj.type in ("HII", "EmN", "Neb", "RfN", "Cl+N", "SNR", "PN", "DrkN"):
+        return (150, 230, 150)
+    return (220, 170, 255) if obj.type.startswith("G") else (160, 210, 255)
+
+
+def _draw_object(draw, o: dict, w: int, h: int, fs: int, font) -> None:
+    """One catalogue object on the chart: its outline and its label (an object larger than the picture
+    gets no outline, and its label says it fills the field)."""
+    a = max(o["maj_px"] / 2, 7.0)
+    b = max(o["min_px"] / 2, 7.0) if o["min_px"] > 0 else a
+    col = _object_colour(o["obj"])
+    label = o["obj"].label
+    if max(a, b) > 0.6 * max(w, h):
+        label += " (fills the field)"
+        tx, ty = o["x"] + 10, o["y"] - fs - 4
+    else:
+        pts = _ellipse(o["x"], o["y"], a, b, o["angle_deg"])
+        draw.line(pts + [pts[0]], fill=col, width=2)
+        # beside the outline's top-right, or inside it when that is off the picture
+        tx, ty = o["x"] + 0.72 * a + 4, o["y"] - 0.72 * b - fs - 2
+        tw = draw.textlength(label, font=font)
+        if not (0 <= tx and tx + tw <= w and 0 <= ty <= h - fs):
+            tx, ty = o["x"] + 6, o["y"] - fs - 4
+    tw = draw.textlength(label, font=font)
+    tx = min(max(tx, 4), max(4, w - tw - 4))
+    ty = min(max(ty, 4), h - fs - 4)
+    draw.text((tx, ty), label, fill=col, font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+
+
 def draw_chart(img01: np.ndarray, wcs, path: Path, title: str = "", max_width: int = 2400,
                max_labels: int = 40, quality: int = 92) -> dict:
     """Write chart.jpg. img01: the picture (H, W, 3) in 0..1, in the pixels of wcs."""
@@ -170,28 +203,7 @@ def draw_chart(img01: np.ndarray, wcs, path: Path, title: str = "", max_width: i
 
     objs = _skycat.in_field(sw, (h, w), max_objects=max_labels, min_size_px=4.0)
     for o in objs:
-        a = max(o["maj_px"] / 2, 7.0)
-        b = max(o["min_px"] / 2, 7.0) if o["min_px"] > 0 else a
-        col = (255, 210, 90) if o["obj"].messier else (150, 230, 150) if o["obj"].type in ("HII", "EmN", "Neb", "RfN",
-                                                                                          "Cl+N", "SNR", "PN", "DrkN") \
-            else (220, 170, 255) if o["obj"].type.startswith("G") else (160, 210, 255)
-        label = o["obj"].label
-        if max(a, b) > 0.6 * max(w, h):
-            # larger than the picture: no outline, the label at its centre
-            label += " (fills the field)"
-            tx, ty = o["x"] + 10, o["y"] - fs - 4
-        else:
-            pts = _ellipse(o["x"], o["y"], a, b, o["angle_deg"])
-            draw.line(pts + [pts[0]], fill=col, width=2)
-            # beside the outline's top-right, or inside it when that is off the picture
-            tx, ty = o["x"] + 0.72 * a + 4, o["y"] - 0.72 * b - fs - 2
-            tw = draw.textlength(label, font=font)
-            if not (0 <= tx and tx + tw <= w and 0 <= ty <= h - fs):
-                tx, ty = o["x"] + 6, o["y"] - fs - 4
-        tw = draw.textlength(label, font=font)
-        tx = min(max(tx, 4), max(4, w - tw - 4))
-        ty = min(max(ty, 4), h - fs - 4)
-        draw.text((tx, ty), label, fill=col, font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+        _draw_object(draw, o, w, h, fs, font)
 
     # compass, bottom right
     cx, cy = w - 5 * fs, h - 5 * fs

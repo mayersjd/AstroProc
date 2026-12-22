@@ -431,6 +431,11 @@ def main(argv: list[str] | None = None) -> int:
              "sky": sky_command, "update": update_command, "frame": frame_command}.get(args.command)
     if other is not None:
         return other(args, rep)
+    return _plan_command(args, rep)
+
+
+def _plan_command(args, rep) -> int:
+    """The planning run (no subcommand): a plan for each target asked for."""
     got = _plan_inputs(args, rep)
     if isinstance(got, int):
         return got
@@ -536,18 +541,7 @@ def sky_command(args, rep) -> int:
         rep.error(f"bad arguments: {e}")
         return EXIT_ARGS
     label = day.isoformat() + (f"_{at.hour:02d}{at.minute:02d}" if at else "")
-    base = lib / "_plans" / "_sky"
-    if args.out:
-        out = args.out
-    elif args.overwrite and base.is_dir() and any(p.name.startswith("sky-") for p in base.iterdir()):
-        out = sorted((p for p in base.iterdir() if p.name.startswith("sky-")), key=lambda p: p.stat().st_mtime)[-1]
-    else:
-        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
-        out = base / f"sky-{label}_{stamp}_v{__version__}"
-        n = 2
-        while out.exists():
-            out = base / f"sky-{label}_{stamp}-{n}_v{__version__}"
-            n += 1
+    out = args.out or _sky_folder(lib / "_plans" / "_sky", label, args.overwrite)
     name = f"sky {day.isoformat()}" + (f" {at.strftime('%H:%M')}" if at else "")
     rep.run_start(["sky"], args.root or Path.cwd(), out, [{"session": name, "out": str(out)}])
     rep.session_start(name, args.root or Path.cwd(), out, day.isoformat())
@@ -557,16 +551,10 @@ def sky_command(args, rep) -> int:
         s = run_sky(settings, day, at, lib, out, rep, offline=args.offline)
     except Exception as e:  # noqa: BLE001
         rep.crash(e, f"sky failed: {type(e).__name__}: {e}")
-        rep.stage = None
-        rep.session_done("failed", out)
-        rep.run_done("error", {})
-        return EXIT_FAILED
+        return _session_failed(rep, out, EXIT_FAILED)
     if s["status"] != "ok":
         rep.error(s.get("error", s["status"]))
-        rep.stage = None
-        rep.session_done("failed", out)
-        rep.run_done("error", {})
-        return EXIT_ARGS
+        return _session_failed(rep, out, EXIT_ARGS)
     from astrocore.events import write_json
     write_json(out / "session.json", {"tool": TOOL, "version": __version__, "command": "sky", "night": s["night"],
                                       "time": s["time"], "made": dt.datetime.now().isoformat(timespec="seconds"),
@@ -575,6 +563,27 @@ def sky_command(args, rep) -> int:
     rep.session_done("ok", out)
     rep.run_done("ok", {"sky": s["outputs"], "images": s["outputs"]["images"]})
     return EXIT_OK
+
+
+def _sky_folder(base: Path, label: str, overwrite: bool) -> Path:
+    """The sky run's folder: with overwrite, the newest sky- folder there is; else a new stamped one."""
+    if overwrite and base.is_dir() and any(p.name.startswith("sky-") for p in base.iterdir()):
+        return sorted((p for p in base.iterdir() if p.name.startswith("sky-")), key=lambda p: p.stat().st_mtime)[-1]
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
+    out = base / f"sky-{label}_{stamp}_v{__version__}"
+    n = 2
+    while out.exists():
+        out = base / f"sky-{label}_{stamp}-{n}_v{__version__}"
+        n += 1
+    return out
+
+
+def _session_failed(rep, out, code: int) -> int:
+    """End the session and the run as failed; the exit code."""
+    rep.stage = None
+    rep.session_done("failed", out)
+    rep.run_done("error", {})
+    return code
 
 
 def frame_command(args, rep) -> int:
@@ -667,17 +676,11 @@ def _new_folder(base: Path, label: str, prefix: str, overwrite: bool) -> Path:
 
 def eclipses_command(args, rep) -> int:
     try:
-        settings = settings_from_args(args, rep)
-        d0 = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
-        lib = _library(args, settings)
-        if settings["site"].get("latitude") is None or settings["site"].get("longitude") is None:
-            raise ValueError("eclipses need your site: --site LAT,LON (west negative)")
+        settings, d0, lib = _eclipse_inputs(args, rep)
     except (OSError, ValueError, json.JSONDecodeError) as e:
         rep.error(f"bad arguments: {e}")
         return EXIT_ARGS
-    from . import eclipses as E
     from .sky import tzinfo_for
-    from .whatsup import upcoming_eclipses
     tzi = tzinfo_for(settings["site"].get("timezone", "local"))
     start = dt.datetime(d0.year, d0.month, d0.day, tzinfo=tzi)
     out = args.out or _new_folder(lib / "_plans" / "_eclipses", d0.isoformat(), "eclipses", args.overwrite)
@@ -686,33 +689,10 @@ def eclipses_command(args, rep) -> int:
     rep.session_start(name, args.root or Path.cwd(), out, d0.isoformat())
     rep.stage_start("eclipses", text=f"eclipses from {d0.isoformat()} for {args.months:g} months")
     try:
-        ecl = upcoming_eclipses(settings, start, float(args.months), lib, rep)
-        out.mkdir(parents=True, exist_ok=True)
-        images, lines = [], [f"Eclipses from {d0.isoformat()} for {args.months:g} months, seen from "
-                                f"{settings['site']['latitude']:.3f}, {settings['site']['longitude']:.3f} "
-                                f"(times {start.tzname()})", ""]
-        for e in ecl:
-            lines.append(E.describe(e, tzi))
-            if e.get("visible"):
-                img = E.chart(out / f"eclipse_{e['greatest'].astimezone(tzi):%Y-%m-%d}_{e['kind']}.png", e, tzi)
-                if img:
-                    images.append(img)
-        if not ecl:
-            lines.append("No eclipses in this time.")
-        lines += ["", "Contacts: lunar P1/P4 penumbra, U1/U4 umbra, U2/U3 totality; solar C1/C4 first and last "
-                      "contact, C2/C3 totality or annularity. Charts for the eclipses visible from your site."]
-        (out / "eclipses.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        from astrocore.events import write_json
-        write_json(out / "eclipses.json", {"start": d0.isoformat(), "months": args.months, "site": settings["site"],
-                                           "eclipses": [dict(E.jsonable(e, tzi), text=E.describe(e, tzi)) for e in ecl]})
-        for ln in lines:
-            rep.say(ln)
+        ecl, images = _write_eclipses(args, settings, d0, start, lib, out, rep)
     except Exception as e:  # noqa: BLE001
         rep.crash(e, f"eclipses failed: {type(e).__name__}: {e}")
-        rep.stage = None
-        rep.session_done("failed", out)
-        rep.run_done("error", {})
-        return EXIT_FAILED
+        return _session_failed(rep, out, EXIT_FAILED)
     outputs = {"eclipses": str(out / "eclipses.txt"), "json": str(out / "eclipses.json"), "images": images}
     rep.stage_done({"count": len(ecl), "visible": sum(1 for e in ecl if e.get("visible")),
                     "unconfirmed": sum(1 for e in ecl if not e["confirmed"])}, outputs)
@@ -721,17 +701,63 @@ def eclipses_command(args, rep) -> int:
     return EXIT_OK
 
 
-def _shoot_setup(settings: dict) -> tuple[str, float, bool, float | None, tuple[float, float] | None]:
-    """(name, focal ratio, fixed tripod, arcsec per pixel, field in degrees) of the setup to shoot with:
-    --gear, else gear.use's first, else the only one; shoot.f_ratio (--f-ratio) overrides its ratio."""
+def _eclipse_inputs(args, rep) -> tuple[dict, dt.date, Path]:
+    """The settings, the first day and the library for `eclipses`; ValueError without a site."""
+    settings = settings_from_args(args, rep)
+    d0 = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
+    lib = _library(args, settings)
+    if settings["site"].get("latitude") is None or settings["site"].get("longitude") is None:
+        raise ValueError("eclipses need your site: --site LAT,LON (west negative)")
+    return settings, d0, lib
+
+
+def _write_eclipses(args, settings: dict, d0: dt.date, start: dt.datetime, lib: Path, out: Path,
+                    rep) -> tuple[list[dict], list]:
+    """Find the eclipses, write eclipses.txt, eclipses.json and a chart for each one visible, and
+    say the summary; (the eclipses, the charts)."""
+    from . import eclipses as E
+    from .whatsup import upcoming_eclipses
+    tzi = start.tzinfo
+    ecl = upcoming_eclipses(settings, start, float(args.months), lib, rep)
+    out.mkdir(parents=True, exist_ok=True)
+    images, lines = [], [f"Eclipses from {d0.isoformat()} for {args.months:g} months, seen from "
+                            f"{settings['site']['latitude']:.3f}, {settings['site']['longitude']:.3f} "
+                            f"(times {start.tzname()})", ""]
+    for e in ecl:
+        lines.append(E.describe(e, tzi))
+        if e.get("visible"):
+            img = E.chart(out / f"eclipse_{e['greatest'].astimezone(tzi):%Y-%m-%d}_{e['kind']}.png", e, tzi)
+            if img:
+                images.append(img)
+    if not ecl:
+        lines.append("No eclipses in this time.")
+    lines += ["", "Contacts: lunar P1/P4 penumbra, U1/U4 umbra, U2/U3 totality; solar C1/C4 first and last "
+                  "contact, C2/C3 totality or annularity. Charts for the eclipses visible from your site."]
+    (out / "eclipses.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    from astrocore.events import write_json
+    write_json(out / "eclipses.json", {"start": d0.isoformat(), "months": args.months, "site": settings["site"],
+                                       "eclipses": [dict(E.jsonable(e, tzi), text=E.describe(e, tzi)) for e in ecl]})
+    for ln in lines:
+        rep.say(ln)
+    return ecl, images
+
+
+def _gear_pick(settings: dict) -> tuple[list, list]:
+    """([the setup to shoot with] or [], every setup): --gear's first, else the only one."""
     from . import gear as G
-    f_over = settings["shoot"].get("f_ratio")
     use = settings["gear"].get("use") or []
     try:
         all_ = G.all_setups(settings, retired=bool(use))      # a retired setup named in --gear still counts
     except G.NoGear:
         all_ = []
-    pick = [s for s in all_ if s.name in use][:1] or (all_ if len(all_) == 1 else [])
+    return [s for s in all_ if s.name in use][:1] or (all_ if len(all_) == 1 else []), all_
+
+
+def _shoot_setup(settings: dict) -> tuple[str, float, bool, float | None, tuple[float, float] | None]:
+    """(name, focal ratio, fixed tripod, arcsec per pixel, field in degrees) of the setup to shoot with:
+    --gear, else gear.use's first, else the only one; shoot.f_ratio (--f-ratio) overrides its ratio."""
+    f_over = settings["shoot"].get("f_ratio")
+    pick, all_ = _gear_pick(settings)
     if not pick:
         if f_over:
             return "(no gear setup)", float(f_over), False, None, None

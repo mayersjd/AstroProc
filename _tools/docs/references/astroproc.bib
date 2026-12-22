@@ -2486,6 +2486,11 @@
   commit = {9a64906b39b67907f0dccf765169072ab3e1a46d},
 }
 
+@misc{planetproc-dispersion,
+  text = {Code: [`planetproc/dispersion.py`](pin:planetproc/dispersion.py). Tests: [`test_the_refractive_index_of_air`](pin:planetproc/tests/test_dispersion.py#test_the_refractive_index_of_air) and [`test_the_separation_grows_towards_the_horizon_and_falls_with_height`](pin:planetproc/tests/test_dispersion.py#test_the_separation_grows_towards_the_horizon_and_falls_with_height).},
+  commit = {b2560ecf15f4f3cd60891a8bddb55bd4e48cb4ee},
+}
+
 @misc{planetproc-faithful,
   text = {Code: [`planetproc/faithful.py`](pin:planetproc/faithful.py). Test: [`planetproc/tests/test_faithful.py`, `test_faithful_finish_restores_and_keeps_the_sky`](pin:planetproc/tests/test_faithful.py#test_faithful_finish_restores_and_keeps_the_sky). Experimental: #134.},
   commit = {9a64906b39b67907f0dccf765169072ab3e1a46d},
@@ -2596,6 +2601,11 @@
   commit = {9a64906b39b67907f0dccf765169072ab3e1a46d},
 }
 
+@misc{planetproc-stacknoise,
+  text = {Code: [`planetproc/stacknoise.py`, `estimate`](pin:planetproc/stacknoise.py#estimate). Test: [`planetproc/tests/test_stacknoise.py`, `test_the_estimate_follows_the_half_stacks_difference`](pin:planetproc/tests/test_stacknoise.py#test_the_estimate_follows_the_half_stacks_difference).},
+  commit = {a7cf42e58b6ffd00bf389ef4b969c62e51d0c43c},
+}
+
 @misc{planetproc-synthetic_check,
   text = {Test: [`planetproc/tests/synthetic_check.py`, continuing after a gear pause](<pin:planetproc/tests/synthetic_check.py#'f"gear: continuing skips what finished in the paused run ('>).},
   commit = {9a64906b39b67907f0dccf765169072ab3e1a46d},
@@ -2609,6 +2619,16 @@
 @misc{planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth,
   text = {Tests: [`test_derotation_map_turns_back_to_the_truth`](pin:planetproc/tests/test_derotate.py#test_derotation_map_turns_back_to_the_truth), [`test_the_axis_is_found_from_the_stacks`](pin:planetproc/tests/test_derotate.py#test_the_axis_is_found_from_the_stacks) and [`test_derotated_stacks_combine_nearer_the_truth`](pin:planetproc/tests/test_derotate.py#test_derotated_stacks_combine_nearer_the_truth).},
   commit = {9a64906b39b67907f0dccf765169072ab3e1a46d},
+}
+
+@misc{planetproc-test_dispersion-test_the_finish_reports_an_adc_that_left_the_colours_apart,
+  text = {Test: [`planetproc/tests/test_dispersion.py`, `test_the_finish_reports_an_adc_that_left_the_colours_apart`](pin:planetproc/tests/test_dispersion.py#test_the_finish_reports_an_adc_that_left_the_colours_apart).},
+  commit = {b2560ecf15f4f3cd60891a8bddb55bd4e48cb4ee},
+}
+
+@misc{planetproc-test_dispersion-test_without_an_adc_the_faithful_finish_undoes_the_smear_the_altitude_gives,
+  text = {Test: [`planetproc/tests/test_dispersion.py`, `test_without_an_adc_the_faithful_finish_undoes_the_smear_the_altitude_gives`](pin:planetproc/tests/test_dispersion.py#test_without_an_adc_the_faithful_finish_undoes_the_smear_the_altitude_gives).},
+  commit = {b2560ecf15f4f3cd60891a8bddb55bd4e48cb4ee},
 }
 
 @misc{planetproc-test_faithful-test_local_wiener_keeps_detail_where_the_signal_is,
@@ -2644,6 +2664,11 @@
 @misc{planetproc-test_noise-test_the_share_of_frames_kept,
   text = {Test: [`planetproc/tests/test_noise.py`, `test_the_share_of_frames_kept`](pin:planetproc/tests/test_noise.py#test_the_share_of_frames_kept+22).},
   commit = {9a64906b39b67907f0dccf765169072ab3e1a46d},
+}
+
+@misc{planetproc-test_stacknoise-test_a_tight_crop_falls_back_to_the_stack,
+  text = {Test: [`planetproc/tests/test_stacknoise.py`, `test_a_tight_crop_falls_back_to_the_stack`](pin:planetproc/tests/test_stacknoise.py#test_a_tight_crop_falls_back_to_the_stack).},
+  commit = {a7cf42e58b6ffd00bf389ef4b969c62e51d0c43c},
 }
 
 @misc{planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons,
@@ -2834,4 +2859,24 @@
 @misc{repo-cancel-at-start,
   text = {A Cancel while the tool is starting: code, [`astrogui/core/runner.py`](<pin:astrogui/astrogui/core/runner.py#"Cancel came after the check before this step">); test, [`astrogui/tests/core_check.py`](<pin:astrogui/tests/core_check.py#"a Cancel while the tool is starting stops it">).},
   commit = {917f53b275d789d982fe8f4a1e2d70904092ad4d},
+}
+
+@misc{planetproc-identify,
+  text = {Code: [`planetproc/identify.py`, `identify`](pin:planetproc/identify.py#identify).},
+  commit = {756c4563d184aa84b21e96a067b4bcb2df454c1a},
+}
+
+@misc{planetproc-test_identify,
+  text = {Tests: [`planetproc/tests/test_identify.py`, `test_venus_by_its_phase`](pin:planetproc/tests/test_identify.py#test_venus_by_its_phase), [`test_jupiter_by_its_size`](pin:planetproc/tests/test_identify.py#test_jupiter_by_its_size) and [`test_saturn_by_its_rings_and_size`](pin:planetproc/tests/test_identify.py#test_saturn_by_its_rings_and_size).},
+  commit = {756c4563d184aa84b21e96a067b4bcb2df454c1a},
+}
+
+@misc{planetproc-test_post-test_no_bright_rim_inside_the_limb,
+  text = {Test: [`planetproc/tests/test_post.py`, `test_no_bright_rim_inside_the_limb`](pin:planetproc/tests/test_post.py#test_no_bright_rim_inside_the_limb).},
+  commit = {26df317be9413d1911f15664b38a0828f41b7528},
+}
+
+@misc{astrocore-align-outline_centre,
+  text = {Code: [`astrocore/astrocore/lucky/align.py`, `outline_centre`](pin:astrocore/astrocore/lucky/align.py#outline_centre). Test: [`astrocore/tests/test_lucky.py`, `test_the_channels_offset_from_their_outlines`](pin:astrocore/tests/test_lucky.py#test_the_channels_offset_from_their_outlines).},
+  commit = {26df317be9413d1911f15664b38a0828f41b7528},
 }

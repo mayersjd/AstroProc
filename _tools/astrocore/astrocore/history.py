@@ -216,26 +216,28 @@ def nights(rows: list[dict]) -> list[dict]:
     by: dict[str, list[dict]] = {}
     for r in rows:
         by.setdefault(str(r.get("night", "")), []).append(r)
-    out = []
-    for night in sorted(by):
-        rs = by[night]
-        main = max(rs, key=lambda r: _f(r.get("frames"), 0.0))
-        d = dict(main)
+    return [_one_night(by[night]) for night in sorted(by)]
 
-        def wmean(k):
-            pairs = [(_f(r.get(k)), max(_f(r.get("frames"), 1.0), 1.0)) for r in rs]  # noqa: B023 (used in this iteration)
-            pairs = [(v, w) for v, w in pairs if math.isfinite(v)]
-            return sum(v * w for v, w in pairs) / sum(w for _v, w in pairs) if pairs else float("nan")
-        for k in ("fwhm_px", "fwhm_arcsec", "elongation", "altitude_deg", "moon_illumination", "moon_altitude_deg",
-                  "moon_separation_deg"):
-            d[k] = wmean(k)
-        if any(not math.isfinite(_f(r.get("fwhm_arcsec"))) for r in rs):
-            d["fwhm_arcsec"] = float("nan")
-        d["frames"] = sum(_f(r.get("frames"), 0.0) for r in rs)
-        d["start"] = min(str(r.get("start", "")) for r in rs)
-        d["groups"] = len(rs)
-        out.append(d)
-    return out
+
+def _frame_weighted(rs: list[dict], k: str) -> float:
+    """The frame-weighted mean of `k` over a night's groups (NaN when none has it)."""
+    pairs = [(_f(r.get(k)), max(_f(r.get("frames"), 1.0), 1.0)) for r in rs]
+    pairs = [(v, w) for v, w in pairs if math.isfinite(v)]
+    return sum(v * w for v, w in pairs) / sum(w for _v, w in pairs) if pairs else float("nan")
+
+
+def _one_night(rs: list[dict]) -> dict:
+    """A night's groups as one entry (see `nights`)."""
+    d = dict(max(rs, key=lambda r: _f(r.get("frames"), 0.0)))
+    for k in ("fwhm_px", "fwhm_arcsec", "elongation", "altitude_deg", "moon_illumination", "moon_altitude_deg",
+              "moon_separation_deg"):
+        d[k] = _frame_weighted(rs, k)
+    if any(not math.isfinite(_f(r.get("fwhm_arcsec"))) for r in rs):
+        d["fwhm_arcsec"] = float("nan")
+    d["frames"] = sum(_f(r.get("frames"), 0.0) for r in rs)
+    d["start"] = min(str(r.get("start", "")) for r in rs)
+    d["groups"] = len(rs)
+    return d
 
 
 def size_metric(rows: list[dict]) -> tuple[str, str]:
@@ -322,11 +324,11 @@ def drift(rows: list[dict], setup: str = "") -> list[dict]:
     n_e = len(earlier)
     since = month(earlier[-1].get("night", ""))
     over = f"over {n_e} earlier night{'s' if n_e != 1 else ''}"
-    s_r, s_e = _med(r.get(k) for r in recent), _med(r.get(k) for r in earlier)
+    s_r, s_e = _med_pair(recent, earlier, k)
     alt_note, moon_note, a_r, a_e = _drift_notes(recent, earlier)
     nums = dict(recent=[r.get("night") for r in recent], earlier_sessions=n_e, metric=k,
                 altitude_recent=a_r, altitude_earlier=a_e)
-    e_r, e_e = _med(r.get("elongation") for r in recent), _med(r.get("elongation") for r in earlier)
+    e_r, e_e = _med_pair(recent, earlier, "elongation")
     out = [f for f in (_size_finding(setup, s_r, s_e, unit, since, over, alt_note, nums),
                        _elong_finding(setup, e_r, e_e, since, over, nums),
                        _stars_finding(setup, recent, earlier, moon_note + alt_note, nums)) if f]
@@ -335,6 +337,11 @@ def drift(rows: list[dict], setup: str = "") -> list[dict]:
                             f"steady: star size {s_r:.2f}{unit} on the newest nights against {s_e:.2f}{unit} {over}, "
                             f"elongation {e_r:.2f}", size_recent=s_r, size_earlier=s_e, **nums))
     return out
+
+
+def _med_pair(recent: list[dict], earlier: list[dict], key: str) -> tuple[float, float]:
+    """The median of `key` over the recent nights and over the earlier ones."""
+    return _med(r.get(key) for r in recent), _med(r.get(key) for r in earlier)
 
 
 def summary(rows: list[dict]) -> dict[str, dict]:
@@ -461,18 +468,23 @@ def _night_times(times: list, night: str) -> dict:
             "end": max(times).isoformat(timespec="seconds") if times else ""}
 
 
+def _med_of(ls: list[dict], key: str) -> float:
+    """The median of `key` over the lights."""
+    return _med(r.get(key) for r in ls)
+
+
 def _group_measures(ls: list[dict], ge: dict, scale: float) -> dict:
     """One light group's gear and the lights' medians."""
-    fwhm = _med(r.get("fwhm_px") for r in ls)
+    fwhm = _med_of(ls, "fwhm_px")
     cams = [r.get("camera") or "" for r in ls]
     return {"setup": ge.get("setup") or "", "camera": max(set(cams), key=cams.count) if cams else "",
-            "focal_mm": _f(ge.get("focal_mm"), _med(r.get("focal_mm") for r in ls)),
-            "iso": _med(r.get("iso") for r in ls), "exposure_s": _med(r.get("exposure_s") for r in ls),
+            "focal_mm": _f(ge.get("focal_mm"), _med_of(ls, "focal_mm")),
+            "iso": _med_of(ls, "iso"), "exposure_s": _med_of(ls, "exposure_s"),
             "frames": float(len(ls)), "fwhm_px": fwhm,
             "fwhm_arcsec": fwhm * scale if scale > 0 and math.isfinite(fwhm) else float("nan"),
             "scale_arcsec_px": scale if scale > 0 else float("nan"),
-            "elongation": _med(r.get("elong") for r in ls), "stars": _med(r.get("stars") for r in ls),
-            "sky": _med(r.get("sky") for r in ls)}
+            "elongation": _med_of(ls, "elong"), "stars": _med_of(ls, "stars"),
+            "sky": _med_of(ls, "sky")}
 
 
 def night_rows(out: str | Path, tool: str, version: str, target: str, night: str = "",
@@ -540,6 +552,19 @@ def markdown(rows: list[dict], findings: list[dict], csv_path: Path) -> str:
     return "\n".join(lines)
 
 
+def _log_night(reporter, title: str, rows: list[dict], groups: dict, findings: list[dict], cp: Path) -> None:
+    """night's log lines: the rows added and each setup's nights, then each finding."""
+    pre = f"{title}: " if title else ""
+    n = {name: len(nights(groups.get(name, []))) for name in dict.fromkeys(setup_of(r) for r in rows)}
+    reporter.info(f"{pre}optics history: {len(rows)} row{'s' if len(rows) != 1 else ''} in {cp} ("
+                  + ", ".join(f"{k}: {v} night{'s' if v != 1 else ''}" for k, v in n.items()) + ")")
+    for f in findings:
+        if f["level"] == "warning":
+            reporter.warning(f"{pre}optics history: {f['setup']}: {f['message']}")
+        else:
+            reporter.info(f"  {f['setup']}: {f['message']}")
+
+
 def night(out: str | Path, tool: str, version: str, processed: str | Path, reporter=None, title: str = "",
           target: str = "", night_name: str = "", site: dict | None | bool = True) -> dict:
     """Add a night's rows to the library's optics_history.csv, judge its setups' drift, write
@@ -562,15 +587,7 @@ def night(out: str | Path, tool: str, version: str, processed: str | Path, repor
         write_json(out / RUN_FILE, clean(rep))
         (out / RUN_FILE.replace(".json", ".md")).write_text(markdown(rows, findings, cp), encoding="utf-8")
         if reporter is not None:
-            pre = f"{title}: " if title else ""
-            n = {name: len(nights(groups.get(name, []))) for name in dict.fromkeys(setup_of(r) for r in rows)}
-            reporter.info(f"{pre}optics history: {len(rows)} row{'s' if len(rows) != 1 else ''} in {cp} ("
-                          + ", ".join(f"{k}: {v} night{'s' if v != 1 else ''}" for k, v in n.items()) + ")")
-            for f in findings:
-                if f["level"] == "warning":
-                    reporter.warning(f"{pre}optics history: {f['setup']}: {f['message']}")
-                else:
-                    reporter.info(f"  {f['setup']}: {f['message']}")
+            _log_night(reporter, title, rows, groups, findings, cp)
         return {**rep, "outputs": {"optics_history": str(out / RUN_FILE.replace(".json", ".md")),
                                    "optics_history_json": str(out / RUN_FILE), "optics_history_csv": str(cp)}}
     except Exception as e:  # noqa: BLE001 - the history must not stop processing

@@ -444,6 +444,14 @@ class FlowLayout(QLayout):
         m = self.contentsMargins()
         left, top = rect.x() + m.left(), rect.y() + m.top()
         avail = max(rect.width() - m.left() - m.right(), 1)
+        y = top
+        for line in self._lines(avail):
+            if line:
+                y += self._place_line(line, left, y, avail, apply) + self._gap
+        return y - self._gap - top + m.top() + m.bottom() if y > top else m.top() + m.bottom()
+
+    def _lines(self, avail: int) -> list[list]:
+        """The visible items packed into lines no wider than avail, each [item, stretch, width]."""
         lines: list[list] = [[]]
         used = 0
         for it, st in self._visible():
@@ -453,27 +461,34 @@ class FlowLayout(QLayout):
                 used = 0
             used += (self._gap if lines[-1] else 0) + w
             lines[-1].append([it, st, w])
-        y = top
-        for line in lines:
-            if not line:
-                continue
-            used = sum(w for _, _, w in line) + self._gap * (len(line) - 1)
-            spare = max(avail - used, 0)
-            total_st = sum(st for _, st, _ in line)
-            if spare and total_st:
-                for entry in line:
-                    entry[2] += spare * entry[1] // total_st
-            h = max(it.sizeHint().height() if not it.hasHeightForWidth() else it.heightForWidth(w)
-                    for it, _, w in line)
-            x = left + (spare if self._right and not total_st else 0)
-            for it, _, w in line:
-                ih = it.heightForWidth(w) if it.hasHeightForWidth() else min(it.sizeHint().height(), h)
-                ih = max(min(ih, h), it.minimumSize().height())
-                if apply:
-                    it.setGeometry(QRect(x, y + (h - ih) // 2, w, ih))
-                x += w + self._gap
-            y += h + self._gap
-        return y - self._gap - top + m.top() + m.bottom() if y > top else m.top() + m.bottom()
+        return lines
+
+    def _stretch(self, line: list, avail: int) -> tuple[int, int]:
+        """Share a line's spare width among its stretching items; (the spare width, the line's total stretch)."""
+        used = sum(w for _, _, w in line) + self._gap * (len(line) - 1)
+        spare = max(avail - used, 0)
+        total_st = sum(st for _, st, _ in line)
+        if spare and total_st:
+            for entry in line:
+                entry[2] += spare * entry[1] // total_st
+        return spare, total_st
+
+    def _place_line(self, line: list, left: int, y: int, avail: int, apply: bool) -> int:
+        """Lay one line out from (left, y), each item centred in the line's height; that height."""
+        spare, total_st = self._stretch(line, avail)
+        h = max(_item_height(it, w) for it, _, w in line)
+        x = left + (spare if self._right and not total_st else 0)
+        for it, _, w in line:
+            ih = it.heightForWidth(w) if it.hasHeightForWidth() else min(it.sizeHint().height(), h)
+            ih = max(min(ih, h), it.minimumSize().height())
+            if apply:
+                it.setGeometry(QRect(x, y + (h - ih) // 2, w, ih))
+            x += w + self._gap
+        return h
+
+
+def _item_height(it, w: int) -> int:
+    return it.sizeHint().height() if not it.hasHeightForWidth() else it.heightForWidth(w)
 
 
 class WrapCheckBox(QWidget):
@@ -819,12 +834,7 @@ def fit_to_screen(win: QWidget, default_w: int = 1400, default_h: int = 900) -> 
     frame = win.frameGeometry()
     geo = QRect(win.pos(), win.size())
     # the screen the window mostly sits on: the one with the largest overlap, else the primary one
-    best, best_area = None, 0
-    for a in areas:
-        inter = a.intersected(frame)
-        size = max(inter.width(), 0) * max(inter.height(), 0)
-        if size > best_area:
-            best, best_area = a, size
+    best, best_area = _most_covered(areas, frame)
     visible = best is not None and best_area >= 0.25 * max(frame.width() * frame.height(), 1)
     target = best if visible else areas[0]
     extra_w = max(frame.width() - win.width(), 8)       # title bar and borders (guessed before the first show)
@@ -834,14 +844,29 @@ def fit_to_screen(win: QWidget, default_w: int = 1400, default_h: int = 900) -> 
     w = min(geo.width() or default_w, max_w)
     h = min(geo.height() or default_h, max_h)
     win.resize(max(w, 200), max(h, 150))
-    frame = win.frameGeometry()
+    win.move(*_kept_on_screen(win.frameGeometry(), target, visible))
+
+
+def _most_covered(areas, frame):
+    """(the screen area the frame overlaps most, that overlap in pixels); (None, 0) when it overlaps none."""
+    best, best_area = None, 0
+    for a in areas:
+        inter = a.intersected(frame)
+        size = max(inter.width(), 0) * max(inter.height(), 0)
+        if size > best_area:
+            best, best_area = a, size
+    return best, best_area
+
+
+def _kept_on_screen(frame, target, visible: bool) -> tuple[int, int]:
+    """Where to move a window: kept inside the target screen when it was visible there, else in its middle."""
     if not visible:
         x = target.x() + (target.width() - frame.width()) // 2
         y = target.y() + (target.height() - frame.height()) // 2
     else:
         x = min(max(frame.x(), target.x()), target.x() + target.width() - frame.width())
         y = min(max(frame.y(), target.y()), target.y() + target.height() - frame.height())
-    win.move(x, y)
+    return x, y
 
 
 class ElidedLabel(QLabel):

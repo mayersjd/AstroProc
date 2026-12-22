@@ -242,10 +242,6 @@ serve as regression data for telling a comet from a star.
 - **queued: overexposed captures.** (#311) A disc saturated in the video has no detail to recover and comes out
   flat. The report and the index say so, and the ring where the channels clip takes the disc's colour;
   still to do: consider skipping such captures when a better one of the same night exists.
-- **queued: AutoStakkert stacks without a noise image** (#312) (`planetproc file` on a finished stack) rely on
-  the cut-off alone and can stay grainy; estimate the noise from the stack.
-- **queued: a slight bright rim inside the limb** (#313) on some results; and RGB alignment falls back to the
-  discs' centroids on smooth phone discs (shifts of a pixel or two that may not be real).
 - **idea (tier 2, effort S): the truth test's calibration grid** extended to finer r0 below 13 mm, for captures blurrier
   than any point of today's grid.
 - **queued: Mars across nights.** (#315) Derotation combines a night's stacks; Mars turns only 15 degrees an
@@ -255,7 +251,6 @@ serve as regression data for telling a comet from a star.
   stacks only, and its gibbous phase biases the disc's centre; Saturn's rings in front of the globe are
   turned with it. The ephemeris's pole angle and the camera's angle (where known), the terminator, and
   the rings' own ellipse would each make these sure.
-- **idea (tier 1, effort S): find the planet from the image or the capture time** (#332), not only from folder names.
 - **idea (tier 3, effort L): the truth test picks each capture's settings.** Simulate a capture matched to this one (its
   image scale, measured seeing, signal-to-noise per scale, frame count) and choose by trying them against
   the known answer: the share of frames kept, alignment points or not, how far the faithful finish
@@ -265,9 +260,6 @@ serve as regression data for telling a comet from a star.
   and choose gain and frame count by trial against the known answer.
 - **idea (tier 2, effort M): Saturn's rings and the atmosphere's dispersion in the truth test**, the two parts of the
   faithful finish it hasn't checked (the limb fit with rings; the dispersion smear correction).
-- **queued (tier 2, effort S): use the setup's ADC.** (#316) Read `adc` from the run's gear setup: with one, the
-  colours' separation the stacker measures is expected to be small, and a large one is flagged (ADC off
-  or set wrongly); without one, the dispersion smear left to undo is taken from the target's altitude.
 - **idea (tier 2, effort M): show what's trustworthy.** In the index and report: the finest scale the data support for each
   result (the faithful finish's supported cut-off) and a map of where the noise wins, so "is this detail
   real?" has an answer on the page.
@@ -410,11 +402,12 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **queued: the rest of a run on large sensors.** (#328) With the stacks in bands, the main process's peak is
-  the previews (`render.previews`, about 80 bytes per pixel on top of the stack);
-  `calibrate.hot_from_lights` (no darks) holds 15 full frames at once. deepskyproc's integration across
-  nights and its finish, cometproc's finish and eclipseproc's composites aren't measured on large frames
-  yet.
+- **queued: the rest of a run on large sensors.** (#328) The previews (`render.previews`) now peak at about
+  54 bytes per pixel on top of the stack (from 80, or 112 on frames under 2400 px wide), and
+  `calibrate.hot_from_lights` (no darks) holds its 15 frames once (from about 47 frames' worth at the median),
+  and in a temporary file instead of memory when they would take more than a quarter of the free memory.
+  deepskyproc's integration across nights and its finish, cometproc's finish and eclipseproc's composites
+  aren't measured on large frames yet.
 - **idea (tier 1, effort S-M): one gear-check record format** (#335) for both tool families, so AstroProc needs one reader.
 - **idea (tier 2, effort M): a small test set from real data.** A few real frames (cropped eclipse raws,
   a cropped planet SER, a handful of deep-sky subs), each checked against saved numbers (star size,

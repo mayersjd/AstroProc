@@ -336,12 +336,7 @@ def read_noise_floor(out: Path) -> dict[str, dict]:
     by_file = {str(e.get("file")): e for e in masters.values()}
     res: dict[str, dict] = {}
     for g, info in (idx.get("groups") or {}).items():
-        pick = None
-        for role in ("bias", "dark"):
-            e = by_file.get(str(info.get(role) or ""))
-            if e and _f((e.get("stats") or {}).get("pixel_noise")) > 0:
-                pick = (role, e)
-                break
+        pick = _noise_master(info, by_file)
         if pick is None:
             continue
         role, e = pick
@@ -350,12 +345,26 @@ def read_noise_floor(out: Path) -> dict[str, dict]:
         # one frame's read noise and the master's own (subtracted from each frame); a dark's noise
         # includes its dark current, so it overstates the read noise a little (advice errs long)
         noise = _f(st["pixel_noise"]) * math.sqrt(1 + 1 / n)
-        fe = by_file.get(str(info.get("flat") or ""))
-        fl = _f((fe or {}).get("stats", {}).get("median"), 1.0) if fe else 1.0
+        fl = _flat_level(info, by_file)
         if 0.2 < fl < 5:
             noise /= fl
         res[g] = {"noise": noise, "from": role, "frames": n}
     return res
+
+
+def _noise_master(info: dict, by_file: dict[str, dict]) -> tuple[str, dict] | None:
+    """The light group's master bias, else its dark, that has a measured pixel noise: (role, entry)."""
+    for role in ("bias", "dark"):
+        e = by_file.get(str(info.get(role) or ""))
+        if e and _f((e.get("stats") or {}).get("pixel_noise")) > 0:
+            return role, e
+    return None
+
+
+def _flat_level(info: dict, by_file: dict[str, dict]) -> float:
+    """The light group's master flat's typical level (1.0 when it has none)."""
+    fe = by_file.get(str(info.get("flat") or ""))
+    return _f((fe or {}).get("stats", {}).get("median"), 1.0) if fe else 1.0
 
 
 def _group_rows(man: list[dict]) -> dict[str, list[dict]]:
@@ -421,6 +430,12 @@ def _comet_motion_item(group: str, sp: float, exp: float, longest: float, fwhm_p
     return item("comet_motion", OK, "the comet's motion", msg, group, **nums)
 
 
+def _comet_longest_sub(motion: dict | None, fwhm_px: float) -> tuple[float, float | None]:
+    """A comet's own speed (px/min) and the longest sub before it smears (s; None without motion)."""
+    sp = _f((motion or {}).get("speed_px_min"))
+    return sp, (COMET_SMEAR * fwhm_px / sp * 60.0 if sp > 0 and math.isfinite(_f(fwhm_px)) else None)
+
+
 def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor: dict | None,
                        scale: float | None, fwhm_px: float, elongation: float, motion: dict | None = None) -> list[dict]:
     """The advice for one light group. frames: registered frames {"noise" (the calibrated frame's
@@ -428,17 +443,13 @@ def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor
     out: list[dict] = []
     exp = _med(_f(r.get("exposure_s")) for r in lights)
     sky = _med(_f(r.get("sky")) for r in lights)
-    # a comet's own motion limits the sub length
-    sp = _f((motion or {}).get("speed_px_min"))
-    longest = COMET_SMEAR * fwhm_px / sp * 60.0 if sp > 0 and math.isfinite(_f(fwhm_px)) else None
-    # sub length
-    a = _sub_length_item(group, frames, floor, exp, sky, elongation, longest)
-    if a:
-        out.append(a)
-    # dithering
-    d = dither([f.get("x") for f in frames], [f.get("y") for f in frames], [f.get("t") for f in frames], fwhm_px, group)
-    if d:
-        out.append(d)
+    sp, longest = _comet_longest_sub(motion, fwhm_px)
+    # sub length, then dithering
+    for item in (_sub_length_item(group, frames, floor, exp, sky, elongation, longest),
+                 dither([f.get("x") for f in frames], [f.get("y") for f in frames], [f.get("t") for f in frames],
+                        fwhm_px, group)):
+        if item:
+            out.append(item)
     # sampling
     if math.isfinite(_f(fwhm_px)) and fwhm_px > 0:
         out.append(_sampling_item(group, fwhm_px, scale))
@@ -842,12 +853,12 @@ def report(tool: str, kind: str, title: str, advice: list[dict], groups: list[di
                   "advice": advice, "summary": summary, "basis": basis})
 
 
-def markdown(rep: dict) -> str:
-    """capture_advice.md: the advice to read, what to change first."""
-    lines = [f"# Capture advice: {rep.get('title') or rep.get('kind')}", "", rep["summary"], ""]
-    multi = len({a.get("group") for a in rep["advice"]}) > 1
+def _advice_lines(advice: list[dict]) -> list[str]:
+    """The advice under its three headings (a heading with nothing under it is left out)."""
+    lines: list[str] = []
+    multi = len({a.get("group") for a in advice}) > 1
     for level, head in ((CHANGE, "To change next time"), (INFO, "Worth knowing"), (OK, "Fine as it was")):
-        got = [a for a in rep["advice"] if a["level"] == level]
+        got = [a for a in advice if a["level"] == level]
         if not got:
             continue
         lines += [f"## {head}", ""]
@@ -855,18 +866,29 @@ def markdown(rep: dict) -> str:
             grp = f" ({a['group']})" if multi and a.get("group") else ""
             lines.append(f"- **{a['topic'].capitalize()}**{grp}: {a['message']}")
         lines.append("")
+    return lines
+
+
+def _numbers_row(g: dict) -> str:
+    """One light group's row of the numbers table ("–" where a number is missing)."""
+    def v(k, fmt):
+        x = g.get(k)
+        return format(x, fmt) if isinstance(x, (int, float)) and math.isfinite(x) else "–"
+    sub = fmt_s(g["exposure_s"]) if isinstance(g.get("exposure_s"), (int, float)) else "–"
+    return (f"| {g['group']} | {g['frames']} | {sub} | {v('sky_frac', '.3f')} | {v('frame_noise', '.2f')} | "
+            f"{v('read_noise', '.2f')}{' (' + g['read_noise_from'] + ')' if g.get('read_noise_from') else ''} | "
+            f"{v('fwhm_px', '.2f')} | {v('scale_arcsec_px', '.2f')} |")
+
+
+def markdown(rep: dict) -> str:
+    """capture_advice.md: the advice to read, what to change first."""
+    lines = [f"# Capture advice: {rep.get('title') or rep.get('kind')}", "", rep["summary"], ""]
+    lines += _advice_lines(rep["advice"])
     if rep.get("groups"):
         lines += ["## The numbers behind it", "",
                   "| group | frames | sub | sky (of full scale) | frame noise (ADU) | read noise (ADU) | star size (px) | scale (\"/px) |",
                   "|---|---|---|---|---|---|---|---|"]
-        for g in rep["groups"]:
-            def v(k, fmt):
-                x = g.get(k)  # noqa: B023 (used in this iteration)
-                return format(x, fmt) if isinstance(x, (int, float)) and math.isfinite(x) else "–"
-            sub = fmt_s(g["exposure_s"]) if isinstance(g.get("exposure_s"), (int, float)) else "–"
-            lines.append(f"| {g['group']} | {g['frames']} | {sub} | {v('sky_frac', '.3f')} | {v('frame_noise', '.2f')} | "
-                         f"{v('read_noise', '.2f')}{' (' + g['read_noise_from'] + ')' if g.get('read_noise_from') else ''} | "
-                         f"{v('fwhm_px', '.2f')} | {v('scale_arcsec_px', '.2f')} |")
+        lines += [_numbers_row(g) for g in rep["groups"]]
         lines.append("")
     lines += [f"From {rep.get('basis')}." if rep.get("basis") else "",
               "Rule-based (astrocore.advisor); advice only: no result changes. The same advice is in "

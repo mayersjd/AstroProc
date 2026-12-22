@@ -63,6 +63,29 @@ def estimate_psf_sigma(lum, mask, where=None):
 ASSUMED_SIGMA_PX = 1.5          # a close-up's blur when there is no limb to measure it on
 
 
+def _limb_blur(lum, fit: dict, edge_lum, exclude, where):
+    """The blur measured across the disc's limb (sigma, px; None when its profile can't be measured),
+    the distance from the limb (inside positive) and the disc's inside, away from the limb."""
+    from ..disks import circle_mask
+    m = circle_mask(lum.shape, fit["cx"], fit["cy"], fit["r"])
+    if exclude is not None:
+        m &= ~exclude
+    mask = m.astype(np.uint8)
+    edge = edge_lum if edge_lum is not None else lum
+    sig = estimate_psf_sigma(edge, mask) if where is None else estimate_psf_sigma(edge, mask, where)
+    sd = signed_distance(mask)
+    return sig, sd, (sd > max(6.0, 0.03 * fit["r"])).astype(np.uint8)
+
+
+def _frame_inner(shape) -> np.ndarray:
+    """The frame less a border of 6 % of its shorter side (at least 8 px), when there is no limb."""
+    h, w = shape
+    b = max(8, int(0.06 * min(h, w)))
+    inner = np.zeros((h, w), np.uint8)
+    inner[b:-b, b:-b] = 1
+    return inner
+
+
 def sharpen_disc(img, noise, fit, strength=1.0, cut=0.5, noise_k=2.0, *, edge_lum=None, exclude=None, where=None,
                  scale=1.0, assumed_px=ASSUMED_SIGMA_PX):
     """A Sun or Moon stack sharpened by its measured blur. fit: disks.fit_limb's (with 60 deg or more
@@ -72,30 +95,19 @@ def sharpen_disc(img, noise, fit, strength=1.0, cut=0.5, noise_k=2.0, *, edge_lu
     measured (the Moon's lit limb). Returns (sharpened float32, {"psf_sigma_px", "blur", "weights"}),
     or the stack unchanged and {} when strength is 0."""
     import math
-    from ..disks import circle_mask
     from .imgutil import to_lum
     rep: dict = {}
     if float(strength) <= 0:
         return img, rep
     img = np.asarray(img, np.float32)
     lum = to_lum(img)
-    h, w = lum.shape
     limb = bool(fit.get("ok") and fit.get("span_deg", 0) >= 60)
     if limb:
-        m = circle_mask(lum.shape, fit["cx"], fit["cy"], fit["r"])
-        if exclude is not None:
-            m &= ~exclude
-        mask = m.astype(np.uint8)
-        edge = edge_lum if edge_lum is not None else lum
-        sig = estimate_psf_sigma(edge, mask) if where is None else estimate_psf_sigma(edge, mask, where)
+        sig, sd, inner = _limb_blur(lum, fit, edge_lum, exclude, where)
         how = "measured at the limb"
-        sd = signed_distance(mask)
-        inner = (sd > max(6.0, 0.03 * fit["r"])).astype(np.uint8)
     else:
         sig, how, sd = None, "", None
-        b = max(8, int(0.06 * min(h, w)))
-        inner = np.zeros((h, w), np.uint8)
-        inner[b:-b, b:-b] = 1
+        inner = _frame_inner(lum.shape)
     if sig is None or not math.isfinite(sig) or sig <= 0.3:
         sig, how = assumed_px * scale, ("assumed (no limb in the frame)" if not limb else
                                         "assumed (the limb's profile could not be measured)")

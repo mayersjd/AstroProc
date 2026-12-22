@@ -1,5 +1,453 @@
 # Changelog
 
+## 1.27.182
+
+- Finding hot pixels without a dark keeps its lights in a temporary file when they would take more than a quarter of the free memory, so large sensors hold about four frames in memory instead of nineteen; the hot pixels found are the same (part of #328).
+
+## 1.27.181
+
+- Split the other-time-zone and eclipse-folder checks out of finding a capture's eclipse; it finds the same eclipses (#104).
+
+## 1.27.180
+
+- Split building a SER file's header out of writing one; it writes the same files (#104).
+
+## 1.27.179
+
+- Split reading a SER file's header and its colour pattern out of opening it; it opens the same captures (#104).
+
+## 1.27.178
+
+- Split the FITS axis and colour check out of the capture reader's header pass; it reads the same files (#104).
+
+## 1.27.177
+
+- Split the eclipse contact search and the search for greatest eclipse out of the local-circumstances calculation; it gives the same contacts and magnitudes (#104).
+
+## 1.27.176
+
+- Split the star matcher's pick of the strongest pairs out of its triangle voting; it matches the same stars (#104).
+
+## 1.27.175
+
+- Split reading a FITS file's header out of reading its picture; it reads the same pictures (#104).
+
+## 1.27.174
+
+- Split the plate solver's "ASTAP isn't installed" message out of solving a picture; it solves and reports the same (#104).
+
+## 1.27.173
+
+- Split the colour calibration's gain fit into smaller steps; it finds the same gains (#104).
+
+## 1.27.172
+
+- Split the mosaic's reading of one panel out of its panel list; it reads the same panels (#104).
+
+## 1.27.171
+
+- Split reading a capture program's settings file into smaller steps; it reads the same settings (#104).
+
+## 1.27.170
+
+- Split the light path's "does the picture disagree with the filter" test out of the choice; it chooses and warns the same (#104).
+
+## 1.27.169
+
+- Split the disc tools' gear check of a lens's focal length out of it; it finds the same mismatches (#104).
+
+## 1.27.168
+
+- Split the disc tools' resume command's options out of it; it writes the same command (#104).
+
+## 1.27.167
+
+- Split the colour channel shift for planets into smaller steps; it measures the same shifts (#104).
+
+## 1.27.166
+
+- Split how the optics history folds a night's light groups into one entry; the nights are the same (#104).
+
+## 1.27.165
+
+- Split reading a Gaia answer from VizieR into smaller steps; it reads the same stars (#104).
+
+## 1.27.164
+
+- Split choosing a camera's colour matrix and daylight balance out of reading them; the colours are the same (#104).
+
+## 1.27.163
+
+- Split running GraXpert's program out of the finish step; it runs and falls back the same (#104).
+
+## 1.27.162
+
+- Split calibrating a frame into its dark and flat steps; frames come out the same (#104).
+
+## 1.27.161
+
+- Split the calibration library's median exposure out of reading a folder's sets; it finds the same sets (#104).
+
+## 1.27.160
+
+- Split running StarNet's program out of the star layer step; it runs and falls back the same (#104).
+
+## 1.27.159
+
+- Split the StarNet finder's list of usual folders out of it; it finds the same program (#104).
+
+## 1.27.158
+
+- Split the sky image download into smaller steps; it fetches the same image with the same notes (#104).
+
+## 1.27.157
+
+- Split the sample-run comparison's "did this value move" test into smaller steps; it decides the same (#104).
+
+## 1.27.156
+
+- Split the sample-run comparison's JSON differ into smaller steps; it lists the same changes (#104).
+
+## 1.27.155
+
+- Split the worker planner's memory message out of it; it plans the same workers and says the same (#104).
+
+## 1.27.154
+
+- Split the colour calibration's star matching into smaller steps; it matches the same stars (#104).
+
+## 1.27.153
+
+- Split how a FITS capture's header details are read; it reads the same details (#104).
+
+## 1.27.152
+
+- Split the planet halo removal into smaller steps; it removes the same glow (#104).
+
+## 1.27.151
+
+- Split the lucky-imaging tools' JSON cleaner into smaller steps; it writes the same JSON (#104).
+
+## 1.27.150
+
+- Split the disc tools' one-folder scan's keep of the saved catalogue; it keeps the same captures (#104).
+
+## 1.27.149
+
+- Split the disc tools' process status out of the stage summary; it reports the same (#104).
+
+## 1.27.148
+
+- Split the disc tools' --only and --out check into smaller steps; it reports the same problems (#104).
+
+## 1.27.147
+
+- Split the lucky-imaging dark finder's matching into smaller steps; it finds the same dark or bias (#104).
+
+## 1.27.146
+
+- Split the inventory's pick among the checked flats; it picks the same flat (#104).
+
+## 1.27.145
+
+- Split the optics history's per-group medians into one helper; they come out the same (#104).
+
+## 1.27.144
+
+- Split the optics history's drift check a little further; it finds the same (#104).
+
+## 1.27.143
+
+- Split how the health report picks and lays out a night's lights; it reads the same (#104).
+
+## 1.27.142
+
+- Split the focus and temperature table's rows out of the health report section; it reads the same (#104).
+
+## 1.27.141
+
+- Split the star colour report out of the finish's star colour step; it reports the same (#104).
+
+## 1.27.140
+
+- Split how the finish settings' named choices are checked into one helper; they resolve the same (#104).
+
+## 1.27.139
+
+- Split the disc finder's circle search into smaller steps; it finds the same circles (#104).
+
+## 1.27.138
+
+- Split the deconvolution star-size measurement into smaller steps; it measures the same (#104).
+
+## 1.27.137
+
+- Internal: the sky chart draws each catalogue object, and picks its colour, in its own helpers, with no change in the chart (part of #104).
+
+## 1.27.136
+
+- Internal: the calibration step's per-group masters and bad-pixel map are worked out in their own helper, with no change in the result (part of #104).
+
+## 1.27.135
+
+- Internal: the capture advice's limit on sub length from a comet's own motion is its own helper, with no change in the advice (part of #104).
+
+## 1.27.134
+
+- Internal: the finish's crop, colour fringe and banding steps each have their own helper, with no change in the result or the log (part of #104).
+
+## 1.27.133
+
+- Internal: the local debanding measures each channel in its own helper, with no change in the result (part of #104).
+
+## 1.27.132
+
+- Internal: debanding's row and column measurements are their own helpers, with no change in the result (part of #104).
+
+## 1.27.131
+
+- Internal: the session health log's group name after each line is its own helper, with no change in the log (part of #104).
+
+## 1.27.130
+
+- Internal: the Sun and Moon processing stage's notes on left-out captures and its list of captures held by the gear check each have their own helper, with no change in the run (part of #104).
+
+## 1.27.129
+
+- Internal: reading a FITS file's capture time and temperature each have their own helper, with no change in what is read (part of #104).
+
+## 1.27.128
+
+- Internal: the Sun and Moon sharpening measures the limb's blur, and picks the region to weigh when there is no limb, in their own helpers, with no change in the result (part of #104).
+
+## 1.27.127
+
+- Internal: the --only selector's lookup of named mosaics and colour sets is its own helper, with no change in what is selected (part of #104).
+
+## 1.27.126
+
+- Internal: the mosaic grouping's panel test and its break between mosaics each have their own helper, with no change in the mosaics found (part of #104).
+
+## 1.27.125
+
+- Internal: the grouping of still files into bursts is its own helper, with no change in the captures found (part of #104).
+
+## 1.27.124
+
+- Internal: the optics history's log lines for a night are written by their own helper, with no change in the log or the files (part of #104).
+
+## 1.27.123
+
+- Internal: the image scale check's recording of the measured scale and its message each have their own helper, with no change in what is recorded or said (part of #104).
+
+## 1.27.122
+
+- Internal: the satellite trail check's choice of the longest run and its trimming each have their own helper, with no change in the trails found (part of #104).
+
+## 1.27.121
+
+- Internal: the plate solve's ASTAP command line and its .wcs file fallback each have their own helper, with no change in the solve (part of #104).
+
+## 1.27.120
+
+- Internal: the colour set processing for Moon and Sun captures loads its channels and finds its disc mask in their own helpers, with no change in the result (part of #104).
+
+## 1.27.119
+
+- Internal: the inventory's check for a dark-looking frame between two lights is its own helper, with no change in which frames are relabelled (part of #104).
+
+## 1.27.118
+
+- Internal: the inventory summary's calibration plan and calibration check lines each have their own helper, with no change in what it prints (part of #104).
+
+## 1.27.117
+
+- Internal: the inventory's exposure clustering for light groups has its own helpers, with no change in the groups (part of #104).
+
+## 1.27.116
+
+- Internal: the health report's check of which runs overlap a drop in star count is its own helper, with no change in the findings (part of #104).
+
+## 1.27.115
+
+- Internal: the night health report's per-group summary and its focus and temperature trends each have their own helper, with no change in the report (part of #104).
+
+## 1.27.114
+
+- Internal: the check of frames against a lens setup's focal length is its own helper, with no change in the messages (part of #104).
+
+## 1.27.113
+
+- Internal: the built-in background removal's cell sampling and its dark starting cells each have their own helper, with no change in the sky model (part of #104).
+
+## 1.27.112
+
+- Internal: the star colour balance's explanation (why the camera and optics balance was used) is its own helper, with no change in the choice or the note (part of #104).
+
+## 1.27.111
+
+- Internal: the Sun and Moon limb fit's edge finding and its final answer each have their own helper, with no change in the fits (part of #104).
+
+## 1.27.110
+
+- Internal: the capture advice report's advice list and numbers table rows each have their own helper, with no change in the report (part of #104).
+
+## 1.27.109
+
+- Internal: the read noise floor's choice of master (bias, else dark) and the flat's level each have their own helper, with no change in the numbers (part of #104).
+
+## 1.27.108
+
+- Internal: the calibration check's spot finder measures each found area in its own helper, with no change in the spots it reports (part of #104).
+
+## 1.27.107
+
+- Internal: the calibration library's role check (bias, dark, flat, dark flat) is its own helper, with no change in which sets are offered or their order (part of #104).
+
+## 1.27.106
+
+- Internal: the preset command's actions (save, delete, export and the rest) each have their own helper, with no change in what the command does (part of #104).
+
+## 1.27.105
+
+- Internal: the gear file's per-setup check is split into a part lookup and the rest, with no change in what it reports (part of #104).
+
+## 1.27.104
+
+- Split the finish preset check into smaller steps; it finds the same problems (#104).
+
+## 1.27.103
+
+- Split the target folder search into smaller steps; it finds the same folders (#104).
+
+## 1.27.102
+
+- Split the site file's horizon reading into smaller steps; it reads the same (#104).
+
+## 1.27.101
+
+- Split the check of which catalogue objects lie in a picture into smaller steps; it finds the same (#104).
+
+## 1.27.100
+
+- Split the disc tools' pipeline command (solarproc, lunarproc) into smaller steps; runs go the same way (#104).
+
+## 1.27.99
+
+- Split the raw AVI reader's chunk walk into smaller steps; it reads AVI files the same (#104).
+
+## 1.27.98
+
+- Split the stacking run (light groups, stacks.csv, the summary) into smaller steps; it stacks and reports the same (#104).
+
+## 1.27.97
+
+- Split the trail detector into smaller steps; it finds the same trails (#104).
+
+## 1.27.96
+
+- Split the sample-run comparison's report into smaller steps; it reads the same (#104).
+
+## 1.27.95
+
+- Split the star recolouring into smaller steps (painting one star, writing the star table); it recolours the same (#104).
+
+## 1.27.94
+
+- Split the star measurement for star colour into smaller steps; it measures the same (#104).
+
+## 1.27.93
+
+- Split the gear record for a night's frames (gearframes.prepare) into smaller steps; it records the same (#104).
+
+## 1.27.92
+
+- Split the gear file's type check into smaller steps; it accepts the same values (#104).
+
+## 1.27.91
+
+- Split the inventory's flat check into smaller steps; it ranks flats the same (#104).
+
+## 1.27.90
+
+- Split the finishing run into reading an optics' stack maps, its colour balance key, finishing one optics and the summary; targets are finished exactly as before (#104).
+
+## 1.27.89
+
+- Split adding offered gear into adding its cameras and optics and adding its setups; offers are added exactly as before (#104).
+
+## 1.27.88
+
+- Split the session health report's registration step into collecting the registered frames and reading one frame's shift, rotation and transparency; the report reads exactly as before (#104).
+
+## 1.27.87
+
+- Split the contact sheet writer into a class's pages, one page, one tile and a tile's third line; the sheets and tiles.json are written exactly as before (#104).
+
+## 1.27.86
+
+- Split the mosaic pose solver into finding the unknowns, solving rotations, solving shifts and measuring each pair's misfit; poses come out exactly as before (#104).
+
+## 1.27.85
+
+- Split the video frame averaging into grouping the frames into runs and writing each run; videos give exactly the same frames as before (#104).
+
+## 1.27.84
+
+- Split the run stage gallery's record step into finding the stage's entry, copying its picture, placing the entry and writing stages.json; the gallery is written exactly as before (#104).
+
+## 1.27.83
+
+- Split the XISF reader's pixel-byte step into reading the stored bytes and undoing their compression; it reads files exactly as before (#104).
+
+## 1.27.82
+
+- Sun and Moon tools: the `file` command is split, with building the capture record from the files and describing it in their own functions (#104); the same captures are read and processed, with the same messages.
+
+## 1.27.81
+
+- Sun and Moon tools: the scan stage is split, with the frame kind count, the warnings and the catalog's columns (now shared with save_catalog) in their own functions (#104); the same catalog, messages and summary result.
+
+## 1.27.80
+
+- Sun and Moon tools: the calibrate step is split into finding the master dark and finding the flat (#104); the same calibration frames, warnings and reports are used.
+
+## 1.27.79
+
+- Gear check: the Sun's or Moon's disc size check is split into why it can't be checked, why it can't be trusted and the comparison with the gear (#104); the same findings and messages are given.
+
+## 1.27.78
+
+- Calibration check: a flat set's exposure finding is split, with what is wrong and its message in their own functions (#104); the same findings and suggested exposures are given.
+
+## 1.27.77
+
+- Site file: the check of a list of sites is split, with what only several sites can get wrong in its own function (#104); the same problems are reported, in the same order.
+
+## 1.27.76
+
+- XMP history: reading a packet and cleaning its options for JSON are split into small steps (#104); the same records are read and written.
+
+## 1.27.75
+
+- Horizons observer table: `parse` split, with the columns found through a table (#104); the rows read the same.
+
+## 1.27.74
+
+- `lucky.align.outline_centre` finds a disc's centre from its edge, and `rgb_shift` uses it in place of the brightness centroid when the correlation disagrees; lunarproc's colour alignment gets this too.
+
+## 1.27.73
+
+- A capture's gear record (`gearcheck.setup_record`) now says whether the setup has an ADC (`adc`), for planetproc's dispersion check (#316).
+
+## 1.27.72
+
+- Split the GPS tag reader (`frames.gps_from_tags`) into its coordinate, position and height steps (complexity 25 to 11); what it reads is unchanged (#104).
+
+## 1.27.71
+
+- The previews peak at about 54 bytes per pixel on top of the stack instead of 80 (112 on frames under 2400 px wide), and finding hot pixels from the lights without a dark holds its 15 frames once instead of about three times over. The outputs are unchanged, byte for byte (part of #328).
+
 ## 1.27.70
 
 - Inventory, calibration masters and the stack's measuring step now choose how many frames to work on at once from measured memory per sensor pixel and the frames' real size, as the stacks already did, instead of a rough rule that assumed an 8-megapixel camera. On a large sensor with little free memory they start fewer workers instead of swapping; with plenty of memory nothing changes. A worker count you set is kept, with a warning when it won't fit. Results don't change.

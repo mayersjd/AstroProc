@@ -63,6 +63,37 @@ def fmt(col: str, v) -> str:
     return f"{x:.2f}"
 
 
+def _finding_lines(fs: list[dict]) -> list[str]:
+    """The history's findings as lines of the panel, warnings coloured."""
+    if not fs:
+        return ["Not enough nights yet to compare (a setup needs 4)."]
+    colour = {"warning": STATUS_COLOUR["paused"]}
+    return [(f"<span style='color:{colour[f['level']]}'>" if f.get("level") in colour else "<span>")
+            + html.escape(f["message"], quote=False) + "</span>" for f in fs]
+
+
+def _baseline(pts: list) -> float:
+    """The level the newest two nights are compared with: the median of the nights before them (NaN
+    with fewer than 4 nights)."""
+    if len(pts) < 4:
+        return float("nan")
+    vals = sorted(v for _n, v, _r in pts[:-2])
+    m = len(vals)
+    return vals[m // 2] if m % 2 else 0.5 * (vals[m // 2 - 1] + vals[m // 2])
+
+
+def _history_note(err: str, data: dict, cp) -> str:
+    """The line under the setups: the error, how to start the history, or where it comes from."""
+    if err:
+        return err
+    if not data:
+        return (f"No sessions yet: {TOOL_TITLES.get('deepskyproc', 'Deep-sky processing')} (after "
+                f"stacking) and {TOOL_TITLES.get('cometproc', 'Comet processing')} (after locating the "
+                f"comet) add a row per night to {cp}.")
+    return (f"From {cp}. A setup is compared once it has 4 nights: its newest 2 against the "
+            f"earlier ones (a night's light groups count as one). Rule-based; it only reports.")
+
+
 class Chart(QWidget):
     """Values against the night's date: points coloured by tool, joined in time order, the earlier
     sessions' median as a dashed line (the level the newest are compared with)."""
@@ -86,36 +117,21 @@ class Chart(QWidget):
             return [float(x) for x in o]
         return [float(i) for i in range(len(self.pts))]
 
-    def paintEvent(self, _ev) -> None:  # noqa: N802 (Qt name)
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        fm = p.fontMetrics()
-        left, right, top, bottom = fm.horizontalAdvance("00000.00") + 12, 16, fm.height() + 10, fm.height() * 2 + 12
-        area = QRectF(left, top, max(10, self.width() - left - right), max(10, self.height() - top - bottom))
-        p.setPen(QColor(TEXT))
-        p.drawText(QRectF(0, 2, self.width(), fm.height() + 4), Qt.AlignmentFlag.AlignHCenter, self.title)
-        self._xy = []
-        if not self.pts:
-            p.setPen(QColor(AXIS))
-            p.drawText(area, Qt.AlignmentFlag.AlignCenter, "No nights with this value yet")
-            return
-        xs = self._x_of()
-        vs = [v for _n, v, _r in self.pts]
-        lo, hi = min(vs + ([self.base] if math.isfinite(self.base) else [])), max(vs + ([self.base] if math.isfinite(self.base) else []))
+    def _ranges(self, xs: list[float], vs: list[float]) -> tuple[float, float, float, float]:
+        """The chart's x and value ranges, (x0, x1, lo, hi): the points and the earlier nights' level,
+        with a margin so none sits on the frame."""
+        both = vs + ([self.base] if math.isfinite(self.base) else [])
+        lo, hi = min(both), max(both)
         pad = (hi - lo) * 0.12 or abs(hi) * 0.1 or 1.0
         lo, hi = lo - pad, hi + pad
         x0, x1 = min(xs), max(xs)
         if x1 == x0:
             x0, x1 = x0 - 1, x1 + 1
         xpad = (x1 - x0) * 0.04                 # the first and last points clear of the frame
-        x0, x1 = x0 - xpad, x1 + xpad
+        return x0 - xpad, x1 + xpad, lo, hi
 
-        def X(x):
-            return area.left() + (x - x0) / (x1 - x0) * area.width()
-
-        def Y(v):
-            return area.bottom() - (v - lo) / (hi - lo) * area.height()
-        # grid and y labels
+    def _grid(self, p: QPainter, fm, area: QRectF, left: float, lo: float, hi: float, Y) -> None:
+        """Five grid lines with their values, and the frame."""
         for i in range(5):
             v = lo + (hi - lo) * i / 4
             y = Y(v)
@@ -126,7 +142,9 @@ class Chart(QWidget):
                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"{v:.3g}{self.unit}")
         p.setPen(QPen(QColor(AXIS), 1))
         p.drawRect(area)
-        # x labels: first, last, and a few between (dates)
+
+    def _x_labels(self, p: QPainter, fm, area: QRectF, xs: list[float], X) -> None:
+        """The first and last nights' dates and a few between, each where it doesn't overlap the last."""
         n = len(self.pts)
         idx = sorted({0, n - 1, *[round(k * (n - 1) / 4) for k in range(1, 4)]}) if n > 1 else [0]
         last_right = -1e9
@@ -138,12 +156,10 @@ class Chart(QWidget):
             if lx > last_right + 6:
                 p.drawText(QPointF(lx, area.bottom() + fm.height() + 2), label)
                 last_right = lx + w
-        # the earlier sessions' level
-        if math.isfinite(self.base):
-            pen = QPen(QColor(BASE), 1.5, Qt.PenStyle.DashLine)
-            p.setPen(pen)
-            p.drawLine(QPointF(area.left(), Y(self.base)), QPointF(area.right(), Y(self.base)))
-        # the line and the points
+
+    def _series(self, p: QPainter, xs: list[float], vs: list[float], X, Y) -> None:
+        """The points, coloured by tool and joined in time order; remembers where each is, for the tip."""
+        n = len(self.pts)
         order = sorted(range(n), key=lambda i: xs[i])
         path = QPainterPath(QPointF(X(xs[order[0]]), Y(vs[order[0]])))
         for i in order[1:]:
@@ -157,7 +173,9 @@ class Chart(QWidget):
             p.setBrush(c)
             p.drawEllipse(pt, 4.5, 4.5)
             self._xy.append((pt, i))
-        # legend
+
+    def _legend(self, p: QPainter, fm, area: QRectF) -> None:
+        """Under the chart: each tool's colour and name, then the dashed earlier nights' median."""
         x = area.left()
         y = self.height() - 4
         tools = list(dict.fromkeys(str(r.get("tool")) for _n, _v, r in self.pts))
@@ -175,6 +193,36 @@ class Chart(QWidget):
             p.drawLine(QPointF(x, y - fm.ascent() / 2 + 1), QPointF(x + 18, y - fm.ascent() / 2 + 1))
             p.setPen(QColor(TEXT))
             p.drawText(QPointF(x + 24, y), "earlier nights' median")
+
+    def paintEvent(self, _ev) -> None:  # noqa: N802 (Qt name)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        fm = p.fontMetrics()
+        left, right, top, bottom = fm.horizontalAdvance("00000.00") + 12, 16, fm.height() + 10, fm.height() * 2 + 12
+        area = QRectF(left, top, max(10, self.width() - left - right), max(10, self.height() - top - bottom))
+        p.setPen(QColor(TEXT))
+        p.drawText(QRectF(0, 2, self.width(), fm.height() + 4), Qt.AlignmentFlag.AlignHCenter, self.title)
+        self._xy = []
+        if not self.pts:
+            p.setPen(QColor(AXIS))
+            p.drawText(area, Qt.AlignmentFlag.AlignCenter, "No nights with this value yet")
+            return
+        xs = self._x_of()
+        vs = [v for _n, v, _r in self.pts]
+        x0, x1, lo, hi = self._ranges(xs, vs)
+
+        def X(x):
+            return area.left() + (x - x0) / (x1 - x0) * area.width()
+
+        def Y(v):
+            return area.bottom() - (v - lo) / (hi - lo) * area.height()
+        self._grid(p, fm, area, left, lo, hi, Y)
+        self._x_labels(p, fm, area, xs, X)
+        if math.isfinite(self.base):              # the earlier sessions' level
+            p.setPen(QPen(QColor(BASE), 1.5, Qt.PenStyle.DashLine))
+            p.drawLine(QPointF(area.left(), Y(self.base)), QPointF(area.right(), Y(self.base)))
+        self._series(p, xs, vs, X, Y)
+        self._legend(p, fm, area)
 
     def nearest(self, pos: QPointF, radius: float = 10.0) -> int | None:
         best, bd = None, radius
@@ -267,6 +315,16 @@ class HistoryDialog(QDialog):
             err = ""
         except historylib.HistoryUnavailable as e:
             self.data, err = {}, str(e)
+        self._fill_setups(keep)
+        cp = self.csv()
+        have = cp is not None and cp.is_file()
+        for b in self.csv_btns:
+            set_applies(b, have, "There is no history file yet: it is written by the first deep-sky or comet run.")
+        self.note.setText(_history_note(err, self.data, cp))
+        self._show()
+
+    def _fill_setups(self, keep: str) -> None:
+        """The setups list, a drifting setup marked, keeping the one shown (`keep`) when it is still there."""
         self.setup_cb.blockSignals(True)
         self.setup_cb.clear()
         warn_icon = look.icon("warn")
@@ -281,20 +339,6 @@ class HistoryDialog(QDialog):
         i = next((k for k in range(self.setup_cb.count()) if self.setup_cb.itemText(k) == keep), 0)
         self.setup_cb.setCurrentIndex(i)
         self.setup_cb.blockSignals(False)
-        cp = self.csv()
-        have = cp is not None and cp.is_file()
-        for b in self.csv_btns:
-            set_applies(b, have, "There is no history file yet: it is written by the first deep-sky or comet run.")
-        if err:
-            self.note.setText(err)
-        elif not self.data:
-            self.note.setText(f"No sessions yet: {TOOL_TITLES.get('deepskyproc', 'Deep-sky processing')} (after "
-                              f"stacking) and {TOOL_TITLES.get('cometproc', 'Comet processing')} (after locating the "
-                              f"comet) add a row per night to {cp}.")
-        else:
-            self.note.setText(f"From {cp}. A setup is compared once it has 4 nights: its newest 2 against the "
-                              f"earlier ones (a night's light groups count as one). Rule-based; it only reports.")
-        self._show()
 
     def current(self) -> tuple[str, dict]:
         s = self.setup_cb.currentData()
@@ -308,24 +352,16 @@ class HistoryDialog(QDialog):
             self.chart.set_points([], "", "")
             self.table.setRowCount(0)
             return
-        fs = info.get("findings") or []
-        colour = {"warning": STATUS_COLOUR["paused"]}
-        if fs:
-            lines = [(f"<span style='color:{colour[f['level']]}'>" if f.get("level") in colour else "<span>")
-                     + html.escape(f["message"], quote=False) + "</span>" for f in fs]
-        else:
-            lines = ["Not enough nights yet to compare (a setup needs 4)."]
+        lines = _finding_lines(info.get("findings") or [])
         self.findings.setText(f"<b>{html.escape(setup, quote=False)}</b><br>" + "<br>".join(lines))
         metric = self.metric_cb.currentData()
         col, unit = historylib.column(metric, info)
         pts = historylib.points(info, col)
-        base = float("nan")
-        if len(pts) >= 4:                       # the level the newest two nights are compared with
-            vals = sorted(v for _n, v, _r in pts[:-2])
-            m = len(vals)
-            base = vals[m // 2] if m % 2 else 0.5 * (vals[m // 2 - 1] + vals[m // 2])
-        self.chart.set_points(pts, self.metric_cb.currentText(), unit, base)
-        rows = info.get("sessions") or []
+        self.chart.set_points(pts, self.metric_cb.currentText(), unit, _baseline(pts))
+        self._fill_table(info.get("sessions") or [])
+
+    def _fill_table(self, rows: list[dict]) -> None:
+        """The sessions table: one row each, the first cell holding the run folder."""
         self.table.setRowCount(len(rows))
         for i, r in enumerate(rows):
             for j, (_h, c) in enumerate(TABLE_COLS):

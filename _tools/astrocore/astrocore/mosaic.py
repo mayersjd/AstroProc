@@ -56,26 +56,31 @@ DISC_TOL = 0.02            # check_disc: radius against the expected
 # ---------------------------------------------------------------------------------------------
 # panels
 
+def _panel(k: int, p, mask, weight) -> dict:
+    """Panel k as {"img" (zero where unusable), "mask", "weight", "h", "w"}; its mask and weight map,
+    when given, must have its size."""
+    img = np.asarray(p, np.float32)
+    if img.ndim not in (2, 3):
+        raise ValueError(f"panel {k}: an image (H, W) or (H, W, C) is needed")
+    h, w = img.shape[:2]
+    m = np.isfinite(img if img.ndim == 2 else img.sum(axis=2))
+    if mask is not None:
+        mk = np.asarray(mask, bool)
+        if mk.shape != (h, w):
+            raise ValueError(f"panel {k}: the mask's shape {mk.shape} is not the panel's {(h, w)}")
+        m &= mk
+    img = np.where(m[..., None] if img.ndim == 3 else m, img, 0).astype(np.float32)
+    wt = None
+    if weight is not None:
+        wt = np.asarray(weight, np.float32)
+        if wt.shape != (h, w):
+            raise ValueError(f"panel {k}: the weight map's shape {wt.shape} is not the panel's {(h, w)}")
+    return {"img": img, "mask": m, "weight": wt, "h": h, "w": w}
+
+
 def _as_panels(panels, masks, weights):
-    out = []
-    for k, p in enumerate(panels):
-        img = np.asarray(p, np.float32)
-        if img.ndim not in (2, 3):
-            raise ValueError(f"panel {k}: an image (H, W) or (H, W, C) is needed")
-        h, w = img.shape[:2]
-        m = np.isfinite(img if img.ndim == 2 else img.sum(axis=2))
-        if masks is not None and masks[k] is not None:
-            mk = np.asarray(masks[k], bool)
-            if mk.shape != (h, w):
-                raise ValueError(f"panel {k}: the mask's shape {mk.shape} is not the panel's {(h, w)}")
-            m &= mk
-        img = np.where(m[..., None] if img.ndim == 3 else m, img, 0).astype(np.float32)
-        wt = None
-        if weights is not None and weights[k] is not None:
-            wt = np.asarray(weights[k], np.float32)
-            if wt.shape != (h, w):
-                raise ValueError(f"panel {k}: the weight map's shape {wt.shape} is not the panel's {(h, w)}")
-        out.append({"img": img, "mask": m, "weight": wt, "h": h, "w": w})
+    out = [_panel(k, p, None if masks is None else masks[k], None if weights is None else weights[k])
+           for k, p in enumerate(panels)]
     chans = {1 if q["img"].ndim == 2 else q["img"].shape[2] for q in out}
     if len(chans) > 1:
         raise ValueError("the panels must all be mono or all have the same number of colours")
@@ -335,49 +340,72 @@ def _components(n, pairs):
     return sorted(groups.values(), key=lambda g: (-len(g), g[0]))
 
 
-def _solve(n, pairs, ref, rotate):
+def _unknowns(pairs, ref) -> dict:
+    """_solve: each panel the pairs join, other than the fixed reference, -> its column in the solve."""
     idx = {}
     for p in pairs:
         for k in (p["i"], p["j"]):
             if k != ref and k not in idx:
                 idx[k] = len(idx)
-    m = len(idx)
-    w = np.array([max(p["ncc"], 0.05) ** 2 * math.sqrt(p["overlap_px"]) for p in pairs])
+    return idx
+
+
+def _solve_rotations(n, pairs, idx, ref, w) -> np.ndarray:
+    """_solve: each panel's rotation, by weighted least squares over the pairs' measured rotations (the
+    reference and unjoined panels stay at 0)."""
     theta = np.zeros(n)
-    if rotate and m:
-        A = np.zeros((len(pairs), m))
-        b = np.zeros(len(pairs))
-        for r, p in enumerate(pairs):
-            if p["j"] != ref:
-                A[r, idx[p["j"]]] += 1
-            if p["i"] != ref:
-                A[r, idx[p["i"]]] -= 1
-            b[r] = p["theta"]
-        sol, *_ = np.linalg.lstsq(A * w[:, None], b * w, rcond=None)
-        for k, c in idx.items():
-            theta[k] = sol[c]
+    A = np.zeros((len(pairs), len(idx)))
+    b = np.zeros(len(pairs))
+    for r, p in enumerate(pairs):
+        if p["j"] != ref:
+            A[r, idx[p["j"]]] += 1
+        if p["i"] != ref:
+            A[r, idx[p["i"]]] -= 1
+        b[r] = p["theta"]
+    sol, *_ = np.linalg.lstsq(A * w[:, None], b * w, rcond=None)
+    for k, c in idx.items():
+        theta[k] = sol[c]
+    return theta
+
+
+def _solve_shifts(n, pairs, idx, ref, w, theta) -> np.ndarray:
+    """_solve: each panel's shift, by weighted least squares over the pairs' measured shifts turned by
+    the first panel's rotation (the reference and unjoined panels stay at 0, 0)."""
     t = np.zeros((n, 2))
-    if m:
-        A = np.zeros((2 * len(pairs), 2 * m))
-        b = np.zeros(2 * len(pairs))
-        for r, p in enumerate(pairs):
-            tij = _rot(theta[p["i"]]) @ np.array([p["tx"], p["ty"]])
-            for d in (0, 1):
-                if p["j"] != ref:
-                    A[2 * r + d, 2 * idx[p["j"]] + d] += 1
-                if p["i"] != ref:
-                    A[2 * r + d, 2 * idx[p["i"]] + d] -= 1
-                b[2 * r + d] = tij[d]
-        ww = np.repeat(w, 2)
-        sol, *_ = np.linalg.lstsq(A * ww[:, None], b * ww, rcond=None)
-        for k, c in idx.items():
-            t[k] = sol[2 * c:2 * c + 2]
+    m = len(idx)
+    A = np.zeros((2 * len(pairs), 2 * m))
+    b = np.zeros(2 * len(pairs))
+    for r, p in enumerate(pairs):
+        tij = _rot(theta[p["i"]]) @ np.array([p["tx"], p["ty"]])
+        for d in (0, 1):
+            if p["j"] != ref:
+                A[2 * r + d, 2 * idx[p["j"]] + d] += 1
+            if p["i"] != ref:
+                A[2 * r + d, 2 * idx[p["i"]] + d] -= 1
+            b[2 * r + d] = tij[d]
+    ww = np.repeat(w, 2)
+    sol, *_ = np.linalg.lstsq(A * ww[:, None], b * ww, rcond=None)
+    for k, c in idx.items():
+        t[k] = sol[2 * c:2 * c + 2]
+    return t
+
+
+def _misfits(pairs, theta, t) -> list:
+    """_solve: each pair's misfit against the solved poses, as (shift misfit in px, rotation misfit)."""
     res = []
     for p in pairs:
         tij = _rot(theta[p["i"]]) @ np.array([p["tx"], p["ty"]])
         d = t[p["j"]] - t[p["i"]] - tij
         res.append((float(math.hypot(*d)), float(abs(theta[p["j"]] - theta[p["i"]] - p["theta"]))))
-    return theta, t, res
+    return res
+
+
+def _solve(n, pairs, ref, rotate):
+    idx = _unknowns(pairs, ref)
+    w = np.array([max(p["ncc"], 0.05) ** 2 * math.sqrt(p["overlap_px"]) for p in pairs])
+    theta = _solve_rotations(n, pairs, idx, ref, w) if (rotate and idx) else np.zeros(n)
+    t = _solve_shifts(n, pairs, idx, ref, w, theta) if idx else np.zeros((n, 2))
+    return theta, t, _misfits(pairs, theta, t)
 
 
 def _pair_to_drop(n, pairs, group, gp, res, max_misfit):

@@ -105,14 +105,30 @@ def _comet_problems(c: dict, m: dict, inv: dict, relative: bool) -> list[str]:
         return ["comet not found"]
     why = []
     el, fw, fl = c.get("elong", float("nan")), c.get("fwhm", float("nan")), c.get("flux", float("nan"))
+    trail = _trail_problem(el, m, inv, relative)
+    if trail:
+        why.append(trail)
+    if relative:
+        why += _soft_or_faint(fw, fl, m, inv)
+    return why
+
+
+def _trail_problem(el: float, m: dict, inv: dict, relative: bool) -> str | None:
+    """The comet trailed: its elongation past the limit (raised for a group that is all a little
+    elongated, when relative); None when it isn't."""
     lim = max(inv["reject_nucleus_elongation"], inv["reject_nucleus_elongation_ratio"] * m["elong"]) \
         if relative and math.isfinite(m["elong"]) else inv["reject_nucleus_elongation"]
     if math.isfinite(el) and el > lim:
-        why.append(f"comet trailed (elongation {el:.2f}, limit {lim:.2f}: tracking/wind?)")
-    if relative and math.isfinite(fw) and math.isfinite(m["fwhm"]) and \
-            fw > inv["reject_nucleus_fwhm_ratio"] * m["fwhm"]:
+        return f"comet trailed (elongation {el:.2f}, limit {lim:.2f}: tracking/wind?)"
+    return None
+
+
+def _soft_or_faint(fw: float, fl: float, m: dict, inv: dict) -> list[str]:
+    """The comet softer or fainter than its group's median allows."""
+    why = []
+    if math.isfinite(fw) and math.isfinite(m["fwhm"]) and fw > inv["reject_nucleus_fwhm_ratio"] * m["fwhm"]:
         why.append(f"comet soft ({fw:.1f} vs {m['fwhm']:.1f} px)")
-    if relative and math.isfinite(fl) and m["flux"] > 0 and fl < inv["reject_comet_flux_ratio"] * m["flux"]:
+    if math.isfinite(fl) and m["flux"] > 0 and fl < inv["reject_comet_flux_ratio"] * m["flux"]:
         why.append(f"comet faint ({fl / m['flux']:.2f}x median: cloud/haze?)")
     return why
 
@@ -143,6 +159,19 @@ def _score(ok: list[Frame], comets: dict[str, dict]) -> None:
         f.score = round((r1[id(f)] + r2[id(f)] + r3[id(f)]) / 3, 3)
 
 
+def _grade_frame(f: Frame, c: dict, m: dict, inv: dict, relative: bool) -> None:
+    """One light's quality against its group's medians m (relative: the group has 3 lights or more);
+    a light with a problem becomes a reject."""
+    why = _comet_problems(c, m, inv, relative)
+    if relative and m["sky"] > 0 and f.sky > inv["reject_background_ratio"] * m["sky"]:
+        why.append(f"bright sky ({f.sky / m['sky']:.1f}x median)")
+    if relative:
+        _check_stars(f, c, m, inv)
+    f.quality = "; ".join(why) if why else "ok"
+    if why:
+        f.auto_class = "reject"
+
+
 def grade(groups: dict[str, list[Frame]], comets: dict[str, dict], inv: dict) -> dict:
     """Mark poor lights as 'reject', relative to their light group; score the rest (1 = best)."""
     medians = {}
@@ -154,15 +183,7 @@ def grade(groups: dict[str, list[Frame]], comets: dict[str, dict], inv: dict) ->
         m = medians[name] = _group_medians(good, cs)
         relative = len(good) >= 3
         for f in good:
-            c = cs[f.path]
-            why = _comet_problems(c, m, inv, relative)
-            if relative and m["sky"] > 0 and f.sky > inv["reject_background_ratio"] * m["sky"]:
-                why.append(f"bright sky ({f.sky / m['sky']:.1f}x median)")
-            if relative:
-                _check_stars(f, c, m, inv)
-            f.quality = "; ".join(why) if why else "ok"
-            if why:
-                f.auto_class = "reject"
+            _grade_frame(f, cs[f.path], m, inv, relative)
         ok = [f for f in good if f.auto_class == "light"]
         if len(ok) >= 2:
             _score(ok, comets)

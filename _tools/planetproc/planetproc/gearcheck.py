@@ -125,25 +125,32 @@ def _nelder_mead(f, x0, steps, iters=300):
         pts, vals = [pts[j] for j in o], [vals[j] for j in o]
         if it > 40 and abs(vals[-1] - vals[0]) <= 1e-9 * (abs(vals[0]) + 1e-12):
             break
-        cen = np.mean(pts[:-1], axis=0)
-        xr = cen + (cen - pts[-1])
-        fr = f(xr)
-        if fr < vals[0]:
-            xe = cen + 2 * (cen - pts[-1])
-            fe = f(xe)
-            pts[-1], vals[-1] = (xe, fe) if fe < fr else (xr, fr)
-        elif fr < vals[-2]:
-            pts[-1], vals[-1] = xr, fr
-        else:
-            xc = cen + 0.5 * (pts[-1] - cen)
-            fc = f(xc)
-            if fc < vals[-1]:
-                pts[-1], vals[-1] = xc, fc
-            else:
-                pts = [pts[0]] + [pts[0] + 0.5 * (p - pts[0]) for p in pts[1:]]
-                vals = [vals[0]] + [f(p) for p in pts[1:]]
+        pts, vals = _nm_step(f, pts, vals)
     j = int(np.argmin(vals))
     return pts[j], vals[j]
+
+
+def _nm_step(f, pts, vals):
+    """One Nelder-Mead step on a simplex sorted best first: reflect the worst point, expand, contract
+    or shrink. Returns the new (points, values)."""
+    cen = np.mean(pts[:-1], axis=0)
+    xr = cen + (cen - pts[-1])
+    fr = f(xr)
+    if fr < vals[0]:
+        xe = cen + 2 * (cen - pts[-1])
+        fe = f(xe)
+        pts[-1], vals[-1] = (xe, fe) if fe < fr else (xr, fr)
+    elif fr < vals[-2]:
+        pts[-1], vals[-1] = xr, fr
+    else:
+        xc = cen + 0.5 * (pts[-1] - cen)
+        fc = f(xc)
+        if fc < vals[-1]:
+            pts[-1], vals[-1] = xc, fc
+        else:
+            pts = [pts[0]] + [pts[0] + 0.5 * (p - pts[0]) for p in pts[1:]]
+            vals = [vals[0]] + [f(p) for p in pts[1:]]
+    return pts, vals
 
 
 def fit_disc(lum, ratio=1.0) -> dict | None:
@@ -354,37 +361,52 @@ def session_focal(results, out_root, dates=None) -> tuple[list[str], dict]:
     session, of `dates` when given, whose focal length changed by more than 1 % over at least
     FOCAL_MIN_CAPTURES captures, the 5th to 95th percentile: a trend, not one odd capture; a summary per
     session {"date / setup": {...}})."""
-    import csv
     from pathlib import Path
     from astrocore import gearframes as GF
     rows = focal_rows(results)
     if not rows:
         return [], {}
-    path = Path(out_root) / GF.FOCAL_CSV
+    _write_focal_csv(Path(out_root) / GF.FOCAL_CSV, rows)
+    msgs, summ = [], {}
+    for key in sorted({(r["date"], r["setup"]) for r in rows}):
+        gr = [r for r in rows if (r["date"], r["setup"]) == key]
+        if len(gr) < FOCAL_MIN_CAPTURES or (dates is not None and key[0] not in dates):
+            continue
+        name = " / ".join(x for x in key if x) or "session"
+        s, p5, p95, drift = _focal_summary(gr)
+        summ[name] = s
+        if drift > GF.FOCAL_DRIFT_TOLERANCE:
+            msgs.append(_focal_drift_message(name, len(gr), s, p5, p95, drift))
+    return msgs, summ
+
+
+def _write_focal_csv(path, rows) -> None:
+    import csv
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["capture", "date", "planet", "setup", "disc_px", "measured", "arcsec_per_px", "focal_mm"])
         for r in rows:
             w.writerow([r["capture"], r["date"], r["planet"], r["setup"], r["disc_px"], r["measured"],
                         f"{r['arcsec_per_px']:.4f}", "" if r["focal_mm"] is None else f"{r['focal_mm']:.1f}"])
-    msgs, summ = [], {}
-    for key in sorted({(r["date"], r["setup"]) for r in rows}):
-        gr = [r for r in rows if (r["date"], r["setup"]) == key]
-        if len(gr) < FOCAL_MIN_CAPTURES or (dates is not None and key[0] not in dates):
-            continue
-        p5, p95, drift = GF.drift([1.0 / r["arcsec_per_px"] for r in gr])      # proportional to focal length
-        name = " / ".join(x for x in key if x) or "session"
-        foc = [r["focal_mm"] for r in gr if r["focal_mm"]]
-        s = {"captures": len(gr), "drift_pct": round(drift * 100, 2)}
-        if len(foc) == len(gr):
-            s.update(focal_median_mm=round(float(np.median(foc)), 1),
-                     focal_p5_mm=round(float(np.percentile(foc, 5)), 1),
-                     focal_p95_mm=round(float(np.percentile(foc, 95)), 1))
-        summ[name] = s
-        if drift > GF.FOCAL_DRIFT_TOLERANCE:
-            what = (f"{s['focal_p5_mm']:.0f} to {s['focal_p95_mm']:.0f} mm" if "focal_p5_mm" in s
-                    else f"{1 / p95:.4f} to {1 / p5:.4f}\"/px")
-            msgs.append(f"{name}: the focal length changed by {drift * 100:.1f}% across {len(gr)} captures "
-                        f"({what}, the 5th to 95th percentile): refocused, or spacing slipped? Each capture's "
-                        f"value is in {GF.FOCAL_CSV}")
-    return msgs, summ
+
+
+def _focal_summary(gr):
+    """A session's summary, with the 5th and 95th percentiles of 1 / scale and its drift."""
+    from astrocore import gearframes as GF
+    p5, p95, drift = GF.drift([1.0 / r["arcsec_per_px"] for r in gr])      # proportional to focal length
+    foc = [r["focal_mm"] for r in gr if r["focal_mm"]]
+    s = {"captures": len(gr), "drift_pct": round(drift * 100, 2)}
+    if len(foc) == len(gr):
+        s.update(focal_median_mm=round(float(np.median(foc)), 1),
+                 focal_p5_mm=round(float(np.percentile(foc, 5)), 1),
+                 focal_p95_mm=round(float(np.percentile(foc, 95)), 1))
+    return s, p5, p95, drift
+
+
+def _focal_drift_message(name, n, s, p5, p95, drift) -> str:
+    from astrocore import gearframes as GF
+    what = (f"{s['focal_p5_mm']:.0f} to {s['focal_p95_mm']:.0f} mm" if "focal_p5_mm" in s
+            else f"{1 / p95:.4f} to {1 / p5:.4f}\"/px")
+    return (f"{name}: the focal length changed by {drift * 100:.1f}% across {n} captures "
+            f"({what}, the 5th to 95th percentile): refocused, or spacing slipped? Each capture's "
+            f"value is in {GF.FOCAL_CSV}")

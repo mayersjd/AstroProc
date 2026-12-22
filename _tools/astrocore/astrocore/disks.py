@@ -89,6 +89,25 @@ def _arc_span(pts, c) -> float:
     return float(math.degrees(2 * math.pi - gaps.max()))
 
 
+def _sample_circles(pts, rng, r, r_range) -> list:
+    """Circles through a random 2 (radius known) or 3 (radius in r_range) of `pts`."""
+    n = len(pts)
+    if r is not None:
+        i, j = rng.choice(n, 2, replace=False)
+        return [(c[0], c[1], r) for c in _centres2(pts[i], pts[j], r)]
+    i, j, k = rng.choice(n, 3, replace=False)
+    c3 = _circle3(pts[i], pts[j], pts[k])
+    return [c3] if c3 and r_range[0] <= c3[2] <= r_range[1] else []
+
+
+def _lit_side_ok(lit, cx, cy, rr, want_inside: bool, tol: float) -> bool:
+    """Whether the lit sample lies inside (Sun) or outside (Moon) the circle, as wanted."""
+    dl = np.hypot(lit[:, 0] - cx, lit[:, 1] - cy)
+    if want_inside:
+        return float(np.mean(dl < rr + tol)) >= 0.97
+    return not np.mean(dl < rr - tol) > 0.03
+
+
 def _ransac(pts, lit, want_inside: bool, r=None, r_range=None, tol=2.0, iters=500, rng=None):
     """Best circle on `pts`; lit sample must lie inside (Sun) or outside (Moon) it."""
     rng = rng or np.random.default_rng(0)
@@ -97,19 +116,8 @@ def _ransac(pts, lit, want_inside: bool, r=None, r_range=None, tol=2.0, iters=50
         return None
     best, best_n = None, 0
     for _ in range(iters):
-        if r is not None:
-            i, j = rng.choice(n, 2, replace=False)
-            cands = [(c[0], c[1], r) for c in _centres2(pts[i], pts[j], r)]
-        else:
-            i, j, k = rng.choice(n, 3, replace=False)
-            c3 = _circle3(pts[i], pts[j], pts[k])
-            cands = [c3] if c3 and r_range[0] <= c3[2] <= r_range[1] else []
-        for cx, cy, rr in cands:
-            dl = np.hypot(lit[:, 0] - cx, lit[:, 1] - cy)
-            frac_in = float(np.mean(dl < rr + tol))
-            if want_inside and frac_in < 0.97:
-                continue
-            if not want_inside and np.mean(dl < rr - tol) > 0.03:
+        for cx, cy, rr in _sample_circles(pts, rng, r, r_range):
+            if not _lit_side_ok(lit, cx, cy, rr, want_inside, tol):
                 continue
             nin = int(np.sum(np.abs(np.hypot(pts[:, 0] - cx, pts[:, 1] - cy) - rr) < tol))
             if nin > best_n:
@@ -386,14 +394,7 @@ def fit_limb(lum: np.ndarray, r: float | None = None, r_range=None, smooth: floa
     comp = (lab == 1 + int(np.argmax(st[1:, 4]))).astype(np.uint8)
     if comp.mean() > 0.995:
         return {"ok": False, "reason": "no limb in the frame (all surface)"}
-    img8 = np.clip((l - sky) / max(level - sky, 1e-9) * 200, 0, 255).astype(np.uint8)
-    edges = cv2.Canny(img8, 10, 25, L2gradient=True)
-    outline = cv2.morphologyEx(comp, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
-    band = max(9, int(0.01 * min(h, w)))
-    near = cv2.dilate(outline, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1)))
-    ey, ex = np.nonzero((edges > 0) & (near > 0))
-    pts = np.column_stack([ex, ey]).astype(np.float64)
-    pts = pts[~((pts[:, 0] <= 3) | (pts[:, 1] <= 3) | (pts[:, 0] >= w - 4) | (pts[:, 1] >= h - 4))]
+    pts = _edge_points(l, comp, sky, level)
     rng = np.random.default_rng(seed)
     if len(pts) > 5000:
         pts = pts[rng.choice(len(pts), 5000, replace=False)]
@@ -407,6 +408,25 @@ def fit_limb(lum: np.ndarray, r: float | None = None, r_range=None, smooth: floa
     fit = _ransac(pts, lit, True, r=r, r_range=r_range, tol=tol, iters=800, rng=rng)
     if fit is None or fit["span_deg"] < 20:
         return {"ok": False, "reason": "limb not found"}
+    return _limb_result(lum, fit, comp, sky, level)
+
+
+def _edge_points(l: np.ndarray, comp: np.ndarray, sky: float, level: float) -> np.ndarray:
+    """Sharp edges near the lit region's outline, away from the frame's border: (x, y) rows."""
+    h, w = l.shape
+    img8 = np.clip((l - sky) / max(level - sky, 1e-9) * 200, 0, 255).astype(np.uint8)
+    edges = cv2.Canny(img8, 10, 25, L2gradient=True)
+    outline = cv2.morphologyEx(comp, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+    band = max(9, int(0.01 * min(h, w)))
+    near = cv2.dilate(outline, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1)))
+    ey, ex = np.nonzero((edges > 0) & (near > 0))
+    pts = np.column_stack([ex, ey]).astype(np.float64)
+    return pts[~((pts[:, 0] <= 3) | (pts[:, 1] <= 3) | (pts[:, 0] >= w - 4) | (pts[:, 1] >= h - 4))]
+
+
+def _limb_result(lum: np.ndarray, fit: dict, comp: np.ndarray, sky: float, level: float) -> dict:
+    """fit_limb's answer from the RANSAC circle, refined by limb_circle where it can be."""
+    h, w = comp.shape
     # enough directions over the arc found (a disc larger than the frame shows a short one)
     n_wedge = int(min(720, max(72, round(LIMB_WEDGES_ON_ARC * 360.0 / max(fit["span_deg"], 1.0)))))
     c = limb_circle(lum, fit["cx"], fit["cy"], fit["r"], n_wedge=n_wedge, in_frame=True,

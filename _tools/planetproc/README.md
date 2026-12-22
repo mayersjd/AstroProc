@@ -14,7 +14,9 @@ How each step works, with its sources and the tests that check it, is in
 - **Install AstroProc** and let it set up its tools ([Install](../docs/INSTALL.md)).
 - **Put your captures in a folder named after the planet**, anywhere in your photo library, such as
   `Jupiter/2026-01-10/`, or name the files after it, such as `Imaging/2026-01-10/Jupiter_0300.ser`.
-  [Library folders](../docs/LIBRARY.md#planets-the-sun-and-the-moon) gives the rules. Darks go in a `Darks`
+  [Library folders](../docs/LIBRARY.md#planets-the-sun-and-the-moon) gives the rules. A file you process on its
+  own needn't be named: planetproc then finds the planet from the capture time and the disc when only one
+  fits ([How it works](HOW-IT-WORKS.md#finding-the-planet)). Darks go in a `Darks`
   folder near the captures.
 - **Describe your gear** in AstroProc's **Gear** tab: the camera, the telescope, and any Barlow lens,
   reducer or star diagonal, as a setup. Planetary processing takes the pixel size and the focal length
@@ -185,12 +187,13 @@ In AstroProc these are under **Other** on the Run tab.
   results go next to the file [[31](#ref-astrocore-disccli-base-2)]. The planet is read from the folder or the file name, or from
   `--planet` [[32](#ref-planetproc-cli-2)].
 - **`post`**, *Sharpen a stack*: finishes a stack you already have, such as AutoStakkert's, without
-  stacking again [[33](#ref-planetproc-synthetic_check-2)].
+  stacking again [[33](#ref-planetproc-synthetic_check-2)]. A stack with no noise image beside it is finished against noise
+  estimated from the sky around the planet [[34](#ref-planetproc-stacknoise)].
 - **`fit`**, *Learn a look from a hand-made result*: measures one of your stacks and the picture you
   made of it by hand, and writes a reference file [[29](#ref-planetproc-reference-2)].
 - **`list`** shows what a run would process, for picking with `--only`; AstroProc's **Choose…** uses it.
 - **`--backend autostakkert`** writes centred, calibrated frames for AutoStakkert instead of stacking.
-  Then finish AutoStakkert's result with `post` [[34](#ref-planetproc-pipeline-_autostakkert_handoff)].
+  Then finish AutoStakkert's result with `post` [[35](#ref-planetproc-pipeline-_autostakkert_handoff)].
 
 ## Options
 
@@ -395,8 +398,8 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
   values scaled to their own blur, which no hand-made result has tested yet. A reference of your own
   (`fit`) is the remedy.
 - **Derotation** works one night at a time. A round planet such as Mars needs features that turn, to
-  find its axis; a quiet Mars may give no derotated result [[35](#ref-planetproc-derotate-2)].
-- **Colour** comes from each planet's published brightness in blue, green and red [[36](#ref-planetproc-faithful-albedo)]. To keep the
+  find its axis; a quiet Mars may give no derotated result [[36](#ref-planetproc-derotate-2)].
+- **Colour** comes from each planet's published brightness in blue, green and red [[37](#ref-planetproc-faithful-albedo)]. To keep the
   camera's own colour, set `post.white_balance` to `none`.
 
 ## References
@@ -434,6 +437,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 31. <a id="ref-astrocore-disccli-base-2"></a>Code: [`astrocore/lucky/disccli.py`, `cmd_file`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/disccli.py#L325). Test: [`planetproc/tests/test_sample_jupiter.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_sample_jupiter.py#L31).
 32. <a id="ref-planetproc-cli-2"></a>[`planetproc/cli.py`, `--planet`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/cli.py#L193).
 33. <a id="ref-planetproc-synthetic_check-2"></a>Test: [`planetproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py#L348).
-34. <a id="ref-planetproc-pipeline-_autostakkert_handoff"></a>[`planetproc/pipeline.py`, the AutoStakkert hand-off](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/pipeline.py#L278).
-35. <a id="ref-planetproc-derotate-2"></a>Code: [`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/derotate.py). Test: [`test_the_axis_is_found_from_the_stacks`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L98).
-36. <a id="ref-planetproc-faithful-albedo"></a>A. Mallama, B. Krobusek and H. Pavlov (2017), "Comprehensive wide-band magnitudes and albedos for the planets, with applications to exo-planets and Planet Nine", *Icarus* 282, 19-33, doi:10.1016/j.icarus.2016.09.023. Code: [`planetproc/faithful.py`, `ALBEDO`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L56). Test: [`test_true_colour_from_the_albedos`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L18).
+34. <a id="ref-planetproc-stacknoise"></a>Code: [`planetproc/stacknoise.py`, `estimate`](https://github.com/mayersjd/AstroProc/blob/a7cf42e58b6ffd00bf389ef4b969c62e51d0c43c/_tools/planetproc/planetproc/stacknoise.py#L115). Test: [`planetproc/tests/test_stacknoise.py`, `test_the_estimate_follows_the_half_stacks_difference`](https://github.com/mayersjd/AstroProc/blob/a7cf42e58b6ffd00bf389ef4b969c62e51d0c43c/_tools/planetproc/tests/test_stacknoise.py#L59).
+35. <a id="ref-planetproc-pipeline-_autostakkert_handoff"></a>[`planetproc/pipeline.py`, the AutoStakkert hand-off](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/pipeline.py#L278).
+36. <a id="ref-planetproc-derotate-2"></a>Code: [`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/derotate.py). Test: [`test_the_axis_is_found_from_the_stacks`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L98).
+37. <a id="ref-planetproc-faithful-albedo"></a>A. Mallama, B. Krobusek and H. Pavlov (2017), "Comprehensive wide-band magnitudes and albedos for the planets, with applications to exo-planets and Planet Nine", *Icarus* 282, 19-33, doi:10.1016/j.icarus.2016.09.023. Code: [`planetproc/faithful.py`, `ALBEDO`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L56). Test: [`test_true_colour_from_the_albedos`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L18).

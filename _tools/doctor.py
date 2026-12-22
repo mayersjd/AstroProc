@@ -728,7 +728,7 @@ def summary(n: dict[str, int]) -> str:
 MARKS = {OK: "[ ok ]", WARN: "[warn]", FAIL: "[FAIL]", SKIP: "[skip]"}
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Check what the AstroProc tools depend on, and name the fixes.")
     ap.add_argument("--root", help="the photo library (default: the one chosen in AstroProc)")
     ap.add_argument("--tools", help="the tools folder (default: the folder holding this file)")
@@ -737,48 +737,73 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--offline", action="store_true", help="skip the online services")
     ap.add_argument("--timeout", type=float, default=20, help="seconds to wait for each online service (20)")
     ap.add_argument("--json", action="store_true", help="one JSON object per line")
-    args = ap.parse_args(argv)
+    return ap
 
+
+def _python_overrides(saved: dict, items: list[str], ap: argparse.ArgumentParser) -> dict[str, str]:
+    """The Python to check each tool with: the ones chosen in AstroProc, then --python TOOL=COMMAND."""
+    overrides = {k: v for k, v in (saved.get("python") or {}).items() if isinstance(v, str)}
+    for item in items:
+        name, sep, cmd = item.partition("=")
+        if not sep:
+            ap.error(f"--python wants TOOL=COMMAND, not {item!r}")
+        overrides[name] = cmd
+    return overrides
+
+
+def _utf8_output() -> None:
+    """Print in UTF-8 whatever the console's own encoding."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
+
+
+def _emit(obj: dict) -> None:
+    print(json.dumps(obj), flush=True)
+
+
+def _group_checks(group: str, fn) -> list[Check]:
+    """A group's checks, or one failed check when the group's own code breaks."""
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001 - one broken check must not hide the others
+        return [Check(group, group, FAIL, f"the check itself failed: {type(e).__name__}: {e}",
+                      "Please report this as a bug.")]
+
+
+def _show(c: Check, as_json: bool) -> None:
+    if as_json:
+        _emit({"event": "check", **asdict(c)})
+        return
+    print(f"  {MARKS[c.status]} {c.name}: {c.detail}")
+    if c.fix and c.status in (WARN, FAIL):
+        print(f"         fix: {c.fix}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = _parser()
+    args = ap.parse_args(argv)
+
+    _utf8_output()
     saved = app_settings()
     tools_dir = Path(args.tools or HERE).resolve()
     library = args.root if args.root is not None else str(saved.get("library") or "")
-    overrides = {k: v for k, v in (saved.get("python") or {}).items() if isinstance(v, str)}
-    for item in args.python:
-        name, sep, cmd = item.partition("=")
-        if not sep:
-            ap.error(f"--python wants TOOL=COMMAND, not {item!r}")
-        overrides[name] = cmd
-
-    def emit(obj: dict) -> None:
-        print(json.dumps(obj), flush=True)
+    overrides = _python_overrides(saved, args.python, ap)
 
     done: list[Check] = []
     for group, fn in steps(tools_dir, library, overrides, args.offline, args.timeout):
         if args.json:
-            emit({"event": "group", "group": group})
+            _emit({"event": "group", "group": group})
         else:
             print(f"\n{group}", flush=True)
-        try:
-            checks = fn()
-        except Exception as e:  # noqa: BLE001 - one broken check must not hide the others
-            checks = [Check(group, group, FAIL, f"the check itself failed: {type(e).__name__}: {e}",
-                            "Please report this as a bug.")]
-        for c in checks:
+        for c in _group_checks(group, fn):
             done.append(c)
-            if args.json:
-                emit({"event": "check", **asdict(c)})
-            else:
-                print(f"  {MARKS[c.status]} {c.name}: {c.detail}")
-                if c.fix and c.status in (WARN, FAIL):
-                    print(f"         fix: {c.fix}")
+            _show(c, args.json)
     n = count(done)
     if args.json:
-        emit({"event": "done", "summary": summary(n), **n})
+        _emit({"event": "done", "summary": summary(n), **n})
     else:
         print("\n" + summary(n))
     return 1 if n[FAIL] else 0

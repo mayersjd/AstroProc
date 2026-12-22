@@ -270,14 +270,16 @@ def _night_runs(nt: _Night, lim: dict):
     return m_stars, runs(m_sky), runs(m_tr), runs(m_fw), runs(m_el)
 
 
+def _overlapping(runs, sp) -> list:
+    """The runs that overlap the run sp."""
+    return [r for r in runs if _overlap(r, sp)]
+
+
 def _star_event(nt: _Night, sp, r_sky, r_tr, r_el, r_fw, used) -> tuple[int, dict]:
     """One run of too few stars, named by what came with it: elongated stars, a bright sky or dimmed
     stars, swollen stars, or nothing else. The runs it explains go into used."""
     fall = 1 - nt.peak("stars", sp, np.min) / nt.base_s
-    sky = [r for r in r_sky if _overlap(r, sp)]
-    tr = [r for r in r_tr if _overlap(r, sp)]
-    el = [r for r in r_el if _overlap(r, sp)]
-    fw = [r for r in r_fw if _overlap(r, sp)]
+    sky, tr, el, fw = (_overlapping(runs, sp) for runs in (r_sky, r_tr, r_el, r_fw))
     when = nt.when(sp)
     if el:
         used.update(("elong", r) for r in el)
@@ -495,30 +497,36 @@ def night_rows(out: Path) -> tuple[list[dict], dt.datetime | None, dict]:
             man = list(csv.DictReader(fh))
     except OSError:
         return [], None, {}
-    # lights and rejected lights (not the 'darks' that caught light, which the inventory rejects too)
-    lights = [r for r in man if r.get("cls") in ("light", "reject") and _time(r.get("timestamp"))
-              and "not used as a dark" not in (r.get("notes") or "")]
+    lights = _night_lights(man)
     if not lights:
         return [], None, {}
     t0 = min(_time(r["timestamp"]) for r in lights)
     reg = registration(out)
-    rows = []
-    for r in lights:
-        name = Path(r["path"]).name
-        g = reg.get(name, {})
-        rows.append({"name": name, "group": r.get("group") or "", "cls": r.get("cls"),
-                     "t": (_time(r["timestamp"]) - t0).total_seconds(),
-                     "stars": _f(r.get("stars")), "fwhm": _f(r.get("fwhm_px")), "elong": _f(r.get("elong")),
-                     "sky": _f(r.get("sky")), "temp": _f(r.get("temperature_c")), **g})
+    rows = [_light_row(r, t0, reg) for r in lights]
     counts = {"lights": sum(r["cls"] == "light" for r in lights), "rejected": sum(r["cls"] == "reject" for r in lights),
               "registered": sum(1 for r in rows if "x" in r)}
     return sorted(rows, key=lambda r: r["t"]), t0, counts
 
 
-def registration(out: Path) -> dict[str, dict]:
-    """Per frame name: transparency (1/k, the brightness scale to the reference, as a share of the
-    clearest), x, y (the stars' shift on the sensor against the reference) and rotation."""
-    out = Path(out)
+def _night_lights(man: list[dict]) -> list[dict]:
+    """The manifest's lights and rejected lights with a time (not the 'darks' that caught light,
+    which the inventory rejects too)."""
+    return [r for r in man if r.get("cls") in ("light", "reject") and _time(r.get("timestamp"))
+            and "not used as a dark" not in (r.get("notes") or "")]
+
+
+def _light_row(r: dict, t0: dt.datetime, reg: dict) -> dict:
+    """One light's row: its manifest numbers, seconds since the night's first light, and its registration."""
+    name = Path(r["path"]).name
+    return {"name": name, "group": r.get("group") or "", "cls": r.get("cls"),
+            "t": (_time(r["timestamp"]) - t0).total_seconds(),
+            "stars": _f(r.get("stars")), "fwhm": _f(r.get("fwhm_px")), "elong": _f(r.get("elong")),
+            "sky": _f(r.get("sky")), "temp": _f(r.get("temperature_c")), **reg.get(name, {})}
+
+
+def _registered_frames(out: Path) -> list[dict]:
+    """registration: the frames the stacks' reports and locate.json (comet runs) list, each with its
+    path, transform m and brightness scale k; files that don't read are skipped."""
     frames: list[dict] = []
     for rp in sorted((out / "stacks").glob("*/report.json")):
         try:
@@ -532,21 +540,34 @@ def registration(out: Path) -> dict[str, dict]:
                 frames.append({"path": f.get("path"), "m": f.get("m_star"), "k": f.get("k")})
         except (OSError, ValueError):
             pass
+    return frames
+
+
+def _frame_pose(f: dict) -> dict:
+    """registration: one frame's shift (x, y), rotation and brightness (1/k, not yet scaled to the
+    clearest), each left out when the frame doesn't give it."""
+    m, k = f.get("m"), _f(f.get("k"))
+    d: dict = {}
+    if m is not None:
+        try:
+            m = np.asarray(m, float)
+            # m maps a frame onto the reference: a star at p in the frame is at p + t there,
+            # so the stars sat at -t on the sensor, relative to the reference
+            d.update(x=-float(m[0][2]), y=-float(m[1][2]),
+                     rotation=math.degrees(math.atan2(float(m[1][0]), float(m[0][0]))))
+        except (TypeError, ValueError, IndexError):
+            pass
+    if math.isfinite(k) and k > 0:
+        d["transparency"] = 1.0 / k
+    return d
+
+
+def registration(out: Path) -> dict[str, dict]:
+    """Per frame name: transparency (1/k, the brightness scale to the reference, as a share of the
+    clearest), x, y (the stars' shift on the sensor against the reference) and rotation."""
     res: dict[str, dict] = {}
-    for f in frames:
-        m, k = f.get("m"), _f(f.get("k"))
-        d: dict = {}
-        if m is not None:
-            try:
-                m = np.asarray(m, float)
-                # m maps a frame onto the reference: a star at p in the frame is at p + t there,
-                # so the stars sat at -t on the sensor, relative to the reference
-                d.update(x=-float(m[0][2]), y=-float(m[1][2]),
-                         rotation=math.degrees(math.atan2(float(m[1][0]), float(m[0][0]))))
-            except (TypeError, ValueError, IndexError):
-                pass
-        if math.isfinite(k) and k > 0:
-            d["transparency"] = 1.0 / k
+    for f in _registered_frames(Path(out)):
+        d = _frame_pose(f)
         if f.get("path"):
             res[Path(str(f["path"])).name] = d
     tr = [d["transparency"] for d in res.values() if "transparency" in d]
@@ -566,24 +587,14 @@ def night_report(out: Path, tool: str, stage: str, title: str = "", settings: di
     limits = {"fwhm": _f(inv.get("reject_fwhm_ratio"), FWHM_RISE), "elong": _f(inv.get("reject_elongation"), ELONG_MIN),
               "elong_ratio": _f(inv.get("reject_elongation_ratio"), ELONG_RATIO)}
     clock = Clock(t0)
-    findings, groups = [], []
     by: dict[str, list[dict]] = {}
     for r in rows:
         by.setdefault(r["group"], []).append(r)
-    for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
-        f, clear = night_findings(rs, g, clock, limits)
-        findings += f
-        groups.append({"group": g, "frames": len(rs), "rejected": sum(r["cls"] == "reject" for r in rs),
-                       "start": clock.label(rs[0]["t"]), "end": clock.label(rs[-1]["t"]),
-                       "clear": {k: (round(v, 3) if math.isfinite(v) else None) for k, v in clear.items()}})
+    findings, groups = _group_health(by, clock, limits)
     findings += gap_findings(np.array([r["t"] for r in rows]), clock)
     findings.sort(key=lambda f: f.get("t_start", 0))
     span = rows[-1]["t"] if rows else 0.0
-    trends = []                                  # focus and temperature (#233), the accepted lights of each group
-    for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
-        tr = _focus.analyse([r for r in rs if r["cls"] == "light"], g)
-        if tr:
-            trends.append(tr)
+    trends = _night_trends(by)
     rep = report(tool, stage, "night", title, findings, groups, {
         "start": t0.isoformat() if t0 else None,
         "end": (t0 + dt.timedelta(seconds=span)).isoformat() if t0 else None,
@@ -594,6 +605,28 @@ def night_report(out: Path, tool: str, stage: str, title: str = "", settings: di
     if trends:
         rep["focus"] = clean(trends)
     return rep
+
+
+def _group_health(by: dict[str, list[dict]], clock, limits: dict) -> tuple[list[dict], list[dict]]:
+    """Each light group's findings and summary row, the largest group first."""
+    findings, groups = [], []
+    for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        f, clear = night_findings(rs, g, clock, limits)
+        findings += f
+        groups.append({"group": g, "frames": len(rs), "rejected": sum(r["cls"] == "reject" for r in rs),
+                       "start": clock.label(rs[0]["t"]), "end": clock.label(rs[-1]["t"]),
+                       "clear": {k: (round(v, 3) if math.isfinite(v) else None) for k, v in clear.items()}})
+    return findings, groups
+
+
+def _night_trends(by: dict[str, list[dict]]) -> list[dict]:
+    """Focus and temperature trends (#233) from each group's accepted lights, the largest group first."""
+    trends = []
+    for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        tr = _focus.analyse([r for r in rs if r["cls"] == "light"], g)
+        if tr:
+            trends.append(tr)
+    return trends
 
 
 # ============================================================================ lucky-imaging captures
@@ -846,15 +879,19 @@ def log(rep: dict, reporter, prefix: str = "") -> None:
         return
     f = rep.get("findings") or []
     reporter.info(f"{prefix}session health: {rep['summary']}" + (f" ({FILE_MD})" if f else ""))
+    multi = len(rep.get("groups") or []) > 1
     for x in f:
         when = x.get("start", "")
         if x.get("end") and x["end"] != when:
             when += f"-{x['end']}"
-        grp = f" [{x['group']}]" if x.get("group") and len(rep.get("groups") or []) > 1 else ""
-        reporter.info(f"  {when + ' ' if when else ''}{x['message']}{grp}")
+        reporter.info(f"  {when + ' ' if when else ''}{x['message']}{_group_tag(x, multi)}")
     for tr in rep.get("focus") or []:
-        grp = f" [{tr['group']}]" if tr.get("group") and len(rep.get("groups") or []) > 1 else ""
-        reporter.info(f"  focus: {tr['advice']}{grp}")
+        reporter.info(f"  focus: {tr['advice']}{_group_tag(tr, multi)}")
+
+
+def _group_tag(item: dict, multi: bool) -> str:
+    """The light group's name after a log line, when the night has more than one group."""
+    return f" [{item['group']}]" if item.get("group") and multi else ""
 
 
 def night(out: Path, tool: str, stage: str, reporter=None, title: str = "", settings: dict | None = None) -> dict:

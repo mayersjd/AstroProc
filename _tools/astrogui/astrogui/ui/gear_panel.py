@@ -165,6 +165,40 @@ def _spin(dec: bool, maximum: float, suffix: str = ""):
 LONG_CHECK_TEXT = 40        # a tick box's own text longer than this goes on a wrapped line under it
 
 
+def _camera_summary(mod, x: dict) -> str:
+    p, s = mod.camera_pixel_um(x), mod.camera_sensor_mm(x)
+    return ", ".join([f"pixel {p:.2f} µm" if p else "pixel size unknown",
+                      f"sensor {s[0]:.1f} × {s[1]:.1f} mm" if s else "sensor size unknown"])
+
+
+def _optics_summary(x: dict) -> str:
+    f, a = x.get("focal_mm"), x.get("aperture_mm") or (
+        (x["focal_mm"] / x["f_number"]) if x.get("focal_mm") and x.get("f_number") else None)
+    return f"f/{f / a:.1f}" if f and a else ""
+
+
+def _source_text(src: str) -> str:
+    """Where a part's numbers came from, each web address a link."""
+    links = " ; ".join(f'<a href="{u}">{u}</a>' if u.startswith("http") else u for u in src.split(" ; "))
+    return f"Numbers from: {links}"
+
+
+def _choosable(items: list[dict], used) -> list[str]:
+    """The names of the gear a setup can pick: all but the retired, unless the setup already uses it."""
+    have = used or []
+    have = set(have) if isinstance(have, list) else {have}
+    return [x["name"] for x in items if not x.get("retired") or x["name"] in have]
+
+
+def _add_checkable(w, names: list[str]) -> None:
+    """The names as unticked, tickable rows of a list."""
+    for name in names:
+        it = QListWidgetItem(name)
+        it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        it.setCheckState(Qt.CheckState.Unchecked)
+        w.addItem(it)
+
+
 class PartEditor(QWidget):
     """A list of your items of one part (cameras, optics ...) and a form for the selected one."""
     changed = Signal()
@@ -261,51 +295,66 @@ class PartEditor(QWidget):
 
     # ---------------------------------------------------------------- widgets
     def _make(self, key, kind, extra):
-        if kind == "text":
+        if kind in ("text", "list"):
             w = QLineEdit()
+            if kind == "list":
+                w.setToolTip(extra or "")
             w.editingFinished.connect(lambda k=key: self._edited(k))
-        elif kind == "list":
-            w = QLineEdit()
-            w.setToolTip(extra or "")
-            w.editingFinished.connect(lambda k=key: self._edited(k))
-        elif kind in ("choice", "choice?"):
+        elif kind in ("choice", "choice?", "ref", "ref?"):
+            w = self._make_combo(key, kind, extra)
+        elif kind == "refs":
+            w = QListWidget()
+            w.setMaximumHeight(110)
+            w.itemChanged.connect(lambda _it, k=key: self._edited(k))
+        elif kind in ("bool", "float"):
+            w = self._make_single(key, kind, extra)
+        elif kind in ("pair_float", "pair_int"):
+            w = self._make_pair(key, kind)
+        else:
+            raise ValueError(kind)
+        w.kind = kind
+        return w
+
+    def _make_combo(self, key, kind, extra):
+        """A drop-down: a choice among `extra` ("choice?" may be left empty), or a reference to another
+        entry (filled in later)."""
+        if kind in ("ref", "ref?"):
+            w = relax_combo(QComboBox(), 14)
+        else:
             w = relax_combo(QComboBox(), 12)
             if kind == "choice?":
                 w.addItem("", "")
             for c in extra:
                 w.addItem(choice_text(c), c)          # "DSLR", "Filter wheel"; the file keeps "dslr", "filter_wheel"
-            w.currentIndexChanged.connect(lambda _i, k=key: self._edited(k))
-        elif kind in ("ref", "ref?"):
-            w = relax_combo(QComboBox(), 14)
-            w.currentIndexChanged.connect(lambda _i, k=key: self._edited(k))
-        elif kind == "refs":
-            w = QListWidget()
-            w.setMaximumHeight(110)
-            w.itemChanged.connect(lambda _it, k=key: self._edited(k))
-        elif kind == "bool":
+        w.currentIndexChanged.connect(lambda _i, k=key: self._edited(k))
+        return w
+
+    def _make_single(self, key, kind, extra):
+        """A tick box ("bool", its text when short) or a number box ("float"); `extra` is the tooltip."""
+        if kind == "bool":
             w = QCheckBox(extra if extra and len(extra) <= LONG_CHECK_TEXT else "")
             if extra:
                 w.setToolTip(extra)
             w.toggled.connect(lambda _b, k=key: self._edited(k))
-        elif kind == "float":
-            w = _spin(True, 100000)
-            if extra:
-                w.setToolTip(extra)
-            w.valueChanged.connect(lambda _v, k=key: self._edited(k))
-        elif kind in ("pair_float", "pair_int"):
-            w = QWidget()
-            h = QHBoxLayout(w)
-            h.setContentsMargins(0, 0, 0, 0)
-            a, b = (_spin(kind == "pair_float", 100000), _spin(kind == "pair_float", 100000))
-            h.addWidget(a)
-            h.addWidget(QLabel("×"))
-            h.addWidget(b)
-            w.pair = (a, b)
-            for s in (a, b):
-                s.valueChanged.connect(lambda _v, k=key: self._edited(k))
-        else:
-            raise ValueError(kind)
-        w.kind = kind
+            return w
+        w = _spin(True, 100000)
+        if extra:
+            w.setToolTip(extra)
+        w.valueChanged.connect(lambda _v, k=key: self._edited(k))
+        return w
+
+    def _make_pair(self, key, kind):
+        """Two number boxes side by side (a sensor's width × height, say), as w.pair."""
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        a, b = (_spin(kind == "pair_float", 100000), _spin(kind == "pair_float", 100000))
+        h.addWidget(a)
+        h.addWidget(QLabel("×"))
+        h.addWidget(b)
+        w.pair = (a, b)
+        for s in (a, b):
+            s.valueChanged.connect(lambda _v, k=key: self._edited(k))
         return w
 
     def _enable_form(self, on: bool) -> None:
@@ -391,25 +440,16 @@ class PartEditor(QWidget):
             w = self.widgets[key]
             if kind not in ("ref", "ref?", "refs"):
                 continue
-            have = cur.get(key) or []
-            have = set(have) if isinstance(have, list) else {have}
-            names = [x["name"] for x in g.get(part, []) if not x.get("retired") or x["name"] in have]
-            if kind in ("ref", "ref?"):
-                w.blockSignals(True)
-                w.clear()
+            names = _choosable(g.get(part, []), cur.get(key))
+            w.blockSignals(True)
+            w.clear()
+            if kind == "refs":
+                _add_checkable(w, [y["name"] for y in g.get(part, []) if y["name"] in names])
+            else:
                 if kind == "ref?":
                     w.addItem(NONE)
                 w.addItems(names)
-                w.blockSignals(False)
-            elif kind == "refs":
-                w.blockSignals(True)
-                w.clear()
-                for x in [y for y in g.get(part, []) if y["name"] in names]:
-                    it = QListWidgetItem(x["name"])
-                    it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                    it.setCheckState(Qt.CheckState.Unchecked)
-                    w.addItem(it)
-                w.blockSignals(False)
+            w.blockSignals(False)
 
     def _show(self, row: int) -> None:
         if self._loading:
@@ -438,23 +478,27 @@ class PartEditor(QWidget):
         if x is None:
             return
         if self.part == "setups":
-            g = self.panel.gear
-            optic = next((o for o in g.get("optics", []) if o["name"] == x.get("optic")), {})
-            why = ""
-            if not x.get("camera"):
-                why = "Choose a camera first."
-            elif optic.get("kind") == "lens":
-                why = "Locking is for telescope setups: a lens is matched by its focal length."
-            set_applies(self.widgets["locked"], not why or bool(x.get("locked")), why)
-            used = set(x.get("accessories") or [])
-            has_wheel = any(a.get("kind") == "filter_wheel" and a["name"] in used for a in g.get("accessories", []))
-            set_applies(self.widgets["wheel"], has_wheel or bool(x.get("wheel")),
-                        "This setup has no filter wheel: tick one under Accessories (its type: Filter wheel).")
+            self._apply_setup_fields(x)
         elif self.part == "optics":
             for key in ("focal_min_mm", "focal_max_mm"):
                 if key in self.widgets:
                     set_applies(self.widgets[key], x.get("kind") == "lens" or bool(x.get(key)),
                                 "For zoom lenses only: Type is not lens.")
+
+    def _apply_setup_fields(self, x: dict) -> None:
+        """A setup's Locked (a telescope setup with a camera) and Filter wheel (one ticked under Accessories)."""
+        g = self.panel.gear
+        optic = next((o for o in g.get("optics", []) if o["name"] == x.get("optic")), {})
+        why = ""
+        if not x.get("camera"):
+            why = "Choose a camera first."
+        elif optic.get("kind") == "lens":
+            why = "Locking is for telescope setups: a lens is matched by its focal length."
+        set_applies(self.widgets["locked"], not why or bool(x.get("locked")), why)
+        used = set(x.get("accessories") or [])
+        has_wheel = any(a.get("kind") == "filter_wheel" and a["name"] in used for a in g.get("accessories", []))
+        set_applies(self.widgets["wheel"], has_wheel or bool(x.get("wheel")),
+                    "This setup has no filter wheel: tick one under Accessories (its type: Filter wheel).")
 
     def _set(self, w, kind, v, key) -> None:
         if kind in ("text",):
@@ -476,24 +520,9 @@ class PartEditor(QWidget):
             _set_pair(w, v)
 
     def _get(self, w, kind, key=None):
-        if kind == "text":
-            return w.text().strip()
-        if kind == "list":
-            return [p.strip() for p in w.text().split(";") if p.strip()]
-        if kind in ("choice", "choice?"):
-            return w.currentData() or ""
-        if kind == "ref":
-            return w.currentText() or None
-        if kind == "ref?":
-            t = w.currentText()
-            return None if t in ("", NONE) else t
-        if kind == "refs":
-            return [w.item(i).text() for i in range(w.count())
-                    if w.item(i).checkState() == Qt.CheckState.Checked]
-        if kind == "bool":
-            return w.isChecked()
-        if kind == "float":
-            return float(w.value()) or None
+        get = _GETTERS.get(kind)
+        if get is not None:
+            return get(w)
         a, b = w.pair
         vals = [a.value(), b.value()]
         if key == "range_nm":                  # [shortest, longest]; longest 0 = everything above
@@ -582,33 +611,31 @@ class PartEditor(QWidget):
         if x is None:
             self.derived.setText("")
             return
+        self.derived.setText(self._derived_text(x))
+        if x.get("source"):
+            self.source.setText(_source_text(x["source"]))
+
+    def _derived_text(self, x: dict) -> str:
+        """What the tools work out from this part's numbers, shown under its fields."""
         mod = self.panel.mod
         if self.part == "cameras" and mod:
-            p, s = mod.camera_pixel_um(x), mod.camera_sensor_mm(x)
-            bits = [f"pixel {p:.2f} µm" if p else "pixel size unknown",
-                    f"sensor {s[0]:.1f} × {s[1]:.1f} mm" if s else "sensor size unknown"]
-            self.derived.setText(", ".join(bits))
-        elif self.part == "optics":
-            f, a = x.get("focal_mm"), x.get("aperture_mm") or (
-                (x["focal_mm"] / x["f_number"]) if x.get("focal_mm") and x.get("f_number") else None)
-            self.derived.setText(f"f/{f / a:.1f}" if f and a else "")
-        elif self.part == "setups":
-            r = self.panel.resolve(x)
-            if r is None:
-                self.derived.setText("<i>Choose a camera and a telescope or lens.</i>")
-            else:
-                t = r.describe()
-                if r.zoom:
-                    t += f"<br>a zoom ({r.zoom[0]:.0f}-{r.zoom[1]:.0f} mm): each frame's EXIF focal length is used"
-                self.derived.setText(f"<b>{t}</b>")
-        elif self.part == "filters" and mod:
-            self.derived.setText(self._filter_summary(x))
-        else:
-            self.derived.setText("")
-        src = x.get("source")
-        if src:
-            links = " ; ".join(f'<a href="{u}">{u}</a>' if u.startswith("http") else u for u in src.split(" ; "))
-            self.source.setText(f"Numbers from: {links}")
+            return _camera_summary(mod, x)
+        if self.part == "optics":
+            return _optics_summary(x)
+        if self.part == "setups":
+            return self._setup_summary(x)
+        if self.part == "filters" and mod:
+            return self._filter_summary(x)
+        return ""
+
+    def _setup_summary(self, x: dict) -> str:
+        r = self.panel.resolve(x)
+        if r is None:
+            return "<i>Choose a camera and a telescope or lens.</i>"
+        t = r.describe()
+        if r.zoom:
+            t += f"<br>a zoom ({r.zoom[0]:.0f}-{r.zoom[1]:.0f} mm): each frame's EXIF focal length is used"
+        return f"<b>{t}</b>"
 
     def _filter_summary(self, x: dict) -> str:
         """What the filter passes and how much light: the numbers the tools use, nm (Å too for solar filters)."""
@@ -721,20 +748,32 @@ class PartEditor(QWidget):
             if r != QMessageBox.StandardButton.Yes:
                 return
         self.items().remove(x)
-        if self.part == "setups":
-            self.panel.gear["folders"] = {k: v for k, v in self.panel.gear.get("folders", {}).items() if v != x["name"]}
-        elif self.part in LISTED_IN:
-            for s in self.panel.gear.get("setups", []):
-                for k in LISTED_IN[self.part]:
-                    if x["name"] in (s.get(k) or []):
-                        kept = [a for a in s[k] if a != x["name"]]
-                        if kept:
-                            s[k] = kept
-                        else:
-                            s.pop(k, None)
+        _forget(self.panel.gear, self.part, x["name"])
         self.panel.mark_dirty()
         self.refresh()
         self.panel.parts_changed(self.part)
+
+
+def _forget(gear: dict, part: str, name: str) -> None:
+    """After a part is removed: a setup's folders no longer point at it, and a removed accessory (or
+    other listed part) leaves the setups' lists, the key going when its list empties."""
+    if part == "setups":
+        gear["folders"] = {k: v for k, v in gear.get("folders", {}).items() if v != name}
+        return
+    if part in LISTED_IN:
+        for s in gear.get("setups", []):
+            _drop_listed(s, LISTED_IN[part], name)
+
+
+def _drop_listed(setup: dict, keys, name: str) -> None:
+    """`name` taken out of the setup's lists under `keys`; a list it empties goes."""
+    for k in keys:
+        if name in (setup.get(k) or []):
+            kept = [a for a in setup[k] if a != name]
+            if kept:
+                setup[k] = kept
+            else:
+                setup.pop(k, None)
 
 
 def _set_ref(w, kind, v) -> None:
@@ -967,18 +1006,8 @@ class GearPanel(QWidget):
         """Offer the cameras and lenses or telescopes the newest runs saw that no setup of yours matches.
         rescan=False: the runs read last time, against the gear as it is now (redrawn only if the offers changed)."""
         if rescan:
-            self.seen = []
-            if self.mod is not None and hasattr(self.mod, "gear_offers") and self.library:
-                try:
-                    self.seen = gearseen.sightings(paths.processed_dir(Path(self.library)))
-                except Exception:  # noqa: BLE001 - an odd record must not stop the Gear tab
-                    self.seen = []
-        offers = []
-        if self.seen and self.mod is not None and hasattr(self.mod, "gear_offers"):
-            try:
-                offers = self.mod.gear_offers(self.gear, self.seen, self.dismissed)
-            except Exception:  # noqa: BLE001
-                offers = []
+            self.seen = self._sightings()
+        offers = self._offers_now()
         if not rescan and [o["key"] for o in offers] == [o["key"] for o in self.offers]:
             self.offers = offers
             return
@@ -994,22 +1023,44 @@ class GearPanel(QWidget):
         self.offers_lay.addWidget(WrapLabel("<b>Seen in your runs, not in your gear.</b> Add what you own: nothing "
                                             "changes until you press Add, and nothing is written until Save."))
         for o in self.offers[:MAX_OFFERS]:
-            row = QWidget()
-            h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.addWidget(WrapLabel(o["text"]), 1)
-            add = QPushButton("Add")
-            what = [f"{SINGULAR[p]}: {e['name']}" for p in ("cameras", "optics", "setups") for e in o["add"].get(p, [])]
-            add.setToolTip("Adds " + "; ".join(what) + (". Then type " + " and ".join(o["needs"]) if o["needs"] else ""))
-            add.clicked.connect(lambda _=False, o=o: self.add_offer(o))
-            later = QPushButton("Not now")
-            later.setToolTip("Hide this until AstroProc starts again")
-            later.clicked.connect(lambda _=False, o=o: self.dismiss_offer(o))
-            h.addWidget(add)
-            h.addWidget(later)
-            self.offers_lay.addWidget(row)
+            self.offers_lay.addWidget(self._offer_row(o))
         if len(self.offers) > MAX_OFFERS:
             self.offers_lay.addWidget(muted(f"and {len(self.offers) - MAX_OFFERS} more"))
+
+    def _sightings(self) -> list:
+        """The cameras and optics the newest runs in the library saw; [] when there is nothing to read."""
+        if self.mod is None or not hasattr(self.mod, "gear_offers") or not self.library:
+            return []
+        try:
+            return gearseen.sightings(paths.processed_dir(Path(self.library)))
+        except Exception:  # noqa: BLE001 - an odd record must not stop the Gear tab
+            return []
+
+    def _offers_now(self) -> list:
+        """The offers for the runs read last time, against the gear as it is now."""
+        if not self.seen or self.mod is None or not hasattr(self.mod, "gear_offers"):
+            return []
+        try:
+            return self.mod.gear_offers(self.gear, self.seen, self.dismissed)
+        except Exception:  # noqa: BLE001
+            return []
+
+    def _offer_row(self, o: dict) -> QWidget:
+        """One offer: its text with Add and Not now."""
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(WrapLabel(o["text"]), 1)
+        add = QPushButton("Add")
+        what = [f"{SINGULAR[p]}: {e['name']}" for p in ("cameras", "optics", "setups") for e in o["add"].get(p, [])]
+        add.setToolTip("Adds " + "; ".join(what) + (". Then type " + " and ".join(o["needs"]) if o["needs"] else ""))
+        add.clicked.connect(lambda _=False, o=o: self.add_offer(o))
+        later = QPushButton("Not now")
+        later.setToolTip("Hide this until AstroProc starts again")
+        later.clicked.connect(lambda _=False, o=o: self.dismiss_offer(o))
+        h.addWidget(add)
+        h.addWidget(later)
+        return row
 
     def add_offer(self, offer: dict) -> dict:
         """Add an offer's camera, lens or telescope and setup to your gear (unsaved), and show what was added."""
@@ -1159,3 +1210,23 @@ class GearPanel(QWidget):
         if r == QMessageBox.StandardButton.Save:
             return self.save()
         return r == QMessageBox.StandardButton.Discard
+
+
+def _ref_or_none(w):
+    t = w.currentText()
+    return None if t in ("", NONE) else t
+
+
+# A field's value read from its widget, by the field's kind; a pair of numbers is read in _get.
+_GETTERS = {
+    "text": lambda w: w.text().strip(),
+    "list": lambda w: [p.strip() for p in w.text().split(";") if p.strip()],
+    "choice": lambda w: w.currentData() or "",
+    "choice?": lambda w: w.currentData() or "",
+    "ref": lambda w: w.currentText() or None,
+    "ref?": _ref_or_none,
+    "refs": lambda w: [w.item(i).text() for i in range(w.count())
+                       if w.item(i).checkState() == Qt.CheckState.Checked],
+    "bool": lambda w: w.isChecked(),
+    "float": lambda w: float(w.value()) or None,
+}

@@ -125,22 +125,33 @@ def venv_python(folder: Path) -> Path:
     return folder / ".venv" / ("Scripts/python.exe" if IS_WINDOWS else "bin/python")
 
 
+def _custom_launcher(command: str, package: str | None) -> Launcher:
+    """The launcher setting's command: the tool's own exe as it is, else a Python to run the package with."""
+    argv = split_command(command)
+    if argv and argv[0].lower().endswith(".exe") and package and Path(argv[0]).stem.lower() == package.lower():
+        return Launcher(argv, "custom", f"custom: {command}")
+    return Launcher(argv + (["-m", package] if package else []), "custom", f"custom: {command}", python=argv)
+
+
+def _python_launcher(folder: Path, package: str) -> Launcher | None:
+    """The package run by the tool's .venv Python, else by the system's Python; None without either."""
+    vp = venv_python(folder)
+    if vp.exists():
+        return Launcher([str(vp), "-m", package], "venv", ".venv", python=[str(vp)])
+    py = system_python()
+    if not py:
+        return None
+    name = " ".join(Path(py[0]).name if i == 0 else a for i, a in enumerate(py))
+    return Launcher(py + ["-m", package], "py" if IS_WINDOWS else "python", f"{name} (no .venv)", python=py)
+
+
 def resolve_launcher(folder: Path, package: str | None, override: str = "") -> Launcher | None:
     if override.strip():
-        argv = split_command(override.strip())
-        if argv and argv[0].lower().endswith(".exe") and package and Path(argv[0]).stem.lower() == package.lower():
-            return Launcher(argv, "custom", f"custom: {override.strip()}")
-        return Launcher(argv + (["-m", package] if package else []), "custom",
-                        f"custom: {override.strip()}", python=argv)
+        return _custom_launcher(override.strip(), package)
     if package:
-        vp = venv_python(folder)
-        if vp.exists():
-            return Launcher([str(vp), "-m", package], "venv", ".venv", python=[str(vp)])
-        py = system_python()
-        if py:
-            name = " ".join(Path(py[0]).name if i == 0 else a for i, a in enumerate(py))
-            return Launcher(py + ["-m", package], "py" if IS_WINDOWS else "python",
-                            f"{name} (no .venv)", python=py)
+        found = _python_launcher(folder, package)
+        if found:
+            return found
     for exe in (folder / "dist" / f"{folder.name}.exe", folder / f"{folder.name}.exe"):
         if exe.exists():
             return Launcher([str(exe)], "exe", "frozen exe (script changes need a rebuild)")
@@ -480,12 +491,8 @@ def _cache_file() -> Path:
     return sub_dir("cache") / "tools.json"
 
 
-def discover(tools_dir: Path, overrides: dict[str, str] | None = None, force: bool = False,
-             progress=None) -> list[Tool]:
-    """All tools in tools_dir, probed in parallel (or from the cache when nothing changed)."""
-    overrides = overrides or {}
-    folders = find_tool_folders(tools_dir)
-    fp = fingerprint(tools_dir)
+def _cached_tools(tools_dir: Path, fp, force: bool) -> dict:
+    """The cached tools by name, when the cache is for these tools as they are now (and not forced)."""
     cache: dict = {}
     try:
         cache = json.loads(_cache_file().read_text(encoding="utf-8"))
@@ -493,13 +500,28 @@ def discover(tools_dir: Path, overrides: dict[str, str] | None = None, force: bo
         cache = {}
     usable = (not force and cache.get("version") == CACHE_VERSION and cache.get("fingerprint") == fp
               and cache.get("tools_dir") == str(tools_dir))
-    cached = {t["name"]: t for t in cache.get("tools", [])} if usable else {}
+    return {t["name"]: t for t in cache.get("tools", [])} if usable else {}
+
+
+def _cache_fits(c: dict | None, launcher) -> bool:
+    """Whether a tool's cached answer can be used: it was asked with the same command and had no error."""
+    return bool(c and launcher and c.get("launcher") and c["launcher"].get("argv") == launcher.argv
+                and not c.get("error"))
+
+
+def discover(tools_dir: Path, overrides: dict[str, str] | None = None, force: bool = False,
+             progress=None) -> list[Tool]:
+    """All tools in tools_dir, probed in parallel (or from the cache when nothing changed)."""
+    overrides = overrides or {}
+    folders = find_tool_folders(tools_dir)
+    fp = fingerprint(tools_dir)
+    cached = _cached_tools(tools_dir, fp, force)
 
     def one(entry):
         name, folder, pkg = entry
         launcher = resolve_launcher(folder, pkg, overrides.get(name, ""))
         c = cached.get(name)
-        if c and launcher and c.get("launcher") and c["launcher"].get("argv") == launcher.argv and not c.get("error"):
+        if _cache_fits(c, launcher):
             return Tool.from_cache(c, launcher)
         if progress:
             progress(f"Asking {name} what it can do ...")

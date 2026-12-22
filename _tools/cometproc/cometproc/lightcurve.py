@@ -48,39 +48,13 @@ def _finite(x) -> bool:
 def night_rows(comet_dir: Path) -> tuple[list[dict], list[str]]:
     """One row per night with science results (its newest such run folder), and notes on nights
     left out."""
-    from astrocore.sessions import run_folders
     rows, notes = [], []
     for base in _night_bases(comet_dir):
-        runs = [f for f in reversed(run_folders(base)) if (f / "finished" / "science.json").exists()]
-        if not runs:
-            notes.append(f"{base.name}: no science results (finish stage not run)")
+        found = _night_results(base)
+        if isinstance(found, str):
+            notes.append(found)
             continue
-        f = runs[0]
-        try:
-            sci = json.loads((f / "finished" / "science.json").read_text(encoding="utf-8"))
-            loc = json.loads((f / "locate.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            notes.append(f"{base.name}: unreadable results in {f.name} ({e})")
-            continue
-        sky = loc.get("sky") or {}
-        phot = sci.get("photometry") or None
-        row = {"night": base.name, "run_folder": f.name, "utc": sky.get("utc_reference"),
-               "designation": sky.get("designation"), "r_au": sci.get("r_au"), "delta_au": sci.get("delta_au"),
-               "phase_deg": sci.get("phase_angle_deg"), "m1": None, "m1_error": None, "m1_aperture_arcsec": None,
-               "zero_point": None, "zp_scatter": None, "zp_stars": None, "mags": {}, "afrho": {},
-               "notes": list(sci.get("notes") or [])}
-        if phot:
-            row.update(zero_point=phot.get("zero_point"), zp_scatter=phot.get("zp_scatter"),
-                       zp_stars=phot.get("stars"), m1=phot.get("m1_estimate"),
-                       m1_aperture_arcsec=phot.get("m1_aperture_arcsec"))
-            for a in phot.get("apertures") or []:
-                if _finite(a.get("mag_v")):
-                    row["mags"][a["aperture"]] = {"mag": a["mag_v"], "error": a.get("error"),
-                                                  "radius_arcsec": a.get("radius_arcsec"), "rho_km": a.get("rho_km")}
-                if a.get("afrho_cm") and a["aperture"].endswith(" km"):
-                    row["afrho"][a["aperture"]] = a["afrho_cm"]
-                if row["m1"] is not None and a.get("radius_arcsec") == row["m1_aperture_arcsec"]:
-                    row["m1_error"] = a.get("error")
+        row = _night_row(base, *found)
         if row["m1"] is None:
             why = "; ".join(row["notes"]) or "no photometry"
             notes.append(f"{base.name}: no magnitude ({why})")
@@ -89,6 +63,52 @@ def night_rows(comet_dir: Path) -> tuple[list[dict], list[str]]:
             continue
         rows.append(row)
     return rows, notes
+
+
+def _night_results(base: Path) -> tuple[Path, dict, dict] | str:
+    """The night's newest run folder with science results, its science.json and locate.json, or
+    the note on why the night is left out."""
+    from astrocore.sessions import run_folders
+    runs = [f for f in reversed(run_folders(base)) if (f / "finished" / "science.json").exists()]
+    if not runs:
+        return f"{base.name}: no science results (finish stage not run)"
+    f = runs[0]
+    try:
+        sci = json.loads((f / "finished" / "science.json").read_text(encoding="utf-8"))
+        loc = json.loads((f / "locate.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return f"{base.name}: unreadable results in {f.name} ({e})"
+    return f, sci, loc
+
+
+def _night_row(base: Path, f: Path, sci: dict, loc: dict) -> dict:
+    """The night's row from its science and locate results."""
+    sky = loc.get("sky") or {}
+    phot = sci.get("photometry") or None
+    row = {"night": base.name, "run_folder": f.name, "utc": sky.get("utc_reference"),
+           "designation": sky.get("designation"), "r_au": sci.get("r_au"), "delta_au": sci.get("delta_au"),
+           "phase_deg": sci.get("phase_angle_deg"), "m1": None, "m1_error": None, "m1_aperture_arcsec": None,
+           "zero_point": None, "zp_scatter": None, "zp_stars": None, "mags": {}, "afrho": {},
+           "notes": list(sci.get("notes") or [])}
+    if phot:
+        _add_photometry(row, phot)
+    return row
+
+
+def _add_photometry(row: dict, phot: dict) -> None:
+    """Put the night's photometry into its row: zero point, total magnitude, each aperture's V
+    magnitude and Afρ."""
+    row.update(zero_point=phot.get("zero_point"), zp_scatter=phot.get("zp_scatter"),
+               zp_stars=phot.get("stars"), m1=phot.get("m1_estimate"),
+               m1_aperture_arcsec=phot.get("m1_aperture_arcsec"))
+    for a in phot.get("apertures") or []:
+        if _finite(a.get("mag_v")):
+            row["mags"][a["aperture"]] = {"mag": a["mag_v"], "error": a.get("error"),
+                                          "radius_arcsec": a.get("radius_arcsec"), "rho_km": a.get("rho_km")}
+        if a.get("afrho_cm") and a["aperture"].endswith(" km"):
+            row["afrho"][a["aperture"]] = a["afrho_cm"]
+        if row["m1"] is not None and a.get("radius_arcsec") == row["m1_aperture_arcsec"]:
+            row["m1_error"] = a.get("error")
 
 
 def fit_law(rows: list[dict], n_fixed: float = 4.0, min_nights: int = 3) -> dict:

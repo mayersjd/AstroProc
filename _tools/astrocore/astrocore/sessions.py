@@ -179,17 +179,29 @@ def find_targets(root: Path, gen: dict) -> list[Path]:
     (general.target_mode "any": every top-level folder with raw files)."""
     if is_target_root(root, gen):
         return [root] if raw_files(root, 1) else []
-    found = []
     if gen.get("target_mode", "catalogue") == "any":
-        for d in sorted(os.listdir(root)):
-            p = root / d
-            if not p.is_dir() or _skip_dir(d, gen) or _excluded(d, gen):
-                continue
-            if is_calibration_name(d) and gen.get("calibration_auto_dirs", True) and not is_target_name(d, gen):
-                continue
-            if raw_files(p, 1):
-                found.append(p)
-        return found
+        return _any_targets(root, gen)
+    return _named_targets(root, gen)
+
+
+def _any_targets(root: Path, gen: dict) -> list[Path]:
+    """target_mode "any": every top-level folder with raw files, except calibration folders that aren't
+    also named as targets."""
+    found = []
+    for d in sorted(os.listdir(root)):
+        p = root / d
+        if not p.is_dir() or _skip_dir(d, gen) or _excluded(d, gen):
+            continue
+        if is_calibration_name(d) and gen.get("calibration_auto_dirs", True) and not is_target_name(d, gen):
+            continue
+        if raw_files(p, 1):
+            found.append(p)
+    return found
+
+
+def _named_targets(root: Path, gen: dict) -> list[Path]:
+    """The top-most folders under root named as targets that hold raw files (not looking inside them)."""
+    found = []
     for dirpath, dirs, _ in os.walk(root):
         keep = []
         for d in sorted(dirs):

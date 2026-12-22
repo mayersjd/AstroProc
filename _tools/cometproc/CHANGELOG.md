@@ -1,5 +1,93 @@
 # Changelog
 
+## 0.29.40
+
+- Split drawing and labelling the curves, and loading the label font, out of drawing the dust tail model; it draws the same picture (#104).
+
+## 0.29.39
+
+- Split the stretched looks, writing one look and the tail pictures out of making the finished pictures; it makes the same pictures (#104).
+
+## 0.29.38
+
+- Split the trailing check and the soft or faint checks out of grading a comet frame; it grades the same frames (#104).
+
+## 0.29.37
+
+- Split the check of a guided match and the unguided match out of matching stars between two frames; it matches the same frames (#104).
+
+## 0.29.36
+
+- Split the sky check's per-frame look at where the comet is; it keeps, re-finds and drops the same frames (#104).
+
+## 0.29.35
+
+- Split the copy of an earlier run's records when a comet run reuses its stages; it copies the same files (#104).
+
+## 0.29.34
+
+- Internal: the sky check's first plate-solve hint and each frame's solve have their own helpers, with no change in the solves (part of #104).
+
+## 0.29.33
+
+- Internal: the inventory grades each light in its own helper, with no change in which lights are rejected or their notes (part of #104).
+
+## 0.29.32
+
+- Internal: the animation's frame cropping and per-frame colour balancing each have their own helper, with no change in the animation (part of #104).
+
+## 0.29.31
+
+- Internal: each frame's star and comet transforms are worked out in their own helper, with no change in the frame list (part of #104).
+
+## 0.29.30
+
+- Internal: the comet photometry's total magnitude estimate is its own helper, with no change in the results (part of #104).
+
+## 0.29.29
+
+- Internal: the science step's cache folders and its check that the dust-tail model can run each have their own helper, with no change in the results (part of #104).
+
+## 0.29.28
+
+- Split the removal of detections that stay put on the sensor into smaller steps; it removes the same (#104).
+
+## 0.29.27
+
+- Split the comet chart's lines and the compare sheet into smaller steps; they come out the same (#104).
+
+## 0.29.26
+
+- Split the lightcurve command into smaller steps; it runs the same (#104).
+
+## 0.29.25
+
+- Split the batch rotation smoothing into smaller steps; it smooths the same (#104).
+
+## 0.29.24
+
+- Split how the sky checks' results are taken into smaller steps; they are taken the same (#104).
+
+## 0.29.23
+
+- Split the frames' brightness scaling from the coma ring into smaller steps; it scales the same (#104).
+
+## 0.29.22
+
+- Split the choice of the comet's star system into smaller steps; it picks the same (#104).
+
+## 0.29.21
+
+- Split the tail time series step into smaller helpers (no change in behaviour).
+
+## 0.29.20
+
+- Split the finish step's crop around the comet into smaller helpers (no change in behaviour).
+
+## 0.29.19
+
+- Split the light curve's night table builder into smaller helpers (no change in behaviour).
+
 ## 0.29.18
 
 - The photometric zero point from catalogue stars is split into smaller helpers. Results are unchanged.

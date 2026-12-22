@@ -58,6 +58,54 @@ class _State:
         return {s["key"]: s.get("default") for s in self.tool.settings}
 
 
+def _filter_matches(it: QTreeWidgetItem, key: str, text: str) -> bool:
+    """A setting's row matches the filter's text by its key, its name or what it does."""
+    return (not text or text in key.lower() or text in it.text(0).lower()
+            or text in (it.text(3) or "").lower())
+
+
+def _filter_section(sec: QTreeWidgetItem, text: str, only: bool, changed: set) -> int:
+    """Hide a section's settings that the filter leaves out, and the section when none is left; how many show."""
+    visible = 0
+    for j in range(sec.childCount()):
+        it = sec.child(j)
+        key = it.data(0, Qt.ItemDataRole.UserRole)
+        show = _filter_matches(it, key, text) and (not only or key in changed)
+        it.setHidden(not show)
+        visible += show
+    sec.setHidden(visible == 0)
+    return visible
+
+
+def _not_editable(tool) -> str:
+    """Why the Settings tab can't edit this tool's settings, or "" when it can."""
+    if not tool:
+        return "Pick a tool on the left."
+    if not tool.ok:
+        return f"{tool_title(tool)} can't run yet: see the Run tab."
+    if not tool.settings:
+        return f"{tool_title(tool)} has no settings to edit."
+    return ""
+
+
+
+def _show_value(ed, v, spec: dict) -> None:
+    """Show value v in a setting's editor (a check box, a list of choices or a text box), as when it was made."""
+    if isinstance(ed, QCheckBox):
+        ed.setChecked(bool(v))
+        ed.setText("Yes" if v else "No")
+    elif isinstance(ed, QComboBox):
+        idx = next((i for i in range(ed.count()) if ed.itemData(i) == v), -1)
+        if idx < 0:
+            ed.addItem(P.format_value(v), v)
+            idx = ed.count() - 1
+        ed.setCurrentIndex(idx)
+    elif isinstance(ed, QLineEdit):
+        ed.setText(P.format_value(v, spec.get("type") or ""))
+        ed.setCursorPosition(0)
+        ed.setStyleSheet("")
+        ed.setToolTip(ed.text() if len(ed.text()) > 30 else "")
+
 class SettingsPanel(QWidget):
     changed = Signal(str)            # tool name
 
@@ -152,13 +200,7 @@ class SettingsPanel(QWidget):
     # ---------------------------------------------------------------- public
     def set_tool(self, tool: Tool | None) -> None:
         self.tool = tool
-        why = ""
-        if not tool:
-            why = "Pick a tool on the left."
-        elif not tool.ok:
-            why = f"{tool_title(tool)} can't run yet: see the Run tab."
-        elif not tool.settings:
-            why = f"{tool_title(tool)} has no settings to edit."
+        why = _not_editable(tool)
         self._set_enabled(not why, why)
         if not tool or not tool.ok:
             self.tree.clear()
@@ -172,6 +214,13 @@ class SettingsPanel(QWidget):
             self._show_empty(f"{tool_title(tool)} has no settings to edit here. Its options are in the Run tab.")
         else:
             self._show_empty("")
+        st = self._state_for(tool)
+        self._fill_profiles(st)
+        self._build_tree(st)
+
+    def _state_for(self, tool: Tool):
+        """The tool's editing state: the one kept for it, or a new one (keeping unsaved edits across a
+        tool reload)."""
         st = self.states.get(tool.name)
         if st is None or st.tool is not tool:
             old = st
@@ -182,8 +231,7 @@ class SettingsPanel(QWidget):
                     if k in st.values:
                         st.values[k] = v
                 st.dirty = True
-        self._fill_profiles(st)
-        self._build_tree(st)
+        return st
 
     def config_for(self, tool: Tool):
         """(profile label, config dict or None, has unsaved edits, problems) for a run of this tool."""
@@ -369,20 +417,7 @@ class SettingsPanel(QWidget):
         spec = next((x for x in st.tool.settings if x["key"] == key), {})
         self._loading = True
         try:
-            if isinstance(ed, QCheckBox):
-                ed.setChecked(bool(v))
-                ed.setText("Yes" if v else "No")
-            elif isinstance(ed, QComboBox):
-                idx = next((i for i in range(ed.count()) if ed.itemData(i) == v), -1)
-                if idx < 0:
-                    ed.addItem(P.format_value(v), v)
-                    idx = ed.count() - 1
-                ed.setCurrentIndex(idx)
-            elif isinstance(ed, QLineEdit):
-                ed.setText(P.format_value(v, spec.get("type") or ""))
-                ed.setCursorPosition(0)
-                ed.setStyleSheet("")
-                ed.setToolTip(ed.text() if len(ed.text()) > 30 else "")
+            _show_value(ed, v, spec)
         finally:
             self._loading = False
         st.dirty = True
@@ -400,22 +435,30 @@ class SettingsPanel(QWidget):
             cb.toggled.connect(lambda v, k=key, c=cb: (c.setText("Yes" if v else "No"), self._edited(k, v)))
             return cb
         if choices:
-            box = QComboBox()
-            box.setEditable(False)
-            for c in choices:
-                box.addItem(P.format_value(c), c)
-            idx = next((i for i, c in enumerate(choices) if c == value), -1)
-            if idx < 0 and value is not None:
-                box.addItem(P.format_value(value), value)
-                idx = box.count() - 1
-            box.setCurrentIndex(max(idx, 0))
-            box.currentIndexChanged.connect(lambda i, k=key, b=box: self._edited(k, b.itemData(i)))
-            return box
+            return self._choice_box(key, choices, value)
+        return self._text_box(key, typ, s.get("default"), value)
+
+    def _choice_box(self, key: str, choices, value) -> QComboBox:
+        """A setting's list of choices, showing value (added when it isn't one of them)."""
+        box = QComboBox()
+        box.setEditable(False)
+        for c in choices:
+            box.addItem(P.format_value(c), c)
+        idx = next((i for i, c in enumerate(choices) if c == value), -1)
+        if idx < 0 and value is not None:
+            box.addItem(P.format_value(value), value)
+            idx = box.count() - 1
+        box.setCurrentIndex(max(idx, 0))
+        box.currentIndexChanged.connect(lambda i, k=key, b=box: self._edited(k, b.itemData(i)))
+        return box
+
+    def _text_box(self, key: str, typ: str, default, value) -> QLineEdit:
+        """A setting's text box, showing value; "(none)" in it when the setting may be empty."""
         le = QLineEdit(P.format_value(value, typ))
         # a long value (a list of targets) shows from its start, not its end, and whole in the tooltip
         le.setCursorPosition(0)
         le.setToolTip(le.text() if len(le.text()) > 30 else "")
-        if "null" in typ or s.get("default") is None:
+        if "null" in typ or default is None:
             le.setPlaceholderText("(none)")
         le.editingFinished.connect(lambda k=key, w=le: self._text_edited(k, w))
         return le
@@ -471,21 +514,13 @@ class SettingsPanel(QWidget):
         only = self.only_changed.isChecked()
         st = self.states.get(self.tool.name) if self.tool else None
         changed = set(P.overrides_only(st.values, st.tool.settings)) if st else set()
-        shown = 0
-        for i in range(self.tree.topLevelItemCount()):
-            sec = self.tree.topLevelItem(i)
-            visible = 0
-            for j in range(sec.childCount()):
-                it = sec.child(j)
-                key = it.data(0, Qt.ItemDataRole.UserRole)
-                show = (not text or text in key.lower() or text in it.text(0).lower()
-                        or text in (it.text(3) or "").lower()) and (not only or key in changed)
-                it.setHidden(not show)
-                visible += show
-            sec.setHidden(visible == 0)
-            shown += visible
+        shown = sum(_filter_section(self.tree.topLevelItem(i), text, only, changed)
+                    for i in range(self.tree.topLevelItemCount()))
         total = sum(self.tree.topLevelItem(i).childCount() for i in range(self.tree.topLevelItemCount()))
         self.shown_lab.setText(f"{shown} of {total} shown" if (text or only) and total else "")   # (#486)
+        self._show_no_match(text, only, shown)
+
+    def _show_no_match(self, text: str, only: bool, shown: int) -> None:
         if text and not shown:
             self.no_match.set_text(f"No setting matches “{self.filter.text().strip()}”. Try part of its name or "
                                    f"of what it does, or clear the filter.")
@@ -600,17 +635,8 @@ class SettingsPanel(QWidget):
         fn, _ = QFileDialog.getOpenFileName(self, "Import settings", str(st.tool.folder), "JSON (*.json)")
         if not fn:
             return
-        try:
-            cfg = json.loads(Path(fn).read_text(encoding="utf-8"))
-            if not isinstance(cfg, dict):
-                raise ValueError("not a JSON object")
-        except (OSError, ValueError) as e:
-            QMessageBox.warning(self, "Import profile", f"Couldn't read {fn}:\n{e}")
-            return
-        meant = cfg.get("_tool")
-        if isinstance(meant, str) and meant != st.tool.name and QMessageBox.question(
-                self, "Import profile", f"{Path(fn).name} holds settings for {meant}, not {tool_title(st.tool)} "
-                                        f"({st.tool.name}). Import it anyway?") != QMessageBox.StandardButton.Yes:
+        cfg = self._read_import(fn)
+        if cfg is None or not self._import_for_this_tool(fn, cfg, st):
             return
         flat, bad, unknown = P.check_config(cfg, st.tool.settings)
         if bad:                        # checked before it's used: a run would fail on it, or do something else
@@ -641,6 +667,24 @@ class SettingsPanel(QWidget):
         if unknown:
             QMessageBox.information(self, "Import profile", "These keys aren't settings of the tool and were left out:\n"
                                     + "\n".join(unknown))
+
+    def _read_import(self, fn: str) -> dict | None:
+        """The settings file's contents, or None after saying why it can't be read."""
+        try:
+            cfg = json.loads(Path(fn).read_text(encoding="utf-8"))
+            if not isinstance(cfg, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Import profile", f"Couldn't read {fn}:\n{e}")
+            return None
+        return cfg
+
+    def _import_for_this_tool(self, fn: str, cfg: dict, st) -> bool:
+        """Whether to go on: the file is for this tool, or you said to import another tool's settings anyway."""
+        meant = cfg.get("_tool")
+        return not (isinstance(meant, str) and meant != st.tool.name and QMessageBox.question(
+            self, "Import profile", f"{Path(fn).name} holds settings for {meant}, not {tool_title(st.tool)} "
+                                    f"({st.tool.name}). Import it anyway?") != QMessageBox.StandardButton.Yes)
 
     def export_file(self) -> None:
         """These settings as a file (#226): the profile's file, marked with the tool, for Import… elsewhere."""

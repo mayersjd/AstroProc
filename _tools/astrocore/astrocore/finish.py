@@ -125,31 +125,8 @@ def deband(rgb: np.ndarray, valid: np.ndarray, scale: float = 48.0, threshold: f
         ok = valid & (np.abs(hp) < 3 * sig)
         hps.append(np.where(ok, hp, 0.0).ravel())
         oks.append(ok.ravel())
-
-    def line_means(k, g):
-        n = np.bincount(groups[g], weights=oks[k].astype(np.float64))
-        sm = np.bincount(groups[g], weights=hps[k])
-        m = np.where(n > 0, sm / np.maximum(n, 1), 0.0)
-        return m, n
-
-    def spread(k, g):
-        m, n = line_means(k, g)
-        good = n >= 200
-        z = m[good] * np.sqrt(n[good])                 # in units of the per-pixel scatter
-        return float(np.std(z)) if good.sum() > 20 else 0.0
     for name in ("rows", "columns"):
-        worst = None
-        offs = []
-        for k in range(3):
-            # a channel whose diagonals can't be measured (too few usable pixels along them, as in the red
-            # and blue of a small colour-camera stack) has no yardstick, so it is left out of the decision
-            # rather than compared with nothing (#459)
-            d, a = spread(k, "diag"), spread(k, "anti")
-            if d > 0 and a > 0:
-                ratio = spread(k, name) / (0.5 * (d + a))
-                worst = ratio if worst is None else max(worst, ratio)
-            m, n = line_means(k, name)
-            offs.append(np.where(n >= 0.25 * (w if name == "rows" else h), m, 0.0))
+        worst, offs = _line_banding(groups, hps, oks, name, w if name == "rows" else h)
         info[f"{name}_ratio"] = None if worst is None else round(worst, 2)     # None: not measured
         if worst is not None and worst > threshold:
             for k in range(3):
@@ -165,6 +142,41 @@ def deband(rgb: np.ndarray, valid: np.ndarray, scale: float = 48.0, threshold: f
                 out, loc = _deband_local(out, valid, name, scale, threshold)
                 info[f"{name}_local"] = loc
     return out, info
+
+
+def _line_means(group: np.ndarray, hp: np.ndarray, ok: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Each line's mean fine detail (0 where it has no usable pixel) and its usable pixels."""
+    n = np.bincount(group, weights=ok.astype(np.float64))
+    sm = np.bincount(group, weights=hp)
+    return np.where(n > 0, sm / np.maximum(n, 1), 0.0), n
+
+
+def _line_spread(group: np.ndarray, hp: np.ndarray, ok: np.ndarray) -> float:
+    """How much the lines' means differ, in units of the per-pixel scatter (0 with 20 lines or fewer
+    of 200 usable pixels)."""
+    m, n = _line_means(group, hp, ok)
+    good = n >= 200
+    z = m[good] * np.sqrt(n[good])
+    return float(np.std(z)) if good.sum() > 20 else 0.0
+
+
+def _line_banding(groups: dict, hps: list, oks: list, name: str, length: int) -> tuple[float | None, list]:
+    """deband's measurement along rows or columns: the worst channel's spread against the diagonals'
+    (None when no channel's diagonals can be measured), and each channel's line offsets (lines with
+    a quarter of their length usable)."""
+    worst = None
+    offs = []
+    for k in range(3):
+        # a channel whose diagonals can't be measured (too few usable pixels along them, as in the red
+        # and blue of a small colour-camera stack) has no yardstick, so it is left out of the decision
+        # rather than compared with nothing (#459)
+        d, a = _line_spread(groups["diag"], hps[k], oks[k]), _line_spread(groups["anti"], hps[k], oks[k])
+        if d > 0 and a > 0:
+            ratio = _line_spread(groups[name], hps[k], oks[k]) / (0.5 * (d + a))
+            worst = ratio if worst is None else max(worst, ratio)
+        m, n = _line_means(groups[name], hps[k], oks[k])
+        offs.append(np.where(n >= 0.25 * length, m, 0.0))
+    return worst, offs
 
 
 def _deband_local(rgb: np.ndarray, valid: np.ndarray, name: str, scale: float, threshold: float,
@@ -183,35 +195,17 @@ def _deband_local(rgb: np.ndarray, valid: np.ndarray, name: str, scale: float, t
     sx, sy = (sig_along / d, 0.3) if name == "rows" else (0.3, sig_along / d)
     ax, ay = (0.3, scale / 4) if name == "rows" else (scale / 4, 0.3)
     hs, ws = small[1], small[0]
-    rot = cv2.getRotationMatrix2D((ws / 2, hs / 2), 45, 1.0)
-
-    def windowed(a, ok):
-        num = cv2.GaussianBlur(a, (0, 0), sigmaX=sx, sigmaY=sy)
-        den = cv2.GaussianBlur(ok, (0, 0), sigmaX=sx, sigmaY=sy)
-        return num / np.maximum(den, 1e-3), den
-
+    geo = {"shrink": shrink, "grow": grow, "window": (sx, sy), "across": (ax, ay),
+           "rot": cv2.getRotationMatrix2D((ws / 2, hs / 2), 45, 1.0), "size": (ws, hs)}
     loc = {"applied": False, "window_px": round(sig_along, 1), "ratio": []}
     out = rgb.copy()
     for _ in range(passes):
         worst, fields = 0.0, []
         for k in range(3):
-            ch = out[..., k]
-            hp = ch - cv2.GaussianBlur(ch, (0, 0), scale)
-            sig = _stars.robust_noise(np.where(valid, ch, np.nan)) or 1e-9
-            ok = (valid & (np.abs(hp) < 3 * sig)).astype(np.float32)
-            a = shrink((hp * ok).astype(np.float32))
-            ok = shrink(ok)
-            f, den = windowed(a, ok)
-            f[den < 0.1] = 0
-            # only line-to-line changes: what varies slowly across the lines is sky, not banding
-            f = f - cv2.GaussianBlur(f, (0, 0), sigmaX=ax, sigmaY=ay)
-            fields.append(grow(f))
-            # the yardstick: the same windowed measurement along the diagonals
-            fr, denr = windowed(cv2.warpAffine(a, rot, (ws, hs)), cv2.warpAffine(ok, rot, (ws, hs)))
-            good, goodr = den > 0.5, denr > 0.5
-            if good.sum() > 1000 and goodr.sum() > 1000:
-                worst = max(worst, float(np.std(f[good])) /
-                            (float(np.std((fr - cv2.GaussianBlur(fr, (0, 0), sigmaX=ax, sigmaY=ay))[goodr])) or 1e-9))
+            field, ratio = _local_band_field(out[..., k], valid, scale, geo)
+            fields.append(field)
+            if ratio is not None:
+                worst = max(worst, ratio)
         loc["ratio"].append(round(worst, 2))
         if worst <= threshold:
             break
@@ -219,6 +213,40 @@ def _deband_local(rgb: np.ndarray, valid: np.ndarray, name: str, scale: float, t
             out[..., k] = np.where(valid, out[..., k] - fields[k], out[..., k])
         loc["applied"] = True
     return out, loc
+
+
+def _windowed(a: np.ndarray, ok: np.ndarray, window) -> tuple[np.ndarray, np.ndarray]:
+    """The mean of a over the usable pixels ok in a Gaussian window (sigmaX, sigmaY), and their weight."""
+    import cv2
+    sx, sy = window
+    num = cv2.GaussianBlur(a, (0, 0), sigmaX=sx, sigmaY=sy)
+    den = cv2.GaussianBlur(ok, (0, 0), sigmaX=sx, sigmaY=sy)
+    return num / np.maximum(den, 1e-3), den
+
+
+def _local_band_field(ch: np.ndarray, valid: np.ndarray, scale: float, geo: dict):
+    """One channel's windowed line offsets (full size) and how much they stand out from the same
+    measurement along the diagonals (None when either can't be measured on 1000 pixels)."""
+    import cv2
+    ax, ay = geo["across"]
+    hp = ch - cv2.GaussianBlur(ch, (0, 0), scale)
+    sig = _stars.robust_noise(np.where(valid, ch, np.nan)) or 1e-9
+    ok = (valid & (np.abs(hp) < 3 * sig)).astype(np.float32)
+    a = geo["shrink"]((hp * ok).astype(np.float32))
+    ok = geo["shrink"](ok)
+    f, den = _windowed(a, ok, geo["window"])
+    f[den < 0.1] = 0
+    # only line-to-line changes: what varies slowly across the lines is sky, not banding
+    f = f - cv2.GaussianBlur(f, (0, 0), sigmaX=ax, sigmaY=ay)
+    # the yardstick: the same windowed measurement along the diagonals
+    fr, denr = _windowed(cv2.warpAffine(a, geo["rot"], geo["size"]), cv2.warpAffine(ok, geo["rot"], geo["size"]),
+                         geo["window"])
+    good, goodr = den > 0.5, denr > 0.5
+    ratio = None
+    if good.sum() > 1000 and goodr.sum() > 1000:
+        ratio = float(np.std(f[good])) / (float(np.std((fr - cv2.GaussianBlur(fr, (0, 0), sigmaX=ax, sigmaY=ay))[goodr]))
+                                          or 1e-9)
+    return geo["grow"](f), ratio
 
 
 # --------------------------------------------------------------------------- background (built in)
@@ -245,19 +273,7 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
     h, w = rgb.shape[:2]
     c = max(8, int(round(w / cells)))
     gh, gw = h // c, w // c
-    lum = rgb.mean(axis=2)
-    ys, xs, vals = [], [], []
-    for i in range(gh):
-        for j in range(gw):
-            sl = (slice(i * c, (i + 1) * c), slice(j * c, (j + 1) * c))
-            v = valid[sl]
-            if v.mean() < 0.9:
-                continue
-            ys.append((i + 0.5) * c)
-            xs.append((j + 0.5) * c)
-            vals.append([float(np.median(rgb[sl][..., k][v[...]])) for k in range(3)] +
-                        [float(np.median(lum[sl][v]))])
-    ys, xs, vals = np.array(ys), np.array(xs), np.array(vals)
+    ys, xs, vals = _sky_cells(rgb, valid, c, gh, gw)
     if len(vals) < 12:
         flat = np.median(rgb[valid], axis=0)
         return {"model": np.broadcast_to(flat, rgb.shape).astype(np.float32), "cells": (ys, xs, None),
@@ -281,13 +297,7 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
     # brighter than any nebula-free cell elsewhere, and a global cut would throw that side out.
     # Start from the darker cells of each band across the frame (left to right and top to bottom),
     # settle a plane, then the full degree from where the plane left off.
-    keep = np.zeros(len(lv), bool)
-    for coord, size in ((xs, w), (ys, h)):
-        band = np.minimum((coord / size * 4).astype(int), 3)
-        for b in range(4):
-            m = band == b
-            if m.sum():
-                keep |= m & (lv <= np.percentile(lv[m], sky_percentile))
+    keep = _dark_start(ys, xs, lv, h, w, sky_percentile)
     keep = settle(_poly(ys, xs, h, w, 1), keep)
     a = _poly(ys, xs, h, w, degree)
     keep = settle(a, keep)
@@ -314,6 +324,38 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
         out["model"] = model
         out["colour_detail"] = cd
     return out
+
+
+def _sky_cells(rgb: np.ndarray, valid: np.ndarray, c: int, gh: int, gw: int):
+    """The gh x gw cells of c pixels that are at least 90 % valid: their centres (ys, xs) and the
+    median of each colour and of the luminance (vals, one row of four per cell)."""
+    lum = rgb.mean(axis=2)
+    ys, xs, vals = [], [], []
+    for i in range(gh):
+        for j in range(gw):
+            sl = (slice(i * c, (i + 1) * c), slice(j * c, (j + 1) * c))
+            v = valid[sl]
+            if v.mean() < 0.9:
+                continue
+            ys.append((i + 0.5) * c)
+            xs.append((j + 0.5) * c)
+            vals.append([float(np.median(rgb[sl][..., k][v[...]])) for k in range(3)] +
+                        [float(np.median(lum[sl][v]))])
+    return np.array(ys), np.array(xs), np.array(vals)
+
+
+def _dark_start(ys: np.ndarray, xs: np.ndarray, lv: np.ndarray, h: int, w: int,
+                sky_percentile: float) -> np.ndarray:
+    """The cells to start the sky fit from: the darker ones of each quarter of the frame, left to
+    right and top to bottom."""
+    keep = np.zeros(len(lv), bool)
+    for coord, size in ((xs, w), (ys, h)):
+        band = np.minimum((coord / size * 4).astype(int), 3)
+        for b in range(4):
+            m = band == b
+            if m.sum():
+                keep |= m & (lv <= np.percentile(lv[m], sky_percentile))
+    return keep
 
 
 def _colour_detail(model: np.ndarray, vals: np.ndarray, at_cells: np.ndarray, ys, xs, keep, c: int,
@@ -381,6 +423,20 @@ def find_graxpert(fs: dict, library: Path | None) -> str | None:
     return None
 
 
+def _graxpert_command(cmdline: list[str], td: Path, cmd: str, timeout_s: int) -> tuple[Path | None, str | None]:
+    """Run GraXpert; (the file it wrote, None) or (None, what went wrong)."""
+    try:
+        r = subprocess.run(cmdline, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout_s)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, f"GraXpert {cmd} could not run ({e})"
+    made = sorted(td.glob("out*"))
+    if r.returncode != 0 or not made:
+        tail = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
+        return None, f"GraXpert {cmd} failed (exit {r.returncode}: {' | '.join(tail)})"
+    return made[0], None
+
+
 def run_graxpert(exe: str, rgb: np.ndarray, cmd: str, args: list[str], timeout_s: int = 3600,
                  log=None) -> np.ndarray | None:
     """Run one GraXpert operation on an image; None if anything goes wrong (the caller falls back).
@@ -392,24 +448,15 @@ def run_graxpert(exe: str, rgb: np.ndarray, cmd: str, args: list[str], timeout_s
         _render.write_fits(src, np.clip(rgb / scale, 0, 1), {"PROGRAM": _program()})
         out = Path(td) / "out"
         cmdline = [exe, str(src), "-cli", "-cmd", cmd, "-output", str(out), *args]
-        try:
-            r = subprocess.run(cmdline, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               timeout=timeout_s)
-        except (OSError, subprocess.SubprocessError) as e:
+        made, failed = _graxpert_command(cmdline, Path(td), cmd, timeout_s)
+        if failed is None:
+            try:
+                img = _render.read_fits(made)
+            except Exception as e:  # noqa: BLE001
+                failed = f"GraXpert {cmd}: could not read its output ({e})"
+        if failed is not None:
             if log:
-                log(f"GraXpert {cmd} could not run ({e}); using the built-in method")
-            return None
-        made = sorted(Path(td).glob("out*"))
-        if r.returncode != 0 or not made:
-            if log:
-                tail = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
-                log(f"GraXpert {cmd} failed (exit {r.returncode}: {' | '.join(tail)}); using the built-in method")
-            return None
-        try:
-            img = _render.read_fits(made[0])
-        except Exception as e:  # noqa: BLE001
-            if log:
-                log(f"GraXpert {cmd}: could not read its output ({e}); using the built-in method")
+                log(f"{failed}; using the built-in method")
             return None
     if img.shape != rgb.shape or not np.isfinite(img).all():
         if log:
@@ -440,16 +487,23 @@ def camera_colour(raw_path: str | None) -> dict:
     except Exception as e:  # noqa: BLE001
         out["note"] = f"could not read the camera colour data ({e}): matrix not applied"
         return out
-    m, w2 = rgb_cam_from_xyz(cam_xyz)
-    if m is None and np.isfinite(cmat).all() and abs(np.linalg.det(cmat)) > 1e-3:
-        m = cmat                                  # some cameras only have it this way
+    m, wb = _matrix_and_balance(cam_xyz, cmat, wb)
     if m is None:
         out["note"] = "the raw file has no colour matrix for this camera: matrix not applied"
         return out
-    if not (len(wb) == 3 and min(wb) > 0 and np.isfinite(wb).all()):
-        wb = w2                                   # daylight balance implied by the matrix
     out.update(source=str(raw_path), daylight_wb=[w / wb[1] for w in wb], matrix=m.tolist())
     return out
+
+
+def _matrix_and_balance(cam_xyz: np.ndarray, cmat: np.ndarray, wb: list[float]):
+    """(camera RGB -> sRGB matrix or None, daylight balance): built from the XYZ matrix, else the raw
+    file's own colour matrix; the file's balance unless it is unusable, then the matrix's."""
+    m, w2 = rgb_cam_from_xyz(cam_xyz)
+    if m is None and np.isfinite(cmat).all() and abs(np.linalg.det(cmat)) > 1e-3:
+        m = cmat                                  # some cameras only have it this way
+    if m is not None and not (len(wb) == 3 and min(wb) > 0 and np.isfinite(wb).all()):
+        wb = w2                                   # daylight balance implied by the matrix
+    return m, wb
 
 
 XYZ_FROM_SRGB = np.array([[0.412453, 0.357580, 0.180423],
@@ -677,27 +731,34 @@ def choose_balance(own: np.ndarray, n_stars: int, ref: dict | None, mode: str, f
         return rg, info
     dev = float(np.max(np.abs(np.log(np.clip(own, 1e-3, None) / np.clip(rg, 1e-3, None)))))
     info["deviation"] = round(dev, 3)
-    gear = (f"this camera with its {', '.join(ref['optics'])} optics" if ref.get("optics")
-            else "this camera and optics")
     trust = n_stars if dark_stars is None else dark_stars
     if dark_stars is not None:
         info["image_dark_sky_stars"] = int(dark_stars)
     few = trust < fs["balance_min_stars"]
     # the reference wins only when it rests on more stars than the image itself
     if (few or dev > math.log(fs["balance_tolerance"])) and ref["stars"] > trust:
-        why = ((f"only {trust} stars on dark sky to balance on (stars inside a bright nebula take on its colour)"
-                if dark_stars is not None and dark_stars < n_stars else f"only {n_stars} stars to balance on")
-               + f"; {gear} gave x{rg[0]:.2f} / x{rg[2]:.2f} on {', '.join(ref['targets'])}"
-               if few else
-               f"its stars ask for red x{own[0]:.2f} blue x{own[2]:.2f}, unlike the x{rg[0]:.2f} / x{rg[2]:.2f} "
-               f"{gear} gave on {', '.join(ref['targets'])} (a field of unusual stars, e.g. a "
-               "young cluster of hot blue stars, or stars inside a bright nebula)")
+        why = _balance_why(own, rg, ref, n_stars, dark_stars, few)
         info["source"] = "equipment"
         if ref.get("optics"):
             info["equipment_optics"] = ref["optics"]
         info["note"] = f"star colour balance: {why}; using that balance instead"
         return rg, info
     return own, info
+
+
+def _balance_why(own: np.ndarray, rg: np.ndarray, ref: dict, n_stars: int, dark_stars: int | None,
+                 few: bool) -> str:
+    """Why choose_balance took the camera+optics reference over the image's own balance."""
+    trust = n_stars if dark_stars is None else dark_stars
+    gear = (f"this camera with its {', '.join(ref['optics'])} optics" if ref.get("optics")
+            else "this camera and optics")
+    if few:
+        stars = (f"only {trust} stars on dark sky to balance on (stars inside a bright nebula take on its colour)"
+                 if dark_stars is not None and dark_stars < n_stars else f"only {n_stars} stars to balance on")
+        return stars + f"; {gear} gave x{rg[0]:.2f} / x{rg[2]:.2f} on {', '.join(ref['targets'])}"
+    return (f"its stars ask for red x{own[0]:.2f} blue x{own[2]:.2f}, unlike the x{rg[0]:.2f} / x{rg[2]:.2f} "
+            f"{gear} gave on {', '.join(ref['targets'])} (a field of unusual stars, e.g. a "
+            "young cluster of hot blue stars, or stars inside a bright nebula)")
 
 
 def star_photometry(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None = None,
@@ -1138,61 +1199,43 @@ def resolve_options(fs: dict, warn=None) -> dict:
     the detailed settings they stand for; a detailed setting given explicitly wins."""
     out = dict(fs)
     for key, table, default in (("stretch", STRETCH_PRESETS, "normal"), ("noise_reduction", NOISE_PRESETS, "normal")):
-        name = str(out.get(key, default)).lower()
-        if name not in table:
-            if warn:
-                warn(f"unknown finish.{key} '{out.get(key)}' ({', '.join(table)}): using {default}")
-            name = default
+        name = _pick(out, key, default, table, warn, f"using {default}")
         out[key] = name
         for k, v in table[name].items():
             if out.get(k) is None:
                 out[k] = v
     from .starcolour import STAR_COLOURS, STAR_REDUCTION, star_colour_mode
-    sc = str(out.get("star_colour", "true")).lower()
-    if sc not in STAR_COLOURS + ("eye",):
-        if warn:
-            warn(f"unknown finish.star_colour '{out.get('star_colour')}' ({', '.join(STAR_COLOURS)}): using true")
-        sc = "true"
+    sc = _pick(out, "star_colour", "true", STAR_COLOURS + ("eye",), warn, "using true", shown=STAR_COLOURS)
     out["star_colour"] = star_colour_mode(sc)
     try:
         out["star_colour_amount"] = max(0.0, float(out.get("star_colour_amount", 1.0)))
     except (TypeError, ValueError):
         out["star_colour_amount"] = 1.0
     from .deconv import STRENGTHS
-    dc = str(out.get("deconvolution", "off")).lower()
-    if dc not in STRENGTHS:
-        if warn:
-            warn(f"unknown finish.deconvolution '{out.get('deconvolution')}' ({', '.join(STRENGTHS)}): off")
-        dc = "off"
-    out["deconvolution"] = dc
-    sr = str(out.get("star_reduction", "off")).lower()
-    if sr not in STAR_REDUCTION:
-        if warn:
-            warn(f"unknown finish.star_reduction '{out.get('star_reduction')}' ({', '.join(STAR_REDUCTION)}): off")
-        sr = "off"
-    out["star_reduction"] = sr
+    out["deconvolution"] = _pick(out, "deconvolution", "off", STRENGTHS, warn, "off")
+    out["star_reduction"] = _pick(out, "star_reduction", "off", STAR_REDUCTION, warn, "off")
     from .starlayers import mode_of as _layers_mode
     out["star_layers"] = _layers_mode(out.get("star_layers", "off"), warn)
     from .skycolour import MODES
-    sc = str(out.get("sky_colour", "compare")).lower()
-    if sc not in MODES:
-        if warn:
-            warn(f"unknown finish.sky_colour '{out.get('sky_colour')}' ({', '.join(MODES)}): using compare")
-        sc = "compare"
-    out["sky_colour"] = sc
+    out["sky_colour"] = _pick(out, "sky_colour", "compare", MODES, warn, "using compare")
     return out
+
+
+def _pick(out: dict, key: str, default: str, allowed, warn, fallback: str, shown=None) -> str:
+    """finish.<key> lower-cased when it is one of `allowed`; otherwise `default`, with a warning
+    that lists `shown` (or `allowed`) and ends with `fallback`."""
+    value = str(out.get(key, default)).lower()
+    if value in allowed:
+        return value
+    if warn:
+        warn(f"unknown finish.{key} '{out.get(key)}' ({', '.join(shown or allowed)}): {fallback}")
+    return default
 
 
 def _crop_and_clean(fs, img, rep, src, valid0, weight):
     """Steps 1-1c: the crop, lateral chromatic aberration and banding."""
     # 1. crop
-    if fs["crop"] == "auto":
-        rs, cs = auto_crop(valid0, weight, fs["crop_min_depth"], fs["crop_margin"])
-        if weight is None:
-            rep.info("no weight map (integrated before v0.2): cropping to where data exists; "
-                     "re-run from the integrate stage for a crop that also drops thinly covered edges")
-    else:
-        rs, cs = slice(None), slice(None)
+    rs, cs = _crop_slices(fs, rep, valid0, weight)
     img = np.ascontiguousarray(img[rs, cs])
     valid = valid0[rs, cs]
     crop = [rs.start or 0, rs.stop or valid0.shape[0], cs.start or 0, cs.stop or valid0.shape[1]]
@@ -1202,6 +1245,25 @@ def _crop_and_clean(fs, img, rep, src, valid0, weight):
     sat = (img.max(axis=2) >= 0.995 * sat_level)
 
     # 1b. lateral chromatic aberration (colour fringes on stars)
+    img, ca = _align_colours_step(fs, img, rep, sat, valid)
+    # 1c. banding (rows or columns offset from each other; the Canon read-out pattern)
+    img, band = _deband_step(fs, img, rep, valid)
+    return band, ca, crop, cs, img, rs, sat, valid
+
+
+def _crop_slices(fs, rep, valid0, weight):
+    """The crop: to where enough frames overlap (auto), else the whole frame."""
+    if fs["crop"] != "auto":
+        return slice(None), slice(None)
+    rs, cs = auto_crop(valid0, weight, fs["crop_min_depth"], fs["crop_margin"])
+    if weight is None:
+        rep.info("no weight map (integrated before v0.2): cropping to where data exists; "
+                 "re-run from the integrate stage for a crop that also drops thinly covered edges")
+    return rs, cs
+
+
+def _align_colours_step(fs, img, rep, sat, valid):
+    """Step 1b: colour fringes on stars corrected, when finish.align_colours is on."""
     ca = {"applied": False}
     if fs["align_colours"]:
         img, ca = align_colours(img, valid, sat)
@@ -1209,15 +1271,18 @@ def _crop_and_clean(fs, img, rep, src, valid0, weight):
             parts = [f"{n} x{ca[n]['scale']:.5f}, {ca[n]['misalignment_px']:.2f} -> {ca[n]['after_px']:.2f} px"
                      for n in ("red", "blue") if n in ca]
             rep.info(f"colour fringes corrected (lateral chromatic aberration): {'; '.join(parts)}")
+    return img, ca
 
-    # 1c. banding (rows or columns offset from each other; the Canon read-out pattern)
+
+def _deband_step(fs, img, rep, valid):
+    """Step 1c: banding removed, when finish.deband is on."""
     band = {"rows": False, "columns": False}
     if fs["deband"]:
         img, band = deband(img, valid)
         if band["rows"] or band["columns"]:
             what = " and ".join(k for k in ("rows", "columns") if band[k])
             rep.info(f"banding removed ({what}: lines differ {band['strength']:.1f}x more than in other directions)")
-    return band, ca, crop, cs, img, rs, sat, valid
+    return img, band
 
 
 def _background(fs, img, library, rep, valid):
@@ -1489,19 +1554,24 @@ def _star_colour(fs, out_dir, rep, sat, valid, x):
         vx, vshare, vinfo, _ = recolour_stars(x, valid, sat, fs, key[0], key[1], table, measured=stars_m)
         vx[~valid] = 0
         variants[key] = (vx, vshare, vinfo)
-        if vinfo.get("stars_recoloured"):
-            what = {"true": "in their true colour (as the eye sees them)", "white": "white",
-                    "measured": "in their measured colour"}[key[0]]
-            amt = f" x{key[1]:g}" if key[0] != "white" and key[1] != 1.0 else ""
-            tk = vinfo.get("temperature_k")
-            rep.info(f"stars {what}{amt}: {vinfo['stars_recoloured']} stars"
-                     + (f", {tk['p10']}-{tk['p90']} K (a star made white taken as {fs['eye_reference_k']} K)"
-                        if key[0] == "true" and tk else ""))
-        else:
-            rep.warning(f"star colours: {vinfo.get('note', 'no stars measured')}; stars keep their measured colour")
+        _report_star_colours(rep, fs, key, vinfo)
         if key == ("true", 1.0) or eye_info is None:
             eye_info = vinfo
     return amount, eye_info, mode, stars_m, variants
+
+
+def _report_star_colours(rep, fs, key, vinfo) -> None:
+    """Say how one star colour variant (mode, amount) came out."""
+    if not vinfo.get("stars_recoloured"):
+        rep.warning(f"star colours: {vinfo.get('note', 'no stars measured')}; stars keep their measured colour")
+        return
+    what = {"true": "in their true colour (as the eye sees them)", "white": "white",
+            "measured": "in their measured colour"}[key[0]]
+    amt = f" x{key[1]:g}" if key[0] != "white" and key[1] != 1.0 else ""
+    tk = vinfo.get("temperature_k")
+    rep.info(f"stars {what}{amt}: {vinfo['stars_recoloured']} stars"
+             + (f", {tk['p10']}-{tk['p90']} K (a star made white taken as {fs['eye_reference_k']} K)"
+                if key[0] == "true" and tk else ""))
 
 
 def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, variants, x):
@@ -1812,42 +1882,66 @@ def _stacks_of(combined_dir: Path) -> list[str]:
             for s in rep.get("stacks", []) if isinstance(s, dict)]
 
 
+def _stack_maps(d: Path) -> tuple[np.ndarray | None, tuple | None]:
+    """run_finish: an optics' stack weight map and its sky colour agreement (keep map, block size) from
+    maps.npz; the weight is None when the file is missing or doesn't read (the agreement may still be
+    there), the agreement None when the stack has none."""
+    weight = agreement = None
+    mp = d / "maps.npz"
+    if mp.exists():
+        try:
+            maps = _render.load_npz(mp)
+            weight = maps["weight"].astype(np.float32)
+            if "sky_colour_keep" in maps.files:
+                agreement = (maps["sky_colour_keep"].astype(np.float32), int(maps["sky_colour_block"]))
+        except (OSError, KeyError, ValueError):
+            weight = None
+    return weight, agreement
+
+
+def _balance_key(raw, optics: str) -> str | None:
+    """run_finish: the key the colour balance library files this optics under, camera|optics, from the
+    reference frame's EXIF (no camera when it doesn't read); None without a reference frame."""
+    if not raw:
+        return None
+    try:
+        return f"{_frames.read_exif(Path(raw)).get('camera', '')}|{optics}"
+    except Exception:  # noqa: BLE001
+        return f"|{optics}"
+
+
+def _finish_optics(comb, d: Path, out: Path, settings: dict, rep, library: Path | None) -> dict:
+    """run_finish: one optics' integration finished, with its stack maps, reference frame, colour
+    balance key and plate-scale and focal-length hints, under its processing history."""
+    weight, agreement = _stack_maps(d)
+    sr = _reference_stack_report(d) or {}
+    raw = sr.get("reference")
+    key = _balance_key(raw, d.name)
+    hist = _xmp.history(_program(), None, "finish", resolve_options(settings["finish"]),
+                        ["combined_float32.tif", *_stacks_of(d)], comb.object, optics=d.name)
+    with _xmp.processing(hist):
+        r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight,
+                       library, balance_key=key, object_name=comb.object,
+                       scale_hint=sr.get("stack_scale_arcsec_px") or sr.get("image_scale_arcsec_px"),
+                       sky_agreement=agreement, focal_hint=sr.get("focal_mm"))
+    r["optics"] = d.name
+    return r
+
+
+def _finish_summary(object_name, integrated: Path, results: list[dict]) -> dict:
+    """run_finish's finish.json: each optics' result without its image list, and all the images."""
+    return {"status": "ok" if results else "nothing", "object": object_name, "integrated": str(integrated),
+            "results": [{k: v for k, v in r.items() if k != "images"} for r in results],
+            "images": [i for r in results for i in r["images"]]}
+
+
 def run_finish(comb, integrated: Path, out: Path, settings: dict, library: Path | None = None, reporter=None) -> dict:
     """Finish every optics of one target's integration (integrated = the folder holding them)."""
     from .events import Reporter
     rep = reporter or Reporter(_program())
-    results = []
-    for d in sorted(p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists()):
-        weight = agreement = None
-        mp = d / "maps.npz"
-        if mp.exists():
-            try:
-                maps = _render.load_npz(mp)
-                weight = maps["weight"].astype(np.float32)
-                if "sky_colour_keep" in maps.files:
-                    agreement = (maps["sky_colour_keep"].astype(np.float32), int(maps["sky_colour_block"]))
-            except (OSError, KeyError, ValueError):
-                weight = None
-        sr = _reference_stack_report(d) or {}
-        raw = sr.get("reference")
-        key = None
-        if raw:
-            try:
-                key = f"{_frames.read_exif(Path(raw)).get('camera', '')}|{d.name}"
-            except Exception:  # noqa: BLE001
-                key = f"|{d.name}"
-        hist = _xmp.history(_program(), None, "finish", resolve_options(settings["finish"]),
-                            ["combined_float32.tif", *_stacks_of(d)], comb.object, optics=d.name)
-        with _xmp.processing(hist):
-            r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight,
-                           library, balance_key=key, object_name=comb.object,
-                           scale_hint=sr.get("stack_scale_arcsec_px") or sr.get("image_scale_arcsec_px"), sky_agreement=agreement,
-                           focal_hint=sr.get("focal_mm"))
-        r["optics"] = d.name
-        results.append(r)
-    summary = {"status": "ok" if results else "nothing", "object": comb.object, "integrated": str(integrated),
-               "results": [{k: v for k, v in r.items() if k != "images"} for r in results],
-               "images": [i for r in results for i in r["images"]]}
+    results = [_finish_optics(comb, d, out, settings, rep, library)
+               for d in sorted(p for p in integrated.iterdir() if p.is_dir() and (p / "combined_float32.tif").exists())]
+    summary = _finish_summary(comb.object, integrated, results)
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "finish.json", summary)
     return clean(summary)

@@ -106,6 +106,43 @@ def _masked_blur(a, w, sigma):
     return num / np.maximum(den, 1e-6), den
 
 
+def _terminator_lift(x, lx, lit, level: float, r: float, k: float) -> tuple:
+    """Lift the dim lit part near the terminator towards the bright part, by strength k (the night
+    side and the sky keep their level). Returns (x, its luminance, report)."""
+    eps = 0.02 * level
+    s = max(4.0, r / 8.0)
+    logl = np.log(np.maximum(lx, eps)).astype(np.float32)
+    wl = lit.astype(np.float32)
+    base, cover = _masked_blur(logl, wl, s)
+    top = float(np.percentile(base[lit], 95))
+    gain = np.exp(np.clip(k * (top - base), 0, math.log(MAX_LIFT))).astype(np.float32)
+    # the night side and the sky keep their level: the lift fades out below the lit part's floor
+    fade = np.clip((lx - 0.5 * eps) / (2.0 * eps), 0, 1) * np.clip(cover / 0.05, 0, 1)
+    gain = 1.0 + (gain - 1.0) * fade.astype(np.float32)
+    x = x * (gain[..., None] if x.ndim == 3 else gain)
+    return x, lx * gain, {"strength": k, "scale_px": round(s, 1), "largest_gain": round(float(gain[lit].max()), 2)}
+
+
+def _local_contrast(x, lx, core, r: float, c: float) -> tuple:
+    """Local contrast of strength c inside `core` (the lit part, eased in from its edge). Returns
+    (x, its luminance, report)."""
+    s = max(2.0, r / 40.0)
+    detail = lx - cv2.GaussianBlur(lx, (0, 0), s)
+    kk = int(2 * math.ceil(2 * s) + 1)
+    core = cv2.erode(core, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kk, kk)))
+    wgt = cv2.GaussianBlur(core.astype(np.float32), (0, 0), s)
+    new = lx + CONTRAST_GAIN * c * detail * wgt
+    ratio = np.clip(np.where(lx > 1e-6, new / np.maximum(lx, 1e-6), 1.0), 0.0, 4.0).astype(np.float32)
+    x = x * (ratio[..., None] if x.ndim == 3 else ratio)
+    return x, np.clip(new, 0, None), {"strength": c, "scale_px": round(s, 1)}
+
+
+def _white_point(vals: np.ndarray) -> float:
+    """The white point: the 99.9th percentile of the lit part's luminance (1 when there is none)."""
+    white = float(np.percentile(vals, 99.9)) if vals.size else 1.0
+    return white if white > 1e-9 else 1.0
+
+
 def tone(img, fc, geo) -> tuple[np.ndarray, dict]:
     """The stretch, local contrast, black and white points and gamma: 0..1 out (see the module notes)."""
     x = np.asarray(img, np.float32)
@@ -121,36 +158,12 @@ def tone(img, fc, geo) -> tuple[np.ndarray, dict]:
     lit_any = lit is not None and lit.any()
     k = float(fc["terminator_lift"])
     if k > 0 and lit_any:
-        eps = 0.02 * level
-        s = max(4.0, r / 8.0)
-        logl = np.log(np.maximum(lx, eps)).astype(np.float32)
-        wl = lit.astype(np.float32)
-        base, cover = _masked_blur(logl, wl, s)
-        top = float(np.percentile(base[lit], 95))
-        gain = np.exp(np.clip(k * (top - base), 0, math.log(MAX_LIFT))).astype(np.float32)
-        # the night side and the sky keep their level: the lift fades out below the lit part's floor
-        fade = np.clip((lx - 0.5 * eps) / (2.0 * eps), 0, 1) * np.clip(cover / 0.05, 0, 1)
-        gain = 1.0 + (gain - 1.0) * fade.astype(np.float32)
-        x = x * (gain[..., None] if x.ndim == 3 else gain)
-        lx = lx * gain
-        rep["terminator_lift"] = {"strength": k, "scale_px": round(s, 1),
-                                  "largest_gain": round(float(gain[lit].max()), 2)}
+        x, lx, rep["terminator_lift"] = _terminator_lift(x, lx, lit, level, r, k)
     c = float(fc["contrast"])
     if c > 0:
-        s = max(2.0, r / 40.0)
-        detail = lx - cv2.GaussianBlur(lx, (0, 0), s)
         core = lit.astype(np.uint8) if lit_any else np.ones((h, w), np.uint8)
-        kk = int(2 * math.ceil(2 * s) + 1)
-        core = cv2.erode(core, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kk, kk)))
-        wgt = cv2.GaussianBlur(core.astype(np.float32), (0, 0), s)
-        new = lx + CONTRAST_GAIN * c * detail * wgt
-        ratio = np.clip(np.where(lx > 1e-6, new / np.maximum(lx, 1e-6), 1.0), 0.0, 4.0).astype(np.float32)
-        x = x * (ratio[..., None] if x.ndim == 3 else ratio)
-        lx = np.clip(new, 0, None)
-        rep["contrast"] = {"strength": c, "scale_px": round(s, 1)}
-    vals = lx[lit] if lit_any else lx.ravel()
-    white = float(np.percentile(vals, 99.9)) if vals.size else 1.0
-    white = white if white > 1e-9 else 1.0
+        x, lx, rep["contrast"] = _local_contrast(x, lx, core, r, c)
+    white = _white_point(lx[lit] if lit_any else lx.ravel())
     y = np.clip(x / white, 0, 1)
     g = float(fc["gamma"])
     if g and abs(g - 1) > 1e-6:

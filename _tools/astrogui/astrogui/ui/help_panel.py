@@ -127,6 +127,15 @@ class HelpPanel(QWidget):
         self.docs = {}
         self.list.blockSignals(True)
         self.list.clear()
+        self._list_docs(tools)
+        self.list.blockSignals(False)
+        if keep is not None:
+            self._select_path(keep)
+        elif self._current is None and START_DOC in self.docs:
+            self.show_rel(START_DOC)
+
+    def _list_docs(self, tools: dict) -> None:
+        """The list's entries: the suite's documents, each tool's under its name, then the developers' ones."""
         self._header("AstroProc", look.app_icon())
         suite = helpdocs.suite_docs(self.tools_dir)
         for d in suite:
@@ -143,11 +152,6 @@ class HelpPanel(QWidget):
             self._header("For developers")
             for d in dev:
                 self._entry(d, d.title)
-        self.list.blockSignals(False)
-        if keep is not None:
-            self._select_path(keep)
-        elif self._current is None and START_DOC in self.docs:
-            self.show_rel(START_DOC)
 
     def _header(self, text: str, icon=None) -> None:
         it = QListWidgetItem(text)
