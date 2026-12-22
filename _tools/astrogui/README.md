@@ -57,7 +57,11 @@ Its **How to arrange it…** button, and the link in AstroProc settings, open *L
   which matches each night by its camera, lens and folder.
 - **Tool options:** built from the tool's `--help`, such as `--target`, `--site` or `--session`.
   Several values for one option are separated by `;`. A command that takes files, such as
-  **Process one capture file**, has a field for them with **Browse…**.
+  **Process one capture file**, has a field for them with **Browse…**. An option that only changes one of
+  the tool's settings for a run, such as lunarproc's `--colour` or planetproc's `--drizzle`, isn't here:
+  it's on the Settings tab, where profiles keep it, and the **Settings** box under the options names each
+  one. A value you gave one of them here in an earlier version is named there too, as no longer passed,
+  until you press **Forget** [[5](#ref-astrogui-run_panel)].
 - **Extra arguments:** anything else, as on the command line, such as `--set finish.sky_level=0.12`.
 - **The command line** that will run is shown at the bottom of the form.
 
@@ -123,6 +127,9 @@ Every setting the tool reports, with its default [[9](#ref-astrogui-settings_pan
   is saved until you **Save**, and **Revert** brings back what was saved. **Only changed** and the filter
   box, which also searches the descriptions, help you find a setting; beside it, how many settings are
   shown out of all of them.
+- How the tool does its work, every run, is here; what to process and how this one run goes is on the Run
+  tab. A setting the tool's command line also takes as an option, such as lunarproc's `finish.colour`
+  (`--colour`), is set here only.
 - A run uses the form as it is, unsaved edits included. Only what differs from the defaults goes to the
   tool, as a `--config` file.
 - **Profiles:** *Defaults*; the tool's own settings file, `<tool>_settings.json` in its folder, if you made

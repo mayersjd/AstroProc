@@ -104,6 +104,10 @@ def tool_info() -> dict:
         "exit_codes": {"0": "ok", "1": "nothing to plan", "2": "bad arguments", "4": "a target failed"},
         "requires": ["astrocore >= 1.18.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
+        # the options that only set one setting for a run (#843): a GUI keeps them with the settings
+        "setting_flags": {"--days": "plan.days", "--kind": "sky.kinds", "--limit": "sky.limit",
+                          "--min-alt": "sky.min_altitude_deg", "--survey": "frame.survey",
+                          "--overlap": "frame.overlap_pct", "--iso": "shoot.iso", "--filter-nd": "shoot.filter_nd"},
     }
 
 

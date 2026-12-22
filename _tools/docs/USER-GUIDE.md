@@ -107,6 +107,10 @@ and every tool reads them.
    choose its folder instead, or press **Choose…** and tick what to process.
 3. Leave **All stages** and **Pause at the review points** on, and press **Run now**.
 
+The **Run** tab holds what to process and how this one run goes. How the tool does its work every time,
+such as which way up the Moon is turned or how hard planetproc sharpens, is on the **Settings** tab, where
+you can keep it in a profile.
+
 A run goes through the tool's **stages** one after another (for deep-sky: inventory, calibrate, stack,
 integrate, finish [[5](#ref-deepskyproc-cli-stages)]). The progress bar shows each one, with the tool's
 latest line beside **Full log**, which opens the whole log (**Ctrl+L**).

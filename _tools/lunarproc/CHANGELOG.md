@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.7.2
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
 ## 0.7.1
 
 - Fix (#326): `lunarproc run` now makes the earthshine picture of a crescent's bracketed exposures itself, as 0.7.0 meant to (the step only ran when the pipeline was called from Python, not from the command line or AstroProc), and lists it among the run's pictures by its full path.

@@ -1,5 +1,9 @@
 # planetproc changelog
 
+## 1.13.2
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
 ## 1.13.1
 
 - An overexposed capture is listed after the other captures of its night in `_processed/index.html`, marked **Overexposed** with its warning, so a better capture of the same night comes first; nothing is left out (#311).

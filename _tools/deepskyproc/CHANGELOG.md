@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.14.2
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
 ## 1.14.1
 
 - **Integrating nights holds less memory** (#328). On three 2-megapixel stacks the integration's peak falls from about 310 bytes a pixel to about 190. At 3000 px wide it falls from 247 to 168, about 4 GB less on a 24-megapixel sensor. Each stack's own arrays are let go before the next is read. The sums and the brightest value are added to in place, and the colour vignetting is taken out in place. A polynomial sky is drawn in bands of rows, and the sums are let go before the files are written. The results are byte for byte the same. `unit_check.py` measures the peak.

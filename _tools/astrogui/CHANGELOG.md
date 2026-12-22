@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.38.0
+
+- The tool's own settings are on the Settings tab, not the Run tab (#843): an option that only sets one of the tool's settings for a run, such as lunarproc's `--colour` or planetproc's `--drizzle`, is left off the Run tab's tool options. The **Settings** box there names each one, and a value given one of them on the Run tab in an earlier version is named as no longer passed until you press **Forget**. Runs already in the queue, and the command line, are as before.
+
 ## 1.37.0
 
 - A simpler run panel (#842): during a run the pane shows the stage chips, the progress bar and one row with **Full log**, the number of warnings so far and the tool's latest line. The full log is folded away until you press **Full log** (or **Ctrl+L**), and AstroProc remembers whether you left it open. Opened on any tab, the log gets its room there; the focus view opens it too.

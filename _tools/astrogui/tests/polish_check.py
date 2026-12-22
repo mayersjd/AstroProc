@@ -241,6 +241,41 @@ for sel in ("fakeproc", "cometproc"):
         print("      form needs %d, room %d" % (inner.widget().minimumSizeHint().width(), inner.viewport().width()))
         widest(inner.widget())
 
+# the tool's own settings are on the Settings tab, not the Run tab (#843): --method only sets stack.method
+w.app_settings.tool_state("fakeproc").setdefault("options", {})["run"] = {"--method": "median", "--mode": "slow"}
+w.tool_list.setCurrentRow(list(w.tools).index("fakeproc"))
+w.tabs.setCurrentWidget(w.run_panel)
+rpn = w.run_panel
+rpn.all_radio.setChecked(True)
+rpn._build_options("run")
+app.processEvents()
+flags = {f.spec.flag for f in rpn._fields}
+check("--mode" in flags and "--method" not in flags, f"the Run tab keeps --mode and leaves out --method ({sorted(flags)})")
+mtext = rpn.moved_lab.text()
+check(rpn.moved_lab.isVisibleTo(rpn) and "Stack &gt; Method" in mtext,
+      f"the Run tab names the setting and where it is ({mtext!r})")
+check("Method (median)" in mtext, f"a value once set here is named, as no longer passed ({mtext!r})")
+rpn._remember()
+rpn._build_options("run")
+check("Method (median)" in rpn.moved_lab.text(), "and it stays named after the form is saved and built again")
+rpn._forget_moved()
+rpn._remember()
+rpn._build_options("run")
+check("median" not in rpn.moved_lab.text() and rpn.moved_lab.isVisibleTo(rpn)
+      and "--method" not in w.app_settings.tool_state("fakeproc")["options"]["run"],
+      f"Forget drops it; the setting is still named ({rpn.moved_lab.text()!r})")
+job = rpn.build_job()
+check(job is not None and "--method" not in (job.options or {}) and (job.options or {}).get("--mode") == "slow",
+      f"a run passes --mode and not --method ({job.options if job else None})")
+w.tabs.setCurrentWidget(w.settings_panel)
+app.processEvents()
+keys = [w.settings_panel.tree.topLevelItem(i).child(j).toolTip(0) + " " + w.settings_panel.tree.topLevelItem(i).child(j).text(0)
+        for i in range(w.settings_panel.tree.topLevelItemCount())
+        for j in range(w.settings_panel.tree.topLevelItem(i).childCount())]
+check(any("Method" in k for k in keys), "the Settings tab has it")
+w.tabs.setCurrentWidget(w.run_panel)
+app.processEvents()
+
 # a run shows: the full panel, with room
 job = Job(tool="fakeproc", command="run", root=str(lib), title="fakeproc run")
 job.status = "running"

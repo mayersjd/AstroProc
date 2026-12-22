@@ -16,6 +16,7 @@ from ..core.discovery import Tool
 from ..core.helpparse import MANAGED, OptionSpec
 from ..core.jobs import Job, build_args, quote_cmd
 from . import look
+from .settings_panel import setting_label
 from .common import (BASE_POINT_SIZE, MUTED, STATUS_COLOUR, ElidedLabel, FlowLayout, WrapLabel, breakable, muted, open_path,
                      relax_combo, scaled_font, set_applies, tool_glyph, tool_title, WrapCheckBox)
 
@@ -58,6 +59,9 @@ class RunPanel(QWidget):
         self.library_gate = lambda: True       # the main window's: False while no library is chosen
         self._fields: list[_OptionField] = []
         self._fields_cmd: str | None = None
+        self._moved: list[str] = []              # the command's options that are settings (#843): their labels
+        self._moved_lost: dict[str, tuple[str, object]] = {}   # flag -> (label, value): once set on this tab,
+        #                                                         no longer passed; kept until forgotten
         self._restoring = False
         self._busy = False                     # a run is going (set_busy)
         self.folded = False                    # the form is folded away to give the log room (#136)
@@ -296,8 +300,17 @@ class RunPanel(QWidget):
         # -- settings
         g5 = QGroupBox("Settings")
         g5l = QHBoxLayout(g5)
+        col = QVBoxLayout()
         self.settings_lab = WrapLabel()
-        g5l.addWidget(self.settings_lab, 1)
+        col.addWidget(self.settings_lab)
+        # the tool's own settings that its command line also takes as options (#843): edited on the Settings tab,
+        # named here so they can be found
+        self.moved_lab = WrapLabel()
+        self.moved_lab.setObjectName("muted")
+        self.moved_lab.hide()
+        self.moved_lab.linkActivated.connect(lambda _href: self._forget_moved())
+        col.addWidget(self.moved_lab)
+        g5l.addLayout(col, 1)
         eb2 = self.edit_btn = QPushButton("Edit settings…")
         eb2.clicked.connect(self.edit_settings.emit)
         g5l.addWidget(eb2)
@@ -694,6 +707,8 @@ class RunPanel(QWidget):
             self.opt_form.removeRow(0)
         self._fields = []
         self._fields_cmd = None
+        self._moved, self._moved_lost = [], {}
+        self._show_moved()
 
     def _build_options(self, cmd: str) -> None:
         self._clear_options()
@@ -701,6 +716,16 @@ class RunPanel(QWidget):
         specs = [o for o in self.tool.options.get(cmd, []) if not (set(o.flags) & MANAGED)]
         specs.sort(key=lambda o: not o.positional)      # the files a command works on come first (#159)
         saved = self.app_settings.tool_state(self.tool.name).get("options", {}).get(cmd, {})
+        # an option that only sets one of the tool's settings is edited on the Settings tab (#843), where the
+        # profiles keep it; the command line still takes it
+        setting = self.tool.setting_flags
+        moved = [o for o in specs if set(o.flags) & set(setting)]
+        specs = [o for o in specs if o not in moved]
+        self._moved = list(dict.fromkeys(self._setting_name(setting[next(f for f in o.flags if f in setting)])
+                                         for o in moved))
+        self._moved_lost = {o.flag: (o.label, saved[o.flag]) for o in moved
+                            if saved.get(o.flag) not in (None, "", False, [])}
+        self._show_moved()
         for spec in specs:
             f = self._field(spec)
             self._fields.append(f)
@@ -716,6 +741,40 @@ class RunPanel(QWidget):
             self.opt_form.addRow("", muted("None for this command."))
             set_applies(self.opt_group, False, f"{tool_title(self.tool)} has no options of its own for "
                                                f"{self._cmd_words(cmd)}.")
+
+    def _forget_moved(self) -> None:
+        """Drop the values once given on this tab to options that are settings now (#843)."""
+        if self.tool and self._fields_cmd:
+            saved = self.app_settings.tool_state(self.tool.name).get("options", {}).get(self._fields_cmd, {})
+            for flag in self._moved_lost:
+                saved.pop(flag, None)
+        self._moved_lost = {}
+        self._show_moved()
+
+    def _setting_name(self, key: str) -> str:
+        """A setting as the Settings tab names it: "Finish > Orientation"."""
+        info = next((x for x in self.tool.settings if x.get("key") == key), {}) if self.tool else {}
+        sec, _, name = key.rpartition(".")
+        label = info.get("title") or setting_label(name or key)
+        return f"{setting_label(sec)} > {label}" if sec else label
+
+    def _show_moved(self) -> None:
+        """Under the settings line: which of the command's options are settings now (#843), and any value once
+        given one of them on this tab, which a run no longer passes."""
+        lab = getattr(self, "moved_lab", None)
+        if lab is None:
+            return
+        if not self._moved:
+            lab.hide()
+            return
+        text = "Set on the Settings tab: " + html.escape(", ".join(self._moved)) + "."
+        if self._moved_lost:
+            given = ", ".join(f"{label} ({'on' if v is True else v})" for label, v in self._moved_lost.values())
+            text += (f"<br><span style='color:{STATUS_COLOUR['paused']}'>Earlier set here and no longer passed: "
+                     + html.escape(given) + ". Set it on the Settings tab to keep it.</span> "
+                     "<a href='forget'>Forget</a>")
+        lab.setText(text)
+        lab.show()
 
     def _field(self, spec: OptionSpec) -> _OptionField:
         tip = spec.help + (f"\n({spec.metavar})" if spec.positional
@@ -961,6 +1020,8 @@ class RunPanel(QWidget):
             opts = st.setdefault("options", {})
             cmd = self._fields_cmd or self.command()
             opts[cmd] = {f.spec.flag: f.get() for f in self._fields if f.get() not in (None, "", [])}
+            if cmd == self._fields_cmd:     # a value once set here on what is a setting now: kept until forgotten
+                opts[cmd].update({flag: v for flag, (_label, v) in self._moved_lost.items()})
 
     def _restore(self) -> None:
         st = self.app_settings.tool_state(self.tool.name)
