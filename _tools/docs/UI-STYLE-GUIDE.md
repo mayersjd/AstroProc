@@ -311,6 +311,7 @@ are made. A changed `.ico` or `.icns` rebuilds the program at the next setup.
 | Ctrl+1 … Ctrl+8 | the main tabs, in order (shown in each tab's tooltip) |
 | Alt+Up / Alt+Down | move the selected gear setup |
 | Left / Right | the previous / next picture in the picture viewer; the previous / next step of the tour |
+| Ctrl+W | close the file viewer's tab |
 | Esc | close the tour (Skip tour) |
 
 - A new shortcut goes in this table and in the control's tooltip, in brackets.

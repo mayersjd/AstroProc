@@ -134,6 +134,7 @@ class MainWindow(QMainWindow):
         self.queue_panel = QueuePanel(self.queue)
         self.results_panel = ResultsPanel()
         self.results_panel.tools_dir = self.tools_dir
+        self.results_panel.writing = self._being_written
         self.planner_panel = PlannerPanel(self.app_settings, self.settings_panel.config_for)
         self.gear_panel = GearPanel()
         self.site_panel = SitePanel()
@@ -1040,6 +1041,21 @@ class MainWindow(QMainWindow):
             self.queue.end_paused(p)
             self.progress.update_job()
             self._fit_run_pane()
+
+    def _being_written(self, path) -> bool:
+        """Whether a run is still writing where `path` is (the file viewer opens it read-only, #81): inside
+        the running run's results folder, or, before that folder is known, anywhere in the library's
+        results. A run paused for review isn't running."""
+        job = self.queue.running_job
+        if job is None:
+            return False
+        folder = result_folder(job) or (str(processed_dir(Path(self.library))) if self.library else None)
+        if not folder:
+            return False
+        try:
+            return Path(path).resolve().is_relative_to(Path(folder).resolve())
+        except OSError:
+            return False
 
     def _show_results(self, folder: str) -> None:
         self.tabs.setCurrentWidget(self.results_panel)
