@@ -658,6 +658,72 @@ def fit_moon_edge(jobs: list, margin: float) -> dict | None:
     return p
 
 
+EDGE_CHECK_RANGES = (0.10, 0.17, 0.25, 0.35, 0.50, 0.75)   # of MOON_EDGE_FAR's reach: about 4 to 30 px at r = 1000
+
+
+def moon_edge_check(runs: list, work: Path, factors: dict, centres: dict, r: float) -> dict | None:
+    """How well each stacked run agrees with the others next to its own Moon, after the correction for the
+    Moon's blurred edge: percent high (+) or low (-) in each range of distance past the run's Moon edge,
+    against the runs that see the same corona clear of theirs (#892). Each comparison is levelled beyond
+    the blur's reach (edge_profiles), so exposure and haze differences don't count. `centres` holds each
+    run's Moon centres on the output grid, one per frame. None when nothing can be compared."""
+    runs = [x for x in runs if centres.get(x["key"])]
+    if len(runs) < 2:
+        return None
+    far = max(MOON_EDGE_FAR * r, 12.0)
+    mid = {x["key"]: np.mean(centres[x["key"]], axis=0) for x in runs}
+    shape = np.load(work / f"run_{runs[0]['key']}_count.npy", mmap_mode="r").shape
+    ring = moon_ring(list(mid.values()), r, far, shape)
+    if ring is None:
+        return None
+    y0, x0, h, w = ring["box"]
+    iy, ix = np.nonzero(ring["mask"])
+    data = []
+    for x in runs:
+        k = x["key"]
+
+        def part(name, k=k):
+            return np.load(work / f"run_{k}_{name}.npy", mmap_mode="r")[y0:y0 + h, x0:x0 + w][ring["mask"]]
+        c, lv = part("count").astype(np.float32), part("level").astype(np.float32)
+        lum = im.luminance(part("stack")[None])[0] / (x["t_eff"] * factors[k])
+        d = np.hypot(ix + x0 - mid[k][0], iy + y0 - mid[k][1]) - r
+        top = max(float(c.max()), 1e-9)
+        near = np.where((c >= 0.5 * top) & (lv < 0.5), lum, np.nan).astype(np.float32)
+        clear = np.where((c >= 0.9 * top) & (lv > 0.01) & (lv < 0.5) & (lum > 0), lum, np.nan).astype(np.float32)
+        data.append((k, near, clear, d.astype(np.float32)))
+    edges = far * np.array(EDGE_CHECK_RANGES)
+    by_run = {}
+    for ka, la, _, da in data:
+        units = [u for kb, _, lb, db in data if kb != ka for u in edge_profiles(la, da, lb, db, ring["ang"], far)]
+        if len(units) < 3:
+            continue
+        u = np.array(units)
+        mids = (np.arange(u.shape[1]) + 0.5) * MOON_EDGE_BIN
+        pct = []
+        for lo, hi in zip(edges[:-1], edges[1:], strict=True):
+            v = u[:, (mids >= lo) & (mids < hi)]
+            v = v[np.isfinite(v).mean(axis=1) >= 0.5]
+            pct.append(round(float(np.median(np.nanmean(v, axis=1)) - 1) * 100, 2) if len(v) >= 3 else None)
+        if any(q is not None for q in pct):
+            by_run[ka] = {"percent": pct, "comparisons": len(units)}
+    if not by_run:
+        return None
+    k, i = max(((k, i) for k, v in by_run.items() for i, q in enumerate(v["percent"]) if q is not None),
+               key=lambda t: abs(by_run[t[0]]["percent"][t[1]]))
+    return {"distance_px": [[round(float(a), 1), round(float(b), 1)] for a, b in zip(edges[:-1], edges[1:], strict=True)],
+            "by_run": by_run, "worst": {"run": k, "distance_px": [round(float(edges[i]), 1), round(float(edges[i + 1]), 1)],
+                                        "percent": by_run[k]["percent"][i]}}
+
+
+def edge_check_message(chk: dict) -> str:
+    """The log line for moon_edge_check."""
+    w = chk["worst"]
+    side = "high" if w["percent"] > 0 else "low"
+    return (f"next to the Moon, after the correction, the runs agree with each other within {abs(w['percent']):.1f}% "
+            f"(worst: run {w['run']}, {side}, {w['distance_px'][0]:.0f} to {w['distance_px'][1]:.0f} px past its Moon's "
+            f"edge; {len(chk['by_run'])} runs could be compared)")
+
+
 def _stack_run(args) -> dict:
     """Warp every frame of one run onto the reference grid and combine them.
 
@@ -1455,6 +1521,14 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
                      f"{v_['down_frac'] * 100:.1f}% of its area (up to {v_['p99_excess']:.1f}x the variance, "
                      f"99th percentile); "
                      f"its weight in the merge is lowered there")
+    fr = json.loads((out / "frames.json").read_text(encoding="utf-8"))["frames"]
+    centres: dict = {}
+    for f_ in fr:
+        if f_["moon"]:
+            centres.setdefault(f_["run"], []).append(moon_on_output(f_))
+    edge_check = moon_edge_check(run_meta, work, ef["factor"], centres, r_out)
+    if edge_check:
+        rep.info(edge_check_message(edge_check))
     if hs.get("save_run_maps"):
         maps = {}
         for r_ in run_meta:
@@ -1485,10 +1559,10 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
         ref_moon = prepared[sol["ref"]]["moon"]
         geo["moon_mid"] = pt_out(ref_moon["cx"], ref_moon["cy"])
     geo["sun_center"] = geo["moon_mid"]          # at mid-totality the Sun and Moon centres nearly coincide
-    return dyn, ef, gain_stats, geo, lin, rad, tapers, valid
+    return dyn, edge_check, ef, gain_stats, geo, lin, rad, tapers, valid
 
 
-def _render_outputs(b, cal, dyn, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared, r_guess, rad,
+def _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared, r_guess, rad,
                     rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency, valid, work):
     """Step 5: the renderings and the report."""
     from . import render
@@ -1522,7 +1596,7 @@ def _render_outputs(b, cal, dyn, ef, frames_in, full, gain_stats, geo, hs, lin, 
               "moon_radius_rejected": sorted(i for i, p in prepared.items() if p["moon"].get("radius_rejected")),
               "moon_refined": _refine_report(prepared, frames_in, s_),
               "frame_methods": sol["method"],
-              "exposure_factors": ef, "gain_fields": gain_stats,
+              "exposure_factors": ef, "gain_fields": gain_stats, "moon_edge_check": edge_check,
               "linearity": {k_: {**v_, "taper": tapers.get(k_)} for k_, v_ in lin.items()}, "frame_brightness_within_runs": transparency, "dynamic_range": dyn, "dynamic_range_stops": math.log2(dyn) if dyn > 0 else 0,
               "geometry": {k: (list(v) if isinstance(v, tuple) else v) for k, v in geo.items()},
               "resolution": hs["resolution"], "outputs": outputs}
@@ -1630,14 +1704,14 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     read_noise, run_meta, transparency = _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep,
                                                      runs_rows, s_, shape, sol, tmap, to_out, work, workers)
 
-    dyn, ef, gain_stats, geo, lin, rad, tapers, valid = _merge_runs(
+    dyn, edge_check, ef, gain_stats, geo, lin, rad, tapers, valid = _merge_runs(
             frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise, rep, run_meta, runs_rows, s_, shape,
             sol, work)
 
     geo["r_sun"] = sun_radius_px(geo["r_moon"], summary_inv, settings)
     if hs.get("moon_disk", "moon") != "moon" and not geo["r_sun"]:
         rep.warning("the Sun's size isn't known (no plate scale or date), so the black Moon keeps its own size")
-    report = _render_outputs(b, cal, dyn, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared,
+    report = _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared,
                              r_guess, rad, rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency,
                              valid, work)
     return report
