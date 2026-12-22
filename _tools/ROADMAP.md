@@ -388,7 +388,7 @@ captures only so far.
   of the same tool on similar frame counts.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; icons for the tabs
-  and buttons, a light theme; a search across all documents in the Help tab.
+  and buttons, a light theme; a search across all documents in the help.
 
 ## Clean-up and optimization (whole suite)
 

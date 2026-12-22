@@ -263,6 +263,7 @@ s.dirty = False
 
 # ---------------------------------------------------------------- Planner
 pp = w.planner_panel
+w.tabs.setTabEnabled(w.tabs.indexOf(pp), True)        # as when the planner is the picked tool (#137)
 check(all(greyed(x, "target first") for x in (pp.plan_btn, pp.plan_save, pp.plan_frame, pp.f_go, pp.f_save)),
       "no target: Plan, Frame and Save greyed")
 check(greyed(pp.slider, "At one time"), "the slider says how to turn it on")

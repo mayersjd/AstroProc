@@ -38,8 +38,7 @@ rebuilt after every tool change, with one tool's crash taking the window down.
 - **The shared files:** every run is told where the gear and site files are, in the `ASTRO_GEAR` and
   `ASTRO_SITE` environment variables, so every tool reads the same files [[5](#ref-astrogui-discovery-set_gear_file)].
 - **Caching:** what each tool reports is cached in AstroProc's data folder (`cache` in
-  `%APPDATA%\AstroProc` on Windows) until any `.py` file in `_tools` changes; **Reload tools** asks the
-  tools again regardless [[6](#ref-astrogui-discovery-fingerprint)]. Asking every tool takes a few seconds, and the answer changes only when
+  `%APPDATA%\AstroProc` on Windows) until any `.py` file in `_tools` changes, and is read again when AstroProc starts [[6](#ref-astrogui-discovery-fingerprint)]. Asking every tool takes a few seconds, and the answer changes only when
   the code does.
 - **Cancel run** stops the tool and its worker processes: `taskkill /T` on Windows, the process group
   elsewhere [[7](#ref-astrogui-runner-cancel)].
@@ -86,7 +85,7 @@ GitHub runs it on each system's new program.
 
 ## Changing the window
 
-The [UI style guide](../docs/UI-STYLE-GUIDE.md), also in the Help tab, has the window's colours, text,
+The [UI style guide](../docs/UI-STYLE-GUIDE.md), also in the help (F1), has the window's colours, text,
 layout helpers, icons and empty states, and a checklist for a change. Its pictures are in
 [`astrogui/ui/art`](astrogui/ui/art/README.md).
 
@@ -136,7 +135,7 @@ The window's checks, in `astrogui/tests`:
 | `site_check.py [TOOLS_DIR]` | The Site tab with the real astrocore: typing a site in and saving it, bad values refused, revert, the question on closing, a tool run reading the saved site, a broken file. |
 | `launcher_check.py` | The launcher script and menu entry left when the program can't be built. Standard library only. |
 | `exe_check.py` | Setup building the program: what counts as a change, placing the result, a failed or missing build, where a built AstroProc looks for `_tools`, shortcuts, `--no-exe` and `--rebuild-exe`, and `--selftest` when PySide6 is installed. |
-| `help_check.py` | The Help tab's list of documents, where each is read from (the tools folder first, else the copy inside the program), and where a link goes. |
+| `help_check.py` | The help's list of documents, where each is read from (the tools folder first, else the copy inside the program), and where a link goes. |
 | `audit_check.py`, `fit_check.py`, `framing_resize_check.py`, `look_check.py`, `release_check.py` | Smaller checks of the queue and review, the layout, the Planner's framing view, the look, and a downloaded release on a computer with no Python. |
 
 ## References

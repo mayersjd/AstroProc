@@ -27,7 +27,7 @@ os.environ["ASTROGUI_NO_OPEN"] = "1"
 os.environ.pop("ASTRO_GEAR", None)
 
 try:
-    from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QPushButton
+    from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QPushButton, QToolBar
 except ImportError:
     print("SKIP: PySide6 is not installed")
     sys.exit(0)
@@ -142,13 +142,12 @@ check("More…" in rp.desc.text(), "Less shortens it again")
 rp._set_desc("A short description.")
 check(rp.desc.text() == "A short description.", "a short description is shown as it is")
 
-# toolbar, Help menu, tabs
+# the menu bar (#137), tabs
 acts = [a for a in w.findChildren(type(w.check_action)) if a.text() in
-        ("Reload tools", "Open results folder", "AstroProc settings…", "Check setup", "Help")]
-check(len(acts) == 5 and all(not a.icon().isNull() for a in acts), "every toolbar button has its icon")
-helpa = next(a for a in acts if a.text() == "Help")
-check(helpa.menu() is not None and "About AstroProc" in [a.text() for a in helpa.menu().actions()],
-      "Help has a menu with About AstroProc")
+        ("AstroProc settings…", "Check setup", "User guide", "Take the tour", "About AstroProc")]
+check(len(acts) == 5 and all(not a.icon().isNull() for a in acts), "every menu command with an icon has it")
+menus = [a.text().replace("&", "") for a in w.menuBar().actions()]
+check(menus == ["File", "Tools", "Help"] and w.findChildren(QToolBar) == [], f"a menu bar (File, Tools, Help), no toolbar ({menus})")
 check(all(not w.tabs.tabIcon(i).isNull() for i in range(w.tabs.count())), "every main tab has its icon")
 gt = w.gear_panel.tabs
 check(gt.tabText(2) == "Optics" and gt.tabToolTip(2) == "Telescopes and lenses"
@@ -164,7 +163,7 @@ check(dlg.isVisible() and dlg.pic.pixmap() is not None and not dlg.pic.pixmap().
 shown = []
 dlg.help_requested.connect(shown.append)
 next(b for b in dlg.findChildren(QPushButton) if b.text() == "Data credits").click()
-check(shown == ["DATA-CREDITS.md"] and not dlg.isVisible(), "Data credits opens the credits in the Help tab")
+check(shown == ["DATA-CREDITS.md"] and not dlg.isVisible(), "Data credits opens the credits in the help")
 
 # empty views
 qp = w.queue_panel
