@@ -25,18 +25,21 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QGraphicsPixmapItem, 
 from ..core import contactsheet
 from ..core import fileview as FV
 from . import look
-from .common import ElidedLabel, FlowLayout, ask_choice, fit_to_screen, open_path, set_applies, show_in_folder
+from .common import (ElidedLabel, FlowLayout, ask_choice, copy_path, copy_picture, fit_to_screen, open_path, set_applies,
+                     show_in_folder)
 
 MAX_TREE = 20000           # JSON tree rows shown before the rest are left to the raw text
 WRITING = "Read only: a run is still writing this folder. It can be edited once the run ends or pauses."
 
 
 def _buttons(path: str, parent: QWidget, extra=()) -> FlowLayout:
-    """A tab's button row: its own buttons, then Open externally and Show in folder."""
+    """A tab's button row: its own buttons, then Open externally, Show in folder and Copy path (#221)."""
     row = FlowLayout()
     for text, fn, tip in (*extra,
                           ("Open externally", lambda: open_path(path, parent), "Open it in your system's program"),
-                          ("Show in folder", lambda: show_in_folder(path, parent), "Show the file in your file manager")):
+                          ("Show in folder", lambda: show_in_folder(path, parent), "Show the file in your file manager"),
+                          ("Copy path", lambda: copy_path(path, parent),
+                           "Copy the file's full path, to paste into a bug report or another program")):
         b = QPushButton(text)
         b.setToolTip(tip)
         b.setAutoDefault(False)
@@ -139,7 +142,11 @@ class PictureView(QWidget):
                 ("100 %", "", self.actual, "One screen pixel per picture pixel"),
                 ("▶", "right", lambda: self.step(1), "Next picture (Right)"),
                 ("Open externally", "", lambda: open_path(self.path, self), "Open it in your system's program"),
-                ("Show in folder", "", lambda: show_in_folder(self.path, self), "Show the file in your file manager")):
+                ("Show in folder", "", lambda: show_in_folder(self.path, self), "Show the file in your file manager"),
+                ("Copy path", "", lambda: copy_path(self.path, self),
+                 "Copy the picture's full path, to paste into a bug report or another program"),
+                ("Copy picture", "", self.copy_picture,
+                 "Copy the picture as it is shown, to paste into a message or another program")):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.setAutoDefault(False)
@@ -158,6 +165,11 @@ class PictureView(QWidget):
     @property
     def path(self) -> str:
         return self.paths[self.index]
+
+    def copy_picture(self) -> bool:
+        """The picture shown, on the clipboard (#221): the one on screen, so a FITS file copies as it is shown."""
+        pix = self.item.pixmap() if self.item is not None else None
+        return copy_picture(pix if pix is not None and not pix.isNull() else self.path, self, Path(self.path).name)
 
     def load(self) -> None:
         p = self.path

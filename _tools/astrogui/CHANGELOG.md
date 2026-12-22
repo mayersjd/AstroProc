@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.41.0
+
+- **Copy path** and **Show in folder** on single results and logs, and **Copy picture** (#221): every tab of the file viewer has Copy path, a picture tab also Copy picture; in the Results tab, right-click a picture to copy it, copy its path or show it in its folder; in the Queue tab, right-click a run to open its log, copy the log's path or show it in its folder.
+
 ## 1.40.0
 
 - **Copy path** beside **Open folder** in the Results tab puts the folder shown's full path on the clipboard and says so in the status line (#85).

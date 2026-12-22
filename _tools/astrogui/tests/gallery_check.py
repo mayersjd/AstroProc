@@ -191,8 +191,13 @@ else:
     item = next(panel.images.item(i) for i in range(panel.images.count())
                 if panel.images.item(i).data(0x0100).endswith("final.jpg"))
     pm = panel.picture_menu(item)
-    check([a.text() for a in pm.actions()] == ["Use as cover"], "a picture's menu offers Use as cover")
-    pm.actions()[0].trigger()
+    acts = [a.text() for a in pm.actions() if a.text()]
+    check(acts == ["Copy picture", "Copy path", "Show in folder", "Use as cover"],
+          f"a picture's menu offers to copy it or its path (#221), and Use as cover ({acts})")
+    from PySide6.QtWidgets import QApplication as _QA
+    next(a for a in pm.actions() if a.text() == "Copy path").trigger()
+    check(_QA.clipboard().text().endswith("final.jpg"), "Copy path puts the picture's path on the clipboard")
+    next(a for a in pm.actions() if a.text() == "Use as cover").trigger()
     check(st.get(gallery.COVERS_KEY, {}).get(by["Jupiter"].key, "").endswith("finished/final.jpg"),
           "Use as cover keeps your choice in AstroProc's settings")
     jt = next(g.tiles.item(i) for i in range(g.tiles.count()) if g.tiles.item(i).text().startswith("Jupiter"))
