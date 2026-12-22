@@ -235,7 +235,8 @@ warns when the photometric colour can't be done; `matrix` always uses the stars'
 After stacking, three reports sit beside `manifest.csv`. They change no result [[29](#ref-astrocore-health)]:
 
 - **Session health** tells the night as a timeline: cloud or haze, trailing, soft stars, a brightening
-  sky, cooling optics, focus drift, gaps, and drift without dithering.
+  sky, cooling optics, focus drift, gaps, and drift without dithering. It also says how often to refocus,
+  or that the stars grew at one moment, after which the focus was worth a check.
 - **Capture advice** says which sub length would lift the sky well above the camera's read noise,
   whether and how far to dither, and whether the stars are under- or oversampled.
 - **Optics history** adds one row per light group and night to

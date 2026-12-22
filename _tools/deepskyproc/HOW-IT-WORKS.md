@@ -522,25 +522,31 @@ These reports change no result.
   drift; gaps of 5 minutes or more; and, from the registration, drift without dithering. Gaps must also be 5 times the usual time between
   frames [[98](#ref-astrocore-health-night_findings)]. The test
   finds the synthetic night's drift [[99](#ref-deepskyproc-synthetic_check-26)].
+  How often to refocus comes from a straight line of star size against time, and against the temperature
+  when the files record one. Two things that swell the stars without the focus drifting are kept out of it:
+  frames in a stretch of cloud or haze, and one sudden jump. A jump counts when two levels, before and after,
+  leave at most 0.6 times the line's squared error. The tests make a night whose stars grow by 25 % at once,
+  which must give no interval, and a steady drift with a refocus half way, whose rate must come out right
+  [[100](#ref-astrocore-focus-step)].
 - **Capture advice** compares each frame's noise with the camera's read noise from the master bias. It
   suggests longer subs until the sky's noise variance is 10 times the read noise's, where read noise adds
-  under 5 % [[100](#ref-astrocore-advisor-sub_length), [101](#ref-howell2006-ch4)]. It also advises on dithering, and on sampling from the star size: under
-  1.5 px per star width undersampled, over 4 px oversampled [[102](#ref-astrocore-advisor-sampling), [103](#ref-shannon1949)]. The test checks
-  the sub-length advice on a read-noise-limited group [[104](#ref-deepskyproc-synthetic_check-27)].
+  under 5 % [[101](#ref-astrocore-advisor-sub_length), [102](#ref-howell2006-ch4)]. It also advises on dithering, and on sampling from the star size: under
+  1.5 px per star width undersampled, over 4 px oversampled [[103](#ref-astrocore-advisor-sampling), [104](#ref-shannon1949)]. The test checks
+  the sub-length advice on a read-noise-limited group [[105](#ref-deepskyproc-synthetic_check-27)].
 - **Field flatness** splits each stack into 5 x 5 zones and keeps the median star size and elongation of
   each. A fit of star size over the field, a slope plus a bowl, tells two patterns apart: stars growing
   toward one side is tilt, and stars growing toward every corner alike is field curvature, as when the
   spacing behind a flattener or reducer is off. Either is named once it reaches 15 %, as a pattern only,
-  since which screw to turn can't be read reliably from one stack [[105](#ref-astrocore-flatness-measure)]. The
+  since which screw to turn can't be read reliably from one stack [[106](#ref-astrocore-flatness-measure)]. The
   zones are drawn in `flatness.png`, and `flatness_corners.jpg` shows the corners, the edges' middles and
-  the centre at full size side by side [[106](#ref-astrocore-flatness-corners)].
+  the centre at full size side by side [[107](#ref-astrocore-flatness-corners)].
 - **Optics history** keeps one row per light group and night in
   `_processed/_calibration/optics_history.csv`, and flags a change in star size, roundness or star count
-  on a setup once it has 4 nights [[107](#ref-astrocore-history-drift)].
+  on a setup once it has 4 nights [[108](#ref-astrocore-history-drift)].
 
 **Why.** The numbers already measured for grading say a lot about a night. Turning them into plain
 findings saves reading tables. The 10-times rule follows from noise adding in quadrature: when the sky's
-variance is 10 times the read noise's, the read noise raises the total by √1.1, about 5 % [[101](#ref-howell2006-ch4)].
+variance is 10 times the read noise's, the read noise raises the total by √1.1, about 5 % [[102](#ref-howell2006-ch4)].
 
 ## References
 
@@ -643,11 +649,12 @@ variance is 10 times the read noise's, the read noise raises the total by √1.1
 97. <a id="ref-greisen2002"></a>E. W. Greisen and M. R. Calabretta (2002), "Representations of world coordinates in FITS", *Astronomy & Astrophysics* 395, 1061-1075, [doi:10.1051/0004-6361:20021326](https://doi.org/10.1051/0004-6361:20021326).
 98. <a id="ref-astrocore-health-night_findings"></a>Code: [`astrocore/health.py, night_findings`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/health.py#L198) and [`drift_findings`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/health.py#L337). Tests: [`astrocore/tests/test_health.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_health.py).
 99. <a id="ref-deepskyproc-synthetic_check-26"></a>Test: [`deepskyproc/tests/synthetic_check.py, the drift found`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L443-L444).
-100. <a id="ref-astrocore-advisor-sub_length"></a>Code: [`astrocore/advisor.py, sub_length`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L195). Tests: [`astrocore/tests/test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_advisor.py).
-101. <a id="ref-howell2006-ch4"></a>S. B. Howell (2006), *Handbook of CCD Astronomy*, 2nd edition, Cambridge University Press: chapter 4, the CCD equation.
-102. <a id="ref-astrocore-advisor-sampling"></a>Code: [`astrocore/advisor.py, sampling`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L136).
-103. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
-104. <a id="ref-deepskyproc-synthetic_check-27"></a>Test: [`deepskyproc/tests/synthetic_check.py, the sub-length advice`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L451-L452).
-105. <a id="ref-astrocore-flatness-measure"></a>Code: [`astrocore/flatness.py, measure`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L151), [`fit`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L61) and [`_patterns`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L86). Tests: [`astrocore/tests/test_flatness.py`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/tests/test_flatness.py).
-106. <a id="ref-astrocore-flatness-corners"></a>Code: [`astrocore/flatness.py, heat_map`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L187) and [`corners`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L248). Test: [`astrocore/tests/test_flatness.py, test_report_writes_pictures_and_json`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/tests/test_flatness.py#L66).
-107. <a id="ref-astrocore-history-drift"></a>Code: [`astrocore/history.py, drift`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/history.py#L255). Tests: [`astrocore/tests/test_history.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_history.py).
+100. <a id="ref-astrocore-focus-step"></a>Code: [`astrocore/focus.py, step`](https://github.com/mayersjd/AstroProc/blob/c69ee59420585c128b768ddccec7a87015601993/_tools/astrocore/astrocore/focus.py#L63) and [`analyse`](https://github.com/mayersjd/AstroProc/blob/c69ee59420585c128b768ddccec7a87015601993/_tools/astrocore/astrocore/focus.py#L183); [`astrocore/health.py, _night_trends`](https://github.com/mayersjd/AstroProc/blob/c69ee59420585c128b768ddccec7a87015601993/_tools/astrocore/astrocore/health.py#L624). Tests: [`astrocore/tests/test_focus.py, test_a_jump_is_not_a_drift`](https://github.com/mayersjd/AstroProc/blob/c69ee59420585c128b768ddccec7a87015601993/_tools/astrocore/tests/test_focus.py#L75), [`test_a_drift_with_a_jump_keeps_its_rate`](https://github.com/mayersjd/AstroProc/blob/c69ee59420585c128b768ddccec7a87015601993/_tools/astrocore/tests/test_focus.py#L85) and [`test_health_marks_the_haze`](https://github.com/mayersjd/AstroProc/blob/c69ee59420585c128b768ddccec7a87015601993/_tools/astrocore/tests/test_focus.py#L113).
+101. <a id="ref-astrocore-advisor-sub_length"></a>Code: [`astrocore/advisor.py, sub_length`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L195). Tests: [`astrocore/tests/test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_advisor.py).
+102. <a id="ref-howell2006-ch4"></a>S. B. Howell (2006), *Handbook of CCD Astronomy*, 2nd edition, Cambridge University Press: chapter 4, the CCD equation.
+103. <a id="ref-astrocore-advisor-sampling"></a>Code: [`astrocore/advisor.py, sampling`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L136).
+104. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
+105. <a id="ref-deepskyproc-synthetic_check-27"></a>Test: [`deepskyproc/tests/synthetic_check.py, the sub-length advice`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L451-L452).
+106. <a id="ref-astrocore-flatness-measure"></a>Code: [`astrocore/flatness.py, measure`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L151), [`fit`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L61) and [`_patterns`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L86). Tests: [`astrocore/tests/test_flatness.py`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/tests/test_flatness.py).
+107. <a id="ref-astrocore-flatness-corners"></a>Code: [`astrocore/flatness.py, heat_map`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L187) and [`corners`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L248). Test: [`astrocore/tests/test_flatness.py, test_report_writes_pictures_and_json`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/tests/test_flatness.py#L66).
+108. <a id="ref-astrocore-history-drift"></a>Code: [`astrocore/history.py, drift`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/history.py#L255). Tests: [`astrocore/tests/test_history.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_history.py).
