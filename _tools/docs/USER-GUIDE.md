@@ -43,7 +43,8 @@ What is in the sample library [[1](#ref-sample_data-make_sample_data-2)]:
 | `C2020 F3 NEOWISE/2020-07-18` | 23 raw photos of comet NEOWISE through a 200 mm lens, one of them under passing cloud | Comet processing |
 
 The sample's comet moves along the real comet's path among real stars [[3](#ref-sample_data-sample_comet)], and the eclipse is the
-real one of 12 August 2026, seen from Reykjavík [[4](#ref-sample_data-sample_eclipse)].
+real one of 12 August 2026, seen from Reykjavík [[4](#ref-sample_data-sample_eclipse)]. The Moon is NASA's LRO map of its surface,
+turned and lit as it was from Greenwich on 26 May 2026.
 
 ![The finished pictures of four tools on the sample library](images/sample-results.jpg)
 
