@@ -63,7 +63,7 @@ DEFAULTS: dict = {
         "clip_sigma": 3.0,            # sigma clipping when combining frames
         "max_frames": 64,             # use at most this many frames per master (evenly spaced)
         "dark_exposure_tolerance": 0.15,   # a dark matches a light within +/-15% exposure
-        "scale_darks": True,          # no matching dark: bias + dark current scaled from the nearest exposure
+        "scale_darks": True,          # no matching dark: bias + dark current scaled from another exposure (the least noisy)
         "min_dark_frames": 5,         # a matching dark set with fewer frames loses to a larger set scaled
         "dark_optimise": True,        # fit the dark current to each light (temperature changes, library darks)
         "flat_min_level": 0.10,       # flat below this fraction of its peak = outside the image circle

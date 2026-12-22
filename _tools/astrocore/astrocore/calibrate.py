@@ -784,6 +784,10 @@ def _group_lights(out: Path, group: str) -> list[str]:
 
 # --------------------------------------------------------------------------- applying
 
+MAX_DARK_K = 3.0             # the fitted dark current: at most this many times what the exposures give (about 10 °C
+                             # warmer than the darks)
+
+
 class Calibrator:
     """Loads masters on demand and calibrates raw mosaics for the stack stage."""
 
@@ -826,7 +830,8 @@ class Calibrator:
     def fit_dark(self, raw_minus_bias: np.ndarray, g: dict, cfa) -> float | None:
         """Dark optimisation: the scale of the master's dark current that best matches this
         light's own hot/warm-pixel pattern (robust least squares). Corrects for a sensor
-        warmer or cooler than when the darks were taken, and for scaled darks."""
+        warmer or cooler than when the darks were taken, and for scaled darks. At most MAX_DARK_K times the
+        scale that the exposures give."""
         pr = self._probe(g, cfa)
         idx, t = pr["idx"], pr["t"]
         if idx.size < 200:
@@ -840,7 +845,7 @@ class Calibrator:
             if ok.sum() < 100:
                 return None
             k = float(np.dot(lv[ok], t[ok]) / np.dot(t[ok], t[ok]))
-        return float(np.clip(k, 0.0, 3.0))
+        return float(np.clip(k, 0.0, MAX_DARK_K * float(g.get("dark_scale") or 1.0)))
 
     def apply(self, mosaic: np.ndarray, group: str, meta: dict, cosmetic: bool = True):
         """Return (calibrated ADU above black as float32, usable-pixel mask or None)."""

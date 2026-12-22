@@ -342,7 +342,14 @@ def _plan_dark(row: dict, notes: list, sets: list[CL.CalSet], camera, iso, exp: 
         notes.append(f"no {CL.fmt_exposure(exp)} dark at ISO{iso}: dark current scaled from {CL.fmt_exposure(near.exposure_s)}")
     else:
         row["dark"] = "none"
-        notes.append(f"no dark at ISO{iso}" + (" (bias only)" if bias else " and no bias (camera black level only)"))
+        noisy = CL.darks_to_scale(sets, camera, iso) if cs["scale_darks"] and bias else []
+        if noisy:
+            best = min(noisy, key=lambda s: CL.scaled_noise(s, exp))
+            notes.append(f"no dark for {CL.fmt_exposure(exp)} at ISO{iso}: {best.id} ({len(best.files)} x "
+                         f"{CL.fmt_exposure(best.exposure_s)}) would add more noise than it takes off when scaled "
+                         "(bias only)")
+        else:
+            notes.append(f"no dark at ISO{iso}" + (" (bias only)" if bias else " and no bias (camera black level only)"))
     return dark, near
 
 

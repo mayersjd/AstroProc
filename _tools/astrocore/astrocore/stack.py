@@ -1324,6 +1324,25 @@ def _warn_left_out(group: str, left_out: dict, n: int, rep) -> None:
                     items=[f"{Path(p).name}: {w}" for p, w in left_out.items()])
 
 
+DARK_K_LOW = 0.2             # a fitted dark current below this part of what the exposures give is worth a line
+
+
+def _dark_report(group: str, cal_dir: Path, ok: list[dict], rep) -> dict | None:
+    """The report's dark_current: the scale that the exposures give and the one fitted to the lights (their
+    median), with a log line when nearly none was found. None when no dark current was fitted."""
+    ks = [m["dark_k"] for m in ok if m.get("dark_k") is not None]
+    info = Calibrator(cal_dir).describe(group)
+    if not ks or not info.get("dark_optimise"):
+        return None
+    planned, k = float(info.get("dark_scale") or 1.0), float(np.median(ks))
+    name = (info.get("sets") or {}).get("dark", "the dark")
+    if k < DARK_K_LOW * planned:
+        rep.info(f"{group}: the lights show only {100 * k / planned:.0f} % of the dark current that {name} gives for "
+                 "their exposure, so little was taken off: the sensor was much colder than for the darks, or the "
+                 "darks are too short or too few to show it")
+    return {"dark": name, "from_exposure": round(planned, 4), "fitted_median": round(k, 4)}
+
+
 def _drizzle_info(dz, frames, shape, filled, valid, group, rep) -> dict:
     """The drizzle's report entry: its scale, the dither, the share of output pixels each colour
     filled; says (a warning when too little) whether the frames were dithered enough."""
@@ -1420,6 +1439,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     if len(ok) < ss["min_frames"]:
         return {"status": "nothing", "group": group, "reason": f"only {len(ok)} readable frames"}
 
+    dark_current = _dark_report(group, cal_dir, ok, rep)
     ref, why_ref = _reference_frame(ok, ss)
     _report_reference(group, ref, why_ref, rep)
     shape = tuple(ref["shape"])
@@ -1481,7 +1501,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     cam_px, focal = _gear_pixel(gear_info, ref_row), _gear_focal(gear_info, ref_row)
     scale = 206.265 * cam_px * binned / focal if cam_px and focal else None
     report = {
-        "group": group, "reference": ref["path"], "reference_choice": why_ref,
+        "group": group, "reference": ref["path"], "reference_choice": why_ref, "dark_current": dark_current,
         "camera": ref_row.get("camera", ""), "pixel_um": cam_px, "binned": binned,
         "focal_mm": focal, "gear_setup": (gear_info or {}).get("setup"),
         "gear_source": "gear file" if gear_info else "EXIF + built-in camera list",

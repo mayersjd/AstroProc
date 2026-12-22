@@ -330,11 +330,31 @@ def candidates(sets: list[CalSet], role: str, camera: str, iso: int, exposure_s:
     return sorted(out, key=key)
 
 
+MAX_SCALED_NOISE = 1.0       # a dark may add at most one light's read noise when scaled to the light's exposure
+LOW_SCALED_NOISE = 0.5       # below this a dark is quiet enough, and tonight's own is preferred
+MASTER_FRAMES = 64           # a master is made from at most this many frames (calibrate.max_frames)
+
+
+def scaled_noise(s: CalSet, exposure_s: float) -> float:
+    """The noise that a dark set's master brings into a light when its dark current is scaled to the light's
+    exposure, in units of one frame's read noise: scaling up multiplies it, more frames average it down."""
+    return exposure_s / s.exposure_s / math.sqrt(max(1, min(len(s.files), MASTER_FRAMES)))
+
+
+def darks_to_scale(sets: list[CalSet], camera: str, iso: int) -> list[CalSet]:
+    """The dark sets of this camera and ISO that are long enough (1 s) to hold some dark current."""
+    return [s for s in sets if s.kind == "dark" and s.iso == iso and _same_camera(s.camera, camera)
+            and math.isfinite(s.exposure_s) and s.exposure_s >= 1.0]
+
+
 def nearest_dark_for_scaling(sets: list[CalSet], camera: str, iso: int, exposure_s: float, night: str,
                              min_frames: int = MIN_SET_FRAMES) -> CalSet | None:
-    darks = [s for s in sets if s.kind == "dark" and s.iso == iso and _same_camera(s.camera, camera)
-             and math.isfinite(s.exposure_s) and s.exposure_s >= 1.0]
-    if not darks:
-        return None
-    return min(darks, key=lambda s: (len(s.files) < max(min_frames, MIN_SET_FRAMES), s.source != "session",
-                                     abs(math.log(s.exposure_s / exposure_s)), _days(s.date, night)))
+    """The dark set to scale to a light's exposure: one that adds little noise (scaled_noise), then this
+    session's, then the nearest exposure and date. None when every set would add more noise than a light's own
+    read noise: such a dark does more harm than the dark current it takes off."""
+    def key(s: CalSet):
+        noise = scaled_noise(s, exposure_s)
+        return (len(s.files) < max(min_frames, MIN_SET_FRAMES), noise if noise > LOW_SCALED_NOISE else 0.0,
+                s.source != "session", abs(math.log(s.exposure_s / exposure_s)), _days(s.date, night))
+    return min((s for s in darks_to_scale(sets, camera, iso) if scaled_noise(s, exposure_s) <= MAX_SCALED_NOISE),
+               key=key, default=None)
