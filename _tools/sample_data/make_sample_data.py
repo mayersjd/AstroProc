@@ -49,7 +49,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "sample_data" / "library"
 # The recipe: raise it whenever a generator changes what it draws, so that a library made before is made again.
-RECIPE = 3                                             # 2: the Moon from the LRO map, 3: Jupiter from Cassini's (#336)
+RECIPE = 4                                             # #336: 2 the Moon from the LRO map, 3 Jupiter from Cassini's, 4 the Sun
 STAMP = ".sample.json"                                  # in the library: the recipe and the targets made
 PARTS = ("jupiter", "nebula", "moon", "sun", "eclipse", "comet")
 # the targets each tool's sample run uses
@@ -62,8 +62,6 @@ sys.path.insert(0, str(ROOT / "deepskyproc" / "tests"))
 
 SITE = {"lat": 51.4779, "lon": -0.0015, "h": 45.0}      # the Royal Observatory, Greenwich
 PIXEL_UM = 3.75
-H, W = 200, 240                                        # the Sun frames
-R_PX = 62.0                                            # the disc's radius in them
 MOON_H, MOON_W = 600, 800                              # the Moon frames (#336)
 MOON_R = 240.0                                         # the Moon's radius in them
 
@@ -324,20 +322,95 @@ def moon(out: Path, gear_focal: dict):
 
 
 # ------------------------------------------------------------------------------ the Sun
+SUN_H, SUN_W = 600, 800                                # the Sun's frames (#336)
+SUN_R = 240.0                                          # the Sun's radius in them, px
+SUN_T0 = dt.datetime(2026, 5, 1, 14, 0, tzinfo=dt.timezone.utc)
+SUN_KM_PER_DEG = 696000.0 * np.pi / 180               # heliographic degree at the photosphere, km
+# the sunspots, heliographic: (latitude, longitude from the central meridian (west +), the umbra's radius in
+# degrees, the penumbra's in umbra radii): two groups south of the equator and one north, as in a busy month
+SPOTS = [(-17.0, -28.0, 0.95, 2.4), (-15.5, -20.0, 0.40, 2.2), (-18.5, -35.0, 0.30, 2.6),
+         (-16.0, -24.5, 0.08, 2.0), (12.0, 34.0, 0.60, 2.3), (13.0, 40.0, 0.25, 2.5), (-9.0, 62.0, 0.40, 2.2)]
+
+
+def _helio(h, w, r, p_deg, b0_deg):
+    """Per pixel of an h x w frame with the Sun centred, radius r, celestial north up, east left: the
+    heliographic latitude and the longitude from the central meridian (deg, west +), mu (the cosine of
+    the angle from the disc's centre) and whether it is on the disc."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    x, y = (xx + 0.5 - w / 2) / r, (h / 2 - yy - 0.5) / r            # x right (west), y up (north)
+    p, b0 = np.radians(p_deg), np.radians(b0_deg)
+    u = x * np.cos(p) + y * np.sin(p)                                 # towards the Sun's west
+    v = -x * np.sin(p) + y * np.cos(p)                                # towards the Sun's north
+    rr = u * u + v * v
+    on = rr < 1
+    z = np.sqrt(np.clip(1 - rr, 0, 1))
+    lat = np.degrees(np.arcsin(np.clip(v * np.cos(b0) + z * np.sin(b0), -1, 1)))
+    lon = np.degrees(np.arctan2(u, z * np.cos(b0) - v * np.sin(b0)))
+    return lat, lon, z, on
+
+
+def sun_truth(t0: dt.datetime, h: int, w: int, r: float, seed: int = 1) -> np.ndarray:
+    """The Sun in white light at t0 (float32, 0..1, celestial north up, east left), as a mono camera behind
+    a solar film sees it (#336): the limb darkening of the visible continuum, granulation at its real size
+    for the image scale (cells about 1,400 km across, so only a faint mottle at a few arcseconds a pixel),
+    faculae brightest towards the limb and around the spot groups, and spot groups with a dark umbra and a
+    penumbra of radial filaments, foreshortened on the globe turned by the day's P and B0."""
+    import cv2
+
+    from astrocore import sunmoon
+    rng = np.random.default_rng(seed)
+    disc = sunmoon.sun_disc(t0)
+    lat, lon, mu, on = _helio(h, w, r, disc["P_deg"], disc["B0_deg"])
+    # limb darkening at about 550 nm (Pierce and Slaughter 1977): I/I0 = 1 - 0.47 (1 - mu) - 0.23 (1 - mu)^2
+    img = 1 - 0.47 * (1 - mu) - 0.23 * (1 - mu) ** 2
+    # granulation: about 1,400 km cells of 15 % contrast, averaged down to the pixel
+    px_km = disc["sd_deg"] * 3600 / r * 725.0                          # km a pixel at the disc's centre
+    cell = 1400.0 / px_km
+    g = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), max(0.5, cell / 2.5))
+    g /= max(float(g.std()), 1e-9)
+    img *= 1 + 0.15 * min(1.0, cell / 2.0) * g * np.sqrt(np.clip(mu, 0, 1))
+    # faculae: a network of bright patches (supergranule edges, about 30,000 km), seen towards the limb
+    net = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), max(1.0, 30000.0 / px_km / 4))
+    net = np.clip(net / max(float(net.std()), 1e-9) - 0.8, 0, None)
+    near = np.zeros((h, w), np.float32)
+    for slat, slon, ur, _pr in SPOTS:                                  # plage around each group
+        d = np.hypot(lat - slat, (lon - slon) * np.cos(np.radians(slat)))
+        near = np.maximum(near, np.exp(-((d / (6 * ur + 4)) ** 2)))
+    img *= 1 + 0.18 * net * (1 - mu) ** 1.5 * (0.4 + 1.6 * near)
+    # the spots: an umbra at a quarter of the photosphere, a penumbra at 75 % with radial filaments; their
+    # edges a little ragged
+    for k, (slat, slon, ur, pr) in enumerate(SPOTS):
+        dy = lat - slat
+        dx = (lon - slon) * np.cos(np.radians(slat))
+        d = np.hypot(dx, dy)
+        ang = np.arctan2(dy, dx)
+        wobble = 1 + 0.12 * np.sin(3 * ang + k) + 0.08 * np.sin(5 * ang + 2 * k)
+        dn = d / (ur * wobble)
+        fil = 1 + 0.10 * np.sin(ang * rng.integers(28, 40) + rng.uniform(0, 6.3))
+        pen = np.clip((pr - dn) / 0.25, 0, 1) * np.clip((dn - 1) / 0.15 + 1, 0, 1)
+        umb = np.clip((1 - dn) / 0.15, 0, 1)
+        img *= 1 - pen * (0.25 * fil) - umb * 0.8
+    img = np.where(on, img, 0.0)
+    return np.clip(img * 0.8, 0, 1).astype(np.float32)
+
+
 def sun(out: Path, gear_focal: dict):
     from astrocore import sunmoon
-    from astrocore.lucky import synthetic
-    t0 = dt.datetime(2026, 5, 1, 14, 0, tzinfo=dt.timezone.utc)
+    from astrocore.lucky import orient, synthetic
+    t0 = SUN_T0
     day = out / "Sun" / "2026-05-01"
-    truth = synthetic.sun(H, W, W / 2, H / 2, R_PX, seed=1, spots=((0.3, -0.2, 0.05, 0.85), (-0.4, 0.3, 0.03, 0.8)))
-    frames, _b, _s = synthetic.capture(truth, 30, seed=2, drift_px=(0.6, 0.0), max_value=255)
-    vig = vignette(H, W, (W * 0.36, H * 0.62))
+    h, w, r = SUN_H, SUN_W, SUN_R
+    truth = sun_truth(t0, h, w, r)
+    off = np.radians(orient.drift_offset_deg("sun", t0, SITE)["offset_deg"])
+    frames, _b, _s = synthetic.capture(truth, 30, seed=2, drift_px=(1.2 * np.cos(off), -1.2 * np.sin(off)),
+                                       max_value=255, blur=(0.9, 2.2))
+    vig = vignette(h, w, (w * 0.36, h * 0.62))
     frames = [np.clip(f.astype(np.float32) * vig + 12, 0, 255).astype(np.uint8) for f in frames]
     ser(day / "sun_1400.ser", frames, t0.timestamp(), "SampleCam Sun")
     ser(day / "flats" / "flat.ser", flat_frames(vig, 5, 190, 12, 5), t0.timestamp() + 900, "SampleCam Sun")
-    ser(day / "darks" / "dark_4ms.ser", dark_frames(5, (H, W), 12, 6), t0.timestamp() + 600, "SampleCam Sun")
+    ser(day / "darks" / "dark_4ms.ser", dark_frames(5, (h, w), 12, 6), t0.timestamp() + 600, "SampleCam Sun")
     r_arcsec = sunmoon.apparent_radius_deg("sun", t0)[0] * 3600
-    gear_focal["Sun"] = 206.265 * PIXEL_UM / (r_arcsec / R_PX)
+    gear_focal["Sun"] = 206.265 * PIXEL_UM / (r_arcsec / r)
 
 
 # ------------------------------------------------------------------------------ gear and site
@@ -348,7 +421,7 @@ def write_gear_and_site(beside: Path, focal: dict, eclipse: dict, comet: dict):
         "version": 1,
         "cameras": [
             {"name": "Sample Sun Cam", "kind": "planetary", "exif": ["SampleCam Sun"], "pixel_um": PIXEL_UM,
-             "pixels": [W, H], "colour": False},
+             "pixels": [SUN_W, SUN_H], "colour": False},
             {"name": "Sample Moon Cam", "kind": "planetary", "exif": ["SampleCam Moon"], "pixel_um": PIXEL_UM,
              "pixels": [MOON_W, MOON_H], "colour": False},
             {"name": "ZWO ASI224MC", "kind": "planetary", "exif": ["ZWO ASI224MC"], "pixel_um": PIXEL_UM,
