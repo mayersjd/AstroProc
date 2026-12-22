@@ -136,6 +136,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine |
 | `hdr/corona_enhanced_*.jpg` | The corona's fine structure brought out |
 | `hdr/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
+| `hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
 | `hdr/contacts/` | The diamond rings and Baily's beads |
 | `ring/ring_natural.jpg`, `ring_enhanced.jpg`, `beads_C2.jpg`, `beads_C3.jpg` | An annular eclipse's ring of fire and beads |
 | `composite/phases_sky.jpg` | The phases along the Sun's real track across your sky |
@@ -270,10 +271,12 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.crop` | `"auto"` | Auto: crop to the area with data. none: keep the full frame. Choices: `"auto"`, `"none"`. |
 | `hdr.min_cc` | `0.5` | Frames aligning worse than this correlation (0-1) are left out. |
 | `hdr.moon_tol_px` | `1.5` | Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out. |
+| `hdr.moon_direction` | `"auto"` | How the Moon's direction over the Sun is found, for placing frames by the Moon: auto (the direction for which prominences and other detail next to the limb agree between the exposure runs, when one stands out; needs the Moon's speed) or fit (from the aligned frames only). Choices: `"auto"`, `"fit"`. |
 | `hdr.moon_speed` | `"auto"` | Speed of the Moon's track against the Sun, which places the frames that can't be aligned on the corona: auto (from the ephemeris when the site is known, else fitted to the aligned frames), fit, or a number in lunar radii per second. |
 | `hdr.moon_margin_px` | `4` | Extra pixels excluded around the Moon's edge when stacking. |
 | `hdr.moon_rim` | `0.012` | Width, as a fraction of the Moon's radius, of the band past the Moon's edge (and its margin) where each frame's weight rises from 0 to full, because the blurred edge darkens the corona there. 0 turns it off. |
 | `hdr.moon_edge_correction` | `true` | Measure how much seeing and the optics blur the dark Moon into the corona (where one run's Moon edge overlaps corona another run sees clear) and correct each frame's corona next to its Moon for it, so no dark ring hugs the black Moon. |
+| `hdr.moon_refine` | `true` | Refine each frame's Moon centre from where its dark edge is, at the frame's own resolution, before placing and stacking it; the coarse fit can sit a few pixels off-centre. |
 | `hdr.min_flat` | `0.35` | Ignore pixels where the flat is below this (the fringe of the image circle). |
 | `hdr.saturation_taper` | `[0.5, 0.85]` | Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation. |
 | `hdr.edge_feather_px` | `96` | Weights ramp up over this many pixels from any edge of a frame's coverage (hides seams). |
@@ -302,7 +305,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.jpeg_quality` | `95` | JPEG quality (1-100). |
 | `hdr.keep_work` | `false` | Keep the per-run stacks in hdr\_work (large; for diagnosis). |
 | `hdr.save_run_maps` | `false` | Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis. |
-| `hdr.workers` | `0` | Parallel processes for the HDR stage; 0 = min(2, CPU count - 1). Each holds about 1.5 GB at full resolution. |
+| `hdr.workers` | `0` | Parallel processes for stacking the runs; 0 = 1 or 2, as the CPU and the free memory allow. For an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half. |
 
 **`ring`**
 

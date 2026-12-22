@@ -111,8 +111,14 @@ def nice_seconds(s: float, up: bool = True) -> float:
 
 
 def pct(x: float, digits: int = 0) -> str:
-    """'68 %'."""
-    return f"{100 * x:.{digits}f} %" if math.isfinite(x) else "?"
+    """'68 %'. A value that would round to 0 keeps one significant figure ('0.1 %', '0.02 %'), so a
+    level far below full scale doesn't read as no signal at all."""
+    if not math.isfinite(x):
+        return "?"
+    v = 100 * x
+    if v and float(f"{v:.{digits}f}") == 0:
+        digits = max(digits, -math.floor(math.log10(abs(v))))
+    return f"{v:.{digits}f} %"
 
 
 def fmt_s(s: float) -> str:
