@@ -34,6 +34,31 @@ def test_sampling_verdicts():
     assert "half resolution" in A.sampling(1.3)["advice"]
 
 
+def test_soft_stars_are_not_a_sampling_problem():
+    """Stars tens of arcseconds across come from focus, tracking or the lens, never from the pixels."""
+    s = A.sampling(8.2, 54.1, 6.6)
+    assert s["soft"] and s["factor"] is None and s["text"] == "soft: stars span 8.2 px (54.1\" at 6.60\"/px)"
+    assert "Bahtinov" in s["advice"] and "reducer" not in s["advice"] and "binning" not in s["advice"]
+    assert "elongated" not in s["advice"] and "flatness" not in s["advice"]
+    trailed = A.sampling(8.2, 54.1, 6.6, elongation=1.5, flat=False)["advice"]
+    assert trailed.index("polar alignment") < trailed.index("Bahtinov") and "tilt" in trailed
+    # a wide lens in focus: 20" stars that span 3 px are what its pixels give
+    assert not A.sampling(3.0, 19.8, 6.6)["soft"] and A.sampling(3.0, 19.8, 6.6)["verdict"] == "well"
+    # a telescope in ordinary seeing: the pixels, as before
+    tel = A.sampling(6.0, 3.0, 0.5)
+    assert not tel["soft"] and tel["factor"] == 0.5 and "with a telescope a focal reducer of about 0.50x" in tel["advice"]
+    # before shooting there are no stars to be soft
+    assert not A.sampling(5.0, 12.0, 2.4, measured=False)["soft"]
+
+
+def test_night_report_names_the_focus(tmp_path):
+    out, g = _night_folder(tmp_path, fwhm=8.2, scale=6.6)
+    p = out / "stacks" / g / "report.json"
+    p.write_text(json.dumps({**json.loads(p.read_text()), "flatness": {"flat": False}}))
+    a = next(a for a in A.night_report(out, "deepskyproc")["advice"] if a["kind"] == "sampling")
+    assert a["level"] == A.CHANGE and a["topic"] == "star size" and a["soft"] and "tilt" in a["message"]
+
+
 def test_lucky_sampling():
     # a 3.75 um camera samples best at f/11-f/19 (3-5x the pixel size)
     assert A.lucky_sampling(13.9, 3.75)["verdict"] == "well"

@@ -321,7 +321,8 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
   changing next time), `ok` (fine as it was) or `info`. Kinds: `sub_length`,
   `read_noise_unknown`, `dither`, `sampling`, `comet_motion`, `f_ratio`, `seeing`, `clipped`,
   `dim`, `long_exposure`, `frames`, `frame_rate`, `rotation`, `partial_exposure`,
-  `totality_bracket`. Advice only; a GUI shows `message` and may phrase it.
+  `totality_bracket`. `sampling` has `soft`: true when the stars are too large for the seeing or the pixels
+  to explain (`factor` is then null). Advice only; a GUI shows `message` and may phrase it.
 - **Optics history** (`astrocore.history`): deepskyproc (after stacking) and
   cometproc (after locate) add one row per session and light group to the library's
   `_processed\_calibration\optics_history.csv`. A re-run of a night replaces that night's row (key:
