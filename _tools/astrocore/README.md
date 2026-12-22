@@ -54,6 +54,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 | `calcheck` | Checking flats and dust against the lights | every tool that uses flats |
 | `stars` | Finding and matching stars, transforms, aperture photometry | deepskyproc, cometproc |
 | `stack` | The two-pass stack with outlier rejection, fixed-pattern removal and masked trails | deepskyproc, cometproc |
+| `lensmap` | Lens distortion between two framings, measured from their stars | deepskyproc |
 | `trails` | Finding satellite, plane and meteor trails | deepskyproc, cometproc |
 | `finish`, `starcolour`, `render`, `skycolour` | Gradient removal, colour, noise reduction, stretches, star colours and size, the faint sky's colour, writing files | deepskyproc, cometproc |
 | `platesolve`, `gaia`, `photocolour` | Plate solving with ASTAP, Gaia stars, and colour from them | deepskyproc, cometproc |

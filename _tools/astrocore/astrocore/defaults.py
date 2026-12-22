@@ -87,6 +87,9 @@ DEFAULTS: dict = {
         "min_matches": 8,             # matched stars needed to accept a frame's alignment
         "clip_sigma": 3.0,            # outlier rejection (satellites, planes, hot pixels, cosmic rays)
         "min_clip_frames": 5,         # rejection only where at least this many frames cover a pixel
+        "distortion": "auto",         # lens distortion between framings: "auto" (stars line up to the corners after the
+                                      # camera was moved or turned; used only where the stars show it) or "off"
+                                      # (shift, rotation and scale only); for aligning frames and nights
         "interpolation": "lanczos",   # "lanczos", "cubic" or "linear" (resampling when aligning)
         "drizzle": "off",             # Bayer drizzle for undersampled fields (short lenses, big pixels): "off", or the
                                       # stack's scale, 1.5 or 2 (x the sensor's pixels). Each raw sample keeps its own

@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.15.0
+
+- **Fix** ([#906](https://github.com/mayersjd/AstroProc/issues/906)): stars no longer double or smear toward the edges when nights, or frames of one night, were framed differently. The lens's distortion between the two framings is measured from the stars and followed (`stack.distortion`, on by default). The combined `report.json` gives each stack's `distortion_px` and `worst_zone_px`, and a warning says when part of the field still doesn't line up. Results change for such nights only. Needs astrocore 1.34.0.
+
 ## 1.14.2
 
 - `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.

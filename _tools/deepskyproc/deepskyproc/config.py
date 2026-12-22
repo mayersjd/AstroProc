@@ -30,6 +30,7 @@ RETIRED_SEEN: list[str] = []
 # settings with a fixed set of values (a GUI shows a list to pick from)
 CHOICES = {
     "general.target_mode": ["catalogue", "any"],
+    "stack.distortion": ["auto", "off"],
     "stack.interpolation": ["lanczos", "cubic", "linear"],
     "stack.normalise": ["stars", "background"],
     "stack.local_normalization": ["off", "plane", "quadratic", "smooth"],
