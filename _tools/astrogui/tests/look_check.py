@@ -46,6 +46,7 @@ app = QApplication.instance() or QApplication(sys.argv)
 realfonts.use_real_fonts(app)
 from PySide6.QtCore import QSize, Qt  # noqa: E402
 
+import astrogui  # noqa: E402
 from astrogui.ui import look  # noqa: E402
 from astrogui.ui.common import STATUS_COLOUR, apply_dark_theme, status_html, tool_list_text  # noqa: E402
 
@@ -103,6 +104,7 @@ check('<img src="file:' in status_html("done") and "Done" in status_html("done")
 lib = Path(tempfile.mkdtemp(prefix="lib_")) / "Astrophotography"
 tools_dir = lib / "_tools"
 tools_dir.mkdir(parents=True)
+(tools_dir / "VERSION").write_text("7.8.0+dev\n")
 shutil.copytree(HERE / "fake_tools" / "fakeproc", tools_dir / "fakeproc")
 (tools_dir / "cometproc" / "cometproc").mkdir(parents=True)                 # a tool that can't run
 (tools_dir / "cometproc" / "cometproc" / "__main__.py").write_text("raise SystemExit(3)\n", encoding="utf-8")
@@ -161,6 +163,14 @@ app.processEvents()
 check(dlg.isVisible() and dlg.pic.pixmap() is not None and not dlg.pic.pixmap().isNull()
       and "fakeproc" in dlg.tools_lab.text() and "9.9" in dlg.tools_lab.text(),
       "About shows the icon and each tool's version")
+check(w.windowTitle() == "AstroProc 7.8.0+dev" and "Release 7.8.0 plus later changes" in dlg.dev_note.text()
+      and dlg.dev_note.isVisible() and f"astrogui</td><td>&nbsp;&nbsp;{astrogui.__version__}<" in dlg.tools_lab.text(),
+      "the title bar has the suite's version (from the tools folder's VERSION), About the window's own too")
+(tools_dir / "VERSION").write_text("7.9.0\n")
+release_dlg = w.show_about()
+app.processEvents()
+check(not release_dlg.dev_note.isVisible(), "a release's About says nothing about later changes")
+release_dlg.close()
 shown = []
 dlg.help_requested.connect(shown.append)
 next(b for b in dlg.findChildren(QPushButton) if b.text() == "Data credits").click()
