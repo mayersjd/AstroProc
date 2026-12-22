@@ -3,7 +3,7 @@
 
     python dev/release_notes.py                     # since the newest v* tag before this one
     python dev/release_notes.py --previous v1.2.0   # since a given tag
-    python dev/release_notes.py --output notes.md
+    python dev/release_notes.py --output notes.md --changes changes.md     # ... and every change, in a file
     python dev/release_notes.py --check             # is the suite's version raised enough for this release?
     python dev/release_notes.py --check --tag v1.5.0    # ... and is it the version this tag names?
     python dev/release_notes.py --suite-version     # the suite's version, alone
@@ -12,11 +12,20 @@ The suite's version is the one line of _tools/VERSION: 1.5.0 on a release's comm
 release plus later changes). dev/bump.py sets it. It is nobody's __version__: astrogui, the window, is a tool
 like the others here.
 
-For each tool (a folder of _tools with a CHANGELOG.md and a package with __version__) the version now is
-compared with the version at the previous tag. A tool whose version changed gets every changelog section
-newer than its old version, up to the new one; one that didn't is listed as unchanged; one that didn't
-exist then is new. With no previous tag, each tool's newest section is given. The release workflow
-(.github/workflows/release.yml) puts this under the download notes of the draft release.
+The notes are short: the release's section of _tools/CHANGELOG.md, which its pull request writes, and a table of
+the versions, each linked to its tool's changelog at the tag. GitHub refuses a release text over 125,000
+characters, and the changelogs together have been longer (#896), so every change goes into a file of its own
+(--changes), which the release has as a download. For each tool (a folder of _tools with a CHANGELOG.md and a
+package with __version__) that file has every changelog section newer than its version at the previous tag, up to
+its version now; a tool that didn't exist then is new. With no previous tag, each tool's newest section is given.
+
+The release workflow (.github/workflows/release.yml) puts the download notes above this and GitHub's list of
+merged pull requests below it, folded:
+
+    python dev/release_notes.py --add-pulls pulls.md --output notes.md --changes changes.md
+    python dev/release_notes.py --fits notes.md     # exit 1 when GitHub would refuse it
+
+A list that doesn't fit goes to the end of the changes file instead.
 
 --check applies the suite's version rule (CONTRIBUTING.md, *Version numbers*): a release is at least a minor
 step when any tool had a minor or a major one since the previous release, or is new, and a patch step otherwise.
@@ -39,6 +48,9 @@ REPO = TOOLS.parent
 SUITE_FILE = "VERSION"                                  # in _tools: the suite's own version
 SUITE_RE = re.compile(r"\d+\.\d+\.\d+(\+dev)?")
 DEV = "+dev"                                            # after a release: that release plus later changes
+SITE = "https://github.com/mayersjd/AstroProc"
+BODY_MAX = 124_000              # characters in a release's text: GitHub's limit is 125,000
+NO_HIGHLIGHTS = "(The release's pull request writes this part, in _tools/CHANGELOG.md.)"
 GUI = "astrogui"                                        # the window: listed first
 VERSION_RE = re.compile(r'^__version__\s*=\s*["\']([^"\']+)["\']', re.M)
 HEADING_RE = re.compile(r"^## +(\S+)")
@@ -231,8 +243,53 @@ def _tool_notes(new: str, picked: list) -> list[str]:
     return lines
 
 
+def highlights(version: str, root: Path = TOOLS) -> str:
+    """What the suite's own changelog says about a release; "" when it has no section for it."""
+    f = root / "CHANGELOG.md"
+    return dict(sections(f.read_text(encoding="utf-8"))).get(version, "") if f.is_file() else ""
+
+
 def notes(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> str:
-    """The release's "what changed" in Markdown."""
+    """The release's text in Markdown: what's new, and each tool's version with a link to its changelog."""
+    current = suite_version(root) or ""
+    at = "main" if not current or current.endswith(DEV) else f"v{current}"
+    rel = root.relative_to(repo).as_posix()
+    out = ["## What's new", "", highlights(current, root) or NO_HIGHLIGHTS, "",
+           "## Versions", "", "Each tool has a version and a changelog of its own. astrogui is the AstroProc window, "
+           "and astrocore the code the tools share. Every change in this release is in the `-changes.md` file below.",
+           "", f"| Tool | {previous or 'Before'} | This release |", "|---|---|---|"]
+    for n, (old, new) in versions(previous, root, repo).items():
+        was = "new" if previous and old is None else old or ""
+        now = f"{new} (unchanged)" if old == new else f"[{new}]({SITE}/blob/{at}/{rel}/{n}/CHANGELOG.md)"
+        out.append(f"| {n} | {was} | {now} |")
+    return "\n".join(out) + "\n"
+
+
+def fits(text: str) -> bool:
+    return len(text) <= BODY_MAX
+
+
+def add_pulls(body: str, generated: str) -> tuple[str, str]:
+    """GitHub's generated notes (the merged pull requests, the new contributors, a link comparing the tags) put
+    below `body`, the pull requests folded. (the new body, and the pull requests when they didn't fit)"""
+    lines = generated.replace("\r\n", "\n").strip().splitlines()
+    pulls = [ln for ln in lines if re.match(r"\* .+ by @\S+ in https://\S+/pull/\d+\s*$", ln)]
+    rest = [ln for ln in lines if ln not in set(pulls) and not re.match(r"## What.s Changed", ln)]
+    tail = "\n".join(rest).strip()
+    base = body.rstrip() + "\n"
+    end = f"\n{tail}\n" if tail else ""
+    if not pulls:
+        return base + end, ""
+    folded = (f"\n<details>\n<summary>Merged pull requests ({len(pulls)})</summary>\n\n" + "\n".join(pulls)
+              + "\n\n</details>\n")
+    if fits(base + folded + end):
+        return base + folded + end, ""
+    return (base + f"\nThe {len(pulls)} merged pull requests are listed in the `-changes.md` file below.\n" + end,
+            "\n".join(pulls))
+
+
+def all_changes(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> str:
+    """Every tool's changelog sections since the previous release, in Markdown."""
     out = ["## What changed" + (f" since {previous}" if previous else ""), "",
            "Each tool has a version of its own; its full history is in its CHANGELOG.md. astrogui is the AstroProc "
            "window.", ""]
@@ -248,10 +305,25 @@ def notes(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
+def _add_pulls_to(notes_file: Path, generated: Path, changes: str) -> int:
+    """add_pulls on files: a list that didn't fit goes to the end of the `changes` file."""
+    body, left = add_pulls(notes_file.read_text(encoding="utf-8"), generated.read_text(encoding="utf-8"))
+    notes_file.write_text(body, encoding="utf-8", newline="\n")
+    if left and changes:
+        with open(changes, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(f"\n## Merged pull requests\n\n{left}\n")
+    print(f"pull requests added to {changes if left and changes else notes_file}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="What changed in a suite release, from the changelogs.")
     ap.add_argument("--previous", default="", help="the previous release's tag (default: the newest v* tag before this)")
     ap.add_argument("--output", default="", help="write to this file instead of the screen")
+    ap.add_argument("--changes", default="", help="also write every tool's changes since then to this file")
+    ap.add_argument("--add-pulls", default="", metavar="FILE",
+                    help="put GitHub's generated notes (this file) into the --output file, already written")
+    ap.add_argument("--fits", default="", metavar="FILE", help="is this text short enough for a GitHub release?")
     ap.add_argument("--check", action="store_true",
                     help="check that the suite's version is high enough for this release (exit 1 if not)")
     ap.add_argument("--tag", default="", help="with --check: the tag being released, which must name that version")
@@ -263,14 +335,27 @@ def main(argv: list[str] | None = None) -> int:
     if args.suite_version:
         print(current or "")
         return 0 if current else 1
+    if args.fits:
+        n = len(Path(args.fits).read_text(encoding="utf-8"))
+        ok = n <= BODY_MAX
+        print(f"The release text has {n:,} characters: " + ("fine." if ok else f"over the {BODY_MAX:,} that fit in a "
+              f"GitHub release. Shorten this release's section of _tools/CHANGELOG.md."))
+        return 0 if ok else 1
+    if args.add_pulls:
+        if not args.output:
+            ap.error("--add-pulls needs --output, the notes to add to")
+        return _add_pulls_to(Path(args.output), Path(args.add_pulls), args.changes)
     previous = args.previous or previous_tag(current or "0")
     if args.check:
         ok, lines = check(previous, tag=args.tag)
         print(f"Since {previous}:" if previous else "", *lines, sep="\n")
         return 0 if ok else 1
     text = notes(previous)
+    if args.changes:
+        Path(args.changes).write_text(all_changes(previous), encoding="utf-8", newline="\n")
+        print(f"every change since {previous or '(no earlier release)'}: {args.changes}")
     if args.output:
-        Path(args.output).write_text(text, encoding="utf-8")
+        Path(args.output).write_text(text, encoding="utf-8", newline="\n")
         print(f"release notes since {previous or '(no earlier release)'}: {args.output}")
     else:
         sys.stdout.write(text)

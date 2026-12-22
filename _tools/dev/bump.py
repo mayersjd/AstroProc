@@ -28,6 +28,9 @@ a release, in a pull request of its own:
                                           # had a minor step or more, 1.4.1 when all had patches)
     python dev/bump.py --release 2.0.0    # this one; refused when it is too low
 
+It also starts the release's section in _tools/CHANGELOG.md, with a line to replace by what the release brings:
+the release notes begin with it, and --verify fails until it is written and names every tool with breaking changes.
+
 The first plain run after a release that raises a tool's version turns 1.5.0 into 1.5.0+dev: that release plus
 later changes.
 
@@ -49,8 +52,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release_notes import (DEV, HEADING_RE, REPO, SUITE_FILE, SUITE_RE, TOOLS, VERSION_RE, check,  # noqa: E402
-                           last_release, least_release, previous_tag, raise_version, read_suite, suite_version,
-                           tools, version_key, version_of, versions)
+                           highlights, last_release, least_release, previous_tag, raise_version, read_suite, sections,
+                           suite_version, tools, version_key, version_of, versions)
 
 LEVELS = ("patch", "minor", "major")
 FRAGMENT_RE = re.compile(r"^(?P<name>[\w-]+(?:\.[\w-]+)*?)\.(?P<level>patch|minor|major)\.md$")
@@ -155,6 +158,34 @@ def past_release(root: Path = TOOLS, repo: Path = REPO) -> bool:
     return any(old != new for old, new in versions(f"v{v}", root, repo).values())
 
 
+TO_WRITE = "(Write here what this release brings, for the people who use AstroProc: a few short points.)"
+
+
+def start_section(version: str, previous: str, major: list[str], root: Path = TOOLS) -> None:
+    """The release's section at the top of the suite's changelog, to be written. One already there for this
+    release (a second --release, perhaps with another number) is kept, under the new number."""
+    log = root / "CHANGELOG.md"
+    text = log.read_text(encoding="utf-8") if log.is_file() else "# Releases\n"
+    top = next((v for v, _ in sections(text)), None)
+    if top and version_key(top) > version_key(previous[1:]):
+        text = re.sub(rf"^## +{re.escape(top)}", f"## {version}", text, count=1, flags=re.M)
+    else:
+        entries = [f"- {TO_WRITE}"] + [f"- **Breaking change** in {t}: (say what breaks and what to do)" for t in major]
+        text = add_section(text, version, entries)
+    log.write_text(text, encoding="utf-8", newline="\n")
+
+
+def section_problems(version: str, major: list[str], root: Path = TOOLS) -> list[str]:
+    """What is missing from a release's section of the suite's changelog."""
+    text = highlights(version, root)
+    where = f"_tools/CHANGELOG.md, {version}:"
+    if not text:
+        return [f"{where} no section says what the release brings (dev/bump.py --release {version} starts one)"]
+    if TO_WRITE in text or "(say what breaks and what to do)" in text:
+        return [f"{where} a line is still to be written"]
+    return [f"{where} {t} has breaking changes, and the section doesn't name it" for t in major if t not in text]
+
+
 def release(wanted: str = "", root: Path = TOOLS, repo: Path = REPO) -> tuple[str | None, list[str]]:
     """Set the suite's version for a release: `wanted`, or the lowest the changes since the last one allow.
     (the version set, or None when refused; the lines to print)"""
@@ -175,7 +206,8 @@ def release(wanted: str = "", root: Path = TOOLS, repo: Path = REPO) -> tuple[st
     if not ok:
         return None, lines
     write_suite(version, root)
-    return version, lines
+    start_section(version, previous, least_release(previous, root, repo)[2], root)
+    return version, lines + [f"Now write what the release brings in _tools/CHANGELOG.md, under {version}."]
 
 
 def title(steps: dict[str, dict]) -> str:
@@ -206,8 +238,10 @@ def _suite_problems(base: str, raised: list[str], root: Path, repo: Path) -> lis
     if waiting:
         return [f"release {now}: changelog fragments are still waiting in {', '.join(waiting)}: run dev/bump.py, "
                 f"then dev/bump.py --release {now}"]
-    ok, lines = check(previous_tag(now, repo), root, repo)
-    return [] if ok else lines[-1:]
+    previous = previous_tag(now, repo)
+    ok, lines = check(previous, root, repo)
+    major = least_release(previous, root, repo)[2] if previous else []
+    return ([] if ok else lines[-1:]) + section_problems(now, major, root)
 
 
 def verify(base: str, root: Path = TOOLS, repo: Path = REPO) -> list[str]:

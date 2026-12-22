@@ -189,6 +189,12 @@ def test_verify_wants_dev_once_a_tool_moved_past_the_release(released):
     assert B.verify("main", tools, r) == []
 
 
+def _write_section(tools: Path) -> None:
+    """Replace the line --release leaves to be written."""
+    log = tools / "CHANGELOG.md"
+    log.write_text(log.read_text().replace(B.TO_WRITE, "Better eclipses."))
+
+
 def test_release_takes_the_lowest_version_allowed(released):
     r, tools = released
     _raise(tools, "1.0.2")
@@ -198,6 +204,7 @@ def test_release_takes_the_lowest_version_allowed(released):
     (tools / "VERSION").write_text("1.4.0+dev\n")
     assert B.release("1.4.1", tools, r)[0] is None and _suite(tools) == "1.4.0+dev\n", "refused: nothing written"
     assert B.release("", tools, r)[0] == "1.5.0"
+    _write_section(tools)
     assert B.verify("main", tools, r) == []
     assert B.release("v2.0.0", tools, r)[0] == "2.0.0", "higher is the maintainer's choice"
     for bad in ("1.5", "1.5.0+dev", "next"):
@@ -229,3 +236,35 @@ def test_verify_catches_a_suite_version_that_is_wrong(released):
     _raise(tools, "1.1.0")
     (tools / "VERSION").write_text("1.4.1\n")
     assert "must be 1.5.0 or higher" in B.verify("main", tools, r)[0]
+
+
+def test_release_starts_its_section_and_verify_waits_for_it(released):
+    r, tools = released
+    log = tools / "CHANGELOG.md"
+    log.write_text("# Releases\n\nIntro.\n\n## 1.4.0\n\n- old\n")
+    _raise(tools, "1.1.0")
+    B.mark_dev(tools)
+    B.release("", tools, r)
+    assert log.read_text() == f"# Releases\n\nIntro.\n\n## 1.5.0\n\n- {B.TO_WRITE}\n\n## 1.4.0\n\n- old\n"
+    assert "still to be written" in B.verify("main", tools, r)[0]
+    _write_section(tools)
+    assert B.verify("main", tools, r) == []
+    B.release("2.0.0", tools, r)
+    assert "## 2.0.0\n\n- Better eclipses.\n" in log.read_text() and "1.5.0" not in log.read_text(), "kept, renamed"
+    log.write_text("# Releases\n")
+    assert "no section says what the release brings" in B.verify("main", tools, r)[0]
+
+
+def test_a_release_names_every_tool_with_breaking_changes(released):
+    r, tools = released
+    _raise(tools, "2.0.0")
+    B.mark_dev(tools)
+    assert B.release("", tools, r)[0] == "1.5.0"
+    log = tools / "CHANGELOG.md"
+    assert "**Breaking change** in eclipseproc" in log.read_text()
+    _write_section(tools)
+    assert "still to be written" in B.verify("main", tools, r)[0]
+    log.write_text("# Releases\n\n## 1.5.0\n\n- Better.\n")
+    assert "eclipseproc has breaking changes" in B.verify("main", tools, r)[0]
+    log.write_text("# Releases\n\n## 1.5.0\n\n- **Breaking change** in eclipseproc: `--x` is gone.\n")
+    assert B.verify("main", tools, r) == []

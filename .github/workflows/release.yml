@@ -8,8 +8,10 @@
 #
 # A pushed tag v<version> (the suite's version, in _tools/VERSION) builds all three and attaches them to a
 # DRAFT release: look it over on GitHub and publish it. First it checks the suite's version rule (CONTRIBUTING.md,
-# *Releases*); a tag that breaks it makes no release. Its notes: how to install, the changelogs since the
-# previous release (every tool's whose version moved, the window's included), then the pull requests merged since then.
+# *Releases*); a tag that breaks it makes no release. Its notes: how to install, what the release brings (its
+# section of _tools/CHANGELOG.md), every tool's version, and the pull requests merged since the previous release.
+# Every tool's changelog since then is too long for a release's text (#896), so it is a file of the release:
+#   AstroProc-<version>-changes.md
 # By hand (Actions tab -> Release downloads -> Run workflow) it builds the files from the branch you pick and
 # keeps them as the run's artifacts only, to try them before tagging, and shows the notes (all but the pull
 # requests) in the run's summary. A pull request that changes this file builds them the same way.
@@ -166,16 +168,22 @@ jobs:
             echo "unknown developer the first time: see [Getting started](https://github.com/$GITHUB_REPOSITORY#getting-started)."
             echo "The macOS download is for Apple silicon; on an Intel Mac, use the one-click setup from the source."
             echo
-            # what changed: the changelog of every tool whose version moved since the previous v* tag
-            python3 _tools/dev/release_notes.py
-          } > notes.md
+          } > downloads.md
+          # what's new and the versions; every change since the previous v* tag goes in a file of its own
+          VERSION=$(python3 _tools/dev/release_notes.py --suite-version)
+          python3 _tools/dev/release_notes.py --output new.md --changes "AstroProc-${VERSION/+/-}-changes.md"
+          cat downloads.md new.md > notes.md
           cat notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: The notes fit in a GitHub release
+        run: python3 _tools/dev/release_notes.py --fits notes.md
 
       - uses: actions/upload-artifact@v7
         with:
           name: release-notes
-          path: notes.md
+          path: |
+            notes.md
+            AstroProc-*-changes.md
           retention-days: 14
 
   release:
@@ -186,6 +194,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7          # for release_notes.py; first, because it empties the folder
       - uses: actions/download-artifact@v8
         with:
           pattern: AstroProc-*
@@ -195,8 +204,21 @@ jobs:
         with:
           name: release-notes
 
-      # --generate-notes adds GitHub's list of the pull requests merged since the previous release (and a link
-      # comparing the two tags) below notes.md; it isn't in the preview, which only notes.md is
+      # GitHub's list of the pull requests merged since the previous release, its new contributors and a link
+      # comparing the two tags, below the notes. When the list doesn't fit it goes in the changes file. It isn't
+      # in the preview, which only notes.md is. A release without the list is better than none.
+      - name: The merged pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > pulls.md; then
+            python3 _tools/dev/release_notes.py --add-pulls pulls.md --output notes.md --changes AstroProc-*-changes.md
+          else
+            echo "::warning::GitHub made no list of the merged pull requests: the draft's notes are without it."
+          fi
+          python3 _tools/dev/release_notes.py --fits notes.md
+          mv AstroProc-*-changes.md downloads/
+
       - name: Draft release with the downloads
         env:
           GH_TOKEN: ${{ github.token }}
@@ -206,5 +228,5 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" downloads/* --clobber --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$GITHUB_REF_NAME" downloads/* --draft --verify-tag --repo "$GITHUB_REPOSITORY" \
-              --title "AstroProc ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
+              --title "AstroProc ${GITHUB_REF_NAME#v}" --notes-file notes.md
           fi

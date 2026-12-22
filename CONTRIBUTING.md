@@ -165,14 +165,18 @@ checked, and how findings are sorted and filed, is in [The release audit](_tools
 2. Set the suite's version in a pull request of its own: `python _tools/dev/bump.py --release` writes the
    lowest version the changes since the last release allow ([Version numbers](#version-numbers)), and
    `--release 2.0.0` writes the one you give, unless it is too low. A tool going from 0.x to 1.0 counts as a
-   minor step. `python _tools/dev/release_notes.py --check` shows how far each tool moved, and
+   minor step. It also starts the release's section in [`_tools/CHANGELOG.md`](_tools/CHANGELOG.md): write there
+   what the release brings, in a few short points for the people who use AstroProc. The release notes begin with it, and CI fails
+   until it is written and names every tool with a breaking change.
+   `python _tools/dev/release_notes.py --check` shows how far each tool moved, and
    `python _tools/dev/release_notes.py` shows the notes the release will get.
 3. Merge it, and tag that commit before anything else merges: `git tag v1.5.0` and `git push origin v1.5.0`.
 4. The *Release downloads* workflow (`.github/workflows/release.yml`) checks the version rule (a tag that
    breaks it makes no release), builds the program on Windows, macOS and Linux, packs each with the tagged
-   source, checks that it starts, and makes a **draft** release. Its notes are how to install, the changelogs
-   since the last release (every tool's whose version moved, from `release_notes.py`), and
-   GitHub's list of the pull requests merged since then.
+   source, checks that it starts, and makes a **draft** release. Its notes are how to install, the release's section of
+   `_tools/CHANGELOG.md`, a table of every tool's version, and GitHub's list of the pull requests merged since the
+   last release. Every tool's changelog since then is a file of the release, `AstroProc-<version>-changes.md`: a
+   release's text has a size limit, and the workflow fails before making a draft that is over it.
 5. Read the draft on the Releases page, edit the notes if needed, and **Publish** it.
 
 To try it first, run the workflow by hand (Actions → *Release downloads* → Run workflow): it builds the

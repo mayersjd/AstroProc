@@ -25,7 +25,7 @@ Everything is under `_tools/`, one folder per tool, each a Python package with i
 | `sample_data` | A small synthetic photo library and the scripts that rebuild it |
 
 Other key files:
-- `_tools/VERSION`: the suite's version, which AstroProc's title bar and the release tags show.
+- `_tools/VERSION`: the suite's version, which AstroProc's title bar and the release tags show. `_tools/CHANGELOG.md` says what each release brings; only a release's pull request writes in it.
 - `_tools/astro-pipeline-interface.md`: the contract every tool follows (commands, `info`, `--json` events, exit codes, review points, output layout, the shared gear and site files).
 - `_tools/ROADMAP.md`: what is planned and why. GitHub issues hold the state.
 - `setup.bat`, `setup.command` and `setup.sh` (top level): the one-click setup, which builds every tool's `.venv`.
