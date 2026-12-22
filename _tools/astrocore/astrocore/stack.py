@@ -5,7 +5,8 @@ For every light group with at least stack.min_frames usable frames:
 1. Measure: each light is calibrated in memory (dark fitted to the frame, flat,
    hot pixels) and its stars, sky level and noise are measured on a
    half-resolution image.
-2. Reference: the sharpest frame among those with plenty of stars.
+2. Reference: the sharpest frame with plenty of stars whose field the others
+   cover about as well as any (its field is the stack's picture).
 3. Register: each frame's stars are matched to the reference's (triangle
    patterns, then all stars), giving shift + rotation (+ a tiny scale for
    refraction/focus). Frames that can't be matched are left out and listed.
@@ -58,9 +59,11 @@ from __future__ import annotations
 
 import csv
 import math
+import re
 import shutil
 import time
 import warnings
+from collections import Counter
 from concurrent.futures import as_completed
 from pathlib import Path
 
@@ -980,8 +983,7 @@ def _register_group(left_out, ok, ref, shape, ss, t_opts):
             res = {"ok": True, "m": np.array([[1.0, 0, 0], [0, 1.0, 0]]), "matches": m["stars"]["count"], "rms": 0.0,
                    "scale": 1.0, "rotation": 0.0, "pairs": np.column_stack([np.arange(m["stars"]["count"])] * 2)}
         else:
-            res = _stars.match(m["stars"], ref["stars"], tol_px=ss["match_tol_px"] / 2,
-                               min_matches=ss["min_matches"], scale_range=(0.97, 1.03))
+            res = _match_frame(m, ref, ss)
         if not res["ok"]:
             left_out[m["path"]] = f"not aligned: {res.get('reason', '')}"
             continue
@@ -1232,12 +1234,94 @@ def _flatness_report(stack, valid, out_dir, group, images, report, rep) -> None:
     rep.info(_flatness.message(group, m))
 
 
-def _reference_frame(ok: list[dict]) -> dict:
-    """The frame the others are aligned to: the sharpest among those with at least 70% of the median
-    star count."""
+SCALE_RANGE = (0.95, 1.05)   # how much a frame's image scale may differ from the reference's: refraction, and focusing,
+                             # which changes some lenses' focal length by a few percent
+COVER_SLACK = 0.03           # the reference: the sharpest frame that covers at most this much less than the best-placed one
+
+
+def _sharpest(ok: list[dict]) -> dict:
+    """The sharpest among the frames with at least 70% of the median star count."""
     counts = np.array([m["stars"]["count"] for m in ok])
     cand = [m for m in ok if m["stars"]["count"] >= 0.7 * np.median(counts) and math.isfinite(m["fwhm"])] or ok
     return min(cand, key=lambda m: m["fwhm"] if math.isfinite(m["fwhm"]) else 1e9)
+
+
+def _match_frame(m: dict, ref: dict, ss: dict, scale_range=SCALE_RANGE) -> dict:
+    return _stars.match(m["stars"], ref["stars"], tol_px=ss["match_tol_px"] / 2, min_matches=ss["min_matches"],
+                        scale_range=scale_range)
+
+
+def _placed(ok: list[dict], ss: dict) -> list[tuple[dict, np.ndarray]]:
+    """The largest set of frames that line up with one of them, each with its transform onto it (half-resolution
+    pixels). The one is the sharpest; when under half the frames line up with it (it was framed elsewhere), the
+    sharpest of the others is tried too, three in all."""
+    best: list[tuple[dict, np.ndarray]] = []
+    rest = list(ok)
+    for _ in range(3):
+        if len(best) >= 0.5 * len(ok) or len(rest) <= len(best):
+            break
+        seed = _sharpest(rest)
+        got = [(seed, np.array([[1.0, 0, 0], [0, 1.0, 0]]))]
+        for m in ok:
+            if m is seed or tuple(m["shape"]) != tuple(seed["shape"]):
+                continue
+            res = _match_frame(m, seed, ss, (0.9, 1.1))
+            if res["ok"]:
+                got.append((m, res["m"]))
+        if len(got) > len(best):
+            best = got
+        here = {id(m) for m, _ in got}
+        rest = [m for m in rest if id(m) not in here]
+    return best
+
+
+def _coverage(placed: list[tuple[dict, np.ndarray]]) -> np.ndarray:
+    """For each placed frame: how much of its field the group's frames cover, on average (0..1)."""
+    h, w = (int(v) // 2 for v in placed[0][0]["shape"])
+    gx, gy = np.meshgrid((np.arange(12) + 0.5) * w / 12, (np.arange(8) + 0.5) * h / 8)
+    g = np.column_stack([gx.ravel(), gy.ravel()])
+    lin = [np.linalg.inv(m[:, :2]) for _, m in placed]
+    out = np.zeros(len(placed))
+    for i, (_, m) in enumerate(placed):
+        p = _stars.apply(m, g)
+        out[i] = np.mean([np.mean(((q := (p - mj[:, 2]) @ a.T) >= 0).all(axis=1) & (q <= [w, h]).all(axis=1))
+                          for a, (_, mj) in zip(lin, placed, strict=True)])
+    return out
+
+
+def _reference_frame(ok: list[dict], ss: dict) -> tuple[dict, dict]:
+    """The frame the others are aligned to, and why (for the report): the sharpest of those whose field the group
+    covers about as well as any (within COVER_SLACK). The stack's picture is the reference's field, so a sharp
+    frame taken before the target was re-framed would leave a strip of it nearly empty and cut the others off."""
+    sharp = _sharpest(ok)
+    placed = _placed(ok, ss) if len(ok) >= 3 else []
+    if len(placed) < 3:
+        return sharp, {"sharpest": sharp["path"], "coverage": None}
+    cover = _coverage(placed)
+    good = [m for (m, _), c in zip(placed, cover, strict=True) if c >= cover.max() - COVER_SLACK]
+    ref = sharp if any(m is sharp for m in good) else _sharpest(good)
+    of = {id(m): float(c) for (m, _), c in zip(placed, cover, strict=True)}
+    return ref, {"sharpest": sharp["path"], "coverage": round(of[id(ref)], 3),
+                 "sharpest_coverage": round(of.get(id(sharp), 1 / len(ok)), 3)}
+
+
+def _report_reference(group: str, ref: dict, why: dict, rep) -> None:
+    """A log line when the reference isn't the sharpest frame."""
+    if ref["path"] != why["sharpest"]:
+        rep.info(f"{group}: aligned to {Path(ref['path']).name}, not the sharpest frame "
+                 f"({Path(why['sharpest']).name}): the frames cover {100 * why['coverage']:.0f} % of its field, against "
+                 f"{100 * why['sharpest_coverage']:.0f} %")
+
+
+def _warn_left_out(group: str, left_out: dict, n: int, rep) -> None:
+    """A warning when a tenth of the frames or more were left out, with the commonest reason."""
+    if n and len(left_out) >= max(2, 0.1 * n):
+        def kind(why: str) -> str:
+            return re.sub(r"\d+(\.\d+)?", "#", why)               # the same reason with other numbers
+        common, count = Counter(kind(w) for w in left_out.values()).most_common(1)[0]
+        example = next(w for w in left_out.values() if kind(w) == common)
+        rep.warning(f"{group}: {len(left_out)} of {n} frames left out of the stack, {count} of them for: {example}",
+                    items=[f"{Path(p).name}: {w}" for p, w in left_out.items()])
 
 
 def _drizzle_info(dz, frames, shape, filled, valid, group, rep) -> dict:
@@ -1336,7 +1420,8 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     if len(ok) < ss["min_frames"]:
         return {"status": "nothing", "group": group, "reason": f"only {len(ok)} readable frames"}
 
-    ref = _reference_frame(ok)
+    ref, why_ref = _reference_frame(ok, ss)
+    _report_reference(group, ref, why_ref, rep)
     shape = tuple(ref["shape"])
     # Bayer drizzle (stack.drizzle): the stack on a finer grid than the sensor's
     from . import drizzle as _drizzle
@@ -1359,6 +1444,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     rep.info(f"{group}: {len(frames)} frames aligned to {Path(ref['path']).name}"
              + (f", {len(left_out)} left out" if left_out else "")
              + f"; brightness x{min(f['k'] for f in frames):.2f}..x{max(f['k'] for f in frames):.2f}")
+    _warn_left_out(group, left_out, len(paths), rep)
     distortion = _distortion_report(group, frames, ss, rep)
     # trails: streaks at the same place in several frames are features (spikes, nebula edges), not trails
     from . import trails as _trails
@@ -1395,7 +1481,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     cam_px, focal = _gear_pixel(gear_info, ref_row), _gear_focal(gear_info, ref_row)
     scale = 206.265 * cam_px * binned / focal if cam_px and focal else None
     report = {
-        "group": group, "reference": ref["path"],
+        "group": group, "reference": ref["path"], "reference_choice": why_ref,
         "camera": ref_row.get("camera", ""), "pixel_um": cam_px, "binned": binned,
         "focal_mm": focal, "gear_setup": (gear_info or {}).get("setup"),
         "gear_source": "gear file" if gear_info else "EXIF + built-in camera list",
