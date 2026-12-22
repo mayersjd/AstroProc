@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.37.0
+
+- A simpler run panel (#842): during a run the pane shows the stage chips, the progress bar and one row with **Full log**, the number of warnings so far and the tool's latest line. The full log is folded away until you press **Full log** (or **Ctrl+L**), and AstroProc remembers whether you left it open. Opened on any tab, the log gets its room there; the focus view opens it too.
+
 ## 1.36.1
 
 - The Results tab's summary names the light groups a run calibrated with a synthetic flat (`calibrate.synthetic_flat`, #330), marked approximate.

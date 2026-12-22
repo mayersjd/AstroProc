@@ -65,10 +65,10 @@ Its **How to arrange it…** button, and the link in AstroProc settings, open *L
 view however far the form scrolls. While a run is going, **Run now** is greyed:
 add the next run to the queue instead. AstroProc remembers the last choices for each tool [[5](#ref-astrogui-run_panel)].
 
-**During a run** the form folds away so the log has the room; the title, **Add to queue** and **Run now**
+**During a run** the form folds away; the title, **Add to queue** and **Run now**
 stay. **Show options** brings the form back to change it and queue another run, and picking another tool
 in the list shows its options too. The form comes back by itself when the run ends. **View ▸ Focus on the
-run** (**Ctrl+Shift+F**) also hides the tool list and gives the log most of the window. The tabs stay, so
+run** (**Ctrl+Shift+F**) also hides the tool list, opens the full log and gives it most of the window. The tabs stay, so
 the **Queue** tab and **Add to queue** are a click away; press **Ctrl+Shift+F** again for the tool list. The
 focus view ends by itself when the queue has finished, but not at a pause for review.
 
@@ -330,9 +330,13 @@ tour** in the Help menu shows it again [[23](#ref-astrogui-tour)].
 
 ## The progress and the log
 
-At the bottom: the stage chips, the progress bar, the warnings and the full log. On the tabs other than Run
-and Queue, this pane shows only its top (the run's title, chips, progress and any pause or failure banner),
-so the tab keeps its room; drag the divider for more. When a run finds no photos, the pane links to the
+At the bottom: the stage chips and the progress bar, and under them one row with **Full log**, how many
+warnings the run has given so far, and the tool's latest line. The full log stays folded away, so the pane is
+only as tall as what it shows and the tab above keeps its room. **Full log** (**Ctrl+L**) opens it, with
+every line and warning, and gives the pane room on whatever tab is showing; AstroProc remembers whether you
+left it open. With the log open, the tabs other than Run and Queue show only the pane's top (the run's title,
+chips, progress, any pause or failure banner and the **Full log** row), so the tab keeps its room; press
+**Full log** there to read the log, or drag the divider. When a run finds no photos, the pane links to the
 *Library folders* page, which says how to arrange them. Every run's log is kept
 in AstroProc's data folder (`%APPDATA%\AstroProc\runs\<id>\` on Windows), with the exact settings and
 command used [[24](#ref-astrogui-jobs-job)].
@@ -405,7 +409,7 @@ licence, and links to the guides.
 **Ctrl+Enter** runs the Run tab's run now, and **Ctrl+Shift+Enter** adds it to the queue, from any tab.
 **F8** continues a paused run, and **Shift+F8** continues it to the end, from any tab, such as Results while
 you look over what it made. **Ctrl+1** to **Ctrl+7** go to the tabs, **Ctrl+,**
-opens AstroProc settings, **Ctrl+Shift+F** the focus view during a run, **F1** the help, and **Ctrl+Q** quits. In the file viewer, **Ctrl+W** closes the tab. Moving with **Tab** shows an outline around the control
+opens AstroProc settings, **Ctrl+L** opens or folds the full log during a run, **Ctrl+Shift+F** the focus view during a run, **F1** the help, and **Ctrl+Q** quits. In the file viewer, **Ctrl+W** closes the tab. Moving with **Tab** shows an outline around the control
 that has the keyboard focus; a click doesn't. The full list is in the
 [UI style guide](../docs/UI-STYLE-GUIDE.md#keyboard-and-accessibility).
 

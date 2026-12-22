@@ -167,6 +167,8 @@ w.queue.add(slow, start=True)
 check(wait(lambda: getattr(w.queue.current, "proc", None) is not None, 30), "a slow run is going")
 w.tabs.setCurrentWidget(w.run_panel)
 settle()
+w.progress.log_toggle.setChecked(True)      # with the full log open (#842); folded, the pane is small on every tab
+settle()
 on_run = w._right.sizes()[1]
 w.tabs.setCurrentWidget(w.results_panel)
 settle()
