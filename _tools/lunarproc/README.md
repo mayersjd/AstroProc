@@ -145,6 +145,29 @@ _processed/Moon/<date>/colour_HHMM-HHMM_processed-…/  a colour set
 - **`scan`** and **`process`** run one stage each; **`init-config FILE`** writes every setting with its
   default.
 
+- **`fit STACK RESULT`** learns a look from a picture you finished by hand [[13](#ref-lunarproc-teach)].
+  `STACK` is a run's `stack_linear.tif` (or another unsharpened stack), and `RESULT` is the picture you made
+  from it, at the same scale and orientation (a crop is fine, a turn to north isn't). It finds the
+  sharpening, terminator lift, contrast and gamma of lunarproc's own finish that come closest on the lit
+  part of the disc. It writes them to `lunarproc_reference.json` next to the result (or `--out`), and adds
+  the pair when the file is already there. `--light` says which kind of light the pair is
+  (`white-light`, `red` or `blue`). Set `finish.reference` to the file, and captures of that light start
+  from its settings. A setting you give yourself still wins. A grey picture also sets a grey finish; a
+  coloured one leaves `finish.colour` as it is.
+- **`earthshine RUN RUN…`** merges runs of one crescent taken at different exposures into one picture
+  that shows the earthlit part and the sunlit crescent together [[14](#ref-lunarproc-earthshine)]. Give the run
+  folders that `run` or `file` made (each has its `stack_linear.tif` and `report.json`). The longest
+  exposure sets the frame and the earthlit part; shorter ones fill in where it is clipped. It writes
+  `earthshine.png`, `.tif` and `.jpg`, the merged `earthshine_linear.tif` and a `report.json` with the
+  brightness of the earthlit part against the crescent, to `earthshine_processed-<date-time>_v<version>`
+  next to the first run (or `--out`). The pictures are as shot, not turned to north.
+- **A run finds the brackets by itself** (`earthshine.enabled`): after its captures, `run` and `process`
+  look for crescents (at most `earthshine.max_illuminated` lit) through the same filter, each starting
+  within `earthshine.max_gap_min` of the one before, whose longest exposure is at least
+  `earthshine.min_exposure_ratio` times the shortest. Each such set is merged as `earthshine` does, into
+  an `earthshine_processed-<date-time>_v<version>` folder beside the runs, and turned to the Moon's north
+  like the run's own pictures [[15](#ref-lunarproc-earthshine-run_auto)].
+
 ## Options
 
 The options of `run`, written from the tool's own help:
@@ -251,6 +274,7 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 | `finish.orientation` | `"lunar"` | 'lunar' (the Moon's north up, from its axis) \| 'celestial' (north up, east left) \| 'as-shot'. North comes from finish.camera_pa_deg, else the disc's drift (tracking off), else where the lit side lies (any phase but full). Choices: `"lunar"`, `"celestial"`, `"as-shot"`. |
 | `finish.camera_pa_deg` | `null` | The position angle of the frame's up direction (deg from north through east), when known; leave empty to measure it |
 | `finish.margin` | `0.08` | Space around a whole disc in the finished picture (share of its diameter) |
+| `finish.reference` | `""` | A reference file made with `lunarproc fit` from pictures finished by hand: each kind of light starts from its settings there (those set here win) |
 
 **`mosaic`**
 
@@ -262,6 +286,15 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 | `mosaic.rotate` | `true` | Panels may be turned against each other (alt-az mounts, field rotation) |
 | `mosaic.brightness` | `"gain_offset"` | 'gain_offset' \| 'gradient' \| 'none': how each panel is matched. Choices: `"gain_offset"`, `"gradient"`, `"none"`. |
 | `mosaic.blend` | `"multiband"` | 'multiband' \| 'feather'. Choices: `"multiband"`, `"feather"`. |
+
+**`earthshine`**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `earthshine.enabled` | `true` | A run merges a crescent's bracketed exposures into one picture that shows the earthlit part and the sunlit crescent together (earthshine_processed-*) |
+| `earthshine.max_gap_min` | `10.0` | A capture starting more than this after the one before starts a new set |
+| `earthshine.min_exposure_ratio` | `2.0` | The longest exposure of a set is at least this many times the shortest |
+| `earthshine.max_illuminated` | `0.4` | Only a crescent this lit or less (0.4 = 40 % of the disc) |
 
 **`colour_sets`**
 
@@ -279,9 +312,11 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 
 - **Tested on synthetic captures:** the end-to-end check builds a drifting gibbous Moon with darks and a
   flat, a colour camera turned 25°, and four mosaic panels. It adds an LRGB set with field rotation, a
-  lunar eclipse capture and a wrong gear setup [[13](#ref-lunarproc-synthetic_check)]. Reports from real captures are welcome.
-- **No feature labels, no earthshine HDR,** and no finish fitted to hand-processed pictures, as planetary
-  processing's `fit` does.
+  lunar eclipse capture and a wrong gear setup [[16](#ref-lunarproc-synthetic_check)]. Reports from real captures are welcome.
+- **No feature labels.**
+- **Earthshine needs one capture per exposure:** a run finds a night's bracket by time, filter and
+  exposure; captures of the crescent that aren't a bracket, such as two of the same exposure, aren't
+  merged. The `earthshine` command, given the runs by hand, doesn't turn the picture to north.
 - **A colour set** must be whole discs, or close-ups of one field; mosaics of colour sets aren't assembled.
 - **The Moon's ephemeris** is the built-in one, which works offline; JPL Horizons isn't asked.
 
@@ -310,4 +345,7 @@ From the `_tools/lunarproc` folder:
 10. <a id="ref-astrocore-sunmoon-eclipse_at-2"></a>Code: [`astrocore/sunmoon.py, eclipse_at`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L862) and [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184). Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`lunarproc/tests/synthetic_check.py, the hand-off`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py#L262).
 11. <a id="ref-astrocore-health-capture_report"></a>Code: [`astrocore/health.py, capture_report`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/health.py#L507). Test: [`astrocore/tests/test_health.py, test_capture_cloud_lost_drift_seeing`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_health.py#L156).
 12. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
-13. <a id="ref-lunarproc-synthetic_check"></a>Test: [`lunarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py).
+13. <a id="ref-lunarproc-teach"></a>Code: [`lunarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/lunarproc/lunarproc/teach.py#L50), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L229) and [`lunarproc/pipeline.py, _with_reference`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/lunarproc/lunarproc/pipeline.py#L149). Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/lunarproc/tests/test_teach.py#L48).
+14. <a id="ref-lunarproc-earthshine"></a>Code: [`lunarproc/earthshine.py, merge`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L190), [`_add`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L158), [`_factor`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L129), [`_weight`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L140) and [`show`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L227).
+15. <a id="ref-lunarproc-earthshine-run_auto"></a>Code: [`lunarproc/earthshine.py, bracket_sets`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/lunarproc/earthshine.py#L284), [`run_auto`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/lunarproc/earthshine.py#L332) and [`turn_to_north`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/lunarproc/earthshine.py#L321); [`lunarproc/pipeline.py, after_process`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/lunarproc/pipeline.py#L194). Tests: [`lunarproc/tests/test_earthshine.py, test_a_run_merges_them_and_turns_the_picture_like_its_own`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/tests/test_earthshine.py#L142) and [`test_a_run_merges_after_the_captures`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/tests/test_earthshine.py#L178).
+16. <a id="ref-lunarproc-synthetic_check"></a>Test: [`lunarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/lunarproc/tests/synthetic_check.py).

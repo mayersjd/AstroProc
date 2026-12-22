@@ -228,7 +228,7 @@ class JobProcess:
         if job.command == "setup":
             return setup_steps(self.tool)
         job.config_path = write_config(job, run_dir)
-        return [self.tool.argv(build_args(job, self.tool, job.config_path))]
+        return [*[list(a) for a in job.before], self.tool.argv(build_args(job, self.tool, job.config_path))]
 
     def _run_steps(self, steps: list[list[str]]) -> int | None:
         """Run the steps in turn until one fails or the job is cancelled; the last step's exit code (None if

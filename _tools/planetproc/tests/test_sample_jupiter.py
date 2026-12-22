@@ -21,7 +21,17 @@ from scipy.signal import find_peaks
 HERE = Path(__file__).resolve().parent
 TOOL = HERE.parent
 SAMPLES = TOOL.parent / "sample_data"
-SER = SAMPLES / "library" / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"
+SER = SAMPLES / "library" / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"     # made below
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _sample_jupiter(tmp_path_factory):
+    """The sample library's Jupiter, made for these tests: the library isn't kept in the repository (#336)."""
+    global SER
+    lib = tmp_path_factory.mktemp("sample") / "library"
+    subprocess.run([sys.executable, str(SAMPLES / "make_sample_data.py"), "--out", str(lib), "--only", "jupiter"],
+                   check=True, capture_output=True)
+    SER = lib / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"
 
 
 def _finish(out: Path) -> np.ndarray:
@@ -55,8 +65,6 @@ def _measure(lum: np.ndarray) -> dict:
 
 
 def test_sample_jupiter_has_horizontal_belts_and_no_limb_rings():
-    if not SER.is_file():                     # a tools folder without the sample library
-        pytest.skip("no sample library")
     with tempfile.TemporaryDirectory() as tmp:
         m = _measure(_finish(Path(tmp) / "out"))
     assert m["belts"] >= 2, m                 # the two equatorial belts at least
@@ -104,8 +112,6 @@ def _run(out: Path, *sets: str) -> dict:
 def test_keep_set_stacks_each_share_with_a_comparison_sheet(tmp_path):
     """stack.keep_set (#208): one stack and finish per share in keep/<share>pct/, keep_compare.jpg with
     them side by side, and the main result as it was."""
-    if not SER.is_file():
-        pytest.skip("no sample library")
     rep = _run(tmp_path / "out", "stack.keep_set=[25, 50]")
     rows = rep["keep_set"]
     assert [r["share"] for r in rows] == [0.25, 0.5] and all(r["status"] == "ok" for r in rows), rows
@@ -121,8 +127,6 @@ def test_keep_set_stacks_each_share_with_a_comparison_sheet(tmp_path):
 
 def test_one_keep_share_is_the_usual_single_stack(tmp_path):
     """stack.keep_set with one share gives today's output, as stack.keep_fraction would."""
-    if not SER.is_file():
-        pytest.skip("no sample library")
     one = _run(tmp_path / "one", "stack.keep_set=[50]")
     frac = _run(tmp_path / "frac", "stack.keep_fraction=0.5")
     assert "keep_set" not in one and not (tmp_path / "one" / "keep").exists()
@@ -152,8 +156,6 @@ def test_best_frames_written_as_a_ser(tmp_path):
     """stack.best_frames (#210): the best 25 % of the frames, cropped and centred on the planet, in time
     order beside the results as best_frames.ser; the sample has no frame times, so they are spread over
     the capture as for its other reports."""
-    if not SER.is_file():
-        pytest.skip("no sample library")
     rep = _run(tmp_path / "out", 'stack.best_frames="25%"')
     assert rep["best_frames"] == {"file": "best_frames.ser", "frames": 20, "of": 80, "timestamps": True}, rep
     sys.path.insert(0, str(TOOL.parent / "astrocore"))

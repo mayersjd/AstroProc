@@ -229,7 +229,15 @@ def test_eclipse_near():
     assert moon and moon["type"] == "total"
 
 
-SAMPLE_ECLIPSE = Path(__file__).resolve().parents[2] / "sample_data" / "library" / "Total Eclipse" / "2026-08-12"
+@pytest.fixture(scope="module")
+def sample_eclipse(tmp_path_factory) -> Path:
+    """The sample eclipse's frames, made for these tests: the sample library isn't kept in the repository
+    (#336)."""
+    import subprocess
+    lib = tmp_path_factory.mktemp("sample") / "library"
+    subprocess.run([sys.executable, str(Path(__file__).resolve().parents[2] / "sample_data" / "make_sample_data.py"),
+                    "--out", str(lib), "--only", "eclipse"], check=True, capture_output=True)
+    return lib / "Total Eclipse" / "2026-08-12"
 
 
 def _sun_tool(site):
@@ -237,7 +245,7 @@ def _sun_tool(site):
     return D, D.DiscTool(tool="solarproc", version="0", body="sun", target="Sun", site_of=lambda cfg: site)
 
 
-def test_eclipse_handoff_away_from_the_saved_site():
+def test_eclipse_handoff_away_from_the_saved_site(sample_eclipse):
     """Issue #13: Sun frames of an eclipse seen away from the saved site still go to eclipseproc, by
     the frames' GPS or by a folder named for the eclipse; ordinary Sun captures that day stay."""
     greenwich = {"lat": 51.4769, "lon": -0.0005, "h": 46.0}
@@ -265,10 +273,8 @@ def test_eclipse_handoff_away_from_the_saved_site():
     finally:
         D.gps_of = real_gps
     # the frames' GPS (the sample eclipse's DNGs say Reykjavik) wins over the saved site
-    if not (SAMPLE_ECLIPSE / "IMG_0001.DNG").exists():
-        pytest.skip("the sample eclipse is not here")
     readers.install()
-    gps_rec = dict(rec, files=[str(SAMPLE_ECLIPSE / f"IMG_000{i}.DNG") for i in (1, 2, 3)])
+    gps_rec = dict(rec, files=[str(sample_eclipse / f"IMG_000{i}.DNG") for i in (1, 2, 3)])
     g = D.gps_of(gps_rec)
     if g is None:
         pytest.skip("no EXIF GPS reader here (exifread)")

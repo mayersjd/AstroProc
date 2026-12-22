@@ -37,7 +37,7 @@ from .common import (STATUS_COLOUR, ElidedLabel, EmptyOverlay, FlowLayout, adjus
 
 PROTOCOL = "astroplan/1"
 NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later) in the tools folder. "
-              "Check the tools folder in AstroProc settings (toolbar), then click Reload tools.")
+              "Check the tools folder in AstroProc settings (File menu), then start AstroProc again.")
 NEEDS_SITE = (0, 1, 2)                      # the views (What's up, Target, Eclipses) that work only for a site
 NO_SITE = "Needs your site: set it in the Site tab. (Framing works without one for a fixed target.)"
 SLIDER_OFF = "Tick At one time to move through the night."
@@ -72,7 +72,7 @@ def _no_planner_text(tools: dict) -> str:
     broken = next((t for t in tools.values() if t.name == "astroplan" and not t.ok), None)
     return ("astroplan is in the tools folder but needs attention, so the Planner can't start. Pick "
             "Target planning on the left: the Run tab says what is wrong and offers Set up environment…; "
-            "then click Reload tools." if broken else NO_PLANNER)
+            "then start AstroProc again." if broken else NO_PLANNER)
 
 
 def _night_row(n: dict) -> list[str]:
@@ -731,7 +731,7 @@ class PlannerPanel(QWidget):
         try:
             self.client.start()
         except OSError as e:
-            self._say(f"The planner couldn't start: {e}. Check setup (toolbar) says what is missing.", "error")
+            self._say(f"The planner couldn't start: {e}. Check setup (Tools menu) says what is missing.", "error")
 
     def _say(self, text: str, level: str = "") -> None:
         """The status line: the tools' own prefix ("eclipses: …") taken off and a capital put on, in the

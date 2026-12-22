@@ -62,7 +62,7 @@ def ask_for_library(parent: QWidget, start: str, on_help=None) -> str:
     box = QMessageBox(parent)
     box.setWindowTitle("Choose your photo library")
     box.setText(LIBRARY_QUESTION if on_help else LIBRARY_QUESTION.replace(
-        "How to arrange it… shows how", "how to arrange it: Help tab, Library folders"))
+        "How to arrange it… shows how", "how to arrange it: Help menu, Library folders"))
     pick = box.addButton("Choose folder…", QMessageBox.ButtonRole.AcceptRole)
     how = box.addButton("How to arrange it…", QMessageBox.ButtonRole.HelpRole) if on_help else None
     box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)

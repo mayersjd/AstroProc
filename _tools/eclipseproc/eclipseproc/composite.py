@@ -131,7 +131,7 @@ def _stack_phase(args) -> dict:
     del num, den
     lum = im.luminance(full)
     f = {"ok": False}
-    for smooth in (1.5, 3.0, 5.0):                               # more smoothing for faint stacks
+    for smooth in smoothings(r_sun):                             # more smoothing for faint stacks
         f = disks.fit_discs(lum, r_sun=r_sun, moon_ratio=moon_ratio, smooth=smooth)
         if f["ok"]:
             break
@@ -150,6 +150,24 @@ def _stack_phase(args) -> dict:
     return {"idx": idx, "ok": True, "stack": stack, "fit": f, "frames": used, "cam_time": t_mean, "notes": notes}
 
 
+MAX_ENLARGE = 2.5          # a phase is drawn at most this many times its own size ...
+MIN_DISPLAY_R = 60.0       # ... but at least this radius (px), so its label stays readable
+
+
+def display_radius(wanted: float, r_sun: float) -> float:
+    """The Sun's radius in the composites: composite.disk_radius_px, unless the stacks' discs (r_sun, px) are so
+    small (a short lens) that they would be enlarged more than MAX_ENLARGE times, which only blurs them."""
+    return min(wanted, max(MIN_DISPLAY_R, MAX_ENLARGE * r_sun))
+
+
+def smoothings(r_sun: float, steps=(1.5, 3.0, 5.0)) -> tuple[float, ...]:
+    """The blurs (px) tried in turn when fitting the discs, more for faint stacks: up to a tenth of the Sun's
+    radius (a 5 px blur on a 15 px disc, from a short lens, smears its Moon's edge away and pulls its limb in),
+    each once."""
+    cap = max(1.0, r_sun / 10.0)
+    return tuple(dict.fromkeys(min(s, cap) for s in steps))
+
+
 def _measure_radius(rows, cal, r_prior: float, n: int = 6) -> float | None:
     """The Sun's radius (superpixel units) from frames spread over the eclipse."""
     from .hdr import load_calibrated
@@ -161,7 +179,7 @@ def _measure_radius(rows, cal, r_prior: float, n: int = 6) -> float | None:
         except Exception:  # noqa: BLE001
             continue
         lum = im.luminance(im.superpixel_rgb(img, meta["cfa"]))
-        f = disks.fit_discs(lum, r_sun_range=(0.85 * r_prior, 1.15 * r_prior), smooth=3.0)
+        f = disks.fit_discs(lum, r_sun_range=(0.85 * r_prior, 1.15 * r_prior), smooth=min(3.0, max(1.0, r_prior / 10.0)))
         if f["ok"] and f["sun"]["span_deg"] > 150:
             rs.append(f["sun"]["r"])
     return float(np.median(rs)) if rs else None
@@ -186,7 +204,20 @@ MIRROR_RATIO = 3.0
 MIRROR_MIN_DEG = 2.0
 
 
+ALTAZ_RATIO = 0.7      # a fixed tripod (#317) is taken when its fit's residual is at most this times the drift's
+ALTAZ_MIN_TURN = 3.0   # ...and the sky turned at least this many degrees between the phases
+
+
 def _fit_angle(use: list[dict], mirrored: bool) -> dict:
+    """The camera's angle psi from each phase's measured and predicted Moon direction, two ways:
+
+      tracked   psi = a + b * hours (a mount following the sky; b, a slow field rotation from imperfect
+                polar alignment, only when at least twice its standard error);
+      altaz     psi = a - q (a + q mirrored): a fixed tripod, the camera level, so the sky turns in the
+                picture with the parallactic angle q (#317). Tried when every phase has its q
+                (p["q"]) and the sky turned at least ALTAZ_MIN_TURN degrees; used when its residual is
+                at most ALTAZ_RATIO times the tracked fit's.
+    """
     t0 = use[0]["t_utc"]
     hours, diffs = [], []
     for p in use:
@@ -200,25 +231,48 @@ def _fit_angle(use: list[dict], mirrored: bool) -> dict:
         hours.append((p["t_utc"] - t0).total_seconds() / 3600)
     d = np.unwrap(np.radians(diffs))
     h = np.array(hours)
+    a, b = float(np.mean(d)), 0.0
     if len(use) >= 4 and np.ptp(h) > 0.5:
-        b, a = np.polyfit(h, d, 1)
-    else:
-        a, b = float(np.mean(d)), 0.0
+        b1, a1 = np.polyfit(h, d, 1)
+        s = math.sqrt(float(np.sum((d - (a1 + b1 * h)) ** 2)) / (len(h) - 2))
+        se_b = s / math.sqrt(float(np.sum((h - h.mean()) ** 2)))
+        if abs(b1) >= 2 * se_b:          # a drift beyond the scatter (a small disc's Moon directions scatter by a
+            a, b = float(a1), float(b1)  # degree or so): else the angle is taken as steady
     res = np.degrees(d - (a + b * h))
-    return {"mirrored": mirrored, "psi0_deg": float(np.degrees(a)) % 360, "drift_deg_per_h": float(np.degrees(b)),
-            "rms_deg": float(np.sqrt(np.mean(res ** 2))), "t0": t0,
-            "residuals_deg": [round(float(x), 2) for x in res]}
+    out = {"mirrored": mirrored, "psi0_deg": float(np.degrees(a)) % 360, "drift_deg_per_h": float(np.degrees(b)),
+           "rms_deg": float(np.sqrt(np.mean(res ** 2))), "t0": t0,
+           "residuals_deg": [round(float(x), 2) for x in res], "mount": "tracked"}
+    if len(use) >= 4 and all(p.get("q") is not None for p in use):
+        q = np.unwrap(np.radians([p["q"] for p in use]))
+        if math.degrees(float(np.ptp(q))) >= ALTAZ_MIN_TURN:
+            sign = 1.0 if mirrored else -1.0
+            a2 = float(np.mean(d - sign * q))
+            res2 = np.degrees(d - (a2 + sign * q))
+            rms2 = float(np.sqrt(np.mean(res2 ** 2)))
+            out["rms_tracked_deg"] = round(out["rms_deg"], 3)
+            out["rms_altaz_deg"] = round(rms2, 3)
+            if rms2 <= ALTAZ_RATIO * out["rms_deg"]:
+                turn = math.degrees(sign * float(q[-1] - q[0])) / max(float(h[-1] - h[0]), 1e-9)
+                out.update(psi0_deg=float(np.degrees(a2 + sign * q[0])) % 360, drift_deg_per_h=turn,
+                           rms_deg=rms2, residuals_deg=[round(float(x), 2) for x in res2], mount="altaz",
+                           q0_deg=float(math.degrees(q[0])))
+    return out
 
 
-def solve_camera_angle(phases: list[dict], setup_mirrored: bool | None = None) -> dict | None:
+def solve_camera_angle(phases: list[dict], setup_mirrored: bool | None = None, site: dict | None = None,
+                       body: str = "sun") -> dict | None:
     """Camera angle psi (deg) with image_y_up_angle = psi + sky_display_angle (mirrored or not).
 
     Sky display: north up, east left (as seen). Fits psi = a + b * hours, so a
-    slow field rotation (imperfect polar alignment) is allowed for.
+    slow field rotation (imperfect polar alignment) is allowed for, when the
+    drift b is at least twice its standard error (else psi is steady).
 
     Both ways are fitted. The better one is used when it is clearly better (MIRROR_RATIO and
     MIRROR_MIN_DEG); otherwise the gear setup's mirrored flag decides (setup_mirrored; None: no
     setup, the better fit is used). result["mirroring"] says which and how clearly.
+
+    With the site, a fixed tripod's turning sky is tried too (_fit_angle); the result then keeps the
+    site and the body ("sun" or "moon") so that _psi_at can follow the parallactic angle.
     """
     use = [p for p in phases if p.get("moon_vec") is not None and p.get("pa_sky") is not None]
     if len(use) < 2:
@@ -238,6 +292,11 @@ def solve_camera_angle(phases: list[dict], setup_mirrored: bool | None = None) -
                         "setup_mirrored": setup_mirrored,
                         "rms_not_mirrored_deg": round(fits[False]["rms_deg"], 3),
                         "rms_mirrored_deg": round(fits[True]["rms_deg"], 3)}
+    if out["mount"] == "altaz":
+        if site is None:                  # no way to follow the sky's turn later: the tracked fit stands
+            return {**_fit_angle([{k: v for k, v in p.items() if k != "q"} for p in use], chosen),
+                    "mirroring": out["mirroring"]}
+        out.update(site={k: site[k] for k in ("lat", "lon", "h")}, body=body)
     return out
 
 
@@ -261,9 +320,19 @@ def mirroring_text(cam: dict) -> str:
             f"taken as {'' if mi.get('used') else 'not '}mirrored")
 
 
+def parallactic(body: str, t_utc, site: dict) -> float:
+    """The parallactic angle of the Sun or the Moon at the site, degrees."""
+    if body == "moon":
+        return ephem.moon_sky(t_utc, site["lat"], site["lon"], site["h"])["parallactic_deg"]
+    return ephem.circumstances(t_utc, site["lat"], site["lon"], site["h"])["parallactic_deg"]
+
+
 def _psi_at(cam: dict | None, t_utc) -> float:
     if cam is None:
         return 0.0
+    if cam.get("mount") == "altaz":       # a fixed tripod: the sky turns with the parallactic angle (#317)
+        dq = _wrap(parallactic(cam.get("body", "sun"), t_utc, cam["site"]) - cam["q0_deg"])
+        return cam["psi0_deg"] + (dq if cam["mirrored"] else -dq)
     return cam["psi0_deg"] + cam["drift_deg_per_h"] * (t_utc - cam["t0"]).total_seconds() / 3600
 
 
@@ -283,15 +352,21 @@ def display_matrix(cam: dict | None, t_utc, mode: str, q_deg: float) -> np.ndarr
 
 # --------------------------------------------------------------------------- clock
 
+MIN_CLOCK_PHASES = 5     # phases with a usable Moon fit that a refinement of the clock needs
+
+
 def solve_clock(phases: list[dict], site: dict, offset0: dt.timedelta, span_s: float = 240.0) -> tuple[dt.timedelta, float]:
     """Refine camera offset so the measured Sun-Moon separations match the ephemeris.
 
     Robust: phases far off at the starting offset (a wrong Moon fit) are left
     out, and the rest are combined with a Huber loss, so one bad fit cannot
     drag the clock (a squared loss let a single 0.06-radius outlier move it 15 s).
+    A shift smaller than twice its own standard error (_clock_error_s) is not
+    made: the starting offset stands. Nor is any shift from fewer than MIN_CLOCK_PHASES phases with
+    a Moon fit (a short lens's 4 phases moved a right clock by 47 s on one platform, #318).
     """
     use = [p for p in phases if p.get("sep_rs") is not None]
-    if len(use) < 3:
+    if len(use) < MIN_CLOCK_PHASES:
         return offset0, float("nan")
 
     def resid(ds):
@@ -312,7 +387,7 @@ def solve_clock(phases: list[dict], site: dict, offset0: dt.timedelta, span_s: f
     for p, k in zip(use, keep, strict=True):
         p["clock_outlier"] = not bool(k)
     use = [p for p, k in zip(use, keep, strict=True) if k]
-    if len(use) < 3:
+    if len(use) < MIN_CLOCK_PHASES:
         return offset0, float("nan")
     delta = 0.01
 
@@ -331,8 +406,21 @@ def solve_clock(phases: list[dict], site: dict, offset0: dt.timedelta, span_s: f
         den = y0 - 2 * y1 + y2
         if den > 0:
             best += 0.5 * 0.5 * (y0 - y2) / den
-    rms = float(np.sqrt(np.mean(resid(best) ** 2)))
+    r_best = resid(best)
+    rms = float(np.sqrt(np.mean(r_best ** 2)))
+    if abs(best) < 2 * _clock_error_s(resid, best, rms, len(use)):
+        best = 0.0                      # a shift within the Moon fits' own scatter: the starting clock stands
     return offset0 + dt.timedelta(seconds=best), rms
+
+
+def _clock_error_s(resid, best: float, rms: float, n: int) -> float:
+    """The standard error (s) of solve_clock's shift: the separations' scatter (rms, Sun radii) over how fast the
+    separation changes (Sun radii per second, measured at the best shift), over the square root of the phases.
+    On a small disc (a short lens) each Moon fit is a few tenths of a pixel off, which is tens of seconds of the
+    Moon's motion, so a shift of a few seconds there is noise."""
+    slope = (resid(best + 2.0) - resid(best - 2.0)) / 4.0
+    rate = float(np.sqrt(np.mean(slope ** 2)))
+    return float("inf") if rate <= 0 else rms / rate / math.sqrt(max(n, 1))
 
 
 # --------------------------------------------------------------------------- rendering
@@ -674,13 +762,14 @@ def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_ou
         p["moon_vec"] = None
     if bad:
         rep.info(f"{len(bad)} phase(s) with a doubtful Moon fit; their Moon is shown as photographed")
-    cam = solve_camera_angle(phases, setup_mirrored(session_out)) if site else None
+    cam = solve_camera_angle(phases, setup_mirrored(session_out), site) if site else None
     mode = cs["orientation"] if cam else "camera"
     if site and cam is None:
         rep.warning("composite: too few phases show the Moon to find the camera's angle; using the camera's view")
     if cam:
+        how = ("on a fixed tripod: the sky turns in the picture by" if cam["mount"] == "altaz" else "drift")
         rep.info(f"camera angle on the sky {cam['psi0_deg']:.1f} deg"
-                 f"{' (mirrored)' if cam['mirrored'] else ''}, drift {cam['drift_deg_per_h']:+.2f} deg/h, "
+                 f"{' (mirrored)' if cam['mirrored'] else ''}, {how} {cam['drift_deg_per_h']:+.2f} deg/h, "
                  f"fit residual {cam['rms_deg']:.2f} deg")
         rep.info("composite: " + mirroring_text(cam))
     return cam, clock, mode, offset
@@ -896,7 +985,10 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
 
     # ---- 5. images of each phase, oriented
     colour = cs["colour"]
-    R = float(cs["disk_radius_px"])
+    R = display_radius(float(cs["disk_radius_px"]), r_sun)
+    if R < float(cs["disk_radius_px"]):
+        rep.info(f"composite: the discs are small, so each is drawn {2 * R:.0f} px across instead of "
+                 f"{2 * float(cs['disk_radius_px']):.0f} (composite.disk_radius_px), which would only blur them")
     tz_h = clock.get("assumed_zone_hours", 0)
     local = lambda p: (p["t_utc"] + dt.timedelta(hours=tz_h)) if site else p["cam_time"]   # noqa: E731
     for p in phases:

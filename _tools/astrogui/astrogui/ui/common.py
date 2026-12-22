@@ -791,6 +791,40 @@ def show_in_folder(path: str | Path, parent: QWidget | None = None) -> None:
         open_path(p if p.is_dir() else p.parent, parent)
 
 
+def _say(parent: QWidget | None, text: str) -> None:
+    """A short note in the main window's status line, from any widget or dialog in it."""
+    w = parent.window() if parent is not None else None
+    while w is not None and not callable(getattr(w, "statusBar", None)):
+        w = w.parentWidget().window() if w.parentWidget() is not None else None
+    if w is not None:
+        w.statusBar().showMessage(text, 8000)
+
+
+def copy_path(path: str | Path, parent: QWidget | None = None) -> str:
+    """Put a file's or folder's full path on the clipboard and say so in the status line (#85, #221)."""
+    text = str(Path(path))
+    QApplication.clipboard().setText(text)
+    _say(parent, f"Copied the path: {text}")
+    return text
+
+
+def copy_picture(image, parent: QWidget | None = None, name: str = "") -> bool:
+    """Put a picture (a QPixmap or QImage, or a file to read one from) on the clipboard, to paste into a message or
+    another program (#221). False when there is no picture."""
+    from PySide6.QtGui import QImage, QPixmap
+    if isinstance(image, (str, Path)):
+        name = name or Path(image).name
+        image = QImage(str(image))
+    if isinstance(image, QPixmap):
+        image = image.toImage()
+    if not isinstance(image, QImage) or image.isNull():
+        _say(parent, f"{name or 'That file'} can't be copied as a picture")
+        return False
+    QApplication.clipboard().setImage(image)
+    _say(parent, f"Copied the picture{': ' + name if name else ''}")
+    return True
+
+
 def status_html(status: str, icon: bool = True) -> str:
     """A run's status in colour, after its status icon (art/status) when there is one."""
     col = STATUS_COLOUR.get(status, MUTED)

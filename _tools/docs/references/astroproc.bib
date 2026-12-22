@@ -9,6 +9,126 @@
 %
 % Keep the file in key order.
 
+@misc{astrogui-file_viewer,
+  text = {Code: [`astrogui/ui/file_viewer.py, FileViewer`](pin:astrogui/ui/file_viewer.py#FileViewer), [`make_tab`](pin:astrogui/ui/file_viewer.py#make_tab) and [`astrogui/core/fileview.py`](pin:astrogui/core/fileview.py). Test: [`astrogui/tests/fileview_check.py`](pin:astrogui/tests/fileview_check.py).},
+  commit = {a1a18a682d25975c4358cd18f5a2ee668f50456e},
+}
+
+@misc{astrogui-fileview-save_csv,
+  text = {Code: [`astrogui/core/fileview.py, save_csv`](pin:astrogui/core/fileview.py#save_csv) and [`csv_bytes`](pin:astrogui/core/fileview.py#csv_bytes); [`astrogui/ui/main_window.py, _being_written`](pin:astrogui/ui/main_window.py#_being_written). Test: [`astrogui/tests/fileview_check.py`](pin:astrogui/tests/fileview_check.py).},
+  commit = {a1a18a682d25975c4358cd18f5a2ee668f50456e},
+}
+
+@misc{astrocore-teach,
+  text = {Code: [`astrocore/lucky/teach.py`](pin:astrocore/lucky/teach.py). Test: [`astrocore/tests/test_lucky_teach.py, test_the_search_finds_the_settings_of_a_made_picture`](pin:astrocore/tests/test_lucky_teach.py#test_the_search_finds_the_settings_of_a_made_picture).},
+  commit = {30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f},
+}
+
+@misc{lunarproc-earthshine,
+  text = {Code: [`lunarproc/earthshine.py, merge`](pin:lunarproc/earthshine.py#merge), [`_add`](pin:lunarproc/earthshine.py#_add), [`_factor`](pin:lunarproc/earthshine.py#_factor), [`_weight`](pin:lunarproc/earthshine.py#_weight) and [`show`](pin:lunarproc/earthshine.py#show).},
+  commit = {52ce7419d0de92ce95b5ab5255e03a4e7861637b},
+}
+
+@misc{lunarproc-earthshine-read_run,
+  text = {Code: [`lunarproc/earthshine.py, read_run`](pin:lunarproc/earthshine.py#read_run) and [`effective_exposures`](pin:lunarproc/earthshine.py#effective_exposures).},
+  commit = {52ce7419d0de92ce95b5ab5255e03a4e7861637b},
+}
+
+@misc{lunarproc-test_earthshine,
+  text = {Test: [`lunarproc/tests/test_earthshine.py, test_merge_scales_places_and_keeps_the_earthlit_part`](pin:lunarproc/tests/test_earthshine.py#test_merge_scales_places_and_keeps_the_earthlit_part).},
+  commit = {52ce7419d0de92ce95b5ab5255e03a4e7861637b},
+}
+
+@misc{lunarproc-teach,
+  text = {Code: [`lunarproc/teach.py`](pin:lunarproc/teach.py#TEACHER), [`astrocore/lucky/teach.py, fit_pair`](pin:astrocore/lucky/teach.py#fit_pair) and [`lunarproc/pipeline.py, _with_reference`](pin:lunarproc/pipeline.py#_with_reference). Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](pin:lunarproc/tests/test_teach.py#test_the_fit_reproduces_the_hand_made_look).},
+  commit = {30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f},
+}
+
+@misc{lunarproc-test_teach,
+  text = {Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](pin:lunarproc/tests/test_teach.py#test_the_fit_reproduces_the_hand_made_look).},
+  commit = {30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f},
+}
+
+@misc{planetproc-nights,
+  text = {Code: [`planetproc/nights.py, combine`](pin:planetproc/nights.py#combine), [`place`](pin:planetproc/nights.py#place), [`albedo_on`](pin:planetproc/nights.py#albedo_on), [`lighting`](pin:planetproc/nights.py#lighting) and [`planet_map`](pin:planetproc/nights.py#planet_map).},
+  commit = {902f0c3d222d1649d144d6951fd882fde05a7ced},
+}
+
+@misc{planetproc-nights-geometry,
+  text = {Code: [`planetproc/nights.py, view_to_body`](pin:planetproc/nights.py#view_to_body), [`sun_geometry`](pin:planetproc/nights.py#sun_geometry), [`sun_side`](pin:planetproc/nights.py#sun_side) and [`read_night`](pin:planetproc/nights.py#read_night).},
+  commit = {902f0c3d222d1649d144d6951fd882fde05a7ced},
+}
+
+@misc{planetproc-test_nights,
+  text = {Test: [`planetproc/tests/test_nights.py, test_the_nights_combine_on_the_planets_longitude`](pin:planetproc/tests/test_nights.py#test_the_nights_combine_on_the_planets_longitude) and [`test_the_map_matches_the_planet`](pin:planetproc/tests/test_nights.py#test_the_map_matches_the_planet).},
+  commit = {902f0c3d222d1649d144d6951fd882fde05a7ced},
+}
+
+@misc{planetproc-report-ranked,
+  text = {Code: [`planetproc/report.py, ranked`](pin:planetproc/report.py#ranked) and [`overexposed`](pin:planetproc/report.py#overexposed). Test: [`planetproc/tests/test_overexposed_rank.py`](pin:planetproc/tests/test_overexposed_rank.py).},
+  commit = {231d7de85b2ca925546462057aa13273a135e319},
+}
+
+@misc{lunarproc-earthshine-run_auto,
+  text = {Code: [`lunarproc/earthshine.py, bracket_sets`](pin:lunarproc/earthshine.py#bracket_sets), [`run_auto`](pin:lunarproc/earthshine.py#run_auto) and [`turn_to_north`](pin:lunarproc/earthshine.py#turn_to_north); [`lunarproc/pipeline.py, after_process`](pin:lunarproc/pipeline.py#after_process). Tests: [`lunarproc/tests/test_earthshine.py, test_a_run_merges_them_and_turns_the_picture_like_its_own`](pin:lunarproc/tests/test_earthshine.py#test_a_run_merges_them_and_turns_the_picture_like_its_own) and [`test_a_run_merges_after_the_captures`](pin:lunarproc/tests/test_earthshine.py#test_a_run_merges_after_the_captures).},
+  commit = {7cd3969aca32f44211400e49c959ddf9b293e84b},
+}
+
+@misc{astrocore-flatness-measure,
+  text = {Code: [`astrocore/flatness.py, measure`](pin:astrocore/flatness.py#measure), [`fit`](pin:astrocore/flatness.py#fit) and [`_patterns`](pin:astrocore/flatness.py#_patterns). Tests: [`astrocore/tests/test_flatness.py`](pin:astrocore/tests/test_flatness.py).},
+  commit = {b84c9ed25e5857d60e175927210dc273114978ea},
+}
+
+@misc{astrocore-flatness-corners,
+  text = {Code: [`astrocore/flatness.py, heat_map`](pin:astrocore/flatness.py#heat_map) and [`corners`](pin:astrocore/flatness.py#corners). Test: [`astrocore/tests/test_flatness.py, test_report_writes_pictures_and_json`](pin:astrocore/tests/test_flatness.py#test_report_writes_pictures_and_json).},
+  commit = {b84c9ed25e5857d60e175927210dc273114978ea},
+}
+
+@misc{astrocore-synthflat-build,
+  text = {Code: [`astrocore/synthflat.py, build`](pin:astrocore/synthflat.py#build), [`fit`](pin:astrocore/synthflat.py#fit) and [`verdict`](pin:astrocore/synthflat.py#verdict); [`astrocore/calibrate.py, _synthetic_flat`](pin:astrocore/calibrate.py#_synthetic_flat). Tests: [`astrocore/tests/test_synthflat.py`](pin:astrocore/tests/test_synthflat.py).},
+  commit = {cbe2dca0a98db5cdeabbc0ad5e5c796ab8994c2d},
+}
+
+@misc{astrocore-localnorm-correction,
+  text = {Code: [`astrocore/localnorm.py, correction`](pin:astrocore/localnorm.py#correction), [`sky_map`](pin:astrocore/localnorm.py#sky_map) and [`apply`](pin:astrocore/localnorm.py#apply); [`astrocore/stack.py, normalise_frame`](pin:astrocore/stack.py#normalise_frame). Tests: [`astrocore/tests/test_localnorm.py`](pin:astrocore/tests/test_localnorm.py).},
+  commit = {9bc04a50f49a7c58b821ce705c731ca65f895da3},
+}
+
+@misc{solarproc-timelapse,
+  text = {Code: [`solarproc/timelapse.py, sessions`](pin:solarproc/timelapse.py#sessions), [`align`](pin:solarproc/timelapse.py#align) and [`run_auto`](pin:solarproc/timelapse.py#run_auto). Tests: [`solarproc/tests/test_timelapse.py`](pin:solarproc/tests/test_timelapse.py) and [`solarproc/tests/synthetic_check.py`](pin:solarproc/tests/synthetic_check.py), step 4b.},
+  commit = {7cd3969aca32f44211400e49c959ddf9b293e84b},
+}
+
+@misc{eclipseproc-small-discs,
+  text = {Code: [`eclipseproc/composite.py, smoothings`](pin:eclipseproc/composite.py#smoothings), [`display_radius`](pin:eclipseproc/composite.py#display_radius), [`_clock_error_s`](pin:eclipseproc/composite.py#_clock_error_s) and [`_fit_angle`](pin:eclipseproc/composite.py#_fit_angle); [`astrocore/disks.py, moon_points`](pin:astrocore/disks.py#moon_points). Tests: [`eclipseproc/tests/composite_check.py`](pin:eclipseproc/tests/composite_check.py) in its small-disc mode, [`eclipseproc/tests/small_disc_check.py`](pin:eclipseproc/tests/small_disc_check.py) and [`astrocore/tests/test_small_discs.py`](pin:astrocore/tests/test_small_discs.py).},
+  commit = {5a8f529342e28ce3cfca547f786de49cf216608a},
+}
+
+@misc{eclipseproc-lunar-shadow,
+  text = {Code: [`eclipseproc/lunar_composite.py, shadow_positions`](pin:eclipseproc/eclipseproc/lunar_composite.py#shadow_positions) and [`_shadow_layout`](pin:eclipseproc/eclipseproc/lunar_composite.py#_shadow_layout).},
+  commit = {7728be1701fda78f4ae7a0aa9916c6aa28d795b7},
+}
+
+@misc{eclipseproc-lunar-shadow-check,
+  text = {Test: [`eclipseproc/tests/lunar_check.py, the Earth's-shadow composite`](pin:eclipseproc/tests/lunar_check.py#shadow_check).},
+  commit = {7728be1701fda78f4ae7a0aa9916c6aa28d795b7},
+}
+
+@misc{eclipseproc-shadowmodel,
+  text = {Code: [`eclipseproc/shadowmodel.py, fit`](pin:eclipseproc/eclipseproc/shadowmodel.py#fit) and [`shadow_x`](pin:eclipseproc/eclipseproc/shadowmodel.py#shadow_x); [`eclipseproc/lunar_timelapse.py, _model_renderer`](pin:eclipseproc/eclipseproc/lunar_timelapse.py#_model_renderer). Test: [`eclipseproc/tests/lunar_check.py, the shadow model`](pin:eclipseproc/tests/lunar_check.py#model_check).},
+  commit = {96a69f5737521bb4b764179403e54985cc3e8d35},
+}
+
+@misc{eclipseproc-tripod-angle,
+  text = {Code: [`eclipseproc/composite.py, _fit_angle`](pin:eclipseproc/eclipseproc/composite.py#_fit_angle) and [`_psi_at`](pin:eclipseproc/eclipseproc/composite.py#_psi_at). Test: [`eclipseproc/tests/annular_check.py, the tripod case`](pin:eclipseproc/tests/annular_check.py#CASES) on [`eclipseproc/tests/eclipse_sim.py, _on_tripod`](pin:eclipseproc/tests/eclipse_sim.py#_on_tripod).},
+  commit = {b071e56ed5e4a6b9b3daf3720bf4143e76d0847c},
+}
+
+@misc{eclipseproc-tripod-links,
+  text = {Code: [`eclipseproc/align.py, _linked_maps`](pin:eclipseproc/eclipseproc/align.py#_linked_maps), [`_link_fit`](pin:eclipseproc/eclipseproc/align.py#_link_fit) and [`align_pair`](pin:eclipseproc/eclipseproc/align.py#align_pair). Test: [`eclipseproc/tests/hdr_check.py`](pin:eclipseproc/tests/hdr_check.py) with its tripod option.},
+  commit = {b071e56ed5e4a6b9b3daf3720bf4143e76d0847c},
+}
+
 @string{pin = {86bcfe92959282634a772b56c12abc82101e24a6}}
 
 @misc{astrocore-__init__-require,
@@ -2866,6 +2986,21 @@
   commit = {601a016bc7e0d2b69117aef06df535a31534b205},
 }
 
+@misc{solarproc-spots-heliographic,
+  text = {Code: [`solarproc/spots.py, heliographic`](pin:solarproc/spots.py#heliographic). Test: [`solarproc/tests/test_spots.py, test_heliographic_is_the_inverse_of_the_projection`](pin:solarproc/tests/test_spots.py#test_heliographic_is_the_inverse_of_the_projection).},
+  commit = {678419e5f204151239700959902e12d62021b0fb},
+}
+
+@misc{solarproc-spots-photosphere_ratio,
+  text = {Code: [`solarproc/spots.py, photosphere_ratio`](pin:solarproc/spots.py#photosphere_ratio) and [`solarproc/spots.py, find_spots`](pin:solarproc/spots.py#find_spots).},
+  commit = {678419e5f204151239700959902e12d62021b0fb},
+}
+
+@misc{solarproc-spots-report,
+  text = {Code: [`solarproc/spots.py, report`](pin:solarproc/spots.py#report) and [`solarproc/pipeline.py, _sunspot_report`](pin:solarproc/pipeline.py#_sunspot_report). Test: [`solarproc/tests/test_spots.py, test_spots_groups_and_positions`](pin:solarproc/tests/test_spots.py#test_spots_groups_and_positions).},
+  commit = {678419e5f204151239700959902e12d62021b0fb},
+}
+
 @misc{solarproc-synthetic_check,
   text = {Test: [`solarproc/tests/synthetic_check.py, a wrong setup pauses the run, and --gear-confirmed carries on`](<pin:solarproc/tests/synthetic_check.py#"check(code == 0 and caps.get(sid,">).},
   commit = {601a016bc7e0d2b69117aef06df535a31534b205},
@@ -2879,6 +3014,11 @@
 @misc{solarproc-synthetic_check-3,
   text = {Test: [`solarproc/tests/synthetic_check.py`](pin:solarproc/tests/synthetic_check.py).},
   commit = {601a016bc7e0d2b69117aef06df535a31534b205},
+}
+
+@misc{solarproc-teach-fit_pair,
+  text = {Code: [`solarproc/teach.py`](pin:solarproc/teach.py#TEACHER), [`astrocore/lucky/teach.py, fit_pair`](pin:astrocore/lucky/teach.py#fit_pair) and [`astrocore/lucky/teach.py, with_reference`](pin:astrocore/lucky/teach.py#with_reference). Test: [`solarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](pin:solarproc/tests/test_teach.py#test_the_fit_reproduces_the_hand_made_look).},
+  commit = {30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f},
 }
 
 @misc{solarproc-test_solarproc-test_blur_measured_without_the_limb_darkening,
@@ -2920,3 +3060,18 @@
   text = {Code: [`astrocore/astrocore/lucky/align.py`, `outline_centre`](pin:astrocore/astrocore/lucky/align.py#outline_centre). Test: [`astrocore/tests/test_lucky.py`, `test_the_channels_offset_from_their_outlines`](pin:astrocore/tests/test_lucky.py#test_the_channels_offset_from_their_outlines).},
   commit = {26df317be9413d1911f15664b38a0828f41b7528},
 }
+@misc{solarproc-test_spots-test_a_spotless_sun_and_no_limb,
+  text = {Test: [`solarproc/tests/test_spots.py, test_a_spotless_sun_and_no_limb`](pin:solarproc/tests/test_spots.py#test_a_spotless_sun_and_no_limb).},
+  commit = {678419e5f204151239700959902e12d62021b0fb},
+}
+
+@misc{solarproc-test_spots-test_spots_groups_and_positions,
+  text = {Test: [`solarproc/tests/test_spots.py, test_spots_groups_and_positions`](pin:solarproc/tests/test_spots.py#test_spots_groups_and_positions).},
+  commit = {678419e5f204151239700959902e12d62021b0fb},
+}
+
+@misc{solarproc-test_teach-test_the_fit_reproduces_the_hand_made_look,
+  text = {Test: [`solarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](pin:solarproc/tests/test_teach.py#test_the_fit_reproduces_the_hand_made_look).},
+  commit = {8498a39ebb9bdb892f13704940ae5ab0e8929709},
+}
+

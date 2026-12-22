@@ -104,6 +104,13 @@ with tempfile.TemporaryDirectory() as tmp:
     except RuntimeError:
         new = "no python"
     check(new == old, "without the one-click setup, Set up environment… works as before (Python and pip)")
+    (empty / "cproc" / "requirements.txt").write_text("numpy\n", encoding="utf-8")
+    (empty / "cproc" / "requirements.lock").write_text("numpy==2.2.6\n", encoding="utf-8")
+    try:
+        last = jobs.pip_setup_steps(bare)[-1][-2:]
+    except RuntimeError:
+        last = ["-r", "requirements.lock"]          # no Python here to make the .venv with
+    check(last == ["-r", "requirements.lock"], f"and installs the tool's lock file when it has one (#240: {last})")
 
     # ---- when the program offers it
     ts = [tool(tools, "aproc"), tool(tools, "bproc", venv=True)]

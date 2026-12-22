@@ -167,6 +167,8 @@ w.queue.add(slow, start=True)
 check(wait(lambda: getattr(w.queue.current, "proc", None) is not None, 30), "a slow run is going")
 w.tabs.setCurrentWidget(w.run_panel)
 settle()
+w.progress.log_toggle.setChecked(True)      # with the full log open (#842); folded, the pane is small on every tab
+settle()
 on_run = w._right.sizes()[1]
 w.tabs.setCurrentWidget(w.results_panel)
 settle()
@@ -251,7 +253,7 @@ check("North and east are positive" in site_link.text(), "the Site tab gives the
 site_link.linkActivated.emit(f"help:{SITE_DOC}")
 settle()
 bar = w.help_panel.browser.verticalScrollBar()
-check(w.tabs.currentWidget() is w.help_panel and bar.value() > 0,
+check(w.help_window is not None and w.help_window.isVisible() and bar.value() > 0,
       f"and links the guide's section on the site, scrolled to its heading ({bar.value()})")
 check(helpdocs.heading_text("# A\n```\n# not a heading\n```\n## 3. Describe your gear and your site\n",
                             "3-describe-your-gear-and-your-site") == "3. Describe your gear and your site",

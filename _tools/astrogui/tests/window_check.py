@@ -115,6 +115,23 @@ for i, name in enumerate(names):
 check(not hook_errors, f"every tool on every tab without errors {hook_errors[:3]}")
 check((w.width(), w.height()) == size0, f"switching tools and tabs never resizes the window ({size0} -> {w.width()}x{w.height()})")
 
+# the menu bar and the Planner tab (#137)
+pi = w.tabs.indexOf(w.planner_panel)
+w.tabs.setCurrentIndex(0)
+w.tool_list.setCurrentRow(names.index("fakeproc"))
+app.processEvents()
+check(not w.tabs.isTabEnabled(pi) and "pick it in the tool list" in w.tabs.tabToolTip(pi),
+      "the Planner tab is greyed for another tool, saying why")
+if "astroplan" in names:
+    w.tool_list.setCurrentRow(names.index("astroplan"))
+    app.processEvents()
+    check(w.tabs.isTabEnabled(pi), "and on with the planner picked")
+    w.tool_list.setCurrentRow(names.index("fakeproc"))
+    app.processEvents()
+target = w._tour_target("menu:Help")
+check(target is not None and target[0] is w.menuBar() and target[1].width() > 0, "the tour's Help step finds the Help menu")
+check(w.tabs.count() == 7 and all(w.tabs.tabText(i) != "Help" for i in range(w.tabs.count())), "no Help tab")
+
 # Choose...: the tool lists what it finds, you tick some, --only is filled in
 from PySide6.QtCore import Qt  # noqa: E402
 w.tool_list.setCurrentRow(names.index("fakeproc"))
@@ -159,6 +176,9 @@ f.set(["M1/2026-01-02", "M2"])
 rp._changed()
 
 # a run: pause for review, continue to the end
+folds = []
+w.run_panel.options_folded.connect(folds.append)
+check(w.run_panel.fold_btn.isHidden(), "no Show options button while no run is going (#136)")
 w.run_panel.run_btn.click()
 q = w.queue
 check(wait(lambda: q.jobs and q.jobs[-1].status == "paused"), "run pauses for review")
@@ -167,8 +187,49 @@ check("only: ['M1/2026-01-02', 'M2']" in Path(q.jobs[-1].log_path).read_text(enc
       "the run got the chosen --only ids")
 shot("review")
 check((w.width(), w.height()) == size0, f"a run pausing for review does not resize the window ({w.width()}x{w.height()})")
+check(folds[:1] == [True] and not w.run_panel.folded,
+      f"the run's options folded while it ran, and came back at the pause ({folds})")
+w.focus_action.trigger()
+app.processEvents()
+check(w.focused and w._left.isHidden() and w.tabs.isVisible(), "focus view: the tool list hidden, the tabs stay")
+check(w.progress.log_shown(), "the focus view opens the full log (#842)")
 w.progress.cont_nopause.click()
 check(wait(lambda: q.jobs[-1].status == "done" and q.running_job is None), "continued to the end")
+app.processEvents()
+check(not w.focused and not w._left.isHidden() and not w.focus_action.isChecked(),
+      "the focus view ends by itself when the queue has finished")
+
+# the Run tab during a run (#136): folded, a click shows the options, another tool shows them, queuing works
+rp = w.run_panel
+w.tabs.setCurrentWidget(rp)
+rp.set_busy(True)
+app.processEvents()
+check(rp.folded and rp.form_box.isHidden() and rp.fold_btn.text() == "Show options" and rp.queue_btn.isEnabled()
+      and not rp.run_btn.isEnabled(), "a run folds the options; Add to queue stays on")
+w.progress.log_toggle.setChecked(False)     # folded again (the focus view opened it)
+app.processEvents()
+total = sum(w._right.sizes())
+check(w._right.sizes()[1] < total * 0.5, f"with the full log folded, the run pane is small ({w._right.sizes()})")
+w.progress.log_toggle.setChecked(True)      # Full log (#842)
+app.processEvents()
+total = sum(w._right.sizes())
+check(w._right.sizes()[1] > total * 0.5, f"and the log gets the room ({w._right.sizes()})")
+rp.fold_btn.click()
+app.processEvents()
+check(not rp.folded and not rp.form_box.isHidden() and rp.fold_btn.text() == "Hide options", "Show options shows them")
+rp.fold_btn.click()
+other = next(i for i, n in enumerate(names) if n != "fakeproc")
+w.tool_list.setCurrentRow(other)
+app.processEvents()
+check(not rp.folded and not rp.form_box.isHidden(), "picking another tool during a run shows its options, to queue it")
+w.tool_list.setCurrentRow(names.index("fakeproc"))
+rp.set_busy(False)
+app.processEvents()
+check(not rp.folded and rp.fold_btn.isHidden() and rp.run_btn.isEnabled(), "the run over: options shown, Run now on")
+w.set_focus(True)
+check(w.focused and w._left.isHidden(), "Ctrl+Shift+F's focus view also starts with no run")
+w.set_focus(False)
+check(not w.focused and not w._left.isHidden(), "and ends")
 shot("done")
 check((w.width(), w.height()) == size0, f"a run finishing does not resize the window ({w.width()}x{w.height()})")
 
@@ -200,13 +261,14 @@ hp = w.help_panel
 ui_common.OPENED.clear()
 w.show_help()
 app.processEvents()
-check(w.tabs.currentWidget() is hp, "Help tab shown")
+check(w.help_window is not None and w.help_window.isVisible() and w.help_window.panel is hp
+      and w.tabs.indexOf(hp) < 0, "the help opens in a window of its own, not a tab (#137)")
 check("docs/USER-GUIDE.md" in hp.docs and "README.md" in hp.docs, f"suite guides listed ({list(hp.docs)[:4]})")
 check(any(k.endswith("/README.md") and not k.startswith(("docs", "astrogui")) for k in hp.docs),
       "each tool's README is listed")
 from PySide6.QtGui import QAction  # noqa: E402
-helps = [a for a in w.findChildren(QAction) if a.text() == "Help"]
-check(len(helps) == 1 and helps[0].shortcut().toString() == "F1", "toolbar Help action with F1")
+guide = [a for a in w.findChildren(QAction) if a.text() == "User guide"]
+check(len(guide) == 1 and guide[0].shortcut().toString() == "F1", "Help ▸ User guide with F1 (#137)")
 hp.show_rel("docs/USER-GUIDE.md")
 txt = hp.browser.toPlainText()
 check("AstroProc user guide" in txt and len(txt) > 2000, f"the user guide is drawn ({len(txt)} characters)")
@@ -265,8 +327,8 @@ app.processEvents()
 n = len(ui_common.OPENED)
 w.run_panel._open_readme()
 app.processEvents()
-check(w.tabs.currentWidget() is hp and hp._current == w.tools[with_readme[0]].folder / "README.md",
-      f"README button shows {with_readme[0]}'s README in the Help tab")
+check(w.help_window is not None and w.help_window.isVisible() and hp._current == w.tools[with_readme[0]].folder / "README.md",
+      f"README button shows {with_readme[0]}'s README in the help window")
 check(len(ui_common.OPENED) == n, "... and opens nothing outside AstroProc")
 check(hp.list.currentItem() is not None and hp.list.currentItem().data(Qt.ItemDataRole.UserRole) == f"{with_readme[0]}/README.md",
       "... with its entry highlighted")

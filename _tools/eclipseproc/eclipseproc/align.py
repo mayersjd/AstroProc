@@ -113,13 +113,13 @@ def _down(img: np.ndarray, mask: np.ndarray, f: int) -> tuple[np.ndarray, np.nda
     return im, mk
 
 
-def _ecc(r_img, r_mask, i_img, i_mask, init, iterations, gauss):
+def _ecc(r_img, r_mask, i_img, i_mask, init, iterations, gauss, motion=cv2.MOTION_EUCLIDEAN):
     mask = (r_mask > 0) & (_warp_mask(i_mask, init, r_img.shape) > 0)
     if mask.sum() < 200:
         return None, float("nan"), int(mask.sum())
     crit = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, iterations, 1e-6)
     try:
-        cc, w = cv2.findTransformECC(r_img, i_img, to3(init)[:2].astype(np.float32), cv2.MOTION_EUCLIDEAN,
+        cc, w = cv2.findTransformECC(r_img, i_img, to3(init)[:2].astype(np.float32), motion,
                                      crit, mask.astype(np.uint8), gauss)
         return to3(w), float(cc), int(mask.sum())
     except cv2.error:
@@ -127,12 +127,14 @@ def _ecc(r_img, r_mask, i_img, i_mask, init, iterations, gauss):
 
 
 def align_pair(ref: tuple[np.ndarray, np.ndarray], img: tuple[np.ndarray, np.ndarray],
-               init: np.ndarray | None = None, levels: tuple = (4, 2, 1), iterations: int = 200) -> dict:
+               init: np.ndarray | None = None, levels: tuple = (4, 2, 1), iterations: int = 200,
+               motion: int = cv2.MOTION_EUCLIDEAN) -> dict:
     """Euclidean transform (shift + rotation) mapping ref coords -> img coords.
 
-    Coarse-to-fine ECC inside the shared mask. At the coarsest level the
-    expected drift is only a few pixels, so ECC can start from no shift (or
-    `init`). Phase correlation is a fallback when the coarse level fails.
+    Coarse-to-fine ECC inside the shared mask. At the coarsest level ECC starts both from no shift
+    (or `init`) and from the shift phase correlation finds, and the better match is kept: on a
+    tracking mount the drift between frames is a few pixels, but on a fixed tripod (#317) the Sun
+    crosses the frame by tens of pixels between runs, beyond where ECC from no shift finds it.
     """
     m = to3(init) if init is not None else np.eye(3)
     method, cc, npx = "ecc", float("nan"), 0
@@ -144,13 +146,15 @@ def align_pair(ref: tuple[np.ndarray, np.ndarray], img: tuple[np.ndarray, np.nda
             m = convert(m, 1.0 / f, (1.0 / f - 1) / 2)             # full -> coarse
         r_img, r_mask = _down(*ref, f)
         i_img, i_mask = _down(*img, f)
-        w, cc, npx = _ecc(r_img, r_mask, i_img, i_mask, m, iterations, 5 if f == 1 else 3)
-        if w is None and prev_f is None:                           # coarse failure: try phase start
+        w, cc, npx = _ecc(r_img, r_mask, i_img, i_mask, m, iterations, 5 if f == 1 else 3, motion)
+        if prev_f is None:                                         # coarse level: also from phase correlation
             common = (r_mask > 0) & (i_mask > 0)
             if common.sum() > 200:
                 p, _ = phase_shift(r_img, i_img, _feather(common, 2.0))
-                w, cc, npx = _ecc(r_img, r_mask, i_img, i_mask, p, iterations, 3)
-                method = "phase+ecc"
+                w2, cc2, npx2 = _ecc(r_img, r_mask, i_img, i_mask, p, iterations, 3, motion)
+                if w2 is not None and (w is None or not cc >= cc2):
+                    w, cc, npx = w2, cc2, npx2
+                    method = "phase+ecc"
         if w is not None:
             m = w
         elif prev_f is not None:
@@ -257,9 +261,55 @@ def _within_runs(runs: dict, run_ref: dict) -> dict:
     return within
 
 
-def _linked_maps(runs: dict, run_ref: dict, order: list, ref_run, within: dict, min_cc: float):
-    def link(a, b):
-        return align_pair(run_ref[a]["reg"], run_ref[b]["reg"])
+LINK_ROT_MAX_DEG = 0.3   # the sky turns at most a few hundredths of a degree a second, even on a tripod
+LINK_MOON_SLACK_PX = 3.0  # a link may miss the Moon's own place by its motion over the time between, plus this
+
+
+def _link_fit(a: dict, b: dict, init: np.ndarray | None = None) -> dict:
+    """run-ref a -> run-ref b. Where the Euclidean fit turns by more than the sky can between them, a shift
+    alone: between a short and a long exposure that share only the smooth outer corona, a large shift (a
+    tripod's drift, #317) can be fitted as a shift and a turn of a degree or two about the picture's corner.
+    The turn is found later from the Moon's track."""
+    res = align_pair(a["reg"], b["reg"], init=init)
+    if np.isfinite(res["cc"]) and abs(rotation_deg(res["m"])) > LINK_ROT_MAX_DEG:
+        alt = align_pair(a["reg"], b["reg"], init=init, motion=cv2.MOTION_TRANSLATION)
+        if np.isfinite(alt["cc"]):
+            alt["method"] += " (shift only)"
+            return alt
+    return res
+
+
+def _moon_miss(res: dict, a: dict, b: dict) -> float | None:
+    """How far a link puts run a's Moon from where run b's frame shows it (px), or None without both."""
+    if not (a["moon"]["ok"] and b["moon"]["ok"]) or not np.isfinite(res["cc"]):
+        return None
+    p = res["m"] @ np.array([a["moon"]["cx"], a["moon"]["cy"], 1.0])
+    return float(np.hypot(p[0] - b["moon"]["cx"], p[1] - b["moon"]["cy"]))
+
+
+def _linked_maps(runs: dict, run_ref: dict, order: list, ref_run, within: dict, min_cc: float,
+                 moon_speed: float | None = None):
+    def link(ka, kb):
+        """A link between two runs' reference frames, checked against the Moon: it moves against the Sun
+        only at the Moon's speed, so the link must carry run a's Moon to within that motion of run b's.
+        On a tracking mount the frames barely move and ECC finds the link from no shift. On a fixed
+        tripod (#317) the Sun crosses the frame by tens of pixels between runs, and between runs that
+        share only the smooth outer corona ECC can settle on the wrong shift; it then starts again from
+        the shift the Moon's two places give."""
+        a, b = run_ref[ka], run_ref[kb]
+        res = _link_fit(a, b)
+        miss = _moon_miss(res, a, b)
+        tol = (moon_speed or 0.5) * abs(b["t"] - a["t"]) + LINK_MOON_SLACK_PX
+        if miss is None or miss <= tol:
+            return res
+        init = np.array([[1, 0, b["moon"]["cx"] - a["moon"]["cx"]], [0, 1, b["moon"]["cy"] - a["moon"]["cy"]],
+                         [0, 0, 1]], np.float64)
+        alt = _link_fit(a, b, init)
+        miss2 = _moon_miss(alt, a, b)
+        if miss2 is not None and miss2 <= tol:
+            alt["method"] += " (started from the Moon's place)"
+            return alt
+        return {**res, "cc": float("nan"), "method": f"failed: misses the Moon by {miss:.0f} px"}
 
     maps, method, cc_of = {}, {}, {}
     g, link_info = chain_runs(order, ref_run, link)
@@ -520,7 +570,7 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
     ref_id = run_ref[ref_run]["id"]
     # 1) within runs, 2) runs linked to exposure neighbours
     within = _within_runs(runs, run_ref)
-    maps, method, cc_of, link_info = _linked_maps(runs, run_ref, order, ref_run, within, min_cc)
+    maps, method, cc_of, link_info = _linked_maps(runs, run_ref, order, ref_run, within, min_cc, moon_speed)
 
     # 3) Moon and rotation tracks from trusted frames
     byid = {f["id"]: f for f in frames}

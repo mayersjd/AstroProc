@@ -1,5 +1,19 @@
 # planetproc changelog
 
+## 1.13.2
+
+- `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.
+
+## 1.13.1
+
+- An overexposed capture is listed after the other captures of its night in `_processed/index.html`, marked **Overexposed** with its warning, so a better capture of the same night comes first; nothing is left out (#311).
+
+## 1.13.0
+
+- New `planetproc nights RESULT RESULT…`: derotated results of Mars from several nights are put on the
+planet's longitude and combined, with the disc's size, tilt and phase changing between nights. It writes
+the combined picture at the best night's view and a map of the ground the nights saw. Closes #315.
+
 ## 1.12.31
 
 - Split the general and stacking options out of turning planetproc's command line into settings; it reads the command line the same (#104).

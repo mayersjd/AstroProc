@@ -135,6 +135,56 @@ A wrong camera clock is a common error, and the lit share catches it from the pi
 eclipse processing [[23](#ref-astrocore-sunmoon-eclipse_at)]. Unlike a solar eclipse, a lunar eclipse looks the same from everywhere the
 Moon is up, so no site is needed [[24](#ref-espenak2009)]. The test checks the windows [[25](#ref-astrocore-test_lucky_sun-test_eclipse_windows)].
 
+## A finish others can teach
+
+**The problem.** Someone who finishes their Moon pictures by hand has a look in mind: how far the
+terminator is lifted, how crisp the craters are. Those choices are hard to write down as settings.
+
+**The method.** `lunarproc fit` takes the stack and the picture made from it by hand, finds where the
+picture sits on the stack, and runs lunarproc's own finish many times [[26](#ref-lunarproc-teach)]. It searches the
+sharpening strength and cut-off, the terminator lift, the contrast and the gamma for the settings whose
+picture is closest to the hand-made one on the lit part of the disc. The closeness is the rms difference
+of the brightness after matching the middle tone, as a share of the hand-made picture's own contrast. The
+search is astrocore's, shared with solarproc's `fit`, and works as planetproc's does
+[[27](#ref-astrocore-teach), [28](#ref-planetproc-reference)]. The test finishes a made-up Moon with known settings, crops it
+and fits it: the difference falls to under half of what the defaults give, and the terminator lift
+comes back within 0.3 of the one used [[29](#ref-lunarproc-test_teach)].
+
+**Why.** The finished picture is what the person judged, so the fit matches pictures rather than asking
+for numbers. Only the lit part is compared, since the night side holds nothing a setting changes.
+
+## Earthshine
+
+**The problem.** In a thin crescent the earthlit part is lit by sunlight the Earth reflects. It is
+around a thousand times fainter than the sunlit crescent, more than one exposure can hold: an exposure
+that shows the earthlit part clips the crescent, and one that holds the crescent leaves the earthlit
+part in the noise.
+
+**The method.** `lunarproc earthshine` merges runs of the crescent at different exposures, as
+high-dynamic-range photography merges brackets [[30](#ref-debevec1997), [31](#ref-lunarproc-earthshine)]. Each run's stack
+is first put back on its capture's own level, since a run saves it divided by its brightest part, and
+read with its exposure [[32](#ref-lunarproc-earthshine-read_run)]. The longest exposure sets the frame. Each
+shorter one is placed on it by the centre of its limb, refined by phase correlation on the detail the
+two share. It is scaled by the median ratio of the two where both are reliable: brighter than five
+times the shorter one's noise, and a few pixels clear of anything clipped, since values beside a
+clipped area are mixed with it. When too little is shared, the ratio of the exposure times is used.
+Where the picture so far is clipped, the shorter exposure takes over, blended over the top quarter
+below the clip so no seam shows. The result is stretched (asinh) so the earthlit part sits at a fifth
+of the way up and the crescent's brightest at white. The report gives the earthlit part's brightness
+against the crescent's, which follows the Earth's phase as seen from the Moon [[33](#ref-qiu2003)]. The test
+merges a made-up crescent shot at 1, 20 and 300 times, shifted between exposures: the factors come
+back within 2 %, the places within 0.6 px, and the brightness ratio within 5 % of the true one
+[[34](#ref-lunarproc-test_earthshine)].
+
+A normal run does this by itself. After its captures it groups the crescents taken through the same filter,
+each starting within ten minutes of the one before, and keeps a group whose longest exposure is at least
+twice its shortest. Each group is merged as above and turned by the angle the longest exposure's run was
+turned, since the merge is on that run's frame, so the picture has the Moon's north up like the run's own
+[[35](#ref-lunarproc-earthshine-run_auto)].
+
+**Why.** Merging the linear stacks, rather than the finished pictures, keeps the earthlit part's
+brightness true to the crescent's, so the ratio can be read off and one stretch shows both.
+
 ## References
 
 1. <a id="ref-astrocore-disks-fit_limb"></a>Code: [`astrocore/disks.py, fit_limb`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/disks.py#L318).
@@ -162,3 +212,13 @@ Moon is up, so no site is needed [[24](#ref-espenak2009)]. The test checks the w
 23. <a id="ref-astrocore-sunmoon-eclipse_at"></a>Code: [`astrocore/sunmoon.py, eclipse_at`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L862).
 24. <a id="ref-espenak2009"></a>F. Espenak and J. Meeus (2009), *Five Millennium Canon of Lunar Eclipses: −1999 to +3000*, NASA/TP-2009-214172, [eclipse.gsfc.nasa.gov/SEpubs/5MCLE.html](https://eclipse.gsfc.nasa.gov/SEpubs/5MCLE.html).
 25. <a id="ref-astrocore-test_lucky_sun-test_eclipse_windows"></a>Test: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211).
+26. <a id="ref-lunarproc-teach"></a>Code: [`lunarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/lunarproc/lunarproc/teach.py#L50), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L229) and [`lunarproc/pipeline.py, _with_reference`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/lunarproc/lunarproc/pipeline.py#L149). Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/lunarproc/tests/test_teach.py#L48).
+27. <a id="ref-astrocore-teach"></a>Code: [`astrocore/lucky/teach.py`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py). Test: [`astrocore/tests/test_lucky_teach.py, test_the_search_finds_the_settings_of_a_made_picture`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/tests/test_lucky_teach.py#L26).
+28. <a id="ref-planetproc-reference"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/reference.py). Test: [`planetproc/tests/test_reference.py`, `test_builtin_reference_and_resolve`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_reference.py#L69).
+29. <a id="ref-lunarproc-test_teach"></a>Test: [`lunarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/lunarproc/tests/test_teach.py#L48).
+30. <a id="ref-debevec1997"></a>P. E. Debevec and J. Malik (1997), "Recovering high dynamic range radiance maps from photographs", *Proceedings of SIGGRAPH 97*, 369-378, [doi:10.1145/258734.258884](https://doi.org/10.1145/258734.258884).
+31. <a id="ref-lunarproc-earthshine"></a>Code: [`lunarproc/earthshine.py, merge`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L190), [`_add`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L158), [`_factor`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L129), [`_weight`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L140) and [`show`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L227).
+32. <a id="ref-lunarproc-earthshine-read_run"></a>Code: [`lunarproc/earthshine.py, read_run`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L43) and [`effective_exposures`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/lunarproc/earthshine.py#L62).
+33. <a id="ref-qiu2003"></a>J. Qiu, P. R. Goode, E. Pallé, V. Yurchyshyn, J. Hickey, P. Montañés Rodriguez, M.-C. Chu, E. Kolbe, C. T. Brown and S. E. Koonin (2003), "Earthshine and the Earth's albedo: 1. Earthshine observations and measurements of the lunar phase function for accurate measurements of the Earth's Bond albedo", *Journal of Geophysical Research: Atmospheres* 108(D22), [doi:10.1029/2003JD003610](https://doi.org/10.1029/2003JD003610).
+34. <a id="ref-lunarproc-test_earthshine"></a>Test: [`lunarproc/tests/test_earthshine.py, test_merge_scales_places_and_keeps_the_earthlit_part`](https://github.com/mayersjd/AstroProc/blob/52ce7419d0de92ce95b5ab5255e03a4e7861637b/_tools/lunarproc/tests/test_earthshine.py#L67).
+35. <a id="ref-lunarproc-earthshine-run_auto"></a>Code: [`lunarproc/earthshine.py, bracket_sets`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/lunarproc/earthshine.py#L284), [`run_auto`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/lunarproc/earthshine.py#L332) and [`turn_to_north`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/lunarproc/earthshine.py#L321); [`lunarproc/pipeline.py, after_process`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/lunarproc/pipeline.py#L194). Tests: [`lunarproc/tests/test_earthshine.py, test_a_run_merges_them_and_turns_the_picture_like_its_own`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/tests/test_earthshine.py#L142) and [`test_a_run_merges_after_the_captures`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/lunarproc/tests/test_earthshine.py#L178).
