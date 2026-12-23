@@ -483,7 +483,7 @@ def corona_layer(hdr_v: np.ndarray, hs: dict, centre, r_sun: float, r_moon: floa
     rr = rd.radius_map((H, W), centre).astype(np.float32)
     params = rd.natural_params(hdr_v, hv, hs, centre, r_moon)
     qm = rd.quality_map(lum, hv, r_moon, hs, center=centre)
-    alpha = _taper(hv & (qm["quality"] > 0.4), centre, r_sun) * rd._smooth01(qm["alpha"] * 2)
+    alpha = taper(hv & (qm["quality"] > 0.4), centre, r_sun) * rd._smooth01(qm["alpha"] * 2)
     # next to the Sun the Moon can uncover places no photograph shows: the nearest corona fills them
     hole = ~hv & (rr < 1.25 * r_moon)
     filled = fill_inward(hdr_v, hv, centre, r_moon) if hole.any() and hv.any() else hdr_v.copy()
@@ -497,7 +497,7 @@ def corona_layer(hdr_v: np.ndarray, hs: dict, centre, r_sun: float, r_moon: floa
             "white": float(params["lmax"]), "glare_white": 7 * float(params["lmax"]), "sun": near / CORONA_AT_1_1, "near": near}
 
 
-def _taper(good: np.ndarray, centre, r_sun: float) -> np.ndarray:
+def taper(good: np.ndarray, centre, r_sun: float) -> np.ndarray:
     """How strongly the corona is shown: full next to the Sun, less further out, gone where the data ends in that
     direction. The end follows the data smoothly, so a straight edge of the camera's frame doesn't show as one."""
     from scipy.ndimage import gaussian_filter1d, minimum_filter1d

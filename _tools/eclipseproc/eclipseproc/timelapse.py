@@ -862,21 +862,25 @@ def _hdr_in_video(hdr_dir, hg: dict, r_out, W, H):
     return cv2.warpAffine(lin, v2lin.astype(np.float32), (W, H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP)
 
 
-def _corona_fade_radii(dist, centre, r_out, ts, rep):
-    """(f0, f1): where the corona starts and ends fading out, in video pixels."""
-    fade = ts["corona_fade"]
-    if fade == "auto":
-        # round: the largest circle around the Sun where the corona is complete
-        r_full = float(dist[int(round(centre[1])), int(round(centre[0]))])
-        r_full = min(max(r_full, 1.3 * r_out), 2.9 * r_out)
-        rep.info(f"totality: corona complete out to {r_full / r_out:.2f} Sun radii; faded out there")
-        return r_full - 0.3 * r_out, r_full
-    return float(fade[0]) * r_out, float(fade[1]) * r_out
+def _corona_alpha(hv, hole, qm: dict, rr, centre, r_out: float, r_moon_v: float, ts: dict, rep) -> np.ndarray:
+    """How strongly the HDR corona is shown at each pixel of the two videos: fading out where the data ends in each
+    direction, as in the real-time video (realtime.taper; #1102), or on the circle that timelapse.corona_fade gives."""
+    from .realtime import taper
+    if ts["corona_fade"] == "auto":
+        good = hv & (qm["quality"] > 0.4)
+        rep.info("totality: the corona fades out where the data ends in each direction")
+        return np.where(hole, 1.0, taper(good, centre, r_out) * _smooth01(qm["alpha"] * 2))
+    f0, f1 = (float(v) * r_out for v in ts["corona_fade"])
+    # only the outer edges of the data count (frame borders, image circle), not the hole the Moon leaves in the HDR
+    dist = cv2.distanceTransform((hv | (rr < 1.3 * r_moon_v)).astype(np.uint8), cv2.DIST_L2, 5)
+    shown = np.where(hole, 1.0, qm["alpha"])
+    return shown * _smooth01(dist / (0.35 * r_out)) * _smooth01((f1 - rr) / max(f1 - f0, 1.0))
 
 
 def _corona_still(hdr_v, hg: dict, cal, centre, hs, r_out, rep, ts, W, H):
     """The HDR corona as the still for totality, and the render state the totality frames share.
     Returns (still, state, Moon's centre in the video, Moon's radius in the video)."""
+    from .realtime import fill_inward
     geo, r_sun_ref, sun_ref, Dref = hg["geo"], hg["r_sun_ref"], hg["sun_ref"], hg["Dref"]
     hv = im.luminance(hdr_v) > 0
     hv = cv2.erode(hv.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
@@ -884,16 +888,10 @@ def _corona_still(hdr_v, hg: dict, cal, centre, hs, r_out, rep, ts, W, H):
     rr = rd.radius_map((H, W), centre).astype(np.float32)
     params = rd.natural_params(hdr_v, hv, hs, centre, r_moon_v)
     qm = rd.quality_map(im.luminance(hdr_v), hv, r_moon_v, hs, center=centre)
-    # fade the corona out softly. Only the outer edges of the data count (frame
-    # borders, image circle), not the hole the Moon leaves in the HDR: fading
-    # toward that drew a dark band right where the corona is brightest.
-    hv_out = hv | (rr < 1.3 * r_moon_v)
-    dist = cv2.distanceTransform(hv_out.astype(np.uint8), cv2.DIST_L2, 5)
-    f0, f1 = _corona_fade_radii(dist, centre, r_out, ts, rep)
-    # (the ring that the HDR's Moon hid counts as photographed: a frame whose Moon stood elsewhere shows it)
-    shown = np.where(~hv & (rr < 1.25 * r_moon_v), 1.0, qm["alpha"])
-    alpha = shown * _smooth01(dist / (0.35 * r_out)) * _smooth01((f1 - rr) / max(f1 - f0, 1.0))
-    alpha = alpha.astype(np.float32)
+    hole = ~hv & (rr < 1.25 * r_moon_v)
+    if hole.any() and hv.any():                       # the ring that the HDR's Moon hid: other frames' Moons uncover it
+        hdr_v = fill_inward(hdr_v, hv, centre, r_moon_v)
+    alpha = _corona_alpha(hv, hole, qm, rr, centre, r_out, r_moon_v, ts, rep).astype(np.float32)
     moon_mid_v = np.array(centre) + Dref @ (np.array(geo["moon_mid"]) - sun_ref)
     still = rd.apply_natural(hdr_v, params, rr) * alpha[..., None]
     still = _soft_moon(still, (moon_mid_v[0], moon_mid_v[1], r_moon_v))
