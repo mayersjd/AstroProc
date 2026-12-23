@@ -71,24 +71,40 @@ def check_fade_in() -> None:
     got = {}
     with tempfile.TemporaryDirectory() as td:
         runs, truth, r = scene(Path(td))
-        power = hdr.FEATHER_POWER
-        for p in (1, power):
-            hdr.FEATHER_POWER = p
+        now = hdr.edge_feather
+        for p, ramp in (("plain", hdr._smoothstep), ("now", now)):
+            hdr.edge_feather = ramp
             try:
                 rad, valid = hdr.merge(runs, Path(td), {"01": 1.0, "02": 1.0}, {100: READ}, ALPHA, (N, N), feather_px=96.0)
             finally:
-                hdr.FEATHER_POWER = power
+                hdr.edge_feather = now
             assert valid[int(C[1]), int(C[0] - RM - 12)], "the left limb is covered"
             got[p] = arc_and_noise(rad, truth, r)
-    print(f"thin arc where the long run comes in: {got[1][0]:.2f}% with a plain ramp, {got[power][0]:.2f}% now; "
-          f"noise of a pixel further out {got[1][1]:.2f}% and {got[power][1]:.2f}%")
-    assert got[1][0] > 0.5, "the scene should show the arc with the plain ramp"
-    assert got[power][0] < 0.5 * got[1][0], got
-    assert got[power][1] < 1.05 * got[1][1], got
+    print(f"thin arc where the long run comes in: {got['plain'][0]:.2f}% with a plain ramp, {got['now'][0]:.2f}% now; "
+          f"noise of a pixel further out {got['plain'][1]:.2f}% and {got['now'][1]:.2f}%")
+    assert got["plain"][0] > 0.5, "the scene should show the arc with the plain ramp"
+    assert got["now"][0] < 0.5 * got["plain"][0], got
+    assert got["now"][1] < 1.05 * got["plain"][1], got
+
+
+def check_at_the_limb() -> None:
+    """Right next to the black Moon every run is a few pixels from its own Moon. There the runs must share the
+    work much as with a plain ramp: squaring all the way in would hand the limb to whichever Moon stood a
+    pixel or two further away, however noisy that run is."""
+    plain, now = hdr._smoothstep, hdr.edge_feather
+    near = lambda f: float(f(np.array(4 / 96.0)) / f(np.array(2 / 96.0)))  # noqa: E731
+    far = lambda f: float(f(np.array(80 / 96.0)) / f(np.array(24 / 96.0)))  # noqa: E731
+    print(f"a run 4 px from its Moon against one 2 px: {near(plain):.1f} times the weight with a plain ramp, "
+          f"{near(now):.1f} now (squared all the way: {near(plain) ** 2:.1f})")
+    assert near(now) < 1.4 * near(plain), near(now)
+    assert far(now) > 0.8 * far(plain) ** 2, far(now)            # further out it is the square
+    x = np.linspace(0, 1.5, 400)
+    assert now(x)[0] == 0 and now(x)[-1] == 1 and (np.diff(now(x)) >= 0).all()
 
 
 def main() -> int:
     check_fade_in()
+    check_at_the_limb()
     print("fade-in check passed")
     return 0
 
