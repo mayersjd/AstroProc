@@ -67,6 +67,7 @@ DRIFT_MIN_PX = 20           # frames moved at least this far one way (full-resol
 DITHER_PX = 3.0             # scatter about a steady drift below this: not dithered
 JUMP_PX = 25.0              # a step between frames this large (and 6x the usual): re-framed or bumped
 LEVEL_DROP = 0.7            # a capture's target (or the eclipse's Sun) below 70 % of its usual brightness
+CORONA_DROP = 0.8           # an exposure run of totality below 80 % of the clearest run's corona
 QUALITY_DROP = 0.75         # a capture's sharpness grade below 75 % of its usual, for a stretch
 QUALITY_TREND = 0.25        # sharpness changing 25 % steadily through a capture
 CAPTURE_DRIFT = 0.1         # a capture's target moving a tenth of the frame or more
@@ -751,11 +752,37 @@ def capture_findings(t, ok, quality, level, x, y, frame=None, surface: bool = Fa
 
 
 # ============================================================================ eclipses
-def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "") -> dict:
+def _corona_findings(runs_: list[dict], t0: dt.datetime, clock: Clock) -> list[dict]:
+    """Thin cloud during totality, from the corona's brightness in each exposure run: a stretch of runs below
+    CORONA_DROP of the clearest one's."""
+    runs_ = sorted((r for r in runs_ if _time(r.get("start")) and _time(r.get("end")) and _f(r.get("level"), 0) > 0),
+                   key=lambda r: _time(r["start"]))
+    if len(runs_) < 2:
+        return []
+    at = Clock(clock.start, seconds=True)
+    lv = np.array([_f(r["level"]) for r in runs_])
+    lv = lv / lv.max()
+    ts = np.array([[(_time(r[k]) - t0).total_seconds() for k in ("start", "end")] for r in runs_])
+    out = []
+    for i0, i1 in runs(lv < CORONA_DROP, 1):
+        dim = 1 - float(lv[i0:i1 + 1].min())
+        t = np.array([ts[i0, 0], ts[i1, 1]])
+        msg = (f"the corona was up to {dim:.0%} dimmer for its exposure in totality from {at.label(t[0])} to "
+               f"{at.label(t[1])}: thin cloud or haze (the HDR picture evens the runs out, but those have more noise)")
+        out.append({**finding("cloud", msg, "", t, (0, 1), at, dimming=dim),
+                    "frames": int(sum(int(_f(r.get("frames"), 0)) for r in runs_[i0:i1 + 1]))})
+    return out
+
+
+def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "", corona: list[dict] | None = None) -> dict:
     """The session health report of an eclipse session (eclipseproc's manifest.csv): cloud from the
     Sun's brightness per second of exposure in the filtered partial phases, and gaps. (No drift: the
     manifest has the bright region's centre, which moves with the phase as the crescent changes, not
-    the disc's.)"""
+    the disc's.)
+
+    corona: once the HDR stage has compared them, totality's exposure runs, each with its first and last frame's
+    time ("start", "end"), its frames, and the corona's brightness per second of exposure in it against the other
+    runs ("level"). Without it the report says that totality wasn't looked at (#1075)."""
     out = Path(out)
     try:
         with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
@@ -784,12 +811,19 @@ def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "") -> dic
                 msg = (f"the Sun dimmed {dim:.0%} for its exposure {_when(tp, sp, clock, len(tp))}: cloud or haze "
                        "passing (a partial-phase frame there may look soft or uneven)")
                 findings.append(finding("cloud", msg, "", tp, sp, clock, dimming=dim))
+    findings += _corona_findings(corona or [], t0, clock)
     findings.sort(key=lambda f: f.get("t_start", 0))
     span = float(t_all[-1])
+    total = any(r.get("cls") == "totality" for r in lights)
+    basis = "each light's time and the Sun's brightness per second of exposure (filtered partial phases)"
+    if corona:
+        basis += ", and the corona's brightness in each exposure run of totality"
+    elif total:
+        basis += "; totality is added after the HDR stage has compared its exposures"
     return report(tool, "inventory", "eclipse", title, findings, [], {
         "start": t0.isoformat(), "end": (t0 + dt.timedelta(seconds=span)).isoformat(), "duration_s": round(span, 1),
         "frames": len(lights), "partial_frames_measured": len(part)},
-        basis="each light's time and the Sun's brightness per second of exposure (filtered partial phases)")
+        basis=basis)
 
 
 # ============================================================================ report and files

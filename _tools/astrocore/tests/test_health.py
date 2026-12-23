@@ -185,6 +185,29 @@ def test_eclipse_cloud(tmp_path):
     assert rep["findings"][0]["start"] == "21:30" and "60%" in rep["findings"][0]["message"]
 
 
+def test_eclipse_cloud_in_totality(tmp_path):
+    """#1075: steady partial phases, and an exposure run of totality that a thin cloud dimmed by 30 %."""
+    def row(i, cls, s):
+        return {"path": f"IMG_{i}.CR2", "timestamp": (T0 + dt.timedelta(seconds=s)).isoformat(), "cls": cls,
+                "exposure_s": "0.001", "iso": "100", "black": "2048", "p99_9": "12048", "sat_frac": "0"}
+    rows = [row(i, "partial", 60 * i) for i in range(30)] + [row(100 + i, "totality", 1800 + 5 * i) for i in range(30)]
+    with open(tmp_path / "manifest.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    before = health.eclipse_report(tmp_path, "eclipseproc", "2024-04-08")
+    assert before["findings"] == [] and "totality is added after the HDR stage" in before["basis"]
+    runs = [{"start": rows[a]["timestamp"], "end": rows[b]["timestamp"], "frames": 10, "level": lv}
+            for a, b, lv in ((30, 39, 1.0), (40, 49, 0.7), (50, 59, 0.98))]
+    rep = health.eclipse_report(tmp_path, "eclipseproc", "2024-04-08", runs)
+    assert _kinds(rep) == ["cloud"], rep["findings"]
+    f = rep["findings"][0]
+    assert "30%" in f["message"] and "totality" in f["message"] and f["frames"] == 10, f
+    assert f["start"] == (T0 + dt.timedelta(seconds=1850)).strftime("%H:%M:%S"), f
+    assert "corona's brightness" in rep["basis"] and "totality from" in health.markdown(rep)
+    assert health.eclipse_report(tmp_path, "eclipseproc", "x", [dict(r, level=1.0) for r in runs])["findings"] == []
+
+
 def test_helpers():
     assert health.runs([0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1]) == [(1, 3), (8, 11)]
     assert health.direction(10, 0) == "the right" and health.direction(-5, 5) == "the bottom-left"

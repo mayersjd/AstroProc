@@ -1945,6 +1945,18 @@ def moon_libration(summary: dict, settings: dict) -> tuple[float, float] | None:
     return float(d["libration_lon_deg"]), float(d["libration_lat_deg"])
 
 
+def corona_runs(session_out: Path, report: dict) -> list[dict]:
+    """Totality's exposure runs for the session health report: each with its first and last frame's time, its
+    frames, and how bright the corona was in it for its exposure (level: the inverse of the run's exposure factor,
+    which brings it to the others' brightness)."""
+    factor = (report.get("exposure_factors") or {}).get("factor") or {}
+    times: dict = {}
+    for key, rows in group_runs(read_rows(session_out / "manifest.csv"), "totality").items():
+        times[str(key)] = sorted(r["timestamp"] for r in rows if r.get("timestamp"))
+    return [{"run": k, "start": times[k][0], "end": times[k][-1], "frames": len(times[k]), "level": 1.0 / float(f)}
+            for k, f in factor.items() if times.get(k) and f and float(f) > 0]
+
+
 def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     from astrocore.events import Reporter
 
