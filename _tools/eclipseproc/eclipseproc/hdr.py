@@ -1815,6 +1815,16 @@ def _render_geometry(frames_in, prepared, pt_out, r_guess, s_, sol) -> dict:
     return geo
 
 
+def _moon_at(sol: dict, s_: float, o_: float):
+    """Where the Moon stands on the output grid at a time (s), and how far a frame taken then is turned against
+    the grid (degrees), from the fitted tracks; None without them."""
+    if not sol["moon_track"] or not sol["rot_track"]:
+        return None
+    (x0, vx), (y0, vy), t0 = sol["moon_track"]
+    a0, va = sol["rot_track"]
+    return lambda t: ((s_ * (x0 + vx * (t - t0)) + o_, s_ * (y0 + vy * (t - t0)) + o_), a0 + va * (t - t0))
+
+
 def _render_outputs(b, cal, clock, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared, r_guess, rad,
                     rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency, valid, work):
     """Step 5: the renderings and the report."""
@@ -1827,7 +1837,9 @@ def _render_outputs(b, cal, clock, dyn, edge_check, ef, frames_in, full, gain_st
                                                 "pt_out": (s_, o_)},
                                 contacts_src={"runs": group_runs(rows, "contact"), "cal_dir": cal,
                                               "full": full, "b": b, "r_guess": r_guess, "s_o": (s_, o_),
-                                              "clock": clock})
+                                              "clock": clock, "place": _moon_at(sol, s_, o_),
+                                              "factors": [{"t": m["t"], "factor": ef["factor"][m["key"]]}
+                                                          for m in run_meta]})
 
     diag = []
     for f in frames_in:

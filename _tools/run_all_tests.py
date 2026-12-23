@@ -90,6 +90,7 @@ SUITES = [
                                     ("contact pictures", ["tests/contact_pictures_check.py"], False, False),
                                     ("contact photographs in the videos", ["tests/totality_hold_check.py"], False, False),
                                     ("contact pictures in the videos", ["tests/contact_video_check.py"], False, False),
+                                    ("diamond ring pictures", ["tests/diamond_check.py"], False, False),
                                     ("timelapse", ["tests/timelapse_check.py"], False, True),
                                     ("timelapse, short lens", ["tests/timelapse_check.py", "--small"], False, True),
                                     ("real-time video: its parts", ["tests/realtime_check.py"], False, False),

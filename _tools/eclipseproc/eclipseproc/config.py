@@ -52,6 +52,7 @@ DEFAULTS: dict = {
         "moon_disk": "moon",          # black disk's size: "moon", "sun" (shows the prominences' bases), "prominences"
         "outputs": {"tiff16": True, "jpeg": True, "float32": True},
         "contacts": True,             # diamond ring / beads images
+        "diamond_ring": True,         # a finished picture of each contact's ring on the HDR corona
         "crop": "auto",               # "auto" = crop to the area with data, "none" = full frame
         "min_cc": 0.5,                # minimum registration correlation to trust a frame
         "moon_tol_px": 1.5,           # max disagreement with the Moon's track (registration px)
@@ -202,6 +203,7 @@ HELP: dict = {
     "hdr.moon_disk": "Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences).",
     "hdr.outputs": "File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data).",
     "hdr.contacts": "Also make diamond-ring and Baily's-beads pictures from the contact frames.",
+    "hdr.diamond_ring": "Also make a finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments.",
     "hdr.crop": "auto: crop to the area with data. none: keep the full frame.",
     "hdr.min_cc": "Frames aligning worse than this correlation (0-1) are left out.",
     "hdr.moon_tol_px": "Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out.",

@@ -137,7 +137,8 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `hdr/corona_enhanced_*.jpg` | The corona's fine structure brought out |
 | `hdr/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
 | `hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
-| `hdr/contacts/` | The diamond rings and Baily's beads |
+| `hdr/contacts/` | The diamond rings and Baily's beads, photograph by photograph |
+| `hdr/diamond_ring_C2`, `diamond_ring_C3` (.tif, .jpg) | A finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments (`diamond_ring.md` says which) |
 | `ring/ring_natural.jpg`, `ring_enhanced.jpg`, `beads_C2.jpg`, `beads_C3.jpg` | An annular eclipse's ring of fire and beads |
 | `composite/phases_sky.jpg` | The phases along the Sun's real track across your sky |
 | `composite/phases_arc.jpg` | The phases on an arc around the centre |
@@ -281,6 +282,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.moon_disk` | `"moon"` | Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences). Choices: `"moon"`, `"sun"`, `"prominences"`. |
 | `hdr.outputs` | `{"tiff16": true, "jpeg": true, "float32": true}` | File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data). |
 | `hdr.contacts` | `true` | Also make diamond-ring and Baily's-beads pictures from the contact frames. |
+| `hdr.diamond_ring` | `true` | Also make a finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments. |
 | `hdr.crop` | `"auto"` | Auto: crop to the area with data. none: keep the full frame. Choices: `"auto"`, `"none"`. |
 | `hdr.min_cc` | `0.5` | Frames aligning worse than this correlation (0-1) are left out. |
 | `hdr.moon_tol_px` | `1.5` | Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out. |
