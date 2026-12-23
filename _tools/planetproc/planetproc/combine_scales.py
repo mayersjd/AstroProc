@@ -29,10 +29,11 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, combine, ephem
+from . import __version__, combine, ephem, post
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore import scales as S
 from astrocore.lucky import sources
+from astrocore.lucky.imgutil import disc_mask
 from .config import planet_profile
 from .events import TOOL
 
@@ -116,9 +117,11 @@ def _bg(a, d):
     return a - float(np.median(a[m]))
 
 
-def measure(group) -> list[dict]:
+def measure(group, align=True) -> list[dict]:
     """Each stack of a group with what combining needs: its image and noise (background off), its disc,
-    blur (stack px) and the relative noise. Stacks without a measurable disc are dropped."""
+    blur (stack px) and the relative noise. With `align` (post.rgb_align) each stack's red and blue are
+    lined up on its green first: the air shifts them differently in each, and once blended no single shift
+    can undo it. Stacks without a measurable disc are dropped."""
     out = []
     for rec, res in group:
         try:
@@ -128,7 +131,13 @@ def measure(group) -> list[dict]:
         d = S.disc(a)
         if d is None or d["diameter"] < 12:
             continue
-        out.append(_measured_stack(rec, res, _bg(a, d), n, d))
+        a = _bg(a, d)
+        shifts = None
+        if align and a.ndim == 3:
+            shifts = post.align_colours(a, n, disc_mask(a[..., 1], rel=0.12, dilate=0),
+                                        float(res["linear"].get("scale") or 1.0))
+            d = S.disc(a) or d
+        out.append(dict(_measured_stack(rec, res, a, n, d), rgb_shift=shifts))
     return out
 
 
@@ -277,6 +286,7 @@ def run(group_stacks, cfg, out, prog, write_outputs, prev=None):
         lossy = any(bool((s["res"].get("linear") or {}).get("lossy")) for s in used)
         # the stacks are already the right way round (a mirrored setup was flipped back in each)
         g = None if gear is None else dict(gear, mirrored=False)
+        result["rgb_shift_before"] = tgt.get("rgb_shift")
         scale = float(tgt["res"]["linear"].get("scale") or 1.0)
         write_outputs(result, Path(out), image, noise, scale, None, None, g, cfg, planet, lossy, prog)
         result["status"] = "ok"
@@ -318,7 +328,8 @@ def _scales_record(tgt: dict, used: list[dict], summary: list[dict], cfg: dict) 
         "max_rotation_blur": cfg["combine"]["scales_max_rotation_blur"],
         "stacks": [{"id": s["rec"]["id"], "output": s["res"].get("output"),
                     "disc_px": round(s["disc"]["diameter"], 1), "factor": round(s["factor"], 4),
-                    "rotation_deg": s["turn_deg"], "match": round(float(s["match"]), 3), "registered": True, "gain": [round(float(x), 4) for x in s["gain"]],
+                    "rotation_deg": s["turn_deg"], "match": round(float(s["match"]), 3), "registered": True,
+                    "gain": [round(float(x), 4) for x in s["gain"]], "rgb_shift_native_px": s.get("rgb_shift"),
                     "rotation_offset_px": round(float(s.get("offset_px", 0.0)), 2),
                     "blur_sigma_px": round(s["sigma"], 2), "minutes_from_target": round((s["mid"] - tgt["mid"]) / 60, 2),
                     **sm} for s, sm in zip(used, summary, strict=True)]}

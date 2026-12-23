@@ -427,8 +427,27 @@ def _look(faithful_style, params, pc, planet, planet_prof, report):
     return par, ref, same_planet, wb_from, wb_target
 
 
-def _background_and_dispersion(color, img, mask, noise, pc, report, scale):
-    """The background taken off, and the colour channels aligned (atmospheric dispersion)."""
+def align_colours(img, noise, mask, scale) -> dict:
+    """Red and blue lined up on green (atmospheric dispersion), in place, and the noise image with them.
+    Returns their shifts {"R": [dx, dy], "B": ...} in native px (stack px over `scale`), with "R_from" or
+    "B_from" when a shift comes from the disc's outline or centroid; a channel that can't be measured stays."""
+    shifts = {}
+    for c, name in ((2, "R"), (0, "B")):
+        dx, dy, how = rgb_shift(img[..., 1], img[..., c], mask)
+        if dx is not None:
+            img[..., c] = translate(img[..., c], dx, dy, interp=cv2.INTER_CUBIC)
+            if noise is not None:
+                noise[..., c] = translate(noise[..., c], dx, dy, interp=cv2.INTER_CUBIC)
+            shifts[name] = [round(dx / scale, 2), round(dy / scale, 2)]
+            if how != "registered":
+                shifts[name + "_from"] = how
+    return shifts
+
+
+def _background_and_dispersion(color, img, mask, noise, pc, report, scale, before=None):
+    """The background taken off, and the colour channels aligned (atmospheric dispersion). `before`: the
+    shifts taken out of the stacks this one was combined from; it is not aligned again, since what a second
+    measurement finds is its own error."""
     # ---- background
     bgm = cv2.dilate(mask, np.ones((9, 9), np.uint8)) == 0
     if bgm.sum() > 100:
@@ -439,17 +458,7 @@ def _background_and_dispersion(color, img, mask, noise, pc, report, scale):
             img -= float(np.median(img[bgm]))
     # ---- RGB alignment (atmospheric dispersion)
     if color and pc["rgb_align"]:
-        shifts = {}
-        for c, name in ((2, "R"), (0, "B")):
-            dx, dy, how = rgb_shift(img[..., 1], img[..., c], mask)
-            if dx is not None:
-                img[..., c] = translate(img[..., c], dx, dy, interp=cv2.INTER_CUBIC)
-                if noise is not None:
-                    noise[..., c] = translate(noise[..., c], dx, dy, interp=cv2.INTER_CUBIC)
-                shifts[name] = [round(dx / scale, 2), round(dy / scale, 2)]
-                if how != "registered":
-                    shifts[name + "_from"] = how
-        report["rgb_shift_native_px"] = shifts
+        report["rgb_shift_native_px"] = before or align_colours(img, noise, mask, scale)
     return img
 
 
@@ -746,7 +755,8 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
     mask = disc_mask(lum0, rel=0.12, dilate=0)
     report = {}
     par, ref, same_planet, wb_from, wb_target = _look(faithful_style, params, pc, planet, planet_prof, report)
-    img = _background_and_dispersion(color, img, mask, noise, pc, report, scale)
+    img = _background_and_dispersion(color, img, mask, noise, pc, report, scale,
+                                     (optics or {}).get("rgb_shift_before"))
     smear = _setup_dispersion(color, scale, optics, report)
     core, img, lum, noise = _white_balance(color, img, mask, noise, pc, report, wb_from, wb_target)
     # ---- the planet and its limb

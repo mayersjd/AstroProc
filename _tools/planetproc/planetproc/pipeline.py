@@ -358,6 +358,9 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
                         "scale": round(float(scale), 4), "lossy": bool(lossy)}
     optics = optics_of(gear, result.get("start_utc") or result.get("date"), planet, result.get("start_utc"),
                        result.get("duration_s"))
+    before = result.pop("rgb_shift_before", None)
+    if before:                   # taken out of the stacks before they were combined (combine_scales.measure)
+        result["linear"]["rgb_shift_before"] = optics["rgb_shift_before"] = before
     measure_noise, estimated = _noise_for_finish(noise, stacked, prog)
     final, prep = post.process(stacked, None if measure_noise is None else measure_noise.copy(),
                                planet_profile(ccfg, planet), ccfg, scale, prog.log, lossy=lossy, planet=planet,
@@ -757,7 +760,7 @@ def stage_scales(results, combined, cfg, rep: Reporter, mode):
     and the one-scale combined results'. Returns [(record, result, out)]."""
     done = []
     for g in combine_scales.candidates(combine_scales.units(results, combined), cfg):
-        stacks = combine_scales.measure(g)
+        stacks = combine_scales.measure(g, cfg["post"]["rgb_align"])
         tgt, used, left = combine_scales.choose(stacks, cfg)
         if tgt is None:
             continue
@@ -809,12 +812,14 @@ def frame_look(post_report, cfg, planet):
     return par
 
 
-def finish_frame(img, noise, scale, gear, cfg, planet, lossy, look=None):
+def finish_frame(img, noise, scale, gear, cfg, planet, lossy, look=None, shift_before=None):
     """A timelapse frame finished like a result's final.png (with `look`, the result's own finish:
-    frame_look), uncropped (the caller crops all alike)."""
+    frame_look), uncropped (the caller crops all alike). `shift_before`: the colour shifts already taken
+    out of the stacks."""
     final, _rep = post.process(img, None if noise is None else noise.copy(), planet_profile(cfg, planet), cfg, scale,
                                lambda *_a, **_k: None, lossy=lossy, planet=planet,
-                               params=frame_look(look, cfg, planet), optics=optics_of(gear, None), full_frame=True)
+                               params=frame_look(look, cfg, planet), full_frame=True,
+                               optics=dict(optics_of(gear, None), rgb_shift_before=shift_before))
     return final
 
 
@@ -823,7 +828,7 @@ def stage_derotate(results, combined, cfg, rep: Reporter, mode):
     the one-scale combined results'. Returns [(record, result, out)]."""
     done = []
     for g in derotate.candidates(combine_scales.units(results, combined), cfg):
-        stacks = combine_scales.measure(g)
+        stacks = combine_scales.measure(g, cfg["post"]["rgb_align"])
         tgt, used, left = derotate.choose(stacks, cfg)
         if tgt is None:
             continue
@@ -1160,10 +1165,11 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
         planet = res["planet"]
     scale = float(lin.get("scale") or 1.0)
     measure_noise, estimated = _noise_for_finish(noise, a, prog)
+    optics = optics_of(res.get("gear"), res.get("start_utc") or res.get("date"), planet, res.get("start_utc"),
+                       res.get("duration_s"))
     final, rep = post.process(a, measure_noise, planet_profile(cfg, planet), cfg, scale, prog.log,
                               lossy=bool(lin.get("lossy")), planet=planet,
-                              optics=optics_of(res.get("gear"), res.get("start_utc") or res.get("date"), planet,
-                                               res.get("start_utc"), res.get("duration_s")))
+                              optics=dict(optics, rgb_shift_before=lin.get("rgb_shift_before")))
     if (rep.get("dispersion") or {}).get("warning"):
         prog.log(f"  dispersion: {rep['dispersion']['warning']}")
     rep["noise_image"] = noise is not None
