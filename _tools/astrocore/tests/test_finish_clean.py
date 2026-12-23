@@ -437,3 +437,25 @@ def test_no_dark_dots_beside_bright_stars(width, blur, most):
     assert dark < most, dark
     inside = light > 5
     assert np.std((out - light)[inside]) < 1.9 and abs(np.mean((out - light)[inside])) < 0.5
+
+
+def test_out_of_focus_stars_keep_their_middles():
+    """An out-of-focus star is a ring with a darker middle. The middles were filled in as dark specks (37 pixel noises
+    off); a real speck still goes."""
+    img = _blotchy_noise(5, blur=0.85)
+    yy, xx = np.mgrid[-30:31, -30:31]
+    ring = np.exp(-(np.hypot(yy, xx) - 3.6) ** 2 / 2 / 2.5 ** 2)
+    light = np.zeros(img.shape[:2], np.float32)
+    rng = np.random.default_rng(5)
+    for y in range(60, 650, 90):
+        for x in range(60, 950, 90):
+            light[y - 30:y + 31, x - 30:x + 31] += np.exp(rng.uniform(np.log(20), np.log(2000))) * ring
+    img += light[..., None]
+    specks = [(y, x) for y in range(105, 650, 90) for x in range(105, 950, 90)]
+    for y, x in specks:
+        img[y, x] -= 15
+    out, _, _, _ = _finished_sky(img)
+    out -= np.median(out[light < 0.1])
+    inside = light > 5
+    assert np.std((out - light)[inside]) < 2.5, np.std((out - light)[inside])
+    assert min(out[y, x] for y, x in specks) > -2
