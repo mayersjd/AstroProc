@@ -98,13 +98,21 @@ def demosaic(mosaic: np.ndarray, cfa) -> np.ndarray:
     import cv2
     k_rb = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]], np.float32) / 4
     k_g = np.array([[0, 1, 0], [1, 4, 1], [0, 1, 0]], np.float32) / 4
-    out = np.empty(mosaic.shape + (3,), np.float32)
+    even = _is_bayer(cfa) and min(mosaic.shape) >= 2
+    planes = []
     for c, m in enumerate(channel_masks(mosaic.shape, cfa)):
         k = k_g if c == 1 else k_rb
-        num = cv2.filter2D(np.where(m, mosaic, 0).astype(np.float32), -1, k, borderType=cv2.BORDER_REFLECT_101)
-        den = cv2.filter2D(m.astype(np.float32), -1, k, borderType=cv2.BORDER_REFLECT_101)
-        out[..., c] = num / den
-    return out
+        plane = cv2.filter2D(np.where(m, mosaic, 0).astype(np.float32), -1, k, borderType=cv2.BORDER_REFLECT_101)
+        if not even:             # the weights of a Bayer mosaic add up to exactly 1 at every pixel, the edges too
+            plane = plane / cv2.filter2D(m.astype(np.float32), -1, k, borderType=cv2.BORDER_REFLECT_101)
+        planes.append(plane)
+    return cv2.merge(planes)
+
+
+def _is_bayer(cfa) -> bool:
+    """Whether the 2 x 2 colours are a Bayer sensor's: red, blue and two greens on a diagonal."""
+    (a, b), (c, d) = ((1 if v == 3 else int(v) for v in row) for row in cfa)
+    return {a, d} == {0, 2} and b == c == 1 or {b, c} == {0, 2} and a == d == 1
 
 
 def raw_level(mosaic: np.ndarray, meta: dict) -> np.ndarray:
