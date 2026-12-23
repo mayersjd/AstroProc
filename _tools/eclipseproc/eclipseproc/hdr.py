@@ -18,6 +18,7 @@ hdr.keep_work is set.
 from __future__ import annotations
 
 import csv
+import functools
 import json
 import math
 import os
@@ -318,42 +319,51 @@ def refine_moon_centre(lum: np.ndarray, bad: np.ndarray, cx: float, cy: float, r
 def fit_moon_checked(wl_m, wv_m, r_guess, guesses=None, r_known=None) -> dict:
     """Fit the Moon from the frame's own dark-disk guess, or from given guesses."""
     tried = []
-    cands = []
-    if guesses is None:
-        g = im.initial_moon(wl_m, wv_m)
-        if g is not None and 0.6 * r_guess < g[2] < 1.4 * r_guess:
-            cands.append(("dark disk", g))
-        elif g is not None:
-            cands.append(("dark disk, expected radius", (g[0], g[1], r_guess)))
-        else:
-            cands.append(("frame centre", (wl_m.shape[1] / 2, wl_m.shape[0] / 2, r_guess)))
-    else:
-        cands = [("neighbour frame", g) for g in guesses]
-    best = None
+    cands = _moon_guesses(wl_m, wv_m, r_guess) if guesses is None else [("neighbour frame", g) for g in guesses]
+    best = m = None
     for src, g in cands:
         m = im.fit_moon(wl_m.astype(np.float32), g, wv_m)
-        if m["ok"] and r_known and abs(m["r"] - r_known) > MOON_RADIUS_TOL * r_known:
-            m["ok"] = False
-            m["reason"] = f"radius {m['r']:.1f} px off the set's {r_known:.1f}"
-        elif m["ok"] and not (0.85 * r_guess < m["r"] < 1.15 * r_guess):
-            m["ok"] = False
-            m["reason"] = f"radius {m['r']:.0f} px far from expected {r_guess:.0f}"
+        _check_radius(m, r_guess, r_known)
         m["guess"] = [float(g[0]), float(g[1]), float(g[2])]
         m["guess_source"] = src
         tried.append(f"{src}: {'ok' if m['ok'] else m.get('reason', 'failed')}")
-        if m["ok"] and (best is None or m["inliers"] > best["inliers"]):
-            best = m
+        best = _better(best, m)
     if best is None and r_known:                 # partial limb: hold the radius, fit the centre
         for src, g in cands:
             m = im.fit_moon_fixed_radius(wl_m.astype(np.float32), (g[0], g[1]), r_known, wv_m)
             m["guess"] = [float(g[0]), float(g[1]), float(r_known)]
             m["guess_source"] = src + ", fixed radius"
             tried.append(f"{src}, fixed radius: {'ok' if m['ok'] else m.get('reason', 'failed')}")
-            if m["ok"] and (best is None or m["inliers"] > best["inliers"]):
-                best = m
+            best = _better(best, m)
     out = best or m
     out["attempts"] = tried
     return out
+
+
+def _moon_guesses(wl_m, wv_m, r_guess) -> list[tuple]:
+    """Where to start the Moon's fit from the frame itself: its dark disk (with the expected radius
+    when the disk's is far off), else the frame's centre."""
+    g = im.initial_moon(wl_m, wv_m)
+    if g is not None and 0.6 * r_guess < g[2] < 1.4 * r_guess:
+        return [("dark disk", g)]
+    if g is not None:
+        return [("dark disk, expected radius", (g[0], g[1], r_guess))]
+    return [("frame centre", (wl_m.shape[1] / 2, wl_m.shape[0] / 2, r_guess))]
+
+
+def _check_radius(m: dict, r_guess: float, r_known) -> None:
+    """Mark a Moon fit failed when its radius is off the set's (when known) or far from expected."""
+    if m["ok"] and r_known and abs(m["r"] - r_known) > MOON_RADIUS_TOL * r_known:
+        m["ok"] = False
+        m["reason"] = f"radius {m['r']:.1f} px off the set's {r_known:.1f}"
+    elif m["ok"] and not (0.85 * r_guess < m["r"] < 1.15 * r_guess):
+        m["ok"] = False
+        m["reason"] = f"radius {m['r']:.0f} px far from expected {r_guess:.0f}"
+
+
+def _better(best: dict | None, m: dict) -> dict | None:
+    """The better of two Moon fits: a good fit with more limb points."""
+    return m if m["ok"] and (best is None or m["inliers"] > best["inliers"]) else best
 
 
 # --------------------------------------------------------------------------- 3. stack
@@ -681,6 +691,37 @@ def fit_moon_edge(jobs: list, margin: float) -> dict | None:
 EDGE_CHECK_RANGES = (0.10, 0.17, 0.25, 0.35, 0.50, 0.75)   # of MOON_EDGE_FAR's reach: about 4 to 30 px at r = 1000
 
 
+def _edge_run_data(x: dict, work: Path, factors: dict, mid, r: float, ring: dict) -> tuple:
+    """One run's pixels in the ring round the Moons: (run, its brightness where it is near enough
+    full and unsaturated, its brightness where it is clear and well exposed, distance past its own
+    Moon's edge)."""
+    k = x["key"]
+    y0, x0, h, w = ring["box"]
+    iy, ix = np.nonzero(ring["mask"])
+
+    def part(name):
+        return np.load(work / f"run_{k}_{name}.npy", mmap_mode="r")[y0:y0 + h, x0:x0 + w][ring["mask"]]
+    c, lv = part("count").astype(np.float32), part("level").astype(np.float32)
+    lum = im.luminance(part("stack")[None])[0] / (x["t_eff"] * factors[k])
+    d = np.hypot(ix + x0 - mid[0], iy + y0 - mid[1]) - r
+    top = max(float(c.max()), 1e-9)
+    near = np.where((c >= 0.5 * top) & (lv < 0.5), lum, np.nan).astype(np.float32)
+    clear = np.where((c >= 0.9 * top) & (lv > 0.01) & (lv < 0.5) & (lum > 0), lum, np.nan).astype(np.float32)
+    return k, near, clear, d.astype(np.float32)
+
+
+def _edge_percent(u: np.ndarray, edges: np.ndarray) -> list:
+    """Percent high or low in each range of distance past the Moon's edge, from a run's levelled
+    profiles against the others (None where too few profiles cover a range)."""
+    mids = (np.arange(u.shape[1]) + 0.5) * MOON_EDGE_BIN
+    pct = []
+    for lo, hi in zip(edges[:-1], edges[1:], strict=True):
+        v = u[:, (mids >= lo) & (mids < hi)]
+        v = v[np.isfinite(v).mean(axis=1) >= 0.5]
+        pct.append(round(float(np.median(np.nanmean(v, axis=1)) - 1) * 100, 2) if len(v) >= 3 else None)
+    return pct
+
+
 def moon_edge_check(runs: list, work: Path, factors: dict, centres: dict, r: float) -> dict | None:
     """How well each stacked run agrees with the others next to its own Moon, after the correction for the
     Moon's blurred edge: percent high (+) or low (-) in each range of distance past the run's Moon edge,
@@ -696,34 +737,14 @@ def moon_edge_check(runs: list, work: Path, factors: dict, centres: dict, r: flo
     ring = moon_ring(list(mid.values()), r, far, shape)
     if ring is None:
         return None
-    y0, x0, h, w = ring["box"]
-    iy, ix = np.nonzero(ring["mask"])
-    data = []
-    for x in runs:
-        k = x["key"]
-
-        def part(name, k=k):
-            return np.load(work / f"run_{k}_{name}.npy", mmap_mode="r")[y0:y0 + h, x0:x0 + w][ring["mask"]]
-        c, lv = part("count").astype(np.float32), part("level").astype(np.float32)
-        lum = im.luminance(part("stack")[None])[0] / (x["t_eff"] * factors[k])
-        d = np.hypot(ix + x0 - mid[k][0], iy + y0 - mid[k][1]) - r
-        top = max(float(c.max()), 1e-9)
-        near = np.where((c >= 0.5 * top) & (lv < 0.5), lum, np.nan).astype(np.float32)
-        clear = np.where((c >= 0.9 * top) & (lv > 0.01) & (lv < 0.5) & (lum > 0), lum, np.nan).astype(np.float32)
-        data.append((k, near, clear, d.astype(np.float32)))
+    data = [_edge_run_data(x, work, factors, mid[x["key"]], r, ring) for x in runs]
     edges = far * np.array(EDGE_CHECK_RANGES)
     by_run = {}
     for ka, la, _, da in data:
         units = [u for kb, _, lb, db in data if kb != ka for u in edge_profiles(la, da, lb, db, ring["ang"], far)]
         if len(units) < 3:
             continue
-        u = np.array(units)
-        mids = (np.arange(u.shape[1]) + 0.5) * MOON_EDGE_BIN
-        pct = []
-        for lo, hi in zip(edges[:-1], edges[1:], strict=True):
-            v = u[:, (mids >= lo) & (mids < hi)]
-            v = v[np.isfinite(v).mean(axis=1) >= 0.5]
-            pct.append(round(float(np.median(np.nanmean(v, axis=1)) - 1) * 100, 2) if len(v) >= 3 else None)
+        pct = _edge_percent(np.array(units), edges)
         if any(q is not None for q in pct):
             by_run[ka] = {"percent": pct, "comparisons": len(units)}
     if not by_run:
@@ -770,6 +791,68 @@ def stack_workers(requested: int, sensor_px: int, full: bool, rep=None, avail: f
     return n
 
 
+def _load_warped(it: dict, *, cal, full: bool, shape: tuple, moon_margin: float, moon_rim: float, edge,
+                 taper: tuple) -> tuple:
+    """One frame of a run calibrated, corrected for the Moon's blurred edge and warped onto the
+    reference grid: (RGB, usable, raw level, weight, covered), the weight tapering as the raw level
+    nears clipping and lowered on the Moon's rim."""
+    h, w = shape
+    lo, hi = taper
+    img, (sat, outside), meta, lv = load_calibrated(it["path"], it["iso"], it["exp"], cal, split=True, level=True)
+    rgb = (im.demosaic_bilinear(img, meta["cfa"]) if full else im.superpixel_rgb(img, meta["cfa"]))[:h, :w]
+    del img
+    satg = im.mask_to_rgb_grid(sat, full)[:h, :w]
+    cover = ~im.mask_to_rgb_grid(outside, full)[:h, :w]
+    lvg = im.level_to_rgb_grid(lv, full)[:h, :w]
+    del sat, outside, lv
+    mc = it.get("moon")
+    rim_w = None
+    if mc is not None:
+        cover &= ~im.disk_mask((h, w), mc[0], mc[1], mc[2] + moon_margin)
+        rim_w = moon_rim_weight((h, w), mc, moon_margin, moon_rim)
+        if edge is not None:
+            ef = moon_edge_factor((h, w), mc, edge)
+            if ef is not None:
+                rgb /= ef[..., None]
+            del ef
+    valid = cover & ~satg
+    m = np.asarray(it["m"], np.float32)[:2]
+    flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
+    rgbw = cv2.warpAffine(rgb, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    del rgb
+    vw = cv2.warpAffine(valid.astype(np.float32), m, (w, h), flags=flags,
+                        borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.999
+    cw = cv2.warpAffine(cover.astype(np.float32), m, (w, h), flags=flags,
+                        borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.999
+    lw = cv2.warpAffine(lvg, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
+    wt = (_smoothstep((hi - lw) / max(hi - lo, 1e-6)) * vw).astype(np.float32)
+    if rim_w is not None:
+        wt *= cv2.warpAffine(rim_w, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
+    return rgbw, vw, lw, wt, cw
+
+
+def _every_4th(rgbw, vw, lw) -> tuple:
+    """Every 4th pixel's luminance, usable flag and raw level, for the frame-to-frame scale."""
+    return im.luminance(rgbw[::4, ::4]), vw[::4, ::4].copy(), lw[::4, ::4].copy()
+
+
+def _frame_scale(frame4: tuple, ref4: tuple) -> float:
+    """A frame's brightness relative to its run's middle frame, from every 4th pixel of each."""
+    lum, v4, l4 = frame4
+    rl, rv, r4 = ref4
+    # well-exposed pixels first; faint runs fall back to dimmer ones (the
+    # median of many noisy ratios is still accurate)
+    both = v4 & rv
+    for lo_l, hi_l in ((0.03, 0.6), (0.004, 0.6)):
+        sel = both & (l4 > lo_l) & (l4 < hi_l) & (r4 > lo_l) & (r4 < hi_l)
+        if sel.sum() >= 2000:
+            num, den = lum[sel], rl[sel]
+            if lo_l < 0.03:                      # ratio of sums over brightness bins: robust to noise
+                return float(np.sum(num) / max(np.sum(den), 1e-9))
+            return float(np.median(num / np.maximum(den, 1e-9)))
+    return 1.0
+
+
 def _stack_run(args) -> dict:
     """Warp every frame of one run onto the reference grid and combine them.
 
@@ -799,57 +882,12 @@ def _stack_run(args) -> dict:
     h, w = shape
     lo, hi = taper
 
-    def load(it):
-        img, (sat, outside), meta, lv = load_calibrated(it["path"], it["iso"], it["exp"], cal, split=True, level=True)
-        rgb = (im.demosaic_bilinear(img, meta["cfa"]) if full else im.superpixel_rgb(img, meta["cfa"]))[:h, :w]
-        del img
-        satg = im.mask_to_rgb_grid(sat, full)[:h, :w]
-        cover = ~im.mask_to_rgb_grid(outside, full)[:h, :w]
-        lvg = im.level_to_rgb_grid(lv, full)[:h, :w]
-        del sat, outside, lv
-        mc = it.get("moon")
-        rim_w = None
-        if mc is not None:
-            cover &= ~im.disk_mask((h, w), mc[0], mc[1], mc[2] + moon_margin)
-            rim_w = moon_rim_weight((h, w), mc, moon_margin, moon_rim)
-            if edge is not None:
-                ef = moon_edge_factor((h, w), mc, edge)
-                if ef is not None:
-                    rgb /= ef[..., None]
-                del ef
-        valid = cover & ~satg
-        m = np.asarray(it["m"], np.float32)[:2]
-        flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
-        rgbw = cv2.warpAffine(rgb, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-        del rgb
-        vw = cv2.warpAffine(valid.astype(np.float32), m, (w, h), flags=flags,
-                            borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.999
-        cw = cv2.warpAffine(cover.astype(np.float32), m, (w, h), flags=flags,
-                            borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.999
-        lw = cv2.warpAffine(lvg, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
-        wt = (_smoothstep((hi - lw) / max(hi - lo, 1e-6)) * vw).astype(np.float32)
-        if rim_w is not None:
-            wt *= cv2.warpAffine(rim_w, m, (w, h), flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=1)
-        return rgbw, vw, lw, wt, cw
-
-    def every_4th(rgbw, vw, lw):
-        return im.luminance(rgbw[::4, ::4]), vw[::4, ::4].copy(), lw[::4, ::4].copy()
-
-    rl, rv, r4 = every_4th(*load(items[len(items) // 2])[:3])
+    load = functools.partial(_load_warped, cal=cal, full=full, shape=(h, w), moon_margin=moon_margin,
+                             moon_rim=moon_rim, edge=edge, taper=(lo, hi))
+    ref4 = _every_4th(*load(items[len(items) // 2])[:3])
 
     def scale_of(rgbw, vw, lw):
-        # well-exposed pixels first; faint runs fall back to dimmer ones (the
-        # median of many noisy ratios is still accurate)
-        lum, v4, l4 = every_4th(rgbw, vw, lw)
-        both = v4 & rv
-        for lo_l, hi_l in ((0.03, 0.6), (0.004, 0.6)):
-            sel = both & (l4 > lo_l) & (l4 < hi_l) & (r4 > lo_l) & (r4 < hi_l)
-            if sel.sum() >= 2000:
-                num, den = lum[sel], rl[sel]
-                if lo_l < 0.03:                      # ratio of sums over brightness bins: robust to noise
-                    return float(np.sum(num) / max(np.sum(den), 1e-9))
-                return float(np.median(num / np.maximum(den, 1e-9)))
-        return 1.0
+        return _frame_scale(_every_4th(rgbw, vw, lw), ref4)
 
     # The arithmetic below goes in blocks of rows: the same values, without a temporary the size of the frame
     # for each step of it. With the arrays dropped as soon as they are used, that halves the memory (#900).
@@ -966,6 +1004,45 @@ def _pair_ratio(sa, sb, ca, cb, la, lb, ta: float, tb: float, max_level: float) 
     return r, int(good.sum()), "measured" if tier == 0 else "measured (relaxed)"
 
 
+def _solve_factors(keys: list, idx: dict, measured: dict, ref_key) -> dict:
+    """The exposure factors (the reference run's is 1) as the weighted least-squares solution in log
+    space of the measured pair ratios; a run no pair reaches gets its exposure neighbour's factor."""
+    # least squares in log k with k[ref] = 1: rows (a, b) say log k_b - log k_a = log r_ab
+    rows, rhs, wts = [], [], []
+    for (a, b), (r, n, _) in measured.items():
+        row = np.zeros(len(keys))
+        row[idx[b]], row[idx[a]] = 1.0, -1.0
+        rows.append(row); rhs.append(math.log(r)); wts.append(math.log(max(n, 2)))
+    touched = {k for pair in measured for k in pair}
+    for i in range(len(keys) - 1):                      # runs no pair reaches: their neighbour's factor
+        a, b = keys[i], keys[i + 1]
+        if a not in touched or b not in touched:
+            row = np.zeros(len(keys))
+            row[i + 1], row[i] = 1.0, -1.0
+            rows.append(row); rhs.append(0.0); wts.append(1e-3)
+    row = np.zeros(len(keys))
+    row[idx[ref_key]] = 1.0
+    rows.append(row); rhs.append(0.0); wts.append(1e6)
+    a_ = np.array(rows) * np.sqrt(np.array(wts))[:, None]
+    sol, *_ = np.linalg.lstsq(a_, np.array(rhs) * np.sqrt(np.array(wts)), rcond=None)
+    return {key: float(math.exp(sol[idx[key]] - sol[idx[ref_key]])) for key in keys}
+
+
+def _factor_warnings(keys: list, teff: dict, k: dict, resid: dict) -> list[str]:
+    """Pairs whose measured ratio is far off the joint solution, and neighbouring runs at shutter
+    speeds that are accurate whose factors still differ by more than 20 %."""
+    warnings = []
+    for p_, v in resid.items():
+        if abs(v) > 10:
+            warnings.append(f"runs {p_.replace('->', ' and ')}: their measured brightness ratio is {v:+.0f}% "
+                            "off the joint solution (haze changing between them, or a poor overlap)")
+    for a, b in zip(keys[:-1], keys[1:], strict=True):
+        if min(teff[a], teff[b]) >= 1 / 60 and abs(k[b] / k[a] - 1) > 0.2:
+            warnings.append(f"runs {a} and {b} ({teff[a]:g} s and {teff[b]:g} s) differ by {(k[b] / k[a] - 1) * 100:+.0f}% "
+                            "beyond their exposures: shutters are accurate at these speeds, so likely haze or cloud")
+    return warnings
+
+
 def exposure_factors(runs: list[dict], small: dict, small_c: dict, ref_key, small_l: dict | None = None,
                      max_level: float = 0.6, reach: int = 3) -> dict:
     """Correct nominal exposures from the overlap of runs taken at different exposures.
@@ -989,35 +1066,9 @@ def exposure_factors(runs: list[dict], small: dict, small_c: dict, ref_key, smal
                                         None if small_l is None else small_l[a],
                                         None if small_l is None else small_l[b], teff[a], teff[b], max_level)
     measured = {p: v for p, v in ratio.items() if not v[2].startswith("nominal")}
-    # least squares in log k with k[ref] = 1: rows (a, b) say log k_b - log k_a = log r_ab
-    rows, rhs, wts = [], [], []
-    for (a, b), (r, n, _) in measured.items():
-        row = np.zeros(len(keys))
-        row[idx[b]], row[idx[a]] = 1.0, -1.0
-        rows.append(row); rhs.append(math.log(r)); wts.append(math.log(max(n, 2)))
-    touched = {k for pair in measured for k in pair}
-    for i in range(len(keys) - 1):                      # runs no pair reaches: their neighbour's factor
-        a, b = keys[i], keys[i + 1]
-        if a not in touched or b not in touched:
-            row = np.zeros(len(keys))
-            row[i + 1], row[i] = 1.0, -1.0
-            rows.append(row); rhs.append(0.0); wts.append(1e-3)
-    row = np.zeros(len(keys))
-    row[idx[ref_key]] = 1.0
-    rows.append(row); rhs.append(0.0); wts.append(1e6)
-    a_ = np.array(rows) * np.sqrt(np.array(wts))[:, None]
-    sol, *_ = np.linalg.lstsq(a_, np.array(rhs) * np.sqrt(np.array(wts)), rcond=None)
-    k = {key: float(math.exp(sol[idx[key]] - sol[idx[ref_key]])) for key in keys}
+    k = _solve_factors(keys, idx, measured, ref_key)
     resid = {f"{a}->{b}": round((r / (k[b] / k[a]) - 1) * 100, 2) for (a, b), (r, _, _) in measured.items()}
-    warnings = []
-    for p_, v in resid.items():
-        if abs(v) > 10:
-            warnings.append(f"runs {p_.replace('->', ' and ')}: their measured brightness ratio is {v:+.0f}% "
-                            "off the joint solution (haze changing between them, or a poor overlap)")
-    for a, b in zip(keys[:-1], keys[1:], strict=True):
-        if min(teff[a], teff[b]) >= 1 / 60 and abs(k[b] / k[a] - 1) > 0.2:
-            warnings.append(f"runs {a} and {b} ({teff[a]:g} s and {teff[b]:g} s) differ by {(k[b] / k[a] - 1) * 100:+.0f}% "
-                            "beyond their exposures: shutters are accurate at these speeds, so likely haze or cloud")
+    warnings = _factor_warnings(keys, teff, k, resid)
     return {"factor": k,
             "pair_ratio": {f"{a}->{b}": ratio[(a, b)] for a, b in zip(keys[:-1], keys[1:], strict=True)},
             "pair_ratio_more": {f"{a}->{b}": v for (a, b), v in ratio.items() if idx[b] - idx[a] > 1},
@@ -1364,6 +1415,39 @@ def group_runs(rows: list[dict], cls: str) -> dict:
     return runs
 
 
+def _reject_odd_radii(prepared: dict, frames_in: list[dict], cal, b: int, rep):
+    """Reject the Moon fits whose radius is well off the others' (to be refitted from a neighbour),
+    keeping their work arrays for the refit. Returns the set's radius (None without enough fits)."""
+    r_known, odd = odd_radius_fits({i: p["moon"]["r"] for i, p in prepared.items() if p["moon"]["ok"]})
+    if not odd:
+        return r_known
+    byid = {f["id"]: f for f in frames_in}
+    for fid in odd:
+        p, f = prepared[fid], byid[fid]
+        p["moon"]["ok"] = False
+        p["moon"]["radius_rejected"] = True
+        p["moon"]["reason"] = f"radius {p['moon']['r']:.1f} px off the set's {r_known:.1f}"
+        p["moon"].setdefault("attempts", []).append(p["moon"]["reason"])
+        w = _work_arrays(f["path"], f["iso"], f["exp"], cal, b)
+        p["work"] = (w["wl"], w["wv"], w["wl_m"], w["wv_m"])
+    rep.warning(f"{len(odd)} Moon fit(s) with a radius more than {MOON_RADIUS_TOL:.0%} off the others' "
+                f"{r_known:.1f} px rejected and refitted: {', '.join(sorted(odd))}")
+    return r_known
+
+
+def _refine_centres(prepared: dict, frames_in: list[dict], cal, b: int, rep) -> None:
+    """The Moon's centre refined from its dark edge, and the refinement shared within each run."""
+    with worker_pool(max_workers=max(1, min(4, (os.cpu_count() or 2) - 1))) as pool:
+        refine_rescued(prepared, frames_in, cal, b, pool.map)
+    stats = share_refinement(prepared, {f["id"]: f["run"] for f in frames_in})
+    if stats["refined"]:
+        to_full = 2 * b                                      # work grid -> full resolution
+        worst = max(stats["by_run"].items(), key=lambda kv: kv[1])
+        rep.info(f"the Moon's centre refined from its dark edge in {stats['refined']} frame(s), "
+                 f"{stats['shared']} more moved with their run: median move {stats['median'] * to_full:.1f} px, "
+                 f"largest run median {worst[1] * to_full:.1f} px (run {worst[0]})")
+
+
 def _prepare_frames(cal, full, rep, runs_rows, summary_inv, refine=True):
     """Step 1: each frame calibrated onto the work grid, its Sun and Moon fitted (failed Moon fits retried from
     the nearest good frames)."""
@@ -1392,19 +1476,7 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv, refine=True):
     # retry failed Moon fits from the nearest frames (in time) whose fit worked:
     # the pointing hardly changes over a few seconds
     tmap = {f["id"]: f["t"] for f in frames_in}
-    r_known, odd = odd_radius_fits({i: p["moon"]["r"] for i, p in prepared.items() if p["moon"]["ok"]})
-    if odd:
-        byid = {f["id"]: f for f in frames_in}
-        for fid in odd:
-            p, f = prepared[fid], byid[fid]
-            p["moon"]["ok"] = False
-            p["moon"]["radius_rejected"] = True
-            p["moon"]["reason"] = f"radius {p['moon']['r']:.1f} px off the set's {r_known:.1f}"
-            p["moon"].setdefault("attempts", []).append(p["moon"]["reason"])
-            w = _work_arrays(f["path"], f["iso"], f["exp"], cal, b)
-            p["work"] = (w["wl"], w["wv"], w["wl_m"], w["wv_m"])
-        rep.warning(f"{len(odd)} Moon fit(s) with a radius more than {MOON_RADIUS_TOL:.0%} off the others' "
-                 f"{r_known:.1f} px rejected and refitted: {', '.join(sorted(odd))}")
+    r_known = _reject_odd_radii(prepared, frames_in, cal, b, rep)
     ok_ids = [i for i, p in prepared.items() if p["moon"]["ok"]]
     first_ok = len(ok_ids)
     if not ok_ids:
@@ -1417,15 +1489,7 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv, refine=True):
     n_ok = sum(p["moon"]["ok"] for p in prepared.values())
     rep.info(f"Moon limb fitted in {n_ok}/{len(prepared)} frames ({first_ok} directly, {rescued} from a neighbour's position)")
     if refine:
-        with worker_pool(max_workers=max(1, min(4, (os.cpu_count() or 2) - 1))) as pool:
-            refine_rescued(prepared, frames_in, cal, b, pool.map)
-        stats = share_refinement(prepared, {f["id"]: f["run"] for f in frames_in})
-        if stats["refined"]:
-            to_full = 2 * b                                      # work grid -> full resolution
-            worst = max(stats["by_run"].items(), key=lambda kv: kv[1])
-            rep.info(f"the Moon's centre refined from its dark edge in {stats['refined']} frame(s), "
-                     f"{stats['shared']} more moved with their run: median move {stats['median'] * to_full:.1f} px, "
-                     f"largest run median {worst[1] * to_full:.1f} px (run {worst[0]})")
+        _refine_centres(prepared, frames_in, cal, b, rep)
     return b, frames_in, prepared, r_guess, r_known, shape_raw, tmap
 
 
@@ -1523,6 +1587,40 @@ def _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, moon_speed=N
     return o_, pt_out, s_, shape, sol, to_out
 
 
+def _stack_item(r: dict, prepared: dict, pt_out, r_known, s_: float, sol: dict, tmap: dict, to_out) -> dict:
+    """One aligned frame as its run's stacking job takes it: its warp onto the output and its
+    Moon there (from its own fit, else from the Moon's fitted track, else none)."""
+    fid = Path(r["path"]).name
+    mo = prepared[fid]["moon"]
+    if mo["ok"]:
+        mc = (*pt_out(mo["cx"], mo["cy"]), mo["r"] * s_)
+    elif sol["moon_track"] and r_known:          # no fit: the Moon's track says where it is
+        cxk, cyk, tm = sol["moon_track"]
+        dtf = tmap[fid] - tm
+        pg = np.array([cxk[0] + cxk[1] * dtf, cyk[0] + cyk[1] * dtf, 1.0])
+        pf = sol["maps"][fid] @ pg
+        mc = (*pt_out(pf[0], pf[1]), r_known * s_)
+    else:
+        mc = None
+    return {"path": r["path"], "iso": int(_f(r["iso"], 100)), "exp": _f(r["exposure_s"]),
+            "m": to_out(sol["maps"][fid]).tolist(), "moon": mc}
+
+
+def _moon_edge_blur(jobs: list, hs: dict, rep) -> dict | None:
+    """The blur of the Moon's edge fitted from the runs (fit_moon_edge), said in the log; None when
+    it can't be measured. A poor fit comes back marked rejected."""
+    edge = fit_moon_edge(jobs, float(hs["moon_margin_px"]))
+    if edge is None:
+        rep.info("the blur of the Moon's edge couldn't be measured (no run sees the corona clear where "
+                 "another run's Moon edge is); the corona next to the Moon is left as it is")
+    elif edge.get("rejected"):
+        rep.info(f"the blur of the Moon's edge didn't fit well ({edge['rms'] * 100:.1f}% rms); the corona "
+                 "next to the Moon is left as it is")
+    else:
+        rep.info(moon_edge_message(edge))
+    return edge
+
+
 def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, runs_rows, s_, shape, sol, tmap,
                 to_out, work, sensor_px):
     """Step 3: each exposure run stacked; each frame's alignment recorded for later stages."""
@@ -1532,24 +1630,8 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
     jobs = []
     run_meta = []
     for key, rs in runs_rows.items():
-        items = []
-        for r in rs:
-            fid = Path(r["path"]).name
-            if sol["method"].get(fid) in (None, "unaligned", "pending"):
-                continue
-            mo = prepared[fid]["moon"]
-            if mo["ok"]:
-                mc = (*pt_out(mo["cx"], mo["cy"]), mo["r"] * s_)
-            elif sol["moon_track"] and r_known:          # no fit: the Moon's track says where it is
-                cxk, cyk, tm = sol["moon_track"]
-                dtf = tmap[fid] - tm
-                pg = np.array([cxk[0] + cxk[1] * dtf, cyk[0] + cyk[1] * dtf, 1.0])
-                pf = sol["maps"][fid] @ pg
-                mc = (*pt_out(pf[0], pf[1]), r_known * s_)
-            else:
-                mc = None
-            items.append({"path": r["path"], "iso": int(_f(r["iso"], 100)), "exp": _f(r["exposure_s"]),
-                          "m": to_out(sol["maps"][fid]).tolist(), "moon": mc})
+        items = [_stack_item(r, prepared, pt_out, r_known, s_, sol, tmap, to_out) for r in rs
+                 if sol["method"].get(Path(r["path"]).name) not in (None, "unaligned", "pending")]
         if not items:
             rep.warning(f"run {key}: no aligned frames; skipped")
             continue
@@ -1560,18 +1642,9 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
                      tuple(hs["saturation_taper"]),
                      (hs["alpha_adu_per_e_iso100"] * iso / 100.0, read_noise.get(iso, 8.0)),
                      float(hs["moon_rim"])))
-    edge = None
-    if hs.get("moon_edge_correction", True) and jobs:
-        edge = fit_moon_edge(jobs, float(hs["moon_margin_px"]))
-        if edge is None:
-            rep.info("the blur of the Moon's edge couldn't be measured (no run sees the corona clear where "
-                     "another run's Moon edge is); the corona next to the Moon is left as it is")
-        elif edge.get("rejected"):
-            rep.info(f"the blur of the Moon's edge didn't fit well ({edge['rms'] * 100:.1f}% rms); the corona "
-                     "next to the Moon is left as it is")
-        else:
-            rep.info(moon_edge_message(edge))
-            jobs = [(*j, edge["runs"].get(j[0], edge)) for j in jobs]
+    edge = _moon_edge_blur(jobs, hs, rep) if hs.get("moon_edge_correction", True) and jobs else None
+    if edge is not None and not edge.get("rejected"):
+        jobs = [(*j, edge["runs"].get(j[0], edge)) for j in jobs]
     # each frame's alignment, for later stages (the timelapse)
     frame_maps = {"grid": "full" if full else "half", "shape": list(shape), "ref": sol["ref"], "frames": [],
                   "moon_edge_blur": edge}
@@ -1609,17 +1682,7 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
         rep.warning(f"exposure factors: {w_}")
     r_out = float(np.median([p["moon"]["r"] for p in prepared.values() if p["moon"]["ok"]] or [r_guess])) * s_
     sig_g = hs["gain_match_scale"] * r_out / SMALL_F
-    lo_t, hi_t = hs["saturation_taper"]
-    tapers, limits, lin = {}, {}, {}
-    if hs.get("linearity_check", True) and sig_g > 0:
-        g0, _ = gain_fields(run_meta, small, small_c, small_l, ef["factor"], ref_run, sig_g, max_level=0.45)
-        lin = linearity(run_meta, small, small_c, small_l, ef["factor"], g0)
-        tapers, limits = tapers_from_linearity(lin, (lo_t, hi_t))
-        for k_, (_, hi_k) in tapers.items():
-            rm_ = next(r_ for r_ in run_meta if r_["key"] == k_)
-            rep.info(f"run {k_} ({rm_['exp']:g} s, ISO {rm_['iso']}) responds non-linearly from about "
-                     f"{lin[k_]['knee'] * 100:.0f}% of full scale; it hands over to shorter exposures by "
-                     f"{hi_k * 100:.0f}%")
+    tapers, limits, lin = _linearity_tapers(run_meta, small, small_c, small_l, ef, ref_run, sig_g, hs, rep)
     gains, gain_stats = gain_fields(run_meta, small, small_c, small_l, ef["factor"], ref_run, sig_g,
                                     max_level=limits or 0.6)
     if gain_stats:
@@ -1633,6 +1696,36 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
                        taper=tuple(hs["saturation_taper"]),
                        feather_px=float(hs["edge_feather_px"]) * (1.0 if full else 0.5),
                        gains=gains, small_f=SMALL_F, tapers=tapers, noise=noise)
+    _noise_notes(noise, run_meta, rep)
+    edge_check = _moon_edges(out, run_meta, work, ef, r_out, rep)
+    if hs.get("save_run_maps"):
+        _save_run_maps(out, run_meta, small, small_c, small_l, ef, gains, noise, rep)
+    lum_rad = im.luminance(rad)
+    from . import render
+    dyn = render.dynamic_range(lum_rad, valid)          # corona above the noise only
+
+    geo = _render_geometry(frames_in, prepared, pt_out, r_guess, s_, sol)
+    return dyn, edge_check, ef, gain_stats, geo, lin, rad, tapers, valid
+
+
+def _linearity_tapers(run_meta, small, small_c, small_l, ef, ref_run, sig_g, hs, rep):
+    """Where each run stops responding linearly, and the tapers that hand over to shorter exposures
+    before then: (tapers, level limits, linearity per run), all empty when the check is off."""
+    if not (hs.get("linearity_check", True) and sig_g > 0):
+        return {}, {}, {}
+    g0, _ = gain_fields(run_meta, small, small_c, small_l, ef["factor"], ref_run, sig_g, max_level=0.45)
+    lin = linearity(run_meta, small, small_c, small_l, ef["factor"], g0)
+    tapers, limits = tapers_from_linearity(lin, tuple(hs["saturation_taper"]))
+    for k_, (_, hi_k) in tapers.items():
+        rm_ = next(r_ for r_ in run_meta if r_["key"] == k_)
+        rep.info(f"run {k_} ({rm_['exp']:g} s, ISO {rm_['iso']}) responds non-linearly from about "
+                 f"{lin[k_]['knee'] * 100:.0f}% of full scale; it hands over to shorter exposures by "
+                 f"{hi_k * 100:.0f}%")
+    return tapers, limits, lin
+
+
+def _noise_notes(noise: dict, run_meta: list[dict], rep) -> None:
+    """Say which runs were noisier than their exposure predicts, and so weigh less in the merge."""
     for k_, v_ in noise.items():
         if v_["down_frac"] >= 0.005:
             rm_ = next(r_ for r_ in run_meta if r_["key"] == k_)
@@ -1640,6 +1733,11 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
                      f"{v_['down_frac'] * 100:.1f}% of its area (up to {v_['p99_excess']:.1f}x the variance, "
                      f"99th percentile); "
                      f"its weight in the merge is lowered there")
+
+
+def _moon_edges(out: Path, run_meta, work, ef, r_out: float, rep):
+    """The Moon's edge in each run against the others (moon_edge_check), from the frames' Moon
+    centres on the output."""
     fr = json.loads((out / "frames.json").read_text(encoding="utf-8"))["frames"]
     centres: dict = {}
     for f_ in fr:
@@ -1648,23 +1746,27 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
     edge_check = moon_edge_check(run_meta, work, ef["factor"], centres, r_out)
     if edge_check:
         rep.info(edge_check_message(edge_check))
-    if hs.get("save_run_maps"):
-        maps = {}
-        for r_ in run_meta:
-            k_ = r_["key"]
-            maps[f"lum_{k_}"] = (small[k_] / (r_["t_eff"] * ef["factor"][k_])).astype(np.float32)
-            maps[f"count_{k_}"] = small_c[k_].astype(np.float16)
-            maps[f"level_{k_}"] = small_l[k_].astype(np.float16)
-            maps[f"gain_{k_}"] = gains.get(k_, np.zeros_like(small[k_])).astype(np.float16)
-            if k_ in noise:
-                maps[f"noise_{k_}"] = noise[k_]["excess"].astype(np.float16)
-        np.savez_compressed(out / "run_maps.npz", **maps)
-        rep.info(f"saved per-run maps for diagnosis: {out / 'run_maps.npz'}")
-    lum_rad = im.luminance(rad)
-    from . import render
-    dyn = render.dynamic_range(lum_rad, valid)          # corona above the noise only
+    return edge_check
 
-    # ---- geometry for rendering (output coords)
+
+def _save_run_maps(out: Path, run_meta, small, small_c, small_l, ef, gains, noise, rep) -> None:
+    """Each run's small maps (brightness, frame count, level, gain, extra noise) in run_maps.npz."""
+    maps = {}
+    for r_ in run_meta:
+        k_ = r_["key"]
+        maps[f"lum_{k_}"] = (small[k_] / (r_["t_eff"] * ef["factor"][k_])).astype(np.float32)
+        maps[f"count_{k_}"] = small_c[k_].astype(np.float16)
+        maps[f"level_{k_}"] = small_l[k_].astype(np.float16)
+        maps[f"gain_{k_}"] = gains.get(k_, np.zeros_like(small[k_])).astype(np.float16)
+        if k_ in noise:
+            maps[f"noise_{k_}"] = noise[k_]["excess"].astype(np.float16)
+    np.savez_compressed(out / "run_maps.npz", **maps)
+    rep.info(f"saved per-run maps for diagnosis: {out / 'run_maps.npz'}")
+
+
+def _render_geometry(frames_in, prepared, pt_out, r_guess, s_, sol) -> dict:
+    """The geometry for rendering, in output coordinates: the Moon's radius, its centre at
+    mid-eclipse (from its fitted track, else the reference frame's) and its motion."""
     geo = {"r_moon": float(np.median([p["moon"]["r"] for p in prepared.values() if p["moon"]["ok"]] or [r_guess])) * s_}
     if sol["moon_track"]:
         cxk, cyk, t_mid_fit = sol["moon_track"]
@@ -1678,7 +1780,7 @@ def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise,
         ref_moon = prepared[sol["ref"]]["moon"]
         geo["moon_mid"] = pt_out(ref_moon["cx"], ref_moon["cy"])
     geo["sun_center"] = geo["moon_mid"]          # at mid-totality the Sun and Moon centres nearly coincide
-    return dyn, edge_check, ef, gain_stats, geo, lin, rad, tapers, valid
+    return geo
 
 
 def _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared, r_guess, rad,
