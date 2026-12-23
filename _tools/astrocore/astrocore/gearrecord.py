@@ -12,6 +12,7 @@ folder; the lucky-imaging tools (planetproc, solarproc, lunarproc) as "gear" in 
      "mismatches": [...],         every group's mismatches, each once
      "groups": {NAME: ENTRY, ...}}
 
+and what else the check says of the whole run: "file" (the gear file read), "note" (no gear setups yet).
 A group is what one setup was worked out for: deepskyproc's light groups (by focal length, ISO and
 exposure), or ALL for a tool whose check covers all of a run's or capture's frames at once. An entry
 holds the setup and its numbers: "setup", "how" (how it was matched), "camera", "pixel_um",
@@ -62,11 +63,12 @@ def from_check(tool: str, info: dict) -> dict:
         return dict(info, tool=info.get("tool") or tool or "")
     top = {k: info.pop(k, None) for k in TOP}
     if isinstance(info.get("groups"), dict):
-        mism = info.pop("mismatches", None)
-        return record(tool, info["groups"], top["choice"], top["confirmed"], top["paused_after"], mism)
-    rec = record(tool, {ALL: info}, top["choice"], top["confirmed"], top["paused_after"],
-                 list(info.get("mismatches") or []))
-    return {**rec, **{k: v for k, v in info.items() if k not in rec}}      # the older keys, where they were
+        rec = record(tool, info["groups"], top["choice"], top["confirmed"], top["paused_after"], info.get("mismatches"))
+    else:
+        rec = record(tool, {ALL: info}, top["choice"], top["confirmed"], top["paused_after"],
+                     list(info.get("mismatches") or []))
+    # what else the check holds at its top ("file", "note"), and the older keys of a flat one, where they were
+    return {**rec, **{k: v for k, v in info.items() if k not in rec}}
 
 
 def to_check(rec: dict) -> dict:
@@ -81,8 +83,8 @@ def to_check(rec: dict) -> dict:
         if top["paused_after"] is not None:
             out["paused_after"] = top["paused_after"]
         return out
-    return {"choice": top["choice"], "confirmed": top["confirmed"], "groups": {k: dict(v) for k, v in groups.items()},
-            "mismatches": list(rec.get("mismatches") or []), "paused_after": top["paused_after"]}
+    return {**{k: v for k, v in rec.items() if k not in ("format", "tool")}, "groups": {k: dict(v) for k, v in groups.items()},
+            "mismatches": list(rec.get("mismatches") or [])}
 
 
 def is_record(d) -> bool:
