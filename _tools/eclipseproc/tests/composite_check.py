@@ -221,7 +221,7 @@ def main() -> int:
             [(p["phase"], p["moon_px"]) for p in rep2["phases"]]
         assert rep["site_ignored"] is None
         keep = (Path(sys.argv[sys.argv.index("--keep") + 1]) if "--keep" in sys.argv  # dev/compare_runs.py check
-            else Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+            else Path(loose[0]) if (loose := [a for a in sys.argv[1:] if not a.startswith("--")]) else None)
         if keep:
             import shutil
             shutil.copytree(sess / "composite", keep, dirs_exist_ok=True)

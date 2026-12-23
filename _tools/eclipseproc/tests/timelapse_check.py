@@ -19,7 +19,9 @@ Checks, on the decoded videos:
     of the HDR stage's Moon fits are badly off and limb glare spills inward;
   * MP4 and GIF files exist and have the expected frame counts.
 
-Run from the repository root:  python tests/timelapse_check.py [keep_dir]
+With --small (#318) the eclipse is composite_check's through a short lens: the Sun 60 px across.
+
+Run from the repository root:  python tests/timelapse_check.py [--small] [keep_dir]
 """
 from __future__ import annotations
 
@@ -52,6 +54,7 @@ from astrocore.events import Reporter  # noqa: E402
 from eclipseproc.timelapse import run_timelapse  # noqa: E402
 
 C = T.C
+K = T.R_SUN / 230.0                     # sizes on the sky, relative to the usual lens (--small: a short lens)
 MID = C["C2"] + (C["C3"] - C["C2"]) / 2
 CLIP = 15000.0
 
@@ -62,7 +65,7 @@ def geometry(t_utc):
     hrs = (t_utc - C["C1"]).total_seconds() / 3600
     psi = math.radians(T.PSI0 + T.DRIFT * hrs)
     ts = (t_utc - C["C1"]).total_seconds()
-    sx, sy = T.W / 2 + 160 * math.sin(ts / 900), T.H / 2 + 70 * math.cos(ts / 700)
+    sx, sy = T.W / 2 + 160 * K * math.sin(ts / 900), T.H / 2 + 70 * K * math.cos(ts / 700)
     pa = math.radians(c["pa_deg"])
     sep = c["sep_deg"] / c["sd_sun_deg"] * T.R_SUN
     d = np.array([-math.sin(pa), math.cos(pa)]) * sep
@@ -81,7 +84,7 @@ def corona_frame(t_utc, exp, seed, bead=False):
     if bead:                                     # the last sliver of photosphere, on the Moon's limb toward the Sun
         d = max(math.hypot(sx - mx, sy - my), 1e-6)
         bx, by = mx + (sx - mx) / d * rm, my + (sy - my) / d * rm
-        cor = cor + 4.0e8 * np.exp(-((T.xx - bx) ** 2 + (T.yy - by) ** 2) / 72)      # with its glare
+        cor = cor + 4.0e8 * np.exp(-((T.xx - bx) ** 2 + (T.yy - by) ** 2) / max(72 * K * K, 2.0))      # with its glare
     sig = (cor * exp) * np.array([0.9, 1.0, 0.8])[T.cidx]
     raw = T.BLACK + sig + rng.normal(0, 1, sig.shape) * np.sqrt(0.42 * np.maximum(sig, 0) + 49)
     return np.minimum(raw, CLIP).astype(np.float32)
@@ -101,7 +104,7 @@ def fake_read_mosaic(path):
         if p["kind"] == "light":                 # haze: a few % of the Sun's light scattered, over the Moon too
             img = img + 0.05 * cv2.GaussianBlur(img - T.BLACK, (0, 0), 0.25 * T.R_SUN)
         if p["kind"] == "light":                 # seeing: each frame blurred differently (noisy limb fits)
-            sig = float(np.random.default_rng(9000 + p["seed"]).uniform(1.5, 5.0))
+            sig = float(np.random.default_rng(9000 + p["seed"]).uniform(1.5, 5.0)) * max(K, 0.3)
             for dy in (0, 1):
                 for dx in (0, 1):
                     img[dy::2, dx::2] = cv2.GaussianBlur(img[dy::2, dx::2], (0, 0), sig / 2)
@@ -223,7 +226,7 @@ def main() -> int:
         print(log.getvalue().strip().replace("\n", "\n  | "))
         assert rep["status"] == "ok", rep
         keep = (Path(sys.argv[sys.argv.index("--keep") + 1]) if "--keep" in sys.argv  # dev/compare_runs.py check
-            else Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+            else Path(loose[0]) if (loose := [a for a in sys.argv[1:] if not a.startswith("--")]) else None)
         if keep:                                     # copied before the checks, for inspection on failure
             import shutil
             shutil.copytree(sess / "timelapse", keep, dirs_exist_ok=True)
