@@ -1212,6 +1212,21 @@ def _group_pattern(cal_dir, frames, group, out_dir, ref, rep, shape, ss, workers
     return pattern_file, pattern_info
 
 
+def fill_clipped(stack: np.ndarray, have: np.ndarray, clipped: np.ndarray) -> None:
+    """Fill the pixels saturated in every frame (`clipped`) with the brightest valid value, in place, so star cores
+    show white. `have`: the pixels with a value. The brightest is looked for beside the clipped pixels too: in a
+    field of few bright stars the 99.99th percentile of the picture lies far below their rims, and left a hole
+    in each of them (#1041)."""
+    from scipy import ndimage
+    if not clipped.any() or not have.any():
+        return
+    fill = np.percentile(stack[have], 99.99, axis=0)
+    beside = ndimage.binary_dilation(clipped, np.ones((3, 3), bool), iterations=3) & have
+    if beside.any():
+        fill = np.maximum(fill, stack[beside].max(axis=0))
+    stack[clipped] = np.maximum(stack[clipped], fill)          # in place: no second copy of the stack
+
+
 def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, shape, ss, t_mask, workers,
                   dz: float | None = None):
     """Step 5: the stack, two streaming passes in parallel chunks. shape: the stack's (with Bayer drizzle
@@ -1252,10 +1267,8 @@ def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep
     wsum = float(sum(f["w"] for f in frames))
     covered = cover_w > 0
     sat_frac = np.where(covered, sat_w / np.maximum(cover_w, 1e-9), 0.0).astype(np.float32)
-    # saturated everywhere: fill with the brightest valid value, so star cores show white
-    fill = np.percentile(stack[have], 99.99, axis=0) if have.any() else np.zeros(3, np.float32)
     sat_all = covered & ~have
-    stack[sat_all] = np.maximum(stack[sat_all], fill)          # in place: no second copy of the stack
+    fill_clipped(stack, have, sat_all)
     stack[~covered] = 0.0
     rej_frac = np.where(n > 0, nrej / np.maximum(n, 1), 0).astype(np.float32)
     del n, nrej, sat_all
