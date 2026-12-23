@@ -124,6 +124,16 @@ def initial_moon(lum: np.ndarray, valid: np.ndarray | None = None) -> tuple[floa
     return best[1], best[2], math.sqrt(best[0] / math.pi)
 
 
+LIMB_RMS = 0.02              # largest scatter of the limb points about the fitted circle (of the radius)
+LIMB_RMS_FLOOR_PX = 0.6     # ...but never below this: a small Moon's limb points scatter by a fixed
+                            # fraction of a pixel (#318), which is many hundredths of its radius
+
+
+def limb_rms_limit(r: float) -> float:
+    """The largest scatter of the limb points (px) for a Moon fit of radius r to be accepted."""
+    return max(LIMB_RMS * r, LIMB_RMS_FLOOR_PX)
+
+
 def fit_moon(lum: np.ndarray, guess: tuple[float, float, float], valid: np.ndarray | None = None,
              n_rays: int = 360, search: float = 0.25, iters: int = 2, min_ray_valid: float = 0.6,
              min_inlier_frac: float = 0.2) -> dict:
@@ -175,7 +185,7 @@ def fit_moon(lum: np.ndarray, guess: tuple[float, float, float], valid: np.ndarr
     d = np.hypot(pts[:, 0] - cx, pts[:, 1] - cy) - r
     inl = np.abs(d) < max(1.5, 0.004 * r)
     rms = float(np.sqrt(np.mean(d[inl] ** 2))) if inl.any() else float("nan")
-    ok = bool(inl.sum() >= min_inlier_frac * n_rays and np.isfinite(rms) and rms < 0.02 * r)
+    ok = bool(inl.sum() >= min_inlier_frac * n_rays and np.isfinite(rms) and rms < limb_rms_limit(r))
     return {"ok": ok, "cx": float(cx), "cy": float(cy), "r": float(r), "inliers": int(inl.sum()), "rms": rms,
             "reason": "" if ok else f"{int(inl.sum())} inliers of {n_rays}, rms {rms:.2f}"}
 
@@ -232,7 +242,7 @@ def fit_moon_fixed_radius(lum: np.ndarray, guess_c: tuple[float, float], r: floa
     angles = np.arctan2(pts[inl, 1] - cy, pts[inl, 0] - cx)
     span = float(np.ptp(np.unwrap(np.sort(angles)))) if inl.sum() > 2 else 0.0
     rms = float(np.sqrt(np.mean(res[inl] ** 2))) if inl.any() else float("nan")
-    ok = bool(inl.sum() >= min_inliers and rms < 0.02 * r and span > math.radians(60))
+    ok = bool(inl.sum() >= min_inliers and rms < limb_rms_limit(r) and span > math.radians(60))
     return {"ok": ok, "cx": float(cx), "cy": float(cy), "r": float(r), "inliers": int(inl.sum()), "rms": rms,
             "arc_deg": math.degrees(span), "fixed_radius": True,
             "reason": "" if ok else f"fixed radius: {int(inl.sum())} inliers over {math.degrees(span):.0f} deg, rms {rms:.2f}"}

@@ -83,6 +83,7 @@ SUITES = [
                                     ("HDR within-run alignment", ["tests/within_run_check.py"], False, False),
                                     ("HDR corona", ["tests/hdr_check.py"], False, True),
                                     ("HDR corona on a tripod", ["tests/hdr_check.py", "--tripod"], False, True),
+                                    ("HDR corona, short lens", ["tests/hdr_check.py", "--small"], False, True),
                                     ("contact places", ["tests/contact_place_check.py"], False, False),
                                     ("timelapse", ["tests/timelapse_check.py"], False, True),
                                     ("real-time video: its parts", ["tests/realtime_check.py"], False, False),

@@ -85,6 +85,12 @@ def noise_estimate(x: np.ndarray, valid: np.ndarray) -> float:
 # than the limb (a prominence, the chromosphere, the edge of a saturated area): the Moon's apparent
 # size changes by far less than 0.1 % during totality.
 MOON_RADIUS_TOL = 0.01
+MOON_RADIUS_TOL_PX = 0.3      # ...but never below this: a small Moon's fits differ by a fixed fraction of a pixel (#318)
+
+
+def radius_tol(r: float) -> float:
+    """How far (px) a Moon fit's radius may be from the set's radius r."""
+    return max(MOON_RADIUS_TOL * r, MOON_RADIUS_TOL_PX)
 
 
 def _work_arrays(path, iso, exp, cal_dir, b) -> dict:
@@ -228,11 +234,12 @@ def _prepare(args) -> dict:
 
 def odd_radius_fits(radii: dict, tol: float = MOON_RADIUS_TOL) -> tuple[float | None, list]:
     """The set's Moon radius (median of the good fits) and the fits whose radius is off it by more
-    than tol (a fraction): those have found something other than the limb."""
+    than tol (a fraction), or MOON_RADIUS_TOL_PX on a small Moon: those have found something other
+    than the limb."""
     if not radii:
         return None, []
     r0 = float(np.median(list(radii.values())))
-    odd = [i for i, r in radii.items() if abs(r - r0) > tol * r0]
+    odd = [i for i, r in radii.items() if abs(r - r0) > max(tol * r0, MOON_RADIUS_TOL_PX)]
     if odd and len(odd) < len(radii):
         r0 = float(np.median([r for i, r in radii.items() if i not in odd]))
     return r0, odd
@@ -355,7 +362,7 @@ def _moon_guesses(wl_m, wv_m, r_guess) -> list[tuple]:
 
 def _check_radius(m: dict, r_guess: float, r_known) -> None:
     """Mark a Moon fit failed when its radius is off the set's (when known) or far from expected."""
-    if m["ok"] and r_known and abs(m["r"] - r_known) > MOON_RADIUS_TOL * r_known:
+    if m["ok"] and r_known and abs(m["r"] - r_known) > radius_tol(r_known):
         m["ok"] = False
         m["reason"] = f"radius {m['r']:.1f} px off the set's {r_known:.1f}"
     elif m["ok"] and not (0.85 * r_guess < m["r"] < 1.15 * r_guess):
@@ -1450,7 +1457,8 @@ def _reject_odd_radii(prepared: dict, frames_in: list[dict], cal, b: int, rep):
         p["moon"].setdefault("attempts", []).append(p["moon"]["reason"])
         w = _work_arrays(f["path"], f["iso"], f["exp"], cal, b)
         p["work"] = (w["wl"], w["wv"], w["wl_m"], w["wv_m"])
-    rep.warning(f"{len(odd)} Moon fit(s) with a radius more than {MOON_RADIUS_TOL:.0%} off the others' "
+    off = f"{MOON_RADIUS_TOL:.0%}" if MOON_RADIUS_TOL * r_known >= MOON_RADIUS_TOL_PX else f"{MOON_RADIUS_TOL_PX:g} px"
+    rep.warning(f"{len(odd)} Moon fit(s) with a radius more than {off} off the others' "
                 f"{r_known:.1f} px rejected and refitted: {', '.join(sorted(odd))}")
     return r_known
 

@@ -223,7 +223,7 @@ def main() -> int:
         print(log.getvalue().strip().replace("\n", "\n  | "))
         assert rep["status"] == "ok", rep
         keep = (Path(sys.argv[sys.argv.index("--keep") + 1]) if "--keep" in sys.argv  # dev/compare_runs.py check
-            else Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+            else Path(loose[0]) if (loose := [a for a in sys.argv[1:] if not a.startswith("--")]) else None)
         if keep:                                     # copied before the checks, for inspection on failure
             import shutil
             shutil.copytree(sess / "timelapse", keep, dirs_exist_ok=True)
