@@ -240,7 +240,12 @@ python dev/locks.py --check          # lock files: each tool's requirements.lock
 `pytest` from `_tools` also works in one Python with every tool's requirements
 installed. The one-click setup (`setup.bat`, `setup.command`, `setup.sh`, at the top of the repository) builds each tool's own
 environment. GitHub runs the quick suite and the lint on every push, and on pull requests from forks (a push to your
-fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.10 and newer; CI runs 3.13 and 3.10, and 3.14 as a check that isn't required yet.
+fork doesn't run them here), so you will see the result on your pull request. The tools support Python 3.10 and newer; CI runs 3.13 and 3.10
+on every push, and 3.14 on pushes to `main`, on Sundays and by hand, so a fault that only 3.14 has shows up after the merge.
+
+CI runs pytest's tests side by side, one process for each core, so a test can't count on another one having run
+before it, or write to a fixed path that another test uses (`tmp_path` is safe). To run them that way yourself,
+install `pytest-xdist` in the Python that runs the tests and add `-n 4` (four processes) to the `pytest` command.
 
 A new test file (`test_*.py`, `*_check.py`) has to be listed in `SUITES` in `_tools/run_all_tests.py`
 unless its tool runs pytest on the whole `tests` folder (the `test_*.py` files there are then
