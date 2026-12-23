@@ -69,26 +69,26 @@ It doesn't apply to what is selected. Hold the mouse over it, and it says why. W
 
 ## The computer is slow while a run is going
 
-Deep-sky and comet processing use most of the processor and the free memory, and leave some of both for other
+Deep-sky, comet and eclipse processing use most of the processor and the free memory, and leave some of both for other
 programs [[11](#ref-astrocore-resources-use)]. To leave more, set **Workers** on the Run tab, or `--workers` on the command
-line, to a smaller number. The run then takes longer, and the pictures are the same [[12](#ref-astrocore-stack-split_frames)].
+line, to a smaller number. The run then takes longer, and the pictures are the same [[12](#ref-astrocore-stack-split_frames), [13](#ref-eclipseproc-workers_check)].
 
 ## Without the internet
 
 The tools work offline. A few steps use online services, and fall back when they can't reach them:
 
-- Planet sizes come from JPL Horizons; offline, planetary processing uses its built-in ephemeris [[13](#ref-planetproc-config-4)].
-- Comet and asteroid orbits need JPL's Small-Body Database. A comet's positions are downloaded once and kept [[14](#ref-astrocore-horizons-2)].
+- Planet sizes come from JPL Horizons; offline, planetary processing uses its built-in ephemeris [[14](#ref-planetproc-config-4)].
+- Comet and asteroid orbits need JPL's Small-Body Database. A comet's positions are downloaded once and kept [[15](#ref-astrocore-horizons-2)].
 - Deep-sky and comet processing need a plate solve and Gaia star colours (from VizieR) for colour
 from a star catalogue. Without them, they use the stars' own balance [[6](#ref-astrocore-finish)].
   A field's Gaia stars are downloaded once and kept: a later run of the same target needs no download,
-  also when its plate solve moves a little [[15](#ref-astrocore-gaia-cache)]. The first time, a wide field (a 200 mm
+  also when its plate solve moves a little [[16](#ref-astrocore-gaia-cache)]. The first time, a wide field (a 200 mm
   lens) can take a minute or two.
 - Target planning's sky pictures come from SkyView or hips2fits.
 
 ## How a run ended
 
-The **Queue** tab and the log say how each run ended. The same codes come back from the command line [[16](#ref-astrocore-clitools)]:
+The **Queue** tab and the log say how each run ended. The same codes come back from the command line [[17](#ref-astrocore-clitools)]:
 
 | Code | Meaning |
 |---|---|
@@ -101,7 +101,7 @@ The **Queue** tab and the log say how each run ended. The same codes come back f
 ## Reporting a bug
 
 Press **Bug report** beside the run's log. (For an earlier run, select it in the **Queue** tab first.)
-It saves a zip in AstroProc's data folder with the run's log, settings, reports and the versions [[17](#ref-astrogui-bundle)].
+It saves a zip in AstroProc's data folder with the run's log, settings, reports and the versions [[18](#ref-astrogui-bundle)].
 It leaves out your photos, your gear and site files, and it takes your user name, your folder paths
 and your site out of the text. Nothing is sent. Look through the zip first: the names of folders and
 files inside your library are kept. Then open an [issue](https://github.com/mayersjd/AstroProc/issues)
@@ -121,8 +121,9 @@ and attach it. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) says what else helps.
 10. <a id="ref-astrogui-app-pyside_missing"></a>Code: [`astrogui/ui/app.py`, `pyside_missing`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/ui/app.py#L21-L35). Test: [`astrogui/tests/core_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/core_check.py#L266).
 11. <a id="ref-astrocore-resources-use"></a>Code: [`astrocore/resources.py, cores_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L37), [`memory_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L66) and [`astrocore/workers.py, step_back`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/workers.py#L69). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L58), [`test_some_of_the_memory_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L64) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_spawned_workers.py#L105).
 12. <a id="ref-astrocore-stack-split_frames"></a>Code: [`astrocore/stack.py, split_frames`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/stack.py#L207). Test: [`astrocore/tests/test_stack_bands.py, test_the_stack_is_the_same_for_any_number_of_workers`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_stack_bands.py#L158).
-13. <a id="ref-planetproc-config-4"></a>[`planetproc/config.py`, `use_horizons`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/planetproc/config.py#L35).
-14. <a id="ref-astrocore-horizons-2"></a>[`astrocore/horizons.py`, its cache](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/horizons.py#L15-L16).
-15. <a id="ref-astrocore-gaia-cache"></a>Code: [`astrocore/gaia.py, _cached`](https://github.com/mayersjd/AstroProc/blob/cdfd429af79e301089731a7b91764b29506e17a1/_tools/astrocore/astrocore/gaia.py#L227). Test: [`astrocore/tests/test_gaia_mirrors.py, test_a_moved_solve_downloads_nothing`](https://github.com/mayersjd/AstroProc/blob/cdfd429af79e301089731a7b91764b29506e17a1/_tools/astrocore/tests/test_gaia_mirrors.py#L133).
-16. <a id="ref-astrocore-clitools"></a>Code: [`astrocore/clitools.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/clitools.py#L14); the rule: [the pipeline interface, *Exit codes*](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astro-pipeline-interface.md#L212).
-17. <a id="ref-astrogui-bundle"></a>Code: [`astrogui/core/bundle.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/core/bundle.py#L4-L6). Test: [`astrogui/tests/bundle_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/bundle_check.py#L1).
+13. <a id="ref-eclipseproc-workers_check"></a>Code: [`eclipseproc/render.py, earthshine_layer`](https://github.com/mayersjd/AstroProc/blob/3bd799c7417f1f687799f63f54cf33c4d66a7283/_tools/eclipseproc/eclipseproc/render.py#L652), the only step that shares one stack's frames among workers. Test: [`eclipseproc/tests/workers_check.py, check_earthshine`](https://github.com/mayersjd/AstroProc/blob/3bd799c7417f1f687799f63f54cf33c4d66a7283/_tools/eclipseproc/tests/workers_check.py#L129).
+14. <a id="ref-planetproc-config-4"></a>[`planetproc/config.py`, `use_horizons`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/planetproc/planetproc/config.py#L35).
+15. <a id="ref-astrocore-horizons-2"></a>[`astrocore/horizons.py`, its cache](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/horizons.py#L15-L16).
+16. <a id="ref-astrocore-gaia-cache"></a>Code: [`astrocore/gaia.py, _cached`](https://github.com/mayersjd/AstroProc/blob/cdfd429af79e301089731a7b91764b29506e17a1/_tools/astrocore/astrocore/gaia.py#L227). Test: [`astrocore/tests/test_gaia_mirrors.py, test_a_moved_solve_downloads_nothing`](https://github.com/mayersjd/AstroProc/blob/cdfd429af79e301089731a7b91764b29506e17a1/_tools/astrocore/tests/test_gaia_mirrors.py#L133).
+17. <a id="ref-astrocore-clitools"></a>Code: [`astrocore/clitools.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrocore/astrocore/clitools.py#L14); the rule: [the pipeline interface, *Exit codes*](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astro-pipeline-interface.md#L212).
+18. <a id="ref-astrogui-bundle"></a>Code: [`astrogui/core/bundle.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/astrogui/core/bundle.py#L4-L6). Test: [`astrogui/tests/bundle_check.py`](https://github.com/mayersjd/AstroProc/blob/55a3cddb0dbf8c5251c45d24cba51dc7c40853c6/_tools/astrogui/tests/bundle_check.py#L1).
