@@ -479,6 +479,95 @@ def reject_dark_specks(rgb: np.ndarray, valid: np.ndarray, log_snr: np.ndarray, 
     return out
 
 
+LIMB_NOISE = 0.05             # noise over signal above which the corona next to the black disk is not drawn
+LIMB_NOISE_TIMES = 3.0        # ... and this many times the noise a little further out
+LIMB_REACH = 0.012            # how far past the disk's edge that is looked for, in lunar radii (at least 12 px)
+
+
+def _limb_polar(center, r_moon: float, reach: int) -> tuple[np.ndarray, np.ndarray]:
+    """Angles one pixel apart along the black disk's edge, and distances past it (px), for the limb fill."""
+    n = max(360, int(round(2 * np.pi * r_moon)))
+    return np.arange(n) * (2 * np.pi / n), np.arange(-2, 2 * reach + 1, dtype=np.float64)
+
+
+def _limb_noise_depth(pol: np.ndarray, d: np.ndarray, reach: int, r_moon: float) -> np.ndarray:
+    """For each angle of a corona sampled along the disk's edge (angle x distance x channel), the distance
+    past the edge below which there is only noise; the first distance where there is none.
+
+    The noise is the median distance of a pixel from its neighbours along the edge, in the noisiest channel,
+    over 2 degrees; the signal is the brightness at reach to 1.6 reach. Where the noise is as high all the
+    way out, it isn't the edge's, and nothing is done."""
+    n = pol.shape[0]
+    win = max(int(round(n / 180)), 41) | 1
+    res = np.abs(pol - np.stack([ndimage.median_filter(pol[..., c], size=(9, 1), mode="wrap") for c in range(3)], -1))
+    noise = 1.48 * ndimage.median_filter(res.max(axis=-1), size=(win, 1), mode="wrap")
+    out = (d >= reach) & (d <= 1.6 * reach)
+    signal = ndimage.median_filter(np.median(im.luminance(pol)[:, out], axis=1), size=win, mode="wrap")
+    rel = noise / np.maximum(signal, 1e-12)[:, None]
+    bad = rel > np.maximum(LIMB_NOISE, LIMB_NOISE_TIMES * np.median(rel[:, out], axis=1))[:, None]
+    # no data at all is no better than noise
+    bad |= ndimage.median_filter((im.luminance(pol) <= 0).astype(np.uint8), size=(9, 1), mode="wrap") > 0
+    near = bad & (d < reach)
+    last = np.where(near.any(axis=1), near.shape[1] - 1 - near[:, ::-1].argmax(axis=1), -1)
+    depth = np.where(last >= 0, d[np.minimum(last + 2, len(d) - 1)], d[0])
+    depth[signal <= 0] = d[0]
+    half = max(int(round(n / 720)), 1)                       # half a degree: no gaps, no jagged edge
+    depth = ndimage.maximum_filter1d(depth, 2 * half + 1, mode="wrap")
+    return ndimage.gaussian_filter1d(depth, half, mode="wrap")
+
+
+def fill_limb_noise(rgb: np.ndarray, center, r_moon: float) -> tuple[np.ndarray, dict | None]:
+    """The corona with the noise next to the black disk replaced, for the looks (#958), and what was done:
+    how much of the limb, how deep, and the pixels ("where").
+
+    At right angles to the Moon's motion every run's Moon ends at nearly the same place. In the first few
+    pixels past the disk only a few frames have data, and when those are the shortest exposures it is only
+    noise, which the looks drew as coloured and black marks. There, each pixel takes the brightness and
+    colour of the corona just outside at the same angle, continued inward with that corona's own slope."""
+    reach = max(12, int(math.ceil(LIMB_REACH * r_moon)))
+    th, d = _limb_polar(center, r_moon, reach)
+    cx, cy = float(center[0]), float(center[1])
+    mx = (cx + np.cos(th)[:, None] * (r_moon + d)[None, :]).astype(np.float32)
+    my = (cy + np.sin(th)[:, None] * (r_moon + d)[None, :]).astype(np.float32)
+    pol = cv2.remap(rgb.astype(np.float32), mx, my, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    depth = _limb_noise_depth(pol, d, reach, r_moon)
+    todo = depth > 0
+    if not todo.any():
+        return rgb, None
+    n, dd = len(th), d[None, :] - depth[:, None]             # distance past the clean corona's start
+    band = ((dd >= 0) & (dd < 4)).astype(np.float32)[..., None]
+    base = (pol * band).sum(axis=1) / band.sum(axis=1)
+    base = np.stack([ndimage.gaussian_filter1d(ndimage.median_filter(base[:, c], size=5, mode="wrap"), 1.5, mode="wrap")
+                     for c in range(3)], -1)
+    # the slope of the brightness just outside, over a few degrees; never steeper than 2 % a pixel
+    far = ((dd >= 8) & (dd < 12)).astype(np.float32)[..., None]
+    out = (pol * far).sum(axis=1) / np.maximum(far.sum(axis=1), 1)
+    slope = np.log(np.maximum(im.luminance(base), 1e-12) / np.maximum(im.luminance(out), 1e-12)) / 8.0
+    slope = np.clip(ndimage.median_filter(slope, size=max(int(round(n / 90)), 5) | 1, mode="wrap"), 0.0, 0.02)
+    fill = base[:, None, :] * np.exp(slope[:, None] * np.maximum(1.5 - dd, 0))[..., None]
+    # back to pixels: only the ring next to the disk
+    top = float(depth.max()) + 1
+    y0, y1 = max(int(cy - r_moon - top) - 1, 0), min(int(cy + r_moon + top) + 2, rgb.shape[0])
+    x0, x1 = max(int(cx - r_moon - top) - 1, 0), min(int(cx + r_moon + top) + 2, rgb.shape[1])
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    dist = np.hypot(xx - cx, yy - cy) - r_moon
+    ys, xs = np.nonzero((dist > d[0]) & (dist < top))
+    q = dist[ys, xs]
+    a = (np.arctan2(yy[ys, xs] - cy, xx[ys, xs] - cx) % (2 * np.pi)) * n / (2 * np.pi)
+    use = np.clip(np.interp(a, np.arange(n + 1), np.append(depth, depth[0])) - q + 0.5, 0, 1)
+    use[np.interp(a, np.arange(n + 1), np.append(depth, depth[0])) <= 0] = 0
+    keep = use > 0
+    ys, xs, a, q, use = ys[keep], xs[keep], a[keep], q[keep], use[keep]
+    at = np.vstack([(a % n), q - d[0]])
+    res = rgb.copy()
+    for c in range(3):
+        v = ndimage.map_coordinates(fill[..., c], at, order=1, mode="grid-wrap")
+        res[ys + y0, xs + x0, c] = (1 - use) * res[ys + y0, xs + x0, c] + use * v
+    where = np.zeros(rgb.shape[:2], bool)
+    where[ys + y0, xs + x0] = True
+    return res, {"limb_deg": round(float(todo.mean()) * 360, 1), "depth_px": round(float(depth.max()), 1), "where": where}
+
+
 def denoise_log(e: np.ndarray, w: np.ndarray, log_snr: np.ndarray, target: float,
                 sigmas=(1.0, 2.0, 4.0, 8.0)) -> np.ndarray:
     """Smooth a log-brightness image only where its noise per pixel is above target.
@@ -737,6 +826,31 @@ def earthshine_layer(src: dict, geo: dict, hs: dict, rep=None) -> dict | None:
             "raw": img.astype(np.float32), "flattened": np.where(disk, flat, 0).astype(np.float32)}
 
 
+def earthshine_visible(layer: dict, geo: dict, hs: dict, out: dict, rep) -> bool:
+    """Whether the earthshine stack shows the Moon, so that the pictures with it are worth making (#959).
+
+    The stack's own contrast can't say: reflections inside the optics and scattered light have plenty. The
+    disc is compared with the Moon's map (moonmap); the result goes into `out` for the report."""
+    from . import moonmap
+    half, r = layer["half"], float(geo["r_moon"])
+    a, b = int(round(half - r)), int(round(half + r))
+    m = moonmap.match(layer["raw"][max(a, 0):b, max(a, 0):b], *(geo.get("libration") or (0.0, 0.0)))
+    out["moon_match"] = m
+    said = f"earthshine from {layer['frames']} frames, detail contrast/noise {layer['snr']:.1f}"
+    if m["visible"]:
+        rep.info(f"{said}; the Moon's surface matches its map (correlation {m['correlation']:.2f}, next best angle "
+                 f"{m['next']:.2f})")
+        return True
+    why = (f"the Moon's surface doesn't show in them (correlation with its map {m['correlation']:.2f}, "
+           f"{m['next']:.2f} at another angle): what is there is reflections in the optics, scattered light or noise")
+    if not hs.get("earthshine_check", True):
+        rep.warning(f"{said}, but {why}")
+        return True
+    rep.info(f"{said}, but {why}. The pictures with the earthshine Moon are left out; hdr.earthshine_check false "
+             "makes them anyway. The stack itself is in earthshine_stack_float32.tif")
+    return False
+
+
 def moon_earthshine(img, center, r, layer) -> np.ndarray:
     out = moon_black(img, center, r)
     half = layer["half"]
@@ -751,6 +865,54 @@ def moon_earthshine(img, center, r, layer) -> np.ndarray:
 
 
 # --------------------------------------------------------------------------- contacts
+
+CONTACT_KNEE = 3.0            # the stretch's knee is at least this many times the noise of a pixel
+CONTACT_SNR = (1.5, 5.0)      # signal-to-noise around a pixel between which its own detail and colour come in
+CONTACT_BLUR = 3.0            # px: the blur of what lies under the noise; it divides the noise by about 11
+
+
+def local_noise(lum: np.ndarray, block: int = 16) -> np.ndarray:
+    """The noise of a pixel across a frame (it grows toward the corners, where the flat lifts it): the robust
+    median of the pixel-scale residual in blocks, the median of 5 x 5 blocks (so a limb isn't taken for
+    noise), interpolated."""
+    h, w = lum.shape
+    hb, wb = h // block, w // block
+    d = np.abs(lum - cv2.GaussianBlur(lum, (0, 0), 1.0))[:hb * block, :wb * block]
+    sig = np.median(d.reshape(hb, block, wb, block).transpose(0, 2, 1, 3).reshape(hb, wb, -1), axis=-1) / _hp_unit()
+    sig = ndimage.median_filter(sig, size=5, mode="nearest").astype(np.float32)
+    return cv2.resize(sig, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def contact_look(rgb: np.ndarray) -> np.ndarray:
+    """One contact frame as a picture: arcsinh stretch, white-balanced linear RGB in.
+
+    The stretch's knee is the brightness of the faint corona (the 70th percentile), but not below
+    CONTACT_KNEE times the noise of a pixel: in a very short exposure most of the frame has less light than
+    noise, and a knee down there lifted the noise to the middle of the scale (#960). Where the light is
+    under the noise it is drawn grey and smoothed; the limb, the beads, the prominences and the inner corona
+    are far above it and stay as they are."""
+    lum = im.luminance(rgb).astype(np.float32)
+    noise = 0.0
+    if min(lum.shape) >= 80:                                  # 5 blocks
+        sig = local_noise(lum)
+        noise = float(np.median(sig))
+    if noise > 0:
+        sig = np.maximum(sig, 0.5 * noise)
+        lo, hi = CONTACT_SNR
+        # around the pixel; and the pixel itself when it is far above the noise (a bead, a prominence)
+        snr = np.maximum(cv2.GaussianBlur(lum, (0, 0), 8.0) / sig,
+                         cv2.GaussianBlur(lum, (0, 0), 1.0) / sig - lo)
+        own = _smooth01((snr - lo) / (hi - lo)).astype(np.float32)[..., None]
+        faint = np.maximum(cv2.GaussianBlur(lum, (0, 0), CONTACT_BLUR), 0)[..., None]
+        rgb = own * rgb + (1 - own) * faint
+        del own, faint, snr, sig
+    crop = np.maximum(rgb, 0)
+    lc = im.luminance(crop)
+    l0 = max(float(np.percentile(lc, 70)), CONTACT_KNEE * noise, 1e-9)
+    lmax = max(float(np.percentile(lc, 99.99)), 10 * l0)
+    y = np.clip(np.arcsinh(lc / l0) / np.arcsinh(lmax / l0), 0, 1)
+    return colorize(crop, y, 1.0)
+
 
 def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: float, rep) -> dict:
     from .hdr import _f, load_calibrated
@@ -793,12 +955,7 @@ def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: f
             y0, x0 = int(cy) - half, int(cx) - half
             ys = slice(max(0, y0), min(lum.shape[0], y0 + 2 * half))
             xs = slice(max(0, x0), min(lum.shape[1], x0 + 2 * half))
-            crop = np.maximum(rgb[ys, xs], 0)
-            lc = im.luminance(crop)
-            l0 = max(float(np.percentile(lc, 70)), 1e-9)
-            lmax = max(float(np.percentile(lc, 99.99)), 10 * l0)
-            y = np.clip(np.arcsinh(lc / l0) / np.arcsinh(lmax / l0), 0, 1)
-            tile = colorize(crop, y, 1.0)
+            tile = contact_look(rgb[ys, xs])
             sharp = _f(row.get("sharpness"), 0.0)
             if sharp > best_sharp:
                 best, best_sharp = tile, sharp
@@ -835,7 +992,6 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     rad_wb /= max(norm, 1e-12)
     outputs: dict = {"white_balance": wb.tolist()}
     qm = quality_map(im.luminance(rad_wb), valid, r, hs, center=center)
-    ratio = chroma(rad_wb, valid, qm["log_snr"], qm["alpha"])
     faded = float(((qm["alpha"] < 0.5) & valid).mean() / max(valid.mean(), 1e-9))
     rep.info(f"faded out {faded * 100:.1f}% of the covered area where the signal is too noisy (edges)")
     ys, xs = crop_box(qm["alpha"] > 0.03) if hs["crop"] == "auto" else (slice(None), slice(None))
@@ -844,7 +1000,17 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
 
     if hs["outputs"]["float32"]:
         outputs["linear"] = write_float(out / "corona_linear_float32.tif", rad_wb[ys, xs])
-    rad_wb = reject_dark_specks(rad_wb, valid, qm["log_snr"])          # for the looks; the linear file keeps them
+    # from here on for the looks only: the linear file keeps the noise next to the black disk, and dark specks
+    rad_wb, filled = fill_limb_noise(rad_wb, moon_c, r)
+    if filled:
+        where = filled.pop("where")
+        valid = valid | where                              # drawn even where there was no data at all
+        qm["alpha"][where] = 1.0
+        outputs["limb_fill"] = filled
+        rep.info(f"next to the black Moon, {filled['limb_deg']:.0f} deg of the limb had only noise or no data, up to "
+                 f"{filled['depth_px']:.0f} px deep: drawn from the corona just outside (the linear file is unchanged)")
+    ratio = chroma(rad_wb, valid, qm["log_snr"], qm["alpha"])
+    rad_wb = reject_dark_specks(rad_wb, valid, qm["log_snr"])
     looks = {}
     if "natural" in hs["looks"]:
         looks["natural"] = look_natural(rad_wb, valid, hs, center, r, qm, ratio,
@@ -871,13 +1037,12 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
                                                           np.repeat(layer["raw"][..., None], 3, -1)),
                                      "flattened": write_float(out / "earthshine_flattened_float32.tif",
                                                               np.repeat(layer["flattened"][..., None], 3, -1))}
-            rep.info(f"earthshine from {layer['frames']} frames, detail contrast/noise {layer['snr']:.1f}")
-            if layer["snr"] < 5:
-                rep.warning("earthshine: little lunar surface detail remains after removing scattered light "
-                            f"(detail/noise {layer['snr']:.1f}); the earthshine images may mostly show noise")
+            if not earthshine_visible(layer, geo, hs, outputs["earthshine"], rep):
+                layer = None
     files = []
+    modes = hs["moon"] if layer is not None or "black" in hs["moon"] else [*hs["moon"], "black"]
     for look, img in looks.items():
-        for mode in hs["moon"]:
+        for mode in modes:
             if mode == "earthshine" and layer is None:
                 continue
             res = moon_black(img, moon_c, disk_r) if mode == "black" else moon_earthshine(img, moon_c, r, layer)
@@ -924,8 +1089,9 @@ def matching_tile(g: np.ndarray, cover: np.ndarray, limit: float) -> np.ndarray:
 
 def matching_picture(run_meta: list, gains: dict, counts: dict, path: Path, quality: int = 92) -> str | None:
     """hdr/brightness_matching.jpg: the smooth brightness correction each run got in the merge
-    (hdr.gain_fields), a tile per run, all on one scale (#893). Haze shows as a gradient across a tile; a
-    patch hugging the Moon or the frame's edge points at something else. None without corrections."""
+    (hdr.gain_fields), a tile per run, all on one scale (#893). Haze shows as a gradient across a tile,
+    or as a band around the Moon when thin cloud spreads the limb's light; a band along the frame's edge has
+    another cause. None without corrections."""
     from PIL import Image, ImageDraw, ImageFont
     runs = [r for r in run_meta if r["key"] in gains]
     if not runs:
