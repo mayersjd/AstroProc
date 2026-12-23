@@ -169,11 +169,11 @@ def test_deband_without_a_yardstick_does_nothing():
 
 
 # ---- the noise's own extremes (#968)
-def _blotchy_noise(seed, h=700, w=1000):
+def _blotchy_noise(seed, h=700, w=1000, blur=0.7):
     """Noise blurred like a resampled stack's, its brightness with a pixel noise of 1."""
     import cv2
     rng = np.random.default_rng(seed)
-    img = np.stack([cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 0.7) for _ in range(3)], -1)
+    img = np.stack([cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), blur) for _ in range(3)], -1)
     return img / S.robust_noise(img.mean(axis=2))
 
 
@@ -309,3 +309,40 @@ def test_an_out_of_focus_star_stays_one():
         img[y - 20:y + 21, x - 20:x + 21] += ring[..., None]
     m = measure_stars(img, np.ones(img.shape[:2], bool), None, noise=0.02)
     assert m["n"] == len(at) == m["starlike"].sum(), (m["n"], len(at))
+
+
+# ---- blotchy noise (#1022)
+def test_the_blotchiness_table():
+    """_BLOTCHY is what a blur makes of white noise, and it is read back from a picture with stars in it."""
+    import cv2
+    white = np.random.default_rng(0).normal(0, 1, (1100, 1100)).astype(np.float32)
+    for blur, row in zip((0.0, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0), F._BLOTCHY, strict=True):
+        spread = [np.median(np.abs(p)) / n for p, n in
+                  zip(F._atrous(cv2.GaussianBlur(white, (0, 0), blur) if blur else white, 6), F._SCALE_NOISE, strict=False)]
+        assert np.allclose(np.array(spread[1:6]) / spread[0], row, rtol=0.12), (blur, np.array(spread[1:6]) / spread[0])
+    lum = _blotchy_noise(2, blur=0.8).mean(axis=2)
+    rng = np.random.default_rng(6)
+    yy, xx = np.mgrid[-9:10, -9:10]
+    for _ in range(400):
+        y, x = rng.integers(10, 690), rng.integers(10, 990)
+        lum[y - 9:y + 10, x - 9:x + 10] += 5 * (rng.pareto(1.0) + 1) * np.exp(-(xx ** 2 + yy ** 2) / 2 / 1.7 ** 2)
+    got = F._blotchiness(lum.astype(np.float32), np.ones(lum.shape, bool))
+    assert np.allclose(got[1:5], F._BLOTCHY[5][:4], rtol=0.15), got
+    assert F._blotchiness(lum[:200, :200].astype(np.float32), np.ones((200, 200), bool)) is None
+
+
+def test_no_specks_in_a_nebula_either():
+    """Where there is a glow the clean sky doesn't smooth, so noise reduction alone must leave no specks: 0.3 % of
+    the pixels stood out here, and 4 % in blotchier noise. Threads 4 times as bright as the pixel noise keep most of
+    their light, and the picture comes closer to the truth than before (0.32 and 0.61 from it, in pixel noises)."""
+    yy, xx = np.mgrid[0:700, 0:1000].astype(np.float32)
+    glow = 20 * np.exp(-((xx - 500) ** 2 + (yy - 350) ** 2) / 2 / 300 ** 2)
+    thread = sum(4 * np.exp(-(yy - c - 20 * np.sin(xx / 90)) ** 2 / 2 / 2.5 ** 2) for c in (150, 350, 550))
+    inside = glow > 8
+    for blur, most, light, off in ((0.7, 0.001, 0.65, 0.3), (0.85, 0.002, 0.55, 0.4)):
+        img = _blotchy_noise(8, blur=blur) + (glow + thread)[..., None]
+        _, out, _, _ = _finished_sky(img)
+        left = out - glow - thread
+        assert _dots(left - np.median(left), inside) < most, (blur, _dots(left - np.median(left), inside))
+        kept = float(((out - glow - np.median(left)) * thread)[inside].sum() / (thread ** 2)[inside].sum())
+        assert light < kept < 1.1 and np.std(left[inside]) < off, (blur, kept, np.std(left[inside]))
