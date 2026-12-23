@@ -3,6 +3,15 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.16.0
+
+- `integrate.colour_vignetting` leaves a stack alone when its sky is too faint to show its colour, as in
+  exposures of a few seconds through a telescope, and says so in the log. It used to fit changes of several
+  hundred percent there and shift the corners' red and blue by up to 5 %. A change under 3 times its own
+  error isn't applied either. This changes the combined picture where such stacks took part.
+- `stack.weights` accepts `auto`, now the default: quality weights on a night when most frames are much softer
+  or more trailed than the best ones, noise weights otherwise.
+
 ## 1.15.0
 
 - **Fix** ([#906](https://github.com/mayersjd/AstroProc/issues/906)): stars no longer double or smear toward the edges when nights, or frames of one night, were framed differently. The lens's distortion between the two framings is measured from the stars and followed (`stack.distortion`, on by default). The combined `report.json` gives each stack's `distortion_px` and `worst_zone_px`, and a warning says when part of the field still doesn't line up. Results change for such nights only. Needs astrocore 1.34.0.
