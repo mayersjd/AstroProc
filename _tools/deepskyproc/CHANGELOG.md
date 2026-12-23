@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.16.4
+
+- Combining the nights' stacks (matching each stack's sky and building its weight map) is split into smaller functions; the result is unchanged (#104).
+
 ## 1.16.3
 
 - The gear check's plate-solve and per-frame focal-length steps are split into smaller functions; the gear check is unchanged (#104).

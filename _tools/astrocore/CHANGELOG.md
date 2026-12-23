@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.36.2
+
+- Stacking a group, measuring the sensor's fixed pattern and the Bayer drizzle's sums are split into smaller functions; the stacks are unchanged (#104).
+
 ## 1.36.1
 
 - The lucky-imaging stacker's accumulation is split into smaller functions; stacks and noise images are unchanged (#104).

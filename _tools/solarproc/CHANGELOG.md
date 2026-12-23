@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.7.3
+
+- The sunspot report's group entries are built in a function of their own; the report is unchanged (#104).
+
 ## 0.7.2
 
 - A capture's "gear" in `report.json` and `session.json` is written in the gear check's one layout shared by

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.3
+
+- Measuring the comet's centre (its sub-pixel peak and the coma's radii) is split into smaller functions; the measurements are unchanged (#104).
+
 ## 0.30.2
 
 - `gear.json`, and the "gear" in `session.json`, are written in the gear check's one layout shared by every tool
