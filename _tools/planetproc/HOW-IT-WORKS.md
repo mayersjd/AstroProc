@@ -255,10 +255,11 @@ to a reference; a set of wavelet layers or an iteration count is harder to fit.
 ### The colours' separation and the ADC
 
 Air bends blue light a little more than red, so low in the sky the planet's colours land apart. Both
-styles line red and blue up on green, by correlating the channels or, when that disagrees, by the
-centre of each channel's outline: the steepest fall along 180 rays from the disc's middle, fitted with a
-circle [[53](#ref-astrocore-align-outline_centre)]. A brightness centroid moves with the disc's colour gradient,
-3 to 5 px on a smooth disc whose brightness changes 15% across it, where the outline is off by 0.07 px. The faithful finish also undoes the smear the
+styles line red and blue up on green, by correlating the channels or, when the two disagree, by the
+planet's outline. On each of 180 rays from the disc's middle, the place where each colour's edge falls most steeply is
+compared with green's. A shift moves the edges out on one side and in on the other, so it is fitted to the
+differences, with rays that stand out counted less. On test planets with belts, moved by up to 4 px, the result
+is within 0.4 px at the median and 1.4 px at worst [[53](#ref-astrocore-align-outline_shift)]. The faithful finish also undoes the smear the
 dispersion leaves inside each colour band. The separation to expect without an atmospheric dispersion corrector
 (ADC) comes from the refractive index of air at the site's pressure [[54](#ref-edlen1966)] and the planet's
 altitude at the capture's middle, from the saved site and the built-in ephemeris: each band is raised
@@ -271,7 +272,14 @@ the faithful finish takes the smear's length from the altitude and only its dire
 separation [[57](#ref-planetproc-test_dispersion-test_without_an_adc_the_faithful_finish_undoes_the_smear_the_altitude_gives)].
 With no site or capture time the finish uses the measured separation, as before.
 
-**Why.** The measured separation is a pixel or two off on smooth or noisy discs, such as a phone's,
+**Why the outline.** Comparing the edges ray by ray cancels what the colours share, such as the planet's
+flattening. Fitting one centre to each colour's outline is simpler, but a circle doesn't fit a flattened disc, and a brightness
+centroid follows the colours inside it: on a smooth disc whose brightness changes 15% across, it is more than 2 px off where
+the outline is within 0.1 px [[53](#ref-astrocore-align-outline_shift)]. The other choice is to match the belts and spots themselves. They
+differ from colour to colour, which can move the best match, so planetproc doesn't rely on them. That is a judgement: no test
+here measures it.
+
+**Why the altitude.** The measured separation is a pixel or two off on smooth or noisy discs, such as a phone's,
 while the altitude and the refraction of air are known well. The warning's limits are a judgement:
 0.5" is about a third of good seeing, and a third of the uncorrected separation leaves room for an
 ADC set by eye.
@@ -545,7 +553,7 @@ statistics of real turbulence gives one [[1](#ref-fried1978), [3](#ref-fried1966
 50. <a id="ref-richardson1972"></a>W. H. Richardson (1972), "Bayesian-based iterative method of image restoration", *Journal of the Optical Society of America* 62(1), 55-59, [doi:10.1364/JOSA.62.000055](https://doi.org/10.1364/JOSA.62.000055).
 51. <a id="ref-lucy1974"></a>L. B. Lucy (1974), "An iterative technique for the rectification of observed distributions", *The Astronomical Journal* 79(6), 745-754, [doi:10.1086/111605](https://doi.org/10.1086/111605).
 52. <a id="ref-starck2002"></a>J.-L. Starck, E. Pantin and F. Murtagh (2002), "Deconvolution in astronomy: a review", *Publications of the Astronomical Society of the Pacific* 114, 1051-1069, [doi:10.1086/342606](https://doi.org/10.1086/342606).
-53. <a id="ref-astrocore-align-outline_centre"></a>Code: [`astrocore/astrocore/lucky/align.py`, `outline_centre`](https://github.com/mayersjd/AstroProc/blob/26df317be9413d1911f15664b38a0828f41b7528/_tools/astrocore/astrocore/lucky/align.py#L127). Test: [`astrocore/tests/test_lucky.py`, `test_the_channels_offset_from_their_outlines`](https://github.com/mayersjd/AstroProc/blob/26df317be9413d1911f15664b38a0828f41b7528/_tools/astrocore/tests/test_lucky.py#L183).
+53. <a id="ref-astrocore-align-outline_shift"></a>Code: [`astrocore/astrocore/lucky/align.py`, `outline_shift`](https://github.com/mayersjd/AstroProc/blob/80e0d985b201a95d0160096a9ec2cdb0f958ef4b/_tools/astrocore/astrocore/lucky/align.py#L150) and [`rgb_shift`](https://github.com/mayersjd/AstroProc/blob/80e0d985b201a95d0160096a9ec2cdb0f958ef4b/_tools/astrocore/astrocore/lucky/align.py#L205). Tests: [`astrocore/tests/test_lucky.py`, `test_the_channels_offset_from_their_outlines`](https://github.com/mayersjd/AstroProc/blob/80e0d985b201a95d0160096a9ec2cdb0f958ef4b/_tools/astrocore/tests/test_lucky.py#L184) and [`test_the_channels_offset_on_a_flattened_planet_with_belts`](https://github.com/mayersjd/AstroProc/blob/80e0d985b201a95d0160096a9ec2cdb0f958ef4b/_tools/astrocore/tests/test_lucky.py#L226).
 54. <a id="ref-edlen1966"></a>B. Edlén (1966), "The refractive index of air", *Metrologia* 2(2), 71-80, [doi:10.1088/0026-1394/2/2/002](https://doi.org/10.1088/0026-1394/2/2/002).
 55. <a id="ref-planetproc-dispersion"></a>Code: [`planetproc/dispersion.py`](https://github.com/mayersjd/AstroProc/blob/b2560ecf15f4f3cd60891a8bddb55bd4e48cb4ee/_tools/planetproc/planetproc/dispersion.py). Tests: [`test_the_refractive_index_of_air`](https://github.com/mayersjd/AstroProc/blob/b2560ecf15f4f3cd60891a8bddb55bd4e48cb4ee/_tools/planetproc/tests/test_dispersion.py#L16) and [`test_the_separation_grows_towards_the_horizon_and_falls_with_height`](https://github.com/mayersjd/AstroProc/blob/b2560ecf15f4f3cd60891a8bddb55bd4e48cb4ee/_tools/planetproc/tests/test_dispersion.py#L24).
 56. <a id="ref-planetproc-test_dispersion-test_the_finish_reports_an_adc_that_left_the_colours_apart"></a>Test: [`planetproc/tests/test_dispersion.py`, `test_the_finish_reports_an_adc_that_left_the_colours_apart`](https://github.com/mayersjd/AstroProc/blob/b2560ecf15f4f3cd60891a8bddb55bd4e48cb4ee/_tools/planetproc/tests/test_dispersion.py#L73).
