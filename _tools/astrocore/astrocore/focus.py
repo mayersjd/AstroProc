@@ -17,9 +17,13 @@ far softer than the rest (cloud, wind, a bump: above OUTLIER x the median) are l
 fits, and so are frames taken through cloud or haze (rows with "cloud", from astrocore.health) and a
 temperature that barely moved. When the star size jumped once (a bump, a re-framing, a changed focus),
 one level before and another after explains the sizes far better than a line alone: the jump is taken
-out before the lines are fitted, so it isn't mistaken for a drift, and the advice names it. `chart` draws the frames, the fitted line and
-the temperature on a second axis (Pillow), one panel per light group; astrocore.health puts the
-result in session_health.json and .md and the chart beside them.
+out before the lines are fitted, so it isn't mistaken for a drift, and the advice names it.
+
+A handful of scattered star sizes always fits some jump and some slope, so both must be clearer than chance
+would make them, and the fewer the frames the clearer (STEP_F, TREND_Z).
+
+`chart` draws the frames, the fitted line and the temperature on a second axis (Pillow), one panel per light
+group; astrocore.health puts the result in session_health.json and .md and the chart beside them.
 """
 from __future__ import annotations
 
@@ -36,10 +40,13 @@ MIN_SPAN_S = 1800           # ... nor one shot over less than half an hour
 OUTLIER = 1.5               # star size above this x the median: left out of the fits
 SHARP_PCT = 25              # the group's sharp size: this percentile of its star sizes
 TOLERANCE = 0.10            # refocus once the stars would grow this share of the sharp size
-TREND_R = 0.5               # a fit counts with at least this correlation
+TREND_R = 0.5               # a fit counts with at least this correlation ...
+TREND_Z = 2.6               # ... that is also this many standard errors from none (Fisher's z: 1 in 200 by chance)
 MIN_TEMP_RANGE = 1.0        # °C the temperature must move for a fit against it
 MIN_EVERY_MIN = 10          # the shortest interval suggested (a steeper drift: refocus often, or fix it)
 STEP_FIT = 0.6              # a jump counts when it leaves at most this share of the line's squared error ...
+STEP_F = 40.0               # ... and takes off this many times the error that is left per frame: the best of all the
+#                             places for a jump passes 20 to 30 by chance in short groups, more when seeing drifts
 STEP_SIDE = 3               # ... with at least this many frames on each side
 MAX_PANELS = 4              # groups drawn in the chart (the largest)
 
@@ -53,6 +60,12 @@ def _fit(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
     return float(b), float(a), float(np.corrcoef(x[ok], y[ok])[0, 1])
 
 
+def _trend(r: float, n: int) -> bool:
+    """Whether a correlation r over n frames is a trend: strong enough, and too strong to be chance."""
+    r = min(abs(r), 1 - 1e-12)
+    return r >= TREND_R and n > 3 and math.atanh(r) * math.sqrt(n - 3) >= TREND_Z
+
+
 def _sse(x: np.ndarray, y: np.ndarray) -> float:
     """The squared error left by a straight line of y on x."""
     dx, dy = x - x.mean(), y - y.mean()
@@ -62,8 +75,8 @@ def _sse(x: np.ndarray, y: np.ndarray) -> float:
 
 def step(t: np.ndarray, fw: np.ndarray, use: np.ndarray, least: float) -> dict | None:
     """The one jump in star size that explains the frames in `use` better than a line does, or None: {"i" (the
-    first frame after it), "t", "from_px", "to_px", "jump"}. The size may drift at one rate before and after the
-    jump. least: the smallest jump (px) that counts."""
+    first frame after it), "t", "from_px", "to_px", "jump", "r" (the correlation of size with time within the two
+    parts)}. The size may drift at one rate before and after the jump. least: the smallest jump (px) that counts."""
     idx = np.flatnonzero(use)
     x, y = t[idx] - t[idx].mean(), fw[idx]
     if len(idx) < 2 * STEP_SIDE + 1:
@@ -78,11 +91,13 @@ def step(t: np.ndarray, fw: np.ndarray, use: np.ndarray, least: float) -> dict |
         err = float(dy @ dy) - rate * float(dx @ dy)
         if best is None or err < best[0]:
             jump = float((y[b].mean() - y[a].mean()) - rate * (x[b].mean() - x[a].mean()))
-            best = (err, k, jump)
-    err, k, jump = best
-    if abs(jump) < least or err > STEP_FIT * _sse(x, y):
+            syy = float(dy @ dy)
+            best = (err, k, jump, rate * math.sqrt(sxx / syy) if syy > 0 else 0.0)
+    err, k, jump, within = best
+    line = _sse(x, y)
+    if abs(jump) < least or err > STEP_FIT * line or (line - err) * (len(idx) - 3) < STEP_F * err:
         return None
-    return {"i": int(idx[k]), "t": round(float(t[idx[k]]), 1), "jump": jump,
+    return {"i": int(idx[k]), "t": round(float(t[idx[k]]), 1), "jump": jump, "r": within,
             "from_px": round(float(np.median(y[:k])), 3), "to_px": round(float(np.median(y[k:])), 3)}
 
 
@@ -121,7 +136,7 @@ def _temperature_fit(res: dict, has_t: np.ndarray, temp: np.ndarray, hours: np.n
                    temp_min=round(float(np.min(temp[has_t])), 1), temp_max=round(float(np.max(temp[has_t])), 1),
                    c_per_hour=round(rate, 3), px_per_c=round(b_c, 4), r_temp=round(r_c, 3),
                    fit_temp=[round(a_c, 4), round(b_c, 4)])
-        if abs(r_c) >= TREND_R and abs(b_c) > 0:
+        if _trend(r_c, int(has_t.sum())) and abs(b_c) > 0:
             every_c = allow / abs(b_c)
     elif has_t.sum() >= MIN_FRAMES:
         res.update(temp_min=round(float(np.min(temp[has_t])), 1), temp_max=round(float(np.max(temp[has_t])), 1))
@@ -138,7 +153,7 @@ def _refocus_advice(res: dict, b_t: float, every_c: float | None, growth: float,
     if "refocus_every_c" in res:
         how += f", or each time the temperature changes {res['refocus_every_c']:g} °C"
     cool = ""
-    if "px_per_c" in res and abs(res.get("r_temp", 0)) >= TREND_R:
+    if every_c is not None:
         cool = (f" ({abs(res['px_per_c']):.2f} px per °C as it "
                 f"{'cooled' if res['temp_end'] < res['temp_start'] else 'warmed'})")
     res["advice"] = (f"the stars grew {b_t:.2f} px an hour{cool}, {growth / sharp:.0%} over {_span(span_s)}: "
@@ -146,11 +161,10 @@ def _refocus_advice(res: dict, b_t: float, every_c: float | None, growth: float,
     res["steady"] = False
 
 
-def _steady_advice(res: dict, b_t: float, r_t: float, growth: float, sharp: float, span_s: float,
-                   fw_used: np.ndarray) -> None:
-    """The advice when one focus lasted the night."""
+def _steady_advice(res: dict, grew: bool, growth: float, sharp: float, span_s: float, fw_used: np.ndarray) -> None:
+    """The advice when one focus lasted the night. grew: whether the stars grew at all, too slowly to matter."""
     spread = (float(np.percentile(fw_used, 90)) - sharp) / sharp
-    if b_t > 0 and r_t >= TREND_R:
+    if grew:
         res["advice"] = (f"the stars grew slowly, {growth / sharp:.0%} over {_span(span_s)}: one focus at the "
                          "start lasted the night")
     else:
@@ -207,12 +221,14 @@ def analyse(rows: list[dict], group: str = "") -> dict | None:
 
     # how often to refocus
     growth = b_t * span_s / 3600.0                       # px over the night, from the fit
-    every_min = 60.0 * allow / b_t if (b_t > 0 and r_t >= TREND_R) else None
+    n = int(use.sum())
+    grew = b_t > 0 and _trend(r_t, n) and (not jump or _trend(jump["r"], n - 1))   # after a jump: within its parts too
+    every_min = 60.0 * allow / b_t if grew else None
     if every_min is not None and every_min * 60 < span_s:
         res["refocus_every_min"] = _round_min(every_min)
         _refocus_advice(res, b_t, every_c, growth, sharp, span_s)
     else:
-        _steady_advice(res, b_t, r_t, growth, sharp, span_s, fw[use])
+        _steady_advice(res, grew, growth, sharp, span_s, fw[use])
     if jump:
         res["step"] = {k: jump[k] for k in ("t", "from_px", "to_px")} | {"jump_px": round(jump["jump"], 3)}
         _step_note(res, jump)

@@ -100,7 +100,9 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 - **How it works:** it runs both versions with one worker in temporary git worktrees and compares pictures pixel for pixel, plus JSON, CSV, text and events, after taking out run times, run stamps, paths and versions.
 - **Put the command and its summary lines in the pull request.**
 - **Don't switch branches in the working tree while it runs.**
-- **Stacking with several workers can differ from one worker.** Compare with one worker.
+- **A deep-sky or comet stack is the same for any number of workers:** its frames are split by how many there are
+  (`astrocore.stack.split_frames`), never by the workers. Keep it so: the default number of workers depends on the
+  computer and its free memory.
 
 ## Traps
 
