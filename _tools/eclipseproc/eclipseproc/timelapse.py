@@ -25,6 +25,7 @@ The output is turned zenith-up for mid-eclipse and held there
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import json
 import math
 import os
@@ -377,25 +378,15 @@ def _overlay(img8, info: dict, mode: str, H: int):
     return img8
 
 
+_CENTRAL = {"total": ("diamond ring", "Totality"), "annular": ("Baily's beads", "Ring of fire")}
+
+
 def _phase_text(view: View, t_utc, kind: str) -> str:
     cts = view.contacts
     etype = getattr(view, "etype", "total")
-    if etype == "total" and kind in ("totality", "contact") and cts.get("C2") and cts.get("C3"):
-        for name, label in (("C2", "second contact"), ("C3", "third contact")):
-            if abs((t_utc - cts[name]).total_seconds()) <= 6:
-                return f"{name}: {label} - diamond ring"
-        if cts["C2"] <= t_utc <= cts["C3"]:
-            s = (t_utc - cts["C2"]).total_seconds()
-            tot = (cts["C3"] - cts["C2"]).total_seconds()
-            return f"Totality  {int(s // 60)}:{int(s % 60):02d} of {int(tot // 60)}:{int(tot % 60):02d}"
-    if etype == "annular" and cts.get("C2") and cts.get("C3"):
-        for name, label in (("C2", "second contact"), ("C3", "third contact")):
-            if abs((t_utc - cts[name]).total_seconds()) <= 6:
-                return f"{name}: {label} - Baily's beads"
-        if cts["C2"] <= t_utc <= cts["C3"]:
-            s = (t_utc - cts["C2"]).total_seconds()
-            tot = (cts["C3"] - cts["C2"]).total_seconds()
-            return f"Ring of fire  {int(s // 60)}:{int(s % 60):02d} of {int(tot // 60)}:{int(tot % 60):02d}"
+    text = _central_text(cts, etype, t_utc, kind)
+    if text is not None:
+        return text
     if view.site is None:
         return ""
     c = ephem.circumstances(t_utc, view.site["lat"], view.site["lon"], view.site["h"])
@@ -407,6 +398,24 @@ def _phase_text(view: View, t_utc, kind: str) -> str:
     if etype == "partial" and cts.get("max") and abs((t_utc - cts["max"]).total_seconds()) <= 60:
         return f"Greatest eclipse  {ob * 100:.0f}% covered"
     return f"Partial eclipse  {pct}% covered"
+
+
+def _central_text(cts: dict, etype: str, t_utc, kind: str) -> str | None:
+    """The label near and between second and third contact of a total eclipse (its totality and
+    contact frames) or an annular one, or None outside them."""
+    if etype not in _CENTRAL or not (cts.get("C2") and cts.get("C3")):
+        return None
+    if etype == "total" and kind not in ("totality", "contact"):
+        return None
+    near, during = _CENTRAL[etype]
+    for name, label in (("C2", "second contact"), ("C3", "third contact")):
+        if abs((t_utc - cts[name]).total_seconds()) <= 6:
+            return f"{name}: {label} - {near}"
+    if cts["C2"] <= t_utc <= cts["C3"]:
+        s = (t_utc - cts["C2"]).total_seconds()
+        tot = (cts["C3"] - cts["C2"]).total_seconds()
+        return f"{during}  {int(s // 60)}:{int(s % 60):02d} of {int(tot // 60)}:{int(tot % 60):02d}"
+    return None
 
 
 # --------------------------------------------------------------------------- writers
@@ -493,16 +502,9 @@ def _bursts(rows, gap_s: float) -> list[list[dict]]:
     return out
 
 
-def _partial_stacks(cal, centre_rows, comp, offset, partial, r_out, rep, site, ts, utc, view, workers):
-    """Step 1: the partial phases' bursts as short stacks, Sun-centred and turned to the video's
-    orientation, and the means to build a clean Sun from them."""
-    # ---- 1. partial phases: bursts -> short stacks, Sun-centred and turned to the video's orientation
-    r_sun_sp = float(comp["sun_radius_px_full"]) / 2.0
-    half = int(math.ceil(1.12 * r_sun_sp))
-    S = 2 * int(math.ceil(1.1 * r_out)) + 1                  # disc tile size in the video
-    cd = (S - 1) / 2.0
-    steps = []
-    bursts = _bursts(partial, float(ts["burst_gap_s"]))
+def _burst_jobs(bursts: list, ts: dict, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
+    """The partial phases' short-stack jobs: each burst cut into a few steps of at most
+    frames_per_step frames, with the Moon's size relative to the Sun's when the site is known."""
     jobs = []
     for b in bursts:
         k = int(ts["frames_per_step"])
@@ -518,23 +520,61 @@ def _partial_stacks(cal, centre_rows, comp, offset, partial, r_out, rep, site, t
                 c = ephem.circumstances(utc(grp[0]), site["lat"], site["lon"], site["h"])
                 mr = c["sd_moon_deg"] / c["sd_sun_deg"]
             jobs.append((len(jobs), grp, cal, r_sun_sp, mr, half))
+    return jobs
+
+
+def _centre_jobs(centre_rows: list, start: int, ts: dict, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
+    """Annularity and the contacts: short stacks of frames taken within a few seconds (the ring
+    changes quickly near the contacts), each frame alone when spaced out. Numbered from `start`."""
+    jobs, grp = [], []
+    for r in centre_rows + [None]:
+        if grp and (r is None or (r["_cam"] - grp[0]["_cam"]).total_seconds() > float(ts["centre_stack_s"])
+                    or len(grp) >= int(ts["frames_per_step"])):
+            mr = None
+            if site:
+                c = ephem.circumstances(utc(grp[0]), site["lat"], site["lon"], site["h"])
+                mr = c["sd_moon_umbral_deg"] / c["sd_sun_deg"]
+            jobs.append((start + len(jobs), grp, cal, r_sun_sp, mr, half))
+            grp = []
+        if r is not None:
+            grp.append(r)
+    return jobs
+
+
+def _stack_step(res: dict, offset, view: View, r_out: float, cd: float, S: int, n_partial_jobs: int) -> dict:
+    """One short stack as a video step: its Sun scaled to the video's radius and turned to the
+    video's orientation, with its Moon (when fitted) in the tile's pixels."""
+    fit = res["fit"]
+    t = _as_utc(res["cam_time"], offset)
+    s_ = fit["sun"]
+    sc = r_out / s_["r"]
+    D = view.D(t) * sc
+    # the photograph itself, normalised but not masked: its Moon is the real one
+    y = _tile_lum(res["stack"], fit)
+    tile = _warp_tile(y, view.D(t), sc, (s_["cx"], s_["cy"]), (cd, cd), S)
+    moon_v = None
+    if fit.get("moon"):
+        m_ = fit["moon"]
+        mv = np.array([cd, cd]) + D @ (np.array([m_["cx"], m_["cy"]]) - np.array([s_["cx"], s_["cy"]]))
+        moon_v = (float(mv[0]), float(mv[1]), float(m_["r"] * sc))
+    return {"t": t, "tile": tile, "moon": moon_v, "frames": res["frames"], "real": True,
+            "centre": res["idx"] >= n_partial_jobs}
+
+
+def _partial_stacks(cal, centre_rows, comp, offset, partial, r_out, rep, site, ts, utc, view, workers):
+    """Step 1: the partial phases' bursts as short stacks, Sun-centred and turned to the video's
+    orientation, and the means to build a clean Sun from them."""
+    # ---- 1. partial phases: bursts -> short stacks, Sun-centred and turned to the video's orientation
+    r_sun_sp = float(comp["sun_radius_px_full"]) / 2.0
+    half = int(math.ceil(1.12 * r_sun_sp))
+    S = 2 * int(math.ceil(1.1 * r_out)) + 1                  # disc tile size in the video
+    cd = (S - 1) / 2.0
+    bursts = _bursts(partial, float(ts["burst_gap_s"]))
+    jobs = _burst_jobs(bursts, ts, site, utc, cal, r_sun_sp, half)
     rep.info(f"{len(bursts)} bursts of partial-phase frames -> {len(jobs)} short stacks")
     n_partial_jobs = len(jobs)
     if centre_rows:
-        # annularity and the contacts: short stacks of frames taken within a few seconds
-        # (the ring changes quickly near the contacts), each frame alone when spaced out
-        grp = []
-        for r in centre_rows + [None]:
-            if grp and (r is None or (r["_cam"] - grp[0]["_cam"]).total_seconds() > float(ts["centre_stack_s"])
-                        or len(grp) >= int(ts["frames_per_step"])):
-                mr = None
-                if site:
-                    c = ephem.circumstances(utc(grp[0]), site["lat"], site["lon"], site["h"])
-                    mr = c["sd_moon_umbral_deg"] / c["sd_sun_deg"]
-                jobs.append((len(jobs), grp, cal, r_sun_sp, mr, half))
-                grp = []
-            if r is not None:
-                grp.append(r)
+        jobs += _centre_jobs(centre_rows, len(jobs), ts, site, utc, cal, r_sun_sp, half)
         rep.info(f"{len(centre_rows)} annularity and contact frames -> {len(jobs) - n_partial_jobs} short stacks")
     yy_t, xx_t = np.indices((S, S), dtype=np.float32)
     rr_t = np.hypot(xx_t - cd, yy_t - cd)
@@ -547,21 +587,7 @@ def _partial_stacks(cal, centre_rows, comp, offset, partial, r_out, rep, site, t
             rep.progress(n + 1, len(jobs), "stacking partial phases", every_s=2)
             if not res["ok"]:
                 continue
-            fit = res["fit"]
-            t = _as_utc(res["cam_time"], offset)
-            s_ = fit["sun"]
-            sc = r_out / s_["r"]
-            D = view.D(t) * sc
-            # the photograph itself, normalised but not masked: its Moon is the real one
-            y = _tile_lum(res["stack"], fit)
-            tile = _warp_tile(y, view.D(t), sc, (s_["cx"], s_["cy"]), (cd, cd), S)
-            moon_v = None
-            if fit.get("moon"):
-                m_ = fit["moon"]
-                mv = np.array([cd, cd]) + D @ (np.array([m_["cx"], m_["cy"]]) - np.array([s_["cx"], s_["cy"]]))
-                moon_v = (float(mv[0]), float(mv[1]), float(m_["r"] * sc))
-            raw.append({"t": t, "tile": tile, "moon": moon_v, "frames": res["frames"], "real": True,
-                        "centre": res["idx"] >= n_partial_jobs})
+            raw.append(_stack_step(res, offset, view, r_out, cd, S, n_partial_jobs))
     raw.sort(key=lambda s: s["t"])
     steps = raw
 
@@ -1158,6 +1184,8 @@ def _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_til
     files, stats, timelines = [], {}, {}
     overlay = ts["overlay"]
     cache: dict = {}
+    frame = functools.partial(_frame_image, disc_frame=disc_frame, moon_alpha=moon_alpha, real_tot=real_tot,
+                              rendered_tile=rendered_tile, still=still, cache=cache)
     for version in versions:
         tl = stepping_timeline() if version == "stepping" else smooth_timeline()
         if not tl:
@@ -1167,54 +1195,13 @@ def _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_til
                          base.with_suffix(".gif") if ts["gif"] else None, int(ts["gif_width"]), int(ts["gif_fps"]),
                          (out / f"frames_{version}") if ts["frame_images"] else None)
         n_render = n_real = 0
-        timelines[version] = [{"t": t.isoformat(), "kind": kind,
-                               "frame_kind": payload.get("kind") if isinstance(payload, dict) and kind == "real_tot" else None,
-                               "w": round(payload["w"], 3) if isinstance(payload, dict) and "w" in payload else None,
-                               "frames": payload.get("frames") if isinstance(payload, dict) and kind == "step" else None,
-                               "photo_t": (payload.get("photo_t") or payload.get("t")).isoformat()
-                               if isinstance(payload, dict) and (payload.get("photo_t") or payload.get("t")) else None}
-                              for t, kind, payload in tl]
+        timelines[version] = [_timeline_entry(t, kind, payload) for t, kind, payload in tl]
         for i, (t, kind, payload) in enumerate(tl):
-            if kind == "real_tot":
-                imgs = []
-                for it_ in (payload["a"], payload["b"]):
-                    key = it_["key"]
-                    if key not in cache:
-                        cache[key] = cv2.imdecode(np.frombuffer(real_tot[key]["jpg"], np.uint8),
-                                                  cv2.IMREAD_COLOR).astype(np.float32)
-                        if len(cache) > 6:
-                            cache.pop(next(iter(cache)))
-                    imgs.append(cache[key])
-                w = payload["w"]
-                img8 = np.clip((1 - w) * imgs[0] + w * imgs[1] + 0.5, 0, 255).astype(np.uint8)
-                phase_kind = payload["kind"]
-                n_real += 1
-            elif kind == "still":
-                img8 = (np.clip(still, 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8)
-                phase_kind = "totality"
-            elif kind == "step":
-                img8 = (np.clip(disc_frame(payload["tile"], None), 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8)
-                phase_kind = "partial"
-                n_real += 1
-            elif kind == "blend":
-                w = payload["w"]
-                sa, sb = payload["a"], payload["b"]
-                if "sun_lin" in sa and "sun_lin" in sb:
-                    # dissolve the two photographs' Sun, with the Moon on its path at the
-                    # in-between time: across a gap between bursts the Moon has moved tens
-                    # of px, and blending the two photos would show both of its edges
-                    _d, _rm, a_ = moon_alpha(payload["t"])
-                    tile = (a_ * ((1 - w) * sa["sun_lin"] + w * sb["sun_lin"])) ** (1 / 2.2)
-                else:
-                    tile = (1 - w) * sa["tile"] + w * sb["tile"]
-                img8 = (np.clip(disc_frame(tile, None), 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8)
-                phase_kind = "partial"
-                n_real += 1
-            else:
-                tile, moon = rendered_tile(t)
-                img8 = (np.clip(disc_frame(tile, moon), 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8)
-                phase_kind = "partial"
+            img8, phase_kind = frame(t, kind, payload)
+            if kind == "render":
                 n_render += 1
+            elif kind != "still":
+                n_real += 1
             # photographs carry the time they were taken; rendered frames the clock's time
             t_lab = payload["t"] if isinstance(payload, dict) and "t" in payload else t   # blends: their own time
             info = {"time": view.local(t_lab).strftime("%H:%M:%S") if site else t_lab.strftime("%H:%M:%S") + " (camera)",
@@ -1232,6 +1219,59 @@ def _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_til
         rep.info(f"{version}: {len(tl)} frames ({len(tl) / fps:.1f} s), "
                  f"{n_render} rendered between bursts; MP4 {sink.codec}")
     return files, stats, timelines
+
+
+def _timeline_entry(t, kind: str, payload) -> dict:
+    """One timeline step as timelapse.json lists it."""
+    d = payload if isinstance(payload, dict) else {}
+    photo_t = d.get("photo_t") or d.get("t")
+    return {"t": t.isoformat(), "kind": kind,
+            "frame_kind": d.get("kind") if kind == "real_tot" else None,
+            "w": round(d["w"], 3) if "w" in d else None,
+            "frames": d.get("frames") if kind == "step" else None,
+            "photo_t": photo_t.isoformat() if photo_t else None}
+
+
+def _to8(img) -> np.ndarray:
+    """A 0-1 RGB float image as 8-bit BGR for the video."""
+    return (np.clip(img, 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8)
+
+
+def _frame_image(t, kind: str, payload, *, disc_frame, moon_alpha, real_tot, rendered_tile, still,
+                 cache: dict) -> tuple[np.ndarray, str]:
+    """One video frame (8-bit BGR) and the phase its label names: a totality photograph (or a
+    dissolve between two), the totality still, a photographed partial step, a dissolve between two
+    partial photographs, or a rendered frame between bursts."""
+    if kind == "real_tot":
+        imgs = []
+        for it_ in (payload["a"], payload["b"]):
+            key = it_["key"]
+            if key not in cache:
+                cache[key] = cv2.imdecode(np.frombuffer(real_tot[key]["jpg"], np.uint8),
+                                          cv2.IMREAD_COLOR).astype(np.float32)
+                if len(cache) > 6:
+                    cache.pop(next(iter(cache)))
+            imgs.append(cache[key])
+        w = payload["w"]
+        return np.clip((1 - w) * imgs[0] + w * imgs[1] + 0.5, 0, 255).astype(np.uint8), payload["kind"]
+    if kind == "still":
+        return _to8(still), "totality"
+    if kind == "step":
+        return _to8(disc_frame(payload["tile"], None)), "partial"
+    if kind == "blend":
+        w = payload["w"]
+        sa, sb = payload["a"], payload["b"]
+        if "sun_lin" in sa and "sun_lin" in sb:
+            # dissolve the two photographs' Sun, with the Moon on its path at the
+            # in-between time: across a gap between bursts the Moon has moved tens
+            # of px, and blending the two photos would show both of its edges
+            _d, _rm, a_ = moon_alpha(payload["t"])
+            tile = (a_ * ((1 - w) * sa["sun_lin"] + w * sb["sun_lin"])) ** (1 / 2.2)
+        else:
+            tile = (1 - w) * sa["tile"] + w * sb["tile"]
+        return _to8(disc_frame(tile, None)), "partial"
+    tile, moon = rendered_tile(t)
+    return _to8(disc_frame(tile, moon)), "partial"
 
 
 def _timed_rows(session_out: Path) -> dict:

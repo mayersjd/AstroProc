@@ -175,38 +175,63 @@ def run_calibrate(manifest: Path, out: Path, settings: dict, reporter=None) -> d
         rep.warning("no bias, dark or flat frames in the manifest; lights will use the camera black level")
     workers = worker_count("master", sensor_pixels(rows), cs["workers"], rep=rep) if jobs else 1
     entries: list[dict] = []
-
-    def run_batch(batch: list[MasterJob], label: str):
-        total = len(batch)
-        if not total:
-            return
-        bias_by_iso = {e["iso"]: e["file"] for e in entries if e["kind"] == "bias"}
-        done = 0
-        with worker_pool(max_workers=min(workers, total)) as pool:
-            futs = {pool.submit(_build_job, j, str(cal), cs["clip_sigma"],
-                                bias_by_iso.get(j.iso), cs["flat_min_level"]): (i, j) for i, j in enumerate(batch)}
-            got: dict[int, object] = {}
-            for fut in as_completed(futs):
-                i, j = futs[fut]
-                try:
-                    got[i] = fut.result()
-                except Exception as e:  # noqa: BLE001
-                    got[i] = e
-                done += 1
-                rep.progress(done, total, f"{label}: {j.name}", every_s=0)
-        for i, j in enumerate(batch):            # in the batch's order, not the workers'
-            r = got.get(i)
-            if isinstance(r, Exception):
-                rep.warning(f"{j.name}: failed ({r})")
-            elif r is not None:
-                entries.append(r)
-
     rep.info(f"{len(jobs)} masters to build from "
              f"{sum(len(j.paths) for j in jobs)} frames (max {cs['max_frames']} per master)")
-    run_batch([j for j in jobs if j.kind in ("bias", "dark")], "bias/dark")
-    run_batch([j for j in jobs if j.kind == "flat"], "flat")
+    _build_batch([j for j in jobs if j.kind in ("bias", "dark")], "bias/dark", entries, cal, cs, workers, rep)
+    _build_batch([j for j in jobs if j.kind == "flat"], "flat", entries, cal, cs, workers, rep)
+    _hot_pixels(entries, cal)
 
-    # hot pixels: from the longest dark at each ISO, relative to that ISO's bias
+    entries.sort(key=lambda e: ({"bias": 0, "dark": 1, "flat": 2}[e["kind"]], e["iso"], e["exposure_s"] or 0))
+    index = {"version": 1, "masters": entries}
+    with open(cal / "calibration.json", "w", encoding="utf-8") as fh:
+        json.dump(index, fh, indent=2)
+
+    plan = _light_plan(rows, cal, cs, rep)
+    if not any(e["kind"] == "flat" for e in entries):
+        rep.warning("no flats: vignetting and dust will not be corrected")
+    check = flat_check(entries, rows, cal, plan, rep)
+
+    summary = {"status": "ok", "masters": len(entries),
+               "by_kind": {k: sum(e["kind"] == k for e in entries) for k in ("bias", "dark", "flat")},
+               "plan": plan, "calibration_check": check, "outputs": {"calibration": str(cal / "calibration.json"),
+                                         "previews": str(cal / "previews")}}
+    with open(cal / "plan.json", "w", encoding="utf-8") as fh:
+        json.dump(summary, fh, indent=2)
+    return summary
+
+
+def _build_batch(batch: list[MasterJob], label: str, entries: list[dict], cal: Path, cs: dict,
+                 workers: int, rep) -> None:
+    """Build one batch of masters in parallel, adding each built one to `entries` in the batch's
+    order (a master that fails is a warning). Flats use the biases already in `entries`."""
+    total = len(batch)
+    if not total:
+        return
+    bias_by_iso = {e["iso"]: e["file"] for e in entries if e["kind"] == "bias"}
+    done = 0
+    with worker_pool(max_workers=min(workers, total)) as pool:
+        futs = {pool.submit(_build_job, j, str(cal), cs["clip_sigma"],
+                            bias_by_iso.get(j.iso), cs["flat_min_level"]): (i, j) for i, j in enumerate(batch)}
+        got: dict[int, object] = {}
+        for fut in as_completed(futs):
+            i, j = futs[fut]
+            try:
+                got[i] = fut.result()
+            except Exception as e:  # noqa: BLE001
+                got[i] = e
+            done += 1
+            rep.progress(done, total, f"{label}: {j.name}", every_s=0)
+    for i, j in enumerate(batch):            # in the batch's order, not the workers'
+        r = got.get(i)
+        if isinstance(r, Exception):
+            rep.warning(f"{j.name}: failed ({r})")
+        elif r is not None:
+            entries.append(r)
+
+
+def _hot_pixels(entries: list[dict], cal: Path) -> None:
+    """Hot pixels: from the longest dark at each ISO, relative to that ISO's bias, saved beside the
+    masters and counted on that dark's entry."""
     for e in entries:
         e.setdefault("hot_pixels", None)
     for iso in sorted({e["iso"] for e in entries if e["kind"] == "dark"}):
@@ -222,12 +247,9 @@ def run_calibrate(manifest: Path, out: Path, settings: dict, reporter=None) -> d
             darks[-1]["hot_pixels"] = int(hot.sum())
             darks[-1]["hot_file"] = f"hot_ISO{iso}.npy"
 
-    entries.sort(key=lambda e: ({"bias": 0, "dark": 1, "flat": 2}[e["kind"]], e["iso"], e["exposure_s"] or 0))
-    index = {"version": 1, "masters": entries}
-    with open(cal / "calibration.json", "w", encoding="utf-8") as fh:
-        json.dump(index, fh, indent=2)
 
-    # what each light group will get
+def _light_plan(rows: list[dict], cal: Path, cs: dict, rep) -> list[dict]:
+    """What each light group will get: its dark (or bias, or black level) and flat."""
     calib = Calibrator(cal, dark_tolerance=cs["dark_exposure_tolerance"], flat_iso_match=cs["flat_iso_match"])
     light_groups = sorted({(int(_f(r["iso"], 0)), _f(r["exposure_s"]), r["cls"]) for r in rows
                            if r.get("cls") in ("partial", "contact", "totality", "annular", "lunar")},
@@ -238,17 +260,7 @@ def run_calibrate(manifest: Path, out: Path, settings: dict, reporter=None) -> d
         plan.append({"class": cls, "iso": iso, "exposure_s": exp, **p})
         if p["dark"] != "matched dark":
             rep.info(f"{cls} ISO{iso} {exp:g}s: {p['dark']}" + (f", flat: {p['flat']}" if p["flat"] else ""))
-    if not any(e["kind"] == "flat" for e in entries):
-        rep.warning("no flats: vignetting and dust will not be corrected")
-    check = flat_check(entries, rows, cal, plan, rep)
-
-    summary = {"status": "ok", "masters": len(entries),
-               "by_kind": {k: sum(e["kind"] == k for e in entries) for k in ("bias", "dark", "flat")},
-               "plan": plan, "calibration_check": check, "outputs": {"calibration": str(cal / "calibration.json"),
-                                         "previews": str(cal / "previews")}}
-    with open(cal / "plan.json", "w", encoding="utf-8") as fh:
-        json.dump(summary, fh, indent=2)
-    return summary
+    return plan
 
 
 def _median_day(rows: list[dict]) -> str | None:
