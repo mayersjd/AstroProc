@@ -59,3 +59,12 @@ def test_bursts_copied_together_stay_apart(tmp_path):
         assert [c["n_frames"] for c in cat["captures"]] == [8, 8], folder
         starts = sorted(c["start_utc"] for c in cat["captures"])
         assert [s[14:16] for s in starts] == ["00", "10"], folder
+
+
+def test_a_photo_without_a_date_goes_through_the_inventory(tmp_path):
+    """The reader's note that a time is only the file's date is no field of a frame: a deep-sky run crashed on it when
+    it made the frames again from the workers' answers (#1045)."""
+    readers.install()
+    values, _small = frames.process_file(str(_jpeg(tmp_path / "a.jpg")))
+    assert "timestamp_from" not in values
+    assert frames.Frame(**values).timestamp.startswith("2026-01-12")

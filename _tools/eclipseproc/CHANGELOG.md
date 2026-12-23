@@ -2,6 +2,11 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.19.1
+
+- Faintly exposed flats no longer tint the pictures red (a fix in astrocore's flats).
+**Results change:** the colours of pictures calibrated with faint flats. Run again from the calibrate stage.
+
 ## 1.19.0
 
 - **Fix** ([#1012](https://github.com/mayersjd/AstroProc/issues/1012)): the timelapse no longer leaves out diamond-ring
