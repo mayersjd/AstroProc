@@ -345,6 +345,49 @@ def check_limb_noise() -> None:
         assert d.mean() < 0.05 and np.percentile(d, 99) < 0.15, name
 
 
+def check_contact_look() -> None:
+    """Contact frames at two exposures 40 times apart, with a red prominence and a bead: in the short one the
+    Moon and sky are dark and grey, not coloured noise (#960), and the inner corona shows; in both, what is
+    far above the noise keeps its colour, and in the long one its brightness too."""
+    rng = np.random.default_rng(960)
+    h, w, c, rm = 700, 800, (400.0, 350.0), 180.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    corona = np.where(r < rm, 0.0, 1200.0 * (np.maximum(r, rm) / rm) ** -6.0)
+    prom = np.hypot(xx - c[0], yy - (c[1] - rm - 3)) < 7
+    bead = np.hypot(xx - c[0] - rm, yy - c[1]) < 2.5
+    scene = np.repeat(corona[..., None], 3, -1)
+    scene[prom] = (9000.0, 3000.0, 3600.0)
+    scene[bead] = 40000.0
+    wb = np.array([2.2, 1.0, 1.4])                             # white balance raises the noise of red and blue
+    lift = 1 + 1.5 * (r / r.max()) ** 2                        # and the flat raises it toward the corners
+
+    def old(rgb):
+        lc = render.im.luminance(np.maximum(rgb, 0))
+        l0 = np.percentile(lc, 70)
+        y = np.arcsinh(lc / l0) / np.arcsinh(max(np.percentile(lc, 99.99), 10 * l0) / l0)
+        return render.colorize(np.maximum(rgb, 0), np.clip(y, 0, 1))
+    moon, sky = r < 0.9 * rm, r > 1.9 * rm
+    core, near = np.hypot(xx - c[0], yy - (c[1] - rm - 3)) < 4, (r > 1.02 * rm) & (r < 1.06 * rm)
+    for name, t in (("short", 1 / 40), ("long", 1.0)):
+        rgb = (scene * t + rng.normal(0, 8, scene.shape) * wb * lift[..., None]).astype(np.float32)
+        new, before = render.contact_look(rgb), old(rgb)
+        noise = {k: (float(p_[moon].std()), float((p_[sky].max(-1) - p_[sky].min(-1)).mean()))
+                 for k, p_ in (("before", before), ("now", new))}
+        red = float(np.median(new[core][:, 0] / new[core][:, 1]))
+        print(f"contact picture, {name} exposure: spread on the Moon {noise['before'][0]:.3f} -> {noise['now'][0]:.3f}, "
+              f"colour of the sky {noise['before'][1]:.3f} -> {noise['now'][1]:.3f}; corona at the limb "
+              f"{new[near].mean():.2f}, prominence red/green {red:.2f} (true 3)")
+        assert noise["now"][0] < 0.03 and noise["now"][1] < 0.03, (name, noise)
+        assert new[near].mean() > new[moon].mean() + 0.2, name
+        assert abs(red / 3 - 1) < 0.1, (name, red)
+        if name == "long":
+            assert np.abs(new - before)[core | near].max() < 0.02
+            assert np.abs(new - before)[np.hypot(xx - c[0] - rm, yy - c[1]) < 1.5].max() < 0.02
+        else:
+            assert noise["before"][0] > 0.1, "the scene should show the fault with the old stretch"
+
+
 def main() -> int:
     checks = [(n, f) for n, f in sorted(globals().items()) if n.startswith("check_") and callable(f)]
     for name, fn in checks:

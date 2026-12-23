@@ -832,6 +832,54 @@ def moon_earthshine(img, center, r, layer) -> np.ndarray:
 
 # --------------------------------------------------------------------------- contacts
 
+CONTACT_KNEE = 3.0            # the stretch's knee is at least this many times the noise of a pixel
+CONTACT_SNR = (1.5, 5.0)      # signal-to-noise around a pixel between which its own detail and colour come in
+CONTACT_BLUR = 3.0            # px: the blur of what lies under the noise; it divides the noise by about 11
+
+
+def local_noise(lum: np.ndarray, block: int = 16) -> np.ndarray:
+    """The noise of a pixel across a frame (it grows toward the corners, where the flat lifts it): the robust
+    median of the pixel-scale residual in blocks, the median of 5 x 5 blocks (so a limb isn't taken for
+    noise), interpolated."""
+    h, w = lum.shape
+    hb, wb = h // block, w // block
+    d = np.abs(lum - cv2.GaussianBlur(lum, (0, 0), 1.0))[:hb * block, :wb * block]
+    sig = np.median(d.reshape(hb, block, wb, block).transpose(0, 2, 1, 3).reshape(hb, wb, -1), axis=-1) / _hp_unit()
+    sig = ndimage.median_filter(sig, size=5, mode="nearest").astype(np.float32)
+    return cv2.resize(sig, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def contact_look(rgb: np.ndarray) -> np.ndarray:
+    """One contact frame as a picture: arcsinh stretch, white-balanced linear RGB in.
+
+    The stretch's knee is the brightness of the faint corona (the 70th percentile), but not below
+    CONTACT_KNEE times the noise of a pixel: in a very short exposure most of the frame has less light than
+    noise, and a knee down there lifted the noise to the middle of the scale (#960). Where the light is
+    under the noise it is drawn grey and smoothed; the limb, the beads, the prominences and the inner corona
+    are far above it and stay as they are."""
+    lum = im.luminance(rgb).astype(np.float32)
+    noise = 0.0
+    if min(lum.shape) >= 80:                                  # 5 blocks
+        sig = local_noise(lum)
+        noise = float(np.median(sig))
+    if noise > 0:
+        sig = np.maximum(sig, 0.5 * noise)
+        lo, hi = CONTACT_SNR
+        # around the pixel; and the pixel itself when it is far above the noise (a bead, a prominence)
+        snr = np.maximum(cv2.GaussianBlur(lum, (0, 0), 8.0) / sig,
+                         cv2.GaussianBlur(lum, (0, 0), 1.0) / sig - lo)
+        own = _smooth01((snr - lo) / (hi - lo)).astype(np.float32)[..., None]
+        faint = np.maximum(cv2.GaussianBlur(lum, (0, 0), CONTACT_BLUR), 0)[..., None]
+        rgb = own * rgb + (1 - own) * faint
+        del own, faint, snr, sig
+    crop = np.maximum(rgb, 0)
+    lc = im.luminance(crop)
+    l0 = max(float(np.percentile(lc, 70)), CONTACT_KNEE * noise, 1e-9)
+    lmax = max(float(np.percentile(lc, 99.99)), 10 * l0)
+    y = np.clip(np.arcsinh(lc / l0) / np.arcsinh(lmax / l0), 0, 1)
+    return colorize(crop, y, 1.0)
+
+
 def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: float, rep) -> dict:
     from .hdr import _f, load_calibrated
     if not src["runs"]:
@@ -873,12 +921,7 @@ def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: f
             y0, x0 = int(cy) - half, int(cx) - half
             ys = slice(max(0, y0), min(lum.shape[0], y0 + 2 * half))
             xs = slice(max(0, x0), min(lum.shape[1], x0 + 2 * half))
-            crop = np.maximum(rgb[ys, xs], 0)
-            lc = im.luminance(crop)
-            l0 = max(float(np.percentile(lc, 70)), 1e-9)
-            lmax = max(float(np.percentile(lc, 99.99)), 10 * l0)
-            y = np.clip(np.arcsinh(lc / l0) / np.arcsinh(lmax / l0), 0, 1)
-            tile = colorize(crop, y, 1.0)
+            tile = contact_look(rgb[ys, xs])
             sharp = _f(row.get("sharpness"), 0.0)
             if sharp > best_sharp:
                 best, best_sharp = tile, sharp
