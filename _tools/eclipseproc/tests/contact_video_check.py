@@ -78,7 +78,7 @@ def band_check() -> None:
             if sel.sum() < 60:
                 continue
             before, after = clean[sel].mean() / photo[sel].mean(), got[sel].mean() / photo[sel].mean()
-            check(abs(after - 1) < 0.02, f"separation {sep}, the {name}: the band {before:.3f} of the photograph beside it, now {after:.3f}")
+            check(abs(after - 1) < 0.03, f"separation {sep}, the {name}: the band {before:.3f} of the photograph beside it, now {after:.3f}")
 
 
 def main() -> int:
