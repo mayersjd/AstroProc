@@ -92,7 +92,7 @@ def _num(v) -> float | None:
 def prepare(out: Path, source, choice: str | None, confirmed: bool, rep=None) -> dict:
     """Work out (and record in gear.json) the session's gear and what disagrees with the frames' EXIF."""
     gear_module()                              # astrocore new enough, or a RuntimeError saying what to do
-    return GF.prepare(out, _lights(out), source, choice, confirmed, rep, whole="session", with_camera=True,
+    return GF.prepare(out, _lights(out), source, choice, confirmed, rep, whole="session", with_camera=True, tool="eclipseproc",
                       no_setups_note="no gear setups yet (AstroProc's Gear tab): the pixel size comes from the "
                                      "built-in camera list and the focal length from EXIF; the image scale is still "
                                      "measured from the eclipse")
@@ -404,7 +404,7 @@ def mirror_check(out: Path, info: dict) -> tuple[list[str], list[str]]:
 # --------------------------------------------------------------------------- record
 
 def write(out: Path, info: dict) -> None:
-    GF.write(out, info)
+    GF.write(out, info, "eclipseproc")
 
 
 def read(out: Path) -> dict:

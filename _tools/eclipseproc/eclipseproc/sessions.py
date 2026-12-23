@@ -439,8 +439,10 @@ def write_session_info(s: Session, tool: str, version: str, reused: dict | None 
 
 
 def record_gear(out: Path, gear: dict) -> None:
-    """The gear check's outcome in session.json (the full record is gear.json)."""
-    record_session(out, "gear", gear)
+    """The gear check's outcome in session.json, in gear.json's layout (astrocore.gearrecord; the full
+    record is gear.json)."""
+    from astrocore import gearrecord
+    record_session(out, "gear", gearrecord.from_check("eclipseproc", gear))
 
 
 def record_session(out: Path, key: str, value) -> None:

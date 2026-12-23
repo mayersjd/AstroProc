@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 import _spawn  # noqa: E402  (stand-in readers in every worker)
 from eclipseproc import cli, gearcheck  # noqa: E402
+from astrocore import gearrecord  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
 
 ALBQ = dict(lat=35.09168, lon=-106.65566, h=1520.0)
@@ -114,7 +115,7 @@ def solar(td: Path) -> None:
     code, ev = run_cli(["inventory", "--root", str(lib), "--json", "--workers", "4"] + site)
     assert code == 0, [e for e in ev if e["event"] in ("error", "review_needed")]
     out = Path(next(e for e in ev if e["event"] == "session_start")["out"])
-    g = json.loads((out / "gear.json").read_text())
+    g = gearrecord.to_check(json.loads((out / "gear.json").read_text()))
     m = g["measured"][0]
     print(f"  auto: '{g['setup']}' ({g['how']}), {g['focal_mm']} mm; measured from {m['from']}: "
           f"{m['implied_focal_mm']} mm (off {m['scale_off'] * 100:+.1f}%)")
@@ -122,7 +123,7 @@ def solar(td: Path) -> None:
     assert abs(m["implied_focal_mm"] / scope - 1) < 0.02 and abs(m["scale_off"]) < 0.02, m
     summ = json.loads((out / "summary.json").read_text())
     assert abs(summ["plate_scale"]["focal_length_mm_est"] / scope - 1) < 0.02, summ["plate_scale"]
-    assert json.loads((out / "session.json").read_text())["gear"]["setup"] == "Scope"
+    assert gearrecord.capture(json.loads((out / "session.json").read_text())["gear"])["setup"] == "Scope"
     assert not any(e["event"] == "review_needed" for e in ev)
 
     # 2. the reducer setup: paused after the inventory, with the implied focal length
@@ -141,7 +142,7 @@ def solar(td: Path) -> None:
     assert [e for e in ev if e["event"] == "session_done"][0]["status"] == "paused"
     assert not any(e["event"] == "stage_start" and e["stage"] == "calibrate" for e in ev)
     out2 = Path(next(e for e in ev if e["event"] == "session_start")["out"])
-    g2 = json.loads((out2 / "gear.json").read_text())
+    g2 = gearrecord.to_check(json.loads((out2 / "gear.json").read_text()))
     assert g2["setup"] == "Scope + reducer" and g2["mismatches"] and not g2["confirmed"]
 
     # 3. EXIF checks, on the first folder's manifest
@@ -169,7 +170,7 @@ def solar(td: Path) -> None:
     assert code == 0 and not any(e["event"] == "review_needed" for e in ev)
     assert any("no gear setups yet" in x for x in messages(ev, "info")), messages(ev, "info")
     out3 = Path(next(e for e in ev if e["event"] == "session_start")["out"])
-    g = json.loads((out3 / "gear.json").read_text())
+    g = gearrecord.to_check(json.loads((out3 / "gear.json").read_text()))
     assert g["setup"] is None and g["pixel_um"] == PIXEL and abs(g["measured"][0]["implied_focal_mm"] / scope - 1) < 0.02
     print(f"  no gear file: runs; measured {g['measured'][0]['implied_focal_mm']} mm with the built-in pixel size")
 
@@ -219,7 +220,7 @@ def lunar(td: Path) -> None:
     assert done == ["inventory", "calibrate", "hdr"], done
     assert "after hdr" in msg and "the Moon's radius" in msg and "--from composite" in msg, msg
     out = Path(next(e for e in ev if e["event"] == "session_start")["out"])
-    g = json.loads((out / "gear.json").read_text())
+    g = gearrecord.to_check(json.loads((out / "gear.json").read_text()))
     m = g["measured"][-1]
     assert abs(m["implied_focal_mm"] / scope - 1) < 0.02 and m["scale_off"] < -0.3, m
 
@@ -231,7 +232,7 @@ def lunar(td: Path) -> None:
     print(f"  continued with --gear-confirmed: stages {done}, same folder {out2 == out}")
     assert code == 0 and done == ["composite", "timelapse"] and out2 == out, (code, done, out2)
     assert any("(confirmed)" in x for x in messages(ev))
-    g = json.loads((out / "gear.json").read_text())
+    g = gearrecord.to_check(json.loads((out / "gear.json").read_text()))
     assert g["confirmed"] and json.loads((out / "session.json").read_text())["gear"]["confirmed"]
     folders_before = sorted(p.name for p in out.parent.iterdir())
 

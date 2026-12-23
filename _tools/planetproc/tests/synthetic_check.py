@@ -35,6 +35,7 @@ NO_GEAR = Path(tempfile.gettempdir()) / "planetproc_test_no_astro_gear.json"
 os.environ["ASTRO_GEAR"] = str(NO_GEAR)
 os.environ["PLANETPROC_OFFLINE"] = "1"
 from planetproc import __version__  # noqa: E402
+from astrocore import gearrecord  # noqa: E402
 from astrocore import untouched  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 
@@ -263,7 +264,7 @@ def gear_checks(tmp: Path) -> None:
     check(m is not None and 780 <= int(m.group(1)) <= 950, f"gear: implied focal length ~860 mm ({m and m.group(1)})")
     sess = json.loads((newest(out / jup_ok) / "session.json").read_text()) \
         if (newest(out / jup_ok) / "session.json").exists() else {}
-    gj = sess.get("gear") or {}
+    gj = gearrecord.capture(sess.get("gear")) or {}
     check(gj.get("setup") == "Mak + Barlow" and gj.get("how") == "camera locked" and gj.get("disc_check") == "ok"
           and abs(gj.get("scale_off", 1)) < 0.06 and not gj.get("mismatches"),
           f"gear: the matching capture ran, session.json records the check "
@@ -279,7 +280,7 @@ def gear_checks(tmp: Path) -> None:
     ss = [e["session"] for e in ev if e["event"] == "session_start"]
     check(r.returncode == 0 and sorted(ss) == sorted([jup_bare, mars]),
           f"gear: --gear-confirmed processes only the held captures ({r.returncode}, {ss}) {r.stderr[-300:]}")
-    gb = json.loads((newest(out / jup_bare) / "session.json").read_text()).get("gear", {}) \
+    gb = gearrecord.capture(json.loads((newest(out / jup_bare) / "session.json").read_text()).get("gear")) or {} \
         if (newest(out / jup_bare) / "session.json").exists() else {}
     check(gb.get("confirmed") is True and gb.get("setup") == "Mak bare" and gb.get("how") == "folder" and
           any("effective focal length" in x for x in gb.get("mismatches", [])),

@@ -24,6 +24,7 @@ sys.path.insert(0, str(HERE))
 os.environ["ASTRO_GEAR"] = str(Path(tempfile.mkdtemp(prefix="dsp_gear_")) / "no_astro_gear.json")
 
 import synthetic_check as S  # noqa: E402
+from astrocore import gearrecord  # noqa: E402
 
 FAILS: list[str] = []
 NIGHT = "2024-01-13"
@@ -206,7 +207,7 @@ def main() -> int:
         code, ev = run_json(["inventory", *base])
         check(code == 0, f"inventory with matching gear does not pause (exit {code})")
         n2 = S.first_run(n2b)
-        g = json.loads((n2 / "gear.json").read_text())
+        g = gearrecord.to_check(json.loads((n2 / "gear.json").read_text()))
         check(g["groups"]["300mm_ISO800_60s"]["setup"] == "Test 300 mm lens",
               f"light group -> 'Test 300 mm lens' ({g['groups']})")
         sj = json.loads((n2 / "session.json").read_text())
@@ -234,7 +235,7 @@ def main() -> int:
         check(rep.get("gear_setup") == "Test scope" and abs(rep["image_scale_arcsec_px"] - 0.619) < 0.002,
               f"stack report: gear setup and image scale from it ({rep.get('gear_setup')}, "
               f"{rep.get('image_scale_arcsec_px')}\"/px, {rep.get('focal_mm')} mm)")
-        g = json.loads((latest / "gear.json").read_text())
+        g = gearrecord.to_check(json.loads((latest / "gear.json").read_text()))
         check(g["confirmed"] is True, "gear.json: confirmed")
         t_stacks = (latest / "stacks" / "stacks.csv").stat().st_mtime
 
@@ -257,7 +258,7 @@ def main() -> int:
         check("about 1250 mm" in rt and "--from integrate" in rt and "--gear-confirmed" in rt,
               f"with the implied focal length and the command to continue: {rt[:260]}")
         newest = run_folders(n2b)[-1]
-        g = json.loads((newest / "gear.json").read_text())
+        g = gearrecord.to_check(json.loads((newest / "gear.json").read_text()))
         e = g["groups"]["300mm_ISO800_60s"]
         check(e.get("implied_focal_mm") == 1250 and e.get("scale_check") == "disagrees" and not g["confirmed"],
               f"gear.json records the measurement ({e.get('implied_focal_mm')} mm, {e.get('scale_check')})")

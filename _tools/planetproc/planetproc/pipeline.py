@@ -22,7 +22,7 @@ from astrocore.lucky import flats as lflats
 from . import catalog as catmod
 from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, identify, post, reference, report, runs, stack
 from . import stacknoise
-from astrocore import cover
+from astrocore import cover, gearrecord
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sidebyside, sources
 from .config import non_defaults, planet_profile
@@ -491,12 +491,13 @@ def _finish(result, out, t0, rec=None, cfg=None, reused=None):
     result["elapsed_s"] = round(time.time() - t0, 1)
     result.pop("_image", None)
     result["images"] = [str(Path(out) / f) for f in IMAGE_FILES if (Path(out) / f).exists()]
-    write_json(Path(out) / "report.json", {k: v for k, v in result.items() if not k.startswith("_")})
+    disk = gearrecord.on_disk(result, TOOL)
+    write_json(Path(out) / "report.json", disk)
     if rec is not None:
         extra = {"status": result.get("status"), "previous": result.get("previous"),
                  "settings": non_defaults(cfg) if cfg else {}}
-        if result.get("gear") is not None:
-            extra["gear"] = result["gear"]
+        if disk.get("gear") is not None:
+            extra["gear"] = disk["gear"]
         runs.write_session_info(out, rec, TOOL, __version__, ["process"], reused, extra)
     return result
 
@@ -1167,8 +1168,8 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
         planet = res["planet"]
     scale = float(lin.get("scale") or 1.0)
     measure_noise, estimated = _noise_for_finish(noise, a, prog)
-    optics = optics_of(res.get("gear"), res.get("start_utc") or res.get("date"), planet, res.get("start_utc"),
-                       res.get("duration_s"))
+    optics = optics_of(gearrecord.capture(res.get("gear")), res.get("start_utc") or res.get("date"), planet,
+                       res.get("start_utc"), res.get("duration_s"))
     final, rep = post.process(a, measure_noise, planet_profile(cfg, planet), cfg, scale, prog.log,
                               lossy=bool(lin.get("lossy")), planet=planet,
                               optics=dict(optics, rgb_shift_before=lin.get("rgb_shift_before")))

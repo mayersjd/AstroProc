@@ -31,7 +31,7 @@ scale_check      a measured image scale against the expected: recorded, and a me
                  a pending setup first)
 drift            the change of focal length over a session, 5th to 95th percentile (a trend, not
                  one odd frame)
-write, read      gear.json in a run folder
+write, read      gear.json in a run folder, in the one layout of astrocore.gearrecord
 
 Messages and records are the ones the three tools wrote before, so AstroProc reads them unchanged.
 """
@@ -309,7 +309,7 @@ def drift(values) -> tuple[float, float, float]:
 
 
 def prepare(out, lights: list[dict], folder, choice: str | None, confirmed: bool, rep=None, *,
-            whole: str = "night", no_setups_note: str = "", with_camera: bool = False) -> dict:
+            whole: str = "night", no_setups_note: str = "", with_camera: bool = False, tool: str = "") -> dict:
     """Work out (and record in out/gear.json) the gear of a night's or session's frames (`lights`,
     manifest rows with `camera` and `focal_mm`) and what disagrees with them: the setup chosen for
     the run, else the one the frames match (`folder` breaks ties; `whole` names the batch in the
@@ -319,7 +319,7 @@ def prepare(out, lights: list[dict], folder, choice: str | None, confirmed: bool
 
     with_camera: the record also names the camera (the built-in list's name when there is no setup)
     and has an empty "measured" list, and "mirrored" stays None until it is known (eclipseproc's
-    record); otherwise "mirrored" is a bool (cometproc's)."""
+    record); otherwise "mirrored" is a bool (cometproc's). tool: the tool, named in gear.json."""
     choice = choice_of(choice)
     g, read_error = load_gear()
     combos = Counter((r.get("camera") or "", focal(r.get("focal_mm"))) for r in lights)
@@ -329,7 +329,7 @@ def prepare(out, lights: list[dict], folder, choice: str | None, confirmed: bool
     setup = _find_setup(info, g, choice, combos, folder, whole, with_camera, rep, no_setups_note)
     set_zoom(setup, combos)
     _fill_gear(info, setup, combos, with_camera)
-    write(out, info)
+    write(out, info, tool)
     return info
 
 
@@ -412,16 +412,20 @@ def summary(info: dict, measured_from: str = "", more=None) -> str:
     return "gear: no setup (" + (info.get("how") or "none matched") + ")"
 
 
-def write(out, info: dict) -> None:
+def write(out, info: dict, tool: str = "") -> None:
+    """gear.json in the one layout every tool writes (astrocore.gearrecord, #335)."""
+    from . import gearrecord
     from .events import write_json
-    write_json(Path(out) / GEAR_JSON, info)
+    write_json(Path(out) / GEAR_JSON, gearrecord.from_check(tool, info))
 
 
 def read(out) -> dict:
+    """gear.json back in the shape the tool keeps while it runs (a file from before #335 as it was)."""
+    from . import gearrecord
     p = Path(out) / GEAR_JSON
     if not p.exists():
         return {}
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        return gearrecord.to_check(json.loads(p.read_text(encoding="utf-8")))
+    except (OSError, json.JSONDecodeError, AttributeError):
         return {}

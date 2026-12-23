@@ -1,0 +1,124 @@
+"""The gear check's one record layout (astrocore.gearrecord, #335): written the same by every tool, read back in
+each tool's own working shape, and older runs' shapes read as the same layout."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from astrocore import gearframes as GF
+from astrocore import gearrecord as R
+
+FLAT = {"choice": "auto", "confirmed": False, "setup": "Mak", "how": "camera's locked telescope setup",
+        "camera": "ZWO ASI224MC", "pixel_um": 3.75, "focal_mm": 1250.0, "mirrored": False, "accessories": [],
+        "expected_scale_arcsec_px": 0.619, "mismatches": ["the capture says Canon EOS 6D"],
+        "measured_scale_arcsec_px": 0.62, "file": "/data/astro/astro_gear.json"}
+GROUPS = {"choice": "auto", "confirmed": True, "paused_after": "inventory", "file": "/data/astro/astro_gear.json",
+          "note": "no gear setups yet",
+          "mismatches": ["300mm: no setup for 300 mm", "no setup for 300 mm"],
+          "groups": {"300mm": {"setup": None, "how": "none matched", "mismatches": ["no setup for 300 mm"],
+                               "frames": [{"camera": "Cam", "lens_focal_mm": 300.0, "count": 8}]},
+                     "50mm": {"setup": "50 mm lens", "how": "lens focal length", "mismatches": []}}}
+
+
+def test_flat_check_round_trips():
+    rec = R.from_check("planetproc", FLAT)
+    assert R.is_record(rec) and rec["format"] == R.FORMAT and rec["tool"] == "planetproc"
+    assert list(rec["groups"]) == [R.ALL] and rec["choice"] == "auto" and rec["confirmed"] is False
+    assert "choice" not in rec["groups"][R.ALL] and rec["groups"][R.ALL]["setup"] == "Mak"
+    assert rec["mismatches"] == FLAT["mismatches"] and R.first(rec)["focal_mm"] == 1250.0
+    assert R.to_check(rec) == FLAT
+
+
+def test_grouped_check_round_trips():
+    rec = R.from_check("deepskyproc", GROUPS)
+    assert list(rec["groups"]) == ["300mm", "50mm"] and rec["paused_after"] == "inventory"
+    assert rec["mismatches"] == GROUPS["mismatches"] and rec["confirmed"] is True
+    assert R.to_check(rec) == GROUPS
+    assert [n for n, _e in R.entries(rec)] == ["300mm", "50mm"]
+
+
+def test_mismatches_default_to_the_groups_each_once():
+    rec = R.record("x", {"a": {"mismatches": ["m1", "m2"]}, "b": {"mismatches": ["m2", "m3"]}})
+    assert rec["mismatches"] == ["m1", "m2", "m3"]
+
+
+def test_older_shapes_read_as_the_layout():
+    assert R.read(FLAT) == R.from_check("", FLAT)
+    assert R.read(GROUPS)["groups"]["50mm"]["setup"] == "50 mm lens"
+    assert R.read({"capture_camera": "ZWO ASI585MC"})["groups"][R.ALL]["capture_camera"] == "ZWO ASI585MC"
+    assert R.read({"files": 3}) is None and R.read(None) is None and R.read([1]) is None
+    done = R.from_check("cometproc", FLAT)
+    assert R.read(done) == done and R.from_check("other", done)["tool"] == "cometproc"
+
+
+def test_capture_and_report_on_disk():
+    rec = R.from_check("lunarproc", FLAT)
+    assert R.capture(rec) == FLAT and R.capture(FLAT) == FLAT and R.capture(None) is None
+    disk = R.on_disk({"id": "c1", "gear": FLAT, "_image": object()}, "lunarproc")
+    assert set(disk) == {"id", "gear"} and R.is_record(disk["gear"]) and disk["gear"]["tool"] == "lunarproc"
+    assert R.on_disk({"id": "c2", "gear": None}, "x") == {"id": "c2", "gear": None}
+
+
+def test_gear_json_is_written_in_the_layout_and_read_back(tmp_path):
+    GF.write(tmp_path, GROUPS, "deepskyproc")
+    on_disk = json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8"))
+    assert R.is_record(on_disk) and on_disk["tool"] == "deepskyproc"
+    assert GF.read(tmp_path) == GROUPS
+    GF.write(tmp_path, FLAT, "eclipseproc")
+    assert list(json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8"))["groups"]) == [R.ALL]
+    assert GF.read(tmp_path) == FLAT
+    (tmp_path / GF.GEAR_JSON).write_text(json.dumps(FLAT), encoding="utf-8")      # a run from before #335
+    assert GF.read(tmp_path) == FLAT
+
+
+RECORDS = Path(__file__).resolve().parents[2] / "astrogui" / "tests" / "gear_records"
+OLDER = sorted(p.name for p in RECORDS.glob("*.json"))
+
+
+def _keeps(old, new, where=""):
+    """Every key of `old` is in `new`, at the same place and with the same value."""
+    if isinstance(old, dict):
+        assert isinstance(new, dict), where
+        for k, v in old.items():
+            assert k in new, f"{where}/{k} is gone"
+            _keeps(v, new[k], f"{where}/{k}")
+    else:
+        assert new == old, where
+
+
+@pytest.mark.parametrize("name", OLDER)
+def test_every_tools_older_keys_are_still_written(name):
+    """The records the tools wrote before #335: what is written now has all their keys, where they were, so a
+    script that reads a run's files goes on working. format1/ holds what is written now."""
+    tool = name.split("_")[0]
+    old = json.loads((RECORDS / name).read_text(encoding="utf-8"))
+    if name.endswith("session.json"):
+        old = old["gear"]
+    new = json.loads(json.dumps(R.from_check(tool, old)))
+    assert R.is_record(new) and new["tool"] == tool
+    _keeps(old, new)
+    now = json.loads((RECORDS / "format1" / name).read_text(encoding="utf-8"))
+    assert (now["gear"] if name.endswith("session.json") else now) == new
+    assert {n.split("_")[0] for n in OLDER} == {"cometproc", "deepskyproc", "eclipseproc", "lunarproc", "planetproc", "solarproc"}
+
+
+def test_older_keys_in_gear_json_and_report_json(tmp_path):
+    GF.write(tmp_path, FLAT, "cometproc")
+    _keeps(FLAT, json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8")))
+    GF.write(tmp_path, GROUPS, "deepskyproc")
+    _keeps(GROUPS, json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8")))
+    _keeps(FLAT, R.on_disk({"id": "c1", "gear": FLAT}, "planetproc")["gear"])
+    rec = R.from_check("planetproc", FLAT)
+    assert R.from_check("planetproc", rec) == rec and R.to_check(rec) == FLAT      # not twice, and read from "groups"
+
+
+def test_standard_library_only():
+    """AstroProc loads gearrecord.py straight from the tools folder: no numpy, no relative imports."""
+    src = Path(R.__file__)
+    code = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('gr', sys.argv[1]); "
+            "m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
+            "print(sorted(k for k in sys.modules if k.split('.')[0] in ('numpy', 'astrocore')))")
+    out = subprocess.run([sys.executable, "-I", "-c", code, str(src)], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"

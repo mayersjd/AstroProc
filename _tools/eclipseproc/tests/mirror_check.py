@@ -42,6 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 import _spawn  # noqa: E402  (stand-in readers in every worker)
 from eclipseproc import cli, gearcheck  # noqa: E402
+from astrocore import gearrecord  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
 from eclipseproc.composite import solve_camera_angle  # noqa: E402
 
@@ -199,7 +200,7 @@ def check_pipeline(td: Path) -> None:
     out = Path(next(e for e in ev if e["event"] == "session_start")["out"])
     cam = json.loads((out / "composite" / "report.json").read_text())["camera_angle"]
     assert cam["mirrored"] and cam["mirroring"]["from"] == "measured" and cam["mirroring"]["clear"], cam
-    g = json.loads((out / "gear.json").read_text())
+    g = gearrecord.to_check(json.loads((out / "gear.json").read_text()))
     assert g["mirroring"]["used"] and any("Mirrored" in x for x in g["mismatches"]), g
     assert any("the image is mirrored" in x for x in messages(ev, "info")), messages(ev, "info")
 
@@ -210,7 +211,7 @@ def check_pipeline(td: Path) -> None:
     out2 = Path(next(e for e in ev if e["event"] == "session_start")["out"])
     print(f"  continued: stages {done}, same folder {out2 == out}")
     assert code == 0 and done == ["timelapse"] and out2 == out, (code, done, out2, messages(ev))
-    assert json.loads((out / "gear.json").read_text())["confirmed"]
+    assert gearrecord.to_check(json.loads((out / "gear.json").read_text()))["confirmed"]
     from annular_check import check_video
     w = check_video(sim, out / "timelapse", "stepping", {})
     print(f"  the video: {w}")

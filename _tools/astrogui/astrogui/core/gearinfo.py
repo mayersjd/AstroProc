@@ -1,15 +1,18 @@
 """The gear a run used, for the Results tab: read from the tools' own records.
 
-Every processing tool writes what its gear check found:
+Every processing tool writes what its gear check found in one layout (astrocore.gearrecord, #335):
+{"format": 1, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name: entry}},
+one entry per light group (deepskyproc) or one for all the frames ("all frames"). It is:
 
-* cometproc, eclipseproc, deepskyproc: `gear.json` in the night's or session's folder
-  (deepskyproc: one entry per light group under "groups");
-* planetproc, solarproc, lunarproc: the same record as "gear" in each capture's `session.json` and
-  `report.json`.
+* cometproc, eclipseproc, deepskyproc: `gear.json` in the night's or session's folder;
+* planetproc, solarproc, lunarproc: "gear" in each capture's `session.json` and `report.json`.
+
+Runs made before format 1 have each family's older shape (flat, or with "groups" and no "format");
+`as_record` turns those into the layout, so everything after it reads one layout.
 
 `find(folder, root)` looks in the folder and the folders above it (up to the `_processed` root),
 so a run's subfolders (`finished\\`, `stacks\\`) show their run's gear too. `summary(record)`
-turns any of these shapes into a few plain lines. Qt-free; never raises on odd files.
+turns a record into a few plain lines. Qt-free; never raises on odd files.
 """
 from __future__ import annotations
 
@@ -49,18 +52,45 @@ def _read(path: Path):
         return None
 
 
+FORMAT = 1                                 # astrocore.gearrecord's layout
+ALL = "all frames"                         # its one group for a check that covers all the frames
+_TOP = ("choice", "confirmed", "paused_after")
+
+
+def as_record(d) -> dict | None:
+    """A gear check in the one layout (astrocore.gearrecord): as it is when it already is, else turned
+    from a run's older shape (flat, or deepskyproc's "groups"). None when `d` isn't a gear check."""
+    if not isinstance(d, dict):
+        return None
+    if d.get("format") == FORMAT and isinstance(d.get("groups"), dict):
+        return d
+    if not (isinstance(d.get("groups"), dict) or any(k in d for k in ("setup", "how", "choice", "candidates", "capture_camera", "frames"))):
+        return None
+    rest = {k: v for k, v in d.items() if k not in _TOP}
+    top = {k: d.get(k) for k in _TOP}
+    if isinstance(d.get("groups"), dict):
+        groups = {str(k): v for k, v in d["groups"].items() if isinstance(v, dict)}
+        mism = d.get("mismatches")
+    else:
+        groups, mism = {ALL: rest}, rest.get("mismatches")
+    rec = {"format": FORMAT, "tool": "", **top, "mismatches": list(mism or []), "groups": groups}
+    return {**rec, **{k: v for k, v in rest.items() if k not in rec}}      # "file", "note": the whole run's
+
+
 def _record_in(folder: Path) -> tuple[dict, Path] | None:
+    """The gear check in a folder, in the one layout, and the file it came from."""
     p = folder / GEAR_JSON
     if p.is_file():
-        d = _read(p)
-        if isinstance(d, dict):
-            return d, p
+        rec = as_record(_read(p))
+        if rec is not None:
+            return rec, p
     for name in ("session.json", "report.json"):
         p = folder / name
         if p.is_file():
             d = _read(p)
-            if isinstance(d, dict) and isinstance(d.get("gear"), dict):
-                return d["gear"], p
+            rec = as_record(d.get("gear")) if isinstance(d, dict) else None
+            if rec is not None:
+                return rec, p
     return None
 
 
@@ -265,23 +295,17 @@ def _focal_text(ff: dict, pct: bool, lo, hi, med, bits: list[str]) -> tuple[str 
     return f"per frame: image scale within {sp:.2f}%", bits
 
 
-def _setup_lines(rec: dict, groups) -> list[GearLine]:
-    """The setup, scale, measurement and focal-length lines: per light group (deepskyproc), else the record's."""
+def _setup_lines(groups: dict) -> list[GearLine]:
+    """The setup, scale, measurement and focal-length lines of each group, named when there are two or more."""
     lines: list[GearLine] = []
-    if isinstance(groups, dict) and groups:                 # deepskyproc: per light group
-        for name, e in groups.items():
-            if not isinstance(e, dict):
-                continue
-            pre = f"{name}: " if len(groups) > 1 else ""
-            lines.append(_setup_line(e, pre))
-            lines += _scale_pick_lines(e, pre)
-            lines += _measured_lines(e, pre)
-            lines += _frame_focal_lines(e.get("frame_focal"), pre)
-    else:
-        lines.append(_setup_line(rec))
-        lines += _scale_pick_lines(rec)
-        lines += _measured_lines(rec)
-        lines += _frame_focal_lines(rec.get("frame_focal"))
+    for name, e in groups.items():
+        if not isinstance(e, dict):
+            continue
+        pre = f"{name}: " if len(groups) > 1 else ""
+        lines.append(_setup_line(e, pre))
+        lines += _scale_pick_lines(e, pre)
+        lines += _measured_lines(e, pre)
+        lines += _frame_focal_lines(e.get("frame_focal"), pre)
     return lines
 
 
@@ -308,13 +332,15 @@ def _mismatches(rec: dict, groups) -> list[str]:
 
 
 def summary(rec: dict) -> list[GearLine]:
-    """A few plain lines about a gear record of any tool."""
-    if not isinstance(rec, dict):
+    """A few plain lines about a gear record of any tool (in the one layout, or a run's older shape)."""
+    rec = as_record(rec)
+    if rec is None:
         return []
-    groups = rec.get("groups")
-    lines = _setup_lines(rec, groups)
-    if rec.get("note"):
-        lines.append(GearLine(str(rec["note"])))
+    groups = rec["groups"]
+    lines = _setup_lines(groups)
+    note = rec.get("note") or next((e.get("note") for e in groups.values() if e.get("note")), None)
+    if note:
+        lines.append(GearLine(str(note)))
     mism = _mismatches(rec, groups)
     for m in mism:
         lines.append(GearLine(m, "warning"))
