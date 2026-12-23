@@ -1,5 +1,11 @@
 # planetproc changelog
 
+## 1.13.4
+
+- A capture's "gear" in `report.json` and `session.json` is written in the gear check's one layout shared by
+every tool (astrocore.gearrecord, format 1): the run's choice and confirmation at the top, and the capture's
+setup and measurements under "groups" as "all frames" (#335).
+
 ## 1.13.3
 
 - The built-in references' names no longer name the telescope and camera they were made with; they now read

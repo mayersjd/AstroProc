@@ -23,12 +23,19 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import solarproc  # noqa: E402,F401  (finds astrocore next to it)
-from astrocore import disks, sunmoon, untouched  # noqa: E402
+from astrocore import disks, gearrecord, sunmoon, untouched  # noqa: E402
 from astrocore.lucky import sources, synthetic  # noqa: E402
 
 PIXEL_UM, R_PX = 3.0, 110.0
 FAILS: list[str] = []
 
+
+
+def _gear_flat(rep: dict) -> dict:
+    """A report with its "gear" (the one layout, #335) in the tool's working shape."""
+    if rep.get("gear") is not None:
+        rep["gear"] = gearrecord.capture(rep["gear"])
+    return rep
 
 def check(cond, what):
     print(("  ok  " if cond else "  FAIL ") + what)
@@ -127,7 +134,7 @@ def main():
     sid = "Sun/2026-05-01/sun_1400"
     check(caps.get(sid, {}).get("status") == "ok", "the whole disc is processed")
     out = Path(caps[sid]["output"])
-    rep = json.loads((out / "report.json").read_text())
+    rep = _gear_flat(json.loads((out / "report.json").read_text()))
     for f in ("final.png", "final.tif", "final.jpg", "stack_linear.tif", "noise_linear.tif", "session.json"):
         check((out / f).is_file(), f"{f} written")
     check(out.name.startswith("sun_1400_processed-") and out.parent.name == "2026-05-01"
@@ -175,7 +182,7 @@ def main():
     mid = "Sun/2026-05-01/mosaic_1410-1413"
     check(caps.get(mid, {}).get("status") == "ok", "the mosaic is assembled")
     if caps.get(mid, {}).get("status") == "ok":
-        mrep = json.loads((Path(caps[mid]["output"]) / "report.json").read_text())
+        mrep = _gear_flat(json.loads((Path(caps[mid]["output"]) / "report.json").read_text()))
         d = mrep["mosaic"].get("disc") or {}
         check(d.get("ok") and abs(d.get("r", 0) - 240) < 8, f"mosaic disc radius {d.get('r')} (true 240)")
         check(not mrep["mosaic"]["left_out"], "every panel placed")

@@ -411,9 +411,14 @@ keys in older settings files (with a warning).
     only warns, and a measurement that can't tell follows the setup.
   The `review_needed` message ends with the resume command including `--gear-confirmed` (and the
   `--gear-setup` used); AstroProc's Continue passes it on. A record of the check goes in the
-  session folder (cometproc and deepskyproc: `gear.json`, deepskyproc also `"gear"` in each night's
-  `session.json`; planetproc: `"gear"` in each capture's `session.json`
-  and `report.json`).
+  session folder (cometproc, deepskyproc and eclipseproc: `gear.json`, and `"gear"` in the night's or
+  session's `session.json`; planetproc, solarproc and lunarproc: `"gear"` in each capture's
+  `session.json` and `report.json`). Every tool writes it in one layout (`astrocore/gearrecord.py`,
+  #335): `{"format": 1, "tool", "choice", "confirmed", "paused_after", "mismatches", "groups": {name:
+  entry}}`, with one entry per light group (deepskyproc) or one, `"all frames"`, for a check that covers
+  all of a run's or capture's frames. An entry holds the setup (`setup`, `how`, `camera`, `pixel_um`,
+  `focal_mm`, `mirrored`, `accessories`, `expected_scale_arcsec_px`, `mismatches`) and what the tool
+  measured beside it. Runs made before format 1 have each family's older shape; AstroProc reads both.
 - A processing tool with no gear file, or no setups, runs from EXIF and the built-in camera list,
   and says so; it doesn't pause. astroplan, which compares setups, stops and says so.
 - The built-in list of popular gear is `astrocore/data/gear_db.json` (each entry with its source).

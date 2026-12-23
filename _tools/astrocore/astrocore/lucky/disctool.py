@@ -40,7 +40,7 @@ from typing import Callable
 
 import numpy as np
 
-from .. import cover, disks, sunmoon
+from .. import cover, disks, gearrecord, sunmoon
 from .. import mosaic as M
 from . import calib, captures, flats, gearcheck, lrgb, orient, runs, sources, stack
 from .imgutil import to_lum, to_uint8
@@ -830,12 +830,13 @@ def finish_result(T: DiscTool, result, out, t0, rec=None, cfg=None):
     result["elapsed_s"] = round(time.time() - t0, 1)
     out = Path(out)
     result["images"] = [str(out / f) for f in IMAGE_FILES if (out / f).exists()]
-    T.write_json(out / "report.json", {k: v for k, v in result.items() if not k.startswith("_")})
+    disk = gearrecord.on_disk(result, T.tool)
+    T.write_json(out / "report.json", disk)
     if rec is not None:
         extra = {"status": result.get("status"), "previous": result.get("previous"),
                  "settings": T.non_defaults(cfg) if cfg else {}}
-        if result.get("gear") is not None:
-            extra["gear"] = result["gear"]
+        if disk.get("gear") is not None:
+            extra["gear"] = disk["gear"]
         if result.get("eclipse"):
             extra["eclipse"] = result["eclipse"]
         runs.write_session_info(out, dict(rec, target=T.target), T.tool, T.version, ["process"], None, extra)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.34.0
+
+- The gear check's record has one layout for every tool, `astrocore.gearrecord` (format 1): the run's choice,
+confirmation, pause and mismatches, and a group per setup worked out (deepskyproc's light groups, or "all
+frames"). `gear.json` and the lucky-imaging tools' "gear" in `session.json` and `report.json` are written in it,
+and a record of the older shapes is read the same (#335).
+
 ## 1.33.1
 
 - Capture advice: a level that would round to "0 %" keeps one significant figure ("0.1 %", "0.02 %"), so frames far below full scale no longer read as having no signal. The eclipse advice for very dim partial phases said "about 0 % of full scale".

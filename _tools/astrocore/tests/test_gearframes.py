@@ -75,5 +75,5 @@ def test_scale_check_and_no_setup():
 def test_drift_and_files(tmp_path):
     p5, p95, d = GF.drift([1.0] * 18 + [1.05, 1.1])
     assert p5 == 1.0 and d > 0.01
-    GF.write(tmp_path, {"a": float("nan")})
-    assert GF.read(tmp_path) == {"a": None} and GF.read(tmp_path / "none") == {}
+    GF.write(tmp_path, {"choice": "auto", "confirmed": False, "a": float("nan")})
+    assert GF.read(tmp_path) == {"choice": "auto", "confirmed": False, "a": None} and GF.read(tmp_path / "none") == {}

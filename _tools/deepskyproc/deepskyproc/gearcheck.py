@@ -35,6 +35,7 @@ from collections import Counter
 from pathlib import Path
 
 from astrocore import gearframes as GF   # the steps shared with cometproc and eclipseproc
+from astrocore import gearrecord
 
 GEAR_JSON, SCALE_TOLERANCE, AUTO = GF.GEAR_JSON, GF.SCALE_TOLERANCE, GF.AUTO
 
@@ -288,7 +289,7 @@ def frame_focal(out: Path, info: dict, rep=None) -> list[str]:
 
 
 def write(out: Path, info: dict) -> None:
-    GF.write(out, info)
+    GF.write(out, info, "deepskyproc")
 
 
 def read(out: Path) -> dict:
@@ -317,15 +318,15 @@ def summary(grp: str, e: dict) -> str:
 
 
 def record(out: Path) -> dict:
-    """The part of gear.json kept in session.json."""
+    """The part of gear.json kept in session.json, in the same layout (astrocore.gearrecord)."""
     info = read(out)
     if not info:
         return {}
-    return {"choice": info.get("choice"), "confirmed": info.get("confirmed"), "mismatches": info.get("mismatches", []),
-            "groups": {g: {k: e.get(k) for k in ("setup", "how", "focal_mm", "pixel_um", "expected_scale_arcsec_px",
-                                                  "measured_scale_arcsec_px", "implied_focal_mm", "scale_off",
-                                                  "scale_check", "frame_focal", "scale_pick")}
-                       for g, e in (info.get("groups") or {}).items()}}
+    return gearrecord.record("deepskyproc", {g: {k: e.get(k) for k in (
+        "setup", "how", "focal_mm", "pixel_um", "expected_scale_arcsec_px", "measured_scale_arcsec_px",
+        "implied_focal_mm", "scale_off", "scale_check", "frame_focal", "scale_pick")}
+        for g, e in (info.get("groups") or {}).items()},
+        info.get("choice"), info.get("confirmed"), info.get("paused_after"), info.get("mismatches", []))
 
 
 def confirm(out: Path) -> bool:

@@ -29,7 +29,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import lunarproc  # noqa: E402,F401  (finds astrocore next to it)
-from astrocore import disks, sunmoon, untouched  # noqa: E402
+from astrocore import disks, gearrecord, sunmoon, untouched  # noqa: E402
 from astrocore.lucky import orient, sources, synthetic  # noqa: E402
 
 PIXEL_UM, R_PX = 3.0, 110.0
@@ -100,7 +100,10 @@ def reports(events):
 
 
 def report_of(caps, sid):
-    return json.loads((Path(caps[sid]["output"]) / "report.json").read_text())
+    rep = json.loads((Path(caps[sid]["output"]) / "report.json").read_text())
+    if rep.get("gear") is not None:                # the one layout (#335), read in the tool's working shape
+        rep["gear"] = gearrecord.capture(rep["gear"])
+    return rep
 
 
 def chroma(img):

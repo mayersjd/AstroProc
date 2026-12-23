@@ -4,9 +4,11 @@ Every processing tool records what its frames' EXIF or FITS headers said, beside
 check found (core/gearinfo.py reads the same records):
 
 * cometproc, eclipseproc, deepskyproc: `gear.json` in the run folder, "frames": [{"camera",
-  "lens_focal_mm", "count"}] (deepskyproc: also under each light group in "groups");
+  "lens_focal_mm", "count"}] in each of its groups;
 * planetproc, solarproc, lunarproc: "gear" in each capture's `session.json` or `report.json`, with
-  "capture_camera" and "lens_focal_mm" (one capture each).
+  "capture_camera" and "lens_focal_mm" in its one group (one capture each).
+
+gearinfo reads them, in the one layout of astrocore.gearrecord (older runs' shapes turned into it).
 
 `sightings(processed)` reads the newest runs and returns them in astrocore.gear.gear_offers'
 shape: {"camera", "focal_mm", "count", "run"}. Qt-free; never raises on odd files.
@@ -22,17 +24,15 @@ MAX_CAPTURES = 40                   # capture folders looked at in one run
 
 
 def _frames_of(rec: dict) -> list[dict]:
+    rec = gearinfo.as_record(rec) or {"groups": {}}
     out = []
-    for f in rec.get("frames") or []:
-        if isinstance(f, dict):
-            out.append(f)
-    groups = rec.get("groups")
-    if not out and isinstance(groups, dict):           # deepskyproc: per light group
-        for e in groups.values():
-            if isinstance(e, dict):
-                out += [f for f in e.get("frames") or [] if isinstance(f, dict)]
-    if not out and rec.get("capture_camera"):
-        out.append({"camera": rec.get("capture_camera"), "lens_focal_mm": rec.get("lens_focal_mm"), "count": 0})  # a video: runs, not frames
+    for e in rec["groups"].values():
+        if not isinstance(e, dict):
+            continue
+        frames = [f for f in e.get("frames") or [] if isinstance(f, dict)]
+        if not frames and e.get("capture_camera"):     # a video: runs, not frames
+            frames = [{"camera": e.get("capture_camera"), "lens_focal_mm": e.get("lens_focal_mm"), "count": 0}]
+        out += frames
     return out
 
 

@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 import _spawn  # noqa: E402  (stand-in readers in every worker)
 from eclipseproc import cli  # noqa: E402
+from astrocore import gearrecord  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
 
 U = dt.timezone.utc
@@ -101,9 +102,9 @@ def check_solar(td: Path, step: float | None) -> None:
     # the deep crescents around greatest eclipse (less than 180 deg of limb) are left out
     assert len(rows) >= 0.8 * n_part and {r["class"] for r in rows} <= {"partial", "contact"}, (len(rows), n_part)
     assert all(float(r["limb_span_deg"]) >= 180 and float(r["limb_rms_pct"]) <= 0.4 for r in rows)
-    g = json.loads((out / "gear.json").read_text())["frame_focal"]["all"]
+    g = gearrecord.capture(json.loads((out / "gear.json").read_text()))["frame_focal"]["all"]
     sess = json.loads((out / "session.json").read_text())
-    assert sess["gear"]["frame_focal"]["all"]["frames"] == len(rows), sess["gear"]
+    assert gearrecord.capture(sess["gear"])["frame_focal"]["all"]["frames"] == len(rows), sess["gear"]
     warned = [m for m in messages(ev) if "focal length changed" in m]
     if not step:
         med = float(np.median(fo))
@@ -154,7 +155,7 @@ def check_lunar(td: Path, step: float | None) -> None:
     # only frames whose Moon isn't saturated (most of the sim's brackets saturate), 180 deg of limb found
     assert len(rows) >= 8 and all(r["body"] == "moon" and float(r["limb_span_deg"]) >= 180 for r in rows), \
         (len(rows), n_moon)
-    g = json.loads((out / "gear.json").read_text())["frame_focal"]["all"]
+    g = gearrecord.capture(json.loads((out / "gear.json").read_text()))["frame_focal"]["all"]
     assert "note" not in g, g                          # the clock and the site were known
     warned = [m for m in messages(ev) if "focal length changed" in m]
     if not step:

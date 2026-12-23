@@ -1,5 +1,11 @@
 # lunarproc changelog
 
+## 0.7.3
+
+- A capture's "gear" in `report.json` and `session.json` is written in the gear check's one layout shared by
+every tool (astrocore.gearrecord, format 1): the run's choice and confirmation at the top, and the capture's
+setup and measurements under "groups" as "all frames" (#335).
+
 ## 0.7.2
 
 - `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.

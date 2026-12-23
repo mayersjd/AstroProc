@@ -53,7 +53,8 @@ def test_auto_match(gear_file):
     g = gearcheck.prepare(out, gear_file / "comet", "auto", False)
     assert g["setup"] == "Mak" and g["how"] == "camera locked" and g["focal_mm"] == 1250 and not g["mismatches"]
     assert g["pixel_um"] == pytest.approx(4.3) and g["expected_scale_arcsec_px"] == pytest.approx(0.7096, abs=1e-3)
-    assert json.loads((out / "gear.json").read_text())["setup"] == "Mak"
+    on_disk = json.loads((out / "gear.json").read_text())                 # the one layout (#335)
+    assert on_disk["format"] == 1 and on_disk["tool"] == "cometproc" and on_disk["groups"]["all frames"]["setup"] == "Mak"
     out = night(gear_file, [("Canon EOS 4000D", "", 10)], "r")
     g = gearcheck.prepare(out, gear_file / "comet" / "reduced", "auto", False)
     assert g["setup"] == "Mak reduced" and g["focal_mm"] == pytest.approx(800) and g["mirrored"]

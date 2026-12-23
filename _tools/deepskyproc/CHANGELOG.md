@@ -3,6 +3,12 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.14.3
+
+- `gear.json`, and the "gear" in `session.json`, are written in the gear check's one layout shared by every tool
+(astrocore.gearrecord, format 1), with the run's choice and confirmation at the top and the setup under
+"groups". A run's own `gear.json` from before is still read (#335).
+
 ## 1.14.2
 
 - `info` lists the options that only set one of the tool's settings for a run (`setting_flags`), so AstroProc edits them on its Settings tab, not the Run tab (#843). The options themselves are unchanged.

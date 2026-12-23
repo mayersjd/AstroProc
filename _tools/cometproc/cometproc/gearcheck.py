@@ -53,7 +53,7 @@ _n = GF.n
 
 def prepare(out: Path, target_folder, choice: str | None, confirmed: bool, rep=None) -> dict:
     """Work out (and record in gear.json) the night's gear and what disagrees with the frames."""
-    return GF.prepare(out, _lights(out), target_folder, choice, confirmed, rep, whole="night",
+    return GF.prepare(out, _lights(out), target_folder, choice, confirmed, rep, whole="night", tool="cometproc",
                       no_setups_note="no gear setups yet (AstroProc's Gear tab): pixel size from the built-in camera "
                                      "list, focal length from EXIF, or measured from the comet's motion")
 
@@ -151,7 +151,7 @@ def _drift_note(info: dict, summ: dict, sc, foc, drift: float) -> str:
 
 
 def write(out: Path, info: dict) -> None:
-    GF.write(out, info)
+    GF.write(out, info, "cometproc")
 
 
 def read(out: Path) -> dict:

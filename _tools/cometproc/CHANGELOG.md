@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.2
+
+- `gear.json`, and the "gear" in `session.json`, are written in the gear check's one layout shared by every tool
+(astrocore.gearrecord, format 1), with the run's choice and confirmation at the top and the setup under
+"groups". A run's own `gear.json` from before is still read (#335).
+
 ## 0.30.1
 
 - Internal (#333): the stack's per-frame loop is astrocore's (`astrocore.stack.accumulate`, with astrocore 1.31.1); `stack.accumulate` and `stack.exclusion` remain as names for it. The synthetic run's files are identical to before (`dev/compare_runs.py trees`). Results are unchanged.

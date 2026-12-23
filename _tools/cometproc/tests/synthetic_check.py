@@ -34,7 +34,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cometproc  # noqa: E402,F401  (finds astrocore)
 from astrocore import frames as F  # noqa: E402
-from astrocore import untouched  # noqa: E402
+from astrocore import gearrecord, untouched  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _fake_raw  # noqa: E402
@@ -379,7 +379,7 @@ def main(fmt: str = "raw") -> int:
         es = (loc.get("sky") or {}).get("expected_scale_arcsec_px")
         check(es is not None and abs(es - 206.265 * 5.0 / 300) < 1e-4, f"pixel size and focal length from the gear "
               f"file, not the folder's cometproc.json ({es})", fails)
-        gj = json.loads((night / "gear.json").read_text())
+        gj = gearrecord.to_check(json.loads((night / "gear.json").read_text()))
         check(gj.get("setup") == "Synthetic 300" and gj.get("how") == "camera locked", f"gear setup matched ({gj.get('setup')}, "
               f"{gj.get('how')})", fails)
         ff = gj.get("frame_focal") or {}
@@ -404,7 +404,7 @@ def main(fmt: str = "raw") -> int:
             check(skc.get("status", "").startswith(str(skc.get("status", "x").split()[0])) and skc.get("dropped") == 0
                   and "of" in skc.get("status", ""), f"frames plate solved and checked ({skc})", fails)
             check(abs(fov - 600 / 2 * 2 * es / 3600) < 0.02 * fov, f"ASTAP given the field height ({fov:.3f} deg)", fails)
-            gj = json.loads((night / "gear.json").read_text())
+            gj = gearrecord.to_check(json.loads((night / "gear.json").read_text()))
             check(gj.get("scale_off", 0) < -0.1 and abs(gj.get("implied_focal_mm", 0) - 344) < 3
                   and any("effective focal length is about 344 mm" in m for m in gj.get("mismatches", [])),
                   f"plate solve vs gear: 3.0\"/px measured, 3.44\"/px expected -> about 344 mm ({gj.get('implied_focal_mm')})",

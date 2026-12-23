@@ -14,6 +14,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from planetproc import combine, combine_scales, config, stack  # noqa: E402
+from astrocore import gearrecord  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 from astrocore.lucky.disctool import release  # noqa: E402
 
@@ -273,9 +274,11 @@ def test_run_with_a_gear_setup():
         comb = sorted((lib / "_processed" / "Jupiter" / "2026-01-10").glob("combined_0300-0302_processed-*"))
         assert len(comb) == 1
         rep = json.loads((comb[0] / "report.json").read_text())
+        assert rep["gear"]["format"] == 1 and rep["gear"]["tool"] == "planetproc"     # the one layout (#335)
+        rep["gear"] = gearrecord.capture(rep["gear"])
         assert rep["status"] == "ok" and rep["gear"]["setup"] and "how" in rep["gear"], rep.get("gear")
         sess = json.loads((comb[0] / "session.json").read_text())
-        assert sess["gear"]["setup"] == rep["gear"]["setup"]
+        assert gearrecord.capture(sess["gear"])["setup"] == rep["gear"]["setup"]
         msgs = [e.get("message", "") for e in ev if e["event"] == "message"]
         assert any(m.startswith("Jupiter/2026-01-10/combined_0300-0302: gear: '") for m in msgs), msgs[-5:]
         assert [e for e in ev if e["event"] == "run_done"][0]["status"] == "ok"

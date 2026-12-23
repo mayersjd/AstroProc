@@ -2,6 +2,12 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.16.1
+
+- `gear.json`, and the "gear" in `session.json`, are written in the gear check's one layout shared by every tool
+(astrocore.gearrecord, format 1), with the run's choice and confirmation at the top and the setup under
+"groups". A run's own `gear.json` from before is still read (#335).
+
 ## 1.16.0
 
 - The brightness matching between exposure runs now reaches up to where each run starts next to the Moon, so the faint arcs that run-to-run differences of a few percent left just outside the limb are weaker (#557).

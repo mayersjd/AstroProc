@@ -38,6 +38,19 @@ def texts(lines):
     return [ln.text for ln in lines]
 
 
+# ---------------------------------------------------------------- one layout (#335)
+# format1/ holds the same records in the one layout every tool now writes (astrocore.gearrecord.from_check,
+# the tools' own writer); a run made before reads the same as one made after
+for p in sorted((REC / "format1").glob("*.json")):
+    old, new = lines_of(p.name), lines_of(f"format1/{p.name}")
+    d = json.loads(p.read_text(encoding="utf-8"))
+    rec = d["gear"] if p.name.endswith("session.json") else d
+    check(rec.get("format") == 1 and isinstance(rec.get("groups"), dict) and rec.get("tool") == p.name.split("_")[0],
+          f"{p.name}: in the one layout")
+    check(texts(new) == texts(old) and [ln.kind for ln in new] == [ln.kind for ln in old],
+          f"{p.name}: reads the same as the run's older shape")
+check(gi.as_record({"files": 2}) is None and gi.as_record(None) is None, "a dict that isn't a gear check is no record")
+
 # ---------------------------------------------------------------- every tool's records
 for tool in ("cometproc", "deepskyproc", "eclipseproc"):
     ok = lines_of(f"{tool}_ok_gear.json")
