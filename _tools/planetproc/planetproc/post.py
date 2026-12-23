@@ -444,24 +444,10 @@ def align_colours(img, noise, mask, scale) -> dict:
     return shifts
 
 
-def _with_shift_before(shifts: dict, before: dict | None) -> dict:
-    """The shifts the finish measured plus those taken out before the stacks were combined (`before`): what
-    the air did to the target stack, which the dispersion report and the faithful style need."""
-    if not before:
-        return shifts
-    out = dict(before)
-    for name in ("R", "B"):
-        if name in shifts:
-            b = before.get(name, [0.0, 0.0])
-            out[name] = [round(b[0] + shifts[name][0], 2), round(b[1] + shifts[name][1], 2)]
-            if name not in before and name + "_from" in shifts:
-                out[name + "_from"] = shifts[name + "_from"]
-    return out
-
-
 def _background_and_dispersion(color, img, mask, noise, pc, report, scale, before=None):
     """The background taken off, and the colour channels aligned (atmospheric dispersion). `before`: the
-    shifts already taken out of the stacks this one was combined from."""
+    shifts taken out of the stacks this one was combined from; it is not aligned again, since what a second
+    measurement finds is its own error."""
     # ---- background
     bgm = cv2.dilate(mask, np.ones((9, 9), np.uint8)) == 0
     if bgm.sum() > 100:
@@ -472,10 +458,7 @@ def _background_and_dispersion(color, img, mask, noise, pc, report, scale, befor
             img -= float(np.median(img[bgm]))
     # ---- RGB alignment (atmospheric dispersion)
     if color and pc["rgb_align"]:
-        left = align_colours(img, noise, mask, scale)
-        report["rgb_shift_native_px"] = _with_shift_before(left, before)
-        if before:
-            report["rgb_shift_left_px"] = left
+        report["rgb_shift_native_px"] = before or align_colours(img, noise, mask, scale)
     return img
 
 
