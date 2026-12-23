@@ -85,6 +85,8 @@ SUITES = [
                                     ("HDR corona on a tripod", ["tests/hdr_check.py", "--tripod"], False, True),
                                     ("contact places", ["tests/contact_place_check.py"], False, False),
                                     ("timelapse", ["tests/timelapse_check.py"], False, True),
+                                    ("real-time video: its parts", ["tests/realtime_check.py"], False, False),
+                                    ("real-time video", ["tests/realtime_check.py", "--video"], False, True),
                                     ("annular eclipse", ["tests/annular_check.py"], False, True),
                                     ("an eclipse on a tripod", ["tests/annular_check.py", "--case", "tripod"], False,
                                      True),

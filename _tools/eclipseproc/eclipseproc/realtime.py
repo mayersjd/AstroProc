@@ -140,8 +140,8 @@ def measure_glare(shots: list[dict], sky: Sky) -> dict:
         levels.append(_ring_levels(s["pic"], s["moon"], bead, s["seen"]))
     lev = np.array(levels)
     with np.errstate(all="ignore"):
-        base = np.nanmin(lev, axis=0)                                # the corona's own scattered light
-        net = np.where(lev > 3 * base, lev - base, np.nan)
+        base = np.maximum(np.nanmin(lev, axis=0), 0)                 # the corona's own scattered light
+        net = np.where((lev > 3 * base) & (lev > 0), lev - base, np.nan)
     use = np.isfinite(net).sum(1) >= 2
     if use.sum() < 3:
         return none

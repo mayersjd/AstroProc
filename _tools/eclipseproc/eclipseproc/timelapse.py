@@ -1370,9 +1370,11 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
             H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype, in_sun_t, out, r_out, rep, site,
             steps, sun_alpha, t_mid, view, xx_t, yy_t)
 
-    centre_steps, real_tot, still, tot_seq, tot_track = _totality_frames(
-            H, W, cal, cam, centre, contact, contacts, etype, hs, r_out, r_sun_sp, rep, session_out, site, steps,
-            t_mid, totality, ts, utc, view, workers)
+    centre_steps, real_tot, still, tot_seq, tot_track = [], {}, None, [], None
+    if set(ts["versions"]) - {"realtime"}:                   # the real-time version draws its own totality
+        centre_steps, real_tot, still, tot_seq, tot_track = _totality_frames(
+                H, W, cal, cam, centre, contact, contacts, etype, hs, r_out, r_sun_sp, rep, session_out, site, steps,
+                t_mid, totality, ts, utc, view, workers)
 
     smooth_timeline, stepping_timeline = _timelines(centre_steps, contacts, fps, site, steps, still, t_mid,
                                                     tot_seq, ts)
