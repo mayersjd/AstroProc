@@ -284,7 +284,7 @@ def test_pattern_with_lens_model(monkeypatch):
 
 
 class _InProcess:
-    def __init__(self, max_workers=None):
+    def __init__(self, max_workers=None, threads=None):
         pass
 
     def __enter__(self):

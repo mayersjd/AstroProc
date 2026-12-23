@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import csv
 import math
-import os
 import statistics
 from pathlib import Path
 
@@ -42,8 +41,7 @@ def measure_file(path_str: str, jpeg_pair: str, star_sigma: float, sat_level: fl
     small = None
     cm = {"path": path_str, "found": False, "stars_ok": True, "star_like": False}
     try:
-        for k, v in _frames.read_exif(Path(path_str)).items():
-            setattr(fr, k, v)
+        fr.take(_frames.read_exif(Path(path_str)))
     except Exception as e:  # noqa: BLE001
         fr.add_note(f"EXIF read failed: {e}")
     fr.night = _frames.night_of(fr.timestamp, split_hour)
@@ -280,8 +278,7 @@ def _inventory_workers(files: list, gen: dict, rep) -> int:
         px = int(np.prod(_F.read_mosaic(Path(files[0][0]))[0].shape))
     except Exception:  # noqa: BLE001
         px = 24_000_000
-    return resources.plan("inventory", px, gen["workers"], cap=max(1, (os.cpu_count() or 2) - 1),
-                          reporter=rep, what="inventory")
+    return resources.plan("inventory", px, gen["workers"], cap=len(files), reporter=rep, what="inventory")
 
 
 def _measure_frames(files: list, settings: dict, workers: int, rep) -> tuple[list[Frame], dict, dict]:

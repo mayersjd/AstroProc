@@ -147,6 +147,14 @@ def process_capture(rec, cfg, calibration, prog, out, prev=None, gear=None, keep
     return D.process_capture(TOOL_SPEC, rec, cfg, calibration, prog, out, prev, gear, keep_work, keep_panel)
 
 
+def _worker(prog, rec, cfg, calibration, out, prev, gear, keep_work, keep_panel):
+    """One capture in a process of its own (astrocore.lucky.sidebyside); prog keeps what it says."""
+    return process_capture(rec, cfg, calibration, prog, out, prev, gear, keep_work, keep_panel)
+
+
+TOOL_SPEC.worker = _worker
+
+
 def stage_process(cfg, cat, rep, select=None, mode="reprocess", keep_work=False, out_override=None,
                   gear_choice="auto", gear_confirmed=False, mosaic_select=None):
     return D.stage_process(TOOL_SPEC, cfg, cat, rep, select, mode, keep_work, out_override, gear_choice,
