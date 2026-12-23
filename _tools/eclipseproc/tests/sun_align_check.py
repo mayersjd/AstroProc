@@ -99,7 +99,7 @@ def main() -> int:
             if noise == 0:
                 a, b, c = (spot_depth(x["stack"], r, mid) for x in (one, old, new))
                 print(f"{line}; spots {b / a:.2f} of one frame's depth lined up on each other, {c / a:.2f} on the Sun")
-                assert c / a > 0.8 and c > 1.3 * b, (a, b, c)
+                assert c / a > 0.9 and b / a < 0.67, (a, b, c)
             else:
                 print(line)
             m, s = new["fit"]["moon"], new["fit"]["sun"]

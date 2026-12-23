@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import json
 import math
 from pathlib import Path
@@ -226,7 +227,6 @@ def _stack_phase(args) -> dict:
     return {"idx": idx, "ok": True, "stack": stack, "fit": f, "frames": used, "cam_time": t_mean, "notes": notes}
 
 
-RESTACK_MAX_MOVE = 0.03    # a Moon the second stack puts further off than this (Sun radii) keeps its first place
 DARK_NOISE = 0.02          # a phase with no known Moon has its dark side cleaned when the noise is over this part
                            # of the Sun's brightness
 MOON_MAX_ANGLE_DEG = 3.0   # the Moon is placed from the ephemeris only with the camera's angle known this well
@@ -923,10 +923,11 @@ def _frame_moons(p: dict, rows: list[dict], cam, site, offset, path) -> list[tup
 
 
 def _restack(phases: list[dict], groups, cal, cam, cs: dict, offset, partial, r_sun: float, half: int,
-             rep, site) -> None:
-    """Step 5: every phase of two or more frames stacked again, each frame now lined up on the Sun with the Moon
-    where it was at that moment, and its discs fitted again. What was measured on the first stacks (the clock,
-    the camera's angle) stands; a Moon placed from the ephemeris keeps its place."""
+             rep, site) -> list[dict]:
+    """Every phase of two or more frames stacked again, each frame now lined up on the Sun with the Moon where it
+    was at that moment, and its discs fitted again. Returns the phases, measured afresh, for the clock and the
+    camera's angle to be solved again: on the first stacks, smeared along the Moon's motion, a fit can be tens of
+    pixels off. A phase that can't be stacked again keeps its first stack."""
     path = _path_from_fits(phases)
     jobs, which = [], []
     for p in phases:
@@ -938,22 +939,18 @@ def _restack(phases: list[dict], groups, cal, cam, cs: dict, offset, partial, r_
         jobs.append((p["idx"], rows, cal, r_sun, p["fit"]["moon"]["r"] / s["r"], half, moons))
         which.append(p)
     if not jobs:
-        return
+        return phases
+    again = {}
     workers = worker_count("phase", sensor_pixels(partial), cs.get("workers"), len(jobs), rep)
     with worker_pool(max_workers=workers) as pool:
         for k, (p, res) in enumerate(zip(which, pool.map(_stack_phase, jobs), strict=True)):
             rep.progress(k + 1, len(jobs), "stacking on the Sun", every_s=2)
             if not res["ok"] or len(res["frames"]) < len(p["frames"]) / 2:
                 continue                                          # the first stack stands
-            old, new = p["fit"], res["fit"]
-            s_, m0 = old["sun"], old["moon"]
-            moved = None
-            if new.get("moon"):
-                m1 = new["moon"]
-                moved = math.hypot(m1["cx"] - m0["cx"], m1["cy"] - m0["cy"]) / s_["r"]
-            if p.get("moon_from") == "ephemeris" or moved is None or moved > RESTACK_MAX_MOVE:
-                new["moon"] = dict(m0)
-            p.update(stack=res["stack"], fit=new, frames=res["frames"], on_sun=True)
+            if not site and not res["fit"].get("moon"):
+                res["fit"]["moon"] = dict(p["fit"]["moon"])       # with no ephemeris, the first fit is all there is
+            again[p["idx"]] = {**_phase_entry(res, site, offset, rep), "on_sun": True}
+    return [again.get(p["idx"], p) for p in phases]
 
 
 def _moons_from_ephemeris(phases: list[dict], cam, site, clock_known: bool, rep) -> None:
@@ -988,6 +985,10 @@ def _clock_and_angle(clock_note, clock_span, cs, etype, offset, phases, rep, ses
     weren't measured well placed from the ephemeris."""
     # ---- 4. refine the clock, solve the camera angle
     clock, clock_known = {}, False
+    for p in phases:
+        p.pop("clock_outlier", None)
+        if p.get("moon_from") == "ephemeris":                      # placed by an earlier solution
+            p["fit"]["moon"] = p["moon_vec"] = None
     if site:
         offset1, rms = solve_clock(phases, site, offset, span_s=clock_span)
         tz_h = round((offset1.total_seconds()) / 3600)
@@ -1291,10 +1292,13 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
         rep.error("composite: no phase could be measured")
         return {"status": "error"}
 
-    cam, clock, mode, offset = _clock_and_angle(clock_note, clock_span, cs, etype, offset, phases, rep, session_out, site)
+    solve = lambda ps, say: _clock_and_angle(clock_note, clock_span, cs, etype, offset, ps, say, session_out, site)  # noqa: E731
+    cam, _clock, _mode, offset1 = solve(phases, Reporter("eclipseproc", stream_human=io.StringIO()))
+    # each phase stacked again on the Sun itself, and the clock and the camera's angle from those
+    phases = _restack(phases, groups, cal, cam, cs, offset1, partial, r_sun, int(math.ceil(1.12 * r_sun)), rep, site)
+    cam, clock, mode, offset = solve(phases, rep)
 
-    # ---- 5. each phase stacked again on the Sun itself, then its image, oriented
-    _restack(phases, groups, cal, cam, cs, offset, partial, r_sun, int(math.ceil(1.12 * r_sun)), rep, site)
+    # ---- 5. images of each phase, oriented
     colour = cs["colour"]
     R = display_radius(float(cs["disk_radius_px"]), r_sun)
     if R < float(cs["disk_radius_px"]):
