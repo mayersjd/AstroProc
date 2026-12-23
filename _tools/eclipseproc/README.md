@@ -279,7 +279,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.moon_refine` | `true` | Refine each frame's Moon centre from where its dark edge is, at the frame's own resolution, before placing and stacking it; the coarse fit can sit a few pixels off-centre. |
 | `hdr.min_flat` | `0.35` | Ignore pixels where the flat is below this (the fringe of the image circle). |
 | `hdr.saturation_taper` | `[0.5, 0.85]` | Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation. |
-| `hdr.edge_feather_px` | `96` | Weights ramp up over this many pixels from any edge of a frame's coverage (hides seams). |
+| `hdr.edge_feather_px` | `96` | Weights ramp up over this many pixels from any edge of a run's coverage (hides seams and thin arcs next to the Moon). |
 | `hdr.linearity_check` | `true` | Find where each exposure run's response bends and hand over to shorter exposures below that. |
 | `hdr.gain_match_scale` | `0.08` | Smoothing (lunar radii) of the brightness matching between exposure runs; 0 = off. |
 | `hdr.natural_radial_compression` | `0.3` | Natural look: 0 = pure tone curve; higher evens out the corona's steep radial falloff. |

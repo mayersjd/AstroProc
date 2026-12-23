@@ -1057,8 +1057,9 @@ def matching_tile(g: np.ndarray, cover: np.ndarray, limit: float) -> np.ndarray:
 
 def matching_picture(run_meta: list, gains: dict, counts: dict, path: Path, quality: int = 92) -> str | None:
     """hdr/brightness_matching.jpg: the smooth brightness correction each run got in the merge
-    (hdr.gain_fields), a tile per run, all on one scale (#893). Haze shows as a gradient across a tile; a
-    patch hugging the Moon or the frame's edge points at something else. None without corrections."""
+    (hdr.gain_fields), a tile per run, all on one scale (#893). Haze shows as a gradient across a tile,
+    or as a band around the Moon when thin cloud spreads the limb's light; a band along the frame's edge has
+    another cause. None without corrections."""
     from PIL import Image, ImageDraw, ImageFont
     runs = [r for r in run_meta if r["key"] in gains]
     if not runs:
