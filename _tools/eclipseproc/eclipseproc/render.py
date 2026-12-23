@@ -897,7 +897,8 @@ def local_noise(lum: np.ndarray, block: int = 16) -> np.ndarray:
 def contact_look(rgb: np.ndarray) -> np.ndarray:
     """One contact frame as a picture: arcsinh stretch, white-balanced linear RGB in.
 
-    The stretch's knee is the brightness of the faint corona (the 70th percentile), but not below
+    The stretch's knee is the brightness of the faint corona (the 70th percentile), but not over a tenth of the
+    brightest, nor below
     CONTACT_KNEE times the noise of a pixel: in a very short exposure most of the frame has less light than
     noise, and a knee down there lifted the noise to the middle of the scale (#960). Where the light is
     under the noise it is drawn grey and smoothed; the limb, the beads, the prominences and the inner corona
@@ -919,8 +920,11 @@ def contact_look(rgb: np.ndarray) -> np.ndarray:
         del own, faint, snr, sig
     crop = np.maximum(rgb, 0)
     lc = im.luminance(crop)
-    l0 = max(float(np.percentile(lc, 70)), CONTACT_KNEE * noise, 1e-9)
-    lmax = max(float(np.percentile(lc, 99.99)), 10 * l0)
+    top = float(np.percentile(lc, 99.99))
+    # the knee at most a tenth of the brightest: a blown-out ring that fills much of the picture is its 70th
+    # percentile too, and the stretch then ended at ten times the ring's own brightness and drew it grey (#1070)
+    l0 = max(min(float(np.percentile(lc, 70)), top / 10), CONTACT_KNEE * noise, 1e-9)
+    lmax = max(top, 10 * l0)
     y = np.clip(np.arcsinh(lc / l0) / np.arcsinh(lmax / l0), 0, 1)
     return colorize(crop, y, 1.0)
 
@@ -947,8 +951,7 @@ def _contact_tile(row: dict, src: dict, wb: np.ndarray, at, r: float) -> np.ndar
     rgb = (im.demosaic_bilinear(img, meta["cfa"]) if src["full"] else im.superpixel_rgb(img, meta["cfa"])) * wb
     satg = im.mask_to_rgb_grid(sat, src["full"])[:rgb.shape[0], :rgb.shape[1]]
     if satg.any():                                  # clipped highlights: white, not tinted
-        peak = float(np.percentile(rgb[satg].max(axis=-1), 50))
-        rgb[satg] = max(peak, float(rgb.max()) * 0.5)
+        rgb[satg] = float(rgb.max())                 # the brightest in the frame, so the stretch ends on them (#1070)
     if at is None:
         lum = im.luminance(rgb)
         at = ndimage.center_of_mass(lum > np.percentile(lum, 99.5))[::-1]
