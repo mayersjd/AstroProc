@@ -187,9 +187,11 @@ def _new_result(rec, out, prev, gear):
     return result, gear, cm
 
 
-def _open_source(rec):
+def _open_source(rec, threads=None):
+    """The capture's frames. Of an upright video only the planet's crop is turned (stack.py copies it)."""
     files = rec["files"]
-    src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
+    src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"), turned_views=True,
+                              threads=threads)
     if src.bayer is None and src.channels == 1 and rec.get("bayer"):
         src.bayer = rec["bayer"]
     return src
@@ -717,7 +719,7 @@ def _look(rec, cfg) -> int | None:
     """The crop that a capture's planet will need, from a few of its frames, or None when they don't tell. Only for
     planning: the capture's own process measures it again."""
     try:
-        src = _open_source(rec)
+        src = _open_source(rec, threads=1)
         try:
             return stack.crop_in_a_few_frames(src, cfg["detect"])
         finally:

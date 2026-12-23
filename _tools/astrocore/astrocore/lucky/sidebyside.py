@@ -4,7 +4,7 @@ One capture can't keep a processor with many threads busy: its frames are measur
 (stack.measure_workers), but finding the target, adding the frames up and the finish are one process's work.
 So a run with several captures works on several of them at a time, each in a process of its own.
 
-plan() decides how many, and how many processes each may measure its frames with. run() starts them and hands
+plan() decides how many, and how many processes each may measure its frames with (and threads decode its video). run() starts them and hands
 each result over as it is finished, with what the capture had to say, so the run's log reads as it would have
 with one capture after another.
 
@@ -20,7 +20,7 @@ from typing import Callable, Iterator, NamedTuple
 
 from .. import resources as R
 from .. import workers as W
-from . import stack
+from . import sources, stack
 from .events import Kept
 
 MAX_CAPTURES = 8           # at a time, however many threads there are: they all read from the same disk
@@ -30,6 +30,7 @@ BYTES_PER_PX = {1: 550, 3: 800}
 # While its frames are read, before the stack: bytes per pixel of a whole frame (one decoded video frame and what the
 # decoder keeps, measured with 4K H.264 and H.265; or a raw frame and the sums of its sky)
 READING_PER_PX = 27
+DECODING_PER_PX = 3.5      # and for each further thread that decodes the video: the frame it works on
 
 
 class Size(NamedTuple):
@@ -66,7 +67,7 @@ def plan(setting, sizes: list[Size], rep=None, avail: float | None = None) -> tu
     cores = R.cores_to_use()
     if not sizes:
         return 1, cores
-    need = sorted(((capture_bytes(s), s.side) for s in sizes), reverse=True)
+    need = sorted(((capture_bytes(s), _share_bytes(s)) for s in sizes), reverse=True)
     captures = min(len(need), int(setting or 0) or min(cores, MAX_CAPTURES))
     room = None
     avail = R.available_ram() if avail is None else avail
@@ -85,18 +86,25 @@ def plan(setting, sizes: list[Size], rep=None, avail: float | None = None) -> tu
                          f"{R.gb(avail)} is free")
     measuring = max(1, cores // captures)
     if room is not None and measuring > 1:
-        each = sum(stack.measure_bytes(side) for _b, side in need[:captures])
+        each = sum(b for _c, b in need[:captures])
         measuring = max(1, min(measuring, int((room - _together(need, captures)) // each)))
     return captures, measuring
 
 
-def _together(need: list[tuple[float, int]], n: int) -> float:
+def _share_bytes(size: Size) -> float:
+    """What one more of a capture's share of the threads needs: a process that measures its frames, or before
+    that a thread that decodes its video."""
+    return max(stack.measure_bytes(size.side), DECODING_PER_PX * size.frame_px)
+
+
+def _together(need: list[tuple[float, float]], n: int) -> float:
     """The memory of the `n` captures that need the most."""
-    return sum(b for b, _side in need[:n])
+    return sum(b for b, _share in need[:n])
 
 
 def _start(measuring: int) -> None:
     stack.MEASURE_SHARE = measuring
+    sources.DECODE_SHARE = measuring
 
 
 def _one(fn: Callable, args: tuple, tool: str) -> tuple:
