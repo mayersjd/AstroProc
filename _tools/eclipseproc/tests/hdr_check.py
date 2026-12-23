@@ -305,7 +305,7 @@ def main() -> int:
         rmoon = np.hypot(xx - moon_mid[0], yy - moon_mid[1])
         prom = np.zeros_like(rs, bool)
         for a_, _ in ((0.5, 1.0), (2.3, 0.6), (4.0, 1.4)):
-            prom |= np.hypot(Xr - (SUN[0] + (RS + 12) * math.cos(a_)), Yr - (SUN[1] + (RS + 12 * K) * math.sin(a_))) < 40 * K
+            prom |= np.hypot(Xr - (SUN[0] + (RS + 12 * K) * math.cos(a_)), Yr - (SUN[1] + (RS + 12 * K) * math.sin(a_))) < 40 * K
         ok = (lum > 0) & (rmoon > RM + 8 * K + (1 if SMALL else 0)) & ~prom & (VIGNET > 0.3)
         ratio = lum[ok] / truth[ok]
         scale = np.median(ratio)

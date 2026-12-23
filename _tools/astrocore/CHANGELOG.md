@@ -1,19 +1,110 @@
 # Changelog
 
-## 1.37.2
+## 1.42.0
 
-- Stacking a group, measuring the sensor's fixed pattern and the Bayer drizzle's sums are split into smaller functions; the stacks are unchanged (#104).
+- **No more dark bands beside bright stars** (deepskyproc). The correction of each frame's row banding counted a
+star's faint outskirts as its rows' offset and darkened the sky along them. No single frame shows it, but in a
+stack of undithered frames it adds up to soft dark bands. The outskirts are now left out, and as much banding
+is removed as before.
+**Results change:** deepskyproc stacks of DSLR frames whose rows are corrected. Run again from the stack stage.
+- **The finish leaves far fewer dark specks where there is a faint glow or many stars** (deepskyproc, cometproc).
+Noise reduction allowed for too little of the blotchy noise that decoding the colours and aligning the frames
+leave. It now works out from the picture itself how blotchy its noise is. Where a star clearly stands out it
+takes less, so stars from 6 times the pixel noise keep more of their light than before. Threads and stars about
+as faint as the noise lose some.
+**Results change:** every finished deepskyproc and cometproc picture. Run again from the finish stage.
+- **Fainter stars keep their real colour in the finished pictures** (deepskyproc, cometproc). Their colour was
+measured after noise reduction, which takes the colour out of anything faint, so most of them came out near
+white. It is measured on the picture before noise reduction now. A star too faint to tell stays near white, so
+noise doesn't turn into made-up colours.
+**Results change:** the star colours in finished deepskyproc and cometproc pictures and `star_colours.csv`. Run again
+from the finish stage.
+- **Far fewer dark dots right beside bright stars in the finished pictures** (deepskyproc, cometproc). Noise beside
+a bright star passed for part of it in noise reduction, and was kept. The sky there is now cleaned without the
+star's light, which is put back afterwards. Faint stars also keep a little more of their light. Noise reduction
+takes about a fifth longer.
+**Results change:** every finished deepskyproc and cometproc picture with bright stars. Run again from the finish stage.
+- **Out-of-focus stars keep their shape in the finished pictures** (deepskyproc, cometproc): their darker middles
+were taken for dark specks and filled in.
+**Results change:** finished deepskyproc and cometproc pictures with stars out of focus. Run again from the finish stage.
+- **Faintly exposed flats no longer tint the picture** (deepskyproc, cometproc, eclipseproc). Each colour of a flat
+is scaled to the same level, but noise got into the measure, so the faintest colour came out too low, mostly red,
+and the lights too red. Nights with different flats also came out in different colours. Flats are made again once
+after this update.
+**Results change:** the colours of everything stacked with flats in deepskyproc, cometproc and eclipseproc, hardly with
+well exposed flats, by a third in red with very faint ones. Run again from the calibrate stage.
+- **Photometric colour no longer depends on which stars are in the field** (deepskyproc, cometproc). The red and blue
+balance was the middle of what all stars asked for, so a field of red stars got another balance than one of blue
+stars. It is now read off for a white star. Pictures through a light-pollution filter change most.
+**Results change:** the colours of deepskyproc and cometproc pictures balanced with Gaia. Run again from the finish stage.
+- **Clipped stars no longer get a dark hole in their middle** in fields with few bright stars (deepskyproc, cometproc).
+Pixels that are clipped in every frame are now filled at least as bright as the star around them.
+**Results change:** deepskyproc and cometproc stacks with stars clipped in every frame, where bright stars are few. Run
+again from the stack stage.
+- **The finished sky is as clean at the edges as in the middle** (deepskyproc, cometproc). Stacks are noisier toward
+the edges, from vignetting and fewer overlapping frames. Noise reduction and the clean sky used one noise level for
+the whole picture: specks stayed at the edges, and faint stars in the middle lost too much light. They follow the
+noise over the picture now.
+**Results change:** finished deepskyproc and cometproc pictures whose noise is uneven. Run again from the finish stage.
+- **A photo without a capture date no longer crashes the run** (deepskyproc, cometproc).
+Results are unchanged.
 
-## 1.37.1
+## 1.41.0
 
-- The lucky-imaging stacker's accumulation is split into smaller functions; stacks and noise images are unchanged (#104).
+- **The Moon's real limb** ([#1016](https://github.com/mayersjd/AstroProc/issues/1016)): new `lunarlimb`. For a time and a
+site it gives the Moon's edge with its mountains and valleys, from NASA's LOLA elevation map, so Baily's beads and the
+second and third contacts can be worked out; the Moon's place in every solar eclipse from 1980 to 2060 comes from JPL Horizons. Everything is
+bundled (3 MB), no network is needed. No tool's results change yet.
+
+## 1.40.0
+
+- New `scales.line_up` ([#978](https://github.com/mayersjd/AstroProc/issues/978)): lines a planet's stack up on another by its own detail, at any turn of the camera and a few per cent of scale, and says when it can't.
+- **Fix** ([#981](https://github.com/mayersjd/AstroProc/issues/981)): the image a disc is measured on leaves out frames that don't look like the rest of the capture (`lucky.stack.typical_frames`, the test the stacker already made), so false detections with a high grade can't spoil it.
+- **Fix** ([#982](https://github.com/mayersjd/AstroProc/issues/982)): captures of different exposure or gain can be pooled (`lucky.stack.Pool`). Each capture's frames are scaled to one brightness, so a shorter exposure is no longer rejected as cloud, and weighted by their noise. Results of pooled captures change slightly; a capture stacked on its own doesn't.
+- **Fix** ([#983](https://github.com/mayersjd/AstroProc/issues/983)): a photo without an EXIF time takes the time in its file name before the file's date, which is often only when it was copied. Bursts taken minutes apart and copied together were joined into one. `read_exif` marks a time taken from the file's date with `timestamp_from`.
+- **Fix** ([#990](https://github.com/mayersjd/AstroProc/issues/990)): `scales.disc` measures a planet's outline above the sky, not above zero, so a bright sky no longer makes the disc as large as the frame.
+
+## 1.39.0
+
+- **Lucky-imaging captures can be processed side by side** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): new
+  `lucky.sidebyside`, used by planetproc, solarproc and lunarproc. As many captures at a time as the processor and the free
+  memory allow, at most 8, and the threads left over measure each one's frames. When the system stops a capture's process,
+  the captures without a result are processed again one at a time.
+- `stack.measure_workers` on `auto` follows the processor and the free memory. Before, it was at most 8.
+- A master dark or flat is put in the cache whole or not at all, so captures that make the same one at the same time can't
+  read half of it.
+- **Fix** ([#977](https://github.com/mayersjd/AstroProc/issues/977)): stacking a large disc in the lucky-imaging tools no longer
+  needs a full-size map for every alignment point. A whole Sun 1,900 px across, with 1,100 points, took 21 GB for them, so
+  the stack ran out of memory; the whole run now takes 2 GB. An 832 px planet takes 1.1 GB instead of 2.3 GB, and its
+  frames are added up faster. The pictures change by rounding only.
+
+## 1.38.0
+
+- **`resources.plan` takes a tool's own memory figure** ([#948](https://github.com/mayersjd/AstroProc/issues/948)):
+  `worker_bytes`, a worker's whole memory, for a step that isn't in `resources.BYTES_PER_PX`. eclipseproc uses it.
 
 ## 1.37.0
 
-- The gear check's record has one layout for every tool, `astrocore.gearrecord` (format 1): the run's choice,
-confirmation, pause and mismatches, and a group per setup worked out (deepskyproc's light groups, or "all
-frames"). `gear.json` and the lucky-imaging tools' "gear" in `session.json` and `report.json` are written in it,
-and a record of the older shapes is read the same (#335).
+- **Fix** ([#942](https://github.com/mayersjd/AstroProc/issues/942)): a field whose Gaia stars were downloaded once isn't
+downloaded again because its plate solve moved a little. A little more than the field is downloaded, each cache file says
+which circle it covers, and any circle inside it is read from there. Cache files from earlier versions still work.
+- **Fix** ([#943](https://github.com/mayersjd/AstroProc/issues/943)): a wide field near a celestial pole gets all of its Gaia
+stars. The cones it is asked for in left gaps there: 1.5 % of a 3.5° field at declination 85°, 26 % at 89°.
+- **Faster** ([#946](https://github.com/mayersjd/AstroProc/issues/946)): the Gaia stars of a wide field are asked for four cones
+at a time, and from the server that answered last, not first from one that is down. In one try a 3.6° field took 113 s
+instead of 383 s. The catalogue now holds only the field's own circle, so `catalog_stars` in a finish's `report.json` is
+smaller for a wide field; the pictures are the same.
+- **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)). The
+inventory, calibration masters, measuring and stacking start as many workers as the processor has threads, less one in
+eight, and as fit in the free memory with an eighth of the computer's memory left. Before, a stack had 3 at most, masters
+4 and measuring 16. Workers run below normal priority, so other programs come first. `--workers` and the `workers`
+settings still override it. New in `resources`: `cores_to_use`, `memory_to_use`, `total_ram`.
+
+- **A stack is the same for any number of workers.** Its frames are split into up to 16 parts by how many frames there
+  are (`stack.split_frames`), not by the workers. A stack's last digits can differ from an earlier version's, and now
+  and then a value right at the clipping limit is kept or left out.
+- At most as many results as workers wait in memory, and both passes of a stack share their workers.
+- On Windows, a limit of 60 workers: more than 61 in one pool is an error there.
 
 ## 1.36.0
 

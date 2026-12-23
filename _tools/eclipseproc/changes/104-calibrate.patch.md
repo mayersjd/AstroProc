@@ -1,0 +1,1 @@
+The calibrate stage, the timelapse's video writing and partial-phase stacks, and the HDR stage's frame preparation, run stacking, exposure factors and merge are split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.

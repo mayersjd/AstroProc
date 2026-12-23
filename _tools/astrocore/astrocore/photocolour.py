@@ -9,8 +9,11 @@ typical field, but not for a field full of hot blue stars (the Pleiades) or of r
    (gaia.teff_from_bprp), and a black body of that temperature, seen in linear sRGB, gives the
    colour the star should have - relative to a star of white_k (default 5800 K, the Sun) being
    white, the same reference the "eye" look uses.
-3. Red and blue gains are the median, over the matched stars, of (expected colour / measured
-   colour), with outliers (blends, variable stars, stars in nebulosity) clipped.
+3. Each star asks for a red and a blue gain: expected colour / measured colour. No camera sees colours
+   just as expected, least of all through a filter, so blue and red stars ask for different gains. The
+   gains are read off for a white star, from a line through what the stars ask for against their colour,
+   with outliers (blends, variable stars, stars in nebulosity) clipped. The median of them all would
+   depend on which stars happen to be in the field (#1038).
 
 Because dust reddening is part of the catalogue colours too, reddened stars stay reddened, and
 a blue cluster stays blue. Stars must be isolated (no comparably bright Gaia neighbour within
@@ -113,6 +116,31 @@ def _clipped_median(lg: np.ndarray, keep_min: int) -> tuple[np.ndarray, np.ndarr
     return med, sc, use
 
 
+def _gains_at_white(lg: np.ndarray, colour: np.ndarray, keep_min: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """As _clipped_median, but read off for a white star: from a line through each star's log gains against its
+    expected colour (ln blue/red, 0 = white). The line isn't followed beyond the stars' own colours, and
+    the median is used when they are all of about one colour."""
+    from scipy.stats import theilslopes
+    if np.std(colour) < 0.1:
+        return _clipped_median(lg, keep_min)
+    lines = [theilslopes(lg[:, k], colour)[:2] for k in (0, 1)]                 # (few outliers can't turn these)
+    use = np.ones(len(lg), bool)
+    sc = np.full(2, 0.05)
+    for _ in range(6):
+        off = np.column_stack([lg[:, k] - (a * colour + b) for k, (a, b) in enumerate(lines)])
+        sc = 1.4826 * np.median(np.abs(off[use]), axis=0) + 0.01
+        nu = (np.abs(off) <= 3 * sc).all(axis=1)
+        if nu.sum() < keep_min or np.std(colour[nu]) < 0.1:
+            break
+        same = (nu == use).all()
+        use = nu
+        lines = [np.polyfit(colour[use], lg[use, k], 1) for k in (0, 1)]
+        if same:
+            break
+    white = float(np.clip(0.0, *np.percentile(colour[use], [2, 98])))
+    return np.array([a * white + b for a, b in lines]), sc, use
+
+
 def _colour_slope(exp: np.ndarray, meas: np.ndarray, gains: np.ndarray) -> float:
     """The slope of the measured (after the gains) against the expected blue/red colour (NaN when the
     stars' colours span too little to tell)."""
@@ -129,7 +157,7 @@ def gains_from(rows: list[dict], white_k: float, min_stars: int = 20) -> dict:
     meas = np.column_stack([f[:, 0] / f[:, 1], f[:, 2] / f[:, 1]])
     exp = expected_ratios(np.array([r["bprp"] for r in rows]), white_k)
     lg = np.log(exp) - np.log(np.clip(meas, 1e-6, None))           # per star: log gain needed (red, blue)
-    med, sc, use = _clipped_median(lg, max(5, min_stars // 2))
+    med, sc, use = _gains_at_white(lg, np.log(exp[:, 1] / exp[:, 0]), max(5, min_stars // 2))
     n = int(use.sum())
     if n < min_stars:
         return {"ok": False, "error": f"only {n} of {len(rows)} matched stars agree on a colour balance", "n": n}

@@ -9,6 +9,16 @@
 %
 % Keep the file in key order.
 
+@misc{astrocore-lunarlimb,
+  text = {Code: [`astrocore/lunarlimb.py`](pin:astrocore/lunarlimb.py). Test: [`astrocore/tests/test_lunarlimb.py, test_contacts_at_the_edge_of_the_path`](pin:astrocore/tests/test_lunarlimb.py#test_contacts_at_the_edge_of_the_path) and [`test_a_mountain_shows_where_it_stands`](pin:astrocore/tests/test_lunarlimb.py#test_a_mountain_shows_where_it_stands).},
+  commit = {9574cee731f562d0c4dd130d8c73a02b758953c5},
+}
+
+@misc{astrocore-lunarlimb-moon_shift,
+  text = {Code: [`astrocore/lunarlimb.py, moon_shift`](pin:astrocore/lunarlimb.py#moon_shift) and [`dev/make_moon_limb.py`](pin:dev/make_moon_limb.py). Test: [`astrocore/tests/test_lunarlimb.py, test_contacts_at_the_edge_of_the_path`](pin:astrocore/tests/test_lunarlimb.py#test_contacts_at_the_edge_of_the_path).},
+  commit = {9574cee731f562d0c4dd130d8c73a02b758953c5},
+}
+
 @misc{astrogui-file_viewer,
   text = {Code: [`astrogui/ui/file_viewer.py, FileViewer`](pin:astrogui/ui/file_viewer.py#FileViewer), [`make_tab`](pin:astrogui/ui/file_viewer.py#make_tab) and [`astrogui/core/fileview.py`](pin:astrogui/core/fileview.py). Test: [`astrogui/tests/fileview_check.py`](pin:astrogui/tests/fileview_check.py).},
   commit = {a1a18a682d25975c4358cd18f5a2ee668f50456e},
@@ -19,9 +29,44 @@
   commit = {a1a18a682d25975c4358cd18f5a2ee668f50456e},
 }
 
+@misc{astrocore-lucky-point_maps,
+  text = {Code: [`astrocore/lucky/stack.py, _PointMaps`](pin:astrocore/lucky/stack.py#_PointMaps). Tests: [`astrocore/tests/test_lucky.py, test_the_points_weights_add_up_as_full_size_maps_would`](pin:astrocore/tests/test_lucky.py#test_the_points_weights_add_up_as_full_size_maps_would) and [`test_a_large_disc_needs_no_map_for_each_point`](pin:astrocore/tests/test_lucky.py#test_a_large_disc_needs_no_map_for_each_point).},
+  commit = {5fa9ef8b67b7fda3745ea7587519e204efbe8739},
+}
+
+@misc{astrocore-lucky-sidebyside,
+  text = {Code: [`astrocore/lucky/sidebyside.py, plan`](pin:astrocore/lucky/sidebyside.py#plan), [`run`](pin:astrocore/lucky/sidebyside.py#run) and [`BYTES_PER_PX`](pin:astrocore/lucky/sidebyside.py#BYTES_PER_PX). Tests: [`astrocore/tests/test_sidebyside.py, test_captures_at_a_time_and_the_threads_they_measure_with`](pin:astrocore/tests/test_sidebyside.py#test_captures_at_a_time_and_the_threads_they_measure_with), [`test_large_captures_follow_the_free_memory`](pin:astrocore/tests/test_sidebyside.py#test_large_captures_follow_the_free_memory) and [`test_a_stopped_process_loses_no_other_capture`](pin:astrocore/tests/test_sidebyside.py#test_a_stopped_process_loses_no_other_capture).},
+  commit = {6ef79569120a64133c3199a78f5017dd32ce76a5},
+}
+
 @misc{astrocore-teach,
   text = {Code: [`astrocore/lucky/teach.py`](pin:astrocore/lucky/teach.py). Test: [`astrocore/tests/test_lucky_teach.py, test_the_search_finds_the_settings_of_a_made_picture`](pin:astrocore/tests/test_lucky_teach.py#test_the_search_finds_the_settings_of_a_made_picture).},
   commit = {30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f},
+}
+
+@misc{eclipseproc-realtime,
+  text = {Code: [`eclipseproc/realtime.py`](pin:eclipseproc/realtime.py). Test: [`eclipseproc/tests/realtime_check.py`](pin:eclipseproc/tests/realtime_check.py).},
+  commit = {1b41f55540c6ec6a4c09fe5dd27a64ce35babde9},
+}
+
+@misc{eclipseproc-realtime-light,
+  text = {Code: [`eclipseproc/realtime.py, light`](pin:eclipseproc/realtime.py#light). Test: [`eclipseproc/tests/realtime_check.py, picture_check`](pin:eclipseproc/tests/realtime_check.py#picture_check).},
+  commit = {1b41f55540c6ec6a4c09fe5dd27a64ce35babde9},
+}
+
+@misc{eclipseproc-realtime-measure_glare,
+  text = {Code: [`eclipseproc/realtime.py, measure_glare`](pin:eclipseproc/realtime.py#measure_glare). Test: [`eclipseproc/tests/realtime_check.py, glare_check`](pin:eclipseproc/tests/realtime_check.py#glare_check).},
+  commit = {1b41f55540c6ec6a4c09fe5dd27a64ce35babde9},
+}
+
+@misc{eclipseproc-realtime-schedule,
+  text = {Code: [`eclipseproc/realtime.py, schedule`](pin:eclipseproc/realtime.py#schedule) and [`Photos`](pin:eclipseproc/realtime.py#Photos). Test: [`eclipseproc/tests/realtime_check.py, schedule_check`](pin:eclipseproc/tests/realtime_check.py#schedule_check) and [`words_check`](pin:eclipseproc/tests/realtime_check.py#words_check).},
+  commit = {1b41f55540c6ec6a4c09fe5dd27a64ce35babde9},
+}
+
+@misc{eclipseproc-timelapse-_contact_moons,
+  text = {Code: [`eclipseproc/timelapse.py, _contact_moons`](pin:eclipseproc/timelapse.py#_contact_moons). Test: [`eclipseproc/tests/contact_place_check.py`](pin:eclipseproc/tests/contact_place_check.py).},
+  commit = {0469864a0ebdfc1f83f7db8769f275997fbb9c70},
 }
 
 @misc{lunarproc-earthshine,
@@ -32,6 +77,11 @@
 @misc{lunarproc-earthshine-read_run,
   text = {Code: [`lunarproc/earthshine.py, read_run`](pin:lunarproc/earthshine.py#read_run) and [`effective_exposures`](pin:lunarproc/earthshine.py#effective_exposures).},
   commit = {52ce7419d0de92ce95b5ab5255e03a4e7861637b},
+}
+
+@misc{lunarproc-side_by_side,
+  text = {Tests: [`lunarproc/tests/test_lunarproc.py, test_captures_side_by_side_give_the_same_results`](pin:lunarproc/tests/test_lunarproc.py#test_captures_side_by_side_give_the_same_results) and [`astrocore/tests/test_lucky.py, test_measuring_in_worker_processes_changes_nothing`](pin:astrocore/tests/test_lucky.py#test_measuring_in_worker_processes_changes_nothing).},
+  commit = {6ef79569120a64133c3199a78f5017dd32ce76a5},
 }
 
 @misc{lunarproc-test_earthshine,
@@ -49,6 +99,26 @@
   commit = {30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f},
 }
 
+@misc{planetproc-combine_scales-measure,
+  text = {Code: [`planetproc/combine_scales.py, measure`](pin:planetproc/combine_scales.py#measure) and [`planetproc/post.py, align_colours`](pin:planetproc/post.py#align_colours). Test: [`planetproc/tests/test_combine.py, test_colours_are_lined_up_before_stacks_are_combined`](pin:planetproc/tests/test_combine.py#test_colours_are_lined_up_before_stacks_are_combined).},
+  commit = {d50a32acae73736ffda8fb4a4d6784578d4e6a73},
+}
+
+@misc{planetproc-derotate-find_pole,
+  text = {Code: [`planetproc/derotate.py, find_pole`](pin:planetproc/derotate.py#find_pole). Test: [`planetproc/tests/test_derotate.py, test_an_axis_is_found_after_a_small_turn_but_not_from_belts_alone`](pin:planetproc/tests/test_derotate.py#test_an_axis_is_found_after_a_small_turn_but_not_from_belts_alone).},
+  commit = {edc8cd65b0f16e7326b1a3b35b1935d4a5a3acca},
+}
+
+@misc{planetproc-derotate-fit_globe,
+  text = {Code: [`planetproc/derotate.py, fit_globe`](pin:planetproc/derotate.py#fit_globe) and [`_edge`](pin:planetproc/derotate.py#_edge). Tests: [`planetproc/tests/test_derotate.py, test_a_blurred_globe_is_derotated_right_up_to_its_limb`](pin:planetproc/tests/test_derotate.py#test_a_blurred_globe_is_derotated_right_up_to_its_limb) and [`test_a_planet_with_a_phase_keeps_its_outline`](pin:planetproc/tests/test_derotate.py#test_a_planet_with_a_phase_keeps_its_outline).},
+  commit = {49dd6c6b16e1a45716b2f3b480fc9c210f3aa536},
+}
+
+@misc{planetproc-gearcheck-reference_image,
+  text = {Code: [`planetproc/gearcheck.py, reference_image`](pin:planetproc/gearcheck.py#reference_image), [`fit_disc`](pin:planetproc/gearcheck.py#fit_disc) and [`astrocore/lucky/stack.py, typical_frames`](pin:astrocore/lucky/stack.py#typical_frames). Tests: [`planetproc/tests/test_planet_gear.py, test_false_detections_dont_spoil_the_measured_disc`](pin:planetproc/tests/test_planet_gear.py#test_false_detections_dont_spoil_the_measured_disc), [`test_a_fit_no_planet_could_have_failed`](pin:planetproc/tests/test_planet_gear.py#test_a_fit_no_planet_could_have_failed) and [`test_fit_disc_small_soft_discs`](pin:planetproc/tests/test_planet_gear.py#test_fit_disc_small_soft_discs).},
+  commit = {efc9347a323eadec4bcfdeef2574eb79702ba1b2},
+}
+
 @misc{planetproc-nights,
   text = {Code: [`planetproc/nights.py, combine`](pin:planetproc/nights.py#combine), [`place`](pin:planetproc/nights.py#place), [`albedo_on`](pin:planetproc/nights.py#albedo_on), [`lighting`](pin:planetproc/nights.py#lighting) and [`planet_map`](pin:planetproc/nights.py#planet_map).},
   commit = {902f0c3d222d1649d144d6951fd882fde05a7ced},
@@ -57,6 +127,26 @@
 @misc{planetproc-nights-geometry,
   text = {Code: [`planetproc/nights.py, view_to_body`](pin:planetproc/nights.py#view_to_body), [`sun_geometry`](pin:planetproc/nights.py#sun_geometry), [`sun_side`](pin:planetproc/nights.py#sun_side) and [`read_night`](pin:planetproc/nights.py#read_night).},
   commit = {902f0c3d222d1649d144d6951fd882fde05a7ced},
+}
+
+@misc{planetproc-post-_clip_ring,
+  text = {Code: [`planetproc/post.py, _clip_ring`](pin:planetproc/post.py#_clip_ring) and [`_clip_ring_colour`](pin:planetproc/post.py#_clip_ring_colour). Tests: [`planetproc/tests/test_post.py, test_an_overexposed_mars_keeps_one_colour`](pin:planetproc/tests/test_post.py#test_an_overexposed_mars_keeps_one_colour) and [`test_overexposed_ring_takes_the_discs_colour`](pin:planetproc/tests/test_post.py#test_overexposed_ring_takes_the_discs_colour).},
+  commit = {80d34e6828a2393e976f331cea8bc42849eec761},
+}
+
+@misc{planetproc-post-disc_blur,
+  text = {Code: [`planetproc/post.py, disc_blur`](pin:planetproc/post.py#disc_blur) and [`planetproc/gearcheck.py, fit_disc`](pin:planetproc/gearcheck.py#fit_disc). Test: [`planetproc/tests/test_post.py, test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb`](pin:planetproc/tests/test_post.py#test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb).},
+  commit = {ffb91453126dd5c91bc6634ae32db4e7eec6852f},
+}
+
+@misc{planetproc-post-noise_shown,
+  text = {Code: [`planetproc/post.py, NOISE_SHOWN`](pin:planetproc/post.py#NOISE_SHOWN) and [`limit_grain`](pin:planetproc/post.py#limit_grain). Test: [`planetproc/tests/test_post.py, test_a_noisy_stack_is_not_sharpened_into_mottling`](pin:planetproc/tests/test_post.py#test_a_noisy_stack_is_not_sharpened_into_mottling).},
+  commit = {ffb91453126dd5c91bc6634ae32db4e7eec6852f},
+}
+
+@misc{planetproc-side_by_side,
+  text = {Tests: [`planetproc/tests/test_sample_jupiter.py, test_captures_side_by_side_give_the_same_results`](pin:planetproc/tests/test_sample_jupiter.py#test_captures_side_by_side_give_the_same_results) and [`astrocore/tests/test_lucky.py, test_measuring_in_worker_processes_changes_nothing`](pin:astrocore/tests/test_lucky.py#test_measuring_in_worker_processes_changes_nothing).},
+  commit = {6ef79569120a64133c3199a78f5017dd32ce76a5},
 }
 
 @misc{planetproc-test_nights,
@@ -82,6 +172,26 @@
 @misc{astrocore-flatness-corners,
   text = {Code: [`astrocore/flatness.py, heat_map`](pin:astrocore/flatness.py#heat_map) and [`corners`](pin:astrocore/flatness.py#corners). Test: [`astrocore/tests/test_flatness.py, test_report_writes_pictures_and_json`](pin:astrocore/tests/test_flatness.py#test_report_writes_pictures_and_json).},
   commit = {b84c9ed25e5857d60e175927210dc273114978ea},
+}
+
+@misc{astrocore-scales-disc,
+  text = {Code: [`astrocore/scales.py, disc`](pin:astrocore/astrocore/scales.py#disc). Tests: [`astrocore/tests/test_scales.py, test_disc_finds_centre_size_and_angle`](pin:astrocore/tests/test_scales.py#test_disc_finds_centre_size_and_angle) and [`test_a_bright_sky_is_not_the_disc`](pin:astrocore/tests/test_scales.py#test_a_bright_sky_is_not_the_disc).},
+  commit = {243d4cce7da77c4f59c1869929f8618c47b59d26},
+}
+
+@misc{astrocore-scales-line_up,
+  text = {Code: [`astrocore/scales.py, line_up`](pin:astrocore/scales.py#line_up), [`planetproc/combine_scales.py, on_target_grid`](pin:planetproc/combine_scales.py#on_target_grid) and [`planetproc/derotate.py, turn_like_target`](pin:planetproc/derotate.py#turn_like_target). Tests: [`astrocore/tests/test_scales.py, test_a_turned_stack_is_lined_up_by_its_detail`](pin:astrocore/tests/test_scales.py#test_a_turned_stack_is_lined_up_by_its_detail), [`test_stacks_that_show_different_pictures_are_not_lined_up`](pin:astrocore/tests/test_scales.py#test_stacks_that_show_different_pictures_are_not_lined_up), [`planetproc/tests/test_combine.py, test_run_combines_across_image_scales`](pin:planetproc/tests/test_combine.py#test_run_combines_across_image_scales) and [`planetproc/tests/test_derotate.py, test_a_turned_camera_is_undone_before_derotating`](pin:planetproc/tests/test_derotate.py#test_a_turned_camera_is_undone_before_derotating).},
+  commit = {228e13f9675d4d8ca0f66b561319bb5ec7941b57},
+}
+
+@misc{astrocore-stack-fill_clipped,
+  text = {Code: [`astrocore/stack.py, fill_clipped`](pin:astrocore/stack.py#fill_clipped). Test: [`astrocore/tests/test_clipped_cores.py, test_a_lone_bright_star_gets_no_hole`](pin:astrocore/tests/test_clipped_cores.py#test_a_lone_bright_star_gets_no_hole).},
+  commit = {3f0c05861cf337877c5aabb41f2a1a7c7a9353f7},
+}
+
+@misc{astrocore-stack-pool_weights,
+  text = {Code: [`astrocore/lucky/stack.py, Pool`](pin:astrocore/lucky/stack.py#Pool), [`_relative_noise`](pin:astrocore/lucky/stack.py#_relative_noise) and [`_noise_weights`](pin:astrocore/lucky/stack.py#_noise_weights). Tests: [`astrocore/tests/test_lucky.py, test_captures_of_different_exposures_are_pooled`](pin:astrocore/tests/test_lucky.py#test_captures_of_different_exposures_are_pooled) and [`planetproc/tests/test_combine.py, test_run_writes_a_combined_result`](pin:planetproc/tests/test_combine.py#test_run_writes_a_combined_result).},
+  commit = {36cfb0d132bb4fb52f1890646a92996236a184eb},
 }
 
 @misc{astrocore-synthflat-build,
@@ -152,6 +262,11 @@
 @misc{astrocore-localnorm-correction,
   text = {Code: [`astrocore/localnorm.py, correction`](pin:astrocore/localnorm.py#correction), [`sky_map`](pin:astrocore/localnorm.py#sky_map) and [`apply`](pin:astrocore/localnorm.py#apply); [`astrocore/stack.py, normalise_frame`](pin:astrocore/stack.py#normalise_frame). Tests: [`astrocore/tests/test_localnorm.py`](pin:astrocore/tests/test_localnorm.py).},
   commit = {9bc04a50f49a7c58b821ce705c731ca65f895da3},
+}
+
+@misc{solarproc-side_by_side,
+  text = {Tests: [`solarproc/tests/test_solarproc.py, test_captures_side_by_side_give_the_same_results`](pin:solarproc/tests/test_solarproc.py#test_captures_side_by_side_give_the_same_results) and [`astrocore/tests/test_lucky.py, test_measuring_in_worker_processes_changes_nothing`](pin:astrocore/tests/test_lucky.py#test_measuring_in_worker_processes_changes_nothing).},
+  commit = {6ef79569120a64133c3199a78f5017dd32ce76a5},
 }
 
 @misc{solarproc-timelapse,
@@ -246,6 +361,11 @@
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
 }
 
+@misc{astrocore-calibrate-flat_normaliser,
+  text = {Code: [`astrocore/calibrate.py, flat_normaliser`](pin:astrocore/calibrate.py#flat_normaliser). Test: [`astrocore/tests/test_flat_colour.py, test_a_flat_has_no_colour`](pin:astrocore/tests/test_flat_colour.py#test_a_flat_has_no_colour).},
+  commit = {1e0c37656792f5b15a48d72e4287f86886422c29},
+}
+
 @misc{astrocore-calibrate-fit_dark,
   text = {Code: [`astrocore/calibrate.py, fit_dark`](pin:astrocore/calibrate.py#fit_dark).},
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
@@ -289,6 +409,11 @@
 @misc{astrocore-captures-_skip_dir,
   text = {Code: [`astrocore/lucky/captures.py`, `_skip_dir`](pin:astrocore/lucky/captures.py#_skip_dir+4) and [`astrocore/sessions.py`, `_skip_dir`](pin:astrocore/sessions.py#_skip_dir+3). Test: [`planetproc/tests/test_scan_underscore_dirs.py`](pin:planetproc/tests/test_scan_underscore_dirs.py#test_skip_dir_underscore_prefix).},
   commit = {55a3cddb0dbf8c5251c45d24cba51dc7c40853c6},
+}
+
+@misc{astrocore-captures-_file_time,
+  text = {Code: [`astrocore/lucky/captures.py`, `_file_time`](pin:astrocore/lucky/captures.py#_file_time). Test: [`astrocore/tests/test_capture_times.py`](pin:astrocore/tests/test_capture_times.py).},
+  commit = {7f1d592c46b7ef0663e8c44a8773a811102d496c},
 }
 
 @misc{astrocore-captures-cal_names,
@@ -456,9 +581,24 @@
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
 }
 
+@misc{astrocore-finish-_clear_stars,
+  text = {Code: [`astrocore/finish.py, _clear_stars`](pin:astrocore/finish.py#_clear_stars) and [`_shrink_brightness`](pin:astrocore/finish.py#_shrink_brightness). Test: [`astrocore/tests/test_finish_clean.py, test_no_dark_dots_beside_bright_stars`](pin:astrocore/tests/test_finish_clean.py#test_no_dark_dots_beside_bright_stars).},
+  commit = {f8a3fdd38d73973f7f1b1c88b99ed84672ab455c},
+}
+
+@misc{astrocore-finish-_fill_pits,
+  text = {Code: [`astrocore/finish.py, _fill_pits`](pin:astrocore/finish.py#_fill_pits). Test: [`astrocore/tests/test_finish_clean.py, test_out_of_focus_stars_keep_their_middles`](pin:astrocore/tests/test_finish_clean.py#test_out_of_focus_stars_keep_their_middles).},
+  commit = {81b306d0384bd28931bce5a01489eda471aefe83},
+}
+
+@misc{astrocore-finish-_noise_map,
+  text = {Code: [`astrocore/finish.py, _noise_map`](pin:astrocore/finish.py#_noise_map). Tests: [`astrocore/tests/test_finish_clean.py, test_noisier_edges_and_a_quiet_middle`](pin:astrocore/tests/test_finish_clean.py#test_noisier_edges_and_a_quiet_middle) and [`test_the_noise_map`](pin:astrocore/tests/test_finish_clean.py#test_the_noise_map).},
+  commit = {e5964f465d037852c23fb0a767571de45992f1b1},
+}
+
 @misc{astrocore-finish-denoise_builtin,
-  text = {Code: [`astrocore/finish.py, denoise_builtin`](pin:astrocore/finish.py#denoise_builtin), [`_shrink_brightness`](pin:astrocore/finish.py#_shrink_brightness) and [`_keep_by_neighbours`](pin:astrocore/finish.py#_keep_by_neighbours). Tests: [`astrocore/tests/test_finish_clean.py, test_a_lone_pixel_goes_and_a_star_stays`](pin:astrocore/tests/test_finish_clean.py#test_a_lone_pixel_goes_and_a_star_stays) and [`test_faint_stars_outlive_the_noise`](pin:astrocore/tests/test_finish_clean.py#test_faint_stars_outlive_the_noise).},
-  commit = {6766bf638f98a6c2fb55583008af96c7de9dcc0f},
+  text = {Code: [`astrocore/finish.py, denoise_builtin`](pin:astrocore/finish.py#denoise_builtin), [`_shrink_brightness`](pin:astrocore/finish.py#_shrink_brightness), [`_blotchiness`](pin:astrocore/finish.py#_blotchiness), [`_star_ease`](pin:astrocore/finish.py#_star_ease) and [`_keep_by_neighbours`](pin:astrocore/finish.py#_keep_by_neighbours). Tests: [`astrocore/tests/test_finish_clean.py, test_a_lone_pixel_goes_and_a_star_stays`](pin:astrocore/tests/test_finish_clean.py#test_a_lone_pixel_goes_and_a_star_stays), [`test_faint_stars_outlive_the_noise`](pin:astrocore/tests/test_finish_clean.py#test_faint_stars_outlive_the_noise), [`test_the_blotchiness_table`](pin:astrocore/tests/test_finish_clean.py#test_the_blotchiness_table) and [`test_no_specks_in_a_nebula_either`](pin:astrocore/tests/test_finish_clean.py#test_no_specks_in_a_nebula_either).},
+  commit = {92ef2e142caf1b5ead64f96b040a504bfed34047},
 }
 
 @misc{astrocore-finish-find_graxpert,
@@ -711,6 +851,11 @@
   commit = {601a016bc7e0d2b69117aef06df535a31534b205},
 }
 
+@misc{astrocore-gaia-cache,
+  text = {Code: [`astrocore/gaia.py, _cached`](pin:astrocore/gaia.py#_cached). Test: [`astrocore/tests/test_gaia_mirrors.py, test_a_moved_solve_downloads_nothing`](pin:astrocore/tests/test_gaia_mirrors.py#test_a_moved_solve_downloads_nothing).},
+  commit = {cdfd429af79e301089731a7b91764b29506e17a1},
+}
+
 @misc{astrocore-photocolour,
   text = {Code: [`astrocore/photocolour.py`](pin:astrocore/photocolour.py) and [`astrocore/gaia.py, fetch_catalog`](pin:astrocore/gaia.py#fetch_catalog). Tests: [`astrocore/tests/test_photometric_finish.py`](pin:astrocore/tests/test_photometric_finish.py).},
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
@@ -719,6 +864,11 @@
 @misc{astrocore-photocolour-2,
   text = {Gaia Collaboration, A. Vallenari et al. (2023), "Gaia Data Release 3: summary of the content and survey properties", *Astronomy & Astrophysics* 674, A1, [doi:10.1051/0004-6361/202243940](https://doi.org/10.1051/0004-6361/202243940). AstroProc's colour calibration: [`astrocore/photocolour.py`](pin:astrocore/photocolour.py).},
   commit = {55a3cddb0dbf8c5251c45d24cba51dc7c40853c6},
+}
+
+@misc{astrocore-photocolour-_gains_at_white,
+  text = {Code: [`astrocore/photocolour.py, _gains_at_white`](pin:astrocore/photocolour.py#_gains_at_white). Tests: [`astrocore/tests/test_photometric_finish.py, test_the_balance_does_not_depend_on_the_fields_stars`](pin:astrocore/tests/test_photometric_finish.py#test_the_balance_does_not_depend_on_the_fields_stars) and [`test_the_balance_is_not_guessed_beyond_the_stars_colours`](pin:astrocore/tests/test_photometric_finish.py#test_the_balance_is_not_guessed_beyond_the_stars_colours).},
+  commit = {34997152d04c92d8cb021d0be0d964472a551cca},
 }
 
 @misc{astrocore-photocolour-expected_ratios,
@@ -892,8 +1042,8 @@
 }
 
 @misc{astrocore-stack-deband_rows,
-  text = {Code: [`astrocore/stack.py, deband_rows`](pin:astrocore/stack.py#deband_rows).},
-  commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
+  text = {Code: [`astrocore/stack.py, deband_rows`](pin:astrocore/stack.py#deband_rows) and [`_starlight`](pin:astrocore/stack.py#_starlight). Test: [`astrocore/tests/test_frame_deband.py, test_no_dark_rows_beside_stars`](pin:astrocore/tests/test_frame_deband.py#test_no_dark_rows_beside_stars).},
+  commit = {3daa306e1f280aa0430bb826d6ca142d0e192e6d},
 }
 
 @misc{astrocore-stack-extract_disc,
@@ -926,6 +1076,16 @@
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
 }
 
+@misc{astrocore-resources-use,
+  text = {Code: [`astrocore/resources.py, cores_to_use`](pin:astrocore/resources.py#cores_to_use), [`memory_to_use`](pin:astrocore/resources.py#memory_to_use) and [`astrocore/workers.py, step_back`](pin:astrocore/workers.py#step_back). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](pin:astrocore/tests/test_resources.py#test_some_of_the_processor_is_left), [`test_some_of_the_memory_is_left`](pin:astrocore/tests/test_resources.py#test_some_of_the_memory_is_left) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](pin:astrocore/tests/test_spawned_workers.py#test_workers_step_back_and_share_the_processor).},
+  commit = {b0f97ed00292853ba296f37068d1e8241299563a},
+}
+
+@misc{astrocore-stack-split_frames,
+  text = {Code: [`astrocore/stack.py, split_frames`](pin:astrocore/stack.py#split_frames). Test: [`astrocore/tests/test_stack_bands.py, test_the_stack_is_the_same_for_any_number_of_workers`](pin:astrocore/tests/test_stack_bands.py#test_the_stack_is_the_same_for_any_number_of_workers).},
+  commit = {b0f97ed00292853ba296f37068d1e8241299563a},
+}
+
 @misc{astrocore-stack-stack_memory,
   text = {Code: [`astrocore/stack.py, STACK_MEMORY`](pin:astrocore/stack.py#STACK_MEMORY) and [`astrocore/resources.py, stack_plan`](pin:astrocore/resources.py#stack_plan).},
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
@@ -934,6 +1094,11 @@
 @misc{astrocore-stack-wts,
   text = {Code: [`astrocore/stack.py, the weights`](pin:astrocore/stack.py#wts).},
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
+}
+
+@misc{astrocore-starcolour-_true_colours,
+  text = {Code: [`astrocore/starcolour.py, _true_colours`](pin:astrocore/starcolour.py#_true_colours). Tests: [`astrocore/tests/test_finish_clean.py, test_faint_stars_keep_their_real_colour`](pin:astrocore/tests/test_finish_clean.py#test_faint_stars_keep_their_real_colour) and [`test_a_star_too_noisy_to_tell_stays_near_white`](pin:astrocore/tests/test_finish_clean.py#test_a_star_too_noisy_to_tell_stays_near_white).},
+  commit = {45b881623648b032fa615e98eb13fbdf4f24a18d},
 }
 
 @misc{astrocore-starcolour-measure_stars,
@@ -2252,8 +2417,18 @@
 }
 
 @misc{eclipseproc-hdr-stack_workers,
-  text = {Code: [`eclipseproc/hdr.py, stack_workers`](pin:eclipseproc/hdr.py#stack_workers).},
-  commit = {e5b5fc488c8a91b7720e9fa498290da3cdcc5d93},
+  text = {Code: [`eclipseproc/hdr.py, stack_workers`](pin:eclipseproc/hdr.py#stack_workers). Test: [`eclipseproc/tests/stack_memory_check.py, check_workers`](pin:eclipseproc/tests/stack_memory_check.py#check_workers).},
+  commit = {3bd799c7417f1f687799f63f54cf33c4d66a7283},
+}
+
+@misc{eclipseproc-workers-count,
+  text = {Code: [`eclipseproc/workers.py, count`](pin:eclipseproc/workers.py#count) and [`BYTES_PER_PX`](pin:eclipseproc/workers.py#BYTES_PER_PX). Test: [`eclipseproc/tests/workers_check.py, check_counts`](pin:eclipseproc/tests/workers_check.py#check_counts).},
+  commit = {3bd799c7417f1f687799f63f54cf33c4d66a7283},
+}
+
+@misc{eclipseproc-workers_check,
+  text = {Code: [`eclipseproc/render.py, earthshine_layer`](pin:eclipseproc/render.py#earthshine_layer), the only step that shares one stack's frames among workers. Test: [`eclipseproc/tests/workers_check.py, check_earthshine`](pin:eclipseproc/tests/workers_check.py#check_earthshine).},
+  commit = {3bd799c7417f1f687799f63f54cf33c4d66a7283},
 }
 
 @misc{eclipseproc-workers-pool,
@@ -2758,11 +2933,6 @@
 
 @misc{planetproc-config-8,
   text = {[`planetproc/config.py`, `skip_dirs`](<pin:planetproc/config.py#'"skip_dirs": ["_processed", "_tools", "pipp_*", "AS_P*",'>).},
-  commit = {9a64906b39b67907f0dccf765169072ab3e1a46d},
-}
-
-@misc{planetproc-config-9,
-  text = {[`planetproc/config.py`, `workers`](<pin:planetproc/config.py#'"workers": 1,                  # captures processed in'>).},
   commit = {9a64906b39b67907f0dccf765169072ab3e1a46d},
 }
 

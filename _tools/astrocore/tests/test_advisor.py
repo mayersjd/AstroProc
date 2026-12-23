@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from astrocore import advisor as A
+from astrocore import gearrecord
 
 T0 = dt.datetime(2026, 11, 20, 21, 0, 0)
 MANIFEST = ["path", "timestamp", "cls", "group", "stars", "fwhm_px", "elong", "sky", "exposure_s", "iso"]
@@ -225,6 +226,19 @@ def test_comet_motion(tmp_path):
     assert "45 s or less" in cm["message"]
     assert "read_noise_unknown" in _kinds(rep["advice"])       # no calibration here
     assert "dither" in _kinds(rep["advice"], A.CHANGE)
+
+
+def test_comet_scale_from_the_shared_gear_layout(tmp_path):
+    """With no plate solve, the scale is the setup's, from gear.json's one entry for all the frames (#335)."""
+    test_comet_motion(tmp_path)
+    out = tmp_path / "comet"
+    loc = json.loads((out / "locate.json").read_text())
+    (out / "locate.json").write_text(json.dumps(dict(loc, sky={})))
+    assert not any(a.get("fwhm_arcsec") for a in A.night_report(out, "cometproc")["advice"])
+    rec = gearrecord.record("cometproc", {gearrecord.ALL: {"setup": "Mak", "expected_scale_arcsec_px": 0.7}}, "auto")
+    (out / "gear.json").write_text(json.dumps(rec))                              # without the older keys
+    samp = next(a for a in A.night_report(out, "cometproc")["advice"] if a["kind"] == "sampling")
+    assert abs(samp["fwhm_arcsec"] - 3.0 * 0.7) < 1e-6
 
 
 # ---------------------------------------------------------------------------- captures

@@ -268,7 +268,8 @@ synthetic only so far.
 - **idea (tier 1, effort S): the timelapse's totality step split further** (part of #104) (`timelapse._totality_frames`, about 160 lines,
   is one large `if`).
 - **Later, for finished features:** the rest of its calibration on astrocore (masters per ISO, its own
-  calibrator) and its session finding (eclipse-specific).
+  calibrator) and its session finding (eclipse-specific); the real-time video's
+  Moon and beads for lunar eclipses' and short lenses' timelapses; the Moon's real limb in astroplan's contact times (#1017).
 
 ## Sun and Moon: shared groundwork
 

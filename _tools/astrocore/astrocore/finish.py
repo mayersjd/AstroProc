@@ -837,6 +837,12 @@ _B3 = np.array([1, 4, 6, 4, 1], np.float32) / 16
 # noise of each a trous scale relative to the image's pixel noise (B3 spline, white noise)
 _SCALE_NOISE = [0.889, 0.200, 0.086, 0.041, 0.020, 0.010]
 _NEIGHBOUR_PLANES = 3        # the finest brightness planes are shrunk by neighbourhood (_keep_by_neighbours)
+# how blotchy a picture's noise is: decoding the colours and aligning the frames blurs it, so that it is stronger at
+# the coarser scales than white noise of the same pixel noise. For a Gaussian blur of 0, 0.4, 0.5 ... 1.0 px: how much
+# stronger at the planes 1 to 5 (relative to plane 0). test_finish_clean.py works the table out again
+_BLOTCHY = np.array([[1.00, 1.00, 1.02, 1.04, 1.05], [1.16, 1.20, 1.23, 1.26, 1.27], [1.53, 1.68, 1.76, 1.80, 1.82],
+                     [2.06, 2.41, 2.56, 2.63, 2.66], [2.65, 3.28, 3.53, 3.65, 3.69], [3.23, 4.24, 4.64, 4.81, 4.86],
+                     [3.80, 5.30, 5.89, 6.13, 6.21], [4.37, 6.48, 7.34, 7.68, 7.78]])
 STAR_SURE = 4.0              # a small bump in the sky is a star over this many times the noise (_real_small_things)
 
 
@@ -878,14 +884,55 @@ def _pixel_noise(lum: np.ndarray, valid: np.ndarray) -> float:
     return 1.4826 * float(np.median(np.abs(w1[valid]))) / _SCALE_NOISE[0]
 
 
+def _noise_map(lum: np.ndarray, valid: np.ndarray, block: int = 64) -> np.ndarray | None:
+    """How the sky's noise varies over the picture, 1 on average: more toward the edges, where vignetting took light
+    away and, after dithering, fewer frames overlap (#1043). Measured in blocks of the finest a trous plane on
+    the sky; blocks on a nebula, whose own light is noisier, take the noise of the sky around them. None when it
+    is even within 5 %, or there is too little sky to tell."""
+    import cv2
+    h, w = lum.shape
+    ny, nx = h // block, w // block
+    if ny < 4 or nx < 4:
+        return None
+    p = np.abs(next(_atrous_iter(lum, 1)))
+    cut = lambda a: a[:ny * block, :nx * block].reshape(ny, block, nx, block)[:, ::2, :, ::2]     # noqa: E731
+    cells = lambda a: cut(a).transpose(0, 2, 1, 3).reshape(ny, nx, -1)                               # noqa: E731
+    noise = np.median(cells(p), axis=2).astype(np.float32)
+    level = np.median(cells(lum), axis=2)
+    full = cells(valid).mean(axis=2) > 0.95
+    del p
+    if full.sum() < 16:
+        return None
+    base = np.percentile(level[full], 30)
+    sky = full & (noise > 0) & (level < base + 3 * 1.4826 * np.median(noise[full]))
+    if sky.sum() < 16:
+        return None
+    wt = sky.astype(np.float32)
+    num, den = np.zeros_like(noise), np.zeros_like(noise)
+    logn = np.log(np.where(sky, noise, 1.0)).astype(np.float32)
+    for sigma, share in ((1.0, 1.0), (4.0, 1e-3), (16.0, 1e-6)):         # (the wider ones only where there is no sky near)
+        num += share * cv2.GaussianBlur(logn * wt, (0, 0), sigma, borderType=cv2.BORDER_REFLECT)
+        den += share * cv2.GaussianBlur(wt, (0, 0), sigma, borderType=cv2.BORDER_REFLECT)
+    out = num / np.maximum(den, 1e-20)
+    out -= np.median(out[sky])
+    if np.percentile(np.abs(out[full]), 98) < 0.05:
+        return None
+    big = cv2.resize(np.exp(np.clip(out, -1.4, 1.4)), (nx * block, ny * block), interpolation=cv2.INTER_LINEAR)
+    return cv2.copyMakeBorder(big, 0, h - ny * block, 0, w - nx * block, cv2.BORDER_REPLICATE)
+
+
 def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: float) -> np.ndarray:
     """Small dark specks (a pixel or two far below everything around them) are too strong for
     shrinkage and would stay as black dots in the stretched picture: filled from their
-    surroundings (median of a 7 x 7 neighbourhood). A copy when there are any, rgb itself if not."""
+    surroundings (median of a 7 x 7 neighbourhood). Only what is also darker than the sky or nebula without its
+    stars counts: the middle of an out-of-focus star is dark beside its ring, but no speck (#1035).
+    A copy when there are any, rgb itself if not."""
     import cv2
     around = cv2.medianBlur(lum0, 5)
     pit = (lum0 < around - 4.0 * sigma) & valid
     del around
+    if pit.any():
+        pit &= lum0 < _starless_large(lum0, valid)
     pit = cv2.dilate(pit.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valid
     if not pit.any():
         return rgb
@@ -899,7 +946,7 @@ def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: floa
     return rgb
 
 
-def _keep_by_neighbours(p: np.ndarray, t: float, j: int) -> np.ndarray:
+def _keep_by_neighbours(p: np.ndarray, t: float | np.ndarray, j: int) -> np.ndarray:
     """The part of plane j (0 = the finest) to keep: each coefficient shrunk by the strength of the 3 x 3
     around it (at the plane's own spacing) against the threshold t, not by its own. One noisy pixel beyond the
     threshold stays alone and goes; a star or an edge carries its neighbours and stays."""
@@ -911,6 +958,67 @@ def _keep_by_neighbours(p: np.ndarray, t: float, j: int) -> np.ndarray:
     return p * np.maximum(1 - t * t / np.maximum(power, 1e-30), 0)
 
 
+def _blotchiness(lum: np.ndarray, valid: np.ndarray, block: int = 128) -> list[float] | None:
+    """How much stronger than white noise the noise is at each a trous plane (0 to 5). Measured at the second plane,
+    in the emptiest fifth of the picture's blocks, where hardly any light is that fine; the coarser planes hold
+    real structure everywhere, so for them it is worked out from the second (_BLOTCHY). None: too few blocks."""
+    planes = _atrous_iter(lum, 2)
+    p0, p1 = np.abs(next(planes)), np.abs(next(planes))
+    h, w = lum.shape
+    spread = [(float(np.median(p0[at])), float(np.median(p1[at])))
+              for y in range(0, h - block + 1, block) for x in range(0, w - block + 1, block)
+              if valid[y:y + block, x:x + block].all()
+              for at in [(slice(y, y + block, 2), slice(x, x + block, 2))]]
+    spread = sorted((b, a) for a, b in spread if a > 0)
+    if len(spread) < 8:
+        return None
+    second = float(np.median([b / a for b, a in spread[:max(4, len(spread) // 5)]])) * _SCALE_NOISE[0] / _SCALE_NOISE[1]
+    return [1.0] + [max(1.0, float(np.interp(second, _BLOTCHY[:, 0], _BLOTCHY[:, j]))) for j in range(5)]
+
+
+def _star_ease(lum: np.ndarray, sky: np.ndarray) -> np.ndarray:
+    """What the shrinking's thresholds are multiplied by: 1, down to a half where something bright stands out clearly
+    at a star's own size, 4 to 6 times the noise there. It is real, so less of its light is taken."""
+    import cv2
+    s = cv2.GaussianBlur(lum, (0, 0), 1.3) - cv2.GaussianBlur(lum, (0, 0), 3.9)
+    at = s[::2, ::2][sky[::2, ::2]]
+    noise = 1.4826 * float(np.median(np.abs(at - np.median(at)))) or 1e-12
+    star = cv2.dilate(_smoothstep(s / noise, 4.0, 6.0), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    return 1 - 0.5 * cv2.GaussianBlur(star, (0, 0), 1.5)
+
+
+def _clear_stars(lum: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The light of the stars that clearly stand out, and a map of their insides (0..1).
+
+    A bright star leaves deep dark rings round itself in the coarser a trous planes. They cancel out when the planes
+    are added up, but until then the noise there passes for part of the star, and is kept as dark and bright dots
+    (#1033). So round a star, the picture is shrunk without the star's light, which is put back afterwards. The insides are
+    shrunk as they are: there the light put back would bring its noise along.
+    A star counts from 12 times the noise at its own size, out to where it fades to 2 times. Its faint edge
+    is taken from the smoothed picture, so that the noise there stays behind and is shrunk."""
+    import cv2
+    around = _starless_large(lum, valid)
+    s = cv2.GaussianBlur(lum, (0, 0), 1.3) - around
+    sky = valid & (around <= np.percentile(around[valid], 60))
+    at = s[::2, ::2][sky[::2, ::2]]
+    del sky
+    s /= 1.4826 * float(np.median(np.abs(at - np.median(at)))) or 1e-12
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    star, reach = (s > 12.0).astype(np.uint8), (s > 2.0).astype(np.uint8)
+    for _ in range(9):                      # (not farther: on a nebula it would run on along the bright parts)
+        star = cv2.dilate(star, disc) & reach
+    del reach
+    soft = cv2.GaussianBlur(cv2.dilate(star, disc).astype(np.float32), (0, 0), 1.5)
+    del star
+    clear = _smoothstep(s, 4.0, 8.0)
+    inside = _smoothstep(s, 3.0, 7.0) * soft
+    del s
+    light = clear * lum + (1 - clear) * cv2.GaussianBlur(lum, (0, 0), 1.3) - around
+    del clear, around
+    light *= soft
+    return light, inside
+
+
 def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float,
                        scales: int) -> np.ndarray:
     """The a trous planes of the brightness, shrunk by a threshold of k x each scale's noise: the finest ones by
@@ -919,18 +1027,32 @@ def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strengt
 
     The noise at each scale is measured on the faint sky: in a stacked, demosaiced and resampled
     image it is blotchy -- stronger at coarse scales than white noise would be -- and a threshold
-    scaled for white noise leaves that grain in. Capped at 2x the white-noise level, so faint real
-    structure (which also sits on the sky) isn't counted as noise."""
+    scaled for white noise leaves that grain in, as specks. At most what this picture's own noise can be there
+    (_blotchiness), so faint real structure, which also sits on the sky, isn't counted as noise. Where a star
+    clearly stands out, half the threshold is enough (_star_ease). The light of brighter stars takes no part
+    (_clear_stars)."""
+    lum = np.ascontiguousarray(lum, np.float32)
+    light, inside = _clear_stars(lum, valid)
+    round_stars = _shrink_planes(lum - light, valid, sigma, strength, scales)
+    round_stars += light
+    del light
+    return _mix(_shrink_planes(lum, valid, sigma, strength, scales), round_stars, inside)
+
+
+def _shrink_planes(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float, scales: int) -> np.ndarray:
+    """The shrinking itself: see _shrink_brightness."""
     out_l = np.zeros_like(lum)
-    kth = [2.0, 1.7, 1.4, 1.0, 0.7, 0.5]
+    kth = [2.0, 1.6, 1.2, 0.8, 0.6, 0.5]
     sky_l = valid & (lum <= np.percentile(lum[valid], 60))
     sub = (slice(None, None, 2), slice(None, None, 2))
+    most = [1.1 * b for b in _blotchiness(lum, valid) or [2.0] * 6]
+    ease = _star_ease(lum, sky_l)
     planes = _atrous_iter(lum, scales)
     for j in range(scales):
         p = next(planes)
         white = sigma * _SCALE_NOISE[min(j, len(_SCALE_NOISE) - 1)]
         meas = 1.4826 * float(np.median(np.abs(p[sub][sky_l[sub]])))
-        t = strength * kth[j] * min(max(white, meas), 2.0 * white)
+        t = strength * kth[j] * min(max(white, meas), most[min(j, 5)] * white) * ease
         out_l += _keep_by_neighbours(p, t, j) if j < _NEIGHBOUR_PLANES else np.sign(p) * np.maximum(np.abs(p) - t, 0)
         del p
     out_l += next(planes)
@@ -1032,8 +1154,13 @@ def denoise_builtin(rgb: np.ndarray, valid: np.ndarray, strength: float, colour_
     Thresholds are k x the noise of each scale, k falling with scale; soft thresholding keeps
     real structure that stands above the noise (it is measured on the sky, so bright regions,
     whose signal dwarfs it, are hardly touched). Each step's working frames are let go as soon as
-    it is done (#328): on a large sensor they add up to many frames."""
+    it is done (#328): on a large sensor they add up to many frames. The picture is made evenly noisy for it
+    (_noise_map), so the same thresholds are right in the middle and at the edges."""
     lum0 = rgb.mean(axis=2)
+    uneven = _noise_map(np.ascontiguousarray(lum0, np.float32), valid) if strength > 0 or colour_strength > 0 else None
+    if uneven is not None:
+        rgb = rgb / uneven[..., None]
+        lum0 = lum0 / uneven
     sigma = _pixel_noise(lum0, valid)
     rgb = _fill_pits(rgb, valid, np.ascontiguousarray(lum0, dtype=np.float32), sigma)
     del lum0
@@ -1045,6 +1172,9 @@ def denoise_builtin(rgb: np.ndarray, valid: np.ndarray, strength: float, colour_
     if colour_strength > 0:
         out_c = _smooth_faint_colour(out_c, out_l, chroma, lum, valid, sigma, colour_strength)
     del chroma, lum
+    if uneven is not None:
+        out_c *= uneven[..., None]
+        out_l *= uneven
     if np.result_type(out_l, out_c) == out_c.dtype:
         out_c += out_l[..., None]
         return {"rgb": out_c.astype(np.float32, copy=False), "noise": sigma}
@@ -1101,11 +1231,25 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict,
     reduction, which tells a faint star from a bright extreme of the noise (without it, both count as stars).
 
     Returns (picture, signal map 0..1: 1 = left as it was, info)."""
-    import cv2
     strength = float(fs.get("background_smoothing", 1.0) or 0.0)
-    info = {"applied": False}
     if strength <= 0 or valid.sum() < 1000:
-        return rgb, np.ones(valid.shape, np.float32), info
+        return rgb, np.ones(valid.shape, np.float32), {"applied": False}
+    # as in denoise_builtin: all of it on an evenly noisy picture
+    uneven = None if before is None else _noise_map(before, valid)
+    if uneven is None:
+        return _clean_even(rgb, valid, noise, fs, before, strength)
+    even = rgb / uneven[..., None]
+    level = _stars.robust_noise(np.where(valid, even.mean(axis=2), np.nan))
+    out, g, info = _clean_even(even, valid, level, fs, before / uneven, strength)
+    del even
+    out *= uneven[..., None]
+    return out, g, info
+
+
+def _clean_even(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, before: np.ndarray | None,
+                strength: float) -> tuple[np.ndarray, np.ndarray, dict]:
+    """clean_background's work, on a picture whose noise is even."""
+    import cv2
     L = np.ascontiguousarray(rgb.mean(axis=2), np.float32)
     B = _starless_large(L, valid)
     R = L - B
@@ -1124,8 +1268,12 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict,
     skyreg = valid & (B <= np.percentile(B[valid], 40))
     s0 = float(np.median(Ls[skyreg]))
     d = (Ls - B)[skyreg]
-    n8 = 1.4826 * float(np.median(np.abs(d - np.median(d))))
-    n8 = max(n8, 1e-3 * n1)
+    n8 = max(1.4826 * float(np.median(np.abs(d - np.median(d)))), 1e-3 * n1)
+    if before is not None:
+        # noise reduction leaves less of it at this scale than at larger ones, which it hardly touches: what an
+        # 8 px average can be by chance is measured on the picture as it was
+        d = (cv2.GaussianBlur(np.where(k > 0.15, B, before).astype(np.float32), (0, 0), 8.0) - B)[skyreg]
+        n8 = max(n8, 1.4826 * float(np.median(np.abs(d - np.median(d)))))
     w = _smoothstep((np.maximum(Ls, B) - s0) / n8, 2.0, 6.0)
     del Ls, B
     g = np.maximum(w, k)
@@ -1639,9 +1787,10 @@ def _teach_book(book, balance_key, object_name, balance, own, n_st, n_dark, fs) 
 
 def _reduce_noise(fs, gx, rep, sky, used, valid, x):
     """Step 4: noise reduction. Also returns the brightness as it was before, which tells stars from noise when the
-    sky is cleaned."""
+    sky is cleaned, and the picture before at half size, for the stars' colours."""
     # 4. noise
     before = np.ascontiguousarray(x.mean(axis=2), np.float32)
+    half = np.stack([_frames.block_mean(x[..., k], 2) for k in range(3)], axis=-1).astype(np.float32)
     nz = denoise_builtin(x, valid, 0.0, 0.0, 1)["noise"]      # measure only
     if fs["denoise"] > 0:
         d = None
@@ -1663,7 +1812,7 @@ def _reduce_noise(fs, gx, rep, sky, used, valid, x):
         x = x - sky2
         x[~valid] = 0
         sky = sky + sky2
-    return nz, sky, x, before
+    return nz, sky, x, before, half
 
 
 def _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0, wcs, x, before):
@@ -1722,7 +1871,7 @@ def _star_noise(before: np.ndarray, valid: np.ndarray) -> float:
     return _stars.robust_noise(np.where(v2, half, np.nan)) / 4
 
 
-def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise):
+def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half):
     """Step 4b: the stars measured once for their colour, and the variants to repaint."""
     # 4b. star colour. Every look but "eye" uses finish.star_colour: "measured" (the camera's colours,
     # boosted with the rest by the saturation), "true" (each star's black-body colour, pale, as the
@@ -1737,7 +1886,7 @@ def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise):
     stars_m = None
     if need_stars:
         from .starcolour import measure_stars, recolour_stars
-        stars_m = measure_stars(x, valid, sat, noise=star_noise or None)
+        stars_m = measure_stars(x, valid, sat, noise=star_noise or None, before=half)
     eye_info = None
     for key in sorted(wanted):
         table = out_dir / "star_colours.csv" if key == ("true", 1.0) else None
@@ -1830,14 +1979,14 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
             balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
             settings, valid, x)
 
-    nz, sky, x, before = _reduce_noise(fs, gx, rep, sky, used, valid, x)
+    nz, sky, x, before, half = _reduce_noise(fs, gx, rep, sky, used, valid, x)
     bgclean, images, nz_after, skyc, x = _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0,
                                                     wcs, x, before)
     star_noise = _star_noise(before, valid)
     del before
 
-    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x,
-                                                              star_noise)
+    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half)
+    del half
 
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
                                                  variants, x)

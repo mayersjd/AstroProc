@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from pathlib import Path
 
 import cv2
@@ -40,7 +39,9 @@ from . import imaging as im
 from .composite import COLOURS, _cam_time
 from astrocore.events import Reporter
 from .sessions import resolve_calibration
+from .workers import count as worker_count
 from .workers import pool as worker_pool
+from .workers import sensor_pixels
 
 
 # --------------------------------------------------------------------------- pass 1: measure
@@ -394,7 +395,7 @@ def run_ring(session_out: Path, settings: dict, reporter: Reporter | None = None
     cal = (cal_dir, settings["calibrate"]["flat_iso_match"], float(hs["min_flat"]),
            settings["calibrate"]["dark_exposure_tolerance"])
     r_sun_half = _sun_prior(session_out)
-    workers = int(hs["workers"]) or max(1, min(4, (os.cpu_count() or 2) - 1))
+    workers = worker_count("moon", sensor_pixels(cand), hs["workers"], len(cand), rep)
 
     # ---- 1. measure
     meas = _measure_all(cand, cal, r_sun_half, workers, rep)
