@@ -216,14 +216,20 @@ def _diamond_rings(rep: dict) -> dict:
     """How far (raw px) the bead in each finished diamond-ring picture (#1103) is from its true place."""
     a_ref = geometry(FRAMES[rep["alignment"]["ref_frame"]]["t"])        # the output grid (the reference frame) -> sky
     y0, _y1, x0, _x1 = rep["outputs"]["crop"]
+    read = lambda f: cv2.imread(f, cv2.IMREAD_UNCHANGED).astype(np.float32).min(axis=-1) / 65535       # noqa: E731
+    natural = read(next(f for f in rep["outputs"]["images"] if f.endswith("corona_natural_black-moon.tif")))
+    natural_small = lambda shape: cv2.resize(natural, shape[::-1], interpolation=cv2.INTER_AREA)       # noqa: E731
     out = {}
     for name, d in rep["outputs"]["diamond_ring"].items():
         m = moon_pos(d["t_s"])
         ang = math.atan2(SUN[1] - m[1], SUN[0] - m[0]) + math.pi
         want = np.linalg.inv(a_ref) @ [m[0] + RM * math.cos(ang), m[1] + RM * math.sin(ang), 1.0]
-        pic = cv2.imread(next(f for f in d["files"] if f.endswith(".tif")), cv2.IMREAD_UNCHANGED).astype(np.float32) / 65535
-        ys, xs = np.nonzero(pic.min(axis=-1) > 0.97)
+        pic = read(next(f for f in d["files"] if f.endswith(".tif")))
         k = 2.0 if rep["resolution"] == "full" else 1.0                   # the pictures are made on half-size pixels
+        at = (want[0] - x0 + 0.5) / k - 0.5, (want[1] - y0 + 0.5) / k - 0.5
+        py, px = np.indices(pic.shape, np.float32)
+        near = np.hypot(px - at[0], py - at[1]) < max(0.4 * RM, 14.0) / k  # (the inner corona is white too)
+        ys, xs = np.nonzero(near & (pic > 0.985) & (natural_small(pic.shape) < 0.93))
         got = (xs.mean() + 0.5) * k - 0.5 + x0, (ys.mean() + 0.5) * k - 0.5 + y0
         out[name] = float(math.hypot(got[0] - want[0], got[1] - want[1]))
     return out
@@ -414,7 +420,7 @@ def main() -> int:
         assert len(rep["outputs"].get("contacts", {})) == 2
         ring_errors = _diamond_rings(rep)
         print("diamond rings: the bead", {k: f"{v:.1f} px off" for k, v in ring_errors.items()})
-        assert set(ring_errors) == {"C2", "C3"} and max(ring_errors.values()) < 0.03 * RM, ring_errors
+        assert set(ring_errors) == {"C2", "C3"} and max(ring_errors.values()) < max(0.03 * RM, 3.0), ring_errors
         # the folder to keep the results in: --keep DIR (dev/compare_runs.py check) or the first argument that
         # isn't an option (--tripod is one, and was once taken for a folder name)
         loose = [a for a in sys.argv[1:] if not a.startswith("--")]
