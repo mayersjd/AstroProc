@@ -242,10 +242,10 @@ left out. A series is made again only when a run adds to it, so runs on other ta
 this go wrong, and eclipse captures want their own results: the phase composite and the corona.
 
 **The method.** A capture is handed to eclipse processing when it falls between first and last contact
-where it was taken, from the frames' GPS or your site [[51](#ref-astrocore-disctool-eclipse_of)]. The contacts come from the built-in
-ephemeris [[32](#ref-astrocore-sunmoon-2), [52](#ref-espenak2006)]. A capture also counts when its GPS puts it where an eclipse was seen within
+where it was taken, from the frames' GPS or your site [[52](#ref-astrocore-disctool-eclipse_of)]. The contacts come from the built-in
+ephemeris [[32](#ref-astrocore-sunmoon-2), [53](#ref-espenak2006)]. A capture also counts when its GPS puts it where an eclipse was seen within
 17 hours, or its folder is named for a solar eclipse within 17 hours of one. The tests check the windows
-and the hand-off [[53](#ref-astrocore-test_lucky_sun-test_eclipse_windows-2)].
+and the hand-off [[54](#ref-astrocore-test_lucky_sun-test_eclipse_windows-2)].
 
 **Why.** A camera's clock is often set to the home time zone on a trip, so a strict window at the place
 could miss a real eclipse. 17 hours is eclipse processing's own window, wide enough for a clock left on
@@ -255,10 +255,10 @@ alternative, asking you to sort eclipse captures by hand, is what the hands-off 
 ## Capture advice: sampling
 
 **The method.** The focal ratio is compared with the pixel size: 3 to 5 times the pixel size in
-micrometres samples best [[54](#ref-astrocore-advisor-capture_advice)]. It only advises.
+micrometres samples best [[55](#ref-astrocore-advisor-capture_advice)]. It only advises.
 
 **Why.** Sampling theory asks for at least two samples across the finest detail the telescope passes
-[[55](#ref-shannon1949)]; the range is a judgement that leaves room for the seeing.
+[[56](#ref-shannon1949)]; the range is a judgement that leaves room for the seeing.
 
 ## References
 
@@ -312,8 +312,9 @@ micrometres samples best [[54](#ref-astrocore-advisor-capture_advice)]. It only 
 48. <a id="ref-burt1983"></a>P. J. Burt and E. H. Adelson (1983), "A multiresolution spline with application to image mosaics", *ACM Transactions on Graphics* 2(4), 217-236, [doi:10.1145/245.247](https://doi.org/10.1145/245.247).
 49. <a id="ref-astrocore-test_mosaic-test_feather_and_multiband_agree"></a>Test: [`astrocore/tests/test_mosaic.py, test_feather_and_multiband_agree`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_mosaic.py#L144).
 50. <a id="ref-solarproc-timelapse"></a>Code: [`solarproc/timelapse.py, sessions`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/solarproc/timelapse.py#L47), [`align`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/solarproc/timelapse.py#L104) and [`run_auto`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/solarproc/timelapse.py#L172). Tests: [`solarproc/tests/test_timelapse.py`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/tests/test_timelapse.py) and [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/tests/synthetic_check.py), step 4b.
-51. <a id="ref-astrocore-disctool-eclipse_of"></a>Code: [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184) and [`astrocore/sunmoon.py, NEAR_ECLIPSE_H`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L899).
-52. <a id="ref-espenak2006"></a>F. Espenak and J. Meeus (2006), *Five Millennium Canon of Solar Eclipses: −1999 to +3000*, NASA/TP-2006-214141, [NTRS 20070003587](https://ntrs.nasa.gov/citations/20070003587).
-53. <a id="ref-astrocore-test_lucky_sun-test_eclipse_windows-2"></a>Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`astrocore/tests/test_lucky_sun.py, test_eclipse_near`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L223); [`astrocore/tests/test_lucky_sun.py, test_eclipse_handoff_away_from_the_saved_site`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L240).
-54. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
-55. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
+51. <a id="ref-solarproc-rotation"></a>Code: [`solarproc/timelapse.py, days_runs`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/solarproc/timelapse.py#L185) and [`run_days`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/solarproc/timelapse.py#L226). Tests: [`solarproc/tests/test_timelapse.py`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/tests/test_timelapse.py) and [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/tests/synthetic_check.py), step 4c.
+52. <a id="ref-astrocore-disctool-eclipse_of"></a>Code: [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184) and [`astrocore/sunmoon.py, NEAR_ECLIPSE_H`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L899).
+53. <a id="ref-espenak2006"></a>F. Espenak and J. Meeus (2006), *Five Millennium Canon of Solar Eclipses: −1999 to +3000*, NASA/TP-2006-214141, [NTRS 20070003587](https://ntrs.nasa.gov/citations/20070003587).
+54. <a id="ref-astrocore-test_lucky_sun-test_eclipse_windows-2"></a>Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`astrocore/tests/test_lucky_sun.py, test_eclipse_near`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L223); [`astrocore/tests/test_lucky_sun.py, test_eclipse_handoff_away_from_the_saved_site`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L240).
+55. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
+56. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
