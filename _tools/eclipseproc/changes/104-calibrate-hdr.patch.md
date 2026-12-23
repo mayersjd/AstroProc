@@ -1,1 +1,0 @@
-The calibrate stage, the timelapse's video writing and partial-phase stacks, and the HDR stage's frame preparation, run stacking, exposure factors and merge are split into smaller functions; their results are unchanged (#104).
