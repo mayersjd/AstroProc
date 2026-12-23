@@ -362,7 +362,9 @@ class Photos:
         return False, f"INTERPOLATED: no photograph for {span_text(gap)}"
 
 
-def phase_text(sky: Sky, t, c: dict, etype: str) -> str:
+def phase_text(sky: Sky, t, c: dict, etype: str, filtered: bool = False) -> str:
+    """The line that says what part of the eclipse is shown. filtered: the picture is drawn as through the solar
+    filter, where a total eclipse's beads and diamond ring don't show, only a thin crescent (#1074)."""
     from .timelapse import obscuration
     k = sky.contacts
     names = {"C1": "First contact (C1)", "C2": "Second contact (C2)", "C3": "Third contact (C3)", "C4": "Last contact (C4)"}
@@ -378,7 +380,10 @@ def phase_text(sky: Sky, t, c: dict, etype: str) -> str:
             what = "Totality" if etype == "total" else "Ring of fire"
             return f"{what}  {int(s // 60)}:{int(s % 60):02d} of {int(tot // 60)}:{int(tot % 60):02d}"
         if 0 < (k["C2"] - t).total_seconds() <= 12 or 0 < (t - k["C3"]).total_seconds() <= 12:
-            return "Baily's beads and diamond ring" if etype == "total" else "Baily's beads"
+            if etype != "total":
+                return "Baily's beads"
+            if not filtered:
+                return "Baily's beads and diamond ring"
     ob = obscuration(c["sep_deg"], c["sd_sun_deg"], c["sd_moon_deg"])
     return f"Partial eclipse  {min(ob, 0.999) * 100:.{1 if ob > 0.99 else 0}f}% covered"
 
@@ -659,7 +664,7 @@ def _write(scene, sky, frames, says: Photos, photos, off_on, sink, view, etype, 
             drawn = key
         photo = says.say(t, speed / fps)
         count["photo" if photo[0] else "interpolated"] += 1
-        info = {"time": view.local(t).strftime("%H:%M:%S"), "phase": phase_text(sky, t, sky.at(t), etype), "photo": photo,
+        info = {"time": view.local(t).strftime("%H:%M:%S"), "phase": phase_text(sky, t, sky.at(t), etype, open_ < 0.5), "photo": photo,
                 "speed": ("Real time" if speed < 1.05 else f"{speed:.0f}x speed") + ("" if off_on is None else ", without solar filter" if open_ >= 0.5 else ", through a solar filter"),
                 "ticks": ticks, "marks": marks, "now": at(t)}
         words = (key, info["time"], info["phase"], info["speed"], photo)

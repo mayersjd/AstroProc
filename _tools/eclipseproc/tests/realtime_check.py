@@ -214,6 +214,14 @@ def words_check(sky):
                               (150, 2.5, False, "INTERPOLATED: no photograph for 4 min 57 s"), (400, 2.5, False, "INTERPOLATED: after the last photograph")):
         got = p.say(sec(s), step)
         check(got == (at, text), f"{s:6} s, {step:.2f} s a frame: {got[1]}")
+    # beads are named only while the picture is drawn without the solar filter (#1074)
+    k, named = sky.contacts, {True: 0, False: 0}
+    for name in ("C2", "C3"):
+        for s in np.arange(-30, 30.1, 0.5):
+            t = k[name] + dt.timedelta(seconds=float(s))
+            for filtered in (True, False):
+                named[filtered] += "diamond" in rt.phase_text(sky, t, sky.at(t), "total", filtered)
+    check(named[True] == 0 and named[False] >= 40, f"beads and diamond ring named {named[True]} times through a filter, {named[False]} without")
     img = np.zeros((H, W, 3), np.uint8)
     info = {"time": "", "phase": "", "speed": "", "ticks": [], "marks": [], "now": 0, "photo": p.say(sec(150), 2.5)}
     check(rt.draw_text(img, sky, info, "none").any(), "the mark on interpolated frames stays when the other text is off")
