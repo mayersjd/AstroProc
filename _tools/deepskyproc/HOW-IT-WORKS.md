@@ -284,7 +284,9 @@ That surface then takes the place of the single offset [[43](#ref-astrocore-loca
 says how much each frame's gradient differed from the reference's (`ln_spread`).
 
 Saturated pixels (raw level at least 0.85 of clipping) and the area outside the flat's usable field are
-left out of each frame, so the stack stays linear [[37](#ref-astrocore-stack)].
+left out of each frame, so the stack stays linear [[37](#ref-astrocore-stack)]. Where a star is saturated in every
+frame, it is filled with the brightest value in the stack or beside such pixels, so that star cores show white
+[@astrocore-stack-fill_clipped].
 
 **Why.** Weighting by inverse variance gives the least noise for independent measurements [[44](#ref-taylor1997)]. A
 plain sigma clip compares a value with a mean and spread that include it. In a small stack, one outlier
@@ -513,6 +515,12 @@ scale, in the emptiest fifth of the picture. In the test, a nebula with blotchy 
 0.2 % of its pixels standing out, and threads 4 times as bright as the pixel noise keep over half of their
 light [[86](#ref-astrocore-finish-denoise_builtin)]. Where something bright clearly stands out at a star's own size,
 half the threshold is used, so stars give up less light.
+
+A stack is noisier toward its edges, where vignetting took light away and, after dithering, fewer frames overlap. The
+picture is therefore divided by a map of the sky's noise for this step and the clean sky below, and multiplied
+back afterwards. One level for the whole picture, the simpler choice, leaves specks at the edges and takes
+light from faint stars in the middle. In the test, with 2.2 times the noise in the corners, under 2 % of the pixels there
+stand out [@astrocore-finish-_noise_map].
 
 Bright stars get a step of their own. In wavelets, a bright thing has negative values all round it, which can leave
 marks once small values are taken out [[90](#ref-starck1995)]: the noise beside a star passed for part of the star and
