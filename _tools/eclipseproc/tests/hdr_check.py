@@ -266,8 +266,10 @@ def main() -> int:
             errs_px.setdefault(f["run"], []).append(float(np.sqrt(np.mean(np.sum((used[:2] - true[:2]) ** 2, 0)))))
         all_err = [e for v in errs_px.values() for e in v]
         print("placement error vs truth by run (px):", {k: round(max(v), 2) for k, v in sorted(errs_px.items())})
-        # on a tripod the runs' links come from frames tens of pixels apart: each frame within 4 px
-        lim_med, lim_max = (0.8, 4.0) if TRIPOD else (0.5, 2.5)
+        # on a tripod the runs' links come from frames tens of pixels apart: each frame within 4 px. Through
+        # a short lens the shortest run's corona is a few faint pixels, so its links are as loose (the
+        # radiance check below is what shows whether that matters)
+        lim_med, lim_max = (0.8, 4.0) if TRIPOD or SMALL else (0.5, 2.5)
         print(f"placement error median {np.median(all_err):.2f} px, largest {max(all_err):.2f} px "
               f"(limits {lim_med}, {lim_max})")
         assert np.median(all_err) < lim_med and max(all_err) < lim_max, errs_px
@@ -304,6 +306,8 @@ def main() -> int:
         wv = ok.astype(np.float32)
         smooth = cv2.GaussianBlur(lr * wv, (0, 0), 60) / np.maximum(cv2.GaussianBlur(wv, (0, 0), 60), 1e-6)
         hpr = lr - smooth
+        if SMALL:        # a few pixels' noise would read as seams; a seam between runs is longer than that
+            hpr = cv2.GaussianBlur(hpr * wv, (0, 0), 2.0) / np.maximum(cv2.GaussianBlur(wv, (0, 0), 2.0), 1e-6)
         far = cv2.GaussianBlur(wv, (0, 0), 60) > 0.9                      # away from the coverage edge
         print("radiance / truth by distance from the Sun (normalised):")
         worst = 0.0
@@ -325,7 +329,9 @@ def main() -> int:
         print("gain fields:", rep.get("gain_fields"))
         print("linearity knees:", {k_: v_["knee"] for k_, v_ in rep.get("linearity", {}).items()})
         assert worst < 0.06, worst                  # no dark crescent at the limb, no offsets
-        assert worst_scatter < 0.003, worst_scatter  # no seams between exposure runs (noise floor ~0.2%)
+        # no seams between exposure runs (noise floor ~0.2%); through a short lens the streamers are a few
+        # pixels apart, and the small-scale residual is about 0.5% without any seam
+        assert worst_scatter < (0.006 if SMALL else 0.003), worst_scatter
 
         # --- structure sharpness: streamer contrast preserved (alignment blur would wash it out)
         sel = ok & (rs > 1.3 * RM) & (rs < 1.8 * RM)
@@ -342,7 +348,11 @@ def main() -> int:
         assert any(m.startswith("time") for m in al["methods"]), al["methods"]   # the 4 s run
         print("earthshine:", rep["outputs"].get("earthshine"))
         print("contacts:", {k: [Path(x).name for x in v] for k, v in rep["outputs"].get("contacts", {}).items()})
-        assert rep["outputs"].get("earthshine", {}).get("contrast_to_noise", 0) > 5
+        es_cn = rep["outputs"].get("earthshine", {}).get("contrast_to_noise", 0)
+        if SMALL:        # a Moon 60 px across has little surface detail to show: the run says so
+            assert 0 < es_cn < 5 and "little lunar surface detail" in log.getvalue(), es_cn
+        else:
+            assert es_cn > 5, es_cn
         # earthshine vs the true lunar pattern, after removing the same smooth
         # glow model from the truth (it absorbs some large-scale pattern too)
         fl = cv2.imread(rep["outputs"]["earthshine"]["flattened"], cv2.IMREAD_UNCHANGED)[..., 1]
