@@ -883,15 +883,15 @@ def _hdr_in_video(hdr_dir, hg: dict, r_out, W, H):
 def _corona_alpha(hv, hole, qm: dict, rr, centre, r_out: float, r_moon_v: float, ts: dict, rep) -> np.ndarray:
     """How strongly the HDR corona is shown at each pixel of the two videos: fading out where the data ends in each
     direction, as in the real-time video (realtime.taper; #1102), or on the circle that timelapse.corona_fade gives."""
-    from .realtime import taper
+    from .realtime import filled_ring, taper
     if ts["corona_fade"] == "auto":
         good = hv & (qm["quality"] > 0.4)
         rep.info("totality: the corona fades out where the data ends in each direction")
-        return np.where(hole, 1.0, taper(good, centre, r_out) * _smooth01(qm["alpha"] * 2))
+        return np.where(filled_ring(hole), 1.0, taper(good, centre, r_out) * _smooth01(qm["alpha"] * 2))
     f0, f1 = (float(v) * r_out for v in ts["corona_fade"])
     # only the outer edges of the data count (frame borders, image circle), not the hole the Moon leaves in the HDR
     dist = cv2.distanceTransform((hv | (rr < 1.3 * r_moon_v)).astype(np.uint8), cv2.DIST_L2, 5)
-    shown = np.where(hole, 1.0, qm["alpha"])
+    shown = np.where(filled_ring(hole), 1.0, qm["alpha"])
     return shown * _smooth01(dist / (0.35 * r_out)) * _smooth01((f1 - rr) / max(f1 - f0, 1.0))
 
 
