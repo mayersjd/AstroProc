@@ -163,9 +163,11 @@ def stage_process(cfg, cat, rep, select=None, mode="reprocess", keep_work=False,
 
 def after_process(cfg, rep, summary, outputs) -> None:
     """After the shared pipeline's processing (DiscTool.after_process): each session of whole-disc captures
-    aligned into a time-lapse (timelapse.py, #323)."""
+    aligned into a time-lapse, and each series of them across days into one of the Sun's rotation
+    (timelapse.py, #323)."""
     from . import timelapse
-    made = timelapse.run_auto(list(outputs["captures"].values()), cfg, rep, TOOL, __version__)
+    caps = list(outputs["captures"].values())
+    made = timelapse.run_auto(caps, cfg, rep, TOOL, __version__) + timelapse.run_days(caps, cfg, rep, TOOL, __version__)
     if made:
         summary["timelapses"] = len(made)
         outputs["timelapses"] = [m["folder"] for m in made]
