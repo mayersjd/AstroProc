@@ -448,8 +448,14 @@ def release(fs):
 
 
 def reference_image(fs, n=10):
-    """The mean of the best frames, as they are (no alignment: for measuring the disc only)."""
-    idx = np.argsort(-np.where(fs.ok, fs.quality, -1))[:max(1, min(n, int(fs.ok.sum())))]
+    """The mean of the best frames, as they are (no alignment: for measuring the disc only). Frames that
+    don't look like the rest (stack.typical_frames) are left out first, however high their grade."""
+    ok = np.asarray(fs.ok).copy()
+    seen = np.nonzero(ok)[0]
+    usual = stack.typical_frames(fs, seen)
+    if usual.any():
+        ok[seen[~usual]] = False
+    idx = np.argsort(-np.where(ok, fs.quality, -1))[:max(1, min(n, int(ok.sum())))]
     acc = None
     for i in idx:
         im = to_lum(stack.prepare(fs, int(i)))
