@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.16.6
+
+- **The timelapse through a short lens** (#318). With the Sun 60 px across, the timelapse drew a second, darker Moon edge inside the crescent: its Moon path followed the partial stacks' Moon fits, which on a small, blurred disc are off by a fraction of a pixel that the video enlarges five times. When the video enlarges the photographs more than twice, the Moon is now placed by the ephemeris alone (with the composite's clock and camera angle), and the run says so. The video also draws a small Sun at most 2.5 times its size, as the composites do. On the synthetic eclipse at that size the Moon over the Sun is black, the rendered Moon is within 1.5 px and 0.6° of the ephemeris, and the Sun stays centred within 0.5 px. Larger Suns are unchanged. `report.json` gives the Sun's radius in the video (`sun_radius_px`). `timelapse_check.py --small` is a new check.
+
 ## 1.16.5
 
 - **The HDR corona through a short lens** (#318). With the Moon about 60 px across, the HDR stage now accepts its Moon fits: a fit's limb points may scatter by up to 0.6 px (before, by 2 % of the radius, a third of a pixel at this size, so on the synthetic eclipse 23 of 45 frames were left without a fit; now 5 are), and a fit's radius may differ from the set's by 0.3 px (before, 1 %). The corona comes out within 3 % of the truth from the Moon's edge outward. Larger Moons are unchanged. `hdr_check.py --small` is a new check, and the composite and timelapse checks no longer take an option such as `--small` for the folder to keep their results in.
