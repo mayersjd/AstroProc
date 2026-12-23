@@ -29,7 +29,7 @@ FrameCount={n}
 """
 
 
-def _frames(n, r, h=240, w=320, noise=0.03):
+def _frames(n, r, h=240, w=320, noise=0.03, exposure=1.0):
     import cv2
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     for _ in range(n):
@@ -41,19 +41,19 @@ def _frames(n, r, h=240, w=320, noise=0.03):
         for c, b in enumerate((0.62, 0.72, 0.85)):
             img[..., c] = np.where(rr < r, b * bands * limb, 0)
         img = cv2.GaussianBlur(img, (0, 0), float(rng.uniform(0.8, 2.2)))
-        img = np.clip(img + rng.normal(0, noise, img.shape), 0, 1)
+        img = np.clip(img * exposure + rng.normal(0, noise * np.sqrt(exposure), img.shape), 0, 1)
         raw = np.zeros((h, w), np.float32)
         raw[0::2, 0::2], raw[0::2, 1::2] = img[0::2, 0::2, 2], img[0::2, 1::2, 1]
         raw[1::2, 0::2], raw[1::2, 1::2] = img[1::2, 0::2, 1], img[1::2, 1::2, 0]
         yield (raw * 60000).astype(np.uint16)
 
 
-def _capture(folder: Path, hhmm: str, n=50, r=26, timestamps=True):
+def _capture(folder: Path, hhmm: str, n=50, r=26, timestamps=True, exposure=1.0):
     """A SER capture of Jupiter starting at 03:hh:mm UTC on 2026-01-10 (15 frames a second)."""
     name = f"2026-01-10-{hhmm}_0_.ser"
     t0 = sources.parse_iso_utc(f"2026-01-10T{hhmm[:2]}:{hhmm[2:]}:00")
     times = t0 + np.arange(n) / 15.0 if timestamps else None
-    sources.write_ser(folder / name, _frames(n, r), bayer="RGGB", instrument="ZWO ASI224MC", times=times)
+    sources.write_ser(folder / name, _frames(n, r, exposure=exposure), bayer="RGGB", instrument="ZWO ASI224MC", times=times)
     (folder / name.replace(".ser", ".CameraSettings.txt")).write_text(
         SETTINGS.format(start=f"2026-01-10T{hhmm[:2]}:{hhmm[2:]}:00.0000000Z", n=n))
 
@@ -101,6 +101,14 @@ def test_split_by_scale_and_exposure():
     assert base.name == "combined_0301-0302" and rid == "combined_0301-0302", (base, rid)
 
 
+def test_a_capture_that_gave_no_frame_is_named():
+    from types import SimpleNamespace as NS
+    members = [({"id": f"c{i}"}, {}) for i in range(3)]
+    pool = NS(member_of=np.repeat([0, 1, 2], 10))
+    said = combine._unused(members, pool, np.array([8, 0, 0]), np.r_[np.arange(10), 12, 13])
+    assert len(said) == 2 and "c1" in said[0] and "rotation" in said[0] and "c2" in said[1] and "differ" in said[1]
+
+
 def test_pool_pads_and_keeps_the_bayer_phase():
     tmp = Path(tempfile.mkdtemp(prefix="planetproc_pool_"))
     try:
@@ -144,7 +152,7 @@ def test_run_writes_a_combined_result():
         night = lib / "Jupiter" / "2026-01-10"
         _capture(night, "0300")
         _capture(night, "0302", timestamps=False)                 # a capture without frame times (raw AVI-like)
-        _capture(night, "0304")
+        _capture(night, "0304", exposure=0.25)                    # a quarter of the others' exposure
         _capture(night, "0306", r=40)                             # through a Barlow: kept apart
         work = tmp / "work"                                       # not the system temp: other runs may use it
         work.mkdir()
@@ -158,6 +166,9 @@ def test_run_writes_a_combined_result():
         assert rep["members"] == [f"Jupiter/2026-01-10/2026-01-10-{t}_0_" for t in ("0300", "0302", "0304")]
         used = [c["frames_used"] for c in rep["combined"]["captures"]]
         assert len(used) == 3 and all(u > 0 for u in used), used
+        assert not [w for w in rep["warnings"] if "were used" in w], rep["warnings"]
+        k, w = zip(*[(c["brightness_scale"], c["weight"]) for c in rep["combined"]["captures"]], strict=True)
+        assert abs(k[2] / 4 - 1) < 0.1 and max(k[:2]) < 1.1 and w[2] < 0.5 < min(w[:2]), (k, w)
         assert (comb[0] / "final.png").exists() and (comb[0] / "session.json").exists()
         cm = rep["central_meridian"]                              # in the middle of the combined captures
         assert set(cm) == {"at_utc", "system_I", "system_II"} and cm["at_utc"].startswith("2026-01-10T03:0"), cm
