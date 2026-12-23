@@ -946,6 +946,38 @@ def _star_ease(lum: np.ndarray, sky: np.ndarray) -> np.ndarray:
     return 1 - 0.5 * cv2.GaussianBlur(star, (0, 0), 1.5)
 
 
+def _clear_stars(lum: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The light of the stars that clearly stand out, and a map of their insides (0..1).
+
+    A bright star leaves deep dark rings round itself in the coarser a trous planes. They cancel out when the planes
+    are added up, but until then the noise there passes for part of the star, and is kept as dark and bright dots
+    (#1033). So round a star, the picture is shrunk without the star's light, which is put back afterwards. The insides are
+    shrunk as they are: there the light put back would bring its noise along.
+    A star counts from 12 times the noise at its own size, out to where it fades to 2 times. Its faint edge
+    is taken from the smoothed picture, so that the noise there stays behind and is shrunk."""
+    import cv2
+    around = _starless_large(lum, valid)
+    s = cv2.GaussianBlur(lum, (0, 0), 1.3) - around
+    sky = valid & (around <= np.percentile(around[valid], 60))
+    at = s[::2, ::2][sky[::2, ::2]]
+    del sky
+    s /= 1.4826 * float(np.median(np.abs(at - np.median(at)))) or 1e-12
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    star, reach = (s > 12.0).astype(np.uint8), (s > 2.0).astype(np.uint8)
+    for _ in range(9):                      # (not farther: on a nebula it would run on along the bright parts)
+        star = cv2.dilate(star, disc) & reach
+    del reach
+    soft = cv2.GaussianBlur(cv2.dilate(star, disc).astype(np.float32), (0, 0), 1.5)
+    del star
+    clear = _smoothstep(s, 4.0, 8.0)
+    inside = _smoothstep(s, 3.0, 7.0) * soft
+    del s
+    light = clear * lum + (1 - clear) * cv2.GaussianBlur(lum, (0, 0), 1.3) - around
+    del clear, around
+    light *= soft
+    return light, inside
+
+
 def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float,
                        scales: int) -> np.ndarray:
     """The a trous planes of the brightness, shrunk by a threshold of k x each scale's noise: the finest ones by
@@ -956,7 +988,18 @@ def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strengt
     image it is blotchy -- stronger at coarse scales than white noise would be -- and a threshold
     scaled for white noise leaves that grain in, as specks. At most what this picture's own noise can be there
     (_blotchiness), so faint real structure, which also sits on the sky, isn't counted as noise. Where a star
-    clearly stands out, half the threshold is enough (_star_ease)."""
+    clearly stands out, half the threshold is enough (_star_ease). The light of brighter stars takes no part
+    (_clear_stars)."""
+    lum = np.ascontiguousarray(lum, np.float32)
+    light, inside = _clear_stars(lum, valid)
+    round_stars = _shrink_planes(lum - light, valid, sigma, strength, scales)
+    round_stars += light
+    del light
+    return _mix(_shrink_planes(lum, valid, sigma, strength, scales), round_stars, inside)
+
+
+def _shrink_planes(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float, scales: int) -> np.ndarray:
+    """The shrinking itself: see _shrink_brightness."""
     out_l = np.zeros_like(lum)
     kth = [2.0, 1.6, 1.2, 0.8, 0.6, 0.5]
     sky_l = valid & (lum <= np.percentile(lum[valid], 60))
