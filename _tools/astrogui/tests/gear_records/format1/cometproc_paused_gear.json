@@ -37,5 +37,29 @@
       "camera": "Canon EOS 4000D",
       "accessories": []
     }
-  }
+  },
+  "setup": "Mak",
+  "how": "camera locked",
+  "pixel_um": 4.3,
+  "focal_mm": 1250.0,
+  "mirrored": false,
+  "expected_scale_arcsec_px": 0.7096,
+  "field_deg": [
+    1.022,
+    0.683
+  ],
+  "frames": [
+    {
+      "camera": "Canon EOS 4000D",
+      "lens_focal_mm": null,
+      "count": 6
+    },
+    {
+      "camera": "Canon EOS 4000D",
+      "lens_focal_mm": 200.0,
+      "count": 3
+    }
+  ],
+  "camera": "Canon EOS 4000D",
+  "accessories": []
 }

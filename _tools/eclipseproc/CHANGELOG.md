@@ -2,15 +2,37 @@
 
 The versions before 0.15.0 are not listed here.
 
-## 1.17.2
+## 1.19.1
 
-- The calibrate stage, the timelapse's video writing and partial-phase stacks, and the HDR stage's frame preparation, run stacking, exposure factors and merge are split into smaller functions; their results are unchanged (#104).
+- Faintly exposed flats no longer tint the pictures red (a fix in astrocore's flats).
+**Results change:** the colours of pictures calibrated with faint flats. Run again from the calibrate stage.
 
-## 1.17.1
+## 1.19.0
 
-- `gear.json`, and the "gear" in `session.json`, are written in the gear check's one layout shared by every tool
-(astrocore.gearrecord, format 1), with the run's choice and confirmation at the top and the setup under
-"groups". A run's own `gear.json` from before is still read (#335).
+- **Fix** ([#1012](https://github.com/mayersjd/AstroProc/issues/1012)): the timelapse no longer leaves out diamond-ring
+photographs whose glare hides the Moon's edge, or very short exposures that show only part of it. They take their place from the frames next
+to them, and any frame still left out is named in the log. The totality part of the videos changes around second and third contact.
+- **A video of the whole eclipse, with totality in real time** ([#1016](https://github.com/mayersjd/AstroProc/issues/1016)):
+`timelapse/eclipse_realtime.mp4`, one file to share. It runs from first to last contact: the partial phases 60 times faster
+(`timelapse.realtime_partial_speed`), and from a minute before second contact to a minute after third
+(`timelapse.realtime_pad_s`) at the true speed. Baily's beads and the diamond ring come from the Moon's real mountains and valleys, with the glare your own contact
+photographs show. Every frame is drawn from the photographs, and a line on the picture marks each one that is interpolated. The other two
+videos are as before. To leave it out, set `timelapse.versions` to `["stepping", "smooth"]`.
+
+## 1.18.0
+
+- **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)).
+  Every step starts as many workers as the processor has threads, less one in eight, and as fit in the free memory with
+  an eighth of the computer's memory left. Before, the HDR runs were stacked 2 at a time at most and most other steps used
+  4 workers. The inventory now looks at the free memory too. Each step's need per pixel is measured
+  (`workers.BYTES_PER_PX`). The `workers` settings and `--workers` still override it.
+- **The earthshine stack is the same for any number of workers.** Its frames are split into parts by how many frames there
+  are. Its last digits can differ from an earlier version's.
+- Workers get two OpenCV threads each on every computer (not on Linux before Python 3.14), so pictures there can differ
+  from an earlier version's by rounding.
+- **Fix** ([#967](https://github.com/mayersjd/AstroProc/issues/967)): `--workers` (the **Workers** box) reaches every stage. The
+  composite, the timelapse and the steps of the HDR stage that find the Moon went on with up to 4 workers, so running
+  with fewer after an out-of-memory error didn't help there. `hdr.workers` now holds for the whole HDR stage.
 
 ## 1.17.0
 
