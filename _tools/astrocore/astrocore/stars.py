@@ -142,8 +142,10 @@ def _measure_star(k: int, sl, lab: np.ndarray, sm: np.ndarray, res: np.ndarray, 
 def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation: float | None = None,
            raw_level: np.ndarray | None = None, border: int = 6, max_area: int = 1500,
            bg: np.ndarray | None = None, valid: np.ndarray | None = None,
-           noise_in_valid: bool = False) -> dict:
+           noise_in_valid: bool = False, noise: float | None = None) -> dict:
     """Find stars in a single-channel image.
+
+    noise: the noise to judge the stars by; None = measured in img (a picture smoothed since has too little).
 
     noise_in_valid: measure the noise inside `valid` only (else over the whole image, with
     zeros outside `valid`, which underestimates it when much of the image is outside).
@@ -160,7 +162,8 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     res = img - bg
     if valid is not None:
         res = np.where(valid, res, 0.0)
-    noise = _detect_noise(res, valid, noise_in_valid)
+    if noise is None:
+        noise = _detect_noise(res, valid, noise_in_valid)
     # Detect on a 3x3 median (hot pixels and cosmic rays vanish), smoothed by a
     # Gaussian. Smoothing correlates the noise, so its level is computed, not measured:
     # white noise through a Gaussian of sigma s keeps 1 / (2 sqrt(pi) s) of its std.

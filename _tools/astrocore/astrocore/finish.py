@@ -1714,7 +1714,15 @@ def _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0, wcs,
     return bgclean, images, nz_after, skyc, x
 
 
-def _star_colour(fs, out_dir, rep, sat, valid, x):
+def _star_noise(before: np.ndarray, valid: np.ndarray) -> float:
+    """The noise to find the stars by when they get their colours: a quarter of what the brightness had before
+    noise reduction (at half resolution), so it doesn't depend on how smooth the sky was made since."""
+    half = _frames.block_mean(before, 2)
+    v2 = _frames.block_mean(valid.astype(np.float32), 2) > 0.99
+    return _stars.robust_noise(np.where(v2, half, np.nan)) / 4
+
+
+def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise):
     """Step 4b: the stars measured once for their colour, and the variants to repaint."""
     # 4b. star colour. Every look but "eye" uses finish.star_colour: "measured" (the camera's colours,
     # boosted with the rest by the saturation), "true" (each star's black-body colour, pale, as the
@@ -1729,7 +1737,7 @@ def _star_colour(fs, out_dir, rep, sat, valid, x):
     stars_m = None
     if need_stars:
         from .starcolour import measure_stars, recolour_stars
-        stars_m = measure_stars(x, valid, sat)
+        stars_m = measure_stars(x, valid, sat, noise=star_noise or None)
     eye_info = None
     for key in sorted(wanted):
         table = out_dir / "star_colours.csv" if key == ("true", 1.0) else None
@@ -1822,9 +1830,11 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     nz, sky, x, before = _reduce_noise(fs, gx, rep, sky, used, valid, x)
     bgclean, images, nz_after, skyc, x = _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0,
                                                     wcs, x, before)
+    star_noise = _star_noise(before, valid)
     del before
 
-    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x)
+    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x,
+                                                              star_noise)
 
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
                                                  variants, x)

@@ -8,6 +8,7 @@ import numpy as np
 from astrocore import finish as F
 from astrocore import stars as S
 from astrocore.defaults import DEFAULTS
+from astrocore.starcolour import measure_stars
 
 
 def _sky_with_nebula(seed=2, h=360, w=540, blotch=0.01, noise=0.02):
@@ -228,3 +229,22 @@ def test_a_lone_pixel_goes_and_a_star_stays():
     p[10, 10], p[25:28, 25:28] = 4.0, 4.0
     k = F._keep_by_neighbours(p, 2.0, 0)
     assert k[10, 10] == 0 and k[26, 26] > 2.9
+
+
+def test_stars_are_judged_by_the_noise_from_before():
+    """In a sky cleaned almost flat, leftovers of a quarter of the noise the picture had stand far above what is
+    left, and would be given a colour as stars. By the noise from before, only the stars count."""
+    rng = np.random.default_rng(7)
+    yy, xx = np.mgrid[-15:16, -15:16]
+    bump = np.exp(-(xx ** 2 + yy ** 2) / 2 / 2.0 ** 2)
+    light = np.zeros((600, 900), np.float32)
+    at = [(y, x) for y in range(40, 580, 50) for x in range(40, 870, 50)]
+    for y, x in at:                                     # the stars on the left, the leftovers on the right
+        light[y - 15:y + 16, x - 15:x + 16] += (40 if x < 450 else 0.25) * bump
+    clean = light[..., None] + rng.normal(0, 0.003, (600, 900, 3)).astype(np.float32)
+    valid = np.ones((600, 900), bool)
+    before = (_blotchy_noise(7, 600, 900) + light[..., None]).mean(axis=2).astype(np.float32)
+    own = measure_stars(clean, valid, None)["n"]
+    assert own > 0.9 * len(at), own
+    told = measure_stars(clean, valid, None, noise=F._star_noise(before, valid))
+    assert told["n"] == told["starlike"].sum() == sum(x < 450 for _, x in at), (told["n"], told["starlike"].sum())
