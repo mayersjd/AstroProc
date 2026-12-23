@@ -1755,6 +1755,9 @@ def _report_star_colours(rep, fs, key, vinfo) -> None:
     if not vinfo.get("stars_recoloured"):
         rep.warning(f"star colours: {vinfo.get('note', 'no stars measured')}; stars keep their measured colour")
         return
+    if vinfo.get("stars_past_the_limit"):
+        rep.warning(f"star colours: only the brightest {vinfo['stars_detected']} stars were given their colour; about "
+                    f"{vinfo['stars_past_the_limit']} fainter ones keep the camera's, with any colour fringes")
     what = {"true": "in their true colour (as the eye sees them)", "white": "white",
             "measured": "in their measured colour"}[key[0]]
     amt = f" x{key[1]:g}" if key[0] != "white" and key[1] != 1.0 else ""

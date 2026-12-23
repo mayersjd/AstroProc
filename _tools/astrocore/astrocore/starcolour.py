@@ -122,13 +122,29 @@ def _halo_radius(lum: np.ndarray, x: float, y: float, fwhm: float, floor: float,
     return float(rmax)
 
 
-def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, max_stars: int = 3000,
+def _glow(lum: np.ndarray, fwhm: float) -> np.ndarray:
+    """The smooth light under the stars: a median over about six star widths, smoothed. Unlike a blur it takes up
+    no starlight, which would hide the faint stars around a bright one (#985)."""
+    import cv2
+    from scipy import ndimage
+    f = max(1, int(round(fwhm / 2)))
+    h, w = lum.shape
+    small = cv2.resize(np.ascontiguousarray(lum, np.float32), (max(1, w // f), max(1, h // f)),
+                       interpolation=cv2.INTER_AREA)
+    size = max(3, int(round(6 * fwhm / f)) | 1)
+    small = cv2.GaussianBlur(ndimage.median_filter(small, size=size, mode="reflect"), (0, 0), size / 4)
+    return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+MAX_STARS = 20000            # the most stars measured and given a colour, the brightest first
+
+
+def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, max_stars: int = MAX_STARS,
                   noise: float | None = None) -> dict:
     """Stars, their size and per-colour flux (aperture photometry; clipped cores left out).
 
     noise: judge the stars by this noise (half resolution, mean colour) instead of the picture's own. In a sky
     cleaned almost flat, everything stands out: leftovers count as stars, and neighbours run together (#968)."""
-    import cv2
     lum = _frames.block_mean(rgb.mean(axis=2), 2)
     v2 = _frames.block_mean(valid.astype(np.float32), 2) > 0.99
     # stars sitting on a bright nebula merge with it into one large patch: find them on the
@@ -136,10 +152,10 @@ def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, ma
     st0 = _stars.detect(lum, sigma=10, max_stars=300, valid=v2, noise=noise)
     fw0 = _stars.shape_stats(st0)["fwhm"] if st0["count"] >= 5 else 2.0
     fw0 = float(fw0) if math.isfinite(fw0) else 2.0
-    smooth = cv2.GaussianBlur(lum.astype(np.float32), (0, 0), max(3.0, 3.0 * fw0))
-    st = _stars.detect(lum - smooth, sigma=6, max_stars=max_stars, valid=v2, max_area=20000, noise=noise)
+    st = _stars.detect(lum - _glow(lum, fw0), sigma=6, max_stars=max_stars, valid=v2, max_area=20000, noise=noise,
+                       split=fw0)
     n = int(st["count"])
-    out = {"n": n, "x": np.zeros(0), "y": np.zeros(0)}
+    out = {"n": n, "found": int(st["found"]), "x": np.zeros(0), "y": np.zeros(0)}
     if n == 0:
         return out
     fw = _stars.shape_stats(st)["fwhm"] * 2
@@ -163,7 +179,7 @@ def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, ma
             flux[i] = fl
     starlike, satd = _starlike(st, peak, fwhm)
     flux[~starlike] = np.nan
-    return {"n": n, "x": xs, "y": ys, "flux": flux, "radius": radius, "bg": bgs, "fwhm": fwhm, "peak": peak,
+    return {"n": n, "found": int(st["found"]), "x": xs, "y": ys, "flux": flux, "radius": radius, "bg": bgs, "fwhm": fwhm, "peak": peak,
             "sat": satd, "starlike": starlike}
 
 
@@ -319,6 +335,8 @@ def recolour_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, f
     amount = 0.0 if mode == "white" else max(0.0, float(amount))
     info = {"mode": mode, "amount": amount, "stars_detected": int(m["n"]), "stars_recoloured": 0,
             "reference_k": fs["eye_reference_k"]}
+    if m.get("found", 0) > m["n"]:
+        info["stars_past_the_limit"] = int(m["found"] - m["n"])
     if m["n"]:
         info["skipped_faint_or_not_star_shaped"] = int((~m["starlike"]).sum())
     if m["n"] == 0:
