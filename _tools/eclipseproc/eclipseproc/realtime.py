@@ -475,6 +475,13 @@ def fill_inward(pic: np.ndarray, good: np.ndarray, centre, r_moon: float) -> np.
     return out
 
 
+def filled_ring(hole: np.ndarray) -> np.ndarray:
+    """Where fill_inward draws the corona, for the fade that shows it: the ring no photograph shows (hole) and the
+    last photographed pixels round it, whose noise would otherwise fade them to a dark line at the Moon's edge."""
+    k = 2 * int(math.ceil(FILL_FROM)) + 1
+    return cv2.dilate(hole.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
+
+
 def corona_layer(hdr_v: np.ndarray, hs: dict, centre, r_sun: float, r_moon: float) -> dict:
     """The HDR corona as a picture for every frame (BGR 0..255), and the brightness of white and of the Sun."""
     H, W = hdr_v.shape[:2]
@@ -487,7 +494,7 @@ def corona_layer(hdr_v: np.ndarray, hs: dict, centre, r_sun: float, r_moon: floa
     # next to the Sun the Moon can uncover places no photograph shows: the nearest corona fills them
     hole = ~hv & (rr < 1.25 * r_moon)
     filled = fill_inward(hdr_v, hv, centre, r_moon) if hole.any() and hv.any() else hdr_v.copy()
-    alpha = np.where(hole, 1.0, alpha).astype(np.float32)
+    alpha = np.where(filled_ring(hole), 1.0, alpha).astype(np.float32)
     # (the tone curve treats what lies nearer than the Moon's edge differently, with a step there: past it all round)
     pic = rd.apply_natural(filled, params, np.maximum(rr, r_moon + 1)) * alpha[..., None]
     ring = hv & (rr > 1.07 * r_sun) & (rr < 1.13 * r_sun)

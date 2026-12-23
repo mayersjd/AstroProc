@@ -58,6 +58,9 @@ def fade_check() -> None:
     check(at(auto, 1.8) > 0.2 and at(circle, 1.8) == 0, f"away from the cut the corona shows 1.8 Sun radii out ({at(auto, 1.8):.2f}; {at(circle, 1.8):.2f} on a circle)")
     ends = np.abs(np.diff(auto, axis=1))[:, :-1] * (np.abs(xx - (cx - 1.35 * R)) < 3)[:, :-2]
     check(ends.max() < 0.06, f"no edge where the frame cuts it (largest step {ends.max():.3f})")
+    weak = {**qm, "alpha": np.where((rr > 1.05 * R) & (rr < 1.05 * R + 3), 0.05, qm["alpha"])}     # noise at the edge
+    ring = tl._corona_alpha(hv, hole, weak, rr, (cx, cy), R, 1.05 * R, {"corona_fade": "auto"}, rep)
+    check(ring[(rr > R) & (rr < 1.05 * R + 2.5) & (xx > cx)].min() > 0.9, "no dark line where the photographed corona begins")
     check(at(auto, 1.02) > 0.95, "next to the Sun it shows in full, the ring behind the HDR's Moon too")
 
 
