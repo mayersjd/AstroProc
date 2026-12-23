@@ -8,7 +8,8 @@ Combining them takes three steps:
 
 1. **One grid.** Each stack is resampled to the target's image scale (normally the finest among them)
    by the ratio of its measured image scale to the target's, about a known point (a planet's disc
-   centre), then lined up on the target by a small rotation and shift (`register`).
+   centre), then lined up on the target: by any turn and a few per cent of scale on a planet
+   (`line_up`: the camera is often turned when a Barlow goes in), or a small turn and shift (`register`).
 2. **One brightness.** Exposure, gain and the sky differ, so each is scaled to the target's brightness
    (`match_gain`), compared after both are blurred to the softest stack's detail.
 3. **One stack, detail size by detail size.** In the Fourier domain each spatial frequency f of the
@@ -132,6 +133,115 @@ def register(target, moving, sigma: float = 1.5, iterations: int = 200) -> tuple
     if abs(ang) > 20 or np.hypot(W[0, 2], W[1, 2]) > 0.25 * max(t.shape):
         return np.eye(2, 3), False
     return cv2.invertAffineTransform(W.astype(np.float64)), True
+
+
+def _belts(lum, d: dict) -> np.ndarray:
+    """A planet's own detail on the disc `d`: brightness between 1/40 and 1/7 of its diameter in size, less
+    its mean in rings about the centre, which is the same at every turn (the limb darkening)."""
+    size = d["diameter"]
+    b = cv2.GaussianBlur(lum, (0, 0), max(size / 40.0, 0.6)) - cv2.GaussianBlur(lum, (0, 0), size / 7.0)
+    h, w = lum.shape
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    r = np.hypot(x - d["cx"], y - d["cy"])
+    k = np.clip((r / size * 40.0), 0, 39).astype(np.int32)
+    cnt = np.bincount(k.ravel(), minlength=40)
+    mean = np.bincount(k.ravel(), b.ravel(), minlength=40) / np.maximum(cnt, 1)
+    return (b - mean[k]).astype(np.float32)
+
+
+LINE_UP_SHARE = 0.72        # the share of the disc that is compared: the limb's own shading stays out
+LINE_UP_SIZE = 110.0        # px: larger discs are compared on a reduced copy
+MAX_SHIFT = 0.03            # the discs' centres are known this well, as a share of the diameter
+LINED_UP = 0.8              # two stacks of one planet correlate at least this well when they are lined up
+
+
+def line_up(target, moving, target_disc: dict, disc: dict | None = None, *, matrix=None, max_turn: float = 180.0,
+            scale_range: float = 0.08, shift: bool = True, where=None) -> tuple[np.ndarray, dict]:
+    """The turn, scale and shift that put one stack of a planet on another by its own detail (belts, spots,
+    rings), not its outline: the matrix (moving -> target) and {"turn_deg", "scale" (against the start),
+    "shift_px", "score", "score_before", "ok"}. The start is `matrix`, or the discs' centres and sizes. Every turn up to
+    `max_turn` either way is tried, then the scale within `scale_range` and, with `shift`, the centre.
+    `where`: a mask of the target's pixels that count. The score is the correlation of the two stacks'
+    detail; below LINED_UP they don't show the same picture, or have too little detail to tell ("ok" is
+    False), and the start is returned."""
+    if matrix is None:
+        matrix = scale_matrix((disc["cx"], disc["cy"]), (target_disc["cx"], target_disc["cy"]),
+                              target_disc["diameter"] / disc["diameter"])
+    matrix = np.asarray(matrix, np.float64)
+    q = min(1.0, LINE_UP_SIZE / target_disc["diameter"])          # everything on a reduced target grid
+    Q = np.array([[q, 0, 0.5 * q - 0.5], [0, q, 0.5 * q - 0.5]], np.float64)
+    h, w = (int(math.ceil(n * q)) for n in np.asarray(target).shape[:2])
+    d = dict(target_disc, diameter=target_disc["diameter"] * q, major=target_disc["major"] * q,
+             minor=target_disc["minor"] * q, cx=(target_disc["cx"] + 0.5) * q - 0.5, cy=(target_disc["cy"] + 0.5) * q - 0.5)
+
+    ref = _belts(_on_grid(target, Q, (h, w)), d)
+    on = disc_mask((h, w), d, grow=LINE_UP_SHARE) > 0.5
+    if where is not None:
+        on &= warp(np.asarray(where, np.float32), Q, (h, w), interpolation=cv2.INTER_LINEAR) > 0.5
+    none = {"turn_deg": 0.0, "scale": 1.0, "shift_px": 0.0, "score": 0.0, "score_before": 0.0, "ok": False}
+    if on.sum() < 100:
+        return matrix, none
+    a = ref[on] - ref[on].mean()
+    na = float((a * a).sum())
+    start = _on_grid(moving, compose(Q, matrix), (h, w))
+
+    def turned(p):
+        turn, scale, dx, dy = p
+        return scale_matrix((d["cx"], d["cy"]), (d["cx"] + dx, d["cy"] + dy), scale, turn)
+
+    def score(p):
+        img = cv2.warpAffine(start, cv2.invertAffineTransform(turned(p)), (w, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        b = _belts(img, d)[on]
+        b = b - b.mean()
+        nb = float((b * b).sum())
+        return float((a * b).sum()) / math.sqrt(na * nb) if na > 0 and nb > 0 else 0.0
+    before = score((0.0, 1.0, 0.0, 0.0))
+    turns = np.arange(-math.floor(max_turn / 3.0) * 3.0, max_turn + 0.01, 3.0) if max_turn >= 3 else np.zeros(1)
+    s = np.array([score((t, 1.0, 0.0, 0.0)) for t in turns])
+    # belts look much alike turned half round: of turns that fit about equally well, the smallest
+    near = turns[s > s.max() - 0.02]
+    best = np.array([float(near[np.argmin(np.abs(near))]), 1.0, 0.0, 0.0])
+    if scale_range > 0:
+        grid = np.arange(1 - scale_range, 1 + scale_range + 1e-6, 0.02)
+        best[1] = float(grid[int(np.argmax([score((best[0], g, 0.0, 0.0)) for g in grid]))])
+    steps = np.array([1.5, 0.01 if scale_range > 0 else 0.0, 0.0, 0.0])
+    first = best = _climb(score, best, steps)
+    if shift:
+        steps[2:] = 0.01 * d["diameter"]
+        best = _climb(score, first, steps)
+        if math.hypot(best[2], best[3]) > MAX_SHIFT * d["diameter"]:
+            best = first                                           # following a detail that moved, not the disc
+    top = score(best)
+    if top < LINED_UP or abs(best[1] - 1) > scale_range + 0.02 or abs(best[0]) > max_turn + 3:
+        return matrix, dict(none, score=round(top, 4), score_before=round(before, 4))
+    T = turned(best)                                               # on the reduced grid: back to the target's
+    M = compose(compose(cv2.invertAffineTransform(Q), T), compose(Q, matrix))
+    return M, {"turn_deg": round(float(best[0]), 2), "scale": round(float(best[1]), 4),
+               "shift_px": round(math.hypot(best[2], best[3]) / q, 2), "score": round(top, 4), "score_before": round(before, 4), "ok": True}
+
+
+def _on_grid(img, M, shape):
+    """A stack's luminance on a grid by the matrix M, smoothed first when it shrinks (no aliasing)."""
+    a = _lum(img)
+    size = math.sqrt(abs(float(np.linalg.det(M[:, :2]))))
+    if size < 0.9:
+        a = cv2.GaussianBlur(a, (0, 0), 0.45 / size)
+    return warp(a, M, shape, interpolation=cv2.INTER_CUBIC)
+
+
+def _climb(score, x0, steps):
+    """The highest score near x0 (Nelder-Mead), moving only the parameters with a step."""
+    from scipy.optimize import minimize
+    free = np.nonzero(steps)[0]
+
+    def full(v):
+        x = np.array(x0, float)
+        x[free] = v
+        return x
+    simplex = np.vstack([x0[free]] + [x0[free] + np.eye(len(free))[i] * steps[free[i]] for i in range(len(free))])
+    r = minimize(lambda v: -score(full(v)), x0[free], method="Nelder-Mead",
+                 options={"initial_simplex": simplex, "xatol": 1e-3, "fatol": 1e-5, "maxiter": 300})
+    return full(r.x)
 
 
 def compose(M2, M1) -> np.ndarray:
