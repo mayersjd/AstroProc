@@ -86,6 +86,7 @@ DEFAULTS: dict = {
         "enhanced_denoise": 0.001,    # smooth the enhanced look where its noise (log) is above this; 0 = off
         "earthshine_runs": 3,         # longest exposure runs used for the earthshine Moon
         "earthshine_levels": [0.02, 0.22],
+        "earthshine_check": True,     # make the earthshine pictures only when the Moon's surface shows in the stack
         "jpeg_quality": 95,
         "keep_work": False,           # keep per-run stacks in hdr/_work
         "save_run_maps": False,       # save small per-run maps (brightness, coverage, level, gain, speckle) for diagnosis
@@ -207,7 +208,7 @@ HELP: dict = {
     "hdr.moon_refine": "Refine each frame's Moon centre from where its dark edge is, at the frame's own resolution, before placing and stacking it; the coarse fit can sit a few pixels off-centre.",
     "hdr.min_flat": "Ignore pixels where the flat is below this (the fringe of the image circle).",
     "hdr.saturation_taper": "Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation.",
-    "hdr.edge_feather_px": "Weights ramp up over this many pixels from any edge of a frame's coverage (hides seams).",
+    "hdr.edge_feather_px": "Weights ramp up over this many pixels from any edge of a run's coverage (hides seams and thin arcs next to the Moon).",
     "hdr.linearity_check": "Find where each exposure run's response bends and hand over to shorter exposures below that.",
     "hdr.gain_match_scale": "Smoothing (lunar radii) of the brightness matching between exposure runs; 0 = off.",
     "hdr.natural_radial_compression": "Natural look: 0 = pure tone curve; higher evens out the corona's steep radial falloff.",
@@ -230,6 +231,7 @@ HELP: dict = {
     "hdr.enhanced_denoise": "Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off.",
     "hdr.earthshine_runs": "The longest exposure runs used for the earthshine Moon.",
     "hdr.earthshine_levels": "Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts.",
+    "hdr.earthshine_check": "Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included.",
     "hdr.jpeg_quality": "JPEG quality (1-100).",
     "hdr.keep_work": "Keep the per-run stacks in hdr\\_work (large; for diagnosis).",
     "hdr.save_run_maps": "Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis.",
