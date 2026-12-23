@@ -177,7 +177,7 @@ def _track_frames(src, n_total, size, ext, crops, dcfg, progress):
         prev = (d.cx, d.cy)
         ox, cols, outx = _crop_index(d.cx, size, fr.shape[1], bayer is not None)
         oy, rows, outy = _crop_index(d.cy, size, fr.shape[0], bayer is not None)
-        crop = fr[np.ix_(rows, cols)]
+        crop = np.ascontiguousarray(fr[np.ix_(rows, cols)])
         crops[i] = crop
         if sky and i % every == 0 and fr.ndim == 2:
             _add_sky(acc, fr, ox, oy, size)
