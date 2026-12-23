@@ -11,7 +11,10 @@ Checks: alignment vs true geometry, recovered exposure factors, linearity of
 the merged radiance across radius (seams), the limb (no dark crescent),
 earthshine, and that every output file exists.
 
-Run from the repository root:  python tests/hdr_check.py [--tripod]
+With --small (#318) the same eclipse is shot through a short lens: the Moon 60 px across on a smaller
+frame, everything on the sky scaled with it.
+
+Run from the repository root:  python tests/hdr_check.py [--tripod] [--small]
 """
 from __future__ import annotations
 
@@ -36,15 +39,20 @@ from eclipseproc.config import load_config  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 from eclipseproc.hdr import run_hdr  # noqa: E402
 
-H, W = 1200, 1800
+# --small (or HDR_SMALL=1, which the workers inherit): a short lens (#318), the Moon 60 px across
+if "--small" in sys.argv:
+    __import__("os").environ["HDR_SMALL"] = "1"
+SMALL = __import__("os").environ.get("HDR_SMALL") == "1"
+K = 30.0 / 230.0 if SMALL else 1.0           # sizes on the sky, relative to the usual lens
+H, W = (400, 600) if SMALL else (1200, 1800)
 CFA = [[0, 1], [3, 2]]
 BLACK, CLIP = 2048.0, 15000.0
-SUN = np.array([930.0, 610.0])
-RM = 230.0                                   # Moon radius (px)
+SUN = np.array([310.0, 200.0]) if SMALL else np.array([930.0, 610.0])
+RM = 230.0 * K                                  # Moon radius (px)
 RS = 0.952 * RM
 GAIN = np.array([0.8, 1.0, 0.6])             # camera response per R, G, B
 C_INNER = 420000.0                           # ADU/s at the limb, ISO 100
-MOON_V = np.array([0.5, -0.12])              # px/s against the Sun
+MOON_V = np.array([0.5, -0.12]) * K              # px/s against the Sun
 SKY = 3500.0                                 # ADU/s skylight, also in front of the Moon
 ROT_RATE = 0.0025                            # deg/s field rotation
 # --tripod (or HDR_TRIPOD=1, which the workers inherit): a fixed tripod (#317), the sky drifting 3.5 px/s
@@ -52,7 +60,7 @@ ROT_RATE = 0.0025                            # deg/s field rotation
 if "--tripod" in sys.argv:
     __import__("os").environ["HDR_TRIPOD"] = "1"
 TRIPOD = __import__("os").environ.get("HDR_TRIPOD") == "1"
-DRIFT_V = (3.0, -1.8) if TRIPOD else (0.18, 0.11)
+DRIFT_V = tuple(v * K for v in ((3.0, -1.8) if TRIPOD else (0.18, 0.11)))
 if TRIPOD:
     ROT_RATE = 0.0042
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -80,20 +88,20 @@ def corona(X, Y):
     base *= 1 + 0.7 * np.cos(2 * th + 0.4) ** 12 + 0.35 * np.cos(7 * th) ** 6 + 0.15 * np.sin(23 * th) ** 2
     rgb = np.stack([base, base, base], -1)
     for a, s in ((0.5, 1.0), (2.3, 0.6), (4.0, 1.4)):
-        px, py = SUN[0] + (RS + 12) * np.cos(a), SUN[1] + (RS + 12) * np.sin(a)
-        p = 4 * C_INNER * s * np.exp(-((X - px) ** 2 + (Y - py) ** 2) / (2 * 9 ** 2))
+        px, py = SUN[0] + (RS + 12 * K) * np.cos(a), SUN[1] + (RS + 12 * K) * np.sin(a)
+        p = 4 * C_INNER * s * np.exp(-((X - px) ** 2 + (Y - py) ** 2) / (2 * max(9 * K, 1.5) ** 2))
         rgb += np.stack([p * 1.8, p * 0.5, p * 0.7], -1)      # pink
     return rgb
 
 
 def earthshine(u, v):
     """Earth-lit Moon surface (moves with the Moon); u, v relative to its centre."""
-    maria = 1 + 0.5 * np.cos(u / 37.0) * np.sin(v / 29.0) + 0.3 * np.cos((u + v) / 61.0)
+    maria = 1 + 0.5 * np.cos(u / (37.0 * K)) * np.sin(v / (29.0 * K)) + 0.3 * np.cos((u + v) / (61.0 * K))
     return 140.0 * maria                                           # ADU/s
 
 
 def geometry(t):
-    d = np.array([12.0 + DRIFT_V[0] * t, -6.0 + DRIFT_V[1] * t]) + np.array([math.sin(t * 1.7), math.cos(t * 1.3)]) * 0.8
+    d = np.array([12.0 * K + DRIFT_V[0] * t, -6.0 * K + DRIFT_V[1] * t]) + np.array([math.sin(t * 1.7), math.cos(t * 1.3)]) * 0.8 * K
     th = math.radians(ROT_RATE * t)
     c, s = math.cos(th), math.sin(th)
     # frame -> sky: rotate about the frame centre, then shift by d
@@ -103,7 +111,7 @@ def geometry(t):
 
 
 def moon_pos(t):
-    return SUN + np.array([-55.0, 20.0]) + MOON_V * t
+    return SUN + np.array([-55.0, 20.0]) * K + MOON_V * t
 
 
 def make_frame(kind, t, t_eff_true, seed, bead=False):
@@ -129,7 +137,7 @@ def make_frame(kind, t, t_eff_true, seed, bead=False):
     if bead:
         ang = math.atan2(SUN[1] - m[1], SUN[0] - m[0]) + math.pi
         bx, by = m[0] + RM * math.cos(ang), m[1] + RM * math.sin(ang)
-        b = 300 * C_INNER * np.exp(-((X - bx) ** 2 + (Y - by) ** 2) / (2 * 6 ** 2))
+        b = 300 * C_INNER * np.exp(-((X - bx) ** 2 + (Y - by) ** 2) / (2 * max(6 * K, 1.2) ** 2))
         rgb = rgb + b[..., None]
     trans = FRAMES_TRANS.get(seed, 1.0)                    # haze: brightness varies frame to frame
     if seed in FRAMES_GRAD:                                 # ...and across the sky, differently in each run
