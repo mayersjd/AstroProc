@@ -19,6 +19,7 @@ import numpy as np
 from scipy import ndimage
 from scipy.optimize import minimize
 
+from astrocore.phaseshift import phase_correlate
 from .imaging import disk_mask
 
 
@@ -101,7 +102,7 @@ def _feather(mask: np.ndarray, sigma: float = 4.0) -> np.ndarray:
 
 def phase_shift(ref: np.ndarray, img: np.ndarray, weight: np.ndarray) -> tuple[np.ndarray, float]:
     win = cv2.createHanningWindow((ref.shape[1], ref.shape[0]), cv2.CV_32F) * weight.astype(np.float32)
-    (dx, dy), resp = cv2.phaseCorrelate(ref.astype(np.float32), img.astype(np.float32), win)
+    (dx, dy), resp = phase_correlate(ref.astype(np.float32), img.astype(np.float32), win)
     return np.array([[1, 0, dx], [0, 1, dy], [0, 0, 1]], np.float64), float(resp)
 
 

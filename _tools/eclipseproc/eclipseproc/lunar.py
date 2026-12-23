@@ -42,6 +42,7 @@ import cv2
 import numpy as np
 
 from astrocore import disks
+from astrocore.phaseshift import phase_correlate
 from . import imaging as im
 from .composite import _cam_time
 from astrocore.events import Reporter
@@ -225,7 +226,7 @@ def _match_position(img, meta, ref: dict, ref_lum) -> list | None:
     def prep(a):
         a = np.log1p(np.clip(a, 0, None) / (float(np.percentile(a, 50)) + 1e-9))
         return (a * cv2.createHanningWindow((a.shape[1], a.shape[0]), cv2.CV_32F)).astype(np.float32)
-    (dx, dy), resp = cv2.phaseCorrelate(prep(rl), prep(cur))
+    (dx, dy), resp = phase_correlate(prep(rl), prep(cur))
     if resp < 0.05:
         return None
     return [ref["c"][0] + 2 * dx, ref["c"][1] + 2 * dy]

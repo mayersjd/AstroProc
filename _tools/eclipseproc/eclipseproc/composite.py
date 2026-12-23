@@ -34,6 +34,7 @@ import numpy as np
 from astrocore import disks
 from astrocore import cvfiles
 from astrocore import sunmoon as ephem
+from astrocore.phaseshift import phase_correlate
 from . import imaging as im
 from astrocore.events import Reporter
 from astrocore.values import to_float as _to_float
@@ -108,7 +109,7 @@ def _stack_phase(args) -> dict:
         else:
             if (h, w) != ref["shape"]:
                 continue
-            (dx, dy), resp = cv2.phaseCorrelate(ref["sm"], (sm * ref["win"]).astype(np.float32))
+            (dx, dy), resp = phase_correlate(ref["sm"], (sm * ref["win"]).astype(np.float32))
             dx, dy = dx * f_ds, dy * f_ds
             if resp < 0.05:
                 notes.append(f"{Path(row['path']).name}: alignment uncertain ({resp:.2f}); skipped")
