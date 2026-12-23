@@ -57,6 +57,7 @@ import numpy as np
 from . import frames as _frames
 from . import presets
 from . import render as _render
+from . import starlight
 from . import stars as _stars
 from .events import clean, write_json
 from . import program as _program, SHARED_CALIBRATION_DIR
@@ -992,10 +993,10 @@ def _clear_stars(lum: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.nda
 
     A bright star leaves deep dark rings round itself in the coarser a trous planes. They cancel out when the planes
     are added up, but until then the noise there passes for part of the star, and is kept as dark and bright dots
-    (#1033). So round a star, the picture is shrunk without the star's light, which is put back afterwards. The insides are
-    shrunk as they are: there the light put back would bring its noise along.
-    A star counts from 12 times the noise at its own size, out to where it fades to 2 times. Its faint edge
-    is taken from the smoothed picture, so that the noise there stays behind and is shrunk."""
+    (#1033). So round a star, the picture is shrunk without the star's light, which is put back afterwards. That
+    light is the star's smooth profile (starlight), so none of the noise in its faint edge is put back with it, which
+    would leave the edge ragged (#1061). A profile isn't exact where a star is steep, so its inside, from 12 to 24
+    times the noise at a star's own size, is taken out as it is, and shrunk as it is."""
     import cv2
     around = _starless_large(lum, valid)
     s = cv2.GaussianBlur(lum, (0, 0), 1.3) - around
@@ -1003,20 +1004,11 @@ def _clear_stars(lum: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.nda
     at = s[::2, ::2][sky[::2, ::2]]
     del sky
     s /= 1.4826 * float(np.median(np.abs(at - np.median(at)))) or 1e-12
-    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    star, reach = (s > 12.0).astype(np.uint8), (s > 2.0).astype(np.uint8)
-    for _ in range(9):                      # (not farther: on a nebula it would run on along the bright parts)
-        star = cv2.dilate(star, disc) & reach
-    del reach
-    soft = cv2.GaussianBlur(cv2.dilate(star, disc).astype(np.float32), (0, 0), 1.5)
-    del star
-    clear = _smoothstep(s, 4.0, 8.0)
-    inside = _smoothstep(s, 3.0, 7.0) * soft
+    np.subtract(lum, around, out=around)
+    light = starlight.round_light(around, valid, starlight.find(s))
+    inside = _smoothstep(s, starlight.LEAST, 2 * starlight.LEAST) * (light > 0)
     del s
-    light = clear * lum + (1 - clear) * cv2.GaussianBlur(lum, (0, 0), 1.3) - around
-    del clear, around
-    light *= soft
-    return light, inside
+    return _mix(around, light, inside), inside
 
 
 def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float,
@@ -1033,10 +1025,10 @@ def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strengt
     (_clear_stars)."""
     lum = np.ascontiguousarray(lum, np.float32)
     light, inside = _clear_stars(lum, valid)
-    round_stars = _shrink_planes(lum - light, valid, sigma, strength, scales)
-    round_stars += light
+    without = _shrink_planes(lum - light, valid, sigma, strength, scales)
+    without += light
     del light
-    return _mix(_shrink_planes(lum, valid, sigma, strength, scales), round_stars, inside)
+    return _mix(_shrink_planes(lum, valid, sigma, strength, scales), without, inside)
 
 
 def _shrink_planes(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float, scales: int) -> np.ndarray:

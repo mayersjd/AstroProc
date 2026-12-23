@@ -409,14 +409,16 @@ def test_a_star_too_noisy_to_tell_stays_near_white():
 
 
 # ---- dots beside bright stars (#1033)
-def _bright_stars(seed, width, shape=(700, 1000)):
-    """The light of stars that peak at 20 to 2,000, in a picture with a pixel noise of 1."""
+def _bright_stars(seed, width, shape=(700, 1000), at=None):
+    """The light of stars that peak at 20 to 2,000, in a picture with a pixel noise of 1. Their places go into `at`."""
     rng = np.random.default_rng(seed)
     yy, xx = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32)
     light = np.zeros(shape, np.float32)
     for y in range(60, shape[0] - 50, 90):
         for x in range(60, shape[1] - 50, 90):
             cy, cx = np.array([y, x]) + rng.uniform(-10, 10, 2)
+            if at is not None:
+                at.append((cy, cx))
             box = np.s_[int(cy) - 45:int(cy) + 46, int(cx) - 45:int(cx) + 46]
             light[box] += np.exp(rng.uniform(np.log(20), np.log(2000))
                                  - ((yy[box] - cy) ** 2 + (xx[box] - cx) ** 2) / 2 / (width / 2.355) ** 2)
@@ -437,6 +439,30 @@ def test_no_dark_dots_beside_bright_stars(width, blur, most):
     assert dark < most, dark
     inside = light > 5
     assert np.std((out - light)[inside]) < 1.9 and abs(np.mean((out - light)[inside])) < 0.5
+
+
+def _edge_unevenness(err, light, stars, reach=40):
+    """How ragged the stars' faint edges are: how much the error varies along each thin ring round a star, where the
+    star has 0.7 to 8 times the pixel noise."""
+    yy, xx = np.mgrid[0:light.shape[0], 0:light.shape[1]]
+    out = []
+    for cy, cx in stars:
+        box = np.s_[max(0, int(cy) - reach):int(cy) + reach + 1, max(0, int(cx) - reach):int(cx) + reach + 1]
+        ring = np.hypot(yy[box] - cy, xx[box] - cx).astype(int)
+        edge = (light[box] > 0.7) & (light[box] < 8)
+        out += [err[box][edge & (ring == r)].var() for r in np.unique(ring[edge]) if (edge & (ring == r)).sum() > 12]
+    return float(np.sqrt(np.mean(out)))
+
+
+@pytest.mark.parametrize("width, blur, most", [(5, 0.7, 0.9), (12, 0.85, 0.6), (18, 0.85, 0.5)])
+def test_the_edge_of_a_bright_star_is_smooth(width, blur, most):
+    """The noise in a star's faint edge used to stay (1.15, 1.01 and 0.76 times the stack's pixel noise): a scalloped
+    edge (#1061)."""
+    at = []
+    light = _bright_stars(5, width, at=at)
+    _, out, _, _ = _finished_sky(_blotchy_noise(5, blur=blur) + light[..., None])
+    uneven = _edge_unevenness(out - light, light, at)
+    assert uneven < most, uneven
 
 
 def test_out_of_focus_stars_keep_their_middles():
