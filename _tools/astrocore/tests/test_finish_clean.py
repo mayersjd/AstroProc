@@ -406,3 +406,34 @@ def test_a_star_too_noisy_to_tell_stays_near_white():
     ok = np.isfinite(c["colour"]).all(axis=1) & (c["flux"].mean(axis=1) > 0)
     d = {k: (c[k][ok, 2] - c[k][ok, 0]) / c[k][ok].mean(axis=1) for k in ("flux", "colour")}
     assert ok.sum() > 200 and np.std(d["colour"]) < 0.2 < 0.4 < np.std(d["flux"]), (ok.sum(), np.std(d["colour"]), np.std(d["flux"]))
+
+
+# ---- dots beside bright stars (#1033)
+def _bright_stars(seed, width, shape=(700, 1000)):
+    """The light of stars that peak at 20 to 2,000, in a picture with a pixel noise of 1."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32)
+    light = np.zeros(shape, np.float32)
+    for y in range(60, shape[0] - 50, 90):
+        for x in range(60, shape[1] - 50, 90):
+            cy, cx = np.array([y, x]) + rng.uniform(-10, 10, 2)
+            box = np.s_[int(cy) - 45:int(cy) + 46, int(cx) - 45:int(cx) + 46]
+            light[box] += np.exp(rng.uniform(np.log(20), np.log(2000))
+                                 - ((yy[box] - cy) ** 2 + (xx[box] - cx) ** 2) / 2 / (width / 2.355) ** 2)
+    return light
+
+
+@pytest.mark.parametrize("width, blur, most", [(4, 0.7, 0.05), (8, 0.7, 0.012), (12, 0.85, 0.01)])
+def test_no_dark_dots_beside_bright_stars(width, blur, most):
+    """Within 4 px of a bright star's edge, 4 to 24 % of the pixels were dark dots; the star itself comes out as close
+    to the truth as before."""
+    import cv2
+    light = _bright_stars(5, width)
+    _, out, _, _ = _finished_sky(_blotchy_noise(5, blur=blur) + light[..., None])
+    away = cv2.distanceTransform((light < 1).astype(np.uint8), cv2.DIST_L2, 5)
+    out -= np.median(out[away > 25])
+    beside = (away > 0.5) & (away <= 4)
+    dark = float((out[beside] < -0.4).mean())
+    assert dark < most, dark
+    inside = light > 5
+    assert np.std((out - light)[inside]) < 1.9 and abs(np.mean((out - light)[inside])) < 0.5
