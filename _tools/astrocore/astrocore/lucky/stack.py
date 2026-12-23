@@ -1165,11 +1165,31 @@ def _frame_weights(ap, gbad, gsplit, keep_n, local, lok, lq, lq2, lshift, lshift
     return eps_bg, frames_used, glob_sel, gmaps, gsum, lshift, lshift2, shrink, wsel, wsel2
 
 
-def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gsplit, gsum, local, lshift, lshift2,
-                mask, pre, progress, ref_level, splat, split, surface, wsel, wsel2):
-    """Stage B2: the frames accumulated (whole and at the alignment points), with two half-stacks for the noise.
-    Stage B2: the frames accumulated (whole and at the alignment points), with two half-stacks for the noise."""
-    # ---- Stage B2: accumulate
+@dataclass
+class _Acc:
+    """What stage B2 accumulates into, and the grids it maps frames with."""
+    S: int
+    So: int
+    dz: float
+    Xn: np.ndarray                    # native coords of the output pixels
+    Yn: np.ndarray
+    nums: list                        # two independent half-stacks (alternate frames)
+    dens: list
+    dshape: tuple
+    splat: bool
+    cfa_ch: np.ndarray | None = None
+    rxf: np.ndarray | None = None
+    ryf: np.ndarray | None = None
+    fnum: np.ndarray | None = None    # the fixed pattern, as the stack holds it
+    floor_on: bool = False
+    par_even: np.ndarray | None = None
+    gnums: list | None = None         # the frames whole-aligned, for the noise floor
+    gdens: list | None = None
+    gk: int = 0
+
+
+def _accumulators(fs, dz, as_cfa, splat, local, split) -> _Acc:
+    """Stage B2's grids and empty half-stacks."""
     S = fs.size
     So = int(round(S * dz))
     yy, xx = np.mgrid[0:So, 0:So].astype(np.float32)
@@ -1178,135 +1198,167 @@ def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gs
     # two independent half-stacks (alternate frames): their difference measures the stack noise
     nshape = (So, So, 3) if (fs.channels == 3 or as_cfa) else (So, So)
     dshape = (So, So, 3) if splat else (So, So)
-    nums = [np.zeros(nshape, np.float64), np.zeros(nshape, np.float64)]
-    dens = [np.zeros(dshape, np.float64), np.zeros(dshape, np.float64)]
+    acc = _Acc(S, So, dz, Xn, Yn, [np.zeros(nshape, np.float64), np.zeros(nshape, np.float64)],
+               [np.zeros(dshape, np.float64), np.zeros(dshape, np.float64)], dshape, splat)
     if splat:
         chan = CFA_CHANNELS[fs.bayer]
         ry, rx = np.mgrid[0:S, 0:S]
         cfa_ch = np.empty((S, S), np.int8)
         cfa_ch[0::2, 0::2], cfa_ch[0::2, 1::2] = chan[0], chan[1]
         cfa_ch[1::2, 0::2], cfa_ch[1::2, 1::2] = chan[2], chan[3]
-        cfa_ch = cfa_ch.ravel()
-        rxf, ryf = rx.ravel().astype(np.float32), ry.ravel().astype(np.float32)
+        acc.cfa_ch = cfa_ch.ravel()
+        acc.rxf, acc.ryf = rx.ravel().astype(np.float32), ry.ravel().astype(np.float32)
     fpn_on = (getattr(fs, "fpn", None) is not None or isinstance(fs, Pool) and
                                         any(getattr(m, "fpn", None) is not None for m in fs.members))
-    fnum = np.zeros(nshape, np.float64) if fpn_on else None
+    acc.fnum = np.zeros(nshape, np.float64) if fpn_on else None
     # alignment points: the frames whole-aligned too, two half-stacks of them, for the noise floor
-    floor_on = local and NOISE_FLOOR and not split     # the split's noise image needs no floor
-    par_even = _split_parity(S) if split else None
-    gnums = [np.zeros(nshape, np.float64), np.zeros(nshape, np.float64)] if floor_on else None
-    gdens = [np.zeros(dshape, np.float64), np.zeros(dshape, np.float64)] if floor_on else None
-    gk = 0
-    for kk, k in enumerate(frames_used):
-        i = pre[k]
-        num, den = nums[kk & 1], dens[kk & 1]
-        gain = ref_level / max(float(fs.level[i]) / fs.max_value, 1e-6) if fs.level[i] > 0 else 1.0
-        gain = float(np.clip(gain, 0.25, 4.0))
-        if local:
-            wnum = np.tensordot(wsel[k].astype(np.float32), gmaps, axes=(0, 0))
-            wmap = (wnum + eps_bg * float(glob_sel[k])) / (gsum + eps_bg)
-            fx = np.tensordot(lshift[k, :, 0], gmaps, axes=(0, 0)) / (gsum + 1e-3)
-            fy = np.tensordot(lshift[k, :, 1], gmaps, axes=(0, 0)) / (gsum + 1e-3)
-            if split:      # whole-disc shifts from the other half too
-                fx += gsplit[k, 0, 0]
-                fy += gsplit[k, 0, 1]
-            else:
-                fx += gshift[k, 0]
-                fy += gshift[k, 1]
-            if split:      # the even blocks' samples take the odd half's shifts and choice, the odd the even's
-                wnum2 = np.tensordot(wsel2[k].astype(np.float32), gmaps, axes=(0, 0))
-                wmap = np.where(par_even, (wnum2 + eps_bg * float(glob_sel[k])) / (gsum + eps_bg), wmap)
-                fx = np.where(par_even, np.tensordot(lshift2[k, :, 0], gmaps, axes=(0, 0)) / (gsum + 1e-3)
-                              + gsplit[k, 1, 0], fx)
-                fy = np.where(par_even, np.tensordot(lshift2[k, :, 1], gmaps, axes=(0, 0)) / (gsum + 1e-3)
-                              + gsplit[k, 1, 1], fy)
-        else:
-            wmap = None
-            fx = fy = None
-        if splat:
-            cfa = prepare(fs, i, as_cfa=True).ravel() * gain
-            if local:
-                dxs, dys = fx.ravel(), fy.ravel()
-                wv = wmap.ravel()
-            else:
-                dxs, dys = gshift[k, 0], gshift[k, 1]
-                wv = 1.0
-            ux = (rxf - dxs + 0.5) * dz - 0.5
-            uy = (ryf - dys + 0.5) * dz - 0.5
-            _splat(num, den, ux, uy, cfa, cfa_ch, wv, So)
-            fp = fpn_frame(fs, i, as_cfa=True) if fpn_on else None
-            if fp is not None:
-                _splat(fnum, np.zeros(dshape, np.float64), ux, uy, fp.ravel() * gain, cfa_ch, wv, So)
-            if floor_on and glob_sel[k]:
-                _splat(gnums[gk & 1], gdens[gk & 1], (rxf - gshift[k, 0] + 0.5) * dz - 0.5,
-                       (ryf - gshift[k, 1] + 0.5) * dz - 0.5, cfa, cfa_ch, 1.0, So)
-                gk += 1
-        else:
-            img = prepare(fs, i)
-            if local:
-                fxo = cv2.resize(fx, (So, So), interpolation=cv2.INTER_LINEAR) if dz != 1 else fx
-                fyo = cv2.resize(fy, (So, So), interpolation=cv2.INTER_LINEAR) if dz != 1 else fy
-                wo = cv2.resize(wmap, (So, So), interpolation=cv2.INTER_LINEAR) if dz != 1 else wmap
-                mx, my = Xn + fxo, Yn + fyo
-            else:
-                mx, my = Xn + gshift[k, 0], Yn + gshift[k, 1]
-                wo = 1.0
-            mxf, myf = mx.astype(np.float32), my.astype(np.float32)
-            warped = cv2.remap(img, mxf, myf, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-            if floor_on and glob_sel[k]:
-                gnums[gk & 1] += cv2.remap(img, (Xn + gshift[k, 0]).astype(np.float32),
+    acc.floor_on = local and NOISE_FLOOR and not split     # the split's noise image needs no floor
+    acc.par_even = _split_parity(S) if split else None
+    if acc.floor_on:
+        acc.gnums = [np.zeros(nshape, np.float64), np.zeros(nshape, np.float64)]
+        acc.gdens = [np.zeros(dshape, np.float64), np.zeros(dshape, np.float64)]
+    return acc
+
+
+def _local_maps(k, acc: _Acc, eps_bg, glob_sel, gmaps, gshift, gsplit, gsum, lshift, lshift2, split, wsel, wsel2):
+    """Frame k's weight and shift maps at the alignment points (the whole-disc shift added)."""
+    wnum = np.tensordot(wsel[k].astype(np.float32), gmaps, axes=(0, 0))
+    wmap = (wnum + eps_bg * float(glob_sel[k])) / (gsum + eps_bg)
+    fx = np.tensordot(lshift[k, :, 0], gmaps, axes=(0, 0)) / (gsum + 1e-3)
+    fy = np.tensordot(lshift[k, :, 1], gmaps, axes=(0, 0)) / (gsum + 1e-3)
+    if split:      # whole-disc shifts from the other half too
+        fx += gsplit[k, 0, 0]
+        fy += gsplit[k, 0, 1]
+    else:
+        fx += gshift[k, 0]
+        fy += gshift[k, 1]
+    if split:      # the even blocks' samples take the odd half's shifts and choice, the odd the even's
+        par_even = acc.par_even
+        wnum2 = np.tensordot(wsel2[k].astype(np.float32), gmaps, axes=(0, 0))
+        wmap = np.where(par_even, (wnum2 + eps_bg * float(glob_sel[k])) / (gsum + eps_bg), wmap)
+        fx = np.where(par_even, np.tensordot(lshift2[k, :, 0], gmaps, axes=(0, 0)) / (gsum + 1e-3)
+                      + gsplit[k, 1, 0], fx)
+        fy = np.where(par_even, np.tensordot(lshift2[k, :, 1], gmaps, axes=(0, 0)) / (gsum + 1e-3)
+                      + gsplit[k, 1, 1], fy)
+    return wmap, fx, fy
+
+
+def _splat_frame(acc: _Acc, fs, i, k, kk, gain, local, wmap, fx, fy, gshift, glob_sel) -> None:
+    """One frame's raw samples dropped onto the output grid (drizzle)."""
+    dz, So = acc.dz, acc.So
+    num, den = acc.nums[kk & 1], acc.dens[kk & 1]
+    cfa = prepare(fs, i, as_cfa=True).ravel() * gain
+    if local:
+        dxs, dys = fx.ravel(), fy.ravel()
+        wv = wmap.ravel()
+    else:
+        dxs, dys = gshift[k, 0], gshift[k, 1]
+        wv = 1.0
+    ux = (acc.rxf - dxs + 0.5) * dz - 0.5
+    uy = (acc.ryf - dys + 0.5) * dz - 0.5
+    _splat(num, den, ux, uy, cfa, acc.cfa_ch, wv, So)
+    fp = fpn_frame(fs, i, as_cfa=True) if acc.fnum is not None else None
+    if fp is not None:
+        _splat(acc.fnum, np.zeros(acc.dshape, np.float64), ux, uy, fp.ravel() * gain, acc.cfa_ch, wv, So)
+    if acc.floor_on and glob_sel[k]:
+        _splat(acc.gnums[acc.gk & 1], acc.gdens[acc.gk & 1], (acc.rxf - gshift[k, 0] + 0.5) * dz - 0.5,
+               (acc.ryf - gshift[k, 1] + 0.5) * dz - 0.5, cfa, acc.cfa_ch, 1.0, So)
+        acc.gk += 1
+
+
+def _warp_frame(acc: _Acc, fs, i, k, kk, gain, local, wmap, fx, fy, gshift, glob_sel) -> None:
+    """One frame demosaiced, warped onto the output grid and added with its weights."""
+    dz, So, Xn, Yn = acc.dz, acc.So, acc.Xn, acc.Yn
+    num, den = acc.nums[kk & 1], acc.dens[kk & 1]
+    img = prepare(fs, i)
+    if local:
+        fxo = cv2.resize(fx, (So, So), interpolation=cv2.INTER_LINEAR) if dz != 1 else fx
+        fyo = cv2.resize(fy, (So, So), interpolation=cv2.INTER_LINEAR) if dz != 1 else fy
+        wo = cv2.resize(wmap, (So, So), interpolation=cv2.INTER_LINEAR) if dz != 1 else wmap
+        mx, my = Xn + fxo, Yn + fyo
+    else:
+        mx, my = Xn + gshift[k, 0], Yn + gshift[k, 1]
+        wo = 1.0
+    mxf, myf = mx.astype(np.float32), my.astype(np.float32)
+    warped = cv2.remap(img, mxf, myf, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    if acc.floor_on and glob_sel[k]:
+        acc.gnums[acc.gk & 1] += cv2.remap(img, (Xn + gshift[k, 0]).astype(np.float32),
                                            (Yn + gshift[k, 1]).astype(np.float32), cv2.INTER_CUBIC,
                                            borderMode=cv2.BORDER_REPLICATE) * gain
-                gdens[gk & 1] += 1.0
-                gk += 1
-            fp = fpn_frame(fs, i) if fpn_on else None
-            if fp is not None:
-                fp = cv2.remap(fp, mxf, myf, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-                if fp.ndim != warped.ndim:
-                    fp = to_lum(fp) if warped.ndim == 2 else np.dstack([fp] * 3)
-            if isinstance(wo, np.ndarray):
-                wv = wo[..., None] if warped.ndim == 3 else wo
-                num += (warped * gain) * wv
-                den += wo
-                if fp is not None:
-                    fnum += (fp * gain) * wv
-            else:
-                num += warped * gain
-                den += 1.0
-                if fp is not None:
-                    fnum += fp * gain
+        acc.gdens[acc.gk & 1] += 1.0
+        acc.gk += 1
+    fp = fpn_frame(fs, i) if acc.fnum is not None else None
+    if fp is not None:
+        fp = cv2.remap(fp, mxf, myf, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        if fp.ndim != warped.ndim:
+            fp = to_lum(fp) if warped.ndim == 2 else np.dstack([fp] * 3)
+    if isinstance(wo, np.ndarray):
+        wv = wo[..., None] if warped.ndim == 3 else wo
+        num += (warped * gain) * wv
+        den += wo
+        if fp is not None:
+            acc.fnum += (fp * gain) * wv
+    else:
+        num += warped * gain
+        den += 1.0
+        if fp is not None:
+            acc.fnum += fp * gain
+
+
+def _finish_half(acc: _Acc, num, den):
+    if acc.splat:
+        return _fill_drizzle(num, den, acc.dz)
+    d = den[..., None] if num.ndim == 3 else den
+    return (num / np.maximum(d, 1e-9)).astype(np.float32)
+
+
+def _stack_noise(acc: _Acc, out, n_used, fs, mask, surface):
+    """The stack's noise image from its two half-stacks (None for fewer than 6 frames), raised to the
+    whole-aligned half-stacks' floor where the alignment points were used, and the fixed pattern added:
+    (noise, the fixed pattern as the stack holds it, the floor's gain)."""
+    noise = shared = floor_gain = None
+    if n_used < 6:
+        return noise, shared, floor_gain
+    noise = 0.5 * (_finish_half(acc, acc.nums[0], acc.dens[0]) - _finish_half(acc, acc.nums[1], acc.dens[1]))
+    if acc.floor_on and acc.gk >= 6:
+        # each frame's shift at a point is measured on its own noisy patch, so the noise that
+        # happens to look like the reference's detail is shifted onto it: the same in every frame,
+        # so in both half-stacks alike, and missing from their difference (on simulated captures
+        # the stack's true noise at 3-6 px was up to 2.6x the half-stacks' estimate). The same
+        # frames aligned whole carry none of it: their half-stacks' difference is a floor
+        gnoise = 0.5 * (_finish_half(acc, acc.gnums[0], acc.gdens[0]) - _finish_half(acc, acc.gnums[1], acc.gdens[1]))
+        lw = to_lum(out) if out.ndim == 3 else out
+        disc = mask.copy() if (surface or getattr(fs, "disc_radius", None)) else disc_mask(lw, rel=0.12, dilate=0)
+        disc = cv2.erode(disc, np.ones((5, 5), np.uint8)) if disc is not None else None
+        wgt = cv2.GaussianBlur(disc.astype(np.float32), (0, 0), 3.0) if disc is not None and disc.any() else None
+        noise, floor_gain = noise_floor(noise, gnoise, wgt)
+    if acc.fnum is not None and np.any(acc.fnum):
+        # the fixed pattern as the stack holds it: in both half-stacks alike, so missing from their
+        # difference; added to it, the noise image holds both kinds of noise
+        shared = _finish_half(acc, acc.fnum, acc.dens[0] + acc.dens[1])
+        noise = (noise + shared).astype(np.float32)
+    return noise, shared, floor_gain
+
+
+def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gsplit, gsum, local, lshift, lshift2,
+                mask, pre, progress, ref_level, splat, split, surface, wsel, wsel2):
+    """Stage B2: the frames accumulated (whole and at the alignment points), with two half-stacks for the noise."""
+    acc = _accumulators(fs, dz, as_cfa, splat, local, split)
+    add = _splat_frame if splat else _warp_frame
+    for kk, k in enumerate(frames_used):
+        i = pre[k]
+        gain = ref_level / max(float(fs.level[i]) / fs.max_value, 1e-6) if fs.level[i] > 0 else 1.0
+        gain = float(np.clip(gain, 0.25, 4.0))
+        wmap = fx = fy = None
+        if local:
+            wmap, fx, fy = _local_maps(k, acc, eps_bg, glob_sel, gmaps, gshift, gsplit, gsum, lshift, lshift2,
+                                       split, wsel, wsel2)
+        add(acc, fs, i, k, kk, gain, local, wmap, fx, fy, gshift, glob_sel)
         if progress and kk % 25 == 0:
             progress(kk, len(frames_used))
-    def _finish(num, den):
-        if splat:
-            return _fill_drizzle(num, den, dz)
-        d = den[..., None] if num.ndim == 3 else den
-        return (num / np.maximum(d, 1e-9)).astype(np.float32)
-
-    out = _finish(nums[0] + nums[1], dens[0] + dens[1])
-    noise = None
-    shared = None
-    floor_gain = None
-    if len(frames_used) >= 6:
-        noise = 0.5 * (_finish(nums[0], dens[0]) - _finish(nums[1], dens[1]))
-        if floor_on and gk >= 6:
-            # each frame's shift at a point is measured on its own noisy patch, so the noise that
-            # happens to look like the reference's detail is shifted onto it: the same in every frame,
-            # so in both half-stacks alike, and missing from their difference (on simulated captures
-            # the stack's true noise at 3-6 px was up to 2.6x the half-stacks' estimate). The same
-            # frames aligned whole carry none of it: their half-stacks' difference is a floor
-            gnoise = 0.5 * (_finish(gnums[0], gdens[0]) - _finish(gnums[1], gdens[1]))
-            lw = to_lum(out) if out.ndim == 3 else out
-            disc = mask.copy() if (surface or getattr(fs, "disc_radius", None)) else disc_mask(lw, rel=0.12, dilate=0)
-            disc = cv2.erode(disc, np.ones((5, 5), np.uint8)) if disc is not None else None
-            wgt = cv2.GaussianBlur(disc.astype(np.float32), (0, 0), 3.0) if disc is not None and disc.any() else None
-            noise, floor_gain = noise_floor(noise, gnoise, wgt)
-        if fnum is not None and np.any(fnum):
-            # the fixed pattern as the stack holds it: in both half-stacks alike, so missing from their
-            # difference; added to it, the noise image holds both kinds of noise
-            shared = _finish(fnum, dens[0] + dens[1])
-            noise = (noise + shared).astype(np.float32)
-    return So, floor_gain, noise, out, shared
+    out = _finish_half(acc, acc.nums[0] + acc.nums[1], acc.dens[0] + acc.dens[1])
+    noise, shared, floor_gain = _stack_noise(acc, out, len(frames_used), fs, mask, surface)
+    return acc.So, floor_gain, noise, out, shared
 
 
 def stack(fs, sc, window=None, log=print, progress=None):

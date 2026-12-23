@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.36.1
+
+- The lucky-imaging stacker's accumulation is split into smaller functions; stacks and noise images are unchanged (#104).
+
 ## 1.36.0
 
 - The gear check's record has one layout for every tool, `astrocore.gearrecord` (format 1): the run's choice,
