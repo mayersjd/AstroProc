@@ -1,4 +1,10 @@
-"""How many frames to work on at once, from the memory that is free.
+"""How many frames to work on at once: by default all the computer can do, with some of it left for the
+person using it.
+
+- Processor: every thread but one in eight, and at least one (cores_to_use). The workers also run below
+  normal priority (astrocore.workers), so other programs come first.
+- Memory: as many workers as fit in what is free, leaving an eighth of the computer's memory
+  (memory_to_use).
 
 Each worker process holds full-resolution sums and one frame in flight. Measured on a test
 frame, a stacking worker needs about 145 bytes per sensor pixel with double-precision sums and
@@ -25,6 +31,48 @@ DEFAULT_PIXELS = 24_000_000      # a frame whose size can't be read: a 24-megapi
 PARENT_PER_PX = {"stack_double": 150, "stack_single": 100, "pattern_frame": 3}
 
 
+MAX_WORKERS = 60                 # Windows can wait for at most 61 worker processes in one pool
+
+
+def cores_to_use() -> int:
+    """Worker processes at most: the processor's threads but one in eight (at least one)."""
+    n = os.cpu_count() or 2
+    return max(1, min(MAX_WORKERS, n - max(1, n // 8)))
+
+
+def _windows_memory():
+    class MS(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+    m = MS()
+    m.dwLength = ctypes.sizeof(MS)
+    return m if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else None
+
+
+def total_ram() -> float | None:
+    """The computer's memory, bytes (None if unknown)."""
+    try:
+        if os.name == "nt":
+            m = _windows_memory()
+            return float(m.ullTotalPhys) if m else None
+        return float(os.sysconf("SC_PAGE_SIZE")) * os.sysconf("SC_PHYS_PAGES")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def memory_to_use(avail: float) -> float:
+    """How much of the free memory the workers may take, bytes: all but an eighth of the computer's memory, so
+    other programs still have some; at least 70 % and at most 90 % of what is free (85 % when the
+    computer's memory isn't known)."""
+    total = total_ram()
+    if not total:
+        return 0.85 * avail
+    return max(0.7 * avail, min(0.9 * avail, avail - total / 8))
+
+
 def available_ram() -> float | None:
     """Memory the system can give without swapping, bytes (None if unknown)."""
     try:
@@ -34,16 +82,9 @@ def available_ram() -> float | None:
                     if line.startswith("MemAvailable:"):
                         return float(line.split()[1]) * 1024
         elif os.name == "nt":
-            class MS(ctypes.Structure):
-                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
-                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
-                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
-                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
-                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
-            m = MS()
-            m.dwLength = ctypes.sizeof(MS)
-            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
-                return float(m.ullAvailPhys)
+            m = _windows_memory()
+            if m:                    # what may still be asked for (with a small paging file) can be less than is free
+                return float(min(m.ullAvailPhys, m.ullAvailPageFile))
         elif sys.platform == "darwin":
             import subprocess
             out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
@@ -65,12 +106,14 @@ def gb(x: float) -> str:
     return f"{x / 1e9:.1f} GB"
 
 
-def plan(kind: str, pixels: int, requested: int = 0, cap: int = 3, parent_bytes: float = 0.0,
-         reporter=None, what: str = "", avail: float | None = None) -> int:
+def plan(kind: str, pixels: int, requested: int = 0, cap: int | None = None, parent_bytes: float = 0.0,
+         reporter=None, what: str = "", avail: float | None = None, result_bytes: float = 0.0,
+         worker_bytes: float | None = None) -> int:
     """Workers for a step: the setting if given (with a warning when it won't fit), otherwise as
-    many as the CPU allows (up to cap) and free memory holds."""
-    cpu = max(1, (os.cpu_count() or 2) - 1)
-    per = OVERHEAD + BYTES_PER_PX[kind] * pixels
+    many as the processor allows (cores_to_use; cap: more than this have nothing to do) and free memory
+    holds. result_bytes: a worker's result, which waits in the main process while others work.
+    worker_bytes: a worker's whole memory, for a step that isn't in BYTES_PER_PX (a tool's own)."""
+    per = OVERHEAD + BYTES_PER_PX[kind] * pixels if worker_bytes is None else worker_bytes
     avail = available_ram() if avail is None else avail
     label = what or kind
     if requested:
@@ -79,21 +122,26 @@ def plan(kind: str, pixels: int, requested: int = 0, cap: int = 3, parent_bytes:
             reporter.warning(f"{label}: {n} workers need about {gb(parent_bytes + n * per)} but "
                              f"{gb(avail)} is free; expect swapping (fewer workers: --workers 1)")
         return n
-    n = min(cap, cpu)
+    n = cores_to_use() if cap is None else max(1, min(cap, cores_to_use()))
     if not avail:
         return n
-    fit = int((0.85 * avail - parent_bytes) // per)
+    fit = _that_fit(memory_to_use(avail) - parent_bytes, per, result_bytes)
     if fit >= n:
         return n
     n = max(1, fit)
     if reporter:
-        _say_memory_limit(reporter, label, n, fit, per, parent_bytes, avail)
+        _say_memory_limit(reporter, label, n, per, parent_bytes, avail)
     return n
 
 
-def _say_memory_limit(reporter, label: str, n: int, fit: int, per: float, parent_bytes: float, avail: float) -> None:
+def _that_fit(room: float, per: float, result: float) -> int:
+    """Workers that fit in `room` bytes at `per` each, with the results of all but one of them waiting."""
+    return int((room + result) // (per + result))
+
+
+def _say_memory_limit(reporter, label: str, n: int, per: float, parent_bytes: float, avail: float) -> None:
     """Report that free memory cut the workers to `n` (or that even one barely fits)."""
-    if fit < 1:
+    if parent_bytes + per > 0.85 * avail:
         reporter.warning(f"{label}: needs about {gb(parent_bytes + per)} and only "
                          f"{gb(avail)} is free; close other programs if this is slow or fails")
     else:
@@ -116,7 +164,7 @@ def sum_precision(setting: str, pixels: int, workers_wanted: int, avail: float |
 # --------------------------------------------------------------------------- stacking in bands of rows
 # A tool's stack in bands (astrocore.stack.two_pass) has its own measured memory model, bytes per
 # sensor pixel: {"worker_fixed", "worker_band", "parent_loop_fixed", "parent_loop_band",
-# "parent_pictures"}. A worker holds the whole frame being warped (fixed) and its band's sums and
+# "parent_pictures"}, and "result", the sums one worker sends back. A worker holds the whole frame being warped (fixed) and its band's sums and
 # warped rows (shrinks with the bands); the main process peaks either while stacking (the full-size
 # results and a band's sums) or while writing the pictures, whichever is larger.
 MAX_BANDS = 64
@@ -148,14 +196,14 @@ def plan_bands(setting, px: int, model: dict, avail: float | None = None) -> int
 
 
 def band_workers(requested: int, px: int, bands: int, model: dict, cap: int, avail: float | None = None) -> int:
-    """Workers for a stack in bands: the setting if given, else as many as the CPU allows (up to cap)
+    """Workers for a stack in bands: the setting if given, else as many as the processor allows (up to cap)
     and free memory holds at that band size."""
     if requested:
         return int(requested)
-    n = min(cap, max(1, (os.cpu_count() or 2) - 1))
+    n = max(1, min(cap, cores_to_use()))
     if avail:
         per, parent = band_memory(px, bands, model)
-        n = max(1, min(n, int((0.85 * avail - parent) // per)))
+        n = max(1, min(n, _that_fit(memory_to_use(avail) - parent, per, model.get("result", 0.0) * px / bands)))
     return n
 
 
@@ -167,7 +215,7 @@ def stack_plan(setting, requested_workers: int, px: int, model: dict, kind: str,
     bands = plan_bands(setting, px, model, avail)
     if bands == 1:
         return 1, plan(kind, px, requested_workers, cap=cap, parent_bytes=PARENT_PER_PX[kind] * px,
-                       reporter=reporter, what=what, avail=avail)
+                       reporter=reporter, what=what, avail=avail, result_bytes=model.get("result", 0.0) * px)
     workers = band_workers(requested_workers, px, bands, model, cap, avail)
     if reporter:
         per, parent = band_memory(px, bands, model)

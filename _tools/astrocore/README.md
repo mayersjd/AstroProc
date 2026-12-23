@@ -65,7 +65,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 
 | Module | What it does | Used by |
 |---|---|---|
-| `lucky` | Registration, the lucky-imaging stacker, sharpening and restoration, flats for video, the frame sources, the Sun and Moon pipeline, orientation, colour from filters | planetproc, solarproc, lunarproc |
+| `lucky` | Registration, the lucky-imaging stacker, sharpening and restoration, flats for video, the frame sources, captures processed side by side, the Sun and Moon pipeline, orientation, colour from filters | planetproc, solarproc, lunarproc |
 | `disks` | The Sun's and the Moon's discs, at any phase, and the Sun's limb darkening | eclipseproc, solarproc, lunarproc |
 | `mosaic` | Panels registered, solved, matched and blended into a mosaic | solarproc, lunarproc |
 | `scales` | Stacks at different image scales combined | planetproc |

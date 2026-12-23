@@ -2,6 +2,7 @@
 stack in bands giving exactly the whole-frame result."""
 import copy
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -142,3 +143,72 @@ def test_stack_plan_whole_frames_unchanged_and_bands_reported():
     rep = Rep()
     bands, workers = R.stack_plan("auto", 0, 61_000_000, S.STACK_MEMORY, "stack_double", 3, rep, avail=16e9)
     assert bands > 1 and workers >= 1 and any("bands of rows" in m for _, m in rep.msgs)
+
+
+def test_parts_depend_on_the_frames_alone():
+    frames = [{"path": str(i)} for i in range(246)]
+    for n in (1, 2, 5, 11, 41, 100, 246):
+        parts = S.split_frames(frames[:n])
+        assert 1 <= len(parts) <= min(n, S.MAX_PARTS) and all(parts)
+        assert sorted(f["path"] for p in parts for f in p) == sorted(f["path"] for f in frames[:n])
+    assert [len(S.split_frames(frames[:n])) for n in (1, 5, 11, 41, 246)] == [1, 3, 5, 9, 16]
+
+
+@pytest.mark.parametrize("bands", [1, 3])
+def test_the_stack_is_the_same_for_any_number_of_workers(monkeypatch, tmp_path, bands):
+    """Bit for bit: how many workers a computer has room for must not change the picture."""
+    monkeypatch.setattr(S, "_load_calibrated", _fake_load)
+    monkeypatch.setattr(S, "_throughput_small", lambda cal_dir, group, f: _TP)
+    monkeypatch.setattr(S._workers, "pool", _Threads)            # the made-up frames live in this process
+    frames = _frames(12)
+    job = {k: v for k, v in _job([], "lanczos", (0, H), 1).items() if k not in ("pass", "frames", "rows")}
+
+    class Rep:
+        def progress(self, *a, **k):
+            pass
+
+    def run(workers):
+        _Threads.asked.clear()
+        r = S.two_pass(S.accumulate, S.split_frames(frames), {**job, "precision": "single"}, (H, W), bands, tmp_path,
+                       Rep(), "g", keep=("sw", "ncount"), first_keys=("swtp",), workers=workers)
+        assert set(_Threads.asked) == {min(workers, 5)}
+        return r
+    one = run(1)
+    for workers in (2, 3, 5, 28):
+        more = run(workers)
+        assert all(np.array_equal(one[k], more[k]) for k in one), workers
+
+
+class _Threads(ThreadPoolExecutor):
+    """The pool's stand-in: threads, so patched functions are seen."""
+    asked: list = []
+
+    def __init__(self, max_workers, threads=None):
+        self.asked.append(max_workers)
+        super().__init__(max_workers)
+
+
+def test_no_more_results_are_held_than_there_are_workers():
+    """in_order hands results over in the jobs' order, with at most `window` jobs under way or waiting."""
+    import threading
+    import time
+    lock, open_, most, got = threading.Lock(), [0], [0], []
+
+    def work(i):
+        time.sleep(0.02 if i % 3 == 0 else 0)                    # some finish out of turn
+        return i
+
+    class Counting(ThreadPoolExecutor):
+        def submit(self, fn, *a):
+            with lock:
+                open_[0] += 1
+                most[0] = max(most[0], open_[0])
+            return super().submit(fn, *a)
+
+    def take(r):
+        with lock:
+            open_[0] -= 1
+        got.append(r)
+    with Counting(4) as pool:
+        S.in_order(pool, work, list(range(30)), 4, take)
+    assert got == list(range(30)) and most[0] == 4
