@@ -280,11 +280,19 @@ def main() -> int:
         assert np.median(all_err) < lim_med and max(all_err) < lim_max, errs_px
         v = np.array(al["moon_velocity_px_s"]) * 2           # work grid is half resolution here
         assert np.allclose(v, MOON_V, atol=0.08), v
-        # map is ref->frame: opposite sense. Through a short lens the Moon's mapped face (it moves with the Moon)
-        # is a few pixels of detail, and the rate comes out about 0.0009 where it is 0.0025; the frames are still
-        # placed within the limits above, which is what the merge needs
-        rot_tol = 0.002 if SMALL else 0.0012
-        assert abs(al["rotation_rate_deg_s"] + ROT_RATE) < rot_tol, al["rotation_rate_deg_s"]
+        # map is ref->frame: opposite sense. How closely the rate can be measured depends on the image (#1050): the
+        # frames are placed to about lim_med px, at the corona's structure about 1.5 Moon radii from the middle,
+        # over the frames' time span, so the rate is known to about lim_med / (1.5 RM span) radians a second.
+        # Full size that is 0.0009 deg/s, under the 0.0012 asked. Through a short lens (a Moon 30 px across) it is
+        # 0.011 deg/s, four times the rate itself: the whole sequence turns the corona by a fifth of a pixel, and the
+        # measured rate swings with the noise (0.0009 to 0.0027 deg/s in runs that differed only in the earthshine's
+        # texture). There the frames' placement, checked above, is what the merge needs, and the rate isn't checked.
+        ts_light = [f["t"] for f in FRAMES.values() if f["kind"] == "light"]
+        span = max(ts_light) - min(ts_light)
+        rot_known = math.degrees(lim_med / (1.5 * RM * span))
+        print(f"rotation rate known to about {rot_known:.4f} deg/s from the placement and the image's size")
+        if rot_known < ROT_RATE:
+            assert abs(al["rotation_rate_deg_s"] + ROT_RATE) < max(0.0012, rot_known), al["rotation_rate_deg_s"]
 
         # --- linear radiance vs truth (sky coords -> ref frame grid)
         lin = cv2.imread(str(sess / "hdr" / "corona_linear_float32.tif"), cv2.IMREAD_UNCHANGED)[..., ::-1]
@@ -389,8 +397,8 @@ def main() -> int:
         es_art = float(np.std(cv2.GaussianBlur(fine, (0, 0), 2.0)[rho < 0.85]))
         print(f"earthshine: correlation with the true pattern {es_corr:.3f}; "
               f"fine-scale residual {es_art:.2f} vs pixel noise {pix_noise:.2f}")
-        # a Moon 60 px across: its map's detail is near the pixel scale and the stack's contrast/noise is about 1.3,
-        # so the match with the truth is looser (0.89 measured)
+        # a Moon 60 px across: the stack's detail contrast/noise is about 1.3 (asserted above), so noise limits
+        # its match with the truth (0.89 measured; the full-size check's is 0.97)
         assert es_corr > (0.85 if SMALL else 0.9), es_corr
         assert len(rep["outputs"].get("contacts", {})) == 2
         # the folder to keep the results in: --keep DIR (dev/compare_runs.py check) or the first argument that
