@@ -102,7 +102,7 @@ A PyInstaller *hook* is a small script that says what of a package goes into the
 
 | What happened | What to do |
 |---|---|
-| `dev/locks.py --upgrade` moved astropy or numpy | Run the check below. |
+| CI's *setup builds the program* step fails on the hook, or `dev/locks.py --upgrade` moved astropy or numpy | Run the check below. |
 | Setup, or the check, shows a new warning that names an astropy package | If the window doesn't use the package, add it to `LEAVE_OUT` with the reason beside it. If it does, fix the cause. |
 | The self-test's `FITS` line is missing or fails, or an error says `No module named 'astropy...'` | Something needed was left out: shorten `LEAVE_OUT`. |
 | The window starts to use another part of astropy | Take that part off `LEAVE_OUT` if it's there, and add its use to the self-test. |
@@ -116,8 +116,9 @@ A PyInstaller *hook* is a small script that says what of a package goes into the
 | Windows | `.venv\Scripts\python.exe tests\exe_check.py` |
 | macOS and Linux | `.venv/bin/python tests/exe_check.py` |
 
-It fails when the hook gives a warning or collects something it should leave out. CI has no PyInstaller, so
-there this part prints `SKIP`. Then build the program with setup's `--only astrogui --rebuild-exe` and run
+It fails when the hook gives a warning or collects something it should leave out. CI runs it on every push,
+with the newest astropy that `requirements.txt` allows, so a new astropy that needs a change here shows up there
+first. Without PyInstaller, this part prints `SKIP`. Then build the program with setup's `--only astrogui --rebuild-exe` and run
 its self-test. The *Build AstroProc* workflow on GitHub does both on each system.
 
 ## Changing the window
