@@ -82,6 +82,7 @@ SUITES = [
                                     ("HDR within-run alignment", ["tests/within_run_check.py"], False, False),
                                     ("HDR corona", ["tests/hdr_check.py"], False, True),
                                     ("HDR corona on a tripod", ["tests/hdr_check.py", "--tripod"], False, True),
+                                    ("contact places", ["tests/contact_place_check.py"], False, False),
                                     ("timelapse", ["tests/timelapse_check.py"], False, True),
                                     ("annular eclipse", ["tests/annular_check.py"], False, True),
                                     ("an eclipse on a tripod", ["tests/annular_check.py", "--case", "tripod"], False,

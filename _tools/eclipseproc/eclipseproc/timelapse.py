@@ -839,15 +839,87 @@ def _place_moons(tot_items, samples, hg: dict, centre, r_out, moon_mid_v, r_moon
     return track
 
 
+CONTACT_RADIUS_TOL = 0.02    # a contact frame's Moon fit further than this from the Moon's size found something else
+CONTACT_NEAR_S = 15.0        # frames this close in time say where the Moon is in one whose own fit fails
+
+
+def _moon_line(good: list[tuple[float, float, float]], t: float) -> tuple[float, float] | None:
+    """Where the Moon should be at time t (s) by the (t, x, y) of the frames near it: their middle, or a line in
+    time when the Moon clearly drifts across the frame. None without any."""
+    near = sorted((g for g in good if abs(g[0] - t) <= CONTACT_NEAR_S), key=lambda g: abs(g[0] - t))[:6]
+    if not near:
+        return None
+    g = np.array(near)
+    out = np.median(g[:, 1:], axis=0)
+    if len(g) >= 4:
+        ts = g[:, 0] - g[:, 0].mean()
+        for k in (0, 1):
+            slope, c0 = np.polyfit(ts, g[:, k + 1], 1)
+            err = np.std(g[:, k + 1] - (slope * ts + c0), ddof=2) / max(np.sqrt(np.sum(ts * ts)), 1e-9)
+            if abs(slope) > 4 * max(err, 0.02):
+                out[k] = slope * (t - g[:, 0].mean()) + c0
+    return float(out[0]), float(out[1])
+
+
+def _contact_moons(pics: list, times: list[float], r_exp: list[float]) -> list[tuple | None]:
+    """The Moon (x, y, radius) in each contact frame's small picture, None where nothing says where it is.
+
+    A free fit first. The diamond ring's glare hides most of the limb, and a very short exposure shows only a part of
+    it: such a frame gets a second fit, with the Moon's size known and starting where the frames next to
+    it have the Moon, and that place itself when the fit doesn't hold (#1012)."""
+    out: list[tuple | None] = []
+    for pic, r in zip(pics, r_exp, strict=True):
+        g = im.initial_moon(pic)
+        if g is not None and not 0.7 * r < g[2] < 1.3 * r:
+            g = (g[0], g[1], r)
+        mo = im.fit_moon(pic, g) if g is not None else {"ok": False}
+        out.append((mo["cx"], mo["cy"], mo["r"]) if mo["ok"] and abs(mo["r"] / r - 1) < CONTACT_RADIUS_TOL else None)
+    good = [(t, m[0], m[1]) for t, m in zip(times, out, strict=True) if m]
+    for k, m in enumerate(out):
+        at = None if m else _moon_line(good, times[k])
+        if at is None:
+            continue
+        r = r_exp[k]
+        mo = im.fit_moon_fixed_radius(pics[k], at, r, search=0.05)
+        held = mo["ok"] and math.hypot(mo["cx"] - at[0], mo["cy"] - at[1]) < CONTACT_RADIUS_TOL * r
+        out[k] = (mo["cx"], mo["cy"], r) if held else (at[0], at[1], r)
+    return out
+
+
+def _contact_picture(row, cal) -> tuple[np.ndarray, int] | None:
+    """A contact frame as a small brightness picture (saturated pixels at their brightest) and its reduction,
+    None when it can't be read."""
+    from .hdr import _f, load_calibrated
+    try:
+        img, (sat, _o), meta = load_calibrated(row["path"], int(_f(row["iso"], 100)), _f(row["exposure_s"]), cal,
+                                               split=True)
+    except Exception:  # noqa: BLE001
+        return None
+    lum = im.luminance(im.superpixel_rgb(img, meta["cfa"]))
+    satg = im.mask_to_rgb_grid(sat, False)[:lum.shape[0], :lum.shape[1]]
+    lum = np.where(satg, max(float(lum.max()), 1.0), lum)
+    f = max(1, int(round(lum.shape[1] / 1000)))
+    return im.block_mean(lum, f), f
+
+
 def _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep) -> list:
-    """Contact (diamond ring) frames: the Moon fitted in the frame, the Sun placed from the ephemeris."""
-    items = []
-    for r in contact:
-        item = _contact_item(r, cal, view, utc(r), r_sun_sp, centre, r_out)
-        if item is not None:
-            items.append(item)
-    if contact:
-        rep.info(f"contact (diamond ring) frames placed: {len(items)} of {len(contact)}")
+    """Contact (diamond ring) frames: the Moon found in the frame, the Sun placed from the ephemeris."""
+    if not contact:
+        return []
+    read = [(r, _contact_picture(r, cal)) for r in contact]
+    ok = [(r, p) for r, p in read if p is not None]
+    size = []
+    for r, (_pic, f) in ok:
+        c = ephem.circumstances(utc(r), view.site["lat"], view.site["lon"], view.site["h"])
+        size.append(r_sun_sp * c["sd_moon_deg"] / c["sd_sun_deg"] / f)
+    t0 = utc(contact[0])
+    moons = _contact_moons([p[0] for _r, p in ok], [(utc(r) - t0).total_seconds() for r, _p in ok], size) if ok else []
+    items = [_contact_item(r, m, f, view, utc(r), r_sun_sp, centre, r_out)
+             for (r, (_pic, f)), m in zip(ok, moons, strict=True) if m]
+    placed = {x["key"] for x in items}
+    left = [Path(r["path"]).name for r in contact if Path(r["path"]).name not in placed]
+    rep.info(f"contact (diamond ring) frames placed: {len(items)} of {len(contact)}"
+             + (f"; the Moon wasn't found in {', '.join(left)}" if left else ""))
     return items
 
 
@@ -1289,30 +1361,12 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     return report
 
 
-def _contact_item(row, cal, view: View, t_utc, r_sun_sp: float, centre, r_out: float) -> dict | None:
-    """A contact frame: fit the Moon, put the Sun where the ephemeris says relative to it."""
-    from .hdr import _f, load_calibrated
-    try:
-        img, (sat, _o), meta = load_calibrated(row["path"], int(_f(row["iso"], 100)), _f(row["exposure_s"]), cal,
-                                               split=True)
-    except Exception:  # noqa: BLE001
-        return None
-    lum = im.luminance(im.superpixel_rgb(img, meta["cfa"]))
-    satg = im.mask_to_rgb_grid(sat, False)[:lum.shape[0], :lum.shape[1]]
-    lum = np.where(satg, max(float(lum.max()), 1.0), lum)
-    f = max(1, int(round(lum.shape[1] / 1000)))
-    small = im.block_mean(lum, f)
-    g = im.initial_moon(small)
-    if g is None:
-        return None
+def _contact_item(row, moon, f: int, view: View, t_utc, r_sun_sp: float, centre, r_out: float) -> dict:
+    """A contact frame with its Moon (x, y, radius in the picture reduced f times): the Sun goes where the
+    ephemeris says relative to it."""
+    from .hdr import _f
     c = ephem.circumstances(t_utc, view.site["lat"], view.site["lon"], view.site["h"])
-    r_m_exp = r_sun_sp * c["sd_moon_deg"] / c["sd_sun_deg"] / f
-    if not (0.7 * r_m_exp < g[2] < 1.3 * r_m_exp):
-        g = (g[0], g[1], r_m_exp)
-    mo = im.fit_moon(small, g)
-    if not mo.get("ok") or not (0.9 * r_m_exp < mo["r"] < 1.1 * r_m_exp):
-        return None
-    mx, my = mo["cx"] * f + (f - 1) / 2, mo["cy"] * f + (f - 1) / 2
+    mx, my = moon[0] * f + (f - 1) / 2, moon[1] * f + (f - 1) / 2
     # Moon = Sun + v, with v from the ephemeris turned into this frame's image directions
     sep = c["sep_deg"] / c["sd_sun_deg"] * r_sun_sp
     pa = math.radians(c["pa_deg"])
@@ -1325,4 +1379,4 @@ def _contact_item(row, cal, view: View, t_utc, r_sun_sp: float, centre, r_out: f
     mv = np.array(centre) + D @ np.array([mx - sx, my - sy])
     return {"key": Path(row["path"]).name, "path": row["path"], "iso": int(_f(row["iso"], 100)),
             "exp": _f(row["exposure_s"]), "kind": "contact", "t": t_utc, "video_to_frame": v2f.tolist(),
-            "moon_video": [float(mv[0]), float(mv[1]), float(mo["r"] * f * sc)]}
+            "moon_video": [float(mv[0]), float(mv[1]), float(moon[2] * f * sc)]}
