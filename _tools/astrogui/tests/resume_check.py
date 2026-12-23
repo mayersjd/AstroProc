@@ -100,11 +100,13 @@ ASKED.clear()
 w.close()
 quit_q = [t for title, t in ASKED if title == "Quit AstroProc"]
 check(quit_q and "offers to run it again" in quit_q[0], "quitting mid-run asks first, and says the run is offered again")
+# the stopped run's end reaches the window only after it closed: it must not start the next one (#941)
+wait(lambda: False, 3)
 saved = AppSettings().get("resume_queue")
 check(saved == {"job": slow.id, "queue": True}, f"the stopped run and the running queue are kept for the next start ({saved})")
 st = {j.id: j.status for j in QueueStore().load()}
 check(st[slow.id] == "cancelled" and all(st[j.id] == "queued" for j in rest),
-      "the stopped run is cancelled and the waiting runs stay queued")
+      f"the stopped run is cancelled and the waiting runs stay queued ({st})")
 
 # ---------------------------------------------------------------- the next start: Not now
 ANSWER["r"] = QMessageBox.StandardButton.No

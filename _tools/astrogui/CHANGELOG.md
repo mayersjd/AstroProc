@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.46.3
+
+- Quitting while a run is going no longer starts the next queued run. When the stopped run's end reached the window after it had closed, the queue took it as a finished run and started the next one, so the runs meant to wait for the next start were run, or cut short, as AstroProc quit. Quitting now stops the queue for good: the waiting runs stay queued and are offered at the next start (#941).
+
 ## 1.46.2
 
 - The Results tab's gear details and the Gear tab's cameras seen in your runs read the gear check's one layout
