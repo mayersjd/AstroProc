@@ -670,6 +670,49 @@ def limb_direction(views: list, speed: float, rot0: float = 0.0) -> dict | None:
     return out
 
 
+def _usable_limb(limb, moon_speed, r0: dict):
+    """The limb's direction (limb_direction) when it can set the Moon's track: clear, with the
+    ephemeris speed known and the reference frame's Moon fitted; else None."""
+    return limb if limb and limb.get("clear") and moon_speed and r0["moon"]["ok"] else None
+
+
+def _trusted(method: dict) -> list:
+    """The frames aligned by image correlation (ECC), which the Moon's track is fitted from."""
+    return [i for i, m in method.items() if m == "ecc"]
+
+
+def _method_counts(method: dict) -> dict:
+    """How many frames each alignment method placed."""
+    return {m: sum(v == m for v in method.values()) for m in set(method.values())}
+
+
+def _str_keys(d: dict) -> dict:
+    """The dict with its keys as strings (JSON)."""
+    return {str(k): v for k, v in d.items()}
+
+
+def _limb_track(limb: dict, r0: dict, moon_speed: float, t_mid: float, fit_x, fit_y, say) -> tuple:
+    """The Moon's track from the direction of the detail next to its limb (limb_direction) and the
+    ephemeris speed, through the reference frame's own Moon so the reference stays where it is.
+    Returns (cx, cy): position at t_mid and velocity, per axis."""
+    turned = limb["rot_deg_s"] * (r0["t"] - limb.get("t0", r0["t"]))      # onto the reference frame's grid
+    ang = math.radians(limb["angle_deg"] + turned)
+    vel = moon_speed * np.array([math.cos(ang), math.sin(ang)])
+    at_mid = np.array([r0["moon"]["cx"], r0["moon"]["cy"]]) + vel * (t_mid - r0["t"])
+    was = math.degrees(math.atan2(fit_y[1], fit_x[1]))
+    say(f"the Moon's direction from the detail next to the limb in {limb['runs']} runs: {limb['angle_deg']:.1f} deg "
+        f"on the picture (agreement {limb['score']:.2f}, next best {limb['rival']:.2f}); the aligned frames alone "
+        f"gave {was:.1f} deg")
+    return np.array([at_mid[0], vel[0]]), np.array([at_mid[1], vel[1]])
+
+
+def _moon_run_report(frames, maps, method, byid, outliers) -> dict:
+    """How far the Moon's position spreads within each run, for the report."""
+    return {"moon_run_spread_px": _run_spread(frames, maps, method, byid),
+            "moon_run_max_offset_px": _run_spread(frames, maps, method, byid, stat=np.max),
+            "moon_run_outliers": outliers}
+
+
 def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=None,
           moon_speed: float | None = None, limb: dict | None = None) -> dict:
     """Align all totality frames to one Sun-fixed reference (work-grid coords).
@@ -691,9 +734,8 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
 
     # 3) Moon and rotation tracks from trusted frames
     byid = {f["id"]: f for f in frames}
-    trusted = [i for i, m in method.items() if m == "ecc"]
-    ts, px, py, th = _tracks(trusted, byid, maps)
-    limb = limb if limb and limb.get("clear") and moon_speed and run_ref[ref_run]["moon"]["ok"] else None
+    ts, px, py, th = _tracks(_trusted(method), byid, maps)
+    limb = _usable_limb(limb, moon_speed, run_ref[ref_run])
     if len(ts) < 4 and limb:
         ts, px, py, th = _tracks([f["id"] for f in frames], byid, maps)      # for the report only
     if len(ts) < 4:
@@ -706,19 +748,8 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
     speed_fit = float(np.hypot(fit_x[1], fit_y[1]))
     cx, cy, rx, ry = _track(ts - t_mid, px, py, moon_speed)
     if limb:
-        # through the reference frame's own Moon, so the reference stays where it is
-        r0 = run_ref[ref_run]
-        turned = limb["rot_deg_s"] * (r0["t"] - limb.get("t0", r0["t"]))      # onto the reference frame's grid
-        ang = math.radians(limb["angle_deg"] + turned)
-        vel = moon_speed * np.array([math.cos(ang), math.sin(ang)])
-        at_mid = np.array([r0["moon"]["cx"], r0["moon"]["cy"]]) + vel * (t_mid - r0["t"])
-        was = math.degrees(math.atan2(fit_y[1], fit_x[1]))
-        say(f"the Moon's direction from the detail next to the limb in {limb['runs']} runs: {limb['angle_deg']:.1f} deg "
-            f"on the picture (agreement {limb['score']:.2f}, next best {limb['rival']:.2f}); the aligned frames alone "
-            f"gave {was:.1f} deg")
-        cx, cy = np.array([at_mid[0], vel[0]]), np.array([at_mid[1], vel[1]])
+        cx, cy = _limb_track(limb, run_ref[ref_run], moon_speed, t_mid, fit_x, fit_y, say)
         rx, ry = px - (cx[0] + cx[1] * (ts - t_mid)), py - (cy[0] + cy[1] * (ts - t_mid))
-        moon_tol_ = 0.0                                  # the Moon now places a frame better than ECC does
     elif moon_speed and speed_fit > 0:
         say(f"the Moon's track: fitted speed {speed_fit:.4f} px/s, ephemeris {moon_speed:.4f} px/s "
             f"({(speed_fit / moon_speed - 1) * 100:+.0f}%); using the ephemeris")
@@ -727,24 +758,24 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
         ct = np.array([limb["rot_deg_s"] * (t_mid - run_ref[ref_run]["t"]), limb["rot_deg_s"]])
 
     # 4) check every frame against the Moon's predicted position
-    resid = _check_against_moon(frames, maps, method, (cx, cy, ct, t_mid), moon_tol_ if limb else moon_tol)
+    # with the limb's direction the Moon places a frame better than ECC does
+    resid = _check_against_moon(frames, maps, method, (cx, cy, ct, t_mid), 0.0 if limb else moon_tol)
     outliers = _run_outliers(frames, maps, method, byid, 2 * moon_tol)
     # 5) frames with no usable Moon
     ctx = {"runs": runs, "run_ref": run_ref, "order": order, "within": within, "byid": byid}
     time_info = _place_the_rest(ctx, maps, method, min_cc, tol=2 * moon_tol)
-    counts = {m: sum(v == m for v in method.values()) for m in set(method.values())}
-    rep = {"ref_run": str(ref_run), "ref_frame": ref_id, "methods": counts, "time_placed_runs": time_info,
+    rep = {"ref_run": str(ref_run), "ref_frame": ref_id,
+           "methods": _method_counts(method),
+           "time_placed_runs": time_info,
            "within_run_rejected": ctx.get("within_rejected", []),
            "moon_velocity_px_s": [float(cx[1]), float(cy[1])],
            "moon_speed_fitted_px_s": speed_fit, "moon_speed_ephemeris_px_s": moon_speed or None,
            "moon_direction_from_limb": limb,
            "trusted_span_s": [float(ts.min()), float(ts.max())],
-           "moon_run_spread_px": _run_spread(frames, maps, method, byid),
-           "moon_run_max_offset_px": _run_spread(frames, maps, method, byid, stat=np.max),
-           "moon_run_outliers": outliers,
+           **_moon_run_report(frames, maps, method, byid, outliers),
            "moon_track_rms_px": float(np.sqrt(np.mean(np.r_[rx, ry] ** 2))),
            "rotation_rate_deg_s": float(ct[1]), "rotation_at_mid_deg": float(ct[0]),
            "residual_px_median": float(np.median(list(resid.values()))) if resid else None,
-           "link_info": {str(k): v for k, v in link_info.items()}}
+           "link_info": _str_keys(link_info)}
     return {"maps": maps, "method": method, "ref": ref_id, "moon_track": (cx.tolist(), cy.tolist(), t_mid),
             "rot_track": ct.tolist(), "moon_resid": resid, "cc": cc_of, "report": rep}

@@ -236,6 +236,34 @@ def set_aside_other_days(frames: list[Frame], notes: list[str]) -> int:
 MIN_RING_FRAMES = 5
 
 
+def _site_type(times: list, cfg: InventoryConfig, from_frames: str, n_tot: int, n_ann: int,
+               notes: list[str]) -> str | None:
+    """The eclipse type at the observing site that day, or None when there was none there. When
+    enough frames show a ring the site can't have seen, the frames win: the site is the one that's
+    wrong."""
+    import datetime as dt
+    from astrocore import sunmoon as ephem
+    day = sorted(times)[len(times) // 2]
+    start = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc) - dt.timedelta(hours=14)
+    lc = ephem.local_circumstances(start, *cfg.site, hours=52)
+    if not lc["type"]:
+        return None
+    rings = n_tot if from_frames == "total" else (n_ann if from_frames == "annular" else 0)
+    if lc["type"] != from_frames and rings >= MIN_RING_FRAMES:
+        # Totality or the ring of fire can't be photographed where it didn't happen, so the
+        # site (often home, with the trip to the eclipse not set) is the one that's wrong.
+        notes.append(f"{rings} frames show a {from_frames} eclipse, but at the observing site it was "
+                     f"{lc['type']}: using {from_frames}. The site in your settings is probably not where "
+                     f"you shot; set the real one (--set general.site_lat/site_lon, or AstroProc's Site tab)")
+        return from_frames
+    if lc["type"] != from_frames and (n_tot or n_ann):
+        notes.append(f"the frames look like a {from_frames} eclipse, but at the observing site it was "
+                     f"{lc['type']}; using {lc['type']} (set general.eclipse_type to change)")
+    else:
+        notes.append(f"eclipse type {lc['type']} (observing site)")
+    return lc["type"]
+
+
 def eclipse_type(frames: list[Frame], cfg: InventoryConfig, notes: list[str]) -> str:
     """total / annular / partial: the setting, else the frames when many show the Moon's ring, else the
     site's ephemeris, else the frames."""
@@ -247,26 +275,9 @@ def eclipse_type(frames: list[Frame], cfg: InventoryConfig, notes: list[str]) ->
         return cfg.eclipse_type
     times = [f.time for f in frames if f.auto_class in LIGHT_CLASSES and f.time]
     if cfg.site and times:
-        import datetime as dt
-        from astrocore import sunmoon as ephem
-        day = sorted(times)[len(times) // 2]
-        start = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc) - dt.timedelta(hours=14)
-        lc = ephem.local_circumstances(start, *cfg.site, hours=52)
-        if lc["type"]:
-            rings = n_tot if from_frames == "total" else (n_ann if from_frames == "annular" else 0)
-            if lc["type"] != from_frames and rings >= MIN_RING_FRAMES:
-                # Totality or the ring of fire can't be photographed where it didn't happen, so the
-                # site (often home, with the trip to the eclipse not set) is the one that's wrong.
-                notes.append(f"{rings} frames show a {from_frames} eclipse, but at the observing site it was "
-                             f"{lc['type']}: using {from_frames}. The site in your settings is probably not where "
-                             f"you shot; set the real one (--set general.site_lat/site_lon, or AstroProc's Site tab)")
-                return from_frames
-            if lc["type"] != from_frames and (n_tot or n_ann):
-                notes.append(f"the frames look like a {from_frames} eclipse, but at the observing site it was "
-                             f"{lc['type']}; using {lc['type']} (set general.eclipse_type to change)")
-            else:
-                notes.append(f"eclipse type {lc['type']} (observing site)")
-            return lc["type"]
+        etype = _site_type(times, cfg, from_frames, n_tot, n_ann, notes)
+        if etype:
+            return etype
     notes.append(f"eclipse type {from_frames} (from the frames"
                  + (f": {n_tot} corona, {n_ann} ring-of-fire frames)" if n_tot or n_ann else ": no ring around the Moon)"))
     return from_frames
@@ -581,6 +592,28 @@ def write_contact_sheets(frames: list[Frame], thumbs: dict[str, np.ndarray], out
 
 # --------------------------------------------------------------------------- driver
 
+def _apply_overrides(frames: list[Frame], manifest_path: Path) -> dict:
+    """Each frame's class: set by hand in the manifest (kept from a run before), else its own.
+    Returns the hand-set classes."""
+    overrides = load_overrides(manifest_path)
+    for fr in frames:
+        fr.cls = overrides.get(fr.path, fr.auto_class)
+        if fr.path in overrides:
+            fr.add_note(f"class set by hand (auto: {fr.auto_class})")
+    return overrides
+
+
+def _totality_exposures(frames: list[Frame]) -> list[float]:
+    """The totality frames' exposures, shortest first."""
+    return sorted({f.exposure_s for f in frames if f.cls == "totality" and not math.isnan(f.exposure_s)})
+
+
+def _frame_counts(frames: list[Frame]) -> dict:
+    """The summary's cameras and frames per class."""
+    return {"cameras": sorted({f.camera for f in frames if f.camera}),
+            "counts": {c: n for c in CLASS_ORDER if (n := sum(f.cls == c for f in frames))}}
+
+
 def run_inventory(cfg: InventoryConfig) -> dict:
     from astrocore.events import Reporter
     rep = cfg.reporter or Reporter("eclipseproc")
@@ -607,12 +640,7 @@ def run_inventory(cfg: InventoryConfig) -> dict:
         window = temporal_pass(frames, cfg, etype)
     rep.info("; ".join(type_notes))
 
-    overrides = load_overrides(manifest_path)
-    for fr in frames:
-        fr.cls = overrides.get(fr.path, fr.auto_class)
-        if fr.path in overrides:
-            fr.add_note(f"class set by hand (auto: {fr.auto_class})")
-
+    overrides = _apply_overrides(frames, manifest_path)
     runs = assign_exposure_runs(frames, cfg.max_run_gap)
     assign_groups_and_ranks(frames)
     calib, warnings = calibration_report(frames)
@@ -622,16 +650,14 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     write_manifest(frames, manifest_path)
     sheets = write_contact_sheets(frames, thumbs, cfg.out / "contact_sheets") if cfg.sheets else []
 
-    tot_exps = sorted({f.exposure_s for f in frames if f.cls == "totality" and not math.isnan(f.exposure_s)})
-    ev_span = round(math.log2(tot_exps[-1] / tot_exps[0]), 1) if len(tot_exps) > 1 else 0.0
+    tot_exps = _totality_exposures(frames)
     summary = {
         "status": "ok",
         "source": str(cfg.source),
         "raw_files": len(files),
         "jpeg_pairs": sum(1 for _, j in files if j),
         "unpaired_jpegs": len(unpaired),
-        "cameras": sorted({f.camera for f in frames if f.camera}),
-        "counts": {c: n for c in CLASS_ORDER if (n := sum(f.cls == c for f in frames))},
+        **_frame_counts(frames),
         "hand_overrides": len(overrides),
         "time_span": _time_span(frames),
         "eclipse_kind": cfg.kind,
@@ -641,7 +667,7 @@ def run_inventory(cfg: InventoryConfig) -> dict:
         "totality_window": window if etype == "total" else None,
         "annular_window": window if etype == "annular" else None,
         "totality_exposures": [fmt_exposure(t) for t in tot_exps],
-        "totality_ev_span": ev_span,
+        "totality_ev_span": round(math.log2(tot_exps[-1] / tot_exps[0]), 1) if len(tot_exps) > 1 else 0.0,
         "exposure_runs": _runs_summary(runs),
         "calibration": calib,
         "plate_scale": scale,

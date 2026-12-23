@@ -315,6 +315,34 @@ def solar_frame_focal(out: Path, info: dict, summary: dict, settings: dict) -> l
     return _frame_focal(out, info, rows)
 
 
+def _read_json(path) -> dict:
+    """A JSON file's contents, {} when it is missing or unreadable."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _lunar_radii(lun) -> list[dict]:
+    """The lunar stage's per-frame Moon radii (frame_radii) good enough to give a focal length: a
+    long enough stretch of limb, a close fit, hardly saturated."""
+    rep_l = _read_json(lun / "report.json") if lun else {}
+    return [x for x in rep_l.get("frame_radii") or [] if x.get("span_deg", 0) >= SPAN_MIN and x.get("r_px")
+            and x.get("limb_rms", 1.0) <= LIMB_RMS_MAX and x.get("sat_frac", 0) < LUNAR_SAT_MAX]
+
+
+def _camera_offset(comp):
+    """The camera's clock minus UTC as the composite found it, or None."""
+    import datetime as dt
+    clk = _read_json(comp / "report.json").get("clock") if comp else None
+    if clk and clk.get("camera_minus_utc_s") is not None:
+        try:
+            return dt.timedelta(seconds=float(clk["camera_minus_utc_s"]))
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 def lunar_frame_focal(out: Path, info: dict, settings: dict) -> list[str]:
     """After the composite of a lunar eclipse (which finds the camera clock): each unsaturated
     frame's focal length, from the Moon's radius fitted in it (lunar stage 3, frame_radii) against the Moon's
@@ -324,27 +352,12 @@ def lunar_frame_focal(out: Path, info: dict, settings: dict) -> list[str]:
 
     from astrocore import sunmoon as ephem
     from .sessions import resolve_composite, resolve_lunar
-    lun = resolve_lunar(out)
-    try:
-        rep_l = json.loads((lun / "report.json").read_text(encoding="utf-8")) if lun else {}
-    except (OSError, ValueError):
-        rep_l = {}
-    fr = [x for x in rep_l.get("frame_radii") or [] if x.get("span_deg", 0) >= SPAN_MIN and x.get("r_px")
-          and x.get("limb_rms", 1.0) <= LIMB_RMS_MAX and x.get("sat_frac", 0) < LUNAR_SAT_MAX]
+    fr = _lunar_radii(resolve_lunar(out))
     if len(fr) < 3:
         return []
-    offset, note = None, ""
-    comp = resolve_composite(out)
-    try:
-        clk = json.loads((comp / "report.json").read_text(encoding="utf-8")).get("clock") if comp else None
-        if clk and clk.get("camera_minus_utc_s") is not None:
-            offset = dt.timedelta(seconds=float(clk["camera_minus_utc_s"]))
-    except (OSError, ValueError):
-        pass
-    try:
-        le = json.loads((out / "summary.json").read_text(encoding="utf-8")).get("lunar_eclipse") or {}
-    except (OSError, ValueError):
-        le = {}
+    offset = _camera_offset(resolve_composite(out))
+    le = _read_json(out / "summary.json").get("lunar_eclipse") or {}
+    note = ""
     if offset is None:
         if not le.get("max"):
             return []
