@@ -1,6 +1,6 @@
 """Stage 5: timelapse videos of the whole eclipse, with the Sun held still.
 
-Two versions (`timelapse.versions`):
+Three versions (`timelapse.versions`):
 
   stepping  real photographs only. Partial phases play burst by burst (each
             burst split into short stacks, so the Moon's creep shows), the
@@ -9,8 +9,10 @@ Two versions (`timelapse.versions`):
             frame is rendered: the Moon's disc moved along its computed path
             over a clean Sun built from the photographs. Rendered frames are
             marked on screen and counted in the report.
+  realtime  the whole eclipse from first to last contact, totality at its true
+            speed, every frame drawn from what the photographs recorded (realtime.py).
 
-Totality is real frames in both: each is aligned on the Sun with the HDR
+Totality is real frames in the first two: each is aligned on the Sun with the HDR
 stage's alignment, put in the HDR's brightness units, and where it is
 saturated or too faint the HDR result fills in. One tone curve (the natural
 look's) is used for every frame, so changing exposures don't flicker.
@@ -710,7 +712,7 @@ def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype
         show the edge in the same place."""
         _d, _rm, a_lin = moon_alpha(t)
         return clean * sun_alpha * a_lin ** (1 / 2.2), None
-    return band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid
+    return band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid, clean * sun_alpha
 
 
 def _hdr_geometry(hdr_dir, fmap, centre, contacts, r_out, site, t_mid, totality, utc, view) -> dict:
@@ -1152,7 +1154,7 @@ def _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_til
                   stepping_timeline, still, ts, view):
     """Step 4: each version's video (MP4 and GIF) from its timeline."""
     # ---- 4. write the videos
-    versions = [v for v in ts["versions"] if not (v == "smooth" and not site)]
+    versions = [v for v in ts["versions"] if v != "realtime" and not (v == "smooth" and not site)]
     files, stats, timelines = [], {}, {}
     overlay = ts["overlay"]
     cache: dict = {}
@@ -1302,6 +1304,22 @@ def _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, re
             "size": [W, H], "fps": fps}
 
 
+def _realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, t_mid, r_sun_sp, clean_sun, colour):
+    """The real-time version (realtime.py): its files and its part of the report."""
+    from .realtime import write_realtime
+    hdr_v = None
+    hdr_dir = resolve_hdr(session_out) if view.etype == "total" else None
+    if hdr_dir is not None:
+        fm = hdr_dir / "frames.json"
+        fmap = json.loads(fm.read_text(encoding="utf-8")) if fm.exists() else None
+        hg = _hdr_geometry(hdr_dir, fmap, view.c, contacts, view.r_out, view.site, t_mid, classes["totality"], utc, view)
+        hdr_v = _hdr_in_video(hdr_dir, hg, view.r_out, int(ts["width"]), int(ts["height"]))
+    return write_realtime({"view": view, "etype": view.etype, "contacts": contacts, "hdr": hdr_v, "cal": cal, "utc": utc,
+                           "contact": classes["contact"], "photos": [utc(r) for rows in classes.values() for r in rows],
+                           "r_sun_sp": r_sun_sp, "sun": clean_sun, "colour": colour},
+                          ts, hs, out, rep)
+
+
 def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
     rep = reporter or Reporter("eclipseproc")
     ts, cs, hs = settings["timelapse"], settings["composite"], settings["hdr"]
@@ -1348,19 +1366,28 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     clean, clean_den, tot_shift = _centre_stacks(S, build_clean, clear_mask, in_sun_t, out, r_out, rep, rr_t,
                                                  steps)
 
-    (band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid) = _moon_path(
+    (band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid, clean_sun) = _moon_path(
             H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype, in_sun_t, out, r_out, rep, site,
             steps, sun_alpha, t_mid, view, xx_t, yy_t)
 
-    centre_steps, real_tot, still, tot_seq, tot_track = _totality_frames(
-            H, W, cal, cam, centre, contact, contacts, etype, hs, r_out, r_sun_sp, rep, session_out, site, steps,
-            t_mid, totality, ts, utc, view, workers)
+    centre_steps, real_tot, still, tot_seq, tot_track = [], {}, None, [], None
+    if set(ts["versions"]) - {"realtime"}:                   # the real-time version draws its own totality
+        centre_steps, real_tot, still, tot_seq, tot_track = _totality_frames(
+                H, W, cal, cam, centre, contact, contacts, etype, hs, r_out, r_sun_sp, rep, session_out, site, steps,
+                t_mid, totality, ts, utc, view, workers)
 
     smooth_timeline, stepping_timeline = _timelines(centre_steps, contacts, fps, site, steps, still, t_mid,
                                                     tot_seq, ts)
 
     files, stats, timelines = _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_tile, rep,
                                             site, smooth_timeline, stepping_timeline, still, ts, view)
+
+    if "realtime" in ts["versions"]:
+        more, stat = _realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, t_mid, r_sun_sp,
+                               clean_sun, colour)
+        files += more
+        if stat:
+            stats["realtime"] = stat
 
     report = _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, resid, model, tot_shift,
                                band, tot_track, W, H, fps)
