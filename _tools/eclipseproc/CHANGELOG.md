@@ -2,6 +2,21 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.18.0
+
+- **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)).
+  Every step starts as many workers as the processor has threads, less one in eight, and as fit in the free memory with
+  an eighth of the computer's memory left. Before, the HDR runs were stacked 2 at a time at most and most other steps used
+  4 workers. The inventory now looks at the free memory too. Each step's need per pixel is measured
+  (`workers.BYTES_PER_PX`). The `workers` settings and `--workers` still override it.
+- **The earthshine stack is the same for any number of workers.** Its frames are split into parts by how many frames there
+  are. Its last digits can differ from an earlier version's.
+- Workers get two OpenCV threads each on every computer (not on Linux before Python 3.14), so pictures there can differ
+  from an earlier version's by rounding.
+- **Fix** ([#967](https://github.com/mayersjd/AstroProc/issues/967)): `--workers` (the **Workers** box) reaches every stage. The
+  composite, the timelapse and the steps of the HDR stage that find the Moon went on with up to 4 workers, so running
+  with fewer after an out-of-memory error didn't help there. `hdr.workers` now holds for the whole HDR stage.
+
 ## 1.17.0
 
 - HDR: fainter thin arcs next to the black Moon. An exposure run now fades into the merge more gently from the edges of its data, so a long exposure no longer takes over within the first pixels past its own Moon, where it can still read a few percent off (#557). The corona near those edges changes by up to a few percent; it is otherwise the same.

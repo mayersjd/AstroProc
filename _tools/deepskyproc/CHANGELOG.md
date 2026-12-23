@@ -3,6 +3,12 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.17.0
+
+- **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)):
+more workers for every step that uses them, sized from the free memory, where a stack had 3 at most. A stack is the same
+for any number of workers. Its last digits can differ from an earlier version's. Needs astrocore 1.36.
+
 ## 1.16.0
 
 - `integrate.colour_vignetting` leaves a stack alone when its sky is too faint to show its colour, as in
