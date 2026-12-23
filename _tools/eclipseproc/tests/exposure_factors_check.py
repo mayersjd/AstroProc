@@ -4,7 +4,10 @@ Run from the tool's folder:  python tests/exposure_factors_check.py
 """
 from __future__ import annotations
 
+import csv
+import datetime as dt
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +15,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
-from eclipseproc import hdr  # noqa: E402
+from eclipseproc import hdr  # noqa: E402  (finds astrocore)
+from astrocore import health  # noqa: E402
 
 
 def make_runs(true_k: list[float], seed: int = 0):
@@ -70,6 +74,27 @@ def check_one_bad_pair() -> None:
     assert worst(chain) > 0.15, chain["factor"]
     assert worst(joint) < 0.06, joint["factor"]
     assert any("04 and 05" in w for w in joint["warnings"]), joint["warnings"]
+
+
+def check_cloud_in_the_health_report() -> None:
+    """A run seen through thin cloud, 30 % dimmer than the others: the session health report names that run and
+    its dimming (#1075), not the clear ones."""
+    runs, s, c, l_ = make_runs([1.0, 1.0, 1.0, 0.7, 1.0, 1.0, 1.0])
+    ef = hdr.exposure_factors(runs, s, c, "02", l_)
+    t0 = dt.datetime(2024, 4, 8, 13, 40)
+    rows = [{"path": f"f{i}_{j}.CR2", "cls": "totality", "iso": "100", "exposure_s": str(r["t_eff"]),
+             "timestamp": (t0 + dt.timedelta(seconds=20 * i + 3 * j)).isoformat(), "t_rel_s": str(20 * i + 3 * j)}
+            for i, r in enumerate(runs) for j in range(4)]
+    with tempfile.TemporaryDirectory() as td:
+        with open(Path(td) / "manifest.csv", "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        found = health.eclipse_report(Path(td), "eclipseproc", "test",
+                                      hdr.corona_runs(Path(td), {"exposure_factors": ef}))["findings"]
+    print("health:", [f["message"] for f in found])
+    assert len(found) == 1 and "30%" in found[0]["message"], found
+    assert found[0]["start"] == "13:41:00" and found[0]["end"] == "13:41:09", found
 
 
 def main() -> int:
