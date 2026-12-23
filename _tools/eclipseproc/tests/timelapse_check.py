@@ -19,7 +19,9 @@ Checks, on the decoded videos:
     of the HDR stage's Moon fits are badly off and limb glare spills inward;
   * MP4 and GIF files exist and have the expected frame counts.
 
-Run from the repository root:  python tests/timelapse_check.py [keep_dir]
+With --small (#318) the eclipse is composite_check's through a short lens: the Sun 60 px across.
+
+Run from the repository root:  python tests/timelapse_check.py [--small] [keep_dir]
 """
 from __future__ import annotations
 
@@ -52,6 +54,7 @@ from astrocore.events import Reporter  # noqa: E402
 from eclipseproc.timelapse import run_timelapse  # noqa: E402
 
 C = T.C
+K = T.R_SUN / 230.0                     # sizes on the sky, relative to the usual lens (--small: a short lens)
 MID = C["C2"] + (C["C3"] - C["C2"]) / 2
 CLIP = 15000.0
 
@@ -62,7 +65,7 @@ def geometry(t_utc):
     hrs = (t_utc - C["C1"]).total_seconds() / 3600
     psi = math.radians(T.PSI0 + T.DRIFT * hrs)
     ts = (t_utc - C["C1"]).total_seconds()
-    sx, sy = T.W / 2 + 160 * math.sin(ts / 900), T.H / 2 + 70 * math.cos(ts / 700)
+    sx, sy = T.W / 2 + 160 * K * math.sin(ts / 900), T.H / 2 + 70 * K * math.cos(ts / 700)
     pa = math.radians(c["pa_deg"])
     sep = c["sep_deg"] / c["sd_sun_deg"] * T.R_SUN
     d = np.array([-math.sin(pa), math.cos(pa)]) * sep
@@ -81,7 +84,7 @@ def corona_frame(t_utc, exp, seed, bead=False):
     if bead:                                     # the last sliver of photosphere, on the Moon's limb toward the Sun
         d = max(math.hypot(sx - mx, sy - my), 1e-6)
         bx, by = mx + (sx - mx) / d * rm, my + (sy - my) / d * rm
-        cor = cor + 4.0e8 * np.exp(-((T.xx - bx) ** 2 + (T.yy - by) ** 2) / 72)      # with its glare
+        cor = cor + 4.0e8 * np.exp(-((T.xx - bx) ** 2 + (T.yy - by) ** 2) / max(72 * K * K, 2.0))      # with its glare
     sig = (cor * exp) * np.array([0.9, 1.0, 0.8])[T.cidx]
     raw = T.BLACK + sig + rng.normal(0, 1, sig.shape) * np.sqrt(0.42 * np.maximum(sig, 0) + 49)
     return np.minimum(raw, CLIP).astype(np.float32)
@@ -101,7 +104,7 @@ def fake_read_mosaic(path):
         if p["kind"] == "light":                 # haze: a few % of the Sun's light scattered, over the Moon too
             img = img + 0.05 * cv2.GaussianBlur(img - T.BLACK, (0, 0), 0.25 * T.R_SUN)
         if p["kind"] == "light":                 # seeing: each frame blurred differently (noisy limb fits)
-            sig = float(np.random.default_rng(9000 + p["seed"]).uniform(1.5, 5.0))
+            sig = float(np.random.default_rng(9000 + p["seed"]).uniform(1.5, 5.0)) * max(K, 0.3)
             for dy in (0, 1):
                 for dx in (0, 1):
                     img[dy::2, dx::2] = cv2.GaussianBlur(img[dy::2, dx::2], (0, 0), sig / 2)
@@ -191,6 +194,25 @@ def build(tmp: Path) -> tuple[Path, list]:
     return sess, tot
 
 
+def _limb_centre(lum, xx, yy, W, H, r_out, c, q_fix) -> tuple[float, float] | None:
+    """Where the Sun's limb is centred, from the frame's centre (px): a circle through the lit disc's
+    outline where the Moon (at its true place) is clear of it. None with less than half the limb clear."""
+    near = np.hypot(xx - W / 2, yy - H / 2) < 1.3 * r_out
+    lit = (near & (lum > 0.5 * np.median(lum[near & (lum > 60)]))).astype(np.uint8)
+    edge = lit.astype(bool) & ~cv2.erode(lit, np.ones((3, 3), np.uint8)).astype(bool)
+    th = math.radians(90 + c["pa_deg"] - q_fix)
+    sep = c["sep_deg"] / c["sd_sun_deg"] * r_out
+    mx, my = W / 2 + sep * math.cos(th), H / 2 - sep * math.sin(th)
+    rm = r_out * c["sd_moon_deg"] / c["sd_sun_deg"]
+    edge &= np.hypot(xx - mx, yy - my) > rm + 8
+    ys, xs = np.nonzero(edge)
+    if len(xs) < math.pi * r_out:                 # less than half the limb clear of the Moon: too short an arc
+        return None
+    a = np.column_stack([xs, ys, np.ones_like(xs)]).astype(np.float64)
+    sol, *_ = np.linalg.lstsq(a, (xs ** 2 + ys ** 2).astype(np.float64), rcond=None)
+    return float(sol[0] / 2 - W / 2), float(sol[1] / 2 - H / 2)
+
+
 def decode(path):
     cap = cv2.VideoCapture(str(path))
     out = []
@@ -201,6 +223,19 @@ def decode(path):
         out.append(f)
     cap.release()                           # closed: Windows can't delete an open file
     return out
+
+
+def _crescent_off(lum, xx, yy, W, H, r_out, c, q_fix) -> tuple[float, float]:
+    """How far (px) the lit crescent's middle is from where it is with the Sun at the frame's centre and the
+    Moon where the ephemeris puts it. Unlike a fit of two circles, it holds on the thinnest crescents."""
+    rs = np.hypot(xx - W / 2, yy - H / 2)
+    near = rs < 1.3 * r_out
+    lit = near & (lum > 0.5 * np.median(lum[near & (lum > 60)]))
+    th = math.radians(90 + c["pa_deg"] - q_fix)
+    sep = c["sep_deg"] / c["sd_sun_deg"] * r_out
+    rm = r_out * c["sd_moon_deg"] / c["sd_sun_deg"]
+    want = (rs < r_out) & (np.hypot(xx - W / 2 - sep * math.cos(th), yy - H / 2 + sep * math.sin(th)) > rm)
+    return float(xx[lit].mean() - xx[want].mean()), float(yy[lit].mean() - yy[want].mean())
 
 
 def main() -> int:
@@ -234,7 +269,7 @@ def main() -> int:
         assert rep["videos"]["stepping"]["rendered_frames"] == 0
         assert rep["videos"]["smooth"]["rendered_frames"] > 0
         tl = json.loads((sess / "timelapse" / "timeline.json").read_text())
-        r_out = settings["timelapse"]["sun_radius"] * H
+        r_out = rep["sun_radius_px"]                 # timelapse.sun_radius of the height, less for a small Sun
         cmid = ephem.circumstances(MID, T.LAT, T.LON, T.HGT)
         q_fix = cmid["parallactic_deg"]
         worst = {}
@@ -243,9 +278,9 @@ def main() -> int:
             entries = tl[version]
             assert abs(len(frames) - len(entries)) <= 1, (version, len(frames), len(entries))
             sun_err, dir_err, sep_err, kinds = [], [], [], {}
-            sun_xy, moon_err_seq, tot_imgs = [], [], []
+            sun_xy, moon_err_seq, lit_off, tot_imgs, sun_limb = [], [], [], [], []
             tot_ring, limb_ratio = [], []
-            moon_glow, tot_disc = [], []
+            moon_glow, tot_disc, glow_true = [], [], []
             r_moon_exp = r_out * cmid["sd_moon_deg"] / cmid["sd_sun_deg"]
             yy, xx = np.indices((H, W))
             ring = (np.hypot(xx - W / 2, yy - H / 2) > 1.3 * r_out) & (np.hypot(xx - W / 2, yy - H / 2) < 1.8 * r_out)
@@ -268,6 +303,22 @@ def main() -> int:
                         if inside.sum() > 200:
                             moon_glow.append((e["kind"], float(img[inside].max(-1).mean())))
                     sun_xy.append((f["sun"]["cx"] - W / 2, f["sun"]["cy"] - H / 2))
+                    if T.SMALL:                       # the Sun's limb, away from the Moon: held at the centre
+                        at = _limb_centre(lum, xx, yy, W, H, r_out, c, q_fix)
+                        if at is not None:
+                            sun_limb.append((e["kind"], *at))
+                        if c["sep_deg"] / c["sd_sun_deg"] > 0.25:      # thinner, a crescent is a pixel of the photograph
+                            lit_off.append(math.hypot(*_crescent_off(lum, xx, yy, W, H, r_out, c, q_fix)))
+                    if T.SMALL and c["sep_deg"] / c["sd_sun_deg"] > 0.15:
+                        # the Moon where the ephemeris puts it (the Sun is held at the centre): through a
+                        # short lens the measuring fit is biased by several pixels on the enlarged photos
+                        th_ = math.radians(90 + c["pa_deg"] - q_fix)
+                        sep_t = c["sep_deg"] / c["sd_sun_deg"] * r_out
+                        mx_t, my_t = W / 2 + sep_t * math.cos(th_), H / 2 - sep_t * math.sin(th_)
+                        rm_t = r_out * c["sd_moon_deg"] / c["sd_sun_deg"]
+                        inside_t = (np.hypot(xx - mx_t, yy - my_t) < rm_t - 6) & (np.hypot(xx - W / 2, yy - H / 2) < r_out - 4)
+                        if inside_t.sum() > 200:
+                            glow_true.append((e["kind"], float(img[inside_t].max(-1).mean())))
                     if f.get("moon") and c["sep_deg"] / c["sd_sun_deg"] > 0.15:
                         vx, vy = f["moon"]["cx"] - f["sun"]["cx"], f["moon"]["cy"] - f["sun"]["cy"]
                         got = math.degrees(math.atan2(-vy, vx))
@@ -309,17 +360,34 @@ def main() -> int:
             w["totality_held_frames"] = round(sum(holds) / max(len(holds), 1), 3)
             w["moon_glow_max"] = round(max(g for _k, g in moon_glow), 2) if moon_glow else None
             w["tot_disc_px"] = [round(min(tot_disc), 2), round(max(tot_disc), 2)] if tot_disc else None
+            if T.SMALL:
+                w["moon_glow_true_max"] = round(max(g for _k, g in glow_true), 2) if glow_true else None
+            if T.SMALL:
+                w["sun_outline_off_px"] = round(max((math.hypot(x, y) for _k, x, y in sun_limb)), 2) if sun_limb else None
+                w["sun_outline_jitter_px"] = round(float(np.std([s[1:] for s in sun_limb], axis=0).max()), 2) if sun_limb else None
+                w["sun_outline_n"] = len(sun_limb)
+                w["crescent_off_px"] = round(max(lit_off), 2) if lit_off else None
             print(version, w)
-            assert w["n_measured"] >= 10 and w["sun_px"] < 2.0, w     # (absolute: fit bias on blurred photos)
-            assert w["sun_jitter_px"] < 0.5, w                    # the Sun stays put
-            # the Moon moves smoothly, no back and forth (thin crescents measure worst)
-            assert w["moon_wobble_p95_px"] < 2.0 and w["moon_wobble_px"] < 3.5, w
+            assert w["n_measured"] >= 10, w
             assert w["totality_held_frames"] < 0.15, w            # no freeze-then-jump in totality
-            assert w["moon_glow_max"] is not None and w["moon_glow_max"] < 3.0, w     # haze glow on the Moon
             assert w["tot_disc_px"] and -2.5 < w["tot_disc_px"][0] and w["tot_disc_px"][1] < 3.0 \
                 and w["tot_disc_px"][1] - w["tot_disc_px"][0] < 2.0, w     # Moon disc: whole and steady
-            assert w["moon_dir_deg_photo"] is not None and w["moon_dir_deg_photo"] < 2.0, w
-            assert w["moon_sep_px_photo"] < 5.0, w                # (fit bias on blurred photos, see above)
+            if T.SMALL:
+                # through a short lens the photographs are enlarged 5 times, and the two-circle fit's bias on
+                # them with it (several px on thin crescents, also with the Sun centred, #1027): so the Sun's limb and
+                # the lit crescent are measured against the truth instead
+                assert w["sun_outline_n"] >= 40 and w["sun_outline_off_px"] < 2.0, w
+                assert w["sun_outline_jitter_px"] < 0.3, w        # the Sun stays put
+                assert w["crescent_off_px"] < 2.5, w              # the Moon's edge where the ephemeris has it
+                assert w["moon_glow_true_max"] is not None and w["moon_glow_true_max"] < 3.0, w
+            else:
+                assert w["sun_px"] < 2.0, w                       # (absolute: fit bias on blurred photos)
+                assert w["sun_jitter_px"] < 0.5, w                # the Sun stays put
+                # the Moon moves smoothly, no back and forth (thin crescents measure worst)
+                assert w["moon_wobble_p95_px"] < 2.0 and w["moon_wobble_px"] < 3.5, w
+                assert w["moon_glow_max"] is not None and w["moon_glow_max"] < 3.0, w     # haze glow on the Moon
+                assert w["moon_dir_deg_photo"] is not None and w["moon_dir_deg_photo"] < 2.0, w
+                assert w["moon_sep_px_photo"] < 5.0, w            # (fit bias on blurred photos, see above)
             if version == "smooth":
                 assert w["moon_dir_deg_rendered"] is not None and w["moon_dir_deg_rendered"] < 2.0, w
                 assert w["moon_sep_px_rendered"] < 5.0, w       # rendered edges are soft like the photos (same fit bias)

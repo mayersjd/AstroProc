@@ -263,8 +263,8 @@ synthetic only so far.
 - **more input formats** (#34). CR3, NEF and ARW raws checked on real frames (the reader recognises them); JPEG/TIFF-only sets; FITS from mono astro
   cameras (often with a solar filter).
 - **queued: short lenses and small discs** (#318) (the Sun and Moon only tens of pixels across). The phase
-  composite works with the Sun 60 px across; the HDR corona, the timelapse and an annular eclipse at that size
-  are still to check.
+  composite, the HDR corona and the timelapse work with the Sun 60 px across; an annular eclipse at that size
+  is still to check.
 - **idea (tier 1, effort S): the timelapse's totality step split further** (part of #104) (`timelapse._totality_frames`, about 160 lines,
   is one large `if`).
 - **Later, for finished features:** the rest of its calibration on astrocore (masters per ISO, its own
