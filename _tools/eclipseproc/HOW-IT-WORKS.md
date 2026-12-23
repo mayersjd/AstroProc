@@ -292,16 +292,21 @@ with weights for the least noise, each tapering as it nears saturation and near 
 coverage [[57](#ref-eclipseproc-hdr-merge)].
 
 Near the edges of a run's coverage its weight rises from zero over `hdr.edge_feather_px` (96 px), as the square of
-a smoothstep [[58](#ref-eclipseproc-hdr-FEATHER_POWER)].
+a smoothstep; in the first few pixels, where that is still under 0.02, it rises as the smoothstep itself
+[[58](#ref-eclipseproc-hdr-edge_feather)].
 
 **Why it rises so gently.** A run is least accurate in its first pixels past an edge. Next to its own Moon it can
 still read a few percent high or low, since thin haze spreads light wider than the correction for the Moon's
 blurred edge follows. A longer exposure has many times the weight of the run already there, so with a plain
 smoothstep it took over within those pixels, and the step showed as a thin arc around the Moon. In the test, a run
-20 times better exposed, 5 % off next to its Moon, draws an arc of 0.68 % with the plain ramp and 0.27 % with its square, and the
+20 times better exposed, 5 % off next to its Moon, draws an arc of 0.68 % with the plain ramp and 0.29 % with this one, and the
 noise further out is the same [[59](#ref-eclipseproc-fade_in_check)]. Correcting each run from the runs that see the
 same corona further from their own Moons would remove more, but where only faint short exposures are clear of the Moon
 their own errors, larger than the arc, would be copied into the good runs.
+
+Squaring stops short of the edge because every run is close to its own Moon there. Between two runs 4 and 2 px from
+their Moons, the square would give the first 16 times the weight where the plain ramp gives 4, so the limb would
+go to whichever Moon stood a pixel or two further away, however noisy that run [[59](#ref-eclipseproc-fade_in_check)].
 
 A run's weight is also lowered where its stack speckles beyond its photon and read noise
 [[57](#ref-eclipseproc-hdr-merge)]. Near the top of a run's range its frames stop agreeing once scaled, since a
@@ -681,8 +686,8 @@ Taking the limb at the half-way level makes the measurement independent of the e
 55. <a id="ref-eclipseproc-hdr-linearity"></a>Code: [`eclipseproc/hdr.py, linearity`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L416).
 56. <a id="ref-eclipseproc-hdr-tapers_from_linearity"></a>Code: [`eclipseproc/hdr.py, tapers_from_linearity`](https://github.com/mayersjd/AstroProc/blob/7be333ecbab7de4b65e5224cac3aae6ca33a89c7/_tools/eclipseproc/eclipseproc/hdr.py#L542) and [`KNEE_MARGIN`](https://github.com/mayersjd/AstroProc/blob/7be333ecbab7de4b65e5224cac3aae6ca33a89c7/_tools/eclipseproc/eclipseproc/hdr.py#L539).
 57. <a id="ref-eclipseproc-hdr-merge"></a>Code: [`eclipseproc/hdr.py, merge`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L469).
-58. <a id="ref-eclipseproc-hdr-FEATHER_POWER"></a>Code: [`eclipseproc/hdr.py, FEATHER_POWER`](https://github.com/mayersjd/AstroProc/blob/fafdf8816d99a9a72db71d1d55abee522b053dda/_tools/eclipseproc/eclipseproc/hdr.py#L1289).
-59. <a id="ref-eclipseproc-fade_in_check"></a>Test: [`eclipseproc/tests/fade_in_check.py`](https://github.com/mayersjd/AstroProc/blob/fafdf8816d99a9a72db71d1d55abee522b053dda/_tools/eclipseproc/tests/fade_in_check.py#L70).
+58. <a id="ref-eclipseproc-hdr-edge_feather"></a>Code: [`eclipseproc/hdr.py, edge_feather`](https://github.com/mayersjd/AstroProc/blob/fcb6ec68d856ed6deda2fa170a35e46cfd6d1d12/_tools/eclipseproc/eclipseproc/hdr.py#L1288).
+59. <a id="ref-eclipseproc-fade_in_check"></a>Test: [`eclipseproc/tests/fade_in_check.py`](https://github.com/mayersjd/AstroProc/blob/fcb6ec68d856ed6deda2fa170a35e46cfd6d1d12/_tools/eclipseproc/tests/fade_in_check.py#L70) and [`check_at_the_limb`](https://github.com/mayersjd/AstroProc/blob/fcb6ec68d856ed6deda2fa170a35e46cfd6d1d12/_tools/eclipseproc/tests/fade_in_check.py#L90).
 60. <a id="ref-eclipseproc-hdr-SpeckleAcc"></a>Code: [`eclipseproc/hdr.py, SpeckleAcc`](https://github.com/mayersjd/AstroProc/blob/d28cd813c041ad97155d361ba91aafb537561080/_tools/eclipseproc/eclipseproc/hdr.py#L817).
 61. <a id="ref-eclipseproc-noisy_run_check-moving_moon"></a>Test: [`eclipseproc/tests/noisy_run_check.py, check_moving_moon_not_flagged`](https://github.com/mayersjd/AstroProc/blob/d28cd813c041ad97155d361ba91aafb537561080/_tools/eclipseproc/tests/noisy_run_check.py#L137).
 62. <a id="ref-eclipseproc-hdr_check-3"></a>Test: [`eclipseproc/tests/hdr_check.py, exposures`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L235), [`brightness and seams`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L297-L298), [`structure`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L304) and [`the earthshine`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L315), [`its pattern`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/hdr_check.py#L339).
