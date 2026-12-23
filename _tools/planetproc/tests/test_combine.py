@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from planetproc import combine, combine_scales, config, stack  # noqa: E402
+from planetproc import combine, combine_scales, config, post, stack  # noqa: E402
 from astrocore.lucky import sources  # noqa: E402
 from astrocore.lucky.disctool import release  # noqa: E402
 
@@ -237,6 +237,65 @@ def test_a_stack_that_doesnt_line_up_is_left_out():
     assert result["warnings"][0].startswith("s1 was left out")
 
 
+def _shifted_colours(folder, id_, r, shifts, minute):
+    """A result folder with a banded disc of radius r whose red and blue lie `shifts` (x, y px) off green."""
+    import cv2
+    n = int(r * 3.4)
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    out = []
+    for dx, dy in (shifts["B"], (0.0, 0.0), shifts["R"]):
+        u, v = (xx - n / 2 - dx) / r, (yy - n / 2 - dy) / r
+        rr = np.hypot(u, v)
+        img = np.where(rr < 1, (0.7 + 0.2 * np.sin(v * 9 + 0.8 * np.sin(u * 4))) * np.sqrt(np.clip(1 - rr ** 2, 0, 1)), 0)
+        out.append(cv2.GaussianBlur(img.astype(np.float32), (0, 0), r / 30))
+    rng = np.random.default_rng(int(r))
+    noise = rng.normal(0, 0.002, (n, n, 3)).astype(np.float32)
+    d = Path(folder) / id_
+    d.mkdir()
+    sources.imwrite(d / "stack_linear.tif", (np.clip(np.dstack(out) * 0.8 + 0.02 + noise, 0, 1) * 65535).astype(np.uint16))
+    sources.imwrite(d / "noise_linear.tif", noise)
+    return ({"id": id_, "planet": "Jupiter", "start_utc": f"2026-01-10T03:0{minute}:00Z", "duration_s": 30},
+            {"output": str(d), "status": "ok", "linear": {"stack": "stack_linear.tif", "noise": "noise_linear.tif",
+                                                          "scale": 1.5}, "post": {"psf_sigma_px": r / 30}})
+
+
+def _colours_apart(img):
+    """How far red and blue lie from green (px)."""
+    m = combine_scales.disc_mask(img[..., 1], rel=0.12, dilate=0)
+    return [float(np.hypot(*post.rgb_shift(img[..., 1], img[..., c], m)[:2])) for c in (2, 0)]
+
+
+def test_colours_are_lined_up_before_stacks_are_combined():
+    """Two stacks at two image scales whose red and blue lie on opposite sides of green (#979): each is
+    lined up first, so the combined channels fit; blended as they are, they are further apart in one of the
+    stacks than any one shift can undo. The target's shift is kept for the dispersion report."""
+    tmp = Path(tempfile.mkdtemp(prefix="planetproc_colours_"))
+    try:
+        fine = {"R": (1.2, -2.4), "B": (-1.4, 3.0)}
+        g = [_shifted_colours(tmp, "fine", 90, fine, 0),
+             _shifted_colours(tmp, "coarse", 45, {"R": (-0.6, 2.0), "B": (0.7, -2.5)}, 2)]
+        st = combine_scales.measure(g)
+        for s in st:
+            assert max(_colours_apart(s["image"])) < 0.5, (s["rec"]["id"], _colours_apart(s["image"]))
+        tgt = st[0]
+        for name, (dx, dy) in fine.items():                        # native px: the stack is at 1.5x
+            assert np.allclose(np.array(tgt["rgb_shift"][name]) * 1.5, (dx, dy), atol=0.6), tgt["rgb_shift"]
+        window, kept, left = combine_scales.on_target_grid(tgt, st, log=lambda *a: None)
+        assert len(kept) == 2 and not left, left
+        ws, _summary = combine_scales.weights(tgt, kept, window)
+        from astrocore import scales as S
+        assert max(_colours_apart(S.combine([s["warped"] for s in kept], ws))) < 0.5
+        assert max(max(_colours_apart(s["image"])) for s in combine_scales.measure(g, align=False)) > 2
+        # the finish adds what was taken out before to what it still finds, for the dispersion report
+        cfg = config.load_config()
+        _f, rep = post.process(tgt["image"], tgt["noise"], config.planet_profile(cfg, "Jupiter"), cfg, 1.5,
+                               lambda *a: None, planet="Jupiter", optics={"rgb_shift_before": tgt["rgb_shift"]})
+        assert np.allclose(rep["rgb_shift_native_px"]["B"], tgt["rgb_shift"]["B"], atol=0.35), rep["rgb_shift_native_px"]
+        assert max(np.hypot(*rep["rgb_shift_left_px"][c]) for c in "RB") < 0.35
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_run_combines_across_image_scales():
     """Captures through no Barlow and a 2x one, the camera turned by 30 degrees when it went in (#978): the
     stacks are put on the 2x one's grid, turned back and combined; the coarse stack adds nothing finer than its pixels. Switched off: no such result."""
@@ -266,6 +325,8 @@ def test_run_combines_across_image_scales():
         for f in ("final.png", "stack_linear.tif", "noise_linear.tif", "session.json"):
             assert (found[0] / f).exists(), f
         assert rep["members"] == ids
+        assert set(fine["rgb_shift_native_px"]) >= {"R", "B"} and "rgb_shift_before" not in rep
+        assert rep["linear"]["rgb_shift_before"] == fine["rgb_shift_native_px"], rep["linear"]
         a = sources._imread(str(found[0] / "stack_linear.tif"))
         t = sources._imread(str(Path(fine["output"]) / "stack_linear.tif"))
         assert a.shape == t.shape

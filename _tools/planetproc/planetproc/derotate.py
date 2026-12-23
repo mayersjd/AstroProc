@@ -460,6 +460,7 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
         lossy = any(bool((s["res"].get("linear") or {}).get("lossy")) for s in used)
         gw = None if gear is None else dict(gear, mirrored=False)
         scale = float(tgt["res"]["linear"].get("scale") or 1.0)
+        result["rgb_shift_before"] = tgt.get("rgb_shift")
         write_outputs(result, Path(out), image, noise, scale, None, None, gw, cfg, planet, lossy, prog)
         if dc.get("timelapse", True):
             result["timelapse"] = timelapse(used + rest, tgt, g, p, cfg, prof, planet, Path(out), scale, gw, lossy,
@@ -507,7 +508,8 @@ def _derotated_record(tgt, used, info, g, p, pole, planet, prof, dc) -> dict:
         "max_turn_deg": dc["max_turn_deg"], "residual": dc["residual"],
         "stacks": [dict(i, disc_px=round(s["disc"]["diameter"], 1), factor=round(s["factor"], 4),
                         registered=bool(s["registered"]), match=round(float(s["match"]), 3),
-                        camera_turn_deg=round(float(s["camera_turn_deg"]), 2), gain=[round(float(x), 4) for x in s["gain"]],
+                        camera_turn_deg=round(float(s["camera_turn_deg"]), 2),
+                        gain=[round(float(x), 4) for x in s["gain"]], rgb_shift_native_px=s.get("rgb_shift"),
                         minutes_from_target=round((s["mid"] - tgt["mid"]) / 60, 2))
                    for s, i in zip(used, info, strict=True)]}
 
@@ -537,7 +539,7 @@ def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, l
     for k, t in enumerate(times):
         near = [s for s in ok if abs(turn_deg(prof, t - s["mid"], planet)) <= float(dc["max_turn_deg"])]
         img, noise, _info = at_time(near, g, pole, t, prof, planet, float(dc["residual"]), tgt["image"].shape)
-        fin = finish_frame(img, noise, scale, gear, fcfg, planet, lossy, look)
+        fin = finish_frame(img, noise, scale, gear, fcfg, planet, lossy, look, tgt.get("rgb_shift"))
         pic = _crop(fin, cx, cy, half)
         u8 = np.clip(pic * 255 + 0.5, 0, 255).astype(np.uint8)
         sources.imwrite(frames_dir / f"frame_{k:03d}.png", u8)
