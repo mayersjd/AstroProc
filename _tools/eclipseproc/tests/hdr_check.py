@@ -294,8 +294,8 @@ def main() -> int:
         rmoon = np.hypot(xx - moon_mid[0], yy - moon_mid[1])
         prom = np.zeros_like(rs, bool)
         for a_, _ in ((0.5, 1.0), (2.3, 0.6), (4.0, 1.4)):
-            prom |= np.hypot(Xr - (SUN[0] + (RS + 12) * math.cos(a_)), Yr - (SUN[1] + (RS + 12) * math.sin(a_))) < 40
-        ok = (lum > 0) & (rmoon > RM + 8) & ~prom & (VIGNET > 0.3)
+            prom |= np.hypot(Xr - (SUN[0] + (RS + 12) * math.cos(a_)), Yr - (SUN[1] + (RS + 12 * K) * math.sin(a_))) < 40 * K
+        ok = (lum > 0) & (rmoon > RM + 8 * K + (1 if SMALL else 0)) & ~prom & (VIGNET > 0.3)
         ratio = lum[ok] / truth[ok]
         scale = np.median(ratio)
         # seams: steps between runs show in the high-pass of log(radiance / truth);
@@ -309,12 +309,12 @@ def main() -> int:
         worst = 0.0
         for lo, hi in ((1.0, 1.1), (1.1, 1.3), (1.3, 1.7), (1.7, 2.2), (2.2, 3.0)):
             sel = ok & (rs >= lo * RM) & (rs < hi * RM)
-            if sel.sum() < 200:
+            if sel.sum() < (40 if SMALL else 200):
                 continue
             q = np.median(lum[sel] / truth[sel]) / scale
             scat = np.std(np.log(lum[sel] / truth[sel]))
             selh = sel & far
-            seam = float(np.std(hpr[selh])) if selh.sum() > 200 else 0.0
+            seam = float(np.std(hpr[selh])) if selh.sum() > (40 if SMALL else 200) else 0.0
             worst = max(worst, abs(q - 1))
             worst_scatter = max(locals().get("worst_scatter", 0.0), seam)
             print(f"  {lo:.1f}-{hi:.1f} R: {q:.3f}  (pixel scatter {scat * 100:.1f}%, "
