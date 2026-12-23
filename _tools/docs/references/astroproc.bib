@@ -74,6 +74,26 @@
   commit = {30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f},
 }
 
+@misc{planetproc-combine_scales-measure,
+  text = {Code: [`planetproc/combine_scales.py, measure`](pin:planetproc/combine_scales.py#measure) and [`planetproc/post.py, align_colours`](pin:planetproc/post.py#align_colours). Test: [`planetproc/tests/test_combine.py, test_colours_are_lined_up_before_stacks_are_combined`](pin:planetproc/tests/test_combine.py#test_colours_are_lined_up_before_stacks_are_combined).},
+  commit = {d50a32acae73736ffda8fb4a4d6784578d4e6a73},
+}
+
+@misc{planetproc-derotate-find_pole,
+  text = {Code: [`planetproc/derotate.py, find_pole`](pin:planetproc/derotate.py#find_pole). Test: [`planetproc/tests/test_derotate.py, test_an_axis_is_found_after_a_small_turn_but_not_from_belts_alone`](pin:planetproc/tests/test_derotate.py#test_an_axis_is_found_after_a_small_turn_but_not_from_belts_alone).},
+  commit = {edc8cd65b0f16e7326b1a3b35b1935d4a5a3acca},
+}
+
+@misc{planetproc-derotate-fit_globe,
+  text = {Code: [`planetproc/derotate.py, fit_globe`](pin:planetproc/derotate.py#fit_globe) and [`_edge`](pin:planetproc/derotate.py#_edge). Tests: [`planetproc/tests/test_derotate.py, test_a_blurred_globe_is_derotated_right_up_to_its_limb`](pin:planetproc/tests/test_derotate.py#test_a_blurred_globe_is_derotated_right_up_to_its_limb) and [`test_a_planet_with_a_phase_keeps_its_outline`](pin:planetproc/tests/test_derotate.py#test_a_planet_with_a_phase_keeps_its_outline).},
+  commit = {49dd6c6b16e1a45716b2f3b480fc9c210f3aa536},
+}
+
+@misc{planetproc-gearcheck-reference_image,
+  text = {Code: [`planetproc/gearcheck.py, reference_image`](pin:planetproc/gearcheck.py#reference_image), [`fit_disc`](pin:planetproc/gearcheck.py#fit_disc) and [`astrocore/lucky/stack.py, typical_frames`](pin:astrocore/lucky/stack.py#typical_frames). Tests: [`planetproc/tests/test_planet_gear.py, test_false_detections_dont_spoil_the_measured_disc`](pin:planetproc/tests/test_planet_gear.py#test_false_detections_dont_spoil_the_measured_disc), [`test_a_fit_no_planet_could_have_failed`](pin:planetproc/tests/test_planet_gear.py#test_a_fit_no_planet_could_have_failed) and [`test_fit_disc_small_soft_discs`](pin:planetproc/tests/test_planet_gear.py#test_fit_disc_small_soft_discs).},
+  commit = {efc9347a323eadec4bcfdeef2574eb79702ba1b2},
+}
+
 @misc{planetproc-nights,
   text = {Code: [`planetproc/nights.py, combine`](pin:planetproc/nights.py#combine), [`place`](pin:planetproc/nights.py#place), [`albedo_on`](pin:planetproc/nights.py#albedo_on), [`lighting`](pin:planetproc/nights.py#lighting) and [`planet_map`](pin:planetproc/nights.py#planet_map).},
   commit = {902f0c3d222d1649d144d6951fd882fde05a7ced},
@@ -82,6 +102,21 @@
 @misc{planetproc-nights-geometry,
   text = {Code: [`planetproc/nights.py, view_to_body`](pin:planetproc/nights.py#view_to_body), [`sun_geometry`](pin:planetproc/nights.py#sun_geometry), [`sun_side`](pin:planetproc/nights.py#sun_side) and [`read_night`](pin:planetproc/nights.py#read_night).},
   commit = {902f0c3d222d1649d144d6951fd882fde05a7ced},
+}
+
+@misc{planetproc-post-_clip_ring,
+  text = {Code: [`planetproc/post.py, _clip_ring`](pin:planetproc/post.py#_clip_ring) and [`_clip_ring_colour`](pin:planetproc/post.py#_clip_ring_colour). Tests: [`planetproc/tests/test_post.py, test_an_overexposed_mars_keeps_one_colour`](pin:planetproc/tests/test_post.py#test_an_overexposed_mars_keeps_one_colour) and [`test_overexposed_ring_takes_the_discs_colour`](pin:planetproc/tests/test_post.py#test_overexposed_ring_takes_the_discs_colour).},
+  commit = {80d34e6828a2393e976f331cea8bc42849eec761},
+}
+
+@misc{planetproc-post-disc_blur,
+  text = {Code: [`planetproc/post.py, disc_blur`](pin:planetproc/post.py#disc_blur) and [`planetproc/gearcheck.py, fit_disc`](pin:planetproc/gearcheck.py#fit_disc). Test: [`planetproc/tests/test_post.py, test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb`](pin:planetproc/tests/test_post.py#test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb).},
+  commit = {ffb91453126dd5c91bc6634ae32db4e7eec6852f},
+}
+
+@misc{planetproc-post-noise_shown,
+  text = {Code: [`planetproc/post.py, NOISE_SHOWN`](pin:planetproc/post.py#NOISE_SHOWN) and [`limit_grain`](pin:planetproc/post.py#limit_grain). Test: [`planetproc/tests/test_post.py, test_a_noisy_stack_is_not_sharpened_into_mottling`](pin:planetproc/tests/test_post.py#test_a_noisy_stack_is_not_sharpened_into_mottling).},
+  commit = {ffb91453126dd5c91bc6634ae32db4e7eec6852f},
 }
 
 @misc{planetproc-side_by_side,
@@ -112,6 +147,21 @@
 @misc{astrocore-flatness-corners,
   text = {Code: [`astrocore/flatness.py, heat_map`](pin:astrocore/flatness.py#heat_map) and [`corners`](pin:astrocore/flatness.py#corners). Test: [`astrocore/tests/test_flatness.py, test_report_writes_pictures_and_json`](pin:astrocore/tests/test_flatness.py#test_report_writes_pictures_and_json).},
   commit = {b84c9ed25e5857d60e175927210dc273114978ea},
+}
+
+@misc{astrocore-scales-disc,
+  text = {Code: [`astrocore/scales.py, disc`](pin:astrocore/astrocore/scales.py#disc). Tests: [`astrocore/tests/test_scales.py, test_disc_finds_centre_size_and_angle`](pin:astrocore/tests/test_scales.py#test_disc_finds_centre_size_and_angle) and [`test_a_bright_sky_is_not_the_disc`](pin:astrocore/tests/test_scales.py#test_a_bright_sky_is_not_the_disc).},
+  commit = {243d4cce7da77c4f59c1869929f8618c47b59d26},
+}
+
+@misc{astrocore-scales-line_up,
+  text = {Code: [`astrocore/scales.py, line_up`](pin:astrocore/scales.py#line_up), [`planetproc/combine_scales.py, on_target_grid`](pin:planetproc/combine_scales.py#on_target_grid) and [`planetproc/derotate.py, turn_like_target`](pin:planetproc/derotate.py#turn_like_target). Tests: [`astrocore/tests/test_scales.py, test_a_turned_stack_is_lined_up_by_its_detail`](pin:astrocore/tests/test_scales.py#test_a_turned_stack_is_lined_up_by_its_detail), [`test_stacks_that_show_different_pictures_are_not_lined_up`](pin:astrocore/tests/test_scales.py#test_stacks_that_show_different_pictures_are_not_lined_up), [`planetproc/tests/test_combine.py, test_run_combines_across_image_scales`](pin:planetproc/tests/test_combine.py#test_run_combines_across_image_scales) and [`planetproc/tests/test_derotate.py, test_a_turned_camera_is_undone_before_derotating`](pin:planetproc/tests/test_derotate.py#test_a_turned_camera_is_undone_before_derotating).},
+  commit = {228e13f9675d4d8ca0f66b561319bb5ec7941b57},
+}
+
+@misc{astrocore-stack-pool_weights,
+  text = {Code: [`astrocore/lucky/stack.py, Pool`](pin:astrocore/lucky/stack.py#Pool), [`_relative_noise`](pin:astrocore/lucky/stack.py#_relative_noise) and [`_noise_weights`](pin:astrocore/lucky/stack.py#_noise_weights). Tests: [`astrocore/tests/test_lucky.py, test_captures_of_different_exposures_are_pooled`](pin:astrocore/tests/test_lucky.py#test_captures_of_different_exposures_are_pooled) and [`planetproc/tests/test_combine.py, test_run_writes_a_combined_result`](pin:planetproc/tests/test_combine.py#test_run_writes_a_combined_result).},
+  commit = {36cfb0d132bb4fb52f1890646a92996236a184eb},
 }
 
 @misc{astrocore-synthflat-build,
@@ -324,6 +374,11 @@
 @misc{astrocore-captures-_skip_dir,
   text = {Code: [`astrocore/lucky/captures.py`, `_skip_dir`](pin:astrocore/lucky/captures.py#_skip_dir+4) and [`astrocore/sessions.py`, `_skip_dir`](pin:astrocore/sessions.py#_skip_dir+3). Test: [`planetproc/tests/test_scan_underscore_dirs.py`](pin:planetproc/tests/test_scan_underscore_dirs.py#test_skip_dir_underscore_prefix).},
   commit = {55a3cddb0dbf8c5251c45d24cba51dc7c40853c6},
+}
+
+@misc{astrocore-captures-_file_time,
+  text = {Code: [`astrocore/lucky/captures.py`, `_file_time`](pin:astrocore/lucky/captures.py#_file_time). Test: [`astrocore/tests/test_capture_times.py`](pin:astrocore/tests/test_capture_times.py).},
+  commit = {7f1d592c46b7ef0663e8c44a8773a811102d496c},
 }
 
 @misc{astrocore-captures-cal_names,

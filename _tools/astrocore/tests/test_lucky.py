@@ -7,6 +7,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore.lucky import align, imgutil, stack  # noqa: E402
@@ -355,6 +356,41 @@ def test_how_many_processes_measure_the_frames(monkeypatch):
     assert stack.measure_workers(None, 5000, side=2200) == int(7e9 // stack.measure_bytes(2200)) < 28
     monkeypatch.setattr(stack, "MEASURE_SHARE", 3)                                 # one of several captures
     assert stack.measure_workers("auto", 5000) == 3 and stack.measure_workers(6, 5000) == 6
+
+
+def _darker(fs, k, seed=5):
+    """The same frames at 1/k of the exposure on a camera whose read noise dominates: the disc k times
+    fainter, the noise the same."""
+    rng = np.random.default_rng(seed)
+    clean = np.stack([cv2.GaussianBlur(c.astype(np.float32), (0, 0), 1.0) for c in fs.crops]) / k
+    fs.crops = np.clip(clean + rng.normal(0, 600, clean.shape), 0, 65535).astype(np.uint16)
+    fs.level = fs.level / k
+    return fs
+
+
+@pytest.mark.parametrize("local", [False, True])
+def test_captures_of_different_exposures_are_pooled(local, monkeypatch):
+    """One capture at a quarter of the other's exposure (#982): its frames are used, at the other's
+    brightness, and weigh less by their noise; the stack is no noisier than the better capture's alone."""
+    monkeypatch.setattr(stack, "LOCAL_ALIGN_MIN_PX", 20)                   # alignment points on this small disc too
+    bright, dark = _frameset(n=60, seed=2), _darker(_frameset(n=60, seed=3), 4.0)
+    pool = stack.Pool([bright, dark])
+    assert pool.scale == pytest.approx([1.0, 4.0]) and pool.weight[0] == 1.0
+    assert 0.03 < pool.weight[1] < 0.12, pool.weight                       # 1/16: four times the noise
+    a, b = stack.prepare(pool, 3), stack.prepare(pool, 63)
+    assert np.percentile(b, 99) == pytest.approx(np.percentile(a, 99), rel=0.1)
+    s = {**SETTINGS, "local_align": local, "keep_fraction": 0.5}
+    res, info = stack.stack(pool, s, log=lambda *a: None)
+    used = np.bincount(pool.member_of[res["used"]], minlength=2)
+    assert used.min() >= 10 and info["abnormal_frames_rejected"] <= 3, (used, info)
+    alone, _ = stack.stack(_frameset(n=60, seed=2), s, log=lambda *a: None)
+    core = np.s_[S // 2 - 10:S // 2 + 10, S // 2 - 10:S // 2 + 10]
+    assert res["noise"][core].std() < 1.15 * alone["noise"][core].std()
+
+
+def test_equal_captures_weigh_the_same():
+    pool = stack.Pool([_frameset(seed=2), _frameset(seed=3)])
+    assert pool.scale == pytest.approx([1, 1]) and pool.weight == pytest.approx([1, 1], abs=0.1)
 
 
 def test_frames_go_to_a_worker_by_their_file(tmp_path):
