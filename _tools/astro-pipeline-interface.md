@@ -128,7 +128,7 @@ Common options on `run` and stage commands:
   Default: the shared layout above.
 - `--config FILE`: JSON settings. Precedence: defaults < config < CLI options.
 - `--json`: machine-readable events on stdout (below); human text goes to stderr.
-- `--workers N`: parallel processes
+- `--workers N`: parallel processes; for planetproc, solarproc and lunarproc, captures processed at the same time
 - `--overwrite`: write into the newest existing run folder instead of a new one.
 - `--gear-setup NAME` / `--gear-confirmed`: the gear (see *Shared gear file*), for tools that use it.
 - `--only ID` (repeatable): process exactly the items the `list` command names
@@ -420,7 +420,9 @@ keys in older settings files (with a warning).
   entry}}`, with one entry per light group (deepskyproc) or one, `"all frames"`, for a check that covers
   all of a run's or capture's frames. An entry holds the setup (`setup`, `how`, `camera`, `pixel_um`,
   `focal_mm`, `mirrored`, `accessories`, `expected_scale_arcsec_px`, `mismatches`) and what the tool
-  measured beside it. Runs made before format 1 have each family's older shape; AstroProc reads both.
+  measured beside it. A record with the one `"all frames"` entry also has that entry's keys at its top, where the
+  tools wrote them before format 1; read them under `"groups"`, because the copies go in a later major step.
+  Runs made before format 1 have each family's older shape; AstroProc reads both.
 - A processing tool with no gear file, or no setups, runs from EXIF and the built-in camera list,
   and says so; it doesn't pause. astroplan, which compares setups, stops and says so.
 - The built-in list of popular gear is `astrocore/data/gear_db.json` (each entry with its source).

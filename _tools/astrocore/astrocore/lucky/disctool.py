@@ -42,7 +42,7 @@ import numpy as np
 
 from .. import cover, disks, gearrecord, sunmoon
 from .. import mosaic as M
-from . import calib, captures, flats, gearcheck, lrgb, orient, runs, sources, stack
+from . import calib, captures, flats, gearcheck, lrgb, orient, runs, sidebyside, sources, stack
 from .imgutil import to_lum, to_uint8
 
 IMAGE_FILES = ("final.jpg", "final.png")
@@ -82,6 +82,9 @@ class DiscTool:
     after_process: Callable | None = None  # (cfg, rep, summary, outputs): more results from a run's captures, made
                                            # after them (lunarproc's earthshine, solarproc's time-lapse); it adds
                                            # to summary and outputs
+    worker: Callable | None = None  # process_capture for this tool as a function of its own module: (prog, rec, cfg,
+                                    # calibration, out, prev, gear, keep_work, keep_panel) -> result. A process that
+                                    # works on one of several captures (sidebyside) calls it
     extra: dict = field(default_factory=dict)
 
     @property
@@ -445,8 +448,14 @@ def release(fs):
 
 
 def reference_image(fs, n=10):
-    """The mean of the best frames, as they are (no alignment: for measuring the disc only)."""
-    idx = np.argsort(-np.where(fs.ok, fs.quality, -1))[:max(1, min(n, int(fs.ok.sum())))]
+    """The mean of the best frames, as they are (no alignment: for measuring the disc only). Frames that
+    don't look like the rest (stack.typical_frames) are left out first, however high their grade."""
+    ok = np.asarray(fs.ok).copy()
+    seen = np.nonzero(ok)[0]
+    usual = stack.typical_frames(fs, seen)
+    if usual.any():
+        ok[seen[~usual]] = False
+    idx = np.argsort(-np.where(ok, fs.quality, -1))[:max(1, min(n, int(ok.sum())))]
     acc = None
     for i in idx:
         im = to_lum(stack.prepare(fs, int(i)))
@@ -1117,19 +1126,59 @@ def _groups(T: DiscTool, cat, out_override, mosaic_select):
     return mosaics, csets
 
 
-def _process_all(T: DiscTool, todo, cfg, rep, calibration, infos, keep_work, in_group, images, folders):
-    """Every capture of `todo` processed; adds to `images` and `folders`. (results, {id: (record, result)})."""
-    results, by_id = [], {}
+def _capture_size(rec, cfg) -> sidebyside.Size:
+    """What a capture's memory depends on. A whole disc's crop is its diameter and a margin, so at most a little
+    more than the frame's shorter side; a close-up's crop is that side."""
+    side = min(int(rec.get("width") or 0), int(rec.get("height") or 0)) or 4000
+    mono = rec.get("channels") == 1 and not rec.get("bayer")
+    return sidebyside.Size(int(side * (1 + stack.DISC_MARGIN)), 1 if mono else 3, sidebyside.drizzle_of(cfg))
+
+
+def _results(T: DiscTool, todo, cfg, rep, calibration, infos, keep_work, in_group):
+    """Each capture of `todo` processed: (its place, its result, what it said) as it is finished; one after
+    another, or several at a time (sidebyside). One after another, `rep` reports as it goes."""
+    captures_, measuring = sidebyside.plan(cfg["general"].get("workers"), [_capture_size(t[0], cfg) for t in todo], rep) \
+        if len(todo) > 1 and T.worker is not None else (1, 1)
     if todo:
-        rep.info(f"Processing {len(todo)} captures")
-    for k, (rec, out, prev) in enumerate(todo, 1):
-        rep.session_start(rec["id"], source_of(rec), out, rec.get("date"))
-        if prev:
-            rep.info(f"earlier result kept in {prev}")
-        rep.stage_start("process", total=rec.get("n_frames"), text=f"capture {k} of {len(todo)}")
-        res = process_capture(T, rec, cfg, calibration, rep, out, prev, infos[rec["id"]], keep_work,
-                              keep_panel=rec["id"] in in_group)
-        images += capture_end(T, rep, rec["id"], res, out)
+        rep.info(f"Processing {len(todo)} captures" + (f", {captures_} at a time; each one's log comes when it is done"
+                                                       if captures_ > 1 else ""))
+    if captures_ == 1:
+        for i, (rec, out, prev) in enumerate(todo):
+            _begin_capture(rep, i + 1, todo, i)
+            yield i, process_capture(T, rec, cfg, calibration, rep, out, prev, infos[rec["id"]], keep_work,
+                                     keep_panel=rec["id"] in in_group)
+        return
+    jobs = [(rec, cfg, calibration, out, prev, infos[rec["id"]], keep_work, rec["id"] in in_group)
+            for rec, out, prev in todo]
+    rep.progress(0, len(todo), "captures done", every_s=0)
+    for k, (i, res, said) in enumerate(sidebyside.run(T.worker, jobs, captures_, measuring, rep), 1):
+        if isinstance(res, BaseException):                    # its process ended: only this capture fails
+            res = {"id": todo[i][0]["id"], "status": "failed", "reason": sidebyside.crashed(res), "warnings": []}
+        _begin_capture(rep, k, todo, i)
+        rep.replay(said)
+        yield i, res
+        rep.progress(k, len(todo), "captures done", every_s=0)
+
+
+def _begin_capture(rep, k: int, todo, i: int) -> None:
+    rec, out, prev = todo[i]
+    rep.session_start(rec["id"], source_of(rec), out, rec.get("date"))
+    if prev:
+        rep.info(f"earlier result kept in {prev}")
+    rep.stage_start("process", total=rec.get("n_frames"), text=f"capture {k} of {len(todo)}")
+
+
+def _process_all(T: DiscTool, todo, cfg, rep, calibration, infos, keep_work, in_group, images, folders):
+    """Every capture of `todo` processed; adds to `images` and `folders`. (results, {id: (record, result)}), in
+    the planned order."""
+    done, pictures = {}, {}
+    for i, res in _results(T, todo, cfg, rep, calibration, infos, keep_work, in_group):
+        pictures[i] = capture_end(T, rep, todo[i][0]["id"], res, todo[i][1])
+        done[i] = res
+    results, by_id = [], {}
+    for i, (rec, out, _prev) in enumerate(todo):
+        res = done[i]
+        images += pictures[i]
         results.append(res)
         by_id[rec["id"]] = (rec, res)
         if res.get("status") == "ok" or (res.get("status") != GEAR_HELD and Path(out).exists()):
