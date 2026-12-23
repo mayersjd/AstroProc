@@ -54,14 +54,15 @@ def _lum(img):
 # --------------------------------------------------------------------------------------- the disc
 def disc(img, rel: float = 0.12) -> dict | None:
     """A planet's disc in a stack: {"cx", "cy", "major", "minor", "angle_deg", "diameter"} from an
-    ellipse fitted to the outline of the bright region (brighter than `rel` of its 99.5th percentile;
-    the largest one). `diameter` is the major axis (the equator of a flattened planet), the measure of
+    ellipse fitted to the outline of the bright region (above `rel` of the way from the sky,
+    the median of the frame's border, to its 99.5th percentile; the largest one). `diameter` is the major axis (the equator of a flattened planet), the measure of
     image scale. None when there is no clear disc."""
     lum = _lum(img)
     top = float(np.percentile(lum, 99.5))
-    if not np.isfinite(top) or top <= 0:
+    sky = float(np.median(np.concatenate([lum[:3].ravel(), lum[-3:].ravel(), lum[:, :3].ravel(), lum[:, -3:].ravel()])))
+    if not np.isfinite(top) or top <= max(sky, 0):
         return None
-    bw = (cv2.GaussianBlur(lum, (0, 0), 1.0) > rel * top).astype(np.uint8)
+    bw = (cv2.GaussianBlur(lum, (0, 0), 1.0) > sky + rel * (top - sky)).astype(np.uint8)
     cnts, _ = cv2.findContours(bw, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     if not cnts:
         return None
