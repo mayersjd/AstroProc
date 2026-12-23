@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.37.0
+
+- **`resources.plan` takes a tool's own memory figure** ([#948](https://github.com/mayersjd/AstroProc/issues/948)):
+  `worker_bytes`, a worker's whole memory, for a step that isn't in `resources.BYTES_PER_PX`. eclipseproc uses it.
+
 ## 1.36.0
 
 - **Fix** ([#942](https://github.com/mayersjd/AstroProc/issues/942)): a field whose Gaia stars were downloaded once isn't
