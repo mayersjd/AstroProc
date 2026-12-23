@@ -3,6 +3,7 @@ stacks, combined, and the rotation timelapse; against a known answer (a textured
 each time). `python -m pytest tests/test_derotate.py`."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import math
 import shutil
@@ -81,6 +82,40 @@ def test_derotation_map_turns_back_to_the_truth():
     assert err < 0.012 and err < 0.2 * err0, (err, err0)
     # the part that turned into view since has no data: weight 0 there
     assert (wt[S.disc_mask(truth.shape, d, grow=0.98) > 0.5] < 0.05).mean() > 0.02
+
+
+def test_a_blurred_globe_is_derotated_right_up_to_its_limb():
+    """Three globes 12 degrees apart, blurred by 2 to 6 px, the outer two half as much again (#992). The globe's
+    size, blur and limb darkening come from a fit that knows the blur, and the combined picture is within 0.05
+    of the truth's brightness at every pixel of the limb: no dark or bright arc. The outline's globe left arcs
+    of 0.12 and more."""
+    n, R, pole, tilt, ratio = 224, 80.0, 70.0, 3.0, 0.935
+    prof = config.planet_profile(config.load_config(), "Jupiter")
+    y, x = np.mgrid[0:n, 0:n]
+    r = np.hypot(x - n / 2, y - n / 2) / R
+    for sigma in (2.0, 4.0, 6.0):
+        st = []
+        for a, b in ((-12.0, 1.5 * sigma), (0.0, sigma), (12.0, 1.5 * sigma)):
+            img = cv2.GaussianBlur(render(n, n / 2, n / 2, R, pole, tilt, ratio, a), (0, 0), b)
+            st.append(dict(_stack(img, 1.7e9 + a / 360.0 * JUPITER_H * 3600, sigma=b), matrix=np.eye(2, 3), turn=-a))
+        tgt = st[1]
+        g = derotate.globe(tgt["disc"], "Jupiter", tgt["mid"])
+        g["tilt_deg"] = tilt
+        g = derotate.fit_globe(g, tgt["image"], "Jupiter", tgt["mid"])
+        assert abs(g["R"] / R - 1) < 0.01 and abs(g["blur"] - sigma) < 0.5 and abs(g["limb_k"] - 0.35) < 0.08, g
+        derotate.gains(tgt, st, g, pole)
+        img, _n, _i = derotate.at_time(st, g, pole, tgt["mid"], prof, "Jupiter", 0.1, tgt["image"].shape)
+        e = np.abs(img - tgt["image"])
+        assert e[r > 0.85].max() < 0.05 and e[r < 0.7].mean() < 0.015, (sigma, e[r > 0.85].max(), e[r < 0.7].mean())
+
+
+def test_a_planet_with_a_phase_keeps_its_outline():
+    """Part of the edge is the terminator then, which the limb fit can't tell from the limb."""
+    t = dt.datetime(2022, 8, 9, tzinfo=dt.timezone.utc).timestamp()              # Mars at a phase angle of 46 deg
+    img = cv2.GaussianBlur(render(224, 112, 112, 80.0, 90.0, 0.0, 1.0, 0.0), (0, 0), 4.0)
+    g = derotate.globe(S.disc(img), "Mars", t)
+    out = derotate.fit_globe(g, img, "Mars", t)
+    assert out["R"] == g["R"] and out["blur"] == 0.0 and out["limb_k"] > 0
 
 
 def test_jupiter_and_saturn_turn_with_the_periods_the_guide_names():

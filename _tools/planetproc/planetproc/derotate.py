@@ -47,7 +47,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import __version__, combine_scales, ephem
+from . import __version__, combine_scales, ephem, gearcheck, identify
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore import planets
 from astrocore import scales as S
@@ -58,6 +58,8 @@ from .events import TOOL
 SUFFIX = "_derotated"
 RETROGRADE = {"Venus", "Uranus"}      # turning the other way about their IAU north pole
 FLAT_ENOUGH = 0.97                    # a polar ratio below this: the outline gives the axis's line
+MAX_PHASE = 15.0                      # deg: at more, part of the edge is the terminator, not the limb
+EDGE_FROM = 0.8                       # of the radius: from here out each stack's own fading to the limb is measured
 CHECK_TURN = 60.0                     # deg: turned further than this, too little is left in view to check a stack's alignment
 BETTER = (0.002, 0.005)               # an axis is found when its score beats the unturned stacks' and its opposite's by these
 VALID = (0.12, 0.30)                  # a derotated pixel counts from 0 (seen at mu = 0.12) to fully (0.30)
@@ -86,6 +88,29 @@ def globe(disc: dict, planet: str, when: float) -> dict:
             "polar_ratio": b}
 
 
+def fit_globe(g: dict, img, planet: str, when: float) -> dict:
+    """The globe `g` with its true size, blur (px) and limb darkening: the outline that globe() starts from
+    is widened by the blur, so its disc is too large and its edge darkens too steeply. A blurred,
+    limb-darkened disc is fitted (gearcheck.fit_disc); where it can't be (Saturn's rings, a planet with a
+    phase, no fit) the outline stays, and the limb darkening is measured in rings, without a blur."""
+    fit = None
+    lum = img.mean(axis=2) if img.ndim == 3 else img
+    if planet != "Saturn" and _phase_deg(planet, when) < MAX_PHASE:
+        fit = gearcheck.fit_disc(lum, g["q"])
+    if fit is None:
+        # with the outline's axis (on a round disc any: mu doesn't depend on it)
+        return dict(g, blur=0.0, limb_k=limb_darkening(img, g, (-g["long_axis_deg"] + 90.0) % 360.0))
+    return dict(g, R=0.5 * fit["diameter_px"], blur=fit["blur_sigma_px"], limb_k=fit["limb_k"])
+
+
+def _phase_deg(planet: str, when: float) -> float:
+    """The planet's phase angle (deg; 0: fully lit), 0 when it isn't known."""
+    try:
+        return float(identify.sky(planet, dt.datetime.fromtimestamp(when, dt.timezone.utc))["phase_angle"])
+    except (KeyError, ValueError):               # an unknown planet
+        return 0.0
+
+
 def pole_candidates(g: dict, planet: str) -> list[float]:
     """Directions of the north pole to try (deg, counter-clockwise from the picture's right, y up): near
     the outline's short axis on a flattened planet (and Saturn, from its rings), all round otherwise."""
@@ -105,9 +130,11 @@ def turn_deg(planet_prof: dict, dt_s: float, planet: str) -> float:
 def derotation_map(shape, g: dict, pole_deg: float, turn: float):
     """(map_x, map_y, weight, limb) on a (h, w) grid: where each pixel's detail was `turn` degrees of
     rotation earlier (a negative turn: later); how much that sample counts (0 beyond the limb it was
-    seen from, rising to 1 away from it); and the factor that moves its limb darkening from where it
-    was seen to where it is now ((mu_now / mu_then)^k, k = g["limb_k"]). Outside the globe: the pixel
-    itself, weight 1, factor 1."""
+    seen from, rising to 1 away from it or where it was no nearer the limb than it is now); and the factor that moves its limb darkening from where it
+    was seen to where it is now: the brightness of a plain globe there over here. With a blur
+    (g["blur"], fit_globe) the plain globe is blurred like the picture, so its edge fades as the picture's
+    does; without, it is (mu_now / mu_then)^k, k = g["limb_k"]. Outside the globe: the pixel itself,
+    weight 1, factor 1."""
     h, w = shape[:2]
     y, x = np.mgrid[0:h, 0:w].astype(np.float64)
     th = math.radians(pole_deg)
@@ -129,12 +156,18 @@ def derotation_map(shape, g: dict, pole_deg: float, turn: float):
     X2, Y2, Z2 = x2, yb * cD - z2 * sD, yb * sD + z2 * cD
     sx = g["cx"] + R * (X2 * e[0] + q * Y2 * n[0])
     sy = g["cy"] - R * (X2 * e[1] + q * Y2 * n[1])
-    wgt = np.clip((Z2 - VALID[0]) / (VALID[1] - VALID[0]), 0, 1)
+    # near the limb a sample seen no nearer the limb than the pixel is now counts fully (an unturned one always)
+    seen = Z2 * VALID[1] / np.clip(Z, 1e-3, VALID[1])
+    wgt = np.clip((seen - VALID[0]) / (VALID[1] - VALID[0]), 0, 1)
     wgt = wgt * wgt * (3 - 2 * wgt)
     mx = np.where(inside, sx, x).astype(np.float32)
     my = np.where(inside, sy, y).astype(np.float32)
     k = float(g.get("limb_k") or 0.0)
-    limb = (np.maximum(Z, 0.02) / np.maximum(Z2, VALID[0])) ** k if k else np.ones_like(Z)
+    if k and g.get("blur"):
+        plain = gearcheck.disc_model((h, w), g["cx"], g["cy"], R, q, 90.0 - pole_deg, k, g["blur"])
+        limb = plain / np.maximum(cv2.remap(plain, mx, my, cv2.INTER_LINEAR), 0.05)
+    else:
+        limb = (np.maximum(Z, 0.02) / np.maximum(Z2, VALID[0])) ** k if k else np.ones_like(Z)
     return (mx, my, np.where(inside, wgt, 1.0).astype(np.float32),
             np.where(inside, limb, 1.0).astype(np.float32))
 
@@ -173,9 +206,38 @@ def derotated(s, g, pole, turn, shape):
     img = remap(s["image"], s["matrix"], mx, my)
     nz = None if s.get("noise") is None else remap(s["noise"], s["matrix"], mx, my)
     f = limb[..., None] if img.ndim == 3 else limb
+    if g.get("blur") and turn:
+        edge = _edge(s, g, pole, shape)
+        f = f * edge / cv2.remap(edge, mx, my, cv2.INTER_LINEAR)
     if gain is not None:
         f = f * (gain if img.ndim == 3 else float(gain[0]))
     return img * f, (None if nz is None else nz * f), wt
+
+
+def _edge(s, g, pole, shape):
+    """Stack `s`'s own fading towards the limb against the plain blurred globe's, as a picture on the target
+    grid (1 in the middle): its blur isn't the target's, nor quite a Gaussian, and a step at the limb would
+    be sharpened into a ring. Each colour has its own. The median along rings, so belts and spots stay out."""
+    h, w = shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    img = remap(s["image"], s["matrix"], x, y)
+    plain = gearcheck.disc_model((h, w), g["cx"], g["cy"], g["R"], g["q"], 90.0 - pole, g["limb_k"], g["blur"])
+    th = math.radians(pole)
+    dx, dyu = x - g["cx"], -(y - g["cy"])
+    r = np.hypot((dx * math.sin(th) - dyu * math.cos(th)) / g["R"],
+                 (dx * math.cos(th) + dyu * math.sin(th)) / (g["R"] * g["q"]))
+    step = max(0.02, 1.0 / g["R"])
+    at = np.arange(EDGE_FROM, 1.0 + 2 * step, step)
+    rings = [np.abs(r - a) <= step for a in at]
+    out = np.ones(img.shape, np.float32)
+    for c in range(img.shape[2]) if img.ndim == 3 else [slice(None)]:
+        ratio = img[..., c] / np.maximum(plain, 0.02)
+        v = np.array([float(np.median(ratio[m])) if m.any() else 0.0 for m in rings])
+        if v.min() > 0:
+            v = np.clip(v / v[:3].mean(), 0.3, 3.0)
+            v[0] = 1.0
+            out[..., c] = np.interp(r, at, v)
+    return out
 
 
 def remap(img, M, mx, my):
@@ -344,11 +406,12 @@ def _expand(a, im):
 def _filled_means(outs: list) -> tuple:
     """The weighted mean of the derotated stacks, and of their noise when every stack has one (else None):
     what fills where a stack saw nothing."""
-    wsum = sum(o[4] for o in outs)
-    fill = sum(_expand(o[4], o[2]) * o[2] for o in outs) / np.maximum(_expand(wsum, outs[0][2]), 1e-6)
+    wts = [o[4] + 1e-3 for o in outs]                 # (seen by none: the plain mean, not black)
+    wsum = sum(wts)
+    fill = sum(_expand(w, o[2]) * o[2] for w, o in zip(wts, outs, strict=True)) / _expand(wsum, outs[0][2])
     nfill = None
     if all(o[3] is not None for o in outs):
-        nfill = sum(_expand(o[4], o[3]) * o[3] for o in outs) / np.maximum(_expand(wsum, outs[0][3]), 1e-6)
+        nfill = sum(_expand(w, o[3]) * o[3] for w, o in zip(wts, outs, strict=True)) / _expand(wsum, outs[0][3])
     return fill, nfill
 
 
@@ -431,8 +494,7 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
         _announce(rec, tgt, used, planet, result, prog)
         turn_like_target(tgt, all_stacks, prog.log)
         others = [s for s in used if s is not tgt]
-        # the limb darkening first, with the outline's axis (on a round disc any: mu doesn't depend on it)
-        g["limb_k"] = limb_darkening(tgt["image"], g, (-g["long_axis_deg"] + 90.0) % 360.0)
+        g = fit_globe(g, tgt["image"], planet, tgt["mid"])
         pole = find_pole(tgt, others, g, planet, prof, prog.log)
         if not pole["found"]:
             result.update(status="nothing", reason="the planet's axis could not be found from the stacks (derotating "
@@ -510,7 +572,8 @@ def _derotated_record(tgt, used, info, g, p, pole, planet, prof, dc) -> dict:
         "target": tgt["rec"]["id"], "time_utc": _iso(tgt["mid"]),
         "rotation_period_h": prof.get("rotation_period_h"), "pole_deg": p,
         "pole_from": "the disc's outline and the stacks" if (g["polar_ratio"] < FLAT_ENOUGH or planet == "Saturn")
-        else "the stacks", "axis_tilt_deg": round(g["tilt_deg"], 2), "limb_darkening_k": round(g["limb_k"], 3), "fit": pole,
+        else "the stacks", "axis_tilt_deg": round(g["tilt_deg"], 2), "limb_darkening_k": round(g["limb_k"], 3),
+        "globe_px": round(2 * g["R"], 1), "blur_sigma_px": round(g["blur"], 2) or None, "fit": pole,
         "max_turn_deg": dc["max_turn_deg"], "residual": dc["residual"],
         "stacks": [dict(i, disc_px=round(s["disc"]["diameter"], 1), factor=round(s["factor"], 4),
                         registered=bool(s["registered"]), match=round(float(s["match"]), 3),

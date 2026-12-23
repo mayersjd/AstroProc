@@ -110,7 +110,7 @@ def measure_disc(lum, threshold=0.2) -> dict | None:
             "angle_deg": round(math.degrees(math.atan2(V[1, 1], V[0, 1])) % 180, 1) % 180, "touches_edge": edge}
 
 
-def _model(shape, cx, cy, R, ratio, ang, k, sigma):
+def disc_model(shape, cx, cy, R, ratio, ang, k, sigma):
     """A limb-darkened (Minnaert, I = mu^k) elliptical disc blurred by seeing (Gaussian sigma)."""
     import cv2
     h, w = shape
@@ -202,7 +202,7 @@ def fit_disc(lum, ratio=1.0) -> dict | None:
         R, s, k, dx, dy = p
         if R <= 2 or s < 0.1 or not 0.05 <= k <= 2.5 or abs(dx) > 5 or abs(dy) > 5:
             return 1e30
-        mdl = _model(sub.shape, ccx + dx, ccy + dy, R, ratio, ang, k, s).ravel().astype(np.float64)
+        mdl = disc_model(sub.shape, ccx + dx, ccy + dy, R, ratio, ang, k, s).ravel().astype(np.float64)
         A = np.vstack([mdl, ones]).T
         coef = np.linalg.lstsq(A, flat, rcond=None)[0]
         r = flat - A @ coef
