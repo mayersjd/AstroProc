@@ -56,8 +56,8 @@ Then, in a branch of your fork:
 4. **Never overwrite results.** Originals are only read. Every run writes a new folder stamped with
    its time and version.
 5. **Say when results change.** A refactor must leave outputs identical (compare before and after,
-   one worker, byte for byte, where you can). A change that alters results belongs in the
-   changelog and says why.
+   one worker, byte for byte, where you can). A change that alters results gets the
+   [`**Results change:**` label](#labels) in the changelog, and says why.
 6. **Test with synthetic data that has a known answer** where you can; real frames only when they
    are small and yours to share. New behaviour needs a test. For a deep-sky night from gear you don't
    own, `_tools/dev/synthetic_night.py` writes one with its answers ([how](_tools/docs/SYNTHETIC-NIGHT.md)).
@@ -80,13 +80,37 @@ A fragment is a small file, `_tools/<tool>/changes/<issue>.<level>.md` (for exam
 
 - `<issue>` is the issue number (any short name works when there is none);
 - `<level>` is `patch`, `minor` or `major`, from [Version numbers](#version-numbers) below;
-- the text is the `CHANGELOG.md` entry: what a user will notice, and whether results change and why. It
-  usually starts `**Fix** ([#15](https://github.com/mayersjd/AstroProc/issues/15)):` or names the feature.
+- the text is the `CHANGELOG.md` entry: what a user will notice, and whether results change and why, with the
+  [labels](#labels) below. It usually starts `**Fix** ([#15](https://github.com/mayersjd/AstroProc/issues/15)):`
+  or names the feature.
 
 ```
 _tools/eclipseproc/changes/15.patch.md:
 **Fix** ([#15](https://github.com/mayersjd/AstroProc/issues/15)): a later stage run with `--overwrite` no longer
 crashes with `SameFileError`. Results are unchanged.
+```
+
+#### Labels
+
+The version says whether something breaks. The labels say it in words, and say whether pictures change, which
+no version step does: even a patch can change them. `dev/bump.py` refuses a fragment without them, and so
+does CI.
+
+| Write | When | Then say |
+|---|---|---|
+| `**Results change:**` | A run on the same photos gives other pictures or other numbers | Which ones, how much, and the stage to run again from |
+| `Results are unchanged.` | It doesn't | |
+| `**Breaking change:**` | The level is `major`, and only then | What stops working, and what to do about it |
+
+- **Every fragment has one of the first two,** except the window's (astrogui makes no results). A new option that
+  is off until someone turns it on leaves results unchanged.
+- **In an astrocore fragment, name the tools** whose results change: people read about the tool they use.
+
+```
+_tools/astrocore/changes/1035.patch.md:
+**Fix** ([#1035](https://github.com/mayersjd/AstroProc/issues/1035)): the darker middles of out-of-focus stars are no
+longer filled in. **Results change:** finished deepskyproc and cometproc pictures with stars out of focus. Run
+again from the finish stage.
 ```
 
 Changes to tests, docs or `dev` scripts alone need no fragment. A change to astrocore gets an astrocore
@@ -112,11 +136,11 @@ Versions are `MAJOR.MINOR.PATCH`. When a change fits more than one level, the hi
 
 | Level | When |
 |---|---|
-| **Major** | Something users or scripts rely on breaks: commands, settings files, JSON events or the output layout |
+| **Major** | Something users or scripts rely on breaks: see [What counts as a break](#what-counts-as-a-break) |
 | **Minor** | New features that stay backward compatible, or an intentional change in results |
 | **Patch** | Bug fixes (even if they change pixels), refactors, documentation and packaging |
 
-Every change in results is noted in the changelog, whatever the level.
+Every change in results is [labelled](#labels) in the changelog, whatever the level.
 
 - **astrocore** follows the same levels, judged by what the tools rely on. A major astrocore
   release does not make every tool major: a tool goes major only if its own behaviour breaks, and
@@ -125,7 +149,36 @@ Every change in results is noted in the changelog, whatever the level.
 - **The window is a tool here.** astrogui has its own version like the rest, raised by its own fragments.
 - **Tools still at 0.x** raise the minor number for breaking changes, features and intentional
   changes in results, and the patch number for everything else. A tool goes to 1.0 once it has been
-  tested on real user data.
+  tested on real user data. A breaking change still gets a `major` fragment, so that its label and the release
+  notes say so.
+
+#### What counts as a break
+
+A change is breaking when something that worked with the version before stops working, or quietly does something
+else, for a person or a script that uses:
+
+- **commands:** a command, an option or an accepted value is removed or renamed, or means something else; an
+  exit code changes;
+- **settings files:** a file that loaded is refused, or a setting in it means something else;
+- **the `--json` events and `info`:** an event or a key is removed, renamed or moved, or its values change type,
+  unit or meaning;
+- **the JSON and CSV files a run writes,** such as `session.json`, `report.json`, `gear.json` and `manifest.csv`:
+  the same, for a key or a column;
+- **the output layout:** a folder or a file is renamed, moved or no longer written;
+- **the shared gear and site files:** one that worked is refused or read differently;
+- **earlier runs:** the new version can't open them, or carry on from them, any more.
+
+These are not breaks:
+
+- **additions:** a new command, option, setting, event, key, column or file;
+- **a retired setting,** when a file that has it still loads and a warning says it is no longer used;
+- **a key or file that is there only when there is something to report,** when it is missing because there isn't;
+- **other pictures or numbers** from the same photos, which are a change in results;
+- **the window's own look, log lines, messages, and the tools' caches and work files,** which nothing should
+  parse.
+
+**Avoid a break where it costs little:** keep writing the old key beside the new one, or accept the old option
+and warn, and take the old one out in a later major step.
 
 **The suite has a version of its own,** in the file `_tools/VERSION`. AstroProc's title bar, the release tags
 and the downloads show it. No pull request changes it but a [release's](#releases):
@@ -136,7 +189,8 @@ and the downloads show it. No pull request changes it but a [release's](#release
 | **Minor** | Any tool had a minor or major step since the last release, or is new |
 | **Patch** | Every tool that changed had only patch steps |
 
-A breaking change in one tool raises that tool's major number, not the suite's, and the release notes name it.
+A breaking change in one tool raises that tool's major number (the minor one at 0.x), not the suite's, and the
+release notes name it.
 
 Between releases the file says `1.5.0+dev`: release 1.5.0 plus later changes. `dev/bump.py` adds the `+dev`
 when it first raises a tool's version after a release, and CI's `bump.py --verify` checks it.
@@ -167,7 +221,8 @@ checked, and how findings are sorted and filed, is in [The release audit](_tools
    `--release 2.0.0` writes the one you give, unless it is too low. A tool going from 0.x to 1.0 counts as a
    minor step. It also starts the release's section in [`_tools/CHANGELOG.md`](_tools/CHANGELOG.md): write there
    what the release brings, in a few short points for the people who use AstroProc. The release notes begin with it, and CI fails
-   until it is written and names every tool with a breaking change.
+   until it is written and names every tool with a breaking change. It starts with a line for those, and one
+   for the tools whose changelog says that results change, so that people know when to run again.
    `python _tools/dev/release_notes.py --check` shows how far each tool moved, and
    `python _tools/dev/release_notes.py` shows the notes the release will get.
 3. Merge it, and tag that commit before anything else merges: `git tag v1.5.0` and `git push origin v1.5.0`.
