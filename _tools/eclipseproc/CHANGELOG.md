@@ -2,6 +2,18 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.19.0
+
+- **Fix** ([#1012](https://github.com/mayersjd/AstroProc/issues/1012)): the timelapse no longer leaves out diamond-ring
+photographs whose glare hides the Moon's edge, or very short exposures that show only part of it. They take their place from the frames next
+to them, and any frame still left out is named in the log. The totality part of the videos changes around second and third contact.
+- **A video of the whole eclipse, with totality in real time** ([#1016](https://github.com/mayersjd/AstroProc/issues/1016)):
+`timelapse/eclipse_realtime.mp4`, one file to share. It runs from first to last contact: the partial phases 60 times faster
+(`timelapse.realtime_partial_speed`), and from a minute before second contact to a minute after third
+(`timelapse.realtime_pad_s`) at the true speed. Baily's beads and the diamond ring come from the Moon's real mountains and valleys, with the glare your own contact
+photographs show. Every frame is drawn from the photographs, and a line on the picture marks each one that is interpolated. The other two
+videos are as before. To leave it out, set `timelapse.versions` to `["stepping", "smooth"]`.
+
 ## 1.18.0
 
 - **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)).
