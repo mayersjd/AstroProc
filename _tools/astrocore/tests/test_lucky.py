@@ -399,3 +399,35 @@ def test_a_bad_number_of_measuring_processes_is_named():
     for bad in (0, -2, 1.5, "many", True):
         with pytest.raises(ValueError, match="measure_workers"):
             discconfig.measure_workers(bad)
+
+
+def _points_on_a_disc(size, diameter, ap):
+    """Alignment points as stack._ap_grid lays them out over a disc with detail everywhere."""
+    half, c = ap // 2, (size - 1) / 2
+    grid = range(half, size - half + 1, half)
+    return [(x, y) for y in grid for x in grid if np.hypot(x - c, y - c) < 0.48 * diameter - half / 2]
+
+
+def test_the_points_weights_add_up_as_full_size_maps_would():
+    size, ap = 300, 42
+    pts = _points_on_a_disc(size, 220, ap)
+    del pts[7], pts[30]                                       # gaps, as where a disc has no detail
+    values = np.random.default_rng(977).normal(0, 2, len(pts)).astype(np.float32)
+    yy, xx = np.mgrid[0:size, 0:size + 20].astype(np.float64)
+    want = sum(v * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * (ap / 2) ** 2))
+               for v, (x, y) in zip(values, pts, strict=True))
+    got = stack._PointMaps((size, size + 20), pts, ap / 2).spread(values)
+    assert got.dtype == np.float32 and got.shape == want.shape
+    assert np.abs(got - want).max() < 1e-6 * np.abs(want).max()
+
+
+def test_a_large_disc_needs_no_map_for_each_point():
+    import tracemalloc
+    size = 2184                                               # a disc 1,900 px across and its margin
+    pts = _points_on_a_disc(size, 1900, 96)
+    assert len(pts) > 1000
+    tracemalloc.start()
+    out = stack._PointMaps((size, size), pts, 48.0).spread(np.ones(len(pts)))
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert out[size // 2, size // 2] > 1 and peak < 25 * size * size, peak / size ** 2      # a map each: 4,400 bytes
