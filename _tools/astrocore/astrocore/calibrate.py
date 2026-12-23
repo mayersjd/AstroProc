@@ -628,7 +628,8 @@ def _flat_jobs(plan, sets, entries) -> dict[str, tuple]:
 
 
 def _master_workers(out: Path, cs: dict, rep) -> int:
-    """How many masters to build at once: the setting, else up to 4 as free memory allows, sized
+    """How many masters to build at once: the setting, else as many as the processor and
+    free memory allow, sized
     from the run's largest frame (measured memory per pixel: resources.BYTES_PER_PX["master"];
     a master streams its frames, so their number doesn't count)."""
     from .inventory import manifest_pixels
@@ -638,7 +639,7 @@ def _master_workers(out: Path, cs: dict, rep) -> int:
             rows = list(csv.DictReader(fh))
     except OSError:
         rows = []
-    return plan("master", manifest_pixels(rows), cs["workers"], cap=4, reporter=rep, what="calibration masters")
+    return plan("master", manifest_pixels(rows), cs["workers"], reporter=rep, what="calibration masters")
 
 
 def _build_masters(jobs: dict[str, tuple], label: str, where, workers, entries: dict, rep) -> None:
@@ -658,7 +659,7 @@ def _build_masters(jobs: dict[str, tuple], label: str, where, workers, entries: 
     if not todo:
         return
     rep.info(f"building {len(todo)} {label} master(s) from {sum(len(t[2]) for t in todo)} frames")
-    with _workers.pool(max_workers=min(workers, len(todo))) as pool:
+    with _workers.pool(max_workers=min(workers, len(todo)), threads=_workers.THREADS) as pool:
         futs = {pool.submit(_build, kind, paths, dest, cs["clip_sigma"], under, cs["flat_min_level"]): sid
                 for sid, kind, paths, dest, under in todo}
         for done, fut in enumerate(as_completed(futs), 1):

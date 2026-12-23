@@ -693,13 +693,26 @@ def _ap_grid(ref_lum, mask, ap):
     return pts
 
 
-def _gauss_maps(shape, pts, sigma):
-    h, w = shape
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    maps = np.empty((len(pts), h, w), np.float32)
-    for k, (cx, cy) in enumerate(pts):
-        maps[k] = np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * sigma * sigma))
-    return maps
+class _PointMaps:
+    """The alignment points' weights over the crop: at each point a Gaussian, 1 at the point. spread(values) is
+    the picture of all of them, each times its point's value, added up.
+
+    A Gaussian is a factor for the column times a factor for the row, and the points lie on a grid (with gaps),
+    so the sum is two small matrix products. No map is kept for a point: they would take 21 GB for the 1,100
+    points of a disc 1,900 px across (#977)."""
+
+    def __init__(self, shape, pts, sigma: float):
+        h, w = shape
+        x, y = np.asarray(pts, np.float64).T
+        cols, self.ix = np.unique(x, return_inverse=True)
+        rows, self.iy = np.unique(y, return_inverse=True)
+        self.across = np.exp(-(np.arange(w) - cols[:, None]) ** 2 / (2 * sigma * sigma))        # grid column, x
+        self.down = np.exp(-(np.arange(h) - rows[:, None]) ** 2 / (2 * sigma * sigma)).T        # y, grid row
+
+    def spread(self, values) -> np.ndarray:
+        grid = np.zeros((self.down.shape[1], self.across.shape[0]))
+        grid[self.iy, self.ix] = values
+        return (self.down @ (grid @ self.across)).astype(np.float32)
 
 
 def _sanity(fs, valid, log):
@@ -967,20 +980,37 @@ def _portable(fs):
     return dataclasses.replace(fs, crops=_MemmapRef(fs.crops), info={})
 
 
-def measure_workers(setting, n_frames: int) -> int:
+MEASURE_SHARE: int | None = None    # in a process that works on one of several captures (lucky.sidebyside): how
+                                    # many processes this capture may measure its frames with
+MEASURE_BYTES_PER_PX = 60           # a measuring process's memory above Python's own, bytes per pixel of the crop
+MEASURE_MIN_FRAMES = 200   # fewer preselected frames than this: measured in this process (starting workers costs more)
+
+
+def measure_bytes(side: int) -> float:
+    """The memory of a process that measures frames whose crop is `side` pixels wide."""
+    from .. import resources
+    return resources.OVERHEAD + MEASURE_BYTES_PER_PX * side * side
+
+
+def measure_workers(setting, n_frames: int, side: int = 0) -> int:
     """How many processes measure a capture's frames (stack.measure_workers, #133): a number, or
-    "auto": this computer's cores less one, at most MEASURE_MAX, but one inside a worker process
-    (captures already processed side by side share the cores) and for a short capture."""
+    "auto": as many as the processor and the free memory allow, leaving some of both (astrocore.resources), but
+    one for a short capture. Captures processed side by side each get their share (MEASURE_SHARE); any other
+    worker process measures on its own."""
     import multiprocessing
+
+    from .. import resources
     if setting not in (None, "", "auto"):
         return max(1, int(float(setting)))
-    if multiprocessing.parent_process() is not None or n_frames < MEASURE_MIN_FRAMES:
+    if n_frames < MEASURE_MIN_FRAMES:
         return 1
-    return max(1, min(MEASURE_MAX, (os.cpu_count() or 1) - 1))
+    if MEASURE_SHARE is not None:
+        return MEASURE_SHARE
+    if multiprocessing.parent_process() is not None:
+        return 1
+    return resources.plan("measure", 0, cap=math.ceil(n_frames / MEASURE_CHUNK), worker_bytes=measure_bytes(side))
 
 
-MEASURE_MAX = 8            # "auto": at most this many processes measure one capture's frames
-MEASURE_MIN_FRAMES = 200   # fewer preselected frames than this: measured in this process (starting workers costs more)
 MEASURE_CHUNK = 25         # frames a worker measures at a time
 _MS: dict = {}             # a measuring worker's state (_measure_init)
 
@@ -1158,8 +1188,8 @@ def _frame_weights(ap, gbad, gsplit, keep_n, local, lok, lq, lq2, lshift, lshift
         if split:
             lshift2 = np.where(lok[..., None], lshift2, 0.0)
         sigma = ap * 0.5
-        gmaps = _gauss_maps(ref_l.shape, pts, sigma)
-        gsum = gmaps.sum(0)
+        gmaps = _PointMaps(ref_l.shape, pts, sigma)
+        gsum = gmaps.spread(np.ones(len(pts)))
         eps_bg = 0.05
     frames_used = np.nonzero(glob_sel | (wsel.any(1) if local else False) | (wsel2.any(1) if split else False))[0]
     return eps_bg, frames_used, glob_sel, gmaps, gsum, lshift, lshift2, shrink, wsel, wsel2
@@ -1203,10 +1233,10 @@ def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gs
         gain = ref_level / max(float(fs.level[i]) / fs.max_value, 1e-6) if fs.level[i] > 0 else 1.0
         gain = float(np.clip(gain, 0.25, 4.0))
         if local:
-            wnum = np.tensordot(wsel[k].astype(np.float32), gmaps, axes=(0, 0))
+            wnum = gmaps.spread(wsel[k])
             wmap = (wnum + eps_bg * float(glob_sel[k])) / (gsum + eps_bg)
-            fx = np.tensordot(lshift[k, :, 0], gmaps, axes=(0, 0)) / (gsum + 1e-3)
-            fy = np.tensordot(lshift[k, :, 1], gmaps, axes=(0, 0)) / (gsum + 1e-3)
+            fx = gmaps.spread(lshift[k, :, 0]) / (gsum + 1e-3)
+            fy = gmaps.spread(lshift[k, :, 1]) / (gsum + 1e-3)
             if split:      # whole-disc shifts from the other half too
                 fx += gsplit[k, 0, 0]
                 fy += gsplit[k, 0, 1]
@@ -1214,11 +1244,11 @@ def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gs
                 fx += gshift[k, 0]
                 fy += gshift[k, 1]
             if split:      # the even blocks' samples take the odd half's shifts and choice, the odd the even's
-                wnum2 = np.tensordot(wsel2[k].astype(np.float32), gmaps, axes=(0, 0))
+                wnum2 = gmaps.spread(wsel2[k])
                 wmap = np.where(par_even, (wnum2 + eps_bg * float(glob_sel[k])) / (gsum + eps_bg), wmap)
-                fx = np.where(par_even, np.tensordot(lshift2[k, :, 0], gmaps, axes=(0, 0)) / (gsum + 1e-3)
+                fx = np.where(par_even, gmaps.spread(lshift2[k, :, 0]) / (gsum + 1e-3)
                               + gsplit[k, 1, 0], fx)
-                fy = np.where(par_even, np.tensordot(lshift2[k, :, 1], gmaps, axes=(0, 0)) / (gsum + 1e-3)
+                fy = np.where(par_even, gmaps.spread(lshift2[k, :, 1]) / (gsum + 1e-3)
                               + gsplit[k, 1, 1], fy)
         else:
             wmap = None
@@ -1351,7 +1381,7 @@ def stack(fs, sc, window=None, log=print, progress=None):
 
     gbad, gshift, gsplit, lok, lq, lq2, lshift, lshift2 = _measure_shifts(
             ap, fs, hp, local, pre, progress, pts, ref_l, regs, split,
-            workers=measure_workers(sc.get("measure_workers", "auto"), len(pre)))
+            workers=measure_workers(sc.get("measure_workers", "auto"), len(pre), fs.size))
 
     (eps_bg, frames_used, glob_sel, gmaps, gsum, lshift, lshift2, shrink, wsel, wsel2) = _frame_weights(
             ap, gbad, gsplit, keep_n, local, lok, lq, lq2, lshift, lshift2, pre, pts, q, ref_l, split)

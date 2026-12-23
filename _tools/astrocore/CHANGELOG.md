@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.39.0
+
+- **Lucky-imaging captures can be processed side by side** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): new
+  `lucky.sidebyside`, used by planetproc, solarproc and lunarproc. As many captures at a time as the processor and the free
+  memory allow, at most 8, and the threads left over measure each one's frames. When the system stops a capture's process,
+  the captures without a result are processed again one at a time.
+- `stack.measure_workers` on `auto` follows the processor and the free memory. Before, it was at most 8.
+- A master dark or flat is put in the cache whole or not at all, so captures that make the same one at the same time can't
+  read half of it.
+- **Fix** ([#977](https://github.com/mayersjd/AstroProc/issues/977)): stacking a large disc in the lucky-imaging tools no longer
+  needs a full-size map for every alignment point. A whole Sun 1,900 px across, with 1,100 points, took 21 GB for them, so
+  the stack ran out of memory; the whole run now takes 2 GB. An 832 px planet takes 1.1 GB instead of 2.3 GB, and its
+  frames are added up faster. The pictures change by rounding only.
+
+## 1.38.0
+
+- **`resources.plan` takes a tool's own memory figure** ([#948](https://github.com/mayersjd/AstroProc/issues/948)):
+  `worker_bytes`, a worker's whole memory, for a step that isn't in `resources.BYTES_PER_PX`. eclipseproc uses it.
+
+## 1.37.0
+
+- **Fix** ([#942](https://github.com/mayersjd/AstroProc/issues/942)): a field whose Gaia stars were downloaded once isn't
+downloaded again because its plate solve moved a little. A little more than the field is downloaded, each cache file says
+which circle it covers, and any circle inside it is read from there. Cache files from earlier versions still work.
+- **Fix** ([#943](https://github.com/mayersjd/AstroProc/issues/943)): a wide field near a celestial pole gets all of its Gaia
+stars. The cones it is asked for in left gaps there: 1.5 % of a 3.5° field at declination 85°, 26 % at 89°.
+- **Faster** ([#946](https://github.com/mayersjd/AstroProc/issues/946)): the Gaia stars of a wide field are asked for four cones
+at a time, and from the server that answered last, not first from one that is down. In one try a 3.6° field took 113 s
+instead of 383 s. The catalogue now holds only the field's own circle, so `catalog_stars` in a finish's `report.json` is
+smaller for a wide field; the pictures are the same.
+- **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)). The
+inventory, calibration masters, measuring and stacking start as many workers as the processor has threads, less one in
+eight, and as fit in the free memory with an eighth of the computer's memory left. Before, a stack had 3 at most, masters
+4 and measuring 16. Workers run below normal priority, so other programs come first. `--workers` and the `workers`
+settings still override it. New in `resources`: `cores_to_use`, `memory_to_use`, `total_ram`.
+
+- **A stack is the same for any number of workers.** Its frames are split into up to 16 parts by how many frames there
+  are (`stack.split_frames`), not by the workers. A stack's last digits can differ from an earlier version's, and now
+  and then a value right at the clipping limit is kept or left out.
+- At most as many results as workers wait in memory, and both passes of a stack share their workers.
+- On Windows, a limit of 60 workers: more than 61 in one pool is an error there.
+
 ## 1.36.0
 
 - **The finish leaves no black and white dots in the sky** (deepskyproc, cometproc). Every finished
