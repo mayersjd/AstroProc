@@ -11,7 +11,7 @@ from pathlib import Path
 
 DEFAULTS: dict = {
     "general": {
-        "workers": 0,                 # 0 = CPU count - 1
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
         "eclipse_type": "auto",       # "auto" (site, else frames), "total", "annular" or "partial"
         "review_after_inventory": False,   # pause after sorting so you can check it
         "output_dirname": "_processed",    # shared output folder in the library (as planetproc)
@@ -43,7 +43,7 @@ DEFAULTS: dict = {
         "dark_exposure_tolerance": 0.15,  # a dark matches a light within +/-15% exposure
         "flat_min_level": 0.10,       # flat below this fraction of its peak = outside image circle
         "flat_iso_match": False,      # True: flats with the light's ISO; False: the most uniform flat for all
-        "workers": 0,                 # 0 = min(4, CPU count - 1); each worker holds ~1 GB
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
     },
     "hdr": {
         "resolution": "full",         # "full" (demosaiced) or "half" (2x2 superpixels, faster)
@@ -89,7 +89,7 @@ DEFAULTS: dict = {
         "jpeg_quality": 95,
         "keep_work": False,           # keep per-run stacks in hdr/_work
         "save_run_maps": False,       # save small per-run maps (brightness, coverage, level, gain, speckle) for diagnosis
-        "workers": 0,                 # 0 = up to 2, as the CPU and free memory allow
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
     },
     "ring": {                         # stage 3 for an annular eclipse (ring of fire, beads)
         "max_frames": 12,             # sharpest frames stacked for the ring
@@ -125,7 +125,7 @@ DEFAULTS: dict = {
         "sample_points": [0.12, 0.9], # first and last phase as a fraction of the way to/from totality
         "camera_utc_offset_hours": None,   # camera clock zone if there are no totality frames to set it
         "jpeg_quality": 95,
-        "workers": 0,                 # 0 = min(4, CPU count - 1)
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
     },
     "timelapse": {
         "versions": ["stepping", "smooth"],   # "stepping": photographs only; "smooth": gaps rendered (marked)
@@ -155,13 +155,13 @@ DEFAULTS: dict = {
         "gif_width": 640,
         "gif_fps": 12,
         "frame_images": False,        # also save every video frame as PNG
-        "workers": 0,                 # 0 = min(4, CPU count - 1)
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
     },
 }
 
 # One line per setting for a GUI's settings form (AstroProc shows it beside the value).
 HELP: dict = {
-    "general.workers": "Parallel processes for the whole run; 0 = CPU count - 1.",
+    "general.workers": "Parallel processes for the inventory; 0 = as many as the processor and the free memory allow, leaving some of both.",
     "general.eclipse_type": "auto: from the observing site if set, else from the frames (corona or ring of fire). Or force total, annular or partial (outside the central path).",
     "general.review_after_inventory": "Pause after sorting the frames so you can check contact sheets and manifest.csv.",
     "general.output_dirname": "Shared results folder in the photo library.",
@@ -189,7 +189,7 @@ HELP: dict = {
     "calibrate.dark_exposure_tolerance": "A dark matches a light frame within this fraction of its exposure (0.15 = +/-15%).",
     "calibrate.flat_min_level": "Flat below this fraction of its peak counts as outside the image circle.",
     "calibrate.flat_iso_match": "On: use flats with the light frame's ISO. Off: the most uniform flat for all.",
-    "calibrate.workers": "Parallel processes for calibration; 0 = min(4, CPU count - 1). Each holds about 1 GB.",
+    "calibrate.workers": "Parallel processes for calibration, a master each; 0 = as many as the processor and the free memory allow, leaving some of both. For an 18-megapixel camera each needs about 1.4 GB.",
     "hdr.resolution": "full: demosaiced, full detail. half: 2x2 superpixels, faster and less memory.",
     "hdr.looks": "Corona pictures to make: natural (as seen) and/or enhanced (fine structure brought out).",
     "hdr.moon": "Moon in the corona pictures: black, and/or showing earthshine detail.",
@@ -233,7 +233,7 @@ HELP: dict = {
     "hdr.jpeg_quality": "JPEG quality (1-100).",
     "hdr.keep_work": "Keep the per-run stacks in hdr\\_work (large; for diagnosis).",
     "hdr.save_run_maps": "Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis.",
-    "hdr.workers": "Parallel processes for stacking the runs; 0 = 1 or 2, as the CPU and the free memory allow. For an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half.",
+    "hdr.workers": "Parallel processes for the HDR stage; 0 = as many as the processor and the free memory allow, leaving some of both. Stacking the runs needs the most: for an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half.",
     "ring.max_frames": "Annular eclipse: the sharpest this many frames are stacked into the ring of fire.",
     "ring.max_motion_px": "...all taken while the Moon moves at most this far across the Sun (full-resolution pixels), so its edge stays sharp.",
     "ring.bead_frames": "Frames shown around each internal contact (Baily's beads) in beads_C2/beads_C3.",
@@ -263,7 +263,7 @@ HELP: dict = {
     "composite.sample_points": "First and last phase as a fraction of the way from first contact to totality (and back).",
     "composite.camera_utc_offset_hours": "Camera clock's UTC offset; only needed when there are no totality frames to set the clock.",
     "composite.jpeg_quality": "JPEG quality (1-100).",
-    "composite.workers": "Parallel processes for the composite stage; 0 = min(4, CPU count - 1).",
+    "composite.workers": "Parallel processes for the composite stage; 0 = as many as the processor and the free memory allow, leaving some of both.",
     "timelapse.versions": "stepping: photographs only, gaps between bursts cut out. smooth: even clock, gaps rendered (and marked).",
     "timelapse.width": "Video width, pixels.",
     "timelapse.height": "Video height, pixels.",
@@ -290,7 +290,7 @@ HELP: dict = {
     "timelapse.gif_width": "GIF width, pixels.",
     "timelapse.gif_fps": "GIF frames per second.",
     "timelapse.frame_images": "Also save every video frame as PNG (many files).",
-    "timelapse.workers": "Parallel processes for the timelapse stage; 0 = min(4, CPU count - 1).",
+    "timelapse.workers": "Parallel processes for the timelapse stage; 0 = as many as the processor and the free memory allow, leaving some of both.",
 }
 
 # The allowed values, where there is a fixed set (a GUI shows a drop-down list).

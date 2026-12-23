@@ -20,18 +20,20 @@ from __future__ import annotations
 import csv
 import json
 import math
-import os
 import shutil
+from concurrent.futures import as_completed
 from pathlib import Path
 
 import cv2
 import numpy as np
+from astrocore import resources as R
 from astrocore.values import to_float as _to_float
 
 from . import frames as _frames
 from . import imaging as im
 from .align import convert, limb_direction, limb_view, reg_image, solve
 from .calibrate import CAL_DIR, Calibrator
+from .workers import count as worker_count
 from .workers import pool as worker_pool
 
 HDR_DIR = "hdr"
@@ -751,22 +753,24 @@ STACK_BYTES_PER_PX = {"full": 145, "half": 60}
 HALF_ADVICE = "set hdr.resolution to half"
 
 
-def stack_workers(requested: int, sensor_px: int, full: bool, rep=None, avail: float | None = None) -> int:
-    """Worker processes for stacking the runs: `requested` if given, else up to 2, as many as the CPU and
-    the free memory allow (#900). Says so in the log when memory decides, or when it looks too short."""
-    from astrocore import resources as R
+def stack_workers(requested: int, sensor_px: int, full: bool, rep=None, avail: float | None = None,
+                  runs: int = R.MAX_WORKERS) -> int:
+    """Worker processes for stacking the runs, one run each: `requested` if given, else as many as the processor
+    and the free memory allow, leaving some of both (#900, #948). Says so in the log when memory decides, or when
+    it looks too short."""
     per = STACK_BYTES_PER_PX["full" if full else "half"]
     model = {"worker_fixed": per, "worker_band": 0, "parent_loop_fixed": 0, "parent_loop_band": 0, "parent_pictures": 0}
     avail = R.available_ram() if avail is None else avail
-    n = R.band_workers(requested, sensor_px, 1, model, 2, avail)
+    n = R.band_workers(requested, sensor_px, 1, model, runs, avail)
     each, _ = R.band_memory(sensor_px, 1, model)
     if rep is not None and avail:
         if n * each > 0.85 * avail:
             ways = ["close other programs", *(["use fewer workers"] if n > 1 else []), *([HALF_ADVICE] if full else [])]
             rep.warning(f"stacking the runs needs about {R.gb(n * each)} of memory and {R.gb(avail)} is free; if it is "
                         f"slow or fails, {', or '.join(ways)}")
-        elif not requested and n < R.band_workers(0, sensor_px, 1, model, 2):
-            rep.info(f"stacking one run at a time: each takes about {R.gb(each)} of memory, and {R.gb(avail)} is free")
+        elif not requested and n < R.band_workers(0, sensor_px, 1, model, runs):
+            rep.info(f"stacking {'one run' if n == 1 else f'{n} runs'} at a time: each takes about {R.gb(each)} of "
+                     f"memory, and {R.gb(avail)} is free")
     return n
 
 
@@ -1364,9 +1368,9 @@ def group_runs(rows: list[dict], cls: str) -> dict:
     return runs
 
 
-def _prepare_frames(cal, full, rep, runs_rows, summary_inv, refine=True):
+def _prepare_frames(cal, full, rep, runs_rows, summary_inv, refine=True, requested=0):
     """Step 1: each frame calibrated onto the work grid, its Sun and Moon fitted (failed Moon fits retried from
-    the nearest good frames)."""
+    the nearest good frames). requested: hdr.workers."""
     # ---- 1. prepare
     frames_in = []
     for key, rs in runs_rows.items():
@@ -1382,7 +1386,8 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv, refine=True):
     rep.info(f"{len(frames_in)} totality frames in {len(runs_rows)} exposure runs; "
              f"output at {'full' if full else 'half'} resolution")
     prepared = {}
-    with worker_pool(max_workers=max(1, min(4, (os.cpu_count() or 2) - 1))) as pool:
+    workers = worker_count("moon", int(probe_img.size), requested, len(frames_in), rep)
+    with worker_pool(max_workers=workers) as pool:
         args = [(f["id"], f["path"], f["iso"], f["exp"], cal, b, r_guess, refine) for f in frames_in]
         for i, res in enumerate(pool.map(_prepare, args, chunksize=2)):
             prepared[res["id"]] = res
@@ -1417,7 +1422,7 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv, refine=True):
     n_ok = sum(p["moon"]["ok"] for p in prepared.values())
     rep.info(f"Moon limb fitted in {n_ok}/{len(prepared)} frames ({first_ok} directly, {rescued} from a neighbour's position)")
     if refine:
-        with worker_pool(max_workers=max(1, min(4, (os.cpu_count() or 2) - 1))) as pool:
+        with worker_pool(max_workers=workers) as pool:
             refine_rescued(prepared, frames_in, cal, b, pool.map)
         stats = share_refinement(prepared, {f["id"]: f["run"] for f in frames_in})
         if stats["refined"]:
@@ -1584,15 +1589,18 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
     done = 0
     transparency = {}
     _CAL.clear()                          # the masters the blur's fit read: the workers load their own (#900)
-    workers = stack_workers(int(hs["workers"]), sensor_px, full, rep)
+    workers = stack_workers(int(hs["workers"]), sensor_px, full, rep, runs=max(1, len(jobs)))
     with worker_pool(max_workers=workers, advice=HALF_ADVICE if full else "") as pool:
-        for res in pool.map(_stack_run, jobs):
+        # the runs with the most frames first, so none of them is left to one worker at the end
+        futs = [pool.submit(_stack_run, j) for j in sorted(jobs, key=lambda j: -len(j[1]))]
+        for fut in as_completed(futs):
+            res = fut.result()
             done += 1
             transparency[res["key"]] = res["frame_scales"]
             spread = (max(res["frame_scales"]) / max(min(res["frame_scales"]), 1e-9) - 1) * 100
             rep.progress(done, len(jobs), f"stacked run {res['key']} ({res['frames']} frames, "
                                           f"frame-to-frame brightness spread {spread:.0f}%)", every_s=0)
-    return read_noise, run_meta, transparency
+    return read_noise, run_meta, {j[0]: transparency[j[0]] for j in jobs}          # in the runs' order
 
 
 def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise, rep, run_meta, runs_rows, s_,
@@ -1814,12 +1822,14 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     full = hs["resolution"] == "full"
 
     (b, frames_in, prepared, r_guess, r_known, shape_raw, tmap) = _prepare_frames(
-            cal, full, rep, runs_rows, summary_inv, refine=bool(hs.get("moon_refine", True)))
+            cal, full, rep, runs_rows, summary_inv, refine=bool(hs.get("moon_refine", True)),
+            requested=int(hs["workers"]))
 
     speed = moon_speed_px(hs.get("moon_speed", "auto"), r_guess, summary_inv, settings, rep)
     limb = None
     if speed and hs.get("moon_direction", "auto") == "auto":
-        with worker_pool(max_workers=max(1, min(4, (os.cpu_count() or 2) - 1))) as pool:
+        with worker_pool(max_workers=worker_count("moon", int(shape_raw[0]) * int(shape_raw[1]), hs["workers"],
+                                                  len(runs_rows), rep)) as pool:
             limb = moon_direction(frames_in, prepared, cal, b, speed, pool.map)
     o_, pt_out, s_, shape, sol, to_out = _align_frames(b, frames_in, full, hs, prepared, rep, shape_raw, speed, limb)
     for p in prepared.values():

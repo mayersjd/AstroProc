@@ -107,11 +107,13 @@ def gb(x: float) -> str:
 
 
 def plan(kind: str, pixels: int, requested: int = 0, cap: int | None = None, parent_bytes: float = 0.0,
-         reporter=None, what: str = "", avail: float | None = None, result_bytes: float = 0.0) -> int:
+         reporter=None, what: str = "", avail: float | None = None, result_bytes: float = 0.0,
+         worker_bytes: float | None = None) -> int:
     """Workers for a step: the setting if given (with a warning when it won't fit), otherwise as
     many as the processor allows (cores_to_use; cap: more than this have nothing to do) and free memory
-    holds. result_bytes: a worker's result, which waits in the main process while others work."""
-    per = OVERHEAD + BYTES_PER_PX[kind] * pixels
+    holds. result_bytes: a worker's result, which waits in the main process while others work.
+    worker_bytes: a worker's whole memory, for a step that isn't in BYTES_PER_PX (a tool's own)."""
+    per = OVERHEAD + BYTES_PER_PX[kind] * pixels if worker_bytes is None else worker_bytes
     avail = available_ram() if avail is None else avail
     label = what or kind
     if requested:
