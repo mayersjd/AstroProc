@@ -77,6 +77,8 @@ SUITES = [
                                     ("HDR brightness picture", ["tests/matching_picture_check.py"], False, False),
                                     ("HDR Moon direction", ["tests/moon_direction_check.py"], False, False),
                                     ("HDR stacking memory", ["tests/stack_memory_check.py"], False, False),
+                                    ("HDR runs' fade-in", ["tests/fade_in_check.py"], False, False),
+                                    ("HDR earthshine Moon", ["tests/moon_match_check.py"], False, False),
                                     ("HDR within-run alignment", ["tests/within_run_check.py"], False, False),
                                     ("HDR corona", ["tests/hdr_check.py"], False, True),
                                     ("HDR corona on a tripod", ["tests/hdr_check.py", "--tripod"], False, True),
