@@ -43,6 +43,13 @@ def test_disc_finds_centre_size_and_angle():
     assert S.disc(np.zeros((40, 40), np.float32)) is None
 
 
+def test_a_bright_sky_is_not_the_disc():
+    """A planet at dusk (#990): a sky as bright as the planet itself doesn't change its disc."""
+    img = _planet(angle=25.0)
+    dark, dusk = S.disc(img), S.disc(img + float(img.max()))
+    assert dusk == pytest.approx(dark, abs=0.01), (dark, dusk)
+
+
 def test_resampling_by_scale_lines_up():
     """A stack at half the image scale, put on the fine grid by the discs' size ratio, a turn and a
     shift, lands on the fine one."""
