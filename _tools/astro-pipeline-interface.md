@@ -298,13 +298,14 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
   each `{"kind", "level": "info", "group", "message", "start", "end", "t_start", "t_end", "frames",
   numbers}` in time order. Kinds: `cloud`, `haze`, `fewer_stars`, `sky`, `trailing`, `soft`,
   `cooling`, `focus_drift`, `gap`, `drift`, `no_dither`, `dithered`, `jump`, `lost`, `seeing`,
-  `seeing_trend`. Only reports; a GUI shows `message` and may phrase it. A night's report also has
+  `seeing_trend`, `uneven`. Only reports; a GUI shows `message` and may phrase it. A night's report also has
   `focus` (#233, `astrocore.focus`): per light group with at least 8 measured accepted lights over
   half an hour, `{"group", "frames", "left_out", "span_s", "sharp_px", "median_px", "px_per_hour",
   "r_time", "fit_time", "temperature", "temp_start", "temp_end", "temp_min", "temp_max",
   "c_per_hour", "px_per_c", "r_temp", "fit_temp", "refocus_every_min", "refocus_every_c",
-  "steady", "advice", "points"}` (absent numbers left out; `points` are `[t_s, fwhm_px, temp_c,
-  used]`), and `focus_chart`: `session_health_focus.png` beside the report, listed in `outputs` as
+  "step", "steady", "advice", "points"}` (absent numbers left out; `points` are `[t_s, fwhm_px, temp_c,
+  used]`; `step` is one jump in star size, `{"t", "from_px", "to_px", "jump_px"}`, taken out before the
+  fits), and `focus_chart`: `session_health_focus.png` beside the report, listed in `outputs` as
   `session_health_focus_chart`. The temperature is manifest.csv's `temperature_c`: a Canon raw's
   camera temperature (maker notes), EXIF's AmbientTemperature, or a FITS header's `AMB-TEMP`,
   `AMBTEMP`, `AOCAMBT`, `FOCTEMP`, `FOCUSTEM` or `CCD-TEMP` (the first present, -50 to 80 °C).
@@ -320,7 +321,8 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
   changing next time), `ok` (fine as it was) or `info`. Kinds: `sub_length`,
   `read_noise_unknown`, `dither`, `sampling`, `comet_motion`, `f_ratio`, `seeing`, `clipped`,
   `dim`, `long_exposure`, `frames`, `frame_rate`, `rotation`, `partial_exposure`,
-  `totality_bracket`. Advice only; a GUI shows `message` and may phrase it.
+  `totality_bracket`. `sampling` has `soft`: true when the stars are too large for the seeing or the pixels
+  to explain (`factor` is then null). Advice only; a GUI shows `message` and may phrase it.
 - **Optics history** (`astrocore.history`): deepskyproc (after stacking) and
   cometproc (after locate) add one row per session and light group to the library's
   `_processed\_calibration\optics_history.csv`. A re-run of a night replaces that night's row (key:

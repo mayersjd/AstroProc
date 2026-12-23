@@ -314,9 +314,10 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.clip_sigma` | `3.0` | Sigma clipping when combining frames |
 | `calibrate.max_frames` | `64` | Use at most this many frames per master (evenly spaced) |
 | `calibrate.dark_exposure_tolerance` | `0.15` | A dark matches a light within +/-15% exposure |
-| `calibrate.scale_darks` | `true` | No matching dark: bias + dark current scaled from the nearest exposure |
+| `calibrate.scale_darks` | `true` | No matching dark: bias + dark current scaled from another exposure (the least noisy) |
 | `calibrate.min_dark_frames` | `5` | A matching dark set with fewer frames loses to a larger set scaled |
 | `calibrate.dark_optimise` | `true` | Fit the dark current to each light (temperature changes, library darks) |
+| `calibrate.flat_dust` | `true` | A flat from another session: fill in the dust shadows that the lights don't have |
 | `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle |
 | `calibrate.hot_sigma` | `8.0` | Hot pixels: this many robust sigmas above the master dark's median |
 | `calibrate.hot_from_lights` | `true` | No dark at all: find hot pixels from the median of the lights |

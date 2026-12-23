@@ -109,6 +109,8 @@ With **Pause at the review points** on, the run stops twice.
 
 - `contact_sheets/` shows every frame with its time, exposure, star size and star count, and the
   rejected frames with the reason in red.
+- Groups with fewer than `stack.min_frames` frames, test exposures mostly, aren't stacked. One line in the
+  log names them; the warnings about darks and flats are for the groups that count.
 - In `manifest.csv`, change a frame's `cls` column to `light`, `reject`, `skip`, `bias`, `dark` or
   `flat` to correct it.
 - In `calibration_plan.csv`, change a light group's `bias`, `dark` or `flat` to another set's id (from
@@ -235,9 +237,11 @@ warns when the photometric colour can't be done; `matrix` always uses the stars'
 After stacking, three reports sit beside `manifest.csv`. They change no result [[29](#ref-astrocore-health)]:
 
 - **Session health** tells the night as a timeline: cloud or haze, trailing, soft stars, a brightening
-  sky, cooling optics, focus drift, gaps, and drift without dithering.
+  sky, cooling optics, focus drift, gaps, and drift without dithering. It also says how often to refocus,
+  or that the stars grew at one moment, after which the focus was worth a check.
 - **Capture advice** says which sub length would lift the sky well above the camera's read noise,
-  whether and how far to dither, and whether the stars are under- or oversampled.
+  whether and how far to dither, and whether the stars are under- or oversampled, or soft (focus, tracking,
+  tilt).
 - **Optics history** adds one row per light group and night to
   `_processed/_calibration/optics_history.csv`, and flags a setup whose stars have grown, turned less
   round or become fewer since its earlier nights. AstroProc's Results tab draws it.
@@ -253,7 +257,8 @@ The tool repairs a lot, but these help most at capture [[30](#ref-berry2005)]:
 - **Darks:** 15 or more, at about the same temperature, with the optics covered light-tight. Library darks
   at another temperature work too, because each light's dark current is fitted [[32](#ref-astrocore-calibrate-fit_dark-2)].
 - **Flats every session,** without moving the camera, focus or filter between the lights and the flats:
-  dust moves, and a flat from another night leaves dust shadows [[30](#ref-berry2005)].
+  dust moves, and a flat from another night leaves dust shadows [[30](#ref-berry2005)]. Shadows that only
+  the old flat has are filled in (`calibrate.flat_dust`), but new dust in the lights needs a new flat.
 - **Flats at about 45 % of the camera's range:** the inventory measures each flat set and, when it is
   too dark or too bright, warns with an exposure that would reach it (`inventory.flat_target_level`).
 
@@ -358,9 +363,10 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.clip_sigma` | `3.0` | Sigma clipping when combining frames |
 | `calibrate.max_frames` | `64` | Use at most this many frames per master (evenly spaced) |
 | `calibrate.dark_exposure_tolerance` | `0.15` | A dark matches a light within +/-15% exposure |
-| `calibrate.scale_darks` | `true` | No matching dark: bias + dark current scaled from the nearest exposure |
+| `calibrate.scale_darks` | `true` | No matching dark: bias + dark current scaled from another exposure (the least noisy) |
 | `calibrate.min_dark_frames` | `5` | A matching dark set with fewer frames loses to a larger set scaled |
 | `calibrate.dark_optimise` | `true` | Fit the dark current to each light (temperature changes, library darks) |
+| `calibrate.flat_dust` | `true` | A flat from another session: fill in the dust shadows that the lights don't have |
 | `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle |
 | `calibrate.hot_sigma` | `8.0` | Hot pixels: this many robust sigmas above the master dark's median |
 | `calibrate.hot_from_lights` | `true` | No dark at all: find hot pixels from the median of the lights |
@@ -383,12 +389,13 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `stack.min_matches` | `8` | Matched stars needed to accept a frame's alignment |
 | `stack.clip_sigma` | `3.0` | Outlier rejection (satellites, planes, hot pixels, cosmic rays) |
 | `stack.min_clip_frames` | `5` | Rejection only where at least this many frames cover a pixel |
+| `stack.distortion` | `"auto"` | Lens distortion between framings: "auto" (stars line up to the corners after the camera was moved or turned; used only where the stars show it) or "off" (shift, rotation and scale only); for aligning frames and nights. Choices: `"auto"`, `"off"`. |
 | `stack.interpolation` | `"lanczos"` | "lanczos", "cubic" or "linear" (resampling when aligning). Choices: `"lanczos"`, `"cubic"`, `"linear"`. |
 | `stack.drizzle` | `"off"` | Bayer drizzle for undersampled fields (short lenses, big pixels): "off", or the stack's scale, 1.5 or 2 (x the sensor's pixels). Each raw sample keeps its own colour and lands where it falls on the finer grid; needs dithered frames. Choices: `"off"`, `1.5`, `2`. |
 | `stack.saturation_level` | `0.85` | Raw level (fraction of clipping) treated as saturated |
 | `stack.normalise` | `"stars"` | "stars" (matched star fluxes) or "background" (noise scale). Choices: `"stars"`, `"background"`. |
 | `stack.local_normalization` | `"off"` | Each frame's sky matched to the reference's place by place, so a gradient that moves during the night averages out: "off", "plane", "quadratic" or "smooth". Choices: `"off"`, `"plane"`, `"quadratic"`, `"smooth"`. |
-| `stack.weights` | `"noise"` | "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count) or "equal". Choices: `"noise"`, `"quality"`, `"equal"`. |
+| `stack.weights` | `"auto"` | "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count), "equal", or "auto" (quality when many frames are much softer or more trailed than the best, else noise). Choices: `"auto"`, `"noise"`, `"quality"`, `"equal"`. |
 | `stack.pattern_removal` | `true` | Measure the fixed sensor pattern from the lights and remove it (stops 'walking noise' streaks when frames drift without dithering) |
 | `stack.pattern_frames` | `24` | Frames used to measure it (memory: ~16 MB each) |
 | `stack.pattern_min_frames` | `10` | Smaller stacks skip it |

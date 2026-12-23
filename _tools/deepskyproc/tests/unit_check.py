@@ -226,6 +226,18 @@ def test_integrate_helpers():
     flat[..., 0] = 50
     out2, info2 = integrate.colour_vignetting(flat + rng.normal(0, 0.5, sky.shape).astype(np.float32), cover)
     check("colour vignetting: an even sky is left alone", not info2["applied"], str(info2))
+    # a short exposure: a sky of 0.5 ADU and 0.3 ADU left of the dark, divided by a flat that falls to 0.4
+    fall = 1 - 0.6 * r2
+    faint = np.stack([0.4 + 0.3 / fall, np.full((h, w), 0.5), 0.5 - 0.1 / fall], -1).astype(np.float32)
+    faint += rng.normal(0, 0.05, faint.shape).astype(np.float32)
+    out3, info3 = integrate.colour_vignetting(faint.copy(), cover)
+    check("colour vignetting: a sky too faint to show its colour is left alone",
+          not info3["applied"] and "faint" in info3.get("skipped", "") and np.array_equal(out3, faint), str(info3))
+    # a change within its own error: blotchy rings, no steady change toward the corners
+    blotch = sky.copy()
+    blotch[..., 0] = 50 * (1 + 0.02 * np.sin(18 * r2))
+    _, info4 = integrate.colour_vignetting(blotch + rng.normal(0, 0.5, sky.shape).astype(np.float32), cover)
+    check("colour vignetting: a change under 3 times its error is left alone", not info4["applied"], str(info4))
     # a stack usable over only a third of its field still finds its stars
     lum, pos = _star_field(h, w, 40, rng)
     cov = np.zeros((h, w), np.float32)
@@ -322,8 +334,68 @@ def test_integration_memory():
     check("integration: peak memory under 210 bytes a pixel", peak / (h * w) < 210, f"{peak / (h * w):.0f}")
 
 
+def test_integration_lens():
+    """Two nights framed 40 px and 3 degrees apart through a lens that distorts by 4 % at the corners: the combined
+    stars are single and round to the edges, and with stack.distortion off they are not (#906)."""
+    import copy
+    import math
+
+    from astrocore import stars as _st
+    from deepskyproc import integrate
+    from deepskyproc.config import DEFAULTS
+
+    class Log:
+        def __init__(self):
+            self.warned, self.said = [], []
+
+        def __getattr__(self, name):
+            keep = {"warning": self.warned, "info": self.said}.get(name)
+            return lambda *a, **k: keep.append(str(a[0])) if keep is not None else None
+
+    h, w = 700, 1000
+    c = np.array([(w - 1) / 2, (h - 1) / 2])
+    rng = np.random.default_rng(3)
+    sky = rng.uniform([-100, -100], [w + 100, h + 100], (420, 2))
+    flux = rng.uniform(0.1, 0.6, len(sky))
+
+    def seen(turn, dx, dy):
+        a = math.radians(turn)
+        d = (sky - c) @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]]) + [dx, dy]
+        return c + d * (1 - 0.04 * (d ** 2).sum(axis=1, keepdims=True) / (c ** 2).sum())
+    with tempfile.TemporaryDirectory() as td:
+        entries = []
+        for i, mv in enumerate([(0, 0, 0), (3.0, 40.0, -25.0)]):
+            p = seen(*mv)
+            k = (p > 12).all(axis=1) & (p < [w - 13, h - 13]).all(axis=1)
+            d = Path(td) / f"n{i}" / "g"
+            _integration_stack(d, h, w, (p[k, 1], p[k, 0], flux[k]), 0, 0, 1.0, 20 + i)
+            entries.append({"night": f"n{i}", "group": "g", "dir": str(d), "iso": 800, "exposure_s": 60.0,
+                            "total_exposure_s": 3600.0 - i, "frames": 60, "fwhm_px": 3.0})
+        worst = {}
+        for mode in ("auto", "off"):
+            cfg = copy.deepcopy(DEFAULTS)
+            cfg["stack"]["distortion"] = mode
+            log = Log()
+            out = Path(td) / mode
+            r = integrate.integrate_optics("lens", copy.deepcopy(entries), out, cfg, log)
+            from astrocore import render
+            img = render.read_float(out / "combined_float32.tif")
+            st = _st.detect(img.mean(axis=2), sigma=8, max_stars=400)
+            p = np.column_stack([st["x"], st["y"]])
+            edge = (np.hypot(*(p - c).T) > 0.6 * np.hypot(*c)) & (p > 60).all(axis=1) & (p < [w - 60, h - 60]).all(axis=1)
+            worst[mode] = float(np.percentile(st["elong"][edge], 80)), int(edge.sum())
+            row = r["report"]["stacks"][1] if "report" in r else __import__("json").loads(
+                (out / "report.json").read_text(encoding="utf-8"))["stacks"][1]
+            if mode == "auto":
+                check("integration: a lens's distortion followed between two framings",
+                      row["distortion_px"] > 1 and row["rms_px"] < 0.4 and row["worst_zone_px"] < 0.5 and not log.warned,
+                      f"{row['distortion_px']} px, rms {row['rms_px']}, {log.warned}")
+    check("integration: stars round to the edges", worst["auto"][0] < 1.05 and worst["off"][0] > 1.1, str(worst))
+
+
 if __name__ == "__main__":
     test_integration_memory()
+    test_integration_lens()
     test_integrate_helpers()
     test_astrocore()
     test_folders()

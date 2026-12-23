@@ -250,7 +250,7 @@ def night_findings(rows: list[dict], group: str, clock: Clock, limits: dict | No
     out += [e for _i, e in events]
     busy = [(f["t_start"], f["t_end"]) for f in out if "t_start" in f]
     _cooling(nt, out, busy)
-    out += _focus_drift(nt, busy)
+    out += _focus_drift(nt, busy) + _uneven(nt, rows)
     # drift and dithering (after registration)
     out += drift_findings(rows, group, clock, t)
     return out, clear
@@ -386,6 +386,20 @@ def _cooling(nt: _Night, out: list[dict], busy: list) -> None:
         busy.append((t[0], t[k]))
 
 
+def _uneven(nt: _Night, rows: list[dict]) -> list[dict]:
+    """A group whose usual accepted frame is much softer or longer than its best ones: every other limit is
+    relative to the group's median, and so misses it."""
+    from . import stack as _stack
+    ok = np.array([r.get("cls", "light") == "light" for r in rows], bool)
+    un = _stack.unevenness(nt.col["fwhm"][ok], nt.col["elong"][ok])
+    if un is None or un["ratio"] < _stack.UNEVEN:
+        return []
+    msg = (f"half the frames are much poorer than the best ones: stars {un['fwhm']:.1f} px across with an elongation of "
+           f"{un['elong']:.2f}, against {un['best_fwhm']:.1f} px and {un['best_elong']:.2f} in the best quarter. The optics "
+           "can do better: look at the wind, the tracking and the focus")
+    return [nt.finding("uneven", msg, (0, nt.n - 1), **un)]
+
+
 def _focus_drift(nt: _Night, busy: list) -> list[dict]:
     """Focus drift: star size rising steadily, away from the events found before."""
     t, n, col = nt.t, nt.n, nt.col
@@ -396,6 +410,8 @@ def _focus_drift(nt: _Night, busy: list) -> list[dict]:
     if not (rise >= FOCUS_DRIFT and r >= TREND_R):
         return []
     v = col["fwhm"][keep]
+    if _focus.step(t, col["fwhm"], keep & np.isfinite(col["fwhm"]), FOCUS_DRIFT / 2 * float(np.nanmedian(v))):
+        return []                                        # one jump, not a drift: the focus section names it
     msg = (f"star size grew steadily, {rise:.0%} over {duration(np.ptp(t[keep]))}: the focus drifting as the "
            "telescope cools; refocus every hour or so, or after the temperature drops a degree or two")
     return [nt.finding("focus_drift", msg, (int(np.argmax(keep)), n - 1 - int(np.argmax(keep[::-1]))),
@@ -594,7 +610,7 @@ def night_report(out: Path, tool: str, stage: str, title: str = "", settings: di
     findings += gap_findings(np.array([r["t"] for r in rows]), clock)
     findings.sort(key=lambda f: f.get("t_start", 0))
     span = rows[-1]["t"] if rows else 0.0
-    trends = _night_trends(by)
+    trends = _night_trends(by, findings)
     rep = report(tool, stage, "night", title, findings, groups, {
         "start": t0.isoformat() if t0 else None,
         "end": (t0 + dt.timedelta(seconds=span)).isoformat() if t0 else None,
@@ -619,11 +635,15 @@ def _group_health(by: dict[str, list[dict]], clock, limits: dict) -> tuple[list[
     return findings, groups
 
 
-def _night_trends(by: dict[str, list[dict]]) -> list[dict]:
-    """Focus and temperature trends (#233) from each group's accepted lights, the largest group first."""
+def _night_trends(by: dict[str, list[dict]], findings: list[dict]) -> list[dict]:
+    """Focus and temperature trends (#233) from each group's accepted lights, the largest group first. Frames
+    in a stretch of cloud or haze are marked, and don't count: haze swells the stars too."""
     trends = []
     for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
-        tr = _focus.analyse([r for r in rs if r["cls"] == "light"], g)
+        hazy = [(f["t_start"], f["t_end"]) for f in findings
+                if f["group"] == g and f["kind"] in ("cloud", "haze") and "t_start" in f]
+        tr = _focus.analyse([{**r, "cloud": any(a - 0.1 <= r["t"] <= b + 0.1 for a, b in hazy)}
+                             for r in rs if r["cls"] == "light"], g)
         if tr:
             trends.append(tr)
     return trends
