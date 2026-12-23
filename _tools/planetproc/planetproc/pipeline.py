@@ -358,6 +358,9 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
                         "scale": round(float(scale), 4), "lossy": bool(lossy)}
     optics = optics_of(gear, result.get("start_utc") or result.get("date"), planet, result.get("start_utc"),
                        result.get("duration_s"))
+    before = result.pop("rgb_shift_before", None)
+    if before:                   # taken out of the stacks before they were combined (combine_scales.measure)
+        result["linear"]["rgb_shift_before"] = optics["rgb_shift_before"] = before
     measure_noise, estimated = _noise_for_finish(noise, stacked, prog)
     final, prep = post.process(stacked, None if measure_noise is None else measure_noise.copy(),
                                planet_profile(ccfg, planet), ccfg, scale, prog.log, lossy=lossy, planet=planet,
@@ -367,6 +370,7 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     result["post"] = prep
     _overexposed_warning(result, prep)
     _dispersion_warning(result, prep, prog)
+    _horizon_warning(result, optics, planet, prog)
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
     report.preview(best, stacked, final, out / "preview.jpg")
@@ -405,6 +409,16 @@ def _dispersion_warning(result, prep, prog):
     if w:
         result.setdefault("warnings", []).append(w)
         prog.log(f"  dispersion: {w}")
+
+
+def _horizon_warning(result, optics, planet, prog):
+    """Say when the capture's time puts the planet below the horizon at the saved site: one of them is wrong."""
+    below = optics.get("below_horizon_deg")
+    if below is not None:
+        w = (f"{planet} was {abs(below):.0f} degrees below the horizon at the saved site at this capture's time "
+             f"({result.get('start_utc')}): the time or the site is wrong, so its altitude isn't used")
+        result.setdefault("warnings", []).append(w)
+        prog.log(f"  time: {w}")
 
 
 def _pct(share: float) -> str:
@@ -746,7 +760,7 @@ def stage_scales(results, combined, cfg, rep: Reporter, mode):
     and the one-scale combined results'. Returns [(record, result, out)]."""
     done = []
     for g in combine_scales.candidates(combine_scales.units(results, combined), cfg):
-        stacks = combine_scales.measure(g)
+        stacks = combine_scales.measure(g, cfg["post"]["rgb_align"])
         tgt, used, left = combine_scales.choose(stacks, cfg)
         if tgt is None:
             continue
@@ -767,6 +781,9 @@ def stage_scales(results, combined, cfg, rep: Reporter, mode):
             if res.get("status") == "failed":
                 res["warnings"] = res.get("warnings", []) + [f"{crec['id']}: combining failed: {res.get('reason')}"]
                 res["status"] = "nothing"
+            elif res.get("status") == "nothing":
+                rep.info(f"{crec['id']}: {res.get('reason')}")
+                res["reason"] = None
             _capture_end(rep, crec, res, out)
             done.append((crec, res, out))
         except Exception as e:  # noqa: BLE001 - the stacks' own results are done: never fail the run
@@ -790,17 +807,21 @@ def frame_look(post_report, cfg, planet):
     else:
         par["strength"] = 0.0
     par["black"] = float(post_report.get("black_point") or 0.0)
+    if post_report.get("psf_sigma_px"):
+        par["blur"] = (post_report["psf_sigma_px"], post_report.get("psf_from"))
     if post_report.get("wb_target"):
         par["wb_target"] = post_report["wb_target"]
     return par
 
 
-def finish_frame(img, noise, scale, gear, cfg, planet, lossy, look=None):
+def finish_frame(img, noise, scale, gear, cfg, planet, lossy, look=None, shift_before=None):
     """A timelapse frame finished like a result's final.png (with `look`, the result's own finish:
-    frame_look), uncropped (the caller crops all alike)."""
+    frame_look), uncropped (the caller crops all alike). `shift_before`: the colour shifts already taken
+    out of the stacks."""
     final, _rep = post.process(img, None if noise is None else noise.copy(), planet_profile(cfg, planet), cfg, scale,
                                lambda *_a, **_k: None, lossy=lossy, planet=planet,
-                               params=frame_look(look, cfg, planet), optics=optics_of(gear, None), full_frame=True)
+                               params=frame_look(look, cfg, planet), full_frame=True,
+                               optics=dict(optics_of(gear, None), rgb_shift_before=shift_before))
     return final
 
 
@@ -809,7 +830,7 @@ def stage_derotate(results, combined, cfg, rep: Reporter, mode):
     the one-scale combined results'. Returns [(record, result, out)]."""
     done = []
     for g in derotate.candidates(combine_scales.units(results, combined), cfg):
-        stacks = combine_scales.measure(g)
+        stacks = combine_scales.measure(g, cfg["post"]["rgb_align"])
         tgt, used, left = derotate.choose(stacks, cfg)
         if tgt is None:
             continue
@@ -1093,7 +1114,9 @@ def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
     """What the finish needs from a gear record: the aperture (mm), the image scale ("/px at the
     stack's native scale), Saturn's ring tilt (deg), the year (for the planet's Hubble curve of that
     year), whether the setup has an ADC (None: no setup), and the planet's altitude at the capture's
-    middle with the site's elevation (dispersion.altitude; None without a time or a saved site)."""
+    middle with the site's elevation (dispersion.altitude; None without a time or a saved site, or with
+    the planet below the horizon: "below_horizon_deg" is then its altitude, and the time or the site is
+    wrong)."""
     g = gear or {}
     year = None
     if date:
@@ -1102,10 +1125,14 @@ def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
         except ValueError:
             year = None
     alt = dispersion.altitude(planet, start_utc, duration_s)
+    below = None
+    if alt and alt[0] < 0:
+        below, alt = alt[0], None
     return {"aperture_mm": g.get("aperture_mm"),
             "arcsec_px": g.get("measured_scale_arcsec_px") or g.get("expected_scale_arcsec_px"),
             "ring_tilt_deg": g.get("saturn_ring_tilt_deg"), "year": year, "adc": g.get("adc"),
-            "altitude_deg": alt[0] if alt else None, "elevation_m": alt[1] if alt else None}
+            "altitude_deg": alt[0] if alt else None, "elevation_m": alt[1] if alt else None,
+            "below_horizon_deg": below, "phase_deg": identify.phase_deg(planet, start_utc or date)}
 
 
 def finish_inputs(image_path):
@@ -1140,10 +1167,11 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
         planet = res["planet"]
     scale = float(lin.get("scale") or 1.0)
     measure_noise, estimated = _noise_for_finish(noise, a, prog)
+    optics = optics_of(res.get("gear"), res.get("start_utc") or res.get("date"), planet, res.get("start_utc"),
+                       res.get("duration_s"))
     final, rep = post.process(a, measure_noise, planet_profile(cfg, planet), cfg, scale, prog.log,
                               lossy=bool(lin.get("lossy")), planet=planet,
-                              optics=optics_of(res.get("gear"), res.get("start_utc") or res.get("date"), planet,
-                                               res.get("start_utc"), res.get("duration_s")))
+                              optics=dict(optics, rgb_shift_before=lin.get("rgb_shift_before")))
     if (rep.get("dispersion") or {}).get("warning"):
         prog.log(f"  dispersion: {rep['dispersion']['warning']}")
     rep["noise_image"] = noise is not None

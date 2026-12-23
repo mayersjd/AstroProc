@@ -172,8 +172,11 @@ def run(members, cfg, out, prog, write_outputs, reused=None, prev=None):
             return result
         used = np.asarray(sres["used"], int)
         per = np.bincount(pool.member_of[used], minlength=len(members))
-        result["combined"] = _combined_record(members, fsets, per, blur, sigma, win, cfg)
+        result["combined"] = _combined_record(members, fsets, per, blur, sigma, win, cfg, pool)
         result["stack"] = sinfo
+        for w in _unused(members, pool, per, np.asarray(sres["valid"], int)):
+            result["warnings"].append(w)
+            prog.log(f"    {w}")
         if int((per > 0).sum()) < 2:
             only = members[int(np.argmax(per))][0]["id"]
             result.update(status="nothing", reason=f"the frames used all came from one capture ({only}); "
@@ -224,10 +227,22 @@ def _combine_config(cfg: dict, members, fsets, blur: float) -> dict:
     return ccfg
 
 
-def _combined_record(members, fsets, per, blur: float, sigma: float, win, cfg: dict) -> dict:
-    """The result's "combined": the frames each capture gave, and the rotation blur and window allowed."""
+def _unused(members, pool, per, valid) -> list[str]:
+    """A warning for each capture that gave no frame, and why: they were outside the time the rotation
+    allows, or didn't look like the others."""
+    seen = np.bincount(pool.member_of[valid], minlength=len(members))
+    return [f"none of {m[0]['id']}'s frames were used: "
+            + ("the best frames within the time the planet's rotation allows are in the other captures" if seen[k]
+               else "they differ too much from the other captures' (size, brightness or shape)")
+            for k, m in enumerate(members) if not per[k]]
+
+
+def _combined_record(members, fsets, per, blur: float, sigma: float, win, cfg: dict, pool) -> dict:
+    """The result's "combined": the frames each capture gave, how they were scaled to one brightness and
+    weighted by their noise, and the rotation blur and window allowed."""
     return {
         "captures": [{"id": m[0]["id"], "frames_used": int(per[k]), "frames": int(fsets[k].n),
+                      "brightness_scale": round(float(pool.scale[k]), 3), "weight": round(float(pool.weight[k]), 3),
                       "output": m[1].get("output")} for k, m in enumerate(members)],
         "rotation_blur_allowed_px": round(blur, 2), "blur_sigma_px": round(sigma, 2),
         "max_rotation_blur": cfg["combine"]["max_rotation_blur"],
