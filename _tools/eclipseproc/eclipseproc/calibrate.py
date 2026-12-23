@@ -21,7 +21,6 @@ from __future__ import annotations
 import csv
 import json
 import math
-import os
 from concurrent.futures import as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,7 +32,9 @@ from astrocore.values import to_float as _to_float
 from scipy import ndimage
 
 from . import frames as _frames
+from .workers import count as worker_count
 from .workers import pool as worker_pool
+from .workers import sensor_pixels
 
 CAL_DIR = "calibration"
 
@@ -172,7 +173,7 @@ def run_calibrate(manifest: Path, out: Path, settings: dict, reporter=None) -> d
     jobs = plan_masters(rows, cs["max_frames"])
     if not jobs:
         rep.warning("no bias, dark or flat frames in the manifest; lights will use the camera black level")
-    workers = cs["workers"] or max(1, min(4, (os.cpu_count() or 2) - 1))
+    workers = worker_count("master", sensor_pixels(rows), cs["workers"], rep=rep) if jobs else 1
     entries: list[dict] = []
 
     def run_batch(batch: list[MasterJob], label: str):
@@ -181,7 +182,7 @@ def run_calibrate(manifest: Path, out: Path, settings: dict, reporter=None) -> d
             return
         bias_by_iso = {e["iso"]: e["file"] for e in entries if e["kind"] == "bias"}
         done = 0
-        with worker_pool(max_workers=workers) as pool:
+        with worker_pool(max_workers=min(workers, total)) as pool:
             futs = {pool.submit(_build_job, j, str(cal), cs["clip_sigma"],
                                 bias_by_iso.get(j.iso), cs["flat_min_level"]): (i, j) for i, j in enumerate(batch)}
             got: dict[int, object] = {}
