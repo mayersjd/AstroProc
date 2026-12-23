@@ -20,6 +20,7 @@ about its capture (camera, exposure, gain, filter, start time ...) for the gear 
 from __future__ import annotations
 
 import datetime as _dt
+import multiprocessing
 import os
 import re
 import struct
@@ -29,6 +30,7 @@ import cv2
 import numpy as np
 
 from .. import cvfiles as _cvfiles
+from .. import resources as _resources
 
 VIDEO_EXTS = {".ser", ".avi", ".mp4", ".mov", ".m4v", ".mkv", ".wmv"}
 STILL_EXTS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}     # read by OpenCV
@@ -240,12 +242,61 @@ class RawAviSource:
 
 
 # --------------------------------------------------------------------------- compressed video
+DECODE_THREADS = 8                  # that decode one video, at most
+DECODE_SHARE: int | None = None     # in a process that works on one of several captures (lucky.sidebyside): how many
+                                    # threads may decode its video
+_TURNS = {90: -1, 180: 2, 270: 1}   # a video's note to turn its frames (degrees clockwise) as np.rot90's k
+
+
+def decode_threads() -> int:
+    """How many threads decode a video. Captures processed side by side each get their share (DECODE_SHARE), and
+    any other worker process decodes on one: the others are busy already."""
+    if DECODE_SHARE is not None:
+        return max(1, min(DECODE_THREADS, DECODE_SHARE))
+    if multiprocessing.parent_process() is not None:
+        return 1
+    return min(DECODE_THREADS, _resources.cores_to_use())
+
+
+def _open_video(path, threads: int):
+    """The video opened by OpenCV, decoded on that many threads: OpenCV itself takes one. The frames are the same
+    for any number. Where that can't be asked for (another OpenCV, or a file FFmpeg doesn't read), as OpenCV opens it."""
+    prop = getattr(cv2, "CAP_PROP_N_THREADS", None)
+    if threads > 1 and prop is not None:
+        try:
+            cap = cv2.VideoCapture(str(path), cv2.CAP_FFMPEG, [prop, int(threads)])
+            if cap.isOpened():
+                return cap
+            cap.release()
+        except cv2.error:
+            pass
+    return cv2.VideoCapture(str(path))
+
+
+def _leave_unturned(cap) -> int:
+    """Have OpenCV hand a video's frames over as they were recorded, not turned as the file asks for (a phone held
+    upright): np.rot90's k that turns them, or 0 when there is nothing to turn or OpenCV can't leave it."""
+    try:
+        k = _TURNS.get(int(cap.get(cv2.CAP_PROP_ORIENTATION_META)), 0)
+        if k and cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 0) and not cap.get(cv2.CAP_PROP_ORIENTATION_AUTO):
+            return k
+    except (AttributeError, cv2.error):
+        pass
+    return 0
+
+
 class VideoSource:
-    """Any OpenCV/FFmpeg-decodable video (phone MP4/MOV, DSLR movies, compressed AVI)."""
+    """Any OpenCV/FFmpeg-decodable video (phone MP4/MOV, DSLR movies, compressed AVI).
+
+    turned_views: for a tool that needs only a small part of each frame. The frames of a video that asks to be
+    turned are then views of the frames as recorded (np.rot90), with the same shape and values: turning every whole
+    frame takes longer than decoding it. A part of one has to be copied (np.ascontiguousarray) before OpenCV works
+    on it. threads: that decode it (decode_threads())."""
     kind = "video"
 
-    def __init__(self, path):
+    def __init__(self, path, turned_views=False, threads=None):
         self.path = Path(path)
+        self.turned_views, self.threads = turned_views, threads
         cap = cv2.VideoCapture(str(self.path))
         if not cap.isOpened():
             raise ValueError(f"cannot open video {path}")
@@ -271,7 +322,8 @@ class VideoSource:
     def iter_frames(self, indices=None):
         want = None if indices is None else set(int(i) for i in indices)
         last = None if want is None else (max(want) if want else -1)
-        cap = cv2.VideoCapture(str(self.path))
+        cap = _open_video(self.path, self.threads or decode_threads())
+        turn = _leave_unturned(cap) if self.turned_views else 0
         i = 0
         try:
             while True:
@@ -285,7 +337,7 @@ class VideoSource:
                 ok, fr = cap.read()
                 if not ok:
                     break
-                yield i, fr
+                yield i, (np.rot90(fr, turn) if turn else fr)
                 i += 1
         finally:
             cap.release()
@@ -859,13 +911,13 @@ def cut_short(src) -> str | None:
     return None
 
 
-def _open_sequence(paths: list, bayer_hint):
+def _open_sequence(paths: list, bayer_hint, **video):
     """A list of paths opened as one capture: a sequence of one kind, or a list holding one video."""
     if not paths:
         raise ValueError("no files to open")
     kinds = {_kind_of(p.suffix.lower()) for p in paths}
     if kinds == {"video"} and len(paths) == 1:
-        return _open_file(paths[0], bayer_hint)
+        return _open_file(paths[0], bayer_hint, **video)
     if len(kinds) > 1:
         raise ValueError("cannot combine " + " and ".join(sorted(k or "unknown files" for k in kinds))
                          + " in one capture")
@@ -884,8 +936,8 @@ def _sequence_of(kind, paths: list):
                      else "a capture is one video; open them one at a time")
 
 
-def _open_file(p: Path, bayer_hint):
-    """One file opened as a capture, by its extension."""
+def _open_file(p: Path, bayer_hint, **video):
+    """One file opened as a capture, by its extension. video: VideoSource's options."""
     ext = p.suffix.lower()
     if ext == ".ser":
         return SerSource(p, bayer_override=None)
@@ -893,10 +945,10 @@ def _open_file(p: Path, bayer_hint):
         try:
             return RawAviSource(p, bayer=bayer_hint)
         except Exception:
-            return VideoSource(p)
+            return VideoSource(p, **video)
     kind = _kind_of(ext)
     if kind == "video":
-        return VideoSource(p)
+        return VideoSource(p, **video)
     if kind == "raw":
         return RawSource([p])
     if kind == "fits":
@@ -906,9 +958,10 @@ def _open_file(p: Path, bayer_hint):
     raise ValueError(f"unsupported file type: {p}")
 
 
-def open_source(path_or_paths, bayer_hint=None):
+def open_source(path_or_paths, bayer_hint=None, **video):
     """Open a capture. A list of paths is a sequence (a burst) of one kind: images, camera raw files
-    or FITS files; a list holding one video is that video. Mixed kinds are refused."""
+    or FITS files; a list holding one video is that video. Mixed kinds are refused. video: how a compressed
+    video is read (VideoSource's turned_views and threads); the other kinds don't need it."""
     if isinstance(path_or_paths, (list, tuple)):
-        return _open_sequence([Path(p) for p in path_or_paths], bayer_hint)
-    return _open_file(Path(path_or_paths), bayer_hint)
+        return _open_sequence([Path(p) for p in path_or_paths], bayer_hint, **video)
+    return _open_file(Path(path_or_paths), bayer_hint, **video)
