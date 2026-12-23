@@ -1,15 +1,41 @@
 # Changelog
 
-## 1.36.1
+## 1.37.1
 
 - The lucky-imaging stacker's accumulation is split into smaller functions; stacks and noise images are unchanged (#104).
 
-## 1.36.0
+## 1.37.0
 
 - The gear check's record has one layout for every tool, `astrocore.gearrecord` (format 1): the run's choice,
 confirmation, pause and mismatches, and a group per setup worked out (deepskyproc's light groups, or "all
 frames"). `gear.json` and the lucky-imaging tools' "gear" in `session.json` and `report.json` are written in it,
 and a record of the older shapes is read the same (#335).
+
+## 1.36.0
+
+- **The finish leaves no black and white dots in the sky** (deepskyproc, cometproc). Every finished
+  picture changes, the linear files too. Two steps made the dots together:
+  - **Noise reduction** kept each pixel by its own strength, so the noise's own extremes stayed. The three
+    finest detail scales now go by the strength of each pixel's neighbourhood: noise is alone, a star isn't.
+  - **The clean sky** took the bright ones for stars and left the sky around them as it was. A small bright
+    spot now counts as a star only when it also stands out in the picture before noise reduction.
+
+  The step that gives each star one colour now also judges stars by the noise from before noise reduction, so
+  it colours fewer leftovers of the noise and misses fewer stars.
+
+  On synthetic noise, the pixels that stand out fall from 1.7 % to under 0.1 %, and stars from 6 times the
+  pixel noise keep more of their light. Fainter ones, about as strong as the noise itself, fade into the
+  sky more than before.
+- Session health no longer reads a refocus interval, or a jump in focus, into a few frames whose star
+  sizes only scatter. The fewer the frames, the clearer a change must be to count. A group of ten
+  scattered frames used to get a made-up interval about one time in five.
+- **The finish gives every star one clean colour, in rich fields too** (deepskyproc, cometproc). Small stars
+  could keep green, cyan or purple edges, for three reasons:
+  - only the 3,000 brightest were coloured. The limit is now 20,000, and the finish says when there are more;
+  - stars that touch were taken for one. They are now told apart;
+  - the glow of a bright star hid the faint ones around it.
+
+  Star reduction works from the same list, so it reaches these stars as well.
 
 ## 1.35.0
 
