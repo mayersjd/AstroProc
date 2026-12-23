@@ -192,9 +192,8 @@ def _stack_maps(res: dict, frames: list[dict], work: Path, out_dir: Path) -> tup
     # no unsaturated value anywhere: the brightest valid value (star and comet cores show white);
     # only left out (masked), never saturated: a hole, filled in the finish stage
     hole = covered & ~have & (sat_w <= 0)
-    fill = np.percentile(stack[have], 99.99, axis=0) if have.any() else np.zeros(3, np.float32)
     sat_all = covered & ~have & ~hole
-    stack[sat_all] = np.maximum(stack[sat_all], fill)          # in place: no second copy of the stack
+    _dstack.fill_clipped(stack, have, sat_all)
     stack[~covered | hole] = 0.0
     rej_frac = np.where(n > 0, nrej / np.maximum(n, 1), 0).astype(np.float32)
     del n, nrej
