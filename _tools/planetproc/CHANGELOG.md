@@ -1,5 +1,11 @@
 # planetproc changelog
 
+## 1.16.0
+
+- **A capture's "gear" in `report.json` and `session.json` has one layout shared by every tool** ([#335](https://github.com/mayersjd/AstroProc/issues/335)):
+the run's choice and confirmation at the top, and the capture's setup and measurements under "groups" as "all frames". The
+keys it had before are still written where they were, and earlier runs are read the same. Results are unchanged.
+
 ## 1.15.0
 
 - **Fix** ([#978](https://github.com/mayersjd/AstroProc/issues/978)): results across image scales and derotated ones find how the camera was turned between captures (it often is when a Barlow goes in) and turn the stacks to match, instead of blending belts at two angles. The scale between them is measured from the planet's detail too. A stack that can't be lined up is left out and named in the warnings, where it was blended before; with nothing left to combine there is no such result. `report.json` gives each stack's turn and how well it matches.

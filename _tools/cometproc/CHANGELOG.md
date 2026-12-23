@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.0
+
+- Measuring the comet's centre (its sub-pixel peak and the coma's radii) is split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.
+- **`gear.json`, and the "gear" in `session.json`, have one layout shared by every tool** ([#335](https://github.com/mayersjd/AstroProc/issues/335)):
+the run's choice and confirmation at the top, and each setup under "groups". The keys they had before are still
+written where they were, and earlier runs are read the same. Results are unchanged.
+
 ## 0.31.1
 
 - Clipped stars no longer get a dark hole in their middle in fields with few bright stars (shared with deepskyproc).

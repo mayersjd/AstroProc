@@ -2,6 +2,32 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.20.0
+
+- **`gear.json`, and the "gear" in `session.json`, have one layout shared by every tool** ([#335](https://github.com/mayersjd/AstroProc/issues/335)):
+the run's choice and confirmation at the top, and each setup under "groups". The keys they had before are still
+written where they were, and earlier runs are read the same. Results are unchanged.
+- **Fix** ([#1026](https://github.com/mayersjd/AstroProc/issues/1026)): the timelapse no longer leaves out the diamond-ring photographs of an eclipse taken through a
+short lens. Their Moon fits were refused for being half a pixel large, which on a Moon 30 px across is over the 2 % allowed; up to 1.5 px
+is now accepted. **Results change:** the timelapse videos when the Moon is under 150 px across in the reduced picture its fit uses
+(about 1,000 px wide). Run again from the timelapse stage. Larger Moons are unchanged.
+- The calibrate stage, the timelapse's video writing and partial-phase stacks, and the HDR stage's frame preparation, run stacking, exposure factors and merge are split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.
+- The HDR rendering's earthshine and looks, the lunar eclipse's frame measuring, moments and picks, and the phase composite's phases, centre image and report are split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.
+- The site from GPS, the gear check's focal lengths, the command line's start, the ring of fire and Baily's beads, the inventory's eclipse type and summary, the lunar focal lengths and the alignment's Moon track are split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.
+- **The HDR corona through a short lens** ([#318](https://github.com/mayersjd/AstroProc/issues/318)). With the Moon about 60 px across, the HDR stage now accepts its
+Moon fits: a fit's limb points may scatter by up to 0.6 px (before, by 2 % of the radius, a third of a pixel at this size, so on the
+synthetic eclipse 23 of 45 frames were left without a fit; now 5 are), and a fit's radius may differ from the set's by
+0.3 px (before, 1 %). The corona comes out within 3 % of the truth from the Moon's edge outward.
+**Results change:** the HDR pictures, and what is made from them, when the Moon is less than 60 px across in the reduced
+picture its fit uses (about 240 px across on an 18-megapixel camera). Run again from the HDR stage. Larger Moons are unchanged.
+- **The timelapse through a short lens** ([#318](https://github.com/mayersjd/AstroProc/issues/318)). With the Sun 60 px across, the timelapse drew a second, darker Moon
+edge inside the crescent: its Moon path followed the partial stacks' Moon fits, which on a small, blurred disc are off by a
+fraction of a pixel that the video enlarges five times. When the video enlarges the photographs more than twice, the
+Moon is now placed by the ephemeris alone (with the composite's clock and camera angle), and the run says so. The video also draws a small
+Sun at most 2.5 times its size, as the composites do. `report.json` gives the Sun's radius in the video (`sun_radius_px`).
+**Results change:** the videos of an eclipse whose Sun is enlarged more than twice in them. Run again from the
+timelapse stage. Others are unchanged.
+
 ## 1.19.1
 
 - Faintly exposed flats no longer tint the pictures red (a fix in astrocore's flats).

@@ -1,1 +1,0 @@
-The HDR rendering's earthshine and looks, the lunar eclipse's frame measuring, moments and picks, and the phase composite's phases, centre image and report are split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.
