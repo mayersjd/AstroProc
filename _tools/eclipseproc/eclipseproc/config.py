@@ -138,7 +138,7 @@ DEFAULTS: dict = {
         "fps": 24,
         "partial_seconds": 24,        # smooth version: video seconds for the partial phases (both sides)
         "totality_seconds": 12,       # video seconds from shortly before second to after third contact
-        "totality_pad_s": 20,         # ...starting/ending this many seconds of eclipse outside totality
+        "totality_pad_s": 20,         # annular: that section starts/ends this many seconds outside annularity
         "realtime_partial_speed": 60,   # realtime version: how many times faster the partial phases run; 1 = real time
         "realtime_pad_s": 60,         # ...with real time from this many seconds before totality to as long after
         "step_hold_frames": 3,        # stepping version: video frames per short stack
@@ -279,7 +279,7 @@ HELP: dict = {
     "timelapse.fps": "Video frames per second.",
     "timelapse.partial_seconds": "Smooth version: video seconds for the partial phases (both sides together).",
     "timelapse.totality_seconds": "Video seconds from shortly before second contact to shortly after third (totality, or the ring of fire).",
-    "timelapse.totality_pad_s": "Totality section starts and ends this many seconds of eclipse outside totality.",
+    "timelapse.totality_pad_s": "Annular eclipse: the ring's section starts and ends this many seconds of eclipse outside annularity. A total eclipse's section starts and ends with its photographs.",
     "timelapse.realtime_partial_speed": "Realtime version: the partial phases run this many times faster than they happened. 1 shows the whole eclipse in real time (over two hours).",
     "timelapse.realtime_pad_s": "Realtime version: real time starts this many seconds before second contact and ends as long after third.",
     "timelapse.step_hold_frames": "Stepping version: video frames each short stack is shown.",

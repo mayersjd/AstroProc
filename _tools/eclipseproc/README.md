@@ -378,7 +378,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `timelapse.fps` | `24` | Video frames per second. |
 | `timelapse.partial_seconds` | `24` | Smooth version: video seconds for the partial phases (both sides together). |
 | `timelapse.totality_seconds` | `12` | Video seconds from shortly before second contact to shortly after third (totality, or the ring of fire). |
-| `timelapse.totality_pad_s` | `20` | Totality section starts and ends this many seconds of eclipse outside totality. |
+| `timelapse.totality_pad_s` | `20` | Annular eclipse: the ring's section starts and ends this many seconds of eclipse outside annularity. A total eclipse's section starts and ends with its photographs. |
 | `timelapse.realtime_partial_speed` | `60` | Realtime version: the partial phases run this many times faster than they happened. 1 shows the whole eclipse in real time (over two hours). |
 | `timelapse.realtime_pad_s` | `60` | Realtime version: real time starts this many seconds before second contact and ends as long after third. |
 | `timelapse.step_hold_frames` | `3` | Stepping version: video frames each short stack is shown. |
