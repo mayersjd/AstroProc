@@ -105,8 +105,8 @@
 }
 
 @misc{astrocore-focus-step,
-  text = {Code: [`astrocore/focus.py, step`](pin:astrocore/focus.py#step) and [`analyse`](pin:astrocore/focus.py#analyse); [`astrocore/health.py, _night_trends`](pin:astrocore/health.py#_night_trends). Tests: [`astrocore/tests/test_focus.py, test_a_jump_is_not_a_drift`](pin:astrocore/tests/test_focus.py#test_a_jump_is_not_a_drift), [`test_a_drift_with_a_jump_keeps_its_rate`](pin:astrocore/tests/test_focus.py#test_a_drift_with_a_jump_keeps_its_rate) and [`test_health_marks_the_haze`](pin:astrocore/tests/test_focus.py#test_health_marks_the_haze).},
-  commit = {c69ee59420585c128b768ddccec7a87015601993},
+  text = {Code: [`astrocore/focus.py, step`](pin:astrocore/focus.py#step), [`_trend`](pin:astrocore/focus.py#_trend) and [`analyse`](pin:astrocore/focus.py#analyse); [`astrocore/health.py, _night_trends`](pin:astrocore/health.py#_night_trends). Tests: [`astrocore/tests/test_focus.py, test_a_jump_is_not_a_drift`](pin:astrocore/tests/test_focus.py#test_a_jump_is_not_a_drift), [`test_a_drift_with_a_jump_keeps_its_rate`](pin:astrocore/tests/test_focus.py#test_a_drift_with_a_jump_keeps_its_rate), [`test_scatter_in_a_short_group_is_neither_a_jump_nor_a_drift`](pin:astrocore/tests/test_focus.py#test_scatter_in_a_short_group_is_neither_a_jump_nor_a_drift), [`test_a_clear_change_shows_in_a_short_group`](pin:astrocore/tests/test_focus.py#test_a_clear_change_shows_in_a_short_group) and [`test_health_marks_the_haze`](pin:astrocore/tests/test_focus.py#test_health_marks_the_haze).},
+  commit = {6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7},
 }
 
 @misc{astrocore-advisor-soft,
@@ -447,8 +447,8 @@
 }
 
 @misc{astrocore-finish-clean_background,
-  text = {Code: [`astrocore/finish.py, clean_background`](pin:astrocore/finish.py#clean_background).},
-  commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
+  text = {Code: [`astrocore/finish.py, clean_background`](pin:astrocore/finish.py#clean_background) and [`_real_small_things`](pin:astrocore/finish.py#_real_small_things). Tests: [`astrocore/tests/test_finish_clean.py, test_clean_background_smooths_sky_only`](pin:astrocore/tests/test_finish_clean.py#test_clean_background_smooths_sky_only), [`test_pure_noise_leaves_no_dots_and_counts_as_sky`](pin:astrocore/tests/test_finish_clean.py#test_pure_noise_leaves_no_dots_and_counts_as_sky), [`test_faint_stars_outlive_the_noise`](pin:astrocore/tests/test_finish_clean.py#test_faint_stars_outlive_the_noise) and [`test_stars_are_judged_by_the_noise_from_before`](pin:astrocore/tests/test_finish_clean.py#test_stars_are_judged_by_the_noise_from_before).},
+  commit = {6766bf638f98a6c2fb55583008af96c7de9dcc0f},
 }
 
 @misc{astrocore-finish-deband,
@@ -457,8 +457,8 @@
 }
 
 @misc{astrocore-finish-denoise_builtin,
-  text = {Code: [`astrocore/finish.py, denoise_builtin`](pin:astrocore/finish.py#denoise_builtin).},
-  commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
+  text = {Code: [`astrocore/finish.py, denoise_builtin`](pin:astrocore/finish.py#denoise_builtin), [`_shrink_brightness`](pin:astrocore/finish.py#_shrink_brightness) and [`_keep_by_neighbours`](pin:astrocore/finish.py#_keep_by_neighbours). Tests: [`astrocore/tests/test_finish_clean.py, test_a_lone_pixel_goes_and_a_star_stays`](pin:astrocore/tests/test_finish_clean.py#test_a_lone_pixel_goes_and_a_star_stays) and [`test_faint_stars_outlive_the_noise`](pin:astrocore/tests/test_finish_clean.py#test_faint_stars_outlive_the_noise).},
+  commit = {6766bf638f98a6c2fb55583008af96c7de9dcc0f},
 }
 
 @misc{astrocore-finish-find_graxpert,
@@ -949,6 +949,11 @@
 @misc{astrocore-stack-wts,
   text = {Code: [`astrocore/stack.py, the weights`](pin:astrocore/stack.py#wts).},
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
+}
+
+@misc{astrocore-starcolour-measure_stars,
+  text = {Code: [`astrocore/starcolour.py, measure_stars`](pin:astrocore/starcolour.py#measure_stars) and [`_glow`](pin:astrocore/starcolour.py#_glow); [`astrocore/stars.py, _split_patches`](pin:astrocore/stars.py#_split_patches). Tests: [`astrocore/tests/test_finish_clean.py, test_stars_past_three_thousand_get_their_colour`](pin:astrocore/tests/test_finish_clean.py#test_stars_past_three_thousand_get_their_colour), [`test_a_star_beside_a_brighter_one_gets_its_colour`](pin:astrocore/tests/test_finish_clean.py#test_a_star_beside_a_brighter_one_gets_its_colour) and [`test_an_out_of_focus_star_stays_one`](pin:astrocore/tests/test_finish_clean.py#test_an_out_of_focus_star_stays_one).},
+  commit = {855a30f23abfbcf9951c54f61289b758d3427ec5},
 }
 
 @misc{astrocore-starcolour-recolour_stars,

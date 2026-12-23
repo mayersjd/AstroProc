@@ -107,12 +107,49 @@ def _detect_noise(res: np.ndarray, valid: np.ndarray | None, noise_in_valid: boo
     return robust_noise(res)
 
 
+SPLIT_APART = 0.7           # peaks of one patch are different stars when this many star widths apart ...
+SPLIT_DEEP = 0.75           # ... and the ring one star width out is below this share of the peak
+
+
+def _split_patches(sm: np.ndarray, mask: np.ndarray, lab: np.ndarray, n: int, fwhm: float,
+                   least: float) -> tuple[np.ndarray, int]:
+    """The patches lab (1..n) of `mask`, those with several stars divided: each pixel goes to the nearest peak of its
+    own patch. A peak is the highest within SPLIT_APART x fwhm (so an out-of-focus star, a ring of peaks, stays
+    one), and stands clear of the ring around it (SPLIT_DEEP, and by `least`, the detection threshold). A patch
+    without such a peak stays as it was. Returns the new labels and their number."""
+    r, far = max(1, int(round(SPLIT_APART * fwhm))), max(2, int(round(fwhm)))
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    top = (sm == ndimage.maximum_filter(sm, footprint=np.hypot(yy, xx) <= r + 0.3)) & mask
+    yy, xx = np.mgrid[-far:far + 1, -far:far + 1]
+    ring = np.abs(np.hypot(yy, xx) - far) < 0.6
+    # (the ring's median, not its mean: a much brighter star on one side of it doesn't count)
+    around = np.zeros(sm.shape, np.float32)
+    ys, xs = np.nonzero(top)
+    oy, ox = np.nonzero(ring)
+    if len(ys):
+        around[ys, xs] = np.median(sm[np.clip(ys[:, None] + oy - far, 0, sm.shape[0] - 1),
+                                      np.clip(xs[:, None] + ox - far, 0, sm.shape[1] - 1)], axis=1)
+    top &= (around < SPLIT_DEEP * sm) & (sm - around > least)
+    peaks, m = ndimage.label(top, structure=np.ones((3, 3)))
+    if m == 0:
+        return lab, n
+    divided = np.zeros(n + 1, bool)
+    divided[lab[top]] = True
+    where = tuple(ndimage.distance_transform_edt(peaks == 0, return_distances=False, return_indices=True))
+    out = np.where(divided[lab] & (lab[where] == lab), peaks[where], 0)
+    whole = np.flatnonzero(~divided[1:]) + 1
+    number = np.zeros(n + 1, out.dtype)
+    number[whole] = m + 1 + np.arange(len(whole))
+    out += number[lab]
+    return out, m + len(whole)
+
+
 def _measure_star(k: int, sl, lab: np.ndarray, sm: np.ndarray, res: np.ndarray, area: float,
                   shape: tuple[int, int], border: int, noise: float, raw_level: np.ndarray | None,
-                  saturation: float | None) -> tuple | None:
+                  saturation: float | None, alone: bool = False) -> tuple | None:
     """detect's measurement of candidate k (its slice sl in the labels lab): (x, y, flux, peak in
     noise units, fwhm, elongation, saturated), or None when it is too near the border, too faint,
-    has no shape or is narrower than a pixel."""
+    has no shape or is narrower than a pixel. alone: leave out the light of the other candidates near it."""
     if sl is None:
         return None
     h, w = shape
@@ -124,6 +161,9 @@ def _measure_star(k: int, sl, lab: np.ndarray, sm: np.ndarray, res: np.ndarray, 
     if px < border + r or py < border + r or px >= w - border - r or py >= h - border - r:
         return None
     cut = res[py - r:py + r + 1, px - r:px + r + 1]
+    if alone:
+        near = lab[py - r:py + r + 1, px - r:px + r + 1]
+        cut = np.where((near != 0) & (near != k), 0.0, cut)
     pk = float(ndimage.median_filter(cut, size=3)[r, r])
     if pk <= 3 * noise:
         return None
@@ -142,8 +182,13 @@ def _measure_star(k: int, sl, lab: np.ndarray, sm: np.ndarray, res: np.ndarray, 
 def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation: float | None = None,
            raw_level: np.ndarray | None = None, border: int = 6, max_area: int = 1500,
            bg: np.ndarray | None = None, valid: np.ndarray | None = None,
-           noise_in_valid: bool = False) -> dict:
+           noise_in_valid: bool = False, noise: float | None = None, split: float = 0.0) -> dict:
     """Find stars in a single-channel image.
+
+    split: the stars' width (FWHM, px): stars that touch are told apart and each measured without its neighbours
+    (_split_patches). 0 = a patch of touching stars counts as one, at its brightest.
+
+    noise: the noise to judge the stars by; None = measured in img (a picture smoothed since has too little).
 
     noise_in_valid: measure the noise inside `valid` only (else over the whole image, with
     zeros outside `valid`, which underestimates it when much of the image is outside).
@@ -160,7 +205,8 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     res = img - bg
     if valid is not None:
         res = np.where(valid, res, 0.0)
-    noise = _detect_noise(res, valid, noise_in_valid)
+    if noise is None:
+        noise = _detect_noise(res, valid, noise_in_valid)
     # Detect on a 3x3 median (hot pixels and cosmic rays vanish), smoothed by a
     # Gaussian. Smoothing correlates the noise, so its level is computed, not measured:
     # white noise through a Gaussian of sigma s keeps 1 / (2 sqrt(pi) s) of its std.
@@ -175,6 +221,8 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     lab, n = ndimage.label(mask, structure=np.ones((3, 3)))
     if n == 0:
         return empty
+    if split:
+        lab, n = _split_patches(sm, mask, lab, n, split, sigma * noise_s)
     idx = np.arange(1, n + 1)
     area = ndimage.sum(mask, lab, idx)
     peaks = ndimage.maximum(sm, lab, idx)
@@ -186,7 +234,7 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     for k in cand:
         tried += 1
         row = _measure_star(k, objs[k - 1], lab, sm, res, area[k - 1], (h, w), border, noise,
-                            raw_level, saturation)
+                            raw_level, saturation, bool(split))
         if row is None:
             continue
         rows.append(row)
