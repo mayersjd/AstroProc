@@ -1815,7 +1815,7 @@ def _render_geometry(frames_in, prepared, pt_out, r_guess, s_, sol) -> dict:
     return geo
 
 
-def _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared, r_guess, rad,
+def _render_outputs(b, cal, clock, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared, r_guess, rad,
                     rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency, valid, work):
     """Step 5: the renderings and the report."""
     from . import render
@@ -1826,7 +1826,8 @@ def _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, ge
                                                 "cal_dir": cal, "full": full, "shape": shape,
                                                 "pt_out": (s_, o_)},
                                 contacts_src={"runs": group_runs(rows, "contact"), "cal_dir": cal,
-                                              "full": full, "b": b, "r_guess": r_guess, "s_o": (s_, o_)})
+                                              "full": full, "b": b, "r_guess": r_guess, "s_o": (s_, o_),
+                                              "clock": clock})
 
     diag = []
     for f in frames_in:
@@ -1947,6 +1948,7 @@ def moon_libration(summary: dict, settings: dict) -> tuple[float, float] | None:
 def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     from astrocore.events import Reporter
 
+    from .composite import contact_clock
     rep = reporter or Reporter("eclipseproc")
     hs = settings["hdr"]
     out = session_out / HDR_DIR
@@ -1992,7 +1994,7 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     geo["libration"] = moon_libration(summary_inv, settings)
     if hs.get("moon_disk", "moon") != "moon" and not geo["r_sun"]:
         rep.warning("the Sun's size isn't known (no plate scale or date), so the black Moon keeps its own size")
-    report = _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared,
-                             r_guess, rad, rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency,
+    report = _render_outputs(b, cal, contact_clock(rows, settings), dyn, edge_check, ef, frames_in, full, gain_stats,
+                             geo, hs, lin, o_, out, prepared, r_guess, rad, rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency,
                              valid, work)
     return report

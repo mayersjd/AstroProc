@@ -4,12 +4,15 @@ exposures.
 
   * every frame's tile is cut out round its Moon, within 2 % of the tile's width of its middle (#1069);
   * the clipped middle of the ring is white, also with brighter pixels beside it (#1070);
+  * the times on the tiles are the site's local time, within a second, from a camera clock 10 min 41 s fast; with
+    no site, or one where the eclipse wasn't total, they are the camera's (#1071);
   * a tile that reaches past the frame's edge keeps its size and its Moon in the middle, black beyond the frame.
 
 Run from the eclipseproc folder:  python tests/contact_pictures_check.py
 """
 from __future__ import annotations
 
+import datetime as dt
 import io
 import math
 import sys
@@ -24,8 +27,10 @@ import _testenv  # noqa: E402,F401  (no shared gear file)
 import contact_place_check as scenes  # noqa: E402
 import eclipseproc  # noqa: E402,F401  (finds astrocore)
 from astrocore import cvfiles  # noqa: E402
+from astrocore import sunmoon as ephem  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 from eclipseproc import hdr, render  # noqa: E402
+from eclipseproc.composite import contact_clock  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
 
 CLIP = 13000.0
@@ -87,6 +92,20 @@ def main() -> int:
     inside = tile[np.hypot(x + x0 - cx, y + y0 - cy) < 0.8 * r_clip]
     print(f"the clipped ring: {inside.min():.3f} at its darkest (1 = white)")
     assert inside.min() > 0.99, inside.min()
+    # the clock: totality at Dallas in camera time (CDT, 641 s fast)
+    con = ephem.contacts(dt.datetime(2024, 4, 8, 17, 0, tzinfo=dt.timezone.utc), 32.7767, -96.7970, 131.0, hours=6)
+    fast = dt.timedelta(seconds=641)
+    cam = lambda t: (t - dt.timedelta(hours=5) + fast).replace(tzinfo=None).isoformat(timespec="milliseconds")  # noqa: E731
+    tot = [{"cls": "totality", "timestamp": cam(con["C2"] + (con["C3"] - con["C2"]) * f)} for f in np.linspace(0.05, 0.95, 9)]
+    for lat, lon, known in ((32.7767, -96.7970, True), (25.7617, -80.1918, False), (None, None, False)):
+        clock = contact_clock(tot, load_config(overrides={"general": {"site_lat": lat, "site_lon": lon}}))
+        assert (clock is not None) == known, (lat, clock)
+        shown = render._tile_time({"timestamp": cam(con["C2"])}, clock)
+        want = con["C2"] - dt.timedelta(hours=5) + (dt.timedelta(0) if known else fast)
+        off = abs((dt.datetime.strptime(shown, "%H:%M:%S") - dt.datetime.strptime(want.strftime("%H:%M:%S"),
+                                                                                 "%H:%M:%S")).total_seconds())
+        print(f"second contact on a tile: {shown}, {off:.0f} s from {('the camera', 'local')[known]} time")
+        assert off <= 1, (shown, want)
     with tempfile.TemporaryDirectory() as td:
         out = render.render_contacts(src, np.ones(3), hs, Path(td), 1e9, Reporter("t", stream_human=io.StringIO()))
         (label, files), = out.items()
