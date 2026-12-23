@@ -807,6 +807,8 @@ def frame_look(post_report, cfg, planet):
     else:
         par["strength"] = 0.0
     par["black"] = float(post_report.get("black_point") or 0.0)
+    if post_report.get("psf_sigma_px"):
+        par["blur"] = (post_report["psf_sigma_px"], post_report.get("psf_from"))
     if post_report.get("wb_target"):
         par["wb_target"] = post_report["wb_target"]
     return par
@@ -1130,7 +1132,7 @@ def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
             "arcsec_px": g.get("measured_scale_arcsec_px") or g.get("expected_scale_arcsec_px"),
             "ring_tilt_deg": g.get("saturn_ring_tilt_deg"), "year": year, "adc": g.get("adc"),
             "altitude_deg": alt[0] if alt else None, "elevation_m": alt[1] if alt else None,
-            "below_horizon_deg": below}
+            "below_horizon_deg": below, "phase_deg": identify.phase_deg(planet, start_utc or date)}
 
 
 def finish_inputs(image_path):

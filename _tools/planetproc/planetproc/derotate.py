@@ -95,20 +95,13 @@ def fit_globe(g: dict, img, planet: str, when: float) -> dict:
     phase, no fit) the outline stays, and the limb darkening is measured in rings, without a blur."""
     fit = None
     lum = img.mean(axis=2) if img.ndim == 3 else img
-    if planet != "Saturn" and _phase_deg(planet, when) < MAX_PHASE:
+    phase = identify.phase_deg(planet, dt.datetime.fromtimestamp(when, dt.timezone.utc)) or 0.0
+    if planet != "Saturn" and phase < MAX_PHASE:
         fit = gearcheck.fit_disc(lum, g["q"])
     if fit is None:
         # with the outline's axis (on a round disc any: mu doesn't depend on it)
         return dict(g, blur=0.0, limb_k=limb_darkening(img, g, (-g["long_axis_deg"] + 90.0) % 360.0))
     return dict(g, R=0.5 * fit["diameter_px"], blur=fit["blur_sigma_px"], limb_k=fit["limb_k"])
-
-
-def _phase_deg(planet: str, when: float) -> float:
-    """The planet's phase angle (deg; 0: fully lit), 0 when it isn't known."""
-    try:
-        return float(identify.sky(planet, dt.datetime.fromtimestamp(when, dt.timezone.utc))["phase_angle"])
-    except (KeyError, ValueError):               # an unknown planet
-        return 0.0
 
 
 def pole_candidates(g: dict, planet: str) -> list[float]:
