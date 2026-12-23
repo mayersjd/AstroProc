@@ -59,6 +59,7 @@ class QueueController(QObject):
         self.auto = False                    # keep starting queued jobs
         self.stop_long_stages = False        # AstroProc settings: stop a stage that runs far longer than usual
         self._one_shot: str | None = None    # id of a job started with "Run now" while the queue is stopped
+        self._closed = False                 # AstroProc is quitting: nothing more starts (#941)
         self._bridge = _Bridge()
         self._bridge.event.connect(self._on_event)
         self._bridge.text.connect(self._on_text)
@@ -225,7 +226,7 @@ class QueueController(QObject):
 
     # ---------------------------------------------------------------- running
     def _maybe_next(self) -> None:
-        if self.current and self.current.running:
+        if self._closed or (self.current and self.current.running):
             return
         nxt = None
         if self._one_shot:
@@ -346,6 +347,9 @@ class QueueController(QObject):
         return new
 
     def shutdown(self) -> None:
+        """AstroProc is quitting: the running run is stopped and nothing more starts, not even when the stopped
+        run's end reaches the window after it closed (#941). The queue is saved as it stands."""
+        self._closed = True
         if self.current and self.current.running:
             self.current.cancel()
             self.current.wait(10)

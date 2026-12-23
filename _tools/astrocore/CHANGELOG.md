@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.43.0
+
+- **One layout for the gear check's record** ([#335](https://github.com/mayersjd/AstroProc/issues/335)): `astrocore.gearrecord`, format 1, for every tool. The
+run's choice, confirmation, pause and mismatches are at the top, with a group for each setup worked out (deepskyproc's
+light groups, or "all frames"). `gear.json`, and the "gear" in `session.json` and `report.json`, are written in it. The
+keys they had before are still written where they were, so scripts that read them go on working, and records of
+earlier runs are read the same. Results are unchanged.
+- The lucky-imaging stacker's accumulation is split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.
+- Stacking a group, measuring the sensor's fixed pattern and the Bayer drizzle's sums are split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.
+
 ## 1.42.0
 
 - **No more dark bands beside bright stars** (deepskyproc). The correction of each frame's row banding counted a

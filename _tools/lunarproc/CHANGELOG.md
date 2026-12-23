@@ -1,5 +1,11 @@
 # lunarproc changelog
 
+## 0.9.0
+
+- **A capture's "gear" in `report.json` and `session.json` has one layout shared by every tool** ([#335](https://github.com/mayersjd/AstroProc/issues/335)):
+the run's choice and confirmation at the top, and the capture's setup and measurements under "groups" as "all frames". The
+keys it had before are still written where they were, and earlier runs are read the same. Results are unchanged.
+
 ## 0.8.0
 
 - **Several captures are processed at the same time** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): as many as the

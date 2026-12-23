@@ -1,5 +1,17 @@
 # solarproc changelog
 
+## 0.9.0
+
+- The sunspot report's group entries are built in a function of their own ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.
+- **A time-lapse of the Sun's rotation, across days** ([#323](https://github.com/mayersjd/AstroProc/issues/323)): after a run, whole-disc captures on several days through
+the same filter and camera, turned to the Sun's north (`finish.orientation` solar), one a day (the day's middle capture), become a
+`rotation_processed-*` folder beside the date folders, with `timelapse.gif`, `frames/` and `report.json` as for a session. Days
+at most `timelapse.days_max_gap` (3) apart, at least `timelapse.days_min` (3) of them; a series is made when the run adds
+one of its captures. On by default (`timelapse.days`). These are new pictures. Results are unchanged.
+- **A capture's "gear" in `report.json` and `session.json` has one layout shared by every tool** ([#335](https://github.com/mayersjd/AstroProc/issues/335)):
+the run's choice and confirmation at the top, and the capture's setup and measurements under "groups" as "all frames". The
+keys it had before are still written where they were, and earlier runs are read the same. Results are unchanged.
+
 ## 0.8.0
 
 - **Several captures are processed at the same time** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): as many as the
