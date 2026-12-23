@@ -1,10 +1,11 @@
 """`AstroProc --selftest [REPORT_FILE]`: start the program's window without showing it and say what happened.
 
 For a freshly built AstroProc (setup, and the build workflow on GitHub): it proves that the built program
-starts, that everything the window needs was bundled, and that it finds the `_tools` folder it sits beside.
-It uses a throw-away settings folder and Qt's offscreen platform, so it opens no window and leaves your
-settings alone. The result goes to REPORT_FILE (a windowed program on Windows has no console to print to)
-and is printed too; the exit code is 0 when everything worked, 1 when not.
+starts, that everything the window needs was bundled (its pictures, and what opens a FITS file), and that it
+finds the `_tools` folder it sits beside. It uses a throw-away settings folder and Qt's offscreen platform,
+so it opens no window and leaves your settings alone. The result goes to REPORT_FILE (a windowed program on
+Windows has no console to print to) and is printed too; the exit code is 0 when everything worked, 1 when
+not.
 """
 from __future__ import annotations
 
@@ -48,6 +49,7 @@ def run(argv: list[str] | None = None) -> int:
             lines.append("FAIL: pictures not found or not drawable: " + ", ".join(missing))
         else:
             lines.append("icons: app, arrows, tools and statuses draw")
+        lines.append("FITS: " + _read_a_fits(home))
     except Exception:       # noqa: BLE001 (whatever went wrong is the report)
         ok = False
         lines.append("FAIL:\n" + traceback.format_exc())
@@ -56,6 +58,22 @@ def run(argv: list[str] | None = None) -> int:
     lines.append("selftest ok" if ok else "selftest FAILED")
     _write_out("\n".join(lines) + "\n", report)
     return 0 if ok else 1
+
+
+def _read_a_fits(folder: str) -> str:
+    """Write a small compressed FITS file and open it as the file viewer does. astropy loads its decompression
+    code only then, so a part of it that wasn't bundled (hooks/hook-astropy.py) shows up here, not at the start."""
+    import numpy as np
+    from astropy.io import fits
+
+    from .core import fileview
+    path = os.path.join(folder, "selftest.fits")
+    data = np.arange(48 * 64, dtype=np.int16).reshape(48, 64)
+    fits.HDUList([fits.PrimaryHDU(), fits.CompImageHDU(data, name="SCI")]).writeto(path)
+    view = fileview.read_fits(path)
+    if view.data is None or not np.array_equal(view.data, data):
+        raise RuntimeError("a compressed FITS file didn't read back as it was written")
+    return "a compressed file opens"
 
 
 def _missing_icons() -> list[str]:

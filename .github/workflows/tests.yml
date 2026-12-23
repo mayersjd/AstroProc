@@ -104,7 +104,8 @@ jobs:
         working-directory: _tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest $(for f in */requirements.txt; do echo "-r $f"; done)
+          # PyInstaller: exe_check.py runs the window's astropy hook with it, on the newest astropy (#945)
+          python -m pip install pytest pyinstaller $(for f in */requirements.txt; do echo "-r $f"; done)
 
       - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
         working-directory: _tools
@@ -143,7 +144,8 @@ jobs:
         working-directory: _tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest $(for f in */requirements.txt; do echo "-r $f"; done)
+          # PyInstaller: exe_check.py runs the window's astropy hook with it, on the newest astropy (#945)
+          python -m pip install pytest pyinstaller $(for f in */requirements.txt; do echo "-r $f"; done)
 
       - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
         # the Windows path of this Python (Git Bash's `which` would give a /c/... one)
