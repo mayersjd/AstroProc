@@ -1681,9 +1681,10 @@ def _teach_book(book, balance_key, object_name, balance, own, n_st, n_dark, fs) 
 
 def _reduce_noise(fs, gx, rep, sky, used, valid, x):
     """Step 4: noise reduction. Also returns the brightness as it was before, which tells stars from noise when the
-    sky is cleaned."""
+    sky is cleaned, and the picture before at half size, for the stars' colours."""
     # 4. noise
     before = np.ascontiguousarray(x.mean(axis=2), np.float32)
+    half = np.stack([_frames.block_mean(x[..., k], 2) for k in range(3)], axis=-1).astype(np.float32)
     nz = denoise_builtin(x, valid, 0.0, 0.0, 1)["noise"]      # measure only
     if fs["denoise"] > 0:
         d = None
@@ -1705,7 +1706,7 @@ def _reduce_noise(fs, gx, rep, sky, used, valid, x):
         x = x - sky2
         x[~valid] = 0
         sky = sky + sky2
-    return nz, sky, x, before
+    return nz, sky, x, before, half
 
 
 def _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0, wcs, x, before):
@@ -1764,7 +1765,7 @@ def _star_noise(before: np.ndarray, valid: np.ndarray) -> float:
     return _stars.robust_noise(np.where(v2, half, np.nan)) / 4
 
 
-def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise):
+def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half):
     """Step 4b: the stars measured once for their colour, and the variants to repaint."""
     # 4b. star colour. Every look but "eye" uses finish.star_colour: "measured" (the camera's colours,
     # boosted with the rest by the saturation), "true" (each star's black-body colour, pale, as the
@@ -1779,7 +1780,7 @@ def _star_colour(fs, out_dir, rep, sat, valid, x, star_noise):
     stars_m = None
     if need_stars:
         from .starcolour import measure_stars, recolour_stars
-        stars_m = measure_stars(x, valid, sat, noise=star_noise or None)
+        stars_m = measure_stars(x, valid, sat, noise=star_noise or None, before=half)
     eye_info = None
     for key in sorted(wanted):
         table = out_dir / "star_colours.csv" if key == ("true", 1.0) else None
@@ -1872,14 +1873,14 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
             balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
             settings, valid, x)
 
-    nz, sky, x, before = _reduce_noise(fs, gx, rep, sky, used, valid, x)
+    nz, sky, x, before, half = _reduce_noise(fs, gx, rep, sky, used, valid, x)
     bgclean, images, nz_after, skyc, x = _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0,
                                                     wcs, x, before)
     star_noise = _star_noise(before, valid)
     del before
 
-    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x,
-                                                              star_noise)
+    amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x, star_noise, half)
+    del half
 
     eye_share, looks, params, reduction = _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid,
                                                  variants, x)
