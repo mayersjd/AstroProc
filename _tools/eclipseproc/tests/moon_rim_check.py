@@ -109,6 +109,9 @@ def check_weight() -> None:
 
 def main() -> int:
     check_weight()
+    # The rim weight by itself: a run now also fades in more gently from its edges (#557, fade_in_check), which
+    # hides most of this deficit in a scene with one run clear of the Moon.
+    hdr.edge_feather = hdr._smoothstep
     edge_short, edge_long = RUNS["01"][1], RUNS["02"][1]
     x_from, x_to = int(edge_long + MARGIN + 2), int(edge_long + 60)
     # Without the rim weight, and without the merge's speckle weight (#556). Next to the long run's moving
