@@ -25,6 +25,8 @@ from . import stacknoise
 from astrocore import cover, gearrecord
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sidebyside, sources
+from astrocore.resources import cores_to_use
+from astrocore.workers import threads
 from .config import non_defaults, planet_profile
 from .events import TOOL, Reporter, write_json
 from astrocore.lucky.imgutil import to_uint16, to_uint8
@@ -185,13 +187,18 @@ def _new_result(rec, out, prev, gear):
     return result, gear, cm
 
 
-def _open_capture(rec, result, prog):
-    """The capture's frames, opened (its Bayer pattern from the scan when the file has none); a file
-    cut short is a warning."""
+def _open_source(rec):
     files = rec["files"]
     src = sources.open_source(files if len(files) > 1 else files[0], bayer_hint=rec.get("bayer"))
     if src.bayer is None and src.channels == 1 and rec.get("bayer"):
         src.bayer = rec["bayer"]
+    return src
+
+
+def _open_capture(rec, result, prog):
+    """The capture's frames, opened (its Bayer pattern from the scan when the file has none); a file
+    cut short is a warning."""
+    src = _open_source(rec)
     short = sources.cut_short(src)
     if short:
         result["warnings"].append(short)
@@ -695,12 +702,34 @@ MAX_CROP = 1200               # a planet's crop is at most this wide (stack._cro
 
 
 def _side_by_side_plan(todo, cfg, rep) -> tuple[int, int]:
-    """How many captures at a time, and how many processes measure each one's frames. AutoStakkert! is started
-    for one capture after another."""
-    sizes = [sidebyside.Size(min(MAX_CROP, int(r.get("width") or MAX_CROP), int(r.get("height") or MAX_CROP)), 3,
-                             sidebyside.drizzle_of(cfg)) for r, _o, _p in todo]
-    setting = cfg["general"].get("workers") if cfg["stack"]["backend"] == "builtin" else 1
-    return sidebyside.plan(setting, sizes, rep)
+    """How many captures at a time, and how many processes measure each one's frames, from the size of each planet
+    in a first look. AutoStakkert! is started for one capture after another."""
+    if cfg["stack"]["backend"] != "builtin":
+        return sidebyside.plan(1, [sidebyside.Size(MAX_CROP, 3)] * len(todo), rep)
+    recs = [r for r, _o, _p in todo]
+    with threads(min(len(recs), cores_to_use(), sidebyside.MAX_CAPTURES)) as pool:
+        sides = list(pool.map(lambda r: _look(r, cfg), recs))
+    sizes = [_capture_size(r, side, cfg) for r, side in zip(recs, sides, strict=True)]
+    return sidebyside.plan(cfg["general"].get("workers"), sizes, rep)
+
+
+def _look(rec, cfg) -> int | None:
+    """The crop that a capture's planet will need, from a few of its frames, or None when they don't tell. Only for
+    planning: the capture's own process measures it again."""
+    try:
+        src = _open_source(rec)
+        try:
+            return stack.crop_in_a_few_frames(src, cfg["detect"])
+        finally:
+            src.close()
+    except Exception:  # noqa: BLE001 - what is wrong with it is said when the capture is processed
+        return None
+
+
+def _capture_size(rec, side: int | None, cfg) -> sidebyside.Size:
+    """What a capture's memory depends on. side: _look's; without one the widest crop there is."""
+    w, h = int(rec.get("width") or MAX_CROP), int(rec.get("height") or MAX_CROP)
+    return sidebyside.Size(min(MAX_CROP, w, h, side or MAX_CROP), 3, sidebyside.drizzle_of(cfg), w * h)
 
 
 def _combine_dirs(todo, cfg, library_outputs, out_override):
@@ -928,7 +957,8 @@ def _process_side_by_side(todo, captures: int, measuring: int, begin, cfg, rep, 
     jobs = [(rec, cfg, calibration, keep_work, out, prev, reused, infos[rec["id"]], hdir, cdirs.get(rec["id"]))
             for rec, out, prev in todo]
     rep.progress(0, len(todo), "captures done", every_s=0)
-    for k, (i, res, said) in enumerate(sidebyside.run(_worker, jobs, captures, measuring, rep), 1):
+    work = [sidebyside.work_of(rec) for rec, _out, _prev in todo]
+    for k, (i, res, said) in enumerate(sidebyside.run(_worker, jobs, captures, measuring, rep, work), 1):
         rec, out, prev = todo[i]
         if isinstance(res, BaseException):                    # its process ended: only this capture fails
             res = {"id": rec["id"], "status": "failed", "reason": sidebyside.crashed(res), "warnings": []}
