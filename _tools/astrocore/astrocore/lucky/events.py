@@ -134,3 +134,23 @@ class Reporter(_events.Reporter):
         def cb(done, total):
             self.progress(done, total, label)
         return cb
+
+    def replay(self, said: list) -> None:
+        """Report what a Kept reporter kept, in its order."""
+        for level, text in said:
+            (self.warning if level == "warning" else self.info)(text)
+
+
+class Kept(Reporter):
+    """A reporter for a capture processed in a worker process: it writes nothing and keeps what is said, so the
+    main process can report it (Reporter.replay) with the capture's result."""
+
+    def __init__(self, tool: str = TOOL):
+        super().__init__(tool, quiet=True)
+        self.said: list[tuple[str, str]] = []
+
+    def info(self, text: str):
+        self.said.append(("info", str(text)))
+
+    def warning(self, text: str, items=None):
+        self.said.append(("warning", str(text) + "".join(f"\n  - {i}" for i in items or ())))
