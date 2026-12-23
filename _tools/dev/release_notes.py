@@ -54,6 +54,8 @@ NO_HIGHLIGHTS = "(The release's pull request writes this part, in _tools/CHANGEL
 GUI = "astrogui"                                        # the window: listed first
 VERSION_RE = re.compile(r'^__version__\s*=\s*["\']([^"\']+)["\']', re.M)
 HEADING_RE = re.compile(r"^## +(\S+)")
+BREAKS_RE = re.compile(r"\*\*Breaking change:\*\*\s*\S", re.I)     # the labels of a changelog entry (CONTRIBUTING.md,
+CHANGES_RE = re.compile(r"\*\*Results change:\*\*\s*\S", re.I)     # Labels), each with something said after it
 
 
 def version_key(v: str) -> tuple:
@@ -181,9 +183,21 @@ def versions(previous: str | None, root: Path = TOOLS, repo: Path = REPO) -> dic
     return out
 
 
+def labelled(label: re.Pattern, previous: str, root: Path = TOOLS, repo: Path = REPO) -> list[str]:
+    """The tools with a changelog entry since the tag `previous` that has this label. A new tool has none: nobody
+    used it before."""
+    out = []
+    for n, (old, new) in versions(previous, root, repo).items():
+        if old and old != new:
+            log = (root / n / "CHANGELOG.md").read_text(encoding="utf-8")
+            if any(label.search(text) for _, text in changes(log, old, new)):
+                out.append(n)
+    return out
+
+
 def least_release(previous: str, root: Path = TOOLS, repo: Path = REPO) -> tuple[str, list[str], list[str]]:
     """The lowest version the release after the tag `previous` may have, a line for each tool that moved, and
-    the tools that had a major step."""
+    the tools with breaking changes: a major step, or a labelled one in a tool at 0.x, which has no major step."""
     lines, major, need = [], [], "patch"
     for n, (old, new) in versions(previous, root, repo).items():
         s = step(old, new)
@@ -192,7 +206,7 @@ def least_release(previous: str, root: Path = TOOLS, repo: Path = REPO) -> tuple
         lines.append(f"{n} {old or '(new)'} -> {new}: {s}")
         if s != "patch":
             need = "minor"
-        if s == "major":
+        if s == "major" or n in labelled(BREAKS_RE, previous, root, repo):
             major.append(n)
     return raise_version(previous[1:], need), lines, major
 
