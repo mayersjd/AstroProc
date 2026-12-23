@@ -1282,6 +1282,13 @@ def noise_weight(ex: np.ndarray) -> np.ndarray:
     return 1.0 / np.maximum(1.0, ex - (NOISE_EXCESS_TOL - 1.0))
 
 
+# The edge feather's ramp is a smoothstep to this power. A run is least accurate in its first pixels past an
+# edge: next to its own Moon it can still read a few percent off, where thin haze spreads the light wider
+# than the Moon-edge correction follows. A longer exposure has 10 to 20 times the weight of the run already
+# there, so with the plain smoothstep it took over within those pixels and drew a thin arc (#557).
+FEATHER_POWER = 2
+
+
 def merge(runs: list[dict], work_dir: Path, factors: dict, read_noise: dict, alpha100: float,
           shape: tuple, taper: tuple = (0.5, 0.85), feather_px: float = 48.0,
           gains: dict | None = None, small_f: int = 8, tapers: dict | None = None,
@@ -1293,7 +1300,8 @@ def merge(runs: list[dict], work_dir: Path, factors: dict, read_noise: dict, alp
       * a saturation taper: 1 below taper[0] of the clipping level, falling
         smoothly to 0 at taper[1], so runs hand over gradually, not at a seam
       * an edge feather: ramping up over feather_px from any edge of the run's
-        coverage (frame border, image circle, Moon, saturated area)
+        coverage (frame border, image circle, Moon, saturated area), as a
+        smoothstep to the power FEATHER_POWER
       * a noise factor: lower where the run's stack speckles beyond its
         noise model (SpeckleAcc, measured while stacking). When `noise` is a dict, each run's block excess map
         and the share of its area weighted down are put in it.
@@ -1331,8 +1339,7 @@ def merge(runs: list[dict], work_dir: Path, factors: dict, read_noise: dict, alp
                                        "p99_excess": float(np.percentile(ex[used], 99))}
         if feather_px > 0:
             dist = cv2.distanceTransform((c > 0).astype(np.uint8), cv2.DIST_L2, 5)
-            f = np.clip(dist / feather_px, 0, 1)
-            wgt *= f * f * (3 - 2 * f)
+            wgt *= _smoothstep(dist / feather_px) ** FEATHER_POWER
         if gains and r["key"] in gains:
             s *= np.exp(_upsample(gains[r["key"]], small_f, (h, w)))[..., None]
         num += (wgt / te)[..., None] * s
