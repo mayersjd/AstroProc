@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.37.0
+
+- **Fix** ([#942](https://github.com/mayersjd/AstroProc/issues/942)): a field whose Gaia stars were downloaded once isn't
+downloaded again because its plate solve moved a little. A little more than the field is downloaded, each cache file says
+which circle it covers, and any circle inside it is read from there. Cache files from earlier versions still work.
+- **Fix** ([#943](https://github.com/mayersjd/AstroProc/issues/943)): a wide field near a celestial pole gets all of its Gaia
+stars. The cones it is asked for in left gaps there: 1.5 % of a 3.5° field at declination 85°, 26 % at 89°.
+- **Faster** ([#946](https://github.com/mayersjd/AstroProc/issues/946)): the Gaia stars of a wide field are asked for four cones
+at a time, and from the server that answered last, not first from one that is down. In one try a 3.6° field took 113 s
+instead of 383 s. The catalogue now holds only the field's own circle, so `catalog_stars` in a finish's `report.json` is
+smaller for a wide field; the pictures are the same.
+- **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)). The
+inventory, calibration masters, measuring and stacking start as many workers as the processor has threads, less one in
+eight, and as fit in the free memory with an eighth of the computer's memory left. Before, a stack had 3 at most, masters
+4 and measuring 16. Workers run below normal priority, so other programs come first. `--workers` and the `workers`
+settings still override it. New in `resources`: `cores_to_use`, `memory_to_use`, `total_ram`.
+
+- **A stack is the same for any number of workers.** Its frames are split into up to 16 parts by how many frames there
+  are (`stack.split_frames`), not by the workers. A stack's last digits can differ from an earlier version's, and now
+  and then a value right at the clipping limit is kept or left out.
+- At most as many results as workers wait in memory, and both passes of a stack share their workers.
+- On Windows, a limit of 60 workers: more than 61 in one pool is an error there.
+
 ## 1.36.0
 
 - **The finish leaves no black and white dots in the sky** (deepskyproc, cometproc). Every finished

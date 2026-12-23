@@ -931,6 +931,16 @@
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
 }
 
+@misc{astrocore-resources-use,
+  text = {Code: [`astrocore/resources.py, cores_to_use`](pin:astrocore/resources.py#cores_to_use), [`memory_to_use`](pin:astrocore/resources.py#memory_to_use) and [`astrocore/workers.py, step_back`](pin:astrocore/workers.py#step_back). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](pin:astrocore/tests/test_resources.py#test_some_of_the_processor_is_left), [`test_some_of_the_memory_is_left`](pin:astrocore/tests/test_resources.py#test_some_of_the_memory_is_left) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](pin:astrocore/tests/test_spawned_workers.py#test_workers_step_back_and_share_the_processor).},
+  commit = {b0f97ed00292853ba296f37068d1e8241299563a},
+}
+
+@misc{astrocore-stack-split_frames,
+  text = {Code: [`astrocore/stack.py, split_frames`](pin:astrocore/stack.py#split_frames). Test: [`astrocore/tests/test_stack_bands.py, test_the_stack_is_the_same_for_any_number_of_workers`](pin:astrocore/tests/test_stack_bands.py#test_the_stack_is_the_same_for_any_number_of_workers).},
+  commit = {b0f97ed00292853ba296f37068d1e8241299563a},
+}
+
 @misc{astrocore-stack-stack_memory,
   text = {Code: [`astrocore/stack.py, STACK_MEMORY`](pin:astrocore/stack.py#STACK_MEMORY) and [`astrocore/resources.py, stack_plan`](pin:astrocore/resources.py#stack_plan).},
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
