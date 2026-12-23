@@ -94,14 +94,18 @@ def _profile(r: np.ndarray, v: np.ndarray, edges: np.ndarray) -> tuple[np.ndarra
     return at, middle, 2.5 * spread / np.sqrt(count)
 
 
-def round_light(plane: np.ndarray, valid: np.ndarray, stars: list[Star]) -> np.ndarray:
-    """The stars' light in plane (without the large-scale light): the sum of their profiles, measured one
-    after the other, each without the stars before it. A profile ends where it sinks into the noise, and fades
-    out toward there, so it has no rim."""
+def round_light(plane: np.ndarray, valid: np.ndarray, stars: list[Star],
+                ends: list[float] | None = None) -> tuple[np.ndarray, list[float]]:
+    """The stars' light in plane (without the large-scale light), and where each star ends (px from its middle): the
+    sum of their profiles, measured one after the other, each without the stars before it. A profile ends where it
+    sinks into the noise, and fades out toward there, so it has no rim.
+
+    ends: from the brightness, for a plane of the stars' colour, which can be below zero and needn't fall outwards."""
     h, w = plane.shape
     left = np.array(plane, np.float32)
     light = np.zeros_like(left)
-    for s in stars:
+    found = []
+    for i, s in enumerate(stars):
         reach = 1.6 * s.radius + 18
         size = int(reach * math.sqrt(max(s.yy, s.xx))) + 2
         y0, y1, x0, x1 = max(0, int(s.y) - size), min(h, int(s.y) + size + 1), max(0, int(s.x) - size), min(w, int(s.x) + size + 1)
@@ -110,18 +114,24 @@ def round_light(plane: np.ndarray, valid: np.ndarray, stars: list[Star]) -> np.n
         r = np.sqrt(np.maximum(s.yy * dy * dy + 2 * s.yx * dy * dx + s.xx * dx * dx, 0))
         use = (r < reach) & valid[y0:y1, x0:x1]
         if use.sum() < 9:
+            found.append(0.0)
             continue
         box = left[y0:y1, x0:x1]
         at, p, chance = _profile(r[use], box[use], _ring_edges(s.radius, reach))
         p = p - p[-1]
-        low = np.flatnonzero((p < chance) & (at > 0.8 * s.radius))
-        end = float(at[low[0]]) if len(low) else reach
-        top = int(np.argmax(p))                               # from its brightest ring on, a star only gets fainter
-        p[top:] = np.minimum.accumulate(p[top:])
+        if ends is None:
+            low = np.flatnonzero((p < chance) & (at > 0.8 * s.radius))
+            end = float(at[low[0]]) if len(low) else reach
+            top = int(np.argmax(p))                           # from its brightest ring on, a star only gets fainter
+            p[top:] = np.minimum.accumulate(p[top:])
+            p = np.maximum(p, 0)
+        else:
+            end = ends[i]
+        found.append(end)
         fade = np.clip((end - at) / (0.5 * max(end - 0.8 * s.radius, 3.0)), 0, 1)
-        p = np.maximum(p, 0) * fade * fade * (3 - 2 * fade)
+        p = p * fade * fade * (3 - 2 * fade)
         star = np.interp(r, at, p, right=0).astype(np.float32)
         star[~use] = 0
         light[y0:y1, x0:x1] += star
         box -= star
-    return light
+    return light, found

@@ -988,31 +988,40 @@ def _star_ease(lum: np.ndarray, sky: np.ndarray) -> np.ndarray:
     return 1 - 0.5 * cv2.GaussianBlur(star, (0, 0), 1.5)
 
 
-def _clear_stars(lum: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The light of the stars that clearly stand out, and a map of their insides (0..1).
+class _ClearStars:
+    """The stars that clearly stand out, for noise reduction: `light` is their light, `inside` (0..1) their insides.
 
     A bright star leaves deep dark rings round itself in the coarser a trous planes. They cancel out when the planes
     are added up, but until then the noise there passes for part of the star, and is kept as dark and bright dots
     (#1033). So round a star, the picture is shrunk without the star's light, which is put back afterwards. That
     light is the star's smooth profile (starlight), so none of the noise in its faint edge is put back with it, which
     would leave the edge ragged (#1061). A profile isn't exact where a star is steep, so its inside, from 12 to 24
-    times the noise at a star's own size, is taken out as it is, and shrunk as it is."""
-    import cv2
-    around = _starless_large(lum, valid)
-    s = cv2.GaussianBlur(lum, (0, 0), 1.3) - around
-    sky = valid & (around <= np.percentile(around[valid], 60))
-    at = s[::2, ::2][sky[::2, ::2]]
-    del sky
-    s /= 1.4826 * float(np.median(np.abs(at - np.median(at)))) or 1e-12
-    np.subtract(lum, around, out=around)
-    light = starlight.round_light(around, valid, starlight.find(s))
-    inside = _smoothstep(s, starlight.LEAST, 2 * starlight.LEAST) * (light > 0)
-    del s
-    return _mix(around, light, inside), inside
+    times the noise at a star's own size, is taken out as it is, and its brightness shrunk as it is."""
+
+    def __init__(self, lum: np.ndarray, valid: np.ndarray):
+        import cv2
+        around = _starless_large(lum, valid)
+        s = cv2.GaussianBlur(lum, (0, 0), 1.3) - around
+        sky = valid & (around <= np.percentile(around[valid], 60))
+        at = s[::2, ::2][sky[::2, ::2]]
+        del sky
+        s /= 1.4826 * float(np.median(np.abs(at - np.median(at)))) or 1e-12
+        np.subtract(lum, around, out=around)
+        self.valid, self.stars = valid, starlight.find(s)
+        light, self._ends = starlight.round_light(around, valid, self.stars)
+        self.inside = _smoothstep(s, starlight.LEAST, 2 * starlight.LEAST) * (light > 0)
+        del s
+        self.light = _mix(around, light, self.inside)
+
+    def colour(self, chroma: np.ndarray) -> np.ndarray:
+        """Their part of one colour (chrominance) channel, found in the same way."""
+        chroma = chroma - _starless_large(chroma, self.valid)
+        round_part, _ = starlight.round_light(chroma, self.valid, self.stars, self._ends)
+        return _mix(chroma, round_part, self.inside)
 
 
 def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float,
-                       scales: int) -> np.ndarray:
+                       scales: int, clear: _ClearStars) -> np.ndarray:
     """The a trous planes of the brightness, shrunk by a threshold of k x each scale's noise: the finest ones by
     the strength of each pixel's neighbourhood (#968: on their own, the noise's own extremes stay as black and
     white dots), the rest soft-thresholded.
@@ -1022,13 +1031,10 @@ def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strengt
     scaled for white noise leaves that grain in, as specks. At most what this picture's own noise can be there
     (_blotchiness), so faint real structure, which also sits on the sky, isn't counted as noise. Where a star
     clearly stands out, half the threshold is enough (_star_ease). The light of brighter stars takes no part
-    (_clear_stars)."""
-    lum = np.ascontiguousarray(lum, np.float32)
-    light, inside = _clear_stars(lum, valid)
-    without = _shrink_planes(lum - light, valid, sigma, strength, scales)
-    without += light
-    del light
-    return _mix(_shrink_planes(lum, valid, sigma, strength, scales), without, inside)
+    (_ClearStars)."""
+    without = _shrink_planes(lum - clear.light, valid, sigma, strength, scales)
+    without += clear.light
+    return _mix(_shrink_planes(lum, valid, sigma, strength, scales), without, clear.inside)
 
 
 def _shrink_planes(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float, scales: int) -> np.ndarray:
@@ -1052,24 +1058,30 @@ def _shrink_planes(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: f
 
 
 def _shrink_colour(chroma: np.ndarray, valid: np.ndarray, lum: np.ndarray, colour_strength: float,
-                   scales: int) -> np.ndarray:
+                   scales: int, clear: _ClearStars) -> np.ndarray:
     """Soft-thresholded a trous planes of each colour (chrominance) channel.
 
     Colour blotches reach larger scales than brightness noise. Colour noise is measured at every
     scale on the faint sky: the colour matrix amplifies it, and demosaicing and resampling make it
-    blotchy (more of it at coarse scales than white noise has)."""
+    blotchy (more of it at coarse scales than white noise has).
+
+    The colour of the stars that clearly stand out takes no part (_ClearStars). It leaves rings in the coarser planes, as
+    their brightness does, and what the thresholds left of the rings was a coloured disc round the star (#1060)."""
     out_c = np.empty_like(chroma)
     cscales = scales + 1
     sky = valid & (lum <= np.percentile(lum[valid], 60))
     sub = (slice(None, None, 2), slice(None, None, 2))
     for k in range(3):
-        planes = _atrous(chroma[..., k], cscales)
+        c = np.ascontiguousarray(chroma[..., k])
+        stars = clear.colour(c)
+        planes = _atrous(c - stars, cscales)
         acc = planes.pop()
         while planes:
             p = planes.pop(0)
             sj = 1.4826 * float(np.median(np.abs(p[sub][sky[sub]])))
             t = colour_strength * 2.0 * sj      # the same multiple of the noise at every scale
             acc += np.sign(p) * np.maximum(np.abs(p) - t, 0)
+        acc += stars
         out_c[..., k] = acc
     return out_c
 
@@ -1159,8 +1171,11 @@ def denoise_builtin(rgb: np.ndarray, valid: np.ndarray, strength: float, colour_
     lum = rgb.mean(axis=2)
     chroma = rgb - lum[..., None]
     del rgb
-    out_l = _shrink_brightness(lum, valid, sigma, strength, scales)
-    out_c = _shrink_colour(chroma, valid, lum, colour_strength, scales)
+    clear = _ClearStars(np.ascontiguousarray(lum, np.float32), valid)
+    out_l = _shrink_brightness(np.ascontiguousarray(lum, np.float32), valid, sigma, strength, scales, clear)
+    clear.light = None                     # (each map let go once used: #328)
+    out_c = _shrink_colour(chroma, valid, lum, colour_strength, scales, clear)
+    del clear
     if colour_strength > 0:
         out_c = _smooth_faint_colour(out_c, out_l, chroma, lum, valid, sigma, colour_strength)
     del chroma, lum
