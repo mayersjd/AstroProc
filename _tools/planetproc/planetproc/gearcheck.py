@@ -44,6 +44,8 @@ from astrocore.lucky.gearcheck import (AUTO, NOT_A_CAMERA, PICK_TOLERANCE, SCALE
 
 FOCAL_MIN_CAPTURES = 3      # a session's focal length drift needs at least this many measured captures
 MIN_DISC_PX = 15            # smaller discs can't be measured well enough for a 10 % check
+MAX_LIMB_K = 2.0            # a disc fit with steeper limb darkening than this failed (planets: about 0.5 to 1)
+MAX_OVER_OUTLINE = 1.05     # ...as did one whose disc is this much larger than the part brighter than 20 % of its peak
 SATURN_OPEN_RINGS_DEG = 10  # below this ring tilt the rings are too thin to measure; use the globe
 
 
@@ -53,13 +55,18 @@ def has_setups(g) -> bool:
 
 # --------------------------------------------------------------------------- measuring the disc
 def reference_image(fs, n=15):
-    """The mean of the best frames, registered (native pixels, luminance), for measuring the disc."""
+    """The mean of the best frames, registered (native pixels, luminance), for measuring the disc. Frames
+    that don't look like the rest are left out first: a small blob taken for the planet while it was out
+    of the frame has a far higher grade than the planet itself."""
     from astrocore.lucky.align import Registrar, translate
     from astrocore.lucky.imgutil import to_lum
-    from .stack import prepare
+    from .stack import prepare, typical_frames
     valid = np.nonzero(fs.ok & (fs.quality > 0))[0]
     if len(valid) == 0:
         return None
+    usual = typical_frames(fs, valid)
+    if usual.any():
+        valid = valid[usual]
     best = valid[np.argsort(-fs.quality[valid])][:n]
     lums = [to_lum(prepare(fs, i)) for i in best]
     reg = Registrar(lums[0])
@@ -158,7 +165,8 @@ def fit_disc(lum, ratio=1.0) -> dict | None:
     radius, blur and limb darkening are fitted together (brightness and sky level by least squares),
     with the polar flattening `ratio` known and the orientation from the image moments. Unlike a
     brightness threshold it is not fooled by a soft, small disc (Mars in poor seeing): within about
-    1 % on synthetic discs from 20 to 200 px."""
+    1 % on synthetic discs from 20 to 200 px. None when the picture isn't such a disc: the limb darkening
+    is steeper than any planet's, or the disc comes out larger than the thresholded one, which the blur only widens."""
     import cv2
     a = np.asarray(lum, np.float32)
     a = a - float(np.percentile(a, 5))
@@ -203,7 +211,10 @@ def fit_disc(lum, ratio=1.0) -> dict | None:
     R1 = R0 / f
     p, _ = _nelder_mead(cost, [R1, max(1.0, R1 / 20), 0.6, 0.0, 0.0], [R1 * 0.1, 1.0, 0.3, 0.5, 0.5])
     R, s, k = p[0] * f, p[1] * f, p[2]
-    if not (0.3 * R0 < R < 3 * R0):
+    if not (0.3 * R0 < R < 3 * R0) or k > MAX_LIMB_K:
+        return None
+    outline = measure_disc(lum)
+    if outline is not None and 2 * R > MAX_OVER_OUTLINE * outline["major_px"]:
         return None
     return {"diameter_px": round(2 * R, 2), "blur_sigma_px": round(s, 2), "limb_k": round(k, 2)}
 
