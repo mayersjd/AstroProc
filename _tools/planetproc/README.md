@@ -151,8 +151,10 @@ the captures' own [[27](#ref-planetproc-combine-3)]:
   scale, stacked as one long capture. More frames make a less grainy picture.
 - **Across image scales** (`…_scales`): captures with and without a Barlow, combined detail size by
   detail size, so the fine detail comes from the Barlow and the rest is less noisy.
-- **Derotated** (`…_derotated`): a whole night's stacks, each turned back to one moment, combined;
-  with `timelapse.gif`, the planet turning.
+- **Derotated** (`…_derotated`): a whole night's stacks, each turned back to one moment, combined.
+  Written when the planet turned visibly between them, or when its turning made the pooled result leave a tenth or more
+  of the good frames out: this one uses every capture [@planetproc-derotate-units]. With `timelapse.gif`, the planet turning, when the night
+  shows enough of it.
 
 The last two find how the camera was turned for each capture from the planet's own detail, and line up each
 one's colours first [[28](#ref-astrocore-scales-line_up), [29](#ref-planetproc-combine_scales-measure)]. A
@@ -355,7 +357,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 |---|---|---|
 | `derotate.enabled` | `true` | Write a derotated result when stacks are further apart than the combined results allow |
 | `derotate.max_turn_deg` | `30.0` | Stacks whose planet turned more than this from the target's time are left out of the derotated result (Jupiter: 50 min; Mars: 2 h) |
-| `derotate.min_turn_blur` | `1.0` | ...and none is written when no stack turned more than this many blurs (sigma) at the disc's centre (the other combined results cover it) |
+| `derotate.min_turn_blur` | `1.0` | ...and none is written when no stack turned more than this many blurs (sigma) at the disc's centre, unless the rotation made the combined result leave frames out (otherwise that result covers it) |
 | `derotate.residual` | `0.1` | What derotation leaves of a turn (the globe's shape, the period, the axis), counted as a blur against a stack's fine detail |
 | `derotate.timelapse` | `true` | Also a rotation timelapse (timelapse.gif, timelapse/frame_NNN.png) |
 | `derotate.timelapse_step_deg` | `3.0` | A frame every this many degrees of the planet's rotation |

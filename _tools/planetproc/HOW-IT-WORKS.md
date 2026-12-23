@@ -452,6 +452,11 @@ its edge too dark, which painted arcs along the limb. In the test, globes blurre
 of full brightness everywhere at the limb. Saturn and a planet with a phase keep the outline: rings and a terminator
 aren't a limb the fit can use [[100](#ref-planetproc-derotate-fit_globe)].
 
+A derotated result is written when the planet turned by more than one blur between two stacks, or when the rotation
+limit made the pooled result leave a tenth or more of the good frames out. In the second case the captures' own stacks are
+derotated in place of the pooled one, so every capture counts, weighted by its noise [@planetproc-derotate-units]. The tenth
+is a judgement: below it there is little noise to gain.
+
 **Why.** Derotation lets captures spread over longer than the rotation limit add their light. WinJUPOS is
 the common tool for it; there the user fits an outline to each image by hand [[15](#ref-winjupos)]. planetproc finds
 the axis from the stacks themselves, so it runs without help, and the tests check it against a known
