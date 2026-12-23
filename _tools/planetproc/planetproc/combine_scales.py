@@ -4,8 +4,9 @@ Barlow, 2x, 3x) put on one grid and combined, each detail size weighted by its s
 The one-scale combined results (combine.py) pool frames of captures at one image scale. A Barlow
 changes the image scale, so those frames cannot be pooled; their stacks can. Each stack (a capture's,
 or a one-scale combined result's in place of its captures) is resampled to the finest image scale
-among them by the ratio of the planet's measured disc sizes, lined up on the finest stack (a small
-rotation and shift), scaled to its brightness and combined spatial frequency by spatial frequency
+among them by the ratio of the planet's measured disc sizes, lined up on the finest stack by the
+planet's own detail (any turn, since the camera is often turned when a Barlow goes in, a few per cent of
+scale and a small shift; a stack that doesn't line up is left out), scaled to its brightness and combined spatial frequency by spatial frequency
 (astrocore.scales): fine detail comes from the stacks that hold it, and the coarser stacks lower the
 noise at the sizes they share. The noise images are combined the same way, so the finish works as on
 any stack.
@@ -28,10 +29,11 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, combine, ephem
+from . import __version__, combine, ephem, post
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore import scales as S
 from astrocore.lucky import sources
+from astrocore.lucky.imgutil import disc_mask
 from .config import planet_profile
 from .events import TOOL
 
@@ -115,9 +117,11 @@ def _bg(a, d):
     return a - float(np.median(a[m]))
 
 
-def measure(group) -> list[dict]:
+def measure(group, align=True) -> list[dict]:
     """Each stack of a group with what combining needs: its image and noise (background off), its disc,
-    blur (stack px) and the relative noise. Stacks without a measurable disc are dropped."""
+    blur (stack px) and the relative noise. With `align` (post.rgb_align) each stack's red and blue are
+    lined up on its green first: the air shifts them differently in each, and once blended no single shift
+    can undo it. Stacks without a measurable disc are dropped."""
     out = []
     for rec, res in group:
         try:
@@ -127,7 +131,13 @@ def measure(group) -> list[dict]:
         d = S.disc(a)
         if d is None or d["diameter"] < 12:
             continue
-        out.append(_measured_stack(rec, res, _bg(a, d), n, d))
+        a = _bg(a, d)
+        shifts = None
+        if align and a.ndim == 3:
+            shifts = post.align_colours(a, n, disc_mask(a[..., 1], rel=0.12, dilate=0),
+                                        float(res["linear"].get("scale") or 1.0))
+            d = S.disc(a) or d
+        out.append(dict(_measured_stack(rec, res, a, n, d), rgb_shift=shifts))
     return out
 
 
@@ -187,30 +197,37 @@ def _scale_group(s, used, tol):
     return next(i for i, g in enumerate(groups) if s["disc"]["diameter"] in g)
 
 
+NOT_LINED_UP = "its detail doesn't line up with the finest stack's at any turn"
+
+
 def on_target_grid(tgt, used, log=print):
-    """Every stack resampled onto the target's grid, lined up and scaled to its brightness. Sets each
-    stack's "warped", "warped_noise", "factor", "matrix", "gain" and "registered"."""
+    """The stacks resampled onto the target's grid, lined up and scaled to its brightness: (the comparison
+    window, the stacks, [(id, why left out)]). A stack whose detail can't be lined up with the target's is
+    left out: blended by its outline alone it could be turned. Sets each stack's "warped", "warped_noise",
+    "factor", "matrix", "turn_deg", "match" and "gain"."""
     shape = tgt["image"].shape
     td = tgt["disc"]
     soft = max(s["sigma"] * td["diameter"] / s["disc"]["diameter"] for s in used)
     window = S.disc_mask(shape, td, grow=1.0, soft=max(2.0, 0.5 * soft))
+    kept, left = [], []
     for s in used:
-        f = td["diameter"] / s["disc"]["diameter"]
-        s["factor"] = f
         if s is tgt:
-            M, ok = np.eye(2, 3), True
+            M, fit = np.eye(2, 3), {"turn_deg": 0.0, "score": 1.0, "ok": True}
         else:
-            M0 = S.scale_matrix((s["disc"]["cx"], s["disc"]["cy"]), (td["cx"], td["cy"]), f)
-            w0 = S.warp(s["image"], M0, shape)
-            R, ok = S.register(tgt["image"], w0, sigma=soft)
-            M = S.compose(R, M0)
-            if not ok:
-                log(f"    {s['rec']['id']}: lined up by its disc only (the fine alignment did not converge)")
-        s["matrix"], s["registered"] = M, ok
+            M, fit = S.line_up(tgt["image"], s["image"], td, s["disc"])
+        s["matrix"], s["turn_deg"], s["match"] = M, fit["turn_deg"], fit["score"]
+        s["factor"] = float(np.sqrt(abs(np.linalg.det(M[:, :2]))))
+        if not fit["ok"]:
+            left.append((s["rec"]["id"], f"{NOT_LINED_UP} (they match {fit['score']:.2f} at best, "
+                                         f"{S.LINED_UP:g} needed)"))
+            continue
+        if abs(s["turn_deg"]) > 5:
+            log(f"    {s['rec']['id']}: turned by {s['turn_deg']:.0f} degrees to line up (the camera was turned)")
+        kept.append(s)
         s["warped"] = tgt["image"] if s is tgt else S.warp(s["image"], M, shape)
         s["warped_noise"] = None if s["noise"] is None else (s["noise"] if s is tgt else S.warp(s["noise"], M, shape))
     inner = S.disc_mask(shape, td, grow=0.85) > 0.5
-    for s in used:
+    for s in kept:
         g = np.ones(1, np.float32) if s is tgt else S.match_gain(s["warped"], tgt["image"], inner, sigma=soft)
         s["gain"] = g
         if s is not tgt:
@@ -218,7 +235,7 @@ def on_target_grid(tgt, used, log=print):
             s["warped"] = s["warped"] * gg
             if s["warped_noise"] is not None:
                 s["warped_noise"] = s["warped_noise"] * gg
-    return window
+    return window, kept, left
 
 
 def weights(tgt, used, window):
@@ -251,7 +268,14 @@ def run(group_stacks, cfg, out, prog, write_outputs, prev=None):
         prog.log(f"[{planet}] {rec['id']}  ({len(used)} stacks at "
                  f"{len({round(s['disc']['diameter']) for s in used})} image scales, on the grid of "
                  f"{tgt['rec']['id']})")
-        window = on_target_grid(tgt, used, prog.log)
+        window, used, left = on_target_grid(tgt, used, prog.log)
+        warn_left_out(result, left, prog)
+        if len(used) < 2:
+            result.update(status="nothing", reason="no other stack lines up with the finest one: "
+                                                   "its own result is the combined one")
+            return rec, result
+        rec.update(record(used), id=rec["id"], output=rec["output"])      # (the folder keeps its name)
+        result.update({k: rec[k] for k in ("members", "files", "camera")})
         ws, summary = weights(tgt, used, window)
         image = S.combine([s["warped"] for s in used], ws)
         noises = [s["warped_noise"] for s in used]
@@ -262,6 +286,7 @@ def run(group_stacks, cfg, out, prog, write_outputs, prev=None):
         lossy = any(bool((s["res"].get("linear") or {}).get("lossy")) for s in used)
         # the stacks are already the right way round (a mirrored setup was flipped back in each)
         g = None if gear is None else dict(gear, mirrored=False)
+        result["rgb_shift_before"] = tgt.get("rgb_shift")
         scale = float(tgt["res"]["linear"].get("scale") or 1.0)
         write_outputs(result, Path(out), image, noise, scale, None, None, g, cfg, planet, lossy, prog)
         result["status"] = "ok"
@@ -270,6 +295,13 @@ def run(group_stacks, cfg, out, prog, write_outputs, prev=None):
         result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
     result["elapsed_s"] = round(time.time() - t0, 1)
     return rec, result
+
+
+def warn_left_out(result: dict, left: list, prog) -> None:
+    """The stacks left out of a combined result while lining them up, in its warnings and the log."""
+    for i, why in left:
+        result["warnings"].append(f"{i} was left out: {why}")
+        prog.log(f"    {i} left out: {why}")
 
 
 def _first_result(tgt: dict, rec: dict, planet: str, out, prev) -> tuple[dict, dict | None]:
@@ -296,8 +328,8 @@ def _scales_record(tgt: dict, used: list[dict], summary: list[dict], cfg: dict) 
         "max_rotation_blur": cfg["combine"]["scales_max_rotation_blur"],
         "stacks": [{"id": s["rec"]["id"], "output": s["res"].get("output"),
                     "disc_px": round(s["disc"]["diameter"], 1), "factor": round(s["factor"], 4),
-                    "rotation_deg": round(float(np.degrees(np.arctan2(s["matrix"][0][1], s["matrix"][0][0]))), 2),
-                    "registered": bool(s["registered"]), "gain": [round(float(x), 4) for x in s["gain"]],
+                    "rotation_deg": s["turn_deg"], "match": round(float(s["match"]), 3), "registered": True,
+                    "gain": [round(float(x), 4) for x in s["gain"]], "rgb_shift_native_px": s.get("rgb_shift"),
                     "rotation_offset_px": round(float(s.get("offset_px", 0.0)), 2),
                     "blur_sigma_px": round(s["sigma"], 2), "minutes_from_target": round((s["mid"] - tgt["mid"]) / 60, 2),
                     **sm} for s, sm in zip(used, summary, strict=True)]}
