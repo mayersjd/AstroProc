@@ -828,11 +828,13 @@ def finish_frame(img, noise, scale, gear, cfg, planet, lossy, look=None, shift_b
 
 def stage_derotate(results, combined, cfg, rep: Reporter, mode):
     """Derotated results and rotation timelapses (derotate.py) from this run's stacks: the captures' and
-    the one-scale combined results'. Returns [(record, result, out)]."""
+    the one-scale combined results' (the captures' where the rotation cut one short). Returns
+    [(record, result, out)]."""
     done = []
-    for g in derotate.candidates(combine_scales.units(results, combined), cfg):
+    units, cut = derotate.units(results, combined)
+    for g in derotate.candidates(units, cfg):
         stacks = combine_scales.measure(g, cfg["post"]["rgb_align"])
-        tgt, used, left = derotate.choose(stacks, cfg)
+        tgt, used, left = derotate.choose(stacks, cfg, cut)
         if tgt is None:
             continue
         for cid, why in left:
