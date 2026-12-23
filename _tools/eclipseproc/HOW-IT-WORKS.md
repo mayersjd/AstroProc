@@ -233,7 +233,8 @@ gradients.
 
 The stacking holds about ten full-size colour pictures at once, so it is the stage that needs the most memory: about
 2.8 GB per worker for an 18-megapixel camera. The arithmetic goes in blocks of 64 rows, and the number of
-workers, 1 or 2, follows the free memory unless `hdr.workers` sets it [[45](#ref-eclipseproc-hdr-stack_workers)].
+workers follows the processor and the free memory unless `hdr.workers` sets it [[45](#ref-eclipseproc-hdr-stack_workers)]. The runs with
+the most frames start first, so that none of them is left to one worker at the end.
 
 **Why.** Worked out on whole frames, each step of the arithmetic makes a temporary picture of its own, and
 the peak in the test's scene is 235 bytes per pixel. In blocks of rows it stays under 150, and the files are the
@@ -614,7 +615,7 @@ Taking the limb at the half-way level makes the measurement independent of the e
 42. <a id="ref-eclipseproc-hdr-moon_rim_weight"></a>Code: [`eclipseproc/hdr.py, moon_rim_weight`](https://github.com/mayersjd/AstroProc/blob/f72cf4d30a791f6e8e1755a3cb7cad4d5b1cd11e/_tools/eclipseproc/eclipseproc/hdr.py#L205).
 43. <a id="ref-eclipseproc-hdr-_stack_run"></a>Code: [`eclipseproc/hdr.py, _stack_run`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/eclipseproc/hdr.py#L172).
 44. <a id="ref-eclipseproc-moon_rim_check"></a>Test: [`eclipseproc/tests/moon_rim_check.py`](https://github.com/mayersjd/AstroProc/blob/f72cf4d30a791f6e8e1755a3cb7cad4d5b1cd11e/_tools/eclipseproc/tests/moon_rim_check.py#L110).
-45. <a id="ref-eclipseproc-hdr-stack_workers"></a>Code: [`eclipseproc/hdr.py, stack_workers`](https://github.com/mayersjd/AstroProc/blob/e5b5fc488c8a91b7720e9fa498290da3cdcc5d93/_tools/eclipseproc/eclipseproc/hdr.py#L754).
+45. <a id="ref-eclipseproc-hdr-stack_workers"></a>Code: [`eclipseproc/hdr.py, stack_workers`](https://github.com/mayersjd/AstroProc/blob/3bd799c7417f1f687799f63f54cf33c4d66a7283/_tools/eclipseproc/eclipseproc/hdr.py#L756). Test: [`eclipseproc/tests/stack_memory_check.py, check_workers`](https://github.com/mayersjd/AstroProc/blob/3bd799c7417f1f687799f63f54cf33c4d66a7283/_tools/eclipseproc/tests/stack_memory_check.py#L110).
 46. <a id="ref-eclipseproc-stack_memory_check"></a>Test: [`eclipseproc/tests/stack_memory_check.py`](https://github.com/mayersjd/AstroProc/blob/e5b5fc488c8a91b7720e9fa498290da3cdcc5d93/_tools/eclipseproc/tests/stack_memory_check.py#L72-L93).
 47. <a id="ref-astrocore-stack-stack_memory"></a>Code: [`astrocore/stack.py, STACK_MEMORY`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L751) and [`astrocore/resources.py, stack_plan`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/resources.py#L149).
 48. <a id="ref-eclipseproc-moon_edge_check-runs"></a>Test: [`eclipseproc/tests/moon_edge_check.py, check_runs_differ`](https://github.com/mayersjd/AstroProc/blob/e711fe0bfc7d4225451e2b6f867211ebe5316d0d/_tools/eclipseproc/tests/moon_edge_check.py#L149), [`check_fit_and_ring`](https://github.com/mayersjd/AstroProc/blob/e711fe0bfc7d4225451e2b6f867211ebe5316d0d/_tools/eclipseproc/tests/moon_edge_check.py#L108) and [`check_saturated_at_the_edge`](https://github.com/mayersjd/AstroProc/blob/e711fe0bfc7d4225451e2b6f867211ebe5316d0d/_tools/eclipseproc/tests/moon_edge_check.py#L173).

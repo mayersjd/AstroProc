@@ -2262,8 +2262,18 @@
 }
 
 @misc{eclipseproc-hdr-stack_workers,
-  text = {Code: [`eclipseproc/hdr.py, stack_workers`](pin:eclipseproc/hdr.py#stack_workers).},
-  commit = {e5b5fc488c8a91b7720e9fa498290da3cdcc5d93},
+  text = {Code: [`eclipseproc/hdr.py, stack_workers`](pin:eclipseproc/hdr.py#stack_workers). Test: [`eclipseproc/tests/stack_memory_check.py, check_workers`](pin:eclipseproc/tests/stack_memory_check.py#check_workers).},
+  commit = {3bd799c7417f1f687799f63f54cf33c4d66a7283},
+}
+
+@misc{eclipseproc-workers-count,
+  text = {Code: [`eclipseproc/workers.py, count`](pin:eclipseproc/workers.py#count) and [`BYTES_PER_PX`](pin:eclipseproc/workers.py#BYTES_PER_PX). Test: [`eclipseproc/tests/workers_check.py, check_counts`](pin:eclipseproc/tests/workers_check.py#check_counts).},
+  commit = {3bd799c7417f1f687799f63f54cf33c4d66a7283},
+}
+
+@misc{eclipseproc-workers_check,
+  text = {Code: [`eclipseproc/render.py, earthshine_layer`](pin:eclipseproc/render.py#earthshine_layer), the only step that shares one stack's frames among workers. Test: [`eclipseproc/tests/workers_check.py, check_earthshine`](pin:eclipseproc/tests/workers_check.py#check_earthshine).},
+  commit = {3bd799c7417f1f687799f63f54cf33c4d66a7283},
 }
 
 @misc{eclipseproc-workers-pool,
