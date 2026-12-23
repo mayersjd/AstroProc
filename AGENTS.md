@@ -78,7 +78,7 @@ ruff check .                              # lint (rules in ruff.toml)
 ```
 
 - **Each tool runs from its own `.venv`.** `pytest` from `_tools/` also works in one Python that has every tool's requirements installed (that is how CI runs).
-- **CI on every push, and on pull requests from forks:** `lint`, and the quick suite on Python 3.13 and 3.10. Windows runs weekly and by hand. A pull request merges only when these pass.
+- **CI on every push, and on pull requests from forks:** `lint`, and the quick suite on Python 3.13 and 3.10. A pull request merges only when these pass. Python 3.14 runs on pushes to `main`, on Sundays and by hand; Windows runs on Sundays and by hand. pytest's tests run side by side there (`pytest-xdist`), so a test can't depend on another test or on a fixed path they share.
 - **The docs site:** `python _tools/docs/build_site.py` (after `pip install -r _tools/docs/requirements-docs.txt`) runs the strict build that the *Docs* workflow runs when Markdown changes; it fails on a link to a missing file or heading.
 - **The AstroProc window's checks** use real Qt. Without a display, set `QT_QPA_PLATFORM=offscreen`.
 - **The tools run with no network,** but some steps use online services and degrade gracefully:
@@ -100,7 +100,9 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 - **How it works:** it runs both versions with one worker in temporary git worktrees and compares pictures pixel for pixel, plus JSON, CSV, text and events, after taking out run times, run stamps, paths and versions.
 - **Put the command and its summary lines in the pull request.**
 - **Don't switch branches in the working tree while it runs.**
-- **Stacking with several workers can differ from one worker.** Compare with one worker.
+- **A deep-sky or comet stack is the same for any number of workers:** its frames are split by how many there are
+  (`astrocore.stack.split_frames`), never by the workers. Keep it so: the default number of workers depends on the
+  computer and its free memory.
 
 ## Traps
 

@@ -19,6 +19,10 @@ holds the setup and its numbers: "setup", "how" (how it was matched), "camera", 
 measured beside them under the names it always used ("frames", "frame_focal",
 "measured_scale_arcsec_px", "implied_focal_mm", "scale_off", "measured", "disc_check" ...).
 
+A record with the one ALL group also has that entry's keys at the top, where they were before format 1
+("setup", "how", "focal_mm" ...), so a script that reads them there still works. They are the same values
+again: read "groups". They go in a later major step.
+
 Before format 1 each family wrote its own shape: a flat record (cometproc, eclipseproc, and a
 capture's "gear" in the lucky-imaging tools) or one with "groups" (deepskyproc). `read` turns those
 into this layout too, so runs made before read the same. Standard library only: AstroProc loads this
@@ -60,8 +64,9 @@ def from_check(tool: str, info: dict) -> dict:
     if isinstance(info.get("groups"), dict):
         mism = info.pop("mismatches", None)
         return record(tool, info["groups"], top["choice"], top["confirmed"], top["paused_after"], mism)
-    return record(tool, {ALL: info}, top["choice"], top["confirmed"], top["paused_after"],
-                  list(info.get("mismatches") or []))
+    rec = record(tool, {ALL: info}, top["choice"], top["confirmed"], top["paused_after"],
+                 list(info.get("mismatches") or []))
+    return {**rec, **{k: v for k, v in info.items() if k not in rec}}      # the older keys, where they were
 
 
 def to_check(rec: dict) -> dict:

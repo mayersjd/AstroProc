@@ -26,7 +26,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
-import os
 from pathlib import Path
 
 import cv2
@@ -39,7 +38,9 @@ from . import imaging as im
 from astrocore.events import Reporter
 from astrocore.values import to_float as _to_float
 from .sessions import resolve_calibration, resolve_hdr, resolve_ring
+from .workers import count as worker_count
 from .workers import pool as worker_pool
+from .workers import sensor_pixels
 
 COLOURS = {"orange": (1.0, 0.60, 0.16), "yellow": (1.0, 0.86, 0.45), "white": (1.0, 1.0, 1.0)}
 
@@ -707,7 +708,7 @@ def _stack_phases(cal, cs, groups, lc, offset, partial, rep, site, summ):
             c = ephem.circumstances(_as_utc(g[0]["_cam"], offset), site["lat"], site["lon"], site["h"])
             mr = c["sd_moon_deg"] / c["sd_sun_deg"]
         jobs.append((i, g, cal, r_sun, mr, half))
-    workers = int(cs.get("workers") or 0) or max(1, min(4, (os.cpu_count() or 2) - 1))
+    workers = worker_count("phase", sensor_pixels(partial), cs.get("workers"), len(jobs), rep)
     results = []
     with worker_pool(max_workers=workers) as pool:
         for k, res in enumerate(pool.map(_stack_phase, jobs)):

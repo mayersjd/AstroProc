@@ -512,6 +512,9 @@ def _image_exif(path: Path) -> dict:
     from . import frames as F
     out = F.read_raw_exif(path)
     if not out.get("timestamp"):
+        # the day the file was written, often when it was copied: "timestamp_from" says so, for whoever has
+        # a better source (lucky.captures takes the time in the file's name first)
+        out["timestamp_from"] = "file date"
         out["timestamp"] = dt.datetime.fromtimestamp(os.path.getmtime(path)).isoformat(timespec="milliseconds")
     return out
 
