@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.43.2
+
+- **Fix** ([#1060](https://github.com/mayersjd/AstroProc/issues/1060)): no more flat coloured discs (blue, orange or
+purple) round bright stars in the finished pictures. Colour noise reduction left them; it now works without the colour
+of the bright stars, which is put back afterwards. Finishing takes a few seconds longer in fields with many bright
+stars. **Results change:** every finished deepskyproc and cometproc picture with bright stars. Run again from the finish
+stage.
+- **Fix** ([#1061](https://github.com/mayersjd/AstroProc/issues/1061)): bright and out-of-focus stars have smooth, round
+edges in the finished pictures. The noise in a star's faint edge was kept, which since 1.42.0 gave it small bright
+teeth, like a cogwheel. Noise reduction now takes a star's light from the star's own profile: the median brightness
+of thin rings round its middle. **Results change:** every finished deepskyproc and cometproc picture with bright stars.
+Run again from the finish stage.
+- **Fix** ([#1062](https://github.com/mayersjd/AstroProc/issues/1062)): round knots of a bright nebula keep their own
+colour. They were taken for stars and given a star's colour, which showed as pale or grey-green spots on red nebula.
+A source on bright nebula now counts as a star only when its light is as concentrated as that of the picture's other
+stars. Star reduction (`finish.star_reduction`) leaves the knots alone too. **Results change:** finished deepskyproc and
+cometproc pictures with bright nebula, and their `star_colours.csv`. Run again from the finish stage.
+
 ## 1.43.1
 
 - **Fix** ([#1052](https://github.com/mayersjd/AstroProc/issues/1052)): red and blue are lined up on green by comparing

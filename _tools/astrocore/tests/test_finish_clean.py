@@ -547,3 +547,34 @@ def test_the_noise_map():
     got = F._noise_map((even * uneven * (1 + nebula / 60) + nebula + _bright_stars(5, 5, (h, w))).astype(np.float32), valid)
     shape = got / uneven
     assert shape.max() / shape.min() < 1.25, (shape.min(), shape.max())
+
+
+# ---- knots of a nebula are no stars (#1062)
+@pytest.mark.parametrize("width", [5, 9])
+def test_round_knots_of_a_nebula_keep_their_colour(width):
+    """A red nebula with round red knots 1.5 to 1.9 star widths across, which were given a star's colour, and white
+    stars, on the nebula and beside it: the stars get theirs, faint ones on the nebula too, the knots stay red."""
+    fs = F.resolve_options(DEFAULTS["finish"])
+    h, w = 900, 1400
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    red = np.float32([1.8, 0.6, 0.6])
+    img = np.random.default_rng(4).normal(0, 0.3, (h, w, 3)).astype(np.float32)
+    img += (150 / (1 + np.exp((xx - 850) / 25)))[..., None] * red
+    rng = np.random.default_rng(1)
+    stars, knots = [], []
+    for i, (y, x) in enumerate((y, x) for y in range(60, h - 50, 75) for x in range(60, w - 50, 75)):
+        cy, cx = y + rng.uniform(-3, 3), x + rng.uniform(-3, 3)
+        knot = x < 780 and i % 2
+        size, peak = (width * rng.uniform(1.5, 1.9), rng.uniform(20, 100)) if knot else (width, rng.uniform(30, 400))
+        light = peak * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / 2 / (size / 2.355) ** 2)
+        img += light[..., None] * (red if knot else 1)
+        if x < 780:
+            (knots if knot else stars).append((int(round(cy)), int(round(cx))))
+    valid = np.ones((h, w), bool)
+    m = measure_stars(img, valid, None, noise=0.15)
+    out, share, _, _ = recolour_stars(img, valid, None, fs, measured=m)
+    painted = np.array([share[y, x] > 0 for y, x in knots])
+    assert len(knots) > 40 and painted.mean() < 0.05, painted.mean()
+    assert np.mean([share[y, x] > 0 for y, x in stars]) > 0.95
+    kept = np.array([out[y, x, 0] / out[y, x, 1] for y, x in knots])[~painted]
+    assert np.allclose(kept, 3, atol=0.1)
