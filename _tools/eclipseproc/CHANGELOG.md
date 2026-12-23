@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.16.3
+
+- The HDR rendering's earthshine and looks, the lunar eclipse's frame measuring, moments and picks, and the phase composite's phases, centre image and report are split into smaller functions; their results are unchanged (#104).
+
 ## 1.16.2
 
 - The calibrate stage, the timelapse's video writing and partial-phase stacks, and the HDR stage's frame preparation, run stacking, exposure factors and merge are split into smaller functions; their results are unchanged (#104).
