@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.35.0
+
+- The reference frame of a stack is now the sharpest of the frames that are framed like the rest of the
+  group, no longer simply the sharpest. A sharp frame from before the target was re-centred used to leave
+  part of the stack with only a few frames in it. This changes the framing of such stacks.
+- Frames whose scale differs by up to 5 % from the reference's are stacked (3 % before). Refocusing some
+  lenses changes the image scale by more than 3 %, and all the frames from before were left out.
+- A warning when a tenth or more of a group's frames are left out of the stack, with the commonest reason
+  and the frames' names. The choice of reference is in the stack's `report.json` (`reference_choice`).
+- The dark that is scaled to the lights' exposure is chosen by the noise it would add. A few very short
+  darks from the same night no longer win over a well-averaged set from the library, and a dark that would
+  add more noise than a light's own read noise isn't used. This changes the calibration of such nights.
+- The fitted dark current can reach the scale that the exposures give when that is more than 3 times; it was
+  cut off at 3.
+- The stack's log says when the lights show less than a fifth of the dark current expected from the dark, and
+  `report.json` has the expected and the fitted scale (`dark_current`).
+- Frames are graded on all their stars. In a field with more than 400 stars every clear frame used to report
+  400, so a frame that had lost half its light to cloud, haze or dew still passed as clear. More such frames
+  are now rejected, and the session health report sees the cloud from its start.
+- `stack.weights` on `quality`, and the choice of a stack's reference frame, use the full count too (they
+  stopped at 150 stars).
+- The session health report no longer turns one jump in star size (a bump, a re-framing, a touched focuser)
+  into "refocus about every 20 minutes". It names the jump and when it happened, and gives an interval only
+  for the drift that is left without it. The jump is in `session_health.json` (`step`) and in the chart.
+- Frames taken through cloud or haze don't count toward the focus trend.
+- Capture advice: stars that are both oversampled and more than 10 arcseconds across are called soft, and
+  the advice is to check the focus, and the tracking or the tilt when the stars show it. It used to suggest
+  2x2 binning or a focal reducer, also for a camera lens. For stars of an ordinary size it is as before, and
+  says that the focal reducer is for a telescope.
+- The calibration check no longer looks for dust where the flat is under a quarter of its brightest, such as
+  the corners behind a strong focal reducer, and says how much of the field that is. Noise there used to be
+  reported as dust shadows, once even "120.9 % deep"; a shadow deeper than all the light is now dropped.
+- **A flat from another session no longer prints its old dust into the lights** (`calibrate.flat_dust`, on).
+  Dust moves when the camera is taken off, and dividing by a flat that still has a shadow leaves a bright
+  spot there. Each dust shadow of such a flat is now looked for in the lights; one that they clearly don't
+  have is filled in, in a copy of the flat for that group. The vignetting and the dust that is still there
+  are corrected as before. Flats from the lights' own session are never changed. This changes the results of
+  nights that used a flat from the library whose dust had moved.
+- The log, `calibration.json` (`flat_dust`) and each stack's `report.json` say how many shadows were filled in.
+- **`stack.weights` has a new choice, `auto`, now the default for deep-sky stacks.** Every limit in the grading
+  is relative to the group's own median, so a night on which most frames are soft or trailed lost none of
+  them. `auto` compares the usual frame with the best quarter. When its stars cover 1.7 times the sky or more,
+  frames are weighted by sharpness and roundness as well as noise (`quality`), which gives smaller, rounder
+  stars and a noisier background. An even night keeps the noise weights and the same result, to the
+  last bit. Set `stack.weights` to `noise` for the old behaviour.
+- The log and `report.json` (`weighting`) say what `auto` chose and why, and the session health report has a
+  new finding, `uneven`.
+- Light groups with too few frames to stack (`stack.min_frames`), such as test exposures, no longer give
+  warnings about their darks and flats. One line in the log names them all. `calibration_plan.csv` still has
+  every group with its notes, and a target that has only such groups warns as before, since they are stacked.
+
 ## 1.34.0
 
 - **Lens distortion in star alignment** ([#906](https://github.com/mayersjd/AstroProc/issues/906)): new `lensmap`. Two frames whose framing differs by a few hundred pixels or a few degrees are drawn differently by the lens, so a shift, rotation and scale left stars several pixels apart toward the edges. When a frame's stars show such a bend, and a fit that didn't use them puts them clearly closer, the frame is now warped with it, in the plain stack, Bayer drizzle and the fixed-pattern step. `stack.distortion` = `off` goes back to the plain alignment. Each stack's `report.json` has `distortion` (how many frames needed it, and the largest shift in pixels). Results change only for frames that need it.
