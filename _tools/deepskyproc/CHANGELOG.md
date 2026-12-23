@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.16.2
+
+- The command line's run is split into smaller functions; runs go as before (#104).
+
 ## 1.16.1
 
 - `gear.json`, and the "gear" in `session.json`, are written in the gear check's one layout shared by every tool

@@ -502,53 +502,71 @@ def _run_night(sess, these: list[str], ctx: dict, settings: dict, rep: Reporter,
     return status, worst
 
 
+def _skip_combined(comb, comb_stages, rep, ran_nights, paused_names, resuming_confirmed) -> bool:
+    """Whether a combined target is left for now: a night of it waits for its gear check, or a resumed run
+    finds it already finished since its nights were stacked (said)."""
+    waiting = [s.name for s in comb.sessions if s.name in paused_names]
+    if waiting:
+        rep.info(f"{comb.name}: waiting for the gear check of {', '.join(waiting)}; not integrated now")
+        return True
+    if resuming_confirmed and comb_stages[-1] == "finish" \
+            and not any(s.name in ran_nights for s in comb.sessions) and _finished_after_stacks(comb):
+        rep.info(f"{comb.name}: already finished since its nights were stacked; skipped")
+        return True
+    return False
+
+
+def _start_combined(comb, comb_stages, rep, overwrite):
+    """The combined target's stages (integrate first when it never was), its run folder and session
+    started: (the stages, the integration to finish or None)."""
+    these = list(comb_stages)
+    integrated = None
+    if these[0] == "finish":
+        integrated = newest_integrated(comb.base, [s.night for s in comb.sessions])
+        if integrated is None:
+            these = ["integrate", "finish"]          # never integrated yet: do that first
+    out_dir, _ = plan_run_folder(comb.base, these, __version__, overwrite, stamp_first=not comb.fixed_out)
+    if not overwrite and out_dir.is_dir() and _folder_nights(out_dir) not in (None, [s.night for s in comb.sessions]):
+        # a combined run only continues in a folder made from the same nights (--only can pick some)
+        from astrocore.sessions import stamped_folder
+        out_dir = stamped_folder(comb.base, __version__)
+    comb.out = out_dir
+    rep.session_start(comb.name, comb.target, comb.out, "combined")
+    if these != comb_stages:
+        rep.info("no integration for this target yet: running integrate, finish")
+    reused = {}
+    if integrated is not None and integrated.resolve() != out_dir.resolve():
+        reused = {"integrate": str(integrated)}      # a finish-only re-run refers to that integration
+        rep.info(f"new run folder; finishing the integration in {integrated}")
+    write_session_info(comb, TOOL, __version__, reused, these)
+    return these, integrated
+
+
+def _combined_stages(comb, these, integrated, ctx, settings, rep, outputs) -> tuple[str, int]:
+    """Run a combined target's stages: (its status, EXIT_FAILED if one failed else EXIT_OK)."""
+    for st in these:
+        if st == "integrate":
+            code, res = stage_integrate(comb, settings, rep)
+            integrated = comb.out
+        else:
+            code, res = stage_finish(comb, integrated, ctx, settings, rep)
+        outputs.setdefault(comb.name, {})[st] = {"out": str(comb.out), "images": res.get("images", [])}
+        if code != EXIT_OK:
+            return ("error" if code == EXIT_FAILED else "nothing"), (code if code == EXIT_FAILED else EXIT_OK)
+    return "ok", EXIT_OK
+
+
 def _run_combined(combined, comb_stages: list[str], ctx: dict, settings: dict, rep: Reporter, overwrite: bool,
                   ran_nights: set, paused_names: set, resuming_confirmed: bool, outputs: dict, done_ok: list) -> int:
     """Integrate and finish each target from its nights (those still waiting for a gear check left out).
     Fills `outputs` and `done_ok`; returns EXIT_FAILED if any failed, else EXIT_OK."""
     worst = EXIT_OK
     for comb in combined if comb_stages else []:
-        waiting = [s.name for s in comb.sessions if s.name in paused_names]
-        if waiting:
-            rep.info(f"{comb.name}: waiting for the gear check of {', '.join(waiting)}; not integrated now")
+        if _skip_combined(comb, comb_stages, rep, ran_nights, paused_names, resuming_confirmed):
             continue
-        if resuming_confirmed and comb_stages[-1] == "finish" \
-                and not any(s.name in ran_nights for s in comb.sessions) and _finished_after_stacks(comb):
-            rep.info(f"{comb.name}: already finished since its nights were stacked; skipped")
-            continue
-        these = list(comb_stages)
-        integrated = None
-        if these[0] == "finish":
-            integrated = newest_integrated(comb.base, [s.night for s in comb.sessions])
-            if integrated is None:
-                these = ["integrate", "finish"]          # never integrated yet: do that first
-        out_dir, _ = plan_run_folder(comb.base, these, __version__, overwrite, stamp_first=not comb.fixed_out)
-        if not overwrite and out_dir.is_dir() and _folder_nights(out_dir) not in (None, [s.night for s in comb.sessions]):
-            # a combined run only continues in a folder made from the same nights (--only can pick some)
-            from astrocore.sessions import stamped_folder
-            out_dir = stamped_folder(comb.base, __version__)
-        comb.out = out_dir
-        rep.session_start(comb.name, comb.target, comb.out, "combined")
-        if these != comb_stages:
-            rep.info("no integration for this target yet: running integrate, finish")
-        reused = {}
-        if integrated is not None and integrated.resolve() != out_dir.resolve():
-            reused = {"integrate": str(integrated)}      # a finish-only re-run refers to that integration
-            rep.info(f"new run folder; finishing the integration in {integrated}")
-        write_session_info(comb, TOOL, __version__, reused, these)
-        status = "ok"
-        for st in these:
-            if st == "integrate":
-                code, res = stage_integrate(comb, settings, rep)
-                integrated = comb.out
-            else:
-                code, res = stage_finish(comb, integrated, ctx, settings, rep)
-            outputs.setdefault(comb.name, {})[st] = {"out": str(comb.out), "images": res.get("images", [])}
-            if code != EXIT_OK:
-                status = "error" if code == EXIT_FAILED else "nothing"
-                if code == EXIT_FAILED:
-                    worst = max(worst, code)
-                break
+        these, integrated = _start_combined(comb, comb_stages, rep, overwrite)
+        status, code = _combined_stages(comb, these, integrated, ctx, settings, rep, outputs)
+        worst = max(worst, code)
         rep.session_done(status, comb.out)
         if status == "ok":
             done_ok.append(comb)
@@ -591,9 +609,9 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
     return worst
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-
+def _startup(args):
+    """The info, init and preset commands, then the settings, the drizzle setting and the root checked:
+    (reporter, settings) to go on with, or an exit code."""
     code = clitools.info_or_init(args, tool_info, write_default_config)
     if code is not None:
         return code
@@ -612,10 +630,15 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as e:
         rep.error(str(e))
         return EXIT_ARGS
-    root = args.root
-    if not clitools.root_or_error(rep, root):
+    if not clitools.root_or_error(rep, args.root):
         return EXIT_ARGS
-    gen = settings["general"]
+    return rep, settings
+
+
+def _find_sessions(args, settings, rep):
+    """The library, its nights and combined targets for the run (videos extracted first), and the EXIF
+    cache; or an exit code when the folders can't be resolved."""
+    root, gen = args.root, settings["general"]
     from astrocore.exifcache import ExifCache
     lib0 = library_root(root, gen)
     cache = ExifCache(lib0 / gen["output_dirname"] / "_calibration" / TOOL / "exif_cache.json")
@@ -630,9 +653,74 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_ARGS
     finally:
         cache.save()
+    return library, sessions, combined, cache
+
+
+def _scan_calibration_library(ctx, library, gen, cache, rep) -> None:
+    """The calibration library's sets in ctx["library_sets"], scanned once per run."""
+    if ctx.get("scanned"):
+        return
+    from astrocore.calib_library import scan_library
+    rep.say("Scanning the calibration library ...")
+    ctx["library_sets"], warns = scan_library(library, gen, cache,
+                                              progress=lambda d, t: rep.progress(d, t, "calibration library"))
+    ctx["scanned"] = True
+    cache.save()
+    for w in warns:
+        rep.warning(w)
+    rep.info(f"calibration library: {len(ctx['library_sets'])} sets in "
+             f"{', '.join(sorted({Path(x.folder).relative_to(library).parts[0] for x in ctx['library_sets']}) or gen['calibration_dirs'])}")
+
+
+def _run_nights(sessions, night_stages, ctx, settings, rep, args, cache, outputs, gear_pauses, resuming_confirmed):
+    """Each night's stages of the first pass: (the worst exit code, the nights done, the nights run)."""
+    worst, done_ok, ran_nights = EXIT_OK, [], set()
+    plans = {}
+    for sess in sessions if night_stages else []:
+        plans[id(sess)] = _night_plan(sess, night_stages)
+    if any(p[0][0] == "inventory" for p in plans.values()):
+        _scan_calibration_library(ctx, ctx["library"], settings["general"], cache, rep)
+    for sess in sessions if night_stages else []:
+        these, missing = plans[id(sess)]
+        if resuming_confirmed and these[0] != STAGES[0]:
+            folders = run_folders(sess.base)
+            if folders and night_has(folders[-1], these[-1]):
+                rep.info(f"{sess.name}: already done up to {these[-1]} in {folders[-1].name}; skipped")
+                continue
+        ran_nights.add(sess.name)
+        _start_night(sess, these, missing, args.overwrite, rep)
+        status, w = _run_night(sess, these, ctx, settings, rep, outputs, gear_pauses)
+        worst = max(worst, w)
+        if status == "ok":
+            done_ok.append(sess)
+        rep.session_done(status, sess.out)
+    return worst, done_ok, ran_nights
+
+
+def _stages(args, gen):
+    """The run's stages, the review point it pauses at (None for none) and the stages up to it."""
+    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    pause_at = None
+    if args.command == "run" and gen["review"]:
+        pause_at = next((st for st in stages[:-1] if st in gen["review_points"]), None)
+    first_pass = stages[:stages.index(pause_at) + 1] if pause_at else stages
+    return stages, pause_at, first_pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    started = _startup(args)
+    if isinstance(started, int):
+        return started
+    rep, settings = started
+    root, gen = args.root, settings["general"]
+    found = _find_sessions(args, settings, rep)
+    if isinstance(found, int):
+        return found
+    library, sessions, combined, cache = found
     if args.command == "list":
         return _cmd_list(root, sessions, rep)
-    stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
+    stages, pause_at, first_pass = _stages(args, gen)
     out_base = library / gen["output_dirname"]
     rep.run_start(stages, root, out_base, [s.as_dict() for s in sessions] + [c.as_dict() for c in combined])
     if not sessions:
@@ -640,55 +728,15 @@ def main(argv: list[str] | None = None) -> int:
                     "designation such as 'M42 - ...' or 'NGC 7000', or listed in general.target_include)")
         rep.run_done("nothing", {})
         return EXIT_NOTHING
-
-    pause_at = None
-    if args.command == "run" and gen["review"]:
-        pause_at = next((st for st in stages[:-1] if st in gen["review_points"]), None)
-    first_pass = stages[:stages.index(pause_at) + 1] if pause_at else stages
     night_stages = [s for s in first_pass if s in NIGHT_STAGES]
-
     ctx = {"library": library, "library_sets": [], "gear_setup": (args.gear_setup or "auto").strip() or "auto",
            "gear_confirmed": bool(args.gear_confirmed)}
     resuming_confirmed = ctx["gear_confirmed"] and args.command == "run" and args.start != STAGES[0]
     gear_pauses: list = []                     # (night, last stage done, what disagrees)
-    ran_nights: set = set()
     outputs: dict = {}
-    worst = EXIT_OK
-    done_ok = []
-    def scan_calibration_library():
-        if ctx.get("scanned"):
-            return
-        from astrocore.calib_library import scan_library
-        rep.say("Scanning the calibration library ...")
-        ctx["library_sets"], warns = scan_library(library, gen, cache,
-                                                  progress=lambda d, t: rep.progress(d, t, "calibration library"))
-        ctx["scanned"] = True
-        cache.save()
-        for w in warns:
-            rep.warning(w)
-        rep.info(f"calibration library: {len(ctx['library_sets'])} sets in "
-                 f"{', '.join(sorted({Path(x.folder).relative_to(library).parts[0] for x in ctx['library_sets']}) or gen['calibration_dirs'])}")
-
     try:
-        plans = {}
-        for sess in sessions if night_stages else []:
-            plans[id(sess)] = _night_plan(sess, night_stages)
-        if any(p[0][0] == "inventory" for p in plans.values()):
-            scan_calibration_library()
-        for sess in sessions if night_stages else []:
-            these, missing = plans[id(sess)]
-            if resuming_confirmed and these[0] != STAGES[0]:
-                folders = run_folders(sess.base)
-                if folders and night_has(folders[-1], these[-1]):
-                    rep.info(f"{sess.name}: already done up to {these[-1]} in {folders[-1].name}; skipped")
-                    continue
-            ran_nights.add(sess.name)
-            _start_night(sess, these, missing, args.overwrite, rep)
-            status, w = _run_night(sess, these, ctx, settings, rep, outputs, gear_pauses)
-            worst = max(worst, w)
-            if status == "ok":
-                done_ok.append(sess)
-            rep.session_done(status, sess.out)
+        worst, done_ok, ran_nights = _run_nights(sessions, night_stages, ctx, settings, rep, args, cache, outputs,
+                                                 gear_pauses, resuming_confirmed)
         comb_stages = [s for s in first_pass if s in COMBINED_STAGES]
         if resuming_confirmed:
             _confirm_nights([s for s in sessions if s.name not in ran_nights])
@@ -697,5 +745,4 @@ def main(argv: list[str] | None = None) -> int:
                                          paused_names, resuming_confirmed, outputs, done_ok))
     except Exception as e:  # noqa: BLE001 - report any failure as an event
         return clitools.failed(rep, e, outputs)
-
     return _end_of_run(rep, root, ctx, gen, stages, pause_at, gear_pauses, worst, outputs, done_ok)
