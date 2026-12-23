@@ -158,7 +158,9 @@ def _contact_look(fr, hdr, hv, lw, cov, w, st, moon, tone_r) -> np.ndarray:
     out = w[..., None] * fr + ((1 - w) * past)[..., None] * (hdr + glare)
     y = rd.apply_natural(np.maximum(out, 0), st["params"], tone_r)
     y *= np.maximum(st["alpha"], white)[..., None]
-    lum = im.luminance(y)
+    # (the brightest glare is one colour, clipped: by its luminance it would darken again towards the bead)
+    lum = y.max(axis=-1)
+    y = y + 0.6 * ((1 - past) * lum)[..., None] * (1 - y / np.maximum(lum, 1e-6)[..., None])
     far = cv2.GaussianBlur(cv2.distanceTransform((~bead).astype(np.uint8), cv2.DIST_L2, 5), (0, 0), 0.06 * mr)
     lit = _smooth01((lum - GLARE_ON_MOON[0]) / (GLARE_ON_MOON[1] - GLARE_ON_MOON[0])) * \
         (1 - _smooth01((far / mr - GLARE_REACH[0]) / (GLARE_REACH[1] - GLARE_REACH[0])))
