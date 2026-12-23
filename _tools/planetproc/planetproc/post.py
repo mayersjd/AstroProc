@@ -35,7 +35,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from . import dispersion, faithful, limbfit, look, reference
+from . import dispersion, ephem, faithful, gearcheck, limbfit, look, reference
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore.lucky.align import _centroid, rgb_shift  # noqa: F401
 from astrocore.lucky.sharpen import (_F_CENTERS, _F_EDGES, _ring_power, estimate_psf_sigma,  # noqa: F401
@@ -55,19 +55,39 @@ ADAPT_RANGE = (0.5, 1.6)
 LOSSY_STRENGTH = 0.25
 GRAIN_ALLOW = 1.25         # the finished picture may be this grainy against the reference's (look.py `grain`)
 FINE_ALLOW = 1.0           # ...and have this much of its fine contrast
+NOISE_SHOWN = 0.25         # ...and its own noise, sharpened, may reach this share of the belts' contrast (look.py `coarse`)
 GRAIN_MAX_K = 64.0         # the noise limit is tightened by at most this factor to get there
-GRAIN_MIN_CUT = 0.6        # ...and then the filter's cut-off lowered to no less than this share
+GRAIN_MIN_CUT = 0.5        # ...and then the filter's cut-off lowered to no less than this share
 CLIP_RING_SIGMA = 1.5      # px: the soft edge of the part where a colour channel is clipped
 CLIPPED = 0.9              # a channel this close to its brightest value is taken as clipped: at the edge of the
 #                            clipped part, the seeing clips it in some of the stacked frames only
+NO_DISC_FIT = ("Saturn", "Venus", "Mercury")        # planets whose edge isn't a whole limb: no disc fit for the blur
+BLUR_MAX_PHASE = 30.0      # deg: at a larger phase the terminator, part of the edge, spoils the disc fit
+FLAT_DISC_K = 0.15         # a fitted limb darkening below this is a flat (overexposed) disc's, not a planet's
 
 
 # ---------------------------------------------------------------------------------------- the planet
-def geometry(lum, mask, scale=1.0):
-    """The planet in a background-subtracted luminance image: {"sigma" (limb blur, px), "psf" (None if
-    not measurable), "diameter", "sd" (signed distance to the limb, or None on a tiny disc), "inner"
-    (the disc without its limb), "deep" (its middle), "look" (where the look is measured)}."""
-    psf = estimate_psf_sigma(lum, mask)
+def disc_blur(lum, mask, planet=None, phase_deg=None):
+    """(the picture's blur, a Gaussian sigma in px, or None; "disc" or "limb", how it was measured). From a
+    blurred, limb-darkened disc fitted to the planet (gearcheck.fit_disc), which tells the blur from the
+    planet's own fading towards its limb. Where that model doesn't hold, from the brightness across the
+    limb, which counts the fading as blur and reads no more than about 6 px: Saturn (rings), Venus and
+    Mercury and a phase above BLUR_MAX_PHASE (a terminator), a flat disc (overexposed) and an unnamed
+    planet."""
+    if planet in ephem.POLAR_RATIO and planet not in NO_DISC_FIT and (phase_deg or 0.0) <= BLUR_MAX_PHASE:
+        fit = gearcheck.fit_disc(lum, ephem.POLAR_RATIO[planet])
+        if fit is not None and fit["limb_k"] >= FLAT_DISC_K:
+            return float(fit["blur_sigma_px"]), "disc"
+    return estimate_psf_sigma(lum, mask), "limb"
+
+
+def geometry(lum, mask, scale=1.0, planet=None, phase_deg=None, blur=None):
+    """The planet in a background-subtracted luminance image: {"sigma" (blur, px), "psf" (None if
+    not measurable), "blur_from" (disc_blur's), "diameter", "sd" (signed distance to the limb,
+    or None on a tiny disc), "inner"
+    (the disc without its limb), "deep" (its middle), "look" (where the look is measured)}. `blur`:
+    disc_blur's answer when it is known already (fitting it takes half a second)."""
+    psf, blur_from = blur or disc_blur(lum, mask, planet, phase_deg)
     region = planet_region(lum)
     sig = max(psf or 1.5 * scale, 0.8)
     ys, xs = np.nonzero(region)
@@ -81,14 +101,16 @@ def geometry(lum, mask, scale=1.0):
         deep = mask > 0
     # where the look is measured (look.py): in disc units like the look itself, 12 % of the way in
     whole = (sd > 0.12 * float(sd.max())) if sd is not None else inner
-    return {"psf": psf, "sigma": sig, "diameter": diameter, "sd": sd, "inner": inner, "deep": deep,
+    return {"psf": psf, "blur_from": blur_from, "sigma": sig, "diameter": diameter, "sd": sd, "inner": inner, "deep": deep,
             "look": whole}
 
 
 def limit_grain(lum, nlum, geo, strength, cut, k, targets):
     """Keeps the finished picture no grainier than the reference's: its `grain` (look.metrics: contrast
     at scales finer than the telescope resolves, against the belts') within GRAIN_ALLOW of the
-    reference's, and its `fine` within FINE_ALLOW. The half-stack noise image misses noise both halves
+    reference's, and its `fine` within FINE_ALLOW. The stack's measured noise, sharpened alike, is kept
+    within NOISE_SHOWN of the belts' contrast (`noise`), so a noisy stack isn't sharpened into mottling
+    that the other two take for detail. The half-stack noise image misses noise both halves
     share (the sensor's fixed pattern on a planet that hardly moved, a video's compression), so the
     grain is measured on the sharpened picture itself. First the noise limit's k is raised, by up to
     GRAIN_MAX_K: the frequencies nearest the noise lose their boost first, the belts and the larger
@@ -96,13 +118,20 @@ def limit_grain(lum, nlum, geo, strength, cut, k, targets):
     the filter's cut-off is lowered, to no less than GRAIN_MIN_CUT of its value: the finest scales go.
     Returns (weights, k factor, cut, report); weights None when nothing needs doing or can be measured."""
     limits = _grain_limits(targets)
+    if nlum is not None:
+        limits["noise"] = NOISE_SHOWN
 
     def weights(factor):
         return signal_weight(lum, nlum, geo["inner"], k * factor)
 
     def measured(w, c=cut):
-        return look.metrics(radial_filter(lum, sharpen_transfer(geo["sigma"], strength, c, w)),
-                            geo["look"], geo["diameter"]) or {}
+        t = sharpen_transfer(geo["sigma"], strength, c, w)
+        sharp = radial_filter(lum, t)
+        m = look.metrics(sharp, geo["look"], geo["diameter"]) or {}
+        if m and nlum is not None:
+            on = geo["look"]
+            m["noise"] = float(np.std(radial_filter(nlum, t)[on])) / max(float(np.median(sharp[on])) * m["coarse"], 1e-9)
+        return m
 
     m0 = measured(weights(1.0))
     e0 = _worst_excess(m0, limits)
@@ -744,8 +773,8 @@ def _crop_and_scale(img, mask, pc):
 def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=False, planet=None,
             params=None, full_frame=False, optics=None):
     """Finish a stack. `planet` (its name) picks the reference; `params` (strength, cut, chroma_strength,
-    chroma_cut, black, brightness, wb_target) replaces the reference's values and switches the
-    per-capture fit off (reference.fit_pair uses it); `full_frame` skips the crop."""
+    chroma_cut, black, brightness, wb_target, and blur: disc_blur's when known)
+    replaces the reference's values and switches the per-capture fit off (reference.fit_pair uses it); `full_frame` skips the crop."""
     pc = cfg["post"]
     faithful_style = pc.get("style") == "faithful" and params is None
     img = stack_img.astype(np.float32).copy()
@@ -760,9 +789,10 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
     smear = _setup_dispersion(color, scale, optics, report)
     core, img, lum, noise = _white_balance(color, img, mask, noise, pc, report, wb_from, wb_target)
     # ---- the planet and its limb
-    geo = geometry(lum, mask, scale)
+    geo = geometry(lum, mask, scale, planet, (optics or {}).get("phase_deg"), (params or {}).get("blur"))
     psf, sig, sd, inner = geo["psf"], geo["sigma"], geo["sd"], geo["inner"]
     report["psf_sigma_px"] = round(psf, 2) if psf else None
+    report["psf_from"] = geo["blur_from"] if psf else None
     report["disc_px"] = round(geo["diameter"], 1)
     (black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl) = _sharpening_plan(
             color, core, faithful_style, geo, img, inner, lossy, lum, noise, par, pc, psf, ref, report,

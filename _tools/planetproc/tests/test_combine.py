@@ -43,7 +43,7 @@ def _frames(n, r, h=240, w=320, noise=0.03, exposure=1.0, turn=0.0):
         img = np.zeros((h, w, 3), np.float32)
         for c, b in enumerate((0.62, 0.72, 0.85)):
             img[..., c] = np.where(rr < r, b * bands * limb, 0)
-        img = cv2.GaussianBlur(img, (0, 0), float(rng.uniform(0.8, 2.2)))
+        img = cv2.GaussianBlur(img, (0, 0), float(rng.uniform(3.0, 4.2)))
         img = np.clip(img * exposure + rng.normal(0, noise * np.sqrt(exposure), img.shape), 0, 1)
         raw = np.zeros((h, w), np.float32)
         raw[0::2, 0::2], raw[0::2, 1::2] = img[0::2, 0::2, 2], img[0::2, 1::2, 1]

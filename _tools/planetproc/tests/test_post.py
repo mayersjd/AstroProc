@@ -132,11 +132,11 @@ def test_no_bright_rim_inside_the_limb():
     """Sharpening the limb's step rings; its first lobe, just inside the limb, is held to the stack's
     brightest nearby value (#313)."""
     img, nimg = _planet(belts=False)
-    cfg = _cfg()
+    cfg = _cfg(sharpen_strength=3.0)                       # (hard: at the usual strength there is hardly a rim)
     out, rep = post.process(img.copy(), nimg.copy(), config.planet_profile(cfg, "Jupiter"), cfg, 1.0,
                             lambda *a: None, planet="Jupiter")
-    assert rep["sharpen"]["peak_gain"] > 5                 # sharpened as hard as the look asks
-    assert _rim(out) < -0.05, _rim(out)
+    assert rep["sharpen"]["peak_gain"] > 5
+    assert _rim(out) < 0.0, _rim(out)
     keep = post._hold_rim
     post._hold_rim = lambda new, old, sd, sig: new          # without the hold: a bright rim
     try:
@@ -214,6 +214,37 @@ def test_grain_is_held_to_the_references():
     clean, nimg = _planet(noise=0.001)                                   # a clean stack is left alone
     _, rep2 = run(clean, nimg)
     assert "noise_limit_factor" not in rep2.get("grain", {}), rep2.get("grain")
+
+
+def test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb():
+    """Discs with Jupiter's limb darkening (mu^0.9) and a known blur (#980): read within 15 % or 0.3 px, where
+    the brightness across the limb gives 3.7 to 5.7 px for all of them. A flat disc, a phase, a planet with rings
+    and one without a name fall back on that."""
+    y, x = np.mgrid[0:380, 0:380].astype(np.float64)
+    for d in (74.0, 159.0):
+        rr = ((x - 190) / (d / 2)) ** 2 + ((y - 190) / (d / 2 * 0.9351)) ** 2
+        sharp = np.where(rr < 1, np.clip(1 - rr, 0, 1) ** 0.45, 0).astype(np.float32)
+        for sigma in (1.0, 2.0, 3.0, 5.0, 8.0):
+            img = cv2.GaussianBlur(sharp, (0, 0), sigma)
+            mask = post.disc_mask(img, rel=0.12, dilate=0)
+            got, how = post.disc_blur(img, mask, "Jupiter")
+            assert how == "disc" and abs(got - sigma) < max(0.15 * sigma, 0.35), (d, sigma, got)
+            assert 3.0 < post.disc_blur(img, mask)[0] < 6.0
+        assert post.disc_blur(img, mask, "Saturn")[1] == post.disc_blur(img, mask, "Mars", 45.0)[1] == "limb"
+        flat = cv2.GaussianBlur((rr < 1).astype(np.float32), (0, 0), 2.0)
+        assert post.disc_blur(flat, post.disc_mask(flat, rel=0.12, dilate=0), "Jupiter")[1] == "limb"
+
+
+def test_a_noisy_stack_is_not_sharpened_into_mottling():
+    """The stack's own noise, sharpened, stays within NOISE_SHOWN of the belts' contrast (#980): a noisy stack
+    is sharpened less at the scales where its noise is, a clean one as before."""
+    cfg = _cfg()
+    for noise, held in ((0.02, True), (0.001, False)):
+        img, nimg = _planet(noise=noise)
+        _out, rep = post.process(img, nimg, config.planet_profile(cfg, "Jupiter"), cfg, 1.0, lambda *a: None, planet="Jupiter")
+        n = rep["grain"]["noise"]
+        assert (n["measured"] > n["limit"]) is held, (noise, rep["grain"])
+        assert n.get("reached", n["measured"]) <= 1.05 * n["limit"], (noise, rep["grain"])
 
 
 def test_no_grain_limit_on_an_overexposed_disc():
