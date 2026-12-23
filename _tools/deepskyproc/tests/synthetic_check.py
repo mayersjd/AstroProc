@@ -674,6 +674,25 @@ def main() -> int:
                   f"it finishes the newest integration ({Path(info['reused'].get('integrate', '')).name}) "
                   "and keeps the earlier finish")
 
+        # the other stretches (finish.stretch_method, #206): the sky about as bright as natural's, the parameters
+        # in the report
+        nat_rep = json.loads((cdir / "finished" / "report.json").read_text())["looks"]["natural"]
+        nat_img = np.asarray(__import__("PIL.Image", fromlist=["Image"]).open(cdir / "finished" / "natural.jpg"),
+                             np.float32) / 255
+        for meth, keys in (("ghs", ("D", "b", "SP", "LP", "HP")), ("arcsinh", ("beta",))):
+            code = run_cli(["run", *base, "--from", "finish", "--set", "finish.looks=[\"natural\"]",
+                            "--set", f'finish.stretch_method="{meth}"'])
+            md = cdir.parent.parent / [p.name for p in runs_of(cbase)][-1]
+            mrep = json.loads((md / "300mm" / "finished" / "report.json").read_text())["looks"].get("natural", {})
+            img = np.asarray(__import__("PIL.Image", fromlist=["Image"]).open(md / "300mm" / "finished" / "natural.jpg"),
+                             np.float32) / 255
+            sky_n, sky_m = float(np.median(nat_img.mean(axis=2))), float(np.median(img.mean(axis=2)))
+            check(code == 0 and mrep.get("method") == meth and all(k in mrep for k in keys)
+                  and abs(sky_m - sky_n) < 0.03 and float(img.max()) > 0.9,
+                  f"finish.stretch_method {meth}: {', '.join(f'{k} {mrep.get(k)}' for k in keys)}; median "
+                  f"{sky_m:.3f} (natural {sky_n:.3f}), brightest {float(img.max()):.2f}")
+        check(nat_rep.get("method") is None and "asinh" in nat_rep, "natural stays the default, its report as before")
+
         # ---- choosing what to process: list and --only (AstroProc's Choose... dialog)
         import contextlib
         import io

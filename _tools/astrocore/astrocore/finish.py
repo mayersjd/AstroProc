@@ -1409,14 +1409,7 @@ def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
     """Colour-preserving asinh stretch with auto-stretch statistics: the black point
     shadows_mad MADs below the median brightness, the median at sky_level (as Siril's and
     PixInsight's auto-stretch do, but with an asinh curve, which keeps colours)."""
-    L = rgb.mean(axis=2) if lum is None else lum
-    v = L[valid][::max(1, int(valid.sum()) // 2_000_000)]
-    med = float(np.median(v))
-    mad = 1.4826 * float(np.median(np.abs(v - med)))
-    black = med - fs["shadows_mad"] * max(mad, noise)
-    white = float(np.percentile(v, white_pct))
-    x = (L - black) / max(white - black, 1e-12)
-    x0 = (med - black) / max(white - black, 1e-12)
+    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum)
     # a soft toe instead of a hard clip at the black point: the darkest noise fades to near
     # black instead of becoming pure black specks
     toe = 0.35 * x0
@@ -1430,6 +1423,29 @@ def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
     y = np.arcsinh(a * x) / math.asinh(a)
     del x
     y = darken_sky(y, s_str, float(fs["sky_level"]))
+    out = _colour_after(rgb, L, black, mad, noise, y, fs, star_share)
+    return out, {"black": black, "white": white, "median": med, "mad": mad, "asinh": a,
+                 "stretch_level": s_str, "sky_level": float(fs["sky_level"])}
+
+
+def _stretch_stats(rgb, valid, noise, fs, white_pct, lum):
+    """The statistics every stretch starts from: (brightness, its median and MAD over the valid pixels, the black
+    point shadows_mad MADs below the median, the white point at white_pct, the brightness scaled to 0..1 between
+    them, and the sky's place on that scale)."""
+    L = rgb.mean(axis=2) if lum is None else lum
+    v = L[valid][::max(1, int(valid.sum()) // 2_000_000)]
+    med = float(np.median(v))
+    mad = 1.4826 * float(np.median(np.abs(v - med)))
+    black = med - fs["shadows_mad"] * max(mad, noise)
+    white = float(np.percentile(v, white_pct))
+    x = (L - black) / max(white - black, 1e-12)
+    x0 = (med - black) / max(white - black, 1e-12)
+    return L, med, mad, black, white, x, x0
+
+
+def _colour_after(rgb, L, black, mad, noise, y, fs, star_share):
+    """The stretched brightness y given the stack's colours, with finish.saturation (the natural and GHS
+    stretches)."""
     # colour as each channel's departure from the brightness, relative to the brightness above
     # the black point -- but never relative to less than a few noise levels: near the black
     # point that ratio would swing wildly with the noise, and clipping its negative half would
@@ -1437,7 +1453,7 @@ def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
     lp = np.clip(L - black, 0, None)
     d = np.maximum(lp, 3.0 * max(mad, noise))
     base = _affine(rgb - L[..., None], (lp / d)[..., None], lp[..., None])
-    del d, L
+    del d
     sat = fs["saturation"]
     keep = None
     if star_share is not None:
@@ -1447,9 +1463,107 @@ def stretch_natural(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, 
         ss = float(fs.get("star_saturation", 1.0))
         sat = (sat * (1 - star_share) + ss * star_share).astype(np.float32)
         keep = 0.5 * star_share
-    out = colour_stretch(base, np.clip(y, 0, 1), np.maximum(lp, 1e-12), sat, keep_colour=keep)
-    return out, {"black": black, "white": white, "median": med, "mad": mad, "asinh": a,
-                 "stretch_level": s_str, "sky_level": float(fs["sky_level"])}
+    return colour_stretch(base, np.clip(y, 0, 1), np.maximum(lp, 1e-12), sat, keep_colour=keep)
+
+
+def stretch_arcsinh(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
+                    lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+    """finish.stretch_method "arcsinh" (#206): the colour-preserving arcsinh stretch, as Siril's asinh: each pixel
+    above the black point scaled by asinh(beta x) / (x asinh(beta)) of its brightness x, so the colours keep their
+    ratios all the way up (no saturation change, no fading to white; a pixel whose top colour would pass 1 is
+    scaled down whole). The black and white points as natural's; beta puts the sky at sky_level."""
+    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum)
+    x = np.clip(x, 0, None)
+    beta = _solve_asinh(x0, float(fs["sky_level"]))
+    y = np.arcsinh(beta * x) / math.asinh(beta)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        gain = np.where(x > 0, y / np.maximum(x, 1e-12), 0.0) / max(white - black, 1e-12)
+    out = np.clip(rgb - black, 0, None) * gain[..., None]
+    del gain, x, y
+    mx = out.max(axis=2, keepdims=True)
+    out = np.where(mx > 1, out / np.maximum(mx, 1e-12), out)
+    return np.clip(out, 0, 1).astype(np.float32), {"method": "arcsinh", "black": black, "white": white,
+                                                    "median": med, "mad": mad, "beta": beta,
+                                                    "sky_level": float(fs["sky_level"])}
+
+
+def ghs_base(u, d: float, b: float):
+    """The generalised hyperbolic stretch's curve from its symmetry point (Payne and Cranfield's GHS), u >= 0 away
+    from it: rising with slope d at u = 0, exponential for b = 0, harmonic for b = 1, more hyperbolic (the contrast
+    more at the symmetry point) above, logarithmic for b = -1, and between log and a square root below. Returns
+    (the curve, its slope)."""
+    u = np.asarray(u, np.float64)
+    if b == 0:
+        e = np.exp(-d * u)
+        return 1 - e, d * e
+    if b > 0:
+        q = 1 + b * d * u
+        return 1 - q ** (-1 / b), d * q ** (-(1 + b) / b)
+    q = 1 - b * d * u
+    if b == -1:
+        return np.log(q), d / q
+    return (1 - q ** ((b + 1) / b)) / (b + 1), d * q ** (1 / b)
+
+
+def ghs_curve(x, d: float, b: float, sp: float, lp: float = 0.0, hp: float = 1.0):
+    """GHS on x (0..1): the base curve rising from the symmetry point sp, mirrored below it, straight lines with the
+    curve's own slope below lp (shadows kept) and above hp (highlights kept), scaled so 0 stays 0 and 1 stays 1."""
+    x = np.asarray(x, np.float64)
+    if d <= 1e-9:
+        return x.copy()
+
+    def raw(t):
+        f, g = ghs_base(np.abs(t - sp), d, b)
+        return np.where(t >= sp, f, -f), g
+
+    r_lp, g_lp = raw(np.float64(lp))
+    r_hp, g_hp = raw(np.float64(hp))
+
+    def piece(t):
+        r, _ = raw(np.clip(t, lp, hp))
+        return np.where(t < lp, r_lp + g_lp * (t - lp), np.where(t > hp, r_hp + g_hp * (t - hp), r))
+    r0, r1 = piece(np.float64(0.0)), piece(np.float64(1.0))
+    return (piece(x) - r0) / max(float(r1 - r0), 1e-300)
+
+
+def _solve_ghs(sp: float, target: float, b: float, lp: float, hp: float) -> float:
+    """GHS's stretch factor D that puts the symmetry point (the sky) at target; 0 when it is there already."""
+    if sp >= target or sp <= 0:
+        return 0.0
+    lo, hi = 0.0, 16.0                                   # ln(D + 1), as Siril's slider
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        y = float(ghs_curve(sp, math.expm1(mid), b, sp, lp, hp))
+        lo, hi = (mid, hi) if y < target else (lo, mid)
+    return math.expm1((lo + hi) / 2)
+
+
+def stretch_ghs(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
+                lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+    """finish.stretch_method "ghs" (#206): the generalised hyperbolic stretch on the brightness, its symmetry point
+    at the sky, its stretch factor D putting the sky at sky_level, b, lp and hp from finish.ghs_b, ghs_lp and
+    ghs_hp; the colours as natural's (finish.saturation). The black and white points as natural's."""
+    L, med, mad, black, white, x, x0 = _stretch_stats(rgb, valid, noise, fs, white_pct, lum)
+    b = float(fs.get("ghs_b", 2.0))
+    lp = min(max(float(fs.get("ghs_lp", 0.0)), 0.0), x0)
+    hp = max(min(float(fs.get("ghs_hp", 1.0)), 1.0), x0)
+    d = _solve_ghs(x0, float(fs["sky_level"]), b, lp, hp)
+    y = ghs_curve(np.clip(x, 0, 1), d, b, x0, lp, hp).astype(np.float32)
+    del x
+    out = _colour_after(rgb, L, black, mad, noise, y, fs, star_share)
+    return out, {"method": "ghs", "black": black, "white": white, "median": med, "mad": mad, "D": d, "b": b,
+                 "SP": x0, "LP": lp, "HP": hp, "sky_level": float(fs["sky_level"])}
+
+
+STRETCH_METHODS = {"natural": stretch_natural, "ghs": stretch_ghs, "arcsinh": stretch_arcsinh}
+
+
+def stretch(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, white_pct: float = 99.995,
+            lum: np.ndarray | None = None, star_share: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
+    """The stretch finish.stretch_method names (natural, the default; ghs; arcsinh), with finish.stretch's
+    strength."""
+    fn = STRETCH_METHODS[fs.get("stretch_method") or "natural"]
+    return fn(rgb, valid, noise, fs, white_pct=white_pct, lum=lum, star_share=star_share)
 
 
 def hdr_compress(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict) -> tuple[np.ndarray, dict]:
@@ -1542,6 +1656,7 @@ def resolve_options(fs: dict, warn=None) -> dict:
     from .deconv import STRENGTHS
     out["deconvolution"] = _pick(out, "deconvolution", "off", STRENGTHS, warn, "off")
     out["star_reduction"] = _pick(out, "star_reduction", "off", STAR_REDUCTION, warn, "off")
+    out["stretch_method"] = _pick(out, "stretch_method", "natural", tuple(STRETCH_METHODS), warn, "using natural")
     from .starlayers import mode_of as _layers_mode
     out["star_layers"] = _layers_mode(out.get("star_layers", "off"), warn)
     from .skycolour import MODES
@@ -1927,10 +2042,10 @@ def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, var
         key = ("true", 1.0) if look == "eye" else (mode, amount)
         src_x, share, _ = variants.get(key, (x, None, None))
         if look in ("natural", "eye"):
-            y, p = stretch_natural(src_x, valid, nz_after, fs, star_share=share)
+            y, p = stretch(src_x, valid, nz_after, fs, star_share=share)
         elif look in ("hdr", "enhanced"):
             xc, ph = hdr_compress(src_x, valid, nz_after, fs)
-            y, p = stretch_natural(xc, valid, nz_after, fs, white_pct=99.999, star_share=share)
+            y, p = stretch(xc, valid, nz_after, fs, white_pct=99.999, star_share=share)
             p.update(ph)
             if look == "enhanced":
                 y = local_contrast(y, valid, fs["enhance_contrast"], fs["enhance_scale_px"])
