@@ -33,7 +33,9 @@ Results, beside the others:
         timelapse\\frame_*.png time derotated to it and combined, finished alike
 
 Written when two or more stacks of a planet's night are further apart than the rotation lets the
-other combined results use (more than derotate.min_turn_blur blurs at the disc's centre).
+other combined results use: more than derotate.min_turn_blur blurs at the disc's centre, or when the
+rotation limit made the night's combined result (combine.py) leave a tenth or more of the frames out.
+That result is then replaced here by the captures it was made from, so all their frames count.
 """
 from __future__ import annotations
 
@@ -62,6 +64,7 @@ MAX_PHASE = 15.0                      # deg: at more, part of the edge is the te
 EDGE_FROM = 0.8                       # of the radius: from here out each stack's own fading to the limb is measured
 CHECK_TURN = 60.0                     # deg: turned further than this, too little is left in view to check a stack's alignment
 BETTER = (0.002, 0.005)               # an axis is found when its score beats the unturned stacks' and its opposite's by these
+CUT = 0.9                             # a combined result that could use less than this share of the good frames was cut
 VALID = (0.12, 0.30)                  # a derotated pixel counts from 0 (seen at mu = 0.12) to fully (0.30)
 
 
@@ -425,10 +428,27 @@ def _member(s, turn, img, nz, wt, fill, nfill, window, off) -> tuple[dict, objec
 
 
 # ------------------------------------------------------------------------------------- choosing
-def choose(stacks, cfg) -> tuple[dict | None, list, list]:
+def was_cut(cres: dict) -> bool:
+    """Whether the planet's rotation made a one-scale combined result leave a tenth or more of its captures'
+    good frames out (combine.max_rotation_blur; stack._rotation_window)."""
+    st = cres.get("stack") or {}
+    inside, good = (st.get("rotation") or {}).get("frames_in_window"), st.get("frames_valid")
+    return bool(inside and good) and inside < CUT * good
+
+
+def units(results, combined) -> tuple[list, set]:
+    """(the stacks that may be derotated, the ids of the captures whose combined result was cut). A cut
+    result (was_cut) gives way to its captures, whose own stacks hold all their frames."""
+    cut = {i for crec, cres, _out in combined or [] if was_cut(cres) for i in crec.get("members") or []}
+    whole = [c for c in combined or [] if not was_cut(c[1])]
+    return combine_scales.units(results, whole), cut
+
+
+def choose(stacks, cfg, cut=frozenset()) -> tuple[dict | None, list, list]:
     """(target, stacks to derotate, [(id, why left out)]): stacks of the target's channels within
-    derotate.max_turn_deg of its time; None when none of them turned more than derotate.min_turn_blur
-    blurs (the other combined results cover it) or fewer than two remain."""
+    derotate.max_turn_deg of its time; None when fewer than two remain, or when none of them turned more
+    than derotate.min_turn_blur blurs and the other combined results cover them: they don't when two
+    or more are in `cut` (units)."""
     dc = cfg["derotate"]
     if len(stacks) < 2:
         return None, [], []
@@ -451,7 +471,8 @@ def choose(stacks, cfg) -> tuple[dict | None, list, list]:
             used.append(s)
     R = 0.5 * tgt["disc"]["diameter"]
     moved = [abs(math.radians(s["turn"])) * R for s in used]
-    if len(used) < 2 or max(moved) <= float(dc["min_turn_blur"]) * tgt["sigma"]:
+    covered = max(moved) <= float(dc["min_turn_blur"]) * tgt["sigma"] and sum(s["rec"]["id"] in cut for s in used) < 2
+    if len(used) < 2 or covered:
         return None, [], left
     used.sort(key=lambda s: s["mid"])
     return tgt, used, left
@@ -587,9 +608,9 @@ def timelapse(stacks, tgt, g, pole, cfg, prof, planet, out: Path, scale, gear, l
     t_first, t_last = min(s["mid"] for s in ok), max(s["mid"] for s in ok)
     total = turn_deg(prof, t_last - t_first, planet)
     step = float(dc["timelapse_step_deg"])
-    n = int(min(int(dc["timelapse_max_frames"]), max(2, math.floor(total / step) + 1)))
-    if total < step or len(ok) < 2:
-        return {"frames": 0, "reason": "the stacks span less than one frame's turn"}
+    n = int(min(int(dc["timelapse_max_frames"]), math.floor(total / step) + 1))
+    if n < 3 or len(ok) < 2:
+        return {"frames": 0, "reason": "the stacks span less than three frames' turn"}
     times = np.linspace(t_first, t_last, n)
     fcfg = copy.deepcopy(cfg)
     fcfg["post"]["adapt"] = 0.0                     # (the faithful style: no per-capture fit to fix)
