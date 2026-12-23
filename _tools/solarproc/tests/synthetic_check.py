@@ -254,6 +254,29 @@ def main():
         check(all(f["ok"] for f in fits) and spread < 1.5 and trep["span_min"] == 10.0,
               f"the frames' discs line up ({spread:.2f} px apart), 10 minutes spanned")
 
+    print("4c. one capture a day for three days becomes a time-lapse of the Sun's rotation (#323)")
+    lib3 = tmp / "lib3"
+    for k in range(3):
+        dk = dt.datetime(2026, 5, 3 + k, 15, 0, tzinfo=dt.timezone.utc)
+        # the spot carried across the disc by the Sun's rotation, about 0.2 of the radius a day near the middle
+        tk = synthetic.sun(340, 400, 190 + 4 * k, 170 - 2 * k, R_PX, seed=30,
+                           spots=((-0.2 + 0.2 * k, 0.1, 0.04, 0.85),))
+        fk, _b, _s = synthetic.capture(tk, 40, seed=31 + k, drift_px=(0.25, 0.0), max_value=4095)
+        folder = lib3 / "Sun" / f"{dk:%Y-%m-%d}"
+        ser(folder / "sun_1500.ser", fk, dk.timestamp())
+        (folder / "sun_1500.CameraSettings.txt").write_text("[SunCam 1]\nGain=100\nExposure=2ms\n")
+    code, ev = run(["run", "--root", str(lib3), *site])
+    done = next((e for e in ev if e["event"] == "run_done"), {})
+    tl = ((done.get("outputs") or {}).get("process") or {}).get("timelapses") or []
+    rot = [t for t in tl if Path(t).name.startswith("rotation_processed-")]
+    check(code == 0 and len(rot) == 1 and len(tl) == 1, f"the run made one time-lapse across days (exit {code}, {tl})")
+    if rot:
+        rdir = Path(rot[0])
+        rrep = json.loads((rdir / "report.json").read_text())
+        check(rdir.parent.name == "Sun" and len(list((rdir / "frames").glob("frame_*.png"))) == 3
+              and [c["date"] for c in rrep["captures"]] == ["2026-05-03", "2026-05-04", "2026-05-05"]
+              and rrep["span_days"] == 2.0, f"its 3 frames, a day apart, beside the date folders ({rdir.name})")
+
     print("5. list and info")
     from solarproc.cli import tool_info
     info = tool_info()

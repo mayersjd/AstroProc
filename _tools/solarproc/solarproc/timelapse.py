@@ -15,11 +15,19 @@ series becomes a timelapse_processed-* folder beside the captures' own:
 The pictures are already turned to the Sun's north (finish.orientation), so the disc only moves and
 changes size a little between captures. Over a session of an hour the Sun turns about half a degree, too
 little to undo.
+
+Across days (`timelapse.days`, `days_runs`): whole-disc captures on several days, one a day, show the Sun's
+rotation, about 13 degrees a day. After a run, the Sun's results in the library (every date folder beside
+this run's, each capture's newest run) are gathered; through the same filter and camera, turned to the Sun's
+north (finish.orientation solar, so every day's picture has the Sun's axis up), the middle capture of each
+UTC day is taken. Days at most `timelapse.days_max_gap` apart form a series of at least `timelapse.days_min`
+days; a series that holds one of this run's captures becomes a rotation_processed-* folder beside the date
+folders, with the same frames/, timelapse.gif and report.json (each day's date added).
 """
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -149,11 +157,11 @@ def write(out: Path, frames: list[np.ndarray], fps: float, report: dict) -> list
     return ["timelapse.gif"]
 
 
-def _folder(parent: Path, version: str) -> Path:
-    out = parent / f"timelapse_processed-{datetime.now():%Y%m%d-%H%M}_v{version}"
+def _folder(parent: Path, version: str, base: str = "timelapse") -> Path:
+    out = parent / f"{base}_processed-{datetime.now():%Y%m%d-%H%M}_v{version}"
     k = 2
     while out.exists():
-        out = parent / f"timelapse_processed-{datetime.now():%Y%m%d-%H%M}-{k}_v{version}"
+        out = parent / f"{base}_processed-{datetime.now():%Y%m%d-%H%M}-{k}_v{version}"
         k += 1
     return out
 
@@ -167,6 +175,86 @@ def _reports(folders) -> list[dict]:
             continue
         out.append({**r, "output": str(f)})
     return out
+
+
+def _day(rep: dict) -> str:
+    """A capture's UTC date, YYYY-MM-DD."""
+    return datetime.fromtimestamp(_start(rep), timezone.utc).strftime("%Y-%m-%d")
+
+
+def days_runs(reports: list[dict], max_gap_days: float = 3, min_days: int = 3) -> list[list[dict]]:
+    """The series across days among a library's results (report.json contents with an "output" folder): one
+    whole-disc capture a day (the day's middle one), through the same filter with the same camera, turned to
+    the Sun's north, each day at most max_gap_days after the one before, at least min_days of them. Each
+    series in time order."""
+    by_kind: dict[tuple, dict[str, list[dict]]] = {}
+    for r in reports:
+        if _usable(r) and (r.get("orientation") or {}).get("asked") == "solar" \
+                and (r.get("orientation") or {}).get("rotation_deg") is not None:
+            key = (str(r.get("filter") or ""), str(r.get("camera") or ""))
+            by_kind.setdefault(key, {}).setdefault(_day(r), []).append(r)
+    out = []
+    for by_day in by_kind.values():
+        picks = []
+        for day in sorted(by_day):
+            rs = sorted(by_day[day], key=_start)
+            picks.append(rs[len(rs) // 2])
+        run = [picks[0]]
+        for r in picks[1:] + [None]:
+            if r is not None and (_start(r) - _start(run[-1])) / 86400 <= max_gap_days + 0.5:
+                run.append(r)
+                continue
+            if len(run) >= min_days:
+                out.append(run)
+            run = [r] if r is not None else []
+    return sorted(out, key=lambda s: _start(s[0]))
+
+
+def _library_reports(roots) -> list[dict]:
+    """Every capture's newest run under each Sun results folder (date folders, then runs), with its report."""
+    from astrocore.lucky import runs as _runs
+    newest: dict[str, Path] = {}
+    for root in roots:
+        for f in sorted(Path(root).glob("*/*_processed-*")):
+            if f.is_dir() and (f / "report.json").is_file():
+                key = str(_runs.base_of(f))
+                if key not in newest or f.name > newest[key].name:
+                    newest[key] = f
+    return _reports(newest.values())
+
+
+def run_days(folders, cfg: dict, rep, tool: str, version: str) -> list[dict]:
+    """After a run: each series of whole-disc captures across days that holds one of this run's captures,
+    aligned and animated into a rotation_processed-* folder beside the date folders. Returns one
+    {"folder", "images", "runs"} for each made; a series that can't be aligned is a warning."""
+    tc = cfg.get("timelapse") or {}
+    if not tc.get("enabled", True) or not tc.get("days", True):
+        return []
+    mine = {str(Path(f)) for f in folders}
+    roots = sorted({str(Path(f).parent.parent) for f in folders})
+    made = []
+    for s in days_runs(_library_reports(roots), float(tc.get("days_max_gap", 3)), int(tc.get("days_min", 3))):
+        runs_ = [Path(r["output"]) for r in s]
+        if not mine & {str(f) for f in runs_}:
+            continue                                  # nothing new in it: made by an earlier run
+        span = f"{len(s)} days from {_day(s[0])} to {_day(s[-1])}"
+        try:
+            frames, how = align([read_final(f) for f in runs_])
+        except ValueError as e:
+            rep.warning(f"time-lapse across days: the {span} could not be aligned: {e}")
+            continue
+        fps = float(tc.get("fps", 4.0))
+        report = {"tool": tool, "version": version, "command": "run (time-lapse across days)",
+                  "runs": [str(f) for f in runs_],
+                  "captures": [{"id": r.get("id"), "date": _day(r), "start_utc": r.get("start_utc"), **h}
+                               for r, h in zip(s, how, strict=True)],
+                  "span_days": round((_start(s[-1]) - _start(s[0])) / 86400, 2), "fps": fps, "frames": SUBDIR,
+                  "reference": str(runs_[len(runs_) // 2])}
+        out = _folder(runs_[0].parent.parent, version, "rotation")
+        images = write(out, frames, fps, report)
+        rep.info(f"time-lapse across days: {span} aligned and animated; wrote {out}")
+        made.append({"folder": str(out), "images": [str(out / i) for i in images], "runs": [str(f) for f in runs_]})
+    return made
 
 
 def run_auto(folders, cfg: dict, rep, tool: str, version: str) -> list[dict]:

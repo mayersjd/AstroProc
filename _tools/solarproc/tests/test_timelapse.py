@@ -82,3 +82,57 @@ def test_run_auto_writes_the_folder(tmp_path):
                                                                                               "sun_1410"]
     assert "3 captures over 10 min" in rep.lines[-1]
     assert T.run_auto(folders, {"timelapse": {"enabled": False}}, rep, "solarproc", "0.6.1") == []
+
+
+def _solar(rep, rot=12.5, asked="solar"):
+    return {**rep, "orientation": {"asked": asked, "rotation_deg": rot}}
+
+
+def test_days_runs_take_one_capture_a_day_turned_to_the_suns_north():
+    reps = [_solar(_rep("d1a", "2026-05-01T14:00:00Z")), _solar(_rep("d1b", "2026-05-01T14:10:00Z")),
+            _solar(_rep("d1c", "2026-05-01T14:20:00Z")), _solar(_rep("d2", "2026-05-02T15:00:00Z")),
+            _solar(_rep("d4", "2026-05-04T13:00:00Z")),
+            _solar(_rep("d9", "2026-05-09T13:00:00Z")), _solar(_rep("d10", "2026-05-10T13:00:00Z")),
+            _solar(_rep("cel", "2026-05-03T13:00:00Z"), asked="celestial"),
+            _solar(_rep("unknown", "2026-05-03T14:00:00Z"), rot=None),
+            _solar(_rep("ha", "2026-05-03T15:00:00Z", flt="H-alpha"))]
+    got = T.days_runs(reps, max_gap_days=3, min_days=3)
+    assert [[r["id"] for r in s] for s in got] == [["d1b", "d2", "d4"]], "the day's middle capture; a 5-day gap splits"
+    assert [[r["id"] for r in s] for s in T.days_runs(reps, 3, 2)] == [["d1b", "d2", "d4"], ["d9", "d10"]]
+    assert T.days_runs(reps, max_gap_days=1, min_days=3) == []
+
+
+def test_run_days_writes_one_folder_beside_the_date_folders(tmp_path):
+    from astrocore.lucky import sources
+    root = tmp_path / "_processed" / "Sun"
+    folders = []
+    for k, day in enumerate(("2026-05-01", "2026-05-02", "2026-05-03")):
+        f = root / day / f"sun_1400_processed-{day.replace('-', '')}-1400_v0.7.0"
+        f.mkdir(parents=True)
+        sources.imwrite(f / "final.tif", (_disc(112 + 4 * k, 100, 70 - 0.2 * k, spot=0.1) * 65535).astype(np.uint16))
+        (f / "report.json").write_text(json.dumps(_solar(_rep(f"sun_1400_{k}", f"{day}T14:00:00Z"))))
+        folders.append(f)
+    old = root / "2026-05-01" / "sun_1400_processed-20260430-0900_v0.6.0"     # an earlier run of the same capture
+    old.mkdir()
+    (old / "report.json").write_text(json.dumps(_solar(_rep("sun_1400_0", "2026-05-01T14:00:00Z"))))
+
+    class Rep:
+        lines = []
+
+        def info(self, m):
+            self.lines.append(m)
+
+        warning = info
+    rep = Rep()
+    made = T.run_days(folders[2:], {"timelapse": {"fps": 2}}, rep, "solarproc", "0.7.1")
+    assert len(made) == 1 and made[0]["runs"] == [str(f) for f in folders], "each capture's newest run"
+    out = Path(made[0]["folder"])
+    assert out.parent == root and out.name.startswith("rotation_processed-") and out.name.endswith("_v0.7.1")
+    assert len(list((out / "frames").iterdir())) == 3 and (out / "timelapse.gif").is_file()
+    r = json.loads((out / "report.json").read_text())
+    assert [c["date"] for c in r["captures"]] == ["2026-05-01", "2026-05-02", "2026-05-03"] and r["span_days"] == 2.0
+    assert "3 days from 2026-05-01 to 2026-05-03" in rep.lines[-1]
+    other = root / "2026-04-01" / "x_processed-20260401-1400_v0.7.0"
+    other.mkdir(parents=True)
+    assert T.run_days([other], {}, rep, "solarproc", "0.7.1") == [], "a series with nothing of this run's: not again"
+    assert T.run_days(folders, {"timelapse": {"days": False}}, rep, "solarproc", "0.7.1") == []

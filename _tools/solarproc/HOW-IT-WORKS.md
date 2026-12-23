@@ -216,7 +216,25 @@ by several pixels, to within a few tenths of a pixel [[50](#ref-solarproc-timela
 
 **Why.** The finished pictures are already turned to the Sun's north, so only the position and a small
 change of size are left. The Sun turns about half a degree in an hour, which is too little to undo
-within a session. A time-lapse across days, where that rotation is what one wants to see, is still to come.
+within a session.
+
+## The Sun's rotation, across days
+
+**The problem.** The Sun turns about 13 degrees a day, so spots and filaments cross the disc in about two
+weeks. A whole-disc capture a day shows that, if the days' pictures line up.
+
+**The method.** After a run, every whole-disc capture's newest result in the library is read. Those through the
+same filter and camera, turned to the Sun's north, give one picture a day: the day's middle capture. Days
+at most three apart make a series, and a series of at least three days that holds one of the run's own
+captures is placed and animated as a session is, into `rotation_processed-…/` beside the date folders
+[[51](#ref-solarproc-rotation)]. The test takes three days' captures, the spot moved across the disc each
+day, and gets one time-lapse of three frames a day apart [[51](#ref-solarproc-rotation)].
+
+**Why.** A picture turned to the Sun's north has the Sun's axis straight up whatever the date, so a day's
+picture differs from the next only by where the disc sits, its size (the Earth's distance changes it by
+about 3 % over the year) and the rotation itself, which is what the animation shows. A picture left
+as shot, or turned to celestial north, has the axis at an angle that changes through the year, so it is
+left out. A series is made again only when a run adds to it, so runs on other targets don't repeat it.
 
 ## Eclipses
 

@@ -115,6 +115,7 @@ _processed/Sun/<date>/<capture>_processed-<date and time>_v<version>/
     best_frames.ser                                with stack.best_frames: the best frames, cropped
 _processed/Sun/<date>/mosaic_HHMM-HHMM_processed-…/ a mosaic, with coverage.png
 _processed/Sun/<date>/timelapse_processed-…/        a session's time-lapse: timelapse.gif and frames/
+_processed/Sun/rotation_processed-…/               the Sun's rotation, one capture a day: timelapse.gif and frames/
 ```
 
 - **`stack.best_frames`** (a share such as `0.25` or `"25%"`, or a number of frames such as `500`) also
@@ -273,6 +274,9 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `timelapse.max_gap_min` | `30.0` | A capture starting more than this after the one before starts a new session |
 | `timelapse.min_captures` | `3` | A session needs at least this many captures |
 | `timelapse.fps` | `4.0` | Timelapse.gif's frames per second |
+| `timelapse.days` | `true` | A run also turns whole-disc captures on several days, one a day, into a time-lapse of the Sun's rotation (rotation_processed-*), from pictures turned to the Sun's north (finish.orientation solar) |
+| `timelapse.days_max_gap` | `3` | A day more than this many days after the one before starts a new series |
+| `timelapse.days_min` | `3` | A series across days needs at least this many days |
 <!-- settings: end -->
 
 ## Limits

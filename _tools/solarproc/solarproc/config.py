@@ -67,6 +67,11 @@ DEFAULTS: dict = {
         "max_gap_min": 30.0,           # a capture starting more than this after the one before starts a new session
         "min_captures": 3,             # a session needs at least this many captures
         "fps": 4.0,                    # timelapse.gif's frames per second
+        "days": True,                  # a run also turns whole-disc captures on several days, one a day, into a
+                                       # time-lapse of the Sun's rotation (rotation_processed-*), from pictures
+                                       # turned to the Sun's north (finish.orientation solar)
+        "days_max_gap": 3,             # a day more than this many days after the one before starts a new series
+        "days_min": 3,                 # a series across days needs at least this many days
     },
 }
 
