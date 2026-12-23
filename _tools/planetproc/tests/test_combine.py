@@ -286,12 +286,14 @@ def test_colours_are_lined_up_before_stacks_are_combined():
         from astrocore import scales as S
         assert max(_colours_apart(S.combine([s["warped"] for s in kept], ws))) < 0.5
         assert max(max(_colours_apart(s["image"])) for s in combine_scales.measure(g, align=False)) > 2
-        # the finish adds what was taken out before to what it still finds, for the dispersion report
+        # the finish reports what was taken out before, for the dispersion, and doesn't line up again
         cfg = config.load_config()
-        _f, rep = post.process(tgt["image"], tgt["noise"], config.planet_profile(cfg, "Jupiter"), cfg, 1.5,
-                               lambda *a: None, planet="Jupiter", optics={"rgb_shift_before": tgt["rgb_shift"]})
-        assert np.allclose(rep["rgb_shift_native_px"]["B"], tgt["rgb_shift"]["B"], atol=0.35), rep["rgb_shift_native_px"]
-        assert max(np.hypot(*rep["rgb_shift_left_px"][c]) for c in "RB") < 0.35
+        off = np.roll(tgt["image"], 3, axis=0)
+        img = np.dstack([off[..., 0], tgt["image"][..., 1], tgt["image"][..., 2]])
+        for before, moved in ((tgt["rgb_shift"], False), (None, True)):
+            _f, rep = post.process(img, None, config.planet_profile(cfg, "Jupiter"), cfg, 1.5, lambda *a: None,
+                                   planet="Jupiter", optics={"rgb_shift_before": before})
+            assert (rep["rgb_shift_native_px"] == tgt["rgb_shift"]) is not moved, rep["rgb_shift_native_px"]
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
