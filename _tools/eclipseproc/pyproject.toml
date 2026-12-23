@@ -35,3 +35,6 @@ version = {attr = "eclipseproc.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["eclipseproc*"]
+
+[tool.setuptools.package-data]
+eclipseproc = ["data/*.png"]
