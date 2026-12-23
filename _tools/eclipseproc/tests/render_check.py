@@ -274,6 +274,120 @@ def check_moon_disk() -> None:
     assert out["sun"][(r < rs - 1)].max() == 0.0                # never inside the solar limb
 
 
+def check_limb_noise() -> None:
+    """Next to the black disk, two opposite stretches hold only noise and one spot no data (#958): the looks
+    take the corona from just outside there, everything else and the linear file stay as they are."""
+    import tempfile
+
+    import cv2
+    from eclipseproc.config import load_config
+    rng = np.random.default_rng(958)
+    h, w, c, rm = 1000, 1100, (540.0, 505.0), 330.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r, th = np.hypot(xx - c[0], yy - c[1]), np.degrees(np.arctan2(yy - c[1], xx - c[0]))
+    colour = np.array([1.1, 1.0, 0.92], np.float32)
+    truth = ((np.maximum(r, 0.9 * rm) / rm) ** -4.0 * (1 + 0.15 * np.cos(np.radians(3 * th))))[..., None] * colour
+    good = (truth * (1 + rng.normal(0, 0.005, truth.shape))).astype(np.float32)
+    rad = good.copy()
+    off = np.minimum(np.abs((th - 120 + 180) % 360 - 180), np.abs((th + 60 + 180) % 360 - 180))   # from 120 and -60 deg
+    noisy = (r < rm + 5 * np.sqrt(np.clip(1 - (off / 8) ** 2, 0, 1))) & (r >= rm - 3) & (off < 8)
+    rad[noisy] = (truth * (0.6 + rng.normal(0, 0.8, truth.shape)))[noisy]
+    gap = (r < rm + 3) & (r >= rm - 3) & (np.abs(th - 40) < 2)
+    rad[gap] = 0
+    out, did = render.fill_limb_noise(rad, c, rm)
+    seen = (r >= rm)
+    err = lambda a, m: np.abs(a[m] / truth[m] - 1)  # noqa: E731
+    for name, m in (("noise", noisy & seen), ("no data", gap & seen)):
+        print(f"limb {name}: {np.percentile(err(rad, m), 95) * 100:.0f}% off the true corona before, "
+              f"{np.percentile(err(out, m), 95) * 100:.1f}% after (95th percentile)")
+        assert np.percentile(err(out, m), 95) < 0.03 and err(out, m).max() < 0.06, name
+    print(f"limb fill: {did['limb_deg']} deg, {did['depth_px']} px")
+    assert 5 <= did["depth_px"] <= 9 and 25 < did["limb_deg"] < 45, did
+    clean = (r > rm + 9) | ((off > 11) & (np.abs(th - 40) > 5))
+    assert np.array_equal(out[clean], rad[clean])
+    same, nothing = render.fill_limb_noise(good, c, rm)
+    assert nothing is None and np.array_equal(same, good)
+    grainy = (truth * (1 + rng.normal(0, 0.1, truth.shape))).astype(np.float32)      # as noisy all the way out
+    assert render.fill_limb_noise(grainy, c, rm)[1] is None
+
+    # through render_all: the pictures without marks, the linear file with the data as they were
+    hs = {**load_config()["hdr"], "moon": ["black"], "contacts": False, "crop": "none"}
+
+    class Log:
+        lines: list = []
+
+        def info(self, text):
+            self.lines.append(text)
+        warning = info
+
+    def pictures(scene, valid):
+        with tempfile.TemporaryDirectory() as td:
+            res = render.render_all(scene.copy(), valid, {"sun_center": c, "moon_mid": c, "r_moon": rm}, hs, Path(td), Log())
+            linear = cv2.imread(res["linear"], cv2.IMREAD_UNCHANGED)[..., ::-1]
+            looks = {k: cv2.imread(f, cv2.IMREAD_UNCHANGED).astype(np.float32) / 65535 for f in res["images"]
+                     for k in ("natural", "enhanced") if k in f and f.endswith(".tif")}
+        return res, linear, looks
+
+    _, _, ideal = pictures(good, r > rm - 3)              # the same corona without the noise
+    assert not any("had only noise" in x for x in Log.lines), Log.lines
+    res, linear, looks = pictures(rad, ~gap & (r > rm - 3))
+    wb = np.array(res["white_balance"], np.float32)
+    k = float(np.median((linear / np.where(rad == 0, 1, rad * wb))[(r > rm) & (r < 1.4 * rm) & ~noisy & ~gap]))
+    m = noisy & seen
+    assert np.allclose(linear[m], (rad * wb * k)[m], rtol=1e-4), "the linear file must keep the noise"
+    assert any("had only noise" in x for x in Log.lines), Log.lines
+    assert len(looks) == 2, res["images"]
+    edge = (noisy | gap) & seen
+    for name, img in looks.items():
+        d = np.abs(img - ideal[name])[edge]
+        print(f"{name} look in the stretches: {d.mean():.3f} from the same corona without noise, "
+              f"{np.percentile(d, 99):.3f} at the 99th percentile")
+        assert d.mean() < 0.05 and np.percentile(d, 99) < 0.15, name
+
+
+def check_contact_look() -> None:
+    """Contact frames at two exposures 40 times apart, with a red prominence and a bead: in the short one the
+    Moon and sky are dark and grey, not coloured noise (#960), and the inner corona shows; in both, what is
+    far above the noise keeps its colour, and in the long one its brightness too."""
+    rng = np.random.default_rng(960)
+    h, w, c, rm = 700, 800, (400.0, 350.0), 180.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - c[0], yy - c[1])
+    corona = np.where(r < rm, 0.0, 1200.0 * (np.maximum(r, rm) / rm) ** -6.0)
+    prom = np.hypot(xx - c[0], yy - (c[1] - rm - 3)) < 7
+    bead = np.hypot(xx - c[0] - rm, yy - c[1]) < 2.5
+    scene = np.repeat(corona[..., None], 3, -1)
+    scene[prom] = (9000.0, 3000.0, 3600.0)
+    scene[bead] = 40000.0
+    wb = np.array([2.2, 1.0, 1.4])                             # white balance raises the noise of red and blue
+    lift = 1 + 1.5 * (r / r.max()) ** 2                        # and the flat raises it toward the corners
+
+    def old(rgb):
+        lc = render.im.luminance(np.maximum(rgb, 0))
+        l0 = np.percentile(lc, 70)
+        y = np.arcsinh(lc / l0) / np.arcsinh(max(np.percentile(lc, 99.99), 10 * l0) / l0)
+        return render.colorize(np.maximum(rgb, 0), np.clip(y, 0, 1))
+    moon, sky = r < 0.9 * rm, r > 1.9 * rm
+    core, near = np.hypot(xx - c[0], yy - (c[1] - rm - 3)) < 4, (r > 1.02 * rm) & (r < 1.06 * rm)
+    for name, t in (("short", 1 / 40), ("long", 1.0)):
+        rgb = (scene * t + rng.normal(0, 8, scene.shape) * wb * lift[..., None]).astype(np.float32)
+        new, before = render.contact_look(rgb), old(rgb)
+        noise = {k: (float(p_[moon].std()), float((p_[sky].max(-1) - p_[sky].min(-1)).mean()))
+                 for k, p_ in (("before", before), ("now", new))}
+        red = float(np.median(new[core][:, 0] / new[core][:, 1]))
+        print(f"contact picture, {name} exposure: spread on the Moon {noise['before'][0]:.3f} -> {noise['now'][0]:.3f}, "
+              f"colour of the sky {noise['before'][1]:.3f} -> {noise['now'][1]:.3f}; corona at the limb "
+              f"{new[near].mean():.2f}, prominence red/green {red:.2f} (true 3)")
+        assert noise["now"][0] < 0.03 and noise["now"][1] < 0.03, (name, noise)
+        assert new[near].mean() > new[moon].mean() + 0.2, name
+        assert abs(red / 3 - 1) < 0.1, (name, red)
+        if name == "long":
+            assert np.abs(new - before)[core | near].max() < 0.02
+            assert np.abs(new - before)[np.hypot(xx - c[0] - rm, yy - c[1]) < 1.5].max() < 0.02
+        else:
+            assert noise["before"][0] > 0.1, "the scene should show the fault with the old stretch"
+
+
 def main() -> int:
     checks = [(n, f) for n, f in sorted(globals().items()) if n.startswith("check_") and callable(f)]
     for name, fn in checks:

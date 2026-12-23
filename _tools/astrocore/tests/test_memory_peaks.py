@@ -137,6 +137,7 @@ def test_finish_steps_peak():
     from astrocore import finish as F
     h, w = 1200, 2000
     rgb, valid, n = _sky(h, w), np.ones((h, w), bool), h * w
+    before = rgb.mean(axis=2).astype(np.float32)
     fs = {"shadows_mad": 2.8, "sky_level": 0.12, "saturation": 1.3, "hdr_scale": 0.01, "hdr_strength": 0.6}
     for what, fn, limit in (("denoise", lambda: F.denoise_builtin(rgb, valid, 1.0, 1.5), 90),
                             ("sky model", lambda: F.background_builtin(rgb, valid, 2, 32), 40),
@@ -144,7 +145,9 @@ def test_finish_steps_peak():
                             ("stretch", lambda: F.stretch_natural(rgb, valid, 0.001, fs), 70),
                             ("hdr", lambda: F.hdr_compress(rgb, valid, 0.001, fs), 45),
                             # the clean sky for the pictures held about 88 bytes a pixel; now about 52 (#328)
-                            ("clean sky", lambda: F.clean_background(rgb, valid, 0.001, {}), 60)):
+                            ("clean sky", lambda: F.clean_background(rgb, valid, 0.001, {}), 60),
+                            ("clean sky, stars told from noise",
+                             lambda: F.clean_background(rgb, valid, 0.001, {}, before), 60)):
         _, peak = _peak(fn)
         assert peak / n < limit, (what, peak / n)
 
