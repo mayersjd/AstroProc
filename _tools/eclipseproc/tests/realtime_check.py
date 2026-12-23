@@ -175,6 +175,36 @@ def picture_check(sky):
     check(b < 0.995 * a, "after first contact the Moon covers a part of the Sun")
 
 
+def limb_check():
+    """The ring the video's Moon uncovers (#1073): coloured noise in the corona's first pixels past the Moon isn't
+    carried inward, a prominence is, and the brightness goes on as the corona's does."""
+    yy, xx = np.indices((H, W), np.float32)
+    d, a = np.hypot(xx - W / 2, yy - H / 2), np.degrees(np.arctan2(yy - H / 2, xx - W / 2))
+    rng = np.random.default_rng(8)
+    start = 1.05 * R + 2 * np.cos(np.radians(2 * a))                      # where the photographs begin
+    lum = 3.0 * np.maximum(d / R, 0.5) ** -6
+    pic = np.repeat(lum[..., None], 3, -1)
+    pink = np.exp(-(((a - 40 + 180) % 360 - 180) / 2.5) ** 2 / 2) * (d < 1.15 * R)
+    pic *= 1 + pink[..., None] * np.array([3.0, 0.0, 0.6])
+    truth = pic.copy()
+    noisy = (d >= start) & (d < start + 2.5)
+    pic[noisy] *= rng.uniform(0, 2.5, (int(noisy.sum()), 3))
+    good = d >= start
+    pic[~good] = 0
+    out = rt.fill_inward(pic.astype(np.float32), good, (W / 2, H / 2), 1.05 * R)
+    ring = (d > 0.99 * R) & (d < start + 2.5)
+    colour = lambda p: np.ptp(p, axis=-1) / np.maximum(p.mean(-1), 1e-9)  # noqa: E731
+    plain, prom = ring & (pink < 0.01), ring & (np.abs((a - 40 + 180) % 360 - 180) < 1)
+    check(np.percentile(colour(out)[plain], 99) < 0.05, "the uncovered ring next to the Moon has the corona's colour "
+          f"(99 % of it within {np.percentile(colour(out)[plain], 99):.3f} of grey)")
+    red = out[prom][:, 0].mean() / out[prom][:, 1].mean()
+    check(red > 2.5, f"a prominence is carried on inward, red over green {red:.1f} (4 in the scene)")
+    err = np.abs(out[plain].mean(-1) / truth[plain].mean(-1) - 1)
+    check(np.percentile(err, 95) < 0.12, f"its brightness is within 12 % of the corona's (95 % of it within {np.percentile(err, 95) * 100:.0f} %)")
+    far = d > start + 12
+    check(np.array_equal(out[far], pic[far].astype(np.float32)), "the corona further out isn't touched")
+
+
 def words_check(sky):
     t0 = sky.contacts["C1"] + dt.timedelta(minutes=5)
     sec = lambda s: t0 + dt.timedelta(seconds=s)               # noqa: E731
@@ -240,6 +270,7 @@ def main() -> int:
         schedule_check(sky)
         glare_check(sky)
         picture_check(sky)
+        limb_check()
         words_check(sky)
     print("real-time video: " + (f"{BAD} FAILED" if BAD else "all passed"))
     return 1 if BAD else 0

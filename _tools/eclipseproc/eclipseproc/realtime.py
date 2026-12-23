@@ -36,6 +36,7 @@ RINGS = (0.10, 0.14, 0.2, 0.28, 0.4, 0.56, 0.8, 1.1, 1.5)      # distances (Moon
 GLARE = (2.8, 0.15, 1.2)    # without contact photographs: glare = a (1 + (d / b)^2)^-c, in the brightness of the corona
                             # 1.1 solar radii out per unit of light, b in Moon radii (a small telescope's)
 SEEING = 3.0                # arcsec: how soft the Moon's edge and the beads are drawn (Gaussian sigma)
+FILL_FROM = 3.5             # px: the last pixels of the photographed corona, replaced with the ring inside them
 CLOCK_REACH_S = 6.0         # the contact photographs may move the clock by this much at most
 EDGE_S = 90.0               # eclipse seconds shown before first contact and after last
 RAMP_S = 3.0                # video seconds over which the clock changes speed
@@ -430,6 +431,45 @@ def sharp_limb(sun: np.ndarray, r_sun: float) -> np.ndarray:
     return sun * np.interp(rr, mid, gain, left=1.0).astype(np.float32)
 
 
+def fill_inward(pic: np.ndarray, good: np.ndarray, centre, r_moon: float) -> np.ndarray:
+    """The corona carried on inward from where its photographs end, over the ring the video's Moon uncovers.
+
+    Each direction takes the colour and brightness of a band 3.5 to 7.5 px outside the last photographed pixel, evened
+    out over a degree or two, and goes on getting brighter inward at the corona's own rate. The last pixels
+    themselves are the noisiest, seen by a few short exposures alone; carried inward one by one they were coloured
+    streaks, which the moving Moon showed as specks along its edge (#1073)."""
+    from scipy.ndimage import gaussian_filter1d, median_filter
+    n = max(720, int(2 * math.pi * r_moon))
+    th = np.arange(n) * 2 * np.pi / n
+    d = np.arange(0.85 * r_moon, 1.3 * r_moon + 14, 0.5)
+    mx = (centre[0] + np.outer(np.cos(th), d)).astype(np.float32)
+    my = (centre[1] + np.outer(np.sin(th), d)).astype(np.float32)
+    ok = cv2.remap(good.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.99
+    pol = cv2.remap(pic.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    bad = np.where(ok[:, ::-1].all(1), 0, ok.shape[1] - np.argmin(ok[:, ::-1], axis=1))  # photographed all the way out from here
+    edge = np.minimum(d[np.minimum(bad, d.size - 1)], 1.3 * r_moon)
+
+    def band(a, b):
+        w = ((d[None] >= edge[:, None] + a) & (d[None] < edge[:, None] + b) & ok).astype(np.float32)[..., None]
+        return (pol * w).sum(1) / np.maximum(w.sum(1), 1e-6)
+    even = lambda v, k: gaussian_filter1d(median_filter(v, size=(max(3, int(k * n / 360)) | 1, 1), mode="wrap"),  # noqa: E731
+                                          0.3 * n / 360, axis=0, mode="wrap")
+    base, far = even(band(FILL_FROM, FILL_FROM + 4), 1.5), even(band(FILL_FROM + 4, FILL_FROM + 8), 4.0)
+    rate = np.log(np.maximum(im.luminance(even(band(FILL_FROM, FILL_FROM + 4), 4.0)[None])[0], 1e-9) /
+                  np.maximum(im.luminance(far[None])[0], 1e-9)) / 4.0
+    rate = np.clip(rate, 0.0, 0.05)
+    yy, xx = np.nonzero(np.hypot(*(np.indices(good.shape, np.float32)[::-1] - np.float32([[[centre[0]]], [[centre[1]]]]))) < 1.3 * r_moon + 8)
+    r = np.hypot(xx - centre[0], yy - centre[1])
+    a = np.arctan2(yy - centre[1], xx - centre[0]) % (2 * np.pi) * n / (2 * np.pi)
+    at = lambda v: np.interp(a, np.arange(n + 1), np.append(v, v[0]))  # noqa: E731
+    start = at(edge) + FILL_FROM
+    use = np.clip(start - r, 0, 1)[:, None]
+    fill = np.stack([at(base[:, c]) for c in range(3)], -1) * np.exp(at(rate) * np.clip(start + 2 - r, 0, 0.15 * r_moon))[:, None]
+    out = pic.astype(np.float32).copy()
+    out[yy, xx] = (1 - use) * out[yy, xx] + use * fill
+    return out
+
+
 def corona_layer(hdr_v: np.ndarray, hs: dict, centre, r_sun: float, r_moon: float) -> dict:
     """The HDR corona as a picture for every frame (BGR 0..255), and the brightness of white and of the Sun."""
     H, W = hdr_v.shape[:2]
@@ -441,11 +481,7 @@ def corona_layer(hdr_v: np.ndarray, hs: dict, centre, r_sun: float, r_moon: floa
     alpha = _taper(hv & (qm["quality"] > 0.4), centre, r_sun) * rd._smooth01(qm["alpha"] * 2)
     # next to the Sun the Moon can uncover places no photograph shows: the nearest corona fills them
     hole = ~hv & (rr < 1.25 * r_moon)
-    filled = hdr_v.copy()
-    if hole.any() and hv.any():
-        from scipy.ndimage import distance_transform_edt
-        ij = distance_transform_edt(~hv, return_distances=False, return_indices=True)
-        filled[hole] = hdr_v[ij[0][hole], ij[1][hole]]
+    filled = fill_inward(hdr_v, hv, centre, r_moon) if hole.any() and hv.any() else hdr_v.copy()
     alpha = np.where(hole, 1.0, alpha).astype(np.float32)
     # (the tone curve treats what lies nearer than the Moon's edge differently, with a step there: past it all round)
     pic = rd.apply_natural(filled, params, np.maximum(rr, r_moon + 1)) * alpha[..., None]

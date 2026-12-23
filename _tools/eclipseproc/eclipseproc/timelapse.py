@@ -785,12 +785,16 @@ def _hdr_geometry(hdr_dir, fmap, centre, contacts, r_out, site, t_mid, totality,
 
 
 def _hdr_in_video(hdr_dir, hg: dict, r_out, W, H):
-    """The HDR's linear corona warped into the video frame, or None without the file."""
+    """The HDR's linear corona warped into the video frame, or None without the file. The linear file keeps the
+    noise of the first pixels next to the black disk; here they are drawn from the corona just outside, as in the
+    HDR's own pictures (render.fill_limb_noise), since the video's Moon uncovers them as it moves (#1073)."""
     lin = cvfiles.imread(hdr_dir / "corona_linear_float32.tif")
     if lin is None:
         return None
     v2lin = hg["v2lin"]
     lin = lin[..., ::-1].astype(np.float32)
+    moon = np.array(hg["geo"]["moon_mid"], np.float64) + (hg["v2lin"] - hg["v2ref"])[:, 2]     # less the file's crop
+    lin, _what = rd.fill_limb_noise(lin, moon, float(hg["geo"]["r_moon"]))
     scale_down = r_out / hg["r_sun_ref"]
     if scale_down < 0.8:                              # pre-shrink so warping averages, not aliases
         small = cv2.resize(lin, None, fx=scale_down, fy=scale_down, interpolation=cv2.INTER_AREA)
