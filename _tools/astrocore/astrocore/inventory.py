@@ -342,7 +342,14 @@ def _plan_dark(row: dict, notes: list, sets: list[CL.CalSet], camera, iso, exp: 
         notes.append(f"no {CL.fmt_exposure(exp)} dark at ISO{iso}: dark current scaled from {CL.fmt_exposure(near.exposure_s)}")
     else:
         row["dark"] = "none"
-        notes.append(f"no dark at ISO{iso}" + (" (bias only)" if bias else " and no bias (camera black level only)"))
+        noisy = CL.darks_to_scale(sets, camera, iso) if cs["scale_darks"] and bias else []
+        if noisy:
+            best = min(noisy, key=lambda s: CL.scaled_noise(s, exp))
+            notes.append(f"no dark for {CL.fmt_exposure(exp)} at ISO{iso}: {best.id} ({len(best.files)} x "
+                         f"{CL.fmt_exposure(best.exposure_s)}) would add more noise than it takes off when scaled "
+                         "(bias only)")
+        else:
+            notes.append(f"no dark at ISO{iso}" + (" (bias only)" if bias else " and no bias (camera black level only)"))
     return dark, near
 
 
@@ -718,7 +725,7 @@ def plan_calibration(groups: dict, sets: list, night: str, settings: dict, small
     """Each light group's calibration plan row, with the hand edits of an earlier
     calibration_plan.csv. hand_flat_alternatives: a flat picked by hand shows its own fit (and the
     automatic pick joins the alternatives). min_frames: a group with fewer lights says it isn't
-    stacked."""
+    stacked, in its notes and as row["stacked"] (which calibration_plan.csv doesn't have)."""
     plan_over = load_plan_overrides(out / "calibration_plan.csv")
     flat_cache: dict = {}
     plan = []
@@ -729,7 +736,8 @@ def plan_calibration(groups: dict, sets: list, night: str, settings: dict, small
         rep.progress(len(plan), len(groups), f"planning calibration for {name}", every_s=0)
         row = plan_group(name, fs, sets, night, settings, smalls, flat_cache)
         _hand_edits(row, plan_over.get(name, {}), hand_flat_alternatives)
-        if min_frames is not None and n_light < min_frames:
+        row["stacked"], row["lights"] = min_frames is None or n_light >= min_frames, n_light
+        if not row["stacked"]:
             row["notes"] = (row["notes"] + "; " if row["notes"] else "") + \
                 f"only {n_light} frames: not stacked (stack.min_frames = {min_frames})"
         plan.append(row)
@@ -738,17 +746,33 @@ def plan_calibration(groups: dict, sets: list, night: str, settings: dict, small
 
 def plan_warnings(plan: list[dict], sets: list, night: str, inv: dict | None = None) -> tuple[list[dict], list[str]]:
     """(the calibration check's findings, warnings): sets named in the plan that don't exist, the
-    plan's own CHECK / no flats / no dark notes, and the calibration check's."""
+    plan's own CHECK / no flats / no dark notes, and the calibration check's. A group that isn't stacked
+    gets neither of the last two: its calibration doesn't matter (not_stacked_line names it)."""
     warnings = []
     known = {s.id for s in sets}
     for row in plan:
         for r in PLAN_ROLES:
             if row[r] not in known and row[r] != "none":
                 warnings.append(f"{row['group']}: {r} set '{row[r]}' not found (typo in calibration_plan.csv?)")
+        if not row.get("stacked", True):
+            continue
         if "CHECK" in row["notes"] or "no flats" in row["notes"] or "no dark" in row["notes"]:
             warnings.append(f"{row['group']}: {row['notes']}")
-    check, more = calibration_check(plan, sets, night, inv)
+    check, more = calibration_check([r for r in plan if r.get("stacked", True)], sets, night, inv)
     return check, warnings + more
+
+
+def not_stacked_line(plan: list[dict], min_frames: int, most: int = 12) -> str | None:
+    """One line that names the light groups with too few frames to stack (test exposures, mostly), or None."""
+    few = [r for r in plan if not r.get("stacked", True)]
+    if not few:
+        return None
+    names = [f"{r['group']} ({r['lights']})" for r in few[:most]]
+    if len(few) > most:
+        names.append(f"and {len(few) - most} more")
+    return (f"{len(few)} light group{'s' if len(few) > 1 else ''} with fewer than {min_frames} frames "
+            f"{'are' if len(few) > 1 else 'is'} not stacked: {', '.join(names)} (stack.min_frames; their calibration is "
+            "in calibration_plan.csv)")
 
 
 def write_records(frames: list[Frame], plan: list[dict], sets: list, library_sets: list, smalls: dict,
@@ -874,6 +898,8 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
     min_frames = settings["stack"]["min_frames"]
     plan = plan_calibration(groups, sets, session.night, settings, smalls, out, rep, min_frames=min_frames)
     check, warnings = plan_warnings(plan, sets, session.night, inv)
+    if few := not_stacked_line(plan, min_frames):
+        rep.info(few)
     if unread := unreadable_warning(frames):
         warnings.append(unread)
     if not any(f.cls == "light" for f in frames):

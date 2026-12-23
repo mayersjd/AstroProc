@@ -63,9 +63,10 @@ DEFAULTS: dict = {
         "clip_sigma": 3.0,            # sigma clipping when combining frames
         "max_frames": 64,             # use at most this many frames per master (evenly spaced)
         "dark_exposure_tolerance": 0.15,   # a dark matches a light within +/-15% exposure
-        "scale_darks": True,          # no matching dark: bias + dark current scaled from the nearest exposure
+        "scale_darks": True,          # no matching dark: bias + dark current scaled from another exposure (the least noisy)
         "min_dark_frames": 5,         # a matching dark set with fewer frames loses to a larger set scaled
         "dark_optimise": True,        # fit the dark current to each light (temperature changes, library darks)
+        "flat_dust": True,            # a flat from another session: fill in the dust shadows that the lights don't have
         "flat_min_level": 0.10,       # flat below this fraction of its peak = outside the image circle
         "hot_sigma": 8.0,             # hot pixels: this many robust sigmas above the master dark's median
         "hot_from_lights": True,      # no dark at all: find hot pixels from the median of the lights
@@ -87,6 +88,9 @@ DEFAULTS: dict = {
         "min_matches": 8,             # matched stars needed to accept a frame's alignment
         "clip_sigma": 3.0,            # outlier rejection (satellites, planes, hot pixels, cosmic rays)
         "min_clip_frames": 5,         # rejection only where at least this many frames cover a pixel
+        "distortion": "auto",         # lens distortion between framings: "auto" (stars line up to the corners after the
+                                      # camera was moved or turned; used only where the stars show it) or "off"
+                                      # (shift, rotation and scale only); for aligning frames and nights
         "interpolation": "lanczos",   # "lanczos", "cubic" or "linear" (resampling when aligning)
         "drizzle": "off",             # Bayer drizzle for undersampled fields (short lenses, big pixels): "off", or the
                                       # stack's scale, 1.5 or 2 (x the sensor's pixels). Each raw sample keeps its own
@@ -95,7 +99,7 @@ DEFAULTS: dict = {
         "normalise": "stars",         # "stars" (matched star fluxes) or "background" (noise scale)
         "local_normalization": "off", # each frame's sky matched to the reference's place by place, so a gradient that
                                       # moves during the night averages out: "off", "plane", "quadratic" or "smooth"
-        "weights": "noise",           # "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count) or "equal"
+        "weights": "auto",            # "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count), "equal", or "auto" (quality when many frames are much softer or more trailed than the best, else noise)
         "pattern_removal": True,      # measure the fixed sensor pattern from the lights and remove it
                                       # (stops 'walking noise' streaks when frames drift without dithering)
         "pattern_frames": 24,         # frames used to measure it (memory: ~16 MB each)

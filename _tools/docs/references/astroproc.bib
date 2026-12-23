@@ -89,6 +89,66 @@
   commit = {cbe2dca0a98db5cdeabbc0ad5e5c796ab8994c2d},
 }
 
+@misc{astrocore-lensmap-fit,
+  text = {Code: [`astrocore/lensmap.py, fit`](pin:astrocore/lensmap.py#fit) and [`_judged`](pin:astrocore/lensmap.py#_judged). Tests: [`astrocore/tests/test_lensmap.py, test_two_framings_line_up_to_the_corners`](pin:astrocore/tests/test_lensmap.py#test_two_framings_line_up_to_the_corners) and [`test_a_similarity_that_is_enough_is_left_alone`](pin:astrocore/tests/test_lensmap.py#test_a_similarity_that_is_enough_is_left_alone).},
+  commit = {bba1ffebb4e373b9ff74c1d9baf37f8208aa1088},
+}
+
+@misc{astrocore-reference-frame,
+  text = {Code: [`astrocore/stack.py, _reference_frame`](pin:astrocore/stack.py#_reference_frame), [`_match_frame`](pin:astrocore/stack.py#_match_frame) and [`_warn_left_out`](pin:astrocore/stack.py#_warn_left_out). Tests: [`astrocore/tests/test_reference_frame.py, test_the_sharpest_framed_elsewhere_is_not_the_reference`](pin:astrocore/tests/test_reference_frame.py#test_the_sharpest_framed_elsewhere_is_not_the_reference), [`test_refocusing_loses_no_frame`](pin:astrocore/tests/test_reference_frame.py#test_refocusing_loses_no_frame) and [`test_a_warning_names_the_commonest_reason`](pin:astrocore/tests/test_reference_frame.py#test_a_warning_names_the_commonest_reason).},
+  commit = {e01e66d636eadaa9e64104f24ef7c356193b5045},
+}
+
+@misc{astrocore-star-count,
+  text = {Code: [`astrocore/stars.py, detect`](pin:astrocore/stars.py#detect). Tests: [`astrocore/tests/test_star_count.py, test_found_counts_past_the_cap`](pin:astrocore/tests/test_star_count.py#test_found_counts_past_the_cap) and [`test_a_frame_that_lost_most_of_its_stars_is_rejected`](pin:astrocore/tests/test_star_count.py#test_a_frame_that_lost_most_of_its_stars_is_rejected).},
+  commit = {ea85000cd27b7d07e38d86b4d355550e2ce0b586},
+}
+
+@misc{astrocore-focus-step,
+  text = {Code: [`astrocore/focus.py, step`](pin:astrocore/focus.py#step) and [`analyse`](pin:astrocore/focus.py#analyse); [`astrocore/health.py, _night_trends`](pin:astrocore/health.py#_night_trends). Tests: [`astrocore/tests/test_focus.py, test_a_jump_is_not_a_drift`](pin:astrocore/tests/test_focus.py#test_a_jump_is_not_a_drift), [`test_a_drift_with_a_jump_keeps_its_rate`](pin:astrocore/tests/test_focus.py#test_a_drift_with_a_jump_keeps_its_rate) and [`test_health_marks_the_haze`](pin:astrocore/tests/test_focus.py#test_health_marks_the_haze).},
+  commit = {c69ee59420585c128b768ddccec7a87015601993},
+}
+
+@misc{astrocore-advisor-soft,
+  text = {Code: [`astrocore/advisor.py, sampling`](pin:astrocore/advisor.py#sampling) and [`_soft_advice`](pin:astrocore/advisor.py#_soft_advice). Tests: [`astrocore/tests/test_advisor.py, test_soft_stars_are_not_a_sampling_problem`](pin:astrocore/tests/test_advisor.py#test_soft_stars_are_not_a_sampling_problem) and [`test_night_report_names_the_focus`](pin:astrocore/tests/test_advisor.py#test_night_report_names_the_focus).},
+  commit = {d04baa39feef86d0e8bdc2da3b868f142111da76},
+}
+
+@misc{astrocore-calcheck-dark_field,
+  text = {Code: [`astrocore/calcheck.py, dark_field`](pin:astrocore/calcheck.py#dark_field), [`spots`](pin:astrocore/calcheck.py#spots) and [`_drop_impossible`](pin:astrocore/calcheck.py#_drop_impossible). Tests: [`astrocore/tests/test_calcheck.py, test_a_flats_dark_corners_are_not_searched_for_dust`](pin:astrocore/tests/test_calcheck.py#test_a_flats_dark_corners_are_not_searched_for_dust) and [`test_a_shadow_deeper_than_all_the_light_is_no_shadow`](pin:astrocore/tests/test_calcheck.py#test_a_shadow_deeper_than_all_the_light_is_no_shadow).},
+  commit = {306ca54438895f5073a7f57f348f47844931b517},
+}
+
+@misc{astrocore-flatdust,
+  text = {Code: [`astrocore/flatdust.py, repair`](pin:astrocore/flatdust.py#repair) and [`shadow_share`](pin:astrocore/flatdust.py#shadow_share); [`astrocore/calibrate.py, _flat_dust`](pin:astrocore/calibrate.py#_flat_dust). Tests: [`astrocore/tests/test_flatdust.py, test_only_the_dust_that_is_gone_is_filled`](pin:astrocore/tests/test_flatdust.py#test_only_the_dust_that_is_gone_is_filled), [`test_a_nebula_over_the_spot_leaves_it_undecided`](pin:astrocore/tests/test_flatdust.py#test_a_nebula_over_the_spot_leaves_it_undecided), [`test_a_library_flat_is_repaired_for_the_group`](pin:astrocore/tests/test_flatdust.py#test_a_library_flat_is_repaired_for_the_group) and [`test_without_a_black_level_nothing_is_judged`](pin:astrocore/tests/test_flatdust.py#test_without_a_black_level_nothing_is_judged).},
+  commit = {e754d954071e199936f29bbca3bf8ee673704512},
+}
+
+@misc{astrocore-stack-auto-weights,
+  text = {Code: [`astrocore/stack.py, unevenness`](pin:astrocore/stack.py#unevenness) and [`_auto_method`](pin:astrocore/stack.py#_auto_method). Tests: [`astrocore/tests/test_frame_weights.py, test_auto_keeps_noise_weights_for_an_even_group`](pin:astrocore/tests/test_frame_weights.py#test_auto_keeps_noise_weights_for_an_even_group), [`test_auto_takes_quality_weights_when_most_frames_are_poor`](pin:astrocore/tests/test_frame_weights.py#test_auto_takes_quality_weights_when_most_frames_are_poor) and [`test_auto_gives_rounder_stars_when_most_frames_are_trailed`](pin:astrocore/tests/test_frame_weights.py#test_auto_gives_rounder_stars_when_most_frames_are_trailed).},
+  commit = {42dde427584fad4f02936e77bad661d5b17815ef},
+}
+
+@misc{astrocore-dark-choice,
+  text = {Code: [`astrocore/calib_library.py, nearest_dark_for_scaling`](pin:astrocore/calib_library.py#nearest_dark_for_scaling) and [`scaled_noise`](pin:astrocore/calib_library.py#scaled_noise). Tests: [`astrocore/tests/test_dark_choice.py, test_short_session_darks_lose_to_a_quiet_library_set`](pin:astrocore/tests/test_dark_choice.py#test_short_session_darks_lose_to_a_quiet_library_set), [`test_tonights_own_darks_win_when_quiet_enough`](pin:astrocore/tests/test_dark_choice.py#test_tonights_own_darks_win_when_quiet_enough), [`test_a_dark_that_does_more_harm_than_good_is_not_used`](pin:astrocore/tests/test_dark_choice.py#test_a_dark_that_does_more_harm_than_good_is_not_used) and [`test_scaled_noise`](pin:astrocore/tests/test_dark_choice.py#test_scaled_noise).},
+  commit = {b279de0f321c257aa106895db0e4b277667f2de2},
+}
+
+@misc{astrocore-dark-fit,
+  text = {Code: [`astrocore/calibrate.py, fit_dark`](pin:astrocore/calibrate.py#fit_dark) and [`astrocore/stack.py, _dark_report`](pin:astrocore/stack.py#_dark_report). Tests: [`astrocore/tests/test_dark_choice.py, test_the_fit_reaches_the_planned_scale`](pin:astrocore/tests/test_dark_choice.py#test_the_fit_reaches_the_planned_scale) and [`test_a_dark_current_that_is_not_there_is_reported`](pin:astrocore/tests/test_dark_choice.py#test_a_dark_current_that_is_not_there_is_reported).},
+  commit = {b279de0f321c257aa106895db0e4b277667f2de2},
+}
+
+@misc{deepskyproc-integrate-bend,
+  text = {Code: [`deepskyproc/integrate.py, _bend`](pin:deepskyproc/integrate.py#_bend). Test: [`deepskyproc/tests/unit_check.py, test_integration_lens`](pin:deepskyproc/tests/unit_check.py#test_integration_lens).},
+  commit = {bba1ffebb4e373b9ff74c1d9baf37f8208aa1088},
+}
+
+@misc{deepskyproc-colour-vignetting-skip,
+  text = {Code: [`deepskyproc/integrate.py, colour_vignetting`](pin:deepskyproc/integrate.py#colour_vignetting) and [`_corner_change`](pin:deepskyproc/integrate.py#_corner_change). Test: [`deepskyproc/tests/unit_check.py, test_integrate_helpers`](pin:deepskyproc/tests/unit_check.py#test_integrate_helpers).},
+  commit = {68a89eebee466d5b9faa65df24dcff74a4eff2b0},
+}
+
 @misc{astrocore-localnorm-correction,
   text = {Code: [`astrocore/localnorm.py, correction`](pin:astrocore/localnorm.py#correction), [`sky_map`](pin:astrocore/localnorm.py#sky_map) and [`apply`](pin:astrocore/localnorm.py#apply); [`astrocore/stack.py, normalise_frame`](pin:astrocore/stack.py#normalise_frame). Tests: [`astrocore/tests/test_localnorm.py`](pin:astrocore/tests/test_localnorm.py).},
   commit = {9bc04a50f49a7c58b821ce705c731ca65f895da3},

@@ -14,7 +14,10 @@ against time and against that temperature for one light group, and turns the slo
 The allowance is TOLERANCE of the group's sharp size (its 25th percentile): the time (or the
 temperature change) the fitted line takes to grow by that much is the refocus interval. Frames
 far softer than the rest (cloud, wind, a bump: above OUTLIER x the median) are left out of the
-fits, and so is a temperature that barely moved. `chart` draws the frames, the fitted line and
+fits, and so are frames taken through cloud or haze (rows with "cloud", from astrocore.health) and a
+temperature that barely moved. When the star size jumped once (a bump, a re-framing, a changed focus),
+one level before and another after explains the sizes far better than a line alone: the jump is taken
+out before the lines are fitted, so it isn't mistaken for a drift, and the advice names it. `chart` draws the frames, the fitted line and
 the temperature on a second axis (Pillow), one panel per light group; astrocore.health puts the
 result in session_health.json and .md and the chart beside them.
 """
@@ -36,6 +39,8 @@ TOLERANCE = 0.10            # refocus once the stars would grow this share of th
 TREND_R = 0.5               # a fit counts with at least this correlation
 MIN_TEMP_RANGE = 1.0        # °C the temperature must move for a fit against it
 MIN_EVERY_MIN = 10          # the shortest interval suggested (a steeper drift: refocus often, or fix it)
+STEP_FIT = 0.6              # a jump counts when it leaves at most this share of the line's squared error ...
+STEP_SIDE = 3               # ... with at least this many frames on each side
 MAX_PANELS = 4              # groups drawn in the chart (the largest)
 
 
@@ -46,6 +51,39 @@ def _fit(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
         return 0.0, float(np.nanmedian(y)) if np.isfinite(y).any() else 0.0, 0.0
     b, a = np.polyfit(x[ok], y[ok], 1)
     return float(b), float(a), float(np.corrcoef(x[ok], y[ok])[0, 1])
+
+
+def _sse(x: np.ndarray, y: np.ndarray) -> float:
+    """The squared error left by a straight line of y on x."""
+    dx, dy = x - x.mean(), y - y.mean()
+    sxx = float(dx @ dx)
+    return float(dy @ dy) - (float(dx @ dy) ** 2 / sxx if sxx > 0 else 0.0)
+
+
+def step(t: np.ndarray, fw: np.ndarray, use: np.ndarray, least: float) -> dict | None:
+    """The one jump in star size that explains the frames in `use` better than a line does, or None: {"i" (the
+    first frame after it), "t", "from_px", "to_px", "jump"}. The size may drift at one rate before and after the
+    jump. least: the smallest jump (px) that counts."""
+    idx = np.flatnonzero(use)
+    x, y = t[idx] - t[idx].mean(), fw[idx]
+    if len(idx) < 2 * STEP_SIDE + 1:
+        return None
+    best = None
+    for k in range(STEP_SIDE, len(idx) - STEP_SIDE + 1):
+        a, b = slice(None, k), slice(k, None)
+        dx = np.concatenate([x[a] - x[a].mean(), x[b] - x[b].mean()])
+        dy = np.concatenate([y[a] - y[a].mean(), y[b] - y[b].mean()])
+        sxx = float(dx @ dx)
+        rate = float(dx @ dy) / sxx if sxx > 0 else 0.0
+        err = float(dy @ dy) - rate * float(dx @ dy)
+        if best is None or err < best[0]:
+            jump = float((y[b].mean() - y[a].mean()) - rate * (x[b].mean() - x[a].mean()))
+            best = (err, k, jump)
+    err, k, jump = best
+    if abs(jump) < least or err > STEP_FIT * _sse(x, y):
+        return None
+    return {"i": int(idx[k]), "t": round(float(t[idx[k]]), 1), "jump": jump,
+            "from_px": round(float(np.median(y[:k])), 3), "to_px": round(float(np.median(y[k:])), 3)}
 
 
 def _round_min(m: float) -> int:
@@ -59,13 +97,13 @@ def _span(seconds: float) -> str:
     return f"{m:.0f} minutes" if m < 90 else f"{m / 60:.1f} hours"
 
 
-def _usable(t: np.ndarray, fw: np.ndarray) -> tuple[np.ndarray, float, np.ndarray] | None:
+def _usable(t: np.ndarray, fw: np.ndarray, clear: np.ndarray) -> tuple[np.ndarray, float, np.ndarray] | None:
     """The measured frames, their median star size and the frames kept for the fits; None when too few."""
     meas = np.isfinite(t) & np.isfinite(fw) & (fw > 0)
     if meas.sum() < MIN_FRAMES or np.ptp(t[meas]) < MIN_SPAN_S:
         return None
     med = float(np.median(fw[meas]))
-    use = meas & (fw <= OUTLIER * med)
+    use = meas & (fw <= OUTLIER * med) & clear
     if use.sum() < MIN_FRAMES:
         return None
     return meas, med, use
@@ -121,6 +159,19 @@ def _steady_advice(res: dict, b_t: float, r_t: float, growth: float, sharp: floa
     res["steady"] = True
 
 
+def _step_note(res: dict, st: dict) -> None:
+    """The jump in the advice: on its own when nothing drifted, else after the drift."""
+    grew = "grew" if st["jump"] > 0 else "shrank"
+    what = (f"the stars {grew} at once from {st['from_px']:.1f} to {st['to_px']:.1f} px, {_span(st['t'])} into the "
+            "session")
+    if res["steady"]:
+        res["advice"] = (f"{what}, and held their size before and after: not a slow drift but one change, such as a "
+                         "bump, a re-framing or a touched focuser" + ("; check the focus after each of those"
+                                                                     if st["jump"] > 0 else ""))
+    else:
+        res["advice"] += f"; besides that, {what}"
+
+
 def _temperature_note(res: dict) -> None:
     """Say when the trend could not be set against temperature."""
     if not res["temperature"]:
@@ -131,17 +182,20 @@ def _temperature_note(res: dict) -> None:
 
 def analyse(rows: list[dict], group: str = "") -> dict | None:
     """The trend of one light group. rows: {"t" (s from the session's start), "fwhm" (px), "temp" (°C,
-    NaN when the file records none), "cls"}, in time order. None when there are too few frames."""
+    NaN when the file records none), "cls", "cloud" (true: taken through cloud or haze)}, in time order. None when there are too few frames."""
     t = np.array([float(r.get("t", float("nan"))) for r in rows], float)
     fw = np.array([float(r.get("fwhm", float("nan"))) for r in rows], float)
     temp = np.array([float(r.get("temp", float("nan"))) for r in rows], float)
-    kept = _usable(t, fw)
+    kept = _usable(t, fw, np.array([not r.get("cloud") for r in rows], bool))
     if kept is None:
         return None
     meas, med, use = kept
     sharp = float(np.percentile(fw[use], SHARP_PCT))
     allow = TOLERANCE * sharp
     hours = t / 3600.0
+    raw, jump = fw, step(t, fw, use, allow)
+    if jump:                                             # the drift is what is left without the jump
+        fw = fw - np.where(np.arange(len(fw)) >= jump["i"], jump["jump"], 0.0)
     b_t, a_t, r_t = _fit(hours[use], fw[use])
     span_s = float(np.ptp(t[use]))
     res: dict = {"group": group, "frames": int(use.sum()), "left_out": int(meas.sum() - use.sum()),
@@ -159,8 +213,11 @@ def analyse(rows: list[dict], group: str = "") -> dict | None:
         _refocus_advice(res, b_t, every_c, growth, sharp, span_s)
     else:
         _steady_advice(res, b_t, r_t, growth, sharp, span_s, fw[use])
+    if jump:
+        res["step"] = {k: jump[k] for k in ("t", "from_px", "to_px")} | {"jump_px": round(jump["jump"], 3)}
+        _step_note(res, jump)
     _temperature_note(res)
-    res["points"] = [[round(float(t[i]), 1), round(float(fw[i]), 3),
+    res["points"] = [[round(float(t[i]), 1), round(float(raw[i]), 3),
                       round(float(temp[i]), 1) if math.isfinite(temp[i]) else None, bool(use[i])]
                      for i in range(len(rows)) if meas[i]]
     return res
@@ -251,9 +308,12 @@ def _focus_panel(d, y0: int, tr: dict, t0, fonts) -> None:
     _focus_marks(d, X, Y, tr["sharp_px"] * (1 + TOLERANCE), ts, fw, used)
     # the fitted line against time
     a_t, b_t = tr["fit_time"]
-    d.line([X(ta), Y(a_t + b_t * ta / 3600), X(tb), Y(a_t + b_t * tb / 3600)], fill=_WHITE, width=2)
+    jump = tr.get("step")
+    parts = [(ta, tb, 0.0)] if not jump else [(ta, jump["t"], 0.0), (jump["t"], tb, jump["jump_px"])]
+    for x0, x1, up in parts:
+        d.line([X(x0), Y(a_t + up + b_t * x0 / 3600), X(x1), Y(a_t + up + b_t * x1 / 3600)], fill=_WHITE, width=2)
     note = (f"refocus about every {tr['refocus_every_min']} min" if tr.get("refocus_every_min")
-            else "one focus was enough")
+            else f"one jump, {_span(jump['t'])} in" if jump else "one focus was enough")
     d.text((W - R - 8 - 7 * len(note), y0 + 8), note, fill=_WHITE, font=f)
 
 
@@ -321,7 +381,7 @@ def _trend_row(tr: dict) -> str:
         every.append(f"{tr['refocus_every_c']:g} °C")
     return (f"| {tr['group']} | {tr['frames']} | {tr['sharp_px']:.2f} | {tr['px_per_hour']:+.2f} | {temp} | "
             f"{format(tr['px_per_c'], '+.2f') if 'px_per_c' in tr else '–'} | "
-            f"{' or '.join(every) if every else 'not needed'} |")
+            f"{' or '.join(every) if every else 'after the jump' if tr.get('step') else 'not needed'} |")
 
 
 def markdown(trends: list[dict], chart_name: str | None = FILE_CHART) -> list[str]:
@@ -340,7 +400,8 @@ def markdown(trends: list[dict], chart_name: str | None = FILE_CHART) -> list[st
               "|---|---|---|---|---|---|---|"]
     lines += [_trend_row(tr) for tr in trends]
     lines += ["", f"Refocus intervals keep the fitted star size within {TOLERANCE:.0%} of the group's sharp size "
-              f"(its {SHARP_PCT}th percentile); frames above {OUTLIER}x the median are left out of the fits. "
+              f"(its {SHARP_PCT}th percentile); frames above {OUTLIER}x the median, or taken through cloud or haze, "
+              "are left out of the fits. "
               "A camera's own temperature (a DSLR's) runs warmer than the air while it shoots, so it follows the "
               "night only loosely.", ""]
     return lines

@@ -68,6 +68,7 @@ DITHER_MAX_PX = 30        # ... (no more than 30 px is needed)
 # ---- sampling
 UNDER = 1.5               # px across the star size (or the seeing): below this undersampled
 OVER = 4.0                # above this oversampled (astroplan's limits)
+SOFT_ARCSEC = 10.0        # stars both oversampled and larger than this are softer than any usual seeing
 TARGET_PX = 3.0           # the sampling a reducer or Barlow would aim for
 MEASURE_FLOOR_PX = 2.5    # star sizes below this are uncertain (measured at half resolution)
 # ---- comets
@@ -140,17 +141,25 @@ def item(kind: str, level: str, topic: str, message: str, group: str = "", **num
 
 # ============================================================================ sampling (shared with astroplan)
 def sampling(px_per_fwhm: float, fwhm_arcsec: float | None = None, scale: float | None = None,
-             measured: bool = True) -> dict:
+             measured: bool = True, elongation: float = float("nan"), flat: bool = True) -> dict:
     """The sampling of a star size (measured: the stars' FWHM; or the seeing setting, before
     shooting) in pixels. {"verdict" ("under", "well", "over"), "px", "factor" (the focal length
-    change that would give TARGET_PX), "text" (one phrase), "advice" (what to change, or "")}."""
+    change that would give TARGET_PX), "text" (one phrase), "advice" (what to change, or ""), "soft"}.
+
+    soft: measured stars that are oversampled and over SOFT_ARCSEC across. The seeing is a few arcseconds,
+    so that is focus, tracking or the optics, and the advice is about those, not the pixels; factor is
+    None. elongation: the stars' (major / minor axis); flat: False when the stars grow toward a side or
+    the corners (astrocore.flatness)."""
     px = _f(px_per_fwhm)
     if not math.isfinite(px) or px <= 0:
-        return {"verdict": None, "px": None, "factor": None, "text": "", "advice": ""}
+        return {"verdict": None, "px": None, "factor": None, "text": "", "advice": "", "soft": False}
     what = "stars span" if measured else (f"{fwhm_arcsec:.1f}\" seeing spans" if fwhm_arcsec else "the seeing spans")
     detail = f" ({fwhm_arcsec:.1f}\" at {scale:.2f}\"/px)" if measured and fwhm_arcsec and scale else ""
-    factor = TARGET_PX / px
-    if px < UNDER:
+    factor: float | None = TARGET_PX / px
+    soft = bool(measured and px > OVER and fwhm_arcsec and fwhm_arcsec > SOFT_ARCSEC)
+    if soft:
+        verdict, factor, advice = "over", None, _soft_advice(elongation, flat)
+    elif px < UNDER:
         verdict = "under"
         advice = (f"stars come out blocky; a longer focal length (about {factor:.1f}x, a Barlow or another "
                   "telescope), or drizzle with dithered frames, shows finer detail")
@@ -158,13 +167,28 @@ def sampling(px_per_fwhm: float, fwhm_arcsec: float | None = None, scale: float 
             advice += " (star sizes this small are measured at half resolution, so roughly)"
     elif px > OVER:
         verdict = "over"
-        advice = (f"the seeing and the optics, not the pixels, set the detail; 2x2 binning, or a focal reducer "
-                  f"of about {factor:.2f}x, gives the same detail with more signal per pixel and a wider field")
+        advice = (f"the seeing and the optics, not the pixels, set the detail; 2x2 binning, or "
+                  f"{'with a telescope ' if measured else ''}a focal reducer of about {factor:.2f}x, gives the same detail with more signal per pixel and a wider field")
     else:
         verdict, advice = "well", ""
     word = {"under": "undersampled", "well": "well sampled", "over": "oversampled"}[verdict]
-    return {"verdict": verdict, "px": round(px, 2), "factor": round(factor, 3),
-            "text": f"{word}: {what} {px:.1f} px{detail}", "advice": advice}
+    if soft:
+        word = "soft"
+    return {"verdict": verdict, "px": round(px, 2), "factor": round(factor, 3) if factor else None,
+            "text": f"{word}: {what} {px:.1f} px{detail}", "advice": advice, "soft": soft}
+
+
+def _soft_advice(elongation: float, flat: bool) -> str:
+    """What to look at when the stars are far larger than the seeing makes them."""
+    trailed = math.isfinite(_f(elongation)) and elongation >= ELONG_TRACKING
+    first = "far larger than the seeing makes them (a few arcseconds), so the pixels aren't the limit. "
+    track = f"tracking (they are elongated, {elongation:.2f}: polar alignment, guiding, wind, shorter subs)" \
+        if trailed else ""
+    focus = "the focus (a Bahtinov mask on a bright star, and again as the night cools)"
+    msg = first + (f"Check {track} first, then {focus}" if trailed else f"Check {focus} first")
+    if not flat:
+        msg += "; they also grow toward one side or the corners, so look at the tilt and spacing (flatness.png)"
+    return msg + "; a lens may also need stopping down a little"
 
 
 def lucky_sampling(f_ratio: float | None, pixel_um: float | None, focal_mm: float | None = None) -> dict:
@@ -369,7 +393,7 @@ def _noise_master(info: dict, by_file: dict[str, dict]) -> tuple[str, dict] | No
 
 def _flat_level(info: dict, by_file: dict[str, dict]) -> float:
     """The light group's master flat's typical level (1.0 when it has none)."""
-    fe = by_file.get(str(info.get("flat") or ""))
+    fe = by_file.get(str(info.get("flat_master") or info.get("flat") or ""))
     return _f((fe or {}).get("stats", {}).get("median"), 1.0) if fe else 1.0
 
 
@@ -411,14 +435,15 @@ def _sub_length_item(group: str, frames: list[dict], floor: dict | None, exp: fl
     return None
 
 
-def _sampling_item(group: str, fwhm_px: float, scale: float | None) -> dict:
+def _sampling_item(group: str, fwhm_px: float, scale: float | None, elongation: float = float("nan"),
+                   flat: bool = True) -> dict:
     """The sampling advice from the measured star size and the image scale."""
     fa = fwhm_px * scale if scale else None
-    s = sampling(fwhm_px, fa, scale, measured=True)
+    s = sampling(fwhm_px, fa, scale, measured=True, elongation=elongation, flat=flat)
     level = OK if s["verdict"] == "well" else CHANGE
     msg = s["text"] + (f": {s['advice']}" if s["advice"] else "")
-    return item("sampling", level, "sampling", msg, group, fwhm_px=float(fwhm_px), fwhm_arcsec=fa,
-                scale_arcsec_px=scale, verdict=s["verdict"], factor=s["factor"])
+    return item("sampling", level, "star size" if s["soft"] else "sampling", msg, group, fwhm_px=float(fwhm_px),
+                fwhm_arcsec=fa, scale_arcsec_px=scale, verdict=s["verdict"], factor=s["factor"], soft=s["soft"])
 
 
 def _comet_motion_item(group: str, sp: float, exp: float, longest: float, fwhm_px: float) -> dict:
@@ -443,7 +468,8 @@ def _comet_longest_sub(motion: dict | None, fwhm_px: float) -> tuple[float, floa
 
 
 def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor: dict | None,
-                       scale: float | None, fwhm_px: float, elongation: float, motion: dict | None = None) -> list[dict]:
+                       scale: float | None, fwhm_px: float, elongation: float, motion: dict | None = None,
+                       flat: bool = True) -> list[dict]:
     """The advice for one light group. frames: registered frames {"noise" (the calibrated frame's
     noise, raw ADU), "x", "y", "t"}; lights: its manifest rows; floor: read_noise_floor's entry."""
     out: list[dict] = []
@@ -458,7 +484,7 @@ def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor
             out.append(item)
     # sampling
     if math.isfinite(_f(fwhm_px)) and fwhm_px > 0:
-        out.append(_sampling_item(group, fwhm_px, scale))
+        out.append(_sampling_item(group, fwhm_px, scale, elongation, flat))
     # a comet's own motion
     if longest and math.isfinite(exp):
         out.append(_comet_motion_item(group, sp, exp, longest, fwhm_px))
@@ -507,7 +533,8 @@ def _stacks_advice(stacks: list[Path], reg: dict, lights: dict, floors: dict, ge
         elong = _med(_f(r.get("elong")) for r in ls)
         fwhm = _f(rep.get("fwhm_px_median"))
         scale = _scale_of(gear, g, rep)
-        advice += night_group_advice(g, frames, ls, floors.get(g), scale, fwhm, elong)
+        flat = (rep.get("flatness") or {}).get("flat") is not False
+        advice += night_group_advice(g, frames, ls, floors.get(g), scale, fwhm, elong, flat=flat)
         groups.append(_group_summary(g, ls, frames, floors.get(g), scale, fwhm))
     return advice, groups
 

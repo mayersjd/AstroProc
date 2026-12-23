@@ -64,6 +64,69 @@ def test_no_temperature_and_outliers():
     assert "refocus_every_c" not in tr and "no temperature" in tr["advice"]
 
 
+def _stepped(at=0.8, up=1.25, n=60, every=45, px_per_hour=0.0, noise=0.03, seed=5):
+    """A night whose stars grow by `up` at once after the part `at` of it."""
+    rows = _rows(n=n, every=every, px_per_hour=px_per_hour, noise=noise, temp=False, seed=seed)
+    for r in rows[int(at * n):]:
+        r["fwhm"] *= up
+    return rows
+
+
+def test_a_jump_is_not_a_drift():
+    for seed in range(5):
+        rows = _stepped(seed=seed)
+        tr = focus.analyse(rows, "g")
+        assert tr["steady"] and "refocus_every_min" not in tr, tr["advice"]
+        assert abs(tr["step"]["t"] - rows[48]["t"]) <= 90
+        assert "at once from 3.0 to 3.7" in tr["advice"] or "at once from 3.0 to 3.8" in tr["advice"], tr["advice"]
+        assert "36 minutes into" in tr["advice"] or "35 minutes into" in tr["advice"]
+
+
+def test_a_drift_with_a_jump_keeps_its_rate():
+    # 0.6 px an hour all night, and refocused (-1.2 px) half way
+    rows = _rows(n=120, every=120, px_per_hour=0.6, temp=False)
+    for r in rows[60:]:
+        r["fwhm"] -= 1.2
+    tr = focus.analyse(rows, "g")
+    assert 0.5 < tr["px_per_hour"] < 0.7 and 20 <= tr["refocus_every_min"] <= 40
+    assert "besides that, the stars shrank at once" in tr["advice"]
+
+
+def test_a_drift_or_noise_has_no_jump():
+    for seed in range(10):
+        assert "step" not in focus.analyse(_rows(px_per_hour=0.6, seed=seed), "g")
+        assert "step" not in focus.analyse(_rows(px_per_hour=0.0, noise=0.05, seed=seed), "g")
+
+
+def test_frames_through_haze_do_not_count():
+    rows = _rows(n=80, every=60, px_per_hour=0.0, temp=False)
+    for i, r in enumerate(rows[50:]):                    # haze: the stars swell more and more
+        r["fwhm"] *= 1.0 + 0.012 * i
+        r["cloud"] = True
+    tr = focus.analyse(rows, "g")
+    assert tr["steady"] and "step" not in tr and tr["left_out"] == 30 and "one focus was enough" in tr["advice"]
+    for r in rows:
+        r.pop("cloud", None)
+    assert not focus.analyse(rows, "g")["steady"]         # without the marks it looks like a drift
+
+
+def test_health_marks_the_haze(tmp_path):
+    """The night report leaves the frames of its own cloud finding out of the focus trend."""
+    rows = _rows(n=80, every=60, px_per_hour=0.0, temp=False)
+    with open(tmp_path / "manifest.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=FIELDS)
+        w.writeheader()
+        for i, r in enumerate(rows):
+            k = max(0, i - 49)
+            w.writerow({"path": f"C:/n/IMG_{i:04d}.CR2", "timestamp": (T0 + dt.timedelta(seconds=r["t"])).isoformat(),
+                        "cls": "light", "group": "g", "stars": str(400 - (230 if k else 0)),
+                        "fwhm_px": f"{r['fwhm'] * (1 + 0.012 * k):.3f}", "elong": "1.15",
+                        "sky": "0.04" if k else "0.02", "exposure_s": "50"})
+    rep = health.night_report(tmp_path, "deepskyproc", "inventory")
+    assert any(f["kind"] == "cloud" for f in rep["findings"])
+    assert rep["focus"][0]["steady"] and rep["focus"][0]["left_out"] >= 25, rep["focus"][0]["advice"]
+
+
 def test_too_short_or_too_few():
     assert focus.analyse(_rows(n=5), "g") is None
     assert focus.analyse(_rows(n=20, every=60), "g") is None          # 19 minutes
