@@ -497,7 +497,8 @@ def night_rows(out: str | Path, tool: str, version: str, target: str, night: str
     groups = _light_groups(out)
     if groups is None:
         return []
-    gear = _read_json(out / "gear.json")
+    from . import gearframes
+    gear = gearframes.read(out)                       # as the tool keeps it, whatever layout the file has
     loc = _read_json(out / "locate.json") if (out / "locate.json").is_file() else {}
     stacks = _stack_reports(out)
     ra, dec = _target_coords(out, target)

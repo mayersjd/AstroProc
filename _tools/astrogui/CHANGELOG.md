@@ -2,11 +2,6 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
-## 1.46.2
-
-- The Results tab's gear details and the Gear tab's cameras seen in your runs read the gear check's one layout
-that every tool now writes, and runs made before read the same (#335).
-
 ## 1.46.1
 
 - Setup no longer shows warnings about `matplotlib` and `astropy.samp` while it builds the AstroProc program (#945). They were harmless: PyInstaller was importing parts of astropy that the window doesn't use. Those parts and astropy's own tests are now left out, which makes the program about 5 MB smaller. `AstroProc --selftest` also opens a compressed FITS file.

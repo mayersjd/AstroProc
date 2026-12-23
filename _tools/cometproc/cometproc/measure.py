@@ -149,10 +149,10 @@ def measure_all(rows: list[dict], comets: dict, cal_dir: Path, ls: dict, ss: dic
         px = int(np.prod(_frames.read_mosaic(Path(rows[0]["path"]))[0].shape))
     except Exception:  # noqa: BLE001
         px = 24_000_000
-    workers = resources.plan("locate", px, ss["workers"], reporter=rep, what="locate")
+    workers = resources.plan("locate", px, ss["workers"], cap=len(rows), reporter=rep, what="locate")
     res: dict[str, dict] = {}
     t_opts = _dstack.trail_options(ss)
-    with _workers.pool(max_workers=workers) as pool:
+    with _workers.pool(max_workers=workers, threads=_workers.THREADS) as pool:
         futs = [pool.submit(measure_frame, r["path"], r["group"], str(cal_dir), comets.get(r["path"], {}), ls,
                             ss["saturation_level"], None, False, t_opts) for r in rows]
         for done, fut in enumerate(as_completed(futs), 1):

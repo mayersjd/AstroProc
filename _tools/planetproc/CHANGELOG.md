@@ -1,10 +1,27 @@
 # planetproc changelog
 
-## 1.13.4
+## 1.15.0
 
-- A capture's "gear" in `report.json` and `session.json` is written in the gear check's one layout shared by
-every tool (astrocore.gearrecord, format 1): the run's choice and confirmation at the top, and the capture's
-setup and measurements under "groups" as "all frames" (#335).
+- **Fix** ([#978](https://github.com/mayersjd/AstroProc/issues/978)): results across image scales and derotated ones find how the camera was turned between captures (it often is when a Barlow goes in) and turn the stacks to match, instead of blending belts at two angles. The scale between them is measured from the planet's detail too. A stack that can't be lined up is left out and named in the warnings, where it was blended before; with nothing left to combine there is no such result. `report.json` gives each stack's turn and how well it matches.
+- **Fix** ([#979](https://github.com/mayersjd/AstroProc/issues/979)): results across image scales, derotated ones and their timelapses line up each stack's red and blue with its green before the stacks are combined. The air shifts the colours differently in each stack, and lining up only the blend left red and blue blurred. `report.json` gives each stack's shift, and `planetproc post` on such a result still knows it.
+- **Fix** ([#980](https://github.com/mayersjd/AstroProc/issues/980)): the finish measures a planet's blur right. The planet's own fading towards its limb was counted as blur, so nearly every stack read about 5 px. Blurry stacks (a long Barlow) no longer come out mottled, and sharp ones come out crisper. Jupiter's built-in reference is fitted again with the new measure.
+**New:** the stack's measured noise, after sharpening, is held to a quarter of the belts' contrast. `report.json` says how the blur was measured (`psf_from`). A reference file you made with `fit` before this version was fitted with the old measure: make it again.
+- **Fix** ([#981](https://github.com/mayersjd/AstroProc/issues/981)): the gear check no longer measures the planet from false detections made while it was out of the frame, which gave a wrong disc size, image scale and focal length (`focal_lengths.csv`). A disc fit no planet could give counts as failed instead of being used. A capture whose real scale is off its setup's can now pause where it passed before.
+- **Fix** ([#982](https://github.com/mayersjd/AstroProc/issues/982)): a capture with a much shorter exposure or lower gain is used in the combined result (`combined_<first>-<last>`) instead of being rejected whole. Every capture's frames are scaled to one brightness and count by their noise, so other combined results change slightly too. `report.json` gives each capture's scale and weight, and a capture none of whose frames were used is named in the warnings, with the reason.
+- **Fix** ([#983](https://github.com/mayersjd/AstroProc/issues/983)): photo bursts get the time, exposure and camera from their EXIF data again. planetproc's own environment lacked `exifread`, so bursts were dated by when their files were copied, and joined together. **Run setup again** to install it. A capture whose time puts the planet below the horizon at the saved site is now reported, and its altitude isn't used.
+- **Fix** ([#984](https://github.com/mayersjd/AstroProc/issues/984)): an overexposed Mars no longer has a cyan spot in its middle, or a faint green ring around the clipped part. Everywhere a colour channel is clipped, the disc's own colour is used; the middle, where all of them are, was left out. Other overexposed discs come out a little more even in colour.
+- **Fix** ([#990](https://github.com/mayersjd/AstroProc/issues/990)): stacks taken against a bright sky (dusk, dawn) are combined by the planet's own size and place. The whole frame was taken for the planet before.
+- **Fix** ([#991](https://github.com/mayersjd/AstroProc/issues/991)): derotation finds the planet's axis after a rotation of only a few degrees too. It compares the axis with its opposite, which would turn the planet the wrong way, where it compared it with not turning the stacks at all.
+- **Fix** ([#992](https://github.com/mayersjd/AstroProc/issues/992)): derotated results and timelapses no longer have dark and bright arcs along the limb, and their brightness is right all over the disc. The globe's size and limb darkening come from a fit that knows the picture's blur; the outline made it too large. `report.json` gives the globe's size (`globe_px`) and blur.
+
+## 1.14.0
+
+- **Several captures are processed at the same time by default** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): as many
+  as the processor and the free memory allow, leaving some of both, at most 8. The processor's other threads measure each
+  capture's frames. Before, it was one capture at a time unless `--workers` said otherwise. The pictures are the same.
+  A capture's log lines come when it is done. `--workers 1`, or `general.workers`, goes back to one at a time. With
+  AutoStakkert! as the stacker it stays one at a time.
+- With `--workers` above 1, a capture's log lines are no longer left out.
 
 ## 1.13.3
 

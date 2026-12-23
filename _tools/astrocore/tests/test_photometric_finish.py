@@ -132,3 +132,35 @@ def test_teff_and_expected_colours():
     e = photocolour.expected_ratios(np.array([0.0, 0.82, 2.0]), 5800.0)
     assert e[0, 1] > 1 > e[2, 1]                      # hot star bluer than white, cool star redder
     assert e[1] == pytest.approx([1.0, 1.0], abs=0.05)  # a Sun-like star is about white
+
+
+# ---- a white star comes out white, whichever stars are in the field (#1038)
+def _seen_through_a_filter(bprp, seed=5, gain=(1.5, 0.8), slope=(0.5, 0.2), scatter=0.08):
+    """Stars as a camera behind a light-pollution filter sees them: a white star needs exactly `gain` (red, blue);
+    what bluer and redder ones need changes with their colour. One star in ten is a blend with a wrong colour."""
+    rng = np.random.default_rng(seed)
+    exp = np.log(photocolour.expected_ratios(np.asarray(bprp), 5800.0))
+    colour = exp[:, 1] - exp[:, 0]
+    want = np.log(gain) + colour[:, None] * np.array(slope) + rng.normal(0, scatter, (len(bprp), 2))
+    want[::10] += rng.normal(0, 1.0, want[::10].shape)
+    ratio = np.exp(exp - want)
+    return [{"bprp": float(c), "flux": [1000 * r, 1000.0, 1000 * b], "x": 0.0, "y": 0.0, "g": 10.0}
+            for c, (r, b) in zip(bprp, ratio, strict=True)]
+
+
+@pytest.mark.parametrize("low, high", [(0.0, 1.2), (0.6, 1.9)], ids=["blue field", "red field"])
+def test_the_balance_does_not_depend_on_the_fields_stars(low, high):
+    """The median gain was 1.61 in red for the blue field, 1.21 for the red one: a white star needs 1.5 in both."""
+    bprp = np.random.default_rng(1).uniform(low, high, 120)
+    got = photocolour.gains_from(_seen_through_a_filter(bprp), 5800.0)
+    assert got["ok"] and got["gains"][0] == pytest.approx(1.5, rel=0.03)
+    assert got["gains"][2] == pytest.approx(0.8, rel=0.03)
+
+
+def test_the_balance_is_not_guessed_beyond_the_stars_colours():
+    """Only red stars: the line stops at the bluest of them. Stars all of one colour: the median."""
+    red = photocolour.gains_from(_seen_through_a_filter(np.random.default_rng(1).uniform(1.6, 2.4, 60)), 5800.0)
+    exp = np.log(photocolour.expected_ratios(np.array([1.6]), 5800.0))[0]
+    assert red["gains"][0] == pytest.approx(1.5 * np.exp(0.5 * (exp[1] - exp[0])), rel=0.08)
+    same = _seen_through_a_filter(np.full(60, 0.82), slope=(0.0, 0.0))
+    assert photocolour.gains_from(same, 5800.0)["gains"][0] == pytest.approx(1.5, rel=0.03)

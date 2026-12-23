@@ -3,15 +3,18 @@
 #   - quick suite (a few minutes) on every push, to any branch
 #   - the same quick suite on pull requests from forks (a push to a fork doesn't run here); a pull
 #     request from a branch of this repository is covered by its push, so it isn't run twice
-#   - full suite (slow end-to-end runs too, ~45-60 min) every Sunday
+#   - full suite (slow end-to-end runs too, ~45-60 min) every Sunday, with the quick suite on Python 3.14
 #   Windows:
 #   - quick suite every Sunday
 #   - the full suite only by hand
 #   By hand: Actions tab -> Tests -> Run workflow -> suite (quick / full) and system
 #   (linux / windows / both).
 # Python 3.13 (what the tools use on Windows); the quick suite also runs on 3.10 while older
-# environments are still around, and on 3.14, whose Linux workers start by forkserver, not fork
-# (#116; not a required check yet). All tools share one Python here; on your PC each tool uses
+# environments are still around. On 3.14, whose Linux workers start by forkserver, not fork (#116),
+# it runs on pushes to main, on Sundays and by hand, not on every branch: it isn't a required check,
+# and the jobs of a stack of pull requests wait for each other (#1025).
+# pytest's tests run side by side, a process for each core (pytest-xdist, through PYTEST_ADDOPTS).
+# The check scripts run one after another. All tools share one Python here; on your PC each tool uses
 # its own .venv. The tools are in _tools/, so the test steps run there.
 name: Tests
 
@@ -83,11 +86,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the full suite runs on 3.13 only; the quick suite on 3.13, 3.10 and 3.14
-        python: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'full') && '["3.13"]' || '["3.13", "3.10", "3.14"]') }}
+        # Sundays: the full suite on 3.13 and the quick one on 3.14; full by hand: 3.13;
+        # main and quick by hand: all three; other branches and pull requests: the two required checks
+        python: ${{ fromJSON(github.event_name == 'schedule' && '["3.13", "3.14"]' || inputs.suite == 'full' && '["3.13"]' || (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && '["3.13", "3.10", "3.14"]' || '["3.13", "3.10"]') }}
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.suite == 'full') && 120 || 20 }}
     env:
-      FULL: ${{ github.event_name == 'schedule' || inputs.suite == 'full' }}
+      FULL: ${{ (github.event_name == 'schedule' && matrix.python == '3.13') || inputs.suite == 'full' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -105,11 +109,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # PyInstaller: exe_check.py runs the window's astropy hook with it, on the newest astropy (#945)
-          python -m pip install pytest pyinstaller $(for f in */requirements.txt; do echo "-r $f"; done)
+          python -m pip install pytest pytest-xdist pyinstaller $(for f in */requirements.txt; do echo "-r $f"; done)
 
       - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
         working-directory: _tools
-        run: python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }}
+        run: |
+          export PYTEST_ADDOPTS="-n $(nproc)"
+          python run_all_tests.py --python "$(which python)" ${{ env.FULL != 'true' && '--quick' || '' }}
 
       - name: Keep the logs
         if: always()
@@ -145,12 +151,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # PyInstaller: exe_check.py runs the window's astropy hook with it, on the newest astropy (#945)
-          python -m pip install pytest pyinstaller $(for f in */requirements.txt; do echo "-r $f"; done)
+          python -m pip install pytest pytest-xdist pyinstaller $(for f in */requirements.txt; do echo "-r $f"; done)
 
       - name: Run the tests (${{ env.FULL == 'true' && 'full' || 'quick' }})
         # the Windows path of this Python (Git Bash's `which` would give a /c/... one)
         working-directory: _tools
-        run: python run_all_tests.py --python "$(python -c 'import sys; print(sys.executable)')" ${{ env.FULL != 'true' && '--quick' || '' }}
+        run: |
+          export PYTEST_ADDOPTS="-n $(nproc)"
+          python run_all_tests.py --python "$(python -c 'import sys; print(sys.executable)')" ${{ env.FULL != 'true' && '--quick' || '' }}
 
       - name: Keep the logs
         if: always()
