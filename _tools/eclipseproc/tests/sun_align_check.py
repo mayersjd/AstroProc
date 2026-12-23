@@ -6,6 +6,9 @@ the Moon was in each frame, the stack is lined up on the Sun: every frame within
 the spots nearly as deep as in one frame. Told nothing (the first pass), it follows the Moon, so the check can
 tell the two apart.
 
+The Moon's motion is taken out of its edge too (#1067): on the lit side, 1.5 to 7 px outside the stack's Moon, the
+Sun is as bright as in one frame, where the plain average is up to half as bright.
+
 Run from the repository root:  python tests/sun_align_check.py
 """
 from __future__ import annotations
@@ -76,6 +79,18 @@ def spot_depth(stack, r, moon):
     return -float(np.percentile(fine[sel], 0.5)) / float(np.median(lum[sel]))
 
 
+def edge_light(stack, r, moon, truth):
+    """The Sun's brightness 1.5 to 7 px outside the Moon at the stack's middle, over what it should be there."""
+    hh = stack.shape[0] / 2
+    y, x = np.indices(stack.shape[:2], dtype=np.float32)
+    dm = np.hypot(x - hh - moon[0], y - hh - moon[1]) - moon[2]
+    ang = np.arctan2(y - hh - moon[1], x - hh - moon[0])
+    lead = np.cos(ang - math.atan2(0.6, 0.8))                      # in line with the Moon's motion
+    sel = (dm > 1.5) & (dm < 7) & (np.hypot(x - hh, y - hh) < 0.9 * r) & (np.abs(lead) > 0.7)
+    got, want = stack.sum(-1)[sel] / 3 - 20, truth[sel]
+    return float(got.sum() / want.sum()), float((got / want).min())
+
+
 def main() -> int:
     hdr.load_calibrated = load
     r = 200.0
@@ -100,11 +115,21 @@ def main() -> int:
                 a, b, c = (spot_depth(x["stack"], r, mid) for x in (one, old, new))
                 print(f"{line}; spots {b / a:.2f} of one frame's depth lined up on each other, {c / a:.2f} on the Sun")
                 assert c / a > 0.9 and b / a < 0.67, (a, b, c)
+                flat = crescent((half, half), (9e3, 9e3, 1.0), r, spots=False)[:2 * half, :2 * half] * LEVEL
+                m, s = new["fit"]["moon"], new["fit"]["sun"]
+                near = (m["cx"] - s["cx"], m["cy"] - s["cy"], m["r"])
+                keep, C._uncover = C._uncover, lambda stack, *_a: stack
+                plain = C._stack_phase((*args, moons))
+                C._uncover = keep
+                (mean0, low0), (mean, low) = (edge_light(x["stack"], r, near, flat) for x in (plain, new))
+                print(f"  the Sun beside the Moon: {mean0:.2f} of its brightness averaged, {mean:.2f} corrected")
+                assert abs(mean - 1) < 0.06 and mean0 < 0.9, (mean0, low0, mean, low)
             else:
                 print(line)
             m, s = new["fit"]["moon"], new["fit"]["sun"]
             mean = np.mean([q[:2] for q in moons], axis=0)
-            assert m and math.hypot(m["cx"] - s["cx"] - mean[0], m["cy"] - s["cy"] - mean[1]) < 0.015 * r, (m, s, mean)
+            print(f"  the Moon {math.hypot(m['cx'] - s['cx'] - mean[0], m['cy'] - s['cy'] - mean[1]):.2f} px off")
+            assert m and math.hypot(m["cx"] - s["cx"] - mean[0], m["cy"] - s["cy"] - mean[1]) < 0.5, (m, s, mean)
     print("Sun alignment check passed")
     return 0
 
