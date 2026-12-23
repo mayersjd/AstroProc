@@ -234,13 +234,16 @@ def back_maps(m, lens: dict, shape: tuple[int, int], step: int = 16) -> tuple[np
     gy, gx = np.arange(0, h - 1 + step, step, dtype=np.float64), np.arange(0, w - 1 + step, step, dtype=np.float64)
     g = np.column_stack([np.tile(gx, len(gy)), np.repeat(gy, len(gx))])
     p = forward(m, lens, g).reshape(len(gy), len(gx), 2)
-    iy, ix = np.arange(h) // step, np.arange(w) // step
-    fy, fx = ((np.arange(h) % step) / step)[:, None], ((np.arange(w) % step) / step)[None, :]
-    iy1, ix1 = np.minimum(iy + 1, len(gy) - 1), np.minimum(ix + 1, len(gx) - 1)
-    out = []
-    for axis in (0, 1):
-        v = p[..., axis]
-        cols0 = v[iy][:, ix] * (1 - fx) + v[iy][:, ix1] * fx
-        cols1 = v[iy1][:, ix] * (1 - fx) + v[iy1][:, ix1] * fx
-        out.append((cols0 * (1 - fy) + cols1 * fy).astype(np.float32))
-    return out[0], out[1]
+    ix, fx = np.arange(w) // step, ((np.arange(w) % step) / step)[None, :]
+    ix1 = np.minimum(ix + 1, len(gx) - 1)
+    out = np.empty((h, w), np.float32), np.empty((h, w), np.float32)
+    for y0 in range(0, h, 128):                              # in bands: the float64 steps between stay small
+        y = np.arange(y0, min(h, y0 + 128))
+        iy, fy = y // step, ((y % step) / step)[:, None]
+        iy1 = np.minimum(iy + 1, len(gy) - 1)
+        for axis in (0, 1):
+            v = p[..., axis]
+            cols0 = v[iy][:, ix] * (1 - fx) + v[iy][:, ix1] * fx
+            cols1 = v[iy1][:, ix] * (1 - fx) + v[iy1][:, ix1] * fx
+            out[axis][y] = cols0 * (1 - fy) + cols1 * fy
+    return out
