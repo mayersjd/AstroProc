@@ -46,6 +46,8 @@ _backup/
 _processed/
 _plans/
 _test_logs/
+# a folder named like an option ("--tripod"): a check's output written where it shouldn't be
+/_tools/*/--*/
 _to_delete/
 *.log
 *.exe
