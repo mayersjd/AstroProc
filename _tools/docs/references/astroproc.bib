@@ -3381,10 +3381,11 @@
   commit = {26df317be9413d1911f15664b38a0828f41b7528},
 }
 
-@misc{astrocore-align-outline_centre,
-  text = {Code: [`astrocore/astrocore/lucky/align.py`, `outline_centre`](pin:astrocore/astrocore/lucky/align.py#outline_centre). Test: [`astrocore/tests/test_lucky.py`, `test_the_channels_offset_from_their_outlines`](pin:astrocore/tests/test_lucky.py#test_the_channels_offset_from_their_outlines).},
-  commit = {26df317be9413d1911f15664b38a0828f41b7528},
+@misc{astrocore-align-outline_shift,
+  text = {Code: [`astrocore/astrocore/lucky/align.py`, `outline_shift`](pin:astrocore/astrocore/lucky/align.py#outline_shift) and [`rgb_shift`](pin:astrocore/astrocore/lucky/align.py#rgb_shift). Tests: [`astrocore/tests/test_lucky.py`, `test_the_channels_offset_from_their_outlines`](pin:astrocore/tests/test_lucky.py#test_the_channels_offset_from_their_outlines) and [`test_the_channels_offset_on_a_flattened_planet_with_belts`](pin:astrocore/tests/test_lucky.py#test_the_channels_offset_on_a_flattened_planet_with_belts).},
+  commit = {80e0d985b201a95d0160096a9ec2cdb0f958ef4b},
 }
+
 @misc{solarproc-test_spots-test_a_spotless_sun_and_no_limb,
   text = {Test: [`solarproc/tests/test_spots.py, test_a_spotless_sun_and_no_limb`](pin:solarproc/tests/test_spots.py#test_a_spotless_sun_and_no_limb).},
   commit = {678419e5f204151239700959902e12d62021b0fb},
@@ -3404,4 +3405,9 @@
 @misc{eclipseproc-small-hdr-timelapse,
   text = {Code: [`eclipseproc/imaging.py, limb_rms_limit`](pin:eclipseproc/imaging.py#limb_rms_limit), [`eclipseproc/hdr.py, radius_tol`](pin:eclipseproc/hdr.py#radius_tol), [`eclipseproc/timelapse.py, _video_sun_radius`](pin:eclipseproc/timelapse.py#_video_sun_radius) and [`PATH_MAX_ENLARGE`](pin:eclipseproc/timelapse.py#PATH_MAX_ENLARGE). Tests: [`eclipseproc/tests/hdr_check.py`](pin:eclipseproc/tests/hdr_check.py) and [`eclipseproc/tests/timelapse_check.py`](pin:eclipseproc/tests/timelapse_check.py) in their small-disc modes.},
   commit = {7ede33076c68676c9324bcde999fdd2b9e528941},
+}
+
+@misc{planetproc-derotate-units,
+  text = {Code: [`planetproc/derotate.py`, `units`](pin:planetproc/derotate.py#units) and [`choose`](pin:planetproc/derotate.py#choose). Tests: [`planetproc/tests/test_derotate.py`, `test_a_cut_combined_result_gives_way_to_its_captures`](pin:planetproc/tests/test_derotate.py#test_a_cut_combined_result_gives_way_to_its_captures) and [`test_run_derotates_what_the_rotation_limit_left_out`](pin:planetproc/tests/test_derotate.py#test_run_derotates_what_the_rotation_limit_left_out).},
+  commit = {7d3d2f32ca27cc9b214f9308c74756d82ae5bac3},
 }
