@@ -6,7 +6,9 @@ a fragment, `_tools/<tool>/changes/<name>.<level>.md`:
 
     <name>   anything that keeps it apart from other pull requests' fragments: the issue number is best (`15`)
     <level>  patch, minor or major (CONTRIBUTING.md, *Version numbers*)
-    text     the CHANGELOG entry: what a user will notice, and whether results change
+    text     the CHANGELOG entry: what a user will notice, with its labels (CONTRIBUTING.md, *Labels*):
+             **Results change:** and which ones, or "Results are unchanged." (not for astrogui, which makes none);
+             **Breaking change:** and what to do about it, for a major one and only then
 
 Just before merging, the maintainer runs this on the pull request's branch, brought up to date with `main`:
 
@@ -28,8 +30,9 @@ a release, in a pull request of its own:
                                           # had a minor step or more, 1.4.1 when all had patches)
     python dev/bump.py --release 2.0.0    # this one; refused when it is too low
 
-It also starts the release's section in _tools/CHANGELOG.md, with a line to replace by what the release brings:
-the release notes begin with it, and --verify fails until it is written and names every tool with breaking changes.
+It also starts the release's section in _tools/CHANGELOG.md, with a line to replace by what the release brings, and
+one each for the tools with breaking changes and those whose results change, by the labels: the release notes begin
+with it, and --verify fails until it is written and names every tool with breaking changes.
 
 The first plain run after a release that raises a tool's version turns 1.5.0 into 1.5.0+dev: that release plus
 later changes.
@@ -51,18 +54,34 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from release_notes import (DEV, HEADING_RE, REPO, SUITE_FILE, SUITE_RE, TOOLS, VERSION_RE, check,  # noqa: E402
-                           highlights, last_release, least_release, previous_tag, raise_version, read_suite, sections,
-                           suite_version, tools, version_key, version_of, versions)
+from release_notes import (BREAKS_RE, CHANGES_RE, DEV, GUI, HEADING_RE, REPO, SUITE_FILE, SUITE_RE,  # noqa: E402
+                           TOOLS, VERSION_RE, check, highlights, labelled, last_release, least_release, previous_tag,
+                           raise_version, read_suite, sections, suite_version, tools, version_key, version_of,
+                           versions)
 
 LEVELS = ("patch", "minor", "major")
 FRAGMENT_RE = re.compile(r"^(?P<name>[\w-]+(?:\.[\w-]+)*?)\.(?P<level>patch|minor|major)\.md$")
 CHANGES = "changes"
+UNCHANGED_RE = re.compile(r"\bresults\s+are\s+unchanged\b", re.I)
 
 
 def _name_key(path: Path) -> tuple:
     name = FRAGMENT_RE.match(path.name).group("name")
     return (0, int(name), "") if name.isdigit() else (1, 0, name)
+
+
+def label_problems(tool: str, level: str, text: str) -> list[str]:
+    """What a fragment's text leaves out: whether results change, and what breaks (CONTRIBUTING.md, *Labels*)."""
+    out = []
+    if tool != GUI and not CHANGES_RE.search(text) and not UNCHANGED_RE.search(text):
+        out.append('doesn\'t say whether results change: add "**Results change:** (which ones, and the stage to run '
+                   'again from)" or "Results are unchanged."')
+    breaks = bool(BREAKS_RE.search(text))
+    if level == "major" and not breaks:
+        out.append('is major, so it needs "**Breaking change:** (what stops working, and what to do)"')
+    if breaks and level != "major":
+        out.append(f"has a breaking change, so its level is major, not {level}")
+    return out
 
 
 def fragments(tool: str, root: Path = TOOLS) -> tuple[list[tuple[Path, str]], list[str]]:
@@ -80,6 +99,8 @@ def fragments(tool: str, root: Path = TOOLS) -> tuple[list[tuple[Path, str]], li
         elif not f.read_text(encoding="utf-8").strip():
             bad.append(f"{tool}: {CHANGES}/{f.name} is empty: write the CHANGELOG entry in it")
         else:
+            missing = label_problems(tool, m.group("level"), f.read_text(encoding="utf-8"))
+            bad += [f"{tool}: {CHANGES}/{f.name} {p}" for p in missing]
             good.append((f, m.group("level")))
     good.sort(key=lambda fl: _name_key(fl[0]))
     return good, bad
@@ -159,9 +180,11 @@ def past_release(root: Path = TOOLS, repo: Path = REPO) -> bool:
 
 
 TO_WRITE = "(Write here what this release brings, for the people who use AstroProc: a few short points.)"
+SAY_BREAKS = "(say what breaks and what to do)"
+SAY_RESULTS = "(say which pictures, and whether to run again)"
 
 
-def start_section(version: str, previous: str, major: list[str], root: Path = TOOLS) -> None:
+def start_section(version: str, previous: str, major: list[str], results: list[str], root: Path = TOOLS) -> None:
     """The release's section at the top of the suite's changelog, to be written. One already there for this
     release (a second --release, perhaps with another number) is kept, under the new number."""
     log = root / "CHANGELOG.md"
@@ -170,7 +193,9 @@ def start_section(version: str, previous: str, major: list[str], root: Path = TO
     if top and version_key(top) > version_key(previous[1:]):
         text = re.sub(rf"^## +{re.escape(top)}", f"## {version}", text, count=1, flags=re.M)
     else:
-        entries = [f"- {TO_WRITE}"] + [f"- **Breaking change** in {t}: (say what breaks and what to do)" for t in major]
+        entries = [f"- {TO_WRITE}"] + [f"- **Breaking change** in {t}: {SAY_BREAKS}" for t in major]
+        if results:
+            entries.append(f"- **Results change** in {', '.join(results)}: {SAY_RESULTS}")
         text = add_section(text, version, entries)
     log.write_text(text, encoding="utf-8", newline="\n")
 
@@ -181,7 +206,7 @@ def section_problems(version: str, major: list[str], root: Path = TOOLS) -> list
     where = f"_tools/CHANGELOG.md, {version}:"
     if not text:
         return [f"{where} no section says what the release brings (dev/bump.py --release {version} starts one)"]
-    if TO_WRITE in text or "(say what breaks and what to do)" in text:
+    if any(blank in text for blank in (TO_WRITE, SAY_BREAKS, SAY_RESULTS)):
         return [f"{where} a line is still to be written"]
     return [f"{where} {t} has breaking changes, and the section doesn't name it" for t in major if t not in text]
 
@@ -206,7 +231,8 @@ def release(wanted: str = "", root: Path = TOOLS, repo: Path = REPO) -> tuple[st
     if not ok:
         return None, lines
     write_suite(version, root)
-    start_section(version, previous, least_release(previous, root, repo)[2], root)
+    start_section(version, previous, least_release(previous, root, repo)[2],
+                  labelled(CHANGES_RE, previous, root, repo), root)
     return version, lines + [f"Now write what the release brings in _tools/CHANGELOG.md, under {version}."]
 
 
