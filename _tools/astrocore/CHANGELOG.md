@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.38.0
+## 1.39.0
 
 - **Lucky-imaging captures can be processed side by side** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): new
   `lucky.sidebyside`, used by planetproc, solarproc and lunarproc. As many captures at a time as the processor and the free
@@ -14,12 +14,12 @@
   the stack ran out of memory; the whole run now takes 2 GB. An 832 px planet takes 1.1 GB instead of 2.3 GB, and its
   frames are added up faster. The pictures change by rounding only.
 
-## 1.37.0
+## 1.38.0
 
 - **`resources.plan` takes a tool's own memory figure** ([#948](https://github.com/mayersjd/AstroProc/issues/948)):
   `worker_bytes`, a worker's whole memory, for a step that isn't in `resources.BYTES_PER_PX`. eclipseproc uses it.
 
-## 1.36.0
+## 1.37.0
 
 - **Fix** ([#942](https://github.com/mayersjd/AstroProc/issues/942)): a field whose Gaia stars were downloaded once isn't
 downloaded again because its plate solve moved a little. A little more than the field is downloaded, each cache file says
@@ -41,6 +41,32 @@ settings still override it. New in `resources`: `cores_to_use`, `memory_to_use`,
   and then a value right at the clipping limit is kept or left out.
 - At most as many results as workers wait in memory, and both passes of a stack share their workers.
 - On Windows, a limit of 60 workers: more than 61 in one pool is an error there.
+
+## 1.36.0
+
+- **The finish leaves no black and white dots in the sky** (deepskyproc, cometproc). Every finished
+  picture changes, the linear files too. Two steps made the dots together:
+  - **Noise reduction** kept each pixel by its own strength, so the noise's own extremes stayed. The three
+    finest detail scales now go by the strength of each pixel's neighbourhood: noise is alone, a star isn't.
+  - **The clean sky** took the bright ones for stars and left the sky around them as it was. A small bright
+    spot now counts as a star only when it also stands out in the picture before noise reduction.
+
+  The step that gives each star one colour now also judges stars by the noise from before noise reduction, so
+  it colours fewer leftovers of the noise and misses fewer stars.
+
+  On synthetic noise, the pixels that stand out fall from 1.7 % to under 0.1 %, and stars from 6 times the
+  pixel noise keep more of their light. Fainter ones, about as strong as the noise itself, fade into the
+  sky more than before.
+- Session health no longer reads a refocus interval, or a jump in focus, into a few frames whose star
+  sizes only scatter. The fewer the frames, the clearer a change must be to count. A group of ten
+  scattered frames used to get a made-up interval about one time in five.
+- **The finish gives every star one clean colour, in rich fields too** (deepskyproc, cometproc). Small stars
+  could keep green, cyan or purple edges, for three reasons:
+  - only the 3,000 brightest were coloured. The limit is now 20,000, and the finish says when there are more;
+  - stars that touch were taken for one. They are now told apart;
+  - the glow of a bright star hid the faint ones around it.
+
+  Star reduction works from the same list, so it reaches these stars as well.
 
 ## 1.35.0
 
