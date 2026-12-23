@@ -108,27 +108,32 @@ class Log:
 
 
 def check_workers() -> None:
+    from astrocore import resources as R
     px, gb = 18_000_000, 1e9
-    real = os.cpu_count
-    os.cpu_count = lambda: 8
+    real = os.cpu_count, R.total_ram
+    os.cpu_count, R.total_ram = (lambda: 8), (lambda: 32 * gb)          # each run needs 2.8 GB; 4 GB is left free
     try:
-        for avail, requested, want, level, words in (
-                (12, 0, 2, None, ""),
-                (4, 0, 1, "info", "one run at a time"),
-                (2, 0, 1, "warning", "hdr.resolution"),
-                (4, 2, 2, "warning", "fewer workers"),        # the setting is kept, with a warning
-                (12, 3, 3, None, "")):
+        for avail, requested, runs, want, level, words in (
+                (28, 0, 12, 7, None, ""),                         # 7 of 8 threads
+                (28, 0, 3, 3, None, ""),                          # no more than the runs
+                (16, 0, 12, 4, "info", "4 runs at a time"),
+                (4, 0, 12, 1, "info", "one run at a time"),
+                (2, 0, 12, 1, "warning", "hdr.resolution"),
+                (4, 2, 12, 2, "warning", "fewer workers"),        # the setting is kept, with a warning
+                (12, 3, 12, 3, None, "")):
             log = Log()
-            n = hdr.stack_workers(requested, px, True, log, avail * gb)
-            assert n == want, (avail, requested, n)
+            n = hdr.stack_workers(requested, px, True, log, avail * gb, runs)
+            assert n == want, (avail, requested, runs, n)
             assert [x[0] for x in log.lines] == ([level] if level else []), (avail, requested, log.lines)
             assert all(words in x[1] for x in log.lines), log.lines
-        assert hdr.stack_workers(0, px, False, None, 4 * gb) == 2, "half resolution needs less"
+        assert hdr.stack_workers(0, px, False, None, 8 * gb) > hdr.stack_workers(0, px, True, None, 8 * gb), \
+            "half resolution needs less"
         os.cpu_count = lambda: 2
         assert hdr.stack_workers(0, px, True, None, 64 * gb) == 1, "one processor is left free"
     finally:
-        os.cpu_count = real
-    print("workers: 2 with 12 GB free, 1 with 4 GB, 1 and a warning with 2 GB; a number set is kept")
+        os.cpu_count, R.total_ram = real
+    print("workers for the runs: 7 of 8 threads with memory to spare, 4 with 16 GB free, 1 with 4 GB, 1 and a "
+          "warning with 2 GB; a number set is kept")
 
 
 def no_memory(kind: str) -> None:
