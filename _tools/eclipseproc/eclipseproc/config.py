@@ -207,7 +207,7 @@ HELP: dict = {
     "hdr.moon_refine": "Refine each frame's Moon centre from where its dark edge is, at the frame's own resolution, before placing and stacking it; the coarse fit can sit a few pixels off-centre.",
     "hdr.min_flat": "Ignore pixels where the flat is below this (the fringe of the image circle).",
     "hdr.saturation_taper": "Raw levels [from, to] over which a pixel's weight falls from 1 to 0 as it nears saturation.",
-    "hdr.edge_feather_px": "Weights ramp up over this many pixels from any edge of a frame's coverage (hides seams).",
+    "hdr.edge_feather_px": "Weights ramp up over this many pixels from any edge of a run's coverage (hides seams and thin arcs next to the Moon).",
     "hdr.linearity_check": "Find where each exposure run's response bends and hand over to shorter exposures below that.",
     "hdr.gain_match_scale": "Smoothing (lunar radii) of the brightness matching between exposure runs; 0 = off.",
     "hdr.natural_radial_compression": "Natural look: 0 = pure tone curve; higher evens out the corona's steep radial falloff.",
