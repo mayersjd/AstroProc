@@ -2,6 +2,10 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.16.4
+
+- The site from GPS, the gear check's focal lengths and the command line's start, the ring of fire and Baily's beads, the inventory's eclipse type and summary, the lunar focal lengths and the alignment's Moon track are split into smaller functions. No function in eclipseproc is now more complex than 20 (#104).
+
 ## 1.16.3
 
 - The HDR rendering's earthshine and looks, the lunar eclipse's frame measuring, moments and picks, and the phase composite's phases, centre image and report are split into smaller functions; their results are unchanged (#104).
