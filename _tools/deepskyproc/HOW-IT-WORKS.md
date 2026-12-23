@@ -335,7 +335,11 @@ afterwards, with the sky's level and gradient kept, and a clean frame must be le
 
 **Why.** Averaged over frames, row offsets mostly cancel, unless the frames drifted along the rows
 without dithering. Then each sky row sits on the same sensor row in every frame and the banding adds up
-to streaks. Removing it per frame, before stacking, stops that.
+to streaks. Removing it per frame, before stacking, stops that. A star's faint outskirts must not count as its
+rows' offset, or the sky beside it comes out too dark, by the same little amount in every frame. They are
+below the noise in any one pixel, so they are found by smoothing over a star's core and over its outskirts.
+In the test, the rows of the brightest stars must end within 0.003 of one frame's noise of the sky around them
+[[52](#ref-astrocore-stack-deband_rows)].
 
 ### Large sensors
 
@@ -681,7 +685,7 @@ variance is 10 times the read noise's, the read noise raises the total by √1.1
 49. <a id="ref-astrocore-stack-measure_pattern"></a>Code: [`astrocore/stack.py, measure_pattern`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L422) and [`fixed_pattern`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L400).
 50. <a id="ref-deepskyproc-synthetic_check-14"></a>Test: [`deepskyproc/tests/synthetic_check.py, the fixed pattern`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L422-L425).
 51. <a id="ref-astrocore-calcheck-dark_field"></a>Code: [`astrocore/calcheck.py, dark_field`](https://github.com/mayersjd/AstroProc/blob/306ca54438895f5073a7f57f348f47844931b517/_tools/astrocore/astrocore/calcheck.py#L605), [`spots`](https://github.com/mayersjd/AstroProc/blob/306ca54438895f5073a7f57f348f47844931b517/_tools/astrocore/astrocore/calcheck.py#L133) and [`_drop_impossible`](https://github.com/mayersjd/AstroProc/blob/306ca54438895f5073a7f57f348f47844931b517/_tools/astrocore/astrocore/calcheck.py#L412). Tests: [`astrocore/tests/test_calcheck.py, test_a_flats_dark_corners_are_not_searched_for_dust`](https://github.com/mayersjd/AstroProc/blob/306ca54438895f5073a7f57f348f47844931b517/_tools/astrocore/tests/test_calcheck.py#L113) and [`test_a_shadow_deeper_than_all_the_light_is_no_shadow`](https://github.com/mayersjd/AstroProc/blob/306ca54438895f5073a7f57f348f47844931b517/_tools/astrocore/tests/test_calcheck.py#L128).
-52. <a id="ref-astrocore-stack-deband_rows"></a>Code: [`astrocore/stack.py, deband_rows`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/stack.py#L265).
+52. <a id="ref-astrocore-stack-deband_rows"></a>Code: [`astrocore/stack.py, deband_rows`](https://github.com/mayersjd/AstroProc/blob/3daa306e1f280aa0430bb826d6ca142d0e192e6d/_tools/astrocore/astrocore/stack.py#L319) and [`_starlight`](https://github.com/mayersjd/AstroProc/blob/3daa306e1f280aa0430bb826d6ca142d0e192e6d/_tools/astrocore/astrocore/stack.py#L305). Test: [`astrocore/tests/test_frame_deband.py, test_no_dark_rows_beside_stars`](https://github.com/mayersjd/AstroProc/blob/3daa306e1f280aa0430bb826d6ca142d0e192e6d/_tools/astrocore/tests/test_frame_deband.py#L81).
 53. <a id="ref-astrocore-test_frame_deband-test_banding_removed"></a>Tests: [`astrocore/tests/test_frame_deband.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_frame_deband.py#L23-L31).
 54. <a id="ref-astrocore-test_stack_bands-test_deepsky_bands_equal_the_whole_frame"></a>Test: [`astrocore/tests/test_stack_bands.py, test_deepsky_bands_equal_the_whole_frame`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_stack_bands.py#L61).
 55. <a id="ref-deepskyproc-integrate"></a>Code: [`deepskyproc/integrate.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/deepskyproc/integrate.py#L1-L31).
