@@ -353,9 +353,76 @@ def _bend(e: dict, res: dict, m_full, st: dict, ref_st: dict, src_shape, shape, 
     return res, mm, lensmap.maps(mm, lens, shape[1], 0, shape[0])
 
 
+def _brightness(e: dict, ref_e: dict, lum_e, st, ref_parts: dict, res: dict) -> tuple[float, float]:
+    """A stack's brightness relative to the reference's, from the same aperture on the sky in both
+    (their own, unwarped pixels), else from their exposures: (the factor for its pixels, the star
+    flux ratio)."""
+    flux_ratio, _ = _stars.flux_ratio(lum_e, st, ref_parts["lum"], ref_parts["st"], res["pairs"],
+                                      float(res["scale"]))
+    if not math.isfinite(flux_ratio):
+        flux_ratio = (ref_e["exposure_s"] * ref_e["iso"]) / max(e["exposure_s"] * e["iso"], 1e-9)
+    # A star's total flux doesn't depend on the image scale, but pixel values do: a stack
+    # whose pixels cover scale^2 more sky (e.g. with a focal reducer) has scale^2 brighter
+    # pixels for the same sky, and warping resamples without changing them.
+    return flux_ratio / float(res["scale"]) ** 2, flux_ratio
+
+
+def _match_sky(x, ref, both, shape: tuple, ins: dict) -> list[float] | None:
+    """The sky difference to the reference taken off the stack in place, per colour. Brightness is
+    matched with integrate.gradient_match (a smooth surface by default, so no seams), colour
+    differences only with integrate.colour_match (quadratic): a smooth colour match would copy the
+    reference night's large-scale colour blotches onto every stack, so averaging the nights
+    couldn't even them out. Returns each colour's median offset, or None when the stack overlaps
+    the reference too little."""
+    import cv2
+    if both.mean() < 0.05:
+        return None
+    f = max(1, shape[1] // 1200)
+    v_small = _frames.block_mean(both.astype(np.float32), f) > 0.99
+    del both
+    d_small = [_frames.block_mean(x[..., c] - ref[..., c], f) for c in range(3)]
+    d_lum = (d_small[0] + d_small[1] + d_small[2]) / 3
+    s_lum = _surface(d_lum, v_small, ins["gradient_match"])
+    offsets = []
+    for c in range(3):
+        surf = s_lum + _surface(d_small[c] - d_lum, v_small, ins.get("colour_match", "quadratic"))
+        if f > 1:
+            surf = cv2.resize(surf, (shape[1], shape[0]), interpolation=cv2.INTER_LINEAR)
+        x[..., c] -= surf
+        offsets.append(float(np.median(surf)))
+    return offsets
+
+
+def _weight_map(w: float, sat, cov, tp, ins: dict, shape: tuple) -> tuple:
+    """A stack's weight map: its 1/noise^2, less where part of its frames were saturated (zero from
+    half of them on: a bright core hands over to shorter exposures, while a hot pixel that read as
+    saturated in a frame or two of a drifting night costs nothing), faded in from the edge of its
+    coverage (so a small mismatch leaves no step), and by the square of the light the optics
+    delivered (flat-fielding lifts the noise in vignetted corners). Returns (the map, the edge
+    fade, the light factor)."""
+    import cv2
+    unsat = np.clip(1.0 - sat / 0.5, 0, 1).astype(np.float32)
+    fe = ins["saturation_feather_px"]
+    if fe > 0:
+        unsat = np.minimum(unsat, cv2.GaussianBlur(unsat, (0, 0), fe))
+    inside = (cov > 0.5).astype(np.float32)
+    ef = ins["edge_feather_px"]
+    if ef is None:
+        ef = 0.08 * shape[1]          # ~8% of the width: residual vignetting at a field's edge fades out
+    if ef > 0:
+        dist = cv2.distanceTransform((inside > 0).astype(np.uint8), cv2.DIST_L2, 5)
+        inside = np.clip(dist / ef, 0, 1) ** 2
+        del dist
+    if tp is not None:
+        mid = float(np.percentile(tp[cov > 0.5], 90)) if (cov > 0.5).any() else 1.0
+        light = np.clip(tp / max(mid, 1e-6), 0, 1) ** 2
+    else:
+        light = 1.0
+    return (w * inside * unsat ** 2 * light).astype(np.float32), inside, light
+
+
 def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, rep):
     """One stack into the sums: its row for the report, {"again": reason}, or a left-out row (with "reason")."""
-    import cv2
     ref, ref_cov, ref_sat = ref_parts["img"], ref_parts["cov"], ref_parts["sat"]
     if e is ref_e:
         img, cov, sat, tp = ref, ref_cov, ref_sat, ref_parts["tp"]
@@ -370,16 +437,8 @@ def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, 
     if e is ref_e:
         k = flux_ratio = 1.0
     else:
-        # same aperture on the sky in both stacks (their own, unwarped pixels)
-        flux_ratio, _ = _stars.flux_ratio(lum_e, st, ref_parts["lum"], ref_parts["st"], res["pairs"],
-                                          float(res["scale"]))
+        k, flux_ratio = _brightness(e, ref_e, lum_e, st, ref_parts, res)
         del lum_e
-        if not math.isfinite(flux_ratio):
-            flux_ratio = (ref_e["exposure_s"] * ref_e["iso"]) / max(e["exposure_s"] * e["iso"], 1e-9)
-        # A star's total flux doesn't depend on the image scale, but pixel values do: a stack
-        # whose pixels cover scale^2 more sky (e.g. with a focal reducer) has scale^2 brighter
-        # pixels for the same sky, and warping resamples without changing them.
-        k = flux_ratio / float(res["scale"]) ** 2
     expected = (ref_e["exposure_s"] * ref_e["iso"]) / max(e["exposure_s"] * e["iso"], 1e-9)
     # brightness to the reference's: the stack's own copy is scaled in place; the reference (k = 1) is
     # used as it is, since the other stacks are compared with it
@@ -393,27 +452,10 @@ def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, 
     # sky difference to the reference: offset/plane/quadratic per colour
     offsets = []
     if e is not ref_e:
-        both = valid_e & (ref_cov > 0.5) & (ref_sat < 0.01)
-        if both.mean() < 0.05:
+        offsets = _match_sky(x, ref, valid_e & (ref_cov > 0.5) & (ref_sat < 0.01), shape, ins)
+        if offsets is None:
             rep.warning(f"{e['night']} {e['group']}: too little overlap with the reference, left out")
             return {k_: v for k_, v in e.items() if not k_.startswith("_")} | {"reason": "too little overlap with the reference"}
-        # brightness matched with integrate.gradient_match (a smooth surface by default, so no
-        # seams), colour differences only with integrate.colour_match (quadratic): a smooth
-        # colour match would copy the reference night's large-scale colour blotches onto every
-        # stack, so averaging the nights couldn't even them out
-        f = max(1, shape[1] // 1200)
-        v_small = _frames.block_mean(both.astype(np.float32), f) > 0.99
-        del both
-        d_small = [_frames.block_mean(x[..., c] - ref[..., c], f) for c in range(3)]
-        d_lum = (d_small[0] + d_small[1] + d_small[2]) / 3
-        s_lum = _surface(d_lum, v_small, ins["gradient_match"])
-        for c in range(3):
-            surf = s_lum + _surface(d_small[c] - d_lum, v_small, ins.get("colour_match", "quadratic"))
-            if f > 1:
-                surf = cv2.resize(surf, (shape[1], shape[0]), interpolation=cv2.INTER_LINEAR)
-            x[..., c] -= surf
-            offsets.append(float(np.median(surf)))
-        del surf
     lum = x.mean(axis=2)
     noise = _stars.robust_noise(np.where(valid_e, lum, np.nan)) or 1e-9
     del lum, valid_e
@@ -422,29 +464,8 @@ def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, 
     # (zero from half of them on): a bright core hands over to shorter exposures, while a
     # hot pixel that read as saturated in a frame or two of a drifting night costs nothing
     # -- before, any saturation dropped the stack there, leaving streaks of the other nights
-    unsat = np.clip(1.0 - sat / 0.5, 0, 1).astype(np.float32)
-    fe = ins["saturation_feather_px"]
-    if fe > 0:
-        unsat = np.minimum(unsat, cv2.GaussianBlur(unsat, (0, 0), fe))
-    # fade in from the edge of each stack's coverage, so any small mismatch leaves no step
-    inside = (cov > 0.5).astype(np.float32)
-    ef = ins["edge_feather_px"]
-    if ef is None:
-        ef = 0.08 * shape[1]          # ~8% of the width: residual vignetting at a field's edge fades out
-    if ef > 0:
-        dist = cv2.distanceTransform((inside > 0).astype(np.uint8), cv2.DIST_L2, 5)
-        inside = np.clip(dist / ef, 0, 1) ** 2
-        del dist
-    # flat-fielding lifts the noise where the optics deliver less light (vignetted corners):
-    # weight by the square of the light delivered, relative to the stack's middle
-    if tp is not None:
-        mid = float(np.percentile(tp[cov > 0.5], 90)) if (cov > 0.5).any() else 1.0
-        light = np.clip(tp / max(mid, 1e-6), 0, 1) ** 2
-    else:
-        light = 1.0
+    wmap, inside, light = _weight_map(w, sat, cov, tp, ins, shape)
     del tp
-    wmap = (w * inside * unsat ** 2 * light).astype(np.float32)
-    del unsat
     if e is ref_e:
         wmap = np.maximum(wmap, 1e-6 * w * (cov > 0.5))      # the reference always fills its own field
     cv_ = cov > 0.5

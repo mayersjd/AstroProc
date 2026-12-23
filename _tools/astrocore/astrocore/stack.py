@@ -476,28 +476,16 @@ def fixed_pattern(res: list[np.ndarray], band: int = 128) -> np.ndarray:
     return np.nan_to_num(out)
 
 
-def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple, ref_bg, cfa, ss: dict,
-                    workers: int, rep, load=None, matrix: str = "m",
-                    overflow_nan: bool = True) -> tuple[np.ndarray | None, dict]:
-    """The sensor's fixed pattern at every scale up to ~1/12 of the frame: what each frame
-    has in common at the same *sensor* position once the sky (registered stack of these
-    frames, mapped back onto each frame) is taken away. Stars and the nebula move with the
-    sky, so they cancel; warm/cold pixels, dark residues and dust shadows a flat didn't
-    match stay put on the sensor and are found. Needs frames that moved on the sensor.
-
-    A tool's own frames (cometproc: each frame's comet left out, star-aligned): `load(f)` gives the
-    worker's (function, arguments) for frame record f, the function returning (path, image, mask)
-    or None; `matrix` names the record's alignment; overflow_nan=False keeps float16's own
-    overflow (inf) where a residual doesn't fit (cometproc's), and pixels left out of every frame
-    then raise no warning."""
-    import cv2
-
-    from . import lensmap
-    load = load or (lambda f: (pattern_frame, (f["path"], group, str(cal_dir), bool(ss.get("deband_frames", True)))))
+def _pattern_pick(frames: list[dict], ss: dict) -> list[dict]:
+    """Up to stack.pattern_frames frames spread evenly through the group (by path), each once."""
     order = sorted(frames, key=lambda f: f["path"])
     pick = [order[int(i)] for i in np.linspace(0, len(order) - 1, min(ss["pattern_frames"], len(order)))]
-    pick = list({f["path"]: f for f in pick}.values())
-    by_path = {f["path"]: f for f in pick}
+    return list({f["path"]: f for f in pick}.values())
+
+
+def _read_pattern(pick: list[dict], load, group: str, workers: int, rep) -> dict:
+    """The picked frames read in worker processes: {path: (image, mask)} in the pick's order (so
+    they are summed in a fixed order), leaving out those that couldn't be read."""
     data = {}
     with _workers.pool(max_workers=workers, threads=_workers.THREADS) as pool:
         futs = [pool.submit(fn, *args) for fn, args in map(load, pick)]
@@ -506,23 +494,13 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple,
             if r is not None:
                 data[r[0]] = (r[1], r[2])
             rep.progress(done, len(pick), f"{group}: measuring the sensor pattern", every_s=0)
-    data = {f["path"]: data[f["path"]] for f in pick if f["path"] in data}     # summed in a fixed order
-    if len(data) < ss["pattern_min_frames"]:
-        return None, {"used": False, "reason": "too few frames could be read"}
-    rbg = np.asarray(ref_bg, np.float32)
+    return {f["path"]: data[f["path"]] for f in pick if f["path"] in data}     # summed in a fixed order
+
+
+def _pattern_sky(data: dict, to_ref, shape: tuple) -> tuple[np.ndarray, np.ndarray]:
+    """The sky: a clipped mean of these frames, registered (two passes over the frames in memory).
+    Returns it and where at least half of them (and 3) cover it."""
     h, w = shape
-    fshape = next(iter(data.values()))[0].shape
-
-    def to_ref(path):
-        f = by_path[path]
-        img, mask = data[path]
-        rgb = (demosaic(img.astype(np.float32), cfa) - np.asarray(f["bg"], np.float32)) * np.float32(f["k"]) + rbg
-        m = np.asarray(f[matrix], np.float64)
-        maps = lens_maps(f, {"transform": matrix}, shape, 0, h)
-        ok = warp_mask(mask if mask is not None else np.ones(fshape, bool), m, shape, maps) > 0.999
-        return warp(rgb, m, shape, "linear", maps), ok
-
-    # the sky: a clipped mean of these frames, registered (two passes over the frames in memory)
     s1 = np.zeros((h, w, 3), np.float32)
     s2 = np.zeros((h, w, 3), np.float32)
     nn = np.zeros((h, w), np.float32)
@@ -546,31 +524,74 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple,
         sky = np.where(nn2 > 0, s1 / np.maximum(nn2, 1), mean).astype(np.float32)
     have = nn >= max(3, len(data) // 2)
     del s1, s2, nn2, mean, sd
-    sky = np.nan_to_num(sky)
+    return np.nan_to_num(sky), have
+
+
+def _pattern_residual(f: dict, img, mask, sky, have, rbg, fshape: tuple, matrix: str, cm, overflow_nan: bool):
+    """One frame minus the sky mapped back onto it (in its own brightness units), as a float16
+    mosaic, NaN where unusable."""
+    import cv2
+
+    from . import lensmap
+    inv = cv2.invertAffineTransform(np.asarray(f[matrix], np.float64))
+    maps = lensmap.back_maps(f["m"], f["lens"], fshape) if matrix == "m" and f.get("lens") else None
+    back = warp(sky, inv, fshape, "linear", maps)
+    back = (back - rbg) / np.float32(f["k"]) + np.asarray(f["bg"], np.float32)
+    okb = warp_mask(have.astype(np.float32), inv, fshape, maps) > 0.999
+    del maps
+    mos = np.zeros(fshape, np.float32)
+    for c in range(3):
+        mos[cm[c]] = back[..., c][cm[c]]
+    r = img.astype(np.float32) - mos
+    bad = ~okb if mask is None else (~okb | ~mask)
+    r[bad] = np.nan
+    if overflow_nan:
+        r16, too_big = to_f16(r)
+        r16[too_big] = np.nan              # NaN (unusable), not 0, where it didn't fit (or was NaN)
+        return r16
+    return r.astype(np.float16)
+
+
+def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple, ref_bg, cfa, ss: dict,
+                    workers: int, rep, load=None, matrix: str = "m",
+                    overflow_nan: bool = True) -> tuple[np.ndarray | None, dict]:
+    """The sensor's fixed pattern at every scale up to ~1/12 of the frame: what each frame
+    has in common at the same *sensor* position once the sky (registered stack of these
+    frames, mapped back onto each frame) is taken away. Stars and the nebula move with the
+    sky, so they cancel; warm/cold pixels, dark residues and dust shadows a flat didn't
+    match stay put on the sensor and are found. Needs frames that moved on the sensor.
+
+    A tool's own frames (cometproc: each frame's comet left out, star-aligned): `load(f)` gives the
+    worker's (function, arguments) for frame record f, the function returning (path, image, mask)
+    or None; `matrix` names the record's alignment; overflow_nan=False keeps float16's own
+    overflow (inf) where a residual doesn't fit (cometproc's), and pixels left out of every frame
+    then raise no warning."""
+    load = load or (lambda f: (pattern_frame, (f["path"], group, str(cal_dir), bool(ss.get("deband_frames", True)))))
+    pick = _pattern_pick(frames, ss)
+    by_path = {f["path"]: f for f in pick}
+    data = _read_pattern(pick, load, group, workers, rep)
+    if len(data) < ss["pattern_min_frames"]:
+        return None, {"used": False, "reason": "too few frames could be read"}
+    rbg = np.asarray(ref_bg, np.float32)
+    h, w = shape
+    fshape = next(iter(data.values()))[0].shape
+
+    def to_ref(path):
+        f = by_path[path]
+        img, mask = data[path]
+        rgb = (demosaic(img.astype(np.float32), cfa) - np.asarray(f["bg"], np.float32)) * np.float32(f["k"]) + rbg
+        m = np.asarray(f[matrix], np.float64)
+        maps = lens_maps(f, {"transform": matrix}, shape, 0, h)
+        ok = warp_mask(mask if mask is not None else np.ones(fshape, bool), m, shape, maps) > 0.999
+        return warp(rgb, m, shape, "linear", maps), ok
+
+    sky, have = _pattern_sky(data, to_ref, shape)
     # each frame minus the sky mapped back onto it (in its own brightness units), as a mosaic
     cm = channel_masks(fshape, cfa)
     res = []
     for p in data:
-        f = by_path[p]
         img, mask = data[p]
-        inv = cv2.invertAffineTransform(np.asarray(f[matrix], np.float64))
-        maps = lensmap.back_maps(f["m"], f["lens"], fshape) if matrix == "m" and f.get("lens") else None
-        back = warp(sky, inv, fshape, "linear", maps)
-        back = (back - rbg) / np.float32(f["k"]) + np.asarray(f["bg"], np.float32)
-        okb = warp_mask(have.astype(np.float32), inv, fshape, maps) > 0.999
-        del maps
-        mos = np.zeros(fshape, np.float32)
-        for c in range(3):
-            mos[cm[c]] = back[..., c][cm[c]]
-        r = img.astype(np.float32) - mos
-        bad = ~okb if mask is None else (~okb | ~mask)
-        r[bad] = np.nan
-        if overflow_nan:
-            r16, too_big = to_f16(r)
-            r16[too_big] = np.nan              # NaN (unusable), not 0, where it didn't fit (or was NaN)
-        else:
-            r16 = r.astype(np.float16)
-        res.append(r16)
+        res.append(_pattern_residual(by_path[p], img, mask, sky, have, rbg, fshape, matrix, cm, overflow_nan))
         data[p] = None
     if overflow_nan:
         pat = fixed_pattern(res)
@@ -1518,6 +1539,61 @@ def _banding(frames, ss) -> dict:
             "ratio_median": round(float(np.median(bands)), 2) if bands else None}
 
 
+def _stack_plan(shape: tuple, parts: int, ss: dict, group: str, rep) -> tuple:
+    """Bayer drizzle (stack.drizzle: the stack on a finer grid than the sensor's) and the stacking
+    workers and bands of rows from the measured memory (bands only when one worker wouldn't fit with
+    the frame whole; a drizzle worker holds about twice as much per output pixel). parts: how many
+    parts the frames are stacked in, the most workers there is work for. Returns (drizzle scale or
+    None, the stack's shape, bands, workers)."""
+    from . import drizzle as _drizzle
+    from . import resources
+    dz = _drizzle.scale_of(ss.get("drizzle", "off"))
+    st_shape = _drizzle.out_shape(shape, dz) if dz else shape
+    px = int(st_shape[0] * st_shape[1]) * (2 if dz else 1)
+    bands, workers = resources.stack_plan(ss.get("bands", "auto"), ss["workers"], px, STACK_MEMORY,
+                                          "stack_double", cap=parts, reporter=rep, what=f"{group}: stacking")
+    return dz, st_shape, bands, workers
+
+
+def _weigh(frames: list[dict], ss: dict, group: str, ref: dict, left_out: list, rep) -> dict:
+    """Each aligned frame's weight (stack.weights) set on it, and the log lines on the weighting
+    and alignment. Returns how the frames were weighted."""
+    wts, weighting = frame_weights(frames, ss["weights"])
+    for f, w in zip(frames, wts, strict=True):
+        f["w"] = float(w)
+    _weights_line(group, weighting, rep)
+    rep.info(f"{group}: {len(frames)} frames aligned to {Path(ref['path']).name}"
+             + (f", {len(left_out)} left out" if left_out else "")
+             + f"; brightness x{min(f['k'] for f in frames):.2f}..x{max(f['k'] for f in frames):.2f}")
+    return weighting
+
+
+def _trail_plan(frames: list[dict], ss: dict, t_opts) -> tuple:
+    """How trails are handled: (mode, the streaks dropped for being at the same place in several
+    frames, which are features such as spikes and nebula edges, whether trails are masked)."""
+    from . import trails as _trails
+    t_mode = trail_mode(ss) if t_opts else "off"
+    t_fixed = _trails.drop_fixed(frames, "m") if t_opts else []
+    t_mask = t_mode == "mask" and any(f.get("trails") for f in frames)
+    return t_mode, t_fixed, t_mask
+
+
+def _more_report(report: dict, frames, ss, scale, cal_dir, group, images, masked_fraction, meas, out_dir, rep,
+                 t_fixed, t_mode, t_opts, stack, valid) -> None:
+    """The report's banding, FWHM in arcseconds, trails, flatness, flat and its dust, and local
+    normalization."""
+    report["frame_banding"] = _banding(frames, ss)
+    if scale:
+        report["fwhm_arcsec_median"] = round(report["fwhm_px_median"] * scale, 2)
+    _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, report, ss, t_fixed, t_mode, t_opts)
+    _flatness_report(stack, valid, out_dir, group, images, report, rep)
+    report["flat"] = flat_kind(cal_dir, group)
+    dust = (_CALIBS.get(str(cal_dir)) or Calibrator(Path(cal_dir))).describe(group).get("flat_dust")
+    if dust:
+        report["flat_dust"] = {k: v for k, v in dust.items() if k != "list"}
+    report["local_normalization"] = _ln_report(frames, ss, group, rep)
+
+
 def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, settings: dict, rep,
                 object_name: str = "", gear_info: dict | None = None, night_out: Path | None = None) -> dict:
     """gear_info: this group's gear from the shared gear file ({"setup", "pixel_um", "focal_mm"}),
@@ -1536,35 +1612,16 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     ref, why_ref = _reference_frame(ok, ss)
     _report_reference(group, ref, why_ref, rep)
     shape = tuple(ref["shape"])
-    # Bayer drizzle (stack.drizzle): the stack on a finer grid than the sensor's
-    from . import drizzle as _drizzle
-    dz = _drizzle.scale_of(ss.get("drizzle", "off"))
-    st_shape = _drizzle.out_shape(shape, dz) if dz else shape
-    # stacking workers and bands of rows from the measured memory (bands only when one worker
-    # wouldn't fit with the frame whole); a drizzle worker holds about twice as much per output pixel
-    from . import resources
-    px = int(st_shape[0] * st_shape[1]) * (2 if dz else 1)
-    bands, workers = resources.stack_plan(ss.get("bands", "auto"), ss["workers"], px, STACK_MEMORY,
-                                          "stack_double", cap=len(split_frames(ok)), reporter=rep, what=f"{group}: stacking")
+    dz, st_shape, bands, workers = _stack_plan(shape, len(split_frames(ok)), ss, group, rep)
 
     frames = _register_group(left_out, ok, ref, shape, ss, t_opts)
     if len(frames) < ss["min_frames"]:
         return {"status": "nothing", "group": group, "reason": f"only {len(frames)} frames aligned",
                 "left_out": left_out}
-    wts, weighting = frame_weights(frames, ss["weights"])
-    for f, w in zip(frames, wts, strict=True):
-        f["w"] = float(w)
-    _weights_line(group, weighting, rep)
-    rep.info(f"{group}: {len(frames)} frames aligned to {Path(ref['path']).name}"
-             + (f", {len(left_out)} left out" if left_out else "")
-             + f"; brightness x{min(f['k'] for f in frames):.2f}..x{max(f['k'] for f in frames):.2f}")
+    weighting = _weigh(frames, ss, group, ref, left_out, rep)
     _warn_left_out(group, left_out, len(paths), rep)
     distortion = _distortion_report(group, frames, ss, rep)
-    # trails: streaks at the same place in several frames are features (spikes, nebula edges), not trails
-    from . import trails as _trails
-    t_mode = trail_mode(ss) if t_opts else "off"
-    t_fixed = _trails.drop_fixed(frames, "m") if t_opts else []
-    t_mask = t_mode == "mask" and any(f.get("trails") for f in frames)
+    t_mode, t_fixed, t_mask = _trail_plan(frames, ss, t_opts)
 
     pattern_file, pattern_info = _group_pattern(cal_dir, frames, group, out_dir, ref, rep, shape, ss, workers)
 
@@ -1614,16 +1671,8 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         "frames": _frame_rows(frames),
         "seconds": round(time.time() - t0, 1),
     }
-    report["frame_banding"] = _banding(frames, ss)
-    if scale:
-        report["fwhm_arcsec_median"] = round(report["fwhm_px_median"] * scale, 2)
-    _trails_report(frames, group, images, masked_fraction, meas, out_dir, rep, report, ss, t_fixed, t_mode, t_opts)
-    _flatness_report(stack, valid, out_dir, group, images, report, rep)
-    report["flat"] = flat_kind(cal_dir, group)
-    dust = (_CALIBS.get(str(cal_dir)) or Calibrator(Path(cal_dir))).describe(group).get("flat_dust")
-    if dust:
-        report["flat_dust"] = {k: v for k, v in dust.items() if k != "list"}
-    report["local_normalization"] = _ln_report(frames, ss, group, rep)
+    _more_report(report, frames, ss, scale, cal_dir, group, images, masked_fraction, meas, out_dir, rep,
+                 t_fixed, t_mode, t_opts, stack, valid)
     write_json(out_dir / "report.json", report)
     rep.info(_summary_line(group, frames, total_exp, report, scale))
     return {"status": "ok", "group": group, "frames": len(frames), "left_out": len(left_out), "iso": iso,

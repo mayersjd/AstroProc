@@ -179,6 +179,27 @@ def _meridian(cmd: float) -> str:
     return "CM" if d == 0 else f"{'E' if cmd < 0 else 'W'}{d:02d}"
 
 
+def _group_entry(members: list[dict], fit: dict, r: float, pos_of) -> dict:
+    """One sunspot group's entry: its spot count, area, area-weighted centre and darkest level,
+    with its heliographic position (pos_of, when the Sun's orientation is known) or its place on
+    the disc."""
+    area = sum(s["area_msh"] for s in members)
+    wts = [s["area_msh"] for s in members]
+    entry = {"spots": sum(max(1, s["umbrae"]) for s in members), "area_msh": round(area, 1),
+             "x": sum(s["x"] * wt for s, wt in zip(members, wts, strict=True)) / area,
+             "y": sum(s["y"] * wt for s, wt in zip(members, wts, strict=True)) / area,
+             "largest_msh": round(max(wts), 1), "darkest": min(s["darkest"] for s in members)}
+    if pos_of is not None:
+        pos = pos_of(entry)
+        entry.update(lat_deg=round(pos["lat_deg"], 1), lon_deg=round(pos["lon_deg"], 1),
+                     cmd_deg=round(pos["cmd_deg"], 1),
+                     where=f"{'N' if pos['lat_deg'] >= 0 else 'S'}{int(round(abs(pos['lat_deg']))):02d}"
+                           f"{_meridian(pos['cmd_deg'])}")
+    else:
+        entry["disc"] = {"x": round((entry["x"] - fit["cx"]) / r, 3), "y": round((entry["y"] - fit["cy"]) / r, 3)}
+    return entry
+
+
 def report(lum: np.ndarray, fit: dict, rotation_deg: float | None = None, sun: dict | None = None,
            exclude: np.ndarray | None = None) -> dict:
     """The sunspot report of a stack: {"groups", "spots", "R", "list" (one entry per group, largest first),
@@ -203,25 +224,9 @@ def report(lum: np.ndarray, fit: dict, rotation_deg: float | None = None, sun: d
         lim = math.sin(math.radians(GROUP_DEG))
         groups = _groups(spots, lambda p, q: math.hypot(p["disc"]["x"] - q["disc"]["x"],
                                                         p["disc"]["y"] - q["disc"]["y"]) <= lim)
-    out = []
-    for g in groups:
-        members = [spots[i] for i in g]
-        area = sum(s["area_msh"] for s in members)
-        wts = [s["area_msh"] for s in members]
-        entry = {"spots": sum(max(1, s["umbrae"]) for s in members), "area_msh": round(area, 1),
-                 "x": sum(s["x"] * wt for s, wt in zip(members, wts, strict=True)) / area,
-                 "y": sum(s["y"] * wt for s, wt in zip(members, wts, strict=True)) / area,
-                 "largest_msh": round(max(wts), 1), "darkest": min(s["darkest"] for s in members)}
-        if solar:
-            pos = heliographic(entry["x"] - fit["cx"], entry["y"] - fit["cy"], r, rotation_deg,
-                               sun["B0_deg"], sun["L0_deg"])
-            entry.update(lat_deg=round(pos["lat_deg"], 1), lon_deg=round(pos["lon_deg"], 1),
-                         cmd_deg=round(pos["cmd_deg"], 1),
-                         where=f"{'N' if pos['lat_deg'] >= 0 else 'S'}{int(round(abs(pos['lat_deg']))):02d}"
-                               f"{_meridian(pos['cmd_deg'])}")
-        else:
-            entry["disc"] = {"x": round((entry["x"] - fit["cx"]) / r, 3), "y": round((entry["y"] - fit["cy"]) / r, 3)}
-        out.append(entry)
+    pos_of = (lambda e: heliographic(e["x"] - fit["cx"], e["y"] - fit["cy"], r, rotation_deg,
+                                     sun["B0_deg"], sun["L0_deg"])) if solar else None
+    out = [_group_entry([spots[i] for i in g], fit, r, pos_of) for g in groups]
     out.sort(key=lambda e: -e["area_msh"])
     for i, e in enumerate(out, 1):
         e["number"] = i
