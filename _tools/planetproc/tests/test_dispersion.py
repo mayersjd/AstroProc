@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from planetproc import config, dispersion, identify, post  # noqa: E402
+from planetproc import config, dispersion, identify, pipeline, post  # noqa: E402
 
 
 def test_the_refractive_index_of_air():
@@ -106,3 +106,19 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             f()
     print("PASSED")
+
+
+def test_a_time_with_the_planet_below_the_horizon_is_said_and_not_used(monkeypatch):
+    """A wrong capture time (a file's copying date) or site: a warning, and no altitude to go wrong with (#983)."""
+    monkeypatch.setattr(dispersion, "altitude", lambda *a, **k: (-18.0, 0.0))
+    o = pipeline.optics_of(None, "2026-01-10", "Jupiter", "2026-01-10T13:00:00Z", 4.0)
+    assert o["altitude_deg"] is None and o["elevation_m"] is None and o["below_horizon_deg"] == -18.0
+    result, said = {"start_utc": "2026-01-10T13:00:00Z"}, []
+    pipeline._horizon_warning(result, o, "Jupiter", type("P", (), {"log": staticmethod(said.append)}))
+    assert "18 degrees below the horizon" in result["warnings"][0] and said
+    monkeypatch.setattr(dispersion, "altitude", lambda *a, **k: (35.0, 0.0))
+    o = pipeline.optics_of(None, "2026-01-10", "Jupiter", "2026-01-10T03:00:00Z", 4.0)
+    assert o["altitude_deg"] == 35.0 and o["below_horizon_deg"] is None
+    result = {}
+    pipeline._horizon_warning(result, o, "Jupiter", None)
+    assert result == {}

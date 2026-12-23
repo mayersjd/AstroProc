@@ -3,11 +3,11 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
-## 1.16.1
+## 1.17.0
 
-- `gear.json`, and the "gear" in `session.json`, are written in the gear check's one layout shared by every tool
-(astrocore.gearrecord, format 1), with the run's choice and confirmation at the top and the setup under
-"groups". A run's own `gear.json` from before is still read (#335).
+- **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)):
+more workers for every step that uses them, sized from the free memory, where a stack had 3 at most. A stack is the same
+for any number of workers. Its last digits can differ from an earlier version's. Needs astrocore 1.36.
 
 ## 1.16.0
 

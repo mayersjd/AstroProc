@@ -4,6 +4,7 @@ stars inside a bright nebula."""
 import json
 
 import numpy as np
+import pytest
 
 from astrocore import finish as F
 from astrocore import stars as S
@@ -169,20 +170,26 @@ def test_deband_without_a_yardstick_does_nothing():
 
 
 # ---- the noise's own extremes (#968)
-def _blotchy_noise(seed, h=700, w=1000):
+def _blotchy_noise(seed, h=700, w=1000, blur=0.7):
     """Noise blurred like a resampled stack's, its brightness with a pixel noise of 1."""
     import cv2
     rng = np.random.default_rng(seed)
-    img = np.stack([cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 0.7) for _ in range(3)], -1)
+    img = np.stack([cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), blur) for _ in range(3)], -1)
     return img / S.robust_noise(img.mean(axis=2))
 
 
-def _finished_sky(img, tell=True):
+def _finished(img, tell=True):
     """(after noise reduction, after the clean sky, its signal map, its info), as finish_one runs them."""
     fs, valid = F.resolve_options(DEFAULTS["finish"]), np.ones(img.shape[:2], bool)
     d = F.denoise_builtin(img.copy(), valid, fs["denoise"], fs["colour_denoise"])["rgb"]
     out, signal, info = F.clean_background(d, valid, S.robust_noise(d.mean(axis=2)), fs,
                                            img.mean(axis=2).astype(np.float32) if tell else None)
+    return d, out, signal, info
+
+
+def _finished_sky(img, tell=True):
+    """_finished, with the brightness of the two pictures."""
+    d, out, signal, info = _finished(img, tell)
     return d.mean(axis=2), out.mean(axis=2), signal, info
 
 
@@ -309,3 +316,187 @@ def test_an_out_of_focus_star_stays_one():
         img[y - 20:y + 21, x - 20:x + 21] += ring[..., None]
     m = measure_stars(img, np.ones(img.shape[:2], bool), None, noise=0.02)
     assert m["n"] == len(at) == m["starlike"].sum(), (m["n"], len(at))
+
+
+# ---- blotchy noise (#1022)
+def test_the_blotchiness_table():
+    """_BLOTCHY is what a blur makes of white noise, and it is read back from a picture with stars in it."""
+    import cv2
+    white = np.random.default_rng(0).normal(0, 1, (1100, 1100)).astype(np.float32)
+    for blur, row in zip((0.0, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0), F._BLOTCHY, strict=True):
+        spread = [np.median(np.abs(p)) / n for p, n in
+                  zip(F._atrous(cv2.GaussianBlur(white, (0, 0), blur) if blur else white, 6), F._SCALE_NOISE, strict=False)]
+        assert np.allclose(np.array(spread[1:6]) / spread[0], row, rtol=0.12), (blur, np.array(spread[1:6]) / spread[0])
+    lum = _blotchy_noise(2, blur=0.8).mean(axis=2)
+    rng = np.random.default_rng(6)
+    yy, xx = np.mgrid[-9:10, -9:10]
+    for _ in range(400):
+        y, x = rng.integers(10, 690), rng.integers(10, 990)
+        lum[y - 9:y + 10, x - 9:x + 10] += 5 * (rng.pareto(1.0) + 1) * np.exp(-(xx ** 2 + yy ** 2) / 2 / 1.7 ** 2)
+    got = F._blotchiness(lum.astype(np.float32), np.ones(lum.shape, bool))
+    assert np.allclose(got[1:5], F._BLOTCHY[5][:4], rtol=0.15), got
+    assert F._blotchiness(lum[:200, :200].astype(np.float32), np.ones((200, 200), bool)) is None
+
+
+def test_no_specks_in_a_nebula_either():
+    """Where there is a glow the clean sky doesn't smooth, so noise reduction alone must leave no specks: 0.3 % of
+    the pixels stood out here, and 4 % in blotchier noise. Threads 4 times as bright as the pixel noise keep most of
+    their light, and the picture comes closer to the truth than before (0.32 and 0.61 from it, in pixel noises)."""
+    yy, xx = np.mgrid[0:700, 0:1000].astype(np.float32)
+    glow = 20 * np.exp(-((xx - 500) ** 2 + (yy - 350) ** 2) / 2 / 300 ** 2)
+    thread = sum(4 * np.exp(-(yy - c - 20 * np.sin(xx / 90)) ** 2 / 2 / 2.5 ** 2) for c in (150, 350, 550))
+    inside = glow > 8
+    for blur, most, light, off in ((0.7, 0.001, 0.65, 0.3), (0.85, 0.002, 0.55, 0.4)):
+        img = _blotchy_noise(8, blur=blur) + (glow + thread)[..., None]
+        _, out, _, _ = _finished_sky(img)
+        left = out - glow - thread
+        assert _dots(left - np.median(left), inside) < most, (blur, _dots(left - np.median(left), inside))
+        kept = float(((out - glow - np.median(left)) * thread)[inside].sum() / (thread ** 2)[inside].sum())
+        assert light < kept < 1.1 and np.std(left[inside]) < off, (blur, kept, np.std(left[inside]))
+
+
+# ---- star colours from before noise reduction (#1029)
+@pytest.mark.parametrize("nebula", [0, 15], ids=["sky", "red nebula"])
+def test_faint_stars_keep_their_real_colour(nebula):
+    """Noise reduction greys faint stars, so their colour comes from the picture before it. Stars of known colour, on
+    the sky and on a red nebula: the colour found is nearer the truth than the one after noise reduction, and nearer
+    than white, however faint."""
+    from astrocore import frames as Fr
+    rng = np.random.default_rng(3)
+    h, w = 1000, 1400
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    img = _blotchy_noise(3, h, w)
+    img += nebula * np.exp(-((xx - 700) ** 2 + (yy - 500) ** 2) / 2 / 350 ** 2)[..., None] * np.float32([1.8, 0.6, 0.6])
+    gy, gx = np.mgrid[40:h - 40:42, 40:w - 40:42]
+    at = np.stack([gy.ravel(), gx.ravel()], 1) + rng.uniform(-6, 6, (gy.size, 2))
+    peak = np.exp(rng.uniform(np.log(6), np.log(300), len(at)))
+    real = rng.normal(0, 0.3, len(at)).clip(-0.8, 0.8)                      # (blue - red) / mean
+    for (y, x), p, q in zip(at, peak, real, strict=True):
+        box = np.s_[int(y) - 20:int(y) + 21, int(x) - 20:int(x) + 21]
+        star = p * np.exp(-((xx[box] - x) ** 2 + (yy[box] - y) ** 2) / 2 / (8 / 2.355) ** 2)
+        img[box] += star[..., None] * np.float32([1 - q / 2, 1, 1 + q / 2])
+    before, valid = img.mean(axis=2), np.ones((h, w), bool)
+    half = np.stack([Fr.block_mean(img[..., k], 2) for k in range(3)], axis=-1)
+    _, out, _, _ = _finished(img)
+    m = measure_stars(out, valid, None, noise=F._star_noise(before, valid), before=half)
+    d = np.hypot(m["x"][:, None] - at[None, :, 1], m["y"][:, None] - at[None, :, 0])
+    i = d.argmin(axis=0)
+    use = (d.min(axis=0) < 2) & np.isfinite(m["colour"][i]).all(axis=1)
+    assert use.mean() > 0.95
+    colour = lambda c: (c[i, 2] - c[i, 0]) / c[i].mean(axis=1)              # noqa: E731
+    for lo, hi, most, follows in ((6, 12, 0.24, 0.45), (12, 25, 0.13, 0.85), (25, 50, 0.08, 0.9), (50, 300, 0.04, 0.95)):
+        q = use & (peak >= lo) & (peak < hi)
+        off = {k: float(np.sqrt(np.mean((colour(m[k])[q] - real[q]) ** 2))) for k in ("flux", "colour")}
+        slope = float(np.polyfit(real[q], colour(m["colour"])[q], 1)[0])
+        assert off["colour"] < min(most, off["flux"], float(np.std(real[q]))) and slope > follows, (lo, off, slope)
+
+
+def test_a_star_too_noisy_to_tell_stays_near_white():
+    """Stars as white as the reference, near the noise: the noise mustn't turn them orange or blue."""
+    from astrocore import frames as Fr
+    img = _blotchy_noise(4)
+    yy, xx = np.mgrid[-15:16, -15:16]
+    star = 6 * np.exp(-(xx ** 2 + yy ** 2) / 2 / 2.1 ** 2)[..., None]
+    for y in range(30, 670, 40):
+        for x in range(30, 970, 40):
+            img[y - 15:y + 16, x - 15:x + 16] += star.astype(np.float32)
+    half = np.stack([Fr.block_mean(img[..., k], 2) for k in range(3)], axis=-1)
+    valid = np.ones(img.shape[:2], bool)
+    c = measure_stars(img, valid, None, noise=F._star_noise(img.mean(axis=2), valid), before=half)
+    ok = np.isfinite(c["colour"]).all(axis=1) & (c["flux"].mean(axis=1) > 0)
+    d = {k: (c[k][ok, 2] - c[k][ok, 0]) / c[k][ok].mean(axis=1) for k in ("flux", "colour")}
+    assert ok.sum() > 200 and np.std(d["colour"]) < 0.2 < 0.4 < np.std(d["flux"]), (ok.sum(), np.std(d["colour"]), np.std(d["flux"]))
+
+
+# ---- dots beside bright stars (#1033)
+def _bright_stars(seed, width, shape=(700, 1000)):
+    """The light of stars that peak at 20 to 2,000, in a picture with a pixel noise of 1."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32)
+    light = np.zeros(shape, np.float32)
+    for y in range(60, shape[0] - 50, 90):
+        for x in range(60, shape[1] - 50, 90):
+            cy, cx = np.array([y, x]) + rng.uniform(-10, 10, 2)
+            box = np.s_[int(cy) - 45:int(cy) + 46, int(cx) - 45:int(cx) + 46]
+            light[box] += np.exp(rng.uniform(np.log(20), np.log(2000))
+                                 - ((yy[box] - cy) ** 2 + (xx[box] - cx) ** 2) / 2 / (width / 2.355) ** 2)
+    return light
+
+
+@pytest.mark.parametrize("width, blur, most", [(4, 0.7, 0.05), (8, 0.7, 0.012), (12, 0.85, 0.01)])
+def test_no_dark_dots_beside_bright_stars(width, blur, most):
+    """Within 4 px of a bright star's edge, 4 to 24 % of the pixels were dark dots; the star itself comes out as close
+    to the truth as before."""
+    import cv2
+    light = _bright_stars(5, width)
+    _, out, _, _ = _finished_sky(_blotchy_noise(5, blur=blur) + light[..., None])
+    away = cv2.distanceTransform((light < 1).astype(np.uint8), cv2.DIST_L2, 5)
+    out -= np.median(out[away > 25])
+    beside = (away > 0.5) & (away <= 4)
+    dark = float((out[beside] < -0.4).mean())
+    assert dark < most, dark
+    inside = light > 5
+    assert np.std((out - light)[inside]) < 1.9 and abs(np.mean((out - light)[inside])) < 0.5
+
+
+def test_out_of_focus_stars_keep_their_middles():
+    """An out-of-focus star is a ring with a darker middle. The middles were filled in as dark specks (37 pixel noises
+    off); a real speck still goes."""
+    img = _blotchy_noise(5, blur=0.85)
+    yy, xx = np.mgrid[-30:31, -30:31]
+    ring = np.exp(-(np.hypot(yy, xx) - 3.6) ** 2 / 2 / 2.5 ** 2)
+    light = np.zeros(img.shape[:2], np.float32)
+    rng = np.random.default_rng(5)
+    for y in range(60, 650, 90):
+        for x in range(60, 950, 90):
+            light[y - 30:y + 31, x - 30:x + 31] += np.exp(rng.uniform(np.log(20), np.log(2000))) * ring
+    img += light[..., None]
+    specks = [(y, x) for y in range(105, 650, 90) for x in range(105, 950, 90)]
+    for y, x in specks:
+        img[y, x] -= 15
+    out, _, _, _ = _finished_sky(img)
+    out -= np.median(out[light < 0.1])
+    inside = light > 5
+    assert np.std((out - light)[inside]) < 2.5, np.std((out - light)[inside])
+    assert min(out[y, x] for y, x in specks) > -2
+
+
+# ---- noise that varies over the picture (#1043)
+def test_noisier_edges_and_a_quiet_middle():
+    """Noise 2.2 times as strong in the corners. One level for all left 7 % of specks there, and took 61 % of the
+    light of faint stars in the middle, where 30 % goes when the noise is even."""
+    import cv2
+    h, w = 900, 1200
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    out_from = np.hypot((xx - w / 2) / (w / 2), (yy - h / 2) / (h / 2))
+    uneven = 1 + 1.2 * np.clip(out_from - 0.3, 0, 1) ** 1.5
+    light = _bright_stars(5, 5, (h, w))
+    rng = np.random.default_rng(7)
+    faint = []
+    for y, x in zip(rng.integers(20, h - 20, 250), rng.integers(20, w - 20, 250), strict=True):
+        box = np.s_[y - 9:y + 10, x - 9:x + 10]
+        if light[y - 12:y + 13, x - 12:x + 13].max() < 0.3:
+            light[box] += 6 * uneven[y, x] * np.exp(-((yy[box] - y) ** 2 + (xx[box] - x) ** 2) / 2 / 2.1 ** 2)
+            faint.append((y, x))
+    noise = _blotchy_noise(3, h, w, 0.8)
+    _, out, _, _ = _finished_sky(noise * uneven[..., None] + light[..., None])
+    left = (out - light - np.median(out - light)) / uneven
+    sky = cv2.dilate(light, np.ones((21, 21))) < 0.3
+    corners, middle = sky & (out_from > 0.9), out_from < 0.5
+    assert (np.abs(left[corners]) > 0.5).mean() < 0.02
+    kept = [out[y - 3:y + 4, x - 3:x + 4].sum() / light[y - 3:y + 4, x - 3:x + 4].sum() for y, x in faint if middle[y, x]]
+    assert np.mean(kept) > 0.6
+
+
+def test_the_noise_map():
+    """It finds the noise's shape under stars and beside a nebula, and is None for even noise."""
+    h, w = 900, 1200
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    valid = np.ones((h, w), bool)
+    even = _blotchy_noise(3, h, w).mean(axis=2)
+    assert F._noise_map(even.astype(np.float32), valid) is None
+    uneven = 1 + xx / w
+    nebula = 60 * np.exp(-((xx - 500) ** 2 + (yy - 450) ** 2) / 2 / 120 ** 2)
+    got = F._noise_map((even * uneven * (1 + nebula / 60) + nebula + _bright_stars(5, 5, (h, w))).astype(np.float32), valid)
+    shape = got / uneven
+    assert shape.max() / shape.min() < 1.25, (shape.min(), shape.max())

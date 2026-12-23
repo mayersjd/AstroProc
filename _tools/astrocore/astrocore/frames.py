@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +36,14 @@ class FrameBase:
 
     def add_note(self, text: str) -> None:
         self.notes = f"{self.notes}; {text}" if self.notes else text
+
+    def take(self, values: dict) -> None:
+        """Set the fields that `values` (a reader's EXIF entries) names. A reader may know more than a frame has a
+        field for; the rest is left out, or the frame couldn't be made again from its values (#1045)."""
+        known = {f.name for f in fields(self)}
+        for k, v in values.items():
+            if k in known:
+                setattr(self, k, v)
 
     @property
     def time(self) -> dt.datetime | None:
@@ -681,8 +689,7 @@ def process_file(path_str: str, jpeg_pair: str = "", star_sigma: float = 5.0, sa
     fr = Frame(path=path_str, jpeg_pair=jpeg_pair)
     small = None
     try:
-        for k, v in read_exif(Path(path_str)).items():
-            setattr(fr, k, v)
+        fr.take(read_exif(Path(path_str)))
     except Exception as e:  # noqa: BLE001 - keep going, record why
         fr.add_note(f"EXIF read failed: {e}")
     fr.night = night_of(fr.timestamp, split_hour)
