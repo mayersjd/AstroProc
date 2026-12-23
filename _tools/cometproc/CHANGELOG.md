@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.1
+
+- Clipped stars no longer get a dark hole in their middle in fields with few bright stars (shared with deepskyproc).
+**Results change:** stacks with stars clipped in every frame, where bright stars are few. Run again from the stack stage.
+- A photo without a capture date no longer crashes the run.
+Results are unchanged.
+
 ## 0.31.0
 
 - **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): more

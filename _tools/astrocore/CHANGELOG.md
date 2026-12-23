@@ -1,5 +1,54 @@
 # Changelog
 
+## 1.42.0
+
+- **No more dark bands beside bright stars** (deepskyproc). The correction of each frame's row banding counted a
+star's faint outskirts as its rows' offset and darkened the sky along them. No single frame shows it, but in a
+stack of undithered frames it adds up to soft dark bands. The outskirts are now left out, and as much banding
+is removed as before.
+**Results change:** deepskyproc stacks of DSLR frames whose rows are corrected. Run again from the stack stage.
+- **The finish leaves far fewer dark specks where there is a faint glow or many stars** (deepskyproc, cometproc).
+Noise reduction allowed for too little of the blotchy noise that decoding the colours and aligning the frames
+leave. It now works out from the picture itself how blotchy its noise is. Where a star clearly stands out it
+takes less, so stars from 6 times the pixel noise keep more of their light than before. Threads and stars about
+as faint as the noise lose some.
+**Results change:** every finished deepskyproc and cometproc picture. Run again from the finish stage.
+- **Fainter stars keep their real colour in the finished pictures** (deepskyproc, cometproc). Their colour was
+measured after noise reduction, which takes the colour out of anything faint, so most of them came out near
+white. It is measured on the picture before noise reduction now. A star too faint to tell stays near white, so
+noise doesn't turn into made-up colours.
+**Results change:** the star colours in finished deepskyproc and cometproc pictures and `star_colours.csv`. Run again
+from the finish stage.
+- **Far fewer dark dots right beside bright stars in the finished pictures** (deepskyproc, cometproc). Noise beside
+a bright star passed for part of it in noise reduction, and was kept. The sky there is now cleaned without the
+star's light, which is put back afterwards. Faint stars also keep a little more of their light. Noise reduction
+takes about a fifth longer.
+**Results change:** every finished deepskyproc and cometproc picture with bright stars. Run again from the finish stage.
+- **Out-of-focus stars keep their shape in the finished pictures** (deepskyproc, cometproc): their darker middles
+were taken for dark specks and filled in.
+**Results change:** finished deepskyproc and cometproc pictures with stars out of focus. Run again from the finish stage.
+- **Faintly exposed flats no longer tint the picture** (deepskyproc, cometproc, eclipseproc). Each colour of a flat
+is scaled to the same level, but noise got into the measure, so the faintest colour came out too low, mostly red,
+and the lights too red. Nights with different flats also came out in different colours. Flats are made again once
+after this update.
+**Results change:** the colours of everything stacked with flats in deepskyproc, cometproc and eclipseproc, hardly with
+well exposed flats, by a third in red with very faint ones. Run again from the calibrate stage.
+- **Photometric colour no longer depends on which stars are in the field** (deepskyproc, cometproc). The red and blue
+balance was the middle of what all stars asked for, so a field of red stars got another balance than one of blue
+stars. It is now read off for a white star. Pictures through a light-pollution filter change most.
+**Results change:** the colours of deepskyproc and cometproc pictures balanced with Gaia. Run again from the finish stage.
+- **Clipped stars no longer get a dark hole in their middle** in fields with few bright stars (deepskyproc, cometproc).
+Pixels that are clipped in every frame are now filled at least as bright as the star around them.
+**Results change:** deepskyproc and cometproc stacks with stars clipped in every frame, where bright stars are few. Run
+again from the stack stage.
+- **The finished sky is as clean at the edges as in the middle** (deepskyproc, cometproc). Stacks are noisier toward
+the edges, from vignetting and fewer overlapping frames. Noise reduction and the clean sky used one noise level for
+the whole picture: specks stayed at the edges, and faint stars in the middle lost too much light. They follow the
+noise over the picture now.
+**Results change:** finished deepskyproc and cometproc pictures whose noise is uneven. Run again from the finish stage.
+- **A photo without a capture date no longer crashes the run** (deepskyproc, cometproc).
+Results are unchanged.
+
 ## 1.41.0
 
 - **The Moon's real limb** ([#1016](https://github.com/mayersjd/AstroProc/issues/1016)): new `lunarlimb`. For a time and a
