@@ -86,6 +86,7 @@ DEFAULTS: dict = {
         "enhanced_denoise": 0.001,    # smooth the enhanced look where its noise (log) is above this; 0 = off
         "earthshine_runs": 3,         # longest exposure runs used for the earthshine Moon
         "earthshine_levels": [0.02, 0.22],
+        "earthshine_check": True,     # make the earthshine pictures only when the Moon's surface shows in the stack
         "jpeg_quality": 95,
         "keep_work": False,           # keep per-run stacks in hdr/_work
         "save_run_maps": False,       # save small per-run maps (brightness, coverage, level, gain, speckle) for diagnosis
@@ -230,6 +231,7 @@ HELP: dict = {
     "hdr.enhanced_denoise": "Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off.",
     "hdr.earthshine_runs": "The longest exposure runs used for the earthshine Moon.",
     "hdr.earthshine_levels": "Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts.",
+    "hdr.earthshine_check": "Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included.",
     "hdr.jpeg_quality": "JPEG quality (1-100).",
     "hdr.keep_work": "Keep the per-run stacks in hdr\\_work (large; for diagnosis).",
     "hdr.save_run_maps": "Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis.",

@@ -133,7 +133,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `gear.json`, `focal_lengths.csv` | The gear check and each frame's focal length |
 | `session_health.md`, `capture_advice.md` | Cloud and gaps during the session; exposure advice for next time |
 | `contact_sheets/` | Thumbnails of every frame, by class |
-| `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine |
+| `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine. The earthshine pictures are made only when the Moon's surface shows in the longest exposures; the log says which |
 | `hdr/corona_enhanced_*.jpg` | The corona's fine structure brought out |
 | `hdr/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
 | `hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
@@ -302,6 +302,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.enhanced_denoise` | `0.001` | Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off. |
 | `hdr.earthshine_runs` | `3` | The longest exposure runs used for the earthshine Moon. |
 | `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. |
+| `hdr.earthshine_check` | `true` | Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included. |
 | `hdr.jpeg_quality` | `95` | JPEG quality (1-100). |
 | `hdr.keep_work` | `false` | Keep the per-run stacks in hdr\_work (large; for diagnosis). |
 | `hdr.save_run_maps` | `false` | Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis. |
