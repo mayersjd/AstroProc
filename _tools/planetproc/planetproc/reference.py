@@ -30,7 +30,7 @@ import numpy as np
 # telescope and a colour planetary camera), made with `planetproc fit` on each stack and its result.
 BUILTIN: dict[str, dict] = {"jupiter": {'name': 'AutoStakkert + RegiStax 6 by hand: a small telescope (90 mm aperture), a colour planetary camera',
   'planet': 'Jupiter',
-  'made_with': 'planetproc 1.14.0',
+  'made_with': 'planetproc 1.15.0',
   'params': {'strength': 1.2234,
              'cut': 0.885,
              'chroma_strength': 1.311,
