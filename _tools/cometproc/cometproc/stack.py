@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import shutil
 import time
 from pathlib import Path
@@ -130,26 +129,28 @@ def star_mask(stack: np.ndarray, valid: np.ndarray, grow_px: int, depth: np.ndar
 # made-up 12-megapixel frames through the real code; see astrocore.resources.band_memory
 STACK_MEMORY = {
     "double": {"worker_fixed": 64.0, "worker_band": 81.0, "parent_loop_fixed": 32.0, "parent_loop_band": 132.0,
-               "parent_pictures": 120.0},
+               "parent_pictures": 120.0, "result": 68.0},
     "single": {"worker_fixed": 64.0, "worker_band": 57.0, "parent_loop_fixed": 32.0, "parent_loop_band": 93.0,
-               "parent_pictures": 120.0},
+               "parent_pictures": 120.0, "result": 44.0},
 }
 
 
-def _work_chunks(order: list[dict], anim_bins: int, workers: int) -> list[list[dict]]:
-    """The frames each worker takes, in time order (whole animation bins when animating)."""
+def _work_chunks(order: list[dict], anim_bins: int) -> list[list[dict]]:
+    """The parts the stack is summed in (astrocore.stack.split_frames), in time order; whole animation bins when
+    animating."""
+    parts = _dstack.split_frames(order)
     if anim_bins:
-        # consecutive frames per animation bin (unless the caller binned them, e.g. by time); a worker
-        # takes whole bins
+        # consecutive frames per animation bin (unless the caller binned them, e.g. by time); a part
+        # is whole bins
         if not all(f.get("bin") is not None for f in order):
             edges = np.linspace(0, len(order), anim_bins + 1).round().astype(int)
             for b in range(anim_bins):
                 for f in order[edges[b]:edges[b + 1]]:
                     f["bin"] = b
-        split = np.linspace(0, anim_bins, min(workers, anim_bins) + 1).round().astype(int)
+        split = np.linspace(0, anim_bins, min(len(parts), anim_bins) + 1).round().astype(int)
         chunks = [[f for f in order if a <= f["bin"] < b] for a, b in zip(split[:-1], split[1:], strict=True)]
     else:
-        chunks = [order[i::workers] for i in range(workers)]
+        chunks = parts
     return [c for c in chunks if c]
 
 
@@ -263,12 +264,12 @@ def run_one(name: str, frames: list[dict], transform: str, cal_dir: Path, out_di
     work = out_dir / "_work"
     work.mkdir(exist_ok=True)
     order = sorted(frames, key=lambda f: f["time_min"])
-    chunks = _work_chunks(order, anim_bins, workers)
+    chunks = _work_chunks(order, anim_bins)
     base = _accumulate_options(cal_dir, shape, ref, patterns, transform, settings, frames, anim_bins, anim_scale)
     res = _dstack.two_pass(accumulate, chunks, {**base, "anim_scale": None}, shape, int(ss.get("_bands", 1) or 1),
                            work, rep, name, keep=("sw", "swcov", "swsat", "swex", "ncount")
                            + (("ntrail",) if base["trail_mask"] else ()),
-                           first_band={"anim_scale": base["anim_scale"]}, first_keys=("anim",))
+                           first_band={"anim_scale": base["anim_scale"]}, first_keys=("anim",), workers=workers)
     anim = res.get("anim")
     stack, valid, figures = _stack_maps(res, frames, work, out_dir)
     del res
@@ -420,7 +421,7 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     shape = mosaic.shape
     cfa = meta0["cfa"]
     del mosaic
-    workers = _plan_memory(shape, ss, rep)
+    workers = _plan_memory(shape, ss, rep, len(frames))
     sdir = out / "stacks"
     sdir.mkdir(parents=True, exist_ok=True)
     star_ok = loc.get("star_stack") and all(f["m_star"] is not None for f in frames)
@@ -451,17 +452,17 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     return clean(summary)
 
 
-def _plan_memory(shape, ss: dict, rep) -> int:
+def _plan_memory(shape, ss: dict, rep, n_frames: int) -> int:
     """Pick the sums' precision and the bands for the memory there is (kept in ss as _precision and _bands);
     returns the number of workers."""
     from astrocore import resources
     px = int(shape[0] * shape[1])
-    cap = max(1, min(3, (os.cpu_count() or 2) - 1))
-    prec = resources.sum_precision(ss.get("sum_precision", "auto"), px, ss["workers"] or cap)
+    # double precision when up to 3 workers fit with it; more workers don't make the sums less exact
+    prec = resources.sum_precision(ss.get("sum_precision", "auto"), px, ss["workers"] or min(3, resources.cores_to_use()))
     ss["_precision"] = prec
     kind = f"stack_{prec}"
     bands, workers = resources.stack_plan(ss.get("bands", "auto"), ss["workers"], px, STACK_MEMORY[prec], kind,
-                                          cap=cap, reporter=rep, what="stacking")
+                                          cap=len(_dstack.split_frames([{}] * n_frames)), reporter=rep, what="stacking")
     ss["_bands"] = bands
     if prec == "single":
         rep.info("memory is short: stacking with single-precision sums")
