@@ -91,7 +91,7 @@ def test_plan_with_cometproc_memory():
     for prec in ("double", "single"):
         model = S.STACK_MEMORY[prec]
         assert set(model) == {"worker_fixed", "worker_band", "parent_loop_fixed", "parent_loop_band",
-                              "parent_pictures"}
+                              "parent_pictures", "result"}
         assert R.plan_bands("auto", 18_000_000, model, 16e9) == 1
         b = R.plan_bands("auto", 61_000_000, model, 16e9)
         assert 1 < b < R.MAX_BANDS and sum(R.band_memory(61_000_000, b, model)) <= 0.85 * 16e9

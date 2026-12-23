@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0
+
+- **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): more
+workers for the inventory, the locate stage and the stacks, sized from the free memory. A comet or star stack is now the
+same for any number of workers. Its last digits can differ from an earlier version's, and now and then a value right at
+the clipping limit is kept or left out. Needs astrocore 1.36.
+
 ## 0.30.1
 
 - Internal (#333): the stack's per-frame loop is astrocore's (`astrocore.stack.accumulate`, with astrocore 1.31.1); `stack.accumulate` and `stack.exclusion` remain as names for it. The synthetic run's files are identical to before (`dev/compare_runs.py trees`). Results are unchanged.

@@ -195,9 +195,12 @@ as in `--set finish.ls_angle_deg=12`; in AstroProc they are in the **Settings** 
 
 ## Time and memory
 
-The number of stacking workers follows the free memory, and `--workers N` overrides it. When even one
+By default each step uses as many workers as the processor and the free memory allow, and leaves some of
+both: one processor thread in eight, and an eighth of the computer's memory. The workers run below normal
+priority, so other programs come first [[18](#ref-astrocore-resources-use)]. `--workers N` sets the number by hand. A stack
+is the same for any number of workers [[19](#ref-astrocore-stack-split_frames)]. When even one
 worker wouldn't fit with the whole frame, the stack is made in bands of rows, which gives the same result
-and takes longer [[18](#ref-cometproc-test_stack_bands-test_bands_equal_the_whole_frame)].
+and takes longer [[20](#ref-cometproc-test_stack_bands-test_bands_equal_the_whole_frame)].
 
 ## Other commands
 
@@ -246,7 +249,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 
 | Setting | Default | What it does |
 |---|---|---|
-| `general.workers` | `0` | 0 = CPU count - 1 |
+| `general.workers` | `0` | 0 = as many as the processor and free memory allow, leaving some of both |
 | `general.review` | `false` | Pause at the review points (same as `run --review`) |
 | `general.review_points` | `["inventory", "locate"]` | After sorting; after finding the comet and the stars |
 | `general.output_dirname` | `"_processed"` | Shared output folder in the library |
@@ -327,7 +330,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.bad_line_fraction` | `0.5` | A row or column with more than this share of bad pixels is dead |
 | `calibrate.keep_bad_pixel_maps` | `true` | Keep each camera's bad-pixel map; a night with no darks uses it |
 | `calibrate.share_library_masters` | `true` | Masters from the calibration library are built once and shared |
-| `calibrate.workers` | `0` | 0 = min(4, CPU count - 1); each worker holds ~0.5 GB |
+| `calibrate.workers` | `0` | 0 = as many as the processor and free memory allow, leaving some of both |
 
 **`tail`**
 
@@ -425,7 +428,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `stack.animation` | `true` | Also stack short runs of frames for the motion animation |
 | `stack.animation_frames` | `30` | About this many animation frames |
 | `stack.animation_scale` | `0.25` | Their resolution (fraction of full; memory: ~0.2 GB per worker at 0.25) |
-| `stack.workers` | `0` | 0 = min(3, CPU count - 1), fewer if memory is short (~145 B per pixel each) |
+| `stack.workers` | `0` | 0 = as many as the processor and free memory allow, leaving some of both (about 210 bytes per sensor pixel each), at most 16; the stack is the same for any number |
 | `stack.tail_series` | `true` | Comet-aligned stacks over time windows (changes in the tail) |
 | `stack.tail_series_min` | `20` | Window length; needs a night at least twice as long |
 | `stack.tail_series_scale` | `0.5` | Their resolution (fraction of full) |
@@ -471,13 +474,13 @@ Every setting, written from the tool's own `info`. Change one for a single run w
   night is among its tests yet. Please report what you see on real data.
 - **Telling a comet from a star** uses the shape of its brightness profile. A very condensed comet can
   look star-like, and a planet with a big glare comet-like; set the class by hand in `manifest.csv`
-  [[19](#ref-cometproc-comet-detect)].
+  [[21](#ref-cometproc-comet-detect)].
 - **Without ASTAP,** north and the image scale come from the comet's motion, so it must move a few pixels
-  at least, and the image is taken as not mirrored unless the gear setup says so [[20](#ref-cometproc-skygeom-sky_geometry)].
+  at least, and the image is taken as not mirrored unless the gear setup says so [[22](#ref-cometproc-skygeom-sky_geometry)].
 - **With very few stars** some frames can't be aligned on the stars. They still go into the comet stack,
-  aligned on the comet, but not into the star stack [[21](#ref-cometproc-register-fit_track)].
+  aligned on the comet, but not into the star stack [[23](#ref-cometproc-register-fit_track)].
 - **When tracking keeps the stars nearly still**, Locate can use the repeating pattern to
-  align the frames. Check the star stack for warm pixels, which can stay in the same places too [[22](#ref-cometproc-test_night-test_tracking_the_stars_without_dithering)].
+  align the frames. Check the star stack for warm pixels, which can stay in the same places too [[24](#ref-cometproc-test_night-test_tracking_the_stars_without_dithering)].
 - **Magnitudes** from a DSLR's green channel are close to, but not, Johnson V: expect about 0.1 to
   0.2 mag.
 
@@ -500,8 +503,10 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 15. <a id="ref-cometproc-lightcurve-build"></a>Code: [`cometproc/lightcurve.py, build`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/lightcurve.py#L315). Test: [`cometproc/tests/test_lightcurve.py, test_build_writes_outputs_in_a_stamped_folder`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_lightcurve.py#L126).
 16. <a id="ref-astrocore-advisor"></a>Code: [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py). Test: [`cometproc/tests/synthetic_check.py, the capture advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/synthetic_check.py#L347-L348).
 17. <a id="ref-cometproc-test_night-test_one_star_system_across_the_recentring"></a>Test: [`cometproc/tests/test_night.py, test_one_star_system_across_the_recentring`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_night.py#L115).
-18. <a id="ref-cometproc-test_stack_bands-test_bands_equal_the_whole_frame"></a>Test: [`cometproc/tests/test_stack_bands.py, test_bands_equal_the_whole_frame`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_stack_bands.py#L55).
-19. <a id="ref-cometproc-comet-detect"></a>Code: [`cometproc/comet.py, detect`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/comet.py#L148).
-20. <a id="ref-cometproc-skygeom-sky_geometry"></a>Code: [`cometproc/skygeom.py, sky_geometry`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/skygeom.py#L148).
-21. <a id="ref-cometproc-register-fit_track"></a>Code: [`cometproc/register.py, fit_track`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/register.py#L216).
-22. <a id="ref-cometproc-test_night-test_tracking_the_stars_without_dithering"></a>[Tracked star field test](https://github.com/mayersjd/AstroProc/blob/c76de4e8505599e86640e60ef2457c57fa03f6da/_tools/cometproc/tests/test_night.py#L122) and [sensor filter](https://github.com/mayersjd/AstroProc/blob/c76de4e8505599e86640e60ef2457c57fa03f6da/_tools/cometproc/cometproc/register.py#L175).
+18. <a id="ref-astrocore-resources-use"></a>Code: [`astrocore/resources.py, cores_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L37), [`memory_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L66) and [`astrocore/workers.py, step_back`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/workers.py#L69). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L58), [`test_some_of_the_memory_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L64) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_spawned_workers.py#L105).
+19. <a id="ref-astrocore-stack-split_frames"></a>Code: [`astrocore/stack.py, split_frames`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/stack.py#L207). Test: [`astrocore/tests/test_stack_bands.py, test_the_stack_is_the_same_for_any_number_of_workers`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_stack_bands.py#L158).
+20. <a id="ref-cometproc-test_stack_bands-test_bands_equal_the_whole_frame"></a>Test: [`cometproc/tests/test_stack_bands.py, test_bands_equal_the_whole_frame`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/tests/test_stack_bands.py#L55).
+21. <a id="ref-cometproc-comet-detect"></a>Code: [`cometproc/comet.py, detect`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/comet.py#L148).
+22. <a id="ref-cometproc-skygeom-sky_geometry"></a>Code: [`cometproc/skygeom.py, sky_geometry`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/skygeom.py#L148).
+23. <a id="ref-cometproc-register-fit_track"></a>Code: [`cometproc/register.py, fit_track`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/cometproc/cometproc/register.py#L216).
+24. <a id="ref-cometproc-test_night-test_tracking_the_stars_without_dithering"></a>[Tracked star field test](https://github.com/mayersjd/AstroProc/blob/c76de4e8505599e86640e60ef2457c57fa03f6da/_tools/cometproc/tests/test_night.py#L122) and [sensor filter](https://github.com/mayersjd/AstroProc/blob/c76de4e8505599e86640e60ef2457c57fa03f6da/_tools/cometproc/cometproc/register.py#L175).

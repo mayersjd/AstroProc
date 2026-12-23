@@ -40,7 +40,9 @@ from . import render as rd
 from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix
 from astrocore.events import Reporter
 from .sessions import resolve_calibration, resolve_composite, resolve_hdr
+from .workers import count as worker_count
 from .workers import pool as worker_pool
+from .workers import sensor_pixels
 
 
 # --------------------------------------------------------------------------- geometry helpers
@@ -537,6 +539,7 @@ def _partial_stacks(cal, centre_rows, comp, offset, partial, r_out, rep, site, t
     in_sun_t = rr_t < r_out + 1.0                            # the anti-aliased limb included
     sun_alpha = np.clip(r_out - rr_t + 0.5, 0, 1).astype(np.float32)
     raw = []
+    workers = worker_count("phase", sensor_pixels(partial + centre_rows), workers, len(jobs), rep)
     with worker_pool(max_workers=workers) as pool:
         for n, res in enumerate(pool.map(_stack_phase, jobs)):
             rep.progress(n + 1, len(jobs), "stacking partial phases", every_s=2)
@@ -851,10 +854,15 @@ def _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep) -> lis
     return items
 
 
-def _render_totality(tot_items, state, workers, rep) -> dict:
+VIDEO_BYTES_PER_PX = 220       # what a totality worker holds of the video's size, bytes per video pixel (measured)
+
+
+def _render_totality(tot_items, state, sensor_px, workers, rep) -> dict:
     """Render the totality and contact frames; returns the ready ones by key."""
     real_tot = {}
     done = 0
+    W, H = state["size"]
+    workers = worker_count("totality", sensor_px, workers, len(tot_items), rep, extra=VIDEO_BYTES_PER_PX * W * H)
     with worker_pool(max_workers=workers, initializer=_tot_init, initargs=(state,)) as pool:
         for res in pool.map(_render_real, tot_items):
             done += 1
@@ -905,7 +913,7 @@ def _totality_frames(H, W, cal, cam, centre, contact, contacts, etype, hs, r_out
                 tot_items += _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep)
             tot_items.sort(key=lambda x: x["t"])
             if tot_items:
-                real_tot = _render_totality(tot_items, state, workers, rep)
+                real_tot = _render_totality(tot_items, state, sensor_pixels(totality + contact), workers, rep)
             del state
 
     tot_seq = [x for x in tot_items if x["key"] in real_tot]
@@ -1260,7 +1268,7 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     view.etype = etype
     utc = lambda r: _as_utc(r["_cam"], offset)               # noqa: E731
     colour = np.array(COLOURS.get(ts.get("colour") or cs["colour"], COLOURS["orange"]), np.float32)
-    workers = int(ts.get("workers") or 0) or max(1, min(4, (os.cpu_count() or 2) - 1))
+    workers = int(ts.get("workers") or 0)                    # 0: as many as each step can use
 
     (S, build_clean, bursts, cd, clear_mask, in_sun_t, r_sun_sp, rr_t, steps, sun_alpha, xx_t, yy_t) = _partial_stacks(
             cal, centre_rows, comp, offset, partial, r_out, rep, site, ts, utc, view, workers)
