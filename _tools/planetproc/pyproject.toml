@@ -11,11 +11,12 @@ license = {text = "MIT"}                # the suite's LICENSE, at the root of th
 authors = [{ name = "Joshua Mayersky" }]
 requires-python = ">=3.10"
 dependencies = [
-    "astrocore>=1.39.0",
+    "astrocore>=1.40.0",
     "numpy>=1.24",
     "opencv-python-headless>=4.8",
     "pillow>=10.0",
     "scipy>=1.10",
+    "exifread>=3.0",
 ]
 # astrocore (the shared gear file, JPL Horizons) is found next to planetproc (..\astrocore), via
 # ASTROCORE_PATH, or installed with: pip install ..\astrocore
