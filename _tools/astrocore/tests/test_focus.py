@@ -98,6 +98,34 @@ def test_a_drift_or_noise_has_no_jump():
         assert "step" not in focus.analyse(_rows(px_per_hour=0.0, noise=0.05, seed=seed), "g")
 
 
+def _scattered(n, seed, scatter, px_per_hour=0.0, jump=0.0):
+    """n frames at random times in an hour, their stars 8 px with scatter; half way they may jump."""
+    rng = np.random.default_rng(seed)
+    t = np.sort(rng.uniform(0, 3600, n))
+    fw = 8 * np.exp(rng.normal(0, scatter, n)) + px_per_hour * t / 3600
+    fw[n // 2:] += jump
+    return focus.analyse([{"t": float(a), "fwhm": float(b), "temp": float("nan")} for a, b in zip(t, fw, strict=True)])
+
+
+def test_scatter_in_a_short_group_is_neither_a_jump_nor_a_drift():
+    """#969: ten star sizes that only scatter always fit some jump, and some slope beside it."""
+    for n in (8, 10, 12, 15, 20, 30):
+        found = [tr for tr in (_scattered(n, seed, 0.2) for seed in range(300)) if tr]
+        assert len(found) > 200                           # the others span less than half an hour
+        assert sum("refocus_every_min" in tr for tr in found) <= 0.02 * len(found), n
+        assert sum("step" in tr for tr in found) <= 0.02 * len(found), n
+
+
+def test_a_clear_change_shows_in_a_short_group():
+    """What is well above the scatter is still found: a drift of 3 px an hour, and a jump of 4 px, in 5 %."""
+    for n, least in ((10, 0.7), (15, 0.9), (30, 0.99)):
+        drift = [_scattered(n, seed, 0.05, px_per_hour=3.0) for seed in range(100)]
+        assert np.mean([bool(tr) and "refocus_every_min" in tr for tr in drift]) >= least, n
+        jump = [_scattered(n, seed, 0.05, jump=4.0) for seed in range(100)]
+        assert np.mean([bool(tr) and "step" in tr for tr in jump]) >= least, n
+        assert np.mean([bool(tr) and "step" in tr and "refocus_every_min" in tr for tr in jump]) <= 0.03, n
+
+
 def test_frames_through_haze_do_not_count():
     rows = _rows(n=80, every=60, px_per_hour=0.0, temp=False)
     for i, r in enumerate(rows[50:]):                    # haze: the stars swell more and more

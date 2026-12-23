@@ -49,7 +49,7 @@ def tool_info() -> dict:
                        "RegiStax result (a filter fitted to such results, limited by the measured noise). Optional AutoStakkert hand-off. The gear comes from the "
                        "shared gear file (Gear tab) and is checked against each capture: camera model, and the "
                        "planet's measured size against the setup's image scale (pauses when they disagree).",
-        "requires": ["astrocore >= 1.36.0 (next to planetproc in _tools)"],
+        "requires": ["astrocore >= 1.39.0 (next to planetproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named after a planet (Jupiter, Saturn, Mars ...) holding planetary-camera "
                               "SER/AVI videos, phone or camera videos (MP4, MOV) or image bursts (JPG, PNG, TIF), "
@@ -109,8 +109,8 @@ def _shared(sp, with_out=True):
                     help="shared output folder: a name inside the library or an absolute path (default _processed)")
     sp.add_argument("--config", metavar="FILE", help="JSON settings file (see init-config)")
     sp.add_argument("--workers", type=int, metavar="N",
-                    help="captures processed in parallel (default 1; each needs about 0.5-1.5 GB of memory). "
-                         "One capture's stack already uses several cores (stack.measure_workers)")
+                    help="captures processed side by side (default: as many as the processor and the free memory allow, "
+                         "at most 8). The processor's other threads measure each one's frames")
     sp.add_argument("--json", action="store_true", help="JSON-lines events on stdout (for AstroProc)")
     sp.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                     help="change one setting, e.g. --set post.sharpen_strength=1.3 (repeatable; "

@@ -64,6 +64,7 @@ import shutil
 import time
 import warnings
 from collections import Counter
+from collections import deque
 from concurrent.futures import as_completed
 from pathlib import Path
 
@@ -203,20 +204,31 @@ def add_sums(tot: dict | None, r: dict) -> dict:
     return tot
 
 
-def in_order(futs: list, on_result) -> None:
-    """Hand each future's result to on_result in the order the futures were submitted, as soon as
-    every earlier one is in. Floating-point sums depend on the order they are added in, so taking
-    workers' results as they finish would make two runs with several workers differ in the last
-    bits; this keeps them the same every run. Results that come in early wait (in memory) for the
-    ones before them."""
-    index = {f: i for i, f in enumerate(futs)}
-    waiting: dict[int, object] = {}
-    nxt = 0
-    for fut in as_completed(futs):
-        waiting[index[fut]] = fut.result()
-        while nxt in waiting:
-            on_result(waiting.pop(nxt))
-            nxt += 1
+def split_frames(frames: list[dict]) -> list[list[dict]]:
+    """The frames in the parts a stack is summed in, a worker taking one part at a time. The parts depend only on
+    how many frames there are, not on the workers: floating-point sums depend on the order they are added in, and
+    this way the stack is the same on every computer.
+
+    More parts keep more workers busy, but each part's sums have to be sent back and added up, which takes about
+    as long as stacking a frame. The time is least when the parts grow with the square root of the frames."""
+    n = min(MAX_PARTS, len(frames), max(1, math.ceil(1.25 * math.sqrt(len(frames)))))
+    return [frames[i::n] for i in range(n)]
+
+
+MAX_PARTS = 16
+
+
+def in_order(pool, fn, jobs: list, window: int, on_result) -> None:
+    """Run fn on each job in the pool and hand the results to on_result in the jobs' order, so sums are added in
+    the same order every run. At most `window` jobs are under way or waiting for an earlier one, so no more
+    results than that are held in memory."""
+    under_way: deque = deque()
+    for job in jobs:
+        if len(under_way) >= window:
+            on_result(under_way.popleft().result())
+        under_way.append(pool.submit(fn, job))
+    while under_way:
+        on_result(under_way.popleft().result())
 
 
 def _per_colour(sw: np.ndarray) -> np.ndarray:
@@ -227,8 +239,9 @@ def _per_colour(sw: np.ndarray) -> np.ndarray:
 
 def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tuple[int, int], bands: int,
              work: Path, rep, label: str, keep: tuple[str, ...], first_band: dict | None = None,
-             first_keys: tuple[str, ...] = ()) -> dict:
-    """Both passes of a two-pass stack, band by band (bands = 1: the whole frame at once).
+             first_keys: tuple[str, ...] = (), workers: int | None = None) -> dict:
+    """Both passes of a two-pass stack, band by band (bands = 1: the whole frame at once), by `workers` processes
+    (default: one per chunk). The result depends on the chunks, not on the workers.
 
     accumulate_fn(job) sums one chunk of frames over job["rows"]; pass 1 returns at least sw, swx,
     swx2, ncount (and the `keep` sums), pass 2 sw, swx, nrej. first_band: extra job settings for
@@ -237,50 +250,48 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
     nrej and the full-size `keep` sums."""
     h, w = shape
     rows_list = band_rows(h, bands)
+    workers = max(1, min(workers or len(chunks), len(chunks)))
     steps = len(rows_list) * len(chunks) * 2
     out = {"stack": np.zeros((h, w, 3), np.float32), "nrej": np.zeros(shape, np.uint16)}
     done = 0
     for bi, (y0, y1) in enumerate(rows_list):
         band = f", rows {y0}-{y1} ({bi + 1} of {len(rows_list)})" if len(rows_list) > 1 else ""
-        tot = None
-        with _workers.pool(max_workers=len(chunks)) as pool:
-            futs = [pool.submit(accumulate_fn, {**base_job, "pass": 1, "frames": c, "rows": [y0, y1],
-                                                **((first_band or {}) if bi == 0 else {})}) for c in chunks]
+        with _workers.pool(max_workers=workers, threads=_workers.THREADS) as pool:
+            tot = None
 
             def add1(r):
                 nonlocal tot, done
                 tot = add_sums(tot, r)
                 done += 1
                 rep.progress(done, steps, f"{label}: stacking (pass 1{band})", every_s=0)  # noqa: B023 (used in this iteration)
-            in_order(futs, add1)
-        for k in first_keys:
-            v = tot.pop(k, None)
-            if bi == 0:
-                out[k] = v
-        with np.errstate(invalid="ignore", divide="ignore"):
-            mean1 = np.nan_to_num((tot["swx"] / _per_colour(tot["sw"])).astype(np.float32))
-        files = {}
-        for key in ("sw", "swx", "swx2"):
-            files[f"{key}_file"] = str(work / f"{key}.npy")
-            np.save(work / f"{key}.npy", tot[key])
-        files["n_file"] = str(work / "n.npy")
-        np.save(work / "n.npy", tot["ncount"])
-        for k in keep:
-            if k not in out:
-                out[k] = np.zeros((h,) + tot[k].shape[1:], tot[k].dtype)
-            out[k][y0:y1] = tot[k]
-        del tot
-        tot2 = None
-        with _workers.pool(max_workers=len(chunks)) as pool:
-            futs = [pool.submit(accumulate_fn, {**base_job, "pass": 2, "frames": c, "rows": [y0, y1], **files})
-                    for c in chunks]
+            in_order(pool, accumulate_fn, [{**base_job, "pass": 1, "frames": c, "rows": [y0, y1],
+                                            **((first_band or {}) if bi == 0 else {})} for c in chunks], workers, add1)
+            for k in first_keys:
+                v = tot.pop(k, None)
+                if bi == 0:
+                    out[k] = v
+            with np.errstate(invalid="ignore", divide="ignore"):
+                mean1 = np.nan_to_num((tot["swx"] / _per_colour(tot["sw"])).astype(np.float32))
+            files = {}
+            for key in ("sw", "swx", "swx2"):
+                files[f"{key}_file"] = str(work / f"{key}.npy")
+                np.save(work / f"{key}.npy", tot[key])
+            files["n_file"] = str(work / "n.npy")
+            np.save(work / "n.npy", tot["ncount"])
+            for k in keep:
+                if k not in out:
+                    out[k] = np.zeros((h,) + tot[k].shape[1:], tot[k].dtype)
+                out[k][y0:y1] = tot[k]
+            del tot
+            tot2 = None
 
             def add2(r):
                 nonlocal tot2, done
                 tot2 = add_sums(tot2, r)
                 done += 1
                 rep.progress(done, steps, f"{label}: stacking (pass 2{band})", every_s=0)  # noqa: B023 (used in this iteration)
-            in_order(futs, add2)
+            in_order(pool, accumulate_fn, [{**base_job, "pass": 2, "frames": c, "rows": [y0, y1], **files}
+                                           for c in chunks], workers, add2)
         with np.errstate(invalid="ignore", divide="ignore"):
             st2 = (tot2["swx"] / _per_colour(tot2["sw"])).astype(np.float32)
         out["stack"][y0:y1] = np.where(_per_colour(tot2["sw"]) > 0, st2, mean1)
@@ -471,7 +482,7 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple,
     pick = list({f["path"]: f for f in pick}.values())
     by_path = {f["path"]: f for f in pick}
     data = {}
-    with _workers.pool(max_workers=workers) as pool:
+    with _workers.pool(max_workers=workers, threads=_workers.THREADS) as pool:
         futs = [pool.submit(fn, *args) for fn, args in map(load, pick)]
         for done, fut in enumerate(as_completed(futs), 1):
             r = fut.result()
@@ -944,7 +955,7 @@ def _read_manifest(out: Path) -> list[dict]:
 # astrocore's own stack (accumulate / stack_group, used by deepskyproc), bytes per sensor pixel, measured with made-up
 # 12-megapixel frames through the real code; see resources.band_memory
 STACK_MEMORY = {"worker_fixed": 62.0, "worker_band": 82.0, "parent_loop_fixed": 28.0, "parent_loop_band": 120.0,
-                "parent_pictures": 108.0}
+                "parent_pictures": 108.0, "result": 64.0}
 
 
 def _measure_group(cal_dir, gen, group, paths, rep, rows, ss, star_sigma):
@@ -957,8 +968,9 @@ def _measure_group(cal_dir, gen, group, paths, rep, rows, ss, star_sigma):
     aperture = float(np.clip(np.median(fw) if fw else 6.0, 6.0, 50.0))     # 2 x FWHM/2
     meas: dict[str, dict] = {}
     t_opts = trail_options(ss)
-    workers = plan("measure", manifest_pixels(rows), gen["workers"], cap=16, reporter=rep, what=f"{group}: measuring")
-    with _workers.pool(max_workers=workers) as pool:
+    workers = plan("measure", manifest_pixels(rows), gen["workers"], cap=len(paths) or None,
+                   reporter=rep, what=f"{group}: measuring")
+    with _workers.pool(max_workers=workers, threads=_workers.THREADS) as pool:
         futs = [pool.submit(measure, p, group, str(cal_dir), ss["max_stars"], ss["saturation_level"], star_sigma,
                             aperture, bool(ss.get("deband_frames", True)), t_opts,
                             ss.get("local_normalization", "off") != "off") for p in paths]
@@ -1191,8 +1203,7 @@ def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep
     # 5. stack: two streaming passes in parallel chunks
     work = out_dir / "_work"
     work.mkdir(exist_ok=True)
-    chunks = [frames[i::workers] for i in range(workers)]
-    chunks = [c for c in chunks if c]
+    chunks = split_frames(frames)
     base_job = {"group": group, "cal_dir": str(cal_dir), "shape": list(shape), "ref_bg": ref["bg"],
                 "sat_level": ss["saturation_level"], "interp": ss["interpolation"], "clip_sigma": ss["clip_sigma"],
                 "min_clip_frames": ss["min_clip_frames"], "pattern": str(pattern_file) if pattern_file else None,
@@ -1204,7 +1215,7 @@ def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep
         fn = _drizzle.accumulate
     res = two_pass(fn, chunks, {**base_job, "small_maps": False}, shape, bands, work, rep, group,
                    keep=("sw", "swcov", "swsat", "ncount") + (("ntrail",) if t_mask else ()),
-                   first_band={"small_maps": True}, first_keys=("swtp",))
+                   first_band={"small_maps": True}, first_keys=("swtp",), workers=workers)
     stack, sw, cover_w, sat_w, tp_small = res["stack"], res["sw"], res["swcov"], res["swsat"], res.get("swtp")
     n = res["ncount"]
     n = (n.max(axis=2) if n.ndim == 3 else n).astype(np.float32)
@@ -1504,7 +1515,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     from . import resources
     px = int(st_shape[0] * st_shape[1]) * (2 if dz else 1)
     bands, workers = resources.stack_plan(ss.get("bands", "auto"), ss["workers"], px, STACK_MEMORY,
-                                          "stack_double", cap=3, reporter=rep, what=f"{group}: stacking")
+                                          "stack_double", cap=len(split_frames(ok)), reporter=rep, what=f"{group}: stacking")
 
     frames = _register_group(left_out, ok, ref, shape, ss, t_opts)
     if len(frames) < ss["min_frames"]:

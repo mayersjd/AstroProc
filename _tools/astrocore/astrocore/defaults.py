@@ -9,7 +9,7 @@ from __future__ import annotations
 
 DEFAULTS: dict = {
     "general": {
-        "workers": 0,                 # 0 = CPU count - 1
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
         "review": False,              # pause at the review points (same as `run --review`)
         "review_points": ["inventory", "stack"],   # where a review pauses: after sorting, after stacking
         "output_dirname": "_processed",    # shared output folder in the library (as planetproc/eclipseproc)
@@ -77,7 +77,7 @@ DEFAULTS: dict = {
         "bad_line_fraction": 0.5,     # a row or column with more than this share of bad pixels is dead
         "keep_bad_pixel_maps": True,  # keep each camera's bad-pixel map; a night with no darks uses it
         "share_library_masters": True,     # masters from the calibration library are built once and shared
-        "workers": 0,                 # 0 = min(4, CPU count - 1); each worker holds ~0.5 GB
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
     },
     "stack": {
         "bands": "auto",              # stack in bands of rows so a large sensor fits in memory: "auto" (only when
@@ -114,7 +114,8 @@ DEFAULTS: dict = {
         "outputs": {"tiff16": True, "float32": True, "fits": True, "xisf": False},   # the preview JPEGs are always
                                       # written; xisf: the linear stack for PixInsight too (stack.xisf)
         "jpeg_quality": 95,
-        "workers": 0,                 # 0 = from free memory (about 145 bytes per sensor pixel each), at most 3
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both (about
+                                      # 210 bytes per sensor pixel each), at most 16; the stack is the same for any number
     },
     "integrate": {
         "min_star_matches": 8,        # matched stars to align a stack to the reference
