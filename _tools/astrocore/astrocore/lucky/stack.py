@@ -384,7 +384,7 @@ def fpn_frame(fs, i, as_cfa=False):
     if isinstance(fs, Pool):
         m, j = fs.locate(i)
         p = fpn_frame(fs.members[m], j, as_cfa)
-        return None if p is None else fs.pad(m, p)
+        return None if p is None else fs.pad(m, p) * np.float32(fs.scale[m])
     f = getattr(fs, "fpn", None)
     if f is None:
         return None
@@ -468,7 +468,12 @@ class Pool:
     Each capture's frame grades are divided by its own median: the grade (gradient energy) also
     rises with a capture's noise and falls with its brightness and image scale, so raw grades would
     favour the noisier capture, not the sharper frames. Divided, a frame is chosen for standing out
-    in its own capture (a moment of good seeing), whichever capture it is in."""
+    in its own capture (a moment of good seeing), whichever capture it is in.
+
+    The captures' exposures and gains may differ: each one's frames (and levels) are scaled to the
+    brightest capture's median brightness (`scale`), so a short exposure isn't taken for a cloud. Scaled
+    up, a short exposure's frames are noisier, so the stack weighs each capture's frames by the inverse
+    square of their noise (`weight`, 1 for the least noisy one)."""
 
     def __init__(self, members):
         self.members = list(members)
@@ -488,6 +493,11 @@ class Pool:
             good = np.asarray(f.quality)[np.asarray(f.ok) & (np.asarray(f.quality) > 0)]
             q.append(np.asarray(f.quality, np.float32) / (float(np.median(good)) if len(good) else 1.0))
         self.quality = np.concatenate(q)
+        levels = np.array([_usual_level(f) for f in self.members])
+        self.scale = np.where(levels > 0, levels.max() / np.maximum(levels, 1e-6), 1.0)
+        self.level = np.concatenate([np.asarray(f.level, np.float32) * np.float32(k)
+                                     for f, k in zip(self.members, self.scale, strict=True)])
+        self.weight = _noise_weights(self.members)
         self.member_of = np.repeat(np.arange(len(self.members)), [f.n for f in self.members])
         self.times = (np.concatenate([f.times for f in self.members])
                       if all(f.times is not None for f in self.members) else None)
@@ -517,12 +527,53 @@ class Pool:
         return np.pad(img, p, mode="reflect")
 
 
+def _usable(fs):
+    return np.nonzero(np.asarray(fs.ok) & (np.asarray(fs.quality) > 0))[0]
+
+
+def _usual_level(fs) -> float:
+    """A capture's median brightness (raw units above the background); 0 with no usable frame."""
+    idx = _usable(fs)
+    return float(np.median(np.asarray(fs.level)[idx])) if len(idx) else 0.0
+
+
+NOISE_KERNEL = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], np.float32)
+
+
+def _relative_noise(fs, n=15) -> float | None:
+    """The noise of a capture's single frames on the target, as a share of its brightness: the median over
+    `n` frames spread through it. Measured with the difference of two Laplacians, which takes out brightness,
+    slopes and curves, so the target's own detail hardly counts. None when it can't be measured."""
+    idx = _usable(fs)
+    level = _usual_level(fs) / fs.max_value
+    if not len(idx) or level <= 0 or fs.crops is None:
+        return None
+    out = []
+    for i in idx[np.linspace(0, len(idx) - 1, min(n, len(idx))).astype(int)]:
+        lu = to_lum(prepare(fs, int(i)))
+        on = disc_mask(lu, dilate=0) > 0
+        if on.sum() >= 50:
+            fine = cv2.filter2D(lu, cv2.CV_32F, NOISE_KERNEL)[on]
+            out.append(1.4826 / 6.0 * float(np.median(np.abs(fine))) / level)
+    return float(np.median(out)) if out else None
+
+
+def _noise_weights(members) -> np.ndarray:
+    """Each capture's weight in a pooled stack, (least noise / its noise) squared, which gives the least
+    noise in the mean; all 1 when a capture's noise can't be measured."""
+    noise = [_relative_noise(f) for f in members]
+    if any(x is None or x <= 0 for x in noise):
+        return np.ones(len(members))
+    a = np.array(noise)
+    return (a.min() / a) ** 2
+
+
 # ============================================================================ frame preparation
 def prepare(fs, i, as_cfa=False):
     """Calibrated float32 frame (0..1). Debayered BGR unless as_cfa (then CFA float, single plane)."""
     if isinstance(fs, Pool):
         m, j = fs.locate(i)
-        return fs.pad(m, prepare(fs.members[m], j, as_cfa))
+        return fs.pad(m, prepare(fs.members[m], j, as_cfa)) * np.float32(fs.scale[m])
     raw = np.asarray(fs.crops[i])
     flat = getattr(fs, "flat", None)
     if flat is not None:
@@ -1212,12 +1263,13 @@ def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gs
     gk = 0
     for kk, k in enumerate(frames_used):
         i = pre[k]
+        w1 = float(fs.weight[fs.member_of[i]]) if isinstance(fs, Pool) else 1.0      # its capture's weight
         num, den = nums[kk & 1], dens[kk & 1]
         gain = ref_level / max(float(fs.level[i]) / fs.max_value, 1e-6) if fs.level[i] > 0 else 1.0
         gain = float(np.clip(gain, 0.25, 4.0))
         if local:
             wnum = np.tensordot(wsel[k].astype(np.float32), gmaps, axes=(0, 0))
-            wmap = (wnum + eps_bg * float(glob_sel[k])) / (gsum + eps_bg)
+            wmap = w1 * (wnum + eps_bg * float(glob_sel[k])) / (gsum + eps_bg)
             fx = np.tensordot(lshift[k, :, 0], gmaps, axes=(0, 0)) / (gsum + 1e-3)
             fy = np.tensordot(lshift[k, :, 1], gmaps, axes=(0, 0)) / (gsum + 1e-3)
             if split:      # whole-disc shifts from the other half too
@@ -1228,7 +1280,7 @@ def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gs
                 fy += gshift[k, 1]
             if split:      # the even blocks' samples take the odd half's shifts and choice, the odd the even's
                 wnum2 = np.tensordot(wsel2[k].astype(np.float32), gmaps, axes=(0, 0))
-                wmap = np.where(par_even, (wnum2 + eps_bg * float(glob_sel[k])) / (gsum + eps_bg), wmap)
+                wmap = np.where(par_even, w1 * (wnum2 + eps_bg * float(glob_sel[k])) / (gsum + eps_bg), wmap)
                 fx = np.where(par_even, np.tensordot(lshift2[k, :, 0], gmaps, axes=(0, 0)) / (gsum + 1e-3)
                               + gsplit[k, 1, 0], fx)
                 fy = np.where(par_even, np.tensordot(lshift2[k, :, 1], gmaps, axes=(0, 0)) / (gsum + 1e-3)
@@ -1243,7 +1295,7 @@ def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gs
                 wv = wmap.ravel()
             else:
                 dxs, dys = gshift[k, 0], gshift[k, 1]
-                wv = 1.0
+                wv = w1
             ux = (rxf - dxs + 0.5) * dz - 0.5
             uy = (ryf - dys + 0.5) * dz - 0.5
             _splat(num, den, ux, uy, cfa, cfa_ch, wv, So)
@@ -1252,7 +1304,7 @@ def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gs
                 _splat(fnum, np.zeros(dshape, np.float64), ux, uy, fp.ravel() * gain, cfa_ch, wv, So)
             if floor_on and glob_sel[k]:
                 _splat(gnums[gk & 1], gdens[gk & 1], (rxf - gshift[k, 0] + 0.5) * dz - 0.5,
-                       (ryf - gshift[k, 1] + 0.5) * dz - 0.5, cfa, cfa_ch, 1.0, So)
+                       (ryf - gshift[k, 1] + 0.5) * dz - 0.5, cfa, cfa_ch, w1, So)
                 gk += 1
         else:
             img = prepare(fs, i)
@@ -1263,14 +1315,14 @@ def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gs
                 mx, my = Xn + fxo, Yn + fyo
             else:
                 mx, my = Xn + gshift[k, 0], Yn + gshift[k, 1]
-                wo = 1.0
+                wo = w1
             mxf, myf = mx.astype(np.float32), my.astype(np.float32)
             warped = cv2.remap(img, mxf, myf, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
             if floor_on and glob_sel[k]:
                 gnums[gk & 1] += cv2.remap(img, (Xn + gshift[k, 0]).astype(np.float32),
                                            (Yn + gshift[k, 1]).astype(np.float32), cv2.INTER_CUBIC,
-                                           borderMode=cv2.BORDER_REPLICATE) * gain
-                gdens[gk & 1] += 1.0
+                                           borderMode=cv2.BORDER_REPLICATE) * (gain * w1)
+                gdens[gk & 1] += w1
                 gk += 1
             fp = fpn_frame(fs, i) if fpn_on else None
             if fp is not None:
@@ -1284,10 +1336,10 @@ def _accumulate(as_cfa, dz, eps_bg, frames_used, fs, glob_sel, gmaps, gshift, gs
                 if fp is not None:
                     fnum += (fp * gain) * wv
             else:
-                num += warped * gain
-                den += 1.0
+                num += warped * (gain * w1)
+                den += w1
                 if fp is not None:
-                    fnum += fp * gain
+                    fnum += fp * (gain * w1)
         if progress and kk % 25 == 0:
             progress(kk, len(frames_used))
     def _finish(num, den):
