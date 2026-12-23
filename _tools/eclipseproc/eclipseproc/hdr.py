@@ -1798,6 +1798,25 @@ def sun_radius_px(r_moon_px: float, summary: dict, settings: dict) -> float | No
     return float(r_moon_px) * sd_sun * 3600.0 / float(ps["apparent_radius_arcsec"])
 
 
+def moon_libration(summary: dict, settings: dict) -> tuple[float, float] | None:
+    """The selenographic longitude and latitude (degrees) of the middle of the Moon's disc at the eclipse, for
+    comparing the earthshine stack with the Moon's map. They change by under 0.6 degrees an hour, so the
+    session's date and the camera's clock are enough. None without a date."""
+    import datetime as dt
+
+    from astrocore import sunmoon as ephem
+
+    from .gearcheck import _site
+    first = (summary.get("time_span") or {}).get("first")
+    if not first:
+        return None
+    try:
+        d = ephem.moon_disc(dt.datetime.fromisoformat(first).replace(tzinfo=dt.timezone.utc), _site(settings))
+    except (ValueError, KeyError, TypeError):
+        return None
+    return float(d["libration_lon_deg"]), float(d["libration_lat_deg"])
+
+
 def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     from astrocore.events import Reporter
 
@@ -1841,6 +1860,7 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
             sol, work)
 
     geo["r_sun"] = sun_radius_px(geo["r_moon"], summary_inv, settings)
+    geo["libration"] = moon_libration(summary_inv, settings)
     if hs.get("moon_disk", "moon") != "moon" and not geo["r_sun"]:
         rep.warning("the Sun's size isn't known (no plate scale or date), so the black Moon keeps its own size")
     report = _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared,

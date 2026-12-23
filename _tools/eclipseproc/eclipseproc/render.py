@@ -817,6 +817,31 @@ def earthshine_layer(src: dict, geo: dict, hs: dict, workers: int) -> dict | Non
             "raw": img.astype(np.float32), "flattened": np.where(disk, flat, 0).astype(np.float32)}
 
 
+def earthshine_visible(layer: dict, geo: dict, hs: dict, out: dict, rep) -> bool:
+    """Whether the earthshine stack shows the Moon, so that the pictures with it are worth making (#959).
+
+    The stack's own contrast can't say: reflections inside the optics and scattered light have plenty. The
+    disc is compared with the Moon's map (moonmap); the result goes into `out` for the report."""
+    from . import moonmap
+    half, r = layer["half"], float(geo["r_moon"])
+    a, b = int(round(half - r)), int(round(half + r))
+    m = moonmap.match(layer["raw"][max(a, 0):b, max(a, 0):b], *(geo.get("libration") or (0.0, 0.0)))
+    out["moon_match"] = m
+    said = f"earthshine from {layer['frames']} frames, detail contrast/noise {layer['snr']:.1f}"
+    if m["visible"]:
+        rep.info(f"{said}; the Moon's surface matches its map (correlation {m['correlation']:.2f}, next best angle "
+                 f"{m['next']:.2f})")
+        return True
+    why = (f"the Moon's surface doesn't show in them (correlation with its map {m['correlation']:.2f}, "
+           f"{m['next']:.2f} at another angle): what is there is reflections in the optics, scattered light or noise")
+    if not hs.get("earthshine_check", True):
+        rep.warning(f"{said}, but {why}")
+        return True
+    rep.info(f"{said}, but {why}. The pictures with the earthshine Moon are left out; hdr.earthshine_check false "
+             "makes them anyway. The stack itself is in earthshine_stack_float32.tif")
+    return False
+
+
 def moon_earthshine(img, center, r, layer) -> np.ndarray:
     out = moon_black(img, center, r)
     half = layer["half"]
@@ -1004,13 +1029,12 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
                                                           np.repeat(layer["raw"][..., None], 3, -1)),
                                      "flattened": write_float(out / "earthshine_flattened_float32.tif",
                                                               np.repeat(layer["flattened"][..., None], 3, -1))}
-            rep.info(f"earthshine from {layer['frames']} frames, detail contrast/noise {layer['snr']:.1f}")
-            if layer["snr"] < 5:
-                rep.warning("earthshine: little lunar surface detail remains after removing scattered light "
-                            f"(detail/noise {layer['snr']:.1f}); the earthshine images may mostly show noise")
+            if not earthshine_visible(layer, geo, hs, outputs["earthshine"], rep):
+                layer = None
     files = []
+    modes = hs["moon"] if layer is not None or "black" in hs["moon"] else [*hs["moon"], "black"]
     for look, img in looks.items():
-        for mode in hs["moon"]:
+        for mode in modes:
             if mode == "earthshine" and layer is None:
                 continue
             res = moon_black(img, moon_c, disk_r) if mode == "black" else moon_earthshine(img, moon_c, r, layer)
