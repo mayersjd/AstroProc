@@ -7,6 +7,10 @@ repository's `_tools` folder, with **astrocore**, the code they share. astrocore
 `__main__`, so it is not a tool. The photo library is wherever you point the tools; by default it is
 the folder that holds `_tools`.
 
+People's scripts rely on it too. Adding a command, an event, a key or a file is always fine. Removing, renaming
+or moving one, or changing what it means, is a breaking change, for the JSON and CSV files of a run as much as
+for the events: see [What counts as a break](../CONTRIBUTING.md#what-counts-as-a-break).
+
 ## Output layout (shared library)
 
 Every tool writes into one output folder in the photo library, sorted by

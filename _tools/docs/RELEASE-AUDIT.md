@@ -52,7 +52,10 @@ The commands run from `_tools` unless they say otherwise. `v<previous>` is the l
   changes, which its notes must name. `python dev/release_notes.py
   --changes changes.md`: the notes and the file of every change read well.
 - `python dev/compare_runs.py samples --a v<previous>` and `python dev/compare_runs.py cli --a v<previous>`:
-  every result or command that changed is explained in a CHANGELOG. A change nobody wrote down is a finding.
+  every result or command that changed is explained in a CHANGELOG, with the
+  [label](../../CONTRIBUTING.md#labels) it needs. A change nobody wrote down is a finding, and so is a
+  [break](../../CONTRIBUTING.md#what-counts-as-a-break) released as a minor or patch step. Look for keys gone from
+  the JSON files and columns gone from the CSV files.
   (`samples` doesn't cover every tool yet, #25: run the others' check scripts with `compare_runs.py check`.)
 
 ### 2. Privacy and repository hygiene
