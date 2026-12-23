@@ -70,3 +70,44 @@ def test_spawned_inventory_workers_read_fits(tmp_path):
     assert got["pool_read"] == [64, 96]
     assert "File format not recognized" not in err        # FITS never reached the raw EXIF reader
     assert got["installers"] == ["astrocore.readers.install"]
+
+
+POLITE = r'''
+import json, os, sys
+
+sys.path.insert(0, sys.argv[1])
+from astrocore import workers as W
+
+
+def state(_):
+    import cv2
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.WinDLL("kernel32")
+        k.GetCurrentProcess.restype = ctypes.c_void_p
+        k.GetPriorityClass.argtypes = (ctypes.c_void_p,)
+        low = k.GetPriorityClass(k.GetCurrentProcess()) == 0x4000
+    else:
+        low = os.nice(0) >= 5
+    return low, cv2.getNumThreads(), os.environ.get("OPENBLAS_NUM_THREADS")
+
+
+if __name__ == "__main__":
+    os.environ.pop("OPENBLAS_NUM_THREADS", None)
+    with W.pool(max_workers=2, start="spawn", threads=W.THREADS) as pool:
+        got = list(pool.map(state, range(4)))
+    with W.pool(max_workers=1, start="spawn") as pool:
+        plain = pool.submit(state, 0).result()
+    print("RESULT " + json.dumps({"got": got, "plain": plain, "main": os.environ.get("OPENBLAS_NUM_THREADS")}))
+'''
+
+
+def test_workers_step_back_and_share_the_processor(tmp_path):
+    """Workers run below normal priority. With `threads`, OpenCV gets that many and numpy's maths library one, and
+    the main process's environment, which ASTAP and other programs inherit, stays as it was."""
+    script = tmp_path / "polite_child.py"
+    script.write_text(POLITE, encoding="utf-8")
+    p = subprocess.run([sys.executable, str(script), str(HERE)], capture_output=True, text=True, timeout=300)
+    assert p.returncode == 0, p.stderr
+    r = json.loads(next(ln for ln in p.stdout.splitlines() if ln.startswith("RESULT "))[7:])
+    assert all(g == [True, 2, "1"] for g in r["got"]) and r["plain"][0] and r["plain"][2] is None and r["main"] is None

@@ -494,12 +494,12 @@ def night_group_advice(group: str, frames: list[dict], lights: list[dict], floor
 def night_report(out: Path, tool: str, title: str = "") -> dict:
     """The capture advice of a night's run folder: deepskyproc's (after stacking: each stack's
     report.json) or cometproc's (after locate: locate.json)."""
-    from . import health
+    from . import gearframes, health
     out = Path(out)
     man = _manifest(out)
     lights = _group_rows(man)
     floors = read_noise_floor(out)
-    gear = _read(out / "gear.json")
+    gear = gearframes.read(out)                       # as the tool keeps it, whatever layout the file has
     rows, _t0, _counts = health.night_rows(out)
     reg = {r["name"]: r for r in rows}
     loc = _read(out / "locate.json") if (out / "locate.json").is_file() else {}

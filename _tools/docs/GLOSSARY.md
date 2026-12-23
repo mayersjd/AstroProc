@@ -81,9 +81,10 @@ The tools use the free program **ASTAP** for it, when it's installed [[6](#ref-a
 **Photometric colour**: Colour balanced so that the stars come out the colours a star catalogue (Gaia) says they are [[7](#ref-astrocore-photocolour-2)].
 
 **Worker**: One of several processes a tool runs at the same time to go faster. What a worker does differs by
-tool: the Run tab's **Workers** box says what it means for the selected tool [[8](#ref-astrogui-run_panel-2)]. Planetary, solar and lunar
-processing also measure one capture's frames in several processes on their own (`stack.measure_workers`), so a
-single video uses more than one core whatever the Workers box says.
+tool: the Run tab's **Workers** box says what it means for the selected tool [[8](#ref-astrogui-run_panel-2)]. In planetary, solar and
+lunar processing it is a capture: each of the captures worked on at the same time measures its frames in several
+processes of its own (`stack.measure_workers`), so a single video uses more than one core whatever the Workers
+box says.
 
 **Run folder**: The folder one run writes, named with the date and time of the run and the tool's version, such as
 `2026-01-15_processed-20261210-1132_v1.0.7`. A new run always makes a new folder [[9](#ref-astrocore-sessions-plan_run_folder)].
