@@ -129,13 +129,16 @@ DEFAULTS: dict = {
         "workers": 0,                 # 0 = min(4, CPU count - 1)
     },
     "timelapse": {
-        "versions": ["stepping", "smooth"],   # "stepping": photographs only; "smooth": gaps rendered (marked)
+        "versions": ["stepping", "smooth", "realtime"],   # "stepping": photographs only; "smooth": gaps rendered
+                                      # (marked); "realtime": the whole eclipse, totality at its true speed
         "width": 1920,
         "height": 1080,
         "fps": 24,
         "partial_seconds": 24,        # smooth version: video seconds for the partial phases (both sides)
         "totality_seconds": 12,       # video seconds from shortly before second to after third contact
         "totality_pad_s": 20,         # ...starting/ending this many seconds of eclipse outside totality
+        "realtime_partial_speed": 60,   # realtime version: how many times faster the partial phases run; 1 = real time
+        "realtime_pad_s": 60,         # ...with real time from this many seconds before totality to as long after
         "step_hold_frames": 3,        # stepping version: video frames per short stack
         "step_dissolve_frames": 3,    # ...then this many frames dissolving into the next stack
         "frames_per_step": 6,         # frames stacked into each short stack
@@ -266,13 +269,15 @@ HELP: dict = {
     "composite.camera_utc_offset_hours": "Camera clock's UTC offset; only needed when there are no totality frames to set the clock.",
     "composite.jpeg_quality": "JPEG quality (1-100).",
     "composite.workers": "Parallel processes for the composite stage; 0 = min(4, CPU count - 1).",
-    "timelapse.versions": "stepping: photographs only, gaps between bursts cut out. smooth: even clock, gaps rendered (and marked).",
+    "timelapse.versions": "stepping: photographs only, gaps between bursts cut out. smooth: even clock, gaps rendered (and marked). realtime: the whole solar eclipse from first to last contact in one MP4, totality in real time, interpolated frames marked.",
     "timelapse.width": "Video width, pixels.",
     "timelapse.height": "Video height, pixels.",
     "timelapse.fps": "Video frames per second.",
     "timelapse.partial_seconds": "Smooth version: video seconds for the partial phases (both sides together).",
     "timelapse.totality_seconds": "Video seconds from shortly before second contact to shortly after third (totality, or the ring of fire).",
     "timelapse.totality_pad_s": "Totality section starts and ends this many seconds of eclipse outside totality.",
+    "timelapse.realtime_partial_speed": "Realtime version: the partial phases run this many times faster than they happened. 1 shows the whole eclipse in real time (over two hours).",
+    "timelapse.realtime_pad_s": "Realtime version: real time starts this many seconds before second contact and ends as long after third.",
     "timelapse.step_hold_frames": "Stepping version: video frames each short stack is shown.",
     "timelapse.step_dissolve_frames": "Stepping version: video frames dissolving into the next stack (0 = hard cut).",
     "timelapse.frames_per_step": "Photographs stacked into each short stack (less noise, less detail in motion).",
@@ -313,7 +318,7 @@ CHOICES: dict = {
     "composite.lunar_brightness": ["each", "true"],
     "composite.lunar_shadow": ["outline", "plain", "off"],
     "composite.colour": ["orange", "yellow", "white"],
-    "timelapse.versions": [["stepping", "smooth"], ["stepping"], ["smooth"]],
+    "timelapse.versions": [["stepping", "smooth", "realtime"], ["realtime"], ["stepping", "smooth"], ["stepping"], ["smooth"]],
     "timelapse.orientation": ["zenith-fixed", "zenith", "north", "camera"],
     "timelapse.colour": [None, "orange", "yellow", "white"],
     "timelapse.overlay": ["time+phase", "time", "none"],
