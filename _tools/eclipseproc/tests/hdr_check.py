@@ -367,8 +367,11 @@ def main() -> int:
               f"fine-scale residual {es_art:.2f} vs pixel noise {pix_noise:.2f}")
         assert es_corr > 0.9, es_corr
         assert len(rep["outputs"].get("contacts", {})) == 2
-        keep = (Path(sys.argv[sys.argv.index("--keep") + 1]) if "--keep" in sys.argv  # dev/compare_runs.py check
-            else Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+        # the folder to keep the results in: --keep DIR (dev/compare_runs.py check) or the first argument that
+        # isn't an option (--tripod is one, and was once taken for a folder name)
+        loose = [a for a in sys.argv[1:] if not a.startswith("--")]
+        keep = (Path(sys.argv[sys.argv.index("--keep") + 1]) if "--keep" in sys.argv
+                else Path(loose[0]) if loose else None)
         if keep:
             import shutil
             shutil.copytree(sess / "hdr", keep, dirs_exist_ok=True, ignore=shutil.ignore_patterns("_work"))
