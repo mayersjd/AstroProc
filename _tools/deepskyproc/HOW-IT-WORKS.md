@@ -581,24 +581,36 @@ Siril's and PixInsight's automatic stretches set theirs. A second curve then tak
 `finish.sky_level` while what stands above keeps its brightness [[101](#ref-astrocore-finish-stretch_natural)]. The test requires the natural
 picture's sky between 3 % and 12 % of white and the nebula's core above 80 % [[102](#ref-deepskyproc-synthetic_check-24)].
 
+`finish.stretch_method` swaps that curve for one of two others; `finish.stretch` still sets how bright the sky
+comes out. `ghs` is the generalised hyperbolic stretch: a curve whose contrast is greatest at a symmetry point,
+here the sky, and falls off on either side, exponential for `finish.ghs_b` 0, harmonic for 1, tighter around the
+sky above that and toward a logarithm below 0. Below `finish.ghs_lp` and above `finish.ghs_hp` it goes on as a
+straight line, which keeps the shadows or the star cores from being compressed. Its strength D is chosen so the
+sky lands at `finish.sky_level` [[103](#ref-ghs-primer), [104](#ref-astrocore-finish-stretch_methods)].
+`arcsinh` is the asinh curve alone, as Siril's asinh stretch: each pixel above the black point is scaled by the
+same factor in every colour, so the colour ratios stay as they were and `finish.saturation` isn't used
+[[104](#ref-astrocore-finish-stretch_methods)]. The tests check that each curve rises everywhere, keeps black and
+white, puts the sky at its level, and that `arcsinh` keeps the colour ratios; on the synthetic night both
+put the picture's median within 0.03 of natural's [[104](#ref-astrocore-finish-stretch_methods)].
+
 The `hdr` look compresses the bright regions first, in log brightness, so a nebula's core keeps its
-structure while its faint wings stay bright; `enhanced` adds local contrast and colour [[103](#ref-astrocore-finish-hdr_compress)].
+structure while its faint wings stay bright; `enhanced` adds local contrast and colour [[105](#ref-astrocore-finish-hdr_compress)].
 
 **Why.** A linear image shows only the brightest few percent of its range. The asinh curve is linear for
 faint values and logarithmic for bright ones, and applied to brightness alone it keeps each pixel's colour
 ratios, so a star's colour doesn't wash out as it brightens [[100](#ref-lupton2004)]. The common alternative is a
-midtones transfer function, which the previews here use [[104](#ref-astrocore-render-mtf)]. Applied to each colour on its own, any
+midtones transfer function, which the previews here use [[106](#ref-astrocore-render-mtf)]. Applied to each colour on its own, any
 curve that isn't a straight line changes the colours' ratios, and so the colours.
 
 ### Star colours as the eye sees them
 
 With `finish.star_colour` on `true` (the default), each star's blue-to-red brightness ratio is measured,
 a star that the colour calibration made white is taken to be Sun-like (`finish.eye_reference_k`, 5800 K), and each star's ratio gives
-its temperature by comparison with black bodies [[105](#ref-astrocore-starcolour-recolour_stars)]. The star's own light is then given that
+its temperature by comparison with black bodies [[107](#ref-astrocore-starcolour-recolour_stars)]. The star's own light is then given that
 temperature's colour as a screen shows it: Planck's law through the CIE 1931 colour-matching functions
-[[106](#ref-wyman2013)] into sRGB with daylight white [[107](#ref-iec61966)], at the same brightness, with no saturation boost
-[[105](#ref-astrocore-starcolour-recolour_stars)]. In the test, the temperatures found must correlate with the true star colours above 0.8
-[[108](#ref-deepskyproc-synthetic_check-25)].
+[[108](#ref-wyman2013)] into sRGB with daylight white [[109](#ref-iec61966)], at the same brightness, with no saturation boost
+[[107](#ref-astrocore-starcolour-recolour_stars)]. In the test, the temperatures found must correlate with the true star colours above 0.8
+[[110](#ref-deepskyproc-synthetic_check-25)].
 
 **Why.** A star's colour is set by its temperature, and the eye sees star colours as pale; camera colour
 and a saturation boost make them neon. Painting each star from its temperature keeps the hue right and
@@ -607,21 +619,21 @@ settings.
 
 The colour is measured on the picture before noise reduction, which takes the colour out of faint stars. There
 a faint star's colour is right on average, but noisy. An aperture of 0.75 star widths in radius, instead of 1.5,
-holds about half the noise; a small aperture is the usual choice for faint stars [[109](#ref-howell1989)]. The colours
+holds about half the noise; a small aperture is the usual choice for faint stars [[111](#ref-howell1989)]. The colours
 aren't equally sharp, so the bright stars show what the small aperture gets wrong, and that is taken off. The
 colour's distance from white is then scaled by s² / (s² + n²), where n is the star's own noise and s is how much
 the picture's bright stars differ. That is the best guess for one noisy value out of a group with a known spread
-[[110](#ref-efron1975)], so a star too faint to tell stays near white. In the test, with stars 8 pixels wide on the sky and on
+[[112](#ref-efron1975)], so a star too faint to tell stays near white. In the test, with stars 8 pixels wide on the sky and on
 a red nebula, the colours are closer to the true ones than those measured after noise reduction, at every
-brightness from 6 times the pixel noise [[111](#ref-astrocore-starcolour-_true_colours)]. The alternative, measuring after
+brightness from 6 times the pixel noise [[113](#ref-astrocore-starcolour-_true_colours)]. The alternative, measuring after
 noise reduction, is simpler, but makes most faint stars white.
 
 Up to 20,000 stars are coloured, the brightest first, and the report says when there are more. Two things would
 leave faint stars out, with the coloured edges that demosaicing gives them. The glow under the stars is therefore
 a median over about six star widths, which takes up no starlight; a blur would hide the faint stars around a
 bright one. Stars that touch are divided at their peaks, when these are at least 0.7 star widths apart, so that
-an out-of-focus star, a ring of peaks, stays one [[112](#ref-astrocore-starcolour-measure_stars)]. The usual alternative,
-SExtractor's, searches each patch again at a series of rising brightness levels [[113](#ref-bertin1996)]; for stars, whose
+an out-of-focus star, a ring of peaks, stays one [[114](#ref-astrocore-starcolour-measure_stars)]. The usual alternative,
+SExtractor's, searches each patch again at a series of rising brightness levels [[115](#ref-bertin1996)]; for stars, whose
 peaks are clear, one look at the peaks is enough.
 
 ### Starless and stars-only layers (off by default)
@@ -646,9 +658,9 @@ leaves the nebula away from the stars untouched; StarNet does better on stars ov
 ### Chart and plate solve
 
 With a plate solve, `chart.jpg` draws a grid of right ascension and declination, every NGC, IC and
-Messier object in the field from OpenNGC [[114](#ref-openngc)], north and east, and a scale bar [[115](#ref-astrocore-chart-draw_chart)]. The
-solve is also written into `linear_calibrated.fits` as standard WCS keywords [[116](#ref-greisen2002)], so Siril,
-PixInsight or ASTAP know where it points [[115](#ref-astrocore-chart-draw_chart)].
+Messier object in the field from OpenNGC [[116](#ref-openngc)], north and east, and a scale bar [[117](#ref-astrocore-chart-draw_chart)]. The
+solve is also written into `linear_calibrated.fits` as standard WCS keywords [[118](#ref-greisen2002)], so Siril,
+PixInsight or ASTAP know where it points [[117](#ref-astrocore-chart-draw_chart)].
 
 ## Reports about the night
 
@@ -657,43 +669,43 @@ These reports change no result.
 - **Session health** reads the night as a timeline from each frame's numbers. It reports cloud or haze
   when the star count falls 40 % or more as the sky rises; trailing; soft stars; a brightening sky; focus
   drift; a group whose usual frame is much poorer than its best; gaps of 5 minutes or more; and, from the registration, drift without dithering. Gaps must also be 5 times the usual time between
-  frames [[117](#ref-astrocore-health-night_findings)]. The test
-  finds the synthetic night's drift [[118](#ref-deepskyproc-synthetic_check-26)].
+  frames [[119](#ref-astrocore-health-night_findings)]. The test
+  finds the synthetic night's drift [[120](#ref-deepskyproc-synthetic_check-26)].
   How often to refocus comes from a straight line of star size against time, and against the temperature
   when the files record one. Two things that swell the stars without the focus drifting are kept out of it:
   frames in a stretch of cloud or haze, and one sudden jump. A jump counts when two levels, before and after,
   leave at most 0.6 times the line's squared error.
   A few star sizes that only scatter also fit some jump, because the best of all the places for it is taken
-  [[119](#ref-andrews1993)], and some slope. So a jump must also take off 40 times the error that is left per frame. A
-  slope's correlation must be 2.6 standard errors from none, by Fisher's transformation [[120](#ref-fisher1921)]. Both
+  [[121](#ref-andrews1993)], and some slope. So a jump must also take off 40 times the error that is left per frame. A
+  slope's correlation must be 2.6 standard errors from none, by Fisher's transformation [[122](#ref-fisher1921)]. Both
   ask for a clearer change the fewer the frames.
   The tests make a night whose stars grow by 25 % at once, which must give no interval, and a steady drift with
   a refocus half way, whose rate must come out right. They also make groups of 8 to 30 frames that only scatter,
   by 20 %: at most 2 % of them may give an interval, and at most 2 % a jump
-  [[121](#ref-astrocore-focus-step)].
+  [[123](#ref-astrocore-focus-step)].
 - **Capture advice** compares each frame's noise with the camera's read noise from the master bias. It
   suggests longer subs until the sky's noise variance is 10 times the read noise's, where read noise adds
-  under 5 % [[122](#ref-astrocore-advisor-sub_length), [123](#ref-howell2006-ch4)]. It also advises on dithering, and on sampling from the star size: under
-  1.5 px per star width undersampled, over 4 px oversampled [[124](#ref-astrocore-advisor-sampling), [125](#ref-shannon1949)]. Stars that are both oversampled
+  under 5 % [[124](#ref-astrocore-advisor-sub_length), [125](#ref-howell2006-ch4)]. It also advises on dithering, and on sampling from the star size: under
+  1.5 px per star width undersampled, over 4 px oversampled [[126](#ref-astrocore-advisor-sampling), [127](#ref-shannon1949)]. Stars that are both oversampled
   and more than 10 arcseconds across get other advice: check the focus, and the tracking or the tilt when
   their shape shows it. Neither binning nor a focal reducer would sharpen
   them. The 10 is a judgement: about three times the seeing that the planner assumes (3 arcseconds), so it
-  leaves room for a poor night [[126](#ref-astrocore-advisor-soft)]. The test checks
-  the sub-length advice on a read-noise-limited group [[127](#ref-deepskyproc-synthetic_check-27)].
+  leaves room for a poor night [[128](#ref-astrocore-advisor-soft)]. The test checks
+  the sub-length advice on a read-noise-limited group [[129](#ref-deepskyproc-synthetic_check-27)].
 - **Field flatness** splits each stack into 5 x 5 zones and keeps the median star size and elongation of
   each. A fit of star size over the field, a slope plus a bowl, tells two patterns apart: stars growing
   toward one side is tilt, and stars growing toward every corner alike is field curvature, as when the
   spacing behind a flattener or reducer is off. Either is named once it reaches 15 %, as a pattern only,
-  since which screw to turn can't be read reliably from one stack [[128](#ref-astrocore-flatness-measure)]. The
+  since which screw to turn can't be read reliably from one stack [[130](#ref-astrocore-flatness-measure)]. The
   zones are drawn in `flatness.png`, and `flatness_corners.jpg` shows the corners, the edges' middles and
-  the centre at full size side by side [[129](#ref-astrocore-flatness-corners)].
+  the centre at full size side by side [[131](#ref-astrocore-flatness-corners)].
 - **Optics history** keeps one row per light group and night in
   `_processed/_calibration/optics_history.csv`, and flags a change in star size, roundness or star count
-  on a setup once it has 4 nights [[130](#ref-astrocore-history-drift)].
+  on a setup once it has 4 nights [[132](#ref-astrocore-history-drift)].
 
 **Why.** The numbers already measured for grading say a lot about a night. Turning them into plain
 findings saves reading tables. The 10-times rule follows from noise adding in quadrature: when the sky's
-variance is 10 times the read noise's, the read noise raises the total by √1.1, about 5 % [[123](#ref-howell2006-ch4)].
+variance is 10 times the read noise's, the read noise raises the total by √1.1, about 5 % [[125](#ref-howell2006-ch4)].
 
 ## References
 
@@ -799,31 +811,33 @@ variance is 10 times the read noise's, the read noise raises the total by √1.1
 100. <a id="ref-lupton2004"></a>R. Lupton, M. R. Blanton, G. Fekete, D. W. Hogg, W. O'Mullane, A. Szalay and N. Wherry (2004), "Preparing red-green-blue images from CCD data", *Publications of the Astronomical Society of the Pacific* 116, 133-137, [doi:10.1086/382245](https://doi.org/10.1086/382245).
 101. <a id="ref-astrocore-finish-stretch_natural"></a>Code: [`astrocore/finish.py, stretch_natural`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L1014).
 102. <a id="ref-deepskyproc-synthetic_check-24"></a>Test: [`deepskyproc/tests/synthetic_check.py, the natural stretch`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L618-L621).
-103. <a id="ref-astrocore-finish-hdr_compress"></a>Code: [`astrocore/finish.py, hdr_compress`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L1060).
-104. <a id="ref-astrocore-render-mtf"></a>Code: [`astrocore/render.py, mtf`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/render.py#L248-L250).
-105. <a id="ref-astrocore-starcolour-recolour_stars"></a>Code: [`astrocore/starcolour.py, recolour_stars`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/starcolour.py#L217) and [`temperature_from_index`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/starcolour.py#L94).
-106. <a id="ref-wyman2013"></a>C. Wyman, P.-P. Sloan and P. Shirley (2013), "Simple analytic approximations to the CIE XYZ color matching functions", *Journal of Computer Graphics Techniques* 2(2), 1-11, [jcgt.org](https://jcgt.org/published/0002/02/01/).
-107. <a id="ref-iec61966"></a>International Electrotechnical Commission (1999), IEC 61966-2-1, *Default RGB colour space: sRGB*.
-108. <a id="ref-deepskyproc-synthetic_check-25"></a>Test: [`deepskyproc/tests/synthetic_check.py, the star temperatures`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L611-L613).
-109. <a id="ref-howell1989"></a>S. B. Howell (1989), "Two-dimensional aperture photometry: Signal-to-noise ratio of point-source observations and optimal data-extraction techniques", *Publications of the Astronomical Society of the Pacific* 101, 616, [doi:10.1086/132477](https://doi.org/10.1086/132477).
-110. <a id="ref-efron1975"></a>B. Efron and C. Morris (1975), "Data analysis using Stein's estimator and its generalizations", *Journal of the American Statistical Association* 70, 311-319, [doi:10.1080/01621459.1975.10479864](https://doi.org/10.1080/01621459.1975.10479864).
-111. <a id="ref-astrocore-starcolour-_true_colours"></a>Code: [`astrocore/starcolour.py, _true_colours`](https://github.com/mayersjd/AstroProc/blob/45b881623648b032fa615e98eb13fbdf4f24a18d/_tools/astrocore/astrocore/starcolour.py#L242). Tests: [`astrocore/tests/test_finish_clean.py, test_faint_stars_keep_their_real_colour`](https://github.com/mayersjd/AstroProc/blob/45b881623648b032fa615e98eb13fbdf4f24a18d/_tools/astrocore/tests/test_finish_clean.py#L360) and [`test_a_star_too_noisy_to_tell_stays_near_white`](https://github.com/mayersjd/AstroProc/blob/45b881623648b032fa615e98eb13fbdf4f24a18d/_tools/astrocore/tests/test_finish_clean.py#L394).
-112. <a id="ref-astrocore-starcolour-measure_stars"></a>Code: [`astrocore/starcolour.py, measure_stars`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/astrocore/starcolour.py#L142) and [`_glow`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/astrocore/starcolour.py#L125); [`astrocore/stars.py, _split_patches`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/astrocore/stars.py#L114). Tests: [`astrocore/tests/test_finish_clean.py, test_stars_past_three_thousand_get_their_colour`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/tests/test_finish_clean.py#L270), [`test_a_star_beside_a_brighter_one_gets_its_colour`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/tests/test_finish_clean.py#L289) and [`test_an_out_of_focus_star_stays_one`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/tests/test_finish_clean.py#L301).
-113. <a id="ref-bertin1996"></a>E. Bertin and S. Arnouts (1996), "SExtractor: Software for source extraction", *Astronomy and Astrophysics Supplement Series* 117, 393-404, [doi:10.1051/aas:1996164](https://doi.org/10.1051/aas:1996164).
-114. <a id="ref-openngc"></a>M. Verga, *OpenNGC*, a database of NGC and IC objects, CC BY-SA 4.0, [github.com/mattiaverga/OpenNGC](https://github.com/mattiaverga/OpenNGC). Credited in [`DATA-CREDITS.md`](../../DATA-CREDITS.md).
-115. <a id="ref-astrocore-chart-draw_chart"></a>Code: [`astrocore/chart.py, draw_chart`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/chart.py#L154) and [`wcs_header`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/chart.py#L231). Test: [`astrocore/tests/test_photometric_finish.py, test_chart_and_wcs`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_photometric_finish.py#L102).
-116. <a id="ref-greisen2002"></a>E. W. Greisen and M. R. Calabretta (2002), "Representations of world coordinates in FITS", *Astronomy & Astrophysics* 395, 1061-1075, [doi:10.1051/0004-6361:20021326](https://doi.org/10.1051/0004-6361:20021326).
-117. <a id="ref-astrocore-health-night_findings"></a>Code: [`astrocore/health.py, night_findings`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/health.py#L198) and [`drift_findings`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/health.py#L337). Tests: [`astrocore/tests/test_health.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_health.py).
-118. <a id="ref-deepskyproc-synthetic_check-26"></a>Test: [`deepskyproc/tests/synthetic_check.py, the drift found`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L443-L444).
-119. <a id="ref-andrews1993"></a>D. W. K. Andrews (1993), "Tests for parameter instability and structural change with unknown change point", *Econometrica* 61(4), 821-856, [doi:10.2307/2951764](https://doi.org/10.2307/2951764).
-120. <a id="ref-fisher1921"></a>R. A. Fisher (1921), "On the "probable error" of a coefficient of correlation deduced from a small sample", *Metron* 1, 3-32, [hdl.handle.net/2440/15169](https://hdl.handle.net/2440/15169).
-121. <a id="ref-astrocore-focus-step"></a>Code: [`astrocore/focus.py, step`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/astrocore/focus.py#L76), [`_trend`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/astrocore/focus.py#L63) and [`analyse`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/astrocore/focus.py#L197); [`astrocore/health.py, _night_trends`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/astrocore/health.py#L638). Tests: [`astrocore/tests/test_focus.py, test_a_jump_is_not_a_drift`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L75), [`test_a_drift_with_a_jump_keeps_its_rate`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L85), [`test_scatter_in_a_short_group_is_neither_a_jump_nor_a_drift`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L110), [`test_a_clear_change_shows_in_a_short_group`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L119) and [`test_health_marks_the_haze`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L141).
-122. <a id="ref-astrocore-advisor-sub_length"></a>Code: [`astrocore/advisor.py, sub_length`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L195). Tests: [`astrocore/tests/test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_advisor.py).
-123. <a id="ref-howell2006-ch4"></a>S. B. Howell (2006), *Handbook of CCD Astronomy*, 2nd edition, Cambridge University Press: chapter 4, the CCD equation.
-124. <a id="ref-astrocore-advisor-sampling"></a>Code: [`astrocore/advisor.py, sampling`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L136).
-125. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
-126. <a id="ref-astrocore-advisor-soft"></a>Code: [`astrocore/advisor.py, sampling`](https://github.com/mayersjd/AstroProc/blob/d04baa39feef86d0e8bdc2da3b868f142111da76/_tools/astrocore/astrocore/advisor.py#L137) and [`_soft_advice`](https://github.com/mayersjd/AstroProc/blob/d04baa39feef86d0e8bdc2da3b868f142111da76/_tools/astrocore/astrocore/advisor.py#L175). Tests: [`astrocore/tests/test_advisor.py, test_soft_stars_are_not_a_sampling_problem`](https://github.com/mayersjd/AstroProc/blob/d04baa39feef86d0e8bdc2da3b868f142111da76/_tools/astrocore/tests/test_advisor.py#L37) and [`test_night_report_names_the_focus`](https://github.com/mayersjd/AstroProc/blob/d04baa39feef86d0e8bdc2da3b868f142111da76/_tools/astrocore/tests/test_advisor.py#L54).
-127. <a id="ref-deepskyproc-synthetic_check-27"></a>Test: [`deepskyproc/tests/synthetic_check.py, the sub-length advice`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L451-L452).
-128. <a id="ref-astrocore-flatness-measure"></a>Code: [`astrocore/flatness.py, measure`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L151), [`fit`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L61) and [`_patterns`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L86). Tests: [`astrocore/tests/test_flatness.py`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/tests/test_flatness.py).
-129. <a id="ref-astrocore-flatness-corners"></a>Code: [`astrocore/flatness.py, heat_map`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L187) and [`corners`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L248). Test: [`astrocore/tests/test_flatness.py, test_report_writes_pictures_and_json`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/tests/test_flatness.py#L66).
-130. <a id="ref-astrocore-history-drift"></a>Code: [`astrocore/history.py, drift`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/history.py#L255). Tests: [`astrocore/tests/test_history.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_history.py).
+103. <a id="ref-ghs-primer"></a>D. Payne and M. Cranfield, *Generalised Hyperbolic Stretch script primer*, [ghsastro.co.uk/doc/scripts/GeneralisedHyperbolicStretch/GeneralisedHyperbolicStretch.html](https://www.ghsastro.co.uk/doc/scripts/GeneralisedHyperbolicStretch/GeneralisedHyperbolicStretch.html).
+104. <a id="ref-astrocore-finish-stretch_methods"></a>Code: [`astrocore/finish.py, ghs_base`](https://github.com/mayersjd/AstroProc/blob/09bdef93928bab5c4b2a01875cbd4439042c159b/_tools/astrocore/astrocore/finish.py#L1490), [`ghs_curve`](https://github.com/mayersjd/AstroProc/blob/09bdef93928bab5c4b2a01875cbd4439042c159b/_tools/astrocore/astrocore/finish.py#L1508), [`stretch_ghs`](https://github.com/mayersjd/AstroProc/blob/09bdef93928bab5c4b2a01875cbd4439042c159b/_tools/astrocore/astrocore/finish.py#L1541) and [`stretch_arcsinh`](https://github.com/mayersjd/AstroProc/blob/09bdef93928bab5c4b2a01875cbd4439042c159b/_tools/astrocore/astrocore/finish.py#L1469). Tests: [`astrocore/tests/test_stretch_methods.py`](https://github.com/mayersjd/AstroProc/blob/09bdef93928bab5c4b2a01875cbd4439042c159b/_tools/astrocore/tests/test_stretch_methods.py).
+105. <a id="ref-astrocore-finish-hdr_compress"></a>Code: [`astrocore/finish.py, hdr_compress`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/finish.py#L1060).
+106. <a id="ref-astrocore-render-mtf"></a>Code: [`astrocore/render.py, mtf`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/render.py#L248-L250).
+107. <a id="ref-astrocore-starcolour-recolour_stars"></a>Code: [`astrocore/starcolour.py, recolour_stars`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/starcolour.py#L217) and [`temperature_from_index`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/starcolour.py#L94).
+108. <a id="ref-wyman2013"></a>C. Wyman, P.-P. Sloan and P. Shirley (2013), "Simple analytic approximations to the CIE XYZ color matching functions", *Journal of Computer Graphics Techniques* 2(2), 1-11, [jcgt.org](https://jcgt.org/published/0002/02/01/).
+109. <a id="ref-iec61966"></a>International Electrotechnical Commission (1999), IEC 61966-2-1, *Default RGB colour space: sRGB*.
+110. <a id="ref-deepskyproc-synthetic_check-25"></a>Test: [`deepskyproc/tests/synthetic_check.py, the star temperatures`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L611-L613).
+111. <a id="ref-howell1989"></a>S. B. Howell (1989), "Two-dimensional aperture photometry: Signal-to-noise ratio of point-source observations and optimal data-extraction techniques", *Publications of the Astronomical Society of the Pacific* 101, 616, [doi:10.1086/132477](https://doi.org/10.1086/132477).
+112. <a id="ref-efron1975"></a>B. Efron and C. Morris (1975), "Data analysis using Stein's estimator and its generalizations", *Journal of the American Statistical Association* 70, 311-319, [doi:10.1080/01621459.1975.10479864](https://doi.org/10.1080/01621459.1975.10479864).
+113. <a id="ref-astrocore-starcolour-_true_colours"></a>Code: [`astrocore/starcolour.py, _true_colours`](https://github.com/mayersjd/AstroProc/blob/45b881623648b032fa615e98eb13fbdf4f24a18d/_tools/astrocore/astrocore/starcolour.py#L242). Tests: [`astrocore/tests/test_finish_clean.py, test_faint_stars_keep_their_real_colour`](https://github.com/mayersjd/AstroProc/blob/45b881623648b032fa615e98eb13fbdf4f24a18d/_tools/astrocore/tests/test_finish_clean.py#L360) and [`test_a_star_too_noisy_to_tell_stays_near_white`](https://github.com/mayersjd/AstroProc/blob/45b881623648b032fa615e98eb13fbdf4f24a18d/_tools/astrocore/tests/test_finish_clean.py#L394).
+114. <a id="ref-astrocore-starcolour-measure_stars"></a>Code: [`astrocore/starcolour.py, measure_stars`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/astrocore/starcolour.py#L142) and [`_glow`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/astrocore/starcolour.py#L125); [`astrocore/stars.py, _split_patches`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/astrocore/stars.py#L114). Tests: [`astrocore/tests/test_finish_clean.py, test_stars_past_three_thousand_get_their_colour`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/tests/test_finish_clean.py#L270), [`test_a_star_beside_a_brighter_one_gets_its_colour`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/tests/test_finish_clean.py#L289) and [`test_an_out_of_focus_star_stays_one`](https://github.com/mayersjd/AstroProc/blob/855a30f23abfbcf9951c54f61289b758d3427ec5/_tools/astrocore/tests/test_finish_clean.py#L301).
+115. <a id="ref-bertin1996"></a>E. Bertin and S. Arnouts (1996), "SExtractor: Software for source extraction", *Astronomy and Astrophysics Supplement Series* 117, 393-404, [doi:10.1051/aas:1996164](https://doi.org/10.1051/aas:1996164).
+116. <a id="ref-openngc"></a>M. Verga, *OpenNGC*, a database of NGC and IC objects, CC BY-SA 4.0, [github.com/mattiaverga/OpenNGC](https://github.com/mattiaverga/OpenNGC). Credited in [`DATA-CREDITS.md`](../../DATA-CREDITS.md).
+117. <a id="ref-astrocore-chart-draw_chart"></a>Code: [`astrocore/chart.py, draw_chart`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/chart.py#L154) and [`wcs_header`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/chart.py#L231). Test: [`astrocore/tests/test_photometric_finish.py, test_chart_and_wcs`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_photometric_finish.py#L102).
+118. <a id="ref-greisen2002"></a>E. W. Greisen and M. R. Calabretta (2002), "Representations of world coordinates in FITS", *Astronomy & Astrophysics* 395, 1061-1075, [doi:10.1051/0004-6361:20021326](https://doi.org/10.1051/0004-6361:20021326).
+119. <a id="ref-astrocore-health-night_findings"></a>Code: [`astrocore/health.py, night_findings`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/health.py#L198) and [`drift_findings`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/health.py#L337). Tests: [`astrocore/tests/test_health.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_health.py).
+120. <a id="ref-deepskyproc-synthetic_check-26"></a>Test: [`deepskyproc/tests/synthetic_check.py, the drift found`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L443-L444).
+121. <a id="ref-andrews1993"></a>D. W. K. Andrews (1993), "Tests for parameter instability and structural change with unknown change point", *Econometrica* 61(4), 821-856, [doi:10.2307/2951764](https://doi.org/10.2307/2951764).
+122. <a id="ref-fisher1921"></a>R. A. Fisher (1921), "On the "probable error" of a coefficient of correlation deduced from a small sample", *Metron* 1, 3-32, [hdl.handle.net/2440/15169](https://hdl.handle.net/2440/15169).
+123. <a id="ref-astrocore-focus-step"></a>Code: [`astrocore/focus.py, step`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/astrocore/focus.py#L76), [`_trend`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/astrocore/focus.py#L63) and [`analyse`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/astrocore/focus.py#L197); [`astrocore/health.py, _night_trends`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/astrocore/health.py#L638). Tests: [`astrocore/tests/test_focus.py, test_a_jump_is_not_a_drift`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L75), [`test_a_drift_with_a_jump_keeps_its_rate`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L85), [`test_scatter_in_a_short_group_is_neither_a_jump_nor_a_drift`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L110), [`test_a_clear_change_shows_in_a_short_group`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L119) and [`test_health_marks_the_haze`](https://github.com/mayersjd/AstroProc/blob/6e53fd0f64c0355bbdcea84ffdccd13ae79bc4d7/_tools/astrocore/tests/test_focus.py#L141).
+124. <a id="ref-astrocore-advisor-sub_length"></a>Code: [`astrocore/advisor.py, sub_length`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L195). Tests: [`astrocore/tests/test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_advisor.py).
+125. <a id="ref-howell2006-ch4"></a>S. B. Howell (2006), *Handbook of CCD Astronomy*, 2nd edition, Cambridge University Press: chapter 4, the CCD equation.
+126. <a id="ref-astrocore-advisor-sampling"></a>Code: [`astrocore/advisor.py, sampling`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/advisor.py#L136).
+127. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
+128. <a id="ref-astrocore-advisor-soft"></a>Code: [`astrocore/advisor.py, sampling`](https://github.com/mayersjd/AstroProc/blob/d04baa39feef86d0e8bdc2da3b868f142111da76/_tools/astrocore/astrocore/advisor.py#L137) and [`_soft_advice`](https://github.com/mayersjd/AstroProc/blob/d04baa39feef86d0e8bdc2da3b868f142111da76/_tools/astrocore/astrocore/advisor.py#L175). Tests: [`astrocore/tests/test_advisor.py, test_soft_stars_are_not_a_sampling_problem`](https://github.com/mayersjd/AstroProc/blob/d04baa39feef86d0e8bdc2da3b868f142111da76/_tools/astrocore/tests/test_advisor.py#L37) and [`test_night_report_names_the_focus`](https://github.com/mayersjd/AstroProc/blob/d04baa39feef86d0e8bdc2da3b868f142111da76/_tools/astrocore/tests/test_advisor.py#L54).
+129. <a id="ref-deepskyproc-synthetic_check-27"></a>Test: [`deepskyproc/tests/synthetic_check.py, the sub-length advice`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/deepskyproc/tests/synthetic_check.py#L451-L452).
+130. <a id="ref-astrocore-flatness-measure"></a>Code: [`astrocore/flatness.py, measure`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L151), [`fit`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L61) and [`_patterns`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L86). Tests: [`astrocore/tests/test_flatness.py`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/tests/test_flatness.py).
+131. <a id="ref-astrocore-flatness-corners"></a>Code: [`astrocore/flatness.py, heat_map`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L187) and [`corners`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/astrocore/flatness.py#L248). Test: [`astrocore/tests/test_flatness.py, test_report_writes_pictures_and_json`](https://github.com/mayersjd/AstroProc/blob/b84c9ed25e5857d60e175927210dc273114978ea/_tools/astrocore/tests/test_flatness.py#L66).
+132. <a id="ref-astrocore-history-drift"></a>Code: [`astrocore/history.py, drift`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/astrocore/history.py#L255). Tests: [`astrocore/tests/test_history.py`](https://github.com/mayersjd/AstroProc/blob/9fbb4d0d11ed259ec01095940d77b627f7d341df/_tools/astrocore/tests/test_history.py).

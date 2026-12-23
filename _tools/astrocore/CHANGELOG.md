@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.45.0
+
+- **Two more stretches for the finished pictures** (#206): `finish.stretch_method` takes `ghs` (the generalised hyperbolic stretch: its contrast greatest at the sky, its shape set by `finish.ghs_b`, with `finish.ghs_lp` and `finish.ghs_hp` keeping the shadows or the star cores straight) and `arcsinh` (the asinh curve alone, keeping every pixel's colour ratios), next to the default `natural`. `finish.stretch` still sets how bright the sky comes out. The finish report gives each look's parameters (D, b, SP, LP and HP, or beta). Results are unchanged unless `finish.stretch_method` is set.
+
 ## 1.44.0
 
 - **Two more ways to reject outliers when stacking** (#204): `stack.rejection` takes `winsorized` (Winsorized sigma clipping: three more passes over the frames find a centre and spread that satellite trails and hot pixels can't pull, memory as before) and `esd` (the generalized extreme studentized deviate test on each pixel's values, which finds several outliers in one pixel; every frame's values are held for a band of rows at a time, so the frames are read once per band), and `auto` (ESD up to 20 frames, Winsorized above). The default stays `sigma`, today's leave-one-out sigma clipping, and its stacks are unchanged. Bayer drizzle keeps `sigma` and says so. The group's `report.json` names the method under `rejection`. Results are unchanged unless `stack.rejection` is set.
