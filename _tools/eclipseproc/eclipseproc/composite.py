@@ -639,14 +639,11 @@ def _eclipse_timeline(cs, partial, rep, rows, session_out, site, totality):
     return clock_note, clock_span, contacts, etype, lc, offset, ring_rep, seg_after, seg_before, site, site_ignored, summ
 
 
-def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
-    """Step 2: the phases' target times (camera clock) and the frames grouped round them."""
-    from .hdr import _f
-    # ---- 2. target times (camera clock)
-    n = int(cs["phases"])
+def _phase_targets(cs: dict, n: int, partial_centre: bool, seg_before, seg_after) -> list:
+    """The phases' target times (camera clock), spread over the stretch before the centre and the
+    one after it; greatest eclipse last when it is a partial eclipse's centre."""
     nb, na = n // 2, n - n // 2
     f0, f1 = cs["sample_points"]
-    partial_centre = etype == "partial" and cs["centre"] != "none"
     fb, fa = np.linspace(f0, f1, nb), np.linspace(1 - f1, 1 - f0, na)
     if partial_centre:                       # greatest eclipse is the centre: phases evenly up to it
         fb, fa = np.linspace(f0, 1, nb + 1)[:-1], np.linspace(0, 1 - f0, na + 1)[1:]
@@ -654,24 +651,44 @@ def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
               [seg_after[0] + (seg_after[1] - seg_after[0]) * f for f in fa]
     if partial_centre:
         targets.append(seg_before[1])        # index n: greatest eclipse
+    return targets
+
+
+def _phase_frames(partial: list[dict], t, cs: dict, _f) -> tuple[list[dict], int]:
+    """The frames to stack for the phase at time t: those within the stacking window, a wider one
+    in faint stretches (thin cloud). Returns them and 1 when the window was widened, else 0."""
+    near = sorted(partial, key=lambda r: abs((r["_cam"] - t).total_seconds()))
+    win_s, nmax = float(cs["stack_window_s"]), int(cs["max_frames"])
+    snr = [_f(r.get("peak_snr"), float("nan")) for r in near[:nmax]]
+    snr = [x for x in snr if not math.isnan(x)]
+    widened = 0
+    if snr and float(np.median(snr)) < 10:                # thin cloud: stack more frames
+        win_s, nmax = win_s * 2.5, int(nmax * 2.5)
+        widened = 1
+    win = dt.timedelta(seconds=win_s / 2)
+    g = [r for r in near if abs(r["_cam"] - t) <= win][:nmax]
+    if len(g) < 2:
+        # too few frames in the window: the nearest few, but only those within twice the window
+        # of the nearest one (a burst, or one frame shot alone), never frames minutes apart,
+        # whose Moons differ (stacked, the crescent smears and the Moon's edge isn't found)
+        g = [r for r in near[:3] if abs(r["_cam"] - near[0]["_cam"]) <= 2 * win]
+    return g, widened
+
+
+def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
+    """Step 2: the phases' target times (camera clock) and the frames grouped round them."""
+    from .hdr import _f
+    # ---- 2. target times (camera clock)
+    n = int(cs["phases"])
+    nb = n // 2
+    partial_centre = etype == "partial" and cs["centre"] != "none"
+    targets = _phase_targets(cs, n, partial_centre, seg_before, seg_after)
     cam_lo, cam_hi = partial[0]["_cam"], partial[-1]["_cam"]
     targets = [min(max(t, cam_lo), cam_hi) for t in targets]
     groups, widened = [], 0
     for t in targets:
-        near = sorted(partial, key=lambda r: abs((r["_cam"] - t).total_seconds()))
-        win_s, nmax = float(cs["stack_window_s"]), int(cs["max_frames"])
-        snr = [_f(r.get("peak_snr"), float("nan")) for r in near[:nmax]]
-        snr = [x for x in snr if not math.isnan(x)]
-        if snr and float(np.median(snr)) < 10:                # thin cloud: stack more frames
-            win_s, nmax = win_s * 2.5, int(nmax * 2.5)
-            widened += 1
-        win = dt.timedelta(seconds=win_s / 2)
-        g = [r for r in near if abs(r["_cam"] - t) <= win][:nmax]
-        if len(g) < 2:
-            # too few frames in the window: the nearest few, but only those within twice the window
-            # of the nearest one (a burst, or one frame shot alone), never frames minutes apart,
-            # whose Moons differ (stacked, the crescent smears and the Moon's edge isn't found)
-            g = [r for r in near[:3] if abs(r["_cam"] - near[0]["_cam"]) <= 2 * win]
+        g, wide = _phase_frames(partial, t, cs, _f)
+        widened += wide
         if any({r["path"] for r in g} == {r["path"] for r in h} for h in groups):
             g = []                                              # the same burst as an earlier phase: once only
         groups.append(g)
@@ -685,9 +702,10 @@ def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
     return groups, n, nb
 
 
-def _stack_phases(cal, cs, groups, lc, offset, partial, rep, site, summ):
-    """Step 3: the Sun's radius, then each phase stacked and its Sun and Moon fitted."""
-    # ---- 3. the Sun's radius, then stack each phase
+def _sun_radius(cal, lc: dict, partial: list[dict], site, summ: dict) -> tuple[float, float | None]:
+    """The Sun's radius (full resolution, half-size pixels) measured from the partial frames, from a
+    first guess: the inventory's Moon size over the Moon/Sun ratio at greatest eclipse, else its Sun
+    size, else a fraction of the frame. Returns it and that ratio (None without a site)."""
     r_moon_full = (summ.get("plate_scale") or {}).get("moon_radius_px")
     ratio_ms = None
     if site:
@@ -696,7 +714,31 @@ def _stack_phases(cal, cs, groups, lc, offset, partial, rep, site, summ):
     r_sun_full = (summ.get("plate_scale") or {}).get("sun_radius_px")     # measured in the inventory
     r_prior = (float(r_moon_full) / (ratio_ms or 1.05) / 2) if r_moon_full else (
         float(r_sun_full) / 2 if r_sun_full else min(int(partial[0].get("height", 0) or 3000), 3000) / 7)
-    r_sun = _measure_radius(partial, cal, r_prior) or r_prior
+    return _measure_radius(partial, cal, r_prior) or r_prior, ratio_ms
+
+
+def _phase_entry(res: dict, site, offset, rep) -> dict:
+    """A stacked phase with its Sun and Moon fit; a Moon edge far from where the ephemeris puts it
+    (noise on a nearly full disc) is dropped."""
+    fit = res["fit"]
+    if site and fit.get("moon"):
+        # a Moon edge far from where the ephemeris puts it is noise on a nearly full disc
+        c = ephem.circumstances(_as_utc(res["cam_time"], offset), site["lat"], site["lon"], site["h"])
+        s_, m_ = fit["sun"], fit["moon"]
+        sep = math.hypot(m_["cx"] - s_["cx"], m_["cy"] - s_["cy"]) / s_["r"]
+        if abs(sep - c["sep_deg"] / c["sd_sun_deg"]) > 0.08:
+            rep.info(f"phase {res['idx'] + 1}: Moon edge fit disagrees with the ephemeris; ignored")
+            fit["moon"] = None
+    s, m = fit["sun"], fit.get("moon")
+    return {"idx": res["idx"], "cam_time": res["cam_time"], "frames": res["frames"], "fit": fit, "stack": res["stack"],
+            "moon_vec": (m["cx"] - s["cx"], m["cy"] - s["cy"]) if m else None,
+            "sep_rs": (math.hypot(m["cx"] - s["cx"], m["cy"] - s["cy"]) / s["r"]) if m else None}
+
+
+def _stack_phases(cal, cs, groups, lc, offset, partial, rep, site, summ):
+    """Step 3: the Sun's radius, then each phase stacked and its Sun and Moon fitted."""
+    # ---- 3. the Sun's radius, then stack each phase
+    r_sun, ratio_ms = _sun_radius(cal, lc, partial, site, summ)
     rep.info(f"the Sun's radius: {r_sun * 2:.1f} px (full resolution)")
     half = int(math.ceil(1.12 * r_sun))
     jobs = []
@@ -720,20 +762,7 @@ def _stack_phases(cal, cs, groups, lc, offset, partial, rep, site, summ):
         if not res["ok"]:
             rep.warning(f"phase {res['idx'] + 1}: no usable frames near the chosen time; skipped")
             continue
-        fit = res["fit"]
-        if site and fit.get("moon"):
-            # a Moon edge far from where the ephemeris puts it is noise on a nearly full disc
-            c = ephem.circumstances(_as_utc(res["cam_time"], offset), site["lat"], site["lon"], site["h"])
-            s_, m_ = fit["sun"], fit["moon"]
-            sep = math.hypot(m_["cx"] - s_["cx"], m_["cy"] - s_["cy"]) / s_["r"]
-            if abs(sep - c["sep_deg"] / c["sd_sun_deg"]) > 0.08:
-                rep.info(f"phase {res['idx'] + 1}: Moon edge fit disagrees with the ephemeris; ignored")
-                fit["moon"] = None
-        s, m = fit["sun"], fit.get("moon")
-        p = {"idx": res["idx"], "cam_time": res["cam_time"], "frames": res["frames"], "fit": fit, "stack": res["stack"],
-             "moon_vec": (m["cx"] - s["cx"], m["cy"] - s["cy"]) if m else None,
-             "sep_rs": (math.hypot(m["cx"] - s["cx"], m["cy"] - s["cy"]) / s["r"]) if m else None}
-        phases.append(p)
+        phases.append(_phase_entry(res, site, offset, rep))
     return phases, r_sun, ratio_ms
 
 
@@ -776,6 +805,47 @@ def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_ou
     return cam, clock, mode, offset
 
 
+def _corona_centre(hdr_dir: Path, cam, contacts: dict, cs: dict, mode, ratio_ms, site) -> dict:
+    """The HDR stage's natural corona as the centre, its edge faded on a circle so it doesn't end in a
+    rectangle, turned for mid-totality."""
+    hrep = json.loads((hdr_dir / "report.json").read_text(encoding="utf-8"))
+    geo = hrep["geometry"]
+    crop = hrep.get("outputs", {}).get("crop") or [0, 0, 0, 0]
+    img = cvfiles.imread(hdr_dir / "corona_natural_black-moon.tif")
+    if img is None:
+        raise OSError("corona_natural_black-moon.tif not found")
+    img = img[..., ::-1].astype(np.float32) / 65535.0
+    cx, cy = geo["moon_mid"][0] - crop[2], geo["moon_mid"][1] - crop[0]
+    r_sun_cor = geo["r_moon"] / (ratio_ms or 1.05)
+    t_mid = (contacts["C2"] + (contacts["C3"] - contacts["C2"]) / 2) if site else None
+    q_mid = ephem.circumstances(t_mid, site["lat"], site["lon"], site["h"])["parallactic_deg"] if site else 0.0
+    # soft circular edge, so the corona fades out instead of ending in a rectangle
+    fade_r = float(cs["corona_clearance"]) * r_sun_cor
+    yy_, xx_ = np.indices(img.shape[:2], dtype=np.float32)
+    rr_ = np.hypot(xx_ - cx, yy_ - cy) / fade_r
+    img *= np.clip((1.0 - rr_) / 0.25, 0, 1)[..., None] ** 1.5
+    del yy_, xx_, rr_
+    return {"img": img, "centre": (cx, cy), "r_sun": r_sun_cor, "kind": "corona", "label": None,
+            "mat": display_matrix(cam, t_mid, mode, q_mid), "t_utc": t_mid}
+
+
+def _ring_centre(rdir, ring_rep, cam, clock: dict, mode, offset, site) -> dict:
+    """The ring stage's ring of fire as the centre, labelled with its time."""
+    if ring_rep is None or rdir is None:
+        raise OSError("no ring stage result (run the hdr stage)")
+    img = cvfiles.imread(rdir / "ring_natural.tif")
+    if img is None:
+        raise OSError("ring_natural.tif not found")
+    img = img[..., ::-1].astype(np.float32) / 65535.0
+    g = ring_rep["geometry"]
+    t_cam = _cam_time(ring_rep["ring"]["cam_time"])
+    t_r = _as_utc(t_cam, offset) if site else None
+    q_r = ephem.circumstances(t_r, site["lat"], site["lon"], site["h"])["parallactic_deg"] if site else 0.0
+    lab = ((t_r + dt.timedelta(hours=clock.get("assumed_zone_hours", 0))) if site else t_cam).strftime("%H:%M")
+    return {"img": img, "centre": (g["sun"][0], g["sun"][1]), "r_sun": g["sun"][2], "kind": "ring",
+            "label": lab, "mat": display_matrix(cam, t_r, mode, q_r), "t_utc": t_r}
+
+
 def _centre_image(cam, clock, contacts, cs, etype, mode, n, offset, phases, ratio_ms, rep, ring_rep, session_out,
                   site):
     """Step 6: the centre image: the HDR corona (total), the ring of fire (annular) or greatest eclipse
@@ -786,45 +856,14 @@ def _centre_image(cam, clock, contacts, cs, etype, mode, n, offset, phases, rati
     want_centre = cs["centre"] in ("auto", "corona")
     if want_centre and etype == "total" and hdr_dir is not None:
         try:
-            hrep = json.loads((hdr_dir / "report.json").read_text(encoding="utf-8"))
-            geo = hrep["geometry"]
-            crop = hrep.get("outputs", {}).get("crop") or [0, 0, 0, 0]
-            img = cvfiles.imread(hdr_dir / "corona_natural_black-moon.tif")
-            if img is None:
-                raise OSError("corona_natural_black-moon.tif not found")
-            img = img[..., ::-1].astype(np.float32) / 65535.0
-            cx, cy = geo["moon_mid"][0] - crop[2], geo["moon_mid"][1] - crop[0]
-            r_sun_cor = geo["r_moon"] / (ratio_ms or 1.05)
-            t_mid = (contacts["C2"] + (contacts["C3"] - contacts["C2"]) / 2) if site else None
-            q_mid = ephem.circumstances(t_mid, site["lat"], site["lon"], site["h"])["parallactic_deg"] if site else 0.0
-            # soft circular edge, so the corona fades out instead of ending in a rectangle
-            fade_r = float(cs["corona_clearance"]) * r_sun_cor
-            yy_, xx_ = np.indices(img.shape[:2], dtype=np.float32)
-            rr_ = np.hypot(xx_ - cx, yy_ - cy) / fade_r
-            img *= np.clip((1.0 - rr_) / 0.25, 0, 1)[..., None] ** 1.5
-            del yy_, xx_, rr_
-            corona = {"img": img, "centre": (cx, cy), "r_sun": r_sun_cor, "kind": "corona", "label": None,
-                      "mat": display_matrix(cam, t_mid, mode, q_mid), "t_utc": t_mid}
+            corona = _corona_centre(hdr_dir, cam, contacts, cs, mode, ratio_ms, site)
         except (OSError, KeyError, ValueError, TypeError) as e:
             rep.warning(f"composite: HDR corona not usable ({e}); leaving the centre empty")
     elif want_centre and etype == "total":
         rep.warning("composite: no HDR result found; run the hdr stage for the corona in the centre")
     elif want_centre and etype == "annular":
-        rdir = resolve_ring(session_out)
         try:
-            if ring_rep is None or rdir is None:
-                raise OSError("no ring stage result (run the hdr stage)")
-            img = cvfiles.imread(rdir / "ring_natural.tif")
-            if img is None:
-                raise OSError("ring_natural.tif not found")
-            img = img[..., ::-1].astype(np.float32) / 65535.0
-            g = ring_rep["geometry"]
-            t_cam = _cam_time(ring_rep["ring"]["cam_time"])
-            t_r = _as_utc(t_cam, offset) if site else None
-            q_r = ephem.circumstances(t_r, site["lat"], site["lon"], site["h"])["parallactic_deg"] if site else 0.0
-            lab = ((t_r + dt.timedelta(hours=clock.get("assumed_zone_hours", 0))) if site else t_cam).strftime("%H:%M")
-            corona = {"img": img, "centre": (g["sun"][0], g["sun"][1]), "r_sun": g["sun"][2], "kind": "ring",
-                      "label": lab, "mat": display_matrix(cam, t_r, mode, q_r), "t_utc": t_r}
+            corona = _ring_centre(resolve_ring(session_out), ring_rep, cam, clock, mode, offset, site)
         except (OSError, KeyError, ValueError, TypeError) as e:
             rep.warning(f"composite: ring of fire not usable ({e}); leaving the centre empty")
     elif want_centre and etype == "partial":
@@ -945,6 +984,65 @@ def _layouts(R, corona, cs, nb, out, phases, rep, site):
     return files, layouts_done
 
 
+def _site_of(gen: dict, rep):
+    """The observing site from the general settings, or None (with a warning on what that loses)."""
+    if gen.get("site_lat") is not None and gen.get("site_lon") is not None:
+        return {"lat": float(gen["site_lat"]), "lon": float(gen["site_lon"]), "h": float(gen.get("site_height_m") or 0.0)}
+    rep.warning("composite: no observing site set (general.site_lat / site_lon); the Sun's sky track, "
+                "the camera clock check and zenith-up orientation are not available")
+    return None
+
+
+def _phase_files(p: dict, cam, mode, colour, local_t, out: Path, cs: dict) -> None:
+    """A phase's image, oriented for the display and labelled with its local time, written alone
+    (TIFF and JPEG) in composite/phases."""
+    from .render import write_jpeg, write_tiff16
+    p["img"] = _phase_image(p["stack"], p["fit"], colour)
+    p["mat"] = display_matrix(cam, p.get("t_utc"), mode, p.get("q", 0.0))
+    p["label"] = local_t.strftime("%H:%M")
+    hh = p["img"].shape[0] // 2
+    o = np.zeros_like(p["img"])
+    _place(o, p["img"], (p["fit"]["sun"]["cx"], p["fit"]["sun"]["cy"]), (hh, hh), p["mat"], 1.0)
+    base = out / "phases" / f"phase_{p['idx'] + 1:02d}_{local_t.strftime('%H%M%S')}"
+    write_tiff16(base.with_suffix(".tif"), o)
+    write_jpeg(base.with_suffix(".jpg"), o, cs["jpeg_quality"])
+    p["file"] = str(base.with_suffix(".tif"))
+
+
+def _phase_report(p: dict, local_t, site) -> dict:
+    """A phase's line in report.json."""
+    f = p["fit"]
+    d = {"phase": p["idx"] + 1, "frames": p["frames"], "camera_time": p["cam_time"].isoformat(timespec="seconds"),
+         "local_time": local_t.isoformat(timespec="seconds"), "file": p.get("file"),
+         "sun_px": [round(f["sun"]["cx"], 2), round(f["sun"]["cy"], 2), round(f["sun"]["r"], 2)],
+         "moon_px": [round(f["moon"]["cx"], 2), round(f["moon"]["cy"], 2), round(f["moon"]["r"], 2)] if f.get("moon") else None,
+         "lit_snr": round(f.get("lit_snr", 0), 1), "clock_outlier": bool(p.get("clock_outlier", False))}
+    if site:
+        d.update(utc=p["t_utc"].isoformat(timespec="seconds"), sun_alt=round(p["alt"], 2), sun_az=round(p["az"], 2),
+                 separation_measured=None if p["sep_rs"] is None else round(p["sep_rs"], 4),
+                 separation_ephemeris=round(p["sep_model"], 4), position_angle_sky=round(p["pa_sky"], 2),
+                 parallactic_angle=round(p["q"], 2))
+    return d
+
+
+def _timed(rows: list[dict], cls: str) -> list[dict]:
+    """The manifest's frames of one class with a camera time, in time order (each row gets its
+    camera time as "_cam")."""
+    for r in rows:
+        r["_cam"] = _cam_time(r.get("timestamp", ""))
+    return sorted((r for r in rows if r.get("cls") == cls and r["_cam"] is not None), key=lambda r: r["_cam"])
+
+
+def _eclipse_report(contacts: dict, lc, cam) -> dict:
+    """The report's contact times, greatest eclipse and camera angle."""
+    return {"contacts_utc": {k: (v.isoformat(timespec="seconds") if v else None) for k, v in contacts.items()},
+            "greatest_eclipse": None if not lc or not lc["max"] else
+            {"utc": lc["max"].isoformat(timespec="seconds"), "magnitude": round(lc["magnitude"], 4),
+             "obscuration": round(lc["obscuration"], 4)},
+            "camera_angle": None if cam is None else {**{k: v for k, v in cam.items() if k != "t0"},
+                                                     "t0": cam["t0"].isoformat()}}
+
+
 def run_composite(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
     from .hdr import read_rows
     rep = reporter or Reporter("eclipseproc")
@@ -952,10 +1050,7 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
     out = session_out / "composite"
     (out / "phases").mkdir(parents=True, exist_ok=True)
     rows = read_rows(session_out / "manifest.csv")
-    for r in rows:
-        r["_cam"] = _cam_time(r.get("timestamp", ""))
-    partial = sorted((r for r in rows if r.get("cls") == "partial" and r["_cam"] is not None), key=lambda r: r["_cam"])
-    totality = sorted((r for r in rows if r.get("cls") == "totality" and r["_cam"] is not None), key=lambda r: r["_cam"])
+    partial, totality = _timed(rows, "partial"), _timed(rows, "totality")
     if len(partial) < 4:
         rep.warning("composite: fewer than 4 partial-phase frames with timestamps; nothing to do")
         return {"status": "nothing"}
@@ -965,12 +1060,7 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
         return {"status": "error"}
     cal = (cal_dir, settings["calibrate"]["flat_iso_match"], float(settings["hdr"]["min_flat"]),
            settings["calibrate"]["dark_exposure_tolerance"])
-    site = None
-    if gen.get("site_lat") is not None and gen.get("site_lon") is not None:
-        site = {"lat": float(gen["site_lat"]), "lon": float(gen["site_lon"]), "h": float(gen.get("site_height_m") or 0.0)}
-    else:
-        rep.warning("composite: no observing site set (general.site_lat / site_lon); the Sun's sky track, "
-                    "the camera clock check and zenith-up orientation are not available")
+    site = _site_of(gen, rep)
 
     (clock_note, clock_span, contacts, etype, lc, offset, ring_rep, seg_after, seg_before, site, site_ignored,
      summ) = _eclipse_timeline(cs, partial, rep, rows, session_out, site, totality)
@@ -993,17 +1083,7 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
     tz_h = clock.get("assumed_zone_hours", 0)
     local = lambda p: (p["t_utc"] + dt.timedelta(hours=tz_h)) if site else p["cam_time"]   # noqa: E731
     for p in phases:
-        p["img"] = _phase_image(p["stack"], p["fit"], colour)
-        p["mat"] = display_matrix(cam, p.get("t_utc"), mode, p.get("q", 0.0))
-        p["label"] = local(p).strftime("%H:%M")
-        hh = p["img"].shape[0] // 2
-        o = np.zeros_like(p["img"])
-        _place(o, p["img"], (p["fit"]["sun"]["cx"], p["fit"]["sun"]["cy"]), (hh, hh), p["mat"], 1.0)
-        from .render import write_jpeg, write_tiff16
-        base = out / "phases" / f"phase_{p['idx'] + 1:02d}_{local(p).strftime('%H%M%S')}"
-        write_tiff16(base.with_suffix(".tif"), o)
-        write_jpeg(base.with_suffix(".jpg"), o, cs["jpeg_quality"])
-        p["file"] = str(base.with_suffix(".tif"))
+        _phase_files(p, cam, mode, colour, local(p), out, cs)
 
     corona = _centre_image(cam, clock, contacts, cs, etype, mode, n, offset, phases, ratio_ms, rep, ring_rep,
                            session_out, site)
@@ -1011,31 +1091,11 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
     files, layouts_done = _layouts(R, corona, cs, nb, out, phases, rep, site)
 
     # ---- 8. report
-    def ph(p):
-        f = p["fit"]
-        d = {"phase": p["idx"] + 1, "frames": p["frames"], "camera_time": p["cam_time"].isoformat(timespec="seconds"),
-             "local_time": local(p).isoformat(timespec="seconds"), "file": p.get("file"),
-             "sun_px": [round(f["sun"]["cx"], 2), round(f["sun"]["cy"], 2), round(f["sun"]["r"], 2)],
-             "moon_px": [round(f["moon"]["cx"], 2), round(f["moon"]["cy"], 2), round(f["moon"]["r"], 2)] if f.get("moon") else None,
-             "lit_snr": round(f.get("lit_snr", 0), 1), "clock_outlier": bool(p.get("clock_outlier", False))}
-        if site:
-            d.update(utc=p["t_utc"].isoformat(timespec="seconds"), sun_alt=round(p["alt"], 2), sun_az=round(p["az"], 2),
-                     separation_measured=None if p["sep_rs"] is None else round(p["sep_rs"], 4),
-                     separation_ephemeris=round(p["sep_model"], 4), position_angle_sky=round(p["pa_sky"], 2),
-                     parallactic_angle=round(p["q"], 2))
-        return d
-
     if corona is not None and corona.get("phase"):
         phases = sorted(phases + [corona["phase"]], key=lambda p: p["idx"])   # greatest eclipse: listed too
     report = {"status": "ok", "eclipse_type": etype, "centre": None if corona is None else corona["kind"],
-              "phases": [ph(p) for p in phases], "sun_radius_px_full": round(r_sun * 2, 2),
+              "phases": [_phase_report(p, local(p), site) for p in phases], "sun_radius_px_full": round(r_sun * 2, 2),
               "site": site, "site_ignored": site_ignored, "clock": clock, "orientation": mode,
-              "contacts_utc": {k: (v.isoformat(timespec="seconds") if v else None) for k, v in contacts.items()},
-              "greatest_eclipse": None if not lc or not lc["max"] else
-              {"utc": lc["max"].isoformat(timespec="seconds"), "magnitude": round(lc["magnitude"], 4),
-               "obscuration": round(lc["obscuration"], 4)},
-              "camera_angle": None if cam is None else {**{k: v for k, v in cam.items() if k != "t0"},
-                                                       "t0": cam["t0"].isoformat()},
-              "layouts": layouts_done, "images": files}
+              **_eclipse_report(contacts, lc, cam), "layouts": layouts_done, "images": files}
     (out / "report.json").write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     return report

@@ -339,22 +339,17 @@ def tone(rad: np.ndarray, centre, r: float, wb: np.ndarray, shadow_level: float 
 
 # --------------------------------------------------------------------------- driver
 
-def _measure_frames(cal, cand, rep, workers):
-    """Step 1: the Moon's radius per setup (searched), then every frame measured with it fixed."""
-    # ---- 1. measure: Moon radius per setup first (searched), then every frame with it fixed
-    rep.info(f"lunar: finding the Moon in {len(cand)} frames")
-    with worker_pool(max_workers=workers) as pool:
-        meas = list(pool.map(_measure, [(r, cal, None, (8.0, 4000.0)) for r in cand]))
-    by_name = {r["path"]: r for r in cand}
-    setups = _setups(meas)
-    n_ok = sum(x["ok"] for x in meas)
-    big = [g for g in setups if len(g) >= max(3, 0.05 * n_ok)] or setups
-    r_sets = []
-    for g in big:
-        full_disc = [x["r"] for x in g if x["span"] >= 200]
-        r_sets.append(float(np.median(full_disc or [x["r"] for x in g])))
-    # every frame (also those not found at first, or with an odd size) gets the radius of its
-    # setup: its own size when that is clear, else the setup of the frame nearest in time
+def _setup_radius(g: list[dict]) -> float:
+    """A setup's Moon radius: the median of its frames' fits, from the frames that span the disc
+    when there are any."""
+    full_disc = [x["r"] for x in g if x["span"] >= 200]
+    return float(np.median(full_disc or [x["r"] for x in g]))
+
+
+def _assign_setups(meas: list[dict], r_sets: list[float], by_name: dict, cand: list) -> tuple[list, dict]:
+    """Which setup each frame belongs to: its own size when that is clear, else the setup of the
+    frame nearest in time (also for frames not found at first, or with an odd size). Returns the
+    frames fitted to a setup [(frame, setup)] and every frame's setup by name."""
     fitted = [(x, int(np.argmin([abs(math.log(x["r"] / r)) for r in r_sets]))) for x in meas
               if x["ok"] and min(abs(math.log(x["r"] / r)) for r in r_sets) < math.log(1.15)]
     times = [(_cam_time(x["cam"]), si) for x, si in fitted]
@@ -366,19 +361,37 @@ def _measure_frames(cal, cand, rep, workers):
         elif times:
             t = _cam_time(by_name[_path_of(x, cand)]["_cam"].isoformat())
             assign[x["name"]] = min(times, key=lambda ts: abs((ts[0] - t).total_seconds()))[1]
+    return fitted, assign
+
+
+def _final_frame(x: dict, assign: dict, by_name: dict, cand: list, r_sets: list[float]) -> dict:
+    """A frame measured with its setup's radius fixed; one whose limb wasn't found is kept, to be
+    aligned by matching its image within its moment."""
+    x["setup"] = assign[x["name"]]
+    if x["ok"]:
+        return x
+    row = by_name[_path_of(x, cand)]
+    return {"name": x["name"], "ok": False, "path": row["path"], "iso": int(row["iso"]),
+            "exp": float(row["exposure_s"]), "cam": row["_cam"].isoformat(), "c": None,
+            "r": r_sets[x["setup"]], "span": 0.0, "setup": x["setup"]}
+
+
+def _measure_frames(cal, cand, rep, workers):
+    """Step 1: the Moon's radius per setup (searched), then every frame measured with it fixed."""
+    # ---- 1. measure: Moon radius per setup first (searched), then every frame with it fixed
+    rep.info(f"lunar: finding the Moon in {len(cand)} frames")
+    with worker_pool(max_workers=workers) as pool:
+        meas = list(pool.map(_measure, [(r, cal, None, (8.0, 4000.0)) for r in cand]))
+    by_name = {r["path"]: r for r in cand}
+    setups = _setups(meas)
+    n_ok = sum(x["ok"] for x in meas)
+    big = [g for g in setups if len(g) >= max(3, 0.05 * n_ok)] or setups
+    r_sets = [_setup_radius(g) for g in big]
+    fitted, assign = _assign_setups(meas, r_sets, by_name, cand)
     jobs1 = [(by_name[_path_of(x, cand)], cal, r_sets[assign[x["name"]]], None) for x in meas if x["name"] in assign]
     with worker_pool(max_workers=workers) as pool:
         again = list(pool.map(_measure, jobs1))
-    final = []
-    for x in again:
-        x["setup"] = assign[x["name"]]
-        if x["ok"]:
-            final.append(x)
-        else:                     # kept: aligned by matching its image within its moment
-            row = by_name[_path_of(x, cand)]
-            final.append({"name": x["name"], "ok": False, "path": row["path"], "iso": int(row["iso"]),
-                          "exp": float(row["exposure_s"]), "cam": row["_cam"].isoformat(), "c": None,
-                          "r": r_sets[x["setup"]], "span": 0.0, "setup": x["setup"]})
+    final = [_final_frame(x, assign, by_name, cand, r_sets) for x in again]
     for si, r_set in enumerate(r_sets):
         rep.info(f"lunar: setup {si + 1}: Moon radius {r_set:.1f} px, {sum(x['setup'] == si for x in final)} frames")
     lost = [x["name"] for x in again if not x["ok"]]
@@ -390,7 +403,6 @@ def _measure_frames(cal, cand, rep, workers):
 
 def _merge_moments(cal, final, full, hs, ls, out, rep, sensor_px):
     """Step 2: the frames merged into moments; the sunlit Moon's level per setup."""
-    from .render import write_jpeg
     # ---- 2. moments and merging
     moments = []
     for si in sorted({x["setup"] for x in final}):
@@ -417,71 +429,84 @@ def _merge_moments(cal, final, full, hs, ls, out, rep, sensor_px):
     wb = white_balance([{"rad": merged[i]["small"], "half": merged[i]["c"][0], "r_out": merged[i]["r"]}
                         for i in merged if (shadow[i]["coverage"] or 0) < 0.9])
     q = int(hs["jpeg_quality"])
-    rep_moments = []
-    for i, m in enumerate(moments):
-        res = merged[i]
-        t0 = min(_cam_time(x["cam"]) for x in m["frames"])
-        t1 = max(_cam_time(x["cam"]) for x in m["frames"])
-        tm = t0 + (t1 - t0) / 2
-        img = tone(res["small"], res["c"], res["r"], wb, float(ls["shadow_level"]), float(ls["saturation"]))
-        jpg = out / "moments" / f"{i:03d}_{tm.strftime('%H%M%S')}.jpg"
-        write_jpeg(jpg, img, q)
-        st = shadow[i]
-        rep_moments.append({"idx": i, "setup": m["setup"], "cam_time": tm.isoformat(timespec="seconds"),
-                            "frames": [x["name"] for x in m["frames"]],
-                            "exposures": sorted({f"{x['exp']:g}s ISO{x['iso']}" for x in m["frames"]}),
-                            "radius_px": round(res["r_out"], 2), "coverage": st["coverage"],
-                            "shadow_dir_img_deg": st["dir_deg"],
-                            "level_rel_sunlit": round(lev[i][0] / sunlit[m["setup"]], 5),
-                            "range_stops": round(math.log2(max(lev[i][0], 1e-12) / max(lev[i][1], 1e-12)), 2),
-                            "jpeg": str(jpg), "store": str(out / "moments" / f"{i:03d}.npz")})
+    rep_moments = [_moment_entry(i, m, merged[i], shadow[i], lev[i], sunlit[m["setup"]], wb, ls, q, out)
+                   for i, m in enumerate(moments)]
     return merged, moments, q, rep_moments, wb
 
 
-def _picks(cal, final, fitted, full, hs, ls, meas, merged, moments, out, q, rep_moments, wb):
-    """Step 3: the picks (a partial phase and mid-totality, full pictures); the report."""
-    from .render import write_float
+def _moment_entry(i: int, m: dict, res: dict, st: dict, lev: tuple, sunlit: float, wb, ls: dict, q: int,
+                  out: Path) -> dict:
+    """One moment's JPEG written and its line in the report: its time (the middle of its frames),
+    frames, exposures, the shadow's coverage and direction, and its level against the sunlit Moon."""
     from .render import write_jpeg
-    from .render import write_tiff16
-    # ---- 3. the picks: a partial phase and mid-totality, full pictures
-    images, picks = [], {}
+    t0 = min(_cam_time(x["cam"]) for x in m["frames"])
+    t1 = max(_cam_time(x["cam"]) for x in m["frames"])
+    tm = t0 + (t1 - t0) / 2
+    img = tone(res["small"], res["c"], res["r"], wb, float(ls["shadow_level"]), float(ls["saturation"]))
+    jpg = out / "moments" / f"{i:03d}_{tm.strftime('%H%M%S')}.jpg"
+    write_jpeg(jpg, img, q)
+    return {"idx": i, "setup": m["setup"], "cam_time": tm.isoformat(timespec="seconds"),
+            "frames": [x["name"] for x in m["frames"]],
+            "exposures": sorted({f"{x['exp']:g}s ISO{x['iso']}" for x in m["frames"]}),
+            "radius_px": round(res["r_out"], 2), "coverage": st["coverage"],
+            "shadow_dir_img_deg": st["dir_deg"],
+            "level_rel_sunlit": round(lev[0] / sunlit, 5),
+            "range_stops": round(math.log2(max(lev[0], 1e-12) / max(lev[1], 1e-12)), 2),
+            "jpeg": str(jpg), "store": str(out / "moments" / f"{i:03d}.npz")}
 
-    def pick(name, m_idx):
-        m = moments[m_idx]
-        r_out = merged[m_idx]["r_out"]
-        half = int(math.ceil(1.25 * r_out))
-        res = {"rad": merge_moment(m["frames"], cal, full, half, r_out)["rad"]}
-        c = (half, half)
-        for look, sat, det in (("natural", float(ls["saturation"]), 0.0),
-                               ("enhanced", float(ls["enhanced_saturation"]), float(ls["enhanced_detail"]))):
-            img = tone(res["rad"], c, r_out, wb, float(ls["shadow_level"]), sat, det)
-            stem = out / f"moon_{name}_{look}"
-            if hs["outputs"].get("tiff16", True):
-                images.append(write_tiff16(stem.with_suffix(".tif"), img))
-            if hs["outputs"].get("jpeg", True):
-                images.append(write_jpeg(stem.with_suffix(".jpg"), img, q))
-        if hs["outputs"].get("float32", False):
-            images.append(write_float(out / f"moon_{name}_linear.tif", res["rad"] * wb))
-        picks[name] = {"moment": m_idx, "cam_time": rep_moments[m_idx]["cam_time"],
-                       "frames": rep_moments[m_idx]["frames"], "coverage": rep_moments[m_idx]["coverage"]}
 
+def _choose_picks(moments: list, rep_moments: list, ls: dict) -> dict:
+    """The moments to picture in full: mid-totality (the darkest, among those with most frames and
+    the biggest Moon) and a partial phase near lunar.partial_coverage. Totality first."""
     cov = [(i, r["coverage"]) for i, r in enumerate(rep_moments) if r["coverage"] is not None]
     # bigger Moon (setup) and more frames win among similar moments
     score = lambda i: (len(moments[i]["frames"]) >= 2, rep_moments[i]["radius_px"])   # noqa: E731
+    chosen = {}
     tot = [i for i, c in cov if c >= 0.985]
     if tot:
         # mid-totality is the darkest (the Moon nearest the shadow's centre): among the
         # darkest moments, the one with most frames and the biggest Moon
         dmin = min(rep_moments[i]["level_rel_sunlit"] for i in tot)
         dark = [i for i in tot if rep_moments[i]["level_rel_sunlit"] <= 1.5 * dmin]
-        best = max(dark, key=lambda i: (score(i), -rep_moments[i]["level_rel_sunlit"]))
-        pick("totality", best)
+        chosen["totality"] = max(dark, key=lambda i: (score(i), -rep_moments[i]["level_rel_sunlit"]))
     part = [i for i, c in cov if 0.05 < c < 0.985]
     if part:
         target = float(ls["partial_coverage"])
-        best = min(part, key=lambda i: (abs(rep_moments[i]["coverage"] - target) > 0.15, not score(i)[0],
-                                        -score(i)[1], abs(rep_moments[i]["coverage"] - target)))
-        pick("partial", best)
+        chosen["partial"] = min(part, key=lambda i: (abs(rep_moments[i]["coverage"] - target) > 0.15, not score(i)[0],
+                                                     -score(i)[1], abs(rep_moments[i]["coverage"] - target)))
+    return chosen
+
+
+def _write_pick(name: str, m: dict, r_out: float, cal, full: bool, hs: dict, ls: dict, out: Path, q: int,
+                wb) -> list[str]:
+    """One pick merged at full size and written in each look (and linear, when asked). Returns the
+    files."""
+    from .render import write_float, write_jpeg, write_tiff16
+    images = []
+    half = int(math.ceil(1.25 * r_out))
+    rad = merge_moment(m["frames"], cal, full, half, r_out)["rad"]
+    c = (half, half)
+    for look, sat, det in (("natural", float(ls["saturation"]), 0.0),
+                           ("enhanced", float(ls["enhanced_saturation"]), float(ls["enhanced_detail"]))):
+        img = tone(rad, c, r_out, wb, float(ls["shadow_level"]), sat, det)
+        stem = out / f"moon_{name}_{look}"
+        if hs["outputs"].get("tiff16", True):
+            images.append(write_tiff16(stem.with_suffix(".tif"), img))
+        if hs["outputs"].get("jpeg", True):
+            images.append(write_jpeg(stem.with_suffix(".jpg"), img, q))
+    if hs["outputs"].get("float32", False):
+        images.append(write_float(out / f"moon_{name}_linear.tif", rad * wb))
+    return images
+
+
+def _picks(cal, final, fitted, full, hs, ls, meas, merged, moments, out, q, rep_moments, wb):
+    """Step 3: the picks (a partial phase and mid-totality, full pictures); the report."""
+    # ---- 3. the picks: a partial phase and mid-totality, full pictures
+    images, picks = [], {}
+    for name, m_idx in _choose_picks(moments, rep_moments, ls).items():
+        images += _write_pick(name, moments[m_idx], merged[m_idx]["r_out"], cal, full, hs, ls, out, q, wb)
+        picks[name] = {"moment": m_idx, "cam_time": rep_moments[m_idx]["cam_time"],
+                       "frames": rep_moments[m_idx]["frames"], "coverage": rep_moments[m_idx]["coverage"]}
 
     report = {"status": "ok", "kind": "lunar", "frames_measured": len(meas), "frames_fitted": sum(bool(x.get("c")) for x in final),
               "notes": [f"{x['name']}: {x.get('note')}" for x in meas if not x["ok"]],
