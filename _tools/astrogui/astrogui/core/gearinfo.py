@@ -73,7 +73,8 @@ def as_record(d) -> dict | None:
         mism = d.get("mismatches")
     else:
         groups, mism = {ALL: rest}, rest.get("mismatches")
-    return {"format": FORMAT, "tool": "", **top, "mismatches": list(mism or []), "groups": groups}
+    rec = {"format": FORMAT, "tool": "", **top, "mismatches": list(mism or []), "groups": groups}
+    return {**rec, **{k: v for k, v in rest.items() if k not in rec}}      # "file", "note": the whole run's
 
 
 def _record_in(folder: Path) -> tuple[dict, Path] | None:
