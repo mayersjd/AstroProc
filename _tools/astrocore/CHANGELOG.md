@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.40.0
+
+- New `scales.line_up` ([#978](https://github.com/mayersjd/AstroProc/issues/978)): lines a planet's stack up on another by its own detail, at any turn of the camera and a few per cent of scale, and says when it can't.
+- **Fix** ([#981](https://github.com/mayersjd/AstroProc/issues/981)): the image a disc is measured on leaves out frames that don't look like the rest of the capture (`lucky.stack.typical_frames`, the test the stacker already made), so false detections with a high grade can't spoil it.
+- **Fix** ([#982](https://github.com/mayersjd/AstroProc/issues/982)): captures of different exposure or gain can be pooled (`lucky.stack.Pool`). Each capture's frames are scaled to one brightness, so a shorter exposure is no longer rejected as cloud, and weighted by their noise. Results of pooled captures change slightly; a capture stacked on its own doesn't.
+- **Fix** ([#983](https://github.com/mayersjd/AstroProc/issues/983)): a photo without an EXIF time takes the time in its file name before the file's date, which is often only when it was copied. Bursts taken minutes apart and copied together were joined into one. `read_exif` marks a time taken from the file's date with `timestamp_from`.
+- **Fix** ([#990](https://github.com/mayersjd/AstroProc/issues/990)): `scales.disc` measures a planet's outline above the sky, not above zero, so a bright sky no longer makes the disc as large as the frame.
+
 ## 1.39.0
 
 - **Lucky-imaging captures can be processed side by side** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): new

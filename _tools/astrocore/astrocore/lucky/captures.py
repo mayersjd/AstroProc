@@ -177,7 +177,7 @@ def _file_time(p: Path, kind: str):
             from .. import readers
             readers.install()
             ex = F.read_exif(p) or {}
-            if ex.get("timestamp"):
+            if ex.get("timestamp") and ex.get("timestamp_from") != "file date":
                 t = S.local_time_to_unix(ex["timestamp"])
                 if t is not None:
                     return float(t)

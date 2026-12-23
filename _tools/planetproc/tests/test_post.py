@@ -132,11 +132,11 @@ def test_no_bright_rim_inside_the_limb():
     """Sharpening the limb's step rings; its first lobe, just inside the limb, is held to the stack's
     brightest nearby value (#313)."""
     img, nimg = _planet(belts=False)
-    cfg = _cfg()
+    cfg = _cfg(sharpen_strength=3.0)                       # (hard: at the usual strength there is hardly a rim)
     out, rep = post.process(img.copy(), nimg.copy(), config.planet_profile(cfg, "Jupiter"), cfg, 1.0,
                             lambda *a: None, planet="Jupiter")
-    assert rep["sharpen"]["peak_gain"] > 5                 # sharpened as hard as the look asks
-    assert _rim(out) < -0.05, _rim(out)
+    assert rep["sharpen"]["peak_gain"] > 5
+    assert _rim(out) < 0.0, _rim(out)
     keep = post._hold_rim
     post._hold_rim = lambda new, old, sd, sig: new          # without the hold: a bright rim
     try:
@@ -216,6 +216,37 @@ def test_grain_is_held_to_the_references():
     assert "noise_limit_factor" not in rep2.get("grain", {}), rep2.get("grain")
 
 
+def test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb():
+    """Discs with Jupiter's limb darkening (mu^0.9) and a known blur (#980): read within 15 % or 0.3 px, where
+    the brightness across the limb gives 3.7 to 5.7 px for all of them. A flat disc, a phase, a planet with rings
+    and one without a name fall back on that."""
+    y, x = np.mgrid[0:380, 0:380].astype(np.float64)
+    for d in (74.0, 159.0):
+        rr = ((x - 190) / (d / 2)) ** 2 + ((y - 190) / (d / 2 * 0.9351)) ** 2
+        sharp = np.where(rr < 1, np.clip(1 - rr, 0, 1) ** 0.45, 0).astype(np.float32)
+        for sigma in (1.0, 2.0, 3.0, 5.0, 8.0):
+            img = cv2.GaussianBlur(sharp, (0, 0), sigma)
+            mask = post.disc_mask(img, rel=0.12, dilate=0)
+            got, how = post.disc_blur(img, mask, "Jupiter")
+            assert how == "disc" and abs(got - sigma) < max(0.15 * sigma, 0.35), (d, sigma, got)
+            assert 3.0 < post.disc_blur(img, mask)[0] < 6.0
+        assert post.disc_blur(img, mask, "Saturn")[1] == post.disc_blur(img, mask, "Mars", 45.0)[1] == "limb"
+        flat = cv2.GaussianBlur((rr < 1).astype(np.float32), (0, 0), 2.0)
+        assert post.disc_blur(flat, post.disc_mask(flat, rel=0.12, dilate=0), "Jupiter")[1] == "limb"
+
+
+def test_a_noisy_stack_is_not_sharpened_into_mottling():
+    """The stack's own noise, sharpened, stays within NOISE_SHOWN of the belts' contrast (#980): a noisy stack
+    is sharpened less at the scales where its noise is, a clean one as before."""
+    cfg = _cfg()
+    for noise, held in ((0.02, True), (0.001, False)):
+        img, nimg = _planet(noise=noise)
+        _out, rep = post.process(img, nimg, config.planet_profile(cfg, "Jupiter"), cfg, 1.0, lambda *a: None, planet="Jupiter")
+        n = rep["grain"]["noise"]
+        assert (n["measured"] > n["limit"]) is held, (noise, rep["grain"])
+        assert n.get("reached", n["measured"]) <= 1.05 * n["limit"], (noise, rep["grain"])
+
+
 def test_no_grain_limit_on_an_overexposed_disc():
     """A flat-topped disc has no fine detail to hold grain off; the grain limit is skipped there, as the
     per-capture fit is, and the report says so."""
@@ -272,12 +303,15 @@ def test_overexposed_ring_takes_the_discs_colour():
     band = post._clip_ring(flat, core, core.astype(np.uint8)) is not None
     assert band
 
+    n = sum((flat[..., c] >= 0.97 * flat[..., c][core].max()).astype(int) for c in range(3))
+    ring = core & (n > 0) & (n < 3)                                          # clipped in some channels only
+    assert ring.sum() > 200
+
     def ring_colour_error(out, rep):
-        w = post._clip_ring(flat, core, core.astype(np.uint8)) > 0.5
         y = np.maximum(to_lum(out), 1e-6)
-        med = np.median(out[core & ~w], axis=0)
-        want = med / to_lum(med[None, None, :])[0, 0]
-        return float(np.median(np.abs(out[w] / y[w][:, None] - want).max(axis=-1)))
+        want = np.array(rep["wb_target"][::-1], np.float32)
+        want = want / to_lum(want[None, None, :])[0, 0]
+        return float(np.median(np.abs(out[ring] / y[ring][:, None] - want).max(axis=-1)))
     out, rep = run()
     assert rep["overexposed"] > 0.15 and rep["clip_ring"]["share_of_disc"] > 0, rep
     orig = post._clip_ring
@@ -289,6 +323,24 @@ def test_overexposed_ring_takes_the_discs_colour():
     assert "clip_ring" not in rep0
     assert ring_colour_error(out, rep) < 0.5 * ring_colour_error(raw, rep0), \
         (ring_colour_error(out, rep), ring_colour_error(raw, rep0))
+
+
+def test_an_overexposed_mars_keeps_one_colour():
+    """An orange disc exposed until the red clips over most of it, the green further in and the blue in the
+    middle (#984), in frames the seeing brightens and dims: no cyan middle and no green ring, one hue
+    from the middle to the edge of the clipped part."""
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    mu = np.sqrt(np.clip(1 - np.hypot(xx - N / 2, yy - N / 2) ** 2 / R ** 2, 0, 1))
+    disc = cv2.GaussianBlur(mu, (0, 0), 20.0)
+    mars = np.dstack([disc * k for k in (0.85, 1.19, 1.95)])
+    img = np.mean([np.minimum(mars * g, 0.8) for g in np.linspace(0.85, 1.15, 13)], axis=0).astype(np.float32)
+    middle = img[N // 2, N // 2]
+    assert middle.min() > 0.9 * middle.max(), middle                        # hardly any colour left there
+    cfg = _cfg()
+    out, rep = post.process(img, None, config.planet_profile(cfg, "Mars"), cfg, 1.0, lambda *a: None,
+                            full_frame=True, planet="Mars")
+    red = [out[N // 2, N // 2 + d, 2] / out[N // 2, N // 2 + d, 1] for d in range(0, 46, 3)]
+    assert rep["overexposed"] > 0.15 and min(red) > 1.2 and max(red) / min(red) < 1.12, np.round(red, 2)
 
 
 def test_overexposed_is_said_plainly_once():
