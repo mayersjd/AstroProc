@@ -59,6 +59,7 @@ SUFFIX = "_derotated"
 RETROGRADE = {"Venus", "Uranus"}      # turning the other way about their IAU north pole
 FLAT_ENOUGH = 0.97                    # a polar ratio below this: the outline gives the axis's line
 CHECK_TURN = 60.0                     # deg: turned further than this, too little is left in view to check a stack's alignment
+BETTER = (0.002, 0.005)               # an axis is found when its score beats the unturned stacks' and its opposite's by these
 VALID = (0.12, 0.30)                  # a derotated pixel counts from 0 (seen at mu = 0.12) to fully (0.30)
 
 
@@ -197,8 +198,10 @@ def _detail(img, R):
 
 def find_pole(tgt, others, g, planet, prof, log=print):
     """The north pole's direction (deg) that lines the derotated stacks' details up best on the target,
-    and how sure: {"pole_deg", "score", "score_unturned", "found"}. Only stacks that turned visibly
-    count; `found` is False when derotating doesn't beat leaving them as they are."""
+    and how sure: {"pole_deg", "score", "score_unturned", "score_opposite", "found"}. Only stacks that
+    turned visibly count; `found` is False unless derotating beats leaving them as they are, and
+    beats turning them the other way: that is off by twice the rotation, so it tells after a small
+    rotation too, and belts alone look the same turned either way."""
     shape = tgt["image"].shape
     y, x = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float64)
     rr = ((x - g["cx"]) / g["R"]) ** 2 + ((y - g["cy"]) / (g["R"] * g["q"])) ** 2
@@ -206,7 +209,7 @@ def find_pole(tgt, others, g, planet, prof, log=print):
     ref = _detail(tgt["image"], g["R"])
     use = [s for s in others if abs(s["turn"]) > 0.5]
     if not use:
-        return {"pole_deg": None, "score": None, "score_unturned": None, "found": False}
+        return {"pole_deg": None, "score": None, "score_unturned": None, "score_opposite": None, "found": False}
 
     def score(pole, unturned=False):
         tot = wsum = 0.0
@@ -228,8 +231,10 @@ def find_pole(tgt, others, g, planet, prof, log=print):
         trial = [best - d, best, best + d]
         best = trial[int(np.argmax([score(p) for p in trial]))] % 360.0
     s_best, s0 = score(best), score(best, unturned=True)
+    s_opp = max(s for p, s in [(best + 180.0, score(best + 180.0)), *zip(cands, scores, strict=True)]
+                if math.cos(math.radians(p - best)) < -0.7)                  # (the best of the other end)
     return {"pole_deg": round(best, 1), "score": round(s_best, 4), "score_unturned": round(s0, 4),
-            "found": s_best > s0 + 0.01}
+            "score_opposite": round(s_opp, 4), "found": s_best > s0 + BETTER[0] and s_best > s_opp + BETTER[1]}
 
 
 # ------------------------------------------------------------------------ on one grid, combined
@@ -431,7 +436,8 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
         pole = find_pole(tgt, others, g, planet, prof, prog.log)
         if not pole["found"]:
             result.update(status="nothing", reason="the planet's axis could not be found from the stacks (derotating "
-                                                    "them lined their details up no better than leaving them): no "
+                                                    "them lined their details up no better than leaving them, or turning "
+                                                    "them the other way): no "
                                                     "derotated result")
             return rec, result
         left = refine(tgt, used, g, pole["pole_deg"])

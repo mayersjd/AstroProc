@@ -167,6 +167,31 @@ FrameCount={n}
 """
 
 
+def test_an_axis_is_found_after_a_small_turn_but_not_from_belts_alone(monkeypatch):
+    """After 3 degrees of rotation the unturned stacks match almost as well as the derotated ones, but turned
+    the other way they are clearly worse, which gives the axis (#991). Belts alone look the same turned
+    either way: no axis, whatever the rotation."""
+    prof = config.planet_profile(config.load_config(), "Jupiter")
+    few = SPOTS[:8]
+    for spots, turn in ((few, 3.0), ([], 3.0), ([], 12.0)):
+        monkeypatch.setattr(sys.modules[__name__], "SPOTS", spots)
+        for seed in (0, 1):
+            st = _night(70.0, 3.0, 0.935, (-turn, 0.0))
+            rng = np.random.default_rng(seed)
+            for s in st:
+                s["image"] = cv2.GaussianBlur(s["image"] + rng.normal(0, 0.01, s["image"].shape).astype(np.float32),
+                                              (0, 0), 3.0)
+                s["disc"] = S.disc(s["image"])
+            tgt = st[1]
+            st[0].update(turn=turn, matrix=S.scale_matrix((st[0]["disc"]["cx"], st[0]["disc"]["cy"]),
+                                                          (tgt["disc"]["cx"], tgt["disc"]["cy"]), 1.0))
+            g = derotate.globe(tgt["disc"], "Jupiter", tgt["mid"])
+            g.update(tilt_deg=3.0, limb_k=derotate.limb_darkening(tgt["image"], g, 70.0))
+            fit = derotate.find_pole(tgt, [st[0]], g, "Jupiter", prof)
+            assert fit["found"] is bool(spots), (len(spots), turn, seed, fit)
+            assert not spots or abs(fit["pole_deg"] - 70.0) < 3, fit
+
+
 def _turned_night():
     """A night's three noisy stacks 12 degrees of the planet's turn apart, the camera turned by 35 degrees for
     the first and by -60 for the last."""
