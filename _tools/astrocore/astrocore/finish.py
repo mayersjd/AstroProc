@@ -836,6 +836,8 @@ def star_balance_ex(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None =
 _B3 = np.array([1, 4, 6, 4, 1], np.float32) / 16
 # noise of each a trous scale relative to the image's pixel noise (B3 spline, white noise)
 _SCALE_NOISE = [0.889, 0.200, 0.086, 0.041, 0.020, 0.010]
+_NEIGHBOUR_PLANES = 3        # the finest brightness planes are shrunk by neighbourhood (_keep_by_neighbours)
+STAR_SURE = 4.0              # a small bump in the sky is a star over this many times the noise (_real_small_things)
 
 
 def _atrous_iter(x: np.ndarray, scales: int):
@@ -897,16 +899,30 @@ def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: floa
     return rgb
 
 
+def _keep_by_neighbours(p: np.ndarray, t: float, j: int) -> np.ndarray:
+    """The part of plane j (0 = the finest) to keep: each coefficient shrunk by the strength of the 3 x 3
+    around it (at the plane's own spacing) against the threshold t, not by its own. One noisy pixel beyond the
+    threshold stays alone and goes; a star or an edge carries its neighbours and stays."""
+    import cv2
+    step = 2 ** j
+    k = np.zeros(2 * step + 1, np.float32)
+    k[::step] = 1 / 3
+    power = cv2.sepFilter2D(p * p, -1, k, k, borderType=cv2.BORDER_REFLECT)
+    return p * np.maximum(1 - t * t / np.maximum(power, 1e-30), 0)
+
+
 def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strength: float,
                        scales: int) -> np.ndarray:
-    """Soft-thresholded a trous planes of the brightness, the threshold k x each scale's noise.
+    """The a trous planes of the brightness, shrunk by a threshold of k x each scale's noise: the finest ones by
+    the strength of each pixel's neighbourhood (#968: on their own, the noise's own extremes stay as black and
+    white dots), the rest soft-thresholded.
 
     The noise at each scale is measured on the faint sky: in a stacked, demosaiced and resampled
     image it is blotchy -- stronger at coarse scales than white noise would be -- and a threshold
     scaled for white noise leaves that grain in. Capped at 2x the white-noise level, so faint real
     structure (which also sits on the sky) isn't counted as noise."""
     out_l = np.zeros_like(lum)
-    kth = [3.0, 2.0, 1.5, 1.0, 0.7, 0.5]
+    kth = [2.0, 1.7, 1.4, 1.0, 0.7, 0.5]
     sky_l = valid & (lum <= np.percentile(lum[valid], 60))
     sub = (slice(None, None, 2), slice(None, None, 2))
     planes = _atrous_iter(lum, scales)
@@ -915,7 +931,7 @@ def _shrink_brightness(lum: np.ndarray, valid: np.ndarray, sigma: float, strengt
         white = sigma * _SCALE_NOISE[min(j, len(_SCALE_NOISE) - 1)]
         meas = 1.4826 * float(np.median(np.abs(p[sub][sky_l[sub]])))
         t = strength * kth[j] * min(max(white, meas), 2.0 * white)
-        out_l += np.sign(p) * np.maximum(np.abs(p) - t, 0)
+        out_l += _keep_by_neighbours(p, t, j) if j < _NEIGHBOUR_PLANES else np.sign(p) * np.maximum(np.abs(p) - t, 0)
         del p
     out_l += next(planes)
     return out_l
@@ -1052,7 +1068,27 @@ def _starless_large(ch: np.ndarray, valid: np.ndarray, f: int = 4, size: int = 1
     return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
 
 
-def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict) -> tuple[np.ndarray, np.ndarray, dict]:
+def _real_small_things(R: np.ndarray, B: np.ndarray, valid: np.ndarray, before: np.ndarray, n1: float) -> np.ndarray:
+    """R without the bumps that are only noise (#968). Noise reduction leaves the noise's own extremes, which stand
+    far above the noise that is left; so each bump over 3 of its levels is looked up in the picture before noise
+    reduction (`before`), averaged over a star's core: it is real when it holds a pixel over STAR_SURE times the
+    noise there."""
+    import cv2
+    s = cv2.GaussianBlur(before, (0, 0), 1.3) - B
+    sky = s[valid & (B <= np.percentile(B[valid], 60))]
+    lo, mid = np.percentile(sky, [15.87, 50])
+    sure = (s > mid + STAR_SURE * max(float(mid - lo), 1e-12)) & valid
+    del s, sky
+    bump = (R > 3.0 * n1) & valid
+    n, lab = cv2.connectedComponents(bump.astype(np.uint8), connectivity=8)
+    real = np.zeros(n, bool)
+    real[lab[sure & bump]] = True
+    real[0] = False
+    return np.where(bump & ~real[lab], 0, R)
+
+
+def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict,
+                     before: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
     """A clean, dark sky without touching what is really there (finish.background_smoothing).
 
     Where the picture holds only sky -- no nebula or galaxy above the sky's noise, even averaged
@@ -1061,7 +1097,8 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
     plus finish.sky_grain of the original texture so the sky doesn't look painted. The blotches
     left after noise reduction (4-60 px across) and the dark specks (noise lows that a stretch
     would turn into black dots) go with it. Nebula, galaxy and stars are left as they are; faint
-    signal fades from one to the other between 2 and 6 noise levels.
+    signal fades from one to the other between 2 and 6 noise levels. before: the brightness before noise
+    reduction, which tells a faint star from a bright extreme of the noise (without it, both count as stars).
 
     Returns (picture, signal map 0..1: 1 = left as it was, info)."""
     import cv2
@@ -1073,6 +1110,8 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict)
     B = _starless_large(L, valid)
     R = L - B
     n1 = max(noise, 1e-12)
+    if before is not None:
+        R = _real_small_things(R, B, valid, before, n1)
     # stars and other small things clearly above their surroundings (with their glow)
     k = _smoothstep(R / n1, 3.0, 7.0)
     del R                                   # (each map let go once used: #328)
@@ -1599,8 +1638,10 @@ def _teach_book(book, balance_key, object_name, balance, own, n_st, n_dark, fs) 
 
 
 def _reduce_noise(fs, gx, rep, sky, used, valid, x):
-    """Step 4: noise reduction."""
+    """Step 4: noise reduction. Also returns the brightness as it was before, which tells stars from noise when the
+    sky is cleaned."""
     # 4. noise
+    before = np.ascontiguousarray(x.mean(axis=2), np.float32)
     nz = denoise_builtin(x, valid, 0.0, 0.0, 1)["noise"]      # measure only
     if fs["denoise"] > 0:
         d = None
@@ -1622,10 +1663,10 @@ def _reduce_noise(fs, gx, rep, sky, used, valid, x):
         x = x - sky2
         x[~valid] = 0
         sky = sky + sky2
-    return nz, sky, x
+    return nz, sky, x, before
 
 
-def _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0, wcs, x):
+def _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0, wcs, x, before):
     """Steps 4a-4a': large colour blotches in the faint sky, neutral clipped star cores, a clean sky for the
     pictures."""
     # 4a. large colour blotches in the faint sky (finish.sky_colour), on the calibrated colours
@@ -1665,7 +1706,7 @@ def _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0, wcs,
     images += [str(out_dir / "linear_calibrated_float32.tif"), str(out_dir / "linear_calibrated.fits")]
 
     # 4a'. a clean sky for the pictures (the linear files above keep it as it was)
-    x, _, bgclean = clean_background(x, valid, nz_after, fs)
+    x, _, bgclean = clean_background(x, valid, nz_after, fs, before)
     if bgclean.get("applied"):
         rep.info(f"sky cleaned: {100 * bgclean['sky_fraction']:.0f}% of the picture is sky only; its noise "
                  f"{bgclean['sky_noise_before']:.3g} -> {bgclean['sky_noise_after']:.3g}, "
@@ -1778,9 +1819,10 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
             balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
             settings, valid, x)
 
-    nz, sky, x = _reduce_noise(fs, gx, rep, sky, used, valid, x)
+    nz, sky, x, before = _reduce_noise(fs, gx, rep, sky, used, valid, x)
     bgclean, images, nz_after, skyc, x = _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0,
-                                                    wcs, x)
+                                                    wcs, x, before)
+    del before
 
     amount, eye_info, mode, stars_m, variants = _star_colour(fs, out_dir, rep, sat, valid, x)
 
