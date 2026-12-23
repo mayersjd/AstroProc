@@ -8,6 +8,11 @@ On a close-up of the Sun's or Moon's surface (no limb) the large scales are brig
 sensor or the disc (vignetting, limb darkening, an uneven solar filter) more than detail that moves
 with the seeing: Registrar(highpass=sigma) correlates the images with the scales above sigma removed,
 so the frames lock onto the texture (granulation, sunspots, craters).
+
+A frame's finest scales are mostly noise. Matched to a reference that is noisy too, they pull each frame
+to where its noise looks like the reference's, the same way in every frame: that part of the noise doesn't
+average out. Registrar(weight=signal_weight(frames)) counts each scale by how far the signal stands above
+one frame's noise there, so scales that hold only noise have no say in the shift.
 """
 from __future__ import annotations
 
@@ -44,11 +49,47 @@ def highpass(img, sigma):
 _highpass = highpass       # (Registrar's argument of the same name hides it)
 
 
+RING = 0.02                # cycles/px: the width of signal_weight's rings of spatial frequency
+RINGS = 36                 # ...from 0 to past the corner of the spectrum (0.71)
+
+
+def _ring_mean(power):
+    """The mean of a power spectrum (numpy's FFT order) in each ring of spatial frequency."""
+    h, w = power.shape
+    f = np.hypot(np.fft.fftfreq(h)[:, None], np.fft.fftfreq(w)[None, :])
+    ring = np.minimum((f / RING).astype(int), RINGS - 1).ravel()
+    return np.bincount(ring, power.ravel(), RINGS) / np.maximum(np.bincount(ring, minlength=RINGS), 1)
+
+
+def signal_weight(frames, where=None) -> np.ndarray | None:
+    """How much each ring of spatial frequency (RING cycles/px wide) of one frame is signal: S / (S + N),
+    from 1 to 0, for Registrar(weight=). `frames`: a few luminance frames already registered on each other;
+    N is the power of their differences from their mean (noise, and the seeing's own changes), S what is
+    left of their power. `where`: a mask of the target. None with fewer than 3 frames, or no signal."""
+    a = np.asarray(frames, np.float32)
+    n = len(a)
+    if n < 3:
+        return None
+    win = np.ones(a.shape[1:], np.float32) if where is None else (np.asarray(where) > 0).astype(np.float32)
+    win = cv2.GaussianBlur(win, (0, 0), 3.0) * _window(*a.shape[1:])
+    total = max(float(win.sum()), 1e-12)
+
+    def power(x):
+        return _ring_mean(np.abs(np.fft.fft2((x - float((x * win).sum()) / total) * win)) ** 2)
+    mean = a.mean(axis=0)
+    noise = np.mean([power(x - mean) for x in a], axis=0) * n / (n - 1)
+    both = np.mean([power(x) for x in a], axis=0)
+    w = np.clip(1.0 - noise / np.maximum(both, 1e-30), 0.0, 1.0)
+    w = np.convolve(np.pad(w, 1, mode="edge"), (0.25, 0.5, 0.25), "valid")
+    return w if w.max() > 0.1 else None
+
+
 class Registrar:
     """Registers images against a fixed reference (FFT of the reference is cached). highpass: a
-    sigma (px) both are high-passed with first (surface detail; None: the images as they are)."""
+    sigma (px) both are high-passed with first (surface detail; None: the images as they are). weight:
+    signal_weight's, for noisy frames; both images are filtered by it (None: every scale counts)."""
 
-    def __init__(self, ref, whiten=0.6, ups=20, highpass=None):
+    def __init__(self, ref, whiten=0.6, ups=20, highpass=None, weight=None):
         self.shape = ref.shape
         self.win = _window(*ref.shape)
         self.hp = highpass
@@ -58,6 +99,10 @@ class Registrar:
         self.F = np.fft.fft2(a)
         self.p = whiten
         self.ups = ups
+        self.w = None
+        if weight is not None:
+            f = np.hypot(np.fft.fftfreq(ref.shape[0])[:, None], np.fft.fftfreq(ref.shape[1])[None, :])
+            self.w = np.interp(f, (np.arange(RINGS) + 0.5) * RING, np.asarray(weight)) ** 2
 
     def shift(self, img):
         """(dx, dy, quality) such that img(x) ~= ref(x - d)."""
@@ -66,6 +111,8 @@ class Registrar:
         b = (img - img.mean()) * self.win
         X = self.F * np.conj(np.fft.fft2(b))
         X /= (np.abs(X) ** self.p + 1e-12)
+        if self.w is not None:
+            X *= self.w
         cc = np.abs(np.fft.ifft2(X))
         r0, c0 = np.unravel_index(int(np.argmax(cc)), cc.shape)
         nr, nc = cc.shape
