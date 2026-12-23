@@ -514,6 +514,12 @@ standard error: a small disc's Moon fits scatter by tens of seconds of the Moon'
 draw a small disc at most 2.5 times its size, instead of `composite.disk_radius_px`
 [[100](#ref-eclipseproc-small-discs)]. With the Sun 60 px across, the test keeps the clock within 3 s and finds the
 camera's angle within 1.5° from the phases that show their Moon [[100](#ref-eclipseproc-small-discs)].
+The HDR stage accepts a small Moon's fits to a fraction of a pixel: the limb points may scatter by up to
+0.6 px and the radius differ from the set's by 0.3 px, where 2 % and 1 % of a 15 px radius would turn most
+fits away. The timelapse draws a small Sun at most 2.5 times its size too, and when it enlarges the
+photographs more than twice, the Moon's path is the ephemeris alone, without the correction fitted
+through the stacks' Moon positions: on a blurred small disc those fits are off by a fraction of a pixel,
+which the video enlarges into a second Moon edge [@eclipseproc-small-hdr-timelapse].
 
 **Why.** Camera clocks are rarely right to the second, and the composite needs each phase's true time to
 lay the suns along their real track. The eclipse's own geometry, measured in the photographs, is a

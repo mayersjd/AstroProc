@@ -38,7 +38,7 @@ from astrocore import sunmoon as ephem
 from astrocore import cvfiles
 from . import imaging as im
 from . import render as rd
-from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix
+from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix, display_radius
 from astrocore.events import Reporter
 from .sessions import resolve_calibration, resolve_composite, resolve_hdr
 from .workers import pool as worker_pool
@@ -651,8 +651,11 @@ def _centre_stacks(S, build_clean, clear_mask, in_sun_t, out, r_out, rep, rr_t, 
     return clean, clean_den, tot_shift
 
 
+PATH_MAX_ENLARGE = 2.0      # photographs enlarged more than this (a short lens, #318): no path correction
+
+
 def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype, in_sun_t, out, r_out, rep, site,
-               steps, sun_alpha, t_mid, view, xx_t, yy_t):
+               steps, sun_alpha, t_mid, view, xx_t, yy_t, enlarge=1.0):
     """Step 1c: the Moon's smooth path, the Moon cut out of each photographed stack along it, and
     the rendered frames between the stacks."""
     # ---- 1c. the Moon's path: ephemeris plus a smooth correction fitted through all
@@ -668,6 +671,10 @@ def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype
         # a partial-only eclipse has no such break, so one curve, without a step at maximum
         split = t_mid if etype != "partial" else t_mid + dt.timedelta(days=1)
         model = _path_model(resid, split, r_out)
+        if model and enlarge > PATH_MAX_ENLARGE:
+            rep.info(f"Moon path: the photographs are enlarged {enlarge:.1f} times in the video, where their Moon "
+                     "fits' small biases would move the Moon by several pixels; the ephemeris alone places it")
+            model = None
         if os.environ.get("ECLIPSEPROC_DEBUG"):
             (out / "_debug_path.json").write_text(json.dumps(
                 {"resid": [(r[0].isoformat(), round(float(r[1]), 2), round(float(r[2]), 2)) for r in resid],
@@ -1262,6 +1269,18 @@ def _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, re
             "size": [W, H], "fps": fps}
 
 
+def _video_sun_radius(wanted: float, comp: dict, rep) -> float:
+    """The Sun's radius in the video: timelapse.sun_radius of its height, unless the photographs' Sun is
+    so small (a short lens, #318) that it would be enlarged more than the composites enlarge it, which
+    only blurs it and magnifies every misplacement."""
+    r_photo = comp.get("sun_radius_px_full")
+    r_out = display_radius(wanted, float(r_photo)) if r_photo else wanted
+    if r_out < wanted:
+        rep.info(f"timelapse: the Sun is small in the photographs, so it is drawn {2 * r_out:.0f} px across "
+                 f"instead of {2 * wanted:.0f} (timelapse.sun_radius), which would only blur it")
+    return r_out
+
+
 def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
     rep = reporter or Reporter("eclipseproc")
     ts, cs, hs = settings["timelapse"], settings["composite"], settings["hdr"]
@@ -1270,7 +1289,6 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     W, H = int(ts["width"]), int(ts["height"])
     fps = int(ts["fps"])
     centre = (W / 2.0, H / 2.0)
-    r_out = float(ts["sun_radius"]) * H
 
     classes = _timed_rows(session_out)
     partial, totality, contact = classes["partial"], classes["totality"], classes["contact"]
@@ -1285,6 +1303,7 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     cal = (cal_dir, settings["calibrate"]["flat_iso_match"], float(hs["min_flat"]),
            settings["calibrate"]["dark_exposure_tolerance"])
     comp = json.loads((comp_dir / "report.json").read_text(encoding="utf-8"))
+    r_out = _video_sun_radius(float(ts["sun_radius"]) * H, comp, rep)
     site, offset, tz_h = _site_and_clock(comp, rep)
     contacts = _contacts(comp)
     etype = comp.get("eclipse_type") or "total"
@@ -1310,7 +1329,7 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
 
     (band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid) = _moon_path(
             H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype, in_sun_t, out, r_out, rep, site,
-            steps, sun_alpha, t_mid, view, xx_t, yy_t)
+            steps, sun_alpha, t_mid, view, xx_t, yy_t, enlarge=r_out / r_sun_sp)
 
     centre_steps, real_tot, still, tot_seq, tot_track = _totality_frames(
             H, W, cal, cam, centre, contact, contacts, etype, hs, r_out, r_sun_sp, rep, session_out, site, steps,
@@ -1324,6 +1343,7 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
 
     report = _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, resid, model, tot_shift,
                                band, tot_track, W, H, fps)
+    report["sun_radius_px"] = round(r_out, 2)
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     (out / "timeline.json").write_text(json.dumps(timelines, indent=0), encoding="utf-8")
     return report
