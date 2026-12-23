@@ -30,6 +30,7 @@ class Rep:
 
 def _free(monkeypatch, gb, cpus=17):
     monkeypatch.setattr(R, "available_ram", lambda: gb * GB)
+    monkeypatch.setattr(R, "total_ram", lambda: None)
     monkeypatch.setattr(R.os, "cpu_count", lambda: cpus)
 
 
@@ -60,7 +61,7 @@ def test_masters_from_frame_size(monkeypatch, tmp_path):
     _free(monkeypatch, 16)
     (tmp_path / "s").mkdir()
     (tmp_path / "b").mkdir()
-    assert calibrate._master_workers(_manifest(tmp_path / "s", 3000, 2000), {"workers": 0}, Rep()) == 4   # the cap
+    assert calibrate._master_workers(_manifest(tmp_path / "s", 3000, 2000), {"workers": 0}, Rep()) == 15   # of 17 threads
     rep = Rep()
     big = calibrate._master_workers(_manifest(tmp_path / "b", 9576, 6388), {"workers": 0}, rep)
     per = R.OVERHEAD + R.BYTES_PER_PX["master"] * 9576 * 6388          # ~4 GB for a 61-megapixel camera
@@ -74,7 +75,7 @@ def test_masters_from_frame_size(monkeypatch, tmp_path):
 
 def test_masters_without_manifest(monkeypatch, tmp_path):
     _free(monkeypatch, 64)
-    assert calibrate._master_workers(tmp_path, {"workers": 0}, Rep()) == 4
+    assert calibrate._master_workers(tmp_path, {"workers": 0}, Rep()) == 15
     _free(monkeypatch, 2)
     per = R.OVERHEAD + R.BYTES_PER_PX["master"] * R.DEFAULT_PIXELS
     assert calibrate._master_workers(tmp_path, {"workers": 0}, Rep()) == max(1, int(0.85 * 2 * GB // per))
@@ -89,7 +90,7 @@ def test_inventory_from_first_file(monkeypatch):
         return np.zeros((6388, 9576), np.uint16), {}
 
     monkeypatch.setattr(inventory._frames, "read_mosaic", read)
-    n = inventory._inventory_workers([(Path("first.cr3"), ""), (Path("second.cr3"), "")], {"workers": 0}, Rep())
+    n = inventory._inventory_workers([(Path("first.cr3"), "")] + [(Path("other.cr3"), "")] * 99, {"workers": 0}, Rep())
     per = R.OVERHEAD + R.BYTES_PER_PX["frame_inventory"] * 9576 * 6388
     assert seen == ["first.cr3"] and n == int(0.85 * 3 * GB // per)
 
@@ -98,10 +99,12 @@ def test_inventory_from_first_file(monkeypatch):
 
     monkeypatch.setattr(inventory._frames, "read_mosaic", broken)
     per = R.OVERHEAD + R.BYTES_PER_PX["frame_inventory"] * R.DEFAULT_PIXELS
-    assert inventory._inventory_workers([(Path("x.cr3"), "")], {"workers": 0}, Rep()) == int(0.85 * 3 * GB // per)
-    assert inventory._inventory_workers([(Path("x.cr3"), "")], {"workers": 2}, Rep()) == 2
+    many = [(Path("x.cr3"), "")] * 100
+    assert inventory._inventory_workers(many, {"workers": 0}, Rep()) == int(0.85 * 3 * GB // per)
+    assert inventory._inventory_workers(many, {"workers": 2}, Rep()) == 2
     _free(monkeypatch, 64)
-    assert inventory._inventory_workers([(Path("x.cr3"), "")], {"workers": 0}, Rep()) == 16   # the cap
+    assert inventory._inventory_workers(many, {"workers": 0}, Rep()) == 15        # of 17 threads
+    assert inventory._inventory_workers(many[:4], {"workers": 0}, Rep()) == 4     # one for each file
 
 
 def test_measure_from_group_frames(monkeypatch):
@@ -109,7 +112,7 @@ def test_measure_from_group_frames(monkeypatch):
     asked = []
 
     @contextlib.contextmanager
-    def pool(max_workers):
+    def pool(max_workers, threads=None):
         asked.append(max_workers)
         yield None
 

@@ -35,8 +35,10 @@ import numpy as np
 
 from astrocore import inventory as _core_inventory
 
+from . import frames as _frames
 from .frames import JPEG_EXTS, RAW_EXTS, Frame, process_file
 from .sessions import session_kind
+from .workers import count as worker_count
 from .workers import pool as worker_pool
 
 LIGHT_CLASSES = ("partial", "contact", "totality", "annular", "lunar")
@@ -49,7 +51,7 @@ RING_EDGE_ANNULAR = 0.5     # outer/inner edge steepness above this: ring of fir
 class InventoryConfig:
     source: Path
     out: Path
-    workers: int = max(1, (os.cpu_count() or 2) - 1)
+    workers: int = 0                      # 0: as many as the processor and the free memory allow
     bias_max_exposure: float = 1 / 2000   # dark-type frames this short are bias
     max_run_gap: float = 5.0              # s between frames in one exposure run
     contact_pad: float = 10.0             # s inside each end of totality = contact
@@ -65,7 +67,7 @@ class InventoryConfig:
     def from_settings(cls, source: Path, out: Path, settings: dict, reporter=None) -> "InventoryConfig":
         g, inv = settings["general"], settings["inventory"]
         return cls(source=Path(source), out=Path(out),
-                   workers=g["workers"] or max(1, (os.cpu_count() or 2) - 1),
+                   workers=int(g["workers"] or 0),
                    bias_max_exposure=inv["bias_max_exposure"], max_run_gap=inv["max_run_gap"],
                    contact_pad=inv["contact_pad"], contact_margin=inv["contact_margin"],
                    sheets=inv["contact_sheets"], folder_hints=inv["folder_hints"],
@@ -654,13 +656,26 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     return summary
 
 
+def _measuring_workers(files, cfg: InventoryConfig, rep) -> int:
+    """How many workers measure the frames, sized from the first file's frame."""
+    from astrocore.resources import DEFAULT_PIXELS
+    px = DEFAULT_PIXELS
+    if files and not cfg.workers:
+        try:
+            info = _frames.load_superpixel(Path(files[0][0]))[2]
+            px = int(info["width"]) * int(info["height"])
+        except Exception:  # noqa: BLE001 - an unreadable first file: the measuring reports it
+            pass
+    return worker_count("inventory", px, cfg.workers, len(files), rep)
+
+
 def _measure_all(files, cfg: InventoryConfig, rep) -> tuple[list[Frame], dict[str, np.ndarray]]:
     """Every raw file measured in worker processes: the frames, in the order they were listed, and
     their thumbnails."""
     frames: list[Frame] = []
     thumbs: dict[str, np.ndarray] = {}
     done = 0
-    with worker_pool(max_workers=cfg.workers) as pool:
+    with worker_pool(max_workers=_measuring_workers(files, cfg, rep)) as pool:
         futs = [pool.submit(process_file, str(p), j) for p, j in files]
         for fut in as_completed(futs):
             d, thumb = fut.result()

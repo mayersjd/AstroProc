@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from pathlib import Path
 
 import cv2
@@ -47,7 +46,9 @@ from . import imaging as im
 from .composite import _cam_time
 from astrocore.events import Reporter
 from .sessions import resolve_calibration
+from .workers import count as worker_count
 from .workers import pool as worker_pool
+from .workers import sensor_pixels
 
 STORE_R = 300          # Moon radius (px) of the radiance kept for the composite and timelapse
 
@@ -387,7 +388,7 @@ def _measure_frames(cal, cand, rep, workers):
     return final, fitted, meas
 
 
-def _merge_moments(cal, final, full, hs, ls, out, rep, workers):
+def _merge_moments(cal, final, full, hs, ls, out, rep, sensor_px):
     """Step 2: the frames merged into moments; the sunlit Moon's level per setup."""
     from .render import write_jpeg
     # ---- 2. moments and merging
@@ -401,7 +402,7 @@ def _merge_moments(cal, final, full, hs, ls, out, rep, workers):
     rep.info(f"lunar: {len(moments)} moments (brackets) to merge")
     jobs = [(i, m["frames"], cal, full, str(out / "moments")) for i, m in enumerate(moments)]
     merged = {}
-    with worker_pool(max_workers=max(1, min(workers, 3))) as pool:
+    with worker_pool(max_workers=worker_count("moment", sensor_px, hs["workers"], len(jobs), rep)) as pool:
         for k, res in enumerate(pool.map(_merge_job, jobs)):
             merged[res["idx"]] = res
             rep.progress(k + 1, len(jobs), "merged", every_s=2)
@@ -523,10 +524,9 @@ def run_lunar(session_out: Path, settings: dict, reporter: Reporter | None = Non
         return {"status": "error"}
     cal = (cal_dir, settings["calibrate"]["flat_iso_match"], float(hs["min_flat"]),
            settings["calibrate"]["dark_exposure_tolerance"])
-    workers = int(hs["workers"]) or max(1, min(4, (os.cpu_count() or 2) - 1))
-
-    final, fitted, meas = _measure_frames(cal, cand, rep, workers)
-    merged, moments, q, rep_moments, wb = _merge_moments(cal, final, full, hs, ls, out, rep, workers)
+    px = sensor_pixels(cand)
+    final, fitted, meas = _measure_frames(cal, cand, rep, worker_count("moon", px, hs["workers"], len(cand), rep))
+    merged, moments, q, rep_moments, wb = _merge_moments(cal, final, full, hs, ls, out, rep, px)
 
     report = _picks(cal, final, fitted, full, hs, ls, meas, merged, moments, out, q, rep_moments, wb)
     return report
