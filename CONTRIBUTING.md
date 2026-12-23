@@ -270,7 +270,8 @@ python dev/locks.py --check          # what CI runs: exits 1 when a lock file is
 Bringing a lock file up to date keeps the versions it already has wherever `requirements.txt` still allows
 them, so a pull request that adds one package changes only the lines for that package. Commit the lock files
 with the `requirements.txt` change. Moving everything with `--upgrade` belongs in a pull request of its own,
-with the quick tests run in a fresh setup (`setup_all.py --rebuild`).
+with the quick tests run in a fresh setup (`setup_all.py --rebuild`). If it moves astropy, see *The
+astropy hook* in [Developing the AstroProc window](_tools/astrogui/DEVELOPING.md#the-astropy-hook).
 
 ### The docs site
 
