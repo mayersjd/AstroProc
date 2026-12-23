@@ -4,7 +4,7 @@ The versions before 0.15.0 are not listed here.
 
 ## 1.16.5
 
-- **The HDR corona through a short lens** (#318). With the Moon about 60 px across, the HDR stage now accepts its Moon fits: a fit's limb points may scatter by up to 0.6 px (before, by 2 % of the radius, a third of a pixel at this size, so 35 of 45 frames on the synthetic eclipse were left without a fit), and a fit's radius may differ from the set's by 0.3 px (before, 1 %). The corona comes out within 3 % of the truth from the Moon's edge outward. Larger Moons are unchanged. `hdr_check.py --small` is a new check, and the composite and timelapse checks no longer take an option such as `--small` for the folder to keep their results in.
+- **The HDR corona through a short lens** (#318). With the Moon about 60 px across, the HDR stage now accepts its Moon fits: a fit's limb points may scatter by up to 0.6 px (before, by 2 % of the radius, a third of a pixel at this size, so on the synthetic eclipse 23 of 45 frames were left without a fit; now 5 are), and a fit's radius may differ from the set's by 0.3 px (before, 1 %). The corona comes out within 3 % of the truth from the Moon's edge outward. Larger Moons are unchanged. `hdr_check.py --small` is a new check, and the composite and timelapse checks no longer take an option such as `--small` for the folder to keep their results in.
 
 ## 1.16.4
 
