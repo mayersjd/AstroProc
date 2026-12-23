@@ -480,8 +480,8 @@ def _taper(good: np.ndarray, centre, r_sun: float) -> np.ndarray:
 def contact_shots(contact, cal, view, utc, r_sun_sp: float) -> list[dict]:
     """The contact photographs with the Moon found in them, as measure_glare wants them."""
     from .hdr import _f
-    from .timelapse import _contact_moons, _contact_picture
-    got = [(r, _contact_picture(r, cal)) for r in contact]
+    from .contacts import contact_moons, contact_picture
+    got = [(r, contact_picture(r, cal)) for r in contact]
     got = [(r, p) for r, p in got if p is not None]
     if not got:
         return []
@@ -490,7 +490,7 @@ def contact_shots(contact, cal, view, utc, r_sun_sp: float) -> list[dict]:
         c = lunarlimb.circumstances(utc(r), view.site["lat"], view.site["lon"], view.site["h"])
         size.append(r_sun_sp * c["sd_moon_deg"] / c["sd_sun_deg"] / f)
     t0 = utc(got[0][0])
-    moons = _contact_moons([p for _r, (p, _f_) in got], [(utc(r) - t0).total_seconds() for r, _p in got], size)
+    moons = contact_moons([p for _r, (p, _f_) in got], [(utc(r) - t0).total_seconds() for r, _p in got], size)
     out = []
     for (r, (pic, _f2)), m in zip(got, moons, strict=True):
         if m is None:

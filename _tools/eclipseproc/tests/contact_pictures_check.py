@@ -1,0 +1,83 @@
+"""The HDR stage's contact pictures (render.render_contacts), on the made-up second contact of
+contact_place_check.py: a diamond ring whose glare drowns most of the Moon's limb, then beads, then short, noisy
+exposures.
+
+  * every frame's tile is cut out round its Moon, within 2 % of the tile's width of its middle (#1069);
+  * a tile that reaches past the frame's edge keeps its size and its Moon in the middle, black beyond the frame.
+
+Run from the eclipseproc folder:  python tests/contact_pictures_check.py
+"""
+from __future__ import annotations
+
+import io
+import math
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _testenv  # noqa: E402,F401  (no shared gear file)
+import contact_place_check as scenes  # noqa: E402
+import eclipseproc  # noqa: E402,F401  (finds astrocore)
+from astrocore import cvfiles  # noqa: E402
+from astrocore.events import Reporter  # noqa: E402
+from eclipseproc import hdr, render  # noqa: E402
+from eclipseproc.config import load_config  # noqa: E402
+
+CLIP = 13000.0
+PICS: dict = {}
+
+
+def load(path, _iso, _exp, _cal, split=False):
+    """load_calibrated: a drawn half-size picture spread over a mosaic, every colour alike."""
+    lum = PICS[path]
+    sat = np.repeat(np.repeat(lum >= CLIP, 2, 0), 2, 1)
+    return np.repeat(np.repeat(lum, 2, 0), 2, 1), (sat, np.zeros_like(sat)), {"cfa": [[0, 1], [3, 2]]}
+
+
+def rows_of(pics, times) -> list[dict]:
+    PICS.update({f"f{k}.CR2": p for k, p in enumerate(pics)})
+    return [{"path": f"f{k}.CR2", "iso": "100", "exposure_s": "0.01", "t_rel_s": str(t), "sharpness": "1",
+             "timestamp": f"2024-04-08T13:40:{int(t):02d}.000"} for k, t in enumerate(times)]
+
+
+def main() -> int:
+    hdr.load_calibrated = load
+    hs = load_config()["hdr"]
+    t, true, pics = scenes.scene((0.5, -0.3))
+    # the last frame's Moon near the edge of the picture: its tile reaches past it
+    pics.append(np.roll(pics[7], (0, 170), (0, 1)))
+    true.append((true[7][0] + 170, true[7][1]))
+    t.append(60.0)
+    rows = rows_of(pics, t)
+    src = {"runs": {"01": rows}, "cal_dir": None, "full": False, "r_guess": scenes.R, "s_o": (1.0, 0.0)}
+    half = int(1.8 * scenes.R)
+    places = render._contact_places(src["runs"], None, scenes.R, False)
+    err = [math.hypot(places[r["path"]][0] - x, places[r["path"]][1] - y) / (2 * half) for r, (x, y) in
+           zip(rows, true, strict=True)]
+    print(f"tiles: the Moon at most {100 * max(err):.2f} % of a tile's width from its middle")
+    assert max(err) < 0.02, err
+    for r in rows:
+        tile = render._contact_tile(r, src, np.ones(3), places[r["path"]], scenes.R)
+        assert tile.shape == (2 * half, 2 * half, 3), tile.shape
+        if r["path"] in ("f8.CR2", "f13.CR2"):                  # a clear Moon: dark in the middle, lit all round it
+            y, x = np.indices(tile.shape[:2])
+            d = np.hypot(x - half, y - half)
+            lum = tile.mean(axis=-1)
+            dark, lit = lum[d < 0.9 * scenes.R].mean(), lum[(d > 1.04 * scenes.R) & (d < 1.12 * scenes.R)]
+            assert np.percentile(lit, 5) > 2 * dark, (dark, np.percentile(lit, 5))
+    with tempfile.TemporaryDirectory() as td:
+        out = render.render_contacts(src, np.ones(3), hs, Path(td), 1e9, Reporter("t", stream_human=io.StringIO()))
+        (label, files), = out.items()
+        strip = cvfiles.imread(Path(td) / f"{label}_sequence.jpg")
+        assert label.startswith("C2") and strip.shape == (3 * 320, 5 * 320, 3), (label, strip.shape)
+        assert len(files) == 3, files
+    print("contact pictures check passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

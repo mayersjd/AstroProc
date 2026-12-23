@@ -925,53 +925,64 @@ def contact_look(rgb: np.ndarray) -> np.ndarray:
     return colorize(crop, y, 1.0)
 
 
-def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: float, rep) -> dict:
+def _contact_places(runs: dict, cal, r_out: float, full: bool) -> dict:
+    """The Moon's centre in each contact frame, by path, in output pixels: fitted in the frame, or where the glare
+    of the diamond ring defeats that, taken from the frames next to it (contacts.py; #1069). r_out: its radius."""
+    from .contacts import contact_moons, contact_picture
+    from .hdr import _f
+    rows = sorted((r for rs in runs.values() for r in rs), key=lambda r: _f(r.get("t_rel_s"), 0.0))
+    got = [(r, p) for r in rows if (p := contact_picture(r, cal)) is not None]
+    k = 2 if full else 1                                       # output pixels in one of the half-size picture
+    moons = contact_moons([p for _r, (p, _f_) in got], [_f(r.get("t_rel_s"), 0.0) for r, _p in got],
+                          [r_out / k / f for _r, (_p, f) in got])
+    return {r["path"]: ((m[0] + 0.5) * f * k - 0.5, (m[1] + 0.5) * f * k - 0.5)
+            for (r, (_p, f)), m in zip(got, moons, strict=True) if m}
+
+
+def _contact_tile(row: dict, src: dict, wb: np.ndarray, at, r: float) -> np.ndarray:
+    """One contact frame as a picture, cut out round its Moon (at; None: round its brightest part)."""
     from .hdr import _f, load_calibrated
+    img, (sat, _), meta = load_calibrated(row["path"], int(_f(row["iso"], 100)), _f(row["exposure_s"]),
+                                          src["cal_dir"], split=True)
+    rgb = (im.demosaic_bilinear(img, meta["cfa"]) if src["full"] else im.superpixel_rgb(img, meta["cfa"])) * wb
+    satg = im.mask_to_rgb_grid(sat, src["full"])[:rgb.shape[0], :rgb.shape[1]]
+    if satg.any():                                  # clipped highlights: white, not tinted
+        peak = float(np.percentile(rgb[satg].max(axis=-1), 50))
+        rgb[satg] = max(peak, float(rgb.max()) * 0.5)
+    if at is None:
+        lum = im.luminance(rgb)
+        at = ndimage.center_of_mass(lum > np.percentile(lum, 99.5))[::-1]
+    half = int(1.8 * r)
+    x0, y0 = int(round(at[0])) - half, int(round(at[1])) - half
+    ys = slice(max(0, y0), max(0, min(rgb.shape[0], y0 + 2 * half)))
+    xs = slice(max(0, x0), max(0, min(rgb.shape[1], x0 + 2 * half)))
+    look = contact_look(rgb[ys, xs])
+    if look.shape[:2] == (2 * half, 2 * half):
+        return look
+    tile = np.zeros((2 * half, 2 * half, 3), look.dtype)        # the frame ends inside the tile: black beyond it
+    tile[ys.start - y0:ys.stop - y0, xs.start - x0:xs.stop - x0] = look
+    return tile
+
+
+def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: float, rep) -> dict:
+    """The contact pictures: each run's frames side by side, and its sharpest alone."""
+    from .hdr import _f
     if not src["runs"]:
         return {}
     out_dir.mkdir(parents=True, exist_ok=True)
-    s_, o_ = src["s_o"]
+    r_out = src["r_guess"] * src["s_o"][0]                        # the Moon's radius, output pixels
+    places = _contact_places(src["runs"], src["cal_dir"], r_out, src["full"])
     outs = {}
     for key, rows in src["runs"].items():
         t = _f(rows[len(rows) // 2].get("t_rel_s"), 0.0)
         label = ("C2" if t < t_mid else "C3") + f"_run{key}_{rows[0]['exposure_s']}s".replace("/", "-")
         tiles, best, best_sharp = [], None, -1.0
         for row in rows:
-            img, (sat, _), meta = load_calibrated(row["path"], int(_f(row["iso"], 100)), _f(row["exposure_s"]),
-                                                  src["cal_dir"], split=True)
-            rgb = (im.demosaic_bilinear(img, meta["cfa"]) if src["full"] else im.superpixel_rgb(img, meta["cfa"])) * wb
-            satg = im.mask_to_rgb_grid(sat, src["full"])[:rgb.shape[0], :rgb.shape[1]]
-            if satg.any():                                  # clipped highlights: white, not tinted
-                peak = float(np.percentile(rgb[satg].max(axis=-1), 50))
-                rgb[satg] = max(peak, float(rgb.max()) * 0.5)
-            lum = im.luminance(rgb)
-            small = im.block_mean(lum, max(1, int(round(lum.shape[1] / 1300))))
-            g = im.initial_moon(small)
-            f = small.shape[1] / lum.shape[1]
-            r_expected_full = src["r_guess"] * s_                 # expected Moon radius, output pixels
-            r_exp_small = r_expected_full * f
-            mo = None
-            if g is not None:
-                if not (0.6 * r_exp_small < g[2] < 1.4 * r_exp_small):
-                    g = (g[0], g[1], r_exp_small)
-                mo = im.fit_moon(small, g)
-            if mo is not None and mo["ok"] and 0.85 * r_exp_small < mo["r"] < 1.15 * r_exp_small:
-                cx, cy, r = mo["cx"] / f, mo["cy"] / f, mo["r"] / f
-            elif g is not None:                         # fall back: the dark disk's centre, expected radius
-                cx, cy, r = g[0] / f, g[1] / f, r_expected_full
-            else:
-                cy, cx = ndimage.center_of_mass(lum > np.percentile(lum, 99.5))
-                r = r_expected_full
-            half = int(1.8 * r)
-            y0, x0 = int(cy) - half, int(cx) - half
-            ys = slice(max(0, y0), min(lum.shape[0], y0 + 2 * half))
-            xs = slice(max(0, x0), min(lum.shape[1], x0 + 2 * half))
-            tile = contact_look(rgb[ys, xs])
+            tile = _contact_tile(row, src, wb, places.get(row["path"]), r_out)
             sharp = _f(row.get("sharpness"), 0.0)
             if sharp > best_sharp:
                 best, best_sharp = tile, sharp
-            th = cv2.resize(tile, (320, int(320 * tile.shape[0] / max(tile.shape[1], 1))), interpolation=cv2.INTER_AREA)
-            th8 = (np.clip(th, 0, 1) * 255).astype(np.uint8)
+            th8 = (np.clip(cv2.resize(tile, (320, 320), interpolation=cv2.INTER_AREA), 0, 1) * 255).astype(np.uint8)
             cv2.putText(th8, row.get("timestamp", "")[11:19], (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
             tiles.append(th8.astype(np.float32) / 255)
         files = []
@@ -980,11 +991,9 @@ def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: f
         if hs["outputs"]["jpeg"]:
             files.append(write_jpeg(out_dir / f"{label}_best.jpg", best, hs["jpeg_quality"]))
         cols = min(5, len(tiles))
-        rows_n = math.ceil(len(tiles) / cols)
-        th_h = max(t.shape[0] for t in tiles)
-        strip = np.zeros((rows_n * th_h, cols * 320, 3), np.float32)
-        for i, t in enumerate(tiles):
-            strip[(i // cols) * th_h:(i // cols) * th_h + t.shape[0], (i % cols) * 320:(i % cols) * 320 + 320] = t
+        strip = np.zeros((math.ceil(len(tiles) / cols) * 320, cols * 320, 3), np.float32)
+        for i, tile in enumerate(tiles):
+            strip[i // cols * 320:(i // cols + 1) * 320, i % cols * 320:(i % cols + 1) * 320] = tile
         files.append(write_jpeg(out_dir / f"{label}_sequence.jpg", strip, hs["jpeg_quality"]))
         outs[label] = files
         rep.info(f"contact images: {label} ({len(rows)} frames)")
