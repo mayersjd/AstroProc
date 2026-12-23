@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.41.0
+
+- **The Moon's real limb** ([#1016](https://github.com/mayersjd/AstroProc/issues/1016)): new `lunarlimb`. For a time and a
+site it gives the Moon's edge with its mountains and valleys, from NASA's LOLA elevation map, so Baily's beads and the
+second and third contacts can be worked out; the Moon's place in every solar eclipse from 1980 to 2060 comes from JPL Horizons. Everything is
+bundled (3 MB), no network is needed. No tool's results change yet.
+
 ## 1.40.0
 
 - New `scales.line_up` ([#978](https://github.com/mayersjd/AstroProc/issues/978)): lines a planet's stack up on another by its own detail, at any turn of the camera and a few per cent of scale, and says when it can't.

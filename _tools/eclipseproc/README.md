@@ -4,7 +4,7 @@ Eclipse processing turns photos of a solar or lunar eclipse into finished pictur
 eclipse sessions in your photo library and sorts their frames, then calibrates them. From a total
 eclipse it builds a high-dynamic-range (HDR) corona and the diamond rings; from an annular eclipse, the
 ring of fire and Baily's beads; from a lunar eclipse, the HDR Moon. Every eclipse also gets a composite
-of its phases and two timelapse videos. It is for anyone who photographed an eclipse with a camera on a
+of its phases and timelapse videos. It is for anyone who photographed an eclipse with a camera on a
 lens or a telescope.
 
 How each step works, with its sources and the tests that check it, is in
@@ -144,6 +144,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `composite/phases_shadow.jpg` | A lunar eclipse's Moons against Earth's shadow, drawing the umbra's edge |
 | `timelapse/*_stepping.mp4` and `.gif` | Photographs only, the gaps between bursts cut out |
 | `timelapse/*_smooth.mp4` and `.gif` | An even clock, with frames rendered where no photograph is near |
+| `timelapse/eclipse_realtime.mp4` | A solar eclipse from first to last contact in one video to share, with totality in real time. Interpolated frames are marked |
 
 A lunar eclipse's folder, under `_processed/Lunar Eclipse/`, has `lunar/` in place of `hdr/`:
 `moon_totality_natural.jpg`, `moon_totality_enhanced.jpg`, `moon_partial_*`, and every merged moment in
@@ -172,6 +173,7 @@ in the **Settings** tab [[19](#ref-eclipseproc-config)]:
 | A lunar eclipse's phases: each toned on its own, or on one scale | `composite.lunar_brightness` (`each` or `true`) |
 | How dark the umbra is beside the sunlit Moon | `lunar.shadow_level` |
 | Which videos, and their size | `timelapse.versions`, `timelapse.width`, `timelapse.height`, `timelapse.fps` |
+| The real-time video's pace | `timelapse.realtime_partial_speed` (1 shows the whole eclipse in real time) and `timelapse.realtime_pad_s` |
 
 `--resolution half` makes the HDR stage faster and lighter, at half the resolution.
 
@@ -368,13 +370,15 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 
 | Setting | Default | What it does |
 |---|---|---|
-| `timelapse.versions` | `["stepping", "smooth"]` | Stepping: photographs only, gaps between bursts cut out. smooth: even clock, gaps rendered (and marked). Choices: `["stepping", "smooth"]`, `["stepping"]`, `["smooth"]`. |
+| `timelapse.versions` | `["stepping", "smooth", "realtime"]` | Stepping: photographs only, gaps between bursts cut out. smooth: even clock, gaps rendered (and marked). realtime: the whole solar eclipse from first to last contact in one MP4, totality in real time, interpolated frames marked. Choices: `["stepping", "smooth", "realtime"]`, `["realtime"]`, `["stepping", "smooth"]`, `["stepping"]`, `["smooth"]`. |
 | `timelapse.width` | `1920` | Video width, pixels. |
 | `timelapse.height` | `1080` | Video height, pixels. |
 | `timelapse.fps` | `24` | Video frames per second. |
 | `timelapse.partial_seconds` | `24` | Smooth version: video seconds for the partial phases (both sides together). |
 | `timelapse.totality_seconds` | `12` | Video seconds from shortly before second contact to shortly after third (totality, or the ring of fire). |
 | `timelapse.totality_pad_s` | `20` | Totality section starts and ends this many seconds of eclipse outside totality. |
+| `timelapse.realtime_partial_speed` | `60` | Realtime version: the partial phases run this many times faster than they happened. 1 shows the whole eclipse in real time (over two hours). |
+| `timelapse.realtime_pad_s` | `60` | Realtime version: real time starts this many seconds before second contact and ends as long after third. |
 | `timelapse.step_hold_frames` | `3` | Stepping version: video frames each short stack is shown. |
 | `timelapse.step_dissolve_frames` | `3` | Stepping version: video frames dissolving into the next stack (0 = hard cut). |
 | `timelapse.frames_per_step` | `6` | Photographs stacked into each short stack (less noise, less detail in motion). |
@@ -399,8 +403,11 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 
 ## Limits
 
+- **The real-time video** needs your site, and for a total eclipse the HDR corona; without them it is left out, with a warning.
+  Nearly every frame between contacts is a drawing made from your photographs, not a photograph, so the video says so on
+  each one [[23](#ref-eclipseproc-realtime)].
 - **The camera clock** is found from the eclipse itself, but a lunar eclipse's is checked only to within
-  a minute, against a solar eclipse's few seconds [[23](#ref-eclipseproc-lunar_check-3), [24](#ref-eclipseproc-composite_check-2)].
+  a minute, against a solar eclipse's few seconds [[24](#ref-eclipseproc-lunar_check-3), [25](#ref-eclipseproc-composite_check-2)].
 - **Mirroring** on a central total or annular eclipse can't be told from the photographs: the gear
   setup's **Mirrored** box decides [[15](#ref-eclipseproc-mirror_check)].
 
@@ -428,5 +435,6 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 20. <a id="ref-astrocore-resources-use"></a>Code: [`astrocore/resources.py, cores_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L37), [`memory_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L66) and [`astrocore/workers.py, step_back`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/workers.py#L69). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L58), [`test_some_of_the_memory_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L64) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_spawned_workers.py#L105).
 21. <a id="ref-eclipseproc-workers-count"></a>Code: [`eclipseproc/workers.py, count`](https://github.com/mayersjd/AstroProc/blob/3bd799c7417f1f687799f63f54cf33c4d66a7283/_tools/eclipseproc/eclipseproc/workers.py#L32) and [`BYTES_PER_PX`](https://github.com/mayersjd/AstroProc/blob/3bd799c7417f1f687799f63f54cf33c4d66a7283/_tools/eclipseproc/eclipseproc/workers.py#L15). Test: [`eclipseproc/tests/workers_check.py, check_counts`](https://github.com/mayersjd/AstroProc/blob/3bd799c7417f1f687799f63f54cf33c4d66a7283/_tools/eclipseproc/tests/workers_check.py#L56).
 22. <a id="ref-eclipseproc-workers_check"></a>Code: [`eclipseproc/render.py, earthshine_layer`](https://github.com/mayersjd/AstroProc/blob/3bd799c7417f1f687799f63f54cf33c4d66a7283/_tools/eclipseproc/eclipseproc/render.py#L652), the only step that shares one stack's frames among workers. Test: [`eclipseproc/tests/workers_check.py, check_earthshine`](https://github.com/mayersjd/AstroProc/blob/3bd799c7417f1f687799f63f54cf33c4d66a7283/_tools/eclipseproc/tests/workers_check.py#L129).
-23. <a id="ref-eclipseproc-lunar_check-3"></a>Test: [`eclipseproc/tests/lunar_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/lunar_check.py#L142).
-24. <a id="ref-eclipseproc-composite_check-2"></a>Test: [`eclipseproc/tests/composite_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/composite_check.py#L170).
+23. <a id="ref-eclipseproc-realtime"></a>Code: [`eclipseproc/realtime.py`](https://github.com/mayersjd/AstroProc/blob/1b41f55540c6ec6a4c09fe5dd27a64ce35babde9/_tools/eclipseproc/eclipseproc/realtime.py). Test: [`eclipseproc/tests/realtime_check.py`](https://github.com/mayersjd/AstroProc/blob/1b41f55540c6ec6a4c09fe5dd27a64ce35babde9/_tools/eclipseproc/tests/realtime_check.py).
+24. <a id="ref-eclipseproc-lunar_check-3"></a>Test: [`eclipseproc/tests/lunar_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/lunar_check.py#L142).
+25. <a id="ref-eclipseproc-composite_check-2"></a>Test: [`eclipseproc/tests/composite_check.py, the clock`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/eclipseproc/tests/composite_check.py#L170).
