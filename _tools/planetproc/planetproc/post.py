@@ -57,7 +57,9 @@ GRAIN_ALLOW = 1.25         # the finished picture may be this grainy against the
 FINE_ALLOW = 1.0           # ...and have this much of its fine contrast
 GRAIN_MAX_K = 64.0         # the noise limit is tightened by at most this factor to get there
 GRAIN_MIN_CUT = 0.6        # ...and then the filter's cut-off lowered to no less than this share
-CLIP_RING_SIGMA = 1.5      # px: the soft edge of the band where only some colour channels are clipped
+CLIP_RING_SIGMA = 1.5      # px: the soft edge of the part where a colour channel is clipped
+CLIPPED = 0.9              # a channel this close to its brightest value is taken as clipped: at the edge of the
+#                            clipped part, the seeing clips it in some of the stacked frames only
 
 
 # ---------------------------------------------------------------------------------------- the planet
@@ -533,20 +535,20 @@ def _flat_top(img, core, color) -> float:
 
 
 def _clip_ring(img, core, mask):
-    """Where some colour channels are at their brightest value and the others are not: on an overexposed
-    disc the channels clip at different radii, which leaves a coloured ring. A soft weight (0 to 1) over
-    that band, or None where there is none."""
-    clip = [img[..., c] >= 0.97 * np.percentile(img[..., c][core], 99.9) for c in range(3)]
-    n = clip[0].astype(np.uint8) + clip[1] + clip[2]
-    band = ((n > 0) & (n < 3) & (mask > 0)).astype(np.float32)
+    """Where a colour channel is at its brightest value, so the ratio of the channels isn't the planet's
+    colour: on an overexposed disc the channels clip at different radii, which leaves a coloured ring, and
+    where all of them are clipped the white balance paints a grey middle its own colour (a cyan spot on
+    Mars). A soft weight (0 to 1) over that part, or None where there is none."""
+    clip = [img[..., c] >= CLIPPED * np.percentile(img[..., c][core], 99.9) for c in range(3)]
+    band = ((clip[0] | clip[1] | clip[2]) & (mask > 0)).astype(np.float32)
     if not band.any():
         return None
     return np.clip(2.0 * cv2.GaussianBlur(band, (0, 0), CLIP_RING_SIGMA), 0, 1)
 
 
 def _clip_ring_colour(img, ring, core, mask, report):
-    """The clipped band given the disc's own colour (its median colour, at the band's brightness), so the
-    ring's false colour doesn't show."""
+    """The clipped part given the disc's own colour (its median colour, at each pixel's brightness), so its
+    false colour doesn't show."""
     med = np.array([float(np.median(img[..., c][core])) for c in range(3)], np.float32)
     ratio = med / max(float(to_lum(med[None, None, :])[0, 0]), 1e-6)
     target = to_lum(img)[..., None] * ratio

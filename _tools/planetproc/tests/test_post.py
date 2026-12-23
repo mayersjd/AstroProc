@@ -272,12 +272,15 @@ def test_overexposed_ring_takes_the_discs_colour():
     band = post._clip_ring(flat, core, core.astype(np.uint8)) is not None
     assert band
 
+    n = sum((flat[..., c] >= 0.97 * flat[..., c][core].max()).astype(int) for c in range(3))
+    ring = core & (n > 0) & (n < 3)                                          # clipped in some channels only
+    assert ring.sum() > 200
+
     def ring_colour_error(out, rep):
-        w = post._clip_ring(flat, core, core.astype(np.uint8)) > 0.5
         y = np.maximum(to_lum(out), 1e-6)
-        med = np.median(out[core & ~w], axis=0)
-        want = med / to_lum(med[None, None, :])[0, 0]
-        return float(np.median(np.abs(out[w] / y[w][:, None] - want).max(axis=-1)))
+        want = np.array(rep["wb_target"][::-1], np.float32)
+        want = want / to_lum(want[None, None, :])[0, 0]
+        return float(np.median(np.abs(out[ring] / y[ring][:, None] - want).max(axis=-1)))
     out, rep = run()
     assert rep["overexposed"] > 0.15 and rep["clip_ring"]["share_of_disc"] > 0, rep
     orig = post._clip_ring
@@ -289,6 +292,24 @@ def test_overexposed_ring_takes_the_discs_colour():
     assert "clip_ring" not in rep0
     assert ring_colour_error(out, rep) < 0.5 * ring_colour_error(raw, rep0), \
         (ring_colour_error(out, rep), ring_colour_error(raw, rep0))
+
+
+def test_an_overexposed_mars_keeps_one_colour():
+    """An orange disc exposed until the red clips over most of it, the green further in and the blue in the
+    middle (#984), in frames the seeing brightens and dims: no cyan middle and no green ring, one hue
+    from the middle to the edge of the clipped part."""
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    mu = np.sqrt(np.clip(1 - np.hypot(xx - N / 2, yy - N / 2) ** 2 / R ** 2, 0, 1))
+    disc = cv2.GaussianBlur(mu, (0, 0), 20.0)
+    mars = np.dstack([disc * k for k in (0.85, 1.19, 1.95)])
+    img = np.mean([np.minimum(mars * g, 0.8) for g in np.linspace(0.85, 1.15, 13)], axis=0).astype(np.float32)
+    middle = img[N // 2, N // 2]
+    assert middle.min() > 0.9 * middle.max(), middle                        # hardly any colour left there
+    cfg = _cfg()
+    out, rep = post.process(img, None, config.planet_profile(cfg, "Mars"), cfg, 1.0, lambda *a: None,
+                            full_frame=True, planet="Mars")
+    red = [out[N // 2, N // 2 + d, 2] / out[N // 2, N // 2 + d, 1] for d in range(0, 46, 3)]
+    assert rep["overexposed"] > 0.15 and min(red) > 1.2 and max(red) / min(red) < 1.12, np.round(red, 2)
 
 
 def test_overexposed_is_said_plainly_once():
