@@ -6,7 +6,9 @@ import json
 import numpy as np
 
 from astrocore import finish as F
+from astrocore import stars as S
 from astrocore.defaults import DEFAULTS
+from astrocore.starcolour import measure_stars
 
 
 def _sky_with_nebula(seed=2, h=360, w=540, blotch=0.01, noise=0.02):
@@ -164,3 +166,85 @@ def test_deband_without_a_yardstick_does_nothing():
     assert info["rows_ratio"] is None and info["columns_ratio"] is None
     assert not info["rows"] and not info["columns"] and info["strength"] == 0.0
     assert np.array_equal(out, img)
+
+
+# ---- the noise's own extremes (#968)
+def _blotchy_noise(seed, h=700, w=1000):
+    """Noise blurred like a resampled stack's, its brightness with a pixel noise of 1."""
+    import cv2
+    rng = np.random.default_rng(seed)
+    img = np.stack([cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 0.7) for _ in range(3)], -1)
+    return img / S.robust_noise(img.mean(axis=2))
+
+
+def _finished_sky(img, tell=True):
+    """(after noise reduction, after the clean sky, its signal map, its info), as finish_one runs them."""
+    fs, valid = F.resolve_options(DEFAULTS["finish"]), np.ones(img.shape[:2], bool)
+    d = F.denoise_builtin(img.copy(), valid, fs["denoise"], fs["colour_denoise"])["rgb"]
+    out, signal, info = F.clean_background(d, valid, S.robust_noise(d.mean(axis=2)), fs,
+                                           img.mean(axis=2).astype(np.float32) if tell else None)
+    return d.mean(axis=2), out.mean(axis=2), signal, info
+
+
+def _dots(L, where=slice(None)):
+    """The share of pixels that differ from the 5 x 5 around them by over half the original noise."""
+    import cv2
+    return float((np.abs(L - cv2.medianBlur(L.astype(np.float32), 5))[where] > 0.5).mean())
+
+
+def test_pure_noise_leaves_no_dots_and_counts_as_sky():
+    """Before #968, 1.7 % of the pixels stood out at the end, and under a third of the picture counted as sky."""
+    for seed in range(3):
+        img = _blotchy_noise(seed)
+        d, out, _, info = _finished_sky(img)
+        assert _dots(d) < 0.004 and _dots(out) < 0.0008, (_dots(d), _dots(out))
+        assert info["sky_fraction"] > 0.85, info
+        # it is the picture before noise reduction that tells
+        assert _finished_sky(img, tell=False)[3]["sky_fraction"] < info["sky_fraction"] - 0.1
+
+
+def test_faint_stars_outlive_the_noise():
+    """Stars from 6 times the pixel noise keep at least the light they had before #968 (0.57, 0.65 and 0.79 of
+    it for peaks of 6, 10 and 20), and the sky between them has no dots."""
+    yy, xx = np.mgrid[-15:16, -15:16]
+    psf = np.exp(-(xx ** 2 + yy ** 2) / 2 / 1.7 ** 2).astype(np.float32)
+    img = _blotchy_noise(5)
+    truth, sky, at = np.zeros(img.shape[:2], np.float32), np.ones(img.shape[:2], bool), []
+    for i, (y, x) in enumerate((y, x) for y in range(30, 680, 50) for x in range(30, 980, 50)):
+        peak = (6, 10, 20, 100)[i % 4]
+        truth[y - 15:y + 16, x - 15:x + 16] += peak * psf
+        sky[y - 10:y + 11, x - 10:x + 11] = False
+        at.append((y, x, peak))
+    _, out, _, _ = _finished_sky(img + truth[..., None])
+    for peak, least in ((6, 0.6), (10, 0.7), (20, 0.85), (100, 0.95)):
+        kept = np.mean([(out[y - 3:y + 4, x - 3:x + 4] - np.median(out[y - 14:y + 15, x - 14:x + 15])).sum()
+                        / (peak * psf[12:19, 12:19].sum()) for y, x, p in at if p == peak])
+        assert least < kept < 1.1, (peak, kept)
+    assert _dots(out, sky) < 0.001
+
+
+def test_a_lone_pixel_goes_and_a_star_stays():
+    """By the neighbourhood's strength: one pixel of 4 times the threshold's noise goes, a 3 x 3 bump stays."""
+    p = np.zeros((40, 40), np.float32)
+    p[10, 10], p[25:28, 25:28] = 4.0, 4.0
+    k = F._keep_by_neighbours(p, 2.0, 0)
+    assert k[10, 10] == 0 and k[26, 26] > 2.9
+
+
+def test_stars_are_judged_by_the_noise_from_before():
+    """In a sky cleaned almost flat, leftovers of a quarter of the noise the picture had stand far above what is
+    left, and would be given a colour as stars. By the noise from before, only the stars count."""
+    rng = np.random.default_rng(7)
+    yy, xx = np.mgrid[-15:16, -15:16]
+    bump = np.exp(-(xx ** 2 + yy ** 2) / 2 / 2.0 ** 2)
+    light = np.zeros((600, 900), np.float32)
+    at = [(y, x) for y in range(40, 580, 50) for x in range(40, 870, 50)]
+    for y, x in at:                                     # the stars on the left, the leftovers on the right
+        light[y - 15:y + 16, x - 15:x + 16] += (40 if x < 450 else 0.25) * bump
+    clean = light[..., None] + rng.normal(0, 0.003, (600, 900, 3)).astype(np.float32)
+    valid = np.ones((600, 900), bool)
+    before = (_blotchy_noise(7, 600, 900) + light[..., None]).mean(axis=2).astype(np.float32)
+    own = measure_stars(clean, valid, None)["n"]
+    assert own > 0.9 * len(at), own
+    told = measure_stars(clean, valid, None, noise=F._star_noise(before, valid))
+    assert told["n"] == told["starlike"].sum() == sum(x < 450 for _, x in at), (told["n"], told["starlike"].sum())

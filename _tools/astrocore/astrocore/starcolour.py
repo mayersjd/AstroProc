@@ -122,18 +122,22 @@ def _halo_radius(lum: np.ndarray, x: float, y: float, fwhm: float, floor: float,
     return float(rmax)
 
 
-def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, max_stars: int = 3000) -> dict:
-    """Stars, their size and per-colour flux (aperture photometry; clipped cores left out)."""
+def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, max_stars: int = 3000,
+                  noise: float | None = None) -> dict:
+    """Stars, their size and per-colour flux (aperture photometry; clipped cores left out).
+
+    noise: judge the stars by this noise (half resolution, mean colour) instead of the picture's own. In a sky
+    cleaned almost flat, everything stands out: leftovers count as stars, and neighbours run together (#968)."""
     import cv2
     lum = _frames.block_mean(rgb.mean(axis=2), 2)
     v2 = _frames.block_mean(valid.astype(np.float32), 2) > 0.99
     # stars sitting on a bright nebula merge with it into one large patch: find them on the
     # image with the smooth glow taken away (half resolution), where they stand out as points
-    st0 = _stars.detect(lum, sigma=10, max_stars=300, valid=v2)
+    st0 = _stars.detect(lum, sigma=10, max_stars=300, valid=v2, noise=noise)
     fw0 = _stars.shape_stats(st0)["fwhm"] if st0["count"] >= 5 else 2.0
     fw0 = float(fw0) if math.isfinite(fw0) else 2.0
     smooth = cv2.GaussianBlur(lum.astype(np.float32), (0, 0), max(3.0, 3.0 * fw0))
-    st = _stars.detect(lum - smooth, sigma=6, max_stars=max_stars, valid=v2, max_area=20000)
+    st = _stars.detect(lum - smooth, sigma=6, max_stars=max_stars, valid=v2, max_area=20000, noise=noise)
     n = int(st["count"])
     out = {"n": n, "x": np.zeros(0), "y": np.zeros(0)}
     if n == 0:
