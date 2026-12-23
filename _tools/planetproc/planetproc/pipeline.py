@@ -367,6 +367,7 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     result["post"] = prep
     _overexposed_warning(result, prep)
     _dispersion_warning(result, prep, prog)
+    _horizon_warning(result, optics, planet, prog)
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
     report.preview(best, stacked, final, out / "preview.jpg")
@@ -405,6 +406,16 @@ def _dispersion_warning(result, prep, prog):
     if w:
         result.setdefault("warnings", []).append(w)
         prog.log(f"  dispersion: {w}")
+
+
+def _horizon_warning(result, optics, planet, prog):
+    """Say when the capture's time puts the planet below the horizon at the saved site: one of them is wrong."""
+    below = optics.get("below_horizon_deg")
+    if below is not None:
+        w = (f"{planet} was {abs(below):.0f} degrees below the horizon at the saved site at this capture's time "
+             f"({result.get('start_utc')}): the time or the site is wrong, so its altitude isn't used")
+        result.setdefault("warnings", []).append(w)
+        prog.log(f"  time: {w}")
 
 
 def _pct(share: float) -> str:
@@ -1091,7 +1102,9 @@ def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
     """What the finish needs from a gear record: the aperture (mm), the image scale ("/px at the
     stack's native scale), Saturn's ring tilt (deg), the year (for the planet's Hubble curve of that
     year), whether the setup has an ADC (None: no setup), and the planet's altitude at the capture's
-    middle with the site's elevation (dispersion.altitude; None without a time or a saved site)."""
+    middle with the site's elevation (dispersion.altitude; None without a time or a saved site, or with
+    the planet below the horizon: "below_horizon_deg" is then its altitude, and the time or the site is
+    wrong)."""
     g = gear or {}
     year = None
     if date:
@@ -1100,10 +1113,14 @@ def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
         except ValueError:
             year = None
     alt = dispersion.altitude(planet, start_utc, duration_s)
+    below = None
+    if alt and alt[0] < 0:
+        below, alt = alt[0], None
     return {"aperture_mm": g.get("aperture_mm"),
             "arcsec_px": g.get("measured_scale_arcsec_px") or g.get("expected_scale_arcsec_px"),
             "ring_tilt_deg": g.get("saturn_ring_tilt_deg"), "year": year, "adc": g.get("adc"),
-            "altitude_deg": alt[0] if alt else None, "elevation_m": alt[1] if alt else None}
+            "altitude_deg": alt[0] if alt else None, "elevation_m": alt[1] if alt else None,
+            "below_horizon_deg": below}
 
 
 def finish_inputs(image_path):
