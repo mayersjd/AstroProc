@@ -29,7 +29,7 @@ def test_the_profile_holds_the_star_and_little_noise():
     truth = _star(50, 50, 400) + _star(52, 90, 60)
     plane = truth + np.random.default_rng(2).normal(0, 1, truth.shape)
     valid = np.ones(truth.shape, bool)
-    light = starlight.round_light(plane.astype(np.float32), valid, starlight.find(truth))
+    light, _ = starlight.round_light(plane.astype(np.float32), valid, starlight.find(truth))
     edge = (truth > 0.5) & (truth < 10)
     assert np.sqrt(np.mean((light - truth)[edge] ** 2)) < 0.6
     assert light[truth < 0.01].max() < 0.35
@@ -41,11 +41,21 @@ def test_pixels_without_data_take_no_part():
     """A star beside the stack's empty border keeps its light, and the border stays empty."""
     truth = _star(50, 50, 400)
     valid = XX > 45
-    light = starlight.round_light(np.where(valid, truth, -50).astype(np.float32), valid, starlight.find(truth))
+    light, _ = starlight.round_light(np.where(valid, truth, -50).astype(np.float32), valid, starlight.find(truth))
     assert light[~valid].max() == 0
     assert np.abs(light - truth)[valid & (truth < 10)].max() < 0.5
 
 
+def test_a_colour_may_be_below_zero():
+    """The part of a blue star in the red channel is negative: it is found too, out to where the star ends."""
+    truth = _star(50, 50, 400)
+    stars, valid = starlight.find(truth), np.ones(truth.shape, bool)
+    _, ends = starlight.round_light(truth, valid, stars)
+    red, _ = starlight.round_light(-0.3 * truth, valid, stars, ends)
+    edge = (truth > 1) & (truth < 10)
+    assert np.abs(red + 0.3 * truth)[edge].max() < 1 and red.min() < -100
+
+
 def test_no_stars_no_light():
     assert starlight.find(np.zeros((40, 40), np.float32)) == []
-    assert not starlight.round_light(np.ones((40, 40), np.float32), np.ones((40, 40), bool), []).any()
+    assert not starlight.round_light(np.ones((40, 40), np.float32), np.ones((40, 40), bool), [])[0].any()

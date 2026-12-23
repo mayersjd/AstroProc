@@ -465,6 +465,27 @@ def test_the_edge_of_a_bright_star_is_smooth(width, blur, most):
     assert uneven < most, uneven
 
 
+@pytest.mark.parametrize("width, most", [(8, 0.3), (12, 0.5)])
+def test_no_coloured_disc_round_a_bright_star(width, most):
+    """Orange and blue stars on a neutral sky. Colour noise reduction left a disc of their colour round them, 0.7 and 1.5
+    pixel noises strong; the sky between the stars has no more colour noise than it had."""
+    at = []
+    light = _bright_stars(5, width, at=at)
+    side = np.where(np.arange(light.shape[1]) < light.shape[1] / 2, 0.25, -0.25).astype(np.float32)
+    img = _blotchy_noise(5, blur=0.85) + light[..., None] * np.stack([1 + side, np.ones_like(side), 1 - side], -1)
+    after, out, _, _ = _finished(img)
+    yy, xx = np.mgrid[0:light.shape[0], 0:light.shape[1]]
+    for pic in (after, out):
+        off = (pic[..., 0] - pic[..., 2]) / 2 - light * side
+        worst = []
+        for cy, cx in at:
+            box = np.s_[max(0, int(cy) - 45):int(cy) + 46, max(0, int(cx) - 45):int(cx) + 46]
+            ring = np.where(light[box] < 0.5, np.hypot(yy[box] - cy, xx[box] - cx) // 2, -1)
+            worst.append(max(abs(off[box][ring == r].mean()) for r in range(3, 20) if (ring == r).sum() > 40))
+        assert np.sqrt(np.mean(np.square(worst))) < most, np.sqrt(np.mean(np.square(worst)))
+        assert off[light < 0.001].std() < 0.2, off[light < 0.001].std()
+
+
 def test_out_of_focus_stars_keep_their_middles():
     """An out-of-focus star is a ring with a darker middle. The middles were filled in as dark specks (37 pixel noises
     off); a real speck still goes."""
