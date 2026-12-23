@@ -2,23 +2,30 @@
 
 The versions before 0.15.0 are not listed here.
 
-## 1.16.4
+## 1.17.4
 
 - The site from GPS, the gear check's focal lengths and the command line's start, the ring of fire and Baily's beads, the inventory's eclipse type and summary, the lunar focal lengths and the alignment's Moon track are split into smaller functions. No function in eclipseproc is now more complex than 20 (#104).
 
-## 1.16.3
+## 1.17.3
 
 - The HDR rendering's earthshine and looks, the lunar eclipse's frame measuring, moments and picks, and the phase composite's phases, centre image and report are split into smaller functions; their results are unchanged (#104).
 
-## 1.16.2
+## 1.17.2
 
 - The calibrate stage, the timelapse's video writing and partial-phase stacks, and the HDR stage's frame preparation, run stacking, exposure factors and merge are split into smaller functions; their results are unchanged (#104).
 
-## 1.16.1
+## 1.17.1
 
 - `gear.json`, and the "gear" in `session.json`, are written in the gear check's one layout shared by every tool
 (astrocore.gearrecord, format 1), with the run's choice and confirmation at the top and the setup under
 "groups". A run's own `gear.json` from before is still read (#335).
+
+## 1.17.0
+
+- HDR: fainter thin arcs next to the black Moon. An exposure run now fades into the merge more gently from the edges of its data, so a long exposure no longer takes over within the first pixels past its own Moon, where it can still read a few percent off (#557). The corona near those edges changes by up to a few percent; it is otherwise the same.
+- HDR: no more coloured and black marks on the black Moon's edge. At right angles to the Moon's motion, the first few pixels past the disk can hold only noise from the shortest exposures. The natural and enhanced pictures now take the corona from just outside there; the linear file is unchanged. The log says how much of the limb was filled (#958).
+- **The earthshine pictures are made only when the Moon's surface shows** ([#959](https://github.com/mayersjd/AstroProc/issues/959)). Reflections inside the optics and scattered light also leave structure on the Moon's disc, and the pictures showed them as if they were the Moon, with a high "detail contrast/noise" in the log. The stack is now compared with a map of the Moon at every angle. When it doesn't match, the `_earthshine` pictures are left out, the log says why, and the stack is still saved as `earthshine_stack_float32.tif`. `report.json` has the match under `earthshine`. Set `hdr.earthshine_check` to `false` to make the pictures anyway. The other pictures don't change.
+- HDR: contact pictures (`hdr/contacts/`) from very short exposures no longer show the camera's noise as red, blue and green speckle over the Moon and sky. Parts with less light than noise are drawn dark, grey and smooth; the limb, beads, prominences and inner corona keep their detail and colour. Longer exposures only get a cleaner sky (#960).
 
 ## 1.16.0
 
