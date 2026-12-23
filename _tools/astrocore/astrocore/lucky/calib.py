@@ -15,7 +15,9 @@ so a dark does not subtract from it cleanly.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import os
 from pathlib import Path
 
 import numpy as np
@@ -89,8 +91,22 @@ def build_master(rec: dict, cache_dir, max_frames: int = 200, log=print) -> np.n
         master, _info = _flats.combine_frames(frames)
     finally:
         src.close()
-    np.save(out, master)
+    _keep_master(out, master)
     return master
+
+
+def _keep_master(out: Path, master: np.ndarray) -> None:
+    """The master in the cache, whole or not at all: captures processed side by side may make and read the same
+    one at the same time."""
+    tmp = out.with_name(f"{out.stem}.{os.getpid()}.tmp.npy")
+    try:
+        np.save(tmp, master)
+        tmp.replace(out)
+    except OSError:                  # on Windows, another process is reading its copy: that one is as good
+        if not out.exists():
+            raise
+        with contextlib.suppress(OSError):
+            tmp.unlink()
 
 
 def hot_pixel_map(img: np.ndarray, bayer: str | None, sigma: float = 6.0) -> np.ndarray:

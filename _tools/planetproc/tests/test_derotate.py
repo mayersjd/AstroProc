@@ -3,6 +3,7 @@ stacks, combined, and the rotation timelapse; against a known answer (a textured
 each time). `python -m pytest tests/test_derotate.py`."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import math
 import shutil
@@ -81,6 +82,40 @@ def test_derotation_map_turns_back_to_the_truth():
     assert err < 0.012 and err < 0.2 * err0, (err, err0)
     # the part that turned into view since has no data: weight 0 there
     assert (wt[S.disc_mask(truth.shape, d, grow=0.98) > 0.5] < 0.05).mean() > 0.02
+
+
+def test_a_blurred_globe_is_derotated_right_up_to_its_limb():
+    """Three globes 12 degrees apart, blurred by 2 to 6 px, the outer two half as much again (#992). The globe's
+    size, blur and limb darkening come from a fit that knows the blur, and the combined picture is within 0.05
+    of the truth's brightness at every pixel of the limb: no dark or bright arc. The outline's globe left arcs
+    of 0.12 and more."""
+    n, R, pole, tilt, ratio = 224, 80.0, 70.0, 3.0, 0.935
+    prof = config.planet_profile(config.load_config(), "Jupiter")
+    y, x = np.mgrid[0:n, 0:n]
+    r = np.hypot(x - n / 2, y - n / 2) / R
+    for sigma in (2.0, 4.0, 6.0):
+        st = []
+        for a, b in ((-12.0, 1.5 * sigma), (0.0, sigma), (12.0, 1.5 * sigma)):
+            img = cv2.GaussianBlur(render(n, n / 2, n / 2, R, pole, tilt, ratio, a), (0, 0), b)
+            st.append(dict(_stack(img, 1.7e9 + a / 360.0 * JUPITER_H * 3600, sigma=b), matrix=np.eye(2, 3), turn=-a))
+        tgt = st[1]
+        g = derotate.globe(tgt["disc"], "Jupiter", tgt["mid"])
+        g["tilt_deg"] = tilt
+        g = derotate.fit_globe(g, tgt["image"], "Jupiter", tgt["mid"])
+        assert abs(g["R"] / R - 1) < 0.01 and abs(g["blur"] - sigma) < 0.5 and abs(g["limb_k"] - 0.35) < 0.08, g
+        derotate.gains(tgt, st, g, pole)
+        img, _n, _i = derotate.at_time(st, g, pole, tgt["mid"], prof, "Jupiter", 0.1, tgt["image"].shape)
+        e = np.abs(img - tgt["image"])
+        assert e[r > 0.85].max() < 0.05 and e[r < 0.7].mean() < 0.015, (sigma, e[r > 0.85].max(), e[r < 0.7].mean())
+
+
+def test_a_planet_with_a_phase_keeps_its_outline():
+    """Part of the edge is the terminator then, which the limb fit can't tell from the limb."""
+    t = dt.datetime(2022, 8, 9, tzinfo=dt.timezone.utc).timestamp()              # Mars at a phase angle of 46 deg
+    img = cv2.GaussianBlur(render(224, 112, 112, 80.0, 90.0, 0.0, 1.0, 0.0), (0, 0), 4.0)
+    g = derotate.globe(S.disc(img), "Mars", t)
+    out = derotate.fit_globe(g, img, "Mars", t)
+    assert out["R"] == g["R"] and out["blur"] == 0.0 and out["limb_k"] > 0
 
 
 def test_jupiter_and_saturn_turn_with_the_periods_the_guide_names():
@@ -165,6 +200,67 @@ Exposure=5.0000ms
 StartCapture={start}
 FrameCount={n}
 """
+
+
+def test_an_axis_is_found_after_a_small_turn_but_not_from_belts_alone(monkeypatch):
+    """After 3 degrees of rotation the unturned stacks match almost as well as the derotated ones, but turned
+    the other way they are clearly worse, which gives the axis (#991). Belts alone look the same turned
+    either way: no axis, whatever the rotation."""
+    prof = config.planet_profile(config.load_config(), "Jupiter")
+    few = SPOTS[:8]
+    for spots, turn in ((few, 3.0), ([], 3.0), ([], 12.0)):
+        monkeypatch.setattr(sys.modules[__name__], "SPOTS", spots)
+        for seed in (0, 1):
+            st = _night(70.0, 3.0, 0.935, (-turn, 0.0))
+            rng = np.random.default_rng(seed)
+            for s in st:
+                s["image"] = cv2.GaussianBlur(s["image"] + rng.normal(0, 0.01, s["image"].shape).astype(np.float32),
+                                              (0, 0), 3.0)
+                s["disc"] = S.disc(s["image"])
+            tgt = st[1]
+            st[0].update(turn=turn, matrix=S.scale_matrix((st[0]["disc"]["cx"], st[0]["disc"]["cy"]),
+                                                          (tgt["disc"]["cx"], tgt["disc"]["cy"]), 1.0))
+            g = derotate.globe(tgt["disc"], "Jupiter", tgt["mid"])
+            g.update(tilt_deg=3.0, limb_k=derotate.limb_darkening(tgt["image"], g, 70.0))
+            fit = derotate.find_pole(tgt, [st[0]], g, "Jupiter", prof)
+            assert fit["found"] is bool(spots), (len(spots), turn, seed, fit)
+            assert not spots or abs(fit["pole_deg"] - 70.0) < 3, fit
+
+
+def _turned_night():
+    """A night's three noisy stacks 12 degrees of the planet's turn apart, the camera turned by 35 degrees for
+    the first and by -60 for the last."""
+    st = _night(70.0, 3.0, 0.935, (-12.0, 0.0, 12.0), noise=0.02)
+    for s, cam in ((st[0], 35.0), (st[2], -60.0)):
+        M = S.scale_matrix((100, 100), (100, 100), 1.0, cam)
+        s["image"], s["noise"] = S.warp(s["image"], M, (200, 200)), S.warp(s["noise"], M, (200, 200))
+        s["disc"] = S.disc(s["image"])
+    return st
+
+
+def test_a_turned_camera_is_undone_before_derotating():
+    """The camera turned between the stacks (#978): each is turned back by its detail, then derotated, and
+    lines up with the target."""
+    prof = config.planet_profile(config.load_config(), "Jupiter")
+    st = _turned_night()
+    tgt = st[1]
+    for s in st:
+        s["turn"] = (tgt["mid"] - s["mid"]) / (JUPITER_H * 3600) * 360.0
+        s["matrix"] = S.scale_matrix((s["disc"]["cx"], s["disc"]["cy"]), (tgt["disc"]["cx"], tgt["disc"]["cy"]),
+                                     tgt["disc"]["diameter"] / s["disc"]["diameter"])
+    derotate.turn_like_target(tgt, st, lambda *a: None)
+    assert abs(st[0]["camera_turn_deg"] + 35) < 3 and abs(st[2]["camera_turn_deg"] - 60) < 3, \
+        [s["camera_turn_deg"] for s in st]
+    g = derotate.globe(tgt["disc"], "Jupiter", tgt["mid"])
+    g.update(tilt_deg=3.0, limb_k=derotate.limb_darkening(tgt["image"], g, 70.0))
+    fit = derotate.find_pole(tgt, [st[0], st[2]], g, "Jupiter", prof)
+    assert fit["found"] and abs(fit["pole_deg"] - 70) < 4, fit
+    assert derotate.refine(tgt, st, g, fit["pole_deg"]) == []
+    assert min(s["match"] for s in st) > 0.9, [s["match"] for s in st]
+    assert abs(st[0]["camera_turn_deg"] + 35) < 1.5 and abs(st[2]["camera_turn_deg"] - 60) < 1.5
+    # and a stack of something else is named, not blended
+    other = dict(st[0], image=np.rot90(_night(160.0, 3.0, 0.935, (90.0,))[0]["image"]).copy())
+    assert derotate.refine(tgt, [tgt, dict(other, matrix=np.eye(2, 3), rec={"id": "other"})], g, 70.0)[0][0] == "other"
 
 
 def _capture(folder: Path, hhmm: str, alpha: float, n=40, R=40.0, pole=70.0):

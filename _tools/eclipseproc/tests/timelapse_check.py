@@ -212,7 +212,7 @@ def main() -> int:
         settings = load_config(overrides={
             "calibrate": {"workers": 2}, "composite": {"workers": 2},
             "general": {"site_lat": T.LAT, "site_lon": T.LON, "site_height_m": T.HGT},
-            "timelapse": {"width": W, "height": H, "fps": fps, "partial_seconds": 10, "totality_seconds": 6,
+            "timelapse": {"versions": ["stepping", "smooth"], "width": W, "height": H, "fps": fps, "partial_seconds": 10, "totality_seconds": 6,
                           "workers": 2, "step_hold_frames": 2, "gif_width": 320}})
         quiet = Reporter("t", stream_human=io.StringIO())
         run_calibrate(sess / "manifest.csv", sess, settings, reporter=quiet)

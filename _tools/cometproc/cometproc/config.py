@@ -30,7 +30,7 @@ _INV.update({
 
 DEFAULTS: dict = {
     "general": {
-        "workers": 0,                 # 0 = CPU count - 1
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both
         "review": False,              # pause at the review points (same as `run --review`)
         "review_points": ["inventory", "locate"],  # after sorting; after finding the comet and the stars
         "output_dirname": "_processed",   # shared output folder in the library
@@ -142,7 +142,8 @@ DEFAULTS: dict = {
         "animation": True,            # also stack short runs of frames for the motion animation
         "animation_frames": 30,       # about this many animation frames
         "animation_scale": 0.25,      # their resolution (fraction of full; memory: ~0.2 GB per worker at 0.25)
-        "workers": 0,                 # 0 = min(3, CPU count - 1), fewer if memory is short (~145 B per pixel each)
+        "workers": 0,                 # 0 = as many as the processor and free memory allow, leaving some of both (about
+                                      # 210 bytes per sensor pixel each), at most 16; the stack is the same for any number
         "tail_series": True,          # comet-aligned stacks over time windows (changes in the tail)
         "tail_series_min": 20,        # window length; needs a night at least twice as long
         "tail_series_scale": 0.5,     # their resolution (fraction of full)
