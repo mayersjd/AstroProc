@@ -16,6 +16,7 @@ dependencies = [
     "opencv-python-headless>=4.8",
     "pillow>=10.0",
     "scipy>=1.10",
+    "exifread>=3.0",
 ]
 # astrocore (the shared gear file, JPL Horizons) is found next to planetproc (..\astrocore), via
 # ASTROCORE_PATH, or installed with: pip install ..\astrocore
