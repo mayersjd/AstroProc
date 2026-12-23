@@ -1,0 +1,1 @@
+The site from GPS, the gear check's focal lengths, the command line's start, the ring of fire and Baily's beads, the inventory's eclipse type and summary, the lunar focal lengths and the alignment's Moon track are split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.

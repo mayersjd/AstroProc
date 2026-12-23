@@ -60,7 +60,7 @@ def tool_info() -> dict:
                        "(total, annular or partial) or a lunar eclipse: HDR corona, ring of fire or HDR Moon, "
                        "phase composites, timelapse videos. The gear comes from the shared gear file "
                        "(AstroProc's Gear tab) and is checked against the frames.",
-        "requires": ["astrocore >= 1.27.36 (next to eclipseproc in _tools)"],
+        "requires": ["astrocore >= 1.41.0 (next to eclipseproc in _tools)"],
         "input": {"kind": "folder", "contains": "camera raw files (CR2, CR3, NEF, ARW, DNG ...)"},
         "default_out": "<library>/_processed/Solar Eclipse/<YYYY-MM-DD>_processed-<YYYYMMDD-HHMM>_v<version>",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
@@ -136,16 +136,14 @@ def build_parser() -> argparse.ArgumentParser:
 def _settings(args) -> dict:
     over: dict = {}
     if getattr(args, "workers", None):
-        over.setdefault("general", {})["workers"] = args.workers
-        over.setdefault("calibrate", {})["workers"] = args.workers
+        for section in ("general", "calibrate", "hdr", "composite", "timelapse"):      # every stage (#967)
+            over.setdefault(section, {})["workers"] = args.workers
     if getattr(args, "no_folder_hints", False):
         over.setdefault("inventory", {})["folder_hints"] = False
     if getattr(args, "no_sheets", False):
         over.setdefault("inventory", {})["contact_sheets"] = False
     if getattr(args, "resolution", None):
         over.setdefault("hdr", {})["resolution"] = args.resolution
-    if getattr(args, "workers", None):
-        over.setdefault("hdr", {})["workers"] = args.workers
     if getattr(args, "review", False):
         over.setdefault("general", {})["review_after_inventory"] = True
     if getattr(args, "site_name", None):

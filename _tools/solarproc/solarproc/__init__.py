@@ -42,6 +42,6 @@ if not _find_astrocore():
 def need_astrocore():
     """astrocore, checked new enough for solarproc (ImportError saying what to do otherwise)."""
     import astrocore
-    astrocore.require("solarproc", "1.28.0")
+    astrocore.require("solarproc", "1.39.0")
     astrocore.set_program("solarproc")
     return astrocore

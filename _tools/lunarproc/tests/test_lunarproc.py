@@ -203,3 +203,35 @@ def test_a_capture_cut_short_is_stacked_with_a_warning(tmp_path, sample_ser):
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert any(w.startswith(want) for w in report["warnings"]), report["warnings"]
     assert want in r.stdout + r.stderr
+
+
+def test_captures_side_by_side_give_the_same_results(tmp_path, sample_ser):
+    """Two captures at a time (--workers 2, #948), each in a process of its own: the same pictures and log lines as
+    one after the other, and both captures in the run's outputs, in the library's order."""
+    import shutil
+    lib = tmp_path / "library"
+    day = lib / "Moon" / sample_ser.parent.name
+    day.mkdir(parents=True)
+    for name in ("a_1400.ser", "b_1410.ser"):
+        shutil.copy(sample_ser, day / name)
+    env = dict(os.environ, ASTRO_GEAR=str(HERE.parents[1] / "sample_data" / "sample_gear.json"),
+               ASTRO_SITE=str(HERE.parents[1] / "sample_data" / "sample_site.json"), PYTHONUTF8="1")
+    made, said = {}, {}
+    for n in (1, 2):
+        out = tmp_path / f"out{n}"
+        r = subprocess.run([sys.executable, "-m", "lunarproc", "run", "--root", str(lib), "--output-dir", str(out),
+                            "--workers", str(n), "--json"], capture_output=True, text=True, env=env, cwd=str(HERE.parent))
+        assert r.returncode == 0, r.stderr[-2000:]
+        ev = [json.loads(line) for line in r.stdout.splitlines() if line.startswith("{")]
+        folders = [Path(e["outputs"]["folder"]) for e in ev if e["event"] == "stage_done" and "folder" in e["outputs"]
+                   and e["stage"] == "process" and "session" in e]
+        made[n] = {p.name.split("_processed-")[0]: p for p in folders if p.name.startswith(("a_", "b_"))}
+        assert sorted(made[n]) == ["a_1400", "b_1410"], folders
+        said[n] = sorted(e["message"].split(" ->")[0] for e in ev if e["event"] == "message"
+                         and not e["message"].startswith(("Processing", "done in")))
+        last = [e for e in ev if e["event"] == "stage_done" and "captures" in e["outputs"]]
+        assert not last or [Path(k).name for k in last[0]["outputs"]["captures"]][:2] == ["a_1400", "b_1410"]
+    assert said[1] == said[2]
+    for cap in made[1]:
+        for name in ("final.png", "stack_linear.tif", "noise_linear.tif"):
+            assert (made[1][cap] / name).read_bytes() == (made[2][cap] / name).read_bytes(), (cap, name)

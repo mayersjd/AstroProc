@@ -140,8 +140,9 @@ MAX_STARS = 20000            # the most stars measured and given a colour, the b
 
 
 def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, max_stars: int = MAX_STARS,
-                  noise: float | None = None) -> dict:
+                  noise: float | None = None, before: np.ndarray | None = None) -> dict:
     """Stars, their size and per-colour flux (aperture photometry; clipped cores left out).
+    before: the picture before noise reduction, at half size, to take their colours from (see _true_colours).
 
     noise: judge the stars by this noise (half resolution, mean colour) instead of the picture's own. In a sky
     cleaned almost flat, everything stands out: leftovers count as stars, and neighbours run together (#968)."""
@@ -179,8 +180,104 @@ def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, ma
             flux[i] = fl
     starlike, satd = _starlike(st, peak, fwhm)
     flux[~starlike] = np.nan
-    return {"n": n, "found": int(st["found"]), "x": xs, "y": ys, "flux": flux, "radius": radius, "bg": bgs, "fwhm": fwhm, "peak": peak,
-            "sat": satd, "starlike": starlike}
+    m = {"n": n, "found": int(st["found"]), "x": xs, "y": ys, "flux": flux, "radius": radius, "bg": bgs, "fwhm": fwhm,
+         "peak": peak, "sat": satd, "starlike": starlike}
+    m["colour"] = flux if before is None else _true_colours(m, before, v2)
+    return m
+
+
+def _colour_apertures(half: np.ndarray, valid: np.ndarray, x: float, y: float, rad: float, radii: tuple):
+    """Per aperture radius (half-size pixels): a star's flux in each colour, and the noise of its blue minus red if
+    each pixel's were its own. None when there is too little sky round it."""
+    h, w = valid.shape
+    R = int(math.ceil(rad)) + 3
+    x0, y0, x1, y1 = max(0, int(x) - R), max(0, int(y) - R), min(w, int(x) + R + 2), min(h, int(y) + R + 2)
+    if x1 - x0 < 5 or y1 - y0 < 5:
+        return None
+    box, v = half[y0:y1, x0:x1].astype(np.float64), valid[y0:y1, x0:x1]
+    d = np.hypot(np.arange(x0, x1)[None, :] - x, np.arange(y0, y1)[:, None] - y)
+    ring = (d > rad) & (d <= rad + 3) & v
+    n_ring = int(ring.sum())
+    if n_ring < 8:
+        return None
+    sky = box[ring]
+    bg = np.median(sky, axis=0)
+    diff = sky[:, 2] - sky[:, 0]
+    each = 1.4826 * float(np.median(np.abs(diff - np.median(diff))))
+    out = []
+    for r in radii:
+        inner = (d <= r) & v
+        n = int(inner.sum())
+        if n < 3:
+            return None
+        # (the ring's median has a noise of its own, sqrt(pi / 2 / n_ring) of a pixel's)
+        out.append(((box[inner] - bg).sum(axis=0), each * math.sqrt(n * (1 + n * math.pi / 2 / n_ring))))
+    return out
+
+
+def _aperture_correlation(half: np.ndarray, valid: np.ndarray, m: dict, radii: tuple, rad: float) -> np.ndarray:
+    """How much noisier an aperture is than its pixels' noise says, per radius: a stack's pixels share their noise with
+    their neighbours. Measured by apertures on empty sky."""
+    h, w = valid.shape
+    taken = ~valid
+    for x, y, r in zip(m["x"] / 2, m["y"] / 2, m["radius"] / 2, strict=True):
+        q = r + radii[0]
+        taken[max(0, int(y - q)):int(y + q) + 2, max(0, int(x - q)):int(x + q) + 2] = True
+    rng = np.random.default_rng(0)
+    seen = []
+    for x, y in zip(rng.uniform(0, w - 1, 4000), rng.uniform(0, h - 1, 4000), strict=True):
+        if len(seen) < 600 and not taken[int(y), int(x)]:
+            got = _colour_apertures(half, valid, x, y, rad, radii)
+            if got is not None and all(e > 0 for _, e in got):
+                seen.append([(fl[2] - fl[0]) / e for fl, e in got])
+    if len(seen) < 50:
+        return np.full(len(radii), 2.0)          # (stacks of colour-camera frames: 1.4 to 1.9)
+    seen = np.array(seen)
+    return np.maximum(1.0, 1.4826 * np.median(np.abs(seen - np.median(seen, axis=0)), axis=0))
+
+
+USUAL_SPREAD = 0.3           # how much stars differ in (blue - red) / mean, where a picture has too few to tell
+
+
+def _true_colours(m: dict, half: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """The stars' flux in each colour, with the colour taken from the picture before noise reduction (at half size).
+
+    Noise reduction takes the colour out of faint stars, which then all look like the white reference star. Before
+    it, a faint star's colour is right on average but noisy. So each star's distance from white is scaled by how far
+    it can be trusted, spread^2 / (spread^2 + noise^2): the best guess for a star drawn from stars that differ by
+    `spread`. Faint stars are measured in a smaller aperture, which holds half the noise. The colours aren't equally
+    sharp, so it gets the colour a little wrong: by how much, and how unevenly, is taken from the bright stars, and
+    each star gets the aperture with the smaller error. Clipped stars keep the colour of their glow."""
+    flux = m["flux"]
+    radii = (max(1.5, 0.75 * m["fwhm"]), max(1.5, 0.375 * m["fwhm"]))         # 1.5 and 0.75 star widths
+    share = np.full((m["n"], 2, 3), np.nan)                                     # colour, as a share of the mean
+    noise = np.full((m["n"], 2), np.nan)
+    extra = _aperture_correlation(half, valid, m, radii, max(4.0, 1.25 * m["fwhm"]))
+    for i in np.flatnonzero(np.isfinite(flux).all(axis=1) & (flux.mean(axis=1) > 0) & ~m["sat"]):
+        got = _colour_apertures(half, valid, (m["x"][i] - 0.5) / 2, (m["y"][i] - 0.5) / 2, max(2.0, m["radius"][i] / 2),
+                                radii)
+        for k, (fl, e) in enumerate(got or ()):
+            if fl.mean() > 0:
+                share[i, k], noise[i, k] = fl / fl.mean(), extra[k] * e / fl.mean()
+    sure = noise[:, 0] < 0.05
+    apart = 0.05                                 # what the small aperture gets wrong, for stars not equally sharp
+    if sure.sum() >= 10:
+        off = share[sure, 1] - share[sure, 0]
+        share[:, 1] -= np.nanmedian(off, axis=0)
+        off = off[:, 2] - off[:, 0]
+        apart = 1.4826 * float(np.nanmedian(np.abs(off - np.nanmedian(off))))
+    noise[:, 1] = np.hypot(noise[:, 1], apart)
+    diff = share[sure, 0, 2] - share[sure, 0, 0]
+    spread = USUAL_SPREAD if sure.sum() < 20 else \
+        float(np.clip(1.4826 * np.median(np.abs(diff - np.median(diff))), 0.15, 0.6))
+    pick = (np.nan_to_num(noise[:, 1], nan=np.inf) < np.nan_to_num(noise[:, 0], nan=np.inf)).astype(int)
+    at = np.arange(m["n"])
+    colour, e = share[at, pick], noise[at, pick]
+    trust = spread ** 2 / (spread ** 2 + e ** 2)
+    good = np.isfinite(colour).all(axis=1) & np.isfinite(trust)
+    out = flux.copy()
+    out[good] = flux[good].mean(axis=1)[:, None] * np.clip(1 + trust[good, None] * (colour[good] - 1), 0.05, None)
+    return out
 
 
 def _paint_radius(lum_full: np.ndarray, x: float, y: float, peak: float, fwhm: float, noise: float,
@@ -290,7 +387,8 @@ def _paint_star(out: np.ndarray, share: np.ndarray, shape, m: dict, i: int, f_i:
     e_star *= np.where(d <= core_r, 1.0, alike)
     # swap the colour of that light: in each pixel, the star's share of the light above the
     # background loses the colour it has there and takes the star's true colour
-    base = star_rgb(temp_i) if mode == "true" else (c_meas / c_meas.mean() if mode == "measured"
+    c_true = np.clip(m["colour"][i] / max(float(m["colour"][i].mean()), 1e-12), 0.05, None)
+    base = star_rgb(temp_i) if mode == "true" else (c_true / c_true.mean() if mode == "measured"
                                                     else np.ones(3))
     col = np.clip(1.0 + amount * (base - 1.0), 0.02, None).astype(np.float32)
     here = (box - bg) / np.maximum(e, 1e-12)[..., None]          # colour of the light above background
@@ -346,8 +444,9 @@ def recolour_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, f
     if ok.sum() < 10:
         info["note"] = "too few stars with a measurable colour"
         return rgb, share, info, m
+    c = m["colour"]                    # f, with the colour from before noise reduction
     ci = np.full(len(f), np.nan)
-    ci[ok] = np.log(f[ok, 2] / f[ok, 0])
+    ci[ok] = np.log(c[ok, 2] / c[ok, 0])
     # the colour balance made a typical star white (from this image's stars, or -- for a field of
     # unusual stars such as a young cluster -- from other targets): a star with blue/red = 1 is
     # the reference temperature
@@ -369,7 +468,7 @@ def recolour_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, f
     info["temperature_k"] = {"p10": round(float(np.percentile(tt, 10))), "median": round(float(np.median(tt))),
                              "p90": round(float(np.percentile(tt, 90)))}
     if table is not None:
-        _write_table(table, m, f, ok, ci, temp)
+        _write_table(table, m, c, ok, ci, temp)
         info["table"] = str(table)
     return out, share, info, m
 

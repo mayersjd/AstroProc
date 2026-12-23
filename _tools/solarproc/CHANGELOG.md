@@ -2,17 +2,10 @@
 
 ## 0.8.0
 
-- **A time-lapse of the Sun's rotation, across days** (#323): after a run, whole-disc captures on several days through the same filter and camera, turned to the Sun's north (`finish.orientation` solar), one a day (the day's middle capture), become a `rotation_processed-*` folder beside the date folders, with `timelapse.gif`, `frames/` and `report.json` as for a session. Days at most `timelapse.days_max_gap` (3) apart, at least `timelapse.days_min` (3) of them; a series is made when the run adds one of its captures. On by default (`timelapse.days`); new pictures only, each capture's own results are unchanged.
-
-## 0.7.3
-
-- The sunspot report's group entries are built in a function of their own; the report is unchanged (#104).
-
-## 0.7.2
-
-- A capture's "gear" in `report.json` and `session.json` is written in the gear check's one layout shared by
-every tool (astrocore.gearrecord, format 1): the run's choice and confirmation at the top, and the capture's
-setup and measurements under "groups" as "all frames" (#335).
+- **Several captures are processed at the same time** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): as many as the
+  processor and the free memory allow, leaving some of both, at most 8. The processor's other threads measure each
+  capture's frames. The pictures are the same. A capture's log lines come when it is done. New option `--workers` and
+  setting `general.workers`: 1 processes one capture after another, as before.
 
 ## 0.7.1
 

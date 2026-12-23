@@ -1,14 +1,18 @@
 # Changelog
 
-## 0.30.3
+## 0.31.1
 
-- Measuring the comet's centre (its sub-pixel peak and the coma's radii) is split into smaller functions; the measurements are unchanged (#104).
+- Clipped stars no longer get a dark hole in their middle in fields with few bright stars (shared with deepskyproc).
+**Results change:** stacks with stars clipped in every frame, where bright stars are few. Run again from the stack stage.
+- A photo without a capture date no longer crashes the run.
+Results are unchanged.
 
-## 0.30.2
+## 0.31.0
 
-- `gear.json`, and the "gear" in `session.json`, are written in the gear check's one layout shared by every tool
-(astrocore.gearrecord, format 1), with the run's choice and confirmation at the top and the setup under
-"groups". A run's own `gear.json` from before is still read (#335).
+- **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): more
+workers for the inventory, the locate stage and the stacks, sized from the free memory. A comet or star stack is now the
+same for any number of workers. Its last digits can differ from an earlier version's, and now and then a value right at
+the clipping limit is kept or left out. Needs astrocore 1.36.
 
 ## 0.30.1
 
