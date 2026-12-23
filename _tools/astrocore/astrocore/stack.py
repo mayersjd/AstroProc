@@ -28,6 +28,10 @@ For every light group with at least stack.min_frames usable frames:
    pass 1 the weighted mean and spread of every pixel; pass 2 the weighted
    mean of the values within stack.clip_sigma of it (satellite and plane
    trails, cosmic rays, leftover hot pixels go). Weights are 1 / noise^2.
+   stack.rejection (#204) picks how outliers are found: "sigma" (the default: each frame against the
+   others' mean and spread), "winsorized" (3 more passes for a centre and spread the outliers can't
+   pull), "esd" (each pixel's values tested one by one, every frame's values for a band of rows at
+   once) or "auto" (ESD up to 20 frames, Winsorized above).
    Saturated pixels (raw level >= stack.saturation_level) and the area outside
    the flat's usable field are left out of each frame, so the result stays
    linear; maps.npz records, per pixel, how much of the stack covered it and
@@ -251,7 +255,12 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
     h, w = shape
     rows_list = band_rows(h, bands)
     workers = max(1, min(workers or len(chunks), len(chunks)))
-    steps = len(rows_list) * len(chunks) * 2
+    method = base_job.get("rejection", "sigma")
+    n_frames = sum(len(c) for c in chunks)
+    esd_rows = max(1, int(ESD_BAND_BYTES // max(1, n_frames * w * 12)))   # rows of every frame's values at once
+    later = {"winsorized": 1 + WINSOR_PASSES,
+             "esd": max(1, math.ceil(max(y1 - y0 for y0, y1 in rows_list) / esd_rows))}.get(method, 1)
+    steps = len(rows_list) * len(chunks) * (1 + later)
     out = {"stack": np.zeros((h, w, 3), np.float32), "nrej": np.zeros(shape, np.uint16)}
     done = 0
     for bi, (y0, y1) in enumerate(rows_list):
@@ -282,22 +291,242 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
                 if k not in out:
                     out[k] = np.zeros((h,) + tot[k].shape[1:], tot[k].dtype)
                 out[k][y0:y1] = tot[k]
+            spread = (tot["sw"], tot["swx"], tot["swx2"], tot["ncount"]) if method == "winsorized" else None
             del tot
-            tot2 = None
 
-            def add2(r):
-                nonlocal tot2, done
-                tot2 = add_sums(tot2, r)
+            def tick(what):
+                nonlocal done
                 done += 1
-                rep.progress(done, steps, f"{label}: stacking (pass 2{band})", every_s=0)  # noqa: B023 (used in this iteration)
-            in_order(pool, accumulate_fn, [{**base_job, "pass": 2, "frames": c, "rows": [y0, y1], **files}
-                                           for c in chunks], workers, add2)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            st2 = (tot2["swx"] / _per_colour(tot2["sw"])).astype(np.float32)
-        out["stack"][y0:y1] = np.where(_per_colour(tot2["sw"]) > 0, st2, mean1)
-        out["nrej"][y0:y1] = tot2["nrej"]
-        del tot2, st2, mean1
+                rep.progress(done, steps, f"{label}: stacking ({what}{band})", every_s=0)  # noqa: B023 (used in this iteration)
+            if method == "esd":
+                st2, have, nrej = _esd_band(pool, accumulate_fn, chunks, base_job, (y0, y1), esd_rows, workers,
+                                            tick)
+            else:
+                if method == "winsorized":
+                    files.update(_winsorize(pool, accumulate_fn, chunks, base_job, (y0, y1), workers, work, spread,
+                                            tick))
+                del spread
+                tot2 = None
+
+                def add2(r):
+                    nonlocal tot2
+                    tot2 = add_sums(tot2, r)
+                    tick("pass 2")
+                in_order(pool, accumulate_fn, [{**base_job, "pass": 2, "frames": c, "rows": [y0, y1], **files}
+                                               for c in chunks], workers, add2)
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    st2 = (tot2["swx"] / _per_colour(tot2["sw"])).astype(np.float32)
+                have, nrej = _per_colour(tot2["sw"]) > 0, tot2["nrej"]
+                del tot2
+        out["stack"][y0:y1] = np.where(have, st2, mean1)
+        out["nrej"][y0:y1] = nrej
+        del st2, mean1, have, nrej
     return out
+
+
+# --------------------------------------------------------------------------- rejection methods (#204)
+
+REJECTION_METHODS = ("sigma", "winsorized", "esd")
+REJECTION_NAMES = {"sigma": "sigma clipping", "winsorized": "Winsorized sigma clipping", "esd": "ESD"}
+WINSOR_CLAMP = 1.5           # each value is pulled in to the centre +- this many times the spread...
+WINSOR_SCALE = 1.134         # ...and the clamped values' spread x this is the spread again (a normal distribution's)
+WINSOR_PASSES = 3            # passes of that before the values are judged
+ESD_MAX_SHARE = 0.3          # ESD rejects at most this share of a pixel's values
+ESD_BAND_BYTES = 128e6       # every frame's values for this many bytes of rows at once
+AUTO_ESD_MAX_FRAMES = 20     # stack.rejection "auto": ESD up to this many frames, Winsorized above
+
+
+def rejection_plan(n_frames: int, ss: dict, drizzle) -> dict:
+    """stack.rejection: the method a group's stack uses. "sigma" (the default) compares each frame with the mean
+    and spread of the others; "winsorized" with a centre and spread that the outliers can't pull (more passes over
+    the frames, memory as before); "esd" tests each pixel's values one by one (generalized extreme studentized
+    deviate: every frame's values for a band of rows at once, so the frames are read once per band); "auto" ESD up
+    to AUTO_ESD_MAX_FRAMES frames, where reading them again costs little, Winsorized above. With Bayer drizzle the
+    stack keeps "sigma"."""
+    asked = str(ss.get("rejection", "sigma")).lower()
+    if asked == "auto":
+        method = "esd" if n_frames <= AUTO_ESD_MAX_FRAMES else "winsorized"
+    elif asked in REJECTION_METHODS:
+        method = asked
+    else:
+        raise ValueError(f"stack.rejection: unknown {asked!r} (choose from {', '.join(REJECTION_METHODS)}, auto)")
+    plan = {"asked": asked, "method": method}
+    if drizzle and method != "sigma":
+        plan.update(method="sigma", note=f"Bayer drizzle stacks with sigma clipping; stack.rejection {asked} "
+                                         "applies without stack.drizzle")
+    return plan
+
+
+def _winsorize(pool, accumulate_fn, chunks, base_job: dict, rows: tuple, workers: int, work: Path, spread: tuple,
+               tick) -> dict:
+    """Winsorized sigma clipping's centre and spread for the band, from pass 1's sums (sw, swx, swx2): WINSOR_PASSES
+    passes over the frames, each summing every value pulled in to the last centre +- WINSOR_CLAMP spreads, so an
+    outlier counts as a value just at that edge. Saved for pass 2; returns its files."""
+    sw, swx, swx2, n = spread
+    y0, y1 = rows
+    centre, scale = _centre_spread(sw, swx, swx2, 1.0, n)
+    files = {"centre_file": str(work / "centre.npy"), "scale_file": str(work / "scale.npy")}
+    for k in range(WINSOR_PASSES):
+        np.save(files["centre_file"], centre)
+        np.save(files["scale_file"], scale)
+        tot = None
+
+        def add(r):
+            nonlocal tot
+            tot = add_sums(tot, r)
+            tick(f"Winsorized pass {k + 1} of {WINSOR_PASSES}")    # noqa: B023 (used in this iteration)
+        in_order(pool, accumulate_fn, [{**base_job, "pass": 3, "frames": c, "rows": [y0, y1], **files}
+                                       for c in chunks], workers, add)
+        centre, scale = _centre_spread(tot["sw"], tot["swx"], tot["swx2"], WINSOR_SCALE, n)
+        del tot
+    np.save(files["centre_file"], centre)
+    np.save(files["scale_file"], scale)
+    return files
+
+
+def _centre_spread(sw, swx, swx2, factor: float, n) -> tuple[np.ndarray, np.ndarray]:
+    """The weighted mean and spread (x factor) of each pixel's colours from its sums and its n values (the spread
+    of a sample, n - 1 in the denominator); 0 where nothing was summed."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        w = _per_colour(np.asarray(sw, np.float64))
+        m = swx / w
+        nn = np.asarray(n, np.float64)
+        v = (swx2 / w - m * m) * (nn / np.maximum(nn - 1, 1))[..., None]
+    return (np.nan_to_num(m).astype(np.float32),
+            (factor * np.sqrt(np.clip(np.nan_to_num(v), 0, None))).astype(np.float32))
+
+
+def _winsor_add(s: dict, f: dict, wgt, c, sc) -> None:
+    """A frame's values pulled in to c +- WINSOR_CLAMP sc, added to the sums (a Winsorized pass)."""
+    x = np.clip(f["rgb"], c - WINSOR_CLAMP * sc, c + WINSOR_CLAMP * sc)
+    g = f["good"].astype(np.float32) * wgt
+    s["sw"] += g
+    gx = x * g[..., None]
+    s["swx"] += gx
+    s["swx2"] += gx * x
+
+
+def _floor(fr: dict, job: dict) -> float:
+    """The least spread a frame's values are judged against (see _pass2_add)."""
+    floor = 0.5 * fr["noise_norm"]
+    if job.get("noise_floor") == "frame":
+        floor = max(floor, float(np.mean(fr.get("noise", [0.0]))) * fr["k"])
+    return floor
+
+
+def _pass2_winsor(s: dict, f: dict, fr: dict, wgt, job: dict, c, sc, n, t_table) -> None:
+    """Pass 2 with Winsorized sigma clipping: a value further from the Winsorized centre (in any colour) than its
+    spread x the Student-t limit that stack.clip_sigma stands for (as in _pass2_add) is left out, where at least
+    stack.min_clip_frames frames cover the pixel."""
+    rgb, good = f["rgb"], f["good"]
+    n = np.asarray(n)
+    df = np.clip(n.astype(np.int32) - 1, 1, len(t_table) - 1)
+    lim = (t_table[df] * np.sqrt(1 + 1 / np.maximum(n, 1)))[..., None] * np.maximum(np.asarray(sc), _floor(fr, job))
+    out = (np.abs(rgb - np.asarray(c)) > lim).any(axis=2) & (np.asarray(n) >= job["min_clip_frames"])
+    keep = good & ~out
+    g = keep.astype(np.float32) * wgt
+    s["sw"] += g
+    s["swx"] += rgb * g[..., None]
+    s["nrej"] += good & out
+
+
+def _values(job: dict) -> dict:
+    """Every frame's values on the rows (NaN where the frame has none there), for ESD: {"vals": (frames, rows,
+    width, 3)}."""
+    full = tuple(job["shape"])
+    y0, y1 = job["rows"]
+    vals = np.full((len(job["frames"]), y1 - y0, full[1], 3), np.nan, np.float32)
+    for k, fr in enumerate(job["frames"]):
+        f = _frame_on_rows(fr, job, y0, y1, False)
+        vals[k][f["good"]] = f["rgb"][f["good"]]
+        f = None
+    return {"vals": vals}
+
+
+def _esd_band(pool, accumulate_fn, chunks, base_job: dict, rows: tuple, esd_rows: int, workers: int, tick):
+    """The band stacked with ESD: every frame's values for esd_rows rows at a time. Returns (stack, where it has
+    values, rejected counts)."""
+    y0, y1 = rows
+    frames = [fr for c in chunks for fr in c]
+    wts = np.array([fr["w"] for fr in frames], np.float64)
+    floors = np.array([_floor(fr, base_job) for fr in frames], np.float32)
+    parts = []
+    for a in range(y0, y1, esd_rows):
+        b = min(y1, a + esd_rows)
+        vals = _gather_values(pool, accumulate_fn, chunks, base_job, (a, b), workers, tick)
+        parts.append(esd_combine(vals, wts, floors, base_job["clip_sigma"], base_job["min_clip_frames"]))
+        del vals
+    st = np.concatenate([p[0] for p in parts])
+    return st, np.isfinite(st[..., :1]), np.concatenate([p[1] for p in parts])
+
+
+def _gather_values(pool, accumulate_fn, chunks, base_job: dict, rows: tuple, workers: int, tick) -> np.ndarray:
+    """Every frame's values on the rows, in the chunks' order."""
+    got = []
+
+    def add(r):
+        got.append(r["vals"])
+        tick(f"ESD, rows {rows[0]}-{rows[1]}")
+    in_order(pool, accumulate_fn, [{**base_job, "pass": "values", "frames": c, "rows": list(rows)} for c in chunks],
+             workers, add)
+    return np.concatenate(got)
+
+
+def _esd_limits(n: int, kappa: float) -> np.ndarray:
+    """ESD's critical values lambda by how many values remain (Rosner 1983), at the same false-rejection rate per
+    test as stack.clip_sigma (kappa) on normal noise, shared over the three colours."""
+    from scipy import stats
+    alpha = 2 * stats.norm.sf(kappa) / 3
+    lam = np.full(max(n, 3) + 1, np.inf)
+    for m in range(3, n + 1):
+        t = stats.t.isf(alpha / (2 * m), m - 2)
+        lam[m] = (m - 1) * t / np.sqrt((m - 2 + t * t) * m)
+    return lam
+
+
+def esd_combine(vals: np.ndarray, wts: np.ndarray, floors: np.ndarray, kappa: float, min_clip: int):
+    """Generalized ESD over each pixel's values (vals: frames x rows x width x 3, NaN where a frame has none):
+    up to ESD_MAX_SHARE of them, the value furthest from the mean of the rest (in units of their spread, or the
+    frame's floor if that is more; the colour furthest out) is taken out, and the outliers are as many as the
+    last step whose distance beat its critical value. Only where at least min_clip frames cover the pixel. Returns
+    the weighted mean of the rest (NaN where none) and how many were rejected."""
+    nf, h, w, _ = vals.shape
+    v = vals.reshape(nf, h * w, 3).astype(np.float64)
+    valid = np.isfinite(v[..., 0])
+    n = valid.sum(axis=0)
+    lam = _esd_limits(nf, kappa)
+    steps = int(ESD_MAX_SHARE * nf)
+    active = valid.copy()
+    cand = np.zeros((max(steps, 1), h * w), np.int64)
+    last = np.full(h * w, -1)
+    idx = np.arange(h * w)
+    vz = np.where(valid[..., None], v, 0.0)
+    fl = floors.astype(np.float64)[:, None, None]
+    for i in range(steps):
+        m = active.sum(axis=0)
+        can = (m >= max(3, min_clip)) & (i < np.floor(ESD_MAX_SHARE * n)) & (n >= min_clip)
+        if not can.any():
+            break
+        a3 = active[..., None]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            mean = (vz * a3).sum(axis=0) / m[:, None]
+            sd = np.sqrt(((vz - mean) ** 2 * a3).sum(axis=0) / np.maximum(m - 1, 1)[:, None])
+            z = (np.abs(vz - mean) / np.maximum(sd, fl)).max(axis=2)
+        z[~active] = -np.inf
+        j = z.argmax(axis=0)
+        cand[i] = j
+        beat = can & (z[j, idx] > lam[np.clip(m, 0, nf)])
+        last[beat] = i
+        active[j[can], idx[can]] = False
+    rej = np.zeros_like(valid)
+    for i in range(steps):
+        on = last >= i
+        rej[cand[i][on], idx[on]] = True
+    keep = valid & ~rej
+    wk = keep * wts[:, None]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = (vz * wk[..., None]).sum(axis=0) / wk.sum(axis=0)[:, None]
+    return mean.reshape(h, w, 3).astype(np.float32), rej.sum(axis=0).reshape(h, w).astype(np.uint16)
 
 
 # --------------------------------------------------------------------------- per-frame work (worker processes)
@@ -774,6 +1003,9 @@ def _sums(shape, pass2: bool, job: dict, full) -> dict:
     h, w = full
     sdt = np.float64 if job.get("precision", "double") == "double" else np.float32
     s = {"sw": np.zeros(shape, np.float32), "swx": np.zeros(shape + (3,), sdt)}
+    if job.get("pass") == 3:                       # a Winsorized pass (#204)
+        s["swx2"] = np.zeros(shape + (3,), sdt)
+        return s
     if pass2:
         s["nrej"] = np.zeros(shape, np.uint16)
         return s
@@ -889,9 +1121,7 @@ def _pass2_add(s: dict, f: dict, fr: dict, wgt, job: dict, p: tuple, t_table) ->
     being noisy. Done in bands to bound memory."""
     rgb, good = f["rgb"], f["good"]
     p_sw, p_swx, p_swx2, p_n = p
-    floor = 0.5 * fr["noise_norm"]
-    if job.get("noise_floor") == "frame":
-        floor = max(floor, float(np.mean(fr.get("noise", [0.0]))) * fr["k"])
+    floor = _floor(fr, job)
     shape = good.shape
     out = np.zeros(shape, bool)
     for r0 in range(0, shape[0], 256):
@@ -958,20 +1188,31 @@ def accumulate(job: dict) -> dict:
       trail_mask   leave trails out; pass 1 adds ntrail
       anim_scale   pass 1 also sums each frame (fr["bin"]) into its animation bin at this scale (cometproc)."""
     full = tuple(job["shape"])
+    if job["pass"] == "values":          # ESD (#204): every frame's values, not sums
+        return _values(job)
     y0, y1 = job.get("rows") or (0, full[0])
     pass2 = job["pass"] == 2
+    winsor = job.get("rejection") == "winsorized" and job["pass"] in (2, 3)
     s = _sums((y1 - y0, full[1]), pass2, job, full)
-    p = None
+    p = cs = None
     if pass2:
         # pass-1 sums, so each frame can be compared with the mean and spread of the *other* frames
         p = tuple(np.load(job[k], mmap_mode="r") for k in ("sw_file", "swx_file", "swx2_file", "n_file"))
+    if winsor:                           # the Winsorized centre and spread so far
+        cs = (np.load(job["centre_file"]), np.load(job["scale_file"]))
     t_table = _t_thresholds(job["clip_sigma"]) if pass2 else None
     for fr in job["frames"]:
         f = None                         # the previous frame's arrays go before the next one is read
         f = _frame_on_rows(fr, job, y0, y1, "anim" in s)
         wgt = np.float32(fr["w"])
+        if job["pass"] == 3:
+            _winsor_add(s, f, wgt, *cs)
+            continue
         if pass2:
-            _pass2_add(s, f, fr, wgt, job, p, t_table)
+            if winsor:
+                _pass2_winsor(s, f, fr, wgt, job, *cs, p[3], t_table)
+            else:
+                _pass2_add(s, f, fr, wgt, job, p, t_table)
             continue
         if s.get("swtp") is not None:
             _add_throughput(s["swtp"], job, f["m"], wgt, fr.get("lens"))
@@ -1249,7 +1490,7 @@ def fill_clipped(stack: np.ndarray, have: np.ndarray, clipped: np.ndarray) -> No
 
 
 def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, shape, ss, t_mask, workers,
-                  dz: float | None = None):
+                  dz: float | None = None, rejection: str = "sigma"):
     """Step 5: the stack, two streaming passes in parallel chunks. shape: the stack's (with Bayer drizzle
     at scale dz, the drizzled shape). Returns, besides the stack and its maps, per colour where drizzle
     filled a gap from neighbours (None without drizzle)."""
@@ -1260,7 +1501,7 @@ def _stack_passes(bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep
     base_job = {"group": group, "cal_dir": str(cal_dir), "shape": list(shape), "ref_bg": ref["bg"],
                 "sat_level": ss["saturation_level"], "interp": ss["interpolation"], "clip_sigma": ss["clip_sigma"],
                 "min_clip_frames": ss["min_clip_frames"], "pattern": str(pattern_file) if pattern_file else None,
-                "deband": bool(ss.get("deband_frames", True)), "trail_mask": t_mask}
+                "deband": bool(ss.get("deband_frames", True)), "trail_mask": t_mask, "rejection": rejection}
     fn = accumulate
     if dz:
         from . import drizzle as _drizzle
@@ -1622,11 +1863,15 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
     _warn_left_out(group, left_out, len(paths), rep)
     distortion = _distortion_report(group, frames, ss, rep)
     t_mode, t_fixed, t_mask = _trail_plan(frames, ss, t_opts)
+    rejection = rejection_plan(len(frames), ss, dz)
+    if rejection.get("note"):
+        rep.warning(f"{group}: {rejection['note']}")
 
     pattern_file, pattern_info = _group_pattern(cal_dir, frames, group, out_dir, ref, rep, shape, ss, workers)
 
     (cover_w, covered, rej_frac, sat_frac, stack, tp_small, trail_frac, wsum, filled) = _stack_passes(
-            bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, st_shape, ss, t_mask, workers, dz)
+            bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, st_shape, ss, t_mask, workers, dz,
+            rejection["method"])
 
     # outputs: the maps first, then (with only the stack and its valid pixels left) the pictures
     valid = covered & (cover_w >= 0.5 * wsum)
@@ -1666,6 +1911,7 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
         "weighting": weighting,
         "distortion": distortion,
         "rejected_fraction": rejected_fraction,
+        "rejection": rejection,
         "saturated_area_fraction": saturated_area_fraction,
         "white_balance_preview": pv["white_balance"],
         "frames": _frame_rows(frames),
@@ -1752,8 +1998,10 @@ def _summary_line(group, frames, total_exp, report, scale) -> str:
     """The log line that sums up a stacked group."""
     return (f"{group}: {len(frames)} frames, {total_exp / 60:.1f} min; noise down x{report['noise_reduction']:.1f} "
             f"vs one frame (ideal x{report['noise_reduction_ideal']:.1f}); "
-            f"{report['rejected_fraction'] * 100:.2f}% of pixel values rejected "
-            f"({report['seconds']:.0f} s)"
+            f"{report['rejected_fraction'] * 100:.2f}% of pixel values rejected"
+            + (f" ({REJECTION_NAMES[report['rejection']['method']]})" if report["rejection"]["method"] != "sigma"
+               else "")
+            + f" ({report['seconds']:.0f} s)"
             + (f"; row banding removed from {report['frame_banding']['frames_debanded']} of {len(frames)} frames"
                if report["frame_banding"].get("frames_debanded") else "")
             + (f"; {scale:.2f}\"/px, stars {report['fwhm_arcsec_median']:.1f}\" across" if scale else ""))

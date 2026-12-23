@@ -840,6 +840,27 @@ def main() -> int:
         else:
             check(False, f"stack with drizzle ran (exit {code}, {dz_dir})")
 
+        # rejection methods (stack.rejection, #204): Winsorized and ESD give the plain stack's sky, name the method,
+        # and reject about as little of the plain sky; drizzle keeps sigma clipping and says so
+        from deepskyproc.render import read_float
+        st0 = read_float(n1 / "stacks" / "300mm_ISO800_30s" / "stack_float32.tif")
+        r0 = json.loads((n1 / "stacks" / "300mm_ISO800_30s" / "report.json").read_text())
+        check(r0.get("rejection") == {"asked": "sigma", "method": "sigma"}, f"the default is sigma: {r0.get('rejection')}")
+        for meth in ("winsorized", "esd"):
+            code = run_cli(["stack", *base, "--night", "2024-01-10", "--set", f'stack.rejection="{meth}"'])
+            rj_dir = runs_of(b1)[-1] / "stacks" / "300mm_ISO800_30s"
+            if code == 0 and (rj_dir / "report.json").exists():
+                rr = json.loads((rj_dir / "report.json").read_text())
+                stj = read_float(rj_dir / "stack_float32.tif")
+                core = (slice(60, -60), slice(60, -60))
+                lvl0, lvlj = float(np.median(st0[core])), float(np.median(stj[core]))
+                check(rr.get("rejection", {}).get("method") == meth and abs(lvlj / lvl0 - 1) < 0.02
+                      and rr["rejected_fraction"] < 0.02,
+                      f"stack.rejection {meth}: named in the report, sky {lvl0:.4g} vs {lvlj:.4g} with sigma, "
+                      f"{rr['rejected_fraction'] * 100:.2f}% rejected (sigma {r0['rejected_fraction'] * 100:.2f}%)")
+            else:
+                check(False, f"stack with stack.rejection {meth} ran (exit {code}, {rj_dir})")
+
         # local normalization (stack.local_normalization, #331): every frame gets a sky surface, the stack's sky
         # level stays the plain stack's
         code = run_cli(["stack", *base, "--night", "2024-01-10", "--set", 'stack.local_normalization="smooth"'])

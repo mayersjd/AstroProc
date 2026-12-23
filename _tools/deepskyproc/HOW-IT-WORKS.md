@@ -274,6 +274,19 @@ reject as rarely as a `stack.clip_sigma` (3) sigma clip would on Gaussian noise 
 pixels, and reaches at least three quarters of the noise reduction the frame count allows
 [[41](#ref-deepskyproc-synthetic_check-9), [42](#ref-deepskyproc-synthetic_check-10)].
 
+`stack.rejection` picks another way to find the outliers; the default, `sigma`, is the one above. With
+`winsorized`, three more passes find a centre and spread that outliers can't pull: each value is pulled in to
+the centre ± 1.5 spreads, and the spread of what results, times 1.134 (what such clamping takes off a normal
+distribution's spread), is the next spread. The last pass leaves out the values beyond the same Student's t
+limit around that centre [[46](#ref-astrocore-stack-rejection)]. With `esd`, each pixel's values are tested
+one at a time by the generalized extreme studentized deviate test: the value furthest from the mean of the
+rest is taken out, up to 30 % of them, and the outliers are as many as the last one that lay beyond its
+critical value [[47](#ref-rosner1983), [46](#ref-astrocore-stack-rejection)]. That needs every frame's
+values at once, so the frames are read again for each band of rows that fits in memory. `auto` uses ESD up
+to 20 frames and Winsorized above. Bayer drizzle keeps `sigma`. The tests stack frames with a satellite
+trail, a cosmic ray and hot pixels: each method takes all of them out and rejects under 0.3 % of the plain
+sky [[46](#ref-astrocore-stack-rejection)].
+
 A gradient that changes during the night (the Moon rising, twilight) sits differently in each frame, and
 one offset per colour leaves a trace of every version of it in the stack. With
 `stack.local_normalization` on `plane`, `quadratic` or `smooth` (off by default), each frame's sky is
@@ -294,7 +307,11 @@ can then never lie more than (N − 1)/√N sigma out, 2.3 sigma for 7 frames, s
 fires [[40](#ref-astrocore-stack-_t_thresholds)]. Leaving the frame out of its own mean and spread, and using Student's t for the few
 frames left, rejects satellite trails even in small stacks at the same false-rejection rate as a sigma
 clip on many frames. Common alternatives are a median, which is noisier [[20](#ref-berry2005)], and winsorized or
-linear-fit clipping, which Siril offers [[11](#ref-siril-stacking)].
+linear-fit clipping, which Siril offers [[11](#ref-siril-stacking)]. Winsorizing keeps a large stack's outliers
+from widening the spread they are judged by, and ESD finds several outliers in one pixel where a single test
+of the furthest value is fooled by the others widening the spread [[47](#ref-rosner1983)]. Linear-fit
+clipping isn't offered: it fits each pixel's values against the frames' brightness, which needs every value at
+once, and the stack keeps its memory independent of the frame count.
 
 ### Satellite and plane trails
 
