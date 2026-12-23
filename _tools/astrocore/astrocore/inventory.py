@@ -605,7 +605,7 @@ def measure_all(files: list[tuple[Path, str]], measure, args: tuple, workers: in
     """measure(path, jpeg, *args) for every file in worker processes; the results in the files'
     order (not the order the workers finish), so every run lists the frames alike."""
     results: list = [None] * len(files)
-    with _workers.pool(max_workers=workers) as pool:
+    with _workers.pool(max_workers=workers, threads=_workers.THREADS) as pool:
         futs = {pool.submit(measure, str(p), j, *args): i for i, (p, j) in enumerate(files)}
         for done, fut in enumerate(as_completed(futs), 1):
             results[futs[fut]] = fut.result()
@@ -825,7 +825,7 @@ def _inventory_workers(files: list, gen: dict, rep) -> int:
         px = int(np.prod(_frames.read_mosaic(Path(files[0][0]))[0].shape))
     except Exception:  # noqa: BLE001 - an unreadable first file: the measuring reports it
         px = DEFAULT_PIXELS
-    return plan("frame_inventory", px, gen["workers"], cap=16, reporter=rep, what="inventory")
+    return plan("frame_inventory", px, gen["workers"], cap=len(files), reporter=rep, what="inventory")
 
 
 def _measure_frames(files: list, settings: dict, workers: int, rep) -> tuple[list[Frame], dict[str, np.ndarray]]:

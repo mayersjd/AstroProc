@@ -24,7 +24,7 @@ from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, i
 from . import stacknoise
 from astrocore import cover, gearrecord
 from astrocore.lucky import disctool as D
-from astrocore.lucky import sources
+from astrocore.lucky import sidebyside, sources
 from .config import non_defaults, planet_profile
 from .events import TOOL, Reporter, write_json
 from astrocore.lucky.imgutil import to_uint16, to_uint8
@@ -358,6 +358,9 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
                         "scale": round(float(scale), 4), "lossy": bool(lossy)}
     optics = optics_of(gear, result.get("start_utc") or result.get("date"), planet, result.get("start_utc"),
                        result.get("duration_s"))
+    before = result.pop("rgb_shift_before", None)
+    if before:                   # taken out of the stacks before they were combined (combine_scales.measure)
+        result["linear"]["rgb_shift_before"] = optics["rgb_shift_before"] = before
     measure_noise, estimated = _noise_for_finish(noise, stacked, prog)
     final, prep = post.process(stacked, None if measure_noise is None else measure_noise.copy(),
                                planet_profile(ccfg, planet), ccfg, scale, prog.log, lossy=lossy, planet=planet,
@@ -367,6 +370,7 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     result["post"] = prep
     _overexposed_warning(result, prep)
     _dispersion_warning(result, prep, prog)
+    _horizon_warning(result, optics, planet, prog)
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
     report.preview(best, stacked, final, out / "preview.jpg")
@@ -405,6 +409,16 @@ def _dispersion_warning(result, prep, prog):
     if w:
         result.setdefault("warnings", []).append(w)
         prog.log(f"  dispersion: {w}")
+
+
+def _horizon_warning(result, optics, planet, prog):
+    """Say when the capture's time puts the planet below the horizon at the saved site: one of them is wrong."""
+    below = optics.get("below_horizon_deg")
+    if below is not None:
+        w = (f"{planet} was {abs(below):.0f} degrees below the horizon at the saved site at this capture's time "
+             f"({result.get('start_utc')}): the time or the site is wrong, so its altitude isn't used")
+        result.setdefault("warnings", []).append(w)
+        prog.log(f"  time: {w}")
 
 
 def _pct(share: float) -> str:
@@ -672,11 +686,21 @@ def _done_outputs(res, out, images) -> dict:
     return outputs
 
 
-def _worker(args):
-    """Process one capture in a worker process (quiet; the parent reports)."""
-    rec, cfg, calibration, keep_work, out, prev, reused, gear, hdir, cdir = args
-    return process_capture(rec, cfg, calibration, Reporter(quiet=True), keep_work, out, prev, reused, gear, hdir,
-                           cdir)
+def _worker(prog, rec, cfg, calibration, keep_work, out, prev, reused, gear, hdir, cdir):
+    """One capture in a process of its own (sidebyside.run); prog keeps what it says for the main process."""
+    return process_capture(rec, cfg, calibration, prog, keep_work, out, prev, reused, gear, hdir, cdir)
+
+
+MAX_CROP = 1200               # a planet's crop is at most this wide (stack._crop_size)
+
+
+def _side_by_side_plan(todo, cfg, rep) -> tuple[int, int]:
+    """How many captures at a time, and how many processes measure each one's frames. AutoStakkert! is started
+    for one capture after another."""
+    sizes = [sidebyside.Size(min(MAX_CROP, int(r.get("width") or MAX_CROP), int(r.get("height") or MAX_CROP)), 3,
+                             sidebyside.drizzle_of(cfg)) for r, _o, _p in todo]
+    setting = cfg["general"].get("workers") if cfg["stack"]["backend"] == "builtin" else 1
+    return sidebyside.plan(setting, sizes, rep)
 
 
 def _combine_dirs(todo, cfg, library_outputs, out_override):
@@ -737,7 +761,7 @@ def stage_scales(results, combined, cfg, rep: Reporter, mode):
     and the one-scale combined results'. Returns [(record, result, out)]."""
     done = []
     for g in combine_scales.candidates(combine_scales.units(results, combined), cfg):
-        stacks = combine_scales.measure(g)
+        stacks = combine_scales.measure(g, cfg["post"]["rgb_align"])
         tgt, used, left = combine_scales.choose(stacks, cfg)
         if tgt is None:
             continue
@@ -758,6 +782,9 @@ def stage_scales(results, combined, cfg, rep: Reporter, mode):
             if res.get("status") == "failed":
                 res["warnings"] = res.get("warnings", []) + [f"{crec['id']}: combining failed: {res.get('reason')}"]
                 res["status"] = "nothing"
+            elif res.get("status") == "nothing":
+                rep.info(f"{crec['id']}: {res.get('reason')}")
+                res["reason"] = None
             _capture_end(rep, crec, res, out)
             done.append((crec, res, out))
         except Exception as e:  # noqa: BLE001 - the stacks' own results are done: never fail the run
@@ -781,17 +808,21 @@ def frame_look(post_report, cfg, planet):
     else:
         par["strength"] = 0.0
     par["black"] = float(post_report.get("black_point") or 0.0)
+    if post_report.get("psf_sigma_px"):
+        par["blur"] = (post_report["psf_sigma_px"], post_report.get("psf_from"))
     if post_report.get("wb_target"):
         par["wb_target"] = post_report["wb_target"]
     return par
 
 
-def finish_frame(img, noise, scale, gear, cfg, planet, lossy, look=None):
+def finish_frame(img, noise, scale, gear, cfg, planet, lossy, look=None, shift_before=None):
     """A timelapse frame finished like a result's final.png (with `look`, the result's own finish:
-    frame_look), uncropped (the caller crops all alike)."""
+    frame_look), uncropped (the caller crops all alike). `shift_before`: the colour shifts already taken
+    out of the stacks."""
     final, _rep = post.process(img, None if noise is None else noise.copy(), planet_profile(cfg, planet), cfg, scale,
                                lambda *_a, **_k: None, lossy=lossy, planet=planet,
-                               params=frame_look(look, cfg, planet), optics=optics_of(gear, None), full_frame=True)
+                               params=frame_look(look, cfg, planet), full_frame=True,
+                               optics=dict(optics_of(gear, None), rgb_shift_before=shift_before))
     return final
 
 
@@ -800,7 +831,7 @@ def stage_derotate(results, combined, cfg, rep: Reporter, mode):
     the one-scale combined results'. Returns [(record, result, out)]."""
     done = []
     for g in derotate.candidates(combine_scales.units(results, combined), cfg):
-        stacks = combine_scales.measure(g)
+        stacks = combine_scales.measure(g, cfg["post"]["rgb_align"])
         tgt, used, left = derotate.choose(stacks, cfg)
         if tgt is None:
             continue
@@ -864,9 +895,10 @@ def _process_all(todo, cfg, rep, calibration, keep_work, reused, infos, hdir, cd
     """Every capture of `todo` processed, one at a time or by general.workers processes side by side:
     (results, images, folders), in the planned order."""
     results, images, folders = [], [], {}
-    workers = max(1, int(cfg["general"].get("workers") or 1))
+    captures, measuring = _side_by_side_plan(todo, cfg, rep) if len(todo) > 1 else (1, 1)
     if todo:
-        rep.info(f"Processing {len(todo)} captures" + (f" with {workers} workers" if workers > 1 else ""))
+        rep.info(f"Processing {len(todo)} captures" + (f", {captures} at a time; each one's log comes when it is done"
+                                                       if captures > 1 else ""))
 
     def begin(k, rec, out, prev):
         rep.session_start(rec["id"], _source_of(rec), out, rec.get("date"))
@@ -874,7 +906,7 @@ def _process_all(todo, cfg, rep, calibration, keep_work, reused, infos, hdir, cd
             rep.info(f"earlier result kept in {prev}")
         rep.stage_start("process", total=rec.get("n_frames"), text=f"capture {k} of {len(todo)}")
 
-    if workers == 1 or len(todo) <= 1:
+    if captures == 1:
         for k, (rec, out, prev) in enumerate(todo, 1):
             begin(k, rec, out, prev)
             res = process_capture(rec, cfg, calibration, rep, keep_work, out, prev, reused, infos[rec["id"]], hdir,
@@ -883,38 +915,29 @@ def _process_all(todo, cfg, rep, calibration, keep_work, reused, infos, hdir, cd
             results.append(res)
             folders[rec["id"]] = str(out)
         return results, images, folders
-    return _process_side_by_side(todo, workers, begin, cfg, rep, calibration, keep_work, reused, infos, hdir, cdirs)
+    return _process_side_by_side(todo, captures, measuring, begin, cfg, rep, calibration, keep_work, reused, infos, hdir, cdirs)
 
 
-def _process_side_by_side(todo, workers: int, begin, cfg, rep, calibration, keep_work, reused, infos, hdir, cdirs):
-    """_process_all's captures processed by `workers` processes side by side, reported as each one
-    finishes: (results, images, folders), put back in the planned order."""
-    from concurrent.futures import as_completed
-
-    from astrocore import workers as _workers
-    results, folders = [], {}
-    imgs_of: dict[str, list] = {}
-    with _workers.pool(workers) as ex:      # spawned workers (Windows) get the main process's readers too
-        futs = {ex.submit(_worker, (rec, cfg, calibration, keep_work, out, prev, reused, infos[rec["id"]],
-                                    hdir, cdirs.get(rec["id"]))): (rec, out, prev)
-                for rec, out, prev in todo}
-        for k, fut in enumerate(as_completed(futs), 1):
-            rec, out, prev = futs[fut]
-            try:
-                res = fut.result()
-            except Exception as e:  # noqa: BLE001 - a crashed worker fails only its capture
-                res = {"id": rec["id"], "status": "failed", "reason": f"worker crashed: {e}", "warnings": []}
-            begin(k, rec, out, prev)
-            imgs_of[rec["id"]] = _capture_end(rep, rec, res, out)
-            results.append(res)
-            folders[rec["id"]] = str(out)
-            rep.progress(k, len(todo), f"{k} of {len(todo)} captures done")
-    # in the planned order, not the order the workers finished in
-    order = {rec["id"]: i for i, (rec, _, _) in enumerate(todo)}
-    results.sort(key=lambda r: order.get(r.get("id"), len(order)))
-    images = [x for rec, _, _ in todo for x in imgs_of.get(rec["id"], [])]
-    folders = {rec["id"]: folders[rec["id"]] for rec, _, _ in todo if rec["id"] in folders}
-    return results, images, folders
+def _process_side_by_side(todo, captures: int, measuring: int, begin, cfg, rep, calibration, keep_work, reused, infos,
+                          hdir, cdirs):
+    """_process_all's captures processed several at a time (sidebyside), reported as each one finishes: (results,
+    images, folders), put back in the planned order."""
+    results, imgs_of = {}, {}
+    jobs = [(rec, cfg, calibration, keep_work, out, prev, reused, infos[rec["id"]], hdir, cdirs.get(rec["id"]))
+            for rec, out, prev in todo]
+    rep.progress(0, len(todo), "captures done", every_s=0)
+    for k, (i, res, said) in enumerate(sidebyside.run(_worker, jobs, captures, measuring, rep), 1):
+        rec, out, prev = todo[i]
+        if isinstance(res, BaseException):                    # its process ended: only this capture fails
+            res = {"id": rec["id"], "status": "failed", "reason": sidebyside.crashed(res), "warnings": []}
+        begin(k, rec, out, prev)
+        rep.replay(said)
+        imgs_of[i] = _capture_end(rep, rec, res, out)
+        results[i] = res
+        rep.progress(k, len(todo), "captures done", every_s=0)
+    order = range(len(todo))
+    return ([results[i] for i in order], [x for i in order for x in imgs_of[i]],
+            {todo[i][0]["id"]: str(todo[i][1]) for i in order})
 
 
 def _combine_all(todo, results, cgroups, croot, cfg, rep, mode, reused, keep_work, library_outputs, out_override):
@@ -1092,7 +1115,9 @@ def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
     """What the finish needs from a gear record: the aperture (mm), the image scale ("/px at the
     stack's native scale), Saturn's ring tilt (deg), the year (for the planet's Hubble curve of that
     year), whether the setup has an ADC (None: no setup), and the planet's altitude at the capture's
-    middle with the site's elevation (dispersion.altitude; None without a time or a saved site)."""
+    middle with the site's elevation (dispersion.altitude; None without a time or a saved site, or with
+    the planet below the horizon: "below_horizon_deg" is then its altitude, and the time or the site is
+    wrong)."""
     g = gear or {}
     year = None
     if date:
@@ -1101,10 +1126,14 @@ def optics_of(gear, date=None, planet=None, start_utc=None, duration_s=None):
         except ValueError:
             year = None
     alt = dispersion.altitude(planet, start_utc, duration_s)
+    below = None
+    if alt and alt[0] < 0:
+        below, alt = alt[0], None
     return {"aperture_mm": g.get("aperture_mm"),
             "arcsec_px": g.get("measured_scale_arcsec_px") or g.get("expected_scale_arcsec_px"),
             "ring_tilt_deg": g.get("saturn_ring_tilt_deg"), "year": year, "adc": g.get("adc"),
-            "altitude_deg": alt[0] if alt else None, "elevation_m": alt[1] if alt else None}
+            "altitude_deg": alt[0] if alt else None, "elevation_m": alt[1] if alt else None,
+            "below_horizon_deg": below, "phase_deg": identify.phase_deg(planet, start_utc or date)}
 
 
 def finish_inputs(image_path):
@@ -1139,10 +1168,11 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
         planet = res["planet"]
     scale = float(lin.get("scale") or 1.0)
     measure_noise, estimated = _noise_for_finish(noise, a, prog)
+    optics = optics_of(gearrecord.capture(res.get("gear")), res.get("start_utc") or res.get("date"), planet,
+                       res.get("start_utc"), res.get("duration_s"))
     final, rep = post.process(a, measure_noise, planet_profile(cfg, planet), cfg, scale, prog.log,
                               lossy=bool(lin.get("lossy")), planet=planet,
-                              optics=optics_of(gearrecord.capture(res.get("gear")), res.get("start_utc") or res.get("date"), planet,
-                                               res.get("start_utc"), res.get("duration_s")))
+                              optics=dict(optics, rgb_shift_before=lin.get("rgb_shift_before")))
     if (rep.get("dispersion") or {}).get("warning"):
         prog.log(f"  dispersion: {rep['dispersion']['warning']}")
     rep["noise_image"] = noise is not None

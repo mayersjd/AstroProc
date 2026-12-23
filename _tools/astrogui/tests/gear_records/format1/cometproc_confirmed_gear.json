@@ -34,5 +34,24 @@
       "camera": "Canon EOS 4000D",
       "accessories": []
     }
-  }
+  },
+  "setup": "Mak",
+  "how": "chosen for this run",
+  "pixel_um": 4.3,
+  "focal_mm": 1250.0,
+  "mirrored": false,
+  "expected_scale_arcsec_px": 0.7096,
+  "field_deg": [
+    1.022,
+    0.683
+  ],
+  "frames": [
+    {
+      "camera": "Canon EOS 20D",
+      "lens_focal_mm": 200.0,
+      "count": 5
+    }
+  ],
+  "camera": "Canon EOS 4000D",
+  "accessories": []
 }

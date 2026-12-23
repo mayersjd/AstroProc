@@ -8,7 +8,7 @@ import math
 
 import pytest
 
-from astrocore import history
+from astrocore import gearrecord, history
 
 FIELDS = ["path", "timestamp", "cls", "group", "camera", "focal_mm", "iso", "exposure_s", "stars", "fwhm_px",
           "elong", "sky"]
@@ -52,6 +52,16 @@ def test_rows_from_a_night(tmp_path):
     # M 42 from 51.5 N on a January evening: up in the south-east, tens of degrees high
     assert 10 < r["altitude_deg"] < 45
     assert 0 <= r["moon_illumination"] <= 1 and math.isfinite(r["moon_separation_deg"])
+
+
+def test_one_setup_for_the_whole_night_is_read_from_the_shared_layout(tmp_path):
+    """cometproc's gear.json has one entry for all the frames; its light groups are named otherwise (#335)."""
+    out = _night_folder(tmp_path, "C2023 A3", "2026-01-10", group="telescope_ISO1600_120s")
+    rec = gearrecord.record("cometproc", {gearrecord.ALL: {"setup": "Mak / 20D", "focal_mm": 1250.0,
+                                                           "measured_scale_arcsec_px": 1.2}}, "auto")
+    (out / "gear.json").write_text(json.dumps(rec), encoding="utf-8")            # without the older keys
+    r = history.night_rows(out, "cometproc", "0.32.0", "C2023 A3", "2026-01-10", None)[0]
+    assert r["setup"] == "Mak / 20D" and r["fwhm_arcsec"] == pytest.approx(3.01 * 1.2, abs=0.02)
 
 
 def test_no_site_leaves_the_sky_blank(tmp_path):

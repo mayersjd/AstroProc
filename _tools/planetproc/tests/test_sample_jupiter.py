@@ -167,3 +167,33 @@ def test_best_frames_written_as_a_ser(tmp_path):
     fr = next(iter(src.iter_frames([0])))[1].astype(float)
     ys, xs = np.nonzero(fr > 0.3 * fr.max())
     assert abs(xs.mean() - src.width / 2) < 0.1 * src.width and abs(ys.mean() - src.height / 2) < 0.1 * src.height
+
+
+def test_captures_side_by_side_give_the_same_results(tmp_path):
+    """Two captures at a time (--workers 2, #948), each in a process of its own: the same pictures and log lines as
+    one after the other, and both captures in the run's outputs, in the library's order."""
+    import shutil
+    day = tmp_path / "library" / "Jupiter" / "2026-01-10"
+    day.mkdir(parents=True)
+    names = ["2026-01-10-0300_0_", "2026-01-10-0900_0_"]                 # hours apart: not combined
+    for name in names:
+        shutil.copy(SER, day / f"{name}.ser")
+    env = dict(os.environ, ASTRO_GEAR=str(SAMPLES / "sample_gear.json"), ASTRO_SITE=str(SAMPLES / "sample_site.json"),
+               PYTHONUTF8="1")
+    made, said = {}, {}
+    for n in (1, 2):
+        r = subprocess.run([sys.executable, str(TOOL / "planetproc_main.py"), "run", "--root", str(tmp_path / "library"),
+                            "--output-dir", str(tmp_path / f"out{n}"), "--workers", str(n), "--json",
+                            "--set", "general.use_horizons=false"], capture_output=True, text=True, env=env, cwd=str(TOOL))
+        assert r.returncode == 0, r.stderr[-2000:]
+        ev = [json.loads(line) for line in r.stdout.splitlines() if line.startswith("{")]
+        done = {e["capture"].split("/")[-1]: Path(e["output"]) for e in ev if e["event"] == "capture_done"}
+        made[n] = {name: done[name] for name in names}
+        said[n] = sorted(e["message"].split(" ->")[0] for e in ev if e["event"] == "message"
+                         and not e["message"].startswith(("Processing", "done in", "Gallery")))
+        captures = [e["outputs"]["captures"] for e in ev if e["event"] == "run_done" and "captures" in e["outputs"]]
+        assert not captures or [k.split("/")[-1] for k in captures[0]][:2] == names
+    assert said[1] == said[2]
+    for name in names:
+        for pic in ("final.png", "stack_linear.tif", "noise_linear.tif"):
+            assert (made[1][name] / pic).read_bytes() == (made[2][name] / pic).read_bytes(), (name, pic)
