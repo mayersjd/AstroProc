@@ -725,6 +725,22 @@ def _centre_stacks(S, build_clean, clear_mask, in_sun_t, out, r_out, rep, rr_t, 
 PATH_MAX_ENLARGE = 2.0      # photographs enlarged more than this (a short lens, #318): no path correction
 
 
+def _match_beside(clean: np.ndarray, photo: np.ndarray, beside: np.ndarray, r_out: float) -> np.ndarray:
+    """The clean Sun (linear light) at the photograph's brightness along the Moon's edge: times the ratio of the two
+    in the strip just past the band it fills (beside), smoothed over a fourteenth of the Sun's radius. Haze and the sky's
+    subtraction change the limb by another factor than the middle, by which the photographs are scaled, so
+    the clean Sun showed as a bright band there (#1015)."""
+    sel = beside & (clean > 0.02)
+    if sel.sum() < 50:
+        return clean
+    whole = float(np.clip(photo[sel].sum() / clean[sel].sum(), 0.5, 2.0))
+    s = r_out / 14
+    num = cv2.GaussianBlur(np.where(sel, photo, 0).astype(np.float32), (0, 0), s)
+    den = cv2.GaussianBlur(np.where(sel, clean, 0).astype(np.float32), (0, 0), s)
+    few = 0.01 * float(den.max())
+    return clean * np.clip((num + few * whole) / (den + few), 0.5, 2.0)
+
+
 def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype, in_sun_t, out, r_out, rep, site,
                steps, sun_alpha, t_mid, view, xx_t, yy_t, enlarge=1.0):
     """Step 1c: the Moon's smooth path, the Moon cut out of each photographed stack along it, and
@@ -782,13 +798,15 @@ def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype
     band = float(np.clip(3 * rms_, 4.0, 0.06 * r_out))
     clean_lin = np.clip(clean, 0, None) ** 2.2
     have_clean = clean_den > 0
+    rr_sun = np.hypot(xx_t - cd, yy_t - cd)
     for st_ in steps:
         if site:
             d, rm, a = moon_alpha(st_["t"])
             w = _smooth01((d - rm - 0.5 * band) / (0.5 * band))          # 0 at the edge, 1 a band outside
             w = np.where(have_clean, w, 1.0)
             lin = np.clip(st_["tile"], 0, None) ** 2.2
-            sun_lin = w * lin + (1 - w) * clean_lin                       # whole Sun, no Moon
+            sun_lin = w * lin + (1 - w) * _match_beside(clean_lin, lin, have_clean & (d - rm > band) & (d - rm < 4 * band)
+                                                        & (rr_sun < 0.98 * r_out), r_out)          # whole Sun, no Moon
             st_["sun_lin"] = (sun_lin * sun_alpha).astype(np.float32)     # for dissolves
             st_["tile"] = ((a * sun_lin) ** (1 / 2.2)).astype(np.float32)
         st_["tile"] = st_["tile"] * sun_alpha                # sky outside the limb: black
