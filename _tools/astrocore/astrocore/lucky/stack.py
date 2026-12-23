@@ -980,20 +980,37 @@ def _portable(fs):
     return dataclasses.replace(fs, crops=_MemmapRef(fs.crops), info={})
 
 
-def measure_workers(setting, n_frames: int) -> int:
+MEASURE_SHARE: int | None = None    # in a process that works on one of several captures (lucky.sidebyside): how
+                                    # many processes this capture may measure its frames with
+MEASURE_BYTES_PER_PX = 60           # a measuring process's memory above Python's own, bytes per pixel of the crop
+MEASURE_MIN_FRAMES = 200   # fewer preselected frames than this: measured in this process (starting workers costs more)
+
+
+def measure_bytes(side: int) -> float:
+    """The memory of a process that measures frames whose crop is `side` pixels wide."""
+    from .. import resources
+    return resources.OVERHEAD + MEASURE_BYTES_PER_PX * side * side
+
+
+def measure_workers(setting, n_frames: int, side: int = 0) -> int:
     """How many processes measure a capture's frames (stack.measure_workers, #133): a number, or
-    "auto": this computer's cores less one, at most MEASURE_MAX, but one inside a worker process
-    (captures already processed side by side share the cores) and for a short capture."""
+    "auto": as many as the processor and the free memory allow, leaving some of both (astrocore.resources), but
+    one for a short capture. Captures processed side by side each get their share (MEASURE_SHARE); any other
+    worker process measures on its own."""
     import multiprocessing
+
+    from .. import resources
     if setting not in (None, "", "auto"):
         return max(1, int(float(setting)))
-    if multiprocessing.parent_process() is not None or n_frames < MEASURE_MIN_FRAMES:
+    if n_frames < MEASURE_MIN_FRAMES:
         return 1
-    return max(1, min(MEASURE_MAX, (os.cpu_count() or 1) - 1))
+    if MEASURE_SHARE is not None:
+        return MEASURE_SHARE
+    if multiprocessing.parent_process() is not None:
+        return 1
+    return resources.plan("measure", 0, cap=math.ceil(n_frames / MEASURE_CHUNK), worker_bytes=measure_bytes(side))
 
 
-MEASURE_MAX = 8            # "auto": at most this many processes measure one capture's frames
-MEASURE_MIN_FRAMES = 200   # fewer preselected frames than this: measured in this process (starting workers costs more)
 MEASURE_CHUNK = 25         # frames a worker measures at a time
 _MS: dict = {}             # a measuring worker's state (_measure_init)
 
@@ -1364,7 +1381,7 @@ def stack(fs, sc, window=None, log=print, progress=None):
 
     gbad, gshift, gsplit, lok, lq, lq2, lshift, lshift2 = _measure_shifts(
             ap, fs, hp, local, pre, progress, pts, ref_l, regs, split,
-            workers=measure_workers(sc.get("measure_workers", "auto"), len(pre)))
+            workers=measure_workers(sc.get("measure_workers", "auto"), len(pre), fs.size))
 
     (eps_bg, frames_used, glob_sel, gmaps, gsum, lshift, lshift2, shrink, wsel, wsel2) = _frame_weights(
             ap, gbad, gsplit, keep_n, local, lok, lq, lq2, lshift, lshift2, pre, pts, q, ref_l, split)

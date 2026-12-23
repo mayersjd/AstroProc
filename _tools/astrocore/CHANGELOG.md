@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.39.0
+
+- **Lucky-imaging captures can be processed side by side** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): new
+  `lucky.sidebyside`, used by planetproc, solarproc and lunarproc. As many captures at a time as the processor and the free
+  memory allow, at most 8, and the threads left over measure each one's frames. When the system stops a capture's process,
+  the captures without a result are processed again one at a time.
+- `stack.measure_workers` on `auto` follows the processor and the free memory. Before, it was at most 8.
+- A master dark or flat is put in the cache whole or not at all, so captures that make the same one at the same time can't
+  read half of it.
+- **Fix** ([#977](https://github.com/mayersjd/AstroProc/issues/977)): stacking a large disc in the lucky-imaging tools no longer
+  needs a full-size map for every alignment point. A whole Sun 1,900 px across, with 1,100 points, took 21 GB for them, so
+  the stack ran out of memory; the whole run now takes 2 GB. An 832 px planet takes 1.1 GB instead of 2.3 GB, and its
+  frames are added up faster. The pictures change by rounding only.
+
 ## 1.38.0
 
 - **`resources.plan` takes a tool's own memory figure** ([#948](https://github.com/mayersjd/AstroProc/issues/948)):

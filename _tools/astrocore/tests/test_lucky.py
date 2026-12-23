@@ -339,13 +339,22 @@ def _saved(f, d):
 
 
 def test_how_many_processes_measure_the_frames(monkeypatch):
+    from astrocore import resources
+    free = [64e9]
+    monkeypatch.setattr(resources, "available_ram", lambda: free[0])
+    monkeypatch.setattr(resources, "total_ram", lambda: 64e9)
     monkeypatch.setattr(stack.os, "cpu_count", lambda: 6)
     assert stack.measure_workers(3, 50) == 3 and stack.measure_workers("2", 5000) == 2
     assert stack.measure_workers(0, 5000) == 1
     assert stack.measure_workers("auto", stack.MEASURE_MIN_FRAMES - 1) == 1      # a short capture: here
-    assert stack.measure_workers("auto", 5000) == 5                                # the cores less one
-    monkeypatch.setattr(stack.os, "cpu_count", lambda: 64)
-    assert stack.measure_workers(None, 5000) == stack.MEASURE_MAX
+    assert stack.measure_workers("auto", 5000) == 5                                # one thread is left
+    monkeypatch.setattr(stack.os, "cpu_count", lambda: 32)
+    assert stack.measure_workers(None, 5000) == 28
+    assert stack.measure_workers(None, 300) == 12                                 # no more than there are chunks
+    free[0] = 10e9                                                                # 7 GB of it may be used
+    assert stack.measure_workers(None, 5000, side=2200) == int(7e9 // stack.measure_bytes(2200)) < 28
+    monkeypatch.setattr(stack, "MEASURE_SHARE", 3)                                 # one of several captures
+    assert stack.measure_workers("auto", 5000) == 3 and stack.measure_workers(6, 5000) == 6
 
 
 def test_frames_go_to_a_worker_by_their_file(tmp_path):

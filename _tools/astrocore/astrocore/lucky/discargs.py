@@ -43,6 +43,9 @@ def _common(c: DiscCli, sp, with_out=True):
     sp.add_argument("--output-dir", metavar="DIR",
                     help="shared output folder: a name inside the library or an absolute path (default _processed)")
     sp.add_argument("--config", metavar="FILE", help="JSON settings file (see init-config)")
+    sp.add_argument("--workers", type=int, metavar="N",
+                    help="captures processed side by side (default: as many as the processor and the free memory allow, "
+                         "at most 8). The processor's other threads measure each one's frames")
     sp.add_argument("--json", action="store_true", help="JSON-lines events on stdout (for AstroProc)")
     sp.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
                     help=f"change one setting, e.g. --set {c.set_example} (repeatable; the value is JSON, "
@@ -152,6 +155,10 @@ def settings(c: DiscCli, args, load_config) -> dict:
         put("general", "root", str(args.root))
     if getattr(args, "output_dir", None):
         put("general", "output_dir", str(args.output_dir))
+    if getattr(args, "workers", None) is not None:
+        if args.workers < 1:
+            raise ValueError("--workers must be 1 or more")
+        put("general", "workers", args.workers)
     if getattr(args, "review", False):
         put("general", "review", True)
     if getattr(args, "site_name", None):

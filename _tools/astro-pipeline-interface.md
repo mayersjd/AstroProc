@@ -128,7 +128,7 @@ Common options on `run` and stage commands:
   Default: the shared layout above.
 - `--config FILE`: JSON settings. Precedence: defaults < config < CLI options.
 - `--json`: machine-readable events on stdout (below); human text goes to stderr.
-- `--workers N`: parallel processes
+- `--workers N`: parallel processes; for planetproc, solarproc and lunarproc, captures processed at the same time
 - `--overwrite`: write into the newest existing run folder instead of a new one.
 - `--gear-setup NAME` / `--gear-confirmed`: the gear (see *Shared gear file*), for tools that use it.
 - `--only ID` (repeatable): process exactly the items the `list` command names
