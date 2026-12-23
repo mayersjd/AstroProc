@@ -101,7 +101,7 @@ def _nan0(x: float) -> float:
 # --------------------------------------------------------------------------- combining
 
 def flat_normaliser(meta: dict):
-    """Divide each Bayer colour by its 95th percentile (robust to dark corners), the two greens by
+    """Divide each Bayer colour by the 95th percentile of its local means (robust to dark corners), the two greens by
     one shared scale: astrocore's (calibrate.flat_normaliser, as deepskyproc, cometproc and the
     video flats). Kept in the flat, a sensor's difference between its greens is divided out of the
     lights; a scale for each would erase it from the flat and leave it in them."""

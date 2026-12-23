@@ -184,6 +184,11 @@
   commit = {228e13f9675d4d8ca0f66b561319bb5ec7941b57},
 }
 
+@misc{astrocore-stack-fill_clipped,
+  text = {Code: [`astrocore/stack.py, fill_clipped`](pin:astrocore/stack.py#fill_clipped). Test: [`astrocore/tests/test_clipped_cores.py, test_a_lone_bright_star_gets_no_hole`](pin:astrocore/tests/test_clipped_cores.py#test_a_lone_bright_star_gets_no_hole).},
+  commit = {3f0c05861cf337877c5aabb41f2a1a7c7a9353f7},
+}
+
 @misc{astrocore-stack-pool_weights,
   text = {Code: [`astrocore/lucky/stack.py, Pool`](pin:astrocore/lucky/stack.py#Pool), [`_relative_noise`](pin:astrocore/lucky/stack.py#_relative_noise) and [`_noise_weights`](pin:astrocore/lucky/stack.py#_noise_weights). Tests: [`astrocore/tests/test_lucky.py, test_captures_of_different_exposures_are_pooled`](pin:astrocore/tests/test_lucky.py#test_captures_of_different_exposures_are_pooled) and [`planetproc/tests/test_combine.py, test_run_writes_a_combined_result`](pin:planetproc/tests/test_combine.py#test_run_writes_a_combined_result).},
   commit = {36cfb0d132bb4fb52f1890646a92996236a184eb},
@@ -354,6 +359,11 @@
 @misc{astrocore-calibrate-combine,
   text = {Code: [`astrocore/calibrate.py, combine`](pin:astrocore/calibrate.py#combine).},
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
+}
+
+@misc{astrocore-calibrate-flat_normaliser,
+  text = {Code: [`astrocore/calibrate.py, flat_normaliser`](pin:astrocore/calibrate.py#flat_normaliser). Test: [`astrocore/tests/test_flat_colour.py, test_a_flat_has_no_colour`](pin:astrocore/tests/test_flat_colour.py#test_a_flat_has_no_colour).},
+  commit = {1e0c37656792f5b15a48d72e4287f86886422c29},
 }
 
 @misc{astrocore-calibrate-fit_dark,
@@ -571,9 +581,24 @@
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
 }
 
+@misc{astrocore-finish-_clear_stars,
+  text = {Code: [`astrocore/finish.py, _clear_stars`](pin:astrocore/finish.py#_clear_stars) and [`_shrink_brightness`](pin:astrocore/finish.py#_shrink_brightness). Test: [`astrocore/tests/test_finish_clean.py, test_no_dark_dots_beside_bright_stars`](pin:astrocore/tests/test_finish_clean.py#test_no_dark_dots_beside_bright_stars).},
+  commit = {f8a3fdd38d73973f7f1b1c88b99ed84672ab455c},
+}
+
+@misc{astrocore-finish-_fill_pits,
+  text = {Code: [`astrocore/finish.py, _fill_pits`](pin:astrocore/finish.py#_fill_pits). Test: [`astrocore/tests/test_finish_clean.py, test_out_of_focus_stars_keep_their_middles`](pin:astrocore/tests/test_finish_clean.py#test_out_of_focus_stars_keep_their_middles).},
+  commit = {81b306d0384bd28931bce5a01489eda471aefe83},
+}
+
+@misc{astrocore-finish-_noise_map,
+  text = {Code: [`astrocore/finish.py, _noise_map`](pin:astrocore/finish.py#_noise_map). Tests: [`astrocore/tests/test_finish_clean.py, test_noisier_edges_and_a_quiet_middle`](pin:astrocore/tests/test_finish_clean.py#test_noisier_edges_and_a_quiet_middle) and [`test_the_noise_map`](pin:astrocore/tests/test_finish_clean.py#test_the_noise_map).},
+  commit = {e5964f465d037852c23fb0a767571de45992f1b1},
+}
+
 @misc{astrocore-finish-denoise_builtin,
-  text = {Code: [`astrocore/finish.py, denoise_builtin`](pin:astrocore/finish.py#denoise_builtin), [`_shrink_brightness`](pin:astrocore/finish.py#_shrink_brightness) and [`_keep_by_neighbours`](pin:astrocore/finish.py#_keep_by_neighbours). Tests: [`astrocore/tests/test_finish_clean.py, test_a_lone_pixel_goes_and_a_star_stays`](pin:astrocore/tests/test_finish_clean.py#test_a_lone_pixel_goes_and_a_star_stays) and [`test_faint_stars_outlive_the_noise`](pin:astrocore/tests/test_finish_clean.py#test_faint_stars_outlive_the_noise).},
-  commit = {6766bf638f98a6c2fb55583008af96c7de9dcc0f},
+  text = {Code: [`astrocore/finish.py, denoise_builtin`](pin:astrocore/finish.py#denoise_builtin), [`_shrink_brightness`](pin:astrocore/finish.py#_shrink_brightness), [`_blotchiness`](pin:astrocore/finish.py#_blotchiness), [`_star_ease`](pin:astrocore/finish.py#_star_ease) and [`_keep_by_neighbours`](pin:astrocore/finish.py#_keep_by_neighbours). Tests: [`astrocore/tests/test_finish_clean.py, test_a_lone_pixel_goes_and_a_star_stays`](pin:astrocore/tests/test_finish_clean.py#test_a_lone_pixel_goes_and_a_star_stays), [`test_faint_stars_outlive_the_noise`](pin:astrocore/tests/test_finish_clean.py#test_faint_stars_outlive_the_noise), [`test_the_blotchiness_table`](pin:astrocore/tests/test_finish_clean.py#test_the_blotchiness_table) and [`test_no_specks_in_a_nebula_either`](pin:astrocore/tests/test_finish_clean.py#test_no_specks_in_a_nebula_either).},
+  commit = {92ef2e142caf1b5ead64f96b040a504bfed34047},
 }
 
 @misc{astrocore-finish-find_graxpert,
@@ -841,6 +866,11 @@
   commit = {55a3cddb0dbf8c5251c45d24cba51dc7c40853c6},
 }
 
+@misc{astrocore-photocolour-_gains_at_white,
+  text = {Code: [`astrocore/photocolour.py, _gains_at_white`](pin:astrocore/photocolour.py#_gains_at_white). Tests: [`astrocore/tests/test_photometric_finish.py, test_the_balance_does_not_depend_on_the_fields_stars`](pin:astrocore/tests/test_photometric_finish.py#test_the_balance_does_not_depend_on_the_fields_stars) and [`test_the_balance_is_not_guessed_beyond_the_stars_colours`](pin:astrocore/tests/test_photometric_finish.py#test_the_balance_is_not_guessed_beyond_the_stars_colours).},
+  commit = {34997152d04c92d8cb021d0be0d964472a551cca},
+}
+
 @misc{astrocore-photocolour-expected_ratios,
   text = {Code: [`astrocore/photocolour.py, expected_ratios`](pin:astrocore/photocolour.py#expected_ratios) and [`gains_from`](pin:astrocore/photocolour.py#gains_from).},
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
@@ -1012,8 +1042,8 @@
 }
 
 @misc{astrocore-stack-deband_rows,
-  text = {Code: [`astrocore/stack.py, deband_rows`](pin:astrocore/stack.py#deband_rows).},
-  commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
+  text = {Code: [`astrocore/stack.py, deband_rows`](pin:astrocore/stack.py#deband_rows) and [`_starlight`](pin:astrocore/stack.py#_starlight). Test: [`astrocore/tests/test_frame_deband.py, test_no_dark_rows_beside_stars`](pin:astrocore/tests/test_frame_deband.py#test_no_dark_rows_beside_stars).},
+  commit = {3daa306e1f280aa0430bb826d6ca142d0e192e6d},
 }
 
 @misc{astrocore-stack-extract_disc,
@@ -1064,6 +1094,11 @@
 @misc{astrocore-stack-wts,
   text = {Code: [`astrocore/stack.py, the weights`](pin:astrocore/stack.py#wts).},
   commit = {9fbb4d0d11ed259ec01095940d77b627f7d341df},
+}
+
+@misc{astrocore-starcolour-_true_colours,
+  text = {Code: [`astrocore/starcolour.py, _true_colours`](pin:astrocore/starcolour.py#_true_colours). Tests: [`astrocore/tests/test_finish_clean.py, test_faint_stars_keep_their_real_colour`](pin:astrocore/tests/test_finish_clean.py#test_faint_stars_keep_their_real_colour) and [`test_a_star_too_noisy_to_tell_stays_near_white`](pin:astrocore/tests/test_finish_clean.py#test_a_star_too_noisy_to_tell_stays_near_white).},
+  commit = {45b881623648b032fa615e98eb13fbdf4f24a18d},
 }
 
 @misc{astrocore-starcolour-measure_stars,

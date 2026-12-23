@@ -53,6 +53,7 @@ from . import program as _program, SHARED_CALIBRATION_DIR
 
 CAL_DIR = "calibration"
 MASTER_VERSION = 1          # bump when the way masters are made changes (invalidates the shared cache)
+FLAT_VERSION = 2            # the same for flats alone (2: each colour scaled without its noise, #1037)
 
 
 # --------------------------------------------------------------------------- combining
@@ -65,8 +66,15 @@ def channel_slices(cfa) -> dict[int, list[tuple[slice, slice]]]:
     return out
 
 
+def _cells(plane: np.ndarray, cell: int = 32) -> np.ndarray:
+    """The means of a colour plane's cells (smaller cells for a small plane)."""
+    return _frames.block_mean(plane, max(1, min(cell, min(plane.shape) // 16)))
+
+
 def flat_normaliser(meta: dict):
-    """Divide each Bayer colour by its 95th percentile (the flat keeps no colour cast)."""
+    """Divide each Bayer colour by its 95th percentile (the flat keeps no colour cast). Of local means, not of
+    single pixels: noise widens the pixels' spread, most in the faintest colour, so in a faint flat the 95th
+    percentile of the pixels lies above the flat itself, and that colour comes out too low (#1037)."""
     def norm(img: np.ndarray) -> np.ndarray:
         out = np.empty_like(img)
         groups = channel_slices(meta["cfa"])
@@ -75,7 +83,7 @@ def flat_normaliser(meta: dict):
             sl = groups.get(c, []) + (groups.get(3, []) if c == 1 else [])
             if not sl:
                 continue
-            vals = np.concatenate([img[s].ravel()[::7] for s in sl])
+            vals = np.concatenate([_cells(img[s]).ravel() for s in sl])
             scale = float(np.percentile(vals, 95)) or 1.0
             for s in sl:
                 out[s] = img[s] / scale
@@ -137,6 +145,8 @@ def combine(paths: list[str], clip_sigma: float, subtract: np.ndarray | float | 
         if progress:
             progress(len(paths) + i + 1, total)
     out = np.where(cnt > 0, acc / np.maximum(cnt, 1), mean).astype(np.float32)
+    if normalise:
+        out = flat_normaliser(meta0)(out)        # once more, on far less noise than a single frame's
     stats = {"frames": n, "median": float(np.median(out[::7, ::7])),
              "pixel_noise": float(np.median(std[::7, ::7])),
              "clipped_fraction": float(1 - cnt.mean() / max(n, 1))}
@@ -155,7 +165,7 @@ def _evenly(paths: list[str], k: int) -> list[str]:
 
 def master_key(kind: str, paths: list[str], cs: dict, under: str = "") -> str:
     h = hashlib.sha1()
-    h.update(f"{MASTER_VERSION}|{kind}|{cs['clip_sigma']}|{under}".encode())
+    h.update(f"{FLAT_VERSION if kind == 'flat' else MASTER_VERSION}|{kind}|{cs['clip_sigma']}|{under}".encode())
     for p in sorted(paths):
         try:
             st = os.stat(p)

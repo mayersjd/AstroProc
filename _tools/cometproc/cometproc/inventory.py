@@ -41,8 +41,7 @@ def measure_file(path_str: str, jpeg_pair: str, star_sigma: float, sat_level: fl
     small = None
     cm = {"path": path_str, "found": False, "stars_ok": True, "star_like": False}
     try:
-        for k, v in _frames.read_exif(Path(path_str)).items():
-            setattr(fr, k, v)
+        fr.take(_frames.read_exif(Path(path_str)))
     except Exception as e:  # noqa: BLE001
         fr.add_note(f"EXIF read failed: {e}")
     fr.night = _frames.night_of(fr.timestamp, split_hour)
