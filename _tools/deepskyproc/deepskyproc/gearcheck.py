@@ -131,10 +131,7 @@ def scale_check(entry: dict, measured: float | None, binned: int = 1, how: str =
 def check_stacks(out: Path, info: dict, settings: dict, library: Path | None, object_name: str, rep=None) -> list[str]:
     """Plate-solve each stack of the night and compare its image scale with the gear's. Returns
     the disagreements (also recorded in gear.json)."""
-    import numpy as np
-    from astrocore import platesolve as _ps
     from astrocore import skycat as _sc
-    from astrocore.render import read_float
     msgs: list[str] = []
     if not settings.get("platesolve", {}).get("check_stacks", True):
         return _unsettled(out, info, "the stacks aren't plate-solved (platesolve.check_stacks is off)")
@@ -146,46 +143,56 @@ def check_stacks(out: Path, info: dict, settings: dict, library: Path | None, ob
     obj = _sc.find(object_name)
     ra, dec = (obj.ra, obj.dec) if obj else (None, None)
     for r in rows:
-        grp = r["group"]
-        entry = info.setdefault("groups", {}).setdefault(grp, {"setup": None, "mismatches": []})
-        d = out / "stacks" / grp
-        try:
-            report = json.loads((d / "report.json").read_text(encoding="utf-8"))
-            img = read_float(d / "stack_float32.tif")
-        except (OSError, ValueError) as e:
-            entry["scale_check"] = f"not checked ({e})"
-            continue
-        binned = int(report.get("binned", 1) or 1)
-        hint = report.get("stack_scale_arcsec_px") or report.get("image_scale_arcsec_px")
-        if not hint and GF.is_pending(entry) and GF.scale_hint(entry):
-            hint = GF.scale_hint(entry) * binned          # the candidates' middle scale; a blind try follows
-        lum = np.nan_to_num(img.mean(axis=2)).astype(np.float32)
-        w, why = _ps.solve_picture(lum, settings, library, d / "platesolve", hint, ra, dec, rep, name=grp)
-        if w is None:
-            entry["scale_check"] = f"not checked ({why})"
-            if why in ("ASTAP not installed", "plate solving off (platesolve.enabled)"):
-                break                          # same for every stack
-            continue
-        was_pending = GF.is_pending(entry)
-        # a drizzled stack's pixels are smaller than the camera's by the drizzle scale
-        dz = float((report.get("drizzle") or {}).get("scale") or 1)
-        msg = scale_check(entry, float(w.scale_arcsec) * dz, binned)
-        entry["scale_check"] = ("unsettled" if was_pending and GF.is_pending(entry)
-                                else "disagrees" if msg else "agrees")
-        if rep and entry.get("scale_pick_note") and was_pending:
-            rep.info(f"{grp}: gear: {entry['scale_pick_note']}")
-        if rep:
-            rep.info(f"{grp}: plate solve {w.scale_arcsec * dz:.3f}\"/px"
-                     + (f" (gear: {entry['expected_scale_arcsec_px'] * binned:.3f}\"/px)"
-                        if entry.get("expected_scale_arcsec_px") else "")
-                     + (f", about {entry['implied_focal_mm']} mm" if entry.get("implied_focal_mm") else ""))
+        msg, stop = _check_stack(out, r["group"], info, settings, library, ra, dec, rep)
+        if stop:
+            break                              # same for every stack
         if msg:
-            entry.setdefault("mismatches", []).append(msg)
-            msgs.append(f"{grp}: {msg}")
+            msgs.append(f"{r['group']}: {msg}")
     msgs += _unsettled(None, info, "its stack couldn't be plate-solved")
     info.setdefault("mismatches", []).extend(m for m in msgs if m not in info["mismatches"])
     write(out, info)
     return msgs
+
+
+def _check_stack(out: Path, grp: str, info: dict, settings: dict, library, ra, dec, rep) -> tuple[str | None, bool]:
+    """Plate-solve one group's stack and check its image scale against the gear's, recorded in its
+    entry: (the disagreement or None, whether the solver can't run at all, so no other stack will)."""
+    import numpy as np
+    from astrocore import platesolve as _ps
+    from astrocore.render import read_float
+    entry = info.setdefault("groups", {}).setdefault(grp, {"setup": None, "mismatches": []})
+    d = out / "stacks" / grp
+    try:
+        report = json.loads((d / "report.json").read_text(encoding="utf-8"))
+        img = read_float(d / "stack_float32.tif")
+    except (OSError, ValueError) as e:
+        entry["scale_check"] = f"not checked ({e})"
+        return None, False
+    binned = int(report.get("binned", 1) or 1)
+    hint = report.get("stack_scale_arcsec_px") or report.get("image_scale_arcsec_px")
+    if not hint and GF.is_pending(entry) and GF.scale_hint(entry):
+        hint = GF.scale_hint(entry) * binned          # the candidates' middle scale; a blind try follows
+    lum = np.nan_to_num(img.mean(axis=2)).astype(np.float32)
+    w, why = _ps.solve_picture(lum, settings, library, d / "platesolve", hint, ra, dec, rep, name=grp)
+    if w is None:
+        entry["scale_check"] = f"not checked ({why})"
+        return None, why in ("ASTAP not installed", "plate solving off (platesolve.enabled)")
+    was_pending = GF.is_pending(entry)
+    # a drizzled stack's pixels are smaller than the camera's by the drizzle scale
+    dz = float((report.get("drizzle") or {}).get("scale") or 1)
+    msg = scale_check(entry, float(w.scale_arcsec) * dz, binned)
+    entry["scale_check"] = ("unsettled" if was_pending and GF.is_pending(entry)
+                            else "disagrees" if msg else "agrees")
+    if rep and entry.get("scale_pick_note") and was_pending:
+        rep.info(f"{grp}: gear: {entry['scale_pick_note']}")
+    if rep:
+        rep.info(f"{grp}: plate solve {w.scale_arcsec * dz:.3f}\"/px"
+                 + (f" (gear: {entry['expected_scale_arcsec_px'] * binned:.3f}\"/px)"
+                    if entry.get("expected_scale_arcsec_px") else "")
+                 + (f", about {entry['implied_focal_mm']} mm" if entry.get("implied_focal_mm") else ""))
+    if msg:
+        entry.setdefault("mismatches", []).append(msg)
+    return msg, False
 
 
 def _unsettled(out: Path | None, info: dict, why: str) -> list[str]:
@@ -219,72 +226,84 @@ def frame_focal(out: Path, info: dict, rep=None) -> list[str]:
     summary per group in gear.json; a group whose focal length changed by more than 1 % within
     the night (a refocus, spacing that slipped, a zoom lens knocked) is reported. Returns those
     messages. Note: the stack only accepts frames within 3 % of the reference's scale."""
-    import numpy as np
     out = Path(out)
     stacks = out / "stacks"
     if not stacks.is_dir():
         return []
-    times: dict[str, str] = {}
-    man = out / "manifest.csv"
-    if man.exists():
-        try:
-            with open(man, newline="", encoding="utf-8") as fh:
-                times = {Path(r.get("path") or "").name: (r.get("timestamp") or "") for r in csv.DictReader(fh)}
-        except (OSError, csv.Error):
-            times = {}
+    times = _frame_times(out)
     rows, msgs = [], []
     for rp in sorted(stacks.glob("*/report.json")):
         try:
             report = json.loads(rp.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        grp = report.get("group") or rp.parent.name
         frames = [f for f in report.get("frames") or [] if isinstance(f.get("scale"), (int, float))
                   and math.isfinite(f["scale"]) and f["scale"] > 0]
         if len(frames) < 2:
             continue
-        entry = info.setdefault("groups", {}).setdefault(grp, {"setup": None, "mismatches": []})
-        ref_f, how = entry.get("implied_focal_mm"), "plate solve"
-        if not ref_f:
-            ref_f, how = entry.get("focal_mm") or report.get("focal_mm"), "gear or EXIF"
-        ref_f = float(ref_f) if ref_f else None
-        sc = np.array([float(f["scale"]) for f in frames])
-        foc = ref_f / sc if ref_f else None
-        for i, f in enumerate(frames):
-            name = Path(f.get("path") or "").name
-            rows.append({"frame": name, "group": grp, "time": times.get(name, ""),
-                         "scale_to_reference": f"{sc[i]:.6f}",
-                         "focal_mm": f"{foc[i]:.2f}" if foc is not None else ""})
-        spread = float(sc.max() / sc.min() - 1)
-        # the trend over the night, not one odd frame: from the 5th to the 95th percentile
-        _p5, _p95, drift = GF.drift(1 / sc)
-        summ = {"frames": len(frames), "reference_focal_mm": round(ref_f, 1) if ref_f else None,
-                "reference_from": how if ref_f else None,
-                "scale_min": round(float(sc.min()), 5), "scale_max": round(float(sc.max()), 5),
-                "spread_pct": round(spread * 100, 2), "drift_pct": round(drift * 100, 2)}
-        if foc is not None:
-            summ.update({"focal_min_mm": round(float(foc.min()), 1), "focal_max_mm": round(float(foc.max()), 1),
-                         "focal_median_mm": round(float(np.median(foc)), 1)})
-        entry["frame_focal"] = summ
-        if drift > FOCAL_DRIFT_TOLERANCE:
-            what = (f"{summ['focal_min_mm']:.0f}-{summ['focal_max_mm']:.0f} mm" if foc is not None
-                    else f"scale {sc.min():.4f}-{sc.max():.4f}")
-            msg = (f"the focal length changed by {drift * 100:.1f}% over the night ({what}): refocused, "
-                   "spacing slipped, or a zoom lens moved? The stack still lines the frames up, but stars "
-                   "at the edges may be softer")
-            msgs.append(f"{grp}: {msg}")
-            entry.setdefault("notes", [])
-            if msg not in entry["notes"]:
-                entry["notes"].append(msg)
-        if rep:
-            rep.info(f"{grp}: per-frame focal length "
-                     + (f"{summ['focal_min_mm']:.1f}-{summ['focal_max_mm']:.1f} mm (median {summ['focal_median_mm']:.1f}, "
-                        f"reference from the {how})" if foc is not None else f"scale spread {spread * 100:.2f}%"))
+        msgs += _group_focal(report.get("group") or rp.parent.name, report, frames, info, times, rows, rep)
     if rows:
         with open(stacks / FOCAL_CSV, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=["frame", "group", "time", "scale_to_reference", "focal_mm"])
             w.writeheader()
             w.writerows(sorted(rows, key=lambda r: (r["group"], not r["time"], r["time"], r["frame"])))
+    return msgs
+
+
+def _frame_times(out: Path) -> dict[str, str]:
+    """Each frame's capture time from the night's manifest, by file name ({} without one)."""
+    man = out / "manifest.csv"
+    if not man.exists():
+        return {}
+    try:
+        with open(man, newline="", encoding="utf-8") as fh:
+            return {Path(r.get("path") or "").name: (r.get("timestamp") or "") for r in csv.DictReader(fh)}
+    except (OSError, csv.Error):
+        return {}
+
+
+def _group_focal(grp: str, report: dict, frames: list, info: dict, times: dict, rows: list, rep) -> list[str]:
+    """One light group's per-frame focal lengths: its rows added to `rows`, its summary in its gear
+    entry ("frame_focal"), and the message when its focal length drifted over the night."""
+    import numpy as np
+    entry = info.setdefault("groups", {}).setdefault(grp, {"setup": None, "mismatches": []})
+    ref_f, how = entry.get("implied_focal_mm"), "plate solve"
+    if not ref_f:
+        ref_f, how = entry.get("focal_mm") or report.get("focal_mm"), "gear or EXIF"
+    ref_f = float(ref_f) if ref_f else None
+    sc = np.array([float(f["scale"]) for f in frames])
+    foc = ref_f / sc if ref_f else None
+    for i, f in enumerate(frames):
+        name = Path(f.get("path") or "").name
+        rows.append({"frame": name, "group": grp, "time": times.get(name, ""),
+                     "scale_to_reference": f"{sc[i]:.6f}",
+                     "focal_mm": f"{foc[i]:.2f}" if foc is not None else ""})
+    spread = float(sc.max() / sc.min() - 1)
+    # the trend over the night, not one odd frame: from the 5th to the 95th percentile
+    _p5, _p95, drift = GF.drift(1 / sc)
+    summ = {"frames": len(frames), "reference_focal_mm": round(ref_f, 1) if ref_f else None,
+            "reference_from": how if ref_f else None,
+            "scale_min": round(float(sc.min()), 5), "scale_max": round(float(sc.max()), 5),
+            "spread_pct": round(spread * 100, 2), "drift_pct": round(drift * 100, 2)}
+    if foc is not None:
+        summ.update({"focal_min_mm": round(float(foc.min()), 1), "focal_max_mm": round(float(foc.max()), 1),
+                     "focal_median_mm": round(float(np.median(foc)), 1)})
+    entry["frame_focal"] = summ
+    msgs = []
+    if drift > FOCAL_DRIFT_TOLERANCE:
+        what = (f"{summ['focal_min_mm']:.0f}-{summ['focal_max_mm']:.0f} mm" if foc is not None
+                else f"scale {sc.min():.4f}-{sc.max():.4f}")
+        msg = (f"the focal length changed by {drift * 100:.1f}% over the night ({what}): refocused, "
+               "spacing slipped, or a zoom lens moved? The stack still lines the frames up, but stars "
+               "at the edges may be softer")
+        msgs.append(f"{grp}: {msg}")
+        entry.setdefault("notes", [])
+        if msg not in entry["notes"]:
+            entry["notes"].append(msg)
+    if rep:
+        rep.info(f"{grp}: per-frame focal length "
+                 + (f"{summ['focal_min_mm']:.1f}-{summ['focal_max_mm']:.1f} mm (median {summ['focal_median_mm']:.1f}, "
+                    f"reference from the {how})" if foc is not None else f"scale spread {spread * 100:.2f}%"))
     return msgs
 
 
