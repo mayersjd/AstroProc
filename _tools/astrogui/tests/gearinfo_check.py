@@ -50,6 +50,11 @@ for p in sorted((REC / "format1").glob("*.json")):
     check(texts(new) == texts(old) and [ln.kind for ln in new] == [ln.kind for ln in old],
           f"{p.name}: reads the same as the run's older shape")
 check(gi.as_record({"files": 2}) is None and gi.as_record(None) is None, "a dict that isn't a gear check is no record")
+# what a check says of the whole run ("note") is shown for a run of either shape
+_run = {"choice": "auto", "confirmed": False, "note": "no gear setups yet", "mismatches": [],
+        "groups": {"50mm": {"setup": None, "how": "no gear setups yet"}, "300mm": {"setup": None, "how": "no gear setups yet"}}}
+for _d in (_run, dict(_run, format=1, tool="deepskyproc", paused_after=None)):
+    check("no gear setups yet" in texts(gi.summary(_d)), "a run's note is shown" + (" (one layout)" if "format" in _d else ""))
 
 # ---------------------------------------------------------------- every tool's records
 for tool in ("cometproc", "deepskyproc", "eclipseproc"):
