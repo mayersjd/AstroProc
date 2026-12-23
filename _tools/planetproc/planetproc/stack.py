@@ -23,7 +23,7 @@ from astrocore.lucky import stack as _core
 from astrocore.lucky.stack import (EVEN_KEEP, EVEN_SPREAD, FPN_MIN_SHARE, LOCAL_ALIGN_MIN_PX,  # noqa: F401
                                    NOISE_FLOOR, SPLIT_REF_BLUR, SPLIT_SHRINK, SPLIT_SIGMA, UNEVEN_SPREAD,
                                    FrameSet, Pool, _auto_keep, fixed_pattern, fpn_frame, grade_spread,
-                                   keep_share, load_frameset, noise_floor, prepare, save_frameset)
+                                   keep_share, load_frameset, noise_floor, prepare, save_frameset, typical_frames)
 from .detect import detect, disc_mask
 from astrocore.lucky.imgutil import even, gradient_energy, robust_bg_noise, superpixel_lum, to_lum
 

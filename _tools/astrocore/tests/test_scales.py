@@ -7,6 +7,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import scales as S  # noqa: E402
@@ -42,6 +43,13 @@ def test_disc_finds_centre_size_and_angle():
     assert S.disc(np.zeros((40, 40), np.float32)) is None
 
 
+def test_a_bright_sky_is_not_the_disc():
+    """A planet at dusk (#990): a sky as bright as the planet itself doesn't change its disc."""
+    img = _planet(angle=25.0)
+    dark, dusk = S.disc(img), S.disc(img + float(img.max()))
+    assert dusk == pytest.approx(dark, abs=0.01), (dark, dusk)
+
+
 def test_resampling_by_scale_lines_up():
     """A stack at half the image scale, put on the fine grid by the discs' size ratio, a turn and a
     shift, lands on the fine one."""
@@ -63,6 +71,43 @@ def test_resampling_by_scale_lines_up():
     assert err < 0.02 and err < 0.5 * err0, (err, err0)
     g = S.match_gain(w * 1.7, fine, inner, 2.0)
     assert abs(float(g[0]) - 1 / 1.7) < 0.02, g
+
+
+@pytest.mark.parametrize("turn", [0.0, 25.0, -140.0])
+def test_a_turned_stack_is_lined_up_by_its_detail(turn):
+    """A stack at half the image scale with the camera turned (#978), noisy and blurred: the turn within half
+    a degree and the scale within 1 %, though the outlines' ratio is 4 % off."""
+    rng = np.random.default_rng(4)
+    fine = cv2.GaussianBlur(_planet(), (0, 0), 2.0) + rng.normal(0, 0.03, (N, N)).astype(np.float32)
+    small = cv2.resize(cv2.GaussianBlur(_planet(angle=turn), (0, 0), 3.0), (N // 2, N // 2), interpolation=cv2.INTER_AREA)
+    small += rng.normal(0, 0.01, small.shape).astype(np.float32)
+    df, ds = S.disc(fine), S.disc(small)
+    ds = dict(ds, diameter=ds["diameter"] * 1.04)
+    M, fit = S.line_up(fine, small, df, ds)
+    assert fit["ok"] and fit["score"] > 0.95, fit
+    # the planet is drawn turned by `turn` clockwise on screen: line_up turns it back (counter-clockwise)
+    assert abs((fit["turn_deg"] - turn + 180) % 360 - 180) < 0.5, fit
+    assert abs(math.sqrt(np.linalg.det(M[:, :2])) / 2.0 - 1) < 0.01, M
+    inner = S.disc_mask(fine.shape, df, grow=0.8) > 0.5
+    a, b = (cv2.GaussianBlur(x, (0, 0), 3.0)[inner] for x in (S.warp(small, M, fine.shape), fine))
+    assert float(np.abs(a - b).mean()) < 0.02
+
+
+def test_stacks_that_show_different_pictures_are_not_lined_up():
+    """Another planet's belts, and a disc with no detail: "ok" is False and the start comes back."""
+    fine = cv2.GaussianBlur(_planet(), (0, 0), 1.5)
+    y, x = np.mgrid[0:N, 0:N] - N / 2
+    r = np.hypot(x, y) / 70.0
+    limb = np.sqrt(np.clip(1 - r ** 2, 0, 1)) ** 0.5
+    other = np.where(r < 1, (0.7 + 0.2 * np.sin(x / 70.0 * 5.0) * np.cos(y / 70.0 * 4.0)) * limb, 0).astype(np.float32)
+    rng = np.random.default_rng(5)
+    plain = (limb + rng.normal(0, 0.01, limb.shape)).astype(np.float32)
+    df = S.disc(fine)
+    for img in (other, plain):
+        d = S.disc(img)
+        M, fit = S.line_up(fine, img, df, d)
+        assert not fit["ok"] and fit["turn_deg"] == 0.0 and fit["score"] < S.LINED_UP, fit
+        assert np.allclose(M, S.scale_matrix((d["cx"], d["cy"]), (df["cx"], df["cy"]), df["diameter"] / d["diameter"]))
 
 
 def test_weights_sum_to_one_and_respect_the_resolution_limit():
