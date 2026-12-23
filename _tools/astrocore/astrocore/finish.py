@@ -884,6 +884,43 @@ def _pixel_noise(lum: np.ndarray, valid: np.ndarray) -> float:
     return 1.4826 * float(np.median(np.abs(w1[valid]))) / _SCALE_NOISE[0]
 
 
+def _noise_map(lum: np.ndarray, valid: np.ndarray, block: int = 64) -> np.ndarray | None:
+    """How the sky's noise varies over the picture, 1 on average: more toward the edges, where vignetting took light
+    away and, after dithering, fewer frames overlap (#1043). Measured in blocks of the finest a trous plane on
+    the sky; blocks on a nebula, whose own light is noisier, take the noise of the sky around them. None when it
+    is even within 5 %, or there is too little sky to tell."""
+    import cv2
+    h, w = lum.shape
+    ny, nx = h // block, w // block
+    if ny < 4 or nx < 4:
+        return None
+    p = np.abs(next(_atrous_iter(lum, 1)))
+    cut = lambda a: a[:ny * block, :nx * block].reshape(ny, block, nx, block)[:, ::2, :, ::2]     # noqa: E731
+    cells = lambda a: cut(a).transpose(0, 2, 1, 3).reshape(ny, nx, -1)                               # noqa: E731
+    noise = np.median(cells(p), axis=2).astype(np.float32)
+    level = np.median(cells(lum), axis=2)
+    full = cells(valid).mean(axis=2) > 0.95
+    del p
+    if full.sum() < 16:
+        return None
+    base = np.percentile(level[full], 30)
+    sky = full & (noise > 0) & (level < base + 3 * 1.4826 * np.median(noise[full]))
+    if sky.sum() < 16:
+        return None
+    wt = sky.astype(np.float32)
+    num, den = np.zeros_like(noise), np.zeros_like(noise)
+    logn = np.log(np.where(sky, noise, 1.0)).astype(np.float32)
+    for sigma, share in ((1.0, 1.0), (4.0, 1e-3), (16.0, 1e-6)):         # (the wider ones only where there is no sky near)
+        num += share * cv2.GaussianBlur(logn * wt, (0, 0), sigma, borderType=cv2.BORDER_REFLECT)
+        den += share * cv2.GaussianBlur(wt, (0, 0), sigma, borderType=cv2.BORDER_REFLECT)
+    out = num / np.maximum(den, 1e-20)
+    out -= np.median(out[sky])
+    if np.percentile(np.abs(out[full]), 98) < 0.05:
+        return None
+    big = cv2.resize(np.exp(np.clip(out, -1.4, 1.4)), (nx * block, ny * block), interpolation=cv2.INTER_LINEAR)
+    return cv2.copyMakeBorder(big, 0, h - ny * block, 0, w - nx * block, cv2.BORDER_REPLICATE)
+
+
 def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: float) -> np.ndarray:
     """Small dark specks (a pixel or two far below everything around them) are too strong for
     shrinkage and would stay as black dots in the stretched picture: filled from their
@@ -1117,8 +1154,13 @@ def denoise_builtin(rgb: np.ndarray, valid: np.ndarray, strength: float, colour_
     Thresholds are k x the noise of each scale, k falling with scale; soft thresholding keeps
     real structure that stands above the noise (it is measured on the sky, so bright regions,
     whose signal dwarfs it, are hardly touched). Each step's working frames are let go as soon as
-    it is done (#328): on a large sensor they add up to many frames."""
+    it is done (#328): on a large sensor they add up to many frames. The picture is made evenly noisy for it
+    (_noise_map), so the same thresholds are right in the middle and at the edges."""
     lum0 = rgb.mean(axis=2)
+    uneven = _noise_map(np.ascontiguousarray(lum0, np.float32), valid) if strength > 0 or colour_strength > 0 else None
+    if uneven is not None:
+        rgb = rgb / uneven[..., None]
+        lum0 = lum0 / uneven
     sigma = _pixel_noise(lum0, valid)
     rgb = _fill_pits(rgb, valid, np.ascontiguousarray(lum0, dtype=np.float32), sigma)
     del lum0
@@ -1130,6 +1172,9 @@ def denoise_builtin(rgb: np.ndarray, valid: np.ndarray, strength: float, colour_
     if colour_strength > 0:
         out_c = _smooth_faint_colour(out_c, out_l, chroma, lum, valid, sigma, colour_strength)
     del chroma, lum
+    if uneven is not None:
+        out_c *= uneven[..., None]
+        out_l *= uneven
     if np.result_type(out_l, out_c) == out_c.dtype:
         out_c += out_l[..., None]
         return {"rgb": out_c.astype(np.float32, copy=False), "noise": sigma}
@@ -1186,11 +1231,25 @@ def clean_background(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict,
     reduction, which tells a faint star from a bright extreme of the noise (without it, both count as stars).
 
     Returns (picture, signal map 0..1: 1 = left as it was, info)."""
-    import cv2
     strength = float(fs.get("background_smoothing", 1.0) or 0.0)
-    info = {"applied": False}
     if strength <= 0 or valid.sum() < 1000:
-        return rgb, np.ones(valid.shape, np.float32), info
+        return rgb, np.ones(valid.shape, np.float32), {"applied": False}
+    # as in denoise_builtin: all of it on an evenly noisy picture
+    uneven = None if before is None else _noise_map(before, valid)
+    if uneven is None:
+        return _clean_even(rgb, valid, noise, fs, before, strength)
+    even = rgb / uneven[..., None]
+    level = _stars.robust_noise(np.where(valid, even.mean(axis=2), np.nan))
+    out, g, info = _clean_even(even, valid, level, fs, before / uneven, strength)
+    del even
+    out *= uneven[..., None]
+    return out, g, info
+
+
+def _clean_even(rgb: np.ndarray, valid: np.ndarray, noise: float, fs: dict, before: np.ndarray | None,
+                strength: float) -> tuple[np.ndarray, np.ndarray, dict]:
+    """clean_background's work, on a picture whose noise is even."""
+    import cv2
     L = np.ascontiguousarray(rgb.mean(axis=2), np.float32)
     B = _starless_large(L, valid)
     R = L - B

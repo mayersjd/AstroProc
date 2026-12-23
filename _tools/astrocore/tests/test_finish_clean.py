@@ -459,3 +459,44 @@ def test_out_of_focus_stars_keep_their_middles():
     inside = light > 5
     assert np.std((out - light)[inside]) < 2.5, np.std((out - light)[inside])
     assert min(out[y, x] for y, x in specks) > -2
+
+
+# ---- noise that varies over the picture (#1043)
+def test_noisier_edges_and_a_quiet_middle():
+    """Noise 2.2 times as strong in the corners. One level for all left 7 % of specks there, and took 61 % of the
+    light of faint stars in the middle, where 30 % goes when the noise is even."""
+    import cv2
+    h, w = 900, 1200
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    out_from = np.hypot((xx - w / 2) / (w / 2), (yy - h / 2) / (h / 2))
+    uneven = 1 + 1.2 * np.clip(out_from - 0.3, 0, 1) ** 1.5
+    light = _bright_stars(5, 5, (h, w))
+    rng = np.random.default_rng(7)
+    faint = []
+    for y, x in zip(rng.integers(20, h - 20, 250), rng.integers(20, w - 20, 250), strict=True):
+        box = np.s_[y - 9:y + 10, x - 9:x + 10]
+        if light[y - 12:y + 13, x - 12:x + 13].max() < 0.3:
+            light[box] += 6 * uneven[y, x] * np.exp(-((yy[box] - y) ** 2 + (xx[box] - x) ** 2) / 2 / 2.1 ** 2)
+            faint.append((y, x))
+    noise = _blotchy_noise(3, h, w, 0.8)
+    _, out, _, _ = _finished_sky(noise * uneven[..., None] + light[..., None])
+    left = (out - light - np.median(out - light)) / uneven
+    sky = cv2.dilate(light, np.ones((21, 21))) < 0.3
+    corners, middle = sky & (out_from > 0.9), out_from < 0.5
+    assert (np.abs(left[corners]) > 0.5).mean() < 0.02
+    kept = [out[y - 3:y + 4, x - 3:x + 4].sum() / light[y - 3:y + 4, x - 3:x + 4].sum() for y, x in faint if middle[y, x]]
+    assert np.mean(kept) > 0.6
+
+
+def test_the_noise_map():
+    """It finds the noise's shape under stars and beside a nebula, and is None for even noise."""
+    h, w = 900, 1200
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    valid = np.ones((h, w), bool)
+    even = _blotchy_noise(3, h, w).mean(axis=2)
+    assert F._noise_map(even.astype(np.float32), valid) is None
+    uneven = 1 + xx / w
+    nebula = 60 * np.exp(-((xx - 500) ** 2 + (yy - 450) ** 2) / 2 / 120 ** 2)
+    got = F._noise_map((even * uneven * (1 + nebula / 60) + nebula + _bright_stars(5, 5, (h, w))).astype(np.float32), valid)
+    shape = got / uneven
+    assert shape.max() / shape.min() < 1.25, (shape.min(), shape.max())
