@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.44.0
+
+- **Two more ways to reject outliers when stacking** (#204): `stack.rejection` takes `winsorized` (Winsorized sigma clipping: three more passes over the frames find a centre and spread that satellite trails and hot pixels can't pull, memory as before) and `esd` (the generalized extreme studentized deviate test on each pixel's values, which finds several outliers in one pixel; every frame's values are held for a band of rows at a time, so the frames are read once per band), and `auto` (ESD up to 20 frames, Winsorized above). The default stays `sigma`, today's leave-one-out sigma clipping, and its stacks are unchanged. Bayer drizzle keeps `sigma` and says so. The group's `report.json` names the method under `rejection`. Results are unchanged unless `stack.rejection` is set.
+
 ## 1.43.0
 
 - **One layout for the gear check's record** ([#335](https://github.com/mayersjd/AstroProc/issues/335)): `astrocore.gearrecord`, format 1, for every tool. The
