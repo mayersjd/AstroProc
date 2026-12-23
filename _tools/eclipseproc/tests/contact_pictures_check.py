@@ -69,6 +69,15 @@ def main() -> int:
             lum = tile.mean(axis=-1)
             dark, lit = lum[d < 0.9 * scenes.R].mean(), lum[(d > 1.04 * scenes.R) & (d < 1.12 * scenes.R)]
             assert np.percentile(lit, 5) > 2 * dark, (dark, np.percentile(lit, 5))
+    # no place known: round the brightest part, also when that is evenly saturated, and the middle of a dark frame
+    PICS["even.CR2"], PICS["dark.CR2"] = np.zeros_like(pics[0]), np.zeros_like(pics[0])
+    PICS["even.CR2"][200:320, 300:420] = CLIP
+    for name in ("even.CR2", "dark.CR2"):
+        tile = render._contact_tile({**rows[0], "path": name}, src, np.ones(3), None, scenes.R)
+        assert tile.shape == (2 * half, 2 * half, 3) and np.isfinite(tile).all(), name
+        if name == "even.CR2":
+            y, x = np.nonzero(tile.mean(axis=-1) > 0.9)
+            assert abs(x.mean() - half) < 2 and abs(y.mean() - half) < 2, (x.mean(), y.mean())
     with tempfile.TemporaryDirectory() as td:
         out = render.render_contacts(src, np.ones(3), hs, Path(td), 1e9, Reporter("t", stream_human=io.StringIO()))
         (label, files), = out.items()

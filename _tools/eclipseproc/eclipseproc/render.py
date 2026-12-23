@@ -940,7 +940,8 @@ def _contact_places(runs: dict, cal, r_out: float, full: bool) -> dict:
 
 
 def _contact_tile(row: dict, src: dict, wb: np.ndarray, at, r: float) -> np.ndarray:
-    """One contact frame as a picture, cut out round its Moon (at; None: round its brightest part)."""
+    """One contact frame as a picture, cut out round its Moon (at; None: round its brightest part, or the frame's
+    middle when nothing in it is brighter than the rest)."""
     from .hdr import _f, load_calibrated
     img, (sat, _), meta = load_calibrated(row["path"], int(_f(row["iso"], 100)), _f(row["exposure_s"]),
                                           src["cal_dir"], split=True)
@@ -951,7 +952,9 @@ def _contact_tile(row: dict, src: dict, wb: np.ndarray, at, r: float) -> np.ndar
         rgb[satg] = max(peak, float(rgb.max()) * 0.5)
     if at is None:
         lum = im.luminance(rgb)
-        at = ndimage.center_of_mass(lum > np.percentile(lum, 99.5))[::-1]
+        bright = lum >= max(float(np.percentile(lum, 99.5)), 1e-12)
+        y, x = np.nonzero(bright) if bright.any() else ([(lum.shape[0] - 1) / 2], [(lum.shape[1] - 1) / 2])
+        at = float(np.mean(x)), float(np.mean(y))
     half = int(1.8 * r)
     x0, y0 = int(round(at[0])) - half, int(round(at[1])) - half
     ys = slice(max(0, y0), max(0, min(rgb.shape[0], y0 + 2 * half)))
