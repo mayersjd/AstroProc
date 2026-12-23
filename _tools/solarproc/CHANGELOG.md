@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.8.0
+
+- **A time-lapse of the Sun's rotation, across days** (#323): after a run, whole-disc captures on several days through the same filter and camera, turned to the Sun's north (`finish.orientation` solar), one a day (the day's middle capture), become a `rotation_processed-*` folder beside the date folders, with `timelapse.gif`, `frames/` and `report.json` as for a session. Days at most `timelapse.days_max_gap` (3) apart, at least `timelapse.days_min` (3) of them; a series is made when the run adds one of its captures. On by default (`timelapse.days`); new pictures only, each capture's own results are unchanged.
+
 ## 0.7.3
 
 - The sunspot report's group entries are built in a function of their own; the report is unchanged (#104).
