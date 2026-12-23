@@ -167,6 +167,42 @@ FrameCount={n}
 """
 
 
+def _turned_night():
+    """A night's three noisy stacks 12 degrees of the planet's turn apart, the camera turned by 35 degrees for
+    the first and by -60 for the last."""
+    st = _night(70.0, 3.0, 0.935, (-12.0, 0.0, 12.0), noise=0.02)
+    for s, cam in ((st[0], 35.0), (st[2], -60.0)):
+        M = S.scale_matrix((100, 100), (100, 100), 1.0, cam)
+        s["image"], s["noise"] = S.warp(s["image"], M, (200, 200)), S.warp(s["noise"], M, (200, 200))
+        s["disc"] = S.disc(s["image"])
+    return st
+
+
+def test_a_turned_camera_is_undone_before_derotating():
+    """The camera turned between the stacks (#978): each is turned back by its detail, then derotated, and
+    lines up with the target."""
+    prof = config.planet_profile(config.load_config(), "Jupiter")
+    st = _turned_night()
+    tgt = st[1]
+    for s in st:
+        s["turn"] = (tgt["mid"] - s["mid"]) / (JUPITER_H * 3600) * 360.0
+        s["matrix"] = S.scale_matrix((s["disc"]["cx"], s["disc"]["cy"]), (tgt["disc"]["cx"], tgt["disc"]["cy"]),
+                                     tgt["disc"]["diameter"] / s["disc"]["diameter"])
+    derotate.turn_like_target(tgt, st, lambda *a: None)
+    assert abs(st[0]["camera_turn_deg"] + 35) < 3 and abs(st[2]["camera_turn_deg"] - 60) < 3, \
+        [s["camera_turn_deg"] for s in st]
+    g = derotate.globe(tgt["disc"], "Jupiter", tgt["mid"])
+    g.update(tilt_deg=3.0, limb_k=derotate.limb_darkening(tgt["image"], g, 70.0))
+    fit = derotate.find_pole(tgt, [st[0], st[2]], g, "Jupiter", prof)
+    assert fit["found"] and abs(fit["pole_deg"] - 70) < 4, fit
+    assert derotate.refine(tgt, st, g, fit["pole_deg"]) == []
+    assert min(s["match"] for s in st) > 0.9, [s["match"] for s in st]
+    assert abs(st[0]["camera_turn_deg"] + 35) < 1.5 and abs(st[2]["camera_turn_deg"] - 60) < 1.5
+    # and a stack of something else is named, not blended
+    other = dict(st[0], image=np.rot90(_night(160.0, 3.0, 0.935, (90.0,))[0]["image"]).copy())
+    assert derotate.refine(tgt, [tgt, dict(other, matrix=np.eye(2, 3), rec={"id": "other"})], g, 70.0)[0][0] == "other"
+
+
 def _capture(folder: Path, hhmm: str, alpha: float, n=40, R=40.0, pole=70.0):
     rng = np.random.default_rng(int(hhmm))
     base = render(320, 160, 120, R, pole, 3.0, 0.935, alpha, h=240)

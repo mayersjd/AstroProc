@@ -10,8 +10,9 @@ looked up where it was. The derotated stacks then combine like stacks taken at o
 scales too.
 
 What it needs:
-- **The disc on one grid**: each stack resampled to the finest image scale and centred, as for the
-  combined results across image scales (combine_scales.py).
+- **The disc on one grid**: each stack resampled to the finest image scale, centred and turned the way the
+  camera was for the target, by the planet's own detail, as for the combined results across image
+  scales (combine_scales.py). A stack whose detail still doesn't line up once derotated is left out.
 - **The axis**: its direction in the picture. A flattened planet (Jupiter, Saturn: the disc's outline
   or Saturn's rings) gives the axis's line, perpendicular to the long axis; which end is north, and on
   a round disc (Mars) the direction itself, is found from the stacks: the direction that lines up the
@@ -57,6 +58,7 @@ from .events import TOOL
 SUFFIX = "_derotated"
 RETROGRADE = {"Venus", "Uranus"}      # turning the other way about their IAU north pole
 FLAT_ENOUGH = 0.97                    # a polar ratio below this: the outline gives the axis's line
+CHECK_TURN = 60.0                     # deg: turned further than this, too little is left in view to check a stack's alignment
 VALID = (0.12, 0.30)                  # a derotated pixel counts from 0 (seen at mu = 0.12) to fully (0.30)
 
 
@@ -249,19 +251,48 @@ def prepare(stacks, cfg, log=print):
     return tgt
 
 
-def refine(tgt, stacks, g, pole, log=print):
-    """Each stack's alignment refined on the target after derotating it (a small turn and shift: the
-    camera turned in its holder, the disc's centre measured a little off)."""
+def turn_like_target(tgt, stacks, log=print):
+    """Each stack turned the way the camera was for the target (it is often turned when a Barlow goes in):
+    any turn, and a few per cent of scale, that lines the planet's detail up before derotating. The belts
+    show it well while the planet turns. Where nothing fits (a round planet that turned far), the stack
+    stays as its outline puts it, and refine() decides."""
+    for s in stacks:
+        s["camera_turn_deg"] = 0.0
+        if s is tgt or s["channels"] != tgt["channels"]:
+            continue
+        M, fit = S.line_up(tgt["image"], s["image"], tgt["disc"], s["disc"], shift=False)
+        if fit["ok"]:
+            s["matrix"], s["factor"], s["camera_turn_deg"] = M, _scale_of(M), fit["turn_deg"]
+            if abs(fit["turn_deg"]) > 5:
+                log(f"    {s['rec']['id']}: turned by {fit['turn_deg']:.0f} degrees to line up (the camera was turned)")
+
+
+def _scale_of(M) -> float:
+    return float(np.sqrt(abs(np.linalg.det(np.asarray(M)[:, :2]))))
+
+
+def refine(tgt, stacks, g, pole) -> list[tuple[str, str]]:
+    """Each stack's alignment refined on the target after derotating it (a small turn, scale and shift: the
+    disc's centre and size measured a little off). Sets "registered" and "match" (the correlation of its
+    detail with the target's); returns [(id, why)] of the stacks that don't line up."""
     shape = tgt["image"].shape
-    soft = max(s["sigma"] * s["factor"] for s in stacks)
+    left = []
     for s in stacks:
         if s is tgt:
+            s["match"] = 1.0
             continue
-        d, _n, _wt = derotated(s, g, pole, s["turn"], shape)
-        R, ok = S.register(tgt["image"], d, sigma=soft)
-        if ok:
+        d, _n, wt = derotated(dict(s, gain=None), g, pole, s["turn"], shape)
+        R, fit = S.line_up(tgt["image"], d, tgt["disc"], matrix=np.eye(2, 3), max_turn=6.0, scale_range=0.04,
+                           where=wt > 0.5)
+        s["registered"], s["match"] = fit["ok"], fit["score"]
+        if fit["ok"]:
             s["matrix"] = S.compose(R, s["matrix"])
-        s["registered"] = ok
+            s["factor"] = _scale_of(s["matrix"])
+            s["camera_turn_deg"] += fit["turn_deg"]
+        else:
+            left.append((s["rec"]["id"], f"derotated, {combine_scales.NOT_LINED_UP} (they match "
+                                         f"{fit['score']:.2f} at best, {S.LINED_UP:g} needed)"))
+    return left
 
 
 def gains(tgt, stacks, g, pole):
@@ -393,6 +424,7 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
         shape = tgt["image"].shape
         g = globe(tgt["disc"], planet, tgt["mid"])
         _announce(rec, tgt, used, planet, result, prog)
+        turn_like_target(tgt, all_stacks, prog.log)
         others = [s for s in used if s is not tgt]
         # the limb darkening first, with the outline's axis (on a round disc any: mu doesn't depend on it)
         g["limb_k"] = limb_darkening(tgt["image"], g, (-g["long_axis_deg"] + 90.0) % 360.0)
@@ -402,7 +434,21 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
                                                     "them lined their details up no better than leaving them): no "
                                                     "derotated result")
             return rec, result
-        refine(tgt, used, g, pole["pole_deg"], prog.log)
+        left = refine(tgt, used, g, pole["pole_deg"])
+        combine_scales.warn_left_out(result, left, prog)
+        used = [s for s in used if s["registered"]]
+        others = [s for s in used if s is not tgt]
+        if not others:
+            result.update(status="nothing", reason="no other stack lines up with the target once derotated: no "
+                                                    "derotated result")
+            return rec, result
+        rest = [s for s in all_stacks if s["channels"] == tgt["channels"] and not any(s is u for u in used)
+                and s["rec"]["id"] not in dict(left)]
+        for i, _why in refine(tgt, [s for s in rest if abs(s["turn"]) <= CHECK_TURN], g, pole["pole_deg"]):
+            rest = [s for s in rest if s["rec"]["id"] != i]
+            prog.log(f"    {i}: not in the timelapse, it doesn't line up")
+        rec.update(record(used), id=rec["id"], output=rec["output"])      # (the folder keeps its name)
+        result.update({k: rec[k] for k in ("members", "files", "camera")})
         pole = dict(pole, refined=find_pole(tgt, others, g, planet, prof)["pole_deg"])
         p = pole["refined"] if pole["refined"] is not None else pole["pole_deg"]
         gains(tgt, used, g, p)
@@ -416,7 +462,7 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
         scale = float(tgt["res"]["linear"].get("scale") or 1.0)
         write_outputs(result, Path(out), image, noise, scale, None, None, gw, cfg, planet, lossy, prog)
         if dc.get("timelapse", True):
-            result["timelapse"] = timelapse(all_stacks, tgt, g, p, cfg, prof, planet, Path(out), scale, gw, lossy,
+            result["timelapse"] = timelapse(used + rest, tgt, g, p, cfg, prof, planet, Path(out), scale, gw, lossy,
                                             finish_frame, prog, result.get("post"))
         result["status"] = "ok"
         prog.log(f"    derotated {len(used)} stacks in {time.time() - t0:.0f}s -> {out}")
@@ -460,7 +506,8 @@ def _derotated_record(tgt, used, info, g, p, pole, planet, prof, dc) -> dict:
         else "the stacks", "axis_tilt_deg": round(g["tilt_deg"], 2), "limb_darkening_k": round(g["limb_k"], 3), "fit": pole,
         "max_turn_deg": dc["max_turn_deg"], "residual": dc["residual"],
         "stacks": [dict(i, disc_px=round(s["disc"]["diameter"], 1), factor=round(s["factor"], 4),
-                        registered=bool(s["registered"]), gain=[round(float(x), 4) for x in s["gain"]],
+                        registered=bool(s["registered"]), match=round(float(s["match"]), 3),
+                        camera_turn_deg=round(float(s["camera_turn_deg"]), 2), gain=[round(float(x), 4) for x in s["gain"]],
                         minutes_from_target=round((s["mid"] - tgt["mid"]) / 60, 2))
                    for s, i in zip(used, info, strict=True)]}
 

@@ -29,13 +29,16 @@ FrameCount={n}
 """
 
 
-def _frames(n, r, h=240, w=320, noise=0.03, exposure=1.0):
+def _frames(n, r, h=240, w=320, noise=0.03, exposure=1.0, turn=0.0):
+    """Banded discs; `turn`: the camera turned (deg)."""
     import cv2
+    ct, st = np.cos(np.radians(turn)), np.sin(np.radians(turn))
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     for _ in range(n):
         cx, cy = w / 2 + rng.normal(0, 3), h / 2 + rng.normal(0, 3)
         rr = np.hypot(xx - cx, yy - cy)
-        bands = 0.75 + 0.2 * np.sin((yy - cy) / (r / 4.0))
+        v = ((yy - cy) * ct - (xx - cx) * st) / r                 # across the belts
+        bands = 0.75 + 0.2 * np.sin(v * 4.0) + 0.1 * np.sin(v * 9.0 + 1.0)
         limb = np.sqrt(np.clip(1 - (rr / r) ** 2, 0, 1)) ** 0.4
         img = np.zeros((h, w, 3), np.float32)
         for c, b in enumerate((0.62, 0.72, 0.85)):
@@ -48,12 +51,12 @@ def _frames(n, r, h=240, w=320, noise=0.03, exposure=1.0):
         yield (raw * 60000).astype(np.uint16)
 
 
-def _capture(folder: Path, hhmm: str, n=50, r=26, timestamps=True, exposure=1.0):
+def _capture(folder: Path, hhmm: str, n=50, r=26, timestamps=True, exposure=1.0, turn=0.0):
     """A SER capture of Jupiter starting at 03:hh:mm UTC on 2026-01-10 (15 frames a second)."""
     name = f"2026-01-10-{hhmm}_0_.ser"
     t0 = sources.parse_iso_utc(f"2026-01-10T{hhmm[:2]}:{hhmm[2:]}:00")
     times = t0 + np.arange(n) / 15.0 if timestamps else None
-    sources.write_ser(folder / name, _frames(n, r, exposure=exposure), bayer="RGGB", instrument="ZWO ASI224MC", times=times)
+    sources.write_ser(folder / name, _frames(n, r, exposure=exposure, turn=turn), bayer="RGGB", instrument="ZWO ASI224MC", times=times)
     (folder / name.replace(".ser", ".CameraSettings.txt")).write_text(
         SETTINGS.format(start=f"2026-01-10T{hhmm[:2]}:{hhmm[2:]}:00.0000000Z", n=n))
 
@@ -216,16 +219,34 @@ def test_choose_across_scales():
     assert tgt is None and used == []
 
 
+def test_a_stack_that_doesnt_line_up_is_left_out():
+    """Two stacks of one planet that show different belts are not blended by their outlines (#978)."""
+    from astrocore import scales as S
+    out = []
+    for k, (belts, r) in enumerate(((9.0, 60.0), (4.0, 30.0))):
+        n = int(r * 3)
+        y, x = np.mgrid[0:n, 0:n] - n / 2
+        rr = np.hypot(x, y) / r
+        img = np.where(rr < 1, (0.7 + 0.2 * np.sin(y / r * belts + 2.0 * k)) * np.sqrt(np.clip(1 - rr ** 2, 0, 1)), 0)
+        a = np.dstack([img.astype(np.float32)] * 3)
+        out.append({"rec": {"id": f"s{k}"}, "image": a, "noise": None, "disc": S.disc(a), "sigma": 1.5})
+    _w, kept, left = combine_scales.on_target_grid(out[0], out, log=lambda *a: None)
+    assert [s["rec"]["id"] for s in kept] == ["s0"] and left[0][0] == "s1" and "line up" in left[0][1], left
+    result = {"warnings": []}
+    combine_scales.warn_left_out(result, left, type("P", (), {"log": staticmethod(lambda *a: None)}))
+    assert result["warnings"][0].startswith("s1 was left out")
+
+
 def test_run_combines_across_image_scales():
-    """Captures through no Barlow and a 2x one: the stacks are put on the 2x one's grid and combined;
-    the coarse stack adds nothing finer than its pixels. Switched off: no such result."""
+    """Captures through no Barlow and a 2x one, the camera turned by 30 degrees when it went in (#978): the
+    stacks are put on the 2x one's grid, turned back and combined; the coarse stack adds nothing finer than its pixels. Switched off: no such result."""
     tmp = Path(tempfile.mkdtemp(prefix="planetproc_scales_"))
     try:
         lib = tmp / "Astrophotography"
         night = lib / "Jupiter" / "2026-01-10"
         _capture(night, "0300", n=60, r=26)
         _capture(night, "0301", n=60, r=26)
-        _capture(night, "0302", n=60, r=52)
+        _capture(night, "0302", n=60, r=52, turn=30.0)
         r, ev = _run("run", "--root", lib, "--json")
         assert r.returncode == 0, r.stderr[-2000:]
         out = lib / "_processed" / "Jupiter" / "2026-01-10"
@@ -240,7 +261,8 @@ def test_run_combines_across_image_scales():
         coarse, fine = cs["stacks"]
         assert abs(coarse["factor"] - 2.0) < 0.1 and fine["factor"] == 1.0, coarse
         assert coarse["share_fine"] < 0.05 and fine["share_fine"] > 0.95, cs["stacks"]
-        assert 0.8 < coarse["gain"][0] < 1.25 and coarse["registered"]
+        assert 0.8 < coarse["gain"][0] < 1.25 and coarse["registered"] and coarse["match"] > 0.9
+        assert abs(abs(coarse["rotation_deg"]) - 30.0) < 1.0, coarse
         for f in ("final.png", "stack_linear.tif", "noise_linear.tif", "session.json"):
             assert (found[0] / f).exists(), f
         assert rep["members"] == ids

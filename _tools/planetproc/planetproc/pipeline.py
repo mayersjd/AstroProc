@@ -768,6 +768,9 @@ def stage_scales(results, combined, cfg, rep: Reporter, mode):
             if res.get("status") == "failed":
                 res["warnings"] = res.get("warnings", []) + [f"{crec['id']}: combining failed: {res.get('reason')}"]
                 res["status"] = "nothing"
+            elif res.get("status") == "nothing":
+                rep.info(f"{crec['id']}: {res.get('reason')}")
+                res["reason"] = None
             _capture_end(rep, crec, res, out)
             done.append((crec, res, out))
         except Exception as e:  # noqa: BLE001 - the stacks' own results are done: never fail the run
