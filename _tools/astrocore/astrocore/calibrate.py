@@ -49,6 +49,7 @@ from scipy import ndimage
 from . import frames as _frames
 from . import workers as _workers
 from .events import write_json
+from .median import median_filter
 from . import program as _program, SHARED_CALIBRATION_DIR
 
 CAL_DIR = "calibration"
@@ -300,7 +301,7 @@ def hot_from_lights(paths: list[str], calib_fn, cfa, sigma: float, n: int = 15) 
             fp = np.ones((3, 3), bool)
             fp[1, 1] = False
             nmax = ndimage.maximum_filter(d, footprint=fp, mode="nearest")
-            nmed = ndimage.median_filter(d, size=3, mode="nearest")
+            nmed = median_filter(d, 3)
             noise = 1.4826 * float(np.median(np.abs(d[::3, ::3] - nmed[::3, ::3]))) or 1.0
             hot[s] |= (d - nmax > sigma * noise) & (d - nmed > 2 * sigma * noise)
     return hot
@@ -315,7 +316,7 @@ def same_colour_highpass(x: np.ndarray) -> np.ndarray:
     for dy in (0, 1):
         for dx in (0, 1):
             p = x[dy::2, dx::2]
-            out[dy::2, dx::2] = p - ndimage.median_filter(p, size=5, mode="nearest")
+            out[dy::2, dx::2] = p - median_filter(p, 5)
     return out
 
 
@@ -397,7 +398,7 @@ def cold_from_flat(flat: np.ndarray, cfa, level: float, mask: np.ndarray | None 
     for _, sl in channel_slices(cfa).items():
         for s in sl:
             p = flat[s]
-            local = ndimage.median_filter(p, size=5, mode="nearest")
+            local = median_filter(p, 5)
             cold[s] |= inside[s] & (local > 0) & (p < level * local)
     return cold
 
@@ -514,9 +515,10 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
 
     # per light group: what it uses, plus a hot-pixel map
     groups = {}
+    shadows: dict[str, tuple] = {}            # each flat's dust shadows, found once for all its groups
     for row in plan:
         g = row["group"]
-        groups[g] = info = _group_calibration(row, entries, sets, cs, cal, maps_dir, out)
+        groups[g] = info = _group_calibration(row, entries, sets, cs, cal, maps_dir, out, shadows)
         rep.info(_group_line(g, info))
 
     index = {"version": 1, "groups": groups,
@@ -525,7 +527,8 @@ def run_calibrate(out: Path, library: Path, settings: dict, reporter=None) -> di
     return _calibrate_summary(entries, groups, cal, shared, maps_dir)
 
 
-def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path, maps_dir: Path, out: Path) -> dict:
+def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path, maps_dir: Path, out: Path,
+                       shadows: dict) -> dict:
     """One light group's masters and its bad-pixel map: hot, cold and dead lines from the dark (and
     flat), else the camera's stored map."""
     info = _group_masters(row, entries, cs)
@@ -540,7 +543,7 @@ def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path
         np.save(hp, hot.astype(np.uint8))
         info["hot"] = str(hp)
     if info["flat"] and cs.get("flat_dust", True) and (sets.get(row.get("flat")) or {}).get("source") != "session":
-        _flat_dust(row["group"], info, flat_img, cal, out)
+        _flat_dust(row["group"], info, flat_img, cal, out, shadows)
     if not info["flat"] and cs.get("synthetic_flat"):
         _synthetic_flat(row["group"], info, cs, cal, out)
     elif not info["flat"]:
@@ -548,10 +551,11 @@ def _group_calibration(row: dict, entries: dict, sets: dict, cs: dict, cal: Path
     return info
 
 
-def _flat_dust(g: str, info: dict, flat: np.ndarray, cal: Path, out: Path) -> None:
+def _flat_dust(g: str, info: dict, flat: np.ndarray, cal: Path, out: Path, shadows: dict) -> None:
     """A flat from another session (calibrate.flat_dust): the dust shadows that this group's lights don't have
     are filled in (astrocore.flatdust), in a copy of the master that only this group uses. What was found is in
-    info["flat_dust"] and, when something was filled in, its notes."""
+    info["flat_dust"] and, when something was filled in, its notes. shadows: the shadows of the flats looked at
+    before, by file; this one's are added."""
     from . import flatdust
     calib = Calibrator(cal, info_override={g: {**info, "flat": None}})
 
@@ -560,7 +564,10 @@ def _flat_dust(g: str, info: dict, flat: np.ndarray, cal: Path, out: Path) -> No
             raise ValueError("the lights' black level isn't known: there is no bias or dark")
         return calib.apply(mosaic, g, meta)[0]
     try:
-        clean, found = flatdust.repair(flat, _group_lights(out, g), unflatted, _frames.read_mosaic)
+        if info["flat"] not in shadows:
+            shadows[info["flat"]] = flatdust.flat_shadows(flat)
+        clean, found = flatdust.repair(flat, _group_lights(out, g), unflatted, _frames.read_mosaic,
+                                       shadows[info["flat"]])
     except Exception as e:  # noqa: BLE001 - the flat as it is still works
         info["flat_dust"] = {"spots": None, "filled": 0, "why": f"not checked ({e})"}
         info["notes"].append(f"the flat's dust was not checked ({e})")
