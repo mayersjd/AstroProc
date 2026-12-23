@@ -13,8 +13,9 @@ from astrocore import gearrecord as R
 FLAT = {"choice": "auto", "confirmed": False, "setup": "Mak", "how": "camera's locked telescope setup",
         "camera": "ZWO ASI224MC", "pixel_um": 3.75, "focal_mm": 1250.0, "mirrored": False, "accessories": [],
         "expected_scale_arcsec_px": 0.619, "mismatches": ["the capture says Canon EOS 6D"],
-        "measured_scale_arcsec_px": 0.62}
-GROUPS = {"choice": "auto", "confirmed": True, "paused_after": "inventory",
+        "measured_scale_arcsec_px": 0.62, "file": "/data/astro/astro_gear.json"}
+GROUPS = {"choice": "auto", "confirmed": True, "paused_after": "inventory", "file": "/data/astro/astro_gear.json",
+          "note": "no gear setups yet",
           "mismatches": ["300mm: no setup for 300 mm", "no setup for 300 mm"],
           "groups": {"300mm": {"setup": None, "how": "none matched", "mismatches": ["no setup for 300 mm"],
                                "frames": [{"camera": "Cam", "lens_focal_mm": 300.0, "count": 8}]},
