@@ -185,10 +185,9 @@ def _label(img8: np.ndarray, text: str) -> None:
 
 # --------------------------------------------------------------------------- driver
 
-def _ring_stack(cal, colour, full, good, hs, mot, out, rep, rs, t0):
-    """Step 2: the ring stacked around greatest eclipse."""
-    # ---- 2. the ring stack around greatest eclipse
-    ann = [x for x in good if x["cls"] == "annular"]
+def _ring_window(ann: list[dict], mot: dict, rs: dict) -> list[dict]:
+    """The annular frames to stack: those within ring.max_motion_px of Moon motion of greatest
+    eclipse (at least the 3 nearest), the sharpest ring.max_frames of them."""
     t_lo, t_hi = min(x["t"] for x in ann), max(x["t"] for x in ann)
     t_ref = min(max(mot["t_max"], t_lo), t_hi)
     half_win = float(rs["max_motion_px"]) / 2 / max(mot["speed_px_s"], 1e-6)
@@ -196,14 +195,12 @@ def _ring_stack(cal, colour, full, good, hs, mot, out, rep, rs, t0):
     win = [x for x in near if abs(x["t"] - t_ref) <= half_win]
     if len(win) < 3:
         win = near[:3]
-    win = sorted(win, key=lambda x: -x["sharp"])[:int(rs["max_frames"])]
-    span = max(x["t"] for x in win) - min(x["t"] for x in win)
-    smear = span * mot["speed_px_s"]
-    if smear > float(rs["max_motion_px"]) + 1e-6:
-        rep.info(f"ring: fewer than 3 frames within {rs['max_motion_px']} px of Moon motion; stacked the "
-                 f"{len(win)} nearest to greatest eclipse (the Moon moves {smear:.1f} px between them)")
-    scale_out = 1.0 if full else 0.5
-    half = int(math.ceil(1.12 * mot["r_sun"] * scale_out))
+    return sorted(win, key=lambda x: -x["sharp"])[:int(rs["max_frames"])]
+
+
+def _stack_ring(win: list[dict], cal, full: bool, half: int) -> tuple[np.ndarray, list[str]]:
+    """The window's frames cropped round the Sun, lined up on the first by phase correlation,
+    levelled for haze and averaged weighted by exposure. Returns the stack and the frames used."""
     num = den = ref_sm = None
     used = []
     for x in win:
@@ -226,16 +223,33 @@ def _ring_stack(cal, colour, full, good, hs, mot, out, rep, rs, t0):
         num = cw * (wt / k) if num is None else num + cw * (wt / k)
         den = wt if den is None else den + wt
         used.append(x["name"])
-    stack = (num / den).astype(np.float32)
+    return (num / den).astype(np.float32), used
+
+
+def _ring_discs(stack: np.ndarray, mot: dict, win: list[dict], half: int, scale_out: float) -> tuple[list, list]:
+    """The Sun and the Moon in the ring stack: fitted, else from the first frame's measurements."""
     lum = im.luminance(stack)
     f = disks.fit_discs(lum, r_sun=mot["r_sun"] * scale_out, moon_ratio=mot["r_moon"] / mot["r_sun"], smooth=1.0)
     if f["ok"] and f.get("moon"):
-        sun = [f["sun"]["cx"], f["sun"]["cy"], f["sun"]["r"]]
-        moon = [f["moon"]["cx"], f["moon"]["cy"], f["moon"]["r"]]
-    else:                                                                # from the measurements
-        d = [win[0]["moon"][i] - win[0]["sun"][i] for i in (0, 1)]
-        sun = [half, half, mot["r_sun"] * scale_out]
-        moon = [half + d[0] * scale_out, half + d[1] * scale_out, mot["r_moon"] * scale_out]
+        return [f["sun"]["cx"], f["sun"]["cy"], f["sun"]["r"]], [f["moon"]["cx"], f["moon"]["cy"], f["moon"]["r"]]
+    d = [win[0]["moon"][i] - win[0]["sun"][i] for i in (0, 1)]          # from the measurements
+    return ([half, half, mot["r_sun"] * scale_out],
+            [half + d[0] * scale_out, half + d[1] * scale_out, mot["r_moon"] * scale_out])
+
+
+def _ring_stack(cal, colour, full, good, hs, mot, out, rep, rs, t0):
+    """Step 2: the ring stacked around greatest eclipse."""
+    # ---- 2. the ring stack around greatest eclipse
+    win = _ring_window([x for x in good if x["cls"] == "annular"], mot, rs)
+    span = max(x["t"] for x in win) - min(x["t"] for x in win)
+    smear = span * mot["speed_px_s"]
+    if smear > float(rs["max_motion_px"]) + 1e-6:
+        rep.info(f"ring: fewer than 3 frames within {rs['max_motion_px']} px of Moon motion; stacked the "
+                 f"{len(win)} nearest to greatest eclipse (the Moon moves {smear:.1f} px between them)")
+    scale_out = 1.0 if full else 0.5
+    half = int(math.ceil(1.12 * mot["r_sun"] * scale_out))
+    stack, used = _stack_ring(win, cal, full, half)
+    sun, moon = _ring_discs(stack, mot, win, half, scale_out)
     q = int(hs["jpeg_quality"])
     images = []
     nat = _render(stack, sun, moon, colour)
@@ -246,6 +260,60 @@ def _ring_stack(cal, colour, full, good, hs, mot, out, rep, rs, t0):
         (max(_cam_time(x["cam"]) for x in win) - min(_cam_time(x["cam"]) for x in win)) / 2
     rep.info(f"ring: {len(used)} frames stacked, taken over {span:.0f} s around greatest eclipse")
     return half, images, moon, q, scale_out, smear, span, sun, t_ring, used
+
+
+def _beads_at(key: str, tc: float, side: list[dict], mot: dict, n_b: int, cal, colour, full: bool, half: int,
+              hs: dict, out: Path, q: int, scale_out: float, t0) -> dict:
+    """Baily's beads at one internal contact: the frames nearest it, the nearest written whole and
+    each zoomed on the contact point in a strip. Returns the report's entry for it."""
+    # gap on the thin side: Sun radius - (offset + Moon radius), from the motion model
+    for x in side:
+        d = math.hypot(np.polyval(mot["px"], x["t"]), np.polyval(mot["py"], x["t"]))
+        x["gap"] = mot["r_sun"] - d - mot["r_moon"]
+    pick = sorted(side, key=lambda x: abs(x["t"] - tc))[:n_b]
+    pick.sort(key=lambda x: x["t"])
+    crops, files = [], []
+    zoom_half = int(max(24, 0.22 * mot["r_sun"] * scale_out))
+    for x in pick:
+        rgb, sc = _load_rgb(x, cal, full)
+        c = _crop(rgb, x["sun"][0] * sc, x["sun"][1] * sc, half)
+        s_ = [half, half, x["sun"][2] * sc]
+        m_ = [half + (x["moon"][0] - x["sun"][0]) * sc, half + (x["moon"][1] - x["sun"][1]) * sc,
+              x["moon"][2] * sc] if x["moon"] else None
+        img = _render(c, s_, m_, colour)
+        if x is min(pick, key=lambda y: abs(y["t"] - tc)):
+            files += _write(out, f"contact_{key}", img, hs["outputs"], q)
+        crops.append(_contact_zoom(img, s_, m_, half, zoom_half, f"{key} {x['t'] - tc:+.0f} s"))
+    if crops:
+        strip = np.hstack([np.pad(c_, ((4, 4), (4, 4), (0, 0))) for c_ in crops])
+        p = out / f"beads_{key}.jpg"
+        cvfiles.imwrite(p, strip, [cv2.IMWRITE_JPEG_QUALITY, q])
+        files.append(str(p))
+    return {"contact_cam": (t0 + _td(tc)).isoformat(timespec="milliseconds"),
+            "frames": [x["name"] for x in pick], "seconds_from_contact": [round(x["t"] - tc, 1) for x in pick],
+            "thin_side_gap_px": [round(x["gap"], 2) for x in pick], "files": files}
+
+
+def _contact_zoom(img, s_, m_, half: int, zoom_half: int, label: str) -> np.ndarray:
+    """A frame zoomed on the contact point, where the Moon's limb meets the Sun's: 360 px, 8-bit
+    BGR, labelled."""
+    d = np.array([m_[0] - half, m_[1] - half]) if m_ else np.array([1.0, 0.0])
+    u = d / max(np.linalg.norm(d), 1e-9)
+    px_, py_ = half + u[0] * s_[2], half + u[1] * s_[2]
+    z = _crop(img, px_, py_, zoom_half)
+    z = z * (0.95 / max(float(np.percentile(z.max(-1), 99.7)), 1e-6))     # the limb is dimmer than the disc
+    z8 = (cv2.resize(z, (360, 360), interpolation=cv2.INTER_CUBIC) * 255 + 0.5).clip(0, 255).astype(np.uint8)
+    z8 = np.ascontiguousarray(z8[..., ::-1])
+    _label(z8, label)
+    return z8
+
+
+def _camera_times(mot: dict, t0) -> dict:
+    """Greatest eclipse and the internal contacts on the camera's clock."""
+    def at(t):
+        return (t0 + _td(t)).isoformat(timespec="milliseconds") if t is not None else None
+    return {"greatest": at(mot["t_max"]), "C2": at(mot["t_c2"]), "C3": at(mot["t_c3"]),
+            "clock": "camera clock, not corrected"}
 
 
 def _bailys_beads(cal, colour, full, good, half, hs, images, meas, moon, mot, out, q, rs, scale_out, smear, span,
@@ -260,52 +328,15 @@ def _bailys_beads(cal, colour, full, good, half, hs, images, meas, moon, mot, ou
         side = [x for x in good if abs(x["t"] - tc) <= 60]
         if not side:
             continue
-        # gap on the thin side: Sun radius - (offset + Moon radius), from the motion model
-        for x in side:
-            d = math.hypot(np.polyval(mot["px"], x["t"]), np.polyval(mot["py"], x["t"]))
-            x["gap"] = mot["r_sun"] - d - mot["r_moon"]
-        pick = sorted(side, key=lambda x: abs(x["t"] - tc))[:n_b]
-        pick.sort(key=lambda x: x["t"])
-        crops, files = [], []
-        zoom_half = int(max(24, 0.22 * mot["r_sun"] * scale_out))
-        for x in pick:
-            rgb, sc = _load_rgb(x, cal, full)
-            c = _crop(rgb, x["sun"][0] * sc, x["sun"][1] * sc, half)
-            s_ = [half, half, x["sun"][2] * sc]
-            m_ = [half + (x["moon"][0] - x["sun"][0]) * sc, half + (x["moon"][1] - x["sun"][1]) * sc,
-                  x["moon"][2] * sc] if x["moon"] else None
-            img = _render(c, s_, m_, colour)
-            if x is min(pick, key=lambda y: abs(y["t"] - tc)):
-                files += _write(out, f"contact_{key}", img, hs["outputs"], q)
-            # zoom on the contact point: where the Moon's limb meets the Sun's
-            d = np.array([m_[0] - half, m_[1] - half]) if m_ else np.array([1.0, 0.0])
-            u = d / max(np.linalg.norm(d), 1e-9)
-            px_, py_ = half + u[0] * s_[2], half + u[1] * s_[2]
-            z = _crop(img, px_, py_, zoom_half)
-            z = z * (0.95 / max(float(np.percentile(z.max(-1), 99.7)), 1e-6))     # the limb is dimmer than the disc
-            z8 = (cv2.resize(z, (360, 360), interpolation=cv2.INTER_CUBIC) * 255 + 0.5).clip(0, 255).astype(np.uint8)
-            z8 = np.ascontiguousarray(z8[..., ::-1])
-            _label(z8, f"{key} {x['t'] - tc:+.0f} s")
-            crops.append(z8)
-        if crops:
-            strip = np.hstack([np.pad(c_, ((4, 4), (4, 4), (0, 0))) for c_ in crops])
-            p = out / f"beads_{key}.jpg"
-            cvfiles.imwrite(p, strip, [cv2.IMWRITE_JPEG_QUALITY, q])
-            files.append(str(p))
-        beads[key] = {"contact_cam": (t0 + _td(tc)).isoformat(timespec="milliseconds"),
-                      "frames": [x["name"] for x in pick], "seconds_from_contact": [round(x["t"] - tc, 1) for x in pick],
-                      "thin_side_gap_px": [round(x["gap"], 2) for x in pick], "files": files}
-        images += [f_ for f_ in files if f_.lower().endswith((".jpg", ".jpeg"))]
+        beads[key] = _beads_at(key, tc, side, mot, n_b, cal, colour, full, half, hs, out, q, scale_out, t0)
+        images += [f_ for f_ in beads[key]["files"] if f_.lower().endswith((".jpg", ".jpeg"))]
 
     report = {
         "status": "ok", "eclipse_type": "annular",
         "frames_measured": len(meas), "frames_fitted": len(good),
         "notes": [f"{x['name']}: {x.get('note')}" for x in meas if not x["ok"]],
         "motion": {k: mot[k] for k in ("speed_px_s", "d_min_px", "r_sun", "r_moon", "used", "rms_px")},
-        "camera_times": {"greatest": (t0 + _td(mot["t_max"])).isoformat(timespec="milliseconds"),
-                         "C2": (t0 + _td(mot["t_c2"])).isoformat(timespec="milliseconds") if mot["t_c2"] is not None else None,
-                         "C3": (t0 + _td(mot["t_c3"])).isoformat(timespec="milliseconds") if mot["t_c3"] is not None else None,
-                         "clock": "camera clock, not corrected"},
+        "camera_times": _camera_times(mot, t0),
         "ring": {"frames": used, "cam_time": t_ring.isoformat(timespec="milliseconds"),
                  "span_s": round(span, 1), "moon_motion_px": round(smear, 2),
                  "resolution": "full" if full else "half"},
@@ -318,6 +349,27 @@ def _bailys_beads(cal, colour, full, good, half, hs, images, meas, moon, mot, ou
     }
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
+
+
+def _sun_prior(session_out: Path) -> float | None:
+    """The Sun's radius in half-size pixels from the inventory's Moon (annular: the Moon is about
+    6 % smaller), or None."""
+    summ = {}
+    if (session_out / "summary.json").exists():
+        summ = json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
+    r_moon_prior = ((summ.get("plate_scale") or {}).get("moon_radius_px"))
+    return r_moon_prior / 2 / 0.94 if r_moon_prior else None           # annular: Moon ~6% smaller
+
+
+def _measure_all(cand: list[dict], cal, r_sun_half, workers: int, rep) -> list[dict]:
+    """Every annularity and contact frame's Sun and Moon measured, in parallel."""
+    meas = []
+    rep.info(f"ring: measuring {len(cand)} annularity and contact frames")
+    with worker_pool(max_workers=workers) as pool:
+        for i, x in enumerate(pool.map(_measure, [(r, cal, r_sun_half) for r in cand])):
+            meas.append(x)
+            rep.progress(i + 1, len(cand), "measured", every_s=2)
+    return meas
 
 
 def run_ring(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
@@ -342,20 +394,11 @@ def run_ring(session_out: Path, settings: dict, reporter: Reporter | None = None
         return {"status": "error"}
     cal = (cal_dir, settings["calibrate"]["flat_iso_match"], float(hs["min_flat"]),
            settings["calibrate"]["dark_exposure_tolerance"])
-    summ = {}
-    if (session_out / "summary.json").exists():
-        summ = json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
-    r_moon_prior = ((summ.get("plate_scale") or {}).get("moon_radius_px"))
-    r_sun_half = r_moon_prior / 2 / 0.94 if r_moon_prior else None           # annular: Moon ~6% smaller
+    r_sun_half = _sun_prior(session_out)
     workers = worker_count("moon", sensor_pixels(cand), hs["workers"], len(cand), rep)
 
     # ---- 1. measure
-    meas = []
-    rep.info(f"ring: measuring {len(cand)} annularity and contact frames")
-    with worker_pool(max_workers=workers) as pool:
-        for i, x in enumerate(pool.map(_measure, [(r, cal, r_sun_half) for r in cand])):
-            meas.append(x)
-            rep.progress(i + 1, len(cand), "measured", every_s=2)
+    meas = _measure_all(cand, cal, r_sun_half, workers, rep)
     good = [x for x in meas if x["ok"] and x["moon"]]
     t0 = cand[0]["_cam"]
     mot = _motion(good, t0)

@@ -104,31 +104,44 @@ def session_site(source: Path, settings: dict, rep=None) -> tuple[dict, dict | N
         say(f"the frames' GPS ({gps['lat']:.4f}, {gps['lon']:.4f}) is {saved['km']:,.1f} km from your saved site "
             f"{s['name']}: using it")
     elif gps:
-        where = f"{gps['lat']:.4f}, {gps['lon']:.4f}"
-        if mine is None:
-            use, record = gps, "EXIF GPS"
-            say(f"observing site from the frames' GPS ({gps['frames']} of {gps['of']} sampled frames): {where}")
-        else:
-            d = distance_km(mine, gps)
-            if d > SITE_MISMATCH_KM:
-                if mode == "prefer":
-                    use, record = gps, "EXIF GPS"
-                    warn(f"the frames' GPS puts them at {where}, {d:,.0f} km from the site in the settings; "
-                         "using the GPS (general.site_from_gps = prefer)")
-                else:
-                    if saved and saved["how"] == "locked":
-                        hint = (f"the saved site {saved['site']['name']} is locked, so it is used; unlock it in "
-                                "AstroProc's Site tab to match the frames' GPS to a saved site")
-                    elif saved:
-                        hint = ("none of your saved sites is within "
-                                f"{_match_km():g} km of it, so the first one is used; add the place in AstroProc's "
-                                "Site tab (or set general.site_from_gps to prefer to use the GPS itself)")
-                    else:
-                        hint = ("using the settings' site. If you took them elsewhere, set general.site_from_gps to "
-                                "prefer, or change the site")
-                    warn(f"the frames' GPS puts them at {where}, {d:,.0f} km from the site in the settings; " + hint)
+        use, record = _gps_or_settings(gps, mine, mode, saved, say, warn)
     if use is None:
         return settings, None
+    return _with_site(settings, use, mine, gps, record)
+
+
+def _gps_or_settings(gps: dict, mine, mode: str, saved, say, warn) -> tuple:
+    """With the frames' GPS and no matched saved site: the GPS when the settings have no site, or
+    when it is far off and general.site_from_gps is prefer; else the settings' site, with a warning
+    when the GPS is far from it. Returns (site to use, where it came from)."""
+    where = f"{gps['lat']:.4f}, {gps['lon']:.4f}"
+    if mine is None:
+        say(f"observing site from the frames' GPS ({gps['frames']} of {gps['of']} sampled frames): {where}")
+        return gps, "EXIF GPS"
+    d = distance_km(mine, gps)
+    if d <= SITE_MISMATCH_KM:
+        return mine, None
+    if mode == "prefer":
+        warn(f"the frames' GPS puts them at {where}, {d:,.0f} km from the site in the settings; "
+             "using the GPS (general.site_from_gps = prefer)")
+        return gps, "EXIF GPS"
+    if saved and saved["how"] == "locked":
+        hint = (f"the saved site {saved['site']['name']} is locked, so it is used; unlock it in "
+                "AstroProc's Site tab to match the frames' GPS to a saved site")
+    elif saved:
+        hint = ("none of your saved sites is within "
+                f"{_match_km():g} km of it, so the first one is used; add the place in AstroProc's "
+                "Site tab (or set general.site_from_gps to prefer to use the GPS itself)")
+    else:
+        hint = ("using the settings' site. If you took them elsewhere, set general.site_from_gps to "
+                "prefer, or change the site")
+    warn(f"the frames' GPS puts them at {where}, {d:,.0f} km from the site in the settings; " + hint)
+    return mine, None
+
+
+def _with_site(settings: dict, use: dict, mine, gps, record) -> tuple[dict, dict]:
+    """A copy of the settings with the site (and its time zone) filled in, and session.json's record
+    of it."""
     out = copy.deepcopy(settings)
     if use.get("timezone") not in (None, "", "local"):
         out["general"]["timezone"] = use["timezone"]

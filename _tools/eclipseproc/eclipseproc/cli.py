@@ -375,6 +375,34 @@ def _warn_ignored(rep: Reporter) -> None:
             rep.warning(f"setting {k} is no longer used: {RETIRED[k]}")
 
 
+def _frame_focal(out, info: dict, summary: dict, settings: dict, full: bool, after: str) -> list[str]:
+    """Each frame's focal length: a warning when it changes (a refocus, spacing that slipped). A
+    solar session's from its stacks at the start of a run; a lunar one's after the composite, which
+    finds the camera clock (at a run's start: an earlier composite)."""
+    from . import gearcheck
+    from .sessions import resolve_composite
+    if full and _kind(out) != "lunar" and summary:
+        return gearcheck.solar_frame_focal(out, info, summary, settings)
+    if _kind(out) == "lunar" and (after == "composite" or (full and resolve_composite(out) is not None)):
+        return gearcheck.lunar_frame_focal(out, info, settings)
+    return []
+
+
+def _say_scales(name: str, info: dict, rep: Reporter) -> None:
+    """Log the measured focal lengths per frame and image scales, and how the scale was picked."""
+    for g, ff in (info.get("frame_focal") or {}).items():
+        if ff.get("focal_median_mm"):
+            rep.info(f"{name}: focal length per frame{'' if g == 'all' else ' (' + g + ')'}: median "
+                     f"{ff['focal_median_mm']:.1f} mm, {ff['focal_p5_mm']:.1f}-{ff['focal_p95_mm']:.1f} mm "
+                     f"(5th-95th percentile of {ff['frames']} frames, {ff['drift_pct']:.2f}%)")
+    for m in info.get("measured", []):
+        if m.get("implied_focal_mm"):
+            rep.info(f"{name}: image scale from {m['from']}: {m['measured_scale_arcsec_px']}\"/px, "
+                     f"about {m['implied_focal_mm']} mm")
+    if info.get("scale_pick_note") and (info.get("scale_pick") or {}).get("chosen"):
+        rep.info(f"{name}: gear: {info['scale_pick_note']}")
+
+
 def _gear_check(sess, ctx: dict, settings: dict, rep: Reporter, after: str = "inventory") -> list[str]:
     """The session's gear from the shared gear file, checked against its frames (gearcheck).
     after "inventory" (or "start", a run beginning at a later stage): the setup and its EXIF check,
@@ -382,7 +410,7 @@ def _gear_check(sess, ctx: dict, settings: dict, rep: Reporter, after: str = "in
     mirroring. Returns what disagrees (what pauses the run)."""
     full = after in ("inventory", "start")
     from . import gearcheck
-    from .sessions import resolve_composite, resolve_lunar
+    from .sessions import resolve_lunar
     out = sess.out
     sp = out / "summary.json"
     summary = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
@@ -404,23 +432,8 @@ def _gear_check(sess, ctx: dict, settings: dict, rep: Reporter, after: str = "in
         pauses, warns = gearcheck.mirror_check(out, info)
         info["mismatches"] += pauses
         msgs += pauses
-    # each frame's focal length: a warning when it changes (a refocus, spacing that slipped)
-    if full and _kind(out) != "lunar" and summary:
-        warns += gearcheck.solar_frame_focal(out, info, summary, settings)
-    elif _kind(out) == "lunar" and (after == "composite" or (full and resolve_composite(out) is not None)):
-        # after the composite, which finds the camera clock (at a run's start: an earlier composite)
-        warns += gearcheck.lunar_frame_focal(out, info, settings)
-    for g, ff in (info.get("frame_focal") or {}).items():
-        if ff.get("focal_median_mm"):
-            rep.info(f"{sess.name}: focal length per frame{'' if g == 'all' else ' (' + g + ')'}: median "
-                     f"{ff['focal_median_mm']:.1f} mm, {ff['focal_p5_mm']:.1f}-{ff['focal_p95_mm']:.1f} mm "
-                     f"(5th-95th percentile of {ff['frames']} frames, {ff['drift_pct']:.2f}%)")
-    for m in info.get("measured", []):
-        if m.get("implied_focal_mm"):
-            rep.info(f"{sess.name}: image scale from {m['from']}: {m['measured_scale_arcsec_px']}\"/px, "
-                     f"about {m['implied_focal_mm']} mm")
-    if info.get("scale_pick_note") and (info.get("scale_pick") or {}).get("chosen"):
-        rep.info(f"{sess.name}: gear: {info['scale_pick_note']}")
+    warns += _frame_focal(out, info, summary, settings, full, after)
+    _say_scales(sess.name, info, rep)
     info["confirmed"] = ctx["confirmed"]
     gearcheck.write(out, info)
     record_gear(out, gearcheck.short(info))
@@ -584,6 +597,21 @@ def _run_session(sess, mine: list[str], ctx, s_set, rep, outputs: dict, gear_pau
     return "ok", worst
 
 
+def _gear_context(args, rep: Reporter) -> dict | None:
+    """The gear setup chosen and whether it is confirmed, from the command line; None (said as an
+    error) when the shared gear code can't be loaded."""
+    from . import gearcheck
+    try:
+        gearcheck.gear_module()
+    except RuntimeError as e:
+        rep.error(str(e))
+        rep.run_done("error", {})
+        return None
+    _warn_ignored(rep)
+    return {"choice": getattr(args, "gear_setup", "auto") or "auto",
+            "confirmed": bool(getattr(args, "gear_confirmed", False))}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -613,17 +641,9 @@ def main(argv: list[str] | None = None) -> int:
         rep.run_done("nothing", {})
         return EXIT_NOTHING
 
-    from . import gearcheck
-    try:
-        gearcheck.gear_module()
-    except RuntimeError as e:
-        rep.error(str(e))
-        rep.run_done("error", {})
+    ctx = _gear_context(args, rep)
+    if ctx is None:
         return EXIT_ARGS
-    _warn_ignored(rep)
-    ctx = {"choice": getattr(args, "gear_setup", "auto") or "auto",
-           "confirmed": bool(getattr(args, "gear_confirmed", False))}
-
     pause = (args.command == "run" and stages[0] == "inventory" and len(stages) > 1
              and settings["general"]["review_after_inventory"])
     first_pass = ["inventory"] if pause else stages
