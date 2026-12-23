@@ -2,7 +2,7 @@
 
 The versions before 0.15.0 are not listed here.
 
-## 1.17.0
+## 1.18.0
 
 - **The computer's processor and memory are used by default, and some of both is left for other programs** ([#948](https://github.com/mayersjd/AstroProc/issues/948)).
   Every step starts as many workers as the processor has threads, less one in eight, and as fit in the free memory with
@@ -16,6 +16,13 @@ The versions before 0.15.0 are not listed here.
 - **Fix** ([#967](https://github.com/mayersjd/AstroProc/issues/967)): `--workers` (the **Workers** box) reaches every stage. The
   composite, the timelapse and the steps of the HDR stage that find the Moon went on with up to 4 workers, so running
   with fewer after an out-of-memory error didn't help there. `hdr.workers` now holds for the whole HDR stage.
+
+## 1.17.0
+
+- HDR: fainter thin arcs next to the black Moon. An exposure run now fades into the merge more gently from the edges of its data, so a long exposure no longer takes over within the first pixels past its own Moon, where it can still read a few percent off (#557). The corona near those edges changes by up to a few percent; it is otherwise the same.
+- HDR: no more coloured and black marks on the black Moon's edge. At right angles to the Moon's motion, the first few pixels past the disk can hold only noise from the shortest exposures. The natural and enhanced pictures now take the corona from just outside there; the linear file is unchanged. The log says how much of the limb was filled (#958).
+- **The earthshine pictures are made only when the Moon's surface shows** ([#959](https://github.com/mayersjd/AstroProc/issues/959)). Reflections inside the optics and scattered light also leave structure on the Moon's disc, and the pictures showed them as if they were the Moon, with a high "detail contrast/noise" in the log. The stack is now compared with a map of the Moon at every angle. When it doesn't match, the `_earthshine` pictures are left out, the log says why, and the stack is still saved as `earthshine_stack_float32.tif`. `report.json` has the match under `earthshine`. Set `hdr.earthshine_check` to `false` to make the pictures anyway. The other pictures don't change.
+- HDR: contact pictures (`hdr/contacts/`) from very short exposures no longer show the camera's noise as red, blue and green speckle over the Moon and sky. Parts with less light than noise are drawn dark, grey and smooth; the limb, beads, prominences and inner corona keep their detail and colour. Longer exposures only get a cleaner sky (#960).
 
 ## 1.16.0
 
