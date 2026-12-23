@@ -283,6 +283,31 @@ def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict) ->
 
 
 def main(argv: list[str] | None = None) -> int:
+    args = _parse(argv)
+    only = {s.strip().lower() for s in args.only.split(",") if s.strip()}
+    unknown = only - {s[0] for s in SUITES}
+    if unknown:
+        print(f"unknown suite(s): {', '.join(sorted(unknown))}")
+        return 2
+    logs = HERE / "_test_logs" / dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    logs.mkdir(parents=True, exist_ok=True)
+    env = _test_env(logs, args.quick)
+
+    results = []          # (suite, step, status, detail, seconds)
+    if not only:
+        loose = unlisted_tests()
+        if loose:
+            results.append(("runner", "every test listed", "FAILED", "not run by any step: " + ", ".join(loose), 0.0))
+            print("\n== runner   FAILED: test files no step runs (add them to SUITES): " + ", ".join(loose))
+    for name, sub, steps in SUITES:
+        if not only or name in only:
+            _run_suite(name, HERE / sub, steps, args, env, logs, results)
+    return _verdict(results, args, logs)
+
+
+def _parse(argv: list[str] | None) -> argparse.Namespace:
+    """The command line; a --python given as a path made absolute, since each suite runs in its own
+    folder (not resolve(): a venv's python is a link)."""
     ap = argparse.ArgumentParser(description="Run every tool's tests.")
     ap.add_argument("--quick", action="store_true", help="skip the slow end-to-end runs")
     ap.add_argument("--only", default="", help="comma-separated suites: " + ", ".join(s[0] for s in SUITES))
@@ -292,15 +317,13 @@ def main(argv: list[str] | None = None) -> int:
                     help="exit 0 even when checks skipped part of their work (they are still listed)")
     args = ap.parse_args(argv)
     if args.python and os.sep in args.python.replace("/", os.sep) and Path(args.python).exists():
-        args.python = os.path.abspath(args.python)   # each suite runs in its own folder (not resolve(): a venv's python is a link)
+        args.python = os.path.abspath(args.python)
+    return args
 
-    only = {s.strip().lower() for s in args.only.split(",") if s.strip()}
-    unknown = only - {s[0] for s in SUITES}
-    if unknown:
-        print(f"unknown suite(s): {', '.join(sorted(unknown))}")
-        return 2
-    logs = HERE / "_test_logs" / dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    logs.mkdir(parents=True, exist_ok=True)
+
+def _test_env(logs: Path, quick: bool) -> dict:
+    """The tests' environment: UTF-8, the shared code's folder, offscreen Qt, and an observing
+    site file that doesn't exist, so the tests never read this computer's."""
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", ASTROCORE_PATH=str(HERE / "astrocore"),
                QT_QPA_PLATFORM="offscreen", ASTROGUI_NO_OPEN="1")
     env.setdefault("OMP_NUM_THREADS", "2")
@@ -308,66 +331,76 @@ def main(argv: list[str] | None = None) -> int:
         env.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
     # the tests never read the observing site on this computer (_tools\astro_site.json)
     env["ASTRO_SITE"] = str(logs / "no_astro_site.json")
-    if args.quick:
+    if quick:
         env["ASTRO_TESTS_QUICK"] = "1"    # tests may try fewer cases (cometproc's unrelated fields)
+    return env
 
-    results = []          # (suite, step, status, detail, seconds)
-    if not only:
-        loose = unlisted_tests()
-        if loose:
-            results.append(("runner", "every test listed", "FAILED", "not run by any step: " + ", ".join(loose), 0.0))
-            print("\n== runner   FAILED: test files no step runs (add them to SUITES): " + ", ".join(loose))
-    for name, sub, steps in SUITES:
-        if only and name not in only:
-            continue
-        folder = HERE / sub
-        if not folder.is_dir():
-            results.append((name, "", "missing", f"no folder {folder}", 0.0))
-            continue
-        if WINDOWS and name in POSIX_ONLY:
-            results.append((name, "", "skipped", "Linux/macOS only (runs on GitHub)", 0.0))
-            print(f"\n== {name}   skipped: its tests need Linux or macOS (GitHub runs them)")
-            continue
-        py, where = python_for(name, folder, args.python)
-        print(f"\n== {name}   (Python: {where})")
-        if not args.python and "/.venv" not in where:
-            gone = missing_requirements(py, folder)
-            if gone:
-                fix = ("setup.bat" if WINDOWS else "setup.command (or ./setup.sh)" if sys.platform == "darwin"
-                       else "./setup.sh")
-                detail = f"no .venv, and {where} lacks {', '.join(gone)}: run {fix} in the AstroProc folder (above _tools) to set up every tool"
-                results.append((name, "", "not run", detail, 0.0))
-                print(f"   NOT RUN: {detail}")
-                continue
-        log = logs / f"{name}.log"
-        for label, step_args, needs_pytest, slow in steps:
-            if slow and args.quick:
-                results.append((name, label, "skipped", "--quick", 0.0))
-                print(f"   {label:<24} skipped (--quick)")
-                continue
-            if needs_pytest and not has_pytest(py):
-                if args.install_pytest:
-                    print(f"   installing pytest into {where} ...")
-                    subprocess.run(py + ["-m", "pip", "install", "-q", "pytest"], env=env)
-                if not has_pytest(py):
-                    cmd = " ".join(f'"{a}"' if " " in a else a for a in py) + " -m pip install pytest"
-                    results.append((name, label, "not run", f"pytest missing: {cmd}  (or --install-pytest)", 0.0))
-                    print(f"   {label:<24} NOT RUN: pytest isn't installed for {where}")
-                    print(f"      {cmd}   (or run again with --install-pytest)")
-                    continue
-            live = sys.stdout.isatty()
-            if live:
-                print(f"   {label:<24} running ...", end="", flush=True)
-            code, out, secs = run_step(py, step_args, folder, log, env)
-            skipped = skips_in(out) if code == 0 else []
-            status = "passed" if code == 0 and not skipped else "INCOMPLETE" if code == 0 else "FAILED"
-            detail = summary_line(out) if not skipped else "skipped: " + "; ".join(skipped)
-            results.append((name, label, status, detail, secs))
-            print(f"{chr(13) if live else ''}   {label:<24} {status} in {secs:.0f} s: {detail}")
-            if code != 0:
-                tail = [ln for ln in out.splitlines() if ln.strip()][-25:]
-                print("      " + "\n      ".join(tail))
 
+def _run_suite(name: str, folder: Path, steps: list, args, env: dict, logs: Path, results: list) -> None:
+    """One tool's steps, with its own Python, each result added to `results`. A suite whose folder
+    is missing, that can't run on this system, or whose Python lacks its requirements is listed
+    as such."""
+    if not folder.is_dir():
+        results.append((name, "", "missing", f"no folder {folder}", 0.0))
+        return
+    if WINDOWS and name in POSIX_ONLY:
+        results.append((name, "", "skipped", "Linux/macOS only (runs on GitHub)", 0.0))
+        print(f"\n== {name}   skipped: its tests need Linux or macOS (GitHub runs them)")
+        return
+    py, where = python_for(name, folder, args.python)
+    print(f"\n== {name}   (Python: {where})")
+    if not args.python and "/.venv" not in where:
+        gone = missing_requirements(py, folder)
+        if gone:
+            fix = ("setup.bat" if WINDOWS else "setup.command (or ./setup.sh)" if sys.platform == "darwin"
+                   else "./setup.sh")
+            detail = f"no .venv, and {where} lacks {', '.join(gone)}: run {fix} in the AstroProc folder (above _tools) to set up every tool"
+            results.append((name, "", "not run", detail, 0.0))
+            print(f"   NOT RUN: {detail}")
+            return
+    log = logs / f"{name}.log"
+    for label, step_args, needs_pytest, slow in steps:
+        if slow and args.quick:
+            results.append((name, label, "skipped", "--quick", 0.0))
+            print(f"   {label:<24} skipped (--quick)")
+            continue
+        if needs_pytest and not _pytest_ready(py, where, args, env):
+            cmd = " ".join(f'"{a}"' if " " in a else a for a in py) + " -m pip install pytest"
+            results.append((name, label, "not run", f"pytest missing: {cmd}  (or --install-pytest)", 0.0))
+            print(f"   {label:<24} NOT RUN: pytest isn't installed for {where}")
+            print(f"      {cmd}   (or run again with --install-pytest)")
+            continue
+        results.append(_run_one(name, label, py, step_args, folder, log, env))
+
+
+def _pytest_ready(py: list, where: str, args, env: dict) -> bool:
+    """Whether pytest is there for this Python, installing it first with --install-pytest."""
+    if not has_pytest(py) and args.install_pytest:
+        print(f"   installing pytest into {where} ...")
+        subprocess.run(py + ["-m", "pip", "install", "-q", "pytest"], env=env)
+    return has_pytest(py)
+
+
+def _run_one(name: str, label: str, py: list, step_args, folder: Path, log: Path, env: dict) -> tuple:
+    """One step run and said: (suite, step, status, detail, seconds). A step that passed but
+    skipped part of its checks is INCOMPLETE; a failure prints the end of its output."""
+    live = sys.stdout.isatty()
+    if live:
+        print(f"   {label:<24} running ...", end="", flush=True)
+    code, out, secs = run_step(py, step_args, folder, log, env)
+    skipped = skips_in(out) if code == 0 else []
+    status = "passed" if code == 0 and not skipped else "INCOMPLETE" if code == 0 else "FAILED"
+    detail = summary_line(out) if not skipped else "skipped: " + "; ".join(skipped)
+    print(f"{chr(13) if live else ''}   {label:<24} {status} in {secs:.0f} s: {detail}")
+    if code != 0:
+        tail = [ln for ln in out.splitlines() if ln.strip()][-25:]
+        print("      " + "\n      ".join(tail))
+    return name, label, status, detail, secs
+
+
+def _verdict(results: list, args, logs: Path) -> int:
+    """The table of every step and the verdict; 1 when a step didn't pass, or skipped part of its
+    checks without --allow-skips."""
     bad = [r for r in results if r[2] in ("FAILED", "missing", "not run")]
     incomplete = [r for r in results if r[2] == "INCOMPLETE"]
     print("\n" + "-" * 72)

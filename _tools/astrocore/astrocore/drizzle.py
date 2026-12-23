@@ -119,127 +119,146 @@ def accumulate(job: dict) -> dict:
     """stack.accumulate with Bayer drizzle at job["drizzle"]: pass 1 (sums for the mean and spread)
     or pass 2 (clipped sums) over a chunk of frames, for output rows job["rows"]. job["shape"] is the
     output's (drizzled) shape. sw, and ncount in pass 1, have a value per colour (the last axis)."""
-    import cv2
-
-    from . import lensmap
     from . import stack as S
     s = float(job["drizzle"])
     full = tuple(job["shape"])
     y0, y1 = job.get("rows") or (0, full[0])
     shape = (y1 - y0, full[1])
-    h, w = full
     pass2 = job["pass"] == 2
-    if pass2:
-        p_sw = np.load(job["sw_file"], mmap_mode="r")
-        p_swx = np.load(job["swx_file"], mmap_mode="r")
-        p_swx2 = np.load(job["swx2_file"], mmap_mode="r")
-        p_n = np.load(job["n_file"], mmap_mode="r")
-    sw = np.zeros(shape + (3,), np.float64)
-    swx = np.zeros(shape + (3,), np.float64)
-    swx2 = np.zeros(shape + (3,), np.float64) if not pass2 else None
-    swsat = np.zeros(shape, np.float32) if not pass2 else None
-    swcov = np.zeros(shape, np.float32) if not pass2 else None
-    f8 = 8
-    swtp = np.zeros((h // f8 + 1, w // f8 + 1), np.float32) if (not pass2 and job.get("small_maps", True)) else None
-    ncount = np.zeros(shape + (3,), np.uint16) if not pass2 else None
-    nrej = np.zeros(shape, np.uint16) if pass2 else None
-    ntrail = np.zeros(shape, np.uint16) if (not pass2 and job.get("trail_mask")) else None
-    kappa = job["clip_sigma"]
-    t_table = None
+    acc = _sums(job, shape, full, pass2)
+    prev = {k: np.load(job[f"{k}_file"], mmap_mode="r") for k in ("sw", "swx", "swx2", "n")} if pass2 else None
+    t_table = S._t_thresholds(job["clip_sigma"]) if pass2 else None
     for fr in job["frames"]:
-        mosaic = img = mask = sat = field = None   # noqa: F841 (one frame in memory at a time)
-        mosaic, meta, img, mask = S._load_calibrated(fr["path"], job["group"], job["cal_dir"], job.get("pattern"),
-                                                     deband=bool(job.get("deband")))
-        sensor = img.shape
-        sat = S.raw_level(mosaic, meta) >= job["sat_level"]
-        sat = cv2.dilate(sat.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-        mosaic = None
-        field = mask if mask is not None else np.ones(sensor, bool)
-        ch = channel_index(sensor, meta["cfa"])
-        bg = np.asarray(fr["bg"], np.float32)
-        ref_bg = np.asarray(job["ref_bg"], np.float32)
-        k = np.float32(fr["k"])
-        m = np.asarray(fr["m"], np.float64)
-        ms = scaled_m(m, s)
-        # the frame's footprint and its saturated part, on the output grid (as stack.accumulate)
-        lens = lensmap.resized(fr.get("lens"), s)
-        maps = lensmap.maps(ms, lens, w, y0, y1) if lens else None
-        cov = S.mask_rows(field, ms, full, y0, y1, 0.999, maps)
-        unsat = cov & S.mask_rows(field & ~sat, ms, full, y0, y1, 0.999, maps)
-        use = field & ~sat
-        tw = None
-        if job.get("trail_mask") and fr.get("trails"):
-            from . import trails as _trails
-            t = _trails.mask(fr["trails"], sensor) & field
-            use &= ~t
-            tw = S.mask_rows(t, ms, full, y0, y1, 0.001, maps)
-        maps = None
-        ys, xs = np.nonzero(use)
-        c = ch[ys, xs].astype(np.int64)
-        vals = _normalised(img, ys, xs, c, fr, k, bg, ref_bg, sensor)
-        img = None
-        at = None
-        if lens:
-            mu, mv = lensmap.back_maps(ms, lens, sensor)
-            at = mu[ys, xs].astype(np.float64), mv[ys, xs].astype(np.float64)
-            del mu, mv
-        num, den = splat(vals.astype(np.float64), ys.astype(np.float64), xs.astype(np.float64), c, ms, y0, y1, w, at)
-        at = None
-        del ys, xs, c, vals
+        num, den, cov, unsat, tw, ms, lens = _frame_sums(fr, job, s, full, y0, y1)
         wgt = float(fr["w"])
         here = den > 0
         with np.errstate(invalid="ignore", divide="ignore"):
             x = np.where(here, num / np.where(here, den, 1), 0.0)
         if not pass2:
-            if swtp is not None:
-                tp = S._throughput_small(job["cal_dir"], job["group"], f8)
-                if tp is not None:
-                    small = _small_m(ms, f8)
-                    sm = lensmap.maps(small, lensmap.resized(lens, 1 / f8, 1 / f8), swtp.shape[1], 0,
-                                      swtp.shape[0]) if lens else None
-                    swtp += S.warp_mask(tp, small, swtp.shape, sm) * wgt
-            g = den * wgt
-            sw += g
-            swx += num * wgt
-            swx2 += g * x * x
-            ncount += den >= COUNT_FROM
-            swcov += cov.astype(np.float32) * wgt
-            swsat += (cov & ~unsat).astype(np.float32) * wgt
-            if ntrail is not None and tw is not None:
-                ntrail += unsat & tw
+            _add_pass1(acc, job, num, den, x, wgt, cov, unsat, tw, ms, lens)
         else:
-            floor = 0.5 * fr["noise_norm"]
-            if t_table is None:
-                t_table = S._t_thresholds(kappa)
-            out = np.zeros(shape + (3,), bool)
-            counts = den >= COUNT_FROM
-            for r0 in range(0, shape[0], 256):
-                b = slice(r0, min(shape[0], r0 + 256))
-                gw = den[b] * wgt
-                xb = x[b]
-                w_o = np.asarray(p_sw[b], np.float64) - gw
-                n_o = np.asarray(p_n[b], np.float64) - counts[b]
-                with np.errstate(invalid="ignore", divide="ignore"):
-                    m_o = (p_swx[b] - gw * xb) / w_o
-                    v_o = (p_swx2[b] - gw * xb * xb) / w_o - m_o ** 2
-                    v_o *= n_o / np.maximum(n_o - 1, 1)
-                df = np.clip(n_o - 1, 1, len(t_table) - 1).astype(np.int32)
-                fac = t_table[df] * np.sqrt(1 + 1 / np.maximum(n_o, 1))
-                lim = fac * np.maximum(np.sqrt(np.clip(np.nan_to_num(v_o), 0, None)), floor)
-                out[b] = (np.abs(xb - np.nan_to_num(m_o)) > lim) & (n_o >= job["min_clip_frames"] - 1) & here[b]
+            out = _clipped(x, den, here, prev, wgt, 0.5 * fr["noise_norm"], t_table, shape, job["min_clip_frames"])
             keep = here & ~out
-            sw += np.where(keep, den * wgt, 0.0)
-            swx += np.where(keep, num * wgt, 0.0)
-            nrej += out.any(axis=2)
+            acc["sw"] += np.where(keep, den * wgt, 0.0)
+            acc["swx"] += np.where(keep, num * wgt, 0.0)
+            acc["nrej"] += out.any(axis=2)
         del num, den, x, here
-    res = {"sw": sw, "swx": swx}
-    if not pass2:
-        res.update(swx2=swx2, swsat=swsat, swcov=swcov, ncount=ncount, swtp=swtp)
-        if ntrail is not None:
-            res["ntrail"] = ntrail
-    else:
-        res.update(nrej=nrej)
-    return res
+    if pass2:
+        return {"sw": acc["sw"], "swx": acc["swx"], "nrej": acc["nrej"]}
+    return {k: v for k, v in acc.items() if k != "nrej" and (v is not None or k != "ntrail")}
+
+
+def _sums(job: dict, shape: tuple, full: tuple, pass2: bool) -> dict:
+    """The sums a chunk of frames adds to: sw and swx in both passes; pass 1 also the squares,
+    saturated and covered weight, the small throughput map (when asked), counts and trail counts
+    (when trails are masked); pass 2 the rejection counts. What a pass doesn't keep is None."""
+    h, w = full
+    p1 = not pass2
+    return {"sw": np.zeros(shape + (3,), np.float64), "swx": np.zeros(shape + (3,), np.float64),
+            "swx2": np.zeros(shape + (3,), np.float64) if p1 else None,
+            "swsat": np.zeros(shape, np.float32) if p1 else None,
+            "swcov": np.zeros(shape, np.float32) if p1 else None,
+            "ncount": np.zeros(shape + (3,), np.uint16) if p1 else None,
+            "swtp": np.zeros((h // SMALL_F + 1, w // SMALL_F + 1), np.float32)
+            if (p1 and job.get("small_maps", True)) else None,
+            "ntrail": np.zeros(shape, np.uint16) if (p1 and job.get("trail_mask")) else None,
+            "nrej": np.zeros(shape, np.uint16) if pass2 else None}
+
+
+def _frame_sums(fr: dict, job: dict, s: float, full: tuple, y0: int, y1: int) -> tuple:
+    """One frame splatted onto output rows y0..y1: (sums of values, sums of weights, its footprint,
+    the unsaturated part of it, its trails on the output (or None), its drizzled registration, its
+    lens model at the drizzle scale). Only one frame is in memory at a time."""
+    import cv2
+
+    from . import lensmap
+    from . import stack as S
+    h, w = full
+    mosaic, meta, img, mask = S._load_calibrated(fr["path"], job["group"], job["cal_dir"], job.get("pattern"),
+                                                 deband=bool(job.get("deband")))
+    sensor = img.shape
+    sat = S.raw_level(mosaic, meta) >= job["sat_level"]
+    sat = cv2.dilate(sat.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    mosaic = None
+    field = mask if mask is not None else np.ones(sensor, bool)
+    ch = channel_index(sensor, meta["cfa"])
+    bg = np.asarray(fr["bg"], np.float32)
+    ref_bg = np.asarray(job["ref_bg"], np.float32)
+    k = np.float32(fr["k"])
+    ms = scaled_m(np.asarray(fr["m"], np.float64), s)
+    # the frame's footprint and its saturated part, on the output grid (as stack.accumulate)
+    lens = lensmap.resized(fr.get("lens"), s)
+    maps = lensmap.maps(ms, lens, w, y0, y1) if lens else None
+    cov = S.mask_rows(field, ms, full, y0, y1, 0.999, maps)
+    unsat = cov & S.mask_rows(field & ~sat, ms, full, y0, y1, 0.999, maps)
+    use = field & ~sat
+    tw = None
+    if job.get("trail_mask") and fr.get("trails"):
+        from . import trails as _trails
+        t = _trails.mask(fr["trails"], sensor) & field
+        use &= ~t
+        tw = S.mask_rows(t, ms, full, y0, y1, 0.001, maps)
+    maps = sat = field = mask = None
+    ys, xs = np.nonzero(use)
+    c = ch[ys, xs].astype(np.int64)
+    vals = _normalised(img, ys, xs, c, fr, k, bg, ref_bg, sensor)
+    img = None
+    at = None
+    if lens:
+        mu, mv = lensmap.back_maps(ms, lens, sensor)
+        at = mu[ys, xs].astype(np.float64), mv[ys, xs].astype(np.float64)
+        del mu, mv
+    num, den = splat(vals.astype(np.float64), ys.astype(np.float64), xs.astype(np.float64), c, ms, y0, y1, w, at)
+    return num, den, cov, unsat, tw, ms, lens
+
+
+def _add_pass1(acc: dict, job: dict, num, den, x, wgt: float, cov, unsat, tw, ms, lens) -> None:
+    """Pass 1: one frame added to the sums for the mean and spread, its counts, coverage, saturated
+    weight, throughput and trails."""
+    from . import lensmap
+    from . import stack as S
+    if acc["swtp"] is not None:
+        tp = S._throughput_small(job["cal_dir"], job["group"], SMALL_F)
+        if tp is not None:
+            small = _small_m(ms, SMALL_F)
+            swtp = acc["swtp"]
+            sm = lensmap.maps(small, lensmap.resized(lens, 1 / SMALL_F, 1 / SMALL_F), swtp.shape[1], 0,
+                              swtp.shape[0]) if lens else None
+            swtp += S.warp_mask(tp, small, swtp.shape, sm) * wgt
+    g = den * wgt
+    acc["sw"] += g
+    acc["swx"] += num * wgt
+    acc["swx2"] += g * x * x
+    acc["ncount"] += den >= COUNT_FROM
+    acc["swcov"] += cov.astype(np.float32) * wgt
+    acc["swsat"] += (cov & ~unsat).astype(np.float32) * wgt
+    if acc["ntrail"] is not None and tw is not None:
+        acc["ntrail"] += unsat & tw
+
+
+def _clipped(x, den, here, prev: dict, wgt: float, floor: float, t_table, shape: tuple, min_clip: int):
+    """Pass 2: where one frame's value lies outside the others' spread (the pass-1 sums less its
+    own), by Student's t for how many frames there are, in blocks of 256 rows."""
+    out = np.zeros(shape + (3,), bool)
+    counts = den >= COUNT_FROM
+    for r0 in range(0, shape[0], 256):
+        b = slice(r0, min(shape[0], r0 + 256))
+        gw = den[b] * wgt
+        xb = x[b]
+        w_o = np.asarray(prev["sw"][b], np.float64) - gw
+        n_o = np.asarray(prev["n"][b], np.float64) - counts[b]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            m_o = (prev["swx"][b] - gw * xb) / w_o
+            v_o = (prev["swx2"][b] - gw * xb * xb) / w_o - m_o ** 2
+            v_o *= n_o / np.maximum(n_o - 1, 1)
+        df = np.clip(n_o - 1, 1, len(t_table) - 1).astype(np.int32)
+        fac = t_table[df] * np.sqrt(1 + 1 / np.maximum(n_o, 1))
+        lim = fac * np.maximum(np.sqrt(np.clip(np.nan_to_num(v_o), 0, None)), floor)
+        out[b] = (np.abs(xb - np.nan_to_num(m_o)) > lim) & (n_o >= min_clip - 1) & here[b]
+    return out
+
+
+SMALL_F = 8          # the small throughput map's block size
 
 
 def _small_m(ms: np.ndarray, f8: int) -> np.ndarray:

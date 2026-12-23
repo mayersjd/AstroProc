@@ -303,6 +303,31 @@ def radial_profile(img: np.ndarray, x: float, y: float, rmax: int, valid: np.nda
     return med, n
 
 
+def _subpixel(sm: np.ndarray, px: int, py: int, R: int) -> tuple[float, float]:
+    """The sub-pixel offset of the peak: a quadratic through the 3x3 around the maximum (none at the
+    cut-out's edge)."""
+    if not (1 <= px < 2 * R and 1 <= py < 2 * R):
+        return 0.0, 0.0
+    dx = 0.5 * (sm[py, px + 1] - sm[py, px - 1]) / max(2 * sm[py, px] - sm[py, px + 1] - sm[py, px - 1], 1e-9)
+    dy = 0.5 * (sm[py + 1, px] - sm[py - 1, px]) / max(2 * sm[py, px] - sm[py + 1, px] - sm[py - 1, px], 1e-9)
+    return float(np.clip(dx, -1, 1)), float(np.clip(dy, -1, 1))
+
+
+def _radii(prof: np.ndarray, peak: float, noise: float, rmax: int) -> tuple[float, float, float]:
+    """From the radial profile: r_half (where it falls to half its peak), r_coma (where its ring
+    median falls to the pixel noise: rings are averaged over many pixels, so this is where a single
+    frame stops showing it) and r_bright (where a single frame shows it well above its noise)."""
+    p0 = max(peak, float(prof[0]) if np.isfinite(prof[0]) else peak)
+    below = np.flatnonzero(~(prof > 0.5 * p0))
+    r_half = float(max(below[0], 0.7)) if below.size else float(rmax)
+    below_n = np.flatnonzero(~(prof > 1.0 * noise))
+    r_coma = float(below_n[0]) if below_n.size else float(rmax)
+    r_coma = max(r_coma, 2.5 * r_half)
+    below_b = np.flatnonzero(~(prof > 5.0 * noise))
+    r_bright = float(np.clip(below_b[0] if below_b.size else rmax, 2.0 * r_half, r_coma))
+    return r_half, r_coma, r_bright
+
+
 def measure(lum: np.ndarray, x: float, y: float, valid: np.ndarray | None = None, search: float = 6.0,
             bg: float | None = None, noise: float | None = None) -> dict:
     """Refine the comet's centre near (x, y) and measure it (half-resolution pixels).
@@ -328,28 +353,12 @@ def measure(lum: np.ndarray, x: float, y: float, valid: np.ndarray | None = None
     inside = xx ** 2 + yy ** 2 <= search ** 2
     k = int(np.argmax(np.where(inside, sm, -np.inf)))
     py, px = divmod(k, 2 * R + 1)
-    # sub-pixel peak (quadratic through the 3x3 around the maximum)
-    if 1 <= px < 2 * R and 1 <= py < 2 * R:
-        dx = 0.5 * (sm[py, px + 1] - sm[py, px - 1]) / max(2 * sm[py, px] - sm[py, px + 1] - sm[py, px - 1], 1e-9)
-        dy = 0.5 * (sm[py + 1, px] - sm[py - 1, px]) / max(2 * sm[py, px] - sm[py + 1, px] - sm[py - 1, px], 1e-9)
-        dx, dy = float(np.clip(dx, -1, 1)), float(np.clip(dy, -1, 1))
-    else:
-        dx = dy = 0.0
+    dx, dy = _subpixel(sm, px, py, R)
     cx, cy = xi - R + px + dx, yi - R + py + dy
     peak = float(sm[py, px])
     rmax = int(min(400, max(16, min(h, w) // 4)))
     prof, _ = radial_profile(img - bg, cx, cy, rmax, valid)
-    p0 = max(peak, float(prof[0]) if np.isfinite(prof[0]) else peak)
-    below = np.flatnonzero(~(prof > 0.5 * p0))
-    r_half = float(max(below[0], 0.7)) if below.size else float(rmax)
-    # the coma ends where its ring median falls to the pixel noise (rings are averaged over many pixels,
-    # so this is where a single frame stops showing it)
-    below_n = np.flatnonzero(~(prof > 1.0 * noise))
-    r_coma = float(below_n[0]) if below_n.size else float(rmax)
-    r_coma = max(r_coma, 2.5 * r_half)
-    # the bright coma: where a single frame shows it well above its noise
-    below_b = np.flatnonzero(~(prof > 5.0 * noise))
-    r_bright = float(np.clip(below_b[0] if below_b.size else rmax, 2.0 * r_half, r_coma))
+    r_half, r_coma, r_bright = _radii(prof, peak, noise, rmax)
     # central condensation: weighted centroid and second moments within rc, level from the ring outside
     rc = float(np.clip(2.0 * r_half, 2.0, 30.0))
     for _ in range(4):
