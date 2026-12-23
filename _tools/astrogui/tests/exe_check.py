@@ -10,6 +10,7 @@ Standard library only otherwise.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -59,6 +60,34 @@ check({"icons/AstroProc.ico", "icons/AstroProc.icns"} <= set(build_exe.HASHED_FI
       and {ICONS / "AstroProc.ico", ICONS / "AstroProc.icns"} <= set(build_exe.source_files(GUI)),
       "a changed icon is a change to AstroProc (setup rebuilds the program)")
 check(setup_all.ICON_DIR == GUI / "icons", "setup takes the icons from astrogui/icons")
+
+# --- the astropy hook (#945) ---
+HOOK = GUI / "hooks" / "hook-astropy.py"
+check('hookspath=[os.path.join(SPECPATH, "hooks")]' in spec and HOOK in build_exe.source_files(GUI),
+      "the spec uses our astropy hook, and a changed hook is a change to AstroProc")
+try:
+    import astropy  # noqa: F401
+    import PyInstaller  # noqa: F401
+except ImportError:
+    print("SKIP: what the astropy hook collects (PyInstaller or astropy is not installed)")
+else:
+    show = ("import json, runpy, sys; h = runpy.run_path(sys.argv[1]); "
+            "print(json.dumps([h['hiddenimports'], [d for _, d in h['datas']]]))")
+    p = subprocess.run([sys.executable, "-c", show, str(HOOK)], capture_output=True, text=True, encoding="utf-8",
+                       timeout=300)
+    if p.returncode:
+        print(p.stderr)
+    mods, dests = json.loads(p.stdout) if p.returncode == 0 else ([], [])
+    dests = [d.replace("\\", "/") for d in dests]
+    check({"astropy.io.fits", "astropy.io.fits.hdu.compressed._codecs", "numpy.lib.recfunctions"} <= set(mods),
+          "the hook collects what opens a FITS file, compressed ones too")
+    check(not [m for m in mods if m.startswith(("astropy.samp", "astropy.visualization")) or ".tests" in m]
+          and not [d for d in dests if d.startswith(("astropy/samp", "astropy/visualization")) or "/tests" in d],
+          "... and leaves out samp, visualization and astropy's tests")
+    warned = [ln for ln in p.stderr.splitlines() if "WARNING" in ln]
+    check(not warned, "... without a warning (a new one: DEVELOPING.md, The astropy hook)" + "".join("\n     " + w for w in warned))
+
+# --- the shortcut ---
 seen: list[str] = []
 _run = setup_all.subprocess.run
 old_out = {"text": ""}
@@ -126,7 +155,6 @@ with tempfile.TemporaryDirectory() as tmp:
     (root / "AstroProc").write_bytes(b"x")
     check("no record" in (why() or ""), "a program with no record of its sources: build")
     stamp.parent.mkdir(parents=True)
-    import json
     stamp.write_text(json.dumps(state), encoding="utf-8")
     check(why() is None, "same sources and tools: up to date")
     check(build_exe.why_build(root, gui, stamp, "posix", {**state, "sources": "other"}) == "AstroProc itself changed",
@@ -344,6 +372,7 @@ if have_qt:
         text = report.read_text(encoding="utf-8") if report.exists() else p.stdout + p.stderr
         check(p.returncode == 0 and "selftest ok" in text and "window: opened and closed" in text,
               "astrogui_main.py --selftest opens and closes the window")
+        check("FITS: a compressed file opens\n" in text, "... and opens a compressed FITS file")
         suite_version = (build_exe.TOOLS / "VERSION").read_text(encoding="utf-8").strip()
         check(f"title: AstroProc {suite_version}\n" in text, "... and its title has the suite's version")
         if p.returncode != 0:

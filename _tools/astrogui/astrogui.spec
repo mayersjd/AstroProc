@@ -28,6 +28,7 @@ a = Analysis(
     binaries=[],
     datas=_HELP + _ART,
     hiddenimports=[],
+    hookspath=[os.path.join(SPECPATH, "hooks")],      # hook-astropy.py: astropy without the parts the window doesn't use
     # numpy and astropy are in: the file viewer (#81) reads TIFF and FITS pictures with them
     excludes=["tkinter", "scipy", "PIL", "cv2", "rawpy",
               "deepskyproc", "eclipseproc", "cometproc", "planetproc"],
