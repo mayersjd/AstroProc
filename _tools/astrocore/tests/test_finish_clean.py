@@ -4,6 +4,7 @@ stars inside a bright nebula."""
 import json
 
 import numpy as np
+import pytest
 
 from astrocore import finish as F
 from astrocore import stars as S
@@ -177,12 +178,18 @@ def _blotchy_noise(seed, h=700, w=1000, blur=0.7):
     return img / S.robust_noise(img.mean(axis=2))
 
 
-def _finished_sky(img, tell=True):
+def _finished(img, tell=True):
     """(after noise reduction, after the clean sky, its signal map, its info), as finish_one runs them."""
     fs, valid = F.resolve_options(DEFAULTS["finish"]), np.ones(img.shape[:2], bool)
     d = F.denoise_builtin(img.copy(), valid, fs["denoise"], fs["colour_denoise"])["rgb"]
     out, signal, info = F.clean_background(d, valid, S.robust_noise(d.mean(axis=2)), fs,
                                            img.mean(axis=2).astype(np.float32) if tell else None)
+    return d, out, signal, info
+
+
+def _finished_sky(img, tell=True):
+    """_finished, with the brightness of the two pictures."""
+    d, out, signal, info = _finished(img, tell)
     return d.mean(axis=2), out.mean(axis=2), signal, info
 
 
@@ -346,3 +353,56 @@ def test_no_specks_in_a_nebula_either():
         assert _dots(left - np.median(left), inside) < most, (blur, _dots(left - np.median(left), inside))
         kept = float(((out - glow - np.median(left)) * thread)[inside].sum() / (thread ** 2)[inside].sum())
         assert light < kept < 1.1 and np.std(left[inside]) < off, (blur, kept, np.std(left[inside]))
+
+
+# ---- star colours from before noise reduction (#1029)
+@pytest.mark.parametrize("nebula", [0, 15], ids=["sky", "red nebula"])
+def test_faint_stars_keep_their_real_colour(nebula):
+    """Noise reduction greys faint stars, so their colour comes from the picture before it. Stars of known colour, on
+    the sky and on a red nebula: the colour found is nearer the truth than the one after noise reduction, and nearer
+    than white, however faint."""
+    from astrocore import frames as Fr
+    rng = np.random.default_rng(3)
+    h, w = 1000, 1400
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    img = _blotchy_noise(3, h, w)
+    img += nebula * np.exp(-((xx - 700) ** 2 + (yy - 500) ** 2) / 2 / 350 ** 2)[..., None] * np.float32([1.8, 0.6, 0.6])
+    gy, gx = np.mgrid[40:h - 40:42, 40:w - 40:42]
+    at = np.stack([gy.ravel(), gx.ravel()], 1) + rng.uniform(-6, 6, (gy.size, 2))
+    peak = np.exp(rng.uniform(np.log(6), np.log(300), len(at)))
+    real = rng.normal(0, 0.3, len(at)).clip(-0.8, 0.8)                      # (blue - red) / mean
+    for (y, x), p, q in zip(at, peak, real, strict=True):
+        box = np.s_[int(y) - 20:int(y) + 21, int(x) - 20:int(x) + 21]
+        star = p * np.exp(-((xx[box] - x) ** 2 + (yy[box] - y) ** 2) / 2 / (8 / 2.355) ** 2)
+        img[box] += star[..., None] * np.float32([1 - q / 2, 1, 1 + q / 2])
+    before, valid = img.mean(axis=2), np.ones((h, w), bool)
+    half = np.stack([Fr.block_mean(img[..., k], 2) for k in range(3)], axis=-1)
+    _, out, _, _ = _finished(img)
+    m = measure_stars(out, valid, None, noise=F._star_noise(before, valid), before=half)
+    d = np.hypot(m["x"][:, None] - at[None, :, 1], m["y"][:, None] - at[None, :, 0])
+    i = d.argmin(axis=0)
+    use = (d.min(axis=0) < 2) & np.isfinite(m["colour"][i]).all(axis=1)
+    assert use.mean() > 0.95
+    colour = lambda c: (c[i, 2] - c[i, 0]) / c[i].mean(axis=1)              # noqa: E731
+    for lo, hi, most, follows in ((6, 12, 0.24, 0.45), (12, 25, 0.13, 0.85), (25, 50, 0.08, 0.9), (50, 300, 0.04, 0.95)):
+        q = use & (peak >= lo) & (peak < hi)
+        off = {k: float(np.sqrt(np.mean((colour(m[k])[q] - real[q]) ** 2))) for k in ("flux", "colour")}
+        slope = float(np.polyfit(real[q], colour(m["colour"])[q], 1)[0])
+        assert off["colour"] < min(most, off["flux"], float(np.std(real[q]))) and slope > follows, (lo, off, slope)
+
+
+def test_a_star_too_noisy_to_tell_stays_near_white():
+    """Stars as white as the reference, near the noise: the noise mustn't turn them orange or blue."""
+    from astrocore import frames as Fr
+    img = _blotchy_noise(4)
+    yy, xx = np.mgrid[-15:16, -15:16]
+    star = 6 * np.exp(-(xx ** 2 + yy ** 2) / 2 / 2.1 ** 2)[..., None]
+    for y in range(30, 670, 40):
+        for x in range(30, 970, 40):
+            img[y - 15:y + 16, x - 15:x + 16] += star.astype(np.float32)
+    half = np.stack([Fr.block_mean(img[..., k], 2) for k in range(3)], axis=-1)
+    valid = np.ones(img.shape[:2], bool)
+    c = measure_stars(img, valid, None, noise=F._star_noise(img.mean(axis=2), valid), before=half)
+    ok = np.isfinite(c["colour"]).all(axis=1) & (c["flux"].mean(axis=1) > 0)
+    d = {k: (c[k][ok, 2] - c[k][ok, 0]) / c[k][ok].mean(axis=1) for k in ("flux", "colour")}
+    assert ok.sum() > 200 and np.std(d["colour"]) < 0.2 < 0.4 < np.std(d["flux"]), (ok.sum(), np.std(d["colour"]), np.std(d["flux"]))
