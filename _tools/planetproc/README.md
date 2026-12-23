@@ -46,30 +46,31 @@ it, and `_processed/index.html` shows every result as a gallery [[2](#ref-planet
 - **Raw AVI videos**, which keep the camera's colour pattern [[3](#ref-astrocore-captures-3)].
 - **Compressed videos** from phones and cameras: MP4 and MOV [[3](#ref-astrocore-captures-3)].
 - **Bursts of still photos**: JPEG, PNG or TIFF files taken within 8 seconds of each other, at least 8
-  of them, become one capture [[4](#ref-planetproc-config-7)].
+  of them, become one capture [[4](#ref-planetproc-config-7)]. A photo's time comes from its EXIF data, else from its name
+  (`20260110_030005.jpg`), else from the file's date [[5](#ref-astrocore-captures-_file_time)].
 
 It reads the camera's name from the SER header, from SharpCap's `CameraSettings.txt`, or from the
 photos' EXIF data [[3](#ref-astrocore-captures-3)]. Folders that other programs write, such as PIPP's, AutoStakkert's and
-RegiStax's, are skipped [[5](#ref-planetproc-config-8)].
+RegiStax's, are skipped [[6](#ref-planetproc-config-8)].
 
 ## What it does
 
 A run has two **stages**:
 
 1. **Scan** finds every capture and calibration file and writes the catalogue,
-   `_processed/catalog.csv` [[6](#ref-planetproc-catalog)].
-2. **Process** works through the captures, one at a time, or several at once with more workers [[7](#ref-planetproc-config-9)].
+   `_processed/catalog.csv` [[7](#ref-planetproc-catalog)].
+2. **Process** works through the captures, one at a time, or several at once with more workers [[8](#ref-planetproc-config-9)].
    One capture's frames are measured for alignment by several processes on their own, so a single
    video also uses more than one core (`stack.measure_workers`):
    1. **Calibrate:** subtracts a matching dark (or bias) and removes hot pixels; divides by a flat of
-      the same camera and session, if there is one [[8](#ref-planetproc-calibration)].
+      the same camera and session, if there is one [[9](#ref-planetproc-calibration)].
    2. **Find the planet** in every frame, cut out a square around it, and grade each frame's
-      sharpness [[9](#ref-astrocore-imgutil-gradient_energy)].
+      sharpness [[10](#ref-astrocore-imgutil-gradient_energy)].
    3. **Keep within the rotation limit:** a planet turns while you film it. Only the frames from the
-      stretch of time in which its turning moves the disc's centre by less than 0.8 pixels are used [[10](#ref-planetproc-stack-_rotation_window-2)].
+      stretch of time in which its turning moves the disc's centre by less than 0.8 pixels are used [[11](#ref-planetproc-stack-_rotation_window-2)].
    4. **Align and stack:** lines every frame up with the best ones, and for a disc of 60 pixels or more
-      also small areas of it separately (alignment points). Each area keeps its sharpest frames [[11](#ref-astrocore-stack-local_align_min_px-2)].
-   5. **Finish:** lines up the colours, sets the colour of the planet, and sharpens [[12](#ref-planetproc-post-2)].
+      also small areas of it separately (alignment points). Each area keeps its sharpest frames [[12](#ref-astrocore-stack-local_align_min_px-2)].
+   5. **Finish:** lines up the colours, sets the colour of the planet, and sharpens [[13](#ref-planetproc-post-2)].
    6. **Check the gear:** compares the planet's size in pixels with the size your gear setup predicts
       (see [Your gear](#your-gear)).
 
@@ -79,39 +80,39 @@ When a night has several captures of one planet, it also **combines** them (see
 ## Checking the catalogue
 
 With **Pause at the review points** on, the run stops after the scan. Open `_processed/catalog.csv`
-(the Results tab opens the folder) and change two columns if you need to [[13](#ref-planetproc-catalog-2)]:
+(the Results tab opens the folder) and change two columns if you need to [[14](#ref-planetproc-catalog-2)]:
 
 - **`process`:** set it to `no` to leave a capture out. It stays out in later runs too.
 - **`planet`:** correct the planet, which sets the colour and the rotation limit.
 
 The `results` and `latest` columns say how many runs a capture has had and where the newest one is.
-Then press **Continue**. Later scans keep your edits [[13](#ref-planetproc-catalog-2)].
+Then press **Continue**. Later scans keep your edits [[14](#ref-planetproc-catalog-2)].
 
 ## Your gear
 
 Planetary processing takes the pixel size and the focal length only from your gear setups. With the
-setup left on **Auto**, it picks one for each capture [[14](#ref-planetproc-test_planet_gear-test_folder_override)]:
+setup left on **Auto**, it picks one for each capture [[15](#ref-planetproc-test_planet_gear-test_folder_override)]:
 
 - the setup you assigned to the capture's folder in the Gear tab;
 - else, for a burst of photos whose EXIF data gives a focal length, the lens setup with that focal length;
 - else the setup you locked to the camera;
 - else, when the camera has several setups (no Barlow, 2x, 3x), the one whose image scale best fits
-  the planet's measured size, within 35 % [[15](#ref-astrocore-gearcheck-pick_tolerance)].
+  the planet's measured size, within 35 % [[16](#ref-astrocore-gearcheck-pick_tolerance)].
 
-It then checks the gear twice, and **pauses** when they disagree, even without review points [[16](#ref-astrocore-gearcheck-scale_tolerance-2)]:
+It then checks the gear twice, and **pauses** when they disagree, even without review points [[17](#ref-astrocore-gearcheck-scale_tolerance-2)]:
 
 - **After the scan**, the capture's camera against the setup's camera.
 - **After the frames are cut out**, the planet's measured diameter in pixels against the size the setup
   predicts for that night. The planet's size comes from JPL Horizons, or a built-in ephemeris when
-  offline [[17](#ref-planetproc-config-10)]. More than 10 % off pauses, with the focal length the measurement points to, such as
-  "about 2500 mm, not 1250 mm (a Barlow missing from the setup?)" [[16](#ref-astrocore-gearcheck-scale_tolerance-2)].
+  offline [[18](#ref-planetproc-config-10)]. More than 10 % off pauses, with the focal length the measurement points to, such as
+  "about 2500 mm, not 1250 mm (a Barlow missing from the setup?)" [[17](#ref-astrocore-gearcheck-scale_tolerance-2)].
 
 At a gear pause, fix the setup in the Gear tab and run again, or press **Continue** to use the
-setup anyway. Captures that already finished are not processed again [[18](#ref-planetproc-synthetic_check)]. A setup with a star diagonal
-mirrors the picture, and the result is flipped back [[19](#ref-planetproc-pipeline)].
+setup anyway. Captures that already finished are not processed again [[19](#ref-planetproc-synthetic_check)]. A setup with a star diagonal
+mirrors the picture, and the result is flipped back [[20](#ref-planetproc-pipeline)].
 
 With no gear setups at all, it carries on with the pixel size of its built-in camera list, and says
-so [[20](#ref-planetproc-test_planet_gear-test_no_gear_file_carries_on)].
+so [[21](#ref-planetproc-test_planet_gear-test_no_gear_file_carries_on)].
 
 ## What it makes
 
@@ -123,29 +124,29 @@ Each capture's folder holds [[2](#ref-planetproc-pipeline-write_outputs)]:
 | `stack_linear.tif` | The stack before any sharpening or stretching, for your own finishing or for WinJUPOS |
 | `noise_linear.tif` | The stack's noise, measured from two half-stacks, in the same units |
 | `preview.jpg` | The best single frame, the stack and the finished picture side by side |
-| `quality.png` | Each frame's sharpness grade through the capture: the frames used, the ones left out, and the ones rejected as broken [[21](#ref-planetproc-report-quality_plot)] |
-| `report.json` | Everything measured and decided: the gear, the frames kept, the finish's settings, warnings, and the central meridian longitudes [[22](#ref-astrocore-planets-central_meridian)] |
+| `quality.png` | Each frame's sharpness grade through the capture: the frames used, the ones left out, and the ones rejected as broken [[22](#ref-planetproc-report-quality_plot)] |
+| `report.json` | Everything measured and decided: the gear, the frames kept, the finish's settings, warnings, and the central meridian longitudes [[23](#ref-astrocore-planets-central_meridian)] |
 | `session.json` | Where the capture came from, the version, and the settings that differed from the defaults |
-| `session_health.md` | What happened during the capture: cloud, the planet lost or drifting, the seeing changing [[23](#ref-astrocore-health-3)] |
-| `capture_advice.md` | What to change next time: the focal ratio for your pixel size, exposure, frame count, length [[24](#ref-astrocore-advisor-capture_advice-2)] |
+| `session_health.md` | What happened during the capture: cloud, the planet lost or drifting, the seeing changing [[24](#ref-astrocore-health-3)] |
+| `capture_advice.md` | What to change next time: the focal ratio for your pixel size, exposure, frame count, length [[25](#ref-astrocore-advisor-capture_advice-2)] |
 | `best_frames.ser` | With `stack.best_frames` (a share such as `0.25` or `"25%"`, or a number of frames such as `500`): the best frames, cropped and centred on the planet and calibrated but not debayered, in time order with each frame's time, for AutoStakkert!, RegiStax or WinJUPOS. A capture with no frame times (a raw AVI) gets times spread over its length |
 | `keep/<share>pct/`, `keep_compare.jpg` | With `stack.keep_set` (for example `[10, 25, 50]`): the capture stacked and finished again keeping the best 10, 25 and 50 % of the frames, each in its own folder, and their finished pictures side by side, labelled with the frames each kept. `stack.min_frames` still sets the fewest frames a stack takes. One share in the list works like `stack.keep_fraction` |
 
 `_processed/index.html` shows each capture's newest result, with links to its earlier runs [[2](#ref-planetproc-pipeline-write_outputs)]. It lists them by
 planet and night, and an overexposed capture after the others of its night, marked **Overexposed** with
-its warning; nothing is left out [[25](#ref-planetproc-report-ranked)].
+its warning; nothing is left out [[26](#ref-planetproc-report-ranked)].
 `_processed/focal_lengths.csv` lists each capture's image scale and effective focal length, measured
 from the planet's size; a night whose focal length changed by more than 1 % with one setup is reported
 at the end of the run (refocused, or spacing that slipped).
 For Jupiter, Saturn and Mars, `report.json`, the log and the index give the **central meridian
 longitudes** in the middle of the capture, as WinJUPOS does: Jupiter's System I and II, Saturn's
-System III, and Mars's longitude. A derotated result gives them at the time it is turned to [[22](#ref-astrocore-planets-central_meridian)].
-**Every run makes a new folder**; nothing is overwritten unless you ask for `--overwrite` [[26](#ref-astrocore-runs-plan_run_folder)].
+System III, and Mars's longitude. A derotated result gives them at the time it is turned to [[23](#ref-astrocore-planets-central_meridian)].
+**Every run makes a new folder**; nothing is overwritten unless you ask for `--overwrite` [[27](#ref-astrocore-runs-plan_run_folder)].
 
 ### Combined results
 
 When a night has two or more captures of one planet, it also writes results that combine them, beside
-the captures' own [[27](#ref-planetproc-combine-3)]:
+the captures' own [[28](#ref-planetproc-combine-3)]:
 
 - **Pooled frames** (`combined_<first>-<last>`): captures minutes apart, with the same camera and image
   scale, stacked as one long capture. More frames make a less grainy picture.
@@ -159,8 +160,8 @@ the captures' own [[27](#ref-planetproc-combine-3)]:
 ## The finish
 
 The default finish sharpens the stack to look like pictures someone made by hand with AutoStakkert
-and RegiStax: the **reference style** [[28](#ref-planetproc-reference)]. The alternative, the **faithful finish**, restores as much
-detail as the data measurably holds and adds no taste of its own [[29](#ref-planetproc-faithful-3)]. It is experimental. Choose it
+and RegiStax: the **reference style** [[29](#ref-planetproc-reference)]. The alternative, the **faithful finish**, restores as much
+detail as the data measurably holds and adds no taste of its own [[30](#ref-planetproc-faithful-3)]. It is experimental. Choose it
 with the setting `post.style` = `faithful`.
 
 Its limits: how much fine detail it expects comes from Hubble's OPAL maps of each planet, and the
@@ -170,14 +171,14 @@ else the mean of all years, so its strength at fine scales is uncertain by about
 belts and storms change from year to year, so the year chosen matters there too. The planet's colour
 comes from fixed published albedos, which don't follow those changes. Saturn's blur is measured on its
 limb, except with the rings nearly edge-on, when it falls back on the OPAL maps. Changing the method
-would need real captures with a known answer, which the project doesn't have yet [[29](#ref-planetproc-faithful-3)].
+would need real captures with a known answer, which the project doesn't have yet [[30](#ref-planetproc-faithful-3)].
 
 - **Less sharpening:** `post.sharpen_strength` (`--strength` on the command line); 1 is like the
   reference.
 - **Your own look:** make a reference from one of your stacks and the picture you made of it by hand,
-  with the `fit` command (below), then set `post.reference` to the file it writes [[30](#ref-planetproc-reference-2)].
+  with the `fit` command (below), then set `post.reference` to the file it writes [[31](#ref-planetproc-reference-2)].
 - **Phone videos** and other compressed captures are sharpened a quarter as much, and an overexposed
-  disc gently, because there is no detail to bring out in either [[31](#ref-planetproc-post-lossy_strength)].
+  disc gently, because there is no detail to bring out in either [[32](#ref-planetproc-post-lossy_strength)].
 
 [How it works](HOW-IT-WORKS.md#the-finish) describes both finishes and their limits.
 
@@ -186,22 +187,22 @@ would need real captures with a known answer, which the project doesn't have yet
 In AstroProc these are under **Other** on the Run tab.
 
 - **`file`**, *Process one capture file*: one video, or the photos of one burst, from anywhere. The
-  results go next to the file [[32](#ref-astrocore-disccli-base-2)]. The planet is read from the folder or the file name, or from
-  `--planet` [[33](#ref-planetproc-cli-2)].
+  results go next to the file [[33](#ref-astrocore-disccli-base-2)]. The planet is read from the folder or the file name, or from
+  `--planet` [[34](#ref-planetproc-cli-2)].
 - **`post`**, *Sharpen a stack*: finishes a stack you already have, such as AutoStakkert's, without
-  stacking again [[34](#ref-planetproc-synthetic_check-2)]. A stack with no noise image beside it is finished against noise
-  estimated from the sky around the planet [[35](#ref-planetproc-stacknoise)].
+  stacking again [[35](#ref-planetproc-synthetic_check-2)]. A stack with no noise image beside it is finished against noise
+  estimated from the sky around the planet [[36](#ref-planetproc-stacknoise)].
 - **`fit`**, *Learn a look from a hand-made result*: measures one of your stacks and the picture you
-  made of it by hand, and writes a reference file [[30](#ref-planetproc-reference-2)].
+  made of it by hand, and writes a reference file [[31](#ref-planetproc-reference-2)].
 - **`nights`**, *Combine Mars across nights*: `planetproc nights RESULT RESULT…` puts results of Mars from
-  several nights on the planet's longitude and combines them [[36](#ref-planetproc-nights)]. Give derotated
+  several nights on the planet's longitude and combines them [[37](#ref-planetproc-nights)]. Give derotated
   results (each night's axis comes from its derotation; a night without one has its axis searched).
   It writes the combined picture at the view of the night with the biggest disc, finished like any
   result, and `map.png`, a map of the ground the nights saw (east longitude across, north up). The
   results go to `mars_nights_processed-<date-time>_v<version>` next to the first one, or `--out`.
 - **`list`** shows what a run would process, for picking with `--only`; AstroProc's **Choose…** uses it.
 - **`--backend autostakkert`** writes centred, calibrated frames for AutoStakkert instead of stacking.
-  Then finish AutoStakkert's result with `post` [[37](#ref-planetproc-pipeline-_autostakkert_handoff)].
+  Then finish AutoStakkert's result with `post` [[38](#ref-planetproc-pipeline-_autostakkert_handoff)].
 
 ## Options
 
@@ -401,14 +402,14 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 ## Limits
 
 - An **overexposed** capture, with a clipped disc, is only lightly sharpened: the detail isn't in the
-  data [[31](#ref-planetproc-post-lossy_strength)].
-- The built-in references come from a small telescope, 90 mm across [[28](#ref-planetproc-reference)]. Other telescopes get their
+  data [[32](#ref-planetproc-post-lossy_strength)].
+- The built-in references come from a small telescope, 90 mm across [[29](#ref-planetproc-reference)]. Other telescopes get their
   values scaled to their own blur, which no hand-made result has tested yet. A reference of your own
   (`fit`) is the remedy.
 - **Derotation** works one night at a time; `nights` combines Mars's nights afterwards. A round planet
   such as Mars needs features that turn, to find its axis; a quiet Mars may give no derotated result
-  [[38](#ref-planetproc-derotate-2)]. `nights` is tested on made-up nights only, and is for Mars alone.
-- **Colour** comes from each planet's published brightness in blue, green and red [[39](#ref-planetproc-faithful-albedo)]. To keep the
+  [[39](#ref-planetproc-derotate-2)]. `nights` is tested on made-up nights only, and is for Mars alone.
+- **Colour** comes from each planet's published brightness in blue, green and red [[40](#ref-planetproc-faithful-albedo)]. To keep the
   camera's own colour, set `post.white_balance` to `none`.
 
 ## References
@@ -417,38 +418,39 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 2. <a id="ref-planetproc-pipeline-write_outputs"></a>Code: [`planetproc/pipeline.py`, `write_outputs`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/pipeline.py#L203-L206) and [the gallery](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/pipeline.py#L736). Test: [`planetproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py).
 3. <a id="ref-astrocore-captures-3"></a>Code: [`astrocore/lucky/captures.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/captures.py) and [`astrocore/lucky/sources.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/sources.py). Test: [`planetproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py).
 4. <a id="ref-planetproc-config-7"></a>[`planetproc/config.py`, `burst`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L39-L40).
-5. <a id="ref-planetproc-config-8"></a>[`planetproc/config.py`, `skip_dirs`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L28).
-6. <a id="ref-planetproc-catalog"></a>[`planetproc/catalog.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/catalog.py#L114).
-7. <a id="ref-planetproc-config-9"></a>[`planetproc/config.py`, `workers`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L32).
-8. <a id="ref-planetproc-calibration"></a>Code: [`planetproc/calibration.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/calibration.py) and [`astrocore/lucky/calib.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/calib.py). Test: [`planetproc/tests/test_planet_flats.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_flats.py).
-9. <a id="ref-astrocore-imgutil-gradient_energy"></a>[`astrocore/lucky/imgutil.py`, `gradient_energy`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/imgutil.py#L46).
-10. <a id="ref-planetproc-stack-_rotation_window-2"></a>Code: [`planetproc/stack.py`, `_rotation_window`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/stack.py#L176-L190) and [`stack.max_rotation_smear_px`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L68). Test: [`astrocore/tests/test_lucky.py`, `test_the_time_window_is_the_tools`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_lucky.py#L75).
-11. <a id="ref-astrocore-stack-local_align_min_px-2"></a>Code: [`astrocore/lucky/stack.py`, alignment points from 60 px](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/stack.py#L651) and [the share of frames kept](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/stack.py#L510-L518). Test: [`planetproc/tests/test_noise.py`, `test_the_share_of_frames_kept`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_noise.py#L160).
-12. <a id="ref-planetproc-post-2"></a>Code: [`planetproc/post.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/post.py). Test: [`planetproc/tests/test_post.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_post.py).
-13. <a id="ref-planetproc-catalog-2"></a>[`planetproc/catalog.py`, your edits](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/catalog.py#L81). Test: [`planetproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py).
-14. <a id="ref-planetproc-test_planet_gear-test_folder_override"></a>Test: [`planetproc/tests/test_planet_gear.py`, the folder's setup](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L146) and [the locked setup](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L128).
-15. <a id="ref-astrocore-gearcheck-pick_tolerance"></a>Code: [`astrocore/lucky/gearcheck.py`, `PICK_TOLERANCE`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/gearcheck.py#L37). Test: [`test_the_measured_scale_chooses_when_no_setup_is_locked`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L309).
-16. <a id="ref-astrocore-gearcheck-scale_tolerance-2"></a>Code: [`astrocore/lucky/gearcheck.py`, `SCALE_TOLERANCE` and `disc_check`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/gearcheck.py#L32). Test: [`test_disc_check_ok_and_missing_barlow`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L187).
-17. <a id="ref-planetproc-config-10"></a>Code: [`planetproc/config.py`, `use_horizons`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L35). Tests: [`test_builtin_ephemeris_matches_horizons`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L43) and [`test_angular_diameter_offline_uses_builtin`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L58).
-18. <a id="ref-planetproc-synthetic_check"></a>Test: [`planetproc/tests/synthetic_check.py`, continuing after a gear pause](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py#L296).
-19. <a id="ref-planetproc-pipeline"></a>[`planetproc/pipeline.py`, the flip](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/pipeline.py#L207).
-20. <a id="ref-planetproc-test_planet_gear-test_no_gear_file_carries_on"></a>Test: [`test_no_gear_file_carries_on`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L170).
-21. <a id="ref-planetproc-report-quality_plot"></a>[`planetproc/report.py`, `quality_plot`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/report.py#L47).
-22. <a id="ref-astrocore-planets-central_meridian"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd ed., chapters 42 and 43; the poles and rotations of the IAU WGCCRE (2015). Code: [`astrocore/planets.py`, `central_meridian`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/astrocore/astrocore/planets.py#L123-L144) and [`planetproc/ephem.py`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/planetproc/planetproc/ephem.py#L73-L101). Tests: [`astrocore/tests/test_central_meridian.py`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/astrocore/tests/test_central_meridian.py#L30-L49) and [`test_central_meridian_in_the_middle_of_a_capture`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/planetproc/tests/test_planet_gear.py#L58).
-23. <a id="ref-astrocore-health-3"></a>Code: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/health.py). Test: [`astrocore/tests/test_health.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_health.py).
-24. <a id="ref-astrocore-advisor-capture_advice-2"></a>Code: [`astrocore/advisor.py`, `capture_advice`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_advisor.py#L211).
-25. <a id="ref-planetproc-report-ranked"></a>Code: [`planetproc/report.py, ranked`](https://github.com/mayersjd/AstroProc/blob/231d7de85b2ca925546462057aa13273a135e319/_tools/planetproc/planetproc/report.py#L138) and [`overexposed`](https://github.com/mayersjd/AstroProc/blob/231d7de85b2ca925546462057aa13273a135e319/_tools/planetproc/planetproc/report.py#L131). Test: [`planetproc/tests/test_overexposed_rank.py`](https://github.com/mayersjd/AstroProc/blob/231d7de85b2ca925546462057aa13273a135e319/_tools/planetproc/tests/test_overexposed_rank.py).
-26. <a id="ref-astrocore-runs-plan_run_folder"></a>Code: [`astrocore/lucky/runs.py`, `plan_run_folder`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/runs.py#L79). Test: [`planetproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py).
-27. <a id="ref-planetproc-combine-3"></a>Code: [`planetproc/combine.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine.py), [`combine_scales.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine_scales.py) and [`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/derotate.py). Tests: [`planetproc/tests/test_combine.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_combine.py) and [`test_derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py).
-28. <a id="ref-planetproc-reference"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/reference.py). Test: [`planetproc/tests/test_reference.py`, `test_builtin_reference_and_resolve`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_reference.py#L69).
-29. <a id="ref-planetproc-faithful-3"></a>Code: [`planetproc/faithful.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py). Test: [`planetproc/tests/test_faithful.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py). Experimental: #134.
-30. <a id="ref-planetproc-reference-2"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/reference.py). Test: [`test_fit_command_writes_adds_and_refuses`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_reference.py#L206).
-31. <a id="ref-planetproc-post-lossy_strength"></a>Code: [`planetproc/post.py`, `LOSSY_STRENGTH`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/post.py#L54). Test: [`test_lossy_and_overexposed_are_sharpened_less`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_post.py#L195).
-32. <a id="ref-astrocore-disccli-base-2"></a>Code: [`astrocore/lucky/disccli.py`, `cmd_file`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/disccli.py#L325). Test: [`planetproc/tests/test_sample_jupiter.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_sample_jupiter.py#L31).
-33. <a id="ref-planetproc-cli-2"></a>[`planetproc/cli.py`, `--planet`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/cli.py#L193).
-34. <a id="ref-planetproc-synthetic_check-2"></a>Test: [`planetproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py#L348).
-35. <a id="ref-planetproc-stacknoise"></a>Code: [`planetproc/stacknoise.py`, `estimate`](https://github.com/mayersjd/AstroProc/blob/a7cf42e58b6ffd00bf389ef4b969c62e51d0c43c/_tools/planetproc/planetproc/stacknoise.py#L115). Test: [`planetproc/tests/test_stacknoise.py`, `test_the_estimate_follows_the_half_stacks_difference`](https://github.com/mayersjd/AstroProc/blob/a7cf42e58b6ffd00bf389ef4b969c62e51d0c43c/_tools/planetproc/tests/test_stacknoise.py#L59).
-36. <a id="ref-planetproc-nights"></a>Code: [`planetproc/nights.py, combine`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L263), [`place`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L217), [`albedo_on`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L181), [`lighting`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L105) and [`planet_map`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L314).
-37. <a id="ref-planetproc-pipeline-_autostakkert_handoff"></a>[`planetproc/pipeline.py`, the AutoStakkert hand-off](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/pipeline.py#L278).
-38. <a id="ref-planetproc-derotate-2"></a>Code: [`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/derotate.py). Test: [`test_the_axis_is_found_from_the_stacks`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L98).
-39. <a id="ref-planetproc-faithful-albedo"></a>A. Mallama, B. Krobusek and H. Pavlov (2017), "Comprehensive wide-band magnitudes and albedos for the planets, with applications to exo-planets and Planet Nine", *Icarus* 282, 19-33, doi:10.1016/j.icarus.2016.09.023. Code: [`planetproc/faithful.py`, `ALBEDO`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L56). Test: [`test_true_colour_from_the_albedos`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L18).
+5. <a id="ref-astrocore-captures-_file_time"></a>Code: [`astrocore/lucky/captures.py`, `_file_time`](https://github.com/mayersjd/AstroProc/blob/7f1d592c46b7ef0663e8c44a8773a811102d496c/_tools/astrocore/astrocore/lucky/captures.py#L166). Test: [`astrocore/tests/test_capture_times.py`](https://github.com/mayersjd/AstroProc/blob/7f1d592c46b7ef0663e8c44a8773a811102d496c/_tools/astrocore/tests/test_capture_times.py).
+6. <a id="ref-planetproc-config-8"></a>[`planetproc/config.py`, `skip_dirs`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L28).
+7. <a id="ref-planetproc-catalog"></a>[`planetproc/catalog.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/catalog.py#L114).
+8. <a id="ref-planetproc-config-9"></a>[`planetproc/config.py`, `workers`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L32).
+9. <a id="ref-planetproc-calibration"></a>Code: [`planetproc/calibration.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/calibration.py) and [`astrocore/lucky/calib.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/calib.py). Test: [`planetproc/tests/test_planet_flats.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_flats.py).
+10. <a id="ref-astrocore-imgutil-gradient_energy"></a>[`astrocore/lucky/imgutil.py`, `gradient_energy`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/imgutil.py#L46).
+11. <a id="ref-planetproc-stack-_rotation_window-2"></a>Code: [`planetproc/stack.py`, `_rotation_window`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/stack.py#L176-L190) and [`stack.max_rotation_smear_px`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L68). Test: [`astrocore/tests/test_lucky.py`, `test_the_time_window_is_the_tools`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_lucky.py#L75).
+12. <a id="ref-astrocore-stack-local_align_min_px-2"></a>Code: [`astrocore/lucky/stack.py`, alignment points from 60 px](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/stack.py#L651) and [the share of frames kept](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/stack.py#L510-L518). Test: [`planetproc/tests/test_noise.py`, `test_the_share_of_frames_kept`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_noise.py#L160).
+13. <a id="ref-planetproc-post-2"></a>Code: [`planetproc/post.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/post.py). Test: [`planetproc/tests/test_post.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_post.py).
+14. <a id="ref-planetproc-catalog-2"></a>[`planetproc/catalog.py`, your edits](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/catalog.py#L81). Test: [`planetproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py).
+15. <a id="ref-planetproc-test_planet_gear-test_folder_override"></a>Test: [`planetproc/tests/test_planet_gear.py`, the folder's setup](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L146) and [the locked setup](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L128).
+16. <a id="ref-astrocore-gearcheck-pick_tolerance"></a>Code: [`astrocore/lucky/gearcheck.py`, `PICK_TOLERANCE`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/gearcheck.py#L37). Test: [`test_the_measured_scale_chooses_when_no_setup_is_locked`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L309).
+17. <a id="ref-astrocore-gearcheck-scale_tolerance-2"></a>Code: [`astrocore/lucky/gearcheck.py`, `SCALE_TOLERANCE` and `disc_check`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/gearcheck.py#L32). Test: [`test_disc_check_ok_and_missing_barlow`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L187).
+18. <a id="ref-planetproc-config-10"></a>Code: [`planetproc/config.py`, `use_horizons`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/config.py#L35). Tests: [`test_builtin_ephemeris_matches_horizons`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L43) and [`test_angular_diameter_offline_uses_builtin`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L58).
+19. <a id="ref-planetproc-synthetic_check"></a>Test: [`planetproc/tests/synthetic_check.py`, continuing after a gear pause](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py#L296).
+20. <a id="ref-planetproc-pipeline"></a>[`planetproc/pipeline.py`, the flip](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/pipeline.py#L207).
+21. <a id="ref-planetproc-test_planet_gear-test_no_gear_file_carries_on"></a>Test: [`test_no_gear_file_carries_on`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_planet_gear.py#L170).
+22. <a id="ref-planetproc-report-quality_plot"></a>[`planetproc/report.py`, `quality_plot`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/report.py#L47).
+23. <a id="ref-astrocore-planets-central_meridian"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd ed., chapters 42 and 43; the poles and rotations of the IAU WGCCRE (2015). Code: [`astrocore/planets.py`, `central_meridian`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/astrocore/astrocore/planets.py#L123-L144) and [`planetproc/ephem.py`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/planetproc/planetproc/ephem.py#L73-L101). Tests: [`astrocore/tests/test_central_meridian.py`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/astrocore/tests/test_central_meridian.py#L30-L49) and [`test_central_meridian_in_the_middle_of_a_capture`](https://github.com/mayersjd/AstroProc/blob/a09bfcf66f0430ccc70c5a76a901600b7e243ac9/_tools/planetproc/tests/test_planet_gear.py#L58).
+24. <a id="ref-astrocore-health-3"></a>Code: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/health.py). Test: [`astrocore/tests/test_health.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_health.py).
+25. <a id="ref-astrocore-advisor-capture_advice-2"></a>Code: [`astrocore/advisor.py`, `capture_advice`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/tests/test_advisor.py#L211).
+26. <a id="ref-planetproc-report-ranked"></a>Code: [`planetproc/report.py, ranked`](https://github.com/mayersjd/AstroProc/blob/231d7de85b2ca925546462057aa13273a135e319/_tools/planetproc/planetproc/report.py#L138) and [`overexposed`](https://github.com/mayersjd/AstroProc/blob/231d7de85b2ca925546462057aa13273a135e319/_tools/planetproc/planetproc/report.py#L131). Test: [`planetproc/tests/test_overexposed_rank.py`](https://github.com/mayersjd/AstroProc/blob/231d7de85b2ca925546462057aa13273a135e319/_tools/planetproc/tests/test_overexposed_rank.py).
+27. <a id="ref-astrocore-runs-plan_run_folder"></a>Code: [`astrocore/lucky/runs.py`, `plan_run_folder`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/runs.py#L79). Test: [`planetproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py).
+28. <a id="ref-planetproc-combine-3"></a>Code: [`planetproc/combine.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine.py), [`combine_scales.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/combine_scales.py) and [`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/derotate.py). Tests: [`planetproc/tests/test_combine.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_combine.py) and [`test_derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py).
+29. <a id="ref-planetproc-reference"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/reference.py). Test: [`planetproc/tests/test_reference.py`, `test_builtin_reference_and_resolve`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_reference.py#L69).
+30. <a id="ref-planetproc-faithful-3"></a>Code: [`planetproc/faithful.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py). Test: [`planetproc/tests/test_faithful.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py). Experimental: #134.
+31. <a id="ref-planetproc-reference-2"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/reference.py). Test: [`test_fit_command_writes_adds_and_refuses`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_reference.py#L206).
+32. <a id="ref-planetproc-post-lossy_strength"></a>Code: [`planetproc/post.py`, `LOSSY_STRENGTH`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/post.py#L54). Test: [`test_lossy_and_overexposed_are_sharpened_less`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_post.py#L195).
+33. <a id="ref-astrocore-disccli-base-2"></a>Code: [`astrocore/lucky/disccli.py`, `cmd_file`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/astrocore/astrocore/lucky/disccli.py#L325). Test: [`planetproc/tests/test_sample_jupiter.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_sample_jupiter.py#L31).
+34. <a id="ref-planetproc-cli-2"></a>[`planetproc/cli.py`, `--planet`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/cli.py#L193).
+35. <a id="ref-planetproc-synthetic_check-2"></a>Test: [`planetproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/synthetic_check.py#L348).
+36. <a id="ref-planetproc-stacknoise"></a>Code: [`planetproc/stacknoise.py`, `estimate`](https://github.com/mayersjd/AstroProc/blob/a7cf42e58b6ffd00bf389ef4b969c62e51d0c43c/_tools/planetproc/planetproc/stacknoise.py#L115). Test: [`planetproc/tests/test_stacknoise.py`, `test_the_estimate_follows_the_half_stacks_difference`](https://github.com/mayersjd/AstroProc/blob/a7cf42e58b6ffd00bf389ef4b969c62e51d0c43c/_tools/planetproc/tests/test_stacknoise.py#L59).
+37. <a id="ref-planetproc-nights"></a>Code: [`planetproc/nights.py, combine`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L263), [`place`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L217), [`albedo_on`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L181), [`lighting`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L105) and [`planet_map`](https://github.com/mayersjd/AstroProc/blob/902f0c3d222d1649d144d6951fd882fde05a7ced/_tools/planetproc/planetproc/nights.py#L314).
+38. <a id="ref-planetproc-pipeline-_autostakkert_handoff"></a>[`planetproc/pipeline.py`, the AutoStakkert hand-off](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/pipeline.py#L278).
+39. <a id="ref-planetproc-derotate-2"></a>Code: [`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/derotate.py). Test: [`test_the_axis_is_found_from_the_stacks`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_derotate.py#L98).
+40. <a id="ref-planetproc-faithful-albedo"></a>A. Mallama, B. Krobusek and H. Pavlov (2017), "Comprehensive wide-band magnitudes and albedos for the planets, with applications to exo-planets and Planet Nine", *Icarus* 282, 19-33, doi:10.1016/j.icarus.2016.09.023. Code: [`planetproc/faithful.py`, `ALBEDO`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/faithful.py#L56). Test: [`test_true_colour_from_the_albedos`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_faithful.py#L18).
