@@ -702,6 +702,24 @@ def _gauss_maps(shape, pts, sigma):
     return maps
 
 
+def typical_frames(fs, idx):
+    """Which of the frames `idx` (a mask over them) look like the rest of the capture: the target's size
+    within 20 % of the median, and its brightness 0.4 to 2.5 times the median. A blob taken for a planet
+    that had left the frame, or half a planet at its edge, can have a far higher grade than any whole
+    frame, so this comes before choosing frames by their grade. On a close-up only the brightness counts
+    (there is no disc to measure)."""
+    idx = np.asarray(idx, int)
+    if len(idx) == 0:
+        return np.zeros(0, bool)
+    lv = fs.level[idx]
+    ml = float(np.median(lv))
+    good = (lv > 0.4 * ml) & (lv < 2.5 * ml)
+    if not getattr(fs, "surface", False):
+        d = fs.diam_frames[idx]
+        good &= np.abs(d / max(float(np.median(d)), 1e-6) - 1) < 0.2
+    return good
+
+
 def _sanity(fs, valid, log):
     """Reject corrupted / partial / mis-detected frames that would otherwise grade as 'sharp'.
 
@@ -710,19 +728,14 @@ def _sanity(fs, valid, log):
     * low correlation with a robust template (median of frames spread through the capture)
     """
     keep = valid.copy()
-    lv = fs.level[valid]
-    ml = float(np.median(lv))
+    good = typical_frames(fs, valid)
     if getattr(fs, "surface", False):
         # a close-up: no disc to measure, and its texture moves with the seeing, so a template of
         # the frames is no test; only the brightness (a cloud, a frame cut short)
-        good = (lv > 0.4 * ml) & (lv < 2.5 * ml)
         rej = int((~good).sum())
         if rej:
             log(f"    rejected {rej} abnormal frames (brightness outliers)")
         return keep[good], rej
-    d = fs.diam_frames[valid]
-    md = float(np.median(d))
-    good = (np.abs(d / max(md, 1e-6) - 1) < 0.2) & (lv > 0.4 * ml) & (lv < 2.5 * ml)
 
     def small(i):
         raw = np.asarray(fs.crops[i])
