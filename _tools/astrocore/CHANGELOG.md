@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.44.0
+
+- **Faster calibration and stacking** ([#1079](https://github.com/mayersjd/AstroProc/issues/1079)): finding a light
+group's bad pixels took several seconds for each group, and every worker process that calibrates lights began with the
+same slow filter. It is now tens of times as fast (`median.median_filter`), and dust in a flat that several groups share
+is looked for once. Turning a colour camera's frame into a colour picture, which stacking does for every frame twice,
+takes less than half the time. Results are unchanged.
+- **The sensor pattern is measured on several cores** ([#1080](https://github.com/mayersjd/AstroProc/issues/1080)): lining
+up the frames, adding them up and taking their median now use as many threads as the processor and the free memory
+allow, below normal priority, and the median is several times as fast. Before, all but reading the frames ran on one
+core in every light group. The pattern is now the same on every computer: OpenCV's warp rounded by the number of
+processor threads. **Results change:** deepskyproc and cometproc stacks whose sensor pattern is measured can differ in
+their last digits from the version before. There is no need to run them again.
+- **The longest capture first** ([#1081](https://github.com/mayersjd/AstroProc/issues/1081)): planetproc, solarproc and
+lunarproc start the captures with the most to read first when they work on several at a time, so a long one isn't left to
+run alone at the end. How many fit in the free memory is worked out from the largest ones together, so one large capture
+no longer holds back many small ones. Results are unchanged.
+- **Compressed videos are read on several threads** ([#1082](https://github.com/mayersjd/AstroProc/issues/1082)): up to 8, in
+planetproc, solarproc and lunarproc, where OpenCV takes one by itself. Captures processed at the same time share the
+processor's threads, and the memory plan counts what the decoder needs. `open_source(..., turned_views=True)` hands
+over an upright video's frames without turning each whole frame, for a tool that needs only a small part of them.
+Results are unchanged.
+
 ## 1.43.2
 
 - **Fix** ([#1060](https://github.com/mayersjd/AstroProc/issues/1060)): no more flat coloured discs (blue, orange or
