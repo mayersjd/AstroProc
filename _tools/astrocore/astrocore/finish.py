@@ -887,11 +887,15 @@ def _pixel_noise(lum: np.ndarray, valid: np.ndarray) -> float:
 def _fill_pits(rgb: np.ndarray, valid: np.ndarray, lum0: np.ndarray, sigma: float) -> np.ndarray:
     """Small dark specks (a pixel or two far below everything around them) are too strong for
     shrinkage and would stay as black dots in the stretched picture: filled from their
-    surroundings (median of a 7 x 7 neighbourhood). A copy when there are any, rgb itself if not."""
+    surroundings (median of a 7 x 7 neighbourhood). Only what is also darker than the sky or nebula without its
+    stars counts: the middle of an out-of-focus star is dark beside its ring, but no speck (#1035).
+    A copy when there are any, rgb itself if not."""
     import cv2
     around = cv2.medianBlur(lum0, 5)
     pit = (lum0 < around - 4.0 * sigma) & valid
     del around
+    if pit.any():
+        pit &= lum0 < _starless_large(lum0, valid)
     pit = cv2.dilate(pit.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & valid
     if not pit.any():
         return rgb
