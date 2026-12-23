@@ -81,6 +81,8 @@ def signal_weight(frames, where=None) -> np.ndarray | None:
     both = np.mean([power(x) for x in a], axis=0)
     w = np.clip(1.0 - noise / np.maximum(both, 1e-30), 0.0, 1.0)
     w = np.convolve(np.pad(w, 1, mode="edge"), (0.25, 0.5, 0.25), "valid")
+    top = int(np.argmax(w))                # signal falls towards the finest scales: a later rise is chance
+    w[top:] = np.minimum.accumulate(w[top:])
     return w if w.max() > 0.1 else None
 
 
