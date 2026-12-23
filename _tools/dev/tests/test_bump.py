@@ -35,9 +35,9 @@ def test_bump_takes_the_largest_level_and_writes_one_section(tmp_path):
     _tool(tmp_path, "astrocore", "1.1.2")
     _tool(tmp_path, "cometproc", "0.25.8", "# Changelog\n\nIntro line.\n\n## {v}\n\n- old\n")
     _tool(tmp_path, "astroplan", "1.0.1")                                        # no fragments: untouched
-    _frag(tmp_path, "astrocore", "46.patch.md", "**Fix** (#46): require() checks the patch number.\n")
-    _frag(tmp_path, "astrocore", "15.minor.md", "- **Fix** (#15): no SameFileError.")
-    _frag(tmp_path, "cometproc", "17.patch.md", "Bright frames stay finite.")
+    _frag(tmp_path, "astrocore", "46.patch.md", "**Fix** (#46): require() checks the patch number. Results are unchanged.\n")
+    _frag(tmp_path, "astrocore", "15.minor.md", "- **Fix** (#15): no SameFileError. Results are unchanged.")
+    _frag(tmp_path, "cometproc", "17.patch.md", "Bright frames stay finite. **Results change:** those frames.")
 
     steps, problems = B.plan(tmp_path)
     assert not problems
@@ -47,10 +47,10 @@ def test_bump_takes_the_largest_level_and_writes_one_section(tmp_path):
 
     assert '__version__ = "1.2.0"' in (tmp_path / "astrocore/astrocore/__init__.py").read_text()
     assert (tmp_path / "astrocore/CHANGELOG.md").read_text() == (
-        "# Changelog\n\n## 1.2.0\n\n- **Fix** (#15): no SameFileError.\n"
-        "- **Fix** (#46): require() checks the patch number.\n\n## 1.1.2\n\n- first\n")   # 15 before 46
+        "# Changelog\n\n## 1.2.0\n\n- **Fix** (#15): no SameFileError. Results are unchanged.\n"
+        "- **Fix** (#46): require() checks the patch number. Results are unchanged.\n\n## 1.1.2\n\n- first\n")   # 15 before 46
     assert (tmp_path / "cometproc/CHANGELOG.md").read_text() == (
-        "# Changelog\n\nIntro line.\n\n## 0.25.9\n\n- Bright frames stay finite.\n\n## 0.25.8\n\n- old\n")
+        "# Changelog\n\nIntro line.\n\n## 0.25.9\n\n- Bright frames stay finite. **Results change:** those frames.\n\n## 0.25.8\n\n- old\n")
     assert not (tmp_path / "astrocore/changes").exists() and not (tmp_path / "cometproc/changes").exists()
     assert '"1.0.1"' in (tmp_path / "astroplan/astroplan/__init__.py").read_text()
     assert B.title(steps) == "astrocore 1.2.0, cometproc 0.25.9"
@@ -59,7 +59,7 @@ def test_bump_takes_the_largest_level_and_writes_one_section(tmp_path):
 def test_numbered_fragments_sort_numerically(tmp_path):
     _tool(tmp_path, "astrocore", "1.0.0")
     for n in ("100", "9", "fix-docs"):
-        _frag(tmp_path, "astrocore", f"{n}.patch.md", f"entry {n}")
+        _frag(tmp_path, "astrocore", f"{n}.patch.md", f"entry {n}. Results are unchanged.")
     names = [f.name for f, _ in B.fragments("astrocore", tmp_path)[0]]
     assert names == ["9.patch.md", "100.patch.md", "fix-docs.patch.md"]
 
@@ -71,6 +71,44 @@ def test_bad_fragments_are_reported(tmp_path):
     _frag(tmp_path, "astrocore", "notes.txt", "x")
     _, problems = B.plan(tmp_path)
     assert len(problems) == 3
+
+
+SAME = "Results are unchanged."
+CHANGE = "**Results change:** every finished picture. Run again from the finish stage."
+BREAK = "**Breaking change:** `--x` is gone. Use `--y`."
+
+
+@pytest.mark.parametrize(("tool", "level", "text", "missing"), [
+    ("cometproc", "patch", f"Fixed. {SAME}", []),
+    ("cometproc", "patch", "Fixed. Results\nare unchanged.", []),                     # wrapped lines
+    ("cometproc", "patch", f"Fixed. {CHANGE}", []),
+    ("cometproc", "minor", f"New. {CHANGE} Other results are unchanged.", []),
+    ("cometproc", "patch", "Fixed.", ["doesn't say whether results change"]),
+    ("cometproc", "patch", "Every picture changes.", ["doesn't say whether results change"]),
+    ("cometproc", "patch", "Fixed. **Results change:**\n", ["doesn't say whether results change"]),   # which ones?
+    ("astrogui", "patch", "A new button.", []),                                      # the window makes no results
+    ("cometproc", "major", f"Gone. {BREAK} {SAME}", []),
+    ("cometproc", "major", f"Gone. {SAME}", ["needs \"**Breaking change:**"]),
+    ("cometproc", "minor", f"Gone. {BREAK} {SAME}", ["its level is major, not minor"]),
+    ("astrogui", "major", "Gone.", ["needs \"**Breaking change:**"]),
+    ("cometproc", "major", "Gone.", ["doesn't say whether results change", "needs \"**Breaking change:**"]),
+])
+def test_a_fragment_says_whether_results_change_and_what_breaks(tmp_path, tool, level, text, missing):
+    _tool(tmp_path, tool, "1.0.0")
+    _frag(tmp_path, tool, f"15.{level}.md", text)
+    problems = B.plan(tmp_path)[1]
+    assert len(problems) == len(missing), problems
+    for problem, want in zip(problems, missing, strict=True):
+        assert want in problem and f"changes/15.{level}.md" in problem
+
+
+def test_the_rules_own_examples_pass():
+    """The fragments CONTRIBUTING.md shows as examples are ones bump.py takes."""
+    text = (B.REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    shown = B.re.findall(r"^```\n_tools/(\w+)/changes/\w+\.(\w+)\.md:\n(.+?)^```", text, B.re.M | B.re.S)
+    assert len(shown) == 2
+    for tool, level, body in shown:
+        assert B.label_problems(tool, level, body) == []
 
 
 # --verify, on a small git repository: _tools/<tool>/... under a repo root
@@ -100,7 +138,7 @@ def test_verify_code_change_needs_a_fragment(repo):
     (tools / "eclipseproc/eclipseproc/cli.py").write_text("x = 2\n")
     problems = B.verify("main", tools, r)
     assert len(problems) == 1 and "no fragment" in problems[0]
-    _frag(tools, "eclipseproc", "15.patch.md", "Fixed.")
+    _frag(tools, "eclipseproc", "15.patch.md", "Fixed. Results are unchanged.")
     assert B.verify("main", tools, r) == []
 
 
@@ -113,7 +151,7 @@ def test_verify_tests_only_needs_nothing(repo):
 def test_verify_after_bump_passes_and_a_taken_version_fails(repo):
     r, tools = repo
     (tools / "eclipseproc/eclipseproc/cli.py").write_text("x = 2\n")
-    _frag(tools, "eclipseproc", "15.patch.md", "Fixed.")
+    _frag(tools, "eclipseproc", "15.patch.md", "Fixed. Results are unchanged.")
     B.apply(B.plan(tools)[0], tools)
     assert B.verify("main", tools, r) == []                                   # 1.0.2 with its section
     _git(r, "-c", "user.name=t", "-c", "user.email=t@example.com", "add", "-A")
@@ -215,7 +253,7 @@ def test_release_refuses_waiting_fragments_and_a_missing_tag(released):
     r, tools = released
     _raise(tools, "1.1.0")
     B.mark_dev(tools)
-    frag = _frag(tools, "eclipseproc", "15.patch.md", "Fixed.")
+    frag = _frag(tools, "eclipseproc", "15.patch.md", "Fixed. Results are unchanged.")
     version, lines = B.release("", tools, r)
     assert version is None and "fragments are waiting in eclipseproc" in lines[0]
     (tools / "VERSION").write_text("1.5.0\n", newline="\n")
@@ -267,4 +305,46 @@ def test_a_release_names_every_tool_with_breaking_changes(released):
     log.write_text("# Releases\n\n## 1.5.0\n\n- Better.\n")
     assert "eclipseproc has breaking changes" in B.verify("main", tools, r)[0]
     log.write_text("# Releases\n\n## 1.5.0\n\n- **Breaking change** in eclipseproc: `--x` is gone.\n")
+    assert B.verify("main", tools, r) == []
+
+
+def _bump(tools: Path, tool: str, level: str, text: str) -> None:
+    _frag(tools, tool, f"15.{level}.md", text)
+    steps, problems = B.plan(tools)
+    assert not problems
+    B.apply(steps, tools)
+    B.mark_dev(tools)
+
+
+def test_a_release_names_a_breaking_change_in_a_tool_at_0x(released):
+    """#1047: 0.30.0 goes to 0.31.0 for a break too, so only its label tells."""
+    r, tools = released
+    _git(r, "checkout", "-q", "main")
+    _tool(tools, "cometproc", "0.30.0")
+    _commit(r, "cometproc")
+    _git(r, "tag", "-f", "v1.4.0")
+    _git(r, "checkout", "-q", "-B", "feature")
+    _bump(tools, "cometproc", "major", f"Gone. {BREAK} {SAME}")
+    assert '"0.31.0"' in (tools / "cometproc/cometproc/__init__.py").read_text()
+    assert B.release("", tools, r)[0] == "1.5.0"
+    log = tools / "CHANGELOG.md"
+    assert f"- **Breaking change** in cometproc: {B.SAY_BREAKS}" in log.read_text()
+    log.write_text("# Releases\n\n## 1.5.0\n\n- Better.\n")
+    assert "cometproc has breaking changes" in B.verify("main", tools, r)[0]
+
+
+def test_a_release_names_the_tools_whose_results_change(released):
+    r, tools = released
+    _bump(tools, "eclipseproc", "patch", f"Fixed. {SAME}")
+    assert B.release("", tools, r)[0] == "1.4.1"
+    log = tools / "CHANGELOG.md"
+    assert "Results change" not in log.read_text(), "nothing changed"
+    log.unlink()
+    (tools / "VERSION").write_text("1.4.0+dev\n", newline="\n")
+    _bump(tools, "eclipseproc", "patch", f"Fixed. {CHANGE}")
+    assert B.release("", tools, r)[0] == "1.4.1"
+    assert f"- **Results change** in eclipseproc: {B.SAY_RESULTS}" in log.read_text()
+    _write_section(tools)
+    assert "still to be written" in B.verify("main", tools, r)[0]
+    log.write_text(log.read_text().replace(B.SAY_RESULTS, "every corona. Run again."))
     assert B.verify("main", tools, r) == []
