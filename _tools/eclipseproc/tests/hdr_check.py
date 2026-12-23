@@ -2,7 +2,7 @@
 
 Scene (sky coordinates = raw pixel grid of an ideal, fixed camera):
   corona      radiance falling as r^-3.5 with streamers; pink prominences
-  Moon        moves 0.5 px/s against the Sun; carries an earthshine pattern
+  Moon        moves 0.5 px/s against the Sun; carries the real Moon's map in earthshine
 Camera: drift + jitter, field rotation, RGGB mosaic with per-channel response,
 vignetting (image circle), black level 2048, clipping at 15000, shot and
 read noise, and per-run shutter errors (true exposure != nominal).
@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 import _spawn  # noqa: E402  (stand-in readers in every worker)
 from eclipseproc import frames as F  # noqa: E402
+from eclipseproc import moonmap  # noqa: E402
 from eclipseproc.calibrate import run_calibrate  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
@@ -86,10 +87,14 @@ def corona(X, Y):
     return rgb
 
 
+MOON_FACE = moonmap.face(int(2 * RM) + 1, 2.0, -0.5, 40.0)              # the Moon's map, north 40 degrees clockwise
+
+
 def earthshine(u, v):
     """Earth-lit Moon surface (moves with the Moon); u, v relative to its centre."""
-    maria = 1 + 0.5 * np.cos(u / 37.0) * np.sin(v / 29.0) + 0.3 * np.cos((u + v) / 61.0)
-    return 140.0 * maria                                           # ADU/s
+    f = cv2.remap(MOON_FACE, np.asarray(u + RM, np.float32), np.asarray(v + RM, np.float32), cv2.INTER_LINEAR,
+                  borderMode=cv2.BORDER_REPLICATE)
+    return 140.0 * np.maximum(1 + 2.0 * (f / 150.0 - 1), 0.05)     # ADU/s; its contrast twice the map's
 
 
 def geometry(t):
@@ -335,6 +340,8 @@ def main() -> int:
         print("earthshine:", rep["outputs"].get("earthshine"))
         print("contacts:", {k: [Path(x).name for x in v] for k, v in rep["outputs"].get("contacts", {}).items()})
         assert rep["outputs"].get("earthshine", {}).get("contrast_to_noise", 0) > 5
+        found = rep["outputs"]["earthshine"]["moon_match"]
+        assert found["visible"] and not found["mirrored"] and abs(found["north_deg"] - 40) <= 6, found
         # earthshine vs the true lunar pattern, after removing the same smooth
         # glow model from the truth (it absorbs some large-scale pattern too)
         fl = cv2.imread(rep["outputs"]["earthshine"]["flattened"], cv2.IMREAD_UNCHANGED)[..., 1]
