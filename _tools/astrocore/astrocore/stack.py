@@ -302,6 +302,20 @@ def two_pass(accumulate_fn, chunks: list[list[dict]], base_job: dict, shape: tup
 
 # --------------------------------------------------------------------------- per-frame work (worker processes)
 
+def _starlight(z: np.ndarray) -> np.ndarray:
+    """Where a frame holds starlight, outskirts included. z: its fine detail in units of the pixel noise. Smoothed
+    over a star's core and over its outskirts, light too faint to see in one pixel stands out; each patch is
+    widened by its smoothing."""
+    import cv2
+    out = np.zeros(z.shape, np.uint8)
+    for sigma, wider in ((1.5, 3), (5.0, 7)):
+        y = cv2.GaussianBlur(z, (0, 0), sigma)
+        lo, mid = np.percentile(y[::3, ::3], [15.87, 50])
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * wider + 1, 2 * wider + 1))
+        out |= cv2.dilate((y > mid + 4.0 * (mid - lo)).astype(np.uint8), k)
+    return out.astype(bool)
+
+
 def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, scale: float = 32.0,
                 min_ratio: float = 1.5) -> tuple[np.ndarray, float]:
     """A DSLR's row banding, removed from one calibrated frame (a Bayer mosaic).
@@ -310,8 +324,8 @@ def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, sca
     Averaged over frames it would mostly go -- unless the frames drifted along the rows without
     dithering: then each sky row sits on the same sensor row in every frame, and the banding
     stacks up as streaks that nothing after stacking can tell from the sky. So each frame's
-    rows are measured on their own: per colour plane, the frame minus its smooth sky (stars and
-    anything bright left out), averaged over each eighth of the row, the eighths blended
+    rows are measured on their own: per colour plane, the frame minus its smooth sky (stars with
+    their faint outskirts left out: counted in, they darkened the sky along each bright star's rows), averaged over each eighth of the row, the eighths blended
     smoothly along the row; only the row-to-row part (what changes faster than ~scale px down the
     frame) is removed. Done only when the rows clearly differ more than their noise allows
     (min_ratio). Returns (frame, how far the rows stood out: their spread / what noise gives)."""
@@ -322,6 +336,7 @@ def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, sca
         return img, 0.0
     hp = np.zeros((h2, w2), np.float32)
     ok = np.zeros((h2, w2), np.float32)
+    detail = np.zeros((h2 // 2, w2 // 2), np.float32)
     sig = []
     for dy in (0, 1):
         for dx in (0, 1):
@@ -339,6 +354,8 @@ def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, sca
             sig.append(s)
             hp[dy::2, dx::2] = r
             ok[dy::2, dx::2] = (v & (np.abs(r) < 3 * s)).astype(np.float32)
+            detail += np.where(v, np.clip(r / s, -4, 50), 0)
+    ok *= np.repeat(np.repeat(~_starlight(detail / 4), 2, axis=0), 2, axis=1)
     edges = np.linspace(0, w2, segments + 1).astype(int)
     a = hp * ok
     offs = np.zeros((h2, segments), np.float32)
