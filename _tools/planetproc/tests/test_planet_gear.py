@@ -126,6 +126,36 @@ def test_fit_disc_small_soft_discs():
     assert abs(gearcheck.fit_disc(img, 1.0)["diameter_px"] / 30 - 1) < 0.04
 
 
+def _frames(discs, size=160):
+    """A capture's frames: each (diameter, brightness, grade) a disc in the middle of its crop."""
+    from planetproc import stack
+    crops = np.zeros((len(discs), size, size), np.uint16)
+    for i, (d, level, _q) in enumerate(discs):
+        crops[i] = np.clip(_disc(size, d, blur=max(1.0, d / 30), seed=i) * level * 40000, 0, 65535)
+    n = len(discs)
+    a = np.array(discs, np.float32)
+    return stack.FrameSet(path="", n=n, size=size, bayer=None, channels=1, max_value=65535, crops=crops,
+                          x0=np.zeros(n, int), y0=np.zeros(n, int), ok=np.ones(n, bool), quality=a[:, 2],
+                          level=a[:, 1] * 30000, saturated=np.zeros(n, np.float32), diam_frames=a[:, 0],
+                          diameter=90.0, extent=90.0, times=None, frame_shape=(size, size))
+
+
+def test_false_detections_dont_spoil_the_measured_disc():
+    """Blobs taken for the planet while it was out of the frame, graded far above it (#981)."""
+    planet = [(90, 1.0, 0.20 + 0.001 * i) for i in range(40)]
+    blobs = [(15, 0.9, 22.0), (17, 0.8, 16.0), (14, 1.1, 10.0)]
+    dim = [(90, 0.2, 5.0)]                                     # and one seen through cloud
+    lum = gearcheck.reference_image(_frames(planet + blobs + dim))
+    r = gearcheck.fit_disc(lum, 0.935)
+    assert abs(r["diameter_px"] / 90 - 1) < 0.02, r
+
+
+def test_a_fit_no_planet_could_have_failed():
+    """A small bright core in a wide glow is no limb-darkened disc: no diameter, not a wrong one (#981)."""
+    img = _disc(300, 160, k=1.0, blur=8.0) + 1.5 * _disc(300, 40, k=0.5, blur=10.0)
+    assert gearcheck.fit_disc(img, 0.935) is None
+
+
 def test_measure_disc_touching_the_edge():
     img = _disc(120, 100)[:, :70]
     assert gearcheck.measure_disc(img)["touches_edge"]

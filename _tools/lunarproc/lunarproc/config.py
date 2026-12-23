@@ -24,6 +24,8 @@ DEFAULTS: dict = {
         "skip_dirs": ["_processed", "_tools", "pipp_*", "AS_P*", "logs", "Temp", "RS_*", "WJ_*"],  # folders never searched
         "calibration_dirs": ["Cameras"],   # folders of darks, bias and flats (searched as well)
         "work_dir": None,              # folder for the frame crops while a capture is stacked (default: system temp)
+        "workers": 0,                  # captures processed side by side: 0 = as many as the processor and free
+                                       # memory allow, leaving some of both, at most 8
         "review": False,               # pause at the review point (same as run --review)
         "review_points": ["scan"],     # where a review pauses: after the catalogue is made
         "site_lat": None,              # observing site, degrees north: gives the Moon's size, libration and drift

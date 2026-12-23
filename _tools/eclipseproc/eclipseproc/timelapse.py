@@ -1,6 +1,6 @@
 """Stage 5: timelapse videos of the whole eclipse, with the Sun held still.
 
-Two versions (`timelapse.versions`):
+Three versions (`timelapse.versions`):
 
   stepping  real photographs only. Partial phases play burst by burst (each
             burst split into short stacks, so the Moon's creep shows), the
@@ -9,8 +9,10 @@ Two versions (`timelapse.versions`):
             frame is rendered: the Moon's disc moved along its computed path
             over a clean Sun built from the photographs. Rendered frames are
             marked on screen and counted in the report.
+  realtime  the whole eclipse from first to last contact, totality at its true
+            speed, every frame drawn from what the photographs recorded (realtime.py).
 
-Totality is real frames in both: each is aligned on the Sun with the HDR
+Totality is real frames in the first two: each is aligned on the Sun with the HDR
 stage's alignment, put in the HDR's brightness units, and where it is
 saturated or too faint the HDR result fills in. One tone curve (the natural
 look's) is used for every frame, so changing exposures don't flicker.
@@ -40,7 +42,9 @@ from . import render as rd
 from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix
 from astrocore.events import Reporter
 from .sessions import resolve_calibration, resolve_composite, resolve_hdr
+from .workers import count as worker_count
 from .workers import pool as worker_pool
+from .workers import sensor_pixels
 
 
 # --------------------------------------------------------------------------- geometry helpers
@@ -537,6 +541,7 @@ def _partial_stacks(cal, centre_rows, comp, offset, partial, r_out, rep, site, t
     in_sun_t = rr_t < r_out + 1.0                            # the anti-aliased limb included
     sun_alpha = np.clip(r_out - rr_t + 0.5, 0, 1).astype(np.float32)
     raw = []
+    workers = worker_count("phase", sensor_pixels(partial + centre_rows), workers, len(jobs), rep)
     with worker_pool(max_workers=workers) as pool:
         for n, res in enumerate(pool.map(_stack_phase, jobs)):
             rep.progress(n + 1, len(jobs), "stacking partial phases", every_s=2)
@@ -707,7 +712,7 @@ def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype
         show the edge in the same place."""
         _d, _rm, a_lin = moon_alpha(t)
         return clean * sun_alpha * a_lin ** (1 / 2.2), None
-    return band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid
+    return band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid, clean * sun_alpha
 
 
 def _hdr_geometry(hdr_dir, fmap, centre, contacts, r_out, site, t_mid, totality, utc, view) -> dict:
@@ -839,22 +844,99 @@ def _place_moons(tot_items, samples, hg: dict, centre, r_out, moon_mid_v, r_moon
     return track
 
 
+CONTACT_RADIUS_TOL = 0.02    # a contact frame's Moon fit further than this from the Moon's size found something else
+CONTACT_NEAR_S = 15.0        # frames this close in time say where the Moon is in one whose own fit fails
+
+
+def _moon_line(good: list[tuple[float, float, float]], t: float) -> tuple[float, float] | None:
+    """Where the Moon should be at time t (s) by the (t, x, y) of the frames near it: their middle, or a line in
+    time when the Moon clearly drifts across the frame. None without any."""
+    near = sorted((g for g in good if abs(g[0] - t) <= CONTACT_NEAR_S), key=lambda g: abs(g[0] - t))[:6]
+    if not near:
+        return None
+    g = np.array(near)
+    out = np.median(g[:, 1:], axis=0)
+    if len(g) >= 4:
+        ts = g[:, 0] - g[:, 0].mean()
+        for k in (0, 1):
+            slope, c0 = np.polyfit(ts, g[:, k + 1], 1)
+            err = np.std(g[:, k + 1] - (slope * ts + c0), ddof=2) / max(np.sqrt(np.sum(ts * ts)), 1e-9)
+            if abs(slope) > 4 * max(err, 0.02):
+                out[k] = slope * (t - g[:, 0].mean()) + c0
+    return float(out[0]), float(out[1])
+
+
+def _contact_moons(pics: list, times: list[float], r_exp: list[float]) -> list[tuple | None]:
+    """The Moon (x, y, radius) in each contact frame's small picture, None where nothing says where it is.
+
+    A free fit first. The diamond ring's glare hides most of the limb, and a very short exposure shows only a part of
+    it: such a frame gets a second fit, with the Moon's size known and starting where the frames next to
+    it have the Moon, and that place itself when the fit doesn't hold (#1012)."""
+    out: list[tuple | None] = []
+    for pic, r in zip(pics, r_exp, strict=True):
+        g = im.initial_moon(pic)
+        if g is not None and not 0.7 * r < g[2] < 1.3 * r:
+            g = (g[0], g[1], r)
+        mo = im.fit_moon(pic, g) if g is not None else {"ok": False}
+        out.append((mo["cx"], mo["cy"], mo["r"]) if mo["ok"] and abs(mo["r"] / r - 1) < CONTACT_RADIUS_TOL else None)
+    good = [(t, m[0], m[1]) for t, m in zip(times, out, strict=True) if m]
+    for k, m in enumerate(out):
+        at = None if m else _moon_line(good, times[k])
+        if at is None:
+            continue
+        r = r_exp[k]
+        mo = im.fit_moon_fixed_radius(pics[k], at, r, search=0.05)
+        held = mo["ok"] and math.hypot(mo["cx"] - at[0], mo["cy"] - at[1]) < CONTACT_RADIUS_TOL * r
+        out[k] = (mo["cx"], mo["cy"], r) if held else (at[0], at[1], r)
+    return out
+
+
+def _contact_picture(row, cal) -> tuple[np.ndarray, int] | None:
+    """A contact frame as a small brightness picture (saturated pixels at their brightest) and its reduction,
+    None when it can't be read."""
+    from .hdr import _f, load_calibrated
+    try:
+        img, (sat, _o), meta = load_calibrated(row["path"], int(_f(row["iso"], 100)), _f(row["exposure_s"]), cal,
+                                               split=True)
+    except Exception:  # noqa: BLE001
+        return None
+    lum = im.luminance(im.superpixel_rgb(img, meta["cfa"]))
+    satg = im.mask_to_rgb_grid(sat, False)[:lum.shape[0], :lum.shape[1]]
+    lum = np.where(satg, max(float(lum.max()), 1.0), lum)
+    f = max(1, int(round(lum.shape[1] / 1000)))
+    return im.block_mean(lum, f), f
+
+
 def _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep) -> list:
-    """Contact (diamond ring) frames: the Moon fitted in the frame, the Sun placed from the ephemeris."""
-    items = []
-    for r in contact:
-        item = _contact_item(r, cal, view, utc(r), r_sun_sp, centre, r_out)
-        if item is not None:
-            items.append(item)
-    if contact:
-        rep.info(f"contact (diamond ring) frames placed: {len(items)} of {len(contact)}")
+    """Contact (diamond ring) frames: the Moon found in the frame, the Sun placed from the ephemeris."""
+    if not contact:
+        return []
+    read = [(r, _contact_picture(r, cal)) for r in contact]
+    ok = [(r, p) for r, p in read if p is not None]
+    size = []
+    for r, (_pic, f) in ok:
+        c = ephem.circumstances(utc(r), view.site["lat"], view.site["lon"], view.site["h"])
+        size.append(r_sun_sp * c["sd_moon_deg"] / c["sd_sun_deg"] / f)
+    t0 = utc(contact[0])
+    moons = _contact_moons([p[0] for _r, p in ok], [(utc(r) - t0).total_seconds() for r, _p in ok], size) if ok else []
+    items = [_contact_item(r, m, f, view, utc(r), r_sun_sp, centre, r_out)
+             for (r, (_pic, f)), m in zip(ok, moons, strict=True) if m]
+    placed = {x["key"] for x in items}
+    left = [Path(r["path"]).name for r in contact if Path(r["path"]).name not in placed]
+    rep.info(f"contact (diamond ring) frames placed: {len(items)} of {len(contact)}"
+             + (f"; the Moon wasn't found in {', '.join(left)}" if left else ""))
     return items
 
 
-def _render_totality(tot_items, state, workers, rep) -> dict:
+VIDEO_BYTES_PER_PX = 220       # what a totality worker holds of the video's size, bytes per video pixel (measured)
+
+
+def _render_totality(tot_items, state, sensor_px, workers, rep) -> dict:
     """Render the totality and contact frames; returns the ready ones by key."""
     real_tot = {}
     done = 0
+    W, H = state["size"]
+    workers = worker_count("totality", sensor_px, workers, len(tot_items), rep, extra=VIDEO_BYTES_PER_PX * W * H)
     with worker_pool(max_workers=workers, initializer=_tot_init, initargs=(state,)) as pool:
         for res in pool.map(_render_real, tot_items):
             done += 1
@@ -905,7 +987,7 @@ def _totality_frames(H, W, cal, cam, centre, contact, contacts, etype, hs, r_out
                 tot_items += _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep)
             tot_items.sort(key=lambda x: x["t"])
             if tot_items:
-                real_tot = _render_totality(tot_items, state, workers, rep)
+                real_tot = _render_totality(tot_items, state, sensor_pixels(totality + contact), workers, rep)
             del state
 
     tot_seq = [x for x in tot_items if x["key"] in real_tot]
@@ -1072,7 +1154,7 @@ def _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_til
                   stepping_timeline, still, ts, view):
     """Step 4: each version's video (MP4 and GIF) from its timeline."""
     # ---- 4. write the videos
-    versions = [v for v in ts["versions"] if not (v == "smooth" and not site)]
+    versions = [v for v in ts["versions"] if v != "realtime" and not (v == "smooth" and not site)]
     files, stats, timelines = [], {}, {}
     overlay = ts["overlay"]
     cache: dict = {}
@@ -1222,6 +1304,22 @@ def _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, re
             "size": [W, H], "fps": fps}
 
 
+def _realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, t_mid, r_sun_sp, clean_sun, colour):
+    """The real-time version (realtime.py): its files and its part of the report."""
+    from .realtime import write_realtime
+    hdr_v = None
+    hdr_dir = resolve_hdr(session_out) if view.etype == "total" else None
+    if hdr_dir is not None:
+        fm = hdr_dir / "frames.json"
+        fmap = json.loads(fm.read_text(encoding="utf-8")) if fm.exists() else None
+        hg = _hdr_geometry(hdr_dir, fmap, view.c, contacts, view.r_out, view.site, t_mid, classes["totality"], utc, view)
+        hdr_v = _hdr_in_video(hdr_dir, hg, view.r_out, int(ts["width"]), int(ts["height"]))
+    return write_realtime({"view": view, "etype": view.etype, "contacts": contacts, "hdr": hdr_v, "cal": cal, "utc": utc,
+                           "contact": classes["contact"], "photos": [utc(r) for rows in classes.values() for r in rows],
+                           "r_sun_sp": r_sun_sp, "sun": clean_sun, "colour": colour},
+                          ts, hs, out, rep)
+
+
 def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None = None) -> dict:
     rep = reporter or Reporter("eclipseproc")
     ts, cs, hs = settings["timelapse"], settings["composite"], settings["hdr"]
@@ -1260,7 +1358,7 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     view.etype = etype
     utc = lambda r: _as_utc(r["_cam"], offset)               # noqa: E731
     colour = np.array(COLOURS.get(ts.get("colour") or cs["colour"], COLOURS["orange"]), np.float32)
-    workers = int(ts.get("workers") or 0) or max(1, min(4, (os.cpu_count() or 2) - 1))
+    workers = int(ts.get("workers") or 0)                    # 0: as many as each step can use
 
     (S, build_clean, bursts, cd, clear_mask, in_sun_t, r_sun_sp, rr_t, steps, sun_alpha, xx_t, yy_t) = _partial_stacks(
             cal, centre_rows, comp, offset, partial, r_out, rep, site, ts, utc, view, workers)
@@ -1268,19 +1366,28 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     clean, clean_den, tot_shift = _centre_stacks(S, build_clean, clear_mask, in_sun_t, out, r_out, rep, rr_t,
                                                  steps)
 
-    (band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid) = _moon_path(
+    (band, clean_cov, disc_frame, model, moon_alpha, rendered_tile, resid, clean_sun) = _moon_path(
             H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype, in_sun_t, out, r_out, rep, site,
             steps, sun_alpha, t_mid, view, xx_t, yy_t)
 
-    centre_steps, real_tot, still, tot_seq, tot_track = _totality_frames(
-            H, W, cal, cam, centre, contact, contacts, etype, hs, r_out, r_sun_sp, rep, session_out, site, steps,
-            t_mid, totality, ts, utc, view, workers)
+    centre_steps, real_tot, still, tot_seq, tot_track = [], {}, None, [], None
+    if set(ts["versions"]) - {"realtime"}:                   # the real-time version draws its own totality
+        centre_steps, real_tot, still, tot_seq, tot_track = _totality_frames(
+                H, W, cal, cam, centre, contact, contacts, etype, hs, r_out, r_sun_sp, rep, session_out, site, steps,
+                t_mid, totality, ts, utc, view, workers)
 
     smooth_timeline, stepping_timeline = _timelines(centre_steps, contacts, fps, site, steps, still, t_mid,
                                                     tot_seq, ts)
 
     files, stats, timelines = _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_tile, rep,
                                             site, smooth_timeline, stepping_timeline, still, ts, view)
+
+    if "realtime" in ts["versions"]:
+        more, stat = _realtime(session_out, out, ts, hs, rep, classes, cal, view, contacts, utc, t_mid, r_sun_sp,
+                               clean_sun, colour)
+        files += more
+        if stat:
+            stats["realtime"] = stat
 
     report = _timelapse_report(files, stats, bursts, steps, real_tot, clean_cov, mode, resid, model, tot_shift,
                                band, tot_track, W, H, fps)
@@ -1289,30 +1396,12 @@ def run_timelapse(session_out: Path, settings: dict, reporter: Reporter | None =
     return report
 
 
-def _contact_item(row, cal, view: View, t_utc, r_sun_sp: float, centre, r_out: float) -> dict | None:
-    """A contact frame: fit the Moon, put the Sun where the ephemeris says relative to it."""
-    from .hdr import _f, load_calibrated
-    try:
-        img, (sat, _o), meta = load_calibrated(row["path"], int(_f(row["iso"], 100)), _f(row["exposure_s"]), cal,
-                                               split=True)
-    except Exception:  # noqa: BLE001
-        return None
-    lum = im.luminance(im.superpixel_rgb(img, meta["cfa"]))
-    satg = im.mask_to_rgb_grid(sat, False)[:lum.shape[0], :lum.shape[1]]
-    lum = np.where(satg, max(float(lum.max()), 1.0), lum)
-    f = max(1, int(round(lum.shape[1] / 1000)))
-    small = im.block_mean(lum, f)
-    g = im.initial_moon(small)
-    if g is None:
-        return None
+def _contact_item(row, moon, f: int, view: View, t_utc, r_sun_sp: float, centre, r_out: float) -> dict:
+    """A contact frame with its Moon (x, y, radius in the picture reduced f times): the Sun goes where the
+    ephemeris says relative to it."""
+    from .hdr import _f
     c = ephem.circumstances(t_utc, view.site["lat"], view.site["lon"], view.site["h"])
-    r_m_exp = r_sun_sp * c["sd_moon_deg"] / c["sd_sun_deg"] / f
-    if not (0.7 * r_m_exp < g[2] < 1.3 * r_m_exp):
-        g = (g[0], g[1], r_m_exp)
-    mo = im.fit_moon(small, g)
-    if not mo.get("ok") or not (0.9 * r_m_exp < mo["r"] < 1.1 * r_m_exp):
-        return None
-    mx, my = mo["cx"] * f + (f - 1) / 2, mo["cy"] * f + (f - 1) / 2
+    mx, my = moon[0] * f + (f - 1) / 2, moon[1] * f + (f - 1) / 2
     # Moon = Sun + v, with v from the ephemeris turned into this frame's image directions
     sep = c["sep_deg"] / c["sd_sun_deg"] * r_sun_sp
     pa = math.radians(c["pa_deg"])
@@ -1325,4 +1414,4 @@ def _contact_item(row, cal, view: View, t_utc, r_sun_sp: float, centre, r_out: f
     mv = np.array(centre) + D @ np.array([mx - sx, my - sy])
     return {"key": Path(row["path"]).name, "path": row["path"], "iso": int(_f(row["iso"], 100)),
             "exp": _f(row["exposure_s"]), "kind": "contact", "t": t_utc, "video_to_frame": v2f.tolist(),
-            "moon_video": [float(mv[0]), float(mv[1]), float(mo["r"] * f * sc)]}
+            "moon_video": [float(mv[0]), float(mv[1]), float(moon[2] * f * sc)]}

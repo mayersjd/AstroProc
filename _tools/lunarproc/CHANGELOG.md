@@ -1,10 +1,11 @@
 # lunarproc changelog
 
-## 0.7.3
+## 0.8.0
 
-- A capture's "gear" in `report.json` and `session.json` is written in the gear check's one layout shared by
-every tool (astrocore.gearrecord, format 1): the run's choice and confirmation at the top, and the capture's
-setup and measurements under "groups" as "all frames" (#335).
+- **Several captures are processed at the same time** ([#948](https://github.com/mayersjd/AstroProc/issues/948)): as many as the
+  processor and the free memory allow, leaving some of both, at most 8. The processor's other threads measure each
+  capture's frames. The pictures are the same. A capture's log lines come when it is done. New option `--workers` and
+  setting `general.workers`: 1 processes one capture after another, as before.
 
 ## 0.7.2
 

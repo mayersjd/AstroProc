@@ -177,7 +177,7 @@ def _file_time(p: Path, kind: str):
             from .. import readers
             readers.install()
             ex = F.read_exif(p) or {}
-            if ex.get("timestamp"):
+            if ex.get("timestamp") and ex.get("timestamp_from") != "file date":
                 t = S.local_time_to_unix(ex["timestamp"])
                 if t is not None:
                     return float(t)
@@ -190,7 +190,7 @@ def _file_time(p: Path, kind: str):
 def _meta_of(src) -> dict:
     d = _sources().describe(src)
     out = {"width": d.get("width"), "height": d.get("height"), "n_frames": d.get("n_frames"),
-           "bayer": d.get("bayer"), "source_kind": d.get("kind"), "camera": d.get("camera"),
+           "bayer": d.get("bayer"), "channels": getattr(src, "channels", None), "source_kind": d.get("kind"), "camera": d.get("camera"),
            "camera_model": d.get("camera"), "filter": d.get("filter"), "frame_type": d.get("frame_type"),
            "lens_focal_mm": d.get("focal_mm"),
            "bit_depth": getattr(src, "depth", None) or (8 if (d.get("max_value") or 0) <= 255 else 16)}

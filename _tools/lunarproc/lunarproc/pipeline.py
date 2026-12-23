@@ -202,6 +202,14 @@ def after_process(cfg, rep, summary, outputs) -> None:
         outputs.setdefault("images", []).extend(i for m in made for i in m["images"])
 
 
+def _worker(prog, rec, cfg, calibration, out, prev, gear, keep_work, keep_panel):
+    """One capture in a process of its own (astrocore.lucky.sidebyside); prog keeps what it says."""
+    return process_capture(rec, cfg, calibration, prog, out, prev, gear, keep_work, keep_panel)
+
+
+TOOL_SPEC.worker = _worker
+
+
 def stage_process(cfg, cat, rep, select=None, mode="reprocess", keep_work=False, out_override=None,
                   gear_choice="auto", gear_confirmed=False, group_select=None):
     """The shared pipeline's processing (with after_process: the earthshine pictures)."""

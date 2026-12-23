@@ -55,6 +55,16 @@ def sky(planet: str, t: dt.datetime) -> dict:
             "ang_diam": b["ang_diam"], "ra": b["ra"], "dec": b["dec"]}
 
 
+def phase_deg(planet: str | None, when) -> float | None:
+    """The planet's phase angle (deg; 0: fully lit) at a time (UTC: a datetime, or ISO text with or without a
+    time of day); None without a time or for a planet the ephemeris doesn't know."""
+    try:
+        t = when if isinstance(when, dt.datetime) else dt.datetime.strptime(str(when)[:10], "%Y-%m-%d")
+        return float(sky(planet, t)["phase_angle"])
+    except (KeyError, ValueError):
+        return None
+
+
 def altitude(ra: float, dec: float, t: dt.datetime, lat: float, lon: float) -> float:
     """Altitude (deg, no refraction) of RA, Dec (deg) at t (UTC) from latitude, east longitude (deg)."""
     d = P.jd(t) - 2451545.0
