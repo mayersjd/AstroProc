@@ -1,0 +1,1 @@
+The HDR rendering's earthshine and looks, the lunar eclipse's frame measuring, moments and picks, and the phase composite's phases, centre image and report are split into smaller functions; their results are unchanged (#104).

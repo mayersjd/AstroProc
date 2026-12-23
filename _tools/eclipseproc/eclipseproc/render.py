@@ -647,22 +647,45 @@ def _stack_moon(args) -> dict:
     return {"num": num, "den": den, "frames": len(items), "scales": scales}
 
 
+def _earthshine_items(src: dict, run_meta: list) -> list[dict]:
+    """The frames of the longest runs whose Moon was fitted, with the Moon's centre on the output
+    and each run's corrected exposure."""
+    s_, o_ = src["pt_out"]
+    items = []
+    for rm in run_meta:
+        fac = src.get("factors", {}).get(rm["key"], 1.0)
+        for row in src["runs"][rm["key"]]:
+            mo = src["prepared"][Path(row["path"]).name]["moon"]
+            if mo["ok"]:
+                items.append({"path": row["path"], "iso": rm["iso"], "exp": rm["exp"], "t_eff": rm["t_eff"] * fac,
+                              "cx": s_ * mo["cx"] + o_, "cy": s_ * mo["cy"] + o_})
+    return items
+
+
+def _scattered_light(img, usable, rho, th, xx, yy) -> np.ndarray:
+    """Scattered coronal light inside the disk: a smooth radial profile (brighter toward the limb)
+    times low-order angular harmonics (brighter toward the bright streamers), fitted by least
+    squares on every third pixel. What remains once it is removed is the Earth-lit surface plus
+    noise."""
+    sel = usable & ((xx.astype(int) % 3) == 0) & ((yy.astype(int) % 3) == 0)
+    cols = []
+    for p_ in range(5):                                     # radial polynomial, degree 4
+        cols.append(rho ** p_)
+    for m_ in (1, 2, 3):                                     # angular harmonics x (1, rho, rho^2)
+        for q_ in range(3):
+            cols.append(np.cos(m_ * th) * rho ** (q_ + 1))
+            cols.append(np.sin(m_ * th) * rho ** (q_ + 1))
+    a = np.column_stack([c_[sel] for c_ in cols])
+    coef, *_ = np.linalg.lstsq(a, img[sel], rcond=None)
+    return sum(c_ * k_ for c_, k_ in zip(cols, coef, strict=True))
+
+
 def earthshine_layer(src: dict, geo: dict, hs: dict, workers: int) -> dict | None:
     """Moon-aligned stack of the longest exposures; returns a 0..1 Moon image + quality."""
     run_meta = sorted(src["run_meta"], key=lambda r: r["t_eff"], reverse=True)[: hs["earthshine_runs"]]
-    s_, o_ = src["pt_out"]
     r = geo["r_moon"]
     half = int(math.ceil(r * 1.05))
-    items = []
-    for rm in run_meta:
-        for row in src["runs"][rm["key"]]:
-            fid = Path(row["path"]).name
-            mo = src["prepared"][fid]["moon"]
-            if not mo["ok"]:
-                continue
-            fac = src.get("factors", {}).get(rm["key"], 1.0)
-            items.append({"path": row["path"], "iso": rm["iso"], "exp": rm["exp"], "t_eff": rm["t_eff"] * fac,
-                          "cx": s_ * mo["cx"] + o_, "cy": s_ * mo["cy"] + o_})
+    items = _earthshine_items(src, run_meta)
     if len(items) < 3:
         return None
     chunks = [c for c in (items[i::workers] for i in range(workers)) if c]
@@ -690,19 +713,7 @@ def earthshine_layer(src: dict, geo: dict, hs: dict, workers: int) -> dict | Non
     # toward the limb) times low-order angular harmonics (brighter toward the
     # bright streamers). Fitted by least squares and removed; what remains is
     # the Earth-lit surface plus noise.
-    rho = rr / r
-    th = np.arctan2(yy - half, xx - half)
-    sel = disk & have & ((xx.astype(int) % 3) == 0) & ((yy.astype(int) % 3) == 0)
-    cols = []
-    for p_ in range(5):                                     # radial polynomial, degree 4
-        cols.append(rho ** p_)
-    for m_ in (1, 2, 3):                                     # angular harmonics x (1, rho, rho^2)
-        for q_ in range(3):
-            cols.append(np.cos(m_ * th) * rho ** (q_ + 1))
-            cols.append(np.sin(m_ * th) * rho ** (q_ + 1))
-    a = np.column_stack([c_[sel] for c_ in cols])
-    coef, *_ = np.linalg.lstsq(a, img[sel], rcond=None)
-    model = sum(c_ * k_ for c_, k_ in zip(cols, coef, strict=True))
+    model = _scattered_light(img, disk & have, rr / r, np.arctan2(yy - half, xx - half), xx, yy)
     flat = img - model
     # how much surface detail survives: structure on maria scales versus noise
     big = ndimage.gaussian_filter(np.where(disk, flat, 0), r / 25) / np.maximum(
@@ -816,6 +827,45 @@ def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: f
 
 # --------------------------------------------------------------------------- all
 
+def _earthshine_outputs(earthshine_src: dict, geo: dict, hs: dict, out: Path, rep, outputs: dict):
+    """The earthshine layer, its stacks written and listed in `outputs`; None when too few frames
+    carry it."""
+    workers = hs["workers"] or max(1, min(2, (os.cpu_count() or 2) - 1))
+    layer = earthshine_layer(earthshine_src, geo, hs, workers)
+    if layer is None:
+        rep.warning("earthshine: not enough Moon-fitted long exposures; skipped")
+        return None
+    outputs["earthshine"] = {"frames": layer["frames"], "contrast_to_noise": layer["snr"],
+                             "disk_coverage": layer["coverage"],
+                             "stack": write_float(out / "earthshine_stack_float32.tif",
+                                                  np.repeat(layer["raw"][..., None], 3, -1)),
+                             "flattened": write_float(out / "earthshine_flattened_float32.tif",
+                                                      np.repeat(layer["flattened"][..., None], 3, -1))}
+    rep.info(f"earthshine from {layer['frames']} frames, detail contrast/noise {layer['snr']:.1f}")
+    if layer["snr"] < 5:
+        rep.warning("earthshine: little lunar surface detail remains after removing scattered light "
+                    f"(detail/noise {layer['snr']:.1f}); the earthshine images may mostly show noise")
+    return layer
+
+
+def _write_looks(looks: dict, hs: dict, layer, moon_c, disk_r: float, r: float, ys, xs, out: Path) -> list:
+    """Each look with each Moon (black, or earthshine when there is a layer), cropped and written
+    as 16-bit TIFF and JPEG as asked. Returns the files."""
+    files = []
+    for look, img in looks.items():
+        for mode in hs["moon"]:
+            if mode == "earthshine" and layer is None:
+                continue
+            res = moon_black(img, moon_c, disk_r) if mode == "black" else moon_earthshine(img, moon_c, r, layer)
+            base = out / f"corona_{look}_{'black-moon' if mode == 'black' else 'earthshine'}"
+            res = res[ys, xs]
+            if hs["outputs"]["tiff16"]:
+                files.append(write_tiff16(base.with_suffix(".tif"), res))
+            if hs["outputs"]["jpeg"]:
+                files.append(write_jpeg(base.with_suffix(".jpg"), res, hs["jpeg_quality"]))
+    return files
+
+
 def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contacts_src=None) -> dict:
     center, r = geo["sun_center"], geo["r_moon"]
     wb = white_balance(rad, valid, center, r)
@@ -852,33 +902,8 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
 
     layer = None
     if "earthshine" in hs["moon"] and earthshine_src:
-        workers = hs["workers"] or max(1, min(2, (os.cpu_count() or 2) - 1))
-        layer = earthshine_layer(earthshine_src, geo, hs, workers)
-        if layer is None:
-            rep.warning("earthshine: not enough Moon-fitted long exposures; skipped")
-        else:
-            outputs["earthshine"] = {"frames": layer["frames"], "contrast_to_noise": layer["snr"],
-                                     "disk_coverage": layer["coverage"],
-                                     "stack": write_float(out / "earthshine_stack_float32.tif",
-                                                          np.repeat(layer["raw"][..., None], 3, -1)),
-                                     "flattened": write_float(out / "earthshine_flattened_float32.tif",
-                                                              np.repeat(layer["flattened"][..., None], 3, -1))}
-            rep.info(f"earthshine from {layer['frames']} frames, detail contrast/noise {layer['snr']:.1f}")
-            if layer["snr"] < 5:
-                rep.warning("earthshine: little lunar surface detail remains after removing scattered light "
-                            f"(detail/noise {layer['snr']:.1f}); the earthshine images may mostly show noise")
-    files = []
-    for look, img in looks.items():
-        for mode in hs["moon"]:
-            if mode == "earthshine" and layer is None:
-                continue
-            res = moon_black(img, moon_c, disk_r) if mode == "black" else moon_earthshine(img, moon_c, r, layer)
-            base = out / f"corona_{look}_{'black-moon' if mode == 'black' else 'earthshine'}"
-            res = res[ys, xs]
-            if hs["outputs"]["tiff16"]:
-                files.append(write_tiff16(base.with_suffix(".tif"), res))
-            if hs["outputs"]["jpeg"]:
-                files.append(write_jpeg(base.with_suffix(".jpg"), res, hs["jpeg_quality"]))
+        layer = _earthshine_outputs(earthshine_src, geo, hs, out, rep, outputs)
+    files = _write_looks(looks, hs, layer, moon_c, disk_r, r, ys, xs, out)
     outputs["images"] = files
     if hs["contacts"] and contacts_src:
         t_mid = 0.5 * (min(r_["t"] for r_ in earthshine_src["run_meta"]) + max(r_["t"] for r_ in earthshine_src["run_meta"])) \
