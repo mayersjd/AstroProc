@@ -29,7 +29,8 @@ DEFAULTS: dict = {
                                        # searched for captures (* matches any letters): other programs' outputs
         "calibration_dirs": ["Cameras"],   # folders holding darks/bias/flats (searched recursively)
         "work_dir": None,              # temp folder for frame crops (default: system temp)
-        "workers": 1,                  # captures processed in parallel (each needs ~0.5-1.5 GB RAM)
+        "workers": 0,                  # captures processed side by side: 0 = as many as the processor and free
+                                       # memory allow, leaving some of both, at most 8
         "review": False,               # pause at the review points (same as `run --review`)
         "review_points": ["scan"],     # where a review pauses: after the catalogue is made
         "use_horizons": True,          # planet sizes from JPL Horizons (cached); False: the built-in ephemeris
@@ -71,8 +72,8 @@ DEFAULTS: dict = {
         "max_rotation_smear_px": 0.8,  # limit capture window so planet rotation blurs < this
         "reference_frames": 25,        # the best frames averaged into the reference the others are aligned to
         "measure_workers": "auto",     # processes that measure one capture's frames (the slowest part of the
-                                       # stack): 'auto' (the cores less one, at most 8; one when captures run
-                                       # side by side, --workers above 1), or a number (1: this process only)
+                                       # stack): 'auto' (as many as the processor and free memory allow; captures
+                                       # processed side by side share them), or a number (1: this process only)
         "best_frames": 0,              # also write best_frames.ser: the best frames cropped and centred, in time
                                        # order with their timestamps, for other stackers and WinJUPOS. 0 = off; a
                                        # share (0.25) or percentage ("25%"), or a whole number of frames above 1 (500)

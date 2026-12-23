@@ -1,0 +1,70 @@
+"""When a photo was taken (#983): its EXIF time, else the time in its name, and only then the file's date,
+which is when it was copied. Photos copied together, taken minutes apart, were joined into one burst."""
+from __future__ import annotations
+
+import datetime as dt
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from astrocore import frames, readers  # noqa: E402
+from astrocore.lucky import captures  # noqa: E402
+
+COPIED = dt.datetime(2026, 1, 12, 9, 0, 0).timestamp()       # every file's date: two days later
+
+
+def _jpeg(path: Path, taken: dt.datetime | None = None):
+    from PIL import Image
+    im = Image.fromarray(np.zeros((24, 32, 3), np.uint8))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if taken is None:
+        im.save(path)
+    else:
+        ex = Image.Exif()
+        ex[0x0132] = f"{taken:%Y:%m:%d %H:%M:%S}"             # DateTime
+        im.save(path, exif=ex)
+    os.utime(path, (COPIED, COPIED))
+    return path
+
+
+def test_the_exif_time_comes_first(tmp_path):
+    taken = dt.datetime(2026, 1, 10, 3, 0, 5)
+    p = _jpeg(tmp_path / "20260110_040000.jpg", taken)
+    assert captures._file_time(p, "images") == taken.timestamp()
+
+
+def test_then_the_name_and_only_then_the_files_date(tmp_path):
+    p = _jpeg(tmp_path / "20260110_030005.jpg")
+    assert captures._file_time(p, "images") == dt.datetime(2026, 1, 10, 3, 0, 5).timestamp()
+    assert captures._file_time(_jpeg(tmp_path / "IMG_0001.jpg"), "images") == COPIED
+
+
+def test_the_reader_says_when_the_time_is_the_files_date(tmp_path):
+    readers.install()
+    assert frames.read_exif(_jpeg(tmp_path / "a.jpg"))["timestamp_from"] == "file date"
+    assert "timestamp_from" not in frames.read_exif(_jpeg(tmp_path / "b.jpg", dt.datetime(2026, 1, 10, 3, 0, 5)))
+
+
+def test_bursts_copied_together_stay_apart(tmp_path):
+    """Two bursts ten minutes apart, their files all with the same date, with and without EXIF."""
+    for folder, exif in (("exif", True), ("names", False)):
+        for minute in (0, 10):
+            for s in range(8):
+                t = dt.datetime(2026, 1, 10, 3, minute, s)
+                _jpeg(tmp_path / folder / "Jupiter" / f"{t:%Y%m%d_%H%M%S}.jpg", t if exif else None)
+        cat = captures.scan(tmp_path / folder, {"Jupiter": []}, probe_frames=False, singles=False)
+        assert [c["n_frames"] for c in cat["captures"]] == [8, 8], folder
+        starts = sorted(c["start_utc"] for c in cat["captures"])
+        assert [s[14:16] for s in starts] == ["00", "10"], folder
+
+
+def test_a_photo_without_a_date_goes_through_the_inventory(tmp_path):
+    """The reader's note that a time is only the file's date is no field of a frame: a deep-sky run crashed on it when
+    it made the frames again from the workers' answers (#1045)."""
+    readers.install()
+    values, _small = frames.process_file(str(_jpeg(tmp_path / "a.jpg")))
+    assert "timestamp_from" not in values
+    assert frames.Frame(**values).timestamp.startswith("2026-01-12")

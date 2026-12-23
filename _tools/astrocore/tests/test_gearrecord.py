@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from astrocore import gearframes as GF
 from astrocore import gearrecord as R
 
@@ -68,6 +70,47 @@ def test_gear_json_is_written_in_the_layout_and_read_back(tmp_path):
     assert GF.read(tmp_path) == FLAT
     (tmp_path / GF.GEAR_JSON).write_text(json.dumps(FLAT), encoding="utf-8")      # a run from before #335
     assert GF.read(tmp_path) == FLAT
+
+
+RECORDS = Path(__file__).resolve().parents[2] / "astrogui" / "tests" / "gear_records"
+OLDER = sorted(p.name for p in RECORDS.glob("*.json"))
+
+
+def _keeps(old, new, where=""):
+    """Every key of `old` is in `new`, at the same place and with the same value."""
+    if isinstance(old, dict):
+        assert isinstance(new, dict), where
+        for k, v in old.items():
+            assert k in new, f"{where}/{k} is gone"
+            _keeps(v, new[k], f"{where}/{k}")
+    else:
+        assert new == old, where
+
+
+@pytest.mark.parametrize("name", OLDER)
+def test_every_tools_older_keys_are_still_written(name):
+    """The records the tools wrote before #335: what is written now has all their keys, where they were, so a
+    script that reads a run's files goes on working. format1/ holds what is written now."""
+    tool = name.split("_")[0]
+    old = json.loads((RECORDS / name).read_text(encoding="utf-8"))
+    if name.endswith("session.json"):
+        old = old["gear"]
+    new = json.loads(json.dumps(R.from_check(tool, old)))
+    assert R.is_record(new) and new["tool"] == tool
+    _keeps(old, new)
+    now = json.loads((RECORDS / "format1" / name).read_text(encoding="utf-8"))
+    assert (now["gear"] if name.endswith("session.json") else now) == new
+    assert {n.split("_")[0] for n in OLDER} == {"cometproc", "deepskyproc", "eclipseproc", "lunarproc", "planetproc", "solarproc"}
+
+
+def test_older_keys_in_gear_json_and_report_json(tmp_path):
+    GF.write(tmp_path, FLAT, "cometproc")
+    _keeps(FLAT, json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8")))
+    GF.write(tmp_path, GROUPS, "deepskyproc")
+    _keeps(GROUPS, json.loads((tmp_path / GF.GEAR_JSON).read_text(encoding="utf-8")))
+    _keeps(FLAT, R.on_disk({"id": "c1", "gear": FLAT}, "planetproc")["gear"])
+    rec = R.from_check("planetproc", FLAT)
+    assert R.from_check("planetproc", rec) == rec and R.to_check(rec) == FLAT      # not twice, and read from "groups"
 
 
 def test_standard_library_only():

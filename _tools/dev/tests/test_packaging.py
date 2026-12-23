@@ -44,6 +44,13 @@ def test_sample_data_borrows_a_python_with_both_dng_readers(monkeypatch):
         assert {"rawpy", "exifread"} <= packages, tool
 
 
+@pytest.mark.parametrize("tool", [t for t in WITH_PYPROJECT if t.endswith("proc")])
+def test_every_processing_tool_can_read_exif(tool):
+    """astrocore goes on without exifread, so a tool whose own .venv lacks it quietly loses every photo's
+    time, exposure and camera (#983). CI's one environment has it from the other tools."""
+    assert "exifread" in {re.split(r"[<>=!~;]", req)[0].strip().lower() for req in _requirements(tool)}
+
+
 @pytest.mark.parametrize("tool", WITH_PYPROJECT)
 def test_dependencies_match_requirements(tool):
     text = (TOOLS / tool / "pyproject.toml").read_text(encoding="utf-8")

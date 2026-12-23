@@ -15,7 +15,6 @@ Moon
 from __future__ import annotations
 
 import math
-import os
 from pathlib import Path
 
 import cv2
@@ -23,13 +22,16 @@ import numpy as np
 from scipy import ndimage
 
 from . import imaging as im
+from .workers import count as worker_count
 from .workers import pool as worker_pool
+from .workers import sensor_pixels
 
 
 # --------------------------------------------------------------------------- writers
 
 # astrocore's (16-bit TIFF, JPEG, float TIFF; RGB in, written as the files expect)
 from astrocore.render import _bgr, write_float, write_jpeg, write_tiff16  # noqa: E402,F401
+from astrocore.stack import in_order, split_frames  # noqa: E402
 
 
 # --------------------------------------------------------------------------- helpers
@@ -736,7 +738,7 @@ def _stack_moon(args) -> dict:
     return {"num": num, "den": den, "frames": len(items), "scales": scales}
 
 
-def earthshine_layer(src: dict, geo: dict, hs: dict, workers: int) -> dict | None:
+def earthshine_layer(src: dict, geo: dict, hs: dict, rep=None) -> dict | None:
     """Moon-aligned stack of the longest exposures; returns a 0..1 Moon image + quality."""
     run_meta = sorted(src["run_meta"], key=lambda r: r["t_eff"], reverse=True)[: hs["earthshine_runs"]]
     s_, o_ = src["pt_out"]
@@ -754,17 +756,24 @@ def earthshine_layer(src: dict, geo: dict, hs: dict, workers: int) -> dict | Non
                           "cx": s_ * mo["cx"] + o_, "cy": s_ * mo["cy"] + o_})
     if len(items) < 3:
         return None
-    chunks = [c for c in (items[i::workers] for i in range(workers)) if c]
+    chunks = split_frames(items)                      # by how many frames, never by the workers: the same sums
+    px = sensor_pixels([row for rows in src["runs"].values() for row in rows])
+    workers = worker_count("earthshine", px, hs["workers"], len(chunks), rep)
     taper = tuple(hs["saturation_taper"])
     ref = None
     with worker_pool(max_workers=workers) as pool:
         for _pass in range(2):                       # 1: reference; 2: haze-normalised to it
-            parts = list(pool.map(_stack_moon, [(c, src["cal_dir"], src["full"], half, taper, ref) for c in chunks]))
-            num = sum(p_["num"] for p_ in parts)
-            den = sum(p_["den"] for p_ in parts)
+            num, den = np.zeros((2 * half, 2 * half)), np.zeros((2 * half, 2 * half))
+            scales = []
+
+            def add(part, num=num, den=den, scales=scales):
+                num += part["num"]
+                den += part["den"]
+                scales.extend(part["scales"])
+            in_order(pool, _stack_moon, [(c, src["cal_dir"], src["full"], half, taper, ref) for c in chunks],
+                     workers + 2, add)
             ref = np.where(den > 0, num / np.maximum(den, 1e-12), 0).astype(np.float32)
     img = ref
-    scales = [x for p_ in parts for x in p_["scales"]]
     yy, xx = np.indices(img.shape, dtype=np.float32)
     rr = np.hypot(xx - half, yy - half)
     have = den > 0.3                                  # at least ~a third of a frame's weight
@@ -1018,8 +1027,7 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
 
     layer = None
     if "earthshine" in hs["moon"] and earthshine_src:
-        workers = hs["workers"] or max(1, min(2, (os.cpu_count() or 2) - 1))
-        layer = earthshine_layer(earthshine_src, geo, hs, workers)
+        layer = earthshine_layer(earthshine_src, geo, hs, rep)
         if layer is None:
             rep.warning("earthshine: not enough Moon-fitted long exposures; skipped")
         else:
