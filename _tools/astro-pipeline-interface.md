@@ -121,7 +121,7 @@ Solar Eclipse\
 | `run --root DIR` | yes | Run the whole pipeline on everything the tool recognises under DIR. |
 | `<stage> --root DIR` | recommended | Run one stage. |
 | `list --root DIR` | recommended | What a run would process, as a tree you can pick from with `--only` (see *Choosing what to process*). |
-| other commands | optional | Work outside the pipeline (planetproc `file`, `post`, `fit`; cometproc `lightcurve`; astroplan `sky`, `frame`, `eclipses`, `shoot`, `update`). List them in `info.extra_commands`. |
+| other commands | optional | Work outside the pipeline, such as cometproc's `lightcurve` (*The tools*, below, has every tool's). List those a GUI should offer in `info.extra_commands`. |
 
 Common options on `run` and stage commands:
 
@@ -179,6 +179,9 @@ errors, and keys starting with `_` are ignored (comments).
              "title": "Choose eclipses", "help": "Tick the eclipses to process."},
   "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                  "3": "paused for review", "4": "stage failed"},
+  "setting_flags": {"--no-folder-hints": "inventory.folder_hints"},  // optional: options that only set one setting for a run
+  "presets": {"option": "--preset", "command": "preset",           // optional: named finish looks (deepskyproc)
+              "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
   "settings": [{"key": "section.name", "default": 3.0, "type": "float",
                 "help": "one line on what it does",           // optional
                 "choices": ["auto", "all", "off"]}, "..."]     // optional: the allowed values
@@ -187,7 +190,8 @@ errors, and keys starting with `_` are ignored (comments).
 
 A GUI can list tools by `category`, build a settings form from `settings`
 (a list to pick from where `choices` is given, `help` beside each setting), and
-show stage progress from `stages`.
+show stage progress from `stages`. It can leave the options in `setting_flags` out of its option form, because
+each has a setting that does the same: AstroProc shows them on its Settings tab only.
 
 ## Choosing what to process (`list` and `--only`)
 
@@ -223,6 +227,8 @@ A tool can say what a run would process, so a GUI can let you tick some of it:
   - planetproc: a planet (`Jupiter`), a date folder (`Jupiter/2025-01-10`) or a
     capture id. A capture named exactly is processed even if `catalog.csv`
     says `process = no`.
+  - solarproc, lunarproc: a folder (`Sun/2026-05-01`), a capture, a mosaic, which brings its panels, or, for
+    lunarproc, a colour set, which brings its channels. A capture named exactly is processed as in planetproc.
 - `info.choose` (`command`, `option`, `title`, `help`) tells a GUI to offer it.
   AstroProc's **Choose…** button runs the list command on the Run tab's folder
   with the profile's settings, shows the tree with tick boxes, and fills
@@ -245,6 +251,7 @@ One JSON object per line on stdout. Every event has `event`, `tool` and `time`
 | `review_needed` | `message`, `outputs`; the run then ends with `run_done` status `paused` |
 | `run_done` | `status` (`ok`, `paused`, `nothing` or `error`), `outputs` |
 | `items` | `root`, `items`: the `list` command's tree (see *Choosing what to process*) |
+| `presets` | `items`: the presets that `preset --json` listed, saved, imported or deleted (deepskyproc) |
 | `error` | `message`, `stage`; an unexpected error (a crash) adds `traceback`, its stack trace, and `crash_file`, where it was saved (`Reporter.crash(e)`, or `Reporter.crashed(message, trace)` for a trace caught in a worker) |
 
 Tools may add their own events, e.g. planetproc's `capture_done`, or
@@ -504,17 +511,16 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 
 | Tool | Category | Stages | Review points | Other commands | Unit of work (`session`) |
 |---|---|---|---|---|---|
-| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
+| deepskyproc | `deep-space` | inventory, calibrate, stack, integrate, finish | inventory, stack | `list`, `preset` | `"<object> <YYYY-MM-DD>"`, and `"<object> combined"` for integrate and finish |
 | cometproc | `comet` | inventory, calibrate, locate, stack, finish | inventory, locate | `list`, `lightcurve` | `"<comet folder> <YYYY-MM-DD>"` |
-| planetproc | `planetary` | scan, process | scan | `list`, `file`, `post`, `fit` | a capture id, such as `"Jupiter/2025-01-10/<capture>"`; a night's combined results after them |
+| planetproc | `planetary` | scan, process | scan | `list`, `file`, `post`, `fit`, `nights` | a capture id, such as `"Jupiter/2025-01-10/<capture>"`; a night's combined results after them |
 | eclipseproc | `eclipse` | inventory, calibrate, hdr, composite, timelapse | inventory | `list` | one eclipse session |
-| solarproc | `solar` | scan, process | scan | `list`, `file` | a capture id, then each mosaic (`"Sun/<date>/mosaic_HHMM-HHMM"`) |
-| lunarproc | `lunar` | scan, process | scan | `list`, `file` | a capture id, then each mosaic and colour set (`"Moon/<date>/colour_HHMM-HHMM"`) |
-| astroplan | `planning` | plan | none | `sky`, `frame`, `eclipses`, `shoot`, `update` | a target's name |
+| solarproc | `solar` | scan, process | scan | `list`, `file`, `fit` | a capture id, then each mosaic (`"Sun/<date>/mosaic_HHMM-HHMM"`) |
+| lunarproc | `lunar` | scan, process | scan | `list`, `file`, `fit`, `earthshine` | a capture id, then each mosaic and colour set (`"Moon/<date>/colour_HHMM-HHMM"`) |
+| astroplan | `planning` | plan | none | `sky`, `frame`, `eclipses`, `shoot`, `untracked`, `update`, `serve` | a target's name |
 
 - **`list` and `--only`:** every processing tool offers them, with `info.choose`; the ids are described
-  under *Choosing what to process*. solarproc and lunarproc take a folder, a capture, a mosaic (which
-  brings its panels) or, for lunarproc, a colour set (which brings its channels).
+  under *Choosing what to process*.
 - **Live view:** astroplan's `serve` (`info.interactive`, protocol `astroplan/1`).
 - **Extra events:** planetproc, solarproc and lunarproc send `capture_done`. Its statuses include `ok`,
   `failed`, `no_target`, `gear_check` (held by the gear check) and, for solarproc and lunarproc,

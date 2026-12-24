@@ -1,5 +1,15 @@
 # planetproc changelog
 
+## 1.18.7
+
+- **Folders in messages are written the same way on every system** ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)): the help, the pauses and the tool's description no longer show Windows' separator (`Cameras\`) on Linux and macOS. Results are unchanged.
+
+## 1.18.6
+
+- The derotation and the finish are split into smaller functions (#1158). Results are unchanged.
+- Choosing captures with `--only`, the output folder and holding back captures whose gear disagrees use the code solarproc and lunarproc use, in place of copies of it (#1159). Results are unchanged.
+- Unused code is gone (#1160). Results are unchanged.
+
 ## 1.18.5
 
 - Asks for astrocore 1.48.1 or newer: it uses parts that older versions don't have, and stopped with an import error or refused a setting with one of those (#1148). Results are unchanged.

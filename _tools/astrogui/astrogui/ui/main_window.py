@@ -472,8 +472,8 @@ class MainWindow(QMainWindow):
         self.tools = {t.name: t for t in tools}
         jobs_mod.TOOL_TITLES.clear()
         jobs_mod.TOOL_TITLES.update({t.name: tool_title(t) for t in tools})     # runs named as listed (set-up runs too)
-        self.progress.input_hints = {t.name: (tool_title(t), ((t.info or {}).get("input") or {}).get("contains", "")
-                                              .replace("\\", os.sep)) for t in tools}
+        self.progress.input_hints = {t.name: (tool_title(t), ((t.info or {}).get("input") or {}).get("contains", ""))
+                                       for t in tools}
         self.queue.set_tools(self.tools)
         shown = self.progress.job
         if shown is not None and self.queue.running_job is not shown:

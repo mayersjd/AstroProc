@@ -2,6 +2,20 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.46.6
+
+- The window shows a tool's text about folders as the tool writes it, now that the tools write it for every system ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)).
+
+## 1.46.5
+
+- The stylesheet no longer has rules for a toolbar and a subtitle, which the window doesn't have ([#1178](https://github.com/mayersjd/AstroProc/issues/1178)). Nothing looks different.
+
+## 1.46.4
+
+- Solar processing's name no longer says white light only (#1156).
+- Unused code is gone (#1160).
+- The photo library's name in the menu bar is no longer cut off at its end (#1171).
+
 ## 1.46.3
 
 - **Fix** ([#1110](https://github.com/mayersjd/AstroProc/issues/1110)): two runs made in the same second can no longer

@@ -56,7 +56,7 @@ def tool_info() -> dict:
                   "contains": "folders named Sun or Solar holding SER/AVI/MP4/MOV videos, or bursts of JPEG/TIFF/"
                               "PNG, camera raw (CR2, CR3, NEF, ARW ...) or FITS files, or such files named Sun or Solar in "
                               "any folder; darks, bias and flats in "
-                              "folders named so (or Cameras\\), or marked by SharpCap's frame type or IMAGETYP"},
+                              "folders named so (or Cameras), or marked by SharpCap's frame type or IMAGETYP"},
         "default_out": "<library>/_processed/Sun/<date>/<capture>_processed-<YYYYMMDD-HHMM>_v<version> "
                        "(catalog.csv and catalog.json in <library>/_processed/Sun)",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --skip-done "

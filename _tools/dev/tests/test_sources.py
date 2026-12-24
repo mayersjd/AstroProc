@@ -122,3 +122,35 @@ def test_no_results_are_committed():
               ".xisf", ".npy", ".npz", ".dng", ".cr2", ".cr3", ".nef", ".arw")
     stray = [p for p in tracked if p.lower().endswith(binary) and not p.startswith(BINARY_FOLDERS)]
     assert not stray, "results or photos in the repository (add the folder to BINARY_FOLDERS if it belongs):\n" + "\n".join(stray)
+
+
+def test_no_leftovers_are_committed():
+    """What Python, pytest, ruff and a coverage run leave behind isn't part of the repository (#1180)."""
+    import pytest
+    try:
+        tracked = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                                 check=True).stdout.split("\0")
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    folders = {"__pycache__", ".pytest_cache", ".ruff_cache", ".venv", "htmlcov"}
+    stray = [p for p in tracked if folders & set(p.split("/")[:-1])
+             or p.split("/")[-1].startswith(".coverage") or p.endswith((".pyc", ".pyo", ".log"))]
+    assert not stray, "leftovers in the repository:\n" + "\n".join(stray)
+
+
+def test_messages_name_folders_the_same_way_on_every_system():
+    r"""The texts of a tool's info, help and pauses are printed as they are on every system, so a folder in them is
+    written with /, never as Windows does (#1183). Only cli.py and config.py: they hold those texts."""
+    import ast
+    import re
+    windows_path = re.compile(r"[A-Za-z_>]\\(?=[A-Za-z_<,;) ]|$)")
+    bad = []
+    for name in ("cli.py", "config.py"):
+        for path in sorted((ROOT / "_tools").glob(f"*/*/{name}")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            docs = {id(n.body[0].value) for n in ast.walk(tree)
+                    if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and isinstance(n.body[0], ast.Expr)}
+            bad += [f"{path.relative_to(ROOT).as_posix()}:{n.lineno}: {n.value[:80]}" for n in ast.walk(tree)
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs
+                    and windows_path.search(n.value) and not re.search(r"\\[bdsw]", n.value)]
+    assert not bad, "\n".join(bad)

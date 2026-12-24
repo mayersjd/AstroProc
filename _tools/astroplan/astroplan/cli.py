@@ -63,7 +63,7 @@ def tool_info() -> dict:
                        "limits for moving targets, and bright stars nearby (JPL Horizons for moving targets; "
                        "needs internet once).",
         "input": {"kind": "folder", "contains": "nothing is read: the photo library is where plans are written "
-                                                "(_processed\\_plans\\)"},
+                                                "(_processed/_plans/)"},
         "default_out": "<library>/_processed/_plans/<target>/plan-<YYYY-MM-DD>_<YYYYMMDD-HHMM>_v<version>",
         "rerun_out": "every plan gets a new stamped folder (earlier plans are kept; --overwrite reuses the newest)",
         "stages": STAGES,
@@ -122,7 +122,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     def common(sp, root_required: bool):
         sp.add_argument("--root", type=Path, required=root_required, default=None, metavar="DIR",
-                        help="photo library (plans go to its _processed\\_plans\\ folder)")
+                        help="photo library (plans go to its _processed/_plans/ folder)")
         sp.add_argument("--target", action="append", default=None, metavar="NAME",
                         help='a target: "C/2023 A3", "Jupiter", "Moon", "4 Vesta", "M 42", "NGC 7000" or RA,Dec '
                              "(repeatable; default: the watch list plan.targets)")
@@ -150,7 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sk = sub.add_parser("sky", help="what's up on a night (or at --time), ranked for your gear")
     sk.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the list goes to its _processed\\_plans\\_sky\\ folder)")
+                    help="photo library (the list goes to its _processed/_plans/_sky/ folder)")
     sk.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="the night (default: tonight)")
     sk.add_argument("--time", default=None, metavar="HH:MM",
                     help="what's up at this local time (after midnight counts as the same night); default: the whole night")
@@ -173,7 +173,7 @@ def build_parser() -> argparse.ArgumentParser:
     fr = sub.add_parser("frame", help="each gear setup's field over a colour sky image of the target")
     fr.add_argument("--target", required=True, metavar="NAME", help='the target: "M 42", "NGC 7000", "Jupiter", "C/2023 A3", RA,Dec ...')
     fr.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the pictures go to its _processed\\_plans\\<target>\\ folder)")
+                    help="photo library (the pictures go to its _processed/_plans/<target>/ folder)")
     fr.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="the night (default: tonight)")
     fr.add_argument("--time", default=None, metavar="HH:MM",
                     help="a moving target's position at this local time (default: its best time that night)")
@@ -195,7 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ec = sub.add_parser("eclipses", help="lunar and solar eclipses ahead, worked out for your site")
     ec.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the list goes to its _processed\\_plans\\_eclipses\\ folder)")
+                    help="photo library (the list goes to its _processed/_plans/_eclipses/ folder)")
     ec.add_argument("--start", default=None, metavar="YYYY-MM-DD", help="from this day (default: today)")
     ec.add_argument("--months", type=float, default=24, help="how far ahead (default 24)")
     ec.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
@@ -210,7 +210,7 @@ def build_parser() -> argparse.ArgumentParser:
     so = sub.add_parser("shoot", help="a shooting plan for the eclipse on one date (offline)")
     so.add_argument("--date", required=True, metavar="YYYY-MM-DD", help="the eclipse's date (local)")
     so.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the plan goes to its _processed\\_plans\\_eclipses\\ folder)")
+                    help="photo library (the plan goes to its _processed/_plans/_eclipses/ folder)")
     so.add_argument("--site", default=None, metavar="LAT,LON[,ELEV_M]", help="observing site (west negative)")
     so.add_argument("--site-name", default=None, metavar="NAME", help="use this saved site (a name from AstroProc's Site tab) for this run, over the locked one; not with --site")
     so.add_argument("--gear", default=None, metavar="NAME", help="the gear setup to shoot with (from the shared gear file)")
@@ -252,7 +252,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     up = sub.add_parser("update", help="download the comet and asteroid orbit lists from JPL again")
     up.add_argument("--root", type=Path, default=None, metavar="DIR",
-                    help="photo library (the lists go to its _processed\\_calibration\\astroplan\\orbits\\)")
+                    help="photo library (the lists go to its _processed/_calibration/astroplan/orbits/)")
     up.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
     up.add_argument("--json", action="store_true", help="JSON-lines events on stdout")
     up.add_argument("--set", dest="sets", action="append", default=[], metavar="SECTION.KEY=VALUE",
