@@ -3,6 +3,7 @@ contact_place_check.py: a diamond ring whose glare drowns most of the Moon's lim
 exposures.
 
   * every frame's tile is cut out round its Moon, within 2 % of the tile's width of its middle (#1069);
+  * the clipped middle of the ring is white, also with brighter pixels beside it (#1070);
   * a tile that reaches past the frame's edge keeps its size and its Moon in the middle, black beyond the frame.
 
 Run from the eclipseproc folder:  python tests/contact_pictures_check.py
@@ -69,6 +70,23 @@ def main() -> int:
             lum = tile.mean(axis=-1)
             dark, lit = lum[d < 0.9 * scenes.R].mean(), lum[(d > 1.04 * scenes.R) & (d < 1.12 * scenes.R)]
             assert np.percentile(lit, 5) > 2 * dark, (dark, np.percentile(lit, 5))
+    # clipped at 13000, with a flat (or a white balance) that lifts some pixels beside it above that
+    ring = pics[0].copy()
+    y, x = np.indices(ring.shape)
+    cy, cx = (c.mean() for c in np.nonzero(ring >= CLIP))
+    r_clip = math.sqrt((ring >= CLIP).sum() / math.pi)
+    d = np.hypot(x - cx, y - cy)
+    ring[(d > r_clip + 2) & (d < r_clip + 5)] = 0.999 * CLIP
+    PICS["ring.CR2"] = ring
+    lifted = lambda *a, **k: (lambda i, m, e: (np.where(m[0], i, 1.0 * i) * (1 + 0.8 * (i == np.float32(0.999 * CLIP))), m, e))(*load(*a, **k))  # noqa: E731
+    hdr.load_calibrated = lifted
+    tile = render._contact_tile({**rows[0], "path": "ring.CR2"}, src, np.array([1.2, 1.0, 0.8]), true[0], scenes.R)
+    hdr.load_calibrated = load
+    y, x = np.indices(tile.shape[:2])
+    x0, y0 = int(round(true[0][0])) - half, int(round(true[0][1])) - half
+    inside = tile[np.hypot(x + x0 - cx, y + y0 - cy) < 0.8 * r_clip]
+    print(f"the clipped ring: {inside.min():.3f} at its darkest (1 = white)")
+    assert inside.min() > 0.99, inside.min()
     # no place known: round the brightest part, also when that is evenly saturated, and the middle of a dark frame
     PICS["even.CR2"], PICS["dark.CR2"] = np.zeros_like(pics[0]), np.zeros_like(pics[0])
     PICS["even.CR2"][200:320, 300:420] = CLIP
