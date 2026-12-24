@@ -50,7 +50,7 @@ def main() -> int:
         print(f"{k}: computed {c[k].astimezone(CDT):%H:%M:%S}, published {v}, difference {d:+.1f} s")
     dur = (c["C3"] - c["C2"]).total_seconds()
     print(f"totality {dur:.1f} s (published 231 s)")
-    assert worst < 10, worst
+    assert worst < 3, worst                     # 0.3 to 0.7 s with the Moon put right (#1017)
     assert abs(dur - 231) < 5, dur
     assert ephem.local_circumstances(dt.datetime(2024, 4, 8, 11, 0, tzinfo=CDT), 32.7767, -96.7970, 131,
                                      hours=5)["type"] == "total"
@@ -70,7 +70,7 @@ def main() -> int:
         print(f"{name}: type {lc['type']}, magnitude {lc['magnitude']:.3f}, obscuration {lc['obscuration']:.3f}, "
               + ", ".join(f"{k} {d:+.0f} s" for k, d in diffs.items()))
         assert lc["type"] == typ, lc["type"]
-        assert max(abs(d) for d in diffs.values()) < 10, diffs
+        assert max(abs(d) for d in diffs.values()) < 5, diffs       # 3 s at most, published to the second
         if typ == "partial":
             assert lc["C2"] is None and lc["C3"] is None
         if mo:

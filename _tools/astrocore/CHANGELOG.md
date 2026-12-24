@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.48.0
+
+- Solar eclipse contact times are now within about 2 s of NASA's published ones for eclipses from 1980 to 2060: during an eclipse `sunmoon.circumstances` moves the Moon to where JPL Horizons puts it, from the table that came with the Moon's limb (`data/eclipse_moon.csv`). Before, they could be up to about half a minute late; `circumstances(..., corrected=False)` gives the old place (#1017).
+
+**Results change:** contact times and every eclipse position worked out from them (astroplan's plans, eclipseproc's camera clock and the Moon's place in its pictures) move by up to about 30 s of the Moon's motion, toward the published values. Eclipses outside 1980 to 2060 are unchanged.
+
 ## 1.47.3
 
 - A capture's session health no longer reports dozens of "the mount was nudged or re-centred" lines when something other than the target was found in some frames: those frames are left out of the target's track as the stacker leaves them out, a jump counts only when the target stays at its new place, and more than three jumps make one line that counts them ("wind, or a loose mount?") (#1009).

@@ -145,20 +145,13 @@ def _positions() -> list[tuple[dt.datetime, float, float]]:
 
 def moon_shift(t) -> tuple[float, float]:
     """What to add to sunmoon's Moon, relative to its Sun, in the solar eclipse around time t: degrees to the
-    east and to the north. (0, 0) outside the eclipses in the table."""
-    for when, east, north in _positions():
-        if abs((t - when).total_seconds()) < 12 * 3600:
-            return east, north
-    return 0.0, 0.0
+    east and to the north. (0, 0) outside the eclipses in the table. (sunmoon.eclipse_moon_shift)"""
+    return sm.eclipse_moon_shift(t)
 
 
 def circumstances(t, lat: float, lon: float, height_m: float = 0.0) -> dict:
-    """sunmoon.circumstances with the Moon's place corrected (moon_shift)."""
-    c = sm.circumstances(t, lat, lon, height_m)
-    east, north = moon_shift(t)
-    pa = math.radians(c["pa_deg"])
-    x, y = c["sep_deg"] * math.sin(pa) + east, c["sep_deg"] * math.cos(pa) + north
-    return {**c, "sep_deg": math.hypot(x, y), "pa_deg": math.degrees(math.atan2(x, y)) % 360}
+    """sunmoon.circumstances, which puts the Moon right during a solar eclipse (moon_shift) itself."""
+    return sm.circumstances(t, lat, lon, height_m)
 
 
 def exposed(c: dict, limb: Limb, sun_extra_deg: float = 0.0) -> np.ndarray:
