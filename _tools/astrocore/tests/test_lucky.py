@@ -174,6 +174,32 @@ def test_the_blur_from_the_spectrum():
     assert np.allclose(est[ok], (h / h[k0])[ok], rtol=0.02)
 
 
+def test_a_frames_signal_is_told_from_its_noise():
+    """signal_weight on frames of a blurred texture with noise: near 1 where the texture is far above the noise,
+    near 0 where the blur left nothing, and the more noise, the sooner it falls. Shifts measured with it are
+    nearer the truth than with every scale counting."""
+    rng = np.random.default_rng(0)
+    scene = cv2.GaussianBlur(rng.normal(size=(96, 96)).astype(np.float32), (0, 0), 2.5)
+    scene /= scene.std()
+    f = (np.arange(align.RINGS) + 0.5) * align.RING
+
+    def frames(noise, n=12):
+        return [scene + noise * rng.normal(size=scene.shape).astype(np.float32) for _ in range(n)]
+    little, much = align.signal_weight(frames(0.2)), align.signal_weight(frames(2.0))
+    assert little[f < 0.06].min() > 0.95 and little[f > 0.35].max() < 0.1, np.round(little, 2)
+    assert much[(f > 0.08) & (f < 0.2)].mean() < 0.6 * little[(f > 0.08) & (f < 0.2)].mean()
+    assert align.signal_weight(frames(0.2, 2)) is None
+    assert align.signal_weight([rng.normal(size=(96, 96)) for _ in range(12)]) is None      # nothing but noise
+
+    ref = np.mean(frames(2.0, 25), axis=0)
+    off = {}
+    for way, w in (("weighted", much), ("all scales", None)):
+        reg = align.Registrar(ref, weight=w)
+        off[way] = np.median([np.hypot(*(np.array(reg.shift(align.translate(x, dx, dy, border=cv2.BORDER_WRAP))[:2]) + (dx, dy)))
+                              for x in frames(2.0, 40) for dx, dy in (rng.integers(-3, 4, 2),)])
+    assert off["weighted"] < 0.8 * off["all scales"], off
+
+
 def test_the_channels_offset():
     g = _blurred_disc(1.5)
     r = cv2.warpAffine(g, np.float32([[1, 0, 1.4], [0, 1, -0.6]]), g.shape[::-1], flags=cv2.INTER_CUBIC)
