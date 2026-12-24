@@ -134,10 +134,12 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `session_health.md`, `capture_advice.md` | Cloud and gaps during the session; exposure advice for next time |
 | `contact_sheets/` | Thumbnails of every frame, by class |
 | `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine. The earthshine pictures are made only when the Moon's surface shows in the longest exposures; the log says which |
-| `hdr/corona_enhanced_*.jpg` | The corona's fine structure brought out |
+| `hdr/corona_enhanced_*.jpg` | The gentle enhanced look: the corona's fine structure brought out |
+| `hdr/corona_streamers_*.jpg` | The streamers look: stronger, evened out with distance, and only detail that stands above the noise |
 | `hdr/corona_linear_float32.tif` | The linear HDR data, for Siril or PixInsight |
 | `hdr/brightness_matching.jpg` | How much each exposure run was brightened or dimmed to match the others, for finding haze or a run that doesn't fit |
-| `hdr/contacts/` | The diamond rings and Baily's beads |
+| `hdr/contacts/` | The diamond rings and Baily's beads, photograph by photograph |
+| `hdr/diamond_ring_C2`, `diamond_ring_C3` (.tif, .jpg) | A finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments (`diamond_ring.md` says which) |
 | `ring/ring_natural.jpg`, `ring_enhanced.jpg`, `beads_C2.jpg`, `beads_C3.jpg` | An annular eclipse's ring of fire and beads |
 | `composite/phases_sky.jpg` | The phases along the Sun's real track across your sky |
 | `composite/phases_arc.jpg` | The phases on an arc around the centre |
@@ -276,11 +278,12 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | Setting | Default | What it does |
 |---|---|---|
 | `hdr.resolution` | `"full"` | Full: demosaiced, full detail. half: 2x2 superpixels, faster and less memory. Choices: `"full"`, `"half"`. |
-| `hdr.looks` | `["natural", "enhanced"]` | Corona pictures to make: natural (as seen) and/or enhanced (fine structure brought out). Choices: `["natural", "enhanced"]`, `["natural"]`, `["enhanced"]`. |
+| `hdr.looks` | `["natural", "enhanced", "streamers"]` | Corona pictures to make: natural (as seen), enhanced (gentle: fine structure brought out) and streamers (strong, and only detail that stands above the noise). Choices: `["natural", "enhanced", "streamers"]`, `["natural", "enhanced"]`, `["natural", "streamers"]`, `["natural"]`, `["enhanced"]`, `["streamers"]`. |
 | `hdr.moon` | `["black", "earthshine"]` | Moon in the corona pictures: black, and/or showing earthshine detail. Choices: `["black", "earthshine"]`, `["black"]`, `["earthshine"]`. |
 | `hdr.moon_disk` | `"moon"` | Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences). Choices: `"moon"`, `"sun"`, `"prominences"`. |
 | `hdr.outputs` | `{"tiff16": true, "jpeg": true, "float32": true}` | File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data). |
 | `hdr.contacts` | `true` | Also make diamond-ring and Baily's-beads pictures from the contact frames. |
+| `hdr.diamond_ring` | `true` | Also make a finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments. |
 | `hdr.crop` | `"auto"` | Auto: crop to the area with data. none: keep the full frame. Choices: `"auto"`, `"none"`. |
 | `hdr.min_cc` | `0.5` | Frames aligning worse than this correlation (0-1) are left out. |
 | `hdr.moon_tol_px` | `1.5` | Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out. |
@@ -309,10 +312,11 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.natural_local_contrast` | `1.5` | Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve). |
 | `hdr.natural_local_contrast_scale` | `0.15` | Natural look: the largest structures brought out (lunar radii). |
 | `hdr.natural_white_cap` | `3.5` | Natural look: the white point is the brightest pixels, but at most this many times the inner corona's brightest (1.05 to 1.3 lunar radii), so the chromosphere and prominences don't set the brightness of the whole picture. 0 = off. |
-| `hdr.enhanced_strength` | `1.0` | Enhanced look: how strongly fine structure is brought out. |
-| `hdr.enhanced_scales` | `[2, 6, 18]` | Enhanced look: structure sizes (pixels) brought out. |
-| `hdr.enhanced_saturation` | `0.5` | Enhanced look: colour saturation (0 = grey). |
-| `hdr.enhanced_denoise` | `0.001` | Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off. |
+| `hdr.enhanced_strength` | `1.0` | Gentle enhanced look: how strongly fine structure is brought out. |
+| `hdr.enhanced_scales` | `[2, 6, 18]` | Gentle enhanced look: structure sizes (pixels) brought out. |
+| `hdr.enhanced_saturation` | `0.5` | Gentle enhanced and streamers looks: colour saturation (0 = grey). |
+| `hdr.enhanced_denoise` | `0.001` | Gentle enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off. |
+| `hdr.streamers_strength` | `1.0` | Streamers look: how strongly the detail is shown (1 = as designed, 0.5 = half). |
 | `hdr.earthshine_runs` | `3` | The longest exposure runs used for the earthshine Moon. |
 | `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. |
 | `hdr.earthshine_check` | `true` | Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included. |
@@ -360,7 +364,9 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `composite.arc_radius` | `4.3` | Arc layout: distance of the suns from the centre, in Sun radii. |
 | `composite.labels` | `true` | Print the local time under each sun. |
 | `composite.stack_window_s` | `30` | Frames within this many seconds of each chosen time are stacked. |
-| `composite.max_frames` | `10` | ...at most this many (both x2.5 where frames are faint). |
+| `composite.max_frames` | `10` | ...at most this many. |
+| `composite.faint_window_s` | `90` | The same window for faint frames (thin cloud, short exposures), used when max_frames would leave a noisy picture. |
+| `composite.faint_max_frames` | `60` | ...and their largest number. As many are taken as bring the noise to 1 % of the Sun's brightness. |
 | `composite.sample_points` | `[0.12, 0.9]` | First and last phase as a fraction of the way from first contact to totality (and back). |
 | `composite.camera_utc_offset_hours` | `null` | Camera clock's UTC offset; only needed when there are no totality frames to set the clock. |
 | `composite.jpeg_quality` | `95` | JPEG quality (1-100). |
@@ -376,7 +382,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `timelapse.fps` | `24` | Video frames per second. |
 | `timelapse.partial_seconds` | `24` | Smooth version: video seconds for the partial phases (both sides together). |
 | `timelapse.totality_seconds` | `12` | Video seconds from shortly before second contact to shortly after third (totality, or the ring of fire). |
-| `timelapse.totality_pad_s` | `20` | Totality section starts and ends this many seconds of eclipse outside totality. |
+| `timelapse.totality_pad_s` | `20` | Annular eclipse: the ring's section starts and ends this many seconds of eclipse outside annularity. A total eclipse's section starts and ends with its photographs. |
 | `timelapse.realtime_partial_speed` | `60` | Realtime version: the partial phases run this many times faster than they happened. 1 shows the whole eclipse in real time (over two hours). |
 | `timelapse.realtime_pad_s` | `60` | Realtime version: real time starts this many seconds before second contact and ends as long after third. |
 | `timelapse.step_hold_frames` | `3` | Stepping version: video frames each short stack is shown. |
@@ -389,7 +395,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `timelapse.max_steps_per_burst` | `4` | A burst of partial-phase frames gives at most this many stacks. |
 | `timelapse.burst_gap_s` | `30` | Frames further apart than this many seconds start a new burst. |
 | `timelapse.sun_radius` | `0.18` | The Sun's radius as a fraction of the video's height. |
-| `timelapse.corona_fade` | `"auto"` | Auto: the corona fades out in a circle where it stops being complete all around. Or [from, to] in Sun radii, e.g. [2.3, 2.9]. |
+| `timelapse.corona_fade` | `"auto"` | Auto: the corona fades out where its data ends in each direction. Or a circle, [from, to] in Sun radii, e.g. [2.3, 2.9]. |
 | `timelapse.orientation` | `"zenith-fixed"` | Zenith-fixed: zenith up at mid-eclipse, held (sunspots don't turn). zenith: turning with the sky. north: celestial north up. camera: as shot. Choices: `"zenith-fixed"`, `"zenith"`, `"north"`, `"camera"`. |
 | `timelapse.colour` | `null` | Colour of the Sun's disc in the partial phases; empty = the composite's colour. Choices: `null`, `"orange"`, `"yellow"`, `"white"`. |
 | `timelapse.overlay` | `"time+phase"` | Text on the video: local time and phase, time only, or none. Choices: `"time+phase"`, `"time"`, `"none"`. |

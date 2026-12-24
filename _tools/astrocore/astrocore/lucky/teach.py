@@ -130,6 +130,8 @@ def align_to_stack(stack: np.ndarray, result: np.ndarray) -> tuple[np.ndarray, n
     orientation (not resized, turned or mirrored)."""
     import cv2
 
+    from ..phaseshift import phase_correlate
+
     from .imgutil import to_lum
     sl, rl = to_lum(stack), to_lum(result)
     h, w = sl.shape
@@ -162,7 +164,7 @@ def align_to_stack(stack: np.ndarray, result: np.ndarray) -> tuple[np.ndarray, n
     def band(x):
         return (cv2.GaussianBlur(x, (0, 0), 2.0) - cv2.GaussianBlur(x, (0, 0), 6.0)).astype(np.float32)
     win = cv2.createHanningWindow((rw, rh), cv2.CV_32F)
-    (dx, dy), _ = cv2.phaseCorrelate(band(np.ascontiguousarray(sl[box])) * win, band(rl) * win)
+    (dx, dy), _ = phase_correlate(band(np.ascontiguousarray(sl[box])) * win, band(rl) * win)
     if abs(dx) > MAX_SHIFT_PX or abs(dy) > MAX_SHIFT_PX:
         raise ValueError(f"the result is shifted by ({dx:.1f}, {dy:.1f}) px against the stack: is it this stack's?")
     m = np.float32([[1, 0, -dx], [0, 1, -dy]])

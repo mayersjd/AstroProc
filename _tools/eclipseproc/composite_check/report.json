@@ -1,0 +1,277 @@
+{
+  "status": "ok",
+  "eclipse_type": "total",
+  "centre": "corona",
+  "phases": [
+    {
+      "phase": 1,
+      "frames": [
+        "light_00048.CR2",
+        "light_00049.CR2"
+      ],
+      "camera_time": "2024-04-08T12:44:54",
+      "local_time": "2024-04-08T12:44:54",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_01_124454.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        331.94,
+        152.87,
+        121.88
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 407.8,
+      "clock_outlier": false
+    },
+    {
+      "phase": 2,
+      "frames": [
+        "light_00093.CR2",
+        "light_00092.CR2"
+      ],
+      "camera_time": "2024-04-08T12:59:34",
+      "local_time": "2024-04-08T12:59:34",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_02_125934.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        287.79,
+        147.6,
+        121.4
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 455.7,
+      "clock_outlier": false
+    },
+    {
+      "phase": 3,
+      "frames": [
+        "light_00137.CR2",
+        "light_00136.CR2",
+        "light_00138.CR2"
+      ],
+      "camera_time": "2024-04-08T13:14:24",
+      "local_time": "2024-04-08T13:14:24",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_03_131424.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        243.93,
+        142.8,
+        121.41
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 491.7,
+      "clock_outlier": false
+    },
+    {
+      "phase": 4,
+      "frames": [
+        "light_00181.CR2",
+        "light_00182.CR2",
+        "light_00180.CR2",
+        "light_00183.CR2"
+      ],
+      "camera_time": "2024-04-08T13:29:14",
+      "local_time": "2024-04-08T13:29:14",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_04_132914.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        200.11,
+        138.34,
+        121.34
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 102.7,
+      "clock_outlier": false
+    },
+    {
+      "phase": 5,
+      "frames": [
+        "light_00226.CR2",
+        "light_00225.CR2",
+        "light_00227.CR2",
+        "light_00224.CR2"
+      ],
+      "camera_time": "2024-04-08T13:43:54",
+      "local_time": "2024-04-08T13:43:54",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_05_134354.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        156.8,
+        134.2,
+        121.24
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 79.0,
+      "clock_outlier": false
+    },
+    {
+      "phase": 6,
+      "frames": [
+        "light_00270.CR2",
+        "light_00269.CR2",
+        "light_00271.CR2",
+        "light_00268.CR2"
+      ],
+      "camera_time": "2024-04-08T14:02:54",
+      "local_time": "2024-04-08T14:02:54",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_06_140254.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        100.98,
+        129.72,
+        121.12
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 77.3,
+      "clock_outlier": false
+    },
+    {
+      "phase": 7,
+      "frames": [
+        "light_00314.CR2",
+        "light_00315.CR2"
+      ],
+      "camera_time": "2024-04-08T14:17:54",
+      "local_time": "2024-04-08T14:17:54",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_07_141754.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        56.61,
+        126.73,
+        121.33
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 435.8,
+      "clock_outlier": false
+    },
+    {
+      "phase": 8,
+      "frames": [
+        "light_00359.CR2",
+        "light_00360.CR2",
+        "light_00358.CR2"
+      ],
+      "camera_time": "2024-04-08T14:32:44",
+      "local_time": "2024-04-08T14:32:44",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_08_143244.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        12.95,
+        124.43,
+        121.47
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 500.1,
+      "clock_outlier": false
+    },
+    {
+      "phase": 9,
+      "frames": [
+        "light_00404.CR2",
+        "light_00403.CR2",
+        "light_00405.CR2"
+      ],
+      "camera_time": "2024-04-08T14:47:44",
+      "local_time": "2024-04-08T14:47:44",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_09_144744.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        -31.87,
+        122.85,
+        122.09
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 489.7,
+      "clock_outlier": false
+    },
+    {
+      "phase": 10,
+      "frames": [
+        "light_00448.CR2",
+        "light_00449.CR2"
+      ],
+      "camera_time": "2024-04-08T15:02:34",
+      "local_time": "2024-04-08T15:02:34",
+      "file": "/tmp/tmpe0h1r0z_/session/composite/phases/phase_10_150234.tif",
+      "sun_px": [
+        129.0,
+        129.0,
+        114.42
+      ],
+      "moon_px": [
+        -76.6,
+        121.88,
+        123.03
+      ],
+      "moon_from": "fit",
+      "aligned_on_sun": true,
+      "lit_snr": 384.9,
+      "clock_outlier": false
+    }
+  ],
+  "sun_radius_px_full": 228.84,
+  "site": null,
+  "site_ignored": {
+    "lat": 25.7617,
+    "lon": -80.1918,
+    "type_at_site": "partial"
+  },
+  "clock": {},
+  "orientation": "camera",
+  "contacts_utc": {},
+  "greatest_eclipse": null,
+  "camera_angle": null,
+  "layouts": {
+    "arc": {
+      "radius_sun_radii": 4.3
+    }
+  },
+  "images": [
+    "/tmp/tmpe0h1r0z_/session/composite/phases_arc.tif",
+    "/tmp/tmpe0h1r0z_/session/composite/phases_arc.jpg"
+  ]
+}

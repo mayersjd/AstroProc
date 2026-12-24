@@ -131,11 +131,38 @@ def _ransac(pts, lit, want_inside: bool, r=None, r_range=None, tol=2.0, iters=50
             "span_deg": _arc_span(pts[inl], (cx, cy)), "mask": inl}
 
 
+def _sky_sample(lum: np.ndarray, l: np.ndarray, smooth: float) -> np.ndarray:
+    """The pixels of `l` (the smoothed picture) that show the sky: the frame's border, 5 % wide.
+
+    A calibrated frame is exactly 0 where the flat calls the pixel unusable (dark corners, the outside of an
+    image circle). Those pixels have no noise, and with more than half of the border like that its noise
+    read 0 (#1068). They are left out, with the pixels the smoothing mixes them into. When the image circle
+    lies wholly inside the frame, the sky is taken from the circle's own border, unless that is the disc
+    itself (a drawn picture with a sky of exactly 0)."""
+    h, w = l.shape
+    band = np.zeros((h, w), bool)
+    band[:h // 20] = band[-h // 20:] = True
+    band[:, :w // 20] = band[:, -w // 20:] = True
+    blank = cv2.morphologyEx((lum == 0).astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    if not blank[band].any():
+        return l[band]
+    k = 2 * int(math.ceil(3 * smooth)) + 1
+    good = cv2.dilate(blank, np.ones((k, k), np.uint8)) == 0
+    enough = 0.02 * band.sum()
+    if (band & good).sum() >= enough:
+        return l[band & good]
+    near = cv2.distanceTransform((blank == 0).astype(np.uint8), cv2.DIST_L2, 5) <= min(h, w) / 20
+    ring = l[near & good]
+    if ring.size >= enough and float(np.median(ring)) < 0.25 * float(np.percentile(l[good], 99.5)):
+        return ring
+    return l[band]
+
+
 def lit_region(lum: np.ndarray, smooth: float = 2.0, min_snr: float = 6.0, frac: float = 0.3) -> dict | None:
     """Threshold the lit disc/crescent; returns its mask and levels, or None."""
     l = cv2.GaussianBlur(lum.astype(np.float32), (0, 0), smooth) if smooth > 0 else lum.astype(np.float32)
     h, w = l.shape
-    border = np.concatenate([l[:h // 20].ravel(), l[-h // 20:].ravel(), l[:, :w // 20].ravel(), l[:, -w // 20:].ravel()])
+    border = _sky_sample(lum, l, smooth)
     bg = float(np.median(border))
     noise = float(1.4826 * np.median(np.abs(border - bg))) + 1e-12
     bright = l[l > bg + min_snr * noise]

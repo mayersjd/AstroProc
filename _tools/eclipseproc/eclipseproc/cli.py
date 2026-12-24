@@ -60,7 +60,7 @@ def tool_info() -> dict:
                        "(total, annular or partial) or a lunar eclipse: HDR corona, ring of fire or HDR Moon, "
                        "phase composites, timelapse videos. The gear comes from the shared gear file "
                        "(AstroProc's Gear tab) and is checked against the frames.",
-        "requires": ["astrocore >= 1.43.0 (next to eclipseproc in _tools)"],
+        "requires": ["astrocore >= 1.45.0 (next to eclipseproc in _tools)"],
         "input": {"kind": "folder", "contains": "camera raw files (CR2, CR3, NEF, ARW, DNG ...)"},
         "default_out": "<library>/_processed/Solar Eclipse/<YYYY-MM-DD>_processed-<YYYYMMDD-HHMM>_v<version>",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
@@ -153,13 +153,13 @@ def _settings(args) -> dict:
     return load_config(args.config, over)
 
 
-def _health(out: Path, rep: Reporter) -> dict:
+def _health(out: Path, rep: Reporter, corona: list[dict] | None = None) -> dict:
     """The session health report (astrocore.health): cloud from the Sun's brightness in the
-    partial phases, and gaps; session_health.md/.json beside the manifest. Only reports; returns
+    partial phases and, after the HDR stage, from the corona's in each run (corona), and gaps; session_health.md/.json beside the manifest. Only reports; returns
     its outputs."""
     from astrocore import health
     try:
-        h = health.eclipse_report(out, "eclipseproc", out.name.split("_processed")[0])
+        h = health.eclipse_report(out, "eclipseproc", out.name.split("_processed")[0], corona)
         if not h["session"].get("frames"):
             return {}
         paths = health.write(out, h)
@@ -265,7 +265,7 @@ def stage_hdr(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int
                        {"ring": str(out / "ring"), "images": imgs, "report": str(out / "ring" / "report.json"),
                         **_cover(imgs, "ring_natural")})
         return EXIT_OK, {"outputs": {"ring": str(out / "ring"), "images": imgs}}
-    from .hdr import run_hdr
+    from .hdr import corona_runs, run_hdr
 
     rep.stage_start("hdr", text="aligning, stacking and merging the totality frames")
     s = run_hdr(out, settings, reporter=rep)
@@ -277,7 +277,7 @@ def stage_hdr(root: Path, out: Path, settings: dict, rep: Reporter) -> tuple[int
     rep.stage_done({"frames": s["frames"], "alignment": s["alignment"].get("methods"),
                     "dynamic_range_stops": s["dynamic_range_stops"]},
                    {"hdr": str(out / "hdr"), "images": imgs, "report": str(out / "hdr" / "report.json"),
-                    **_cover(imgs, "corona_natural_black-moon")})
+                    **_health(out, rep, corona_runs(out, s)), **_cover(imgs, "corona_natural_black-moon")})
     return EXIT_OK, {"outputs": {"hdr": str(out / "hdr"), "images": imgs}}
 
 
