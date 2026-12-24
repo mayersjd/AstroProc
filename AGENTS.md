@@ -27,7 +27,7 @@ Everything is under `_tools/`, one folder per tool, each a Python package with i
 Other key files:
 - `_tools/VERSION`: the suite's version, which AstroProc's title bar and the release tags show. `_tools/CHANGELOG.md` says what each release brings; only a release's pull request writes in it.
 - `_tools/astro-pipeline-interface.md`: the contract every tool follows (commands, `info`, `--json` events, exit codes, review points, output layout, the shared gear and site files).
-- `_tools/ROADMAP.md`: what is planned and why. GitHub issues hold the state.
+- `_tools/ROADMAP.md`: what is planned and why. GitHub issues hold the state. Every pull request keeps it true (*Keeping the roadmap current*, below).
 - `setup.bat`, `setup.command` and `setup.sh` (top level): the one-click setup, which builds every tool's `.venv`.
 - `zensical.toml` (top level): the docs site, built from the repository's Markdown files by `_tools/docs/build_site.py` (CONTRIBUTING, *The docs site*).
 
@@ -42,7 +42,7 @@ Other key files:
    - The text has `**Results change:**` (which pictures or numbers, and the stage to run again from) or `Results are unchanged.`, except in astrogui's. A `major` one has `**Breaking change:**` (what stops working, and what to do), at 0.x too (CONTRIBUTING, *Labels*).
    - The maintainer runs `_tools/dev/bump.py` just before merging, which sets the versions and writes the CHANGELOGs; CI (`bump.py --verify`) fails a code change without a fragment.
    - The suite's own version is in `_tools/VERSION`, apart from every tool's (astrogui's included). Only a release's pull request sets it (`dev/bump.py --release`); `bump.py` adds the `+dev` after one. Don't edit it.
-   - Update the tool's README too, and `_tools/ROADMAP.md` if a planned item is done or changed.
+   - Update the tool's README too, and `_tools/ROADMAP.md` in the same pull request if a planned item is done or changed (*Keeping the roadmap current*, below).
    - The Markdown files are also the docs site: keep links relative, as on GitHub, and give a new page a line in the `nav` of `zensical.toml` (`dev/tests/test_docs_site.py` checks).
    - Citations of code the pull request adds are pinned to the branch's code commit. After each squash merge, re-pin them to `main` (`dev/refs.py --repin <commit> --key <keys>`). In a series, do it in the next pull request; after the last one, in a docs-only pull request (CONTRIBUTING, *Citations*). A stack merged with merge commits keeps its pins: nothing to move.
    - Docs follow CONTRIBUTING, *Writing docs*: no version history or capture history in guides, test claims as the test checks them, terms defined, commands for every system, plain sentences, and a citation for each claim of science or number, by key from the reference library in `_tools/docs/references/` (`[@fried1978]`; AstroProc's own claims cite the test and the code, pinned to a commit). `python _tools/dev/refs.py` numbers them and writes each page's `## References`; never number citations or edit that list by hand (CONTRIBUTING, *Citations*). A tool's methods page, `<tool>/HOW-IT-WORKS.md`, also gives each method's reason: the problem it solves, why this method, and the main alternatives, cited; a reason from AstroProc's results cites a test or synthetic run, never anyone's captures. `python _tools/dev/docs_audit.py` checks what a script can; don't add problems to its output.
@@ -54,6 +54,29 @@ Other key files:
 7. **Changes to the AstroProc window follow `_tools/docs/UI-STYLE-GUIDE.md`:** its colours (from `ui/common.py` only), helpers, icons, wording and checklist.
 8. **One change per pull request,** linked to its issue ("Closes #n"). Bugs found along the way get an issue of their own, and are fixed in the same pull request only when it's about them.
 9. **Credit outside data or methods in `DATA-CREDITS.md`,** after checking their licence.
+
+## Keeping the roadmap current
+
+`_tools/ROADMAP.md` goes stale when a pull request finishes an item and leaves its line behind. So the pull
+request that changes what is planned also changes the roadmap, never a later one.
+
+- **Before you open a pull request,** look for its lines: `git grep -n "#123" -- _tools/ROADMAP.md` with the
+  number of each issue it closes or works on, then read the tool's section, *Where to start* and the
+  *Ideas pool* for the same subject. Many ideas have no issue number, and some are listed twice.
+- **Item finished:** take its line out, also from *Where to start*. The changelog says that it is done, so never
+  write "done" on the roadmap. Something small left over goes under the section's *Later*.
+- **Item partly finished:** rewrite the line to say what works now and what is left. Check that against the code,
+  not against the old line.
+- **Idea agreed:** open its issue, put the number on the line and take the status word (*idea*, *ask*) off. An
+  agreed item with no line gets one.
+- **Idea turned down:** move it to *Not planned* with the reason.
+- **Bugs don't go on the roadmap.** They are issues only.
+- **In a stack,** each pull request takes out the lines of what it finishes itself.
+- **The choices are the maintainer's.** Don't mark an idea as agreed, turn one down or reorder *Where to start*
+  unless the maintainer decided it. Suggest it in the pull request instead.
+- **In the pull request's description,** name the roadmap lines you changed, or say that none needed it.
+- **If you find a stale line about something else,** say so in the pull request. Fix it there only when that pull
+  request is about docs.
 
 ## Privacy: nothing personal in the repository
 

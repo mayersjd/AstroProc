@@ -3,59 +3,64 @@
 What could come next for the suite and for each tool. Nothing here is promised or scheduled; each
 tool's `CHANGELOG.md` says what has been done.
 
-Status words: **queued** (agreed, waiting its turn), **idea** (suggested, not yet agreed), **ask**
-(needs a decision first). Ideas carry a tag, `idea (tier N, effort X)`. **Tier 1**: builds on
-measurements and code the tools already have; the first candidates to become *queued*. **Tier 2**: a
-good fit, but needs new data, a new view or a new module. **Tier 3**: hard, niche, or waiting on
-something. **Effort**: S (one pull request), M (a few), L (a new module).
+Status words: **idea** (suggested, not yet agreed) and **ask** (needs a decision first). A line with an
+issue number and no status word is agreed, and its issue says where it stands. Ideas carry a tag,
+`idea (tier N, effort X)`. **Tier 1**: builds on measurements and code the tools already have; the first
+candidates to be chosen. **Tier 2**: a good fit, but needs new data, a new view or a new module.
+**Tier 3**: hard, niche, or waiting on something. **Effort**: S (one pull request), M (a few), L (a new
+module).
 
 **This file and GitHub issues.** This file says *what and why*: direction, ideas not yet chosen, and
 what is not planned. GitHub Issues hold *state and discussion*: bugs, and each agreed item as one
 issue per pull request, closed by it ("Closes #n"). When an idea is chosen, open an enhancement issue
-for it (labels `enhancement` and the tool's name, with the scope in a few lines) and note the issue
-here; do not repeat the status in both places. See [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+for it (labels `enhancement` and the tool's name, with the scope in a few lines), put its number on the
+line here and take the status word off; do not repeat the status in both places. When it is done, take
+the line out. See [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 **Real data wanted.** Every tool is tested on synthetic data with known answers; real frames from
 cameras and telescopes the maintainer doesn't own are the most useful contribution, and several items
 below wait for them (comets, narrowband, smart telescopes, H-alpha Sun, the first real Moon and Sun
-captures). How to share them: #31.
+captures). How to share them: #31. Reports from macOS and Linux distributions other than Ubuntu are
+wanted too (#35).
 
 ## Where to start
 
 The current direction is a suite that is easy to try and to contribute to. Best first; each is described
 in the section named.
 
-1. **Presets** (*The whole suite*), now that the results gallery (#80), the compare view (#213) and files
-   opened inside the window (#81) are done.
-2. **Better deep-sky data handling**, from a comparison with other programs (2026-12): drizzle,
-   deconvolution and the frame browser (*deepskyproc*), then frame weights and more rejection methods.
+1. **The agreed items**: the lines below with an issue number and no status word. Some wait for data or
+   a computer the maintainer doesn't have, which makes them the best place to help: the first real comet
+   night (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
+   *eclipseproc*).
+2. **Fields and focal lengths combined** (*deepskyproc*), the tier 2 idea whose outline is settled: one
+   integrate stage with three modes. Two questions about it are still open there.
 
-After those, the tier 1 ideas first: a sample library that looks like real captures (#336, *Ideas pool*),
-the field-fill rating as a filter, and your horizon and several sites (*astroplan*). Each tier 1 idea has
-an issue.
+After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## The whole suite
 
+- **a check that the roadmap is kept up** (#1137). CI fails a pull request that closes an issue still
+  listed here.
+- **a printable quick start** (#138). The user guide with pictures of the window, a check that the docs
+  site prints well, and the site's font size.
 - **idea (tier 2, effort M): a Python interface for scripts.** A documented entry point over the
   commands (`astrocore.api`, with the `info` and `--json` events as its types), as Siril's Python
   scripting offers, so people can chain tools and their own steps without parsing output. The reverse of
   *plugins* in the *Ideas pool*: that is outside tools in AstroProc, this is AstroProc inside other
   code.
 - **idea (tier 3, effort S): signed macOS and Windows downloads.** The release downloads are unsigned, so
-  Windows warns and macOS needs the quarantine mark cleared by hand (see *Getting started*). Signing and
-  notarizing need paid developer certificates; an Intel macOS build needs a second runner.
+  Windows warns and macOS needs the quarantine mark cleared by hand
+  ([Installing AstroProc](docs/INSTALL.md#the-download) has the steps). Signing and notarizing need paid
+  developer certificates; an Intel macOS build needs a second runner.
 - **ask (effort M): default processing settings, by target, by gear setup, or both?** Suggestion: both,
   as layers, each overriding the one before: tool defaults, then your own defaults, then the **gear
   setup**, then the **target**, then the run's command line. Gear holds what depends on the equipment
   (noise reduction, star reduction, the stretch for short exposures); the target holds what is a matter
-  of taste for that object (saturation, how bright the sky is). Targets already have a per-folder
-  settings file (`cometproc.json`); the gear layer would sit in the gear file. Every `report.json`
+  of taste for that object (saturation, how bright the sky is). Today only cometproc has a settings file
+  per target folder (`cometproc.json`); the gear layer would sit in the gear file. Every `report.json`
   already lists the options a run used; it should also say which layer each came from, so a result can
-  be reproduced. A preset (above) is a saved set of options that a layer can point to; the **finishing
-  view** (see *AstroProc*) is where a preset for the finish would be made.
-- **gear and site files backed up before each save** (#29). The Gear and Site tabs
-  keep the last few copies of `astro_gear.json` and `astro_site.json` (dated, in a `_backup` folder
-  beside them), so a bad edit can be undone.
+  be reproduced. A layer could point to a finish preset (deepskyproc's `preset` command saves them); the
+  **finishing view** (see *AstroProc*) is where one would be made by eye.
 - **idea (tier 2, effort M): a library overview.** Which folders have never been processed, which were
   last processed by an older tool version (every run is stamped with its version), and a **Process what
   is new** button that queues them. Reads `_processed` and the catalogues; changes nothing.
@@ -64,19 +69,20 @@ an issue.
   a target into one archive file. Nothing is ever deleted by the tools.
 - **idea (tier 2, effort S-M): export for posting.** A JPEG sized for sharing plus a caption written from
   the run (gear, total exposure, dates, tool versions), with the site and any place left out by default.
-- **idea (tier 2, effort S-M): FITS output with plate-solve coordinates.** Linear stacks written as FITS
-  with the solved WCS in the header, so they open in Siril, PixInsight or GraXpert already placed on the
-  sky. First check what the tools write today.
+- **idea (tier 2, effort S): plate-solve coordinates in every linear file.** deepskyproc's finish writes the
+  solved WCS into `linear_calibrated.fits`, so Siril, PixInsight or GraXpert open it already placed on the
+  sky. The stacks (`stack.fits`, cometproc's too), the integration (`combined.fits`) and their XISF copies
+  don't have it yet.
 - **Later, for finished features:**
   - Optics history: rows for the lucky-imaging tools (the stack's measured blur and seeing per capture)
     and eclipseproc; the session health findings and the capture advice in each row; the drift's
     direction for elongation; a "since this date" marker when a setup was changed on purpose
-    (re-collimated, new spacer); the history feeding astroplan's site conditions and deepskyproc's
-    field flatness map (per stack since #329; across nights not yet).
+    (re-collimated, new spacer); the history feeding astroplan's site conditions; deepskyproc's field
+    flatness map followed across nights (each stack has its own today).
   - Capture advisor: the read noise for a night with no bias or dark at its ISO (from another night's
     bias, or the camera's published figure); a DSLR's best ISO from its read noise; the session health
     findings turned into advice; the lucky-imaging rules confirmed by planetproc's simulator; combined
-    planet results; the advice shown in AstroProc's Results tab.
+    planet results; the advice in the Results tab's summary (today it is a file that opens from there).
   - Bug-report bundle: a button for an older run's folder in the Results tab, the **Check setup**
     report in the zip, and the planner's `plan.json` and `session.json`.
   - Adjustable columns: reorder or hide columns, a "reset columns" menu entry.
@@ -102,22 +108,23 @@ an issue.
   frames (darks at the same temperature, gain and offset) and to warn when they do not match.
 - **idea (tier 2, effort M): optical-train spacing check.** Adapters, extension tubes, T-rings, filter
   wheels and the reducer's `backfocus_mm` add up to the real back focus. Warn in the Gear tab and in
-  astroplan when the sum is off the reducer's value (EdgeHD 146 mm, most refractor reducers 55 mm).
-  Needs the spacing parts as accessories first.
+  astroplan when the sum is off the value in the gear list (105 mm for the EdgeHD 8's reducer, 146 mm for
+  the larger EdgeHDs', 55 mm for most refractors'). Needs the spacing parts as accessories first.
 - **idea (tier 3, effort S): focusers and rotators** as accessories; a rotator matters for alt-az mounts
   and for astroplan's framing angle.
-- **idea (tier 3, effort M): Hyperstar and RASA.** f/2 systems do not fit the single focal-length factor
-  (they replace the secondary and change the aperture and obstruction). Give them their own accessory
-  kind or optic variant so field of view, sampling and exposure estimates come out right.
+- **idea (tier 3, effort M): Hyperstar.** It replaces a Schmidt-Cassegrain's secondary mirror, so the focal
+  length and the obstruction both change, and a single focal-length factor doesn't describe it. Give it its
+  own accessory kind or optic variant so field of view, sampling and exposure estimates come out right.
+  (RASA telescopes need nothing new: they are in the gear list as f/2 optics.)
 - **idea (tier 3, effort M): dedicated H-alpha solar scopes** (Lunt, Coronado) with their etalon
   (bandwidth, tuning, blocking filter) as one gear part, once solarproc handles H-alpha.
 - **Later, for finished features:**
-  - Trail report and healing: the trails marked on the inventory's contact sheets, `trails.jpg` shown in
-    AstroProc's Results tab, the session health report listing the frames with trails, curved or dashed
-    trails, and eclipseproc's and the lucky-imaging tools' frames searched too.
+  - Trail report and healing: the trails marked on the inventory's contact sheets, the session health
+    report listing the frames with trails, curved or dashed trails, and eclipseproc's and the lucky-imaging
+    tools' frames searched too.
   - Calibration check: the lights side for the lucky-imaging tools and eclipseproc (today only their
-    flat is checked), the spots marked on the contact sheets, a solar filter's rings told apart from dust
-    in a solar flat, and `calibration_check.jpg` shown in the Results tab.
+    flat is checked), the spots marked on the contact sheets, and a solar filter's rings told apart from
+    dust in a solar flat.
   - The limits of the trail search, the calibration check, the session health report and the capture
     advisor (`trails.MIN_Z`, `calcheck.DUST_DEPTH`, `astrocore.health`, `astrocore.advisor`) tuned on more
     real nights as they come in.
@@ -128,11 +135,11 @@ an issue.
   Rules over the finish report and the linear image: black point clipped, a gradient left, banding left,
   a colour cast in the sky, bloated stars. Each finding names the `finish.*` setting to change and offers
   a finish-only re-run. Same findings format as the session health report.
-- **idea (tier 2, effort M-L): finish like this reference.** planetproc's `fit` makes the finish follow
-  references from hand-processed pairs. For deep-sky: fit the existing `finish.*` options (stretch,
-  saturation, sky level, star colour amount, noise) to a hand-processed picture of the same target,
-  then finish new targets in that style, from statistics only: no generative recolouring, and the linear
-  data stay untouched.
+- **idea (tier 2, effort M-L): finish like this reference.** The `fit` commands of planetproc, solarproc
+  and lunarproc learn a finish from a picture processed by hand. For deep-sky: fit the existing `finish.*`
+  options (stretch, saturation, sky level, star colour amount, noise) to a hand-processed picture of the
+  same target, then finish new targets in that style, from statistics only: no generative recolouring, and
+  the linear data stay untouched.
 - **idea (tier 2, effort M): known objects in your picture** (also cometproc). After a plate solve, label
   known asteroids and comets (astroplan's JPL orbit lists, marked approximate), named stars, and more
   catalogues than NGC, IC and Messier (Sharpless, LDN, Barnard, Abell; each needs a licence check like
@@ -145,14 +152,15 @@ an issue.
     and combined as today, across optics groups (a 200 mm lens night with telescope nights);
   - **inset**: the widest field is the base, and deeper or sharper stacks are blended in where they cover
     it, brightness and gradients matched, with a soft edge;
-  - **mosaic**: panels registered on their overlaps, brightness and gradients matched, seams blended with multi-band blending (as APP does, so no seam is
-    left at any scale), and
-    the panels' flats checked for mismatch before blending.
+  - **mosaic**: panels registered on their overlaps, brightness and gradients matched, seams blended at
+    every scale, and the panels' flats checked for mismatch before blending.
 
   One stage rather than a separate tool, since the three share calibration, stacking, registration and
   matching. `astrocore.scales` (from planetproc's combining across image scales) resamples stacks by their
-  measured image scale and weights them detail size by detail size; `astrocore.mosaic` registers panels today. The mosaic planner is
-  in *astroplan*. **ask:** whether inset keeps the base's scale or resamples it finer, and the default mode.
+  measured image scale and weights them detail size by detail size; `astrocore.mosaic` registers panels,
+  matches their brightness and blends them in several bands, for the Sun's and Moon's close-ups today. The
+  mosaic planner is in *astroplan*. **ask:** whether inset keeps the base's scale or resamples it finer,
+  and the default mode.
 - **idea (tier 2, effort M): smart-telescope data (Seestar, DWARF and the like).** Registration already
   allows field rotation, the finish crops to the depth-aware field, and FITS subs are read. Missing: gear
   database entries for these instruments, their FITS header quirks, field-rotation edges checked on real
@@ -161,17 +169,14 @@ an issue.
   project file per target with a goal in hours; progress from what `_processed` holds; astroplan says
   when a target you started comes back into a good window. Hours per filter wait for the tools to read
   the filters.
-- **idea (tier 1, effort S): more rejection methods** (#204). Winsorized sigma clipping, linear-fit clipping
-  (for large stacks) and generalized extreme studentized deviate (ESD, for small ones), picked by frame
-  count when `stack.rejection` is `auto`. The stacks use leave-one-out sigma clipping with Student-t
-  limits today. In PixInsight, Siril and DeepSkyStacker.
 - **idea (tier 2, effort M): the lens's distortion in the plate solve.** Fit a SIP polynomial to the
   plate solve and write it with the WCS in the FITS output, for *fields and focal lengths combined* (one
   scale and mosaic) above, where panels share few stars. Aligning frames and nights already follows the
   distortion from their own stars. Siril 1.4 and APP do both.
-- **idea (tier 2, effort S-M): dark scaling.** Scale a master dark when the exposure or temperature does
-  not match, with the amp glow handled apart (PixInsight, DeepSkyStacker, Siril). Needs the camera's
-  temperature coefficient; pairs with *cooling and sensor mode* in *astrocore*.
+- **idea (tier 2, effort S): amp glow kept apart when a dark is scaled.** A dark of another exposure or
+  temperature is already scaled, and its dark current fitted to each light. Amp glow doesn't follow the
+  dark current, so it needs a part of its own. Pairs with *cooling and sensor mode* in *astrocore*, which
+  would choose a matching dark first.
 - **idea (tier 2, effort M): spectrophotometric colour (SPCC style).** Replace today's Gaia colour fit
   with one that uses the camera's sensitivity curve and the filter's passband from the gear file (plus
   an atmosphere term for low targets), so a narrow filter or a modified camera gets a true colour
@@ -181,29 +186,27 @@ an issue.
   a survey image of the same field (hips2fits, which astroplan already uses), so an extended nebula
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with
   its MARS survey data. Optional and cached; offline, the polynomial fit stays.
-- **idea (tier 1, effort S): more stretches** (#206). Generalized hyperbolic stretch (GHS) and a
-  colour-preserving arcsinh stretch as `finish.stretch` choices (Siril, PixInsight, Seti Astro Suite),
-  with the report naming the parameters.
 - **idea (tier 2, effort M): a noise map steering the noise reduction.** Two half-stacks give a noise
   map of the result (planetproc already does this); the finish then removes noise only where the signal
-  is weak, after the stretch and local contrast have changed it. This is what StarTools' Tracking does,
-  without tracking every edit. Results change; compare with a fixed-strength run on the synthetic
-  nights.
+  is weak, after the stretch and local contrast have changed it. Today the finish follows the sky's noise
+  in coarse blocks, for the noisier edges, and not the noise of each part of the target. This is what
+  StarTools' Tracking does, without tracking every edit. Results change; compare with a fixed-strength run
+  on the synthetic nights.
 - **idea (tier 2, effort M): dual-band colour-camera data.** Ha and OIII channels extracted from a
   colour camera shot through a dual-band filter (named in the gear file), a HOO or similar palette, and
   the stars' colour kept natural. Siril, APP and Seti Astro Suite do this. Testable on synthetic data,
   unlike full mono narrowband (*narrowband and mono cameras* in *astrocore*, which waits for real data).
 - **Later, for finished features:** the session health report's elongation direction (the inventory
-  measures no angle yet), a timeline chart (`session_health.jpg`), the findings shown in AstroProc's
-  Results tab, a roll-up of a planet night's captures and of combined results, and eclipseproc's drift
-  measured from the disc's centre.
+  measures no angle yet), a chart of the whole timeline (today only star size and temperature have one),
+  the findings in the Results tab's summary (today they are a file that opens from there), a roll-up of a
+  planet night's captures and of combined results, and eclipseproc's drift measured from the disc's centre.
 
 ## cometproc
 
 Every comet feature has been checked on synthetic nights only; crops of real frames of a bright star
 serve as regression data for telling a comet from a star.
 
-- **queued: the first real comet night.** (#309) A full run with ASTAP and internet (Horizons, Gaia): the first
+- **the first real comet night** (#309). A full run with ASTAP and internet (Horizons, Gaia): the first
   real check of locate, the sky checks, the science outputs, the tail tools and the light curve.
 - **idea (tier 2, effort S-M): more trailed stars told from a coma.** The check is set low so no comet is lost; trailed stars
   whose light across the trail is 0.34–0.45 of the average around them still pass (4 of 6 in synthetic
@@ -222,8 +225,11 @@ serve as regression data for telling a comet from a star.
 
 - **idea (tier 2, effort M): OPAL curves per filter** for mono cameras with colour or IR filters, and Mars's curve from a
   colour map rather than its bolometric albedo.
-- **idea (tier 2, effort S): the truth test's calibration grid** extended to finer r0 below 13 mm, for captures blurrier
-  than any point of today's grid.
+- **tests for two defaults** (#170): the share of frames kept and drizzle at the camera's own resolution. A
+  first simulated planet didn't settle either, so they stay judgements until a simulation matched to real
+  captures can.
+- **idea (tier 2, effort S): the truth test's calibration grid** extended below its smallest r0, 11 mm, for
+  captures blurrier than any point of today's grid.
 - **idea (tier 2, effort S-M): derotation's edges.** The axis of a round planet (Mars) is found from the
   stacks only, and its gibbous phase biases the disc's centre; Saturn's rings in front of the globe are
   turned with it. The ephemeris's pole angle and the camera's angle (where known), the terminator, and
@@ -240,7 +246,8 @@ serve as regression data for telling a comet from a star.
 - **idea (tier 2, effort M): show what's trustworthy.** In the index and report: the finest scale the data support for each
   result (the faithful finish's supported cut-off) and a map of where the noise wins, so "is this detail
   real?" has an answer on the page.
-- **idea (tier 2, effort S): the faithful finish as the default**, or both styles written side by side.
+- **idea (tier 2, effort S): the faithful finish as the default**, or both styles written side by side. It is
+  marked experimental today; the README says what would settle it.
 - **idea (tier 2, effort S-M): moons and shadows labelled.** Jupiter's moons and their shadow transits from the ephemeris, as
   an overlay; also a check of the image's orientation.
 - **idea (tier 2, effort M): derotation of the video frames before stacking,** so a long capture stacks
@@ -260,16 +267,11 @@ serve as regression data for telling a comet from a star.
 The 2024-04-08 total eclipse is the real-data check; lunar, annular and partial-only eclipses are
 synthetic only so far.
 
-- **more input formats** (#34). CR3, NEF and ARW raws checked on real frames (the reader recognises them); JPEG/TIFF-only sets; FITS from mono astro
-  cameras (often with a solar filter).
-- **queued: short lenses and small discs** (#318) (the Sun and Moon only tens of pixels across). The phase
-  composite, the HDR corona and the timelapse work with the Sun 60 px across; an annular eclipse at that size
-  is still to check.
-- **idea (tier 1, effort S): the timelapse's totality step split further** (part of #104) (`timelapse._totality_frames`, about 160 lines,
-  is one large `if`).
+- **more input formats** (#34). JPEG, TIFF and PNG-only sets and FITS or XISF frames from an astronomy camera
+  are read, checked on synthetic frames. Left: each of those, and CR3, NEF and ARW raws, tried on real frames.
 - **Later, for finished features:** the rest of its calibration on astrocore (masters per ISO, its own
-  calibrator) and its session finding (eclipse-specific); the real-time video's
-  Moon and beads for lunar eclipses' and short lenses' timelapses; the Moon's real limb in astroplan's contact times (#1017).
+  calibrator) and its session finding (eclipse-specific); the real-time video's Moon and beads for lunar
+  eclipses' and short lenses' timelapses.
 
 ## Sun and Moon: shared groundwork
 
@@ -283,11 +285,9 @@ synthetic only so far.
 The Sun through any solar filter, full disc or close-up, results in `_processed\Sun\<date>\…`. Checked
 on synthetic captures only so far.
 
-- **H-alpha and Ca-K** (#36). Separate stretches for the disc and the prominences (a limb mask, the
-  prominence layer from the same stack or a second, longer capture), colourised (or not) and an inverted
-  view; uneven H-alpha fields (the etalon's sweet spot) corrected with the flats.
-- **done: time-lapse across days** (#323). A session's time-lapse (timelapse_processed-*) and, across days, one
-  capture a day turned to the Sun's north, showing its rotation (rotation_processed-*).
+- **H-alpha and Ca-K** (#36). The disc and the prominences are stretched apart, coloured or grey, with an
+  inverted view and flats for an etalon's uneven field, checked on synthetic captures. Left: a check on a
+  real capture, and taking the prominences from a separate, longer capture.
 - **Later:** the Moon's disc masked on close-ups too when eclipse frames are processed.
 
 ## lunarproc
@@ -295,8 +295,6 @@ on synthetic captures only so far.
 The Moon, any phase, full disc or close-up, results in `_processed\Moon\<date>\…`. Checked on synthetic
 captures only so far.
 
-- **queued: labels.** (#325) The named features near the terminator from a small bundled catalogue, and an
-  optional labelled picture (the report gives the colongitude and libration to place them).
 - **idea (tier 3, effort M): a lunation sequence.** Captures from several nights aligned for libration and shown as the
   phases across a month.
 - **idea (tier 2, effort M): planning in astroplan.** When a chosen feature is on the terminator (colongitude), and the best
@@ -319,12 +317,13 @@ captures only so far.
   instead of the published magnitude law.
 - **Later, for finished features:** progress by stage with a Cancel button in the Planner's busy bar;
   tonight's Great Red Spot (the map's is older), the planets' moons, and maps for Pluto and the
-  asteroids (still a dot).
+  asteroids (still a dot); the Moon's real limb (`astrocore.lunarlimb`) in the eclipse plans' contact times.
 
 ## AstroProc (the GUI)
 
-- **idea (tier 2, effort M): a once-over of the settings screen.** Plain names, one line of help each, the common
-  settings first and the rest under "Advanced", presets where several settings are linked.
+- **idea (tier 2, effort M): a once-over of the settings screen.** Plain names, the common settings first and
+  the rest under "Advanced", and one choice where several settings are linked. (Every setting has a line of
+  help, a filter finds it, and changed ones are bold with a **Reset**.)
 - **idea (tier 2, effort S): default setup names from the imaging train.** A setup with no name gets one built
   from its parts (for example "SCT 2000 mm / L-Pro / reducer x0.63 / camera"), updated as parts change
   and editable by hand; a typed name is never overwritten. A rename must update the folder assignments
@@ -341,18 +340,18 @@ captures only so far.
   usable today: a tool's `info` doesn't say which settings depend on which. A `depends_on` in the
   settings `info` reports would let the Settings tab grey the row with the reason.
 - **idea (tier 2, effort L): a finishing view with live edits and finishing templates.** Pick a result,
-  change colour, contrast and sharpening with sliders while the picture updates live (from a reduced
-  copy of the linear stack, through the same finish code the tool uses), then save the settings as a
-  template (a *preset*) and apply it to other results. **Save** writes a full-resolution finish into a
-  new stamped folder, the original untouched. **ask:** which edits first, whether the preview must be
-  exact, and whether it starts with deep-sky only. For planets the same view could hold RegiStax-style
-  wavelet layer sliders over a stack.
+  change colour, contrast and sharpening with sliders while the picture updates live (from a reduced copy
+  of the linear stack, through the same finish code the tool uses), then save the settings as a finish
+  preset, which deepskyproc's runs can already use, and apply it to other results. **Save** writes a
+  full-resolution finish into a new stamped folder, the original untouched. **ask:** which edits first,
+  whether the preview must be exact, and whether it starts with deep-sky only. For planets the same view
+  could hold RegiStax-style wavelet layer sliders over a stack.
 - **idea (tier 2, effort S): a notice when a long run ends, and time estimates.** A desktop notification
-  when a queued run finishes, pauses for review or fails, and an estimate in the Queue from earlier runs
-  of the same tool on similar frame counts.
+  when a queued run finishes, pauses for review or fails (today AstroProc asks the system to flag its
+  window), and an estimate in the Queue from earlier runs of the same tool on similar frame counts.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
-  same bullets for the Results tab's gear warnings and the gear-check pause message; icons for the tabs
-  and buttons, a light theme; a search across all documents in the help.
+  same bullets for the Results tab's gear warnings and the gear-check pause message; a light theme; a
+  search across all documents in the help.
 
 ## Clean-up and optimization (whole suite)
 
@@ -365,33 +364,33 @@ item is its own pull request, with outputs checked byte for byte before and afte
   sharpness, background level) within a tolerance, so a change that passes the synthetic tests but hurts
   real results shows. **ask:** which frames, and where they may be stored.
 
+- **idea (tier 2, effort M): less memory for each stacking worker.** How many frames the deep-sky and comet
+  stacks work on at once is set by the free memory, and each worker process holds sums of its own. Threads
+  that share one set would let a computer with little free memory use more of its cores.
+
 ## Ideas pool
 
 One line each and not yet sorted: none is chosen. When one is picked, move it to its tool's section with
-a fuller description (and, when it becomes *queued*, its issue). A few may partly exist already.
+a fuller description (and, when it is agreed, its issue). A few may partly exist already.
 
 **Small (effort S)**
 
 - **idea (tier 2, effort S): an update notice** when `main` has moved on, with a button that pulls and runs
   setup, and a "What's new" page from the changelogs.
 - **idea (tier 2, effort S): a red night mode** for the window, for using the Planner at the telescope.
-- **idea (tier 1, effort S-M): a camera clock check** (#223): the EXIF times against the Sun's, Moon's or a planet's
-  measured position, warning when the clock is off and offering the offset (`--clock-offset`).
 - **idea (tier 2, effort S): printable shooting plans**, the eclipse and target plans as a one-page checklist or PDF.
 
 **Medium (effort M)**
 
 - **idea (tier 2, effort M): a calibration library manager**: master darks, flats and bias with age, ISO,
   temperature and where each was used, stale ones flagged; DSLR darks matched by the EXIF sensor temperature.
-- **idea (tier 2, effort M): annotated export**: the plate-solved picture with a coordinate grid, compass,
-  scale bar and title.
-- **idea (tier 2, effort M): an HDR core for deep-sky**: short subs blended into a burnt-out core (M 42's Trapezium).
 - **idea (tier 2, effort M): background extraction preview** with sample points to move by hand.
 - **idea (tier 2, effort M): an observing log**: a journal per night built from the runs (targets, gear,
   hours, conditions) and your notes, exportable.
 - **idea (tier 2, effort M): a collimation check** from a defocused star's rings.
 - **idea (tier 2, effort S-M): sensor history**: hot-pixel counts per camera over the years.
-- **idea (tier 2, effort S-M): a seeing log for planets**: the measured r0 per capture over nights.
+- **idea (tier 2, effort S-M): a seeing log for planets**: the seeing measured in each capture (in its
+  `report.json` today) over nights.
 - **idea (tier 2, effort M): a library tidy helper**: folder names that match the naming rules suggested
   with a preview; nothing moves without confirmation.
 - **idea (tier 2, effort M): prepare for a trip**: sky images, ephemerides, maps and orbit lists fetched
@@ -406,15 +405,16 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
   16-bit wide-gamut TIFFs.
 - **idea (tier 2, effort S-M): print and wallpaper export**: sized for a print at a chosen DPI with output
   sharpening, and phone and desktop crops.
-- **idea (tier 2, effort M): accessibility**: colour-blind-safe palettes and screen-reader labels.
+- **idea (tier 2, effort M): accessibility**: colour-blind-safe palettes, and screen-reader labels beyond the
+  icon buttons, which have them.
 
 **Large (effort L)**
 
 - **idea (tier 3, effort L): a wide-field and nightscape tool**: Milky Way landscapes with the sky and
   foreground stacked apart, star trails and timelapse frames.
 - **idea (tier 3, effort M-L): meteor detection** in wide-field sequences (builds on the trail search, `astrocore.trails`).
-- **idea (tier 3, effort L): planet maps**: cylindrical maps of Jupiter and Mars from derotated captures, and
-  turning globes (from planetproc's derotation).
+- **idea (tier 3, effort L): planet maps**: cylindrical maps of Jupiter from derotated captures, and turning
+  globes. (`planetproc nights` draws Mars's map.)
 - **idea (tier 3, effort M-L): science extras**: sunspot tracking across days (the Sun's rotation), lunar
   crater depths from shadow lengths, exoplanet transits, double-star measurement.
 - **idea (tier 3, effort L): a spectroscopy tool**: star spectra from a slitless grating, calibrated in
@@ -445,7 +445,9 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 **Code and project**
 
 - **idea (tier 2, effort M): type checking** (pyright or mypy), one tool at a time.
-- **idea (tier 2, effort S-M): coverage reports and fuzz tests** for the file readers.
+- **idea (tier 2, effort S-M): coverage in CI, and fuzz tests** for the file readers. The release audit
+  measures coverage (`dev/audit_measure.py --coverage`), and damaged and cut-short files have tests; random
+  ones don't.
 - **idea (tier 2, effort M): speed benchmarks** that flag a slower stack or finish.
 - **idea (tier 2, effort M): screenshot tests of the window**: each tab at a few sizes and UI scales, against
   saved pictures.
@@ -456,15 +458,6 @@ a fuller description (and, when it becomes *queued*, its issue). A few may partl
 - **idea (tier 2, effort M): synthetic nights beyond deep-sky.** `dev/synthetic_night.py` makes deep-sky
   nights for any gear with known answers ([docs/SYNTHETIC-NIGHT.md](docs/SYNTHETIC-NIGHT.md)); the same for
   planet videos, the Sun and Moon, and comets would let contributors test those tools on gear nobody owns.
-- **idea (tier 1, effort M): a sample library that looks like real captures, made on first use** (#336).
-  Today's frames are tiny (the Sun and Moon 200 x 240 pixels), Jupiter is two stripes, the Moon has scattered
-  rings and a hard terminator, the Sun is blotchy noise with two dots, and the nebula is a few blobs. Draw the
-  Moon and Jupiter from astroplan's bundled maps at the date's phase, libration and central meridian; give the
-  Sun limb darkening, granulation, faculae and sunspots with a penumbra; use Gaia's stars through the gear's
-  PSF and a nebula with real structure; bigger frames with real seeing, noise and gradients, keeping every
-  known answer the tests use. The library is no longer committed: `run_samples.py`, `compare_runs.py samples`
-  and the window's sample run make it when it isn't there, from fixed seeds, so every computer makes the same
-  one. The user guide's pictures are remade from it.
 
 ## Not planned
 
@@ -482,7 +475,9 @@ Outside what the suite is:
 - **Storage and NAS handoff, field-drive space alerts**: the operating system's sync tools do this.
 - **Online sharing of sites and recipes** (a community database): needs hosting, moderation and privacy
   care. Several local sites and exported presets share by file.
-- **Phone-camera horizon mapper**: a separate mobile app. The horizon import in *astroplan* takes standard
-  horizon files instead.
+- **Phone-camera horizon mapper**: a separate mobile app. AstroProc's Site tab reads other programs' horizon
+  files instead.
+- **A camera clock check from the Sun's, Moon's or a planet's position** (#223): a measured position can't
+  tell a wrong clock from the mount's pointing. An eclipse's contact times can, and eclipseproc uses them.
 - **A vision model grading stretches**: the finishes are measured, and planetproc's truth test checks them
   against a known answer; a model's opinion adds nothing testable.
