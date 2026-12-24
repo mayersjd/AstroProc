@@ -979,11 +979,12 @@ def _totality_frames(H, W, cal, cam, centre, contact, contacts, etype, hs, r_out
 
 
 def _segment(centre_steps, contacts, t_mid, tot_seq, ts):
-    """The totality (or annularity) segment's start and end: the contacts padded, widened to
-    cover every totality frame and centre step."""
+    """The totality (or annularity) segment's start and end: the contacts, widened to cover every totality
+    frame and centre step. An annular eclipse's are padded by timelapse.totality_pad_s: its Moon is drawn along
+    its path there. A total eclipse has only its photographs to show, so nothing is added (#1013)."""
     if contacts.get("C2") and contacts.get("C3"):
-        seg_t0 = contacts["C2"] - dt.timedelta(seconds=float(ts["totality_pad_s"]))
-        seg_t1 = contacts["C3"] + dt.timedelta(seconds=float(ts["totality_pad_s"]))
+        pad = dt.timedelta(seconds=float(ts["totality_pad_s"]) if centre_steps else 0.0)
+        seg_t0, seg_t1 = contacts["C2"] - pad, contacts["C3"] + pad
     elif tot_seq:
         seg_t0, seg_t1 = tot_seq[0]["t"], tot_seq[-1]["t"]
     elif centre_steps:
@@ -1022,16 +1023,41 @@ def _annular_frames(centre_steps, seg_t0, seg_t1, n):
     return out_
 
 
+CONTACT_HOLD_S = 2.0         # the longest a contact photograph is shown from its own time: the beads change in a second
+
+
+def _photos_at(t, tot_seq, times) -> tuple[int, int, float] | None:
+    """The totality photographs to show at time t: (one, the next, the next one's weight), cross-faded. A contact
+    photograph (diamond ring, beads) is shown only within CONTACT_HOLD_S of its own time, and fades out over
+    that; None when nothing may be shown then."""
+    a, b, w = _either_side(times, t)
+    past = {k: abs((times[k] - t).total_seconds()) / CONTACT_HOLD_S for k in (a, b)}
+    brief = {k for k in (a, b) if tot_seq[k]["kind"] == "contact"}
+    if not brief or (past[a] + past[b] <= 2 and max(past.values()) <= 1):
+        return a, b, w
+    if a in brief and b in brief:
+        k = min((a, b), key=past.get)
+        return (k, k, 0.0) if past[k] <= 1 else None
+    k, other = (a, b) if a in brief else (b, a)              # one of them only: it fades over the hold
+    f = min(past[k], 1.0)
+    return (k, other, f) if k == a else (other, k, 1.0 - f)
+
+
 def _totality_frame(t, tot_seq, times, still, contacts, steps, near_s):
     """One totality-segment entry at time t: a cross-fade of the real frames, the still, or the
     nearest partial stack; None when there is nothing to show."""
     if tot_seq:
         j = int(np.argmin([abs((tt - t).total_seconds()) for tt in times]))
         gap = abs((times[j] - t).total_seconds())
+        shown = None
         if gap <= near_s or still is None:
             # cross-fade between the frames either side: the Moon moves about a
             # pixel between them, so no hold-then-jump between exposure runs
-            a, b, w = _either_side(times, t)
+            shown = _photos_at(t, tot_seq, times)
+            if shown is None and still is None:
+                return None
+        if shown is not None:
+            a, b, w = shown
             near = tot_seq[a] if w < 0.5 else tot_seq[b]
             return (t, "real_tot", {"a": tot_seq[a], "b": tot_seq[b], "w": w, "kind": near["kind"],
                                     "photo_t": near["t"]})
