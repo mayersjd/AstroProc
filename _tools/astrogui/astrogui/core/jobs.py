@@ -33,6 +33,12 @@ def now_iso() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
 
 
+def new_id() -> str:
+    """A run's id: the time it was made, and 12 random digits. The queue finds a run by its id, and the id names
+    the folder of its settings and log, so two runs made in the same second must not share one (#1110)."""
+    return dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:12]
+
+
 @dataclass
 class Job:
     tool: str
@@ -53,7 +59,7 @@ class Job:
     env: dict = field(default_factory=dict)       # extra environment for the tool (the sample run's gear and site files)
     before: list = field(default_factory=list)    # commands run first, in the tool's folder (the sample run makes
     #                                               its frames, #336); the run starts only if they succeed
-    id: str = field(default_factory=lambda: dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4])
+    id: str = field(default_factory=new_id)
     status: str = STATUS_QUEUED
     exit_code: int | None = None
     created: str = field(default_factory=now_iso)

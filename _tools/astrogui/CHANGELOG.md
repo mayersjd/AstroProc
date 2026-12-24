@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.46.3
+
+- **Fix** ([#1110](https://github.com/mayersjd/AstroProc/issues/1110)): two runs made in the same second can no longer
+get the same id. It happened once in 65,536 such pairs; the queue then took one run for the other, and both wrote their
+log to one folder. Runs already in the queue keep their ids.
+
 ## 1.46.2
 
 - The Results tab's gear details and the Gear tab's cameras seen in your runs read the gear check's one layout that
