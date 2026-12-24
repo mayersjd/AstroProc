@@ -6,6 +6,18 @@
 - **New** ([#1075](https://github.com/mayersjd/AstroProc/issues/1075)): an eclipse's session health report can take the corona's brightness in each exposure run of totality (`health.eclipse_report(corona=...)`), and names thin cloud there. Without it, the report says that it looked at the partial phases only. Results are unchanged.
 - **New** ([#1076](https://github.com/mayersjd/AstroProc/issues/1076)): `phaseshift.phase_correlate`, the shift between two pictures without OpenCV's half-pixel error. `cv2.phaseCorrelate` is 0.5 px off along each axis whose padded length is odd, even for a picture against itself. **Results change:** planetproc's `teach` step, where a result compared with its stack could be placed 0.5 px off. Run the step again.
 
+## 1.44.1
+
+- **Fix** ([#1055](https://github.com/mayersjd/AstroProc/issues/1055)): the lucky stacker measures each frame's shifts
+on the scales where the frame shows the target, not on those that hold only noise. Noise no longer lines up from frame
+to frame, so more of it averages out, less of the sensor's fixed pattern is left when the planet drifts, and the stack's
+noise image holds all of the noise that is left. **Results change:** planetproc's, solarproc's and lunarproc's stacks
+and the pictures made from them: soft, noisy captures come out less grainy; sharp, clean ones hardly change. Run again
+from the process stage.
+- **Fix** ([#1056](https://github.com/mayersjd/AstroProc/issues/1056)): the capture advice judges planetproc's focal
+ratio by the seeing itself. It took a wider number, so it said too often that the seeing set the detail, and named too
+small a focal ratio. **Results change:** planetproc's capture advice. Run again from the process stage.
+
 ## 1.44.0
 
 - **Faster calibration and stacking** ([#1079](https://github.com/mayersjd/AstroProc/issues/1079)): finding a light
