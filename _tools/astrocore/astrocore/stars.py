@@ -15,6 +15,8 @@ from collections import Counter
 import numpy as np
 from scipy import ndimage
 
+from .median import median_filter
+
 FWHM_PER_SIGMA = 2.0 * math.sqrt(2.0 * math.log(2.0))
 
 
@@ -210,7 +212,7 @@ def detect(img: np.ndarray, sigma: float = 5.0, max_stars: int = 300, saturation
     # Detect on a 3x3 median (hot pixels and cosmic rays vanish), smoothed by a
     # Gaussian. Smoothing correlates the noise, so its level is computed, not measured:
     # white noise through a Gaussian of sigma s keeps 1 / (2 sqrt(pi) s) of its std.
-    det = ndimage.median_filter(res, size=3)
+    det = median_filter(res, 3)
     sm = ndimage.gaussian_filter(det, 1.0)
     noise_s = noise * 0.282 * 1.2          # x1.2: the median filter's own noise (approx.)
     empty = {k: np.zeros(0) for k in ("x", "y", "flux", "peak", "fwhm", "elong")}

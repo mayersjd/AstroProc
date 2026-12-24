@@ -33,6 +33,23 @@ def to_lum(img):
     return (0.114 * img[..., 0] + 0.587 * img[..., 1] + 0.299 * img[..., 2]).astype(np.float32)
 
 
+def grey(img):
+    """A colour (BGR) picture in grey, as OpenCV makes it. One that is a turned view of another (an upright video's
+    frame, sources.VideoSource) is made grey as it lies in memory and only then turned: a third of the bytes."""
+    rows, cols = img.strides[:2]
+    if rows > 0 and cols > 0 and rows >= cols:
+        return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    flip_rows, flip_cols = rows < 0, cols < 0
+    img = img[::-1 if flip_rows else 1, ::-1 if flip_cols else 1]
+    if abs(rows) < abs(cols):
+        out = cv2.transpose(cv2.cvtColor(img.transpose(1, 0, 2), cv2.COLOR_BGR2GRAY))
+    else:
+        out = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    if flip_rows or flip_cols:
+        out = cv2.flip(out, -1 if flip_rows and flip_cols else (0 if flip_rows else 1))
+    return out
+
+
 def robust_bg_noise(a):
     """Median and MAD-sigma of an array (subsampled for speed)."""
     v = a.ravel()

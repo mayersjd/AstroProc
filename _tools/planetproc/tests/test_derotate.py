@@ -321,3 +321,55 @@ def test_run_writes_a_derotated_result_and_a_timelapse():
         assert r.returncode == 0 and len(sorted(out.glob("combined_0300-0330_derotated_processed-*"))) == 1
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_a_cut_combined_result_gives_way_to_its_captures():
+    """The rotation limit left more than a tenth of the good frames out of a night's combined result: its
+    captures are derotated instead, however little the planet turned. A result that lost none, or a few, stays."""
+    recs = [({"id": i, "planet": "Jupiter", "start_utc": "2026-01-10T03:00:00Z", "duration_s": 30, "output": f"/x/{i}"},
+             {"status": "ok", "linear": {"stack": "s.tif"}}) for i in ("a", "b")]
+    pooled = {"id": "ab", "members": ["a", "b"], "start_utc": "2026-01-10T03:00:00Z", "duration_s": 200}
+
+    def of(inside, status="ok"):
+        rot = {} if inside is None else {"frames_in_window": inside}
+        res = {"status": status, "linear": {"stack": "s.tif"}, "stack": {"frames_valid": 1000, "rotation": rot}}
+        units, cut = derotate.units(recs, [(pooled, res, None)])
+        return [r["id"] for r, _res in units], cut
+    assert of(None) == (["ab"], set()) and of(950) == (["ab"], set())
+    assert of(600) == (["a", "b"], {"a", "b"}) and of(600, "nothing") == (["a", "b"], {"a", "b"})
+
+    cfg = config.load_config()                       # 3 degrees: less than one blur of 6 px at the disc's centre
+    for cut, wanted in ((set(), False), ({"t0.0"}, False), ({"t0.0", "other"}, False), (None, True)):
+        st = [dict(s, sigma=6.0) for s in _night(70.0, 3.0, 0.935, (-3.0, 0.0))]
+        cut = {s["rec"]["id"] for s in st} if cut is None else cut
+        assert (derotate.choose(st, cfg, cut)[0] is not None) is wanted, cut
+
+
+def test_run_derotates_what_the_rotation_limit_left_out():
+    """Three captures within 3 minutes: the planet turns less than one blur, but more than the combined result
+    allows, so that one leaves frames out and the derotated result holds all three captures. With a
+    limit that lets every frame in, there is none."""
+    import test_combine as TC
+    tmp = Path(tempfile.mkdtemp(prefix="planetproc_cut_"))
+    try:
+        lib = tmp / "Astrophotography"
+        for m in (0, 1, 3):
+            _capture(lib / "Jupiter" / "2026-01-10", f"030{m}", alpha=m * 360.0 / (JUPITER_H * 60))
+        r, _ev = TC._run("run", "--root", lib, "--json")
+        assert r.returncode == 0, r.stderr[-2000:]
+        out = lib / "_processed" / "Jupiter" / "2026-01-10"
+        pooled = json.loads(next(out.glob("combined_0300-0303_processed-*/report.json")).read_text())
+        used = [c["frames_used"] for c in pooled["combined"]["captures"]]
+        assert min(used) == 0 < max(used), used
+        rep = json.loads(next(out.glob("combined_0300-0303_derotated_processed-*/report.json")).read_text())
+        assert rep["status"] == "ok" and len(rep["members"]) == 3, (rep.get("reason"), rep.get("members"))
+        dr = rep["derotated"]
+        assert abs((dr["pole_deg"] - 70.0 + 180) % 360 - 180) < 8, dr
+        assert max(abs(math.radians(s["turn_deg"])) for s in dr["stacks"]) * dr["globe_px"] / 2 < dr["blur_sigma_px"], dr
+        assert rep["timelapse"]["frames"] == 0
+        r, _ev = TC._run("process", "--root", lib, "--json", "--set", "combine.max_rotation_blur=3")
+        assert r.returncode == 0, r.stderr[-2000:]
+        assert len(list(out.glob("combined_0300-0303_processed-*"))) == 2
+        assert len(list(out.glob("combined_0300-0303_derotated_processed-*"))) == 1
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
