@@ -21,6 +21,9 @@ from astrocore.lucky import synthetic  # noqa: E402
 from lunarproc import finish as F  # noqa: E402
 from lunarproc.config import DEFAULTS, describe_settings, load_config  # noqa: E402
 
+sys.path.insert(0, str(HERE.parents[1] / "sample_data"))
+from run_samples import python_for  # noqa: E402
+
 
 def _fc(**kw):
     fc = copy.deepcopy(DEFAULTS["finish"])
@@ -173,8 +176,8 @@ def test_list_on_an_empty_library_says_what_it_looks_for(tmp_path):
 def sample_ser(tmp_path_factory) -> Path:
     """The sample library's capture, made for these tests: the library isn't kept in the repository (#336)."""
     lib = tmp_path_factory.mktemp("sample") / "library"
-    subprocess.run([sys.executable, str(HERE.parents[1] / "sample_data" / "make_sample_data.py"), "--out", str(lib),
-                    "--only", "moon"], check=True, capture_output=True)
+    subprocess.run([python_for("deepskyproc"), str(HERE.parents[1] / "sample_data" / "make_sample_data.py"),
+                    "--out", str(lib), "--only", "moon"], check=True, capture_output=True)
     return lib / "Moon/2026-05-26/moon_0200.ser"
 
 

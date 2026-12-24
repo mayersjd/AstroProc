@@ -13,6 +13,7 @@ run paused for review. The Qt part prints SKIP when PySide6 isn't installed.
 import csv
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -116,19 +117,32 @@ check(not by["IMG_0000.CR2"].accepted and by["IMG_0000.CR2"].by_hand, "rejecting
 check(by["IMG_0002.CR2"].accepted and not by["IMG_0002.CR2"].by_hand, "Tool's choice puts back what the tool decided")
 
 # ---------------------------------------------------------------- the tools honour it (astrocore's own readers)
-sys.path.insert(0, str(HERE.parent.parent / "astrocore"))
-try:
-    from astrocore.calibrate import _group_lights
-    from astrocore.inventory import load_overrides
-except ImportError as e:
-    print(f"SKIP: astrocore can't be imported here ({e}): the re-run part isn't checked")
+# in deepskyproc's own Python where the tools are set up: AstroProc's has no scipy, which astrocore needs
+READ = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from astrocore.calibrate import _group_lights
+from astrocore.inventory import load_overrides
+run = Path(sys.argv[2])
+print(json.dumps([load_overrides(run / "manifest.csv"),
+                  sorted({Path(p).name for p in _group_lights(run, "300mm_ISO800_60s")})]))
+"""
+sys.path.insert(0, str(HERE.parent.parent / "sample_data"))
+from run_samples import python_for  # noqa: E402
+
+got = subprocess.run([python_for("deepskyproc"), "-c", READ, str(HERE.parent.parent / "astrocore"), str(run)],
+                     capture_output=True, text=True, encoding="utf-8")
+if "ModuleNotFoundError" in got.stderr:
+    print(f"SKIP: astrocore can't be imported here ({got.stderr.strip().splitlines()[-1]}): the re-run part isn't checked")
+elif got.returncode:
+    check(False, f"astrocore reads the manifest ({got.stderr.strip()[-400:]})")
 else:
-    over = load_overrides(m)
+    over, used = json.loads(got.stdout.strip().splitlines()[-1])
     check(over == {path_of("IMG_0000.CR2"): "reject", path_of("IMG_0001.CR2"): "light"},
           f"a new run of the night keeps the classes set here, and only those ({over})")
-    used = {Path(p).name for p in _group_lights(run, "300mm_ISO800_60s")}
-    check(used == {"IMG_0001.CR2", "IMG_0002.CR2", "IMG_0003.CR2", "IMG_0004.CR2"},
-          f"the calibrate and stack stages use the accepted frames: {sorted(used)}")
+    check(used == ["IMG_0001.CR2", "IMG_0002.CR2", "IMG_0003.CR2", "IMG_0004.CR2"],
+          f"the calibrate and stack stages use the accepted frames: {used}")
 
 # ---------------------------------------------------------------- the dialog (real Qt)
 try:

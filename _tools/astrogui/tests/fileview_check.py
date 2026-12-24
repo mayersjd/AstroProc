@@ -14,6 +14,7 @@ prints SKIP when PySide6 isn't installed, the TIFF and FITS parts when numpy or 
 import json
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -148,7 +149,6 @@ if QApplication is not None:
     files = [d / n for n in ("final.png", "report.json", "manifest.csv", "notes.md", "run.log", "index.html")]
     if np is not None:
         files += [d / "noise.npy", d / "jupiter.ser"]
-        import cv2 as _cv2  # noqa: F401  (only to write the TIFFs; skipped without it)
     for f in files:
         viewer.open_file(f, [str(d / "final.png"), str(d / "preview.jpg")])
     viewer.show()
@@ -207,17 +207,20 @@ if QApplication is not None:
     writing["on"] = False
 
     if np is not None:
-        try:
-            import cv2
-            a16 = (a * 65535).astype(np.uint16)
-            cv2.imwrite(str(d / "stack16.tif"), a16)
-            cv2.imwrite(str(d / "stack32.tif"), a)
+        np.save(d / "tiff_src.npy", a)            # OpenCV writes the TIFFs: AstroProc's own Python doesn't have it
+        sys.path.insert(0, str(HERE.parent.parent / "sample_data"))
+        from run_samples import python_for
+        write = ("import sys, cv2, numpy as np; d = sys.argv[1]; a = np.load(d + '/tiff_src.npy'); "
+                 "cv2.imwrite(d + '/stack16.tif', (a * 65535).astype(np.uint16)); cv2.imwrite(d + '/stack32.tif', a)")
+        got = subprocess.run([python_for("deepskyproc"), "-c", write, str(d)], capture_output=True, text=True)
+        if "ModuleNotFoundError" in got.stderr:
+            print("SKIP: OpenCV isn't installed (it writes the TIFFs here)")
+        else:
+            check(got.returncode == 0, f"the TIFFs are written {got.stderr[-300:]}")
             for name in ("stack16.tif", "stack32.tif"):
                 t = viewer.open_file(d / name)
                 check(t.item.pixmap().width() == 60 and "stretched" in t.lab.text(),
                       f"a {name[5:7]}-bit TIFF shows stretched for display")
-        except ImportError:
-            print("SKIP: OpenCV isn't installed (it writes the TIFFs here)")
     if fits is not None and np is not None:
         t = viewer.open_file(d / "compressed.fits")
         check(t.item.pixmap().width() == 60 and "SCI" in t.header.toPlainText() and not t.header.isHidden(),
