@@ -99,7 +99,8 @@ DEFAULTS: dict = {
         "max_turn_deg": 30.0,          # stacks whose planet turned more than this from the target's time are left
                                        # out of the derotated result (Jupiter: 50 min; Mars: 2 h)
         "min_turn_blur": 1.0,          # ...and none is written when no stack turned more than this many blurs
-                                       # (sigma) at the disc's centre (the other combined results cover it)
+                                       # (sigma) at the disc's centre, unless the rotation made the combined
+                                       # result leave frames out (otherwise that result covers it)
         "residual": 0.1,               # what derotation leaves of a turn (the globe's shape, the period, the
                                        # axis), counted as a blur against a stack's fine detail
         "timelapse": True,             # also a rotation timelapse (timelapse.gif, timelapse/frame_NNN.png)

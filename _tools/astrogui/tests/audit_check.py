@@ -281,7 +281,9 @@ src.status, src.error, src.argv = "failed", "boom", ["x"]
 again = q.retry(src, start=False)
 check((again.gear_setup, again.site_name, again.title_of_command, again.options, again.workers)
       == ("Sample planet", "Dark", "Plan a night", {"--designation": "M1"}, 2) and again.status == "queued"
-      and not again.error and again.id != src.id, "Run again keeps the gear setup, site and every other choice")
+      and not again.error and again.id != src.id, "Run again keeps the gear setup, site and every other choice, under an id of its own "
+      f"({again.gear_setup}, {again.site_name}, {again.title_of_command}, {again.options}, {again.workers}; "
+      f"{again.status}, error {again.error!r}; {src.id} -> {again.id})")
 q.jobs.remove(again)
 # Clear finished keeps a run paused for review, and the part it continues
 held = jobs.Job(tool="fakeproc", command="run")
