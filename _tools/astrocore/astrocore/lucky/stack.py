@@ -30,7 +30,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .align import Registrar, highpass, translate
+from .align import Registrar, highpass, signal_weight, translate
 from .imgutil import (CFA_CHANNELS, debayer, disc_mask, even, fix_hot_pixels, gradient_energy,
                       robust_bg_noise, superpixel_lum, to_lum)
 
@@ -922,24 +922,41 @@ def _drizzle_plan(as_cfa, fs, sc):
     return dz, hp, local, splat, split, surface, use_bayer_drizzle
 
 
+SIGNAL_FRAMES, SIGNAL_SIDE = 12, 512     # at most this many frames, and px of their middle, tell signal from noise
+
+
+def _frame_signal(aligned, hp, surface):
+    """align.signal_weight of the reference's frames, registered on each other: which scales of one frame are
+    signal, on the target (a close-up: the whole crop)."""
+    h, w = aligned[0].shape
+    y, x = max(0, (h - SIGNAL_SIDE) // 2), max(0, (w - SIGNAL_SIDE) // 2)
+    part = [a[y:h - y, x:w - x] for a in aligned[:SIGNAL_FRAMES]]
+    if hp:
+        part = [highpass(a, hp) for a in part]
+    return signal_weight(part, None if surface else disc_mask(sum(part) / len(part), rel=0.12, dilate=0))
+
+
 def _reference(fs, hp, keep_n, order, sc, surface):
-    """The reference from the best frames, and the region for the alignment points."""
+    """The reference from the best frames, the region for the alignment points, and how much each scale of
+    a frame counts when its shifts are measured (_frame_signal)."""
     # ---- reference from the best frames
     nref = int(min(sc["reference_frames"], max(3, keep_n // 4), len(order)))
     best = order[:nref]
     imgs = [prepare(fs, i) for i in best]
     lums = [to_lum(im) for im in imgs]
     ref_l = lums[0]
+    weight = None
     for _it in range(2):
-        reg = Registrar(ref_l, highpass=hp)
+        reg = Registrar(ref_l, highpass=hp, weight=weight)
         acc = np.zeros_like(imgs[0])
-        accl = np.zeros_like(ref_l)
+        aligned = []
         for im, lu in zip(imgs, lums, strict=True):
             dx, dy, _ = reg.shift(lu)
             acc += translate(im, dx, dy)
-            accl += translate(lu, dx, dy)
+            aligned.append(translate(lu, dx, dy))
         ref_img = acc / len(imgs)
-        ref_l = accl / len(imgs)
+        ref_l = sum(aligned) / len(imgs)
+        weight = _frame_signal(aligned, hp, surface)
     ap = sc["ap_size"]
     if ap in (None, "auto"):
         ap = even(np.clip(fs.size / SURFACE_AP_DIV, 32, 96)) if surface else even(np.clip(fs.diameter / 5.0, 24, 96))
@@ -977,12 +994,12 @@ def _reference(fs, hp, keep_n, order, sc, surface):
         mask = disc_mask(ref_l, rel=0.12, dilate=2)
     ref_level = float(np.median(ref_l[mask > 0])) if mask.any() else float(ref_l.max())
     best_single = imgs[0]
-    del imgs, lums
-    return ap, best_single, mask, ref_img, ref_l, ref_level
+    del imgs, lums, aligned
+    return ap, best_single, mask, ref_img, ref_l, ref_level, weight
 
 
 def _alignment_points(ap, dz, hp, keep_n, local, log, mask, n, pre_n, ref_l, splat, split, surface,
-                      use_bayer_drizzle):
+                      use_bayer_drizzle, weight=None):
     """The alignment points and their registrars."""
     # ---- alignment points
     if local:
@@ -998,7 +1015,7 @@ def _alignment_points(ap, dz, hp, keep_n, local, log, mask, n, pre_n, ref_l, spl
         half = ap // 2
         ref_m = cv2.GaussianBlur(ref_l, (0, 0), SPLIT_REF_BLUR) if split else ref_l
         for (cx, cy) in pts:
-            regs.append(Registrar(ref_m[cy - half:cy + half, cx - half:cx + half], highpass=hp))
+            regs.append(Registrar(ref_m[cy - half:cy + half, cx - half:cx + half], highpass=hp, weight=weight))
     log(f"    {n} candidate frames -> preselect {pre_n}, keep {keep_n} per point; "
         f"{'surface detail, ' if surface else ''}"
         f"{'%d alignment points (%dpx)' % (len(pts), ap) if local else 'global alignment'}; "
@@ -1185,13 +1202,13 @@ def _measure_all(st, n, workers, progress):
             progress(k, n)
 
 
-def _measure_shifts(ap, fs, hp, local, pre, progress, pts, ref_l, regs, split, workers=1):
+def _measure_shifts(ap, fs, hp, local, pre, progress, pts, ref_l, regs, split, workers=1, weight=None):
     """Stage B1: each frame's whole-disc and local shifts and qualities. Each frame is measured on its
     own, so `workers` processes can measure them (#133); the results are the same."""
     # ---- Stage B1: measure shifts
-    gref = Registrar(ref_l, highpass=hp)
+    gref = Registrar(ref_l, highpass=hp, weight=weight)
     # split: each half's whole-disc shift too (gsplit[k] = (from the even blocks, from the odd))
-    gref_m = Registrar(cv2.GaussianBlur(ref_l, (0, 0), SPLIT_REF_BLUR), highpass=hp) if split else None
+    gref_m = Registrar(cv2.GaussianBlur(ref_l, (0, 0), SPLIT_REF_BLUR), highpass=hp, weight=weight) if split else None
     gsplit = np.zeros((len(pre), 2, 2), np.float32) if split else None
     gshift = np.zeros((len(pre), 2), np.float32)
     gq = np.zeros(len(pre), np.float32)
@@ -1493,14 +1510,14 @@ def stack(fs, sc, window=None, log=print, progress=None):
     as_cfa = fs.bayer is not None
     dz, hp, local, splat, split, surface, use_bayer_drizzle = _drizzle_plan(as_cfa, fs, sc)
 
-    ap, best_single, mask, ref_img, ref_l, ref_level = _reference(fs, hp, keep_n, order, sc, surface)
+    ap, best_single, mask, ref_img, ref_l, ref_level, weight = _reference(fs, hp, keep_n, order, sc, surface)
 
     local, pts, regs, splat, split = _alignment_points(ap, dz, hp, keep_n, local, log, mask, n, pre_n, ref_l,
-                                                       splat, split, surface, use_bayer_drizzle)
+                                                       splat, split, surface, use_bayer_drizzle, weight)
 
     gbad, gshift, gsplit, lok, lq, lq2, lshift, lshift2 = _measure_shifts(
             ap, fs, hp, local, pre, progress, pts, ref_l, regs, split,
-            workers=measure_workers(sc.get("measure_workers", "auto"), len(pre), fs.size))
+            workers=measure_workers(sc.get("measure_workers", "auto"), len(pre), fs.size), weight=weight)
 
     (eps_bg, frames_used, glob_sel, gmaps, gsum, lshift, lshift2, shrink, wsel, wsel2) = _frame_weights(
             ap, gbad, gsplit, keep_n, local, lok, lq, lq2, lshift, lshift2, pre, pts, q, ref_l, split)

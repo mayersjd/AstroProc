@@ -82,6 +82,20 @@ def _crop_size(src, good):
     return ext, diam, size, None
 
 
+LOOK_FRAMES = 8            # frames of a first look at a capture (crop_in_a_few_frames)
+
+
+def crop_in_a_few_frames(src, dcfg) -> int | None:
+    """About how wide a crop the planet needs (_crop_size), on the wide side, from LOOK_FRAMES frames: a video's
+    first ones, or some spread through a capture whose frames can be read in any order. None when fewer than half
+    of them show it."""
+    n = min(LOOK_FRAMES, src.n_frames)
+    idx = range(n) if src.kind == "video" else sorted({int(i) for i in np.linspace(0, src.n_frames - 1, n)})
+    dets = [detect(fr, src.bayer, src.max_value, dcfg["min_diameter_px"]) for _, fr in src.iter_frames(idx)]
+    good = [max(d.w, d.h) for d in dets if d.ok]
+    return even(1.25 * (max(good) * 1.5 + 40)) if good and len(good) >= len(dets) / 2 else None
+
+
 def _crop_store(src, n_total, size, workdir):
     """The memmap on disk that holds every frame's crop, or the failure when the temp space is too small."""
     shape = (n_total, size, size) if src.channels == 1 else (n_total, size, size, 3)
@@ -163,7 +177,7 @@ def _track_frames(src, n_total, size, ext, crops, dcfg, progress):
         prev = (d.cx, d.cy)
         ox, cols, outx = _crop_index(d.cx, size, fr.shape[1], bayer is not None)
         oy, rows, outy = _crop_index(d.cy, size, fr.shape[0], bayer is not None)
-        crop = fr[np.ix_(rows, cols)]
+        crop = np.ascontiguousarray(fr[np.ix_(rows, cols)])
         crops[i] = crop
         if sky and i % every == 0 and fr.ndim == 2:
             _add_sky(acc, fr, ox, oy, size)

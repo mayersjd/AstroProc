@@ -174,6 +174,32 @@ def test_the_blur_from_the_spectrum():
     assert np.allclose(est[ok], (h / h[k0])[ok], rtol=0.02)
 
 
+def test_a_frames_signal_is_told_from_its_noise():
+    """signal_weight on frames of a blurred texture with noise: near 1 where the texture is far above the noise,
+    near 0 where the blur left nothing, and the more noise, the sooner it falls. Shifts measured with it are
+    nearer the truth than with every scale counting."""
+    rng = np.random.default_rng(0)
+    scene = cv2.GaussianBlur(rng.normal(size=(96, 96)).astype(np.float32), (0, 0), 2.5)
+    scene /= scene.std()
+    f = (np.arange(align.RINGS) + 0.5) * align.RING
+
+    def frames(noise, n=12):
+        return [scene + noise * rng.normal(size=scene.shape).astype(np.float32) for _ in range(n)]
+    little, much = align.signal_weight(frames(0.2)), align.signal_weight(frames(2.0))
+    assert little[f < 0.06].min() > 0.95 and little[f > 0.35].max() < 0.1, np.round(little, 2)
+    assert much[(f > 0.08) & (f < 0.2)].mean() < 0.6 * little[(f > 0.08) & (f < 0.2)].mean()
+    assert align.signal_weight(frames(0.2, 2)) is None
+    assert align.signal_weight([rng.normal(size=(96, 96)) for _ in range(12)]) is None      # nothing but noise
+
+    ref = np.mean(frames(2.0, 25), axis=0)
+    off = {}
+    for way, w in (("weighted", much), ("all scales", None)):
+        reg = align.Registrar(ref, weight=w)
+        off[way] = np.median([np.hypot(*(np.array(reg.shift(align.translate(x, dx, dy, border=cv2.BORDER_WRAP))[:2]) + (dx, dy)))
+                              for x in frames(2.0, 40) for dx, dy in (rng.integers(-3, 4, 2),)])
+    assert off["weighted"] < 0.8 * off["all scales"], off
+
+
 def test_the_channels_offset():
     g = _blurred_disc(1.5)
     r = cv2.warpAffine(g, np.float32([[1, 0, 1.4], [0, 1, -0.6]]), g.shape[::-1], flags=cv2.INTER_CUBIC)
@@ -193,10 +219,52 @@ def test_the_channels_offset_from_their_outlines():
         return cv2.GaussianBlur(d, (0, 0), 2.5) + 0.02
     g, r = disc(100.0, 0.5, 0.0), disc(100.7, 0.8, 0.15)
     box = (20, 180, 20, 180)
-    (gx, gy), (rx, ry) = align.outline_centre(g, box), align.outline_centre(r, box)
-    assert abs(rx - gx - 0.7) < 0.1 and abs(ry - gy) < 0.1
+    dx, dy = align.outline_shift(g, r, box)
+    assert abs(dx - 0.7) < 0.1 and abs(dy) < 0.1
     assert abs(align._centroid(r, box)[0] - align._centroid(g, box)[0] - 0.7) > 2   # what it replaces
-    assert align.outline_centre(np.zeros((200, 200), np.float32), box) is None
+    assert align.outline_shift(np.zeros((200, 200), np.float32), g, box) is None
+
+
+def _banded_planet(d, blur, shifts, seed, up=3):
+    """A flattened planet in B, G and R at a random turn: belts and spots three times as strong in blue as in
+    red, limb darkening and blur that differ by colour, noise; blue and red moved by `shifts`."""
+    n = int(d * 2.1)
+    y, x = (np.mgrid[0:n * up, 0:n * up] + 0.5) / up - n / 2
+    t = np.random.default_rng(seed)
+    phase, amp, turn = t.uniform(0, 6, 6), t.uniform(0.03, 0.12, 6), t.uniform(0, 3)
+    spots = t.uniform(-0.6, 0.6, (3, 2))
+    out = []
+    for c, (contrast, k, level) in enumerate(((1.6, 1.15, 0.7), (1.0, 1.0, 0.8), (0.55, 0.85, 0.75))):
+        dx, dy = shifts[c]
+        u = ((x - dx) * np.cos(turn) + (y - dy) * np.sin(turn)) / (d / 2)
+        v = (-(x - dx) * np.sin(turn) + (y - dy) * np.cos(turn)) / (d / 2 * 0.935)
+        tex = 1 + contrast * sum(a * np.sin((j + 1.5) * 2.2 * v + p + 0.3 * np.sin(3 * u + p))
+                                 for j, (a, p) in enumerate(zip(amp, phase, strict=True)))
+        for a, b in spots:
+            tex = tex - 0.1 * contrast * np.exp(-((u - a) ** 2 + 4 * (v - b) ** 2) / 0.015)
+        mu = np.sqrt(np.clip(1 - u * u - v * v, 0, 1))
+        img = cv2.resize((level * mu ** k * tex).astype(np.float32), (n, n), interpolation=cv2.INTER_AREA)
+        img = cv2.GaussianBlur(img, (0, 0), blur * (1.08, 1.0, 0.97)[c])
+        out.append(img + cv2.GaussianBlur(t.normal(0, 0.006, (n, n)).astype(np.float32), (0, 0), 0.8))
+    return np.dstack(out)
+
+
+def test_the_channels_offset_on_a_flattened_planet_with_belts():
+    """Red and blue moved up to 4 px opposite ways, as the air does it (#1052). Circles fitted to the
+    outlines were off by several px on some of these."""
+    rng = np.random.default_rng(0)
+    for d, blur in ((25, 2.0), (60, 2.0), (74, 5.4), (100, 3.5)):
+        off = []
+        for seed in range(12):
+            way, s = rng.uniform(0, 2 * np.pi), rng.uniform(0, 4)
+            blue = np.array([np.cos(way), np.sin(way)]) * -s
+            img = _banded_planet(d, blur, (blue, (0, 0), -0.8 * blue), seed)
+            mask = imgutil.disc_mask(img[..., 1], rel=0.12, dilate=0)
+            for c, true in ((0, blue), (2, -0.8 * blue)):
+                dx, dy, how = align.rgb_shift(img[..., 1], img[..., c], mask)
+                assert how in ("registered", "outline"), (d, seed, how)
+                off.append(float(np.hypot(dx - true[0], dy - true[1])))
+        assert np.median(off) < 0.4 and max(off) < 1.4, (d, blur, np.round(off, 2))
 
 
 # ---------------------------------------------------------------------------------------- 0.19
