@@ -165,7 +165,7 @@ jobs:
             echo "Unpack the file for your system and start AstroProc in the folder it makes (Windows: \`AstroProc.exe\`,"
             echo "macOS: \`AstroProc.app\`, Linux: \`./AstroProc\`). On its first start it offers to set up the tools,"
             echo "which needs internet and downloads Python for them. Windows and macOS warn about a program from an"
-            echo "unknown developer the first time: see [Getting started](https://github.com/$GITHUB_REPOSITORY#getting-started)."
+            echo "unknown developer the first time: see [the download's steps](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/_tools/docs/INSTALL.md#the-download)."
             echo "The macOS download is for Apple silicon; on an Intel Mac, use the one-click setup from the source."
             echo
           } > downloads.md

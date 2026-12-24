@@ -223,3 +223,27 @@ def test_a_pull_request_list_that_does_not_fit_goes_to_the_changes_file(tmp_path
     assert "## New Contributors" in body and "**Full Changelog**" in body, "these stay in the notes"
     assert changes.startswith("## What changed\n\n## Merged pull requests\n\n* ") and changes.count("/pull/") == 1493
     assert b"\r" not in n.read_bytes() + c.read_bytes()
+
+
+def _anchors(md: str) -> set[str]:
+    """The anchors GitHub gives a Markdown page's headings: lower case, spaces to hyphens, other punctuation gone."""
+    import re
+    return {re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-")
+            for h in re.findall(r"^#{1,6} +(.+?) *$", md, flags=re.M)}
+
+
+def test_the_release_notes_link_to_a_page_and_heading_that_exist():
+    """#1126: the notes' link for the unsigned-program warnings (written by release.yml, which the docs build
+    doesn't check) goes to a page in the repository and one of its headings, at the release's own tag."""
+    import re
+    root = Path(__file__).resolve().parents[3]
+    wf = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    links = re.findall(r"https://github\.com/\$GITHUB_REPOSITORY([^)\s\"]*)", wf)
+    assert links, "release.yml writes no link to the repository"
+    for link in links:
+        m = re.fullmatch(r"/blob/\$GITHUB_REF_NAME/([^#]+)#(.+)", link)
+        assert m, f"{link}: link to a page at the release's tag ($GITHUB_REF_NAME) and a heading on it"
+        page = root / m[1]
+        assert page.is_file(), f"{m[1]} doesn't exist"
+        assert m[2] in _anchors(page.read_text(encoding="utf-8")), f"{m[1]} has no heading #{m[2]}"
+
