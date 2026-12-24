@@ -11,7 +11,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import frames, readers  # noqa: E402
-from astrocore.lucky import captures  # noqa: E402
+from astrocore.lucky import captures, sources  # noqa: E402
 
 COPIED = dt.datetime(2026, 1, 12, 9, 0, 0).timestamp()       # every file's date: two days later
 
@@ -68,3 +68,19 @@ def test_a_photo_without_a_date_goes_through_the_inventory(tmp_path):
     values, _small = frames.process_file(str(_jpeg(tmp_path / "a.jpg")))
     assert "timestamp_from" not in values
     assert frames.Frame(**values).timestamp.startswith("2026-01-12")
+
+
+def test_a_ser_without_frame_times_starts_at_its_header_date(tmp_path):
+    """A SER cut short loses its trailer of frame times: its header's date is the start, after a time in the
+    file's name and only when it can be real (#1161)."""
+    t0 = dt.datetime(2026, 1, 10, 3, 0, 5, tzinfo=dt.timezone.utc).timestamp()
+    frames = np.zeros((4, 32, 32), np.uint8)
+
+    def record(name: str, start: float) -> dict:
+        path, _ = sources.write_ser(tmp_path / name, frames, times=[start + k for k in range(4)])
+        path.write_bytes(path.read_bytes()[:-8 * 4])
+        return captures.video_record(path)
+
+    assert record("jupiter.ser", t0)["start_utc"] == "2026-01-10T03:00:05Z"
+    assert record("2026-01-10-0512_0.ser", t0)["start_utc"] == "2026-01-10T05:12:00Z"
+    assert record("old_clock.ser", 0.0)["start_utc"] is None

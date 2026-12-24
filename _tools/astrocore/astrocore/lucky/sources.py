@@ -42,6 +42,7 @@ IMAGE_EXTS = STILL_EXTS | {".fit", ".fits"}
 _SER_COLOR = {0: None, 8: "RGGB", 9: "GRBG", 10: "GBRG", 11: "BGGR",
               100: "RGB", 101: "BGR"}
 _NET_EPOCH_TICKS = 621355968000000000  # .NET ticks at 1970-01-01
+SER_FIRST_UTC = 946684800.0             # 2000-01-01: no SER video is older
 
 
 def _ticks_to_unix(t):
@@ -70,6 +71,13 @@ def _ser_colour(color, bayer_override):
     cfa = _SER_COLOR.get(color)
     bayer = bayer_override or (cfa if cfa in ("RGGB", "GRBG", "GBRG", "BGGR") else None)
     return bayer, (cfa if cfa in ("RGB", "BGR") else None)
+
+
+def _header_time(ticks: int) -> float | None:
+    """A SER header's UTC date as UNIX seconds; None when it isn't filled in or can't be right (before 2000, or
+    ahead of this computer's clock by more than a day)."""
+    t = float(_ticks_to_unix(ticks))
+    return t if SER_FIRST_UTC <= t <= _dt.datetime.now(_dt.timezone.utc).timestamp() + 86400 else None
 
 
 class SerSource:
@@ -102,7 +110,7 @@ class SerSource:
         self.bytes_per_frame = frame_bytes
         self._trailer_off = 178 + frame_bytes * self.n_frames
         self._size = size
-        self.header_utc = _ticks_to_unix(dt_utc) if dt_utc > 0 else None
+        self.header_utc = _header_time(dt_utc)      # the capture's start, for a file with no frame times
         self.fps = None
 
     def timestamps(self):

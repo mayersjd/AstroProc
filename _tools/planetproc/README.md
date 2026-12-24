@@ -42,7 +42,9 @@ it, and `_processed/index.html` shows every result as a gallery [[2](#ref-planet
 ## What it reads
 
 - **SER videos** from planetary cameras (SharpCap, FireCapture), mono or colour, 8 or 16 bits, with
-  a time for each frame [[3](#ref-astrocore-captures-3)].
+  a time for each frame [[3](#ref-astrocore-captures-3)]. A video with no frame times takes its start
+  from SharpCap's or FireCapture's settings file beside it, else from its name, else from its header
+  [@code:astrocore/lucky/captures.py#_video_span; @test:astrocore/tests/test_capture_times.py#test_a_ser_without_frame_times_starts_at_its_header_date].
 - **Raw AVI videos**, which keep the camera's colour pattern [[3](#ref-astrocore-captures-3)].
 - **Compressed videos** from phones and cameras: MP4 and MOV [[3](#ref-astrocore-captures-3)].
 - **Bursts of still photos**: camera raw (CR2, NEF, ARW, DNG and others), JPEG, PNG or TIFF files taken within
