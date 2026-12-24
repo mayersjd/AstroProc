@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.46.6
+
+- The window shows a tool's text about folders as the tool writes it, now that the tools write it for every system ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)).
+
 ## 1.46.5
 
 - The stylesheet no longer has rules for a toolbar and a subtitle, which the window doesn't have ([#1178](https://github.com/mayersjd/AstroProc/issues/1178)). Nothing looks different.

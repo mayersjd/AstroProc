@@ -54,7 +54,7 @@ def tool_info() -> dict:
         "input": {"kind": "folder",
                   "contains": "folders named after a planet (Jupiter, Saturn, Mars ...) holding planetary-camera "
                               "SER/AVI videos, phone or camera videos (MP4, MOV) or image bursts (JPG, PNG, TIF), "
-                              "or such files named after a planet in any folder; darks/bias in Cameras\\"},
+                              "or such files named after a planet in any folder; darks/bias in Cameras"},
         "default_out": "<library>/_processed/<Planet>/<date folder>/<capture>_processed-<YYYYMMDD-HHMM>_v<version> "
                        "(catalog.csv, catalog.json and index.html in <library>/_processed)",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --skip-done "

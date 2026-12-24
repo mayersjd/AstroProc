@@ -50,7 +50,7 @@ def tool_info() -> dict:
                        "sharp comet, the comet without stars, coma/tail structure (Larson-Sekanina, 1/rho, radial), "
                        "a chart with north and the Sun's direction from JPL Horizons, and a motion animation.",
         "input": {"kind": "folder", "contains": "comet folders named by designation (C2020 F3 ..., 12P ...) with "
-                                                "camera raw files; calibration library in Cameras\\"},
+                                                "camera raw files; calibration library in Cameras"},
         "default_out": "<library>/_processed/<comet folder>/<YYYY-MM-DD>_processed-<YYYYMMDD-HHMM>_v<version>",
         "rerun_out": "every run gets its own folder (the first one too); earlier results are kept; --overwrite reuses the newest",
         "stages": STAGES,
@@ -267,7 +267,7 @@ def _review_pause_note(root: Path, ctx: dict, stages: list[str], pause_at: str) 
     and the command that goes on."""
     nxt = stages[stages.index(pause_at) + 1]
     cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt} --review'
-    what = {"inventory": "check contact_sheets\\, manifest.csv (cls) and calibration_plan.csv",
+    what = {"inventory": "check contact_sheets, manifest.csv (cls) and calibration_plan.csv",
             "locate": "check track.jpg (the comet's path against the stars) and track.csv"}[pause_at]
     cc = ctx.get("calcheck", {}) if pause_at == "inventory" else {}
     if cc:

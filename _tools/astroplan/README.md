@@ -217,7 +217,7 @@ The options of `sky`, written from the tool's own help:
 <!-- options sky: start -->
 | Option | What it does |
 |---|---|
-| `--root DIR` | Photo library (the list goes to its _processed\_plans\_sky\ folder) |
+| `--root DIR` | Photo library (the list goes to its _processed/_plans/_sky/ folder) |
 | `--start YYYY-MM-DD` | The night (default: tonight) |
 | `--time HH:MM` | What's up at this local time (after midnight counts as the same night); default: the whole night |
 | `--site LAT,LON[,ELEV_M]` | Observing site (west negative) |
@@ -239,7 +239,7 @@ The options of `plan`:
 <!-- options plan: start -->
 | Option | What it does |
 |---|---|
-| `--root DIR` | Photo library (plans go to its _processed\_plans\ folder) |
+| `--root DIR` | Photo library (plans go to its _processed/_plans/ folder) |
 | `--target NAME` | A target: "C/2023 A3", "Jupiter", "Moon", "4 Vesta", "M 42", "NGC 7000" or RA,Dec (repeatable; default: the watch list plan.targets) |
 | `--designation NAME` | The same as --target (cometproc plan's option) (repeatable) |
 | `--start YYYY-MM-DD` | First night (default: tonight) |

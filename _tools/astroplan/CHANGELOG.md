@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- **Folders in messages are written the same way on every system** ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)): the help, the pauses and the tool's description no longer show Windows' separator (`Cameras\`) on Linux and macOS. Results are unchanged.
+
 ## 1.4.0
 
 - Each target in sky.json has a `fill`: how it fills its best setup's field (`fits` from a tenth of the field's

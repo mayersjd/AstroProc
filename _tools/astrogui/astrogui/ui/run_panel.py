@@ -1133,7 +1133,6 @@ class RunPanel(QWidget):
 def _input_hint(tool: Tool) -> str:
     """What the tool looks for in the folder, from its info; "" when it doesn't say."""
     contains = ((tool.info or {}).get("input") or {}).get("contains", "")
-    contains = contains.replace("\\", os.sep)          # the tools write Windows paths ("Cameras\\")
     if contains.lower().startswith("nothing is read"):
         return contains[:1].upper() + contains[1:]       # astroplan: "Nothing is read: …", not "looks for: nothing"
     return f"{tool_title(tool)} looks for: {contains}" if contains else ""
