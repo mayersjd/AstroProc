@@ -40,7 +40,7 @@ from astrocore import sunmoon as ephem
 from astrocore import cvfiles
 from . import imaging as im
 from . import render as rd
-from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix, display_radius
+from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix, display_radius, moons_of
 from astrocore.events import Reporter
 from .sessions import resolve_calibration, resolve_composite, resolve_hdr
 from .workers import count as worker_count
@@ -502,9 +502,16 @@ def _bursts(rows, gap_s: float) -> list[list[dict]]:
     return out
 
 
-def _burst_jobs(bursts: list, ts: dict, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
+def _step_moons(grp: list, cam, site, utc, r_sun_sp: float) -> list[tuple] | None:
+    """The Moon's place in each frame of a short stack, so that they line up on the Sun (composite._sun_in_frame);
+    None for a single frame, or without the site or the camera's angle."""
+    return moons_of(grp, cam, site, utc, r_sun_sp) if len(grp) > 1 else None
+
+
+def _burst_jobs(bursts: list, ts: dict, cam, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
     """The partial phases' short-stack jobs: each burst cut into a few steps of at most
-    frames_per_step frames, with the Moon's size relative to the Sun's when the site is known."""
+    frames_per_step frames, with the Moon's size relative to the Sun's and its place in each frame when the
+    site is known."""
     jobs = []
     for b in bursts:
         k = int(ts["frames_per_step"])
@@ -519,11 +526,11 @@ def _burst_jobs(bursts: list, ts: dict, site, utc, cal, r_sun_sp: float, half: i
             if site:
                 c = ephem.circumstances(utc(grp[0]), site["lat"], site["lon"], site["h"])
                 mr = c["sd_moon_deg"] / c["sd_sun_deg"]
-            jobs.append((len(jobs), grp, cal, r_sun_sp, mr, half))
+            jobs.append((len(jobs), grp, cal, r_sun_sp, mr, half, _step_moons(grp, cam, site, utc, r_sun_sp)))
     return jobs
 
 
-def _centre_jobs(centre_rows: list, start: int, ts: dict, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
+def _centre_jobs(centre_rows: list, start: int, ts: dict, cam, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
     """Annularity and the contacts: short stacks of frames taken within a few seconds (the ring
     changes quickly near the contacts), each frame alone when spaced out. Numbered from `start`."""
     jobs, grp = [], []
@@ -534,7 +541,8 @@ def _centre_jobs(centre_rows: list, start: int, ts: dict, site, utc, cal, r_sun_
             if site:
                 c = ephem.circumstances(utc(grp[0]), site["lat"], site["lon"], site["h"])
                 mr = c["sd_moon_umbral_deg"] / c["sd_sun_deg"]
-            jobs.append((start + len(jobs), grp, cal, r_sun_sp, mr, half))
+            jobs.append((start + len(jobs), grp, cal, r_sun_sp, mr, half,
+                         _step_moons(grp, cam, site, utc, r_sun_sp)))
             grp = []
         if r is not None:
             grp.append(r)
@@ -570,11 +578,11 @@ def _partial_stacks(cal, centre_rows, comp, offset, partial, r_out, rep, site, t
     S = 2 * int(math.ceil(1.1 * r_out)) + 1                  # disc tile size in the video
     cd = (S - 1) / 2.0
     bursts = _bursts(partial, float(ts["burst_gap_s"]))
-    jobs = _burst_jobs(bursts, ts, site, utc, cal, r_sun_sp, half)
+    jobs = _burst_jobs(bursts, ts, view.cam, site, utc, cal, r_sun_sp, half)
     rep.info(f"{len(bursts)} bursts of partial-phase frames -> {len(jobs)} short stacks")
     n_partial_jobs = len(jobs)
     if centre_rows:
-        jobs += _centre_jobs(centre_rows, len(jobs), ts, site, utc, cal, r_sun_sp, half)
+        jobs += _centre_jobs(centre_rows, len(jobs), ts, view.cam, site, utc, cal, r_sun_sp, half)
         rep.info(f"{len(centre_rows)} annularity and contact frames -> {len(jobs) - n_partial_jobs} short stacks")
     yy_t, xx_t = np.indices((S, S), dtype=np.float32)
     rr_t = np.hypot(xx_t - cd, yy_t - cd)
