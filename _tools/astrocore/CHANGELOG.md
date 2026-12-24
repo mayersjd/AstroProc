@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.47.1
+
+- A JPEG's, TIFF's or PNG's own GPS position (and a FITS file's reader) is passed on when a tool asks for where the camera was: the readers for these formats dropped it (#34).
+
+**Results change:** a JPEG, TIFF or PNG capture with GPS in its EXIF can now give the observing site, as a raw's does.
+
 ## 1.47.0
 
 - **Two more stretches for the finished pictures** (#206): `finish.stretch_method` takes `ghs` (the generalised hyperbolic stretch: its contrast greatest at the sky, its shape set by `finish.ghs_b`, with `finish.ghs_lp` and `finish.ghs_hp` keeping the shadows or the star cores straight) and `arcsinh` (the asinh curve alone, keeping every pixel's colour ratios), next to the default `natural`. `finish.stretch` still sets how bright the sky comes out. The finish report gives each look's parameters (D, b, SP, LP and HP, or beta). Results are unchanged unless `finish.stretch_method` is set.

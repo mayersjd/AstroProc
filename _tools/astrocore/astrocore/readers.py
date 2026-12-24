@@ -188,7 +188,7 @@ def fits_clock_is_utc(path: Path) -> bool:
     return "DATE-LOC" not in hdr and "DATE-OBS" in hdr
 
 
-def _fits_exif(path: Path) -> dict:
+def _fits_exif(path: Path, gps: bool = False) -> dict:
     hdr = read_header(path)
     out: dict = {}
     for k in ("EXPTIME", "EXPOSURE"):
@@ -508,9 +508,9 @@ VIDEO_ROOT: Path | None = None       # <library>\_processed, set by the command 
 _INSTALLED = False
 
 
-def _image_exif(path: Path) -> dict:
+def _image_exif(path: Path, gps: bool = False) -> dict:
     from . import frames as F
-    out = F.read_raw_exif(path)
+    out = F.read_raw_exif(path, gps=gps)
     if not out.get("timestamp"):
         # the day the file was written, often when it was copied: "timestamp_from" says so, for whoever has
         # a better source (lucky.captures takes the time in the file's name first)
