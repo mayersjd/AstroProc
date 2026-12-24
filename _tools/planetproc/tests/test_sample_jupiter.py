@@ -21,6 +21,9 @@ from scipy.signal import find_peaks
 HERE = Path(__file__).resolve().parent
 TOOL = HERE.parent
 SAMPLES = TOOL.parent / "sample_data"
+sys.path.insert(0, str(SAMPLES))
+from run_samples import python_for  # noqa: E402
+
 SER = SAMPLES / "library" / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"     # made below
 
 
@@ -29,8 +32,8 @@ def _sample_jupiter(tmp_path_factory):
     """The sample library's Jupiter, made for these tests: the library isn't kept in the repository (#336)."""
     global SER
     lib = tmp_path_factory.mktemp("sample") / "library"
-    subprocess.run([sys.executable, str(SAMPLES / "make_sample_data.py"), "--out", str(lib), "--only", "jupiter"],
-                   check=True, capture_output=True)
+    subprocess.run([python_for("deepskyproc"), str(SAMPLES / "make_sample_data.py"), "--out", str(lib), "--only",
+                    "jupiter"], check=True, capture_output=True)
     SER = lib / "Jupiter" / "2026-01-10" / "2026-01-10-0300_0_.ser"
 
 
