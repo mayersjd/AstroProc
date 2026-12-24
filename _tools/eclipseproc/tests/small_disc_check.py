@@ -1,6 +1,6 @@
 """Small discs (#318, a short lens), the pieces: how much blur the disc fits use, how large the composites draw
-a small disc, and a camera drift kept only when it stands out of the Moon directions' scatter. The whole
-composite with a 60 px Sun is composite_check.py --small.
+a small disc, a camera drift kept only when it stands out of the Moon directions' scatter, and the Moon's size
+when the image scale comes from the Sun. The whole composite with a 60 px Sun is composite_check.py --small.
 
 Run from the repository root:  python tests/small_disc_check.py
 """
@@ -14,6 +14,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import eclipseproc  # noqa: E402,F401  (finds astrocore)
 from eclipseproc import composite as C  # noqa: E402
+from eclipseproc import inventory as INV  # noqa: E402
+from eclipseproc.frames import Frame  # noqa: E402
+
+
+def moon_size_from_the_sun() -> None:
+    """A total eclipse through a short lens: the scale comes from the Sun, and the HDR and the timelapse still get
+    the Moon's radius to look for (#1142: without it they looked for a 1000 px Moon and found none)."""
+    t = dt.datetime(2024, 4, 8, 18, 42)                                       # totality in Dallas, UTC
+    frames = [Frame(path=f"t{i}.dng", timestamp=(t + dt.timedelta(seconds=i)).isoformat(), exposure_s=0.01,
+                    cls="totality", hole_frac=0.9, hole_r_px=60.0) for i in range(5)]
+    cfg = INV.InventoryConfig(source=Path("."), out=Path("."), site=(32.7767, -96.7970, 131.0))
+    measured, INV._sun_radius = INV._sun_radius, lambda _frames: (60.0, 6)
+    try:
+        ps = INV.plate_scale(frames, cfg)
+    finally:
+        INV._sun_radius = measured
+    assert ps["body"] == "sun" and ps["radius_px"] == 60.0, ps
+    assert 1.04 < ps["moon_radius_px"] / 60.0 < 1.07, ps                      # Moon/Sun there: about 1.055
 
 
 def main() -> int:
@@ -40,6 +58,7 @@ def main() -> int:
     assert steady["drift_deg_per_h"] == 0.0 and abs(steady["psi0_deg"] - 30.45) < 0.5, steady
     turning = C._fit_angle(phases(3.0, (0.05, -0.04, 0.03, -0.05)), False)
     assert abs(turning["drift_deg_per_h"] - 3.0) < 0.2 and abs(turning["psi0_deg"] - 30) < 0.2, turning
+    moon_size_from_the_sun()
     print("small disc check passed")
     return 0
 

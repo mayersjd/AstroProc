@@ -1485,7 +1485,8 @@ def _prepare_frames(cal, full, rep, runs_rows, summary_inv, refine=True, request
         for r in rs:
             frames_in.append({"id": Path(r["path"]).name, "path": r["path"], "iso": int(_f(r["iso"], 100)),
                               "exp": _f(r["exposure_s"]), "t": _f(r["t_rel_s"], 0.0), "run": key})
-    r_full = (summary_inv.get("plate_scale") or {}).get("moon_radius_px") or 1000.0
+    scale = summary_inv.get("plate_scale") or {}
+    r_full = scale.get("moon_radius_px") or scale.get("sun_radius_px") or 1000.0     # the Sun: within 7 % of the Moon
     # work grid: superpixel (half res) block-averaged by b
     probe_img, _, _ = load_calibrated(frames_in[0]["path"], frames_in[0]["iso"], frames_in[0]["exp"], cal)
     width_sp = probe_img.shape[1] // 2

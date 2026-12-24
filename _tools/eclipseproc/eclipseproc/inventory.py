@@ -600,6 +600,9 @@ def plate_scale(frames: list[Frame], cfg: InventoryConfig) -> dict | None:
     if t is None:
         return {**out, "radius_px": round(r_px, 1)}
     sd, how = ephem.apparent_radius_deg(body, t, site)
+    if body == "sun" and any(f.cls in ("totality", "annular") for f in frames):
+        # the HDR and the timelapse look for the Moon at this size
+        out["moon_radius_px"] = round(r_px * ephem.apparent_radius_deg("moon", t, site)[0] / sd, 1)
     return {**out, "body": body, "radius_px": round(r_px, 1),
             "apparent_radius_arcsec": round(sd * 3600, 2), "apparent_radius_from": f"ephemeris, {how}",
             "arcsec_per_px": round(sd * 3600 / r_px, 4)}
