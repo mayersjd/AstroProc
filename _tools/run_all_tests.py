@@ -61,6 +61,7 @@ SUITES = [
                                      False),
                                     ("small discs", ["tests/small_disc_check.py"], False, False),
                                     ("phase groups", ["tests/phase_groups_check.py"], False, False),
+                                    ("phase with a doubtful Moon", ["tests/doubtful_moon_check.py"], False, False),
                                     ("solar sessions by date", ["tests/solar_date_check.py"], False, False),
                                     ("float32 retry work arrays", ["tests/retry_precision_check.py"], False, False),
                                     ("HDR render helpers", ["tests/render_check.py"], False, False),

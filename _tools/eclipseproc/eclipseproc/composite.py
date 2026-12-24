@@ -152,6 +152,9 @@ def _stack_phase(args) -> dict:
     return {"idx": idx, "ok": True, "stack": stack, "fit": f, "frames": used, "cam_time": t_mean, "notes": notes}
 
 
+DARK_NOISE = 0.02          # a phase with no known Moon has its dark side cleaned when the noise is over this part
+                           # of the Sun's brightness
+MOON_MAX_ANGLE_DEG = 3.0   # the Moon is placed from the ephemeris only with the camera's angle known this well
 MAX_ENLARGE = 2.5          # a phase is drawn at most this many times its own size ...
 MIN_DISPLAY_R = 60.0       # ... but at least this radius (px), so its label stays readable
 
@@ -450,6 +453,19 @@ def _least_sun(rows: list[dict]):
 _f = _to_float          # a number, or the default (nan) if it can't be read: astrocore.values
 
 
+def _lit_part(lum: np.ndarray, sky: float, centre: float, outside: np.ndarray, r_sun: float) -> np.ndarray:
+    """0..1 per pixel: 0 where the Sun's disc is dark, for a phase whose Moon isn't known. In a faint stack the
+    dark side holds nothing but noise, which the display stretch would show as bright grain (#1066). Told from
+    the blurred brightness: the Sun's limb is at least a third as bright as its middle, the Moon has no light.
+    All 1 when the noise is too low to show."""
+    noise = 1.4826 * float(np.median(np.abs(lum[outside] - sky))) if outside.any() else 0.0
+    if noise < DARK_NOISE * centre:
+        return np.ones_like(lum)
+    blur = cv2.GaussianBlur(lum, (0, 0), max(1.0, r_sun / 60.0))
+    x = np.clip(((blur - sky) / max(centre, 1e-12) - 0.08) / 0.12, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
 def _phase_image(stack: np.ndarray, fit: dict, colour: str) -> np.ndarray:
     """Display-ready RGB (0..1) of one phase: limb-darkened disc, Moon black, sky black."""
     lum = im.luminance(stack)
@@ -461,11 +477,14 @@ def _phase_image(stack: np.ndarray, fit: dict, colour: str) -> np.ndarray:
     if m is not None:
         dm = np.hypot(xx - m["cx"], yy - m["cy"])
         alpha *= np.clip(dm - m["r"] + 0.5, 0, 1)
-    sky = float(np.median(lum[ds > 1.05 * s["r"]])) if (ds > 1.05 * s["r"]).any() else 0.0
+    outside = ds > 1.05 * s["r"]
+    sky = float(np.median(lum[outside])) if outside.any() else 0.0
     core = (ds < 0.5 * s["r"]) & (alpha > 0.99)
     if not core.any():
         core = alpha > 0.99
     centre = float(np.percentile(lum[core], 90)) - sky if core.any() else 1.0
+    if m is None:
+        alpha *= _lit_part(lum, sky, centre, outside, s["r"])
     x = np.clip((lum - sky) / max(centre, 1e-12), 0, 1.2) * 0.95
     y = np.clip(x, 0, 1) ** (1 / 2.2) * alpha
     tint = np.array(COLOURS.get(colour, COLOURS["orange"]), np.float32)
@@ -767,10 +786,49 @@ def _stack_phases(cal, cs, groups, lc, offset, partial, rep, site, summ):
     return phases, r_sun, ratio_ms
 
 
-def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_out, site):
-    """Step 4: the clock refined from the Moon's positions, and the camera angle solved."""
+def moon_offset(cam: dict, t_utc, c: dict) -> tuple[float, float]:
+    """The Moon's centre from the Sun's in the picture (x right, y down), in Sun radii, at the time t_utc:
+    the ephemeris (c, from sunmoon.circumstances) turned by the camera's angle."""
+    pa, sep = math.radians(c["pa_deg"]), c["sep_deg"] / c["sd_sun_deg"]
+    x, y = -math.sin(pa) * sep, math.cos(pa) * sep               # north up, east left
+    if cam["mirrored"]:
+        x = -x
+    psi = math.radians(_psi_at(cam, t_utc))
+    return x * math.cos(psi) - y * math.sin(psi), -(x * math.sin(psi) + y * math.cos(psi))
+
+
+def _moons_from_ephemeris(phases: list[dict], cam, site, clock_known: bool, rep) -> None:
+    """Give each phase whose Moon wasn't found, or was found in the wrong place, the Moon of the ephemeris.
+    Needs the camera's clock and its angle on the sky; without them the phase stays as photographed."""
+    doubtful = sum(bool(p.get("clock_outlier")) for p in phases)
+    usable = site and cam is not None and clock_known and cam["rms_deg"] <= MOON_MAX_ANGLE_DEG
+    placed = 0
+    for p in phases:
+        if p["fit"].get("moon"):
+            p["moon_from"] = "fit"
+            continue
+        p["moon_from"] = None
+        if not usable:
+            continue
+        c = ephem.circumstances(p["t_utc"], site["lat"], site["lon"], site["h"])
+        if c["sep_deg"] >= c["sd_sun_deg"] + c["sd_moon_deg"]:
+            continue                                               # before first contact or after last
+        s, (dx, dy) = p["fit"]["sun"], moon_offset(cam, p["t_utc"], c)
+        p["fit"]["moon"] = {"cx": s["cx"] + dx * s["r"], "cy": s["cy"] + dy * s["r"],
+                            "r": s["r"] * c["sd_moon_deg"] / c["sd_sun_deg"]}
+        p["moon_from"] = "ephemeris"
+        placed += 1
+    if placed:
+        rep.info(f"{placed} phase(s) whose Moon could not be measured well: placed from the ephemeris")
+    elif doubtful:
+        rep.info(f"{doubtful} phase(s) with a doubtful Moon fit; their Moon is shown as photographed")
+
+
+def _clock_and_angle(clock_note, clock_span, cs, etype, offset, phases, rep, session_out, site):
+    """Step 4: the clock refined from the Moon's positions, the camera angle solved, and the Moons that
+    weren't measured well placed from the ephemeris."""
     # ---- 4. refine the clock, solve the camera angle
-    clock = {}
+    clock, clock_known = {}, False
     if site:
         offset1, rms = solve_clock(phases, site, offset, span_s=clock_span)
         tz_h = round((offset1.total_seconds()) / 3600)
@@ -779,6 +837,8 @@ def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_ou
                  "refined_by_s": round((offset1 - offset).total_seconds(), 1),
                  "separation_rms_sun_radii": None if math.isnan(rms) else round(rms, 4), "source": clock_note}
         offset = offset1
+        # known within seconds: refined, or set from totality or the ring (not from a rounded setting)
+        clock_known = not math.isnan(rms) or (etype != "partial" and not clock_note.startswith("from composite"))
         err = clock["camera_clock_error_s"]
         rep.info(f"camera clock: {abs(err) // 60:.0f} min {abs(err) % 60:.0f} s {'fast' if err > 0 else 'slow'} "
                  f"(UTC{tz_h:+d} zone assumed)")
@@ -787,12 +847,10 @@ def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_ou
             c = ephem.circumstances(p["t_utc"], site["lat"], site["lon"], site["h"])
             p.update(pa_sky=c["pa_deg"], q=c["parallactic_deg"], alt=c["sun_alt"], az=c["sun_az"],
                      sep_model=c["sep_deg"] / c["sd_sun_deg"])
-    bad = [p for p in phases if p.get("clock_outlier")]
-    for p in bad:                       # a wrong Moon fit: show the photo's own dark Moon, not a fitted disc
-        p["fit"]["moon"] = None
-        p["moon_vec"] = None
-    if bad:
-        rep.info(f"{len(bad)} phase(s) with a doubtful Moon fit; their Moon is shown as photographed")
+    for p in phases:
+        if p.get("clock_outlier"):      # a wrong Moon fit
+            p["fit"]["moon"] = None
+            p["moon_vec"] = None
     cam = solve_camera_angle(phases, setup_mirrored(session_out), site) if site else None
     mode = cs["orientation"] if cam else "camera"
     if site and cam is None:
@@ -803,6 +861,7 @@ def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_ou
                  f"{' (mirrored)' if cam['mirrored'] else ''}, {how} {cam['drift_deg_per_h']:+.2f} deg/h, "
                  f"fit residual {cam['rms_deg']:.2f} deg")
         rep.info("composite: " + mirroring_text(cam))
+    _moons_from_ephemeris(phases, cam, site, clock_known, rep)
     return cam, clock, mode, offset
 
 
@@ -1017,7 +1076,7 @@ def _phase_report(p: dict, local_t, site) -> dict:
          "local_time": local_t.isoformat(timespec="seconds"), "file": p.get("file"),
          "sun_px": [round(f["sun"]["cx"], 2), round(f["sun"]["cy"], 2), round(f["sun"]["r"], 2)],
          "moon_px": [round(f["moon"]["cx"], 2), round(f["moon"]["cy"], 2), round(f["moon"]["r"], 2)] if f.get("moon") else None,
-         "lit_snr": round(f.get("lit_snr", 0), 1), "clock_outlier": bool(p.get("clock_outlier", False))}
+         "moon_from": p.get("moon_from"), "lit_snr": round(f.get("lit_snr", 0), 1), "clock_outlier": bool(p.get("clock_outlier", False))}
     if site:
         d.update(utc=p["t_utc"].isoformat(timespec="seconds"), sun_alt=round(p["alt"], 2), sun_az=round(p["az"], 2),
                  separation_measured=None if p["sep_rs"] is None else round(p["sep_rs"], 4),
@@ -1073,7 +1132,7 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
         rep.error("composite: no phase could be measured")
         return {"status": "error"}
 
-    cam, clock, mode, offset = _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_out, site)
+    cam, clock, mode, offset = _clock_and_angle(clock_note, clock_span, cs, etype, offset, phases, rep, session_out, site)
 
     # ---- 5. images of each phase, oriented
     colour = cs["colour"]
