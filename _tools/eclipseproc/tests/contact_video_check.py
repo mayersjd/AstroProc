@@ -41,7 +41,31 @@ def check(ok, what):
     print(("ok   " if ok else "FAIL ") + what)
 
 
+def fade_check() -> None:
+    """The corona of the two videos fades where its data ends in each direction (#1102). The camera's frame cuts it
+    1.35 Sun radii from the middle on the left; on the right it goes on to 2.6."""
+    hs = load_config()["hdr"]
+    cx, cy = W / 2, H / 2
+    rr = np.hypot(xx - cx, yy - cy)
+    hv = (rr > 1.05 * R) & (rr < 2.6 * R) & (xx > cx - 1.35 * R)
+    hdr = np.where(hv[..., None], (3.0 * np.maximum(rr / R, 0.6) ** -3)[..., None], 0).astype(np.float32).repeat(3, -1)
+    hole = ~hv & (rr < 1.25 * R)
+    qm = rd.quality_map(hdr.mean(-1), hv, 1.05 * R, hs, center=(cx, cy))
+    rep = type("Rep", (), {"info": lambda *_a: None})()
+    at = lambda a, r: float(a[int(cy), int(cx + r * R)])  # noqa: E731
+    auto = tl._corona_alpha(hv, hole, qm, rr, (cx, cy), R, 1.05 * R, {"corona_fade": "auto"}, rep)
+    circle = tl._corona_alpha(hv, hole, qm, rr, (cx, cy), R, 1.05 * R, {"corona_fade": [1.05, 1.35]}, rep)
+    check(at(auto, 1.8) > 0.2 and at(circle, 1.8) == 0, f"away from the cut the corona shows 1.8 Sun radii out ({at(auto, 1.8):.2f}; {at(circle, 1.8):.2f} on a circle)")
+    ends = np.abs(np.diff(auto, axis=1))[:, :-1] * (np.abs(xx - (cx - 1.35 * R)) < 3)[:, :-2]
+    check(ends.max() < 0.06, f"no edge where the frame cuts it (largest step {ends.max():.3f})")
+    weak = {**qm, "alpha": np.where((rr > 1.05 * R) & (rr < 1.05 * R + 3), 0.05, qm["alpha"])}     # noise at the edge
+    ring = tl._corona_alpha(hv, hole, weak, rr, (cx, cy), R, 1.05 * R, {"corona_fade": "auto"}, rep)
+    check(ring[(rr > R) & (rr < 1.05 * R + 2.5) & (xx > cx)].min() > 0.9, "no dark line where the photographed corona begins")
+    check(at(auto, 1.02) > 0.95, "next to the Sun it shows in full, the ring behind the HDR's Moon too")
+
+
 def main() -> int:
+    fade_check()
     hs = load_config()["hdr"]
     cx, cy = W / 2, H / 2
     rr = np.hypot(xx - cx, yy - cy)

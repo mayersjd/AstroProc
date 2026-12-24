@@ -391,7 +391,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `timelapse.max_steps_per_burst` | `4` | A burst of partial-phase frames gives at most this many stacks. |
 | `timelapse.burst_gap_s` | `30` | Frames further apart than this many seconds start a new burst. |
 | `timelapse.sun_radius` | `0.18` | The Sun's radius as a fraction of the video's height. |
-| `timelapse.corona_fade` | `"auto"` | Auto: the corona fades out in a circle where it stops being complete all around. Or [from, to] in Sun radii, e.g. [2.3, 2.9]. |
+| `timelapse.corona_fade` | `"auto"` | Auto: the corona fades out where its data ends in each direction. Or a circle, [from, to] in Sun radii, e.g. [2.3, 2.9]. |
 | `timelapse.orientation` | `"zenith-fixed"` | Zenith-fixed: zenith up at mid-eclipse, held (sunspots don't turn). zenith: turning with the sky. north: celestial north up. camera: as shot. Choices: `"zenith-fixed"`, `"zenith"`, `"north"`, `"camera"`. |
 | `timelapse.colour` | `null` | Colour of the Sun's disc in the partial phases; empty = the composite's colour. Choices: `null`, `"orange"`, `"yellow"`, `"white"`. |
 | `timelapse.overlay` | `"time+phase"` | Text on the video: local time and phase, time only, or none. Choices: `"time+phase"`, `"time"`, `"none"`. |

@@ -151,8 +151,8 @@ DEFAULTS: dict = {
         "max_steps_per_burst": 4,     # a burst of partial-phase frames gives at most this many stacks
         "burst_gap_s": 30,            # frames further apart than this start a new burst
         "sun_radius": 0.18,           # the Sun's radius as a fraction of the video's height
-        "corona_fade": "auto",        # "auto": round fade where the corona stops being complete all
-                                      # around; or [from, to] in Sun radii, e.g. [2.3, 2.9]
+        "corona_fade": "auto",        # "auto": fades where the data ends in each direction; or a
+                                      # circle, [from, to] in Sun radii, e.g. [2.3, 2.9]
         "orientation": "zenith-fixed",   # zenith up at mid-eclipse, held; "zenith" (turning), "north", "camera"
         "colour": None,               # Sun colour in partial phases; None = composite.colour
         "overlay": "time+phase",      # "time+phase", "time" or "none"
@@ -292,7 +292,7 @@ HELP: dict = {
     "timelapse.max_steps_per_burst": "A burst of partial-phase frames gives at most this many stacks.",
     "timelapse.burst_gap_s": "Frames further apart than this many seconds start a new burst.",
     "timelapse.sun_radius": "The Sun's radius as a fraction of the video's height.",
-    "timelapse.corona_fade": "auto: the corona fades out in a circle where it stops being complete all around. Or [from, to] in Sun radii, e.g. [2.3, 2.9].",
+    "timelapse.corona_fade": "auto: the corona fades out where its data ends in each direction. Or a circle, [from, to] in Sun radii, e.g. [2.3, 2.9].",
     "timelapse.orientation": "zenith-fixed: zenith up at mid-eclipse, held (sunspots don't turn). zenith: turning with the sky. north: celestial north up. camera: as shot.",
     "timelapse.colour": "Colour of the Sun's disc in the partial phases; empty = the composite's colour.",
     "timelapse.overlay": "Text on the video: local time and phase, time only, or none.",
