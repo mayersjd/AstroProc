@@ -23,6 +23,7 @@ from . import catalog as catmod
 from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, identify, post, reference, report, runs, stack
 from . import stacknoise
 from astrocore import cover, gearrecord
+from astrocore.events import began_at
 from astrocore.lucky import disctool as D
 from astrocore.lucky import sidebyside, sources
 from astrocore.resources import cores_to_use
@@ -498,6 +499,7 @@ SPEC = D.DiscTool(tool=TOOL, version=__version__, body="planet", target="planet"
 
 def _finish(result, out, t0, rec=None, cfg=None, reused=None):
     result["elapsed_s"] = round(time.time() - t0, 1)
+    result["started"] = began_at(t0)                # where it ran: stage_times.json's start (#1051)
     result.pop("_image", None)
     result["images"] = [str(Path(out) / f) for f in IMAGE_FILES if (Path(out) / f).exists()]
     disk = gearrecord.on_disk(result, TOOL)
@@ -660,7 +662,8 @@ def _capture_end(rep: Reporter, rec, res, out):
     if g is not None:
         summary["gear_setup"] = g.get("setup")
         summary["gear_check"] = gearcheck.status(g)
-    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
+    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"),   # timed where it ran (a worker, maybe)
+                   started=res.get("started"))
     rep.emit("capture_done", capture=rec["id"], status=status, output=str(out))
     rep.session_done({"ok": "ok", "failed": "error", "no_target": "nothing", GEAR_HELD: "paused"}.get(status, status),
                      out)

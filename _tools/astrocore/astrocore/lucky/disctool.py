@@ -41,6 +41,7 @@ from typing import Callable
 import numpy as np
 
 from .. import cover, disks, gearrecord, sunmoon
+from ..events import began_at
 from .. import mosaic as M
 from . import calib, captures, flats, gearcheck, lrgb, orient, runs, sidebyside, sources, stack
 from .imgutil import to_lum, to_uint8
@@ -837,6 +838,7 @@ def capture_health(T: DiscTool, fs, out, rec, prog) -> dict:
 
 def finish_result(T: DiscTool, result, out, t0, rec=None, cfg=None):
     result["elapsed_s"] = round(time.time() - t0, 1)
+    result["started"] = began_at(t0)                # where it ran: stage_times.json's start (#1051)
     out = Path(out)
     result["images"] = [str(out / f) for f in IMAGE_FILES if (out / f).exists()]
     disk = gearrecord.on_disk(result, T.tool)
@@ -1085,7 +1087,8 @@ def capture_end(T: DiscTool, rep, rid, res, out) -> list:
     outputs = {"folder": str(out), "report": str(Path(out) / "report.json"), "images": images}
     if cover.pick(images):
         outputs["cover"] = cover.pick(images)        # final.jpg (IMAGE_FILES order), the run's picture
-    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"))   # timed where it ran (a worker, maybe)
+    rep.stage_done(summary, outputs, seconds=res.get("elapsed_s"),   # timed where it ran (a worker, maybe)
+                   started=res.get("started"))
     rep.emit("capture_done", capture=rid, status=status, output=str(out))
     rep.session_done({"ok": "ok", "failed": "error", "no_target": "nothing", GEAR_HELD: "paused",
                       HANDOFF: "nothing"}.get(status, status), out)

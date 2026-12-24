@@ -70,6 +70,9 @@ def test_a_time_measured_elsewhere(clock, tmp_path):
     rep.stage_done({}, {}, seconds=61.25)
     assert json.loads(out.getvalue().splitlines()[-1])["seconds"] == 61.2
     assert read_stage_times(run)["stages"][0]["seconds"] == 61.2
+    rep.stage_start("process")                              # #1051: and when it began there
+    rep.stage_done({}, {}, seconds=30, started=events.began_at(1.7e9))
+    assert read_stage_times(run)["stages"][0]["started"] == events.began_at(1.7e9)
 
 
 def test_only_run_folders_get_the_file(clock, tmp_path):

@@ -189,6 +189,8 @@ def test_captures_side_by_side_give_the_same_results(tmp_path):
         ev = [json.loads(line) for line in r.stdout.splitlines() if line.startswith("{")]
         done = {e["capture"].split("/")[-1]: Path(e["output"]) for e in ev if e["event"] == "capture_done"}
         made[n] = {name: done[name] for name in names}
+        for name in names:
+            _started_where_it_ran(done[name])
         said[n] = sorted(e["message"].split(" ->")[0] for e in ev if e["event"] == "message"
                          and not e["message"].startswith(("Processing", "done in", "Gallery")))
         captures = [e["outputs"]["captures"] for e in ev if e["event"] == "run_done" and "captures" in e["outputs"]]
@@ -197,3 +199,14 @@ def test_captures_side_by_side_give_the_same_results(tmp_path):
     for name in names:
         for pic in ("final.png", "stack_linear.tif", "noise_linear.tif"):
             assert (made[1][name] / pic).read_bytes() == (made[2][name] / pic).read_bytes(), (name, pic)
+
+
+def _started_where_it_ran(folder):
+    """#1051: stage_times.json's start of the capture's processing is when its own process began it, not
+    when its result came back: before its first file, and its time ending by its last one (to the second)."""
+    import datetime as _dt
+    rec = json.loads((Path(folder) / "stage_times.json").read_text(encoding="utf-8"))
+    st = [s for s in rec["stages"] if s["stage"] == "process"][0]
+    t0 = _dt.datetime.fromisoformat(st["started"]).timestamp()
+    times = [p.stat().st_mtime for p in Path(folder).iterdir() if p.is_file() and p.name != "stage_times.json"]
+    assert t0 <= min(times) + 1 and t0 + st["seconds"] <= max(times) + 2, (st, min(times) - t0, max(times) - t0)
