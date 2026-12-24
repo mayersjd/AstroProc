@@ -258,6 +258,12 @@ def test_capture_oversampled_dim_rotation():
     ch = _kinds(items, A.CHANGE)
     assert {"f_ratio", "dim", "frames", "rotation"} <= set(ch)
     assert "seeing" in _kinds(items, A.INFO)                      # blur 9.4 px: the seeing set the detail
+    # the blur itself is used where it was measured beside the finish's wider number (#1056): 7.1 px, then 4.7
+    res["post"]["seeing_sigma_px"] = 3.0
+    seen = next(a for a in A.capture_advice(_fs(0.15), res, rec, "Jupiter") if a["kind"] == "seeing")
+    assert abs(seen["blur_fwhm_px"] - 7.06) < 0.01
+    res["post"]["seeing_sigma_px"] = 2.0
+    assert "seeing" not in _kinds(A.capture_advice(_fs(0.15), res, rec, "Jupiter"), A.INFO)
     rot = next(a for a in items if a["kind"] == "rotation")
     assert "Jupiter" in rot["message"] and "60 s" in rot["message"]
     assert "but Jupiter turns" in rot["message"] and "the Jupiter" not in rot["message"]   # #125

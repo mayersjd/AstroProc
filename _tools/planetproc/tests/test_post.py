@@ -235,6 +235,31 @@ def test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb():
         assert post.disc_blur(flat, post.disc_mask(flat, rel=0.12, dilate=0), "Jupiter")[1] == "limb"
 
 
+def test_the_seeing_is_read_right_through_a_stars_wings():
+    """Banded planets blurred by a star's real shape, a core with wide wings (#1056): the reported seeing is the
+    core's width within 20 %, where the finish's own measure, a plain Gaussian, reads 1.2 to 1.7 times too much. The
+    three Gaussians that stand for the shape follow the Moffat profile they are made from."""
+    from planetproc import gearcheck
+    r = np.linspace(0, 12, 200)
+    a2 = 2 * np.log(2) / (2 ** (1 / 2.5) - 1)                      # (as wide at half the peak as sigma = 1)
+    mix = sum(share / f ** 2 * np.exp(-0.5 * (r / f) ** 2) for f, share in gearcheck.WINGS)
+    assert np.abs(mix / mix[0] - (1 + r ** 2 / a2) ** -2.5).max() < 0.01
+    y, x = np.mgrid[0:300, 0:300].astype(np.float64)
+    for d in (46.0, 74.0, 159.0):
+        u, v = (x - 150) / (d / 2), (y - 150) / (d / 2)
+        mu2 = np.clip(1 - u ** 2 - (v / 0.9351) ** 2, 0, 1)
+        sharp = (mu2 ** 0.45 * (1 + 0.08 * np.sin(7 * v + 1) + 0.05 * np.sin(13 * v))).astype(np.float32)
+        for sigma in (2.0, 3.0, 5.0):
+            img = gearcheck.seeing_blur(sharp, sigma, wings=True)
+            got, plain = post.seeing_sigma(img, "Jupiter"), gearcheck.fit_disc(img, 0.9351)["blur_sigma_px"]
+            assert abs(got / sigma - 1) < 0.2 and 1.2 < plain / sigma < 1.7, (d, sigma, got, plain)
+    img, nimg = _planet()
+    cfg = _cfg()
+    _, rep = post.process(img, nimg, config.planet_profile(cfg, "Jupiter"), cfg, 1.0, lambda *a: None, planet="Jupiter")
+    assert rep["psf_from"] == "disc" and 0.5 < rep["seeing_sigma_px"] < rep["psf_sigma_px"], rep
+    assert "seeing_sigma_px" not in _run(img, nimg)[1]                       # an unnamed planet: no disc fitted
+
+
 def test_a_noisy_stack_is_not_sharpened_into_mottling():
     """The stack's own noise, sharpened, stays within NOISE_SHOWN of the belts' contrast (#980): a noisy stack
     is sharpened less at the scales where its noise is, a clean one as before."""
