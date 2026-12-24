@@ -118,8 +118,9 @@ class Rep:
         pass
 
 
-def _night(root, source, date="2023-03-01", bias=True):
-    """A run folder after the inventory: six lights, and a flat set from this session or from the library."""
+def _night(root, source, date="2023-03-01", bias=True, groups=("g1",)):
+    """A run folder after the inventory: six lights, and a flat set from this session or from the library. The
+    lights are in every one of `groups`."""
     R.install()
     out, raw = root / "night", root / "raw"
     out.mkdir()
@@ -141,7 +142,7 @@ def _night(root, source, date="2023-03-01", bias=True):
     with open(out / "calibration_plan.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(row))
         w.writeheader()
-        w.writerow(row)
+        w.writerows({**row, "group": g} for g in groups)
     (out / "calibration_sets.json").write_text(json.dumps({"sets": [
         {"id": "F", "kind": "flat", "camera": "Test camera", "iso": 0, "exposure_s": 0.01, "files": flats, "date": date,
          "source": source},
@@ -150,15 +151,15 @@ def _night(root, source, date="2023-03-01", bias=True):
     with open(out / "manifest.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["path", "group", "cls"])
         w.writeheader()
-        w.writerows({"path": p, "group": "g1", "cls": "light"} for p in paths)
+        w.writerows({"path": p, "group": g, "cls": "light"} for g in groups for p in paths)
     return out
 
 
-def _run(tmp_path, source="library", bias=True, **calibrate):
+def _run(tmp_path, source="library", bias=True, groups=("g1",), **calibrate):
     s = copy.deepcopy(DEFAULTS)
     s["calibrate"].update(workers=1, hot_from_lights=False, keep_bad_pixel_maps=False, cold_flat_level=0, **calibrate)
     rep = Rep()
-    out = _night(tmp_path, source, bias=bias)
+    out = _night(tmp_path, source, bias=bias, groups=groups)
     C.run_calibrate(out, tmp_path / "library", s, rep)
     return json.loads((out / "calibration" / "calibration.json").read_text(encoding="utf-8")), rep, out
 
@@ -195,3 +196,13 @@ def test_this_sessions_flats_and_the_setting(tmp_path, source, setting):
     index, _rep, _out = _run(tmp_path, source, flat_dust=setting)
     g = index["groups"]["g1"]
     assert "flat_dust" not in g and "flat_master" not in g and g["flat"] == index["masters"]["F"]["file"]
+
+
+def test_groups_with_the_same_flat_look_for_its_dust_once(tmp_path, monkeypatch):
+    looked = []
+    find = D.flat_shadows
+    monkeypatch.setattr(D, "flat_shadows", lambda flat: looked.append(1) or find(flat))
+    index, _rep, _out = _run(tmp_path, groups=("g1", "g2"))
+    g1, g2 = index["groups"]["g1"], index["groups"]["g2"]
+    assert len(looked) == 1 and g1["flat_dust"] == g2["flat_dust"] and g1["flat_dust"]["filled"] == 2
+    np.testing.assert_array_equal(np.load(g1["flat"]), np.load(g2["flat"]))

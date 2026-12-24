@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from . import _lucky  # noqa: F401 - astrocore found and new enough, or a clear error
-from astrocore.lucky.imgutil import disc_mask, robust_bg_noise, superpixel_lum, to_lum  # noqa: F401  (disc_mask: astrocore)
+from astrocore.lucky.imgutil import grey, disc_mask, robust_bg_noise, superpixel_lum, to_lum  # noqa: F401  (disc_mask: astrocore)
 
 
 @dataclass
@@ -29,7 +29,7 @@ def frame_lum(frame, bayer):
     if bayer:
         lum, s = superpixel_lum(frame), 2
     else:
-        lum, s = (cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame), 1
+        lum, s = (grey(frame) if frame.ndim == 3 else frame), 1
     big = max(lum.shape)
     if big > 1400:
         f = int(np.ceil(big / 1000))
