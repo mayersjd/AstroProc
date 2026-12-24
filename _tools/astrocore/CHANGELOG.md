@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.48.2
+
+- A pooled stack's alignment reference now comes from the frames of its cleaner captures (at least half the best one's noise weight), so a scaled-up capture's noise isn't in what every frame is aligned to; a capture whose frames would add under a twentieth of the pool's weight is left out, with a line that says so (`pool_left_out` in the stack's report) (#1054).
+
+**Results change:** pooled stacks with a much noisier capture among them; others are unchanged.
+
 ## 1.48.1
 
 - With several captures processed at a time, each capture's `stage_times.json` now gives when its own process began it as `started`, not when its result came back: `Reporter.stage_done` takes `started` beside `seconds` for work timed elsewhere, and solarproc's and lunarproc's captures pass it (#1051).

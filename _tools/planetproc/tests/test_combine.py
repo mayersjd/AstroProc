@@ -113,6 +113,28 @@ def test_a_capture_that_gave_no_frame_is_named():
     assert len(said) == 2 and "c1" in said[0] and "rotation" in said[0] and "c2" in said[1] and "differ" in said[1]
 
 
+def test_a_capture_left_out_for_its_noise_is_named():
+    from types import SimpleNamespace as NS
+    members = [({"id": f"c{i}"}, {}) for i in range(2)]
+    pool = NS(member_of=np.repeat([0, 1], 10), weight=np.array([1.0, 0.04]))
+    said = combine._unused(members, pool, np.array([8, 0]), np.arange(20), [1])
+    assert len(said) == 1 and "c1" in said[0] and "5.0 times as noisy" in said[0], said
+
+
+def test_the_rotation_window_weighs_each_capture_by_its_noise():
+    """#1054: three captures in a row weighing 0.33, 1 and 0.155, graded about alike against their own medians
+    (the first a little lower): the window that fits two of them takes the first two, the clean one and its
+    less noisy neighbour, not the last two as the grades alone would."""
+    from types import SimpleNamespace as NS
+    n = 30
+    fs = NS(times=np.arange(3 * n, dtype=float), quality=np.repeat([0.98, 1.0, 1.0], n), diameter=40.0,
+            member_of=np.repeat([0, 1, 2], n), weight=np.array([0.33, 1.0, 0.155]))
+    cfg = {"stack": {"max_rotation_smear_px": 1.0}}
+    prof = {"rotation_period_h": 2 * np.pi * 20 * (2 * n - 1) / 3600}           # a window of 2n - 1 s
+    sel, info = stack._rotation_window(fs, np.arange(3 * n), cfg, prof, lambda *a: None)
+    assert set(fs.member_of[sel]) == {0, 1}, (info, np.bincount(fs.member_of[sel]))
+
+
 def test_pool_pads_and_keeps_the_bayer_phase():
     tmp = Path(tempfile.mkdtemp(prefix="planetproc_pool_"))
     try:

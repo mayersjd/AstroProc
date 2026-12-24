@@ -1,5 +1,11 @@
 # planetproc changelog
 
+## 1.18.3
+
+- A combined stack no longer can come out noisier than its best capture: its time window counts each frame by its capture's noise weight as well as its grade, its alignment reference comes from the cleaner captures, and a capture far too noisy to add is left out and named (#1054).
+
+**Results change:** combined results whose captures differ in noise: the frames chosen and the reference they are aligned to.
+
 ## 1.18.2
 
 - With several captures processed at a time (`--workers 2` or more), each capture's `stage_times.json` now gives when its own process began it as `started`, not when its result came back (#1051).

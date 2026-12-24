@@ -174,7 +174,7 @@ def run(members, cfg, out, prog, write_outputs, reused=None, prev=None):
         per = np.bincount(pool.member_of[used], minlength=len(members))
         result["combined"] = _combined_record(members, fsets, per, blur, sigma, win, cfg, pool)
         result["stack"] = sinfo
-        for w in _unused(members, pool, per, np.asarray(sres["valid"], int)):
+        for w in _unused(members, pool, per, np.asarray(sres["valid"], int), sinfo.get("pool_left_out", [])):
             result["warnings"].append(w)
             prog.log(f"    {w}")
         if int((per > 0).sum()) < 2:
@@ -227,12 +227,14 @@ def _combine_config(cfg: dict, members, fsets, blur: float) -> dict:
     return ccfg
 
 
-def _unused(members, pool, per, valid) -> list[str]:
-    """A warning for each capture that gave no frame, and why: they were outside the time the rotation
-    allows, or didn't look like the others."""
+def _unused(members, pool, per, valid, left_out=()) -> list[str]:
+    """A warning for each capture that gave no frame, and why: so much noisier than the others that it would
+    add too little (left_out, #1054), outside the time the rotation allows, or unlike the others."""
     seen = np.bincount(pool.member_of[valid], minlength=len(members))
     return [f"none of {m[0]['id']}'s frames were used: "
-            + ("the best frames within the time the planet's rotation allows are in the other captures" if seen[k]
+            + (f"they are {1 / max(float(pool.weight[k]), 1e-9) ** 0.5:.1f} times as noisy as the cleanest "
+               "capture's, too noisy to add to it" if k in left_out
+               else "the best frames within the time the planet's rotation allows are in the other captures" if seen[k]
                else "they differ too much from the other captures' (size, brightness or shape)")
             for k, m in enumerate(members) if not per[k]]
 
