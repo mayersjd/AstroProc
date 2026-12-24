@@ -646,7 +646,8 @@ def _seeing_advice(res: dict, fr: float, ls: dict) -> list[dict]:
     post = res.get("post") or res.get("finish") or {}          # planetproc's finish; solarproc's, lunarproc's
     dz = (res.get("stack") or {}).get("drizzle")
     scale = _f((res.get("linear") or {}).get("scale"), _f(dz, 1.0)) or 1.0
-    sig = _f(post.get("psf_sigma_px"))
+    # the blur itself where it was measured; planetproc's psf_sigma_px counts the blur's wings too
+    sig = _f(post.get("seeing_sigma_px"), _f(post.get("psf_sigma_px")))
     if sig > 0 and fr > 0:
         fw = 2.3548 * sig / max(scale, 1e-6)                  # the stack's blur, FWHM in the camera's pixels
         if fw > SEEING_PX and ls["verdict"] in ("well", "over"):
