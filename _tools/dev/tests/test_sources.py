@@ -101,3 +101,24 @@ def test_your_settings_files_are_ignored_and_the_examples_are_not():
         ignored = subprocess.run(["git", "check-ignore", "-q", "--no-index", mine], cwd=ROOT).returncode == 0
         shown = subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=ROOT).returncode == 0
         assert ignored and not shown, (mine, ignored, path, shown)
+
+
+# where the repository keeps pictures and other binary files on purpose: program data, icons, the guides' pictures
+# and the comet tests' star fields
+BINARY_FOLDERS = ("_tools/astrocore/astrocore/data/", "_tools/astrogui/icons/", "_tools/astroplan/astroplan/data/maps/",
+                  "_tools/cometproc/tests/data/", "_tools/docs/images/", "_tools/eclipseproc/eclipseproc/data/")
+
+
+def test_no_results_are_committed():
+    """A check that is given a folder writes its pictures there, and `git add` takes them along (#1144: 45 files,
+    16 MB). A picture, video, raw or array file outside the folders that keep them is one of those."""
+    import pytest
+    try:
+        tracked = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                                 check=True).stdout.split("\0")
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    binary = (".tif", ".tiff", ".jpg", ".jpeg", ".png", ".gif", ".mp4", ".avi", ".ser", ".fits", ".fit", ".fts",
+              ".xisf", ".npy", ".npz", ".dng", ".cr2", ".cr3", ".nef", ".arw")
+    stray = [p for p in tracked if p.lower().endswith(binary) and not p.startswith(BINARY_FOLDERS)]
+    assert not stray, "results or photos in the repository (add the folder to BINARY_FOLDERS if it belongs):\n" + "\n".join(stray)
