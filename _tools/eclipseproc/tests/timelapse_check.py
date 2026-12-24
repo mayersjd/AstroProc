@@ -44,7 +44,7 @@ import _testenv  # noqa: E402,F401  (no shared gear file)
 import _spawn  # noqa: E402  (stand-in readers in every worker)
 import composite_check as T  # noqa: E402
 import eclipseproc  # noqa: E402,F401  (finds astrocore)
-from astrocore import disks  # noqa: E402
+from astrocore import cvfiles, disks  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
 from eclipseproc import frames as F  # noqa: E402
 from eclipseproc.calibrate import run_calibrate  # noqa: E402
@@ -175,9 +175,9 @@ def build(tmp: Path) -> tuple[Path, list]:
     # fill in its edges (behind any one frame's Moon there is HDR corona)
     cor[np.hypot(T.xx - mid_ref[0], T.yy - mid_ref[1]) < 0.9 * rmm] = 0
     lin = np.repeat((cor / 6.0e5 * 4)[..., None], 3, -1).astype(np.float32)
-    cv2.imwrite(str(hdr / "corona_linear_float32.tif"), lin)
-    cv2.imwrite(str(hdr / "corona_natural_black-moon.tif"),
-                (np.clip(np.arcsinh(lin * 20) / np.arcsinh(80), 0, 1) * 65535).astype(np.uint16))
+    cvfiles.imwrite(hdr / "corona_linear_float32.tif", lin)       # any path: realtime_check.py's has letters cv2.imwrite can't open on Windows
+    cvfiles.imwrite(hdr / "corona_natural_black-moon.tif",
+                    (np.clip(np.arcsinh(lin * 20) / np.arcsinh(80), 0, 1) * 65535).astype(np.uint16))
     (hdr / "report.json").write_text(json.dumps({
         "geometry": {"moon_mid": mid_ref.tolist(), "sun_center": [sx0, sy0], "r_moon": rmm},
         "outputs": {"crop": [0, T.H, 0, T.W], "white_balance": [1.0, 1.0, 1.0]}, "resolution": "full"}))

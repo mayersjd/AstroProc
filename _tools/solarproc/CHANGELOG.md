@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.10.2
+
+- Its name and description say that it processes H-alpha and Ca-K captures as well as white light; they still said white light only (#1156). Results are unchanged.
+
 ## 0.10.1
 
 - **Fix** ([#1149](https://github.com/mayersjd/AstroProc/issues/1149)): the time-lapse of a session with three or more captures, and the one across days, no longer stop with *No module named 'PIL'*. Pillow wasn't among the packages setup installs. Run setup again after the update. Results are unchanged.

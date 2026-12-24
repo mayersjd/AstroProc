@@ -2,6 +2,11 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.23.3
+
+- The longest steps of the alignment, the HDR stack, the phase stacks and the videos are split into smaller functions (#1158). Results are unchanged.
+- The smooth step that masks and blends use exists once (#1159). Results are unchanged.
+
 ## 1.23.2
 
 - **Fix** ([#1142](https://github.com/mayersjd/AstroProc/issues/1142)): with a short lens the HDR and timelapse stages find the Moon again. They looked for one of 1000 px, found it in no frame, skipped runs and every totality frame of the video, and wrote no earthshine picture. `summary.json`'s `plate_scale` has `moon_radius_px` again when the scale was measured on the Sun. **Results change:** solar eclipses whose Moon is under 80 px in radius: the HDR pictures and the timelapses. Run again from `inventory`.
