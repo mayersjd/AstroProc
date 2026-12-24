@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "solarproc"
 dynamic = ["version"]
-description = "Automated solar (white light) lucky imaging: catalogue, calibrate, stack, sharpen, orient and mosaic Sun captures"
+description = "Automated solar lucky imaging: catalogue, calibrate, stack, sharpen, orient and mosaic Sun captures"
 readme = "README.md"
 license = {text = "MIT"}                # the suite's LICENSE, at the root of the repository
 authors = [{ name = "Joshua Mayersky" }]

@@ -28,7 +28,7 @@ The docs are also a website, with search: [mayersjd.github.io/AstroProc](https:/
 | Nebulae, galaxies and star clusters: many long exposures of one object | [Deep-sky processing](_tools/deepskyproc/README.md) |
 | Planets: videos, or bursts of short photos | [Planetary processing](_tools/planetproc/README.md) |
 | The Moon: videos or photos, at any phase | [Lunar processing](_tools/lunarproc/README.md) |
-| The Sun in white light, through a safe solar filter | [Solar processing](_tools/solarproc/README.md) |
+| The Sun in white light, H-alpha or Ca-K, through a safe solar filter | [Solar processing](_tools/solarproc/README.md) |
 | Solar and lunar eclipses | [Eclipse processing](_tools/eclipseproc/README.md) |
 | Comets | [Comet processing](_tools/cometproc/README.md) |
 | Planning a night: what is up, when, and how it fits your gear | [Target planning](_tools/astroplan/README.md) |

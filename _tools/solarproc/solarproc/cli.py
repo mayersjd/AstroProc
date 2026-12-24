@@ -39,9 +39,9 @@ TEACH_LIGHTS = ("white-light", "h-alpha", "ca-k")     # teach.LIGHTS (teach.py n
 
 def tool_info() -> dict:
     return {
-        "tool": TOOL, "version": __version__, "title": "Solar processing (white light)",
+        "tool": TOOL, "version": __version__, "title": "Solar processing",
         "category": "solar",
-        "description": "Lucky imaging for the Sun in white light: finds every Sun capture in the library "
+        "description": "Lucky imaging for the Sun in white light, H-alpha or Ca-K: finds every Sun capture in the library "
                        "(planetary-camera SER/AVI, DSLR or mirrorless video, still bursts of JPEG/TIFF/PNG, camera "
                        "raw or FITS, single raws), applies darks and flats, stacks the whole disc or a close-up "
                        "(registered on its granulation), sharpens by the blur measured at the limb as far as the "
@@ -102,7 +102,7 @@ def _finishing(sp):
 
 
 CLI = _D.DiscCli(
-    tool=TOOL, version=__version__, body="Sun", description="Automated solar (white light) image processing.",
+    tool=TOOL, version=__version__, body="Sun", description="Automated solar image processing.",
     set_example="finish.flatten_limb=0.7",
     only_help=("process exactly this: a folder (Sun/2026-05-01), a capture (Sun/2026-05-01/sun_0930) or a "
                "mosaic (Sun/2026-05-01/mosaic_0930-0945, with its panels); a capture named here is "

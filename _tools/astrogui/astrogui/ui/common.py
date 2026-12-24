@@ -47,7 +47,7 @@ BUG_REPORT_TIP = ("Zip this run's log, reports, settings and versions for a GitH
 KNOWN_TITLES = {"astroplan": "Target planning", "cometproc": "Comet processing",
                 "deepskyproc": "Deep-sky processing", "eclipseproc": "Solar and lunar eclipse processing",
                 "lunarproc": "Lunar processing", "planetproc": "Planetary processing",
-                "solarproc": "Solar processing (white light)"}
+                "solarproc": "Solar processing"}
 KNOWN_CATEGORY = {"astroplan": "planning", "cometproc": "comet", "deepskyproc": "deep-sky", "eclipseproc": "eclipse",
                   "lunarproc": "lunar", "planetproc": "planetary", "solarproc": "solar"}
 
