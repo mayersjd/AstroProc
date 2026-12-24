@@ -8,6 +8,11 @@ On a close-up of the Sun's or Moon's surface (no limb) the large scales are brig
 sensor or the disc (vignetting, limb darkening, an uneven solar filter) more than detail that moves
 with the seeing: Registrar(highpass=sigma) correlates the images with the scales above sigma removed,
 so the frames lock onto the texture (granulation, sunspots, craters).
+
+A frame's finest scales are mostly noise. Matched to a reference that is noisy too, they pull each frame
+to where its noise looks like the reference's, the same way in every frame: that part of the noise doesn't
+average out. Registrar(weight=signal_weight(frames)) counts each scale by how far the signal stands above
+one frame's noise there, so scales that hold only noise have no say in the shift.
 """
 from __future__ import annotations
 
@@ -44,11 +49,49 @@ def highpass(img, sigma):
 _highpass = highpass       # (Registrar's argument of the same name hides it)
 
 
+RING = 0.02                # cycles/px: the width of signal_weight's rings of spatial frequency
+RINGS = 36                 # ...from 0 to past the corner of the spectrum (0.71)
+
+
+def _ring_mean(power):
+    """The mean of a power spectrum (numpy's FFT order) in each ring of spatial frequency."""
+    h, w = power.shape
+    f = np.hypot(np.fft.fftfreq(h)[:, None], np.fft.fftfreq(w)[None, :])
+    ring = np.minimum((f / RING).astype(int), RINGS - 1).ravel()
+    return np.bincount(ring, power.ravel(), RINGS) / np.maximum(np.bincount(ring, minlength=RINGS), 1)
+
+
+def signal_weight(frames, where=None) -> np.ndarray | None:
+    """How much each ring of spatial frequency (RING cycles/px wide) of one frame is signal: S / (S + N),
+    from 1 to 0, for Registrar(weight=). `frames`: a few luminance frames already registered on each other;
+    N is the power of their differences from their mean (noise, and the seeing's own changes), S what is
+    left of their power. `where`: a mask of the target. None with fewer than 3 frames, or no signal."""
+    a = np.asarray(frames, np.float32)
+    n = len(a)
+    if n < 3:
+        return None
+    win = np.ones(a.shape[1:], np.float32) if where is None else (np.asarray(where) > 0).astype(np.float32)
+    win = cv2.GaussianBlur(win, (0, 0), 3.0) * _window(*a.shape[1:])
+    total = max(float(win.sum()), 1e-12)
+
+    def power(x):
+        return _ring_mean(np.abs(np.fft.fft2((x - float((x * win).sum()) / total) * win)) ** 2)
+    mean = a.mean(axis=0)
+    noise = np.mean([power(x - mean) for x in a], axis=0) * n / (n - 1)
+    both = np.mean([power(x) for x in a], axis=0)
+    w = np.clip(1.0 - noise / np.maximum(both, 1e-30), 0.0, 1.0)
+    w = np.convolve(np.pad(w, 1, mode="edge"), (0.25, 0.5, 0.25), "valid")
+    top = int(np.argmax(w))                # signal falls towards the finest scales: a later rise is chance
+    w[top:] = np.minimum.accumulate(w[top:])
+    return w if w.max() > 0.1 else None
+
+
 class Registrar:
     """Registers images against a fixed reference (FFT of the reference is cached). highpass: a
-    sigma (px) both are high-passed with first (surface detail; None: the images as they are)."""
+    sigma (px) both are high-passed with first (surface detail; None: the images as they are). weight:
+    signal_weight's, for noisy frames; both images are filtered by it (None: every scale counts)."""
 
-    def __init__(self, ref, whiten=0.6, ups=20, highpass=None):
+    def __init__(self, ref, whiten=0.6, ups=20, highpass=None, weight=None):
         self.shape = ref.shape
         self.win = _window(*ref.shape)
         self.hp = highpass
@@ -58,6 +101,10 @@ class Registrar:
         self.F = np.fft.fft2(a)
         self.p = whiten
         self.ups = ups
+        self.w = None
+        if weight is not None:
+            f = np.hypot(np.fft.fftfreq(ref.shape[0])[:, None], np.fft.fftfreq(ref.shape[1])[None, :])
+            self.w = np.interp(f, (np.arange(RINGS) + 0.5) * RING, np.asarray(weight)) ** 2
 
     def shift(self, img):
         """(dx, dy, quality) such that img(x) ~= ref(x - d)."""
@@ -66,6 +113,8 @@ class Registrar:
         b = (img - img.mean()) * self.win
         X = self.F * np.conj(np.fft.fft2(b))
         X /= (np.abs(X) ** self.p + 1e-12)
+        if self.w is not None:
+            X *= self.w
         cc = np.abs(np.fft.ifft2(X))
         r0, c0 = np.unravel_index(int(np.argmax(cc)), cc.shape)
         nr, nc = cc.shape
@@ -114,57 +163,75 @@ def _centroid(ch, box):
     return float((xs * w).sum() / w.sum()), float((ys * w).sum() / w.sum())
 
 
-def _circle(P):
-    """Centre (x, y) and radius of the circle through points P (n x 2), by least squares (Kasa)."""
-    A = np.c_[2 * P[:, 0], 2 * P[:, 1], np.ones(len(P))]
-    sol = np.linalg.lstsq(A, (P ** 2).sum(axis=1), rcond=None)[0]
-    return sol[0], sol[1], float(np.sqrt(max(sol[2] + sol[0] ** 2 + sol[1] ** 2, 0.0)))
-
-
 OUTLINE_RAYS = 180
 
 
-def outline_centre(ch, box):
-    """The disc's centre from its outline: on each ray from the disc's middle, the point where the
-    edge falls most steeply, and a circle fitted to those points (outliers, such as a terminator's or
-    a ring's, left out). Unlike a centroid it doesn't follow the brightness inside the disc, so a
-    colour that changes across the disc (a phase, limb darkening that differs by colour, an uneven
-    flat) doesn't move it. None when the disc has too little edge."""
+def _ray_edges(img, cx, cy, rays, t, near=None, width=None):
+    """The edge on each ray from (cx, cy): the middle of the brightness's steepest fall (the centroid of the
+    fall above half its steepest), and how steep it is. `near`: where to look on each ray (px from the
+    centre), within `width`; without it, the steepest fall anywhere on the ray's samples `t`."""
+    mx = (cx + rays[0][:, None] * t[None, :]).astype(np.float32)
+    my = (cy + rays[1][:, None] * t[None, :]).astype(np.float32)
+    g = -np.gradient(cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE), axis=1)
+    g[:, [0, 1, -2, -1]] = 0.0
+    if near is not None:
+        g = np.where(np.abs(t[None, :] - near[:, None]) <= width, g, 0.0)
+    j = np.argmax(g, axis=1)
+    top = g[np.arange(len(g)), j]
+    w = np.clip(g - 0.5 * top[:, None], 0.0, None)
+    if near is None:
+        w *= np.abs(t[None, :] - t[j][:, None]) <= width
+    return (w * t).sum(axis=1) / np.maximum(w.sum(axis=1), 1e-20), top
+
+
+def _robust_fit(A, d, ok):
+    """d = A x by least squares with outliers weighted down (Huber) and far ones left out."""
+    w = ok.astype(np.float64)
+    x = np.zeros(A.shape[1])
+    for _ in range(12):
+        x = np.linalg.lstsq(A * w[:, None], d * w, rcond=None)[0]
+        r = np.abs(d - A @ x)
+        s = 1.4826 * float(np.median(r[ok])) + 0.02
+        w = ok * np.sqrt(np.minimum(1.0, 1.5 * s / np.maximum(r, 1e-9))) * (r < 5 * s)
+    return x
+
+
+def outline_shift(ref, ch, box):
+    """How far the disc's outline in `ch` lies from the one in `ref`: (dx, dy), or None when the disc has
+    too little edge. On each ray from the disc's middle the two edges are compared at the same place, so
+    what they share (a flattened disc, rings, a belt that reaches the limb) cancels, and what is the same
+    all round (limb darkening or a blur that differs by colour) is fitted apart from the shift. Unlike
+    their centroids it doesn't follow the brightness inside the disc (a phase, a colour that changes across
+    it). A circle fitted to each outline can be pixels off on a flattened planet: which points it leaves out
+    differs from colour to colour."""
     y0, y1, x0, x1 = box
-    a = cv2.GaussianBlur(np.asarray(ch[y0:y1, x0:x1], np.float32), (0, 0), 1.0)
-    pk = float(np.percentile(a, 99.9))
-    m = a > 0.5 * pk
-    if pk <= 0 or m.sum() < 20:
+    a = np.asarray(ref[y0:y1, x0:x1], np.float32)
+    m = cv2.GaussianBlur(a, (0, 0), 1.0)
+    pk = float(np.percentile(m, 99.9))
+    ys, xs = np.nonzero(m > 0.5 * pk)
+    if pk <= 0 or len(xs) < 20:
         return None
-    ys, xs = np.nonzero(m)
-    cx, cy, r0 = float(xs.mean()), float(ys.mean()), float(np.sqrt(m.sum() / np.pi))
-    t = r0 * np.linspace(0.7, 1.3, 121)
+    cx, cy, r0 = float(xs.mean()), float(ys.mean()), float(np.sqrt(len(xs) / np.pi))
+    blur = float(np.clip(0.05 * r0, 1.0, 2.0))
+    a, b = (cv2.GaussianBlur(np.asarray(c[y0:y1, x0:x1], np.float32), (0, 0), blur) for c in (ref, ch))
     th = np.linspace(0.0, 2 * np.pi, OUTLINE_RAYS, endpoint=False)
-    mx = (cx + np.cos(th)[:, None] * t[None, :]).astype(np.float32)
-    my = (cy + np.sin(th)[:, None] * t[None, :]).astype(np.float32)
-    prof = cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-    g = -np.gradient(prof, axis=1)
-    j = np.argmax(g[:, 2:-2], axis=1) + 2
-    k = np.arange(OUTLINE_RAYS)
-    gm, g0, g1 = g[k, j - 1], g[k, j], g[k, j + 1]
-    ok = g0 > 0.25 * float(np.median(g0))          # a ray that crosses a real edge
-    den = gm - 2 * g0 + g1
-    f = np.where(den < 0, 0.5 * (gm - g1) / np.where(den < 0, den, -1.0), 0.0)
-    r = t[j] + np.clip(f, -0.5, 0.5) * (t[1] - t[0])
-    P = np.c_[cx + np.cos(th) * r, cy + np.sin(th) * r][ok]
-    if len(P) < OUTLINE_RAYS // 3:
-        return None
-    keep = np.ones(len(P), bool)
-    for _ in range(3):
-        ccx, ccy, rr = _circle(P[keep])
-        res = np.hypot(P[:, 0] - ccx, P[:, 1] - ccy) - rr
-        mid = np.median(res[keep])
-        mad = np.median(np.abs(res[keep] - mid)) + 1e-6
-        keep = np.abs(res - mid) < 4 * 1.4826 * mad
-        if keep.sum() < OUTLINE_RAYS // 4:
+    rays = np.cos(th), np.sin(th)
+    t = np.arange(0.5 * r0, 1.6 * r0, min(0.25, r0 / 100.0))
+    width = float(np.clip(0.2 * r0, 3.0, 20.0))
+    edge, _ = _ray_edges(a, cx, cy, rays, t, width=width)
+    # a ray whose steepest fall is a belt's or a spot's edge stands out from its neighbours
+    around = np.median(np.stack([np.roll(edge, k) for k in range(-7, 8)]), axis=0)
+    edge = np.where(np.abs(edge - around) > 0.5 * width, around, edge)
+    e_ref, s_ref = _ray_edges(a, cx, cy, rays, t, edge, width)
+    A = np.stack([rays[0], rays[1], np.ones_like(th)], axis=1)
+    x = np.zeros(3)
+    for _ in range(4):                      # the window follows the channel's edge, so it cuts both alike
+        e_ch, s_ch = _ray_edges(b, cx, cy, rays, t, edge + A @ x, width)
+        ok = (s_ref > 0.25 * np.median(s_ref)) & (s_ch > 0.25 * np.median(s_ch))
+        if ok.sum() < OUTLINE_RAYS // 3:
             return None
-    ccx, ccy, _ = _circle(P[keep])
-    return float(ccx + x0), float(ccy + y0)
+        x = _robust_fit(A, e_ch - e_ref, ok)
+    return float(x[0]), float(x[1])
 
 
 def _disc_box(xs, ys, ext: int, shape) -> tuple[int, int, int, int]:
@@ -174,22 +241,24 @@ def _disc_box(xs, ys, ext: int, shape) -> tuple[int, int, int, int]:
     return max(0, ys.min() - pad), min(h, ys.max() + pad + 1), max(0, xs.min() - pad), min(w, xs.max() + pad + 1)
 
 
-def _disc_centres(ref, ch, box) -> tuple:
-    """(the reference's centre, the channel's, "outline"), from their disc outlines; their centroids
+def _disc_shift(ref, ch, box) -> tuple:
+    """((dx, dy) or None, how): the channel's shift by the discs' outlines ("outline"); by their centroids
     ("centroid") when an outline can't be found."""
-    cr, cc = outline_centre(ref, box), outline_centre(ch, box)
-    if cr is None or cc is None:
-        return _centroid(ref, box), _centroid(ch, box), "centroid"
-    return cr, cc, "outline"
+    d = outline_shift(ref, ch, box)
+    if d is not None:
+        return d, "outline"
+    a, b = _centroid(ref, box), _centroid(ch, box)
+    return (None if a is None or b is None else (b[0] - a[0], b[1] - a[1])), "centroid"
 
 
 def rgb_shift(ref, ch, mask):
     """Shift of one colour channel against the reference (green): phase correlation on the planet's
-    own box, checked against the channels' disc outlines (outline_centre; their centroids when an
+    own box, checked against the channels' disc outlines (outline_shift; their centroids when an
     outline can't be found). A small disc in a large, smooth frame (an AutoStakkert stack, a drizzled
     Mars, a phone's smooth disc) can fool the correlation by several pixels, in the same direction for
-    red and blue, which is not dispersion; then the outlines are used. Returns
-    (dx, dy, "registered" | "outline" | "centroid") or (None, None, reason)."""
+    red and blue, which is not dispersion; then the outlines are used. The detail inside the disc alone is
+    no better check: a planet's belts differ from colour to colour, which moves the best match.
+    Returns (dx, dy, "registered" | "outline" | "centroid") or (None, None, reason)."""
     ys, xs = np.nonzero(mask)
     if len(xs) < 20:
         return None, None, "no disc"
@@ -197,20 +266,20 @@ def rgb_shift(ref, ch, mask):
     box = _disc_box(xs, ys, ext, ref.shape)
     y0, y1, x0, x1 = box
     dx, dy, q = Registrar(ref[y0:y1, x0:x1]).shift(ch[y0:y1, x0:x1])
-    cr, cc, how = _disc_centres(ref, ch, box)
-    return _checked_shift(dx, dy, q, cr, cc, how, ext)
+    disc, how = _disc_shift(ref, ch, box)
+    return _checked_shift(dx, dy, q, disc, how, ext)
 
 
-def _checked_shift(dx: float, dy: float, q: float, cr, cc, how: str, ext: int) -> tuple:
-    """The correlation's shift (dx, dy; quality q) checked against the discs' centres (cr, cc, found by
-    `how`): the centres' shift when the correlation is weak or disagrees with them; None, None and why
-    when the shift is too large or unreliable."""
+def _checked_shift(dx: float, dy: float, q: float, disc, how: str, ext: int) -> tuple:
+    """The correlation's shift (dx, dy; quality q) checked against the discs' (`disc`, found by `how`):
+    the discs' when the correlation is weak or disagrees with it; None, None and why when the shift is too
+    large or unreliable."""
     limit = max(8.0, 0.08 * ext)
-    if cr is not None and cc is not None:
-        cdx, cdy = cc[0] - cr[0], cc[1] - cr[1]
-        if q <= 3 or np.hypot(dx - cdx, dy - cdy) > (max(0.25, 0.003 * ext) if how == "outline" else max(1.0, 0.015 * ext)):
-            if abs(cdx) < limit and abs(cdy) < limit:
-                return cdx, cdy, how
+    if disc is not None:
+        near = max(0.25, 0.003 * ext) if how == "outline" else max(1.0, 0.015 * ext)
+        if q <= 3 or np.hypot(dx - disc[0], dy - disc[1]) > near:
+            if abs(disc[0]) < limit and abs(disc[1]) < limit:
+                return float(disc[0]), float(disc[1]), how
             return None, None, "too large"
     if abs(dx) < limit and abs(dy) < limit and q > 3:
         return dx, dy, "registered"

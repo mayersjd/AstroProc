@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import stars as _stars
+from .median import median_filter
 
 RAW_EXTS = {".cr2", ".cr3", ".nef", ".arw", ".dng", ".orf", ".rw2", ".raf", ".pef"}
 # every extension read as a light/calibration frame: camera raw, plus formats added with register_reader
@@ -624,12 +625,11 @@ def analyze(mosaic: np.ndarray, meta: dict, star_sigma: float = 5.0, sat_level: 
     st = _stars.detect(lum, sigma=star_sigma, max_stars=400, saturation=sat_level, raw_level=level)
     shape = _stars.shape_stats(st)
     sample = lum[::4, ::4]
-    from scipy import ndimage
     m = {
         "sky": float(np.median(sample)),
         "noise": float(st["noise"]),
         # bright structure (nebula, stars) above the sky, with single hot pixels filtered out
-        "p99_9": float(np.percentile(ndimage.median_filter(lum[::2, ::2], size=3), 99.9)),
+        "p99_9": float(np.percentile(median_filter(lum[::2, ::2], 3), 99.9)),
         "sat_frac": float(np.mean(level[::2, ::2] >= 0.98)),
         "stars": int(st["found"]),
         # measured at half resolution; reported in full-resolution pixels
