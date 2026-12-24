@@ -2,6 +2,12 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.22.0
+
+- A set of only JPEG, TIFF or PNG pictures, and FITS or XISF frames from an astronomy camera (colour or mono), are processed like camera raws: a folder named as an eclipse with nothing but pictures is a session, and every stage reads them through astrocore's readers. Pictures without EXIF are all taken as one exposure, with a warning, and the inventory says when a set was processed from pictures. Tried on synthetic frames only so far (#34).
+
+Results are unchanged for sets of camera raws.
+
 ## 1.21.0
 
 - **Fix** ([#1013](https://github.com/mayersjd/AstroProc/issues/1013)): the stepping and smooth timelapses show a contact photograph (diamond ring, Baily's beads) only within 2 seconds of its own time. Before, the first and last ones stood for up to 20 seconds of the eclipse. `timelapse.totality_pad_s` now applies to annular eclipses only. **Results change:** the two timelapses round second and third contact. Run again from the timelapse stage.
