@@ -18,9 +18,15 @@ import numpy as np
 from scipy import ndimage
 
 from astrocore import frames as _core
+from astrocore import readers as _readers
+
+_readers.install()      # FITS, XISF and JPEG/TIFF/PNG frames read through astrocore (#34)
 
 RAW_EXTS = {".cr2", ".cr3", ".nef", ".arw", ".dng", ".orf", ".rw2", ".raf", ".pef"}
 JPEG_EXTS = {".jpg", ".jpeg"}
+FITS_EXTS = _readers.FITS_EXTS | _readers.XISF_EXTS     # an astronomy camera's frames: linear, often mono
+PICTURE_EXTS = JPEG_EXTS | {".tif", ".tiff", ".png"}     # processed pictures: used when a set has nothing else
+ASSUMED_EXPOSURE_S = 1.0                                 # a picture's exposure when its file doesn't give one
 
 ANALYSIS_WIDTH = 640   # width of the downsampled analysis image (px)
 THUMB_WIDTH = 240      # width of contact-sheet thumbnails (px)
@@ -304,6 +310,11 @@ def process_file(path_str: str, jpeg_pair: str = "") -> tuple[dict, np.ndarray |
                 setattr(fr, k, v)
     except Exception as e:  # noqa: BLE001 - keep going, record why
         fr.add_note(f"EXIF read failed: {e}")
+    if Path(path_str).suffix.lower() in PICTURE_EXTS and not fr.exposure_s > 0:
+        # a picture with no EXIF (#34): every step weighs frames by their exposure, so one is assumed; fine
+        # for frames of one exposure, but brackets can't be told apart (the inventory warns)
+        fr.exposure_s = ASSUMED_EXPOSURE_S
+        fr.add_note(f"no exposure in the file: taken as {ASSUMED_EXPOSURE_S:g} s")
     try:
         sp, sat, info = load_superpixel(Path(path_str))
         for k, v in info.items():

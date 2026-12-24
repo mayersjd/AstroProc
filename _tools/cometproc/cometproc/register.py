@@ -9,6 +9,7 @@ from collections.abc import Iterable, Iterator
 import numpy as np
 
 from astrocore import stars as _stars
+from astrocore.phaseshift import phase_correlate
 
 # --------------------------------------------------------------------------- star alignment helpers
 
@@ -107,12 +108,11 @@ def _render(xs, ys, peaks, shape, sigma=1.5) -> np.ndarray:
 
 def phase_shift(src: dict, dst: dict, shape: tuple[int, int], tol: float, min_pairs: int):
     """Translation src->dst from the cross-correlation of the two star patterns, then refined."""
-    import cv2
     if src["count"] < 2 or dst["count"] < 2:
         return None, 0, float("nan")
     a = _render(src["x"], src["y"], src["peak"], shape)
     b = _render(dst["x"], dst["y"], dst["peak"], shape)
-    (dx, dy), _ = cv2.phaseCorrelate(a.astype(np.float64), b.astype(np.float64))
+    (dx, dy), _ = phase_correlate(a.astype(np.float64), b.astype(np.float64))      # even sizes: #1077
     s_xy = np.column_stack([src["x"], src["y"]])
     d_xy = np.column_stack([dst["x"], dst["y"]])
     best = (None, 0, float("nan"))

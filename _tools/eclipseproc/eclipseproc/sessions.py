@@ -64,12 +64,21 @@ def _is_session_name(name: str, gen: dict) -> bool:
             and not any(x.lower() in low for x in gen["session_exclude"]))
 
 
-def _raw_files(folder: Path, limit: int | None = None) -> list[Path]:
+def _frame_exts(pictures: bool = False) -> set[str]:
+    """The files a session is made of: camera raws and FITS, and with `pictures` JPEG, TIFF and PNG too, for a
+    camera that saves nothing else (#34). Pictures count only in a folder named as an eclipse: by their dates
+    alone, any holiday photos taken that day or night would look like a session."""
+    F = _frames()
+    return F.RAW_EXTS | F.FITS_EXTS | (F.PICTURE_EXTS if pictures else set())
+
+
+def _raw_files(folder: Path, limit: int | None = None, pictures: bool = False) -> list[Path]:
     out = []
+    exts = _frame_exts(pictures)
     for dirpath, dirs, files in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if not d.startswith(("_", ".")))
         for f in sorted(files):
-            if Path(f).suffix.lower() in _frames().RAW_EXTS:
+            if Path(f).suffix.lower() in exts:
                 out.append(Path(dirpath) / f)
                 if limit and len(out) >= limit:
                     return out
@@ -77,8 +86,8 @@ def _raw_files(folder: Path, limit: int | None = None) -> list[Path]:
 
 
 def find_sessions(root: Path, gen: dict) -> list[Path]:
-    """Top-most folders under root matching the session name rules and holding raws."""
-    if _is_session_name(root.name, gen) and _raw_files(root, gen["min_session_files"]):
+    """Top-most folders under root matching the session name rules and holding raws, FITS or pictures."""
+    if _is_session_name(root.name, gen) and _raw_files(root, gen["min_session_files"], pictures=True):
         return [root]
     found = []
     for dirpath, dirs, _ in os.walk(root):
@@ -88,7 +97,7 @@ def find_sessions(root: Path, gen: dict) -> list[Path]:
                 continue                       # outputs, tools, hidden folders
             p = Path(dirpath) / d
             if _is_session_name(d, gen):
-                if len(_raw_files(p, gen["min_session_files"])) >= gen["min_session_files"]:
+                if len(_raw_files(p, gen["min_session_files"], pictures=True)) >= gen["min_session_files"]:
                     found.append(p)            # don't descend into a session
                 continue
             keep.append(d)
@@ -142,7 +151,7 @@ def lunar_session(folder: Path, gen: dict) -> dict | None:
 
 def _has_raws_here(folder: Path) -> bool:
     try:
-        return any(Path(f).suffix.lower() in _frames().RAW_EXTS for f in os.listdir(folder))
+        return any(Path(f).suffix.lower() in _frame_exts() for f in os.listdir(folder))
     except OSError:
         return False
 
@@ -326,8 +335,9 @@ def find_lunar_sessions(root: Path, gen: dict, skip: list[Path]) -> list[Path]:
 
 
 def session_date(folder: Path, sample: int = 25) -> str:
-    """Most common EXIF date among a spread of raw files; else from the folder name."""
-    raws = _raw_files(folder)
+    """Most common EXIF date among a spread of raw files (or pictures, when it has none); else from the folder
+    name."""
+    raws = _raw_files(folder) or _raw_files(folder, pictures=True)
     if raws:
         step = max(1, len(raws) // sample)
         dates = collections.Counter()

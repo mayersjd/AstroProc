@@ -259,8 +259,11 @@ def _rotation_window(fs, idx, cfg, planet_prof, log):
     info = {"capture_span_s": round(span, 1), "max_window_s": round(tmax, 1)}
     if span <= tmax:
         return idx, info
-    # slide a window, maximise summed quality of frames above the median
+    # slide a window, maximise summed quality of frames above the median; in a pool each frame counts by its
+    # capture's noise weight too (#1054), or a window of noisy frames wins as easily as one of clean ones
     qq = fs.quality[idx]
+    if getattr(fs, "member_of", None) is not None and getattr(fs, "weight", None) is not None:
+        qq = qq * fs.weight[fs.member_of[idx]]
     good = np.where(qq >= np.median(qq), qq, 0)
     order = np.argsort(t)
     ts, gs = t[order], good[order]

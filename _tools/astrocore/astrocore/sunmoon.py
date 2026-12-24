@@ -7,8 +7,11 @@ longitude, so the Moon's position relative to the Sun is accurate to a few
 arcseconds. Positions are made topocentric with vectors: the observer's
 position at the local apparent sidereal time is subtracted.
 
-Checked against published local circumstances (eclipseproc/tests/ephem_check.py):
-a site on the 2024-04-08 path of totality, second and third contact within a few seconds.
+During a solar eclipse from 1980 to 2060, circumstances() moves the Moon to where JPL Horizons puts
+it relative to the Sun (data/eclipse_moon.csv, one row an eclipse, up to 15 arcsec): without it the
+contacts are up to about half a minute late. With it they are within 2 s of NASA's published ones
+(tests/test_sunmoon.py, three sites in three eclipses) and of the 2024-04-08 path's
+(eclipseproc/tests/ephem_check.py).
 
 On top of the eclipse geometry (geocentric unless a site is given):
 * sun_disc(t): the Sun's axis (P), the centre's heliographic latitude B0 and Carrington longitude
@@ -26,8 +29,11 @@ directly in Terrestrial Time (worked examples).
 """
 from __future__ import annotations
 
+import bisect
 import datetime as dt
 import math
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -343,12 +349,50 @@ def altaz(ra, de, lst, lat) -> tuple[float, float, float]:
     return a, az / D2R % 360, q / D2R
 
 
-def circumstances(t, lat, lon, height_m=0.0) -> dict:
-    """Everything the composite needs at one instant."""
+ECLIPSE_MOON = Path(__file__).resolve().parent / "data" / "eclipse_moon.csv"
+ECLIPSE_MOON_HOURS = 12.0   # how far from the middle of an eclipse its row of ECLIPSE_MOON applies
+
+
+@lru_cache(1)
+def _eclipse_moon() -> tuple[list[float], list[tuple[float, float]]]:
+    """data/eclipse_moon.csv: the middle of each solar eclipse 1980-2060 (POSIX seconds, sorted) and how
+    far JPL Horizons puts the Moon from where these terms do, relative to the Sun (degrees east, north)."""
+    rows = []
+    for line in ECLIPSE_MOON.read_text(encoding="ascii").splitlines():
+        if line and line[0].isdigit():
+            when, east, north = line.split(",")
+            rows.append((dt.datetime.fromisoformat(when).timestamp(), float(east) / 3600, float(north) / 3600))
+    rows.sort()
+    return [r[0] for r in rows], [(r[1], r[2]) for r in rows]
+
+
+def eclipse_moon_shift(t) -> tuple[float, float]:
+    """What to add to the Moon's place relative to the Sun in the solar eclipse around t (degrees east and
+    north on the sky): the Moon of these terms is up to about 15 arcsec off, which moves a solar eclipse's
+    contacts by up to half a minute. (0, 0) more than ECLIPSE_MOON_HOURS from the middle of an eclipse in
+    the table (1980 to 2060)."""
+    if isinstance(t, TT):
+        return 0.0, 0.0
+    s = _utc(t).timestamp()
+    times, shifts = _eclipse_moon()
+    i = bisect.bisect_left(times, s)
+    for j in (i - 1, i):
+        if 0 <= j < len(times) and abs(times[j] - s) < ECLIPSE_MOON_HOURS * 3600:
+            return shifts[j]
+    return 0.0, 0.0
+
+
+def circumstances(t, lat, lon, height_m=0.0, corrected: bool = True) -> dict:
+    """Everything the composite needs at one instant. corrected: the Moon put where JPL Horizons has it
+    during a solar eclipse of 1980 to 2060 (eclipse_moon_shift), for contacts to a second or two."""
     p = positions(t, lat, lon, height_m)
     ra_s, de_s, r_s = p["sun"]
     ra_m, de_m, r_m = p["moon"]
     sep, pa = separation_pa(ra_s, de_s, ra_m, de_m)
+    east, north = eclipse_moon_shift(t) if corrected else (0.0, 0.0)
+    if east or north:
+        x, y = sep * math.sin(pa * D2R) + east, sep * math.cos(pa * D2R) + north
+        sep, pa = math.hypot(x, y), math.atan2(x, y) / D2R % 360
     sd_sun = math.asin(SUN_RADIUS_KM / r_s) / D2R
     sd_moon_p = math.asin(K_PENUMBRAL * EARTH_A_KM / r_m) / D2R
     sd_moon_u = math.asin(K_UMBRAL * EARTH_A_KM / r_m) / D2R

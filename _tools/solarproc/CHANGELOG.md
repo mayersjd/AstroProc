@@ -1,5 +1,11 @@
 # solarproc changelog
 
+## 0.10.0
+
+- H-alpha and Ca-K captures get their own finish: the disc and the prominences beyond the limb are stretched apart and joined at the limb, so faint prominences show beside a disc that keeps its filaments and plage; the picture is in the light's own colour (or grey, or as shot), and `final_inverted` shows the disc as a negative with the prominences as they are. The light comes from the gear setup's filter, or a colour camera's picture. A new `narrowband` section holds the settings. Tried on synthetic captures only so far (#36).
+
+**Results change:** H-alpha and Ca-K captures, which were finished as white light with a warning, now get the narrowband finish and `final_inverted.*`; white-light captures are unchanged.
+
 ## 0.9.0
 
 - The sunspot report's group entries are built in a function of their own ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.

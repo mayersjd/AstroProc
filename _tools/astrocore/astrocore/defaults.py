@@ -88,6 +88,11 @@ DEFAULTS: dict = {
         "min_matches": 8,             # matched stars needed to accept a frame's alignment
         "clip_sigma": 3.0,            # outlier rejection (satellites, planes, hot pixels, cosmic rays)
         "min_clip_frames": 5,         # rejection only where at least this many frames cover a pixel
+        "rejection": "sigma",         # how outliers are found: "sigma" (each frame against the mean and spread of the
+                                      # others), "winsorized" (against a centre and spread the outliers can't pull;
+                                      # 3 more passes over the frames), "esd" (each pixel's values tested one by one;
+                                      # the frames are read again for each band of rows, so best for smaller stacks),
+                                      # or "auto" (ESD up to 20 frames, Winsorized above)
         "distortion": "auto",         # lens distortion between framings: "auto" (stars line up to the corners after the
                                       # camera was moved or turned; used only where the stars show it) or "off"
                                       # (shift, rotation and scale only); for aligning frames and nights
@@ -189,6 +194,14 @@ DEFAULTS: dict = {
                                       # its colour) or "keep" (leave as stacked)
         "stretch": "normal",          # brightness of the faint parts: "gentle" (darker sky, quieter -- for short
                                       # total exposures), "normal" or "strong" (sets sky_level and shadows_mad below)
+        "stretch_method": "natural",  # the curve: "natural" (an arcsinh curve, then the sky darkened while the faint
+                                      # parts keep their brightness), "ghs" (the generalised hyperbolic stretch, its
+                                      # contrast greatest at the sky; ghs_b, ghs_lp, ghs_hp below) or "arcsinh" (plain,
+                                      # colour-preserving: every pixel keeps its colour ratios, finish.saturation unused)
+        "ghs_b": 2.0,                 # ghs: the curve's shape (-5..15): 0 exponential, 1 harmonic, higher puts the
+                                      # contrast more tightly at the sky, below 0 toward a logarithm (-1)
+        "ghs_lp": 0.0,                # ghs: shadows kept straight below this (0..1 of the black-to-white range)
+        "ghs_hp": 1.0,                # ghs: highlights kept straight above this (lower it to keep star cores from flattening)
         "sky_level": None,            # detailed: brightness of the sky in the pictures (0..1; normal 0.07, about 18 of
                                       # 255); None = from stretch
         "stretch_level": None,        # detailed: how far the faint parts are lifted: the sky's level before it is darkened

@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.48.2
+
+- A pooled stack's alignment reference now comes from the frames of its cleaner captures (at least half the best one's noise weight), so a scaled-up capture's noise isn't in what every frame is aligned to; a capture whose frames would add under a twentieth of the pool's weight is left out, with a line that says so (`pool_left_out` in the stack's report) (#1054).
+
+**Results change:** pooled stacks with a much noisier capture among them; others are unchanged.
+
+## 1.48.1
+
+- With several captures processed at a time, each capture's `stage_times.json` now gives when its own process began it as `started`, not when its result came back: `Reporter.stage_done` takes `started` beside `seconds` for work timed elsewhere, and solarproc's and lunarproc's captures pass it (#1051).
+
+Results are unchanged.
+
+## 1.48.0
+
+- Solar eclipse contact times are now within about 2 s of NASA's published ones for eclipses from 1980 to 2060: during an eclipse `sunmoon.circumstances` moves the Moon to where JPL Horizons puts it, from the table that came with the Moon's limb (`data/eclipse_moon.csv`). Before, they could be up to about half a minute late; `circumstances(..., corrected=False)` gives the old place (#1017).
+
+**Results change:** contact times and every eclipse position worked out from them (astroplan's plans, eclipseproc's camera clock and the Moon's place in its pictures) move by up to about 30 s of the Moon's motion, toward the published values. Eclipses outside 1980 to 2060 are unchanged.
+
+## 1.47.3
+
+- A capture's session health no longer reports dozens of "the mount was nudged or re-centred" lines when something other than the target was found in some frames: those frames are left out of the target's track as the stacker leaves them out, a jump counts only when the target stays at its new place, and more than three jumps make one line that counts them ("wind, or a loose mount?") (#1009).
+
+Results are unchanged: only the health report changes, not the pictures.
+
+## 1.47.2
+
+- Stacking a whole Sun or Moon, or a close-up of either, with `stack.drizzle` above 1 no longer fails with "operands could not be broadcast together": the crop's mask is brought to the drizzled stack's size before the noise floor uses it (#988).
+
+Results are unchanged at the automatic setting (drizzle 1).
+
+## 1.47.1
+
+- A JPEG's, TIFF's or PNG's own GPS position (and a FITS file's reader) is passed on when a tool asks for where the camera was: the readers for these formats dropped it (#34).
+
+**Results change:** a JPEG, TIFF or PNG capture with GPS in its EXIF can now give the observing site, as a raw's does.
+
+## 1.47.0
+
+- **Two more stretches for the finished pictures** (#206): `finish.stretch_method` takes `ghs` (the generalised hyperbolic stretch: its contrast greatest at the sky, its shape set by `finish.ghs_b`, with `finish.ghs_lp` and `finish.ghs_hp` keeping the shadows or the star cores straight) and `arcsinh` (the asinh curve alone, keeping every pixel's colour ratios), next to the default `natural`. `finish.stretch` still sets how bright the sky comes out. The finish report gives each look's parameters (D, b, SP, LP and HP, or beta). Results are unchanged unless `finish.stretch_method` is set.
+
+## 1.46.0
+
+- **Two more ways to reject outliers when stacking** (#204): `stack.rejection` takes `winsorized` (Winsorized sigma clipping: three more passes over the frames find a centre and spread that satellite trails and hot pixels can't pull, memory as before) and `esd` (the generalized extreme studentized deviate test on each pixel's values, which finds several outliers in one pixel; every frame's values are held for a band of rows at a time, so the frames are read once per band), and `auto` (ESD up to 20 frames, Winsorized above). The default stays `sigma`, today's leave-one-out sigma clipping, and its stacks are unchanged. Bayer drizzle keeps `sigma` and says so. The group's `report.json` names the method under `rejection`. Results are unchanged unless `stack.rejection` is set.
+
 ## 1.45.0
 
 - **Fix** ([#1068](https://github.com/mayersjd/AstroProc/issues/1068)): the signal-to-noise of the Sun's or Moon's disc is right when a calibrated frame's dark corners are exactly 0. They have no noise, so with more than half of the border like that the noise read 0 and the signal-to-noise came out near 1e15. The unusable pixels are now left out. **Results change:** eclipseproc's phase composite and partial phases, and lunarproc's eclipse frames, where most of the border is unusable: the discs' `lit_snr`, and the choices made from it. Run eclipseproc again from the composite stage.

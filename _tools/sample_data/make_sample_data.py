@@ -31,12 +31,13 @@ and Hallgrimskirkja, Reykjavik, where the eclipse frames' GPS puts them) and sam
 
 The pictures (#336): the Moon and Jupiter from the maps astroplan bundles (NASA's LRO mosaic and
 Cassini's map), turned and lit for their dates; the Sun with limb darkening, granulation, faculae and
-spot groups; the nebula with structure at every scale and dust lanes, in a star field with the sky's
-star counts and colours; the eclipse and the comet from sample_eclipse.py and sample_comet.py. The
+spot groups; the nebula with structure at every scale and dust lanes, in a real star field (Gaia DR3
+around RA 105, Dec +35); the eclipse and the comet from sample_eclipse.py and sample_comet.py. The
 frames get seeing, drift, noise, vignetting and calibration frames from astrocore.lucky.synthetic and
 the code here, in 8 or 16 bits (the DSLR's raws are DNG with lossless compression, dng.py); the whole
 library is about 80 MB. The Sun, the Moon and the comet are where the ephemeris and JPL Horizons put
-them, and the comet's stars are Gaia's (comet_neowise_sky.json, so no internet is needed). The seeds
+them, and the comet's and the nebula's stars are Gaia's (comet_neowise_sky.json and nebula_sky.json, so no
+internet is needed). The seeds
 are fixed: the same script writes the same library.
 """
 from __future__ import annotations
@@ -53,7 +54,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "sample_data" / "library"
 # The recipe: raise it whenever a generator changes what it draws, so that a library made before is made again.
-RECIPE = 5                                             # #336: 2 the Moon (LRO), 3 Jupiter (Cassini), 4 the Sun, 5 the nebula
+RECIPE = 6                                             # #336: 2 the Moon (LRO), 3 Jupiter (Cassini), 4 the Sun, 5 the nebula, 6 its Gaia stars
 STAMP = ".sample.json"                                  # in the library: the recipe and the targets made
 PARTS = ("jupiter", "nebula", "moon", "sun", "eclipse", "comet")
 # the targets each tool's sample run uses
@@ -194,6 +195,8 @@ BLACK = 128.0                                          # the sensor's black leve
 NEB_FWHM = 2.6                                         # the stars' FWHM, px: about 6.7" at the lens's 2.6"/px
 NEB_MAG_LIMIT = 17.5                                   # the faintest star drawn (Gaia G)
 NEB_MAG_SAT = 10.5                                     # a star this bright fills one frame's 12 bits in its core
+NEB_SCALE = 206.265 * 3.76 / 300.0                     # arcsec a px: the sample 300 mm lens and 3.76 um pixels
+NEB_SKY = Path(__file__).resolve().parent / "nebula_sky.json"   # Gaia DR3 around the field (#336)
 
 
 def _octaves(rng, h, w, sigmas, slope=0.8):
@@ -206,22 +209,34 @@ def _octaves(rng, h, w, sigmas, slope=0.8):
     return out / max(float(out.std()), 1e-9)
 
 
+def nebula_stars():
+    """Gaia's stars of the sample field on the sensor (#336): x, y (px), G and BP-RP, for the stars within 20 px
+    of the frame. A gnomonic projection about the field's centre, north up and east left (as seen), at the
+    sample 300 mm lens's 2.6" a px. A star with no BP-RP gets 0.9, the field's usual colour."""
+    sky = json.loads(NEB_SKY.read_text(encoding="utf-8"))
+    s = np.array([[r[0], r[1], r[2], 0.9 if r[3] is None else r[3]] for r in sky["stars"]], float)
+    ra, dec = np.radians(s[:, 0]), np.radians(s[:, 1])
+    a0, d0 = np.radians(sky["centre"][0]), np.radians(sky["centre"][1])
+    cosc = np.sin(d0) * np.sin(dec) + np.cos(d0) * np.cos(dec) * np.cos(ra - a0)
+    xi = np.cos(dec) * np.sin(ra - a0) / cosc
+    eta = (np.cos(d0) * np.sin(dec) - np.sin(d0) * np.cos(dec) * np.cos(ra - a0)) / cosc
+    scale = np.radians(NEB_SCALE / 3600)
+    x, y = NW / 2 - xi / scale, NH / 2 - eta / scale
+    keep = (x > -20) & (x < NW + 20) & (y > -20) & (y < NH + 20)
+    return x[keep], y[keep], s[keep, 2], np.clip(s[keep, 3], -0.2, 3.0)
+
+
 def nebula_scene():
-    """The sky (#336): a star field with Gaia's number counts and colours (about 3,000 stars a square degree
-    brighter than G 17 away from the Milky Way, twice as many each magnitude fainter; BP-RP around 0.9), and
+    """The sky (#336): a real star field, Gaia DR3's stars around RA 105, Dec +35 down to G 17.5 with their own
+    magnitudes and colours (nebula_sky.json, so the frames come out the same without the internet), and
     an emission nebula with structure at every scale: a bright core and a fainter wing, filaments, knots and
     dark dust lanes, H-alpha red outside and the oxygen teal of its hot core. Positions in px, fluxes in ADU a
     frame, the nebula in ADU a pixel."""
     from scipy import ndimage
     rng = np.random.default_rng(11)
-    scale = 206.265 * 3.76 / 300.0                                      # arcsec a px: the sample 300 mm lens
-    area = (NW + 40) * (NH + 40) * (scale / 3600) ** 2
-    n = int(rng.poisson(3000 * 10 ** (0.33 * (NEB_MAG_LIMIT - 17)) * area))
-    g = np.clip(NEB_MAG_LIMIT - rng.exponential(1 / (0.33 * np.log(10)), n), 6.0, NEB_MAG_LIMIT)
-    x, y = rng.uniform(-20, NW + 20, n), rng.uniform(-20, NH + 20, n)
+    x, y, g, bprp = nebula_stars()
     peak = 3900.0 * 2 * np.pi * (NEB_FWHM / 2.3548) ** 2                  # total ADU that fills the core
     flux = peak * 10 ** (-0.4 * (g - NEB_MAG_SAT))
-    bprp = np.clip(rng.normal(0.9, 0.35, n), -0.2, 3.0)
     c = np.clip(bprp - 0.82, -1.0, 2.5)
     colour = np.stack([np.exp(0.35 * c), np.ones_like(c), np.exp(-0.45 * c)], axis=-1)   # R, G, B
     yy, xx = np.mgrid[0:NH, 0:NW].astype(np.float32)

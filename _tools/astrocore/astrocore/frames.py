@@ -329,7 +329,9 @@ def read_exif(path: Path, gps: bool = False) -> dict:
     """Exposure, ISO, timestamp, focal length and camera model of any registered format; with
     gps=True also where the camera was ("gps": {"lat", "lon"[, "h"]}) when the file says."""
     fn = registered_reader(path).get("exif")
-    return fn(Path(path)) if fn else read_raw_exif(Path(path), gps=gps)
+    if fn is None:
+        return read_raw_exif(Path(path), gps=gps)
+    return fn(Path(path), gps=True) if gps else fn(Path(path))     # a JPEG's GPS too (a registered reader's)
 
 
 def read_mosaic(path: Path) -> tuple[np.ndarray, dict]:

@@ -125,6 +125,26 @@ camera's own.
 **Why.** White light through a solar filter has no colour of its own worth keeping: the filter sets it.
 Grey is the honest default; the tint is a judgement for those who want the Sun to look warm.
 
+## H-alpha and Ca-K
+
+**The method.** A narrowband Sun is two subjects: the chromosphere on the disc, and the prominences beyond
+the limb, a few percent as bright. The disc gets its own stretch: part of its limb darkening divided out, the
+detail at the chromosphere's scale raised, black at the sky and white at the disc's brightest. Beyond the
+limb, what every direction shares at each distance from it (the sky, and the limb's glow spread by the
+seeing) is taken off, so only what stands out at some angles is left; that is scaled so the brightest
+prominence reaches a set share of the disc's white, and what is within three noise of the sky stays black.
+The two are blended across a band two blur widths wide at the limb. The colour is a brightness ramp per
+channel: red, then orange and yellow for H-alpha; violet-blue for Ca-K. The inverted picture turns the disc
+negative and leaves the prominences as they are [[31](#ref-solarproc-narrowband)]. The tests draw a mottled disc with a
+dark filament and three prominences at 3 to 6 % of the disc: each must come out well above a black sky,
+where one stretch for both leaves them nearly black, the filament must stay dark and turn bright in the
+inverted picture, the limb must show no ring, and a flat must even an etalon's field that is a third brighter
+on one side [[31](#ref-solarproc-narrowband)].
+
+**Why.** One curve can show either the disc or the prominences, not both: prominences bright enough to see
+burn the disc out. Stretching them apart and joining them at the limb is what observers do by hand with two
+exposures or two layers. The inverted view is a common way to show the chromosphere's texture in relief.
+
 ## Which way is north
 
 **The problem.** Which way north lies in a frame depends on how the camera sat on the telescope, which
@@ -132,9 +152,9 @@ nothing in the frame records. A solar frame has no stars to plate-solve.
 
 **The method.** With `finish.camera_pa_deg`, the camera's angle is given. Otherwise, with the mount's
 tracking off, the disc drifts due west across the frames, and the direction of that drift gives north
-[[31](#ref-astrocore-orient)]. A star diagonal's mirror image is turned back first. For the Sun's own north, the picture is
-then turned by the position angle of its axis, P, from the ephemeris [[32](#ref-astrocore-sunmoon-2)]. The test checks north from a
-known drift within 0.5° [[33](#ref-astrocore-test_lucky_sun-test_north_from_drift_and_camera_angle)], and the end-to-end check requires the turn within 3° of −P [[34](#ref-solarproc-synthetic_check-2)].
+[[32](#ref-astrocore-orient)]. A star diagonal's mirror image is turned back first. For the Sun's own north, the picture is
+then turned by the position angle of its axis, P, from the ephemeris [[33](#ref-astrocore-sunmoon-2)]. The test checks north from a
+known drift within 0.5° [[34](#ref-astrocore-test_lucky_sun-test_north_from_drift_and_camera_angle)], and the end-to-end check requires the turn within 3° of −P [[35](#ref-solarproc-synthetic_check-2)].
 
 **Why.** The drift is in every untracked capture and needs no extra input. Plate solving, which finds
 north on the night sky, has no stars to use here [[7](#ref-berry2005)]. With tracking on, the disc barely moves, so no
@@ -148,20 +168,20 @@ the Sun's tilt toward us (B0) and its turn (L0), not only with where it sits in 
 
 **The method.** The photosphere is taken from the stack itself: the median of each ring about the disc's
 centre, which the spots barely move, times a smooth correction for light that is uneven across the disc
-[[35](#ref-solarproc-spots-photosphere_ratio)]. The stack is lightly smoothed to the size of a granule, then
+[[36](#ref-solarproc-spots-photosphere_ratio)]. The stack is lightly smoothed to the size of a granule, then
 divided by it. What is darker than 86 % of the photosphere is a spot (lower on a mottled disc: five times
 the photosphere's own spread below it), and what is darker than 55 % is an umbra. Each umbra counts as a
 spot, and so does a pore with none. Spots within 10° of each other on the Sun, one after another, form a
 group. The relative sunspot number is R = 10 × groups + spots, with no observer's factor
-[[36](#ref-clette2014)]. The outer 5 % of the radius is left out.
+[[37](#ref-clette2014)]. The outer 5 % of the radius is left out.
 
 With the picture turned to the Sun's north, each group's latitude, Carrington longitude and distance from
 the central meridian follow from where it sits on the disc and the ephemeris's B0 and L0
-[[37](#ref-solarproc-spots-heliographic), [38](#ref-thompson2006), [39](#ref-meeus1998-ch29)]. Areas are in millionths of the
+[[38](#ref-solarproc-spots-heliographic), [39](#ref-thompson2006), [40](#ref-meeus1998-ch29)]. Areas are in millionths of the
 visible hemisphere, corrected for foreshortening. The test puts three groups at known places on a made-up
 Sun and finds them, their four spots and R = 34, each group within 2° of where it was put
-[[40](#ref-solarproc-test_spots-test_spots_groups_and_positions)]. A made-up Sun with no spots gives
-none [[41](#ref-solarproc-test_spots-test_a_spotless_sun_and_no_limb)].
+[[41](#ref-solarproc-test_spots-test_spots_groups_and_positions)]. A made-up Sun with no spots gives
+none [[42](#ref-solarproc-test_spots-test_a_spotless_sun_and_no_limb)].
 
 **Why.** Ring medians follow the limb darkening without assuming its law, and they ignore the spots.
 Fixed levels below the photosphere make counts from different nights comparable. Without the Sun's north
@@ -173,14 +193,14 @@ or the capture time, the groups are given only by where they sit on the disc, so
 much contrast they give the spots and granulation. Those choices are hard to write down as settings.
 
 **The method.** `solarproc fit` takes the stack and the picture made from it by hand, finds where the
-picture sits on the stack, and runs solarproc's own finish many times [[42](#ref-solarproc-teach-fit_pair)]. It
+picture sits on the stack, and runs solarproc's own finish many times [[43](#ref-solarproc-teach-fit_pair)]. It
 searches the sharpening strength and cut-off, the limb flattening, the contrast and the gamma for the
 settings whose picture is closest to the hand-made one on the disc. The closeness is the rms difference of
 the brightness after matching the middle tone, as a share of the hand-made picture's own contrast. The
-search is a bounded pattern search, as planetproc's `fit` uses [[43](#ref-planetproc-reference)]. Pairs are
+search is a bounded pattern search, as planetproc's `fit` uses [[44](#ref-planetproc-reference)]. Pairs are
 averaged for each kind of light, strengths as ratios. The test finishes a made-up Sun with known settings,
 crops it and fits it: the difference falls from over half the picture's contrast with the defaults to
-under a tenth [[44](#ref-solarproc-test_teach-test_the_fit_reproduces_the_hand_made_look)].
+under a tenth [[45](#ref-solarproc-test_teach-test_the_fit_reproduces_the_hand_made_look)].
 
 **Why.** The finished picture is what the person judged, so the fit matches pictures rather than asking
 for numbers. Sharpening and contrast both raise the detail, so several settings can give much the same
@@ -193,14 +213,14 @@ not a claim that these were the settings used.
 
 **The method.** The panels are aligned on their overlaps, by shift and rotation. Every panel's place is
 solved from all the pairs at once by weighted least squares. A gain and offset are fitted to match their
-brightness, and the seams are blended [[45](#ref-astrocore-mosaic-2)]. The assembled disc is checked against the Sun's size from
+brightness, and the seams are blended [[46](#ref-astrocore-mosaic-2)]. The assembled disc is checked against the Sun's size from
 the ephemeris. The tests require the panels' places within 0.3 px and the seams' brightness steps under
-1 % after matching [[46](#ref-astrocore-test_mosaic-test_moon_poses_seams_and_disc)].
+1 % after matching [[47](#ref-astrocore-test_mosaic-test_moon_poses_seams_and_disc)].
 
 **Why.** Solving all the pairs at once spreads the error, where chaining panel to panel adds it up; this
-is the global registration of image stitching [[47](#ref-szeliski2006)]. The multi-band blend joins panels of different
-sharpness without a visible seam [[48](#ref-burt1983)]. The alternative is to feather the seams only, which the test
-shows agrees closely on well-matched panels [[49](#ref-astrocore-test_mosaic-test_feather_and_multiband_agree)].
+is the global registration of image stitching [[48](#ref-szeliski2006)]. The multi-band blend joins panels of different
+sharpness without a visible seam [[49](#ref-burt1983)]. The alternative is to feather the seams only, which the test
+shows agrees closely on well-matched panels [[50](#ref-astrocore-test_mosaic-test_feather_and_multiband_agree)].
 
 ## A session's time-lapse
 
@@ -211,8 +231,8 @@ captures shows them change only if the disc stays put from one picture to the ne
 30 minutes of the one before, are a session when there are at least three. Each capture's finished
 picture is placed on the middle one's: its limb is found, and the picture is moved and scaled so the two
 discs coincide. Its brightness is matched on the middle of the disc, so the animation doesn't flicker. The
-frames go into `timelapse.gif` and `frames/` [[50](#ref-solarproc-timelapse)]. The test places three captures, nudged
-by several pixels, to within a few tenths of a pixel [[50](#ref-solarproc-timelapse)].
+frames go into `timelapse.gif` and `frames/` [[51](#ref-solarproc-timelapse)]. The test places three captures, nudged
+by several pixels, to within a few tenths of a pixel [[51](#ref-solarproc-timelapse)].
 
 **Why.** The finished pictures are already turned to the Sun's north, so only the position and a small
 change of size are left. The Sun turns about half a degree in an hour, which is too little to undo
@@ -227,8 +247,8 @@ weeks. A whole-disc capture a day shows that, if the days' pictures line up.
 same filter and camera, turned to the Sun's north, give one picture a day: the day's middle capture. Days
 at most three apart make a series, and a series of at least three days that holds one of the run's own
 captures is placed and animated as a session is, into `rotation_processed-…/` beside the date folders
-[[51](#ref-solarproc-rotation)]. The test takes three days' captures, the spot moved across the disc each
-day, and gets one time-lapse of three frames a day apart [[51](#ref-solarproc-rotation)].
+[[52](#ref-solarproc-rotation)]. The test takes three days' captures, the spot moved across the disc each
+day, and gets one time-lapse of three frames a day apart [[52](#ref-solarproc-rotation)].
 
 **Why.** A picture turned to the Sun's north has the Sun's axis straight up whatever the date, so a day's
 picture differs from the next only by where the disc sits, its size (the Earth's distance changes it by
@@ -242,10 +262,10 @@ left out. A series is made again only when a run adds to it, so runs on other ta
 this go wrong, and eclipse captures want their own results: the phase composite and the corona.
 
 **The method.** A capture is handed to eclipse processing when it falls between first and last contact
-where it was taken, from the frames' GPS or your site [[52](#ref-astrocore-disctool-eclipse_of)]. The contacts come from the built-in
-ephemeris [[32](#ref-astrocore-sunmoon-2), [53](#ref-espenak2006)]. A capture also counts when its GPS puts it where an eclipse was seen within
+where it was taken, from the frames' GPS or your site [[53](#ref-astrocore-disctool-eclipse_of)]. The contacts come from the built-in
+ephemeris [[33](#ref-astrocore-sunmoon-2), [54](#ref-espenak2006)]. A capture also counts when its GPS puts it where an eclipse was seen within
 17 hours, or its folder is named for a solar eclipse within 17 hours of one. The tests check the windows
-and the hand-off [[54](#ref-astrocore-test_lucky_sun-test_eclipse_windows-2)].
+and the hand-off [[55](#ref-astrocore-test_lucky_sun-test_eclipse_windows-2)].
 
 **Why.** A camera's clock is often set to the home time zone on a trip, so a strict window at the place
 could miss a real eclipse. 17 hours is eclipse processing's own window, wide enough for a clock left on
@@ -255,10 +275,10 @@ alternative, asking you to sort eclipse captures by hand, is what the hands-off 
 ## Capture advice: sampling
 
 **The method.** The focal ratio is compared with the pixel size: 3 to 5 times the pixel size in
-micrometres samples best [[55](#ref-astrocore-advisor-capture_advice)]. It only advises.
+micrometres samples best [[56](#ref-astrocore-advisor-capture_advice)]. It only advises.
 
 **Why.** Sampling theory asks for at least two samples across the finest detail the telescope passes
-[[56](#ref-shannon1949)]; the range is a judgement that leaves room for the seeing.
+[[57](#ref-shannon1949)]; the range is a judgement that leaves room for the seeing.
 
 ## References
 
@@ -292,29 +312,30 @@ micrometres samples best [[55](#ref-astrocore-advisor-capture_advice)]. It only 
 28. <a id="ref-astrocore-test_disks-test_limb_darkening_and_flattening"></a>Tests: [`astrocore/tests/test_disks.py, test_limb_darkening_and_flattening`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_disks.py#L83); [`solarproc/tests/test_solarproc.py, test_limb_darkening_kept_or_flattened`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/test_solarproc.py#L40).
 29. <a id="ref-neckel1994"></a>H. Neckel and D. Labs (1994), "Solar limb darkening 1986-1990 (λλ 303 to 1099 nm)", *Solar Physics* 153, 91-114, [doi:10.1007/BF00712494](https://doi.org/10.1007/BF00712494).
 30. <a id="ref-solarproc-finish-tone"></a>Code: [`solarproc/finish.py, tone`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/solarproc/finish.py#L77). Test: [`solarproc/tests/test_solarproc.py, test_crop_rotation_and_colour`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/test_solarproc.py#L58).
-31. <a id="ref-astrocore-orient"></a>Code: [`astrocore/lucky/orient.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/orient.py) and [`astrocore/lucky/disctool.py, north`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L474).
-32. <a id="ref-astrocore-sunmoon-2"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapters 25, 29, 32 and 47. Code: [`astrocore/sunmoon.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py). Test: [`astrocore/tests/test_sunmoon.py, test_sun_disc_example_29a`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_sunmoon.py#L68).
-33. <a id="ref-astrocore-test_lucky_sun-test_north_from_drift_and_camera_angle"></a>Test: [`astrocore/tests/test_lucky_sun.py, test_north_from_drift_and_camera_angle`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L178).
-34. <a id="ref-solarproc-synthetic_check-2"></a>Test: [`solarproc/tests/synthetic_check.py, the turn to the Sun's north`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/synthetic_check.py#L151).
-35. <a id="ref-solarproc-spots-photosphere_ratio"></a>Code: [`solarproc/spots.py, photosphere_ratio`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/spots.py#L43) and [`solarproc/spots.py, find_spots`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/spots.py#L102).
-36. <a id="ref-clette2014"></a>F. Clette, L. Svalgaard, J. M. Vaquero and E. W. Cliver (2014), "Revisiting the Sunspot Number. A 400-Year Perspective on the Solar Cycle", *Space Science Reviews* 186, 35-103, [doi:10.1007/s11214-014-0074-2](https://doi.org/10.1007/s11214-014-0074-2).
-37. <a id="ref-solarproc-spots-heliographic"></a>Code: [`solarproc/spots.py, heliographic`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/spots.py#L133). Test: [`solarproc/tests/test_spots.py, test_heliographic_is_the_inverse_of_the_projection`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/tests/test_spots.py#L39).
-38. <a id="ref-thompson2006"></a>W. T. Thompson (2006), "Coordinate systems for solar image data", *Astronomy & Astrophysics* 449(2), 791-803, [doi:10.1051/0004-6361:20054262](https://doi.org/10.1051/0004-6361:20054262).
-39. <a id="ref-meeus1998-ch29"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 29, ephemeris for physical observations of the Sun (P, B0 and L0).
-40. <a id="ref-solarproc-test_spots-test_spots_groups_and_positions"></a>Test: [`solarproc/tests/test_spots.py, test_spots_groups_and_positions`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/tests/test_spots.py#L50).
-41. <a id="ref-solarproc-test_spots-test_a_spotless_sun_and_no_limb"></a>Test: [`solarproc/tests/test_spots.py, test_a_spotless_sun_and_no_limb`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/tests/test_spots.py#L64).
-42. <a id="ref-solarproc-teach-fit_pair"></a>Code: [`solarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/solarproc/solarproc/teach.py#L51), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L229) and [`astrocore/lucky/teach.py, with_reference`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L265). Test: [`solarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/solarproc/tests/test_teach.py#L52).
-43. <a id="ref-planetproc-reference"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/reference.py). Test: [`planetproc/tests/test_reference.py`, `test_builtin_reference_and_resolve`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_reference.py#L69).
-44. <a id="ref-solarproc-test_teach-test_the_fit_reproduces_the_hand_made_look"></a>Test: [`solarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/8498a39ebb9bdb892f13704940ae5ab0e8929709/_tools/solarproc/tests/test_teach.py#L51).
-45. <a id="ref-astrocore-mosaic-2"></a>Code: [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/mosaic.py).
-46. <a id="ref-astrocore-test_mosaic-test_moon_poses_seams_and_disc"></a>Test: [`astrocore/tests/test_mosaic.py, test_moon_poses_seams_and_disc`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_mosaic.py#L116).
-47. <a id="ref-szeliski2006"></a>R. Szeliski (2006), "Image alignment and stitching: a tutorial", *Foundations and Trends in Computer Graphics and Vision* 2(1), 1-104, [doi:10.1561/0600000009](https://doi.org/10.1561/0600000009).
-48. <a id="ref-burt1983"></a>P. J. Burt and E. H. Adelson (1983), "A multiresolution spline with application to image mosaics", *ACM Transactions on Graphics* 2(4), 217-236, [doi:10.1145/245.247](https://doi.org/10.1145/245.247).
-49. <a id="ref-astrocore-test_mosaic-test_feather_and_multiband_agree"></a>Test: [`astrocore/tests/test_mosaic.py, test_feather_and_multiband_agree`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_mosaic.py#L144).
-50. <a id="ref-solarproc-timelapse"></a>Code: [`solarproc/timelapse.py, sessions`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/solarproc/timelapse.py#L47), [`align`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/solarproc/timelapse.py#L104) and [`run_auto`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/solarproc/timelapse.py#L172). Tests: [`solarproc/tests/test_timelapse.py`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/tests/test_timelapse.py) and [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/tests/synthetic_check.py), step 4b.
-51. <a id="ref-solarproc-rotation"></a>Code: [`solarproc/timelapse.py, days_runs`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/solarproc/timelapse.py#L185) and [`run_days`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/solarproc/timelapse.py#L226). Tests: [`solarproc/tests/test_timelapse.py`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/tests/test_timelapse.py) and [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/tests/synthetic_check.py), step 4c.
-52. <a id="ref-astrocore-disctool-eclipse_of"></a>Code: [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184) and [`astrocore/sunmoon.py, NEAR_ECLIPSE_H`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L899).
-53. <a id="ref-espenak2006"></a>F. Espenak and J. Meeus (2006), *Five Millennium Canon of Solar Eclipses: −1999 to +3000*, NASA/TP-2006-214141, [NTRS 20070003587](https://ntrs.nasa.gov/citations/20070003587).
-54. <a id="ref-astrocore-test_lucky_sun-test_eclipse_windows-2"></a>Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`astrocore/tests/test_lucky_sun.py, test_eclipse_near`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L223); [`astrocore/tests/test_lucky_sun.py, test_eclipse_handoff_away_from_the_saved_site`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L240).
-55. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
-56. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
+31. <a id="ref-solarproc-narrowband"></a>Code: [`solarproc/narrowband.py, disc_layer`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/solarproc/narrowband.py#L41), [`limb_layer`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/solarproc/narrowband.py#L67), [`join`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/solarproc/narrowband.py#L114) and [`colourise`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/solarproc/narrowband.py#L124). Tests: [`solarproc/tests/test_narrowband.py`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/tests/test_narrowband.py) and [`solarproc/tests/halpha_check.py`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/tests/halpha_check.py).
+32. <a id="ref-astrocore-orient"></a>Code: [`astrocore/lucky/orient.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/orient.py) and [`astrocore/lucky/disctool.py, north`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L474).
+33. <a id="ref-astrocore-sunmoon-2"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapters 25, 29, 32 and 47. Code: [`astrocore/sunmoon.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py). Test: [`astrocore/tests/test_sunmoon.py, test_sun_disc_example_29a`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_sunmoon.py#L68).
+34. <a id="ref-astrocore-test_lucky_sun-test_north_from_drift_and_camera_angle"></a>Test: [`astrocore/tests/test_lucky_sun.py, test_north_from_drift_and_camera_angle`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L178).
+35. <a id="ref-solarproc-synthetic_check-2"></a>Test: [`solarproc/tests/synthetic_check.py, the turn to the Sun's north`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/synthetic_check.py#L151).
+36. <a id="ref-solarproc-spots-photosphere_ratio"></a>Code: [`solarproc/spots.py, photosphere_ratio`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/spots.py#L43) and [`solarproc/spots.py, find_spots`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/spots.py#L102).
+37. <a id="ref-clette2014"></a>F. Clette, L. Svalgaard, J. M. Vaquero and E. W. Cliver (2014), "Revisiting the Sunspot Number. A 400-Year Perspective on the Solar Cycle", *Space Science Reviews* 186, 35-103, [doi:10.1007/s11214-014-0074-2](https://doi.org/10.1007/s11214-014-0074-2).
+38. <a id="ref-solarproc-spots-heliographic"></a>Code: [`solarproc/spots.py, heliographic`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/spots.py#L133). Test: [`solarproc/tests/test_spots.py, test_heliographic_is_the_inverse_of_the_projection`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/tests/test_spots.py#L39).
+39. <a id="ref-thompson2006"></a>W. T. Thompson (2006), "Coordinate systems for solar image data", *Astronomy & Astrophysics* 449(2), 791-803, [doi:10.1051/0004-6361:20054262](https://doi.org/10.1051/0004-6361:20054262).
+40. <a id="ref-meeus1998-ch29"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 29, ephemeris for physical observations of the Sun (P, B0 and L0).
+41. <a id="ref-solarproc-test_spots-test_spots_groups_and_positions"></a>Test: [`solarproc/tests/test_spots.py, test_spots_groups_and_positions`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/tests/test_spots.py#L50).
+42. <a id="ref-solarproc-test_spots-test_a_spotless_sun_and_no_limb"></a>Test: [`solarproc/tests/test_spots.py, test_a_spotless_sun_and_no_limb`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/tests/test_spots.py#L64).
+43. <a id="ref-solarproc-teach-fit_pair"></a>Code: [`solarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/solarproc/solarproc/teach.py#L51), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L229) and [`astrocore/lucky/teach.py, with_reference`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L265). Test: [`solarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/solarproc/tests/test_teach.py#L52).
+44. <a id="ref-planetproc-reference"></a>Code: [`planetproc/reference.py`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/planetproc/reference.py). Test: [`planetproc/tests/test_reference.py`, `test_builtin_reference_and_resolve`](https://github.com/mayersjd/AstroProc/blob/9a64906b39b67907f0dccf765169072ab3e1a46d/_tools/planetproc/tests/test_reference.py#L69).
+45. <a id="ref-solarproc-test_teach-test_the_fit_reproduces_the_hand_made_look"></a>Test: [`solarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/8498a39ebb9bdb892f13704940ae5ab0e8929709/_tools/solarproc/tests/test_teach.py#L51).
+46. <a id="ref-astrocore-mosaic-2"></a>Code: [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/mosaic.py).
+47. <a id="ref-astrocore-test_mosaic-test_moon_poses_seams_and_disc"></a>Test: [`astrocore/tests/test_mosaic.py, test_moon_poses_seams_and_disc`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_mosaic.py#L116).
+48. <a id="ref-szeliski2006"></a>R. Szeliski (2006), "Image alignment and stitching: a tutorial", *Foundations and Trends in Computer Graphics and Vision* 2(1), 1-104, [doi:10.1561/0600000009](https://doi.org/10.1561/0600000009).
+49. <a id="ref-burt1983"></a>P. J. Burt and E. H. Adelson (1983), "A multiresolution spline with application to image mosaics", *ACM Transactions on Graphics* 2(4), 217-236, [doi:10.1145/245.247](https://doi.org/10.1145/245.247).
+50. <a id="ref-astrocore-test_mosaic-test_feather_and_multiband_agree"></a>Test: [`astrocore/tests/test_mosaic.py, test_feather_and_multiband_agree`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_mosaic.py#L144).
+51. <a id="ref-solarproc-timelapse"></a>Code: [`solarproc/timelapse.py, sessions`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/solarproc/timelapse.py#L47), [`align`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/solarproc/timelapse.py#L104) and [`run_auto`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/solarproc/timelapse.py#L172). Tests: [`solarproc/tests/test_timelapse.py`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/tests/test_timelapse.py) and [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/7cd3969aca32f44211400e49c959ddf9b293e84b/_tools/solarproc/tests/synthetic_check.py), step 4b.
+52. <a id="ref-solarproc-rotation"></a>Code: [`solarproc/timelapse.py, days_runs`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/solarproc/timelapse.py#L185) and [`run_days`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/solarproc/timelapse.py#L226). Tests: [`solarproc/tests/test_timelapse.py`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/tests/test_timelapse.py) and [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/97104610b114daece9fcf1d4a9e501fdefadc3c8/_tools/solarproc/tests/synthetic_check.py), step 4c.
+53. <a id="ref-astrocore-disctool-eclipse_of"></a>Code: [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184) and [`astrocore/sunmoon.py, NEAR_ECLIPSE_H`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/sunmoon.py#L899).
+54. <a id="ref-espenak2006"></a>F. Espenak and J. Meeus (2006), *Five Millennium Canon of Solar Eclipses: −1999 to +3000*, NASA/TP-2006-214141, [NTRS 20070003587](https://ntrs.nasa.gov/citations/20070003587).
+55. <a id="ref-astrocore-test_lucky_sun-test_eclipse_windows-2"></a>Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`astrocore/tests/test_lucky_sun.py, test_eclipse_near`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L223); [`astrocore/tests/test_lucky_sun.py, test_eclipse_handoff_away_from_the_saved_site`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L240).
+56. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
+57. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).

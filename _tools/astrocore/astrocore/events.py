@@ -137,14 +137,14 @@ class Reporter:
         self._stage_t0 = time.monotonic()
         self._stage_began = dt.datetime.now().isoformat(timespec="seconds")
 
-    def _end_stage(self, seconds: float | None = None) -> float | None:
-        """The seconds since this stage started (or `seconds`, when the work was timed elsewhere),
-        recorded for the session; None outside a stage."""
+    def _end_stage(self, seconds: float | None = None, started: str | None = None) -> float | None:
+        """The seconds since this stage started (or `seconds`, when the work was timed elsewhere, and
+        `started`, when it began there), recorded for the session; None outside a stage."""
         if self._stage_t0 is None:
             return None
         sec = round(float(seconds) if seconds is not None else time.monotonic() - self._stage_t0, 1)
         self._stage_t0 = None
-        rec = {"stage": self.stage, "started": self._stage_began, "seconds": sec}
+        rec = {"stage": self.stage, "started": started or self._stage_began, "seconds": sec}
         at = [i for i, st in enumerate(self.stage_times) if st.get("stage") == self.stage]
         if at:
             self.stage_times[at[0]] = rec          # the stage again (--overwrite, a second try): its new time
@@ -186,11 +186,11 @@ class Reporter:
         self.say(f"WARNING: {text}" + "".join(f"\n  - {i}" for i in items))
 
     def stage_done(self, summary: dict | None = None, outputs: dict | None = None,
-                   seconds: float | None = None):
-        """The end of the current stage. seconds: its time when the work ran elsewhere (a worker
-        process, whose stage_start is reported only when its result comes back); otherwise the
-        time since stage_start."""
-        sec = self._end_stage(seconds)
+                   seconds: float | None = None, started: str | None = None):
+        """The end of the current stage. seconds and started (local ISO time): its time and start when the
+        work ran elsewhere (a worker process, whose stage_start is reported only when its result comes
+        back); otherwise the time since stage_start, and when that was."""
+        sec = self._end_stage(seconds, started)
         self._keep_cover((outputs or {}).get("cover"))
         self._keep_stage(outputs)
         self.emit("stage_done", summary=summary or {}, outputs=outputs or {},
@@ -264,6 +264,11 @@ def duration_text(seconds: float) -> str:
         return f"{m} min {s:02d} s"
     h, m = divmod(m, 60)
     return f"{h} h {m:02d} min"
+
+
+def began_at(t0: float) -> str:
+    """A start time (time.time()) as stage_times.json writes it: local, to the second."""
+    return dt.datetime.fromtimestamp(t0).isoformat(timespec="seconds")
 
 
 def write_stage_times(folder, tool: str, session: str | None, stages: list[dict]) -> None:

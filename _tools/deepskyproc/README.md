@@ -393,6 +393,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `stack.min_matches` | `8` | Matched stars needed to accept a frame's alignment |
 | `stack.clip_sigma` | `3.0` | Outlier rejection (satellites, planes, hot pixels, cosmic rays) |
 | `stack.min_clip_frames` | `5` | Rejection only where at least this many frames cover a pixel |
+| `stack.rejection` | `"sigma"` | How outliers are found: "sigma" (each frame against the mean and spread of the others), "winsorized" (against a centre and spread the outliers can't pull; 3 more passes over the frames), "esd" (each pixel's values tested one by one; the frames are read again for each band of rows, so best for smaller stacks), or "auto" (ESD up to 20 frames, Winsorized above). Choices: `"sigma"`, `"winsorized"`, `"esd"`, `"auto"`. |
 | `stack.distortion` | `"auto"` | Lens distortion between framings: "auto" (stars line up to the corners after the camera was moved or turned; used only where the stars show it) or "off" (shift, rotation and scale only); for aligning frames and nights. Choices: `"auto"`, `"off"`. |
 | `stack.interpolation` | `"lanczos"` | "lanczos", "cubic" or "linear" (resampling when aligning). Choices: `"lanczos"`, `"cubic"`, `"linear"`. |
 | `stack.drizzle` | `"off"` | Bayer drizzle for undersampled fields (short lenses, big pixels): "off", or the stack's scale, 1.5 or 2 (x the sensor's pixels). Each raw sample keeps its own colour and lands where it falls on the finer grid; needs dithered frames. Choices: `"off"`, `1.5`, `2`. |
@@ -465,6 +466,10 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.eye_colour_scale` | `1.0` | Eye: spread of temperatures (1 = as measured; <1 calmer, >1 stronger) |
 | `finish.sky_colour` | `"compare"` | Large colour blotches in the faint sky: "compare" (keep the colour the nights agree on, fade the rest), "smooth" (fade colour where the sky has no brightness to carry it), "neutral" (stronger: only bright nebula keeps its colour) or "keep" (leave as stacked). Choices: `"compare"`, `"smooth"`, `"neutral"`, `"keep"`. |
 | `finish.stretch` | `"normal"` | Brightness of the faint parts: "gentle" (darker sky, quieter -- for short total exposures), "normal" or "strong" (sets sky_level and shadows_mad below). Choices: `"gentle"`, `"normal"`, `"strong"`. |
+| `finish.stretch_method` | `"natural"` | The curve: "natural" (an arcsinh curve, then the sky darkened while the faint parts keep their brightness), "ghs" (the generalised hyperbolic stretch, its contrast greatest at the sky; ghs_b, ghs_lp, ghs_hp below) or "arcsinh" (plain, colour-preserving: every pixel keeps its colour ratios, finish.saturation unused). Choices: `"natural"`, `"ghs"`, `"arcsinh"`. |
+| `finish.ghs_b` | `2.0` | Ghs: the curve's shape (-5..15): 0 exponential, 1 harmonic, higher puts the contrast more tightly at the sky, below 0 toward a logarithm (-1) |
+| `finish.ghs_lp` | `0.0` | Ghs: shadows kept straight below this (0..1 of the black-to-white range) |
+| `finish.ghs_hp` | `1.0` | Ghs: highlights kept straight above this (lower it to keep star cores from flattening) |
 | `finish.sky_level` | `null` | Detailed: brightness of the sky in the pictures (0..1; normal 0.07, about 18 of 255); None = from stretch |
 | `finish.stretch_level` | `null` | Detailed: how far the faint parts are lifted: the sky's level before it is darkened to sky_level (normal 0.15); None = from stretch |
 | `finish.shadows_mad` | `null` | Detailed: black point this many noise levels below the sky (normal 2.8); None = from stretch |

@@ -194,6 +194,9 @@ def main():
           f"the Moon's phase reported ({mr.get('phase')}, {mr.get('illuminated')})")
     check(all(k in mr for k in ("libration_lon_deg", "libration_lat_deg", "colongitude_deg", "P_deg")),
           "libration and colongitude reported")
+    tf = rep.get("terminator_features") or []
+    check(0 < len(tf) <= 12 and all(-1 <= f["sun_deg"] <= 10 for f in tf),
+          f"the named features near the terminator listed ({', '.join(f['name'] for f in tf[:4])} ...)")
     check(abs(mr.get("lit_fraction_measured", 0) - md["illuminated"]) < 0.08,
           f"the lit part measured ({mr.get('lit_fraction_measured')} against {md['illuminated']:.3f})")
     nh = rep["north"]

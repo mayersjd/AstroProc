@@ -36,7 +36,8 @@ import numpy as np
 from astrocore import inventory as _core_inventory
 
 from . import frames as _frames
-from .frames import JPEG_EXTS, RAW_EXTS, Frame, process_file
+from . import smallfit as SF
+from .frames import FITS_EXTS, JPEG_EXTS, PICTURE_EXTS, RAW_EXTS, Frame, process_file
 from .sessions import session_kind
 from .workers import count as worker_count
 from .workers import pool as worker_pool
@@ -88,9 +89,11 @@ def fmt_exposure(t: float) -> str:
 
 
 def discover(source: Path, out: Path) -> tuple[list[tuple[Path, str]], list[Path]]:
-    """Return ([(raw_path, paired_jpeg)], [unpaired jpegs])."""
+    """Return ([(frame_path, paired_jpeg)], [pictures not used]). The frames are the camera raws and the FITS
+    or XISF files (an astronomy camera's, #34); a JPEG with a raw of the same name is its pair. A set with
+    neither is processed from its pictures: JPEG, TIFF or PNG files, as a camera that saves only JPEGs makes."""
     out = out.resolve()
-    raws, jpegs = [], {}
+    raws, jpegs, pictures = [], {}, []
     for root, dirs, files in os.walk(source):
         rp = Path(root).resolve()
         if rp == out or out in rp.parents:
@@ -99,20 +102,36 @@ def discover(source: Path, out: Path) -> tuple[list[tuple[Path, str]], list[Path
         for name in files:
             p = Path(root) / name
             ext = p.suffix.lower()
-            if ext in RAW_EXTS:
+            if ext in RAW_EXTS or ext in FITS_EXTS:
                 raws.append(p)
-            elif ext in JPEG_EXTS:
-                jpegs[(str(p.parent).lower(), p.stem.lower())] = p
+            elif ext in PICTURE_EXTS:
+                pictures.append(p)
+                if ext in JPEG_EXTS:
+                    jpegs[(str(p.parent).lower(), p.stem.lower())] = p
+    if not raws:
+        return [(p, "") for p in sorted(pictures)], []
     paired, used = [], set()
     for r in sorted(raws):
         key = (str(r.parent).lower(), r.stem.lower())
-        j = jpegs.get(key)
+        j = jpegs.get(key) if r.suffix.lower() in RAW_EXTS else None
         if j is not None:
             used.add(key)
         paired.append((r, str(j) if j else ""))
-    unpaired = [p for k, p in sorted(jpegs.items()) if k not in used]
+    unpaired = sorted(p for p in pictures if (str(p.parent).lower(), p.stem.lower()) not in used)
     return paired, unpaired
 
+
+def frames_format(files: list[tuple[Path, str]]) -> str:
+    """What the set's frames are: 'raw', 'fits', 'pictures' (JPEG/TIFF/PNG only) or 'mixed'."""
+    kinds = {"raw" if p.suffix.lower() in RAW_EXTS else "fits" if p.suffix.lower() in FITS_EXTS else "pictures"
+             for p, _j in files}
+    return kinds.pop() if len(kinds) == 1 else ("mixed" if kinds else "")
+
+
+PICTURES_WARNING = ("processed from pictures (JPEG, TIFF or PNG), not raws: the camera's brightness curve is undone "
+                    "as if it were sRGB's and its white balance is kept, so brightness and colour are close but not "
+                    "exact; a JPEG's 8 bits also hold far less range than a raw, so the corona's HDR needs more "
+                    "brackets, and calibration frames add little")
 
 MIN_PEAK_SNR = 8.0      # below this, nothing in the frame stands above the noise
 
@@ -489,7 +508,40 @@ SUN_SPAN_MIN = 180.0       # degrees of the Sun's limb found, and the points' sc
 SUN_LIMB_RMS_MAX = 0.004   # its radius to count (as gearcheck.SPAN_MIN, LIMB_RMS_MAX)
 
 
+def _small_sun_radius(part: list[Frame], n: int) -> tuple[float, int] | None:
+    """A small Sun's radius (full-resolution px) from a few partial frames fitted whole at full resolution
+    (smallfit.py, #318), or None."""
+    from astrocore import disks
+    from . import frames as F
+    pick = [part[int(i * (len(part) - 1) / max(n - 1, 1))] for i in range(min(n, len(part)))]
+    rs = []
+    for fr in {f.path: f for f in pick}.values():
+        try:
+            img, meta = F.read_mosaic(Path(fr.path))
+        except Exception:  # noqa: BLE001 - an unreadable frame is skipped
+            continue
+        black = float(np.mean(meta["black"])) if len(meta["black"]) else 0.0
+        lum = SF.mosaic_lum(np.asarray(img, np.float32) - black, meta["cfa"])
+        f = disks.fit_discs(lum, smooth=1.5)
+        if f["ok"]:
+            g = SF.refine(lum, f)
+            if g["ok"]:
+                rs.append(g["sun"]["r"])
+    return (float(statistics.median(rs)), len(rs)) if len(rs) >= 3 else None
+
+
 def _sun_radius(frames: list[Frame], n: int = 6) -> tuple[float, int] | None:
+    """The Sun's radius (full-resolution px): _sun_radius_fit's, and for a small Sun, whose limb the blur
+    pulls in, the partial frames fitted whole at full resolution instead (#318)."""
+    got = _sun_radius_fit(frames, n)
+    if got is not None and got[0] < SF.SMALL_R_PX:
+        fine = _small_sun_radius([f for f in frames if f.cls == "partial"], n)
+        if fine is not None:
+            return fine
+    return got
+
+
+def _sun_radius_fit(frames: list[Frame], n: int = 6) -> tuple[float, int] | None:
     """The Sun's radius (full-resolution px): the median of the partial-phase frames' own fits
     (frames.process_file), else fitted here in a few of them."""
     from astrocore import disks
@@ -519,6 +571,9 @@ def _sun_radius(frames: list[Frame], n: int = 6) -> tuple[float, int] | None:
     return float(statistics.median(rs)), len(rs)
 
 
+SMALL_MOON_PX = SF.SMALL_R_PX   # a Moon's hole smaller than this radius (full-resolution px) doesn't set the image scale
+
+
 def plate_scale(frames: list[Frame], cfg: InventoryConfig) -> dict | None:
     """The image scale measured from the eclipse itself: the Moon's radius in pixels during
     totality or annularity (else the Sun's, fitted in partial phases) against its apparent
@@ -527,6 +582,8 @@ def plate_scale(frames: list[Frame], cfg: InventoryConfig) -> dict | None:
     used = [f for f in frames if f.cls in ("totality", "annular") and f.hole_frac >= 0.25 and f.hole_r_px > 0]
     site = {"lat": cfg.site[0], "lon": cfg.site[1], "h": cfg.site[2]} if cfg.site else None
     out: dict = {}
+    if used and statistics.median(f.hole_r_px for f in used) < SMALL_MOON_PX and _sun_radius(frames) is not None:
+        used = []        # a small Moon's hole is shrunk by the blur (#318): the Sun's radius in partial phases instead
     if len(used) >= 3:
         r_px = statistics.median(f.hole_r_px for f in used)
         body = "moon"
@@ -623,8 +680,13 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     manifest_path = cfg.out / "manifest.csv"
 
     files, unpaired = discover(cfg.source, cfg.out)
-    rep.info(f"Found {len(files)} raw files ({sum(1 for _, j in files if j)} with JPEG pairs), "
-             f"{len(unpaired)} JPEGs without a raw.")
+    fmt = frames_format(files)
+    if fmt == "pictures":
+        rep.info(f"Found {len(files)} pictures (JPEG, TIFF or PNG) and no raw or FITS frames: processed from the "
+                 "pictures.")
+    else:
+        rep.info(f"Found {len(files)} raw or FITS files ({sum(1 for _, j in files if j)} with JPEG pairs), "
+                 f"{len(unpaired)} pictures without a raw.")
     if not files:
         return {"status": "no_raw_files", "source": str(cfg.source), "unpaired_jpegs": len(unpaired)}
 
@@ -648,6 +710,11 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     calib, warnings = calibration_report(frames)
     scale = plate_scale(frames, cfg)
     warnings += _inventory_warnings(frames, cfg, window, etype, type_notes)
+    if fmt == "pictures":
+        warnings.append(PICTURES_WARNING)
+    if n := sum("no exposure in the file" in f.notes for f in frames):
+        warnings.append(f"{n} picture(s) without an exposure time (no EXIF): all taken as the same exposure, so "
+                        "brackets of different exposures can't be combined; keep the camera's EXIF when converting")
 
     write_manifest(frames, manifest_path)
     sheets = write_contact_sheets(frames, thumbs, cfg.out / "contact_sheets") if cfg.sheets else []
@@ -657,6 +724,7 @@ def run_inventory(cfg: InventoryConfig) -> dict:
         "status": "ok",
         "source": str(cfg.source),
         "raw_files": len(files),
+        "frames_format": fmt,
         "jpeg_pairs": sum(1 for _, j in files if j),
         "unpaired_jpegs": len(unpaired),
         **_frame_counts(frames),

@@ -291,6 +291,14 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 | `finish.margin` | `0.08` | Space around a whole disc in the finished picture (share of its diameter) |
 | `finish.reference` | `""` | A reference file made with `lunarproc fit` from pictures finished by hand: each kind of light starts from its settings there (those set here win) |
 
+**`labels`**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `labels.count` | `12` | How many named features near the terminator report.json lists, the largest first (0 = none): the ones the Sun has just risen or is about to set on |
+| `labels.sun_max_deg` | `10.0` | A feature counts while the Sun stands no higher than this over it (deg) |
+| `labels.picture` | `false` | Also write final_labels.jpg: the finished picture with those features named (a whole disc turned to the Moon's or the sky's north) |
+
 **`mosaic`**
 
 | Setting | Default | What it does |

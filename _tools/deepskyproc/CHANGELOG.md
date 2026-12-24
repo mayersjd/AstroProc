@@ -3,6 +3,14 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.20.0
+
+- `finish.stretch_method` (#206, astrocore): `ghs` or `arcsinh` next to the default `natural`, with `finish.ghs_b`, `finish.ghs_lp` and `finish.ghs_hp` for GHS. The README's settings table lists them. Results are unchanged unless `finish.stretch_method` is set.
+
+## 1.19.0
+
+- `stack.rejection` (#204, astrocore): `winsorized`, `esd` or `auto` next to the default `sigma`, which is unchanged. The README's settings table lists it, and each stack's report names the method used. Results are unchanged unless `stack.rejection` is set.
+
 ## 1.18.0
 
 - **`gear.json`, and the "gear" in `session.json`, have one layout shared by every tool** ([#335](https://github.com/mayersjd/AstroProc/issues/335)):

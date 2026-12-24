@@ -558,6 +558,10 @@ def _relative_noise(fs, n=15) -> float | None:
     return float(np.median(out)) if out else None
 
 
+POOL_MIN_SHARE = 0.05         # a pooled capture whose frames would add less of the pool's weight is left out
+POOL_REFERENCE_WEIGHT = 0.5   # the reference comes from captures with at least this share of the best weight
+
+
 def _noise_weights(members) -> np.ndarray:
     """Each capture's weight in a pooled stack, (least noise / its noise) squared, which gives the least
     noise in the mean; all 1 when a capture's noise can't be measured."""
@@ -936,10 +940,39 @@ def _frame_signal(aligned, hp, surface):
     return signal_weight(part, None if surface else disc_mask(sum(part) / len(part), rel=0.12, dilate=0))
 
 
+def _pool_shares(fs, idx, log):
+    """A pool's frames without the captures that would add under POOL_MIN_SHARE of its weight (their frames'
+    noise weights against all of them): so much noisier than the others that they'd bring more noise into
+    the choosing and aligning than signal into the stack. (frames, the captures left out)"""
+    if not isinstance(fs, Pool) or len(idx) == 0:
+        return idx, []
+    m = fs.member_of[idx]
+    w = np.bincount(m, weights=fs.weight[m], minlength=len(fs.members))
+    share = w / max(float(w.sum()), 1e-12)
+    out = [k for k in range(len(fs.members)) if 0 < share[k] < POOL_MIN_SHARE]
+    if not out or len(out) == int((share > 0).sum()):
+        return idx, []
+    for k in out:
+        log(f"    {Path(fs.members[k].path).name}: left out, its frames would add {share[k]:.0%} of the pooled "
+            f"weight (they are {1 / max(fs.weight[k], 1e-9) ** 0.5:.1f} times as noisy as the cleanest capture's)")
+    return idx[~np.isin(m, out)], out
+
+
+def _reference_order(fs, order):
+    """The frames the reference may come from: in a pool, those of the captures with at least half the best
+    one's weight, so a scaled-up capture's noise isn't in what every frame is aligned to (#1054)."""
+    if not isinstance(fs, Pool) or len(order) == 0:
+        return order
+    w = fs.weight[fs.member_of[order]]
+    keep = order[w >= POOL_REFERENCE_WEIGHT * float(w.max())]
+    return keep if len(keep) >= 3 else order
+
+
 def _reference(fs, hp, keep_n, order, sc, surface):
     """The reference from the best frames, the region for the alignment points, and how much each scale of
     a frame counts when its shifts are measured (_frame_signal)."""
-    # ---- reference from the best frames
+    # ---- reference from the best frames (in a pool, of its cleaner captures)
+    order = _reference_order(fs, order)
     nref = int(min(sc["reference_frames"], max(3, keep_n // 4), len(order)))
     best = order[:nref]
     imgs = [prepare(fs, i) for i in best]
@@ -1425,6 +1458,13 @@ def _finish_half(acc: _Acc, num, den):
     return (num / np.maximum(d, 1e-9)).astype(np.float32)
 
 
+def _at_size(mask, shape):
+    """The crop's mask at the stack's size (drizzled stacks are larger): nearest neighbour, same dtype."""
+    if mask is None or mask.shape[:2] == tuple(shape[:2]):
+        return None if mask is None else mask.copy()
+    return cv2.resize(mask.astype(np.uint8), (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST).astype(mask.dtype)
+
+
 def _stack_noise(acc: _Acc, out, n_used, fs, mask, surface):
     """The stack's noise image from its two half-stacks (None for fewer than 6 frames), raised to the
     whole-aligned half-stacks' floor where the alignment points were used, and the fixed pattern added:
@@ -1441,7 +1481,8 @@ def _stack_noise(acc: _Acc, out, n_used, fs, mask, surface):
         # frames aligned whole carry none of it: their half-stacks' difference is a floor
         gnoise = 0.5 * (_finish_half(acc, acc.gnums[0], acc.gdens[0]) - _finish_half(acc, acc.gnums[1], acc.gdens[1]))
         lw = to_lum(out) if out.ndim == 3 else out
-        disc = mask.copy() if (surface or getattr(fs, "disc_radius", None)) else disc_mask(lw, rel=0.12, dilate=0)
+        disc = _at_size(mask, lw.shape) if (surface or getattr(fs, "disc_radius", None)) \
+            else disc_mask(lw, rel=0.12, dilate=0)
         disc = cv2.erode(disc, np.ones((5, 5), np.uint8)) if disc is not None else None
         wgt = cv2.GaussianBlur(disc.astype(np.float32), (0, 0), 3.0) if disc is not None and disc.any() else None
         noise, floor_gain = noise_floor(noise, gnoise, wgt)
@@ -1495,6 +1536,7 @@ def stack(fs, sc, window=None, log=print, progress=None):
     fs.quality = q
 
     idx, rot_info = window(fs, valid, log) if window is not None else (valid, None)
+    idx, left_out = _pool_shares(fs, idx, log)
     n = len(idx)
     kf = keep_share(sc["keep_fraction"])
     spread = grade_spread(fs.quality[idx])
@@ -1549,6 +1591,8 @@ def stack(fs, sc, window=None, log=print, progress=None):
         if surface and len(frames_used) else None,
         "stack_s": round(time.time() - t0, 1),
     }
+    if left_out:
+        info["pool_left_out"] = left_out
     return {"image": out, "noise": noise, "best_frame": best_single, "reference": ref_img, "scale": dz,
             "quality": q, "valid": valid, "used": pre[frames_used]}, info
 

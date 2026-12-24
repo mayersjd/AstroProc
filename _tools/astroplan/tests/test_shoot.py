@@ -199,7 +199,7 @@ def test_command_with_the_gear_file(tmp_path, capsys):
                    "--set", "site.timezone=America/Chicago", "--clock-offset", "+6m17s", "--out", str(out)])
     assert rc == 0
     txt = (out / "shoot.txt").read_text(encoding="utf-8")
-    assert "total solar eclipse" in txt and "f/13.9" in txt and "camera 13:47:03" in txt
+    assert "total solar eclipse" in txt and "f/13.9" in txt and "camera 13:47:00" in txt   # C2 13:40:43, as published
     assert "corona fits out to" in txt                 # the Mak's field (4000D at 1250 mm)
     js = json.loads((out / "shoot.json").read_text(encoding="utf-8"))
     assert js["type"] == "total" and js["clock_offset_s"] == 377 and js["setup"] == "Mak"

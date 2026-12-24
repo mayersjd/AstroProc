@@ -629,6 +629,8 @@ def limb_view(lum: np.ndarray, bad: np.ndarray, moon: tuple, t: float) -> dict |
     s1 = max(0.003 * r * scale, 1.0)
     q = smooth(s1) / np.maximum(smooth(5 * s1), 1e-6) - 1
     good = (ok > 0) & (cv2.GaussianBlur(ok, (0, 0), s1) > 0.98)
+    if not good.any():                                  # saturated or masked all round: nothing to see
+        return None
     # Next to the mask of the Moon the surroundings are one-sided, and the corona's steep fall leaves a ring
     # there that moves with the Moon, not the Sun: take each distance's median off
     ring = np.minimum(np.hypot(xx - c, yy - c).astype(np.int64), a.shape[0] - 1)

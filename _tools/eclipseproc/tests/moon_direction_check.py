@@ -116,6 +116,17 @@ def check_runs_stay_on_the_sun() -> None:
     assert off["wrong"] > 4.0 and off["limb"] < 1.0, off
 
 
+def check_no_usable_pixel_by_the_limb() -> None:
+    lum = np.ones((600, 800), np.float32)
+    assert align.limb_view(lum, np.ones((600, 800), bool), (400, 300, 120.0), 0.0) is None
+    fs = frames(True)
+    views = [align.limb_view(f["lum"], np.zeros((N, N), bool), f["moon"], f["t"]) for f in fs]
+    views[len(views) // 2] = align.limb_view(lum, np.ones((600, 800), bool), (400, 300, 120.0), 0.0)
+    got = align.limb_direction(views, SPEED)
+    assert got and got["clear"] and gap(got["angle_deg"], ANGLE) < 4.0, got
+    print("a frame with no usable pixel by the limb: no view, and the others still find the direction")
+
+
 def check_setting_and_missing_speed() -> None:
     assert hdr.moon_direction([], {}, None, 2, None) is None
     from eclipseproc import config

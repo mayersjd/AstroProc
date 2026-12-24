@@ -45,6 +45,7 @@ import _testenv  # noqa: E402,F401  (no shared gear file)
 import _spawn  # noqa: E402  (stand-in readers in every worker)
 from eclipse_sim import Sim  # noqa: E402
 from eclipseproc import cli  # noqa: E402
+from eclipseproc import smallfit as SF  # noqa: E402
 from astrocore import disks  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
 
@@ -56,8 +57,12 @@ CASES = {
     # a fixed tripod (#317): aimed every 90 s, the Sun drifting up to 300 px between aims, the sky turning 30 deg
     "tripod": dict(day=dt.date(2023, 10, 14), lat=35.09168, lon=-106.65566, h=1520.0, tz=-6.0,
                    folder="Annular Eclipse 2023-10-14 tripod", tripod=True),
+    # a short lens (#318): the annular session with the Sun 60 px across on a smaller frame, the seeing
+    # (in pixels) smaller with it
+    "small": dict(day=dt.date(2023, 10, 14), lat=35.09168, lon=-106.65566, h=1520.0, tz=-6.0,
+                  folder="Annular Eclipse 2023-10-14 short lens", sim=dict(H=400, W=600, r_sun=30.0, seeing=(0.5, 0.9))),
 }
-DEFAULT = ["annular", "partial"]      # the tripod is its own step in run_all_tests.py (--case tripod)
+DEFAULT = ["annular", "partial"]      # the tripod and the short lens are steps of their own (--case tripod, small)
 CLOCK_FAST = 377.0
 PSI0, DRIFT = -24.0, 0.6
 
@@ -84,7 +89,7 @@ def check_video(sim: Sim, folder: Path, version: str, rep: dict) -> dict:
     frames = decode(folder / f"eclipse_timelapse_{version}.mp4")
     assert abs(len(frames) - len(tl)) <= 1, (len(frames), len(tl))
     H, W = frames[0].shape[:2]
-    r_out = 0.18 * H
+    r_out = json.loads((folder / "report.json").read_text())["sun_radius_px"]     # 0.18 of the height, less for a small Sun
     lc = sim.lc
     t_mid = lc["C2"] + (lc["C3"] - lc["C2"]) / 2 if lc["C2"] else lc["max"]
     q_fix = ephem.circumstances(t_mid, sim.lat, sim.lon, sim.h)["parallactic_deg"]
@@ -98,9 +103,15 @@ def check_video(sim: Sim, folder: Path, version: str, rep: dict) -> dict:
         if ephem.obscuration(c["sep_deg"], c["sd_sun_deg"], c["sd_moon_umbral_deg"]) < 0.04:
             continue        # a tiny bite: too small to measure (inside the Moon is then a sliver in the Sun's blurred limb)
         ratio = c["sd_moon_umbral_deg"] / c["sd_sun_deg"]
-        f = disks.fit_discs(img.astype(np.float32).sum(-1), r_sun=r_out, moon_ratio=ratio, smooth=1.0)
+        # the middle of the picture only: a small Sun is no larger than the captions in the corner (#318)
+        bx, by = int(max(0, W / 2 - 3 * r_out)), int(max(0, H / 2 - 3 * r_out))
+        f = disks.fit_discs(img[by:H - by, bx:W - bx].astype(np.float32).sum(-1), r_sun=r_out, moon_ratio=ratio,
+                            smooth=1.0)
         if not f["ok"]:
             continue
+        for d in (f["sun"], f.get("moon")):
+            if d:
+                d["cx"], d["cy"] = d["cx"] + bx, d["cy"] + by
         sun_xy.append((f["sun"]["cx"] - W / 2, f["sun"]["cy"] - H / 2))
         m = f.get("moon")
         if not m:
@@ -134,7 +145,7 @@ def check_video(sim: Sim, folder: Path, version: str, rep: dict) -> dict:
 def one(case: str, tmp: Path, keep: Path | None) -> None:
     c = CASES[case]
     sim = Sim(c["day"], c["lat"], c["lon"], c["h"], utc_offset_h=c["tz"], clock_fast_s=CLOCK_FAST,
-              psi0_deg=PSI0, drift_deg_h=DRIFT, tripod=c.get("tripod", False))
+              psi0_deg=PSI0, drift_deg_h=DRIFT, tripod=c.get("tripod", False), **c.get("sim", {}))
     lib = tmp / case / "Astrophotography"
     sim.shoot(lib / c["folder"])
     sim.install()                      # after shooting: the frames go to every worker with it
@@ -151,7 +162,9 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
     cm = sim.geometry(sim.lc["max"])["circ"]
     want = cm["sd_sun_deg"] * 3600 / sim.r_sun
     print(f"image scale from {ps['measured_from']}: {ps['arcsec_per_px']}\"/px (drawn at {want:.3f}\"/px)")
-    assert ps["body"] == ("moon" if sim.type == "annular" else "sun") and abs(ps["arcsec_per_px"] / want - 1) < 0.03, ps
+    # a small Moon's hole is shrunk by the blur, so a short lens measures the Sun instead (#318)
+    body = "moon" if sim.type == "annular" and case != "small" else "sun"
+    assert ps["body"] == body and abs(ps["arcsec_per_px"] / want - 1) < 0.03, ps
     import csv
     wrong, bad = 0, []
     with open(out / "manifest.csv", encoding="utf-8") as fh:
@@ -162,14 +175,17 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
             wrong += row["cls"] != f["kind"]
             continue
         t, lc = f["t"], sim.lc
-        near = lc["C2"] and min(abs((t - lc["C2"]).total_seconds()), abs((t - lc["C3"]).total_seconds())) <= 30
+        # through a short lens the ring's thin side stays under a pixel for about 90 s after C2 and before C3,
+        # too thin to show the ring closed: those frames may be contacts too
+        span = 100 if case == "small" else 30
+        near = lc["C2"] and min(abs((t - lc["C2"]).total_seconds()), abs((t - lc["C3"]).total_seconds())) <= span
         inside = lc["C2"] and lc["C2"] < t < lc["C3"]
         want = {"partial"} if not (near or inside) else ({"contact", "annular", "partial"} if near else {"annular"})
         if row["cls"] not in want:
             wrong += 1
             bad.append((Path(row["path"]).name, row["cls"], round((t - lc["C2"]).total_seconds(), 1) if lc["C2"] else None,
                         round((t - lc["C3"]).total_seconds(), 1) if lc["C2"] else None, row["hole_frac"], row["ring_edge"]))
-    print("frames sorted wrongly:", wrong)
+    print("frames sorted wrongly:", wrong, bad)
     assert wrong == 0, bad
 
     # the rest of the pipeline, with the site (the same run folder: only missing stages)
@@ -208,7 +224,11 @@ def one(case: str, tmp: Path, keep: Path | None) -> None:
             assert want in names, names
         img = cv2.imread(str(out / "ring" / "ring_natural.tif"), cv2.IMREAD_UNCHANGED).astype(np.float32).sum(-1)
         g = rr["geometry"]
-        f = disks.fit_discs(img, r_sun=g["sun"][2], moon_ratio=g["moon"][2] / g["sun"][2], smooth=1.0)
+        if case == "small":                       # a ring a pixel or two wide: fitted whole from the report's (#318)
+            f = SF.refine(img, {"sun": dict(zip(("cx", "cy", "r"), g["sun"], strict=True)),
+                                "moon": dict(zip(("cx", "cy", "r"), g["moon"], strict=True))})
+        else:
+            f = disks.fit_discs(img, r_sun=g["sun"][2], moon_ratio=g["moon"][2] / g["sun"][2], smooth=1.0)
         assert f["ok"] and f["moon"], f
         yy, xx = np.indices(img.shape)
         inside = np.hypot(xx - f["moon"]["cx"], yy - f["moon"]["cy"]) < f["moon"]["r"] - 4

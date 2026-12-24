@@ -674,6 +674,25 @@ def main() -> int:
                   f"it finishes the newest integration ({Path(info['reused'].get('integrate', '')).name}) "
                   "and keeps the earlier finish")
 
+        # the other stretches (finish.stretch_method, #206): the sky about as bright as natural's, the parameters
+        # in the report
+        nat_rep = json.loads((cdir / "finished" / "report.json").read_text())["looks"]["natural"]
+        nat_img = np.asarray(__import__("PIL.Image", fromlist=["Image"]).open(cdir / "finished" / "natural.jpg"),
+                             np.float32) / 255
+        for meth, keys in (("ghs", ("D", "b", "SP", "LP", "HP")), ("arcsinh", ("beta",))):
+            code = run_cli(["run", *base, "--from", "finish", "--set", "finish.looks=[\"natural\"]",
+                            "--set", f'finish.stretch_method="{meth}"'])
+            md = cdir.parent.parent / [p.name for p in runs_of(cbase)][-1]
+            mrep = json.loads((md / "300mm" / "finished" / "report.json").read_text())["looks"].get("natural", {})
+            img = np.asarray(__import__("PIL.Image", fromlist=["Image"]).open(md / "300mm" / "finished" / "natural.jpg"),
+                             np.float32) / 255
+            sky_n, sky_m = float(np.median(nat_img.mean(axis=2))), float(np.median(img.mean(axis=2)))
+            check(code == 0 and mrep.get("method") == meth and all(k in mrep for k in keys)
+                  and abs(sky_m - sky_n) < 0.03 and float(img.max()) > 0.9,
+                  f"finish.stretch_method {meth}: {', '.join(f'{k} {mrep.get(k)}' for k in keys)}; median "
+                  f"{sky_m:.3f} (natural {sky_n:.3f}), brightest {float(img.max()):.2f}")
+        check(nat_rep.get("method") is None and "asinh" in nat_rep, "natural stays the default, its report as before")
+
         # ---- choosing what to process: list and --only (AstroProc's Choose... dialog)
         import contextlib
         import io
@@ -839,6 +858,27 @@ def main() -> int:
             check(abs(lvld / lvl0 - 1) < 0.05, f"drizzled sky level matches the plain stack's ({lvl0:.4g} vs {lvld:.4g})")
         else:
             check(False, f"stack with drizzle ran (exit {code}, {dz_dir})")
+
+        # rejection methods (stack.rejection, #204): Winsorized and ESD give the plain stack's sky, name the method,
+        # and reject about as little of the plain sky; drizzle keeps sigma clipping and says so
+        from deepskyproc.render import read_float
+        st0 = read_float(n1 / "stacks" / "300mm_ISO800_30s" / "stack_float32.tif")
+        r0 = json.loads((n1 / "stacks" / "300mm_ISO800_30s" / "report.json").read_text())
+        check(r0.get("rejection") == {"asked": "sigma", "method": "sigma"}, f"the default is sigma: {r0.get('rejection')}")
+        for meth in ("winsorized", "esd"):
+            code = run_cli(["stack", *base, "--night", "2024-01-10", "--set", f'stack.rejection="{meth}"'])
+            rj_dir = runs_of(b1)[-1] / "stacks" / "300mm_ISO800_30s"
+            if code == 0 and (rj_dir / "report.json").exists():
+                rr = json.loads((rj_dir / "report.json").read_text())
+                stj = read_float(rj_dir / "stack_float32.tif")
+                core = (slice(60, -60), slice(60, -60))
+                lvl0, lvlj = float(np.median(st0[core])), float(np.median(stj[core]))
+                check(rr.get("rejection", {}).get("method") == meth and abs(lvlj / lvl0 - 1) < 0.02
+                      and rr["rejected_fraction"] < 0.02,
+                      f"stack.rejection {meth}: named in the report, sky {lvl0:.4g} vs {lvlj:.4g} with sigma, "
+                      f"{rr['rejected_fraction'] * 100:.2f}% rejected (sigma {r0['rejected_fraction'] * 100:.2f}%)")
+            else:
+                check(False, f"stack with stack.rejection {meth} ran (exit {code}, {rj_dir})")
 
         # local normalization (stack.local_normalization, #331): every frame gets a sky surface, the stack's sky
         # level stays the plain stack's

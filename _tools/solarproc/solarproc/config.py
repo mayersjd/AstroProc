@@ -62,6 +62,19 @@ DEFAULTS: dict = {
         "sunspots": True,              # count the sunspots and their groups (a relative sunspot number), where
                                        # each group lies on the Sun, and a picture with the groups numbered
     },
+    "narrowband": {
+        "enabled": True,               # an H-alpha or Ca-K capture (the gear setup's filter, or its colour) gets its own
+                                       # finish: the disc and the prominences stretched apart and joined at the limb
+        "flatten_limb": 0.5,           # the disc's limb darkening divided out (0 = as it looks, 1 = evenly lit)
+        "contrast": 1.5,               # the chromosphere's detail (filaments, plage, spicules); 0 = none
+        "gamma": 1.0,                  # more brightens the mid-tones, of the disc and the prominences alike
+        "prominence_extent": 0.15,     # how far beyond the limb the prominences are looked for (share of the radius)
+        "prominence_level": "auto",    # how bright the brightest prominence comes out, as a share of the disc's white
+                                       # (0..1), or 'auto' (0.6)
+        "colour": "colour",            # 'colour' (the light's own: H-alpha red-orange, Ca-K violet) | 'grey' |
+                                       # 'as-shot' (a colour camera's)
+        "inverted": True,              # also write final_inverted: the disc turned negative, the prominences as they are
+    },
     "mosaic": copy.deepcopy(_dc.SHARED["mosaic"]),
     "timelapse": {
         "enabled": True,               # a run turns a session's whole-disc captures into an aligned time-lapse
@@ -80,12 +93,28 @@ DEFAULTS: dict = {
 CHOICES = {
     **_dc.SHARED_CHOICES,
     "finish.colour": ["neutral", "solar", "as-shot"],
+    "narrowband.colour": ["colour", "grey", "as-shot"],
     "finish.orientation": ["solar", "celestial", "as-shot"],
 }
 
 
+def _narrowband_checks(cfg: dict) -> None:
+    nb = cfg["narrowband"]
+    for k in ("flatten_limb", "contrast", "gamma", "prominence_extent"):
+        if not isinstance(nb[k], (int, float)) or isinstance(nb[k], bool) or nb[k] < 0:
+            raise ValueError(f"narrowband.{k} must be a number 0 or more, got {nb[k]!r}")
+    if nb["flatten_limb"] > 1:
+        raise ValueError("narrowband.flatten_limb must be between 0 and 1")
+    if nb["gamma"] <= 0 or not 0 < nb["prominence_extent"] <= 1:
+        raise ValueError("narrowband.gamma must be above 0, and narrowband.prominence_extent above 0 and at most 1")
+    lv = nb["prominence_level"]
+    if lv != "auto" and (not isinstance(lv, (int, float)) or not 0 < lv <= 1):
+        raise ValueError(f"narrowband.prominence_level must be 'auto' or above 0 and at most 1, got {lv!r}")
+
+
 def _check(cfg: dict) -> None:
-    _dc.check(cfg, CHOICES, non_negative=("flatten_limb", "contrast", "sharpen_strength"), unit=("flatten_limb",))
+    _dc.check(cfg, CHOICES, non_negative=("flatten_limb", "contrast", "sharpen_strength"), unit=("flatten_limb",),
+              more=_narrowband_checks)
 
 
 def load_config(path: str | Path | None = None, overrides: dict | None = None) -> dict:

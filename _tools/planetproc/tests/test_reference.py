@@ -256,3 +256,13 @@ if __name__ == "__main__":
             traceback.print_exc()
     print("ALL OK" if not bad else f"{bad} FAILED")
     sys.exit(1 if bad else 0)
+
+
+def test_a_result_on_its_own_stack_at_an_odd_size():
+    """#1077: a hand-made result that is the stack itself, at sizes whose padded lengths are odd, is placed
+    with no shift (phaseCorrelate alone puts it half a pixel off there)."""
+    rng = np.random.default_rng(4)
+    for h, w in ((135, 135), (75, 125)):
+        img = cv2.GaussianBlur(rng.random((h, w, 3)).astype(np.float32), (0, 0), 1.5)
+        _full, _valid, (dx, dy) = reference.align_result(img, img)
+        assert abs(dx) < 0.05 and abs(dy) < 0.05, (h, w, dx, dy)

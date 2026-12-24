@@ -438,13 +438,13 @@ def _darker(fs, k, seed=5):
 
 @pytest.mark.parametrize("local", [False, True])
 def test_captures_of_different_exposures_are_pooled(local, monkeypatch):
-    """One capture at a quarter of the other's exposure (#982): its frames are used, at the other's
-    brightness, and weigh less by their noise; the stack is no noisier than the better capture's alone."""
+    """One capture at half the other's exposure (#982): its frames are used, at the other's brightness, and
+    weigh less by their noise; the stack is no noisier than the better capture's alone."""
     monkeypatch.setattr(stack, "LOCAL_ALIGN_MIN_PX", 20)                   # alignment points on this small disc too
-    bright, dark = _frameset(n=60, seed=2), _darker(_frameset(n=60, seed=3), 4.0)
+    bright, dark = _frameset(n=60, seed=2), _darker(_frameset(n=60, seed=3), 2.0)
     pool = stack.Pool([bright, dark])
-    assert pool.scale == pytest.approx([1.0, 4.0]) and pool.weight[0] == 1.0
-    assert 0.03 < pool.weight[1] < 0.12, pool.weight                       # 1/16: four times the noise
+    assert pool.scale == pytest.approx([1.0, 2.0]) and pool.weight[0] == 1.0
+    assert 0.15 < pool.weight[1] < 0.35, pool.weight                       # 1/4: twice the noise
     a, b = stack.prepare(pool, 3), stack.prepare(pool, 63)
     assert np.percentile(b, 99) == pytest.approx(np.percentile(a, 99), rel=0.1)
     s = {**SETTINGS, "local_align": local, "keep_fraction": 0.5}
@@ -454,6 +454,29 @@ def test_captures_of_different_exposures_are_pooled(local, monkeypatch):
     alone, _ = stack.stack(_frameset(n=60, seed=2), s, log=lambda *a: None)
     core = np.s_[S // 2 - 10:S // 2 + 10, S // 2 - 10:S // 2 + 10]
     assert res["noise"][core].std() < 1.15 * alone["noise"][core].std()
+
+
+def test_a_capture_too_noisy_to_add_is_left_out(monkeypatch):
+    """#1054: a capture at an eighth of the exposure (weight about 1/64) would add under a twentieth of the pool's
+    weight: it is left out, and the pooled stack is the clean capture's alone, not worse."""
+    monkeypatch.setattr(stack, "LOCAL_ALIGN_MIN_PX", 20)
+    said = []
+    pool = stack.Pool([_frameset(n=60, seed=2), _darker(_frameset(n=60, seed=3), 8.0)])
+    assert pool.weight[1] < 0.05, pool.weight
+    s = {**SETTINGS, "keep_fraction": 0.5}
+    res, info = stack.stack(pool, s, log=said.append)
+    alone, _ = stack.stack(_frameset(n=60, seed=2), s, log=lambda *a: None)
+    assert info["pool_left_out"] == [1] and any("left out" in x for x in said), (info, said)
+    assert np.bincount(pool.member_of[res["used"]], minlength=2)[1] == 0
+    assert np.abs(res["image"] - alone["image"]).max() < 1e-4
+
+
+def test_the_reference_comes_from_the_cleaner_captures():
+    """#1054: the frames every frame is aligned to come from captures with at least half the best weight."""
+    pool = stack.Pool([_frameset(n=40, seed=2), _darker(_frameset(n=40, seed=3), 2.0), _frameset(n=40, seed=4)])
+    order = np.arange(pool.n)[::-1]                                         # the noisy capture's frames in the middle
+    got = stack._reference_order(pool, order)
+    assert set(pool.member_of[got]) == {0, 2} and list(got) == [i for i in order if pool.member_of[i] != 1]
 
 
 def test_equal_captures_weigh_the_same():
