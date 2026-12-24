@@ -62,7 +62,6 @@ import math
 import re
 import shutil
 import time
-import warnings
 from collections import Counter
 from collections import deque
 from concurrent.futures import as_completed
@@ -98,13 +97,21 @@ def demosaic(mosaic: np.ndarray, cfa) -> np.ndarray:
     import cv2
     k_rb = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]], np.float32) / 4
     k_g = np.array([[0, 1, 0], [1, 4, 1], [0, 1, 0]], np.float32) / 4
-    out = np.empty(mosaic.shape + (3,), np.float32)
+    even = _is_bayer(cfa) and min(mosaic.shape) >= 2
+    planes = []
     for c, m in enumerate(channel_masks(mosaic.shape, cfa)):
         k = k_g if c == 1 else k_rb
-        num = cv2.filter2D(np.where(m, mosaic, 0).astype(np.float32), -1, k, borderType=cv2.BORDER_REFLECT_101)
-        den = cv2.filter2D(m.astype(np.float32), -1, k, borderType=cv2.BORDER_REFLECT_101)
-        out[..., c] = num / den
-    return out
+        plane = cv2.filter2D(np.where(m, mosaic, 0).astype(np.float32), -1, k, borderType=cv2.BORDER_REFLECT_101)
+        if not even:             # the weights of a Bayer mosaic add up to exactly 1 at every pixel, the edges too
+            plane = plane / cv2.filter2D(m.astype(np.float32), -1, k, borderType=cv2.BORDER_REFLECT_101)
+        planes.append(plane)
+    return cv2.merge(planes)
+
+
+def _is_bayer(cfa) -> bool:
+    """Whether the 2 x 2 colours are a Bayer sensor's: red, blue and two greens on a diagonal."""
+    (a, b), (c, d) = ((1 if v == 3 else int(v) for v in row) for row in cfa)
+    return {a, d} == {0, 2} and b == c == 1 or {b, c} == {0, 2} and a == d == 1
 
 
 def raw_level(mosaic: np.ndarray, meta: dict) -> np.ndarray:
@@ -454,25 +461,40 @@ def pattern_frame(path: str, group: str, cal_dir: str, deband: bool = False):
     return path, img16, mask
 
 
-def fixed_pattern(res: list[np.ndarray], band: int = 128) -> np.ndarray:
+def nanmedian0(x: np.ndarray) -> np.ndarray:
+    """np.nanmedian(x, axis=0) for float32, the same values several times as fast: sorted (NaN goes last), the
+    middle of each pixel's values that count. NaN where a pixel has none, without a warning."""
+    v = np.array(np.moveaxis(x, 0, -1), np.float32, order="C")
+    v.sort(axis=-1)
+    n = v.shape[-1] - np.isnan(v).sum(axis=-1)
+    lo = np.take_along_axis(v, np.maximum(n - 1, 0)[..., None] // 2, -1)[..., 0]
+    hi = np.take_along_axis(v, np.minimum(n // 2, v.shape[-1] - 1)[..., None], -1)[..., 0]
+    with np.errstate(over="ignore", invalid="ignore"):
+        return np.where(n % 2 == 1, lo, (lo + hi) / np.float32(2))
+
+
+def fixed_pattern(res: list[np.ndarray], band: int = 128, run=map) -> np.ndarray:
     """Robust per-pixel mean over frames of their residuals (frame minus the sky), in sensor
     coordinates: per pixel, values far from the median of all frames (a star that wasn't
-    fully modelled, a cosmic ray) are left out and the rest averaged."""
+    fully modelled, a cosmic ray) are left out and the rest averaged. run: how to work through the bands of
+    rows, such as a thread pool's map."""
     n = len(res)
     h, w = res[0].shape
     out = np.zeros((h, w), np.float32)
-    for r0 in range(0, h, band):
+
+    def rows(r0: int) -> None:
         b = slice(r0, min(h, r0 + band))
         x = np.stack([a[b].astype(np.float32) for a in res])
-        with np.errstate(invalid="ignore"), warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)       # pixels unusable in every frame: left at 0
-            med = np.nanmedian(x, axis=0)
+        with np.errstate(invalid="ignore"):                 # pixels unusable in every frame: left at 0
+            med = nanmedian0(x)
             dev = np.abs(x - med)
-            sc = 1.4826 * np.nanmedian(dev, axis=0)
+            sc = 1.4826 * nanmedian0(dev)
             keep = dev <= 3.0 * np.maximum(sc, 1e-6)
         cnt = keep.sum(axis=0)
         m = np.where(keep, x, 0.0).sum(axis=0) / np.maximum(cnt, 1)
         out[b] = np.where(cnt >= max(3, n // 3), m, 0.0)
+    for _ in run(rows, range(0, h, band)):
+        pass
     return np.nan_to_num(out)
 
 
@@ -497,34 +519,61 @@ def _read_pattern(pick: list[dict], load, group: str, workers: int, rep) -> dict
     return {f["path"]: data[f["path"]] for f in pick if f["path"] in data}     # summed in a fixed order
 
 
-def _pattern_sky(data: dict, to_ref, shape: tuple) -> tuple[np.ndarray, np.ndarray]:
+PATTERN_BAND = 128         # rows that a thread adds up at a time
+
+
+def _pattern_sky(data: dict, to_ref, shape: tuple, frames, rows) -> tuple[np.ndarray, np.ndarray]:
     """The sky: a clipped mean of these frames, registered (two passes over the frames in memory).
-    Returns it and where at least half of them (and 3) cover it."""
+    Returns it and where at least half of them (and 3) cover it. frames, rows: the thread pools that warp the
+    frames and add them up. The frames are added in their order, whichever is warped first."""
     h, w = shape
     s1 = np.zeros((h, w, 3), np.float32)
     s2 = np.zeros((h, w, 3), np.float32)
     nn = np.zeros((h, w), np.float32)
-    for p in data:
-        x, ok = to_ref(p)
-        x[~ok] = 0
-        s1 += x
-        s2 += x * x
-        nn += ok
-    with np.errstate(invalid="ignore", divide="ignore"):
-        mean = s1 / nn[..., None]
-        sd = np.sqrt(np.maximum(s2 / nn[..., None] - mean ** 2, 0))
-    s1[:] = 0
+    bands = [slice(y, min(h, y + PATTERN_BAND)) for y in range(0, h, PATTERN_BAND)]
+
+    def each_band(fn) -> None:
+        for _ in rows.map(fn, bands):
+            pass
+
+    def add(warped) -> None:
+        x, ok = warped
+
+        def one(b):
+            v = x[b]
+            v[~ok[b]] = 0
+            s1[b] += v
+            s2[b] += v * v
+            nn[b] += ok[b]
+        each_band(one)
+    in_order(frames, to_ref, list(data), frames.at_once, add)
+    mean, sd = np.empty_like(s1), np.empty_like(s1)
+
+    def spread(b):
+        with np.errstate(invalid="ignore", divide="ignore"):
+            mean[b] = s1[b] / nn[b][..., None]
+            sd[b] = np.sqrt(np.maximum(s2[b] / nn[b][..., None] - mean[b] ** 2, 0))
+        s1[b] = 0
+    each_band(spread)
+    s2 = None
     nn2 = np.zeros((h, w, 3), np.float32)
-    for p in data:
-        x, ok = to_ref(p)
-        keep = ok[..., None] & (np.abs(x - mean) <= 2.5 * sd + 1e-6)
-        s1 += np.where(keep, x, 0)
-        nn2 += keep
-    with np.errstate(invalid="ignore", divide="ignore"):
-        sky = np.where(nn2 > 0, s1 / np.maximum(nn2, 1), mean).astype(np.float32)
-    have = nn >= max(3, len(data) // 2)
-    del s1, s2, nn2, mean, sd
-    return np.nan_to_num(sky), have
+
+    def add_kept(warped) -> None:
+        x, ok = warped
+
+        def one(b):
+            with np.errstate(invalid="ignore"):
+                keep = ok[b][..., None] & (np.abs(x[b] - mean[b]) <= 2.5 * sd[b] + 1e-6)
+            s1[b] += np.where(keep, x[b], 0)
+            nn2[b] += keep
+        each_band(one)
+    in_order(frames, to_ref, list(data), frames.at_once, add_kept)
+
+    def average(b):
+        with np.errstate(invalid="ignore", divide="ignore"):
+            mean[b] = np.nan_to_num(np.where(nn2[b] > 0, s1[b] / np.maximum(nn2[b], 1), mean[b]))
+    each_band(average)
+    return mean, nn >= max(3, len(data) // 2)
 
 
 def _pattern_residual(f: dict, img, mask, sky, have, rbg, fshape: tuple, matrix: str, cm, overflow_nan: bool):
@@ -536,13 +585,15 @@ def _pattern_residual(f: dict, img, mask, sky, have, rbg, fshape: tuple, matrix:
     inv = cv2.invertAffineTransform(np.asarray(f[matrix], np.float64))
     maps = lensmap.back_maps(f["m"], f["lens"], fshape) if matrix == "m" and f.get("lens") else None
     back = warp(sky, inv, fshape, "linear", maps)
-    back = (back - rbg) / np.float32(f["k"]) + np.asarray(f["bg"], np.float32)
+    back -= rbg
+    back /= np.float32(f["k"])
+    back += np.asarray(f["bg"], np.float32)
     okb = warp_mask(have.astype(np.float32), inv, fshape, maps) > 0.999
     del maps
-    mos = np.zeros(fshape, np.float32)
+    r = img.astype(np.float32)
     for c in range(3):
-        mos[cm[c]] = back[..., c][cm[c]]
-    r = img.astype(np.float32) - mos
+        np.subtract(r, back[..., c], out=r, where=cm[c])
+    del back
     bad = ~okb if mask is None else (~okb | ~mask)
     r[bad] = np.nan
     if overflow_nan:
@@ -550,6 +601,15 @@ def _pattern_residual(f: dict, img, mask, sky, have, rbg, fshape: tuple, matrix:
         r16[too_big] = np.nan              # NaN (unusable), not 0, where it didn't fit (or was NaN)
         return r16
     return r.astype(np.float16)
+
+
+def _pattern_threads(px: int, frames: int, requested: int, group: str, rep) -> int:
+    """How many threads warp the pattern's frames: the workers setting, else as many as the processor and the
+    free memory allow. A thread is part of this process, so it needs the memory of its frame and no more."""
+    from . import resources
+    return resources.plan("pattern_thread", px, min(requested, frames), cap=frames, reporter=rep,
+                          what=f"{group}: sensor pattern", worker_bytes=resources.BYTES_PER_PX["pattern_thread"] * px,
+                          parent_bytes=resources.PARENT_PER_PX["pattern_sky"] * px)
 
 
 def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple, ref_bg, cfa, ss: dict,
@@ -579,36 +639,40 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape: tuple,
     def to_ref(path):
         f = by_path[path]
         img, mask = data[path]
-        rgb = (demosaic(img.astype(np.float32), cfa) - np.asarray(f["bg"], np.float32)) * np.float32(f["k"]) + rbg
+        rgb = demosaic(img.astype(np.float32), cfa)
+        rgb -= np.asarray(f["bg"], np.float32)
+        rgb *= np.float32(f["k"])
+        rgb += rbg
         m = np.asarray(f[matrix], np.float64)
         maps = lens_maps(f, {"transform": matrix}, shape, 0, h)
         ok = warp_mask(mask if mask is not None else np.ones(fshape, bool), m, shape, maps) > 0.999
         return warp(rgb, m, shape, "linear", maps), ok
 
-    sky, have = _pattern_sky(data, to_ref, shape)
-    # each frame minus the sky mapped back onto it (in its own brightness units), as a mosaic
-    cm = channel_masks(fshape, cfa)
-    res = []
-    for p in data:
-        img, mask = data[p]
-        res.append(_pattern_residual(by_path[p], img, mask, sky, have, rbg, fshape, matrix, cm, overflow_nan))
-        data[p] = None
-    if overflow_nan:
-        pat = fixed_pattern(res)
-    else:
-        import warnings
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)     # pixels left out in every frame (the comet)
-            pat = fixed_pattern(res)
-    del res
-    # keep scales up to ~1/12 of the frame; larger, smooth differences are left to the
-    # gradient matching (integrate) and background removal (finish)
     from scipy import ndimage
-    sig = fshape[1] / 24.0
-    for dy in (0, 1):
-        for dx in (0, 1):
+    threads = _pattern_threads(max(h * w, fshape[0] * fshape[1]), len(data), int(ss.get("workers") or 0), group, rep)
+    # one OpenCV thread for each warp: its last digits depend on how many share a picture
+    with _workers.threads(threads) as frames, _workers.threads(threads) as rows, _workers.one_cv_thread():
+        sky, have = _pattern_sky(data, to_ref, shape, frames, rows)
+        # each frame minus the sky mapped back onto it (in its own brightness units), as a mosaic
+        cm = channel_masks(fshape, cfa)
+
+        def residual(path):
+            img, mask = data[path]
+            r = _pattern_residual(by_path[path], img, mask, sky, have, rbg, fshape, matrix, cm, overflow_nan)
+            data[path] = None
+            return r
+        res = list(frames.map(residual, list(data)))
+        pat = fixed_pattern(res, run=rows.map)
+        del res
+        # keep scales up to ~1/12 of the frame; larger, smooth differences are left to the
+        # gradient matching (integrate) and background removal (finish)
+        sig = fshape[1] / 24.0
+
+        def fine(at):
+            dy, dx = at
             plane = pat[dy::2, dx::2]
-            pat[dy::2, dx::2] = plane - ndimage.gaussian_filter(plane, sig / 2, mode="nearest")
+            plane -= ndimage.gaussian_filter(plane, sig / 2, mode="nearest")
+        list(rows.map(fine, ((0, 0), (0, 1), (1, 0), (1, 1))))
     rms = float(1.4826 * np.median(np.abs(pat[::3, ::3])))
     return pat, {"used": True, "frames": len(data), "rms": rms}
 
