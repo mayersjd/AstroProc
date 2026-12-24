@@ -2,6 +2,11 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.23.5
+
+- **The search for photos leaves AstroProc's `Results` link alone** ([#1189](https://github.com/mayersjd/AstroProc/issues/1189)), on Windows with AstroProc inside the photo
+library. Results are unchanged.
+
 ## 1.23.4
 
 - **Folders in messages are written the same way on every system** ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)): the help, the pauses and the tool's description no longer show Windows' separator (`Cameras\`) on Linux and macOS. Results are unchanged.

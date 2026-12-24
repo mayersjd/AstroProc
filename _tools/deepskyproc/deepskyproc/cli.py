@@ -33,13 +33,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 
 from . import __version__
 from astrocore import clitools, cover
 from .config import describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
+from astrocore.folders import is_results_link, walk
 from astrocore.sessions import (library_root, newest_integrated, night_has, plan_run_folder, resolve_calibration,
                        resolve_sessions, reuse_earlier_stages, reuse_note, run_folders, write_session_info)
 
@@ -86,7 +86,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error", "presets"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.47.0 (next to deepskyproc in _tools)"],
+        "requires": ["astrocore >= 1.48.6 (next to deepskyproc in _tools)"],
         "gear": {"options": ["--gear-setup", "--gear-confirmed"], "checks": ["inventory", "stack"],
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
@@ -421,8 +421,8 @@ def _extract_videos(root: Path, out_base: Path, settings: dict, args, rep) -> No
     cands = [root] if is_target_name(root.name, gen) else []
     if gen.get("target_mode") == "any":
         cands += [p for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(("_", "."))
-                  and p.name not in gen["calibration_dirs"]]
-    for dirpath, dirs, _ in os.walk(root):
+                  and not is_results_link(p) and p.name not in gen["calibration_dirs"]]
+    for dirpath, dirs, _ in walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(("_", ".")) and d not in gen["calibration_dirs"]]
         cands += [Path(dirpath) / d for d in dirs if is_target_name(d, gen)]
     for t in dict.fromkeys(cands):
