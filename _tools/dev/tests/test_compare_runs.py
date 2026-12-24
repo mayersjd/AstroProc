@@ -167,17 +167,20 @@ def test_plan_folders_pair_across_versions(tmp_path):
 def test_compare_samples(tmp_path, monkeypatch):
     """Run every sample offline with stand-ins and catch a change in the middle planner command."""
     calls = {"old": [], "new": []}
-    (tmp_path / "sample_data" / "library").mkdir(parents=True)
+    for label in calls:
+        (tmp_path / label / "sample_data" / "library").mkdir(parents=True)
 
     def checkout(self, ref, tmp, label):
         self.label, self.sha, self.temp = label, ref, False
-        self.root = self.tools = tmp_path
+        self.root = self.tools = tmp_path / label
 
     def run(self, tool, args, gear, site, timeout):
         if "--help" in args:
             return 0, "", ""
         calls[self.label].append((tool, args[0]))
         assert "--json" in args
+        # the old version's gear and sites, which fit its library, for both runs (#1145)
+        assert gear == tmp_path / "old" / "sample_data" / "sample_gear.json" and site.parent == gear.parent
         if tool == "astroplan":
             assert Path(args[args.index("--config") + 1]).name == "sample_astroplan.json"
         lib = Path(args[args.index("--root") + 1])
