@@ -110,9 +110,24 @@ def measure_disc(lum, threshold=0.2) -> dict | None:
             "angle_deg": round(math.degrees(math.atan2(V[1, 1], V[0, 1])) % 180, 1) % 180, "touches_edge": edge}
 
 
-def disc_model(shape, cx, cy, R, ratio, ang, k, sigma):
-    """A limb-darkened (Minnaert, I = mu^k) elliptical disc blurred by seeing (Gaussian sigma)."""
+# a star's image: a Moffat profile, (1 + (r / a)^2)^-2.5, as three Gaussians: (sigma against that of the Gaussian
+# as wide at half the peak, share of the light); within 0.4 % of the peak everywhere
+WINGS = ((0.772, 0.212), (1.322, 0.540), (2.671, 0.248))
+
+
+def seeing_blur(img, sigma, wings=False):
+    """The image blurred by seeing: a Gaussian of `sigma`, or with `wings` a star's real shape as wide at
+    half its peak, with more of its light far out (WINGS)."""
     import cv2
+    if sigma <= 0.05:
+        return img
+    if not wings:
+        return cv2.GaussianBlur(img, (0, 0), sigma)
+    return sum(share * cv2.GaussianBlur(img, (0, 0), sigma * f) for f, share in WINGS)
+
+
+def disc_model(shape, cx, cy, R, ratio, ang, k, sigma, wings=False):
+    """A limb-darkened (Minnaert, I = mu^k) elliptical disc blurred by seeing (seeing_blur)."""
     h, w = shape
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
     a = math.radians(ang)
@@ -120,7 +135,7 @@ def disc_model(shape, cx, cy, R, ratio, ang, k, sigma):
     v = -(x - cx) * math.sin(a) + (y - cy) * math.cos(a)
     r2 = (u / R) ** 2 + (v / (R * ratio)) ** 2
     img = np.where(r2 < 1, np.sqrt(np.clip(1 - r2, 0, 1)) ** k, 0).astype(np.float32)
-    return cv2.GaussianBlur(img, (0, 0), sigma) if sigma > 0.05 else img
+    return seeing_blur(img, sigma, wings)
 
 
 def _nelder_mead(f, x0, steps, iters=300):
@@ -160,13 +175,15 @@ def _nm_step(f, pts, vals):
     return pts, vals
 
 
-def fit_disc(lum, ratio=1.0) -> dict | None:
+def fit_disc(lum, ratio=1.0, wings=False) -> dict | None:
     """The disc's equatorial diameter (px) from a fit of a limb-darkened disc blurred by seeing:
     radius, blur and limb darkening are fitted together (brightness and sky level by least squares),
     with the polar flattening `ratio` known and the orientation from the image moments. Unlike a
     brightness threshold it is not fooled by a soft, small disc (Mars in poor seeing): within about
     1 % on synthetic discs from 20 to 200 px. None when the picture isn't such a disc: the limb darkening
-    is steeper than any planet's, or the disc comes out larger than the thresholded one, which the blur only widens."""
+    is steeper than any planet's, or the disc comes out larger than the thresholded one, which the blur only widens.
+    `wings`: the blur with a star's wings (seeing_blur). They soften the limb far out, and a plain Gaussian has to
+    widen to follow them, so it reads the blur's core about 1.5 times too wide."""
     import cv2
     a = np.asarray(lum, np.float32)
     a = a - float(np.percentile(a, 5))
@@ -202,7 +219,7 @@ def fit_disc(lum, ratio=1.0) -> dict | None:
         R, s, k, dx, dy = p
         if R <= 2 or s < 0.1 or not 0.05 <= k <= 2.5 or abs(dx) > 5 or abs(dy) > 5:
             return 1e30
-        mdl = disc_model(sub.shape, ccx + dx, ccy + dy, R, ratio, ang, k, s).ravel().astype(np.float64)
+        mdl = disc_model(sub.shape, ccx + dx, ccy + dy, R, ratio, ang, k, s, wings).ravel().astype(np.float64)
         A = np.vstack([mdl, ones]).T
         coef = np.linalg.lstsq(A, flat, rcond=None)[0]
         r = flat - A @ coef
