@@ -1,5 +1,13 @@
 # planetproc changelog
 
+## 1.18.1
+
+- **Fix** ([#1056](https://github.com/mayersjd/AstroProc/issues/1056)): `report.json` gives the seeing itself, as
+`post.seeing_sigma_px`, beside the sharpening's own blur, `post.psf_sigma_px`. That one also counts the wide, faint
+wings of a star's image, and reads about 1.4 times more. The sharpening still uses it, as its references do.
+**Results change:** only the capture advice (see astrocore) and the new number; the pictures are the same. Run again from the
+process stage.
+
 ## 1.18.0
 
 - **More captures at a time on a computer with little free memory** ([#1081](https://github.com/mayersjd/AstroProc/issues/1081)).
