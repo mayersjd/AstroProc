@@ -291,6 +291,7 @@ python run_all_tests.py              # everything, including the slow end-to-end
 ruff check .                         # lint: unused names, undefined names, likely bugs (ruff.toml)
 python dev/refs.py --check           # citations: every key in the library, every page numbered (after a doc change)
 python dev/locks.py --check          # lock files: each tool's requirements.lock up to date (needs uv and internet)
+python dev/core_minimums.py          # the oldest astrocore each tool accepts has all that the tool uses (needs the git history)
 ```
 
 `pytest` from `_tools` also works in one Python with every tool's requirements

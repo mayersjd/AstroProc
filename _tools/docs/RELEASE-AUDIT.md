@@ -89,7 +89,9 @@ The rules are in [AGENTS.md](../../AGENTS.md#privacy-nothing-personal-in-the-rep
 - **Interface conformance** ([astro-pipeline-interface.md](../astro-pipeline-interface.md)): each tool's
   `info`, commands, `--json` events, exit codes and output layout match the document.
 - **Minimum astrocore versions** agree across `require()`, `pyproject.toml`, `requirements.txt` and the
-  `info` text for every tool.
+  `info` text for every tool. `python dev/core_minimums.py` checks that each is new enough for the
+  modules, functions and arguments the tool uses. Compare by hand what it can't see: a setting's new choice, or a
+  result the tool relies on.
 - **Error handling:** bare `except:` and `except Exception: pass` that hide failures, files opened without
   `with`, subprocesses without a timeout, and `shell=True`.
 
