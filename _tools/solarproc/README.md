@@ -270,6 +270,19 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `finish.reference` | `""` | A reference file made with `solarproc fit` from pictures finished by hand: each kind of light starts from its settings there (those set here win) |
 | `finish.sunspots` | `true` | Count the sunspots and their groups (a relative sunspot number), where each group lies on the Sun, and a picture with the groups numbered |
 
+**`narrowband`**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `narrowband.enabled` | `true` | An H-alpha or Ca-K capture (the gear setup's filter, or its colour) gets its own finish: the disc and the prominences stretched apart and joined at the limb |
+| `narrowband.flatten_limb` | `0.5` | The disc's limb darkening divided out (0 = as it looks, 1 = evenly lit) |
+| `narrowband.contrast` | `1.5` | The chromosphere's detail (filaments, plage, spicules); 0 = none |
+| `narrowband.gamma` | `1.0` | More brightens the mid-tones, of the disc and the prominences alike |
+| `narrowband.prominence_extent` | `0.15` | How far beyond the limb the prominences are looked for (share of the radius) |
+| `narrowband.prominence_level` | `"auto"` | How bright the brightest prominence comes out, as a share of the disc's white (0..1), or 'auto' (0.6) |
+| `narrowband.colour` | `"colour"` | 'colour' (the light's own: H-alpha red-orange, Ca-K violet) \| 'grey' \| 'as-shot' (a colour camera's). Choices: `"colour"`, `"grey"`, `"as-shot"`. |
+| `narrowband.inverted` | `true` | Also write final_inverted: the disc turned negative, the prominences as they are |
+
 **`mosaic`**
 
 | Setting | Default | What it does |

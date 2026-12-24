@@ -27,6 +27,7 @@ from astrocore.lucky.imgutil import to_lum, to_uint8, to_uint16  # noqa: E402
 
 from . import finish as F  # noqa: E402
 from . import spots as SP  # noqa: E402
+from . import narrowband as NB  # noqa: E402
 from . import teach as TE  # noqa: E402
 
 TARGET = "Sun"
@@ -48,15 +49,19 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     fc = cfg["finish"]
     D.write_linear(result, out, img, noise, scale)
     lp = D.light_path(T, result, img, gear, r_hint)
-    if lp["light"] not in ("white-light", None):
-        result["warnings"].append(f"the light is {lp['light']} ({lp['how']}): solarproc {__version__} finishes every "
-                                  "capture as white light; its H-alpha and Ca-K finishes are still to come")
+    narrow = lp["light"] in NB.RAMPS and cfg["narrowband"]["enabled"]
+    if lp["light"] not in ("white-light", None) and not narrow:
+        result["warnings"].append(f"the light is {lp['light']} ({lp['how']}): finished as white light"
+                                  + (" (narrowband.enabled is off)" if lp["light"] in NB.RAMPS else ""))
     if gear is not None and gear.get("setup") and gear.get("solar_filter") is False and lp["light"] == "white-light" \
             and not gear.get("filters"):
         result["warnings"].append(f"the gear setup '{gear['setup']}' has no solar filter: add the filter you used in "
                                   "AstroProc's Gear tab, so the processing path follows it")
     fc = _with_reference(fc, lp["light"], result)
     rot = D.rotation(T, result, fc["orientation"], fs, gear, fc, disc, t_mid, body_pa=_sun_pa)
+    if narrow:
+        _finish_narrowband(result, out, img, noise, fc, cfg["narrowband"], lp["light"], r_hint, rot, scale, prog)
+        return
     final, frep, _geo = F.finish_stack(img, noise, fc, r_hint=r_hint, moon=moon, rotation_deg=rot, scale=scale)
     result["finish"] = frep
     if frep["limb"].get("ok") and frep.get("limb_darkening"):
@@ -68,6 +73,23 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     sources.imwrite(out / "final.jpg", to_uint8(final))
     if fc.get("sunspots", True):
         _sunspot_report(result, out, img, final, _geo, rot, moon, prog)
+
+
+def _finish_narrowband(result, out, img, noise, fc, nb, light, r_hint, rot, scale, prog) -> None:
+    """An H-alpha or Ca-K capture's finish (narrowband.py, #36): final.* with the disc and the prominences
+    stretched apart, and final_inverted.* with the disc negative."""
+    final, inv, frep, _geo = NB.finish_stack(img, noise, fc, nb, light, r_hint=r_hint, rotation_deg=rot, scale=scale)
+    result["finish"] = frep
+    pr = frep.get("prominences") or {}
+    if pr.get("found"):
+        prog.log(f"    {light}: the prominences raised {pr['boost']:.1f} times against the disc (their brightest "
+                 f"{100 * pr['brightest_over_disc']:.1f} % of it)")
+    sources.imwrite(out / "final.tif", to_uint16(final))
+    sources.imwrite(out / "final.png", to_uint8(final))
+    sources.imwrite(out / "final.jpg", to_uint8(final))
+    if inv is not None:
+        sources.imwrite(out / "final_inverted.png", to_uint8(inv))
+        sources.imwrite(out / "final_inverted.jpg", to_uint8(inv))
 
 
 def _with_reference(fc: dict, light, result) -> dict:
