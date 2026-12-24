@@ -23,6 +23,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import imaging as im
+from .imaging import smoothstep as _smooth01
 from .workers import count as worker_count
 from .workers import pool as worker_pool
 from .workers import sensor_pixels
@@ -63,11 +64,6 @@ def nblur(x: np.ndarray, w: np.ndarray, sigma: float) -> np.ndarray:
         return num / np.maximum(den, 1e-6)[..., None]
     num = cv2.GaussianBlur((x * w).astype(np.float32), (0, 0), sigma)
     return num / np.maximum(den, 1e-6)
-
-
-def _smooth01(x):
-    x = np.clip(x, 0, 1)
-    return x * x * (3 - 2 * x)
 
 
 _HP_UNIT = None

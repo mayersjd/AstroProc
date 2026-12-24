@@ -80,11 +80,13 @@ def gear_message(T: D.DiscTool, lines, args, root: Path) -> str:
 
 
 def only_ids(args) -> list[str]:
+    """--only values, split on ';', as '/'-separated ids."""
     return [p.strip().strip("/\\").replace("\\", "/") for raw in (getattr(args, "only", None) or [])
             for p in str(raw).split(";") if p.strip()]
 
 
 def picked(cid: str, ids) -> bool:
+    """Whether a capture id is named by --only: itself, or a folder it is in."""
     low = cid.lower()
     return any(low == i.lower() or low.startswith(i.lower() + "/") for i in ids)
 

@@ -915,18 +915,6 @@ def _todo(cfg, cat, rep, select, mode, out_override, limit, library_outputs, gea
     return todo, skipped, excluded
 
 
-def _hold_back(todo, infos, gear_confirmed, rep):
-    """The captures whose gear disagrees with their files, held back unless confirmed: (todo, held)."""
-    held = [(rec, infos[rec["id"]]) for rec, _o, _p in todo
-            if infos[rec["id"]]["mismatches"] and not gear_confirmed]
-    if held:
-        ids = {r["id"] for r, _i in held}
-        todo = [t for t in todo if t[0]["id"] not in ids]
-        for line in gearcheck.group_mismatches([(r["id"], i["mismatches"]) for r, i in held]):
-            rep.warning(f"gear check, held back: {line}")
-    return todo, held
-
-
 def _process_all(todo, cfg, rep, calibration, keep_work, reused, infos, hdir, cdirs):
     """Every capture of `todo` processed, one at a time or by general.workers processes side by side:
     (results, images, folders), in the planned order."""
@@ -1044,7 +1032,7 @@ def stage_process(cfg, cat, rep: Reporter, select=None, mode="reprocess", keep_w
     out_root = catmod.out_root_of(cfg)
     todo, skipped, excluded = _todo(cfg, cat, rep, select, mode, out_override, limit, library_outputs, gear_confirmed)
     infos = gear_checks([t[0] for t in todo], gear_choice, gear_confirmed, rep)
-    todo, held = _hold_back(todo, infos, gear_confirmed, rep)
+    todo, held = D._hold_back(todo, infos, gear_confirmed, rep)
     hdir = horizons_cache(cfg) if library_outputs else None
     _say_left_out(rep, excluded, skipped)
     if not todo and not held:
