@@ -2,6 +2,12 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.23.1
+
+- The HDR stage no longer stops when one of its frames has no usable pixel next to the Moon (saturated all round it, say): that frame gives no view of the limb and the others find the Moon's direction (#966).
+
+Results are unchanged.
+
 ## 1.23.0
 
 - An annular eclipse through a short lens, with the Sun only tens of pixels across, is processed right: the ring's frames are measured at full resolution and fitted whole (a limb-darkened Sun less a dark Moon, blurred), where the ring of fire is a pixel or two wide and the limb points were pulled by the blur; the image scale comes from the Sun's radius in partial phases, fitted the same way; the Moon's radius comes from the bodies' sizes at the site; the frames whose ring is thinner than a pixel at the contacts don't set the Moon's motion; and the composite fits its small phases whole too. With the Sun 60 px across, the test finds the contact times within 3 s, the beads, the clock and the camera's angle (#318).
