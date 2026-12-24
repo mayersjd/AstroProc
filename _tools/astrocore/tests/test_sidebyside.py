@@ -47,9 +47,10 @@ def test_large_captures_follow_the_free_memory(computer):
     each = S.capture_bytes(MOON)
     assert 8 * GB < each < 10 * GB
     rep = Rep()
-    captures, measuring = S.plan(0, [PLANET, MOON, MOON], rep)
+    captures, measuring = S.plan(0, [PLANET, MOON, MOON, MOON], rep)
     assert (captures, measuring) == (2, 1) and captures * each <= 20 * GB            # 4 of 32 GB left free
     assert "2 captures at a time" in rep.said[0][1]
+    assert S.plan(0, [PLANET, MOON, MOON])[0] == 3               # the planet fits beside the two
     assert S.capture_bytes(MOON._replace(drizzle=1.5)) > 2 * each and S.capture_bytes(MOON._replace(colours=1)) < each
     computer(32, 64, 40)
     captures, measuring = S.plan(0, [MOON, MOON])                 # what is left goes to measuring
@@ -59,6 +60,34 @@ def test_large_captures_follow_the_free_memory(computer):
     assert S.plan(0, [MOON] * 5, rep)[0] == 1 and "1 capture at a time" in rep.said[0][1]
     rep = Rep()
     assert S.plan(4, [MOON] * 5, rep)[0] == 4 and rep.said[0][0] == "warning"      # the setting is kept
+
+
+def test_one_large_capture_does_not_hold_back_small_ones(computer):
+    """9 GB free of 32: what counts is the largest captures together, not the largest one times their number."""
+    computer(32, 32, 9)
+    small, wide = S.Size(300, 3, frame_px=3840 * 2160), S.Size(1200, 3, frame_px=3840 * 2160)
+    assert S.plan(0, [small] * 20)[0] == 8
+    assert S.plan(0, [wide] * 20)[0] == 4
+    assert S.plan(0, [small] * 20 + [wide])[0] == 8
+    captures, measuring = S.plan(0, [small] * 20 + [wide] * 2)
+    together = 2 * S.capture_bytes(wide) + (captures - 2) * S.capture_bytes(small)
+    assert captures > 4 and together + captures * measuring * stack.measure_bytes(300) <= R.memory_to_use(9 * GB)
+
+
+def test_a_small_planet_in_a_large_frame_needs_what_reading_it_takes():
+    px = 3840 * 2160
+    assert S.capture_bytes(S.Size(200, 3, frame_px=px)) == R.OVERHEAD + S.READING_PER_PX * px
+    assert S.capture_bytes(S.Size(1200, 3, frame_px=px)) == S.capture_bytes(S.Size(1200, 3))
+
+
+def test_the_longest_capture_comes_first(tmp_path):
+    """One at a time, they are finished in the order they were started."""
+    recs = [{"n_frames": 10, "width": 100, "height": 50}, {"n_frames": 10, "width": 200, "height": 50}, {},
+            {"n_frames": 40, "width": 100, "height": 50}]
+    jobs = [(f"c{i}", str(tmp_path)) for i in range(4)]
+    got = list(S.run(work, jobs, 1, 1, Rep(), [S.work_of(r) for r in recs]))
+    assert [i for i, _r, _s in got] == [3, 1, 0, 2] and all(r["id"] == f"c{i}" for i, r, _s in got)
+    assert [i for i, _r, _s in S.run(work, jobs, 1, 1, Rep())] == [0, 1, 2, 3]
 
 
 def test_drizzle_of():
