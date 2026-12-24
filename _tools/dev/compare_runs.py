@@ -18,7 +18,8 @@ the working tree as it is, uncommitted changes included. Each version is checked
 temporary git worktree and run with the tools' own .venv from this checkout, one worker, the sample
 gear and site files (or --gear / --site), so only the code differs.
 
-`samples` runs the same commands as sample_data/run_samples.py. cometproc and astroplan may need
+`samples` runs the same commands as sample_data/run_samples.py, at both versions on the old version's sample
+library with that version's sample gear and site files. cometproc and astroplan may need
 JPL Horizons. Use --only deepskyproc,planetproc,solarproc,lunarproc,eclipseproc for an offline subset.
 
 `run` uses your library in place: its `_processed` folder is renamed to `_processed.compare-hold`
@@ -723,14 +724,15 @@ def main(argv=None) -> int:
 
     tmp = Path(tempfile.mkdtemp(prefix="compare-"))
     keep = Path(a.keep).resolve() if a.keep else tmp / "outputs"
-    sample = TOOLS_DIR / "sample_data"
-    gear = Path(getattr(a, "gear", None) or sample / "sample_gear.json").resolve()
-    site = Path(getattr(a, "site", None) or sample / "sample_site.json").resolve()
-    GEAR_SITE.update({str(gear): "<gear file>", str(site): "<site file>"})
     cos = []
     try:
         cos = [Checkout(a.a, tmp, "old"), Checkout(a.b, tmp, "new")]
         print(f"old: {a.a} ({cos[0].sha})   new: {a.b} ({cos[1].sha})", flush=True)
+        # `samples` runs on the old version's library, whose frames match that version's gear and sites (#1145)
+        sample = (cos[0].tools if a.cmd == "samples" else TOOLS_DIR) / "sample_data"
+        gear = Path(getattr(a, "gear", None) or sample / "sample_gear.json").resolve()
+        site = Path(getattr(a, "site", None) or sample / "sample_site.json").resolve()
+        GEAR_SITE.update({str(gear): "<gear file>", str(site): "<site file>"})
         res = _compare(a, cos, gear, site, keep, tmp)
         return 2 if res is None else report(res, a.report)
     except subprocess.TimeoutExpired as e:
