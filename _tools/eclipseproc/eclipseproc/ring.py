@@ -37,6 +37,7 @@ from astrocore import disks
 from astrocore import cvfiles
 from astrocore.phaseshift import phase_correlate
 from . import imaging as im
+from . import smallfit as SF
 from .composite import COLOURS, _cam_time
 from astrocore.events import Reporter
 from .sessions import resolve_calibration
@@ -55,8 +56,12 @@ def _measure(args) -> dict:
         img, bad, meta = load_calibrated(row["path"], int(row["iso"]), float(row["exposure_s"]), cal)
     except Exception as e:  # noqa: BLE001 - an unreadable frame is left out
         return {"name": name, "ok": False, "note": f"read error {e}"}
-    lum = im.luminance(im.superpixel_rgb(img, meta["cfa"]))
-    rr = (0.8 * r_sun_half, 1.25 * r_sun_half) if r_sun_half else None
+    small = bool(r_sun_half) and 2 * r_sun_half < SF.SMALL_R_PX
+    # a small Sun (#318): measured at full resolution and fitted whole (smallfit.py); else on the half-size picture
+    lum = SF.mosaic_lum(img, meta["cfa"]) if small else im.luminance(im.superpixel_rgb(img, meta["cfa"]))
+    k = 1.0 if small else 2.0                                    # this picture's px -> full-resolution px
+    r_here = r_sun_half * 2 / k if r_sun_half else None
+    rr = (0.8 * r_here, 1.25 * r_here) if r_here else None
     f = {"ok": False}
     for smooth in (1.0, 2.0, 3.5):
         f = disks.fit_discs(lum, r_sun_range=rr, moon_ratio_range=(0.80, 1.0), smooth=smooth)
@@ -64,6 +69,10 @@ def _measure(args) -> dict:
             break
     if not f["ok"]:
         return {"name": name, "ok": False, "note": f.get("reason", "no fit")}
+    if small and f.get("moon"):
+        g = SF.refine(lum, f)
+        if g["ok"]:
+            f = {**f, "sun": g["sun"], "moon": g["moon"]}
     s, m = f["sun"], f.get("moon")
     # limb sharpness: steepest brightness change across the Sun's limb, relative to its level
     yy, xx = np.indices(lum.shape, dtype=np.float32)
@@ -77,8 +86,11 @@ def _measure(args) -> dict:
     sharp = float(np.percentile(g[band], 90)) / max(lvl, 1e-9) if band.any() else 0.0
     return {"name": name, "ok": True, "path": row["path"], "iso": int(row["iso"]), "exp": float(row["exposure_s"]),
             "cls": row["cls"], "cam": row["_cam"].isoformat(), "level": lvl, "sharp": sharp,
-            "sun": [2 * s["cx"], 2 * s["cy"], 2 * s["r"]],              # full-resolution px
-            "moon": [2 * m["cx"], 2 * m["cy"], 2 * m["r"]] if m else None}
+            "sun": [k * s["cx"], k * s["cy"], k * s["r"]],              # full-resolution px
+            "moon": [k * m["cx"], k * m["cy"], k * m["r"]] if m else None}
+
+
+THIN_RING_PX = 1.0     # frames whose ring is thinner than this on its thin side don't set the Moon's motion
 
 
 def _motion(meas: list[dict], t0) -> dict | None:
@@ -89,7 +101,11 @@ def _motion(meas: list[dict], t0) -> dict | None:
         return None
     a = np.array(pts)
     t, dx, dy = a[:, 0], a[:, 1], a[:, 2]
-    ok = np.ones(len(a), bool)
+    # where the ring's thin side is under a pixel (at the contacts), the Moon's mountains and valleys decide
+    # where its limb seems to be: left out of the line, as long as enough frames remain (#318)
+    thin = np.median(a[:, 4]) - np.median(a[:, 3]) - np.hypot(dx, dy) < THIN_RING_PX
+    use = ~thin if (~thin).sum() >= 3 else np.ones(len(a), bool)
+    ok = use.copy()
     for _ in range(5):
         if ok.sum() < 3:
             break
@@ -97,7 +113,7 @@ def _motion(meas: list[dict], t0) -> dict | None:
         py = np.polyfit(t[ok], dy[ok], 1)
         res = np.hypot(dx - np.polyval(px, t), dy - np.polyval(py, t))
         sc = 1.4826 * float(np.median(res[ok])) + 0.3
-        ok = res < 4 * sc
+        ok = (res < 4 * sc) & use
     v = math.hypot(px[0], py[0])
     r_s, r_m = float(np.median(a[ok, 4])), float(np.median(a[ok, 3]))
     # greatest eclipse: least |offset|; internal contacts: |offset| = r_sun - r_moon
@@ -352,13 +368,47 @@ def _bailys_beads(cal, colour, full, good, half, hs, images, meas, moon, mot, ou
     return report
 
 
+def _ephemeris_moon(mot: dict, settings: dict, cand: list[dict], rep) -> dict:
+    """A small ring (#318): the Moon's radius from the Sun's measured one and the two bodies' apparent sizes at
+    the site, and the contact times from it. The ring is then a pixel or two wide, and the contacts fall where
+    the Moon's offset reaches the radii's difference: 0.1 px of error in the measured Moon is about 9 s at a
+    short lens's speed, where the sizes' ratio is known to far better. Unchanged without a site."""
+    import datetime as dt
+
+    from astrocore import sunmoon as ephem
+
+    from .gearcheck import _site
+    site = _site(settings)
+    if not site or not cand:
+        return mot
+    day = cand[len(cand) // 2]["_cam"].date()
+    start = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc) - dt.timedelta(hours=14)
+    lc = ephem.local_circumstances(start, site["lat"], site["lon"], site["h"], hours=52)
+    if lc.get("type") != "annular" or lc.get("max") is None:
+        return mot
+    c = ephem.circumstances(lc["max"], site["lat"], site["lon"], site["h"])
+    ratio = c["sd_moon_umbral_deg"] / c["sd_sun_deg"]
+    r_s = mot["r_sun"]
+    r_m = r_s * ratio
+    v = max(mot["speed_px_s"], 1e-9)
+    half = math.sqrt(max((r_s - r_m) ** 2 - mot["d_min_px"] ** 2, 0.0)) / v
+    inside = r_s > r_m + mot["d_min_px"]
+    rep.info(f"ring: a small Sun ({r_s:.1f} px): the Moon's radius from the sizes at the site ({r_m:.2f} px; "
+             f"measured {mot['r_moon']:.2f} px)")
+    return {**mot, "r_moon": r_m, "r_moon_measured": mot["r_moon"], "moon_from": "ephemeris ratio at the site",
+            "t_c2": mot["t_max"] - half if inside else None, "t_c3": mot["t_max"] + half if inside else None}
+
+
 def _sun_prior(session_out: Path) -> float | None:
-    """The Sun's radius in half-size pixels from the inventory's Moon (annular: the Moon is about
+    """The Sun's radius in half-size pixels: the inventory's, or from its Moon (annular: the Moon is about
     6 % smaller), or None."""
     summ = {}
     if (session_out / "summary.json").exists():
         summ = json.loads((session_out / "summary.json").read_text(encoding="utf-8"))
-    r_moon_prior = ((summ.get("plate_scale") or {}).get("moon_radius_px"))
+    ps = summ.get("plate_scale") or {}
+    if ps.get("sun_radius_px"):                                        # measured on the Sun (a small Moon, #318)
+        return ps["sun_radius_px"] / 2
+    r_moon_prior = ps.get("moon_radius_px")
     return r_moon_prior / 2 / 0.94 if r_moon_prior else None           # annular: Moon ~6% smaller
 
 
@@ -408,6 +458,8 @@ def run_ring(session_out: Path, settings: dict, reporter: Reporter | None = None
         return {"status": "error", "measured": len(meas)}
     for x in meas:
         x["t"] = (_cam_time(x["cam"]) - t0).total_seconds() if x["ok"] else None
+    if r_sun_half and 2 * r_sun_half < SF.SMALL_R_PX:
+        mot = _ephemeris_moon(mot, settings, cand, rep)
     rep.info(f"ring: Moon {mot['r_moon']:.1f} px, Sun {mot['r_sun']:.1f} px (full resolution), moving "
              f"{mot['speed_px_s']:.3f} px/s across the Sun (fit rms {mot['rms_px']:.2f} px over {mot['used']} frames)")
 
