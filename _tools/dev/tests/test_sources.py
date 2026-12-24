@@ -122,3 +122,17 @@ def test_no_results_are_committed():
               ".xisf", ".npy", ".npz", ".dng", ".cr2", ".cr3", ".nef", ".arw")
     stray = [p for p in tracked if p.lower().endswith(binary) and not p.startswith(BINARY_FOLDERS)]
     assert not stray, "results or photos in the repository (add the folder to BINARY_FOLDERS if it belongs):\n" + "\n".join(stray)
+
+
+def test_no_leftovers_are_committed():
+    """What Python, pytest, ruff and a coverage run leave behind isn't part of the repository (#1180)."""
+    import pytest
+    try:
+        tracked = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                                 check=True).stdout.split("\0")
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    folders = {"__pycache__", ".pytest_cache", ".ruff_cache", ".venv", "htmlcov"}
+    stray = [p for p in tracked if folders & set(p.split("/")[:-1])
+             or p.split("/")[-1].startswith(".coverage") or p.endswith((".pyc", ".pyo", ".log"))]
+    assert not stray, "leftovers in the repository:\n" + "\n".join(stray)

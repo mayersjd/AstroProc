@@ -29,6 +29,10 @@ venv/
 build/
 dist/
 .pytest_cache/
+# what a coverage run leaves behind
+.coverage
+.coverage.*
+htmlcov/
 
 # Your observing site and your gear never belong in the repository (_tools/astro_site.example.json and
 # _tools/sample_data/sample_gear.json show the formats; AstroProc's Site and Gear tabs make the files)
