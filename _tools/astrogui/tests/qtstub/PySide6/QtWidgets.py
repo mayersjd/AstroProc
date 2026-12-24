@@ -1,5 +1,5 @@
 from ._base import MESSAGES, Signal, Stub, _Any
-from .QtCore import QObject
+from .QtCore import QObject, QSize
 from .QtGui import QFont
 
 
@@ -28,6 +28,9 @@ class QWidget(QObject):
 
     def height(self):
         return 0
+
+    def contentsRect(self):
+        return QSize(self.width(), self.height())
 
     def fontMetrics(self):
         return _FontMetrics()
