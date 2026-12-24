@@ -116,7 +116,7 @@ again from the finish stage.
 
 Changes to tests, docs or `dev` scripts alone need no fragment. A change to astrocore gets an astrocore
 fragment; a tool that needs the new astrocore gets its own fragment too, and its minimum raised in all four
-places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc's is in `gearcheck.py`), its
+places: its `astrocore.require(...)` call (in its `__init__.py`; eclipseproc has a second one, in `gearcheck.py`), its
 `pyproject.toml`, the comment in its `requirements.txt`, and the `requires` text in its `info`.
 
 Just before merging, the maintainer brings the branch up to date with `main` and runs, in `_tools`:
