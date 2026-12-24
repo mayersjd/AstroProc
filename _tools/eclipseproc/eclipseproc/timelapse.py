@@ -40,7 +40,7 @@ from astrocore import sunmoon as ephem
 from astrocore import cvfiles
 from . import imaging as im
 from . import render as rd
-from .contacts import contact_moons, contact_picture
+from .contacts import contact_look, contact_moons, contact_picture
 from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix, display_radius, moons_of
 from astrocore.events import Reporter
 from .sessions import resolve_calibration, resolve_composite, resolve_hdr
@@ -98,73 +98,12 @@ obscuration = ephem.obscuration
 _TOT: dict = {}
 
 
-GLARE_ON_MOON = (0.45, 0.9)  # a contact photograph's glare shows on the Moon from this brightness in the picture, fully from the other
-GLARE_REACH = (0.03, 0.6)   # ...and only this far from the bead: full to the first, gone at the second (Moon radii)
 CONTACT_K_MIN = 0.7          # a contact frame matched to the HDR this much darker than its neighbours was matched on its glare
 
 
 def _tot_init(state):
     _TOT.clear()
     _TOT.update(state)
-
-
-def _glare_fall(extra: np.ndarray, good: np.ndarray, d: np.ndarray, r_moon: float) -> np.ndarray:
-    """The glare at every pixel, from the light a contact photograph has over the corona (extra, where good): its
-    median at each distance d from the bead in each colour, and a power of the distance beyond the last."""
-    edges = r_moon * np.geomspace(0.05, 6.0, 33)
-    mid, k = np.sqrt(edges[1:] * edges[:-1]), np.digitize(d, edges) - 1
-    out = np.zeros_like(extra)
-    for c in range(3):
-        v = [np.median(extra[..., c][good & (k == j)]) if (good & (k == j)).sum() >= 50 else np.nan for j in range(32)]
-        v = np.array(v, np.float64)
-        ok = np.isfinite(v) & (v > 0)
-        if ok.sum() < 4:
-            continue
-        x, y = np.log(mid[ok]), np.log(v[ok])
-        far = x > x[-1] - math.log(2.5)                         # the slope of the outer part, never flat or rising
-        slope = min(float(np.polyfit(x[far], y[far], 1)[0]), -1.0) if far.sum() >= 3 else -2.0
-        q = np.log(np.maximum(d, edges[0]))
-        out[..., c] = np.exp(np.interp(q, x, y) + slope * np.maximum(q - x[-1], 0))
-    return out
-
-
-def _contact_look(fr, hdr, hv, lw, cov, w, st, moon, tone_r) -> np.ndarray:
-    """A contact photograph's picture: its beads, its glare and the corona, with no hard edges (#1014).
-
-    The photosphere is not in the HDR, so what is saturated stays white, fading in over the raw levels just below
-    clipping. Where the photograph is too faint to show the corona the HDR fills in, plus the glare the photograph
-    has round there, so that the two meet without a step. The Moon is black except near a bead, where the glare on
-    it is bright in the picture; it fades out with the distance from the bead, or a large ring's would hide the Moon."""
-    H, W = lw.shape
-    white = (_smooth01((lw - 0.8) / 0.15) * cov).astype(np.float32)
-    fr = fr + white[..., None] * (np.maximum(fr, 50.0 * st["hdr_max"]) - fr)
-    mx, my, mr = moon
-    yy, xx = np.indices((H, W), dtype=np.float32)
-    past = np.clip(np.hypot(xx - mx, yy - my) - mr + 0.5, 0, 1)      # 0 on the Moon, 1 past its edge
-    # on the Moon only the photograph counts: the HDR's Moon stood elsewhere, and its corona would show as a crescent
-    w = np.where(hv & (past > 0), w, 1.0) * cov
-    dark = ((1 - past) * (1 - np.clip(white * 4, 0, 1)))[..., None]           # the glare on the Moon has no detail, only noise
-    inner = np.clip((mr - np.hypot(xx - mx, yy - my) - 4) / 6, 0, 1)[..., None] * dark
-    fr = fr + inner * (cv2.GaussianBlur(fr, (0, 0), 2.5) - fr)
-    # the glare's fall with the distance from the bead, measured where the photograph is good (a prominence is no
-    # glare), and carried on to where it is too faint
-    bead = white > 0.5
-    if not bead.any():
-        bead = np.zeros((H, W), bool)
-        bead[np.unravel_index(int(np.argmax(np.where(past > 0, im.luminance(fr), 0))), (H, W))] = True
-    by, bx = (float(c.mean()) for c in np.nonzero(bead))
-    good = (w > 0.5) & hv & (white < 0.01) & (past > 0.99) & (hdr[..., 0] < 1.25 * hdr[..., 1])
-    glare = _glare_fall(fr - hdr, good, np.hypot(xx - bx, yy - by), mr)
-    out = w[..., None] * fr + ((1 - w) * past)[..., None] * (hdr + glare)
-    y = rd.apply_natural(np.maximum(out, 0), st["params"], tone_r)
-    y *= np.maximum(st["alpha"], white)[..., None]
-    # (the brightest glare is one colour, clipped: by its luminance it would darken again towards the bead)
-    lum = y.max(axis=-1)
-    y = y + 0.6 * ((1 - past) * lum)[..., None] * (1 - y / np.maximum(lum, 1e-6)[..., None])
-    far = cv2.GaussianBlur(cv2.distanceTransform((~bead).astype(np.uint8), cv2.DIST_L2, 5), (0, 0), 0.06 * mr)
-    lit = _smooth01((lum - GLARE_ON_MOON[0]) / (GLARE_ON_MOON[1] - GLARE_ON_MOON[0])) * \
-        (1 - _smooth01((far / mr - GLARE_REACH[0]) / (GLARE_REACH[1] - GLARE_REACH[0])))
-    return y * np.maximum(past, lit)[..., None]
 
 
 def _render_real(args) -> dict:
@@ -218,7 +157,7 @@ def _render_real(args) -> dict:
         y = rd.apply_natural(out, st["params"], tone_r) * st["alpha"][..., None]
         y = _soft_moon(y, (mx, my, mr))
     else:
-        y = _contact_look(fr, hdr, hv, lw, cov, w, st, item["moon_video"], tone_r)
+        y = contact_look(fr, hdr, hv, lw, cov, w, st, item["moon_video"], tone_r)
     ok, buf = cv2.imencode(".jpg", (np.clip(y, 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8),
                            [cv2.IMWRITE_JPEG_QUALITY, 96])
     return {"key": item["key"], "ok": True, "jpg": buf.tobytes(), "k": k,

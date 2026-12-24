@@ -1081,6 +1081,24 @@ def _looks(rad_wb, valid, hs: dict, center, r: float, qm: dict, ratio, rep) -> d
     return looks
 
 
+def _middle(run_meta: list[dict]) -> float:
+    """The time halfway through totality's exposure runs (s): contacts before it are second contact's."""
+    ts = [r["t"] for r in run_meta]
+    return 0.5 * (min(ts) + max(ts))
+
+
+def _diamond(rad_wb, valid, qm, looks: dict, center, r: float, crop, norm: float, src: dict, wb, hs: dict,
+             t_mid: float, out: Path, rep) -> dict:
+    """The finished diamond-ring pictures (diamond.make). One that can't be made is left out: it must not cost
+    the corona's own pictures."""
+    from . import diamond
+    try:
+        return diamond.make(rad_wb, valid, qm, looks.get("natural"), center, r, crop, norm, src, wb, hs, t_mid, out, rep)
+    except Exception as e:  # noqa: BLE001
+        rep.warning(f"the diamond-ring picture was not made ({type(e).__name__}: {e})")
+        return {}
+
+
 def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contacts_src=None) -> dict:
     center, r = geo["sun_center"], geo["r_moon"]
     wb = white_balance(rad, valid, center, r)
@@ -1104,6 +1122,9 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     ratio = chroma(rad_wb, valid, qm["log_snr"], qm["alpha"])
     rad_wb = reject_dark_specks(rad_wb, valid, qm["log_snr"])
     looks = _looks(rad_wb, valid, hs, center, r, qm, ratio, rep)
+    if hs.get("diamond_ring") and contacts_src and contacts_src["runs"] and earthshine_src:
+        outputs["diamond_ring"] = _diamond(rad_wb, valid, qm, looks, center, r, (ys, xs), norm, contacts_src, wb, hs,
+                                           _middle(earthshine_src["run_meta"]), out, rep)
     disk_r = r
     mode_disk, r_sun = hs.get("moon_disk", "moon"), geo.get("r_sun")
     if mode_disk in ("sun", "prominences") and r_sun and r_sun < r:
@@ -1116,8 +1137,7 @@ def render_all(rad, valid, geo, hs, out: Path, rep, earthshine_src=None, contact
     files = _write_looks(looks, hs, layer, moon_c, disk_r, r, ys, xs, out)
     outputs["images"] = files
     if hs["contacts"] and contacts_src:
-        t_mid = 0.5 * (min(r_["t"] for r_ in earthshine_src["run_meta"]) + max(r_["t"] for r_ in earthshine_src["run_meta"])) \
-            if earthshine_src else 0.0
+        t_mid = _middle(earthshine_src["run_meta"]) if earthshine_src else 0.0
         outputs["contacts"] = render_contacts(contacts_src, wb, hs, out / "contacts", t_mid, rep)
     return outputs
 

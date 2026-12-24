@@ -1,4 +1,4 @@
-"""The contact photographs in the stepping and smooth videos (#1014): timelapse._contact_look and
+"""The contact photographs in the stepping and smooth videos (#1014): contacts.contact_look and
 _brightness_from_others, on a drawn second contact.
 
 The scene: a corona, a bead on the upper left limb with its glare, and a photograph of them whose bright end is
@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 import eclipseproc  # noqa: E402,F401  (finds astrocore)
-from eclipseproc import render as rd  # noqa: E402
+from eclipseproc import contacts, render as rd  # noqa: E402
 from eclipseproc import timelapse as tl  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
 
@@ -108,7 +108,7 @@ def main() -> int:
         lw = scene.mean(-1) * 0.02                                     # clipped at 50, faint below 0.5
         fr = np.minimum(scene, 50.0) + rng.normal(0, 0.03, scene.shape)
         w = tl._smooth01((lw - 0.01) / 0.04)
-        y = tl._contact_look(fr.astype(np.float32), hdr, hv, np.minimum(lw, 1).astype(np.float32),
+        y = contacts.contact_look(fr.astype(np.float32), hdr, hv, np.minimum(lw, 1).astype(np.float32),
                              np.ones((H, W), np.float32), w, st, moon, tone_r)
         want = rd.apply_natural(scene, params, tone_r) * alpha[..., None]
         soft = lambda v: cv2.GaussianBlur(v.astype(np.float32).mean(-1), (0, 0), 1.5)  # noqa: E731
