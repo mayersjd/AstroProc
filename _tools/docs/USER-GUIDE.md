@@ -47,7 +47,8 @@ real one of 12 August 2026, seen from Reykjavík [[4](#ref-sample_data-sample_ec
 turned and lit as it was from Greenwich on 26 May 2026, and Jupiter is Cassini's map, turned to the face it
 showed on 10 January 2026 (its spots are where they were in 2000). The Sun has the limb darkening,
 granulation, faculae and spots with a penumbra of white light, at their real sizes. The nebula is made up,
-with structure at every scale and dark dust lanes, in a star field with the sky's own star counts and colours.
+with structure at every scale and dark dust lanes, but its stars are real: Gaia's stars around RA 105°, Dec +35°
+in Auriga, at their own brightness and colour.
 
 ![The finished pictures of four tools on the sample library](images/sample-results.jpg)
 
