@@ -101,6 +101,8 @@ SUITES = [
                                     ("JPEG, TIFF and FITS frames", ["tests/formats_check.py"], False, True),
                                     ("an eclipse on a tripod", ["tests/annular_check.py", "--case", "tripod"], False,
                                      True),
+                                    ("an annular eclipse through a short lens", ["tests/annular_check.py", "--case",
+                                                                                 "small"], False, True),
                                     ("lunar eclipse", ["tests/lunar_check.py"], False, True),
                                     ("gear check", ["tests/gear_check.py"], False, True),
                                     ("site from GPS", ["tests/site_gps_check.py"], False, True),

@@ -37,6 +37,7 @@ from astrocore import cvfiles
 from astrocore import sunmoon as ephem
 from astrocore.phaseshift import phase_correlate
 from . import imaging as im
+from . import smallfit as SF
 from astrocore.events import Reporter
 from astrocore.values import to_float as _to_float
 from .sessions import resolve_calibration, resolve_hdr, resolve_ring
@@ -282,6 +283,11 @@ def _stack_phase(args) -> dict:
             break
     if not f["ok"]:
         return {"idx": idx, "ok": False, "notes": notes + [f"stack: {f.get('reason')}"], "frames": used}
+    if 2 * r_sun < SF.SMALL_R_PX and f.get("moon"):          # a small Sun: fitted whole (smallfit.py, #318)
+        g = SF.refine(lum, f)
+        if g["ok"]:
+            f["sun"].update(g["sun"])
+            f["moon"].update(g["moon"])
     s = f["sun"]
     m = np.array([[1, 0, s["cx"] - half], [0, 1, s["cy"] - half]], np.float32)
     stack = cv2.warpAffine(full, m, (2 * half, 2 * half), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)

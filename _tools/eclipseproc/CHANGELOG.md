@@ -2,6 +2,12 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.23.0
+
+- An annular eclipse through a short lens, with the Sun only tens of pixels across, is processed right: the ring's frames are measured at full resolution and fitted whole (a limb-darkened Sun less a dark Moon, blurred), where the ring of fire is a pixel or two wide and the limb points were pulled by the blur; the image scale comes from the Sun's radius in partial phases, fitted the same way; the Moon's radius comes from the bodies' sizes at the site; the frames whose ring is thinner than a pixel at the contacts don't set the Moon's motion; and the composite fits its small phases whole too. With the Sun 60 px across, the test finds the contact times within 3 s, the beads, the clock and the camera's angle (#318).
+
+**Results change:** for a Sun under 80 px in radius (full resolution): the image scale, the ring's geometry and contact times, the composite's phases, clock and camera angle. Larger Suns are unchanged, except that the Moon's motion across the ring leaves out the few frames whose ring is under a pixel thick at the contacts.
+
 ## 1.22.0
 
 - A set of only JPEG, TIFF or PNG pictures, and FITS or XISF frames from an astronomy camera (colour or mono), are processed like camera raws: a folder named as an eclipse with nothing but pictures is a session, and every stage reads them through astrocore's readers. Pictures without EXIF are all taken as one exposure, with a warning, and the inventory says when a set was processed from pictures. Tried on synthetic frames only so far (#34).

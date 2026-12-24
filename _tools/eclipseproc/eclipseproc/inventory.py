@@ -36,6 +36,7 @@ import numpy as np
 from astrocore import inventory as _core_inventory
 
 from . import frames as _frames
+from . import smallfit as SF
 from .frames import FITS_EXTS, JPEG_EXTS, PICTURE_EXTS, RAW_EXTS, Frame, process_file
 from .sessions import session_kind
 from .workers import count as worker_count
@@ -507,7 +508,40 @@ SUN_SPAN_MIN = 180.0       # degrees of the Sun's limb found, and the points' sc
 SUN_LIMB_RMS_MAX = 0.004   # its radius to count (as gearcheck.SPAN_MIN, LIMB_RMS_MAX)
 
 
+def _small_sun_radius(part: list[Frame], n: int) -> tuple[float, int] | None:
+    """A small Sun's radius (full-resolution px) from a few partial frames fitted whole at full resolution
+    (smallfit.py, #318), or None."""
+    from astrocore import disks
+    from . import frames as F
+    pick = [part[int(i * (len(part) - 1) / max(n - 1, 1))] for i in range(min(n, len(part)))]
+    rs = []
+    for fr in {f.path: f for f in pick}.values():
+        try:
+            img, meta = F.read_mosaic(Path(fr.path))
+        except Exception:  # noqa: BLE001 - an unreadable frame is skipped
+            continue
+        black = float(np.mean(meta["black"])) if len(meta["black"]) else 0.0
+        lum = SF.mosaic_lum(np.asarray(img, np.float32) - black, meta["cfa"])
+        f = disks.fit_discs(lum, smooth=1.5)
+        if f["ok"]:
+            g = SF.refine(lum, f)
+            if g["ok"]:
+                rs.append(g["sun"]["r"])
+    return (float(statistics.median(rs)), len(rs)) if len(rs) >= 3 else None
+
+
 def _sun_radius(frames: list[Frame], n: int = 6) -> tuple[float, int] | None:
+    """The Sun's radius (full-resolution px): _sun_radius_fit's, and for a small Sun, whose limb the blur
+    pulls in, the partial frames fitted whole at full resolution instead (#318)."""
+    got = _sun_radius_fit(frames, n)
+    if got is not None and got[0] < SF.SMALL_R_PX:
+        fine = _small_sun_radius([f for f in frames if f.cls == "partial"], n)
+        if fine is not None:
+            return fine
+    return got
+
+
+def _sun_radius_fit(frames: list[Frame], n: int = 6) -> tuple[float, int] | None:
     """The Sun's radius (full-resolution px): the median of the partial-phase frames' own fits
     (frames.process_file), else fitted here in a few of them."""
     from astrocore import disks
@@ -537,6 +571,9 @@ def _sun_radius(frames: list[Frame], n: int = 6) -> tuple[float, int] | None:
     return float(statistics.median(rs)), len(rs)
 
 
+SMALL_MOON_PX = SF.SMALL_R_PX   # a Moon's hole smaller than this radius (full-resolution px) doesn't set the image scale
+
+
 def plate_scale(frames: list[Frame], cfg: InventoryConfig) -> dict | None:
     """The image scale measured from the eclipse itself: the Moon's radius in pixels during
     totality or annularity (else the Sun's, fitted in partial phases) against its apparent
@@ -545,6 +582,8 @@ def plate_scale(frames: list[Frame], cfg: InventoryConfig) -> dict | None:
     used = [f for f in frames if f.cls in ("totality", "annular") and f.hole_frac >= 0.25 and f.hole_r_px > 0]
     site = {"lat": cfg.site[0], "lon": cfg.site[1], "h": cfg.site[2]} if cfg.site else None
     out: dict = {}
+    if used and statistics.median(f.hole_r_px for f in used) < SMALL_MOON_PX and _sun_radius(frames) is not None:
+        used = []        # a small Moon's hole is shrunk by the blur (#318): the Sun's radius in partial phases instead
     if len(used) >= 3:
         r_px = statistics.median(f.hole_r_px for f in used)
         body = "moon"
