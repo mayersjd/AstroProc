@@ -19,6 +19,7 @@ import numpy as np
 from scipy import ndimage
 from scipy.optimize import minimize
 
+from astrocore.phaseshift import phase_correlate
 from .imaging import disk_mask
 
 
@@ -101,7 +102,7 @@ def _feather(mask: np.ndarray, sigma: float = 4.0) -> np.ndarray:
 
 def phase_shift(ref: np.ndarray, img: np.ndarray, weight: np.ndarray) -> tuple[np.ndarray, float]:
     win = cv2.createHanningWindow((ref.shape[1], ref.shape[0]), cv2.CV_32F) * weight.astype(np.float32)
-    (dx, dy), resp = cv2.phaseCorrelate(ref.astype(np.float32), img.astype(np.float32), win)
+    (dx, dy), resp = phase_correlate(ref.astype(np.float32), img.astype(np.float32), win)
     return np.array([[1, 0, dx], [0, 1, dy], [0, 0, 1]], np.float64), float(resp)
 
 
@@ -129,14 +130,17 @@ def _ecc(r_img, r_mask, i_img, i_mask, init, iterations, gauss, motion=cv2.MOTIO
 
 def align_pair(ref: tuple[np.ndarray, np.ndarray], img: tuple[np.ndarray, np.ndarray],
                init: np.ndarray | None = None, levels: tuple = (4, 2, 1), iterations: int = 200,
-               motion: int = cv2.MOTION_EUCLIDEAN) -> dict:
+               motion: int = cv2.MOTION_EUCLIDEAN, keep_turn: bool = False) -> dict:
     """Euclidean transform (shift + rotation) mapping ref coords -> img coords.
 
     Coarse-to-fine ECC inside the shared mask. At the coarsest level ECC starts both from no shift
     (or `init`) and from the shift phase correlation finds, and the better match is kept: on a
     tracking mount the drift between frames is a few pixels, but on a fixed tripod (#317) the Sun
     crosses the frame by tens of pixels between runs, beyond where ECC from no shift finds it.
+    keep_turn: keep init's rotation and fit only the shift, starting from init's.
     """
+    if keep_turn:
+        motion = cv2.MOTION_TRANSLATION            # ECC then changes the matrix's shift and nothing else
     m = to3(init) if init is not None else np.eye(3)
     method, cc, npx = "ecc", float("nan"), 0
     prev_f = None
@@ -148,7 +152,7 @@ def align_pair(ref: tuple[np.ndarray, np.ndarray], img: tuple[np.ndarray, np.nda
         r_img, r_mask = _down(*ref, f)
         i_img, i_mask = _down(*img, f)
         w, cc, npx = _ecc(r_img, r_mask, i_img, i_mask, m, iterations, 5 if f == 1 else 3, motion)
-        if prev_f is None:                                         # coarse level: also from phase correlation
+        if prev_f is None and not keep_turn:                       # coarse level: also from phase correlation
             common = (r_mask > 0) & (i_mask > 0)
             if common.sum() > 200:
                 p, _ = phase_shift(r_img, i_img, _feather(common, 2.0))
@@ -377,15 +381,16 @@ def _edge_line(ts: np.ndarray, xy: np.ndarray, end: int):
     return coef, t0
 
 
-def _drift_map(placed: list, byid: dict, maps: dict):
+def _drift_map(placed: list, byid: dict, maps: dict, turn=None, centre=(0.0, 0.0)):
     """The map of a frame taken at time t, from the aligned frames: interpolated in time between them,
     and outside their span carried on along the mount's drift near that end (#468). Rotation is held
-    outside the span."""
+    outside the span; with turn (degrees at a time t: the field's steady rotation) it is that instead.
+    What drifts is the place of `centre`, the picture's middle, so that a turn doesn't count as a shift."""
     ts_p = np.array([byid[i]["t"] for i in placed])
     o = np.argsort(ts_p)
     ts_p = ts_p[o]
-    tx_p = np.array([maps[placed[j]][0, 2] for j in o])
-    ty_p = np.array([maps[placed[j]][1, 2] for j in o])
+    mid = np.array([centre[0], centre[1], 1.0])
+    tx_p, ty_p = np.array([(maps[placed[j]] @ mid)[:2] for j in o]).T
     th_p = np.array([rotation_deg(maps[placed[j]]) for j in o])
     xy = np.stack([tx_p, ty_p], -1)
     lines = {0: _edge_line(ts_p, xy, 0), -1: _edge_line(ts_p, xy, -1)}
@@ -400,30 +405,57 @@ def _drift_map(placed: list, byid: dict, maps: dict):
         return float(tx_p[end] + cx[0] * dt), float(ty_p[end] + cy[0] * dt)
 
     def interp_map(t):
-        th = math.radians(float(np.interp(t, ts_p, th_p)))
+        th = math.radians(float(np.interp(t, ts_p, th_p)) if turn is None else turn(t))
         x, y = shift(t)
+        x -= math.cos(th) * mid[0] - math.sin(th) * mid[1]
+        y -= math.sin(th) * mid[0] + math.cos(th) * mid[1]
         return np.array([[math.cos(th), -math.sin(th), x], [math.sin(th), math.cos(th), y], [0, 0, 1]])
 
     return interp_map
 
 
-def _run_by_time(k, r: dict, order: list, run_ref: dict, method: dict, maps: dict, interp_map):
+def _run_by_time(k, r: dict, order: list, run_ref: dict, method: dict, maps: dict, interp_map, steady: bool = False):
     """A run with no aligned reference: placed by the drift in time, then refined against the nearest
-    aligned exposure. Returns (map, how, info or None)."""
+    aligned exposure (steady: its shift only, the field's rotation being known). Returns (map, how, info or None)."""
     m_ref, how = interp_map(r["t"]), "time"
     aligned_runs = [j for j in order if j != k and method[run_ref[j]["id"]] in ("ecc", "moon", "moon+run")]
     if not aligned_runs:
         return m_ref, how, None
     j = min(aligned_runs, key=lambda j: abs(math.log(run_ref[j]["t_eff"] / r["t_eff"])))
     mj = maps[run_ref[j]["id"]]
-    res = align_pair(run_ref[j]["reg"], r["reg"], init=m_ref @ np.linalg.inv(mj))
+    res = align_pair(run_ref[j]["reg"], r["reg"], init=m_ref @ np.linalg.inv(mj), keep_turn=steady)
     cand = res["m"] @ mj
-    moved = float(np.hypot(cand[0, 2] - m_ref[0, 2], cand[1, 2] - m_ref[1, 2]))
+    moved = _apart(cand, m_ref, _middle_of(r) if steady else (0.0, 0.0))
     if np.isfinite(res["cc"]) and res["cc"] >= 0.3 and moved < 6.0:
         m_ref, how = cand, "time+ecc"
     info = {"refined_against": str(j), "cc": (float(res["cc"]) if np.isfinite(res["cc"]) else None), "moved_px": moved,
             "accepted": how == "time+ecc"}
     return m_ref, how, info
+
+
+def _middle_of(f: dict) -> tuple[float, float]:
+    """The middle of a frame's picture on the work grid; the corner when it has none."""
+    if f.get("reg") is None:
+        return 0.0, 0.0
+    h, w = f["reg"][0].shape[:2]
+    return w / 2.0, h / 2.0
+
+
+def _apart(a: np.ndarray, b: np.ndarray, at) -> float:
+    """How far apart two maps put the point `at` (px)."""
+    p = np.array([at[0], at[1], 1.0])
+    return float(np.hypot(*((a @ p) - (b @ p))[:2]))
+
+
+def _within_steady(r: dict, f: dict, interp_map, res: tuple) -> tuple:
+    """A frame's alignment to its run's reference with the turn the field really made between the two, and only
+    the shift fitted. Saturated long exposures share too little sharp detail to fit a turn: theirs jumped by up
+    to 0.2 deg from frame to frame, several pixels in the outer corona, while a mount turns by thousandths
+    (#1072). Returns (map, correlation), res when the pictures aren't at hand."""
+    if r.get("reg") is None or f.get("reg") is None:
+        return res
+    got = align_pair(r["reg"], f["reg"], init=interp_map(f["t"]) @ np.linalg.inv(interp_map(r["t"])), keep_turn=True)
+    return got["m"], got["cc"]
 
 
 def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float, tol: float = 3.0) -> dict:
@@ -435,7 +467,10 @@ def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float, tol: flo
     time_info = {}
     if not (placed and any(m_ in ("unaligned", "pending") for m_ in method.values())):
         return time_info
-    interp_map = _drift_map(placed, byid, maps)
+    rot = ctx.get("rot_track")                 # the field's steady rotation: degrees at t_mid, degrees a second, t_mid
+    turn = None if rot is None else (lambda t: rot[0] + rot[1] * (t - rot[2]))
+    mid = _middle_of(next(iter(byid.values()))) if turn else (0.0, 0.0)
+    interp_map = _drift_map(placed, byid, maps, turn, mid)
     rejected: list = []
     for k, fs in runs.items():
         todo = [f for f in fs if method[f["id"]] in ("unaligned", "pending")]
@@ -445,14 +480,16 @@ def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float, tol: flo
         if method[r["id"]] in ("ecc", "moon", "moon+run"):
             m_ref, how = maps[r["id"]], "within-run"
         else:
-            m_ref, how, info = _run_by_time(k, r, order, run_ref, method, maps, interp_map)
+            m_ref, how, info = _run_by_time(k, r, order, run_ref, method, maps, interp_map, turn is not None)
             if info is not None:
                 time_info[str(k)] = info
         for f in todo:
             w, cc = within[f["id"]]
+            if turn is not None and f is not r:
+                w, cc = _within_steady(r, f, interp_map, (w, cc))
             if f is r:
                 maps[f["id"]] = m_ref
-            elif np.isfinite(cc) and cc >= min_cc and _within_plausible(w, m_ref, interp_map, r["t"], f["t"], tol):
+            elif np.isfinite(cc) and cc >= min_cc and _within_plausible(w, m_ref, interp_map, r["t"], f["t"], tol, mid):
                 maps[f["id"]] = w @ m_ref
             elif np.isfinite(cc) and cc >= min_cc:
                 maps[f["id"]] = _drift_from(m_ref, interp_map, r["t"], f["t"])
@@ -468,25 +505,22 @@ def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float, tol: flo
 WITHIN_ROT_MAX_DEG = 0.2
 
 
-def _within_plausible(w: np.ndarray, m_ref: np.ndarray, interp_map, t_ref: float, t: float, tol: float) -> bool:
+def _within_plausible(w: np.ndarray, m_ref: np.ndarray, interp_map, t_ref: float, t: float, tol: float,
+                      mid=(0.0, 0.0)) -> bool:
     """Whether a within-run alignment (reference frame to this frame) agrees with the mount's drift
     between the two frames' times: its rotation under WITHIN_ROT_MAX_DEG, and the place it gives
-    within tol px of the reference's place moved by that drift. ECC between saturated frames with
+    within tol px (at the picture's middle, mid) of the reference's place moved by that drift. ECC between saturated frames with
     faint structure can pass its correlation threshold with a wrong rotation and shift."""
     if abs(rotation_deg(w)) > WITHIN_ROT_MAX_DEG:
         return False
     cand = w @ m_ref
     exp = _drift_from(m_ref, interp_map, t_ref, t)
-    return float(np.hypot(cand[0, 2] - exp[0, 2], cand[1, 2] - exp[1, 2])) <= tol
+    return _apart(cand, exp, mid) <= tol
 
 
 def _drift_from(m_ref: np.ndarray, interp_map, t_ref: float, t: float) -> np.ndarray:
-    """The reference frame's place moved by the mount's drift from t_ref to t."""
-    a, b = interp_map(t_ref), interp_map(t)
-    m = m_ref.copy()
-    m[0, 2] += b[0, 2] - a[0, 2]
-    m[1, 2] += b[1, 2] - a[1, 2]
-    return m
+    """The reference frame's place moved, and turned, by the mount's drift from t_ref to t."""
+    return interp_map(t) @ np.linalg.inv(interp_map(t_ref)) @ m_ref
 
 
 def _robust_drift(ts: np.ndarray, vals: np.ndarray, tol: float):
@@ -762,7 +796,8 @@ def solve(frames: list[dict], min_cc: float = 0.5, moon_tol: float = 1.5, log=No
     resid = _check_against_moon(frames, maps, method, (cx, cy, ct, t_mid), 0.0 if limb else moon_tol)
     outliers = _run_outliers(frames, maps, method, byid, 2 * moon_tol)
     # 5) frames with no usable Moon
-    ctx = {"runs": runs, "run_ref": run_ref, "order": order, "within": within, "byid": byid}
+    ctx = {"runs": runs, "run_ref": run_ref, "order": order, "within": within, "byid": byid,
+           "rot_track": (float(ct[0]), float(ct[1]), t_mid)}
     time_info = _place_the_rest(ctx, maps, method, min_cc, tol=2 * moon_tol)
     rep = {"ref_run": str(ref_run), "ref_frame": ref_id,
            "methods": _method_counts(method),

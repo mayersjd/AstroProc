@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 import eclipseproc  # noqa: E402,F401  (finds astrocore)
-from eclipseproc import timelapse as tl  # noqa: E402
+from eclipseproc import contacts as tl  # noqa: E402
 
 H, W, R = 577, 867, 170.0
 YY, XX = np.indices((H, W), np.float32)
@@ -82,23 +82,23 @@ def main() -> int:
 
     for drift in ((0.0, 0.0), (0.5, -0.3)):
         t, true, pics = scene(drift)
-        alone = [tl._contact_moons([p], [s], [R])[0] for p, s in zip(pics, t, strict=True)]
+        alone = [tl.contact_moons([p], [s], [R])[0] for p, s in zip(pics, t, strict=True)]
         missing = [k for k, m in enumerate(alone) if m is None]
         check(len(missing) >= 3, f"drift {drift}: on their own, frames {missing} have no Moon")
-        got = tl._contact_moons(pics, t, [R] * len(t))
+        got = tl.contact_moons(pics, t, [R] * len(t))
         err = [math.hypot(m[0] - c[0], m[1] - c[1]) if m else math.inf for m, c in zip(got, true, strict=True)]
         check(max(err) < 2.0, f"drift {drift}: every frame placed within 2 px (worst {max(err):.2f})")
     true = [(70.0 + 0.02 * k, 52.0 - 0.01 * k) for k in range(8)]
     t = [1.5 * k for k in range(8)]
     pics_s = [short_lens(*c, b, 40 + k) for k, (c, b) in enumerate(zip(true, (3e6, 3e5, 3e4, 0, 0, 0, 0, 0), strict=True))]
-    alone = [tl._contact_moons([p], [s], [SMALL_R])[0] for p, s in zip(pics_s, t, strict=True)]
+    alone = [tl.contact_moons([p], [s], [SMALL_R])[0] for p, s in zip(pics_s, t, strict=True)]
     check(alone[:2] == [None, None] and all(alone[2:]), "a short lens: on their own, only the two frames in glare have no Moon")
-    got = tl._contact_moons(pics_s, t, [SMALL_R] * 8)
+    got = tl.contact_moons(pics_s, t, [SMALL_R] * 8)
     err = [math.hypot(m[0] - c[0], m[1] - c[1]) if m else math.inf for m, c in zip(got, true, strict=True)]
     check(max(err) < 1.0, f"a short lens: every frame placed within 1 px (worst {max(err):.2f})")
-    line = tl._moon_line([(k * 1.5, 100 + e, 50 - e) for k, e in enumerate((0.3, -0.4, 0.2, -0.1, 0.35))], -9.0)
+    line = tl.moon_line([(k * 1.5, 100 + e, 50 - e) for k, e in enumerate((0.3, -0.4, 0.2, -0.1, 0.35))], -9.0)
     check(line is not None and math.hypot(line[0] - 100, line[1] - 50) < 0.6, f"a still Moon stays still 9 s before the first fit ({line})")
-    lone = tl._contact_moons([pics[0], pics[8]], [0.0, 300.0], [R, R])
+    lone = tl.contact_moons([pics[0], pics[8]], [0.0, 300.0], [R, R])
     check(lone[0] is None and lone[1] is not None, "a drowned frame 5 min from any other is left out")
     print("contact places: " + ("FAILED" if bad else "all passed"))
     return 1 if bad else 0

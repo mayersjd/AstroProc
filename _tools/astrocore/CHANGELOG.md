@@ -1,8 +1,14 @@
 # Changelog
 
-## 1.45.0
+## 1.46.0
 
 - **Two more ways to reject outliers when stacking** (#204): `stack.rejection` takes `winsorized` (Winsorized sigma clipping: three more passes over the frames find a centre and spread that satellite trails and hot pixels can't pull, memory as before) and `esd` (the generalized extreme studentized deviate test on each pixel's values, which finds several outliers in one pixel; every frame's values are held for a band of rows at a time, so the frames are read once per band), and `auto` (ESD up to 20 frames, Winsorized above). The default stays `sigma`, today's leave-one-out sigma clipping, and its stacks are unchanged. Bayer drizzle keeps `sigma` and says so. The group's `report.json` names the method under `rejection`. Results are unchanged unless `stack.rejection` is set.
+
+## 1.45.0
+
+- **Fix** ([#1068](https://github.com/mayersjd/AstroProc/issues/1068)): the signal-to-noise of the Sun's or Moon's disc is right when a calibrated frame's dark corners are exactly 0. They have no noise, so with more than half of the border like that the noise read 0 and the signal-to-noise came out near 1e15. The unusable pixels are now left out. **Results change:** eclipseproc's phase composite and partial phases, and lunarproc's eclipse frames, where most of the border is unusable: the discs' `lit_snr`, and the choices made from it. Run eclipseproc again from the composite stage.
+- **New** ([#1075](https://github.com/mayersjd/AstroProc/issues/1075)): an eclipse's session health report can take the corona's brightness in each exposure run of totality (`health.eclipse_report(corona=...)`), and names thin cloud there. Without it, the report says that it looked at the partial phases only. Results are unchanged.
+- **New** ([#1076](https://github.com/mayersjd/AstroProc/issues/1076)): `phaseshift.phase_correlate`, the shift between two pictures without OpenCV's half-pixel error. `cv2.phaseCorrelate` is 0.5 px off along each axis whose padded length is odd, even for a picture against itself. **Results change:** planetproc's `teach` step, where a result compared with its stack could be placed 0.5 px off. Run the step again.
 
 ## 1.44.1
 

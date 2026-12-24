@@ -6,6 +6,9 @@ frames within twice that window of the nearest one (its burst, or that frame alo
 minutes apart, whose Moons are in different places (stacked,
 the crescent smears and the Moon's edge isn't found), and never the same burst twice.
 
+Bursts of 60 frames minutes apart (#1067): every phase fills its window from inside one burst, 10 frames when they
+are bright, and as many as the noise needs, up to the whole burst, when they are faint.
+
 Run from the repository root:  python tests/phase_groups_check.py
 """
 from __future__ import annotations
@@ -61,6 +64,16 @@ def main() -> int:
         assert len(used) >= 6, f"{name}: only {len(used)} phases"
         if "20 s" in name:
             assert min(len(g) for g in used) >= 2, f"{name}: a phase of one frame"
+    for snr, want in ((500, 10), (20, 25), (4, 60)):
+        times = [t0 + dt.timedelta(minutes=5 * k, seconds=1.5 * i) for k in range(25) if k != 12 for i in range(60)]
+        partial = [{**r, "peak_snr": str(snr)} for r in rows_at(times)]
+        groups, _n, _nb = _target_groups(cs, "total", partial, Rep(), seg_after, seg_before)
+        used = [g for g in groups if g]
+        print(f"60-frame bursts, signal-to-noise {snr}: {len(used)} phases of {sorted({len(g) for g in used})} frames, "
+              f"widest {max(spread_s(g) for g in used):.0f} s")
+        assert len(used) == 10 and all(len(g) == want for g in used), [len(g) for g in used]
+        assert all(spread_s(g) <= 90 for g in used)                    # one burst, never two
+        assert all(a["_cam"] < b["_cam"] for g in used for a, b in zip(g, g[1:], strict=False))
     print("phase groups check passed")
     return 0
 

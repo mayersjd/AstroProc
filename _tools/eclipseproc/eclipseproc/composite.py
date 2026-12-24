@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import json
 import math
 from pathlib import Path
@@ -34,6 +35,7 @@ import numpy as np
 from astrocore import disks
 from astrocore import cvfiles
 from astrocore import sunmoon as ephem
+from astrocore.phaseshift import phase_correlate
 from . import imaging as im
 from astrocore.events import Reporter
 from astrocore.values import to_float as _to_float
@@ -72,20 +74,153 @@ def _as_utc(naive: dt.datetime, offset: dt.timedelta) -> dt.datetime:
 
 # --------------------------------------------------------------------------- stacking one phase
 
+def _drawn_crescent(shape, sun, r: float, moon) -> np.ndarray:
+    """The Sun drawn at sun (x, y) with radius r and a limb-darkened disc, the Moon (x and y from the Sun's
+    centre, radius) cut out of it: what a frame of that moment shows."""
+    yy, xx = np.indices(shape, dtype=np.float32)
+    ds = np.hypot(xx - sun[0], yy - sun[1])
+    disc = 1 - LIMB_DARKENING * (1 - np.sqrt(np.clip(1 - (ds / r) ** 2, 0, 1)))
+    dm = np.hypot(xx - sun[0] - moon[0], yy - sun[1] - moon[1])
+    return (disc * np.clip(r - ds + 0.5, 0, 1) * np.clip(dm - moon[2] + 0.5, 0, 1)).astype(np.float32)
+
+
+def _refine_sun(sm: np.ndarray, at: np.ndarray, r: float, moon, blur: float) -> np.ndarray | None:
+    """The Sun's centre to a fraction of a pixel, from a start within a few pixels: the drawn crescent fitted to
+    the frame by least squares for its shift, its brightness and a brightness slope across it (thin cloud)."""
+    start = at
+    for _ in range(8):
+        d = cv2.GaussianBlur(_drawn_crescent(sm.shape, at, r, moon), (0, 0), blur)
+        y0, x0 = max(0, int(at[1] - 1.2 * r)), max(0, int(at[0] - 1.2 * r))
+        box = (slice(y0, int(at[1] + 1.2 * r) + 2), slice(x0, int(at[0] + 1.2 * r) + 2))
+        gy, gx = np.gradient(d[box])
+        d_, v = d[box].ravel(), sm[box].ravel()
+        yy, xx = np.indices(gx.shape, dtype=np.float32)
+        u, w = (xx.ravel() + x0 - at[0]) / r, (yy.ravel() + y0 - at[1]) / r
+        a = np.stack([d_, np.ones_like(d_), gx.ravel(), gy.ravel(), d_ * u, d_ * w], axis=1).astype(np.float64)
+        co = np.linalg.lstsq(a.T @ a, a.T @ v.astype(np.float64), rcond=None)[0]
+        if co[0] <= 0:
+            return None
+        step = np.clip(-co[2:4] / co[0], -1.0, 1.0)
+        at = at + step
+        if math.hypot(*(at - start)) > 4.0:
+            return None
+        if math.hypot(*step) < 0.005:
+            break
+    return at
+
+
+def _sun_in_frame(lum: np.ndarray, r_sun: float, moon) -> tuple[float, float] | None:
+    """The Sun's centre in one frame, from a drawn crescent whose Moon is where it was at that moment (moon: x
+    and y from the Sun's centre, and radius, px): found by phase correlation, then placed by least squares.
+    None when they don't match.
+
+    Frames lined up with one another instead follow the Moon: its edge is sharper than the Sun's limb and has
+    more contrast, so a stack was sharp on the moving Moon and smeared on the Sun (#1078)."""
+    f = max(1, min(4, int(r_sun / 25)))
+    h, w = lum.shape[0] // f * f, lum.shape[1] // f * f
+    sm = cv2.resize(cv2.GaussianBlur(lum[:h, :w], (0, 0), min(3.0, r_sun / 10.0)), (w // f, h // f),
+                    interpolation=cv2.INTER_AREA)
+    sm = sm - float(np.median(sm))
+    win = cv2.createHanningWindow((sm.shape[1], sm.shape[0]), cv2.CV_32F)
+    r, m = r_sun / f, [v / f for v in moon]
+    blur = max(0.6, min(3.0, r_sun / 10.0) / f)
+    at, resp = np.array([(sm.shape[1] - 1) / 2, (sm.shape[0] - 1) / 2]), 0.0
+    for _ in range(2):                   # drawn in the middle first, then where it was found
+        step, resp = phase_correlate(cv2.GaussianBlur(_drawn_crescent(sm.shape, at, r, m), (0, 0), blur), sm, win)
+        at = at + step
+    if resp < 0.05 or math.hypot(*step) > 2.0:
+        return None
+    at = _refine_sun(sm, at, r, m, blur)
+    if at is None:
+        return None
+    return float(at[0] * f + (f - 1) / 2), float(at[1] * f + (f - 1) / 2)
+
+
+def _sun_seen(shape, moon: dict, moon_w: list[tuple], edge: float = 3.0) -> np.ndarray:
+    """For each pixel of a stack lined up on the Sun, the share of its frames (by weight) in which the Moon didn't
+    cover it. moon: the Moon at the stack's middle (cx, cy, r); moon_w: each frame's Moon (x and y from the Sun's
+    centre, radius) and weight; edge: how soft the Moon's edge is (px)."""
+    pos = np.array([m[:2] for m, _w in moon_w], np.float64)
+    pos = pos - (pos.min(axis=0) + pos.max(axis=0)) / 2 + [moon["cx"], moon["cy"]]
+    yy, xx = np.indices(shape, dtype=np.float32)
+    seen = np.zeros(shape, np.float32)
+    for (x, y), (_m, w) in zip(pos, moon_w, strict=True):
+        seen += np.float32(w) * np.clip((np.hypot(xx - np.float32(x), yy - np.float32(y)) - moon["r"]) / edge + 0.5, 0, 1)
+    return seen / np.float32(sum(w for _m, w in moon_w))
+
+
+def _refine_moon(lum: np.ndarray, fit: dict, moon_w: list[tuple]) -> None:
+    """The fitted Moon placed to a fraction of a pixel in a stack lined up on the Sun: a drawn crescent, with the
+    Moon's motion during the stack in it, fitted by least squares for the Moon's shift, the brightness and a
+    brightness slope. It uses the whole disc, where the edge fit has only the smeared edge. Changes fit["moon"],
+    unless the two are more than MOON_REFINE_MAX of the Sun's radius apart."""
+    s, m = fit["sun"], fit["moon"]
+    f = max(1, int(s["r"] / 150))                                    # a large disc's fit needs no full resolution
+    h, w = lum.shape[0] // f * f, lum.shape[1] // f * f
+    sm = cv2.resize(lum[:h, :w], (w // f, h // f), interpolation=cv2.INTER_AREA)
+    small = lambda c: ((c[0] - (f - 1) / 2) / f, (c[1] - (f - 1) / 2) / f)       # noqa: E731
+    sun, r = small((s["cx"], s["cy"])), s["r"] / f
+    path = [((q[0] / f, q[1] / f, q[2] / f), wt) for q, wt in moon_w]
+    disc = _drawn_crescent(sm.shape, sun, r, (9e9, 0.0, 1.0))
+    yy, xx = np.indices(sm.shape, dtype=np.float32)
+    u, v = (xx - sun[0]) / r, (yy - sun[1]) / r
+    sel = np.hypot(u, v) < 1.1
+    at = start = np.array(small((m["cx"], m["cy"])))
+
+    def drawn(c):
+        return cv2.GaussianBlur(disc * _sun_seen(sm.shape, {"cx": c[0], "cy": c[1], "r": m["r"] / f}, path,
+                                                 edge=1.0), (0, 0), 0.8)[sel]
+    for _ in range(10):
+        d = drawn(at)
+        gx, gy = (drawn(at + e) - drawn(at - e) for e in (np.array([0.5, 0.0]), np.array([0.0, 0.5])))
+        a = np.stack([d, np.ones_like(d), gx, gy, d * u[sel], d * v[sel]], axis=1).astype(np.float64)
+        co = np.linalg.lstsq(a.T @ a, a.T @ sm[sel].astype(np.float64), rcond=None)[0]
+        if co[0] <= 0:
+            return
+        step = np.clip(co[2:4] / co[0], -2.0, 2.0)
+        at = at + step
+        if math.hypot(*(at - start)) > MOON_REFINE_MAX * r:
+            return
+        if math.hypot(*step) < 0.005:
+            break
+    m["cx"], m["cy"] = float(at[0] * f + (f - 1) / 2), float(at[1] * f + (f - 1) / 2)
+
+
+def _uncover(stack: np.ndarray, fit: dict, moon_w: list[tuple]) -> np.ndarray:
+    """Take the Moon's motion out of a stack lined up on the Sun. Near the Moon's edge a pixel showed the Sun in
+    some frames and the Moon in others, so the stack darkens gradually over the distance the Moon moved. Dividing by
+    the share of the frames (by weight) that saw the Sun there gives the Sun its full brightness up to the Moon's
+    edge at the stack's middle, where that share is a half."""
+    pos = np.array([m[:2] for m, _w in moon_w], np.float64)
+    if np.ptp(pos, axis=0).max() < 1.0:
+        return stack
+    s, m = fit["sun"], fit["moon"]
+    seen = _sun_seen(stack.shape[:2], m, moon_w)
+    yy, xx = np.indices(stack.shape[:2], dtype=np.float32)
+    inside = np.hypot(xx - s["cx"], yy - s["cy"]) < 1.02 * s["r"]
+    base = np.median(stack[np.hypot(xx - s["cx"], yy - s["cy"]) > 1.05 * s["r"]], axis=0).astype(np.float32)   # sky
+    k = np.where(inside & (seen < 1), 1 / np.maximum(seen, 0.4), 1.0).astype(np.float32)[..., None]
+    return (stack - base) * k + base
+
+
 def _stack_phase(args) -> dict:
     """Load the frames of one phase, align them on the Sun and stack them.
 
     Frames are aligned by phase correlation of the smoothed, downsampled image
     (the whole bright disc or crescent), which works even when single frames
     are too faint to fit (thin cloud); the discs are fitted on the stack.
+    When the Moon's place in each frame is known (a last argument: x and y from
+    the Sun's centre and radius, px, per frame), each is aligned on the Sun by a
+    drawn crescent of its own moment instead (_sun_in_frame).
     Each frame is scaled to the first one's brightness (haze changes).
     """
     from .hdr import load_calibrated
-    idx, rows, cal, r_sun, moon_ratio, half = args
+    idx, rows, cal, r_sun, moon_ratio, half, *more = args
+    moons = more[0] if more and more[0] else [None] * len(rows)
     ref, num, den = None, None, None
-    used, times, notes = [], [], []
+    used, times, notes, moon_w = [], [], [], []
     f_ds = 4
-    for row in rows:
+    for row, moon in zip(rows, moons, strict=True):
         try:
             img, bad, meta = load_calibrated(row["path"], int(row["iso"]), float(row["exposure_s"]), cal)
         except Exception as e:  # noqa: BLE001 - an unreadable frame is skipped
@@ -101,15 +236,23 @@ def _stack_phase(args) -> dict:
         if lvl <= 0:
             notes.append(f"{Path(row['path']).name}: no signal")
             continue
+        sun = _sun_in_frame(lum, r_sun, moon) if moon is not None else None
         if ref is None:
+            if moon is not None and sun is None:
+                notes.append(f"{Path(row['path']).name}: the Sun not found; skipped")
+                continue
             win = cv2.createHanningWindow((sm.shape[1], sm.shape[0]), cv2.CV_32F)
-            ref = {"sm": (sm * win).astype(np.float32), "lvl": lvl, "win": win, "shape": (h, w)}
+            ref = {"sm": (sm * win).astype(np.float32), "lvl": lvl, "win": win, "shape": (h, w), "sun": sun}
             dx = dy = 0.0
         else:
             if (h, w) != ref["shape"]:
                 continue
-            (dx, dy), resp = cv2.phaseCorrelate(ref["sm"], (sm * ref["win"]).astype(np.float32))
-            dx, dy = dx * f_ds, dy * f_ds
+            if moon is not None:
+                resp = 0.0 if sun is None else 1.0
+                dx, dy = (0.0, 0.0) if sun is None else (sun[0] - ref["sun"][0], sun[1] - ref["sun"][1])
+            else:
+                (dx, dy), resp = phase_correlate(ref["sm"], (sm * ref["win"]).astype(np.float32))
+                dx, dy = dx * f_ds, dy * f_ds
             if resp < 0.05:
                 notes.append(f"{Path(row['path']).name}: alignment uncertain ({resp:.2f}); skipped")
                 continue
@@ -126,6 +269,7 @@ def _stack_phase(args) -> dict:
         den += wt
         used.append(Path(row["path"]).name)
         times.append(row["_cam"])
+        moon_w.append((moon, float(row["exposure_s"]) / sc))
     if not used:
         return {"idx": idx, "ok": False, "notes": notes}
     full = np.where(den[..., None] > 0, num / np.maximum(den, 1e-12)[..., None], 0).astype(np.float32)
@@ -148,9 +292,19 @@ def _stack_phase(args) -> dict:
         mo["cy"] += half - sy
     s["cx"], s["cy"] = float(half), float(half)
     t_mean = min(times) + (max(times) - min(times)) / 2
+    if mo is not None and moon_w[0][0] is not None:
+        _refine_moon(im.luminance(stack), f, moon_w)
+        stack = _uncover(stack, f, moon_w)
     return {"idx": idx, "ok": True, "stack": stack, "fit": f, "frames": used, "cam_time": t_mean, "notes": notes}
 
 
+MOON_REFINE_MAX = 0.06     # the whole-disc fit may move the Moon this far from the edge fit (Sun radii)
+DARK_NOISE = 0.02          # a phase with no known Moon has its dark side cleaned when the noise is over this part
+                           # of the Sun's brightness
+MOON_MAX_ANGLE_DEG = 3.0   # the Moon is placed from the ephemeris only with the camera's angle known this well
+FIRST_STACK_FRAMES = 25   # a phase's first stack, for its discs: more would only smear the Moon further
+PHASE_SNR = 100.0         # a phase is stacked from enough frames for this signal-to-noise, up to faint_max_frames
+LIMB_DARKENING = 0.6       # of the drawn Sun that frames are lined up on (visible light, linear law)
 MAX_ENLARGE = 2.5          # a phase is drawn at most this many times its own size ...
 MIN_DISPLAY_R = 60.0       # ... but at least this radius (px), so its label stays readable
 
@@ -449,6 +603,19 @@ def _least_sun(rows: list[dict]):
 _f = _to_float          # a number, or the default (nan) if it can't be read: astrocore.values
 
 
+def _lit_part(lum: np.ndarray, sky: float, centre: float, outside: np.ndarray, r_sun: float) -> np.ndarray:
+    """0..1 per pixel: 0 where the Sun's disc is dark, for a phase whose Moon isn't known. In a faint stack the
+    dark side holds nothing but noise, which the display stretch would show as bright grain (#1066). Told from
+    the blurred brightness: the Sun's limb is at least a third as bright as its middle, the Moon has no light.
+    All 1 when the noise is too low to show."""
+    noise = 1.4826 * float(np.median(np.abs(lum[outside] - sky))) if outside.any() else 0.0
+    if noise < DARK_NOISE * centre:
+        return np.ones_like(lum)
+    blur = cv2.GaussianBlur(lum, (0, 0), max(1.0, r_sun / 60.0))
+    x = np.clip(((blur - sky) / max(centre, 1e-12) - 0.08) / 0.12, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
 def _phase_image(stack: np.ndarray, fit: dict, colour: str) -> np.ndarray:
     """Display-ready RGB (0..1) of one phase: limb-darkened disc, Moon black, sky black."""
     lum = im.luminance(stack)
@@ -460,11 +627,14 @@ def _phase_image(stack: np.ndarray, fit: dict, colour: str) -> np.ndarray:
     if m is not None:
         dm = np.hypot(xx - m["cx"], yy - m["cy"])
         alpha *= np.clip(dm - m["r"] + 0.5, 0, 1)
-    sky = float(np.median(lum[ds > 1.05 * s["r"]])) if (ds > 1.05 * s["r"]).any() else 0.0
+    outside = ds > 1.05 * s["r"]
+    sky = float(np.median(lum[outside])) if outside.any() else 0.0
     core = (ds < 0.5 * s["r"]) & (alpha > 0.99)
     if not core.any():
         core = alpha > 0.99
     centre = float(np.percentile(lum[core], 90)) - sky if core.any() else 1.0
+    if m is None:
+        alpha *= _lit_part(lum, sky, centre, outside, s["r"])
     x = np.clip((lum - sky) / max(centre, 1e-12), 0, 1.2) * 0.95
     y = np.clip(x, 0, 1) ** (1 / 2.2) * alpha
     tint = np.array(COLOURS.get(colour, COLOURS["orange"]), np.float32)
@@ -598,6 +768,24 @@ def _clock_offset(lc, cam_mid, etype, mid_note, cs):
     return offset, clock_note, clock_span
 
 
+def contact_clock(rows: list[dict], settings: dict) -> dt.timedelta | None:
+    """How far the camera's clock is ahead of local time (its whole-hour zone kept), from the middle of the
+    totality frames against mid-totality at the site: for the HDR stage's pictures, which are made before the
+    composite refines the same clock from the partial phases (#1071). None without a site, or at one where the
+    eclipse wasn't total."""
+    from .gearcheck import _site
+    site, totality = _site(settings), _timed([dict(r) for r in rows], "totality")
+    if not site or len(totality) < 2:
+        return None
+    quiet = Reporter("eclipseproc", stream_human=io.StringIO())
+    cam_mid, note = _eclipse_middle("total", None, totality, [])
+    site, lc, _contacts, _ignored = _site_circumstances(site, cam_mid, totality, "total", quiet)
+    if not site or not lc["C2"] or not lc["C3"]:
+        return None
+    offset, _note, _span = _clock_offset(lc, cam_mid, "total", note, settings["composite"])
+    return None if offset is None else offset - dt.timedelta(hours=round(offset.total_seconds() / 3600))
+
+
 def _camera_clock(site, lc, cam_mid, etype, mid_note, cs, rep):
     """(site, offset, clock note, clock span); the site is dropped when the clock can't be set from it."""
     if not site:
@@ -654,25 +842,53 @@ def _phase_targets(cs: dict, n: int, partial_centre: bool, seg_before, seg_after
     return targets
 
 
-def _phase_frames(partial: list[dict], t, cs: dict, _f) -> tuple[list[dict], int]:
-    """The frames to stack for the phase at time t: those within the stacking window, a wider one
-    in faint stretches (thin cloud). Returns them and 1 when the window was widened, else 0."""
+def _burst_of(partial: list[dict], t, gap_s: float) -> tuple[dt.datetime, dt.datetime]:
+    """The first and last time of the run of frames nearest t: neighbours at most gap_s apart."""
+    ts = [r["_cam"] for r in partial]                              # in time order
+    i = j = min(range(len(ts)), key=lambda k: abs((ts[k] - t).total_seconds()))
+    while i > 0 and (ts[i] - ts[i - 1]).total_seconds() <= gap_s:
+        i -= 1
+    while j < len(ts) - 1 and (ts[j + 1] - ts[j]).total_seconds() <= gap_s:
+        j += 1
+    return ts[i], ts[j]
+
+
+def _in_window(partial: list[dict], t, win_s: float, nmax: int) -> list[dict]:
+    """The nmax frames nearest t within a window of win_s round it. When that window is cut off by the end of a
+    burst, or falls between two, it is moved to lie inside the nearest burst (or on the middle of a shorter
+    one), so that it holds as many frames as the burst has to give (#1067)."""
+    lo, hi = _burst_of(partial, t, win_s)
+    half = dt.timedelta(seconds=win_s / 2)
+    t = lo + (hi - lo) / 2 if hi - lo <= 2 * half else min(max(t, lo + half), hi - half)
     near = sorted(partial, key=lambda r: abs((r["_cam"] - t).total_seconds()))
-    win_s, nmax = float(cs["stack_window_s"]), int(cs["max_frames"])
-    snr = [_f(r.get("peak_snr"), float("nan")) for r in near[:nmax]]
-    snr = [x for x in snr if not math.isnan(x)]
-    widened = 0
-    if snr and float(np.median(snr)) < 10:                # thin cloud: stack more frames
-        win_s, nmax = win_s * 2.5, int(nmax * 2.5)
-        widened = 1
-    win = dt.timedelta(seconds=win_s / 2)
-    g = [r for r in near if abs(r["_cam"] - t) <= win][:nmax]
+    g = [r for r in near[:nmax] if abs(r["_cam"] - t) <= half]
     if len(g) < 2:
-        # too few frames in the window: the nearest few, but only those within twice the window
-        # of the nearest one (a burst, or one frame shot alone), never frames minutes apart,
-        # whose Moons differ (stacked, the crescent smears and the Moon's edge isn't found)
-        g = [r for r in near[:3] if abs(r["_cam"] - near[0]["_cam"]) <= 2 * win]
-    return g, widened
+        # frames too far apart for the window: the nearest few, but only those within twice the window of the
+        # nearest one, never frames minutes apart
+        g = [r for r in near[:3] if abs(r["_cam"] - near[0]["_cam"]) <= 4 * half]
+    return sorted(g, key=lambda r: r["_cam"])
+
+
+def _phase_frames(partial: list[dict], t, cs: dict, _f) -> tuple[list[dict], int]:
+    """The frames to stack for the phase at time t: those within composite.stack_window_s, at most max_frames; for
+    faint frames (thin cloud, short exposures) as many more, over a longer window, as bring the noise down to a
+    hundredth of the Sun's brightness. Returns them and 1 when more were taken, else 0."""
+    win_s, nmax = float(cs["stack_window_s"]), int(cs["max_frames"])
+    g = _in_window(partial, t, win_s, nmax)
+    snr = [_f(r.get("peak_snr"), float("nan")) for r in g]
+    snr = [x for x in snr if x == x and x > 0]
+    want = math.ceil((PHASE_SNR / float(np.median(snr))) ** 2) if snr else nmax
+    if want <= nmax:
+        return g, 0
+    more = _in_window(partial, t, max(win_s, float(cs["faint_window_s"])),
+                      max(nmax, min(want, int(cs["faint_max_frames"]))))
+    return (more, 1) if len(more) > len(g) else (g, 0)
+
+
+def _middle(rows: list, n: int) -> list:
+    """The n middle ones of a phase's frames (in time order)."""
+    k = max(0, (len(rows) - n) // 2)
+    return rows[k:k + n]
 
 
 def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
@@ -689,7 +905,8 @@ def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
     for t in targets:
         g, wide = _phase_frames(partial, t, cs, _f)
         widened += wide
-        if any({r["path"] for r in g} == {r["path"] for r in h} for h in groups):
+        paths = {r["path"] for r in g}
+        if any(len(paths & {r["path"] for r in h}) > len(paths) / 2 for h in groups):
             g = []                                              # the same burst as an earlier phase: once only
         groups.append(g)
     if partial_centre:                       # a phase from the same frames as the centre is left out
@@ -698,7 +915,7 @@ def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
             if {r["path"] for r in groups[i]} & centre_set:
                 groups[i] = []
     if widened:
-        rep.info(f"{widened} phase(s) fall in faint stretches (thin cloud?); stacking more frames there")
+        rep.info(f"{widened} phase(s) with faint frames (thin cloud, or a short exposure); stacking more frames there")
     return groups, n, nb
 
 
@@ -766,10 +983,133 @@ def _stack_phases(cal, cs, groups, lc, offset, partial, rep, site, summ):
     return phases, r_sun, ratio_ms
 
 
-def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_out, site):
-    """Step 4: the clock refined from the Moon's positions, and the camera angle solved."""
+def moon_offset(cam: dict, t_utc, c: dict) -> tuple[float, float]:
+    """The Moon's centre from the Sun's in the picture (x right, y down), in Sun radii, at the time t_utc:
+    the ephemeris (c, from sunmoon.circumstances) turned by the camera's angle."""
+    pa, sep = math.radians(c["pa_deg"]), c["sep_deg"] / c["sd_sun_deg"]
+    x, y = -math.sin(pa) * sep, math.cos(pa) * sep               # north up, east left
+    if cam["mirrored"]:
+        x = -x
+    psi = math.radians(_psi_at(cam, t_utc))
+    return x * math.cos(psi) - y * math.sin(psi), -(x * math.sin(psi) + y * math.cos(psi))
+
+
+def moons_of(rows: list[dict], cam: dict, site: dict, utc, r_sun: float) -> list[tuple] | None:
+    """Each frame's Moon in the picture (x and y from the Sun's centre, and radius, px) from the ephemeris; None
+    without the site or the camera's angle, or when the Moon is off the Sun's disc in one of them."""
+    if not site or cam is None:
+        return None
+    out = []
+    for r in rows:
+        t = utc(r)
+        c = ephem.circumstances(t, site["lat"], site["lon"], site["h"])
+        if c["sep_deg"] >= c["sd_sun_deg"] + c["sd_moon_deg"]:
+            return None
+        dx, dy = moon_offset(cam, t, c)
+        out.append((dx * r_sun, dy * r_sun, r_sun * c["sd_moon_deg"] / c["sd_sun_deg"]))
+    return out
+
+
+def _path_from_fits(phases: list[dict]):
+    """The Moon's path past the Sun (camera time -> x and y, px) through the phases' measured Moons, for when no
+    ephemeris is at hand: a parabola in each direction, or None from fewer than 4 of them."""
+    use = [p for p in phases if p.get("moon_vec") is not None]
+    if len(use) < 4:
+        return None
+    t0 = use[0]["cam_time"]
+    h = np.array([(p["cam_time"] - t0).total_seconds() / 3600 for p in use])
+    v = np.array([p["moon_vec"] for p in use])
+    if np.ptp(h) < 0.1:
+        return None
+    co = [np.polyfit(h, v[:, k], 2 if len(use) >= 5 else 1) for k in (0, 1)]
+    return lambda t: np.array([np.polyval(c, (t - t0).total_seconds() / 3600) for c in co])
+
+
+def _frame_moons(p: dict, rows: list[dict], cam, site, offset, path) -> list[tuple] | None:
+    """The Moon in each of a phase's frames: the phase's own Moon at the stack's time, moved along its path (the
+    ephemeris's, else the one through the fits)."""
+    m, s = p["fit"].get("moon"), p["fit"]["sun"]
+    if m is None:
+        return None
+    if site and cam is not None:
+        def at(t):
+            u = _as_utc(t, offset)
+            return np.array(moon_offset(cam, u, ephem.circumstances(u, site["lat"], site["lon"], site["h"]))) * s["r"]
+    elif path is not None:
+        at = path
+    else:
+        return None
+    mid = at(p["cam_time"])
+    return [(*(np.array([m["cx"] - s["cx"], m["cy"] - s["cy"]]) + at(r["_cam"]) - mid), m["r"]) for r in rows]
+
+
+def _restack(phases: list[dict], groups, cal, cam, cs: dict, offset, partial, r_sun: float, half: int,
+             rep, site) -> list[dict]:
+    """Every phase of two or more frames stacked again, each frame now lined up on the Sun with the Moon where it
+    was at that moment, and its discs fitted again. Returns the phases, measured afresh, for the clock and the
+    camera's angle to be solved again: on the first stacks, smeared along the Moon's motion, a fit can be tens of
+    pixels off. A phase that can't be stacked again keeps its first stack."""
+    path = _path_from_fits(phases)
+    jobs, which = [], []
+    for p in phases:
+        rows = groups[p["idx"]]
+        moons = _frame_moons(p, rows, cam, site, offset, path) if len(rows) > 1 else None
+        if moons is None:
+            continue
+        s = p["fit"]["sun"]
+        jobs.append((p["idx"], rows, cal, r_sun, p["fit"]["moon"]["r"] / s["r"], half, moons))
+        which.append(p)
+    if not jobs:
+        return phases
+    again = {}
+    workers = worker_count("phase", sensor_pixels(partial), cs.get("workers"), len(jobs), rep)
+    with worker_pool(max_workers=workers) as pool:
+        for k, (p, res) in enumerate(zip(which, pool.map(_stack_phase, jobs), strict=True)):
+            rep.progress(k + 1, len(jobs), "stacking on the Sun", every_s=2)
+            if not res["ok"] or len(res["frames"]) < len(p["frames"]) / 2:
+                continue                                          # the first stack stands
+            if not site and not res["fit"].get("moon"):
+                res["fit"]["moon"] = dict(p["fit"]["moon"])       # with no ephemeris, the first fit is all there is
+            again[p["idx"]] = {**_phase_entry(res, site, offset, rep), "on_sun": True}
+    return [again.get(p["idx"], p) for p in phases]
+
+
+def _moons_from_ephemeris(phases: list[dict], cam, site, clock_known: bool, rep) -> None:
+    """Give each phase whose Moon wasn't found, or was found in the wrong place, the Moon of the ephemeris.
+    Needs the camera's clock and its angle on the sky; without them the phase stays as photographed."""
+    doubtful = sum(bool(p.get("clock_outlier")) for p in phases)
+    usable = site and cam is not None and clock_known and cam["rms_deg"] <= MOON_MAX_ANGLE_DEG
+    placed = 0
+    for p in phases:
+        if p["fit"].get("moon"):
+            p["moon_from"] = "fit"
+            continue
+        p["moon_from"] = None
+        if not usable:
+            continue
+        c = ephem.circumstances(p["t_utc"], site["lat"], site["lon"], site["h"])
+        if c["sep_deg"] >= c["sd_sun_deg"] + c["sd_moon_deg"]:
+            continue                                               # before first contact or after last
+        s, (dx, dy) = p["fit"]["sun"], moon_offset(cam, p["t_utc"], c)
+        p["fit"]["moon"] = {"cx": s["cx"] + dx * s["r"], "cy": s["cy"] + dy * s["r"],
+                            "r": s["r"] * c["sd_moon_deg"] / c["sd_sun_deg"]}
+        p["moon_from"] = "ephemeris"
+        placed += 1
+    if placed:
+        rep.info(f"{placed} phase(s) whose Moon could not be measured well: placed from the ephemeris")
+    elif doubtful:
+        rep.info(f"{doubtful} phase(s) with a doubtful Moon fit; their Moon is shown as photographed")
+
+
+def _clock_and_angle(clock_note, clock_span, cs, etype, offset, phases, rep, session_out, site):
+    """Step 4: the clock refined from the Moon's positions, the camera angle solved, and the Moons that
+    weren't measured well placed from the ephemeris."""
     # ---- 4. refine the clock, solve the camera angle
-    clock = {}
+    clock, clock_known = {}, False
+    for p in phases:
+        p.pop("clock_outlier", None)
+        if p.get("moon_from") == "ephemeris":                      # placed by an earlier solution
+            p["fit"]["moon"] = p["moon_vec"] = None
     if site:
         offset1, rms = solve_clock(phases, site, offset, span_s=clock_span)
         tz_h = round((offset1.total_seconds()) / 3600)
@@ -778,6 +1118,8 @@ def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_ou
                  "refined_by_s": round((offset1 - offset).total_seconds(), 1),
                  "separation_rms_sun_radii": None if math.isnan(rms) else round(rms, 4), "source": clock_note}
         offset = offset1
+        # known within seconds: refined, or set from totality or the ring (not from a rounded setting)
+        clock_known = not math.isnan(rms) or (etype != "partial" and not clock_note.startswith("from composite"))
         err = clock["camera_clock_error_s"]
         rep.info(f"camera clock: {abs(err) // 60:.0f} min {abs(err) % 60:.0f} s {'fast' if err > 0 else 'slow'} "
                  f"(UTC{tz_h:+d} zone assumed)")
@@ -786,12 +1128,10 @@ def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_ou
             c = ephem.circumstances(p["t_utc"], site["lat"], site["lon"], site["h"])
             p.update(pa_sky=c["pa_deg"], q=c["parallactic_deg"], alt=c["sun_alt"], az=c["sun_az"],
                      sep_model=c["sep_deg"] / c["sd_sun_deg"])
-    bad = [p for p in phases if p.get("clock_outlier")]
-    for p in bad:                       # a wrong Moon fit: show the photo's own dark Moon, not a fitted disc
-        p["fit"]["moon"] = None
-        p["moon_vec"] = None
-    if bad:
-        rep.info(f"{len(bad)} phase(s) with a doubtful Moon fit; their Moon is shown as photographed")
+    for p in phases:
+        if p.get("clock_outlier"):      # a wrong Moon fit
+            p["fit"]["moon"] = None
+            p["moon_vec"] = None
     cam = solve_camera_angle(phases, setup_mirrored(session_out), site) if site else None
     mode = cs["orientation"] if cam else "camera"
     if site and cam is None:
@@ -802,6 +1142,7 @@ def _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_ou
                  f"{' (mirrored)' if cam['mirrored'] else ''}, {how} {cam['drift_deg_per_h']:+.2f} deg/h, "
                  f"fit residual {cam['rms_deg']:.2f} deg")
         rep.info("composite: " + mirroring_text(cam))
+    _moons_from_ephemeris(phases, cam, site, clock_known, rep)
     return cam, clock, mode, offset
 
 
@@ -1016,7 +1357,7 @@ def _phase_report(p: dict, local_t, site) -> dict:
          "local_time": local_t.isoformat(timespec="seconds"), "file": p.get("file"),
          "sun_px": [round(f["sun"]["cx"], 2), round(f["sun"]["cy"], 2), round(f["sun"]["r"], 2)],
          "moon_px": [round(f["moon"]["cx"], 2), round(f["moon"]["cy"], 2), round(f["moon"]["r"], 2)] if f.get("moon") else None,
-         "lit_snr": round(f.get("lit_snr", 0), 1), "clock_outlier": bool(p.get("clock_outlier", False))}
+         "moon_from": p.get("moon_from"), "aligned_on_sun": bool(p.get("on_sun")), "lit_snr": round(f.get("lit_snr", 0), 1), "clock_outlier": bool(p.get("clock_outlier", False))}
     if site:
         d.update(utc=p["t_utc"].isoformat(timespec="seconds"), sun_alt=round(p["alt"], 2), sun_az=round(p["az"], 2),
                  separation_measured=None if p["sep_rs"] is None else round(p["sep_rs"], 4),
@@ -1067,12 +1408,17 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
 
     groups, n, nb = _target_groups(cs, etype, partial, rep, seg_after, seg_before)
 
-    phases, r_sun, ratio_ms = _stack_phases(cal, cs, groups, lc, offset, partial, rep, site, summ)
+    first = [_middle(g, FIRST_STACK_FRAMES) for g in groups]
+    phases, r_sun, ratio_ms = _stack_phases(cal, cs, first, lc, offset, partial, rep, site, summ)
     if not phases:
         rep.error("composite: no phase could be measured")
         return {"status": "error"}
 
-    cam, clock, mode, offset = _clock_and_angle(clock_note, clock_span, cs, offset, phases, rep, session_out, site)
+    solve = lambda ps, say: _clock_and_angle(clock_note, clock_span, cs, etype, offset, ps, say, session_out, site)  # noqa: E731
+    cam, _clock, _mode, offset1 = solve(phases, Reporter("eclipseproc", stream_human=io.StringIO()))
+    # each phase stacked again on the Sun itself, and the clock and the camera's angle from those
+    phases = _restack(phases, groups, cal, cam, cs, offset1, partial, r_sun, int(math.ceil(1.12 * r_sun)), rep, site)
+    cam, clock, mode, offset = solve(phases, rep)
 
     # ---- 5. images of each phase, oriented
     colour = cs["colour"]

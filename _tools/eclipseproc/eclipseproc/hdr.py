@@ -1815,7 +1815,17 @@ def _render_geometry(frames_in, prepared, pt_out, r_guess, s_, sol) -> dict:
     return geo
 
 
-def _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared, r_guess, rad,
+def _moon_at(sol: dict, s_: float, o_: float):
+    """Where the Moon stands on the output grid at a time (s), and how far a frame taken then is turned against
+    the grid (degrees), from the fitted tracks; None without them."""
+    if not sol["moon_track"] or not sol["rot_track"]:
+        return None
+    (x0, vx), (y0, vy), t0 = sol["moon_track"]
+    a0, va = sol["rot_track"]
+    return lambda t: ((s_ * (x0 + vx * (t - t0)) + o_, s_ * (y0 + vy * (t - t0)) + o_), a0 + va * (t - t0))
+
+
+def _render_outputs(b, cal, clock, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared, r_guess, rad,
                     rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency, valid, work):
     """Step 5: the renderings and the report."""
     from . import render
@@ -1826,7 +1836,10 @@ def _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, ge
                                                 "cal_dir": cal, "full": full, "shape": shape,
                                                 "pt_out": (s_, o_)},
                                 contacts_src={"runs": group_runs(rows, "contact"), "cal_dir": cal,
-                                              "full": full, "b": b, "r_guess": r_guess, "s_o": (s_, o_)})
+                                              "full": full, "b": b, "r_guess": r_guess, "s_o": (s_, o_),
+                                              "clock": clock, "place": _moon_at(sol, s_, o_),
+                                              "factors": [{"t": m["t"], "factor": ef["factor"][m["key"]]}
+                                                          for m in run_meta]})
 
     diag = []
     for f in frames_in:
@@ -1944,9 +1957,22 @@ def moon_libration(summary: dict, settings: dict) -> tuple[float, float] | None:
     return float(d["libration_lon_deg"]), float(d["libration_lat_deg"])
 
 
+def corona_runs(session_out: Path, report: dict) -> list[dict]:
+    """Totality's exposure runs for the session health report: each with its first and last frame's time, its
+    frames, and how bright the corona was in it for its exposure against the others (level: the run's exposure
+    factor, which its frames are divided by)."""
+    factor = (report.get("exposure_factors") or {}).get("factor") or {}
+    times: dict = {}
+    for key, rows in group_runs(read_rows(session_out / "manifest.csv"), "totality").items():
+        times[str(key)] = sorted(r["timestamp"] for r in rows if r.get("timestamp"))
+    return [{"run": k, "start": times[k][0], "end": times[k][-1], "frames": len(times[k]), "level": float(f)}
+            for k, f in factor.items() if times.get(k) and f and float(f) > 0]
+
+
 def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     from astrocore.events import Reporter
 
+    from .composite import contact_clock
     rep = reporter or Reporter("eclipseproc")
     hs = settings["hdr"]
     out = session_out / HDR_DIR
@@ -1992,7 +2018,7 @@ def run_hdr(session_out: Path, settings: dict, reporter=None) -> dict:
     geo["libration"] = moon_libration(summary_inv, settings)
     if hs.get("moon_disk", "moon") != "moon" and not geo["r_sun"]:
         rep.warning("the Sun's size isn't known (no plate scale or date), so the black Moon keeps its own size")
-    report = _render_outputs(b, cal, dyn, edge_check, ef, frames_in, full, gain_stats, geo, hs, lin, o_, out, prepared,
-                             r_guess, rad, rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency,
+    report = _render_outputs(b, cal, contact_clock(rows, settings), dyn, edge_check, ef, frames_in, full, gain_stats,
+                             geo, hs, lin, o_, out, prepared, r_guess, rad, rep, rows, run_meta, runs_rows, s_, shape, sol, tapers, transparency,
                              valid, work)
     return report

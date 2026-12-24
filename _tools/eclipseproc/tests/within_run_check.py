@@ -10,6 +10,7 @@ import math
 import sys
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -112,11 +113,60 @@ def check_drift_outside_span() -> None:
     print("within-run: runs 5 s before and after the aligned frames placed by the drift, within 1 px")
 
 
+def check_steady_turn() -> None:
+    """A long exposure's run with little to hold on to (faint, noisy structure, its middle blank as if saturated),
+    on a mount that turns the field by 0.002 deg/s: each frame gets the turn of the mount and only its shift is
+    fitted (#1072), so it lies within 1.5 px everywhere and 0.02 deg of the truth. Fitted freely, some turn by
+    more than that."""
+    h, w, rate, t_mid = 420, 620, 0.002, 15.0
+    rng = np.random.default_rng(3)
+    scene = cv2.GaussianBlur(rng.normal(0, 1, (h + 80, w + 80)).astype(np.float32), (0, 0), 6)
+    scene /= scene.std()
+    yy, xx = np.mgrid[0:h, 0:w]
+    mask = (np.hypot(xx - w / 2, yy - h / 2) > 130).astype(np.uint8)
+
+    def true_map(t):
+        a = math.radians(rate * (t - t_mid))
+        c, s_ = math.cos(a), math.sin(a)
+        x, y = w / 2 + 0.3 * (t - t_mid), h / 2 - 0.15 * (t - t_mid)
+        return np.array([[c, -s_, x - c * w / 2 + s_ * h / 2], [s_, c, y - s_ * w / 2 - c * h / 2], [0, 0, 1]])
+
+    def frame(i, run, t, noise):
+        m = true_map(t).copy()                                     # reference -> frame
+        m[:2, 2] += m[:2, :2] @ [-40, -40]                         # the scene has a 40 px border
+        img = cv2.warpAffine(scene, m[:2], (w, h), flags=cv2.INTER_LINEAR)
+        img = (img + rng.normal(0, noise, (h, w))).astype(np.float32) * mask
+        return {"id": i, "run": run, "t": float(t), "t_eff": 8.0 if run == "06" else 1.0, "reg": (img, mask),
+                "moon": {"ok": False}}
+
+    short = [frame(f"a{k}", "04", t, 0.1) for k, t in enumerate(np.linspace(0, 30, 7))]
+    long_ = [frame(f"b{k}", "06", t, 4.0) for k, t in enumerate(np.linspace(8, 20, 7))]
+    byid = {f["id"]: f for f in short + long_}
+    runs, ref = {"04": short, "06": long_}, {"04": short[3], "06": long_[3]}
+    within = align._within_runs(runs, ref)
+    turns = [align.rotation_deg(within[f["id"]][0]) - rate * (f["t"] - ref["06"]["t"]) for f in long_]
+    maps = {f["id"]: true_map(f["t"]) for f in short}
+    method = {f["id"]: "ecc" if f["run"] == "04" else "unaligned" for f in short + long_}
+    ctx = {"runs": runs, "run_ref": ref, "order": ["04", "06"], "within": within, "byid": byid,
+           "rot_track": (0.0, rate, t_mid)}
+    align._place_the_rest(ctx, maps, method, min_cc=0.05, tol=3.0)
+    worst_px = worst_deg = 0.0
+    for f in long_:
+        t = true_map(f["t"])
+        worst_deg = max(worst_deg, abs(align.rotation_deg(maps[f["id"]]) - align.rotation_deg(t)))
+        worst_px = max(worst_px, *(align._apart(maps[f["id"]], t, p) for p in ((0, 0), (w, 0), (0, h), (w, h))))
+    print(f"within-run: a faint run turned by up to {max(abs(x) for x in turns):.3f} deg too much when fitted freely; "
+          f"with the mount's turn, {worst_deg:.4f} deg and {worst_px:.2f} px at worst")
+    assert max(abs(x) for x in turns) > 0.02, turns
+    assert worst_deg < 0.02 and worst_px < 1.5, (worst_deg, worst_px)
+
+
 def main() -> None:
     check_plausible()
     check_bad_within_maps()
     check_drift_outside_span()
-    print("within-run checks passed (3)")
+    check_steady_turn()
+    print("within-run checks passed (4)")
 
 
 if __name__ == "__main__":

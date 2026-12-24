@@ -255,7 +255,7 @@ report: they never change a picture [[8](#ref-astrocore-health-2)].
 
 | Report | What it tells you |
 |---|---|
-| `session_health.md` | What happened during the night or the video, from each frame's own numbers: cloud, haze, trailing, focus drift, the target drifting out of the frame. For a night, also a chart of star size and temperature (`session_health_focus.png`) and how often to refocus |
+| `session_health.md` | What happened during the night or the video, from each frame's own numbers: cloud, haze, trailing, focus drift, the target drifting out of the frame. For a night, also a chart of star size and temperature (`session_health_focus.png`) and how often to refocus. For a solar eclipse: thin cloud in the partial phases and, once the HDR stage has compared the exposures, in totality |
 | `capture_advice.md` | What to change next time: exposure length, dithering, the focal ratio for your pixel size, the length of a planet video |
 | The calibration check | Deep-sky and comet nights: whether each flat fits the frames it corrects, whether the flats are well exposed (with an exposure to use next time when they are too dark or too bright), and where the flat missed dust shadows (`calibration_check.jpg` beside the stack, when it could measure them) |
 | `optics_history.md` | Deep-sky and comet nights: star size and shape night by night, and a warning when they drift (focus, collimation) |
