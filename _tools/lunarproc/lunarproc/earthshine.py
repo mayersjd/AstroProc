@@ -37,6 +37,7 @@ import cv2
 import numpy as np
 
 from astrocore import disks
+from astrocore.phaseshift import phase_correlate
 from astrocore.finish import _solve_asinh
 from astrocore.lucky.imgutil import to_lum
 
@@ -116,7 +117,7 @@ def place(base_lum: np.ndarray, base_fit: dict, lum: np.ndarray, fit: dict,
     def band(x):
         return ((cv2.GaussianBlur(x, (0, 0), 1.5) - cv2.GaussianBlur(x, (0, 0), 5.0)) * win).astype(np.float32)
     if usable.sum() >= MIN_OVERLAP:
-        (ex, ey), resp = cv2.phaseCorrelate(band(moved), band(base_lum))
+        (ex, ey), resp = phase_correlate(band(moved), band(base_lum))       # even sizes: #1077
         if abs(ex) < 3 and abs(ey) < 3 and resp > 0.05:
             dx, dy = dx + ex, dy + ey
     return dx, dy

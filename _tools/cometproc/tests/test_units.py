@@ -236,3 +236,15 @@ def test_ephemeris_table_and_interpolation():
     assert ephem.designation_from_name("Orion Nebula") is None
     u = ephem.to_utc(dt.datetime(2023, 1, 20, 21, 0), "America/New_York")
     assert u.hour == 2 and u.day == 21
+
+
+def test_phase_shift_starts_from_no_shift_at_an_odd_size(monkeypatch):
+    """#1077: the same stars twice, on a picture whose padded lengths are odd: the correlation's starting point
+    (before the stars refine it) is no shift, not half a pixel."""
+    rng = np.random.default_rng(8)
+    shape = (135, 125)
+    xy, pk = _stars(rng, 12, shape)
+    seen = []
+    monkeypatch.setattr(reg, "refine", lambda s, d, m0, tol, k: (seen.append(m0) or (m0, len(s), 0.0)))
+    reg.phase_shift(_st(xy, pk), _st(xy, pk), shape, 3.0, 4)
+    assert seen and np.abs(seen[0][:, 2]).max() < 0.05, seen[0]

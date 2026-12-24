@@ -1,5 +1,11 @@
 # planetproc changelog
 
+## 1.18.4
+
+- Placing a hand-made result on its stack (`planetproc fit`) now pads to an even length before cv2.phaseCorrelate (astrocore's `phaseshift.phase_correlate`), which is half a pixel off along an axis whose padded length is odd (#1077).
+
+**Results change:** by up to half a pixel where a picture's padded size is odd.
+
 ## 1.18.3
 
 - A combined stack no longer can come out noisier than its best capture: its time window counts each frame by its capture's noise weight as well as its grade, its alignment reference comes from the cleaner captures, and a capture far too noisy to add is left out and named (#1054).

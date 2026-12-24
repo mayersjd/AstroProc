@@ -1,5 +1,11 @@
 # lunarproc changelog
 
+## 0.10.1
+
+- The earthshine frames' placement now pads to an even length before cv2.phaseCorrelate (astrocore's `phaseshift.phase_correlate`), which is half a pixel off along an axis whose padded length is odd (#1077).
+
+**Results change:** by up to half a pixel where a picture's padded size is odd.
+
 ## 0.10.0
 
 - The named features near the terminator: report.json lists the largest named craters, maria, mountain ranges and valleys that the Sun has just risen or is about to set on (`terminator_features`, from the colongitude and a bundled catalogue of the Moon's larger named features), and with `labels.picture` the finished picture is written again with them named (`final_labels.jpg`). `labels.count` and `labels.sun_max_deg` choose how many and how low the Sun must be (#325).
