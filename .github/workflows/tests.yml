@@ -47,7 +47,8 @@ jobs:
   lint:
     # unused imports and variables, undefined names and likely bugs (_tools/ruff.toml: pyflakes's and bugbear's checks),
     # citations against the reference library (dev/refs.py --check), and versions against changelog fragments
-    # (dev/bump.py --verify), and each tool's lock file against its requirements.txt (dev/locks.py --check); seconds
+    # (dev/bump.py --verify), each tool's lock file against its requirements.txt (dev/locks.py --check), and the oldest
+    # astrocore each tool accepts (dev/core_minimums.py); seconds
     name: lint
     if: github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
@@ -74,6 +75,10 @@ jobs:
         if: github.ref != 'refs/heads/main'
         working-directory: _tools
         run: python dev/bump.py --verify --base "origin/${{ github.base_ref || 'main' }}"
+      - name: The oldest astrocore each tool accepts (dev/core_minimums.py)
+        # what a tool uses of astrocore exists in the version its require() names; reads the history (#1148)
+        working-directory: _tools
+        run: python dev/core_minimums.py
       - name: Lock files (dev/locks.py --check)
         # each tool's requirements.lock pins what its requirements.txt asks for (#240): setup installs from it
         working-directory: _tools
