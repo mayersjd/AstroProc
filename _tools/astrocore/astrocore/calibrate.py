@@ -369,9 +369,6 @@ def fix_hot(img: np.ndarray, hot: np.ndarray, cfa) -> np.ndarray:
     return img
 
 
-fix_bad = fix_hot
-
-
 # --------------------------------------------------------------------------- bad pixels (#205)
 
 BAD_MAP_DIR = "bad_pixel_maps"

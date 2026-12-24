@@ -20,7 +20,6 @@ class Detection:
     diameter: float = 0.0    # equivalent-area diameter, px
     snr: float = 0.0
     level: float = 0.0       # median brightness of the planet, raw units above background
-    background: float = 0.0
     saturated: float = 0.0   # fraction of planet pixels at full scale
 
 
@@ -56,7 +55,7 @@ def detect(frame, bayer=None, max_value=65535, min_diameter=12, rel_threshold=0.
     peak = float(sm.max())
     snr = peak / noise
     if snr < 5:
-        return Detection(False, snr=snr, background=bg)
+        return Detection(False, snr=snr)
     lum = flat + bg
     sm = sm + bg
     # brightest *extended* point (heavier blur so hot pixels / cosmic hits cannot win)
@@ -77,23 +76,23 @@ def detect(frame, bayer=None, max_value=65535, min_diameter=12, rel_threshold=0.
         if area <= 8 * max(core, 1):
             break
     if best == 0:
-        return Detection(False, snr=snr, background=bg)
+        return Detection(False, snr=snr)
     x, y, w, h, area = stats[best]
     comp = lab[y:y + h, x:x + w] == best
     patch = np.clip(lum[y:y + h, x:x + w] - bg, 0, None) * comp
     tot = patch.sum()
     if tot <= 0:
-        return Detection(False, snr=snr, background=bg)
+        return Detection(False, snr=snr)
     yy, xx = np.mgrid[0:h, 0:w]
     cx = (float((patch * xx).sum() / tot) + x + 0.5) * s - 0.5
     cy = (float((patch * yy).sum() / tot) + y + 0.5) * s - 0.5
     diam = 2.0 * np.sqrt(area / np.pi) * s
     if diam < min_diameter:
-        return Detection(False, snr=snr, background=bg, diameter=diam)
+        return Detection(False, snr=snr, diameter=diam)
     vals = lum[y:y + h, x:x + w][comp]
     sat_level = 0.985 * max_value
     sat = float((vals >= sat_level).mean()) if bayer is None else _cfa_saturation(frame, x, y, w, h, s, sat_level)
-    return Detection(True, cx, cy, w * s, h * s, diam, snr, float(np.median(vals) - bg), bg, sat)
+    return Detection(True, cx, cy, w * s, h * s, diam, snr, float(np.median(vals) - bg), sat)
 
 
 def _cfa_saturation(frame, x, y, w, h, s, sat_level):

@@ -31,7 +31,6 @@ import numpy as np
 
 SIGNATURE = b"XISF0100"
 NS = "http://www.pixinsight.com/xisf"
-EXTS = {".xisf"}
 HEADER_MAX = 64 << 20                     # a header longer than this is not a real XISF header
 
 _SAMPLE = {"UInt8": "u1", "UInt16": "u2", "UInt32": "u4", "Float32": "f4", "Float64": "f8"}

@@ -80,7 +80,7 @@ def available_ram() -> float | None:
     """Memory the system can give without swapping, bytes (None if unknown)."""
     try:
         if sys.platform.startswith("linux"):
-            with open("/proc/meminfo") as fh:
+            with open("/proc/meminfo", encoding="ascii") as fh:
                 for line in fh:
                     if line.startswith("MemAvailable:"):
                         return float(line.split()[1]) * 1024

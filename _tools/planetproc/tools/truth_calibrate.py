@@ -216,7 +216,7 @@ def main(argv=None):
         p.add_argument("--out", default="measured.json")
         a = p.parse_args(argv[1:])
         m = measure(a.capture, a.planet, a.time)
-        Path(a.out).write_text(json.dumps(m, indent=1, default=float))
+        Path(a.out).write_text(json.dumps(m, indent=1, default=float), encoding="utf-8")
         print(json.dumps(m, default=float))
         return
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])

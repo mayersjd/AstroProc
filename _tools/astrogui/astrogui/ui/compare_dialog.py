@@ -144,7 +144,6 @@ class CompareDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
-        self.result_data: dict | None = None
         self.set_mode("Slider")
         self.show_runs(tools_dir, run_a, run_b)
 
@@ -268,7 +267,6 @@ class CompareDialog(QDialog):
             self.note.setText(f"Can't compare settings here: {e}. Update the tools, then try again.")
             self.table.hide()
             return
-        self.result_data = res
         diff = res["differences"]
         if not res["a"] and not res["b"]:
             self.settings_head.setText("")

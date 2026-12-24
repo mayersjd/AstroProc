@@ -220,10 +220,6 @@ class Tool:
         return {f: k for f, k in flags.items() if isinstance(f, str) and k in keys}
 
     @property
-    def exit_codes(self) -> dict[str, str]:
-        return dict((self.info or {}).get("exit_codes") or {})
-
-    @property
     def stage_commands(self) -> list[str]:
         return [s for s in self.stages if s in self.commands]
 
