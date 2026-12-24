@@ -1,5 +1,24 @@
 # planetproc changelog
 
+## 1.18.0
+
+- **More captures at a time on a computer with little free memory** ([#1081](https://github.com/mayersjd/AstroProc/issues/1081)).
+A first look at a few frames of each capture tells how large its planet is, and the memory is planned for that. Before,
+every capture was planned as if its planet filled 1,200 pixels, 1.3 GB each. A small planet in 4K video is now planned
+at under 400 MB, so with 9 GB free 8 run at a time instead of 4. The captures with the most to read start first. Results
+are unchanged.
+- **Phone and camera videos are read faster** ([#1082](https://github.com/mayersjd/AstroProc/issues/1082)), which is most of
+such a capture's time: they are decoded on up to 8 threads, and of a video taken with the phone or camera held upright
+only the parts around the planet are turned, not every whole frame. Results are unchanged.
+
+## 1.17.0
+
+- **Derotated results for shorter nights** ([#1059](https://github.com/mayersjd/AstroProc/issues/1059)): when the planet's
+rotation makes a night's combined result leave a tenth or more of its captures' good frames out, the captures are now also
+derotated to one time and combined, each weighted by its noise. Before, that needed a turn of more than one blur.
+A timelapse needs at least three frames. **Results change:** such nights get one more result, `combined_..._derotated`;
+where there already was one, it is made from the captures instead of the combined result. Run again from the process stage.
+
 ## 1.16.0
 
 - **A capture's "gear" in `report.json` and `session.json` has one layout shared by every tool** ([#335](https://github.com/mayersjd/AstroProc/issues/335)):

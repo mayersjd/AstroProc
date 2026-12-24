@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import contextlib
 import os
-from concurrent.futures import ProcessPoolExecutor
+import sys
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from multiprocessing import context as _context
+import threading as _threading
 
 THREADS = 2                      # the threads OpenCV gets in each worker of a step that uses many workers. The same on
                                  # every computer: cv2's linear warp rounds by how many threads share the picture
@@ -77,6 +79,46 @@ def step_back() -> None:
             k.SetPriorityClass(k.GetCurrentProcess(), 0x00004000)        # BELOW_NORMAL_PRIORITY_CLASS
         else:
             os.nice(max(0, 5 - os.nice(0)))
+
+
+class _Threads(ThreadPoolExecutor):
+    at_once = 1                  # how many threads there are
+
+
+def threads(n: int) -> _Threads:
+    """A pool of `n` threads of this process, below normal priority like the worker processes: for work whose
+    results are too large to send between processes. numpy and OpenCV let other threads run while they compute."""
+    pool = _Threads(max_workers=max(1, n), initializer=_step_back_thread)
+    pool.at_once = max(1, n)
+    return pool
+
+
+def _step_back_thread() -> None:
+    """Put the calling thread alone below normal priority. Never fails; on macOS, where a thread can't be told
+    apart from its process this way, it does nothing."""
+    with contextlib.suppress(Exception):
+        if os.name == "nt":
+            import ctypes
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.GetCurrentThread.restype = ctypes.c_void_p
+            k.SetThreadPriority.argtypes = (ctypes.c_void_p, ctypes.c_int)
+            k.SetThreadPriority(k.GetCurrentThread(), -1)                # THREAD_PRIORITY_BELOW_NORMAL
+        elif sys.platform.startswith("linux"):
+            me = _threading.get_native_id()                              # on Linux a thread has its own niceness
+            os.setpriority(os.PRIO_PROCESS, me, max(5, os.getpriority(os.PRIO_PROCESS, me)))
+
+
+@contextlib.contextmanager
+def one_cv_thread():
+    """OpenCV works on one thread meanwhile, in the whole process: for several pictures at a time, a thread
+    each. Its linear warp then also gives the same last digits on every computer."""
+    import cv2
+    before = cv2.getNumThreads()
+    cv2.setNumThreads(1)
+    try:
+        yield
+    finally:
+        cv2.setNumThreads(before)
 
 
 def _init(setup: tuple = (), initializer=None, initargs: tuple = (), threads: int | None = None) -> None:

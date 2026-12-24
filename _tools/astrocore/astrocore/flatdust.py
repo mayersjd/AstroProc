@@ -159,13 +159,14 @@ def _fill(flat: np.ndarray, rel: np.ndarray, spots: list[dict], k: int) -> np.nd
     return out
 
 
-def repair(flat: np.ndarray, paths: list[str], calib_fn, read) -> tuple[np.ndarray | None, dict]:
+def repair(flat: np.ndarray, paths: list[str], calib_fn, read,
+           shadows: tuple | None = None) -> tuple[np.ndarray | None, dict]:
     """The flat without the dust that the lights don't have, or None when nothing was filled in, and what was
     found: {"spots", "filled", "kept", "unsure", "lights", "list": [{"where", "x", "y", "across_px", "depth",
     "share", "error", "filled"}], "why"}. paths: the group's lights; calib_fn(mosaic, meta): the light calibrated
-    without a flat; read(path): (mosaic, meta)."""
+    without a flat; read(path): (mosaic, meta). shadows: flat_shadows(flat), when it is known already."""
     info: dict = {"spots": 0, "filled": 0, "kept": 0, "unsure": 0, "lights": 0, "list": []}
-    spots, smooth, ok = flat_shadows(flat)
+    spots, smooth, ok = flat_shadows(flat) if shadows is None else shadows
     info["spots"] = len(spots)
     if not spots:
         return None, {**info, "why": "the flat has no dust"}
