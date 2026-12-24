@@ -935,7 +935,7 @@ class ElidedLabel(QLabel):
 
     def _elide(self) -> None:
         flat = self._flat()
-        w = self.width()
+        w = self.contentsRect().width()        # without the space set aside at the sides
         shown = flat
         if w > 0:
             shown = self.fontMetrics().elidedText(flat, self._mode, max(w - 2, 0))
@@ -953,7 +953,8 @@ class ElidedLabel(QLabel):
         self._elide()
 
     def sizeHint(self) -> QSize:                 # noqa: N802
-        w = self.fontMetrics().horizontalAdvance(self._flat()) + 2 * self.margin() + 4
+        sides = self.contentsMargins().left() + self.contentsMargins().right()
+        w = self.fontMetrics().horizontalAdvance(self._flat()) + 2 * self.margin() + sides + 4
         if self._cap:
             w = min(w, self._cap)
         return QSize(max(w, self._min_w), super().sizeHint().height())
