@@ -1,4 +1,4 @@
-"""solarproc - automated processing of the Sun in white light.
+"""solarproc - automated processing of the Sun in white light, H-alpha or Ca-K.
 
 Stages: scan (catalogue every Sun capture: videos, raw/FITS/image bursts, calibration) -> process
 (per capture: darks and flats, lucky-imaging stack of the whole disc or a close-up, sharpening, limb
