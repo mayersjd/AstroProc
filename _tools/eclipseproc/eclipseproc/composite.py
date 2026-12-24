@@ -768,6 +768,24 @@ def _clock_offset(lc, cam_mid, etype, mid_note, cs):
     return offset, clock_note, clock_span
 
 
+def contact_clock(rows: list[dict], settings: dict) -> dt.timedelta | None:
+    """How far the camera's clock is ahead of local time (its whole-hour zone kept), from the middle of the
+    totality frames against mid-totality at the site: for the HDR stage's pictures, which are made before the
+    composite refines the same clock from the partial phases (#1071). None without a site, or at one where the
+    eclipse wasn't total."""
+    from .gearcheck import _site
+    site, totality = _site(settings), _timed([dict(r) for r in rows], "totality")
+    if not site or len(totality) < 2:
+        return None
+    quiet = Reporter("eclipseproc", stream_human=io.StringIO())
+    cam_mid, note = _eclipse_middle("total", None, totality, [])
+    site, lc, _contacts, _ignored = _site_circumstances(site, cam_mid, totality, "total", quiet)
+    if not site or not lc["C2"] or not lc["C3"]:
+        return None
+    offset, _note, _span = _clock_offset(lc, cam_mid, "total", note, settings["composite"])
+    return None if offset is None else offset - dt.timedelta(hours=round(offset.total_seconds() / 3600))
+
+
 def _camera_clock(site, lc, cam_mid, etype, mid_note, cs, rep):
     """(site, offset, clock note, clock span); the site is dropped when the clock can't be set from it."""
     if not site:

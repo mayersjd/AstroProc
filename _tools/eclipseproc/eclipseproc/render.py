@@ -14,6 +14,7 @@ Moon
 """
 from __future__ import annotations
 
+import datetime as dt
 import math
 from pathlib import Path
 
@@ -970,6 +971,16 @@ def _contact_tile(row: dict, src: dict, wb: np.ndarray, at, r: float) -> np.ndar
     return tile
 
 
+def _tile_time(row: dict, clock) -> str:
+    """The time written on a contact tile: the camera's, less what its clock was ahead of local time when that is
+    known (clock, a timedelta; composite.contact_clock), so that it agrees with the composite and the videos."""
+    ts = row.get("timestamp", "")
+    try:
+        return (dt.datetime.fromisoformat(ts) - (clock or dt.timedelta(0))).strftime("%H:%M:%S")
+    except (TypeError, ValueError):
+        return ts[11:19]
+
+
 def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: float, rep) -> dict:
     """The contact pictures: each run's frames side by side, and its sharpest alone."""
     from .hdr import _f
@@ -989,7 +1000,7 @@ def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: f
             if sharp > best_sharp:
                 best, best_sharp = tile, sharp
             th8 = (np.clip(cv2.resize(tile, (320, 320), interpolation=cv2.INTER_AREA), 0, 1) * 255).astype(np.uint8)
-            cv2.putText(th8, row.get("timestamp", "")[11:19], (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            cv2.putText(th8, _tile_time(row, src.get("clock")), (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
             tiles.append(th8.astype(np.float32) / 255)
         files = []
         if hs["outputs"]["tiff16"]:
