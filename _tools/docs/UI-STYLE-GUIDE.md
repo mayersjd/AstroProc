@@ -35,11 +35,10 @@ come from the app icon.
 | Base: fields, lists, tables | `#1E2127` | palette `Base` |
 | Window and alternate rows | `#262A32` | palette `Window`, `AlternateBase` |
 | Buttons, tooltips | `#30353E` | palette `Button`, `ToolTipBase` |
-| Group box and toolbar borders | `#454B55` | stylesheet |
-| Tooltip border, toolbar hover border | `#50565F` | stylesheet |
-| Toolbar button hover | `#3A4150` | stylesheet |
+| Group box borders | `#454B55` | stylesheet |
+| Tooltip border | `#50565F` | stylesheet |
 | Text | `#DEE2E8` | palette `Text`, `WindowText`, `ButtonText` |
-| Muted text: hints, sub-lines, empty views | `#9AA5B1` | `QLabel#muted`, `#subtitle`, `#empty` |
+| Muted text: hints, sub-lines, empty views | `#9AA5B1` | `QLabel#muted`, `#empty` |
 | Disabled text | `#787D85` | palette, `Disabled` group |
 | Placeholder text | `#828892` | palette `PlaceholderText` |
 
@@ -275,7 +274,7 @@ can't be drawn, and the caller keeps its text.
 | --- | --- | --- | --- | --- |
 | App icon | `astrogui/icons` ([README](../astrogui/icons/README.md)) | 256 (macOS: 1024 tile) | window, About (96 px) | `look.app_icon()` |
 | Tool badges | `ui/art/tools` | 256 | tool list and Run title 32 px, Help list, Planner tabs | `look.tool_icon(tool)` |
-| Line icons | `ui/art/ui` | 24 | toolbar 18 px, tabs and buttons 16 px | `look.icon(name)` |
+| Line icons | `ui/art/ui` | 24 | tabs and buttons 16 px | `look.icon(name)` |
 | Status dots | `ui/art/status` | 24 | Queue list, status lines 14 px | `look.status_icon(status)` |
 | Empty view | `ui/art/empty.svg` | 96 | empty lists 64 px | `EmptyOverlay` |
 

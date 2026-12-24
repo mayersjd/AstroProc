@@ -600,13 +600,8 @@ def apply_dark_theme(app: QApplication) -> None:
         QLabel#muted { color: #9aa5b1; }
         QLabel#errortext { color: #ff8a80; }
         QLabel#title { font-size: 15pt; font-weight: bold; }
-        QLabel#subtitle { color: #9aa5b1; }
         QLabel#empty { color: #9aa5b1; padding: 18px; }
         QWidget#emptyoverlay QLabel { color: #9aa5b1; background: transparent; }
-        QToolBar { spacing: 2px; padding: 2px; border-bottom: 1px solid #454b55; }
-        QToolBar QToolButton { padding: 3px 8px; border: 1px solid transparent; border-radius: 3px; }
-        QToolBar QToolButton:hover { background: #3a4150; border-color: #50565f; }
-        QToolBar QToolButton:pressed { background: #4f5bc4; }
     """)
 
 
