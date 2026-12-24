@@ -318,3 +318,24 @@ def test_capture_run_folders(tmp_path):
                                 ["process"])
     d = json.loads(p.read_text())
     assert d["target"] == "Sun" and d["base"] == str(base) and d["stages_run"] == ["process"]
+
+
+def test_whole_disc_and_closeup_stack_drizzled(tmp_path):
+    """stack.drizzle above 1 on a whole disc and on a close-up (#988): the crop's mask is brought to
+    the drizzled stack's size before the noise floor weighs it."""
+    truth = synthetic.sun(280, 340, 160, 140, 100, seed=1)
+    frames, _b, _s = synthetic.capture(truth, 30, seed=2, drift_px=(0.4, -0.1))
+    fs, st = stack.extract_disc(sources.open_source(_ser(tmp_path / "sun.ser", frames)), tmp_path / "work")
+    assert st["status"] == "ok"
+    res, info = stack.stack(fs, dict(SC, drizzle=1.5), log=lambda *a: None)
+    img = res["image"] if res["image"].ndim == 2 else res["image"].mean(2)
+    assert img.shape[0] == pytest.approx(1.5 * fs.size, abs=2), (img.shape, fs.size)
+    f = disks.fit_limb(img)
+    assert f["ok"] and f["r"] == pytest.approx(150, rel=0.02), f
+    if res.get("noise") is not None:
+        assert res["noise"].shape[:2] == img.shape[:2]
+    from test_lucky import _closeup_frames
+    cf, _shifts, _truth = _closeup_frames(warp=2.0)
+    cs = stack.extract_surface(cf, len(cf), tmp_path / "close", max_value=65535)
+    cres, cinfo = stack.stack(cs, dict(SC, drizzle=1.5), log=lambda *a: None)
+    assert cinfo["surface"] and cres["image"].shape[0] == pytest.approx(1.5 * cs.size, abs=2)

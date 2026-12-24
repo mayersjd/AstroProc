@@ -1425,6 +1425,13 @@ def _finish_half(acc: _Acc, num, den):
     return (num / np.maximum(d, 1e-9)).astype(np.float32)
 
 
+def _at_size(mask, shape):
+    """The crop's mask at the stack's size (drizzled stacks are larger): nearest neighbour, same dtype."""
+    if mask is None or mask.shape[:2] == tuple(shape[:2]):
+        return None if mask is None else mask.copy()
+    return cv2.resize(mask.astype(np.uint8), (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST).astype(mask.dtype)
+
+
 def _stack_noise(acc: _Acc, out, n_used, fs, mask, surface):
     """The stack's noise image from its two half-stacks (None for fewer than 6 frames), raised to the
     whole-aligned half-stacks' floor where the alignment points were used, and the fixed pattern added:
@@ -1441,7 +1448,8 @@ def _stack_noise(acc: _Acc, out, n_used, fs, mask, surface):
         # frames aligned whole carry none of it: their half-stacks' difference is a floor
         gnoise = 0.5 * (_finish_half(acc, acc.gnums[0], acc.gdens[0]) - _finish_half(acc, acc.gnums[1], acc.gdens[1]))
         lw = to_lum(out) if out.ndim == 3 else out
-        disc = mask.copy() if (surface or getattr(fs, "disc_radius", None)) else disc_mask(lw, rel=0.12, dilate=0)
+        disc = _at_size(mask, lw.shape) if (surface or getattr(fs, "disc_radius", None)) \
+            else disc_mask(lw, rel=0.12, dilate=0)
         disc = cv2.erode(disc, np.ones((5, 5), np.uint8)) if disc is not None else None
         wgt = cv2.GaussianBlur(disc.astype(np.float32), (0, 0), 3.0) if disc is not None and disc.any() else None
         noise, floor_gain = noise_floor(noise, gnoise, wgt)
