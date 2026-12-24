@@ -39,9 +39,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## The whole suite
 
-- **a sample library that looks like real captures** (#336). The Moon, Jupiter, the Sun and the nebula are
-  drawn realistically, and the library is made on first use. Left: the nebula's stars, real ones from Gaia
-  at their own brightness and colour in place of random ones.
 - **a check that the roadmap is kept up** (#1137). CI fails a pull request that closes an issue still
   listed here.
 - **a printable quick start** (#138). The user guide with pictures of the window, a check that the docs
@@ -172,10 +169,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   project file per target with a goal in hours; progress from what `_processed` holds; astroplan says
   when a target you started comes back into a good window. Hours per filter wait for the tools to read
   the filters.
-- **more rejection methods** (#204). Winsorized sigma clipping (for large stacks) and generalized extreme
-  studentized deviate (ESD, for small ones), picked by frame count when `stack.rejection` is `auto`. The
-  stacks use leave-one-out sigma clipping with Student-t limits today. In PixInsight, Siril and
-  DeepSkyStacker. Linear-fit clipping, in the first plan, is left out.
 - **idea (tier 2, effort M): the lens's distortion in the plate solve.** Fit a SIP polynomial to the
   plate solve and write it with the WCS in the FITS output, for *fields and focal lengths combined* (one
   scale and mosaic) above, where panels share few stars. Aligning frames and nights already follows the
@@ -193,9 +186,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   a survey image of the same field (hips2fits, which astroplan already uses), so an extended nebula
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with
   its MARS survey data. Optional and cached; offline, the polynomial fit stays.
-- **more stretches** (#206). A generalized hyperbolic stretch (GHS) and a plain arcsinh curve that keeps
-  colour ratios, as choices beside today's natural curve (an arcsinh with the sky darkened), with the report
-  naming the parameters. In Siril, PixInsight and Seti Astro Suite.
 - **idea (tier 2, effort M): a noise map steering the noise reduction.** Two half-stacks give a noise
   map of the result (planetproc already does this); the finish then removes noise only where the signal
   is weak, after the stretch and local contrast have changed it. Today the finish follows the sky's noise
@@ -277,11 +267,8 @@ serve as regression data for telling a comet from a star.
 The 2024-04-08 total eclipse is the real-data check; lunar, annular and partial-only eclipses are
 synthetic only so far.
 
-- **more input formats** (#34). CR3, NEF and ARW raws checked on real frames (the reader recognises them); JPEG/TIFF-only sets; FITS from mono astro
-  cameras (often with a solar filter).
-- **short lenses and small discs** (#318) (the Sun and Moon only tens of pixels across). The phase composite,
-  the HDR corona and the timelapse work with the Sun 60 px across. Left: an annular eclipse at that size,
-  where the ring is about 2 px wide and the scale, the contact times and the camera angle all come out wrong.
+- **more input formats** (#34). JPEG, TIFF and PNG-only sets and FITS or XISF frames from an astronomy camera
+  are read, checked on synthetic frames. Left: each of those, and CR3, NEF and ARW raws, tried on real frames.
 - **Later, for finished features:** the rest of its calibration on astrocore (masters per ISO, its own
   calibrator) and its session finding (eclipse-specific); the real-time video's Moon and beads for lunar
   eclipses' and short lenses' timelapses.
@@ -298,9 +285,9 @@ synthetic only so far.
 The Sun through any solar filter, full disc or close-up, results in `_processed\Sun\<date>\…`. Checked
 on synthetic captures only so far.
 
-- **H-alpha and Ca-K** (#36). Separate stretches for the disc and the prominences (a limb mask, the
-  prominence layer from the same stack or a second, longer capture), colourised (or not) and an inverted
-  view; uneven H-alpha fields (the etalon's sweet spot) corrected with the flats.
+- **H-alpha and Ca-K** (#36). The disc and the prominences are stretched apart, coloured or grey, with an
+  inverted view and flats for an etalon's uneven field, checked on synthetic captures. Left: a check on a
+  real capture, and taking the prominences from a separate, longer capture.
 - **Later:** the Moon's disc masked on close-ups too when eclipse frames are processed.
 
 ## lunarproc
@@ -308,8 +295,6 @@ on synthetic captures only so far.
 The Moon, any phase, full disc or close-up, results in `_processed\Moon\<date>\…`. Checked on synthetic
 captures only so far.
 
-- **labels** (#325). The named features near the terminator from a small bundled catalogue, and an
-  optional labelled picture (the report gives the colongitude and libration to place them).
 - **idea (tier 3, effort M): a lunation sequence.** Captures from several nights aligned for libration and shown as the
   phases across a month.
 - **idea (tier 2, effort M): planning in astroplan.** When a chosen feature is on the terminator (colongitude), and the best
