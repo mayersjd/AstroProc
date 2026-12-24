@@ -492,11 +492,13 @@ contact changes from frame to frame, and the beads would blur.
 For each contact, one photograph's ring is laid on the HDR corona [[97](#ref-eclipseproc-diamond)]. The photograph is the one whose
 blown-out part is nearest 0.12 of the Moon's radius; with none between 0.02 and 0.45 there is no picture. It is placed by
 its Moon and turned by the field's rotation, and the black Moon stands where it was at that moment. Its brightness
-comes from the exposure run nearest in time. The ring's glare fades out within 0.4 to 1.3 Moon radii of the bead,
-further for a larger ring, and beyond that the corona is the natural look's.
+comes from the exposure run nearest in time. The ring's glare is held back: it is divided by (1 + d / 0.15)^1.5 at d Moon
+radii from the bead, and on the corona it fades out within 0.4 to 1.3 Moon radii, further for a larger ring. Beyond that
+the corona is the natural look's.
 
 **Why.** An exposure short enough to keep the ring small shows little of the corona, and the glare of a large ring is
-brighter than the corona everywhere, which hides it. The picture joins photographs taken at different moments, so
+brighter than the corona everywhere, which hides it. Kept at its full strength near the bead, the glare is past the
+picture's white and shows as an even disc instead of a glow. The picture joins photographs taken at different moments, so
 `diamond_ring.md` beside it names them. Drawing a ring where none was photographed would be simpler to make look good, but
 would show something nobody recorded. In the test the bead is within 0.3° and 1 px of its true place, and the corona away
 from it within 2 % of the natural look [[98](#ref-eclipseproc-diamond_check)]; through the whole HDR stage the bead is within 3 %
