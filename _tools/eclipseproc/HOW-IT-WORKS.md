@@ -444,7 +444,7 @@ keep more fine detail at the same noise but cost much more computation on a 20-m
    interpolation and sub-pixel shift. An allowance is added near the Moon for small brightness mismatches between
    exposures; its size is a choice.
 3. Each band keeps, place by place, the part of its variance above the noise, a Wiener filter [[89](#ref-gonzalez2018-wiener)].
-   The noise is counted 1.6 times over, a choice that leaves fewer false details at the cost of the faintest real ones.
+   The noise is counted 1.4 times over, a choice that leaves fewer false details at the cost of the faintest real ones.
 4. The bands are brought to one contrast at each distance, partly place by place, so a prominence doesn't burn out.
 
 **Why.** The gentle enhanced look raises each size of detail by one recipe, so where the photographs recorded nothing at
@@ -880,10 +880,10 @@ Taking the limb at the half-way level makes the measurement independent of the e
 84. <a id="ref-eclipseproc-render-reject_dark_specks"></a>Code: [`eclipseproc/render.py, reject_dark_specks and denoise_log`](https://github.com/mayersjd/AstroProc/blob/b7ba85e779a3ab7565b71f523e1d55db17eb806e/_tools/eclipseproc/eclipseproc/render.py#L450-L489), [`their use in look_enhanced`](https://github.com/mayersjd/AstroProc/blob/b7ba85e779a3ab7565b71f523e1d55db17eb806e/_tools/eclipseproc/eclipseproc/render.py#L507) and [`in render_all`](https://github.com/mayersjd/AstroProc/blob/b7ba85e779a3ab7565b71f523e1d55db17eb806e/_tools/eclipseproc/eclipseproc/render.py#L824).
 85. <a id="ref-eclipseproc-render_check-check_enhanced_noise"></a>Test: [`eclipseproc/tests/render_check.py, check_enhanced_noise`](https://github.com/mayersjd/AstroProc/blob/b7ba85e779a3ab7565b71f523e1d55db17eb806e/_tools/eclipseproc/tests/render_check.py#L92-L130).
 86. <a id="ref-buades2005"></a>A. Buades, B. Coll and J.-M. Morel (2005), "A review of image denoising algorithms, with a new one", *Multiscale Modeling & Simulation* 4(2), 490-530, [doi:10.1137/040616024](https://doi.org/10.1137/040616024).
-87. <a id="ref-eclipseproc-streamers"></a>Code: [`eclipseproc/streamers.py`](https://github.com/mayersjd/AstroProc/blob/1a0886e17de8b1ffcfededc37c70a03cd420b7bf/_tools/eclipseproc/eclipseproc/streamers.py).
+87. <a id="ref-eclipseproc-streamers"></a>Code: [`eclipseproc/streamers.py`](https://github.com/mayersjd/AstroProc/blob/035e2fb60d4749ea8ba2d6f028b601925c19491e/_tools/eclipseproc/eclipseproc/streamers.py).
 88. <a id="ref-starck2006"></a>J.-L. Starck and F. Murtagh (2006), *Astronomical Image and Data Analysis*, 2nd edition, Springer, [doi:10.1007/978-3-540-33025-7](https://doi.org/10.1007/978-3-540-33025-7): the à trous wavelet transform and noise filtering.
 89. <a id="ref-gonzalez2018-wiener"></a>R. C. Gonzalez and R. E. Woods (2018), *Digital Image Processing*, 4th edition, Pearson: chapter 5, minimum mean square error (Wiener) filtering.
-90. <a id="ref-eclipseproc-streamers_check"></a>Test: [`eclipseproc/tests/streamers_check.py`](https://github.com/mayersjd/AstroProc/blob/1a0886e17de8b1ffcfededc37c70a03cd420b7bf/_tools/eclipseproc/tests/streamers_check.py).
+90. <a id="ref-eclipseproc-streamers_check"></a>Test: [`eclipseproc/tests/streamers_check.py`](https://github.com/mayersjd/AstroProc/blob/035e2fb60d4749ea8ba2d6f028b601925c19491e/_tools/eclipseproc/tests/streamers_check.py).
 91. <a id="ref-eclipseproc-render_check-check_edge_fade"></a>Test: [`eclipseproc/tests/render_check.py, check_edge_fade`](https://github.com/mayersjd/AstroProc/blob/b7ba85e779a3ab7565b71f523e1d55db17eb806e/_tools/eclipseproc/tests/render_check.py#L58-L89).
 92. <a id="ref-eclipseproc-render_check-check_edge_circle"></a>Test: [`eclipseproc/tests/render_check.py, check_edge_circle`](https://github.com/mayersjd/AstroProc/blob/ec63cddcb042ed3dbb480376dd9070e73c072fb2/_tools/eclipseproc/tests/render_check.py#L92).
 93. <a id="ref-eclipseproc-render-disk_radius"></a>Code: [`eclipseproc/render.py, disk_radius`](https://github.com/mayersjd/AstroProc/blob/b7ba85e779a3ab7565b71f523e1d55db17eb806e/_tools/eclipseproc/eclipseproc/render.py#L550-L590) and [`its use in render_all`](https://github.com/mayersjd/AstroProc/blob/b7ba85e779a3ab7565b71f523e1d55db17eb806e/_tools/eclipseproc/eclipseproc/render.py#L834-L836).
