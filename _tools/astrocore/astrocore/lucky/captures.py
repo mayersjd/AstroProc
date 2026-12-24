@@ -163,9 +163,9 @@ def _sources():
     return sources
 
 
-def _file_time(p: Path, kind: str):
+def _file_time(p: Path, kind: str, exif: dict | None = None):
     """A still file's time (UNIX seconds, UTC): FITS DATE-OBS, else EXIF (camera clock, this
-    computer's zone), else the filename, else the file's date."""
+    computer's zone), else the filename, else the file's date. exif: its EXIF data, when already read."""
     S = _sources()
     try:
         if kind == "fits":
@@ -176,7 +176,7 @@ def _file_time(p: Path, kind: str):
             from .. import frames as F
             from .. import readers
             readers.install()
-            ex = F.read_exif(p) or {}
+            ex = exif or F.read_exif(p) or {}
             if ex.get("timestamp") and ex.get("timestamp_from") != "file date":
                 t = S.local_time_to_unix(ex["timestamp"])
                 if t is not None:
@@ -340,9 +340,12 @@ def _bursts(items: list[tuple], gap_s: float) -> list[list[tuple]]:
     return groups
 
 
-def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S) -> tuple[list[dict], list[dict]]:
+def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S,
+                 layouts: dict | None = None) -> tuple[list[dict], list[dict]]:
     """A folder's still files grouped into captures: (groups, ignored). Each group is a dict with
-    "files", "times", "meta" (the first file's), "family"; a FITS cube is a group of its own."""
+    "files", "times", "meta" (the first file's), "family"; a FITS cube is a group of its own.
+    layouts: for calibration frames, of which a library can hold thousands: a dict to share between folders, so
+    that one camera raw file of each camera and size is decoded, not every one (sources.RawSource)."""
     S = _sources()
     items, ignored, cubes = [], [], []
     for n in names:
@@ -351,7 +354,7 @@ def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S) -> tuple[list[
         if fam is None or PROCESSED_NAME.search(n):
             continue
         try:
-            src = S.open_source([p])
+            src = S.RawSource([p], layouts=layouts) if fam == "raw" else S.open_source([p])
             meta = _meta_of(src)
             n_frames = src.n_frames
             src.close()
@@ -360,7 +363,7 @@ def still_groups(folder: Path, names, gap_s: float = BURST_GAP_S) -> tuple[list[
             continue
         if fam == "images":
             meta.update(exif_meta(p))
-        t = _file_time(p, fam)
+        t = _file_time(p, fam, src.exif(p) if fam == "raw" else None)
         if fam == "fits" and n_frames > 1:
             cubes.append({"files": [str(p)], "times": [t], "meta": meta, "family": fam, "cube": True})
             continue
@@ -469,6 +472,7 @@ class _Catalogue:
         self.root, self.out_root, self.total = root, out_root, total
         self.log, self.progress = log, progress
         self.captures, self.calibration, self.ignored = [], [], []
+        self.layouts: dict = {}          # the calibration raws' cameras and sizes met so far (still_groups)
         self.done = 0
 
     def add(self, rec, rel, stem, target, is_cal_root):
@@ -494,7 +498,8 @@ class _Catalogue:
             self.add(rec, rel, p.stem, target, is_cal_root)
 
     def read_stills(self, folder, names, rel, target, is_cal_root, burst_gap_s, min_burst, singles):
-        groups, bad = still_groups(folder, names, burst_gap_s)
+        is_cal = is_cal_root or cal_type_of(rel.parts) is not None
+        groups, bad = still_groups(folder, names, burst_gap_s, self.layouts if is_cal else None)
         self.ignored += bad
         self.done += sum(len(g["files"]) for g in groups)
         if self.progress and groups:
