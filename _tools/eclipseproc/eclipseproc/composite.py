@@ -215,93 +215,120 @@ def _stack_phase(args) -> dict:
     drawn crescent of its own moment instead (_sun_in_frame).
     Each frame is scaled to the first one's brightness (haze changes).
     """
-    from .hdr import load_calibrated
     idx, rows, cal, r_sun, moon_ratio, half, *more = args
     moons = more[0] if more and more[0] else [None] * len(rows)
     ref, num, den = None, None, None
     used, times, notes, moon_w = [], [], [], []
-    f_ds = 4
     for row, moon in zip(rows, moons, strict=True):
-        try:
-            img, bad, meta = load_calibrated(row["path"], int(row["iso"]), float(row["exposure_s"]), cal)
-        except Exception as e:  # noqa: BLE001 - an unreadable frame is skipped
-            notes.append(f"{Path(row['path']).name}: read error {e}")
+        name = Path(row["path"]).name
+        fr, why = _phase_frame(row, cal)
+        if fr is None:
+            notes.append(f"{name}: {why}")
             continue
-        rgb = (im.superpixel_rgb(img, meta["cfa"]) / max(float(row["exposure_s"]), 1e-9)).astype(np.float32)
-        good = (~im.mask_to_rgb_grid(bad, full=False)[:rgb.shape[0], :rgb.shape[1]]).astype(np.float32)
-        lum = im.luminance(rgb)
-        h, w = lum.shape
-        sm = cv2.resize(cv2.GaussianBlur(lum, (0, 0), 3.0), (w // f_ds, h // f_ds), interpolation=cv2.INTER_AREA)
-        sm = sm - float(np.median(sm))
-        lvl = float(np.percentile(sm, 99.5))
-        if lvl <= 0:
-            notes.append(f"{Path(row['path']).name}: no signal")
-            continue
-        sun = _sun_in_frame(lum, r_sun, moon) if moon is not None else None
+        sun = _sun_in_frame(fr["lum"], r_sun, moon) if moon is not None else None
+        h, w = fr["lum"].shape
         if ref is None:
             if moon is not None and sun is None:
-                notes.append(f"{Path(row['path']).name}: the Sun not found; skipped")
+                notes.append(f"{name}: the Sun not found; skipped")
                 continue
-            win = cv2.createHanningWindow((sm.shape[1], sm.shape[0]), cv2.CV_32F)
-            ref = {"sm": (sm * win).astype(np.float32), "lvl": lvl, "win": win, "shape": (h, w), "sun": sun}
+            win = cv2.createHanningWindow((fr["small"].shape[1], fr["small"].shape[0]), cv2.CV_32F)
+            ref = {"sm": (fr["small"] * win).astype(np.float32), "lvl": fr["level"], "win": win, "shape": (h, w),
+                   "sun": sun}
+            num, den = np.zeros((h, w, 3), np.float32), np.zeros((h, w), np.float32)
             dx = dy = 0.0
+        elif (h, w) != ref["shape"]:
+            continue
         else:
-            if (h, w) != ref["shape"]:
-                continue
-            if moon is not None:
-                resp = 0.0 if sun is None else 1.0
-                dx, dy = (0.0, 0.0) if sun is None else (sun[0] - ref["sun"][0], sun[1] - ref["sun"][1])
-            else:
-                (dx, dy), resp = phase_correlate(ref["sm"], (sm * ref["win"]).astype(np.float32))
-                dx, dy = dx * f_ds, dy * f_ds
+            dx, dy, resp = _frame_shift(ref, fr, moon, sun)
             if resp < 0.05:
-                notes.append(f"{Path(row['path']).name}: alignment uncertain ({resp:.2f}); skipped")
+                notes.append(f"{name}: alignment uncertain ({resp:.2f}); skipped")
                 continue
-        sc = float(np.clip(lvl / ref["lvl"], 0.2, 5.0))
+        sc = float(np.clip(fr["level"] / ref["lvl"], 0.2, 5.0))
         m = np.array([[1, 0, dx], [0, 1, dy]], np.float32)       # reference coords -> this frame
         flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
-        rw = cv2.warpAffine(rgb, m, (w, h), flags=flags)
-        gw = cv2.warpAffine(good, m, (w, h), flags=flags) > 0.999
+        rw = cv2.warpAffine(fr["rgb"], m, (w, h), flags=flags)
+        gw = cv2.warpAffine(fr["good"], m, (w, h), flags=flags) > 0.999
         wt = float(row["exposure_s"]) / sc * gw                  # weight ~ signal (exposure, haze)
-        if num is None:
-            num = np.zeros((h, w, 3), np.float32)
-            den = np.zeros((h, w), np.float32)
         num += wt[..., None] * rw / sc
         den += wt
-        used.append(Path(row["path"]).name)
+        used.append(name)
         times.append(row["_cam"])
         moon_w.append((moon, float(row["exposure_s"]) / sc))
     if not used:
         return {"idx": idx, "ok": False, "notes": notes}
     full = np.where(den[..., None] > 0, num / np.maximum(den, 1e-12)[..., None], 0).astype(np.float32)
     del num, den
-    lum = im.luminance(full)
+    f = _fit_stack(im.luminance(full), r_sun, moon_ratio)
+    if not f["ok"]:
+        return {"idx": idx, "ok": False, "notes": notes + [f"stack: {f.get('reason')}"], "frames": used}
+    stack = _crop_on_sun(full, f, half)
+    if f.get("moon") is not None and moon_w[0][0] is not None:
+        _refine_moon(im.luminance(stack), f, moon_w)
+        stack = _uncover(stack, f, moon_w)
+    return {"idx": idx, "ok": True, "stack": stack, "fit": f, "frames": used,
+            "cam_time": min(times) + (max(times) - min(times)) / 2, "notes": notes}
+
+
+ALIGN_DS = 4               # frames are lined up on pictures this many times smaller
+
+
+def _phase_frame(row: dict, cal) -> tuple[dict | None, str]:
+    """One frame of a phase for _stack_phase: its picture (per second of exposure), where its pixels are good, its
+    luminance, a smoothed small copy to line it up by and its brightness; or (None, why it is left out)."""
+    from .hdr import load_calibrated
+    try:
+        img, bad, meta = load_calibrated(row["path"], int(row["iso"]), float(row["exposure_s"]), cal)
+    except Exception as e:  # noqa: BLE001 - an unreadable frame is skipped
+        return None, f"read error {e}"
+    rgb = (im.superpixel_rgb(img, meta["cfa"]) / max(float(row["exposure_s"]), 1e-9)).astype(np.float32)
+    good = (~im.mask_to_rgb_grid(bad, full=False)[:rgb.shape[0], :rgb.shape[1]]).astype(np.float32)
+    lum = im.luminance(rgb)
+    h, w = lum.shape
+    small = cv2.resize(cv2.GaussianBlur(lum, (0, 0), 3.0), (w // ALIGN_DS, h // ALIGN_DS), interpolation=cv2.INTER_AREA)
+    small = small - float(np.median(small))
+    level = float(np.percentile(small, 99.5))
+    if level <= 0:
+        return None, "no signal"
+    return {"rgb": rgb, "good": good, "lum": lum, "small": small, "level": level}, ""
+
+
+def _frame_shift(ref: dict, fr: dict, moon, sun) -> tuple[float, float, float]:
+    """A frame's shift from the phase's first one (px), and how sure it is (0 to 1): by the Sun found in it where
+    the Moon's place is known, else by phase correlation."""
+    if moon is None:
+        (dx, dy), resp = phase_correlate(ref["sm"], (fr["small"] * ref["win"]).astype(np.float32))
+        return dx * ALIGN_DS, dy * ALIGN_DS, resp
+    if sun is None:
+        return 0.0, 0.0, 0.0
+    return sun[0] - ref["sun"][0], sun[1] - ref["sun"][1], 1.0
+
+
+def _fit_stack(lum: np.ndarray, r_sun: float, moon_ratio) -> dict:
+    """The discs fitted on a phase's stack: with more smoothing where it is faint, and whole where the Sun is
+    small (smallfit.py, #318)."""
     f = {"ok": False}
-    for smooth in smoothings(r_sun):                             # more smoothing for faint stacks
+    for smooth in smoothings(r_sun):
         f = disks.fit_discs(lum, r_sun=r_sun, moon_ratio=moon_ratio, smooth=smooth)
         if f["ok"]:
             break
-    if not f["ok"]:
-        return {"idx": idx, "ok": False, "notes": notes + [f"stack: {f.get('reason')}"], "frames": used}
-    if 2 * r_sun < SF.SMALL_R_PX and f.get("moon"):          # a small Sun: fitted whole (smallfit.py, #318)
+    if f["ok"] and 2 * r_sun < SF.SMALL_R_PX and f.get("moon"):
         g = SF.refine(lum, f)
         if g["ok"]:
             f["sun"].update(g["sun"])
             f["moon"].update(g["moon"])
-    s = f["sun"]
+    return f
+
+
+def _crop_on_sun(full: np.ndarray, f: dict, half: int) -> np.ndarray:
+    """The stack cropped to 2 x half px with the Sun in its middle; the fit f is moved to the crop's coordinates."""
+    s, mo = f["sun"], f.get("moon")
     m = np.array([[1, 0, s["cx"] - half], [0, 1, s["cy"] - half]], np.float32)
     stack = cv2.warpAffine(full, m, (2 * half, 2 * half), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
-    sx, sy = s["cx"], s["cy"]                                    # to crop coordinates
-    mo = f.get("moon")
     if mo is not None:
-        mo["cx"] += half - sx
-        mo["cy"] += half - sy
+        mo["cx"] += half - s["cx"]
+        mo["cy"] += half - s["cy"]
     s["cx"], s["cy"] = float(half), float(half)
-    t_mean = min(times) + (max(times) - min(times)) / 2
-    if mo is not None and moon_w[0][0] is not None:
-        _refine_moon(im.luminance(stack), f, moon_w)
-        stack = _uncover(stack, f, moon_w)
-    return {"idx": idx, "ok": True, "stack": stack, "fit": f, "frames": used, "cam_time": t_mean, "notes": notes}
+    return stack
 
 
 MOON_REFINE_MAX = 0.06     # the whole-disc fit may move the Moon this far from the edge fit (Sun radii)

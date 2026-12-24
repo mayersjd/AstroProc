@@ -497,62 +497,76 @@ def run(chosen, all_stacks, cfg, out, prog, write_outputs, finish_frame, prev=No
     t0 = time.time()
     tgt, used = chosen
     rec = record(used)
+    result = _first_result(rec, tgt, rec["planet"], out, prev)
+    try:
+        n = _derotate(rec, result, tgt, used, all_stacks, cfg, Path(out), prog, write_outputs, finish_frame)
+        if n:
+            result["status"] = "ok"
+            prog.log(f"    derotated {n} stacks in {time.time() - t0:.0f}s -> {out}")
+    except Exception as e:  # noqa: BLE001 - a failed derotation must not stop the run
+        result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
+    if result["status"] != "nothing":              # (nothing: _derotate said so, with the reason)
+        result["elapsed_s"] = round(time.time() - t0, 1)
+    return rec, result
+
+
+def _derotate(rec, result, tgt, used, all_stacks, cfg, out: Path, prog, write_outputs, finish_frame) -> int:
+    """run()'s work: rec and result are filled in. Returns how many stacks were combined; 0, with
+    the result's status and reason, when the axis isn't found or nothing lines up with the target."""
     planet = rec["planet"]
     prof = planet_profile(cfg, planet)
     dc = cfg["derotate"]
-    result = _first_result(rec, tgt, planet, out, prev)
     gear = tgt["res"].get("gear")
-    try:
-        shape = tgt["image"].shape
-        g = globe(tgt["disc"], planet, tgt["mid"])
-        _announce(rec, tgt, used, planet, result, prog)
-        turn_like_target(tgt, all_stacks, prog.log)
-        others = [s for s in used if s is not tgt]
-        g = fit_globe(g, tgt["image"], planet, tgt["mid"])
-        pole = find_pole(tgt, others, g, planet, prof, prog.log)
-        if not pole["found"]:
-            result.update(status="nothing", reason="the planet's axis could not be found from the stacks (derotating "
-                                                    "them lined their details up no better than leaving them, or turning "
-                                                    "them the other way): no "
-                                                    "derotated result")
-            return rec, result
-        left = refine(tgt, used, g, pole["pole_deg"])
-        combine_scales.warn_left_out(result, left, prog)
-        used = [s for s in used if s["registered"]]
-        others = [s for s in used if s is not tgt]
-        if not others:
-            result.update(status="nothing", reason="no other stack lines up with the target once derotated: no "
-                                                    "derotated result")
-            return rec, result
-        rest = [s for s in all_stacks if s["channels"] == tgt["channels"] and not any(s is u for u in used)
-                and s["rec"]["id"] not in dict(left)]
-        for i, _why in refine(tgt, [s for s in rest if abs(s["turn"]) <= CHECK_TURN], g, pole["pole_deg"]):
-            rest = [s for s in rest if s["rec"]["id"] != i]
-            prog.log(f"    {i}: not in the timelapse, it doesn't line up")
-        rec.update(record(used), id=rec["id"], output=rec["output"])      # (the folder keeps its name)
-        result.update({k: rec[k] for k in ("members", "files", "camera")})
-        pole = dict(pole, refined=find_pole(tgt, others, g, planet, prof)["pole_deg"])
-        p = pole["refined"] if pole["refined"] is not None else pole["pole_deg"]
-        gains(tgt, used, g, p)
-        image, noise, info = at_time(used, g, p, tgt["mid"], prof, planet, float(dc["residual"]), shape)
-        result["derotated"] = _derotated_record(tgt, used, info, g, p, pole, planet, prof, dc)
-        prog.log(f"    the axis at {p:.0f} degrees in the picture (tilted {g['tilt_deg']:+.1f} towards us); "
-                 "turns " + ", ".join(f"{i['turn_deg']:+.0f}" for i in info) + " degrees")
-        Path(out).mkdir(parents=True, exist_ok=True)
-        lossy = any(bool((s["res"].get("linear") or {}).get("lossy")) for s in used)
-        gw = None if gear is None else dict(gear, mirrored=False)
-        scale = float(tgt["res"]["linear"].get("scale") or 1.0)
-        result["rgb_shift_before"] = tgt.get("rgb_shift")
-        write_outputs(result, Path(out), image, noise, scale, None, None, gw, cfg, planet, lossy, prog)
-        if dc.get("timelapse", True):
-            result["timelapse"] = timelapse(used + rest, tgt, g, p, cfg, prof, planet, Path(out), scale, gw, lossy,
-                                            finish_frame, prog, result.get("post"))
-        result["status"] = "ok"
-        prog.log(f"    derotated {len(used)} stacks in {time.time() - t0:.0f}s -> {out}")
-    except Exception as e:  # noqa: BLE001 - a failed derotation must not stop the run
-        result.update(status="failed", reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
-    result["elapsed_s"] = round(time.time() - t0, 1)
-    return rec, result
+    g = globe(tgt["disc"], planet, tgt["mid"])
+    _announce(rec, tgt, used, planet, result, prog)
+    turn_like_target(tgt, all_stacks, prog.log)
+    others = [s for s in used if s is not tgt]
+    g = fit_globe(g, tgt["image"], planet, tgt["mid"])
+    pole = find_pole(tgt, others, g, planet, prof, prog.log)
+    if not pole["found"]:
+        result.update(status="nothing", reason="the planet's axis could not be found from the stacks (derotating "
+                                               "them lined their details up no better than leaving them, or turning "
+                                               "them the other way): no derotated result")
+        return 0
+    left = refine(tgt, used, g, pole["pole_deg"])
+    combine_scales.warn_left_out(result, left, prog)
+    used = [s for s in used if s["registered"]]
+    others = [s for s in used if s is not tgt]
+    if not others:
+        result.update(status="nothing", reason="no other stack lines up with the target once derotated: no "
+                                               "derotated result")
+        return 0
+    rest = _timelapse_stacks(tgt, used, left, all_stacks, g, pole["pole_deg"], prog)
+    rec.update(record(used), id=rec["id"], output=rec["output"])      # (the folder keeps its name)
+    result.update({k: rec[k] for k in ("members", "files", "camera")})
+    pole = dict(pole, refined=find_pole(tgt, others, g, planet, prof)["pole_deg"])
+    p = pole["refined"] if pole["refined"] is not None else pole["pole_deg"]
+    gains(tgt, used, g, p)
+    image, noise, info = at_time(used, g, p, tgt["mid"], prof, planet, float(dc["residual"]), tgt["image"].shape)
+    result["derotated"] = _derotated_record(tgt, used, info, g, p, pole, planet, prof, dc)
+    prog.log(f"    the axis at {p:.0f} degrees in the picture (tilted {g['tilt_deg']:+.1f} towards us); "
+             "turns " + ", ".join(f"{i['turn_deg']:+.0f}" for i in info) + " degrees")
+    out.mkdir(parents=True, exist_ok=True)
+    lossy = any(bool((s["res"].get("linear") or {}).get("lossy")) for s in used)
+    gw = None if gear is None else dict(gear, mirrored=False)
+    scale = float(tgt["res"]["linear"].get("scale") or 1.0)
+    result["rgb_shift_before"] = tgt.get("rgb_shift")
+    write_outputs(result, out, image, noise, scale, None, None, gw, cfg, planet, lossy, prog)
+    if dc.get("timelapse", True):
+        result["timelapse"] = timelapse(used + rest, tgt, g, p, cfg, prof, planet, out, scale, gw, lossy,
+                                        finish_frame, prog, result.get("post"))
+    return len(used)
+
+
+def _timelapse_stacks(tgt, used, left, all_stacks, g, pole_deg, prog) -> list[dict]:
+    """The night's other stacks for the timelapse: those with the target's channels that weren't left out of the
+    result, without any that don't line up with the target although the planet had turned little."""
+    rest = [s for s in all_stacks if s["channels"] == tgt["channels"] and not any(s is u for u in used)
+            and s["rec"]["id"] not in dict(left)]
+    for i, _why in refine(tgt, [s for s in rest if abs(s["turn"]) <= CHECK_TURN], g, pole_deg):
+        rest = [s for s in rest if s["rec"]["id"] != i]
+        prog.log(f"    {i}: not in the timelapse, it doesn't line up")
+    return rest
 
 
 def _first_result(rec: dict, tgt: dict, planet: str, out, prev) -> dict:

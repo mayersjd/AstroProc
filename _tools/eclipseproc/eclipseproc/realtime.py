@@ -594,16 +594,9 @@ def write_realtime(ctx: dict, ts: dict, hs: dict, out: Path, rep) -> tuple[list[
     """Draw and write the video. ctx: what run_timelapse worked out (see its call). Returns (files, report)."""
     from .timelapse import VideoSink
     view, etype, contacts = ctx["view"], ctx["etype"], ctx["contacts"]
-    if not (view.site and view.cam and contacts.get("C1") and contacts.get("C4")):
-        rep.warning("timelapse: the real-time video needs the observing site and the camera's clock; it is left out")
-        return [], None
-    if etype == "total" and ctx["hdr"] is None:
-        rep.warning("timelapse: the real-time video needs the HDR corona; it is left out")
-        return [], None
-    k = contacts_now(view, contacts, etype)
-    if etype != "partial" and not (k["C2"] and k["C3"]):
-        rep.warning("timelapse: from this site the Moon's real limb never lets totality (or a whole ring) begin; "
-                    "the real-time video is left out")
+    k, why = _real_contacts(ctx)
+    if why:
+        rep.warning(f"timelapse: {why}")
         return [], None
     # the camera's clock was set by the middle of totality as the smooth Moon has it: now the real one's
     clock = 0.0
@@ -613,15 +606,8 @@ def write_realtime(ctx: dict, ts: dict, hs: dict, out: Path, rep) -> tuple[list[
     glare, corona, seen = None, None, {"clock_s": 0.0, "spread": None, "scatter": None, "used": 0}
     H, W = int(ts["height"]), int(ts["width"])
     if etype == "total":
-        shots = contact_shots(ctx["contact"], ctx["cal"], view, lambda r: ctx["utc"](r) + dt.timedelta(seconds=clock), ctx["r_sun_sp"])
-        seen = measure_glare(shots, sky)
+        glare, corona, seen = _totality_light(ctx, hs, sky, clock, rep)
         clock += seen["clock_s"]
-        c = sky.at(k["max"])
-        corona = corona_layer(ctx["hdr"], hs, view.c, view.r_out, c["sd_moon_deg"] * ARCSEC * c["scale"])
-        unit = hdr_unit(shots, ctx["hdr"], sky) if seen["spread"] is not None else None
-        glare = Glare(None if unit is None else seen["spread"] * unit, corona["near"])
-        rep.info("glare measured on " + f"{seen['used']} contact photographs; they set the clock {seen['clock_s']:+.1f} s" if unit is not None
-                 else "too few contact photographs to measure their glare: a typical one is drawn")
     rep.info("contacts with the Moon's real limb: " + ", ".join(f"{n} {view.local(k[n]):%H:%M:%S}" for n in ("C1", "C2", "C3", "C4") if k[n]))
     photos = [t + dt.timedelta(seconds=clock) for t in ctx["photos"]]
     off_on = filter_times(k, [ctx["utc"](r) + dt.timedelta(seconds=clock) for r in ctx["contact"]]) if etype == "total" else None
@@ -642,6 +628,61 @@ def write_realtime(ctx: dict, ts: dict, hs: dict, out: Path, rep) -> tuple[list[
     return [str(path)], report
 
 
+def _real_contacts(ctx: dict) -> tuple[dict | None, str]:
+    """(the contacts with the Moon's real limb, "") for the video, or (None, why it can't be made)."""
+    view, etype, contacts = ctx["view"], ctx["etype"], ctx["contacts"]
+    if not (view.site and view.cam and contacts.get("C1") and contacts.get("C4")):
+        return None, "the real-time video needs the observing site and the camera's clock; it is left out"
+    if etype == "total" and ctx["hdr"] is None:
+        return None, "the real-time video needs the HDR corona; it is left out"
+    k = contacts_now(view, contacts, etype)
+    if etype != "partial" and not (k["C2"] and k["C3"]):
+        return None, ("from this site the Moon's real limb never lets totality (or a whole ring) begin; "
+                      "the real-time video is left out")
+    return k, ""
+
+
+def _totality_light(ctx: dict, hs: dict, sky, clock: float, rep) -> tuple:
+    """What a total eclipse's video draws around the Sun: (the glare, the corona, what the contact photographs
+    said of the glare and the camera's clock)."""
+    view = ctx["view"]
+    shots = contact_shots(ctx["contact"], ctx["cal"], view, lambda r: ctx["utc"](r) + dt.timedelta(seconds=clock), ctx["r_sun_sp"])
+    seen = measure_glare(shots, sky)
+    c = sky.at(sky.contacts["max"])
+    corona = corona_layer(ctx["hdr"], hs, view.c, view.r_out, c["sd_moon_deg"] * ARCSEC * c["scale"])
+    unit = hdr_unit(shots, ctx["hdr"], sky) if seen["spread"] is not None else None
+    glare = Glare(None if unit is None else seen["spread"] * unit, corona["near"])
+    rep.info("glare measured on " + f"{seen['used']} contact photographs; they set the clock {seen['clock_s']:+.1f} s" if unit is not None
+             else "too few contact photographs to measure their glare: a typical one is drawn")
+    return glare, corona, seen
+
+
+def _open(t, off_on) -> float:
+    """How far the solar filter is off at t: 0 on, 1 off, between them while the pictures dissolve."""
+    if off_on is None:
+        return 0.0
+    a, b = off_on
+    half = dt.timedelta(seconds=FILTER_S / 2)
+    return min(max((t - (a - half)) / (2 * half), 0), 1) * min(max(((b + half) - t) / (2 * half), 0), 1)
+
+
+def _light(scene, t, open_: float):
+    """The scene at t with the filter this far off (_open)."""
+    if open_ <= 0:
+        return scene.filtered(t)
+    if open_ >= 1:
+        return scene.open(t)
+    return cv2.addWeighted(scene.filtered(t), 1 - open_, scene.open(t), open_, 0)
+
+
+def _speed_text(speed: float, off_on, open_: float) -> str:
+    """The video's label for its speed and, at a total eclipse, the solar filter."""
+    text = "Real time" if speed < 1.05 else f"{speed:.0f}x speed"
+    if off_on is None:
+        return text
+    return text + (", without solar filter" if open_ >= 0.5 else ", through a solar filter")
+
+
 def _write(scene, sky, frames, says: Photos, photos, off_on, sink, view, etype, overlay, fps, rep) -> dict:
     """Draw every frame, or the last one again while nothing on it changes, and hand it to the video."""
     k = sky.contacts
@@ -650,29 +691,20 @@ def _write(scene, sky, frames, says: Photos, photos, off_on, sink, view, etype, 
     at = lambda t: (t - t0).total_seconds() / span                   # noqa: E731  (place on the eclipse's line)
     ticks = sorted({round(at(t), 3) for t in photos if t0 <= t <= t1})
     marks = [(n, at(k[n])) for n in ("C1", "C2", "C3", "C4") if k.get(n)]
-    half = dt.timedelta(seconds=FILTER_S / 2)
     count = {"interpolated": 0, "photo": 0}
     drawn = base = last = None
     for i, (t, speed) in enumerate(frames):
-        open_ = 0.0
-        if off_on is not None:
-            a, b = off_on
-            open_ = min(max((t - (a - half)) / (2 * half), 0), 1) * min(max(((b + half) - t) / (2 * half), 0), 1)
+        open_ = _open(t, off_on)
         # Close to the contacts the light changes from frame to frame; elsewhere only the Moon drifts
         busy = speed > 1.001 or 0 < open_ < 1 or any(k.get(n) and abs((t - k[n]).total_seconds()) < 16 for n in ("C2", "C3"))
         key = ("t", t) if busy else ("still", int((t - t0).total_seconds() / STILL_S))
         if key != drawn:
-            if open_ <= 0:
-                base = scene.filtered(t)
-            elif open_ >= 1:
-                base = scene.open(t)
-            else:
-                base = cv2.addWeighted(scene.filtered(t), 1 - open_, scene.open(t), open_, 0)
+            base = _light(scene, t, open_)
             drawn = key
         photo = says.say(t, speed / fps)
         count["photo" if photo[0] else "interpolated"] += 1
         info = {"time": view.local(t).strftime("%H:%M:%S"), "phase": phase_text(sky, t, sky.at(t), etype, open_ < 0.5), "photo": photo,
-                "speed": ("Real time" if speed < 1.05 else f"{speed:.0f}x speed") + ("" if off_on is None else ", without solar filter" if open_ >= 0.5 else ", through a solar filter"),
+                "speed": _speed_text(speed, off_on, open_),
                 "ticks": ticks, "marks": marks, "now": at(t)}
         words = (key, info["time"], info["phase"], info["speed"], photo)
         if words != last or busy:

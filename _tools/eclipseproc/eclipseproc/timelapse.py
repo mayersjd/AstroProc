@@ -1193,7 +1193,6 @@ def _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_til
     # ---- 4. write the videos
     versions = [v for v in ts["versions"] if v != "realtime" and not (v == "smooth" and not site)]
     files, stats, timelines = [], {}, {}
-    overlay = ts["overlay"]
     cache: dict = {}
     frame = functools.partial(_frame_image, disc_frame=disc_frame, moon_alpha=moon_alpha, real_tot=real_tot,
                               rendered_tile=rendered_tile, still=still, cache=cache)
@@ -1201,35 +1200,37 @@ def _write_videos(H, W, disc_frame, fps, moon_alpha, out, real_tot, rendered_til
         tl = stepping_timeline() if version == "stepping" else smooth_timeline()
         if not tl:
             continue
-        base = out / f"eclipse_timelapse_{version}"
-        sink = VideoSink(base.with_suffix(".mp4") if ts["mp4"] else None, (W, H), fps,
-                         base.with_suffix(".gif") if ts["gif"] else None, int(ts["gif_width"]), int(ts["gif_fps"]),
-                         (out / f"frames_{version}") if ts["frame_images"] else None)
-        n_render = n_real = 0
         timelines[version] = [_timeline_entry(t, kind, payload) for t, kind, payload in tl]
-        for i, (t, kind, payload) in enumerate(tl):
-            img8, phase_kind = frame(t, kind, payload)
-            if kind == "render":
-                n_render += 1
-            elif kind != "still":
-                n_real += 1
-            # photographs carry the time they were taken; rendered frames the clock's time
-            t_lab = payload["t"] if isinstance(payload, dict) and "t" in payload else t   # blends: their own time
-            info = {"time": view.local(t_lab).strftime("%H:%M:%S") if site else t_lab.strftime("%H:%M:%S") + " (camera)",
-                    "phase": _phase_text(view, t_lab, phase_kind) if overlay == "time+phase" else "",
-                    "rendered": kind == "render"}
-            sink.write(_overlay(img8, info, overlay, H))
-            if (i + 1) % 50 == 0:
-                rep.progress(i + 1, len(tl), f"writing {version} video", every_s=2)
-        written = sink.close()
-        if ts["mp4"]:
-            written.insert(0, str(base.with_suffix(".mp4")))
+        written, stats[version] = _write_version(version, tl, frame, (W, H), fps, out, rep, site, ts, view)
         files += written
-        stats[version] = {"frames": len(tl), "seconds": round(len(tl) / fps, 1), "rendered_frames": n_render,
-                          "photo_frames": n_real, "codec": sink.codec}
-        rep.info(f"{version}: {len(tl)} frames ({len(tl) / fps:.1f} s), "
-                 f"{n_render} rendered between bursts; MP4 {sink.codec}")
     return files, stats, timelines
+
+
+def _write_version(version: str, tl: list, frame, size: tuple, fps, out, rep, site, ts, view) -> tuple[list, dict]:
+    """One version's video, each frame with its time and phase on it: (the files written, its counts)."""
+    overlay = ts["overlay"]
+    base = out / f"eclipse_timelapse_{version}"
+    sink = VideoSink(base.with_suffix(".mp4") if ts["mp4"] else None, size, fps,
+                     base.with_suffix(".gif") if ts["gif"] else None, int(ts["gif_width"]), int(ts["gif_fps"]),
+                     (out / f"frames_{version}") if ts["frame_images"] else None)
+    for i, (t, kind, payload) in enumerate(tl):
+        img8, phase_kind = frame(t, kind, payload)
+        # photographs carry the time they were taken; rendered frames the clock's time
+        t_lab = payload["t"] if isinstance(payload, dict) and "t" in payload else t   # blends: their own time
+        info = {"time": view.local(t_lab).strftime("%H:%M:%S") if site else t_lab.strftime("%H:%M:%S") + " (camera)",
+                "phase": _phase_text(view, t_lab, phase_kind) if overlay == "time+phase" else "",
+                "rendered": kind == "render"}
+        sink.write(_overlay(img8, info, overlay, size[1]))
+        if (i + 1) % 50 == 0:
+            rep.progress(i + 1, len(tl), f"writing {version} video", every_s=2)
+    written = sink.close()
+    if ts["mp4"]:
+        written.insert(0, str(base.with_suffix(".mp4")))
+    n_render = sum(kind == "render" for _t, kind, _p in tl)
+    rep.info(f"{version}: {len(tl)} frames ({len(tl) / fps:.1f} s), "
+             f"{n_render} rendered between bursts; MP4 {sink.codec}")
+    return written, {"frames": len(tl), "seconds": round(len(tl) / fps, 1), "rendered_frames": n_render,
+                     "photo_frames": sum(kind not in ("render", "still") for _t, kind, _p in tl), "codec": sink.codec}
 
 
 def _timeline_entry(t, kind: str, payload) -> dict:

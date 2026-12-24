@@ -465,7 +465,7 @@ def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float, tol: flo
     runs, run_ref, order, within, byid = ctx["runs"], ctx["run_ref"], ctx["order"], ctx["within"], ctx["byid"]
     placed = [i for i, m_ in method.items() if m_ in ("ecc", "moon", "moon+run")]
     time_info = {}
-    if not (placed and any(m_ in ("unaligned", "pending") for m_ in method.values())):
+    if not (placed and {"unaligned", "pending"} & set(method.values())):
         return time_info
     rot = ctx.get("rot_track")                 # the field's steady rotation: degrees at t_mid, degrees a second, t_mid
     turn = None if rot is None else (lambda t: rot[0] + rot[1] * (t - rot[2]))
@@ -484,21 +484,28 @@ def _place_the_rest(ctx: dict, maps: dict, method: dict, min_cc: float, tol: flo
             if info is not None:
                 time_info[str(k)] = info
         for f in todo:
-            w, cc = within[f["id"]]
+            res = within[f["id"]]
             if turn is not None and f is not r:
-                w, cc = _within_steady(r, f, interp_map, (w, cc))
-            if f is r:
-                maps[f["id"]] = m_ref
-            elif np.isfinite(cc) and cc >= min_cc and _within_plausible(w, m_ref, interp_map, r["t"], f["t"], tol, mid):
-                maps[f["id"]] = w @ m_ref
-            elif np.isfinite(cc) and cc >= min_cc:
-                maps[f["id"]] = _drift_from(m_ref, interp_map, r["t"], f["t"])
+                res = _within_steady(r, f, interp_map, res)
+            maps[f["id"]], off = (m_ref, False) if f is r else _place_in_run(r, f, m_ref, res, interp_map, min_cc, tol, mid)
+            if off:
                 rejected.append(f["id"])
-            else:
-                maps[f["id"]] = interp_map(f["t"])
             method[f["id"]] = how if how != "within-run" else "moon+within"
     ctx["within_rejected"] = rejected
     return time_info
+
+
+def _place_in_run(r: dict, f: dict, m_ref: np.ndarray, res: tuple, interp_map, min_cc: float, tol: float,
+                  mid) -> tuple[np.ndarray, bool]:
+    """Where a frame is, from its alignment to its run's reference (res: map, correlation): by that alignment;
+    by the mount's drift from the reference when the alignment is implausible (the second value is then True);
+    by the drift alone when the two pictures don't match."""
+    w, cc = res
+    if not (np.isfinite(cc) and cc >= min_cc):
+        return interp_map(f["t"]), False
+    if _within_plausible(w, m_ref, interp_map, r["t"], f["t"], tol, mid):
+        return w @ m_ref, False
+    return _drift_from(m_ref, interp_map, r["t"], f["t"]), True
 
 
 # Field rotation over the seconds of one run is a small fraction of a degree.
