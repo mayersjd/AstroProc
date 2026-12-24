@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.48.4
+
+- Pooling a night's captures is split into smaller functions (#1158). Results are unchanged.
+- The chart font, the distance between two places in the sky and the search for an eclipse's contacts each exist once (#1159). Results are unchanged.
+- Unused code is gone (#1160). Results are unchanged.
+- **A damaged SER video is left out with a clear reason** (#1173). A header with impossible sizes, or a file that ends before its first whole frame, is now listed as unreadable with what is wrong in it, for planets, the Sun and the Moon. Before, the reason was a message from Python itself (`mmap length is greater than file size`), or the video was processed with 0 frames and ended as "no disc found". Results are unchanged.
+
 ## 1.48.3
 
 - When no capture is found, the warning says how many files could not be read, and why the first one couldn't (#1150). Results are unchanged.

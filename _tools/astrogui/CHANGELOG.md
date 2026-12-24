@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.46.4
+
+- Solar processing's name no longer says white light only (#1156).
+- Unused code is gone (#1160).
+- The photo library's name in the menu bar is no longer cut off at its end (#1171).
+
 ## 1.46.3
 
 - **Fix** ([#1110](https://github.com/mayersjd/AstroProc/issues/1110)): two runs made in the same second can no longer
