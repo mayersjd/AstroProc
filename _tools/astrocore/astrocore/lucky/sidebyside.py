@@ -145,7 +145,7 @@ def run(fn: Callable, jobs: list[tuple], captures: int, measuring: int, rep,
 
 
 def _pool(captures: int, measuring: int):
-    return W.pool(max_workers=captures, initializer=_start, initargs=(measuring,), start="spawn", threads=W.THREADS)
+    return W.pool(max_workers=captures, initializer=_start, initargs=(measuring,), threads=W.THREADS)
 
 
 def crashed(e: BaseException) -> str:

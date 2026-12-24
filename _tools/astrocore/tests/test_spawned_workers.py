@@ -1,9 +1,9 @@
-"""Worker processes that are spawned (always on Windows) read FITS frames like the main process (#91).
+"""Worker processes start fresh on every system (#1169) and read FITS frames like the main process (#91).
 
-A spawned worker imports only astrocore, not the tool that ran astrocore.readers.install(), so the
+A fresh worker imports only astrocore, not the tool that ran astrocore.readers.install(), so the
 reader registry starts empty there. astrocore.workers.pool runs the noted reader set-ups again in
-every worker. These checks force the 'spawn' start method in a child Python, so Linux and macOS
-catch the Windows behaviour too.
+every worker. The child Python asks for forked workers where the system has them, as Linux does by itself
+before Python 3.14: the pool must start fresh ones all the same.
 """
 import json
 import subprocess
@@ -27,8 +27,18 @@ class Rep:
         pass
 
 
+CHANGED = []
+
+
+def changed():
+    """What this process has in CHANGED: a fresh worker has none of what the main process put there."""
+    return list(CHANGED)
+
+
 def main():
-    multiprocessing.set_start_method("spawn", force=True)
+    CHANGED.append("by the main process")
+    if "fork" in multiprocessing.get_all_start_methods():
+        multiprocessing.set_start_method("fork", force=True)
     R.install()
     out = Path(sys.argv[2])
     rng = np.random.default_rng(3)
@@ -45,6 +55,9 @@ def main():
                         for d, _small in res]
     with W.pool(max_workers=1) as pool:
         got["pool_read"] = list(pool.submit(F.read_mosaic, files[0][0]).result()[0].shape)
+        got["seen"] = pool.submit(changed).result()
+    with W.pool(max_workers=1, threads=W.THREADS) as pool:
+        got["seen"] += pool.submit(changed).result()
     print("RESULT " + json.dumps(got))
 
 
@@ -65,6 +78,7 @@ def _run_child(tmp_path):
 
 def test_spawned_inventory_workers_read_fits(tmp_path):
     got, err = _run_child(tmp_path)
+    assert got["seen"] == [], "a worker was forked"
     assert all(r["cls"] != "error" for r in got["inventory"]), got
     assert all(r["width"] == 96 and r["exposure_s"] == 60.0 for r in got["inventory"]), got
     assert got["pool_read"] == [64, 96]
@@ -94,9 +108,9 @@ def state(_):
 
 if __name__ == "__main__":
     os.environ.pop("OPENBLAS_NUM_THREADS", None)
-    with W.pool(max_workers=2, start="spawn", threads=W.THREADS) as pool:
+    with W.pool(max_workers=2, threads=W.THREADS) as pool:
         got = list(pool.map(state, range(4)))
-    with W.pool(max_workers=1, start="spawn") as pool:
+    with W.pool(max_workers=1) as pool:
         plain = pool.submit(state, 0).result()
     print("RESULT " + json.dumps({"got": got, "plain": plain, "main": os.environ.get("OPENBLAS_NUM_THREADS")}))
 '''

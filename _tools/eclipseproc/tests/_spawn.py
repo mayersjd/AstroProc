@@ -1,19 +1,15 @@
 """Stand-in raw readers that reach every worker process, on every system.
 
 The tests replace eclipseproc's raw readers (`frames.read_mosaic`, `read_exif`,
-`load_superpixel`) with stand-ins that draw synthetic frames. Worker processes that start fresh
-(the only kind on Windows, "spawn") don't see a replacement made in the test's own process, so
+`load_superpixel`) with stand-ins that draw synthetic frames. Worker processes start fresh
+(astrocore.workers) and don't see a replacement made in the test's own process, so
 after swapping them a test calls share(): the stand-ins, and the module state they read (the
 tables of frames), are pickled to a file named by ECLIPSEPROC_TEST_READERS, and
 `eclipseproc.frames` installs them in every process that imports it.
-
-The tests start fresh workers on every system (`start_method()`), so Linux and GitHub check the
-Windows way too; ECLIPSEPROC_TEST_START=fork brings back the old way.
 """
 from __future__ import annotations
 
 import atexit
-import multiprocessing as mp
 import os
 import pickle
 import shutil
@@ -25,13 +21,6 @@ from pathlib import Path
 ENV = "ECLIPSEPROC_TEST_READERS"
 _DIR: Path | None = None
 _N = 0
-
-
-def start_method() -> str:
-    """Workers start fresh ("spawn") unless ECLIPSEPROC_TEST_START says otherwise."""
-    m = os.environ.get("ECLIPSEPROC_TEST_START", "spawn")
-    mp.set_start_method(m, force=True)
-    return m
 
 
 def seed_of(name: str, mod: int = 2 ** 31) -> int:

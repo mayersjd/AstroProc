@@ -210,5 +210,4 @@ def main():
 
 
 if __name__ == "__main__":
-    _spawn.start_method()
     raise SystemExit(main())

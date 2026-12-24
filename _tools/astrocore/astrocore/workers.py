@@ -1,11 +1,13 @@
 """Worker processes for a tool's parallel work.
 
-A worker that starts fresh (always on Windows, where processes are spawned) doesn't see anything
-the main process set up after import, such as a test's stand-in readers. pool() runs the same
-set-up in every worker, whichever way the operating system starts them, so a stage behaves the same
-on Linux, macOS and Windows. The reader set-ups the main process ran (astrocore.readers.install,
-noted in frames.installers()) are always run first, so FITS, JPEG/TIFF/PNG and video frames are
-read in a worker just as in the main process.
+Every worker starts fresh ("spawn"), on every system, as Windows and macOS always do. The other way,
+which Linux uses by itself before Python 3.14, copies the running process (a fork). A copy can hold a lock
+that one of the main process's threads had at that moment, in OpenCV or in the raw reader, and then hang.
+
+A fresh worker doesn't see anything the main process set up after import, such as a test's stand-in
+readers. So pool() runs the same set-up in every worker. The reader set-ups the main process ran
+(astrocore.readers.install, noted in frames.installers()) are always run first, so FITS, JPEG/TIFF/PNG
+and video frames are read in a worker just as in the main process.
 
 Workers run below normal priority: a tool may use nearly the whole computer (astrocore.resources), and
 the person's other programs should still come first.
@@ -26,25 +28,17 @@ _MATHS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_
 
 
 def pool(max_workers: int | None = None, initializer=None, initargs: tuple = (),
-         setup: tuple = (), start: str | None = None, threads: int | None = None) -> ProcessPoolExecutor:
-    """A process pool whose workers first call each function in `setup` (module-level functions,
-    no arguments: a tool's test-reader hook, say), then `initializer(*initargs)` if given. The
-    reader set-ups noted in frames.installers() run before `setup`. start: "spawn" starts the
-    workers fresh on every system (as Windows always does): needed once this process has run
-    OpenCV's threads, which a forked worker can find locked; None: the system's default.
-    threads: OpenCV's threads in each worker, and one thread for numpy's maths library where workers are
-    spawned; for steps that run about as many workers as the processor has threads. None: the libraries'
-    own choice, a thread for each core. Forked workers (Linux before Python 3.14) keep the main process's."""
-    import multiprocessing
+         setup: tuple = (), threads: int | None = None) -> ProcessPoolExecutor:
+    """A process pool whose workers start fresh and first call each function in `setup` (module-level
+    functions, no arguments: a tool's test-reader hook, say), then `initializer(*initargs)` if given. The
+    reader set-ups noted in frames.installers() run before `setup`.
+    threads: OpenCV's threads in each worker, and one thread for numpy's maths library; for steps that run
+    about as many workers as the processor has threads. None: the libraries' own choice, a thread for each core."""
     from . import frames as _frames
     setup = _frames.installers() + tuple(fn for fn in setup if fn not in _frames.installers())
-    ctx = multiprocessing.get_context(start)
-    if threads and ctx.get_start_method() == "spawn":
-        ctx = _OneMathsThread()
-    if ctx.get_start_method() == "fork":
-        threads = None           # a forked worker has the main process's OpenCV; changing its threads there hangs
     return ProcessPoolExecutor(max_workers=max_workers, initializer=_init,
-                               initargs=(setup, initializer, initargs, threads), mp_context=ctx)
+                               initargs=(setup, initializer, initargs, threads),
+                               mp_context=_OneMathsThread() if threads else _context.SpawnContext())
 
 
 class _SpawnedWorker(_context.SpawnProcess):

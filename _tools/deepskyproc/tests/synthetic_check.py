@@ -290,12 +290,7 @@ def run_cli(argv):
 
 
 def main() -> int:
-    import multiprocessing as mp
     import os
-    try:
-        mp.set_start_method(os.environ.get("DEEPSKYPROC_TEST_START", "spawn"), force=True)
-    except RuntimeError:
-        pass
     os.environ["ASTROCORE_TEST_READERS"] = str(Path(__file__).resolve())
     install(F)
     with tempfile.TemporaryDirectory() as td:

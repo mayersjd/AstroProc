@@ -117,8 +117,8 @@ frames.register_reader([".xyz"], mosaic=read_xyz_mosaic, exif=read_xyz_metadata)
 sessions.register_file_source(extra_frames)   # fn(folder, found, limit, exclude) -> list of paths
 ```
 
-`readers.install()` does this for FITS, XISF, JPEG, TIFF, PNG and video [[5](#ref-astrocore-readers-install)]. A worker process started
-fresh, as Windows always does, has none of these registrations. So a set-up of your own that registers
+`readers.install()` does this for FITS, XISF, JPEG, TIFF, PNG and video [[5](#ref-astrocore-readers-install)]. Worker processes
+start fresh on every system and have none of these registrations. So a set-up of your own that registers
 readers should call `frames.note_installer(<that function>)`, as `readers.install()` does, and
 `workers.pool()` then runs it again in every worker [[6](#ref-astrocore-workers-pool)]. Start worker processes with
 `workers.pool()`, never a plain `ProcessPoolExecutor`.

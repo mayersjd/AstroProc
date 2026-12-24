@@ -100,8 +100,8 @@ The rules are in [AGENTS.md](../../AGENTS.md#privacy-nothing-personal-in-the-rep
 Most development and CI happens on Linux; most users are on Windows. Check what Linux can't show:
 
 - **Worker processes:** every pool comes from `astrocore.workers.pool()`, never a plain
-  `ProcessPoolExecutor` or `multiprocessing.Pool`. Run the sample library once with `spawn` forced
-  (as `astrocore/tests/test_spawned_workers.py` does), which is what Windows always uses.
+  `ProcessPoolExecutor` or `multiprocessing.Pool`. The pool starts fresh workers on every system, as Windows
+  always does, so a run of the sample library with several workers checks that on Linux too.
 - **Paths:** no hard-coded `/`, no case-sensitive comparisons of paths, non-ASCII and space-containing
   paths, long paths, drive letters, and files still open when they are moved or deleted (Windows locks them).
 - **Text:** every `open()` of text names its encoding; line endings are handled; console output
@@ -213,7 +213,7 @@ Audited commit: <sha>   Compared with: v<previous>
 - [ ] 1. What changed since the last release (log, release_notes, compare_runs samples and cli)
 - [ ] 2. Privacy and repository hygiene
 - [ ] 3. Structure and code quality (ruff wide, vulture, size, complexity, duplication, boundary, interface, minimums, errors)
-- [ ] 4. Windows and other systems (spawn, paths, encodings, time zones, 3.10, Windows CI)
+- [ ] 4. Windows and other systems (worker processes, paths, encodings, time zones, 3.10, Windows CI)
 - [ ] 5. Tests (full suite, coverage, new features tested)
 - [ ] 6. Docs: DOCS-AUDIT.md (docs_audit.py, settings_tables.py --check, refs.py --check and --unused, followed literally, structure, clarity, term and claim check, writing, citation audit); site build, READMEs vs --help, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
 - [ ] 7. The AstroProc window (style guide, screenshots, keyboard)
