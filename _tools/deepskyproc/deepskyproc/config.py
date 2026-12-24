@@ -35,6 +35,7 @@ CHOICES = {
     "stack.normalise": ["stars", "background"],
     "stack.local_normalization": ["off", "plane", "quadratic", "smooth"],
     "stack.weights": ["auto", "noise", "quality", "equal"],
+    "stack.rejection": ["sigma", "winsorized", "esd", "auto"],
     "stack.trails": ["mask", "report", "off"],
     "stack.drizzle": ["off", 1.5, 2],
     "integrate.gradient_match": ["smooth", "quadratic", "plane", "offset"],

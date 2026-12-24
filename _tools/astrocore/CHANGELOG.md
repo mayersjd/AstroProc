@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.46.0
+
+- **Two more ways to reject outliers when stacking** (#204): `stack.rejection` takes `winsorized` (Winsorized sigma clipping: three more passes over the frames find a centre and spread that satellite trails and hot pixels can't pull, memory as before) and `esd` (the generalized extreme studentized deviate test on each pixel's values, which finds several outliers in one pixel; every frame's values are held for a band of rows at a time, so the frames are read once per band), and `auto` (ESD up to 20 frames, Winsorized above). The default stays `sigma`, today's leave-one-out sigma clipping, and its stacks are unchanged. Bayer drizzle keeps `sigma` and says so. The group's `report.json` names the method under `rejection`. Results are unchanged unless `stack.rejection` is set.
+
 ## 1.45.0
 
 - **Fix** ([#1068](https://github.com/mayersjd/AstroProc/issues/1068)): the signal-to-noise of the Sun's or Moon's disc is right when a calibrated frame's dark corners are exactly 0. They have no noise, so with more than half of the border like that the noise read 0 and the signal-to-noise came out near 1e15. The unusable pixels are now left out. **Results change:** eclipseproc's phase composite and partial phases, and lunarproc's eclipse frames, where most of the border is unusable: the discs' `lit_snr`, and the choices made from it. Run eclipseproc again from the composite stage.

@@ -393,6 +393,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `stack.min_matches` | `8` | Matched stars needed to accept a frame's alignment |
 | `stack.clip_sigma` | `3.0` | Outlier rejection (satellites, planes, hot pixels, cosmic rays) |
 | `stack.min_clip_frames` | `5` | Rejection only where at least this many frames cover a pixel |
+| `stack.rejection` | `"sigma"` | How outliers are found: "sigma" (each frame against the mean and spread of the others), "winsorized" (against a centre and spread the outliers can't pull; 3 more passes over the frames), "esd" (each pixel's values tested one by one; the frames are read again for each band of rows, so best for smaller stacks), or "auto" (ESD up to 20 frames, Winsorized above). Choices: `"sigma"`, `"winsorized"`, `"esd"`, `"auto"`. |
 | `stack.distortion` | `"auto"` | Lens distortion between framings: "auto" (stars line up to the corners after the camera was moved or turned; used only where the stars show it) or "off" (shift, rotation and scale only); for aligning frames and nights. Choices: `"auto"`, `"off"`. |
 | `stack.interpolation` | `"lanczos"` | "lanczos", "cubic" or "linear" (resampling when aligning). Choices: `"lanczos"`, `"cubic"`, `"linear"`. |
 | `stack.drizzle` | `"off"` | Bayer drizzle for undersampled fields (short lenses, big pixels): "off", or the stack's scale, 1.5 or 2 (x the sensor's pixels). Each raw sample keeps its own colour and lands where it falls on the finer grid; needs dithered frames. Choices: `"off"`, `1.5`, `2`. |
