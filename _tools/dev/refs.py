@@ -5,6 +5,7 @@
     python dev/refs.py --check          # exit 1 when a page is out of date or a citation is wrong (CI runs this)
     python dev/refs.py --only deepskyproc/HOW-IT-WORKS.md
     python dev/refs.py --unused         # library entries that no page cites
+    python dev/refs.py --sort           # the library's entries put in key order (--check asks for it)
     python dev/refs.py --repin <commit> # pin the library's AstroProc code and tests to another commit
     python dev/refs.py --repin <commit> --key astrocore-inventory-classify_single   # or only some entries
 
@@ -726,15 +727,47 @@ def say(line: str) -> None:
     print(line.encode(enc, "replace").decode(enc, "replace"))
 
 
+def _sorted_bib(text: str) -> str:
+    """A .bib file with its entries in key order, after its comments and @strings."""
+    head, *blocks = re.split(r"(?m)^(?=@)", text)
+    strings = [b for b in blocks if b.lower().startswith("@string")]
+    entries = [b for b in blocks if b not in strings]
+    entries.sort(key=lambda b: re.match(r"@\w+\s*\{\s*([^,\s]+)", b)[1].lower())
+    return "\n\n".join(b.rstrip() for b in (head, *strings, *entries) if b.strip()) + "\n"
+
+
+def sort_library() -> int:
+    """Put the entries of the library's .bib files in key order."""
+    for path in sorted(LIBRARY.glob("*.bib")):
+        text = path.read_bytes().decode("utf-8")
+        eol = "\r\n" if "\r\n" in text else "\n"
+        new = _sorted_bib(text.replace("\r\n", "\n")).replace("\n", eol)
+        if new != text:
+            path.write_bytes(new.encode("utf-8"))
+            say(f"{path.name}: sorted")
+    return 0
+
+
+def out_of_order() -> list[str]:
+    """The .bib files whose entries aren't in key order, with the first entry out of place."""
+    bad = []
+    for path in sorted(LIBRARY.glob("*.bib")):
+        keys = re.findall(r"(?m)^@(?!string)\w+\s*\{\s*([^,\s]+)", path.read_text(encoding="utf-8"), flags=re.I)
+        late = next((b for a, b in zip(keys, keys[1:], strict=False) if b.lower() < a.lower()), None)
+        if late:
+            bad.append(f"{path.name}: '{late}' isn't in key order: run python dev/refs.py --sort")
+    return bad
+
+
 def _load_checked():
-    """The library and its strings, or None (after saying why) when it can't be read or names
-    commits this clone doesn't have."""
+    """The library and its strings, or None (after saying why) when it can't be read, isn't in key order
+    or names commits this clone doesn't have."""
     try:
         library, strings = load_library()
     except RefError as err:
         say(f"PROBLEM: {err}")
         return None
-    missing = missing_commits(library, strings)
+    missing = missing_commits(library, strings) + out_of_order()
     for line in missing:
         say(f"PROBLEM: {line}")
     if missing:
@@ -784,9 +817,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", action="store_true", help="change nothing; exit 1 when a page is out of date")
     ap.add_argument("--only", nargs="+", metavar="PAGE", help="only these pages (the end of their paths)")
     ap.add_argument("--unused", action="store_true", help="list the library entries that no page cites")
+    ap.add_argument("--sort", action="store_true", help="put the library's entries in key order")
     ap.add_argument("--repin", metavar="COMMIT", help="pin the library's code and tests to this commit")
     ap.add_argument("--key", nargs="+", metavar="KEY", help="with --repin: only these entries")
     a = ap.parse_args(argv)
+    if a.sort:
+        return sort_library()
     if a.repin:
         return repin(a.repin, a.key)
     loaded = _load_checked()

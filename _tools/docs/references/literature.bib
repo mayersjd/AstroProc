@@ -20,18 +20,6 @@
   adsurl = {https://ui.adsabs.harvard.edu/abs/1984AJ.....89..579A},
 }
 
-@misc{arxiv2507.17670,
-  title = {Mapping ground-based coronagraphic images to Helioprojective-Cartesian coordinate system by image registration},
-  year = {2025}, eprint = {2507.17670}, archiveprefix = {arXiv},
-  note = {its review of eclipse alignment methods},
-}
-
-@misc{arxiv2610.33167,
-  title = {Empirical brightening model for distant long-period comets},
-  year = {2026}, eprint = {2610.33167}, archiveprefix = {arXiv},
-  note = {the traditional H, n model, which JPL Horizons and the Minor Planet Center fit},
-}
-
 @techreport{andersson1982,
   author = {Andersson, L. E. and Whitaker, E. A.},
   title = {NASA Catalogue of Lunar Nomenclature},
@@ -43,6 +31,18 @@
   title = {Tests for parameter instability and structural change with unknown change point},
   journal = {Econometrica}, volume = {61}, number = {4}, pages = {821--856}, year = {1993},
   doi = {10.2307/2951764},
+}
+
+@misc{arxiv2507.17670,
+  title = {Mapping ground-based coronagraphic images to Helioprojective-Cartesian coordinate system by image registration},
+  year = {2025}, eprint = {2507.17670}, archiveprefix = {arXiv},
+  note = {its review of eclipse alignment methods},
+}
+
+@misc{arxiv2610.33167,
+  title = {Empirical brightening model for distant long-period comets},
+  year = {2026}, eprint = {2610.33167}, archiveprefix = {arXiv},
+  note = {the traditional H, n model, which JPL Horizons and the Minor Planet Center fit},
 }
 
 @software{astap,
@@ -165,19 +165,6 @@
   doi = {10.1145/566654.566574},
 }
 
-@article{efron1975,
-  author = {Efron, B. and Morris, C.},
-  title = {Data analysis using Stein's estimator and its generalizations},
-  journal = {Journal of the American Statistical Association}, volume = {70}, pages = {311--319}, year = {1975},
-  doi = {10.1080/01621459.1975.10479864},
-}
-
-@techreport{espenak2004,
-  author = {Espenak, F. and Anderson, J.},
-  title = {Total Solar Eclipse of 2006 March 29},
-  number = {NASA/TP-2004-212762}, year = {2004},
-}
-
 @article{edlen1966,
   author = {Edlén, B.},
   title = {The refractive index of air},
@@ -185,9 +172,19 @@
   doi = {10.1088/0026-1394/2/2/002},
 }
 
-@misc{espenak2004-tab05, crossref = {espenak2004},
-  url = {https://eclipse.gsfc.nasa.gov/SEmono/TSE2006/TSE2006tab/TSE2006-tab05.html}, urllabel = {eclipse.gsfc.nasa.gov},
-  note = {Tables 3 and 5, the path of the umbral shadow and local circumstances on the central line},
+@article{efron1975,
+  author = {Efron, B. and Morris, C.},
+  title = {Data analysis using Stein's estimator and its generalizations},
+  journal = {Journal of the American Statistical Association}, volume = {70}, pages = {311--319}, year = {1975},
+  doi = {10.1080/01621459.1975.10479864},
+}
+
+@misc{espenak-ase2005,
+  text = {F. Espenak, NASA/GSFC, [Annular Solar Eclipse of 2005 October 03](https://eclipse.gsfc.nasa.gov/SEmono/ASE2005/ASE2005tab/ASE2005-Tab05.html), tables 3 and 5: the path of the umbral shadow and local circumstances on the central line.},
+}
+
+@misc{espenak-le2025,
+  text = {F. Espenak, NASA/GSFC, [Total Lunar Eclipse of 2025 Mar 14](https://eclipse.gsfc.nasa.gov/LEplot/LEplot2001/LE2025Mar14T.pdf). The offline comparison uses the published UT contacts and umbral magnitude with bundled [NASA/JPL Horizons](https://ssd.jpl.nasa.gov/horizons) samples.},
 }
 
 @techreport{espenak1999,
@@ -198,8 +195,15 @@
   note = {Tables 3 and 5, the path of the umbral shadow and local circumstances on the central line},
 }
 
-@misc{espenak-ase2005,
-  text = {F. Espenak, NASA/GSFC, [Annular Solar Eclipse of 2005 October 03](https://eclipse.gsfc.nasa.gov/SEmono/ASE2005/ASE2005tab/ASE2005-Tab05.html), tables 3 and 5: the path of the umbral shadow and local circumstances on the central line.},
+@techreport{espenak2004,
+  author = {Espenak, F. and Anderson, J.},
+  title = {Total Solar Eclipse of 2006 March 29},
+  number = {NASA/TP-2004-212762}, year = {2004},
+}
+
+@misc{espenak2004-tab05, crossref = {espenak2004},
+  url = {https://eclipse.gsfc.nasa.gov/SEmono/TSE2006/TSE2006tab/TSE2006-tab05.html}, urllabel = {eclipse.gsfc.nasa.gov},
+  note = {Tables 3 and 5, the path of the umbral shadow and local circumstances on the central line},
 }
 
 @misc{espenak2004-tab23, crossref = {espenak2004},
@@ -224,10 +228,6 @@
 @misc{espenak2009-shadow, crossref = {espenak2009},
   url = {https://eclipse.gsfc.nasa.gov/LEcat5/shadow.html},
   note = {"Enlargement of Earth's shadows"},
-}
-
-@misc{espenak-le2025,
-  text = {F. Espenak, NASA/GSFC, [Total Lunar Eclipse of 2025 Mar 14](https://eclipse.gsfc.nasa.gov/LEplot/LEplot2001/LE2025Mar14T.pdf). The offline comparison uses the published UT contacts and umbral magnitude with bundled [NASA/JPL Horizons](https://ssd.jpl.nasa.gov/horizons) samples.},
 }
 
 @article{evangelidis2008,
@@ -291,6 +291,10 @@
   title = {Gaia Data Release 3: summary of the content and survey properties},
   journal = {Astronomy \& Astrophysics}, volume = {674}, pages = {A1}, year = {2023},
   doi = {10.1051/0004-6361/202243940},
+}
+
+@misc{ghs-primer,
+  text = {D. Payne and M. Cranfield, *Generalised Hyperbolic Stretch script primer*, [ghsastro.co.uk/doc/scripts/GeneralisedHyperbolicStretch/GeneralisedHyperbolicStretch.html](https://www.ghsastro.co.uk/doc/scripts/GeneralisedHyperbolicStretch/GeneralisedHyperbolicStretch.html).},
 }
 
 @misc{giorgini1996,
@@ -399,7 +403,7 @@
 }
 
 @misc{imo-calendar,
-  text = {International Meteor Organization, Meteor Shower Calendar and observing methods, [imo.net](https://www.imo.net/resources/calendar/).},
+  text = {International Meteor Organization, *2026 Meteor Shower Calendar*, edited by J. Rendtel, [imo.net](https://www.imo.net/files/meteor-shower/cal2026.pdf), table 5 and the abbreviations.},
 }
 
 @misc{issue170,
@@ -484,6 +488,13 @@
   doi = {10.3847/1538-4357/aaf798},
 }
 
+@online{mcdowell-lunar,
+  author = {McDowell, J. C.},
+  title = {Lunar Nomenclature},
+  note = {the named lunar craters and other features, merging NASA RP-1097 with the USGS Gazetteer of Planetary Nomenclature; 2023 revision},
+  url = {https://planet4589.org/astro/lunar/}, urllabel = {planet4589.org},
+}
+
 @book{meeus1998,
   author = {Meeus, J.},
   title = {Astronomical Algorithms},
@@ -514,13 +525,6 @@
   note = {chapter 54, eclipses},
 }
 
-@online{mcdowell-lunar,
-  author = {McDowell, J. C.},
-  title = {Lunar Nomenclature},
-  note = {the named lunar craters and other features, merging NASA RP-1097 with the USGS Gazetteer of Planetary Nomenclature; 2023 revision},
-  url = {https://planet4589.org/astro/lunar/}, urllabel = {planet4589.org},
-}
-
 @online{michaud-npf,
   author = {Michaud, F.},
   title = {Règle NPF : temps de pose pour éviter le filé d'étoiles},
@@ -533,6 +537,10 @@
   title = {The reciprocity principle in lunar photometry},
   journal = {The Astrophysical Journal}, volume = {93}, pages = {403--410}, year = {1941},
   doi = {10.1086/144279},
+}
+
+@misc{moon-kit,
+  text = {NASA's Scientific Visualization Studio, [*CGI Moon Kit*](https://svs.gsfc.nasa.gov/4720): the Moon's colour map, from the LRO LROC WAC mosaic (NASA/GSFC/Arizona State University). Credited in [`DATA-CREDITS.md`](DATA-CREDITS.md).},
 }
 
 @article{morgan2006,
@@ -563,8 +571,11 @@
   doi = {10.1086/166758},
 }
 
-@misc{moon-kit,
-  text = {NASA's Scientific Visualization Studio, [*CGI Moon Kit*](https://svs.gsfc.nasa.gov/4720): the Moon's colour map, from the LRO LROC WAC mosaic (NASA/GSFC/Arizona State University). Credited in [`DATA-CREDITS.md`](DATA-CREDITS.md).},
+@article{olech2002,
+  author = {Olech, A. and Wi{\'s}niewski, M.},
+  title = {An artificial meteor database as a test for the presence of weak showers},
+  journal = {Astronomy \& Astrophysics}, volume = {384}, pages = {711--724}, year = {2002},
+  doi = {10.1051/0004-6361:20020054}, addendum = {Equation 2: a shower's zenithal hourly rate},
 }
 
 @misc{opal-maps,
@@ -638,6 +649,12 @@
   doi = {10.1051/0004-6361/202039587},
 }
 
+@article{rosner1983,
+  author = {Rosner, B.},
+  title = {Percentage Points for a Generalized ESD Many-Outlier Procedure},
+  journal = {Technometrics}, volume = {25}, number = {2}, pages = {165--172}, year = {1983},
+}
+
 @article{shannon1949,
   author = {Shannon, C. E.},
   title = {Communication in the presence of noise},
@@ -675,19 +692,11 @@
   url = {https://ssd.jpl.nasa.gov/planets/approx_pos.html},
 }
 
-@book{starck2006,
-  author = {Starck, J.-L. and Murtagh, F.},
-  title = {Astronomical Image and Data Analysis},
-  edition = {2nd}, publisher = {Springer}, year = {2006},
-  doi = {10.1007/978-3-540-33025-7},
-  note = {the à trous wavelet transform and noise filtering},
-}
-
 @inproceedings{starck1995,
   author = {Starck, J.-L. and Murtagh, F. and Bijaoui, A.},
   title = {Multiresolution and astronomical image processing},
   booktitle = {Astronomical Data Analysis Software and Systems IV}, series = {ASP Conference Series}, volume = {77}, year = {1995},
-  url = {https://www.adass.org/adass/proceedings/adass94/starckjl1.html},
+  pages = {279--288}, url = {https://articles.adsabs.harvard.edu/pdf/1995ASPC...77..279S},
 }
 
 @article{starck2002,
@@ -695,6 +704,14 @@
   title = {Deconvolution in astronomy: a review},
   journal = {Publications of the Astronomical Society of the Pacific}, volume = {114}, pages = {1051--1069}, year = {2002},
   doi = {10.1086/342606},
+}
+
+@book{starck2006,
+  author = {Starck, J.-L. and Murtagh, F.},
+  title = {Astronomical Image and Data Analysis},
+  edition = {2nd}, publisher = {Springer}, year = {2006},
+  doi = {10.1007/978-3-540-33025-7},
+  note = {the à trous wavelet transform and noise filtering},
 }
 
 @article{stetson1987,
@@ -716,16 +733,6 @@
   title = {Image alignment and stitching: a tutorial},
   journal = {Foundations and Trends in Computer Graphics and Vision}, volume = {2}, number = {1}, pages = {1--104}, year = {2006},
   doi = {10.1561/0600000009},
-}
-
-@misc{ghs-primer,
-  text = {D. Payne and M. Cranfield, *Generalised Hyperbolic Stretch script primer*, [ghsastro.co.uk/doc/scripts/GeneralisedHyperbolicStretch/GeneralisedHyperbolicStretch.html](https://www.ghsastro.co.uk/doc/scripts/GeneralisedHyperbolicStretch/GeneralisedHyperbolicStretch.html).},
-}
-
-@article{rosner1983,
-  author = {Rosner, B.},
-  title = {Percentage Points for a Generalized ESD Many-Outlier Procedure},
-  journal = {Technometrics}, volume = {25}, number = {2}, pages = {165--172}, year = {1983},
 }
 
 @book{taylor1997,

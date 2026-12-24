@@ -215,6 +215,18 @@ def test_links_from_the_library_follow_the_page():
     assert R.relink(entry, "README.md") == entry
 
 
+def test_the_library_is_kept_in_key_order(tmp_path, monkeypatch, capsys):
+    bib = tmp_path / "a.bib"
+    monkeypatch.setattr(R, "LIBRARY", tmp_path)
+    bib.write_text("% kept on top\n\n@string{pin = {abc}}\n\n@misc{b2,\n  text = {B, a@x},\n}\n@misc{a1,\n  text = {A},\n}\n",
+                   encoding="utf-8")
+    assert "'a1'" in R.out_of_order()[0]
+    assert R.main(["--sort"]) == 0
+    text = bib.read_text(encoding="utf-8")
+    assert text.startswith("% kept on top") and text.index("@string") < text.index("{a1,") < text.index("{b2,")
+    assert not R.out_of_order() and set(R.load_library(tmp_path)[0]) == {"a1", "b2"}
+
+
 def test_every_page_cites_keys_in_the_library():
     """Every key the repository's pages cite is in the library. (CI's lint job runs the full
     `refs.py --check`, which also resolves the pins: that needs the pinned commits, which a shallow
