@@ -34,7 +34,8 @@ The docs are also a website, with search: [mayersjd.github.io/AstroProc](https:/
 | Planning a night: what is up, when, and how it fits your gear | [Target planning](_tools/astroplan/README.md) |
 
 Each tool finds its own photos by the names of the folders they are in, such as `Jupiter`,
-`M42 - Orion Nebula` or `Moon`. Each tool's guide lists the names it looks for.
+`M42 - Orion Nebula` or `Moon`. For the planets, the Sun and the Moon, the file's own name will do too.
+[Library folders](_tools/docs/LIBRARY.md) lists the names.
 
 ## Is AstroProc for you?
 
@@ -74,18 +75,18 @@ from the source code instead.
 
 1. **Start AstroProc and choose your photo library:** the folder that holds your astro photos, on any
    drive. Your photos stay where they are; nothing is copied or moved. No photos sorted yet? Choose
-   **Not now**; you can set it later in **AstroProc settings…**.
+   **Not now**; you can set it later in **File ▸ AstroProc settings…**.
 2. **Set up the tools.** The download then offers **Set up all tools**. Say yes: it downloads what the
    tools need, including their own copy of Python. This takes several minutes and needs an internet
    connection. From the source, the setup script has already done this, so AstroProc doesn't ask.
 3. **Take the tour.** A short tour shows you around the window. If the tools were still being set up,
-   open the **Help** tab once they're ready and press **Take the tour** again. Its last step runs a tool
+   choose **Help ▸ Take the tour** once they're ready. Its last step runs a tool
    on the sample library, so you can see a whole run and its results without your own photos.
 4. **Describe your gear** (your cameras, and your telescopes or lenses) in the **Gear** tab, and where
    you observe from in the **Site** tab. The tools use them to measure and check your pictures.
 5. **Run a tool** from the **Run** tab. When it finishes, the **Results** tab shows what it made.
 
-If something doesn't work, press **Check setup** at the top of the window. It checks each tool's
+If something doesn't work, choose **Tools ▸ Check setup** in AstroProc. It checks each tool's
 set-up, your gear and site, the free disk space and the online services, and says how to fix each
 problem it finds.
 
@@ -93,7 +94,8 @@ problem it finds.
 
 - The [user guide](_tools/docs/USER-GUIDE.md): the sample library, your own library, and reading the
   results. [Library folders](_tools/docs/LIBRARY.md) says how to name your folders, and the
-  [glossary](_tools/docs/GLOSSARY.md) explains the words the guides use. It and every tool's guide can also be read inside AstroProc, in the **Help** tab (F1).
+  [glossary](_tools/docs/GLOSSARY.md) explains the words the guides use. They and every tool's guide can also be read
+  inside AstroProc: **Help ▸ User guide** (F1).
 - The guide for each tool, linked in the table above.
 - [The AstroProc window](_tools/astrogui/README.md): every tab and button.
 - [Developing the AstroProc window](_tools/astrogui/DEVELOPING.md): how the window finds and runs the tools, the build, and its tests.

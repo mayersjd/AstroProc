@@ -2,7 +2,7 @@
 
 ## Start with Check setup
 
-Press **Check setup** at the top of AstroProc's window. Without the window, run `_tools\doctor.bat` on
+Choose **Tools ▸ Check setup** in AstroProc's window. Without the window, run `_tools\doctor.bat` on
 Windows, or `./_tools/doctor.sh` on macOS and Linux, in your AstroProc folder.
 
 It checks each tool's Python environment, ASTAP (the optional plate solver), the free disk space,
@@ -18,8 +18,7 @@ Rename the object's folder, or see *Other folder names* in [Library folders](LIB
 
 **"no planetary captures found under … (folders named after a planet: …)"**, or the same for the Sun or the Moon [[3](#ref-planetproc-cli-_nothing_found)]
 
-No folder on the way to your videos is named after the planet, the Sun or the Moon. A name only in
-the file name doesn't count. Put the videos in a folder named after the target, or process one video
+Neither a folder on the way to your videos nor a file's own name says the planet, the Sun or the Moon. Put the videos in a folder named after the target, or process one video
 with **Process one capture file** (see the [user guide](USER-GUIDE.md#5-process-one-file)).
 
 **"Gear check: …"**, and the run pauses [[4](#ref-astrocore-disccli-gear_message)]

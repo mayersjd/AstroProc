@@ -652,7 +652,8 @@ the eclipse, the clock is within 0.1 s and the angle within 0.1°, and the time-
 **Short lenses.** On a small disc, tens of pixels across, each step is made to fit it. The Moon's
 outline needs fewer edge points, in proportion to the disc. The fits blur the disc by at most a tenth of
 its radius. The clock's refinement and the camera's drift are kept only when each is at least twice its
-standard error: a small disc's Moon fits scatter by tens of seconds of the Moon's motion. The composites
+standard error, and the clock is refined only from 5 or more phases with a Moon fit: a small disc's Moon fits
+scatter by tens of seconds of the Moon's motion. The composites
 draw a small disc at most 2.5 times its size, instead of `composite.disk_radius_px`
 [[134](#ref-eclipseproc-small-discs)]. With the Sun 60 px across, the test keeps the clock within 3 s and finds the
 camera's angle within 1.5° from the phases that show their Moon [[134](#ref-eclipseproc-small-discs)].

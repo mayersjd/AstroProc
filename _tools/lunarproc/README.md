@@ -117,6 +117,7 @@ _processed/Moon/catalog.csv, catalog.json            the catalogue (set process 
 _processed/Moon/<date>/<capture>_processed-<date and time>_v<version>/
     final.png, final.tif, final.jpg                  the finished picture (TIFF: 16-bit)
     stack_linear.tif, noise_linear.tif               the stack and its noise (32-bit float, linear)
+    final_labels.jpg                                 with labels.picture: the features near the terminator, named
     report.json, session.json                        what was done, the gear, the limb, the phase,
                                                      libration and colongitude
     session_health.md, .json                         what happened during the capture
@@ -336,7 +337,8 @@ settings file: AstroProc lists it as a profile, and git ignores it.
 - **Tested on synthetic captures:** the end-to-end check builds a drifting gibbous Moon with darks and a
   flat, a colour camera turned 25°, and four mosaic panels. It adds an LRGB set with field rotation, a
   lunar eclipse capture and a wrong gear setup [[19](#ref-lunarproc-synthetic_check)]. Reports from real captures are welcome.
-- **No feature labels.**
+- **Feature names** go on the picture only for a whole disc turned to the Moon's or the sky's north
+  (`labels.picture`); the report lists the features near the terminator either way.
 - **Earthshine needs one capture per exposure:** a run finds a night's bracket by time, filter and
   exposure; captures of the crescent that aren't a bracket, such as two of the same exposure, aren't
   merged. The `earthshine` command, given the runs by hand, doesn't turn the picture to north.

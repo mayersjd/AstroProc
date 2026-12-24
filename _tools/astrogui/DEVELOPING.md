@@ -149,7 +149,8 @@ offscreen Qt has to be told where the fonts are (`tests/realfonts.py`, which `ru
 every Qt check); without them it draws each character as a wide square, and layout checks fail
 [[16](#ref-astrogui-realfonts)].
 
-The window's checks, in `astrogui/tests`:
+The main checks of the window, in `astrogui/tests` (each file says at its top what it covers; `run_all_tests.py`
+lists and runs them all):
 
 | Check | What it covers |
 |---|---|

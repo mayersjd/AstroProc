@@ -61,15 +61,16 @@ start:
 1. Open Terminal.
 2. Type `xattr -dr com.apple.quarantine ` (with a space at the end), then drag the unpacked AstroProc
    folder into the Terminal window, so that its path is typed for you. The line then reads, for
-   example, `xattr -dr com.apple.quarantine ~/Downloads/AstroProc-1.4.0-macos`.
+   example, `xattr -dr com.apple.quarantine ~/Downloads/AstroProc-<version>-macos`.
 3. Press Return, then double-click `AstroProc.app`.
 
 The download is built for Apple silicon (M1 and later) [[4](#ref-github-release-4)]. On an Intel Mac, use [the source](#the-source).
 
 ### Updating the download
 
-Download the new release and unpack it beside the old folder. Copy two files from the old
-`_tools` folder to the new one: `astro_gear.json` (your gear) and `astro_site.json` (your sites).
+Download the new release and unpack it beside the old folder. Copy these from the old
+`_tools` folder to the new one, if you have them: `astro_gear.json` (your gear), `astro_site.json` (your
+sites), `astro_presets.json` (your finish presets), and any `<tool>/<tool>_settings.json` you made.
 Your photos, your results and AstroProc's own settings are kept elsewhere, so they stay as they are. Close AstroProc first: it reads the tools again when it starts.
 
 ## The source
@@ -120,7 +121,7 @@ git pull
 ```
 
 Then double-click `setup.bat` or `setup.command`, or run `./setup.sh`. Tools that are already set up
-are skipped. The program is built again only if the AstroProc window itself changed [[9](#ref-repo-setup_all-3)]. Run the setup
+only get the libraries that the new code needs. The program is built again only if the AstroProc window itself changed [[9](#ref-repo-setup_all-3)]. Run the setup
 again too if you move the AstroProc folder, so that the shortcut points to the new place.
 
 If `git pull` stops with *Your local changes to the following files would be overwritten*, and names a
@@ -177,6 +178,7 @@ AstroProc/                 the folder you unpacked or cloned (any name works)
   _tools/                  the tools, one folder each, and their guides
     astro_gear.json        your gear, saved from the Gear tab (made when you first save)
     astro_site.json        your sites, saved from the Site tab (made when you first save)
+    astro_presets.json     your finish presets, for deep-sky pictures (made when you first save one)
     <tool>/<tool>_settings.json   your own settings for one tool, if you copy one from <tool>_settings.example.json
     doctor.bat, doctor.sh  the setup check (the same as Check setup in AstroProc)
   AstroProc.exe            the program (AstroProc.app on macOS, AstroProc on Linux)
@@ -184,8 +186,8 @@ AstroProc/                 the folder you unpacked or cloned (any name works)
   setup.bat, setup.command, setup.sh   the one-click setup
 ```
 
-Your photos don't go in this folder. You choose your photo library in AstroProc (**AstroProc
-settings…**), and it can be on any drive. The results go into a `_processed` folder inside your photo
+Your photos don't go in this folder. You choose your photo library in AstroProc (**File ▸
+AstroProc settings…**), and it can be on any drive. The results go into a `_processed` folder inside your photo
 library. The `Results` link opens it from here: AstroProc makes the link after your first run, and
 moves it when you choose another library. It never replaces a real folder that you named `Results` [[12](#ref-astrogui-resultslink)].
 
@@ -194,7 +196,7 @@ files, and any `<tool>_settings.json` are ignored by Git.
 
 ## If something goes wrong
 
-Press **Check setup** in AstroProc. Without the window, run `_tools\doctor.bat` on Windows or
+Choose **Tools ▸ Check setup** in AstroProc. Without the window, run `_tools\doctor.bat` on Windows or
 `./_tools/doctor.sh` on macOS and Linux. It checks each tool's environment, ASTAP (the optional
 plate solver), the free disk space, your gear and site files and the online services, and says how
 to fix each problem it finds.
