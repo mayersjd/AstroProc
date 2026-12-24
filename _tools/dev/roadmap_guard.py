@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fail a pull request that closes an issue the roadmap still lists (AGENTS.md, *Keeping the roadmap current*).
 
-    python dev/roadmap_check.py                     # in CI: reads the pull request from $GITHUB_EVENT_PATH
-    python dev/roadmap_check.py --body-file FILE    # a description saved to a file
+    python dev/roadmap_guard.py                     # in CI: reads the pull request from $GITHUB_EVENT_PATH
+    python dev/roadmap_guard.py --body-file FILE    # a description saved to a file
 
 The issues are those GitHub would close on merge: "Closes #12", "Fixes #12" or "Resolves #12" in the
 description, one keyword for each issue. A line "Roadmap: keeps #12" lets a roadmap line that names #12 only

@@ -1,4 +1,4 @@
-"""dev/roadmap_check.py: a pull request that closes an issue the roadmap still lists is refused; checked on
+"""dev/roadmap_guard.py: a pull request that closes an issue the roadmap still lists is refused; checked on
 made-up roadmap and description text."""
 import json
 import sys
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import roadmap_check as rc  # noqa: E402
+import roadmap_guard as rc  # noqa: E402
 
 ROADMAP = """# Roadmap
 
