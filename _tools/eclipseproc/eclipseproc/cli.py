@@ -637,7 +637,7 @@ def main(argv: list[str] | None = None) -> int:
     rep.run_start(stages, root, out_base, [s.as_dict() for s in sessions])
     if not sessions:
         rep.warning(f"no eclipse folders found under {root} (folder names containing "
-                    f"{settings['general']['session_match']} with raw files)")
+                    f"{settings['general']['session_match']} with raw, FITS or picture files)")
         rep.run_done("nothing", {})
         return EXIT_NOTHING
 

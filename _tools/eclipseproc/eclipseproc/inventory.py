@@ -36,7 +36,7 @@ import numpy as np
 from astrocore import inventory as _core_inventory
 
 from . import frames as _frames
-from .frames import JPEG_EXTS, RAW_EXTS, Frame, process_file
+from .frames import FITS_EXTS, JPEG_EXTS, PICTURE_EXTS, RAW_EXTS, Frame, process_file
 from .sessions import session_kind
 from .workers import count as worker_count
 from .workers import pool as worker_pool
@@ -88,9 +88,11 @@ def fmt_exposure(t: float) -> str:
 
 
 def discover(source: Path, out: Path) -> tuple[list[tuple[Path, str]], list[Path]]:
-    """Return ([(raw_path, paired_jpeg)], [unpaired jpegs])."""
+    """Return ([(frame_path, paired_jpeg)], [pictures not used]). The frames are the camera raws and the FITS
+    or XISF files (an astronomy camera's, #34); a JPEG with a raw of the same name is its pair. A set with
+    neither is processed from its pictures: JPEG, TIFF or PNG files, as a camera that saves only JPEGs makes."""
     out = out.resolve()
-    raws, jpegs = [], {}
+    raws, jpegs, pictures = [], {}, []
     for root, dirs, files in os.walk(source):
         rp = Path(root).resolve()
         if rp == out or out in rp.parents:
@@ -99,20 +101,36 @@ def discover(source: Path, out: Path) -> tuple[list[tuple[Path, str]], list[Path
         for name in files:
             p = Path(root) / name
             ext = p.suffix.lower()
-            if ext in RAW_EXTS:
+            if ext in RAW_EXTS or ext in FITS_EXTS:
                 raws.append(p)
-            elif ext in JPEG_EXTS:
-                jpegs[(str(p.parent).lower(), p.stem.lower())] = p
+            elif ext in PICTURE_EXTS:
+                pictures.append(p)
+                if ext in JPEG_EXTS:
+                    jpegs[(str(p.parent).lower(), p.stem.lower())] = p
+    if not raws:
+        return [(p, "") for p in sorted(pictures)], []
     paired, used = [], set()
     for r in sorted(raws):
         key = (str(r.parent).lower(), r.stem.lower())
-        j = jpegs.get(key)
+        j = jpegs.get(key) if r.suffix.lower() in RAW_EXTS else None
         if j is not None:
             used.add(key)
         paired.append((r, str(j) if j else ""))
-    unpaired = [p for k, p in sorted(jpegs.items()) if k not in used]
+    unpaired = sorted(p for p in pictures if (str(p.parent).lower(), p.stem.lower()) not in used)
     return paired, unpaired
 
+
+def frames_format(files: list[tuple[Path, str]]) -> str:
+    """What the set's frames are: 'raw', 'fits', 'pictures' (JPEG/TIFF/PNG only) or 'mixed'."""
+    kinds = {"raw" if p.suffix.lower() in RAW_EXTS else "fits" if p.suffix.lower() in FITS_EXTS else "pictures"
+             for p, _j in files}
+    return kinds.pop() if len(kinds) == 1 else ("mixed" if kinds else "")
+
+
+PICTURES_WARNING = ("processed from pictures (JPEG, TIFF or PNG), not raws: the camera's brightness curve is undone "
+                    "as if it were sRGB's and its white balance is kept, so brightness and colour are close but not "
+                    "exact; a JPEG's 8 bits also hold far less range than a raw, so the corona's HDR needs more "
+                    "brackets, and calibration frames add little")
 
 MIN_PEAK_SNR = 8.0      # below this, nothing in the frame stands above the noise
 
@@ -623,8 +641,13 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     manifest_path = cfg.out / "manifest.csv"
 
     files, unpaired = discover(cfg.source, cfg.out)
-    rep.info(f"Found {len(files)} raw files ({sum(1 for _, j in files if j)} with JPEG pairs), "
-             f"{len(unpaired)} JPEGs without a raw.")
+    fmt = frames_format(files)
+    if fmt == "pictures":
+        rep.info(f"Found {len(files)} pictures (JPEG, TIFF or PNG) and no raw or FITS frames: processed from the "
+                 "pictures.")
+    else:
+        rep.info(f"Found {len(files)} raw or FITS files ({sum(1 for _, j in files if j)} with JPEG pairs), "
+                 f"{len(unpaired)} pictures without a raw.")
     if not files:
         return {"status": "no_raw_files", "source": str(cfg.source), "unpaired_jpegs": len(unpaired)}
 
@@ -648,6 +671,11 @@ def run_inventory(cfg: InventoryConfig) -> dict:
     calib, warnings = calibration_report(frames)
     scale = plate_scale(frames, cfg)
     warnings += _inventory_warnings(frames, cfg, window, etype, type_notes)
+    if fmt == "pictures":
+        warnings.append(PICTURES_WARNING)
+    if n := sum("no exposure in the file" in f.notes for f in frames):
+        warnings.append(f"{n} picture(s) without an exposure time (no EXIF): all taken as the same exposure, so "
+                        "brackets of different exposures can't be combined; keep the camera's EXIF when converting")
 
     write_manifest(frames, manifest_path)
     sheets = write_contact_sheets(frames, thumbs, cfg.out / "contact_sheets") if cfg.sheets else []
@@ -657,6 +685,7 @@ def run_inventory(cfg: InventoryConfig) -> dict:
         "status": "ok",
         "source": str(cfg.source),
         "raw_files": len(files),
+        "frames_format": fmt,
         "jpeg_pairs": sum(1 for _, j in files if j),
         "unpaired_jpegs": len(unpaired),
         **_frame_counts(frames),
