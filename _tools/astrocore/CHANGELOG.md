@@ -1,5 +1,54 @@
 # Changelog
 
+## 1.44.0
+
+- **Faster calibration and stacking** ([#1079](https://github.com/mayersjd/AstroProc/issues/1079)): finding a light
+group's bad pixels took several seconds for each group, and every worker process that calibrates lights began with the
+same slow filter. It is now tens of times as fast (`median.median_filter`), and dust in a flat that several groups share
+is looked for once. Turning a colour camera's frame into a colour picture, which stacking does for every frame twice,
+takes less than half the time. Results are unchanged.
+- **The sensor pattern is measured on several cores** ([#1080](https://github.com/mayersjd/AstroProc/issues/1080)): lining
+up the frames, adding them up and taking their median now use as many threads as the processor and the free memory
+allow, below normal priority, and the median is several times as fast. Before, all but reading the frames ran on one
+core in every light group. The pattern is now the same on every computer: OpenCV's warp rounded by the number of
+processor threads. **Results change:** deepskyproc and cometproc stacks whose sensor pattern is measured can differ in
+their last digits from the version before. There is no need to run them again.
+- **The longest capture first** ([#1081](https://github.com/mayersjd/AstroProc/issues/1081)): planetproc, solarproc and
+lunarproc start the captures with the most to read first when they work on several at a time, so a long one isn't left to
+run alone at the end. How many fit in the free memory is worked out from the largest ones together, so one large capture
+no longer holds back many small ones. Results are unchanged.
+- **Compressed videos are read on several threads** ([#1082](https://github.com/mayersjd/AstroProc/issues/1082)): up to 8, in
+planetproc, solarproc and lunarproc, where OpenCV takes one by itself. Captures processed at the same time share the
+processor's threads, and the memory plan counts what the decoder needs. `open_source(..., turned_views=True)` hands
+over an upright video's frames without turning each whole frame, for a tool that needs only a small part of them.
+Results are unchanged.
+
+## 1.43.2
+
+- **Fix** ([#1060](https://github.com/mayersjd/AstroProc/issues/1060)): no more flat coloured discs (blue, orange or
+purple) round bright stars in the finished pictures. Colour noise reduction left them; it now works without the colour
+of the bright stars, which is put back afterwards. Finishing takes a few seconds longer in fields with many bright
+stars. **Results change:** every finished deepskyproc and cometproc picture with bright stars. Run again from the finish
+stage.
+- **Fix** ([#1061](https://github.com/mayersjd/AstroProc/issues/1061)): bright and out-of-focus stars have smooth, round
+edges in the finished pictures. The noise in a star's faint edge was kept, which since 1.42.0 gave it small bright
+teeth, like a cogwheel. Noise reduction now takes a star's light from the star's own profile: the median brightness
+of thin rings round its middle. **Results change:** every finished deepskyproc and cometproc picture with bright stars.
+Run again from the finish stage.
+- **Fix** ([#1062](https://github.com/mayersjd/AstroProc/issues/1062)): round knots of a bright nebula keep their own
+colour. They were taken for stars and given a star's colour, which showed as pale or grey-green spots on red nebula.
+A source on bright nebula now counts as a star only when its light is as concentrated as that of the picture's other
+stars. Star reduction (`finish.star_reduction`) leaves the knots alone too. **Results change:** finished deepskyproc and
+cometproc pictures with bright nebula, and their `star_colours.csv`. Run again from the finish stage.
+
+## 1.43.1
+
+- **Fix** ([#1052](https://github.com/mayersjd/AstroProc/issues/1052)): red and blue are lined up on green by comparing
+the edges of the planet's disc at the same places all round, instead of the centres of a circle fitted to each. On a
+flattened planet the circles could be several pixels off, which left a coloured rim. **Results change:** the colours of
+planetproc's pictures: clearly where a rim was visible, otherwise by a few tenths of a pixel, and with them the
+combined and derotated results. Run again from the process stage.
+
 ## 1.43.0
 
 - **One layout for the gear check's record** ([#335](https://github.com/mayersjd/AstroProc/issues/335)): `astrocore.gearrecord`, format 1, for every tool. The

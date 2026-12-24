@@ -1150,8 +1150,9 @@ def _results(T: DiscTool, todo, cfg, rep, calibration, infos, keep_work, in_grou
         return
     jobs = [(rec, cfg, calibration, out, prev, infos[rec["id"]], keep_work, rec["id"] in in_group)
             for rec, out, prev in todo]
+    work = [sidebyside.work_of(rec) for rec, _out, _prev in todo]
     rep.progress(0, len(todo), "captures done", every_s=0)
-    for k, (i, res, said) in enumerate(sidebyside.run(T.worker, jobs, captures_, measuring, rep), 1):
+    for k, (i, res, said) in enumerate(sidebyside.run(T.worker, jobs, captures_, measuring, rep, work), 1):
         if isinstance(res, BaseException):                    # its process ended: only this capture fails
             res = {"id": todo[i][0]["id"], "status": "failed", "reason": sidebyside.crashed(res), "warnings": []}
         _begin_capture(rep, k, todo, i)
