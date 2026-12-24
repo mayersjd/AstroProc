@@ -237,7 +237,8 @@ checked, and how findings are sorted and filed, is in [The release audit](_tools
 
 To try it first, run the workflow by hand (Actions → *Release downloads* → Run workflow): it builds the
 downloads as the run's artifacts, and shows the version check and the notes in the run's summary, without
-making a release. If a tag was wrong, delete it (`git push --delete origin v1.5.0`, `git tag -d v1.5.0`),
+making a release. A macOS build that ends as *cancelled* after 15 minutes found no free runner: press
+**Re-run failed jobs**, on a dry run and on a release alike. If a tag was wrong, delete it (`git push --delete origin v1.5.0`, `git tag -d v1.5.0`),
 fix it in a pull request and tag again. Running again on a tag whose draft still exists replaces the
 draft's files but **keeps its old notes**.
 
@@ -424,7 +425,9 @@ with a key, in the reference library, `_tools/docs/references/`. A page cites by
   `python _tools/dev/refs.py`. The page then reads `[[3](#ref-key)]`, with the key kept in the link, so
   you can move, add or delete citations and run the script again. Don't edit the numbers or the
   References list by hand.
-- **CI checks it.** `python _tools/dev/refs.py --check` fails when a key isn't in the library, an anchor
+- **The library is kept in key order,** so that two pull requests that add entries rarely clash:
+  `python _tools/dev/refs.py --sort` puts it in order.
+- **CI checks it.** `python _tools/dev/refs.py --check` fails when the library isn't in order, a key isn't in it, an anchor
   isn't found, a page still has a hand-numbered `[1]`, or a page's numbers are out of date.
   `--unused` lists library entries no page cites. `--repin <commit>` moves pins to another commit after
   checking that every anchor is found there; whether each claim still holds is checked by a person.
