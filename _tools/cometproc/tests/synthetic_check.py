@@ -292,9 +292,6 @@ def main(fmt: str = "raw") -> int:
     from cometproc import ephem
     from cometproc.cli import main as cli
     from astrocore.render import read_float
-    import multiprocessing as mp
-    # start workers fresh, as Windows does, so the test checks that path everywhere
-    mp.set_start_method(os.environ.get("COMETPROC_TEST_START", "spawn"), force=True)
     if fmt == "fits":
         FMT["ext"] = ".fits"                           # the real FITS readers, no fakes
         F.read_mosaic, F.read_exif = _REAL_READERS        # undo an earlier raw run's fakes

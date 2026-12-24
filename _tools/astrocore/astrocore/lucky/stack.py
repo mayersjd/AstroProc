@@ -1228,8 +1228,7 @@ def _measure_all(st, n, workers, progress):
             chunks = [range(a, min(a + MEASURE_CHUNK, n)) for a in range(0, n, MEASURE_CHUNK)]
             done = 0
             with _one_thread_each(), _workers.pool(max_workers=min(workers, len(chunks)),
-                                                    initializer=_measure_init, initargs=({**st, "fs": portable},),
-                                                    start="spawn") as ex:
+                                                    initializer=_measure_init, initargs=({**st, "fs": portable},)) as ex:
                 for res in ex.map(_measure_chunk, chunks):
                     yield from res
                     if progress:

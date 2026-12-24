@@ -187,11 +187,6 @@ class FakeWCS:
 
 
 def main() -> int:
-    import multiprocessing as mp
-    try:
-        mp.set_start_method(os.environ.get("DEEPSKYPROC_TEST_START", "spawn"), force=True)
-    except RuntimeError:
-        pass
     os.environ["ASTROCORE_TEST_READERS"] = str((HERE / "synthetic_check.py").resolve())
     S.install(S.F)
     with tempfile.TemporaryDirectory() as td:

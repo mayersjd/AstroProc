@@ -80,7 +80,6 @@ def fake_load(path):
 
 
 if __name__ == "__main__":
-    S._spawn.start_method()
     # thin crescents just before totality, same settings as the other partials
     for off, dt_s in ((40.0, -120), (32.0, -90)):
         S.add(f"IMG_9{int(off):03d}.CR2", ("partial", off), S.TOT + dt_s, 1 / 500)

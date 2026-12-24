@@ -117,8 +117,8 @@ frames.register_reader([".xyz"], mosaic=read_xyz_mosaic, exif=read_xyz_metadata)
 sessions.register_file_source(extra_frames)   # fn(folder, found, limit, exclude) -> list of paths
 ```
 
-`readers.install()` does this for FITS, XISF, JPEG, TIFF, PNG and video [[5](#ref-astrocore-readers-install)]. A worker process started
-fresh, as Windows always does, has none of these registrations. So a set-up of your own that registers
+`readers.install()` does this for FITS, XISF, JPEG, TIFF, PNG and video [[5](#ref-astrocore-readers-install)]. Worker processes
+start fresh on every system and have none of these registrations. So a set-up of your own that registers
 readers should call `frames.note_installer(<that function>)`, as `readers.install()` does, and
 `workers.pool()` then runs it again in every worker [[6](#ref-astrocore-workers-pool)]. Start worker processes with
 `workers.pool()`, never a plain `ProcessPoolExecutor`.
@@ -159,5 +159,5 @@ Mattia Verga, under CC BY-SA 4.0 (`data/OPENNGC-LICENSE.txt`); see
 3. <a id="ref-astrocore-__init__-require"></a>Code: [`astrocore/__init__.py, require`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/__init__.py#L38). Test: [`astrocore/tests/test_bootstrap.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_bootstrap.py).
 4. <a id="ref-astrocore-lunarlimb"></a>Code: [`astrocore/lunarlimb.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lunarlimb.py). Test: [`astrocore/tests/test_lunarlimb.py, test_contacts_at_the_edge_of_the_path`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lunarlimb.py#L23) and [`test_a_mountain_shows_where_it_stands`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lunarlimb.py#L60).
 5. <a id="ref-astrocore-readers-install"></a>Code: [`astrocore/readers.py, install`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/readers.py#L547). Test: [`astrocore/tests/test_readers.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_readers.py).
-6. <a id="ref-astrocore-workers-pool"></a>Code: [`astrocore/workers.py, pool`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/workers.py#L28). Test: [`astrocore/tests/test_spawned_workers.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_spawned_workers.py).
+6. <a id="ref-astrocore-workers-pool"></a>Code: [`astrocore/workers.py, pool`](https://github.com/mayersjd/AstroProc/blob/365d3e25baba381b78bb7164e99660c85382e2ce/_tools/astrocore/astrocore/workers.py#L30). Test: [`astrocore/tests/test_spawned_workers.py`](https://github.com/mayersjd/AstroProc/blob/365d3e25baba381b78bb7164e99660c85382e2ce/_tools/astrocore/tests/test_spawned_workers.py).
 7. <a id="ref-repo-run_all_tests-borrow"></a>Code: [`run_all_tests.py, BORROW`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/run_all_tests.py#L166).

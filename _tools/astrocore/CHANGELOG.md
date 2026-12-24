@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.48.5
+
+- **Results change:** a SER video with no frame times, no settings file and no time in its name now starts at the date in its own header, where it had no time at all (#1161). planetproc then knows the planet's position and size and can derotate it, and solarproc and lunarproc can turn the picture north up. Run such captures again from the scan.
+- **On Linux, worker processes start fresh, as they do on Windows and macOS** ([#1169](https://github.com/mayersjd/AstroProc/issues/1169)). Before, with Python 3.13 or older, they were copies of the running process, which can hang while a camera raw is read. The raw reader's warning about it is gone from the log. A step takes a moment longer to start.
+  **Results change:** on Linux with Python 3.13 or older only, the last digits of stacks, because every worker now gets the same number of OpenCV threads (0.0000001 of the range in a test). There is no need to run again; to do so, start from the calibrate stage.
+
 ## 1.48.4
 
 - Pooling a night's captures is split into smaller functions (#1158). Results are unchanged.

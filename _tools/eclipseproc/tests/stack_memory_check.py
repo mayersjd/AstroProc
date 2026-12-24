@@ -23,7 +23,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 import _testenv  # noqa: E402,F401  (no shared gear file)
-from _spawn import start_method  # noqa: E402
 
 from eclipseproc import hdr, imaging as im, workers  # noqa: E402
 
@@ -162,7 +161,6 @@ def check_out_of_memory() -> None:
 
 
 def main() -> int:
-    start_method()
     check_blocks()
     check_arrays()
     check_workers()

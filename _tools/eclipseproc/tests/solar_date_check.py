@@ -201,5 +201,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    _spawn.start_method()
     main()

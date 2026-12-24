@@ -48,9 +48,9 @@ def test_only_scripts_are_executable():
 
 
 def test_worker_processes_start_through_astrocore():
-    """A tool's worker processes start with astrocore.workers.pool(), never a plain process pool: a spawned
-    worker (always on Windows) doesn't see the readers the main process set up, so a plain pool reads
-    frames differently there than on Linux, where workers are forked (#91, #99). Maintainer scripts under
+    """A tool's worker processes start with astrocore.workers.pool(), never a plain process pool: a fresh
+    worker doesn't see the readers the main process set up (#91, #99), and a plain pool on Linux forks its
+    workers before Python 3.14, which can hang (#1169). Maintainer scripts under
     a tool's tools/ folder are left out."""
     import re
     plain = re.compile(r"\bProcessPoolExecutor\s*\(|\bmultiprocessing\.Pool\s*\(|\bmp\.Pool\s*\(")

@@ -36,7 +36,6 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
-import _spawn  # noqa: E402  (stand-in readers in every worker)
 from eclipseproc import cli  # noqa: E402
 from astrocore import gearrecord  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
@@ -183,5 +182,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    _spawn.start_method()
     main()
