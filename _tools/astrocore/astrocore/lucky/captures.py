@@ -266,7 +266,7 @@ def _video_settings(rec: dict, path: Path, S) -> dict:
 
 def _video_span(src, summ: dict, path: Path, S) -> tuple:
     """The video's start and end (UTC seconds or None): from its frame times, else the settings, the
-    source or the file name, with the end from the duration or the frame rate."""
+    source, the file name or a SER header's date, with the end from the duration or the frame rate."""
     start, end = S.parse_iso_utc(summ.get("start_utc")), S.parse_iso_utc(summ.get("end_utc"))
     try:
         ts = src.timestamps()
@@ -275,7 +275,7 @@ def _video_span(src, summ: dict, path: Path, S) -> tuple:
     if ts is not None and len(ts):
         start, end = float(ts[0]), float(ts[-1])
     if start is None:
-        start = getattr(src, "start_utc", None) or S.filename_time(path)
+        start = getattr(src, "start_utc", None) or S.filename_time(path) or getattr(src, "header_utc", None)
     if end is None and start is not None:
         if summ.get("duration_s"):
             end = start + summ["duration_s"]
