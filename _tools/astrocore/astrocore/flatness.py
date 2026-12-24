@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from . import stars as _stars
+from .chart import _font
 from .health import direction
 
 GRID = 5               # zones across and down
@@ -168,14 +169,6 @@ def measure(lum: np.ndarray, valid: np.ndarray | None = None, grid: int = GRID) 
 
 
 # --------------------------------------------------------------------------- pictures
-def _font(size: int):
-    from PIL import ImageFont
-    try:
-        return ImageFont.load_default(size=size)
-    except TypeError:                                    # Pillow older than 10.1
-        return ImageFont.load_default()
-
-
 def _colour(ratio: float) -> tuple[int, int, int]:
     """A zone's colour from its size against the centre's: blue (smaller) through grey to red (50 % larger)."""
     t = max(-1.0, min(1.0, (ratio - 1) / 0.5))

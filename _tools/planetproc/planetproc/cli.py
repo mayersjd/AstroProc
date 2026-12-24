@@ -303,10 +303,6 @@ def _stack_options(args, put) -> None:
             put("stack", "keep_fraction", "auto")
 
 
-def _q(v: str) -> str:
-    return f'"{v}"' if (not v or any(c in v for c in ' \t&()[]{}^=;!\'+,`~')) else v
-
-
 def _resume_command(args, root: Path, gear_confirmed: bool = False) -> str:
     """The exact command that continues this run after the review (or the gear check)."""
     from astrocore.lucky.disccli import resume_command
@@ -390,20 +386,9 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_FAILED
 
 
-def only_ids(args) -> list[str]:
-    """--only values, split on ';', as '/'-separated ids."""
-    return [p.strip().strip("/\\").replace("\\", "/") for raw in (getattr(args, "only", None) or [])
-            for p in str(raw).split(";") if p.strip()]
-
-
-def picked(cid: str, ids) -> bool:
-    """Whether a capture id is named by --only: itself, or its planet or date folder."""
-    low = cid.lower()
-    return any(low == i.lower() or low.startswith(i.lower() + "/") for i in ids)
-
-
 def _capture_wanted(c: dict, ids, planets: set, kinds: set, match) -> bool:
     """Whether a capture passes --only, --planet, --kind and --match (each when given)."""
+    from astrocore.lucky.disccli import picked       # (here: it takes a while to load, and `info` doesn't need it)
     if ids and not picked(c["id"], ids):
         return False
     if planets and (c.get("planet") or "").lower() not in planets:
@@ -416,6 +401,7 @@ def _capture_wanted(c: dict, ids, planets: set, kinds: set, match) -> bool:
 
 
 def _selector(args):
+    from astrocore.lucky.disccli import only_ids
     planets = {p.lower() for p in (getattr(args, "planet", None) or [])}
     kinds = {k.lower() for k in (getattr(args, "kind", None) or [])}
     ids = only_ids(args)
@@ -598,6 +584,7 @@ def _scan_stage(args, cfg, rep: Reporter, ctx: dict, outputs: dict):
 def _process_args_problem(args, cat, select, rep: Reporter, outputs: dict) -> int | None:
     """EXIT_ARGS (reported) when --only names nothing in the catalogue or --out matches other than
     one capture; None when the arguments are fine."""
+    from astrocore.lucky.disccli import only_ids, picked
     missing = [i for i in only_ids(args) if not any(picked(c["id"], [i]) for c in cat["captures"])]
     if missing:
         rep.error("--only: no planet, folder or capture called " + ", ".join(f"'{m}'" for m in missing)

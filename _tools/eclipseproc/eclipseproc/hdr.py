@@ -34,6 +34,7 @@ from . import frames as _frames
 from . import imaging as im
 from .align import convert, limb_direction, limb_view, reg_image, solve
 from .calibrate import CAL_DIR, Calibrator
+from .imaging import smoothstep as _smoothstep
 from .workers import count as worker_count
 from .workers import pool as worker_pool
 
@@ -395,11 +396,6 @@ def _finite(o):
 
 
 SMALL_F = 8          # block size of the small per-run maps
-
-
-def _smoothstep(x):
-    x = np.clip(x, 0, 1)
-    return x * x * (3 - 2 * x)
 
 
 MOON_RIM_MIN_PX = 2.0        # the rim is never narrower than this, whatever the Moon's size

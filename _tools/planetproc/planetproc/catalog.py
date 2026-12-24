@@ -15,6 +15,7 @@ from . import _lucky  # noqa: F401 - checks astrocore's version first
 from astrocore.lucky import captures as _cap
 from astrocore.lucky.captures import PROCESSED_NAME, RANK, _skip_dir, capture_date, within  # noqa: F401
 from astrocore.lucky.captures import refresh_versions  # 'results' and 'latest' per capture
+from astrocore.lucky.disctool import out_root_of
 from .config import camera_profile
 
 
@@ -34,12 +35,6 @@ def video_record(path, cfg):
     rec = _cap.video_record(Path(path))
     _planetproc_record(rec, cfg)
     return rec
-
-
-def out_root_of(cfg, root=None):
-    """The shared output folder: general.output_dir under the library, or an absolute path."""
-    o = Path(cfg["general"]["output_dir"])
-    return o if o.is_absolute() else Path(root or cfg["general"]["root"]) / o
 
 
 def scan(cfg, log=print, progress=None, only=None):

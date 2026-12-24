@@ -95,6 +95,7 @@ class DiscTool:
 
 # --------------------------------------------------------------------------- places
 def out_root_of(cfg, root=None) -> Path:
+    """The shared output folder: general.output_dir under the library, or an absolute path."""
     o = Path(cfg["general"]["output_dir"])
     return o if o.is_absolute() else Path(root or cfg["general"]["root"]) / o
 

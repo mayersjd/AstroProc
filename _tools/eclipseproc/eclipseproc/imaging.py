@@ -190,6 +190,12 @@ def fit_moon(lum: np.ndarray, guess: tuple[float, float, float], valid: np.ndarr
             "reason": "" if ok else f"{int(inl.sum())} inliers of {n_rays}, rms {rms:.2f}"}
 
 
+def smoothstep(x):
+    """A smooth step from 0 at x = 0 to 1 at x = 1, level at both ends."""
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
 def disk_mask(shape, cx: float, cy: float, r: float) -> np.ndarray:
     yy, xx = np.ogrid[:shape[0], :shape[1]]
     return (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r

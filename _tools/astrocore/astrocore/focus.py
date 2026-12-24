@@ -33,6 +33,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .chart import _font
+
 FILE_CHART = "session_health_focus.png"
 
 MIN_FRAMES = 8              # a group with fewer measured frames gets no trend
@@ -240,14 +242,6 @@ def analyse(rows: list[dict], group: str = "") -> dict | None:
 
 
 # ============================================================================ the chart
-def _font(size: int):
-    from PIL import ImageFont
-    try:
-        return ImageFont.load_default(size=size)
-    except TypeError:                                    # Pillow older than 10.1
-        return ImageFont.load_default()
-
-
 def _nice(lo: float, hi: float, n: int = 5) -> list[float]:
     """Round axis ticks between lo and hi."""
     span = max(hi - lo, 1e-9)

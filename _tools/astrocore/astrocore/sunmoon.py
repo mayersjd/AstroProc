@@ -562,16 +562,6 @@ def lunar_eclipse(day_start, hours: float = 36.0) -> dict:
         return c["sep"] - {"P": c["r_penumbra"] + c["sd_moon"], "U1": c["r_umbra"] + c["sd_moon"],
                            "U2": c["r_umbra"] - c["sd_moon"]}[kind]
 
-    def bisect(fn, lo, hi):
-        flo = fn(lo) > 0
-        for _ in range(40):
-            mid = 0.5 * (lo + hi)
-            if (fn(mid) > 0) == flo:
-                lo = mid
-            else:
-                hi = mid
-        return 0.5 * (lo + hi)
-
     out = {k: None for k in ("P1", "U1", "U2", "max", "U3", "U4", "P4")}
     out.update(type=None, umbral_magnitude=0.0, penumbral_magnitude=0.0)
     step, span = 600.0, hours * 3600
@@ -605,8 +595,8 @@ def lunar_eclipse(day_start, hours: float = 36.0) -> dict:
     lo, hi = max(tm - 6 * 3600, 0.0), min(tm + 6 * 3600, span)
     for kind, k1, k2 in (("P", "P1", "P4"), ("U1", "U1", "U4"), ("U2", "U2", "U3")):
         if f(kind, tm) < 0:
-            out[k1] = t0 + dt.timedelta(seconds=bisect(lambda s: f(kind, s), lo, tm))  # noqa: B023 (used in this iteration)
-            out[k2] = t0 + dt.timedelta(seconds=bisect(lambda s: f(kind, s), tm, hi))  # noqa: B023 (used in this iteration)
+            out[k1] = t0 + dt.timedelta(seconds=_bisect(lambda s: f(kind, s), lo, tm))  # noqa: B023 (used in this iteration)
+            out[k2] = t0 + dt.timedelta(seconds=_bisect(lambda s: f(kind, s), tm, hi))  # noqa: B023 (used in this iteration)
     return out
 
 

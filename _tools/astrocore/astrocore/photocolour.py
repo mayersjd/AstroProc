@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from . import gaia as _gaia
+from .skycat import _sep
 from .starcolour import blackbody_srgb_linear
 
 
@@ -62,12 +63,6 @@ def field_of(wcs, shape: tuple[int, int]) -> dict:
     rad = max(_sep(c[0], c[1], r, d) for r, d in corners)
     s = wcs.scale_arcsec / 3600.0
     return {"ra": float(c[0]), "dec": float(c[1]), "radius_deg": float(rad), "area_deg2": float(w * h * s * s)}
-
-
-def _sep(ra1, dec1, ra2, dec2) -> float:
-    r1, d1, r2, d2 = map(math.radians, (ra1, dec1, ra2, dec2))
-    c = math.sin(d1) * math.sin(d2) + math.cos(d1) * math.cos(d2) * math.cos(r1 - r2)
-    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
 
 
 def match(phot: dict, wcs, catalog: list[dict], tol_px: float | None = None) -> list[dict]:

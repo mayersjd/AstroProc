@@ -40,6 +40,7 @@ from astrocore import sunmoon as ephem
 from astrocore import cvfiles
 from . import imaging as im
 from . import render as rd
+from .imaging import smoothstep as _smooth01
 from .contacts import contact_look, contact_moons, contact_picture
 from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix, display_radius, moons_of
 from astrocore.events import Reporter
@@ -50,11 +51,6 @@ from .workers import sensor_pixels
 
 
 # --------------------------------------------------------------------------- geometry helpers
-
-def _smooth01(x):
-    x = np.clip(x, 0, 1)
-    return x * x * (3 - 2 * x)
-
 
 class View:
     """Maps sky / image directions into the video, and times to labels."""
