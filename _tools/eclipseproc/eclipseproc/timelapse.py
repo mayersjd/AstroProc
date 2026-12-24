@@ -98,9 +98,73 @@ obscuration = ephem.obscuration
 _TOT: dict = {}
 
 
+GLARE_ON_MOON = (0.45, 0.9)  # a contact photograph's glare shows on the Moon from this brightness in the picture, fully from the other
+GLARE_REACH = (0.03, 0.6)   # ...and only this far from the bead: full to the first, gone at the second (Moon radii)
+CONTACT_K_MIN = 0.7          # a contact frame matched to the HDR this much darker than its neighbours was matched on its glare
+
+
 def _tot_init(state):
     _TOT.clear()
     _TOT.update(state)
+
+
+def _glare_fall(extra: np.ndarray, good: np.ndarray, d: np.ndarray, r_moon: float) -> np.ndarray:
+    """The glare at every pixel, from the light a contact photograph has over the corona (extra, where good): its
+    median at each distance d from the bead in each colour, and a power of the distance beyond the last."""
+    edges = r_moon * np.geomspace(0.05, 6.0, 33)
+    mid, k = np.sqrt(edges[1:] * edges[:-1]), np.digitize(d, edges) - 1
+    out = np.zeros_like(extra)
+    for c in range(3):
+        v = [np.median(extra[..., c][good & (k == j)]) if (good & (k == j)).sum() >= 50 else np.nan for j in range(32)]
+        v = np.array(v, np.float64)
+        ok = np.isfinite(v) & (v > 0)
+        if ok.sum() < 4:
+            continue
+        x, y = np.log(mid[ok]), np.log(v[ok])
+        far = x > x[-1] - math.log(2.5)                         # the slope of the outer part, never flat or rising
+        slope = min(float(np.polyfit(x[far], y[far], 1)[0]), -1.0) if far.sum() >= 3 else -2.0
+        q = np.log(np.maximum(d, edges[0]))
+        out[..., c] = np.exp(np.interp(q, x, y) + slope * np.maximum(q - x[-1], 0))
+    return out
+
+
+def _contact_look(fr, hdr, hv, lw, cov, w, st, moon, tone_r) -> np.ndarray:
+    """A contact photograph's picture: its beads, its glare and the corona, with no hard edges (#1014).
+
+    The photosphere is not in the HDR, so what is saturated stays white, fading in over the raw levels just below
+    clipping. Where the photograph is too faint to show the corona the HDR fills in, plus the glare the photograph
+    has round there, so that the two meet without a step. The Moon is black except near a bead, where the glare on
+    it is bright in the picture; it fades out with the distance from the bead, or a large ring's would hide the Moon."""
+    H, W = lw.shape
+    white = (_smooth01((lw - 0.8) / 0.15) * cov).astype(np.float32)
+    fr = fr + white[..., None] * (np.maximum(fr, 50.0 * st["hdr_max"]) - fr)
+    mx, my, mr = moon
+    yy, xx = np.indices((H, W), dtype=np.float32)
+    past = np.clip(np.hypot(xx - mx, yy - my) - mr + 0.5, 0, 1)      # 0 on the Moon, 1 past its edge
+    # on the Moon only the photograph counts: the HDR's Moon stood elsewhere, and its corona would show as a crescent
+    w = np.where(hv & (past > 0), w, 1.0) * cov
+    dark = ((1 - past) * (1 - np.clip(white * 4, 0, 1)))[..., None]           # the glare on the Moon has no detail, only noise
+    inner = np.clip((mr - np.hypot(xx - mx, yy - my) - 4) / 6, 0, 1)[..., None] * dark
+    fr = fr + inner * (cv2.GaussianBlur(fr, (0, 0), 2.5) - fr)
+    # the glare's fall with the distance from the bead, measured where the photograph is good (a prominence is no
+    # glare), and carried on to where it is too faint
+    bead = white > 0.5
+    if not bead.any():
+        bead = np.zeros((H, W), bool)
+        bead[np.unravel_index(int(np.argmax(np.where(past > 0, im.luminance(fr), 0))), (H, W))] = True
+    by, bx = (float(c.mean()) for c in np.nonzero(bead))
+    good = (w > 0.5) & hv & (white < 0.01) & (past > 0.99) & (hdr[..., 0] < 1.25 * hdr[..., 1])
+    glare = _glare_fall(fr - hdr, good, np.hypot(xx - bx, yy - by), mr)
+    out = w[..., None] * fr + ((1 - w) * past)[..., None] * (hdr + glare)
+    y = rd.apply_natural(np.maximum(out, 0), st["params"], tone_r)
+    y *= np.maximum(st["alpha"], white)[..., None]
+    # (the brightest glare is one colour, clipped: by its luminance it would darken again towards the bead)
+    lum = y.max(axis=-1)
+    y = y + 0.6 * ((1 - past) * lum)[..., None] * (1 - y / np.maximum(lum, 1e-6)[..., None])
+    far = cv2.GaussianBlur(cv2.distanceTransform((~bead).astype(np.uint8), cv2.DIST_L2, 5), (0, 0), 0.06 * mr)
+    lit = _smooth01((lum - GLARE_ON_MOON[0]) / (GLARE_ON_MOON[1] - GLARE_ON_MOON[0])) * \
+        (1 - _smooth01((far / mr - GLARE_REACH[0]) / (GLARE_REACH[1] - GLARE_REACH[0])))
+    return y * np.maximum(past, lit)[..., None]
 
 
 def _render_real(args) -> dict:
@@ -137,29 +201,24 @@ def _render_real(args) -> dict:
     if sel.sum() > 300:
         q = lh[sel] / np.maximum(lf[sel], 1e-12)
         k = float(np.median(q))
-    if k is None or not np.isfinite(k) or k <= 0:
+    if item.get("k_guess") or k is None or not np.isfinite(k) or k <= 0:
         k = item.get("k_guess")
     if k is None:
         return {"key": item["key"], "ok": False, "note": "no overlap with the HDR to set its brightness"}
     fr *= k
     # trusted where neither faint nor near saturation; elsewhere the HDR fills in
     w = _smooth01((lw - 0.01) / 0.04)
-    clipped = np.zeros((H, W), bool)
+    tone_r = np.maximum(rr, st["r_moon"] + 1)                # (the tone curve has a step at the HDR's Moon)
     if item["kind"] == "totality":
         w = w * (1 - _smooth01((lw - 0.45) / 0.3))
-    else:                                                    # contact frames: the photosphere is not in
-        clipped = (lw >= 0.9) & cov                          # the HDR, so saturated pixels stay (white),
-        fr[clipped] = np.maximum(fr[clipped], 50.0 * st["hdr_max"])     # glare over the Moon's edge included
-        w = np.where(clipped, 1.0, w)
-    w = np.where(cov, w, 0.0)
-    w = np.where(hv, w, cov.astype(np.float32))
-    out = w[..., None] * fr + (1 - w[..., None]) * hdr
-    out[in_moon & ~clipped] = 0.0
-    y = rd.apply_natural(out, st["params"], rr)
-    y *= np.maximum(st["alpha"], clipped)[..., None]
-    keep = y[clipped].copy()
-    y = _soft_moon(y, (mx, my, mr))
-    y[clipped] = keep
+        w = np.where(cov, w, 0.0)
+        w = np.where(hv, w, cov.astype(np.float32))
+        out = w[..., None] * fr + (1 - w[..., None]) * hdr
+        out[in_moon] = 0.0
+        y = rd.apply_natural(out, st["params"], tone_r) * st["alpha"][..., None]
+        y = _soft_moon(y, (mx, my, mr))
+    else:
+        y = _contact_look(fr, hdr, hv, lw, cov, w, st, item["moon_video"], tone_r)
     ok, buf = cv2.imencode(".jpg", (np.clip(y, 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8),
                            [cv2.IMWRITE_JPEG_QUALITY, 96])
     return {"key": item["key"], "ok": True, "jpg": buf.tobytes(), "k": k,
@@ -833,7 +892,9 @@ def _corona_still(hdr_v, hg: dict, cal, centre, hs, r_out, rep, ts, W, H):
     hv_out = hv | (rr < 1.3 * r_moon_v)
     dist = cv2.distanceTransform(hv_out.astype(np.uint8), cv2.DIST_L2, 5)
     f0, f1 = _corona_fade_radii(dist, centre, r_out, ts, rep)
-    alpha = qm["alpha"] * _smooth01(dist / (0.35 * r_out)) * _smooth01((f1 - rr) / max(f1 - f0, 1.0))
+    # (the ring that the HDR's Moon hid counts as photographed: a frame whose Moon stood elsewhere shows it)
+    shown = np.where(~hv & (rr < 1.25 * r_moon_v), 1.0, qm["alpha"])
+    alpha = shown * _smooth01(dist / (0.35 * r_out)) * _smooth01((f1 - rr) / max(f1 - f0, 1.0))
     alpha = alpha.astype(np.float32)
     moon_mid_v = np.array(centre) + Dref @ (np.array(geo["moon_mid"]) - sun_ref)
     still = rd.apply_natural(hdr_v, params, rr) * alpha[..., None]
@@ -914,6 +975,21 @@ def _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep) -> lis
 VIDEO_BYTES_PER_PX = 220       # what a totality worker holds of the video's size, bytes per video pixel (measured)
 
 
+def _brightness_from_others(item: dict, items: list, done: dict) -> float | None:
+    """The brightness factor (frame -> HDR units) a frame should take from the others, or None when its own
+    stands. The factor is the same for every frame up to haze. A frame too faint or too saturated to set its own
+    takes that of the totality frames nearest in time; so does a contact frame whose own is far below theirs,
+    because it was measured on the diamond ring's glare instead of the corona (#1014)."""
+    ks = sorted((abs((x["t"] - item["t"]).total_seconds()), done[x["key"]]["k"]) for x in items
+                if x["kind"] == "totality" and x["key"] in done and done[x["key"]].get("k"))[:5]
+    if not ks:
+        return None
+    near, own = float(np.median([k for _dt, k in ks])), done.get(item["key"], {}).get("k")
+    if own is None or (item["kind"] == "contact" and own < CONTACT_K_MIN * near):
+        return near
+    return None
+
+
 def _render_totality(tot_items, state, sensor_px, workers, rep) -> dict:
     """Render the totality and contact frames; returns the ready ones by key."""
     real_tot = {}
@@ -926,11 +1002,8 @@ def _render_totality(tot_items, state, sensor_px, workers, rep) -> dict:
             rep.progress(done, len(tot_items), "rendering totality frames", every_s=2)
             if res["ok"]:
                 real_tot[res["key"]] = res
-        # frames too faint (or too saturated) to set their own brightness: the
-        # factor is the same for every frame up to haze, so use the others' median
-        ks = [r_["k"] for r_ in real_tot.values() if r_.get("k")]
-        retry = [dict(x, k_guess=float(np.median(ks))) for x in tot_items
-                 if x["key"] not in real_tot] if ks else []
+        retry = [dict(x, k_guess=k) for x in tot_items
+                 if (k := _brightness_from_others(x, tot_items, real_tot)) is not None]
         if retry:
             for res in pool.map(_render_real, retry):
                 if res["ok"]:
