@@ -800,12 +800,7 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
     # ---- the planet and its limb
     geo = geometry(lum, mask, scale, planet, (optics or {}).get("phase_deg"), (params or {}).get("blur"))
     psf, sig, sd, inner = geo["psf"], geo["sigma"], geo["sd"], geo["inner"]
-    report["psf_sigma_px"] = round(psf, 2) if psf else None
-    report["psf_from"] = geo["blur_from"] if psf else None
-    if geo["blur_from"] == "disc" and params is None:
-        seeing = seeing_sigma(lum, planet)
-        report["seeing_sigma_px"] = None if seeing is None else round(seeing, 2)
-    report["disc_px"] = round(geo["diameter"], 1)
+    _report_geometry(geo, lum, planet, params, report)
     (black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl) = _sharpening_plan(
             color, core, faithful_style, geo, img, inner, lossy, lum, noise, par, pc, psf, ref, report,
             same_planet)
@@ -826,6 +821,18 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
     if full_frame:
         return img.astype(np.float32), report
     return _crop_and_scale(img, mask, pc), report
+
+
+def _report_geometry(geo, lum, planet, params, report):
+    """The report's measured blur, where it was measured, the seeing (not in a reference's fit) and the
+    disc's size."""
+    psf = geo["psf"]
+    report["psf_sigma_px"] = round(psf, 2) if psf else None
+    report["psf_from"] = geo["blur_from"] if psf else None
+    if geo["blur_from"] == "disc" and params is None:
+        seeing = seeing_sigma(lum, planet)
+        report["seeing_sigma_px"] = None if seeing is None else round(seeing, 2)
+    report["disc_px"] = round(geo["diameter"], 1)
 
 
 def _fits_reference(ref, same_planet):

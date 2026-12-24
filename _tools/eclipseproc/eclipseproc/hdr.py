@@ -1655,6 +1655,33 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
                 to_out, work, sensor_px):
     """Step 3: each exposure run stacked; each frame's alignment recorded for later stages."""
     # ---- 3. stack runs
+    read_noise, run_meta, jobs = _run_jobs(cal, cal_dir, full, hs, prepared, pt_out, r_known, rep, runs_rows, s_, shape,
+                                           sol, tmap, to_out, work)
+    edge = _moon_edge_blur(jobs, hs, rep) if hs.get("moon_edge_correction", True) and jobs else None
+    if edge is not None and not edge.get("rejected"):
+        jobs = [(*j, edge["runs"].get(j[0], edge)) for j in jobs]
+    _write_frame_maps(out, full, shape, sol, edge, jobs)
+    done = 0
+    transparency = {}
+    _CAL.clear()                          # the masters the blur's fit read: the workers load their own (#900)
+    workers = stack_workers(int(hs["workers"]), sensor_px, full, rep, runs=max(1, len(jobs)))
+    with worker_pool(max_workers=workers, advice=HALF_ADVICE if full else "") as pool:
+        # the runs with the most frames first, so none of them is left to one worker at the end
+        futs = [pool.submit(_stack_run, j) for j in sorted(jobs, key=lambda j: -len(j[1]))]
+        for fut in as_completed(futs):
+            res = fut.result()
+            done += 1
+            transparency[res["key"]] = res["frame_scales"]
+            spread = (max(res["frame_scales"]) / max(min(res["frame_scales"]), 1e-9) - 1) * 100
+            rep.progress(done, len(jobs), f"stacked run {res['key']} ({res['frames']} frames, "
+                                          f"frame-to-frame brightness spread {spread:.0f}%)", every_s=0)
+    return read_noise, run_meta, {j[0]: transparency[j[0]] for j in jobs}          # in the runs' order
+
+
+def _run_jobs(cal, cal_dir, full, hs, prepared, pt_out, r_known, rep, runs_rows, s_, shape, sol, tmap, to_out,
+              work) -> tuple[dict, list[dict], list[tuple]]:
+    """What _stack_run needs for each exposure run with aligned frames: (the read noise by ISO, each run's
+    exposure and time, the jobs)."""
     cal_idx = json.loads((Path(cal_dir) / "calibration.json").read_text())["masters"] if (Path(cal_dir) / "calibration.json").exists() else []
     read_noise = {m["iso"]: m["stats"]["pixel_noise"] for m in cal_idx if m["kind"] == "bias"}
     jobs = []
@@ -1672,10 +1699,11 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
                      tuple(hs["saturation_taper"]),
                      (hs["alpha_adu_per_e_iso100"] * iso / 100.0, read_noise.get(iso, 8.0)),
                      float(hs["moon_rim"])))
-    edge = _moon_edge_blur(jobs, hs, rep) if hs.get("moon_edge_correction", True) and jobs else None
-    if edge is not None and not edge.get("rejected"):
-        jobs = [(*j, edge["runs"].get(j[0], edge)) for j in jobs]
-    # each frame's alignment, for later stages (the timelapse)
+    return read_noise, run_meta, jobs
+
+
+def _write_frame_maps(out: Path, full, shape, sol, edge, jobs: list[tuple]) -> None:
+    """frames.json: each frame's alignment, for later stages (the timelapse)."""
     frame_maps = {"grid": "full" if full else "half", "shape": list(shape), "ref": sol["ref"], "frames": [],
                   "moon_edge_blur": edge}
     for j in jobs:
@@ -1684,21 +1712,6 @@ def _stack_runs(cal, cal_dir, full, hs, out, prepared, pt_out, r_known, rep, run
                                          "iso": it["iso"], "exp": it["exp"], "m": it["m"],
                                          "moon": None if it["moon"] is None else [float(v) for v in it["moon"]]})
     (out / "frames.json").write_text(json.dumps(frame_maps, indent=1), encoding="utf-8")
-    done = 0
-    transparency = {}
-    _CAL.clear()                          # the masters the blur's fit read: the workers load their own (#900)
-    workers = stack_workers(int(hs["workers"]), sensor_px, full, rep, runs=max(1, len(jobs)))
-    with worker_pool(max_workers=workers, advice=HALF_ADVICE if full else "") as pool:
-        # the runs with the most frames first, so none of them is left to one worker at the end
-        futs = [pool.submit(_stack_run, j) for j in sorted(jobs, key=lambda j: -len(j[1]))]
-        for fut in as_completed(futs):
-            res = fut.result()
-            done += 1
-            transparency[res["key"]] = res["frame_scales"]
-            spread = (max(res["frame_scales"]) / max(min(res["frame_scales"]), 1e-9) - 1) * 100
-            rep.progress(done, len(jobs), f"stacked run {res['key']} ({res['frames']} frames, "
-                                          f"frame-to-frame brightness spread {spread:.0f}%)", every_s=0)
-    return read_noise, run_meta, {j[0]: transparency[j[0]] for j in jobs}          # in the runs' order
 
 
 def _merge_runs(frames_in, full, hs, out, prepared, pt_out, r_guess, read_noise, rep, run_meta, runs_rows, s_,

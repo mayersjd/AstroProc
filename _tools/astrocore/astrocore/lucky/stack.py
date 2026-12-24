@@ -478,9 +478,7 @@ class Pool:
     def __init__(self, members):
         self.members = list(members)
         f0 = self.members[0]
-        for f in self.members[1:]:
-            if (f.bayer, f.channels, f.max_value) != (f0.bayer, f0.channels, f0.max_value):
-                raise ValueError("captures with different colour pattern or bit depth can't be pooled")
+        self.surface = _poolable(self.members)
         self.path = ";".join(f.path for f in self.members)
         self.size = max(f.size for f in self.members)
         self.bayer, self.channels, self.max_value = f0.bayer, f0.channels, f0.max_value
@@ -488,11 +486,7 @@ class Pool:
         self.n = int(self.offsets[-1])
         for k in _ARRAYS:
             setattr(self, k, np.concatenate([np.asarray(getattr(f, k)) for f in self.members]))
-        q = []
-        for f in self.members:
-            good = np.asarray(f.quality)[np.asarray(f.ok) & (np.asarray(f.quality) > 0)]
-            q.append(np.asarray(f.quality, np.float32) / (float(np.median(good)) if len(good) else 1.0))
-        self.quality = np.concatenate(q)
+        self.quality = np.concatenate([_relative_quality(f) for f in self.members])
         levels = np.array([_usual_level(f) for f in self.members])
         self.scale = np.where(levels > 0, levels.max() / np.maximum(levels, 1e-6), 1.0)
         self.level = np.concatenate([np.asarray(f.level, np.float32) * np.float32(k)
@@ -509,10 +503,6 @@ class Pool:
         self.pedestal = 0.0
         self.crops = _PooledCrops(self)
         self.info = {}
-        surf = {bool(getattr(f, "surface", False)) for f in self.members}
-        if len(surf) > 1:
-            raise ValueError("close-ups (surface) and whole discs can't be pooled")
-        self.surface = surf.pop()
 
     def locate(self, i):
         m = int(self.member_of[i])
@@ -527,8 +517,25 @@ class Pool:
         return np.pad(img, p, mode="reflect")
 
 
+def _poolable(members: list) -> bool:
+    """Whether these captures are close-ups (surface) rather than whole discs; a ValueError when they can't be
+    pooled."""
+    if len({(f.bayer, f.channels, f.max_value) for f in members}) > 1:
+        raise ValueError("captures with different colour pattern or bit depth can't be pooled")
+    surface = {bool(getattr(f, "surface", False)) for f in members}
+    if len(surface) > 1:
+        raise ValueError("close-ups (surface) and whole discs can't be pooled")
+    return surface.pop()
+
+
 def _usable(fs):
     return np.nonzero(np.asarray(fs.ok) & (np.asarray(fs.quality) > 0))[0]
+
+
+def _relative_quality(fs) -> np.ndarray:
+    """A capture's frame grades divided by their median over its usable frames (Pool says why)."""
+    good = np.asarray(fs.quality)[_usable(fs)]
+    return np.asarray(fs.quality, np.float32) / (float(np.median(good)) if len(good) else 1.0)
 
 
 def _usual_level(fs) -> float:
