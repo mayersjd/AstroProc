@@ -65,6 +65,13 @@ DEFAULTS: dict = {
         "reference": "",               # a reference file made with `lunarproc fit` from pictures finished by hand:
                                        # each kind of light starts from its settings there (those set here win)
     },
+    "labels": {
+        "count": 12,                   # how many named features near the terminator report.json lists, the largest
+                                       # first (0 = none): the ones the Sun has just risen or is about to set on
+        "sun_max_deg": 10.0,           # a feature counts while the Sun stands no higher than this over it (deg)
+        "picture": False,              # also write final_labels.jpg: the finished picture with those features named
+                                       # (a whole disc turned to the Moon's or the sky's north)
+    },
     "mosaic": copy.deepcopy(_dc.SHARED["mosaic"]),
     "earthshine": {
         "enabled": True,               # a run merges a crescent's bracketed exposures into one picture that shows
@@ -104,6 +111,11 @@ def _colour_checks(cfg: dict) -> None:
         raise ValueError(f"earthshine.min_exposure_ratio must be 1 or more, got {ec['min_exposure_ratio']!r}")
     if not isinstance(ec["max_illuminated"], (int, float)) or not 0 <= ec["max_illuminated"] <= 1:
         raise ValueError(f"earthshine.max_illuminated must be between 0 and 1, got {ec['max_illuminated']!r}")
+    lb = cfg["labels"]
+    if not isinstance(lb["count"], int) or isinstance(lb["count"], bool) or lb["count"] < 0:
+        raise ValueError(f"labels.count must be a whole number 0 or more, got {lb['count']!r}")
+    if not isinstance(lb["sun_max_deg"], (int, float)) or not 0 < lb["sun_max_deg"] <= 90:
+        raise ValueError(f"labels.sun_max_deg must be above 0 and at most 90, got {lb['sun_max_deg']!r}")
     lw = cfg["colour_sets"]["lum_weight"]
     if not isinstance(lw, (int, float)) or not 0 <= lw <= 1:
         raise ValueError(f"colour_sets.lum_weight must be between 0 and 1, got {lw!r}")

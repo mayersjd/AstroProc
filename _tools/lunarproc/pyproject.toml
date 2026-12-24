@@ -31,5 +31,8 @@ version = {attr = "lunarproc.__version__"}
 [tool.setuptools.packages.find]
 include = ["lunarproc*"]
 
+[tool.setuptools.package-data]
+lunarproc = ["data/*.csv"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

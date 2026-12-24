@@ -1,5 +1,11 @@
 # lunarproc changelog
 
+## 0.10.0
+
+- The named features near the terminator: report.json lists the largest named craters, maria, mountain ranges and valleys that the Sun has just risen or is about to set on (`terminator_features`, from the colongitude and a bundled catalogue of the Moon's larger named features), and with `labels.picture` the finished picture is written again with them named (`final_labels.jpg`). `labels.count` and `labels.sun_max_deg` choose how many and how low the Sun must be (#325).
+
+**Results change:** report.json gains `terminator_features`; the pictures are unchanged, and `final_labels.jpg` is only written when asked for.
+
 ## 0.9.0
 
 - **A capture's "gear" in `report.json` and `session.json` has one layout shared by every tool** ([#335](https://github.com/mayersjd/AstroProc/issues/335)):
