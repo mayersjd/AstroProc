@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.46.5
+
+- The stylesheet no longer has rules for a toolbar and a subtitle, which the window doesn't have ([#1178](https://github.com/mayersjd/AstroProc/issues/1178)). Nothing looks different.
+
 ## 1.46.4
 
 - Solar processing's name no longer says white light only (#1156).
