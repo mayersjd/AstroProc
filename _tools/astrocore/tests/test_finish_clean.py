@@ -409,14 +409,16 @@ def test_a_star_too_noisy_to_tell_stays_near_white():
 
 
 # ---- dots beside bright stars (#1033)
-def _bright_stars(seed, width, shape=(700, 1000)):
-    """The light of stars that peak at 20 to 2,000, in a picture with a pixel noise of 1."""
+def _bright_stars(seed, width, shape=(700, 1000), at=None):
+    """The light of stars that peak at 20 to 2,000, in a picture with a pixel noise of 1. Their places go into `at`."""
     rng = np.random.default_rng(seed)
     yy, xx = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32)
     light = np.zeros(shape, np.float32)
     for y in range(60, shape[0] - 50, 90):
         for x in range(60, shape[1] - 50, 90):
             cy, cx = np.array([y, x]) + rng.uniform(-10, 10, 2)
+            if at is not None:
+                at.append((cy, cx))
             box = np.s_[int(cy) - 45:int(cy) + 46, int(cx) - 45:int(cx) + 46]
             light[box] += np.exp(rng.uniform(np.log(20), np.log(2000))
                                  - ((yy[box] - cy) ** 2 + (xx[box] - cx) ** 2) / 2 / (width / 2.355) ** 2)
@@ -437,6 +439,51 @@ def test_no_dark_dots_beside_bright_stars(width, blur, most):
     assert dark < most, dark
     inside = light > 5
     assert np.std((out - light)[inside]) < 1.9 and abs(np.mean((out - light)[inside])) < 0.5
+
+
+def _edge_unevenness(err, light, stars, reach=40):
+    """How ragged the stars' faint edges are: how much the error varies along each thin ring round a star, where the
+    star has 0.7 to 8 times the pixel noise."""
+    yy, xx = np.mgrid[0:light.shape[0], 0:light.shape[1]]
+    out = []
+    for cy, cx in stars:
+        box = np.s_[max(0, int(cy) - reach):int(cy) + reach + 1, max(0, int(cx) - reach):int(cx) + reach + 1]
+        ring = np.hypot(yy[box] - cy, xx[box] - cx).astype(int)
+        edge = (light[box] > 0.7) & (light[box] < 8)
+        out += [err[box][edge & (ring == r)].var() for r in np.unique(ring[edge]) if (edge & (ring == r)).sum() > 12]
+    return float(np.sqrt(np.mean(out)))
+
+
+@pytest.mark.parametrize("width, blur, most", [(5, 0.7, 0.9), (12, 0.85, 0.6), (18, 0.85, 0.5)])
+def test_the_edge_of_a_bright_star_is_smooth(width, blur, most):
+    """The noise in a star's faint edge used to stay (1.15, 1.01 and 0.76 times the stack's pixel noise): a scalloped
+    edge (#1061)."""
+    at = []
+    light = _bright_stars(5, width, at=at)
+    _, out, _, _ = _finished_sky(_blotchy_noise(5, blur=blur) + light[..., None])
+    uneven = _edge_unevenness(out - light, light, at)
+    assert uneven < most, uneven
+
+
+@pytest.mark.parametrize("width, most", [(8, 0.3), (12, 0.5)])
+def test_no_coloured_disc_round_a_bright_star(width, most):
+    """Orange and blue stars on a neutral sky. Colour noise reduction left a disc of their colour round them, 0.7 and 1.5
+    pixel noises strong; the sky between the stars has no more colour noise than it had."""
+    at = []
+    light = _bright_stars(5, width, at=at)
+    side = np.where(np.arange(light.shape[1]) < light.shape[1] / 2, 0.25, -0.25).astype(np.float32)
+    img = _blotchy_noise(5, blur=0.85) + light[..., None] * np.stack([1 + side, np.ones_like(side), 1 - side], -1)
+    after, out, _, _ = _finished(img)
+    yy, xx = np.mgrid[0:light.shape[0], 0:light.shape[1]]
+    for pic in (after, out):
+        off = (pic[..., 0] - pic[..., 2]) / 2 - light * side
+        worst = []
+        for cy, cx in at:
+            box = np.s_[max(0, int(cy) - 45):int(cy) + 46, max(0, int(cx) - 45):int(cx) + 46]
+            ring = np.where(light[box] < 0.5, np.hypot(yy[box] - cy, xx[box] - cx) // 2, -1)
+            worst.append(max(abs(off[box][ring == r].mean()) for r in range(3, 20) if (ring == r).sum() > 40))
+        assert np.sqrt(np.mean(np.square(worst))) < most, np.sqrt(np.mean(np.square(worst)))
+        assert off[light < 0.001].std() < 0.2, off[light < 0.001].std()
 
 
 def test_out_of_focus_stars_keep_their_middles():
@@ -500,3 +547,34 @@ def test_the_noise_map():
     got = F._noise_map((even * uneven * (1 + nebula / 60) + nebula + _bright_stars(5, 5, (h, w))).astype(np.float32), valid)
     shape = got / uneven
     assert shape.max() / shape.min() < 1.25, (shape.min(), shape.max())
+
+
+# ---- knots of a nebula are no stars (#1062)
+@pytest.mark.parametrize("width", [5, 9])
+def test_round_knots_of_a_nebula_keep_their_colour(width):
+    """A red nebula with round red knots 1.5 to 1.9 star widths across, which were given a star's colour, and white
+    stars, on the nebula and beside it: the stars get theirs, faint ones on the nebula too, the knots stay red."""
+    fs = F.resolve_options(DEFAULTS["finish"])
+    h, w = 900, 1400
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    red = np.float32([1.8, 0.6, 0.6])
+    img = np.random.default_rng(4).normal(0, 0.3, (h, w, 3)).astype(np.float32)
+    img += (150 / (1 + np.exp((xx - 850) / 25)))[..., None] * red
+    rng = np.random.default_rng(1)
+    stars, knots = [], []
+    for i, (y, x) in enumerate((y, x) for y in range(60, h - 50, 75) for x in range(60, w - 50, 75)):
+        cy, cx = y + rng.uniform(-3, 3), x + rng.uniform(-3, 3)
+        knot = x < 780 and i % 2
+        size, peak = (width * rng.uniform(1.5, 1.9), rng.uniform(20, 100)) if knot else (width, rng.uniform(30, 400))
+        light = peak * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / 2 / (size / 2.355) ** 2)
+        img += light[..., None] * (red if knot else 1)
+        if x < 780:
+            (knots if knot else stars).append((int(round(cy)), int(round(cx))))
+    valid = np.ones((h, w), bool)
+    m = measure_stars(img, valid, None, noise=0.15)
+    out, share, _, _ = recolour_stars(img, valid, None, fs, measured=m)
+    painted = np.array([share[y, x] > 0 for y, x in knots])
+    assert len(knots) > 40 and painted.mean() < 0.05, painted.mean()
+    assert np.mean([share[y, x] > 0 for y, x in stars]) > 0.95
+    kept = np.array([out[y, x, 0] / out[y, x, 1] for y, x in knots])[~painted]
+    assert np.allclose(kept, 3, atol=0.1)
