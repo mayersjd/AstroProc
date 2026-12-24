@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.10.3
+
+- **Folders in messages are written the same way on every system** ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)): the help, the pauses and the tool's description no longer show Windows' separator (`Cameras\`) on Linux and macOS. Results are unchanged.
+
 ## 0.10.2
 
 - Asks for astrocore 1.45.0 or newer: it uses parts that older versions don't have, and stopped with an import error or refused a setting with one of those (#1148). Results are unchanged.
