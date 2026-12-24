@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.1
+
+- The star patterns' first shift (refined on the stars after) now pads to an even length before cv2.phaseCorrelate (astrocore's `phaseshift.phase_correlate`), which is half a pixel off along an axis whose padded length is odd (#1077).
+
+Results are unchanged: the stars refine the shift.
+
 ## 0.32.0
 
 - Measuring the comet's centre (its sub-pixel peak and the coma's radii) is split into smaller functions ([#104](https://github.com/mayersjd/AstroProc/issues/104)). Results are unchanged.

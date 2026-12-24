@@ -26,6 +26,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from astrocore.phaseshift import phase_correlate
+
 # Built-in references, one per planet. Jupiter: four hand-processed AutoStakkert + RegiStax 6 results (a small
 # telescope and a colour planetary camera), made with `planetproc fit` on each stack and its result.
 BUILTIN: dict[str, dict] = {"jupiter": {'name': 'AutoStakkert + RegiStax 6 by hand: a small telescope (90 mm aperture), a colour planetary camera',
@@ -265,7 +267,7 @@ def align_result(stack, result):
     full[y0:y0 + rh, x0:x0 + rw] = result
     valid = np.zeros((h, w), bool)
     valid[y0:y0 + rh, x0:x0 + rw] = True
-    (dx, dy), _ = cv2.phaseCorrelate(_bandpass(sl) * valid, _bandpass(to_lum(full)) * valid)
+    (dx, dy), _ = phase_correlate(_bandpass(sl) * valid, _bandpass(to_lum(full)) * valid)     # even sizes: #1077
     if abs(dx) > 3 or abs(dy) > 3:
         raise ValueError(f"the result is shifted by ({dx:.1f}, {dy:.1f}) px against the stack: is it this stack's?")
     m = np.float32([[1, 0, -dx], [0, 1, -dy]])

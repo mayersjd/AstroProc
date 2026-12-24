@@ -186,3 +186,14 @@ def test_a_run_merges_after_the_captures(monkeypatch):
     pipeline.TOOL_SPEC.after_process({}, None, summary, outputs)
     assert seen["folders"] == ["/x/a", "/x/b"] and summary["earthshine"] == 1
     assert outputs["earthshine"] == ["/x/es"] and outputs["images"] == ["p", "/x/es/earthshine.png"]
+
+
+def test_placing_a_picture_on_itself_at_an_odd_size():
+    """#1077: phaseCorrelate is half a pixel off along an axis whose padded length is odd (75, 135); the
+    earthshine frames' placement pads to an even length first, so a picture on itself moves by nothing."""
+    rng = np.random.default_rng(3)
+    for h, w in ((135, 135), (75, 125), (128, 135)):
+        img = cv2.GaussianBlur(rng.random((h, w)).astype(np.float32), (0, 0), 1.5)
+        fit = {"cx": w / 2, "cy": h / 2}
+        dx, dy = E.place(img, fit, img, fit, np.ones((h, w), bool))
+        assert abs(dx) < 0.05 and abs(dy) < 0.05, (h, w, dx, dy)
