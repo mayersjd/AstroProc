@@ -1,4 +1,5 @@
-"""dev/core_minimums.py: what a tool uses of astrocore exists in the oldest version it accepts (#1148)."""
+"""dev/core_minimums.py: what a tool uses of astrocore exists in the oldest version it accepts (#1148).
+CI's lint job runs the script on the tools themselves: that needs the whole history, which the test jobs don't fetch."""
 import ast
 import sys
 import textwrap
@@ -58,9 +59,3 @@ def test_a_local_variable_hides_a_module_of_its_name(old):
 
 def test_versions_are_compared_as_numbers():
     assert M.key("1.10.0") > M.key("1.9.3")
-
-
-def test_the_tools_ask_for_enough():
-    if (M._git("rev-parse", "--is-shallow-repository") or "true").strip() == "true":
-        pytest.skip("a shallow clone: CI's lint job runs the script with the whole history")
-    assert M.main([]) == 0
