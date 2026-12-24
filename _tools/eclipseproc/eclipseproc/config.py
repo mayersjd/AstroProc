@@ -122,7 +122,9 @@ DEFAULTS: dict = {
         "arc_radius": 4.3,            # arc layout: distance of the suns from the centre, in Sun radii
         "labels": True,               # local time under each sun
         "stack_window_s": 30,         # frames within this window around each chosen time are stacked
-        "max_frames": 10,             # ...at most this many (both x2.5 where frames are faint)
+        "max_frames": 10,             # ...at most this many
+        "faint_window_s": 90,         # the same two for faint frames, where the stack would be noisy
+        "faint_max_frames": 60,
         "sample_points": [0.12, 0.9], # first and last phase as a fraction of the way to/from totality
         "camera_utc_offset_hours": None,   # camera clock zone if there are no totality frames to set it
         "jpeg_quality": 95,
@@ -264,7 +266,9 @@ HELP: dict = {
     "composite.arc_radius": "Arc layout: distance of the suns from the centre, in Sun radii.",
     "composite.labels": "Print the local time under each sun.",
     "composite.stack_window_s": "Frames within this many seconds of each chosen time are stacked.",
-    "composite.max_frames": "...at most this many (both x2.5 where frames are faint).",
+    "composite.max_frames": "...at most this many.",
+    "composite.faint_window_s": "The same window for faint frames (thin cloud, short exposures), used when max_frames would leave a noisy picture.",
+    "composite.faint_max_frames": "...and their largest number. As many are taken as bring the noise to 1 % of the Sun's brightness.",
     "composite.sample_points": "First and last phase as a fraction of the way from first contact to totality (and back).",
     "composite.camera_utc_offset_hours": "Camera clock's UTC offset; only needed when there are no totality frames to set the clock.",
     "composite.jpeg_quality": "JPEG quality (1-100).",

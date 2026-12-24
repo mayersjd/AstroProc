@@ -136,6 +136,73 @@ def _sun_in_frame(lum: np.ndarray, r_sun: float, moon) -> tuple[float, float] | 
     return float(at[0] * f + (f - 1) / 2), float(at[1] * f + (f - 1) / 2)
 
 
+def _sun_seen(shape, moon: dict, moon_w: list[tuple], edge: float = 3.0) -> np.ndarray:
+    """For each pixel of a stack lined up on the Sun, the share of its frames (by weight) in which the Moon didn't
+    cover it. moon: the Moon at the stack's middle (cx, cy, r); moon_w: each frame's Moon (x and y from the Sun's
+    centre, radius) and weight; edge: how soft the Moon's edge is (px)."""
+    pos = np.array([m[:2] for m, _w in moon_w], np.float64)
+    pos = pos - (pos.min(axis=0) + pos.max(axis=0)) / 2 + [moon["cx"], moon["cy"]]
+    yy, xx = np.indices(shape, dtype=np.float32)
+    seen = np.zeros(shape, np.float32)
+    for (x, y), (_m, w) in zip(pos, moon_w, strict=True):
+        seen += np.float32(w) * np.clip((np.hypot(xx - np.float32(x), yy - np.float32(y)) - moon["r"]) / edge + 0.5, 0, 1)
+    return seen / np.float32(sum(w for _m, w in moon_w))
+
+
+def _refine_moon(lum: np.ndarray, fit: dict, moon_w: list[tuple]) -> None:
+    """The fitted Moon placed to a fraction of a pixel in a stack lined up on the Sun: a drawn crescent, with the
+    Moon's motion during the stack in it, fitted by least squares for the Moon's shift, the brightness and a
+    brightness slope. It uses the whole disc, where the edge fit has only the smeared edge. Changes fit["moon"],
+    unless the two are more than MOON_REFINE_MAX of the Sun's radius apart."""
+    s, m = fit["sun"], fit["moon"]
+    f = max(1, int(s["r"] / 150))                                    # a large disc's fit needs no full resolution
+    h, w = lum.shape[0] // f * f, lum.shape[1] // f * f
+    sm = cv2.resize(lum[:h, :w], (w // f, h // f), interpolation=cv2.INTER_AREA)
+    small = lambda c: ((c[0] - (f - 1) / 2) / f, (c[1] - (f - 1) / 2) / f)       # noqa: E731
+    sun, r = small((s["cx"], s["cy"])), s["r"] / f
+    path = [((q[0] / f, q[1] / f, q[2] / f), wt) for q, wt in moon_w]
+    disc = _drawn_crescent(sm.shape, sun, r, (9e9, 0.0, 1.0))
+    yy, xx = np.indices(sm.shape, dtype=np.float32)
+    u, v = (xx - sun[0]) / r, (yy - sun[1]) / r
+    sel = np.hypot(u, v) < 1.1
+    at = start = np.array(small((m["cx"], m["cy"])))
+
+    def drawn(c):
+        return cv2.GaussianBlur(disc * _sun_seen(sm.shape, {"cx": c[0], "cy": c[1], "r": m["r"] / f}, path,
+                                                 edge=1.0), (0, 0), 0.8)[sel]
+    for _ in range(10):
+        d = drawn(at)
+        gx, gy = (drawn(at + e) - drawn(at - e) for e in (np.array([0.5, 0.0]), np.array([0.0, 0.5])))
+        a = np.stack([d, np.ones_like(d), gx, gy, d * u[sel], d * v[sel]], axis=1).astype(np.float64)
+        co = np.linalg.lstsq(a.T @ a, a.T @ sm[sel].astype(np.float64), rcond=None)[0]
+        if co[0] <= 0:
+            return
+        step = np.clip(co[2:4] / co[0], -2.0, 2.0)
+        at = at + step
+        if math.hypot(*(at - start)) > MOON_REFINE_MAX * r:
+            return
+        if math.hypot(*step) < 0.005:
+            break
+    m["cx"], m["cy"] = float(at[0] * f + (f - 1) / 2), float(at[1] * f + (f - 1) / 2)
+
+
+def _uncover(stack: np.ndarray, fit: dict, moon_w: list[tuple]) -> np.ndarray:
+    """Take the Moon's motion out of a stack lined up on the Sun. Near the Moon's edge a pixel showed the Sun in
+    some frames and the Moon in others, so the stack darkens gradually over the distance the Moon moved. Dividing by
+    the share of the frames (by weight) that saw the Sun there gives the Sun its full brightness up to the Moon's
+    edge at the stack's middle, where that share is a half."""
+    pos = np.array([m[:2] for m, _w in moon_w], np.float64)
+    if np.ptp(pos, axis=0).max() < 1.0:
+        return stack
+    s, m = fit["sun"], fit["moon"]
+    seen = _sun_seen(stack.shape[:2], m, moon_w)
+    yy, xx = np.indices(stack.shape[:2], dtype=np.float32)
+    inside = np.hypot(xx - s["cx"], yy - s["cy"]) < 1.02 * s["r"]
+    base = np.median(stack[np.hypot(xx - s["cx"], yy - s["cy"]) > 1.05 * s["r"]], axis=0).astype(np.float32)   # sky
+    k = np.where(inside & (seen < 1), 1 / np.maximum(seen, 0.4), 1.0).astype(np.float32)[..., None]
+    return (stack - base) * k + base
+
+
 def _stack_phase(args) -> dict:
     """Load the frames of one phase, align them on the Sun and stack them.
 
@@ -151,7 +218,7 @@ def _stack_phase(args) -> dict:
     idx, rows, cal, r_sun, moon_ratio, half, *more = args
     moons = more[0] if more and more[0] else [None] * len(rows)
     ref, num, den = None, None, None
-    used, times, notes = [], [], []
+    used, times, notes, moon_w = [], [], [], []
     f_ds = 4
     for row, moon in zip(rows, moons, strict=True):
         try:
@@ -202,6 +269,7 @@ def _stack_phase(args) -> dict:
         den += wt
         used.append(Path(row["path"]).name)
         times.append(row["_cam"])
+        moon_w.append((moon, float(row["exposure_s"]) / sc))
     if not used:
         return {"idx": idx, "ok": False, "notes": notes}
     full = np.where(den[..., None] > 0, num / np.maximum(den, 1e-12)[..., None], 0).astype(np.float32)
@@ -224,12 +292,18 @@ def _stack_phase(args) -> dict:
         mo["cy"] += half - sy
     s["cx"], s["cy"] = float(half), float(half)
     t_mean = min(times) + (max(times) - min(times)) / 2
+    if mo is not None and moon_w[0][0] is not None:
+        _refine_moon(im.luminance(stack), f, moon_w)
+        stack = _uncover(stack, f, moon_w)
     return {"idx": idx, "ok": True, "stack": stack, "fit": f, "frames": used, "cam_time": t_mean, "notes": notes}
 
 
+MOON_REFINE_MAX = 0.06     # the whole-disc fit may move the Moon this far from the edge fit (Sun radii)
 DARK_NOISE = 0.02          # a phase with no known Moon has its dark side cleaned when the noise is over this part
                            # of the Sun's brightness
 MOON_MAX_ANGLE_DEG = 3.0   # the Moon is placed from the ephemeris only with the camera's angle known this well
+FIRST_STACK_FRAMES = 25   # a phase's first stack, for its discs: more would only smear the Moon further
+PHASE_SNR = 100.0         # a phase is stacked from enough frames for this signal-to-noise, up to faint_max_frames
 LIMB_DARKENING = 0.6       # of the drawn Sun that frames are lined up on (visible light, linear law)
 MAX_ENLARGE = 2.5          # a phase is drawn at most this many times its own size ...
 MIN_DISPLAY_R = 60.0       # ... but at least this radius (px), so its label stays readable
@@ -750,25 +824,53 @@ def _phase_targets(cs: dict, n: int, partial_centre: bool, seg_before, seg_after
     return targets
 
 
-def _phase_frames(partial: list[dict], t, cs: dict, _f) -> tuple[list[dict], int]:
-    """The frames to stack for the phase at time t: those within the stacking window, a wider one
-    in faint stretches (thin cloud). Returns them and 1 when the window was widened, else 0."""
+def _burst_of(partial: list[dict], t, gap_s: float) -> tuple[dt.datetime, dt.datetime]:
+    """The first and last time of the run of frames nearest t: neighbours at most gap_s apart."""
+    ts = [r["_cam"] for r in partial]                              # in time order
+    i = j = min(range(len(ts)), key=lambda k: abs((ts[k] - t).total_seconds()))
+    while i > 0 and (ts[i] - ts[i - 1]).total_seconds() <= gap_s:
+        i -= 1
+    while j < len(ts) - 1 and (ts[j + 1] - ts[j]).total_seconds() <= gap_s:
+        j += 1
+    return ts[i], ts[j]
+
+
+def _in_window(partial: list[dict], t, win_s: float, nmax: int) -> list[dict]:
+    """The nmax frames nearest t within a window of win_s round it. When that window is cut off by the end of a
+    burst, or falls between two, it is moved to lie inside the nearest burst (or on the middle of a shorter
+    one), so that it holds as many frames as the burst has to give (#1067)."""
+    lo, hi = _burst_of(partial, t, win_s)
+    half = dt.timedelta(seconds=win_s / 2)
+    t = lo + (hi - lo) / 2 if hi - lo <= 2 * half else min(max(t, lo + half), hi - half)
     near = sorted(partial, key=lambda r: abs((r["_cam"] - t).total_seconds()))
-    win_s, nmax = float(cs["stack_window_s"]), int(cs["max_frames"])
-    snr = [_f(r.get("peak_snr"), float("nan")) for r in near[:nmax]]
-    snr = [x for x in snr if not math.isnan(x)]
-    widened = 0
-    if snr and float(np.median(snr)) < 10:                # thin cloud: stack more frames
-        win_s, nmax = win_s * 2.5, int(nmax * 2.5)
-        widened = 1
-    win = dt.timedelta(seconds=win_s / 2)
-    g = [r for r in near if abs(r["_cam"] - t) <= win][:nmax]
+    g = [r for r in near[:nmax] if abs(r["_cam"] - t) <= half]
     if len(g) < 2:
-        # too few frames in the window: the nearest few, but only those within twice the window
-        # of the nearest one (a burst, or one frame shot alone), never frames minutes apart,
-        # whose Moons differ (stacked, the crescent smears and the Moon's edge isn't found)
-        g = [r for r in near[:3] if abs(r["_cam"] - near[0]["_cam"]) <= 2 * win]
-    return g, widened
+        # frames too far apart for the window: the nearest few, but only those within twice the window of the
+        # nearest one, never frames minutes apart
+        g = [r for r in near[:3] if abs(r["_cam"] - near[0]["_cam"]) <= 4 * half]
+    return sorted(g, key=lambda r: r["_cam"])
+
+
+def _phase_frames(partial: list[dict], t, cs: dict, _f) -> tuple[list[dict], int]:
+    """The frames to stack for the phase at time t: those within composite.stack_window_s, at most max_frames; for
+    faint frames (thin cloud, short exposures) as many more, over a longer window, as bring the noise down to a
+    hundredth of the Sun's brightness. Returns them and 1 when more were taken, else 0."""
+    win_s, nmax = float(cs["stack_window_s"]), int(cs["max_frames"])
+    g = _in_window(partial, t, win_s, nmax)
+    snr = [_f(r.get("peak_snr"), float("nan")) for r in g]
+    snr = [x for x in snr if x == x and x > 0]
+    want = math.ceil((PHASE_SNR / float(np.median(snr))) ** 2) if snr else nmax
+    if want <= nmax:
+        return g, 0
+    more = _in_window(partial, t, max(win_s, float(cs["faint_window_s"])),
+                      max(nmax, min(want, int(cs["faint_max_frames"]))))
+    return (more, 1) if len(more) > len(g) else (g, 0)
+
+
+def _middle(rows: list, n: int) -> list:
+    """The n middle ones of a phase's frames (in time order)."""
+    k = max(0, (len(rows) - n) // 2)
+    return rows[k:k + n]
 
 
 def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
@@ -785,7 +887,8 @@ def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
     for t in targets:
         g, wide = _phase_frames(partial, t, cs, _f)
         widened += wide
-        if any({r["path"] for r in g} == {r["path"] for r in h} for h in groups):
+        paths = {r["path"] for r in g}
+        if any(len(paths & {r["path"] for r in h}) > len(paths) / 2 for h in groups):
             g = []                                              # the same burst as an earlier phase: once only
         groups.append(g)
     if partial_centre:                       # a phase from the same frames as the centre is left out
@@ -794,7 +897,7 @@ def _target_groups(cs, etype, partial, rep, seg_after, seg_before):
             if {r["path"] for r in groups[i]} & centre_set:
                 groups[i] = []
     if widened:
-        rep.info(f"{widened} phase(s) fall in faint stretches (thin cloud?); stacking more frames there")
+        rep.info(f"{widened} phase(s) with faint frames (thin cloud, or a short exposure); stacking more frames there")
     return groups, n, nb
 
 
@@ -931,7 +1034,7 @@ def _restack(phases: list[dict], groups, cal, cam, cs: dict, offset, partial, r_
     path = _path_from_fits(phases)
     jobs, which = [], []
     for p in phases:
-        rows = [r for r in groups[p["idx"]] if Path(r["path"]).name in set(p["frames"])]
+        rows = groups[p["idx"]]
         moons = _frame_moons(p, rows, cam, site, offset, path) if len(rows) > 1 else None
         if moons is None:
             continue
@@ -1287,7 +1390,8 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
 
     groups, n, nb = _target_groups(cs, etype, partial, rep, seg_after, seg_before)
 
-    phases, r_sun, ratio_ms = _stack_phases(cal, cs, groups, lc, offset, partial, rep, site, summ)
+    first = [_middle(g, FIRST_STACK_FRAMES) for g in groups]
+    phases, r_sun, ratio_ms = _stack_phases(cal, cs, first, lc, offset, partial, rep, site, summ)
     if not phases:
         rep.error("composite: no phase could be measured")
         return {"status": "error"}
