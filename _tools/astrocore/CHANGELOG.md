@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.47.2
+
+- Stacking a whole Sun or Moon, or a close-up of either, with `stack.drizzle` above 1 no longer fails with "operands could not be broadcast together": the crop's mask is brought to the drizzled stack's size before the noise floor uses it (#988).
+
+Results are unchanged at the automatic setting (drizzle 1).
+
 ## 1.47.1
 
 - A JPEG's, TIFF's or PNG's own GPS position (and a FITS file's reader) is passed on when a tool asks for where the camera was: the readers for these formats dropped it (#34).
