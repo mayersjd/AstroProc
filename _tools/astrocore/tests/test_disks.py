@@ -100,3 +100,42 @@ def test_no_limb_in_a_closeup():
     tex = 0.5 + 0.05 * cv2.GaussianBlur(rng.normal(0, 1, (H, W)).astype(np.float32), (0, 0), 2)
     f = disks.fit_limb(tex)
     assert not f["ok"] and ("limb" in f["reason"] or "disc" in f["reason"]), f
+
+
+def faint_crescent(corners, circle=None, seed=3):
+    """The Sun half covered, 0.05 bright with noise 0.01 (as a faint calibrated stack), and what the flat calls
+    unusable set to exactly 0: the corners outside a radius, or everything outside an image circle."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    lit = (np.hypot(xx - 400, yy - 300) < 180) & (np.hypot(xx - 520, yy - 260) > 188)
+    img = cv2.GaussianBlur(lit.astype(np.float32), (0, 0), 1.0) * 0.05 + rng.normal(0, 0.01, (H, W)).astype(np.float32)
+    img[np.hypot(xx - 400, yy - 300) > (circle or corners)] = 0
+    return img, lit
+
+
+@pytest.mark.parametrize("corners,circle", [(5000, None), (330, None), (None, 270)])
+def test_the_suns_signal_to_noise_with_an_unusable_border(corners, circle):
+    """#1068: with most of the border exactly 0 the noise read 0, and the signal-to-noise 1e15."""
+    img, _ = faint_crescent(corners, circle)
+    smooth = 2.0
+    want = 0.05 / (0.01 / (2 * math.sqrt(math.pi) * smooth))          # white noise after the blur
+    reg = disks.lit_region(img, smooth)
+    assert abs(reg["snr"] / (0.9 * want) - 1) < 0.2, (reg["snr"], want)   # lit_region's level is 0.9 of the peak
+    f = disks.fit_discs(img, r_sun=180.0, moon_ratio=188 / 180, smooth=smooth)
+    assert f["ok"] and f["moon"] and math.hypot(f["moon"]["cx"] - 520, f["moon"]["cy"] - 260) < 3, f
+
+
+@pytest.mark.parametrize("circle", [330, 270])
+def test_noise_alone_with_an_unusable_border_is_no_disc(circle):
+    rng = np.random.default_rng(5)
+    yy, xx = np.mgrid[0:H, 0:W]
+    img = rng.normal(0, 0.01, (H, W)).astype(np.float32)
+    img[np.hypot(xx - 400, yy - 300) > circle] = 0
+    assert disks.lit_region(img) is None
+
+
+def test_a_drawn_disc_on_a_sky_of_exactly_zero_is_still_found():
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    img = cv2.GaussianBlur((np.hypot(xx - 400, yy - 300) < 180).astype(np.float32), (0, 0), 1.0)
+    f = disks.fit_discs(img, r_sun=180.0)
+    assert f["ok"] and math.hypot(f["sun"]["cx"] - 400, f["sun"]["cy"] - 300) < 1, f

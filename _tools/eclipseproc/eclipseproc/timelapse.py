@@ -40,7 +40,8 @@ from astrocore import sunmoon as ephem
 from astrocore import cvfiles
 from . import imaging as im
 from . import render as rd
-from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix, display_radius
+from .contacts import contact_look, contact_moons, contact_picture
+from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix, display_radius, moons_of
 from astrocore.events import Reporter
 from .sessions import resolve_calibration, resolve_composite, resolve_hdr
 from .workers import count as worker_count
@@ -97,6 +98,9 @@ obscuration = ephem.obscuration
 _TOT: dict = {}
 
 
+CONTACT_K_MIN = 0.7          # a contact frame matched to the HDR this much darker than its neighbours was matched on its glare
+
+
 def _tot_init(state):
     _TOT.clear()
     _TOT.update(state)
@@ -136,29 +140,24 @@ def _render_real(args) -> dict:
     if sel.sum() > 300:
         q = lh[sel] / np.maximum(lf[sel], 1e-12)
         k = float(np.median(q))
-    if k is None or not np.isfinite(k) or k <= 0:
+    if item.get("k_guess") or k is None or not np.isfinite(k) or k <= 0:
         k = item.get("k_guess")
     if k is None:
         return {"key": item["key"], "ok": False, "note": "no overlap with the HDR to set its brightness"}
     fr *= k
     # trusted where neither faint nor near saturation; elsewhere the HDR fills in
     w = _smooth01((lw - 0.01) / 0.04)
-    clipped = np.zeros((H, W), bool)
+    tone_r = np.maximum(rr, st["r_moon"] + 1)                # (the tone curve has a step at the HDR's Moon)
     if item["kind"] == "totality":
         w = w * (1 - _smooth01((lw - 0.45) / 0.3))
-    else:                                                    # contact frames: the photosphere is not in
-        clipped = (lw >= 0.9) & cov                          # the HDR, so saturated pixels stay (white),
-        fr[clipped] = np.maximum(fr[clipped], 50.0 * st["hdr_max"])     # glare over the Moon's edge included
-        w = np.where(clipped, 1.0, w)
-    w = np.where(cov, w, 0.0)
-    w = np.where(hv, w, cov.astype(np.float32))
-    out = w[..., None] * fr + (1 - w[..., None]) * hdr
-    out[in_moon & ~clipped] = 0.0
-    y = rd.apply_natural(out, st["params"], rr)
-    y *= np.maximum(st["alpha"], clipped)[..., None]
-    keep = y[clipped].copy()
-    y = _soft_moon(y, (mx, my, mr))
-    y[clipped] = keep
+        w = np.where(cov, w, 0.0)
+        w = np.where(hv, w, cov.astype(np.float32))
+        out = w[..., None] * fr + (1 - w[..., None]) * hdr
+        out[in_moon] = 0.0
+        y = rd.apply_natural(out, st["params"], tone_r) * st["alpha"][..., None]
+        y = _soft_moon(y, (mx, my, mr))
+    else:
+        y = contact_look(fr, hdr, hv, lw, cov, w, st, item["moon_video"], tone_r)
     ok, buf = cv2.imencode(".jpg", (np.clip(y, 0, 1)[..., ::-1] * 255 + 0.5).astype(np.uint8),
                            [cv2.IMWRITE_JPEG_QUALITY, 96])
     return {"key": item["key"], "ok": True, "jpg": buf.tobytes(), "k": k,
@@ -502,9 +501,16 @@ def _bursts(rows, gap_s: float) -> list[list[dict]]:
     return out
 
 
-def _burst_jobs(bursts: list, ts: dict, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
+def _step_moons(grp: list, cam, site, utc, r_sun_sp: float) -> list[tuple] | None:
+    """The Moon's place in each frame of a short stack, so that they line up on the Sun (composite._sun_in_frame);
+    None for a single frame, or without the site or the camera's angle."""
+    return moons_of(grp, cam, site, utc, r_sun_sp) if len(grp) > 1 else None
+
+
+def _burst_jobs(bursts: list, ts: dict, cam, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
     """The partial phases' short-stack jobs: each burst cut into a few steps of at most
-    frames_per_step frames, with the Moon's size relative to the Sun's when the site is known."""
+    frames_per_step frames, with the Moon's size relative to the Sun's and its place in each frame when the
+    site is known."""
     jobs = []
     for b in bursts:
         k = int(ts["frames_per_step"])
@@ -519,11 +525,11 @@ def _burst_jobs(bursts: list, ts: dict, site, utc, cal, r_sun_sp: float, half: i
             if site:
                 c = ephem.circumstances(utc(grp[0]), site["lat"], site["lon"], site["h"])
                 mr = c["sd_moon_deg"] / c["sd_sun_deg"]
-            jobs.append((len(jobs), grp, cal, r_sun_sp, mr, half))
+            jobs.append((len(jobs), grp, cal, r_sun_sp, mr, half, _step_moons(grp, cam, site, utc, r_sun_sp)))
     return jobs
 
 
-def _centre_jobs(centre_rows: list, start: int, ts: dict, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
+def _centre_jobs(centre_rows: list, start: int, ts: dict, cam, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
     """Annularity and the contacts: short stacks of frames taken within a few seconds (the ring
     changes quickly near the contacts), each frame alone when spaced out. Numbered from `start`."""
     jobs, grp = [], []
@@ -534,7 +540,8 @@ def _centre_jobs(centre_rows: list, start: int, ts: dict, site, utc, cal, r_sun_
             if site:
                 c = ephem.circumstances(utc(grp[0]), site["lat"], site["lon"], site["h"])
                 mr = c["sd_moon_umbral_deg"] / c["sd_sun_deg"]
-            jobs.append((start + len(jobs), grp, cal, r_sun_sp, mr, half))
+            jobs.append((start + len(jobs), grp, cal, r_sun_sp, mr, half,
+                         _step_moons(grp, cam, site, utc, r_sun_sp)))
             grp = []
         if r is not None:
             grp.append(r)
@@ -570,11 +577,11 @@ def _partial_stacks(cal, centre_rows, comp, offset, partial, r_out, rep, site, t
     S = 2 * int(math.ceil(1.1 * r_out)) + 1                  # disc tile size in the video
     cd = (S - 1) / 2.0
     bursts = _bursts(partial, float(ts["burst_gap_s"]))
-    jobs = _burst_jobs(bursts, ts, site, utc, cal, r_sun_sp, half)
+    jobs = _burst_jobs(bursts, ts, view.cam, site, utc, cal, r_sun_sp, half)
     rep.info(f"{len(bursts)} bursts of partial-phase frames -> {len(jobs)} short stacks")
     n_partial_jobs = len(jobs)
     if centre_rows:
-        jobs += _centre_jobs(centre_rows, len(jobs), ts, site, utc, cal, r_sun_sp, half)
+        jobs += _centre_jobs(centre_rows, len(jobs), ts, view.cam, site, utc, cal, r_sun_sp, half)
         rep.info(f"{len(centre_rows)} annularity and contact frames -> {len(jobs) - n_partial_jobs} short stacks")
     yy_t, xx_t = np.indices((S, S), dtype=np.float32)
     rr_t = np.hypot(xx_t - cd, yy_t - cd)
@@ -659,6 +666,22 @@ def _centre_stacks(S, build_clean, clear_mask, in_sun_t, out, r_out, rep, rr_t, 
 PATH_MAX_ENLARGE = 2.0      # photographs enlarged more than this (a short lens, #318): no path correction
 
 
+def _match_beside(clean: np.ndarray, photo: np.ndarray, beside: np.ndarray, r_out: float) -> np.ndarray:
+    """The clean Sun (linear light) at the photograph's brightness along the Moon's edge: times the ratio of the two
+    in the strip just past the band it fills (beside), smoothed over a fourteenth of the Sun's radius. Haze and the sky's
+    subtraction change the limb by another factor than the middle, by which the photographs are scaled, so
+    the clean Sun showed as a bright band there (#1015)."""
+    sel = beside & (clean > 0.02)
+    if sel.sum() < 50:
+        return clean
+    whole = float(np.clip(photo[sel].sum() / clean[sel].sum(), 0.5, 2.0))
+    s = r_out / 14
+    num = cv2.GaussianBlur(np.where(sel, photo, 0).astype(np.float32), (0, 0), s)
+    den = cv2.GaussianBlur(np.where(sel, clean, 0).astype(np.float32), (0, 0), s)
+    few = 0.01 * float(den.max())
+    return clean * np.clip((num + few * whole) / (den + few), 0.5, 2.0)
+
+
 def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype, in_sun_t, out, r_out, rep, site,
                steps, sun_alpha, t_mid, view, xx_t, yy_t, enlarge=1.0):
     """Step 1c: the Moon's smooth path, the Moon cut out of each photographed stack along it, and
@@ -716,13 +739,15 @@ def _moon_path(H, S, W, build_clean, cd, centre, clean, clean_den, colour, etype
     band = float(np.clip(3 * rms_, 4.0, 0.06 * r_out))
     clean_lin = np.clip(clean, 0, None) ** 2.2
     have_clean = clean_den > 0
+    rr_sun = np.hypot(xx_t - cd, yy_t - cd)
     for st_ in steps:
         if site:
             d, rm, a = moon_alpha(st_["t"])
             w = _smooth01((d - rm - 0.5 * band) / (0.5 * band))          # 0 at the edge, 1 a band outside
             w = np.where(have_clean, w, 1.0)
             lin = np.clip(st_["tile"], 0, None) ** 2.2
-            sun_lin = w * lin + (1 - w) * clean_lin                       # whole Sun, no Moon
+            sun_lin = w * lin + (1 - w) * _match_beside(clean_lin, lin, have_clean & (d - rm > band) & (d - rm < 4 * band)
+                                                        & (rr_sun < 0.98 * r_out), r_out)          # whole Sun, no Moon
             st_["sun_lin"] = (sun_lin * sun_alpha).astype(np.float32)     # for dissolves
             st_["tile"] = ((a * sun_lin) ** (1 / 2.2)).astype(np.float32)
         st_["tile"] = st_["tile"] * sun_alpha                # sky outside the limb: black
@@ -776,12 +801,16 @@ def _hdr_geometry(hdr_dir, fmap, centre, contacts, r_out, site, t_mid, totality,
 
 
 def _hdr_in_video(hdr_dir, hg: dict, r_out, W, H):
-    """The HDR's linear corona warped into the video frame, or None without the file."""
+    """The HDR's linear corona warped into the video frame, or None without the file. The linear file keeps the
+    noise of the first pixels next to the black disk; here they are drawn from the corona just outside, as in the
+    HDR's own pictures (render.fill_limb_noise), since the video's Moon uncovers them as it moves (#1073)."""
     lin = cvfiles.imread(hdr_dir / "corona_linear_float32.tif")
     if lin is None:
         return None
     v2lin = hg["v2lin"]
     lin = lin[..., ::-1].astype(np.float32)
+    moon = np.array(hg["geo"]["moon_mid"], np.float64) + (hg["v2lin"] - hg["v2ref"])[:, 2]     # less the file's crop
+    lin, _what = rd.fill_limb_noise(lin, moon, float(hg["geo"]["r_moon"]))
     scale_down = r_out / hg["r_sun_ref"]
     if scale_down < 0.8:                              # pre-shrink so warping averages, not aliases
         small = cv2.resize(lin, None, fx=scale_down, fy=scale_down, interpolation=cv2.INTER_AREA)
@@ -792,21 +821,25 @@ def _hdr_in_video(hdr_dir, hg: dict, r_out, W, H):
     return cv2.warpAffine(lin, v2lin.astype(np.float32), (W, H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP)
 
 
-def _corona_fade_radii(dist, centre, r_out, ts, rep):
-    """(f0, f1): where the corona starts and ends fading out, in video pixels."""
-    fade = ts["corona_fade"]
-    if fade == "auto":
-        # round: the largest circle around the Sun where the corona is complete
-        r_full = float(dist[int(round(centre[1])), int(round(centre[0]))])
-        r_full = min(max(r_full, 1.3 * r_out), 2.9 * r_out)
-        rep.info(f"totality: corona complete out to {r_full / r_out:.2f} Sun radii; faded out there")
-        return r_full - 0.3 * r_out, r_full
-    return float(fade[0]) * r_out, float(fade[1]) * r_out
+def _corona_alpha(hv, hole, qm: dict, rr, centre, r_out: float, r_moon_v: float, ts: dict, rep) -> np.ndarray:
+    """How strongly the HDR corona is shown at each pixel of the two videos: fading out where the data ends in each
+    direction, as in the real-time video (realtime.taper; #1102), or on the circle that timelapse.corona_fade gives."""
+    from .realtime import filled_ring, taper
+    if ts["corona_fade"] == "auto":
+        good = hv & (qm["quality"] > 0.4)
+        rep.info("totality: the corona fades out where the data ends in each direction")
+        return np.where(filled_ring(hole), 1.0, taper(good, centre, r_out) * _smooth01(qm["alpha"] * 2))
+    f0, f1 = (float(v) * r_out for v in ts["corona_fade"])
+    # only the outer edges of the data count (frame borders, image circle), not the hole the Moon leaves in the HDR
+    dist = cv2.distanceTransform((hv | (rr < 1.3 * r_moon_v)).astype(np.uint8), cv2.DIST_L2, 5)
+    shown = np.where(filled_ring(hole), 1.0, qm["alpha"])
+    return shown * _smooth01(dist / (0.35 * r_out)) * _smooth01((f1 - rr) / max(f1 - f0, 1.0))
 
 
 def _corona_still(hdr_v, hg: dict, cal, centre, hs, r_out, rep, ts, W, H):
     """The HDR corona as the still for totality, and the render state the totality frames share.
     Returns (still, state, Moon's centre in the video, Moon's radius in the video)."""
+    from .realtime import fill_inward
     geo, r_sun_ref, sun_ref, Dref = hg["geo"], hg["r_sun_ref"], hg["sun_ref"], hg["Dref"]
     hv = im.luminance(hdr_v) > 0
     hv = cv2.erode(hv.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
@@ -814,14 +847,10 @@ def _corona_still(hdr_v, hg: dict, cal, centre, hs, r_out, rep, ts, W, H):
     rr = rd.radius_map((H, W), centre).astype(np.float32)
     params = rd.natural_params(hdr_v, hv, hs, centre, r_moon_v)
     qm = rd.quality_map(im.luminance(hdr_v), hv, r_moon_v, hs, center=centre)
-    # fade the corona out softly. Only the outer edges of the data count (frame
-    # borders, image circle), not the hole the Moon leaves in the HDR: fading
-    # toward that drew a dark band right where the corona is brightest.
-    hv_out = hv | (rr < 1.3 * r_moon_v)
-    dist = cv2.distanceTransform(hv_out.astype(np.uint8), cv2.DIST_L2, 5)
-    f0, f1 = _corona_fade_radii(dist, centre, r_out, ts, rep)
-    alpha = qm["alpha"] * _smooth01(dist / (0.35 * r_out)) * _smooth01((f1 - rr) / max(f1 - f0, 1.0))
-    alpha = alpha.astype(np.float32)
+    hole = ~hv & (rr < 1.25 * r_moon_v)
+    if hole.any() and hv.any():                       # the ring that the HDR's Moon hid: other frames' Moons uncover it
+        hdr_v = fill_inward(hdr_v, hv, centre, r_moon_v)
+    alpha = _corona_alpha(hv, hole, qm, rr, centre, r_out, r_moon_v, ts, rep).astype(np.float32)
     moon_mid_v = np.array(centre) + Dref @ (np.array(geo["moon_mid"]) - sun_ref)
     still = rd.apply_natural(hdr_v, params, rr) * alpha[..., None]
     still = _soft_moon(still, (moon_mid_v[0], moon_mid_v[1], r_moon_v))
@@ -877,88 +906,18 @@ def _place_moons(tot_items, samples, hg: dict, centre, r_out, moon_mid_v, r_moon
     return track
 
 
-CONTACT_RADIUS_TOL = 0.02    # a contact frame's Moon fit further than this from the Moon's size found something else
-CONTACT_TOL_PX = 1.5         # ...but never below this: a small Moon's fits are off by up to about a pixel, whatever
-                             # its size (#1026); one that glare has fooled is off by more
-CONTACT_NEAR_S = 15.0        # frames this close in time say where the Moon is in one whose own fit fails
-
-
-def _moon_line(good: list[tuple[float, float, float]], t: float) -> tuple[float, float] | None:
-    """Where the Moon should be at time t (s) by the (t, x, y) of the frames near it: their middle, or a line in
-    time when the Moon clearly drifts across the frame. None without any."""
-    near = sorted((g for g in good if abs(g[0] - t) <= CONTACT_NEAR_S), key=lambda g: abs(g[0] - t))[:6]
-    if not near:
-        return None
-    g = np.array(near)
-    out = np.median(g[:, 1:], axis=0)
-    if len(g) >= 4:
-        ts = g[:, 0] - g[:, 0].mean()
-        for k in (0, 1):
-            slope, c0 = np.polyfit(ts, g[:, k + 1], 1)
-            err = np.std(g[:, k + 1] - (slope * ts + c0), ddof=2) / max(np.sqrt(np.sum(ts * ts)), 1e-9)
-            if abs(slope) > 4 * max(err, 0.02):
-                out[k] = slope * (t - g[:, 0].mean()) + c0
-    return float(out[0]), float(out[1])
-
-
-def _contact_tol(r: float) -> float:
-    """How far (px) a contact frame's Moon fit may be from the radius r the Moon has, or from where it should be."""
-    return max(CONTACT_RADIUS_TOL * r, CONTACT_TOL_PX)
-
-
-def _contact_moons(pics: list, times: list[float], r_exp: list[float]) -> list[tuple | None]:
-    """The Moon (x, y, radius) in each contact frame's small picture, None where nothing says where it is.
-
-    A free fit first. The diamond ring's glare hides most of the limb, and a very short exposure shows only a part of
-    it: such a frame gets a second fit, with the Moon's size known and starting where the frames next to
-    it have the Moon, and that place itself when the fit doesn't hold (#1012)."""
-    out: list[tuple | None] = []
-    for pic, r in zip(pics, r_exp, strict=True):
-        g = im.initial_moon(pic)
-        if g is not None and not 0.7 * r < g[2] < 1.3 * r:
-            g = (g[0], g[1], r)
-        mo = im.fit_moon(pic, g) if g is not None else {"ok": False}
-        out.append((mo["cx"], mo["cy"], mo["r"]) if mo["ok"] and abs(mo["r"] - r) < _contact_tol(r) else None)
-    good = [(t, m[0], m[1]) for t, m in zip(times, out, strict=True) if m]
-    for k, m in enumerate(out):
-        at = None if m else _moon_line(good, times[k])
-        if at is None:
-            continue
-        r = r_exp[k]
-        mo = im.fit_moon_fixed_radius(pics[k], at, r, search=0.05)
-        held = mo["ok"] and math.hypot(mo["cx"] - at[0], mo["cy"] - at[1]) < _contact_tol(r)
-        out[k] = (mo["cx"], mo["cy"], r) if held else (at[0], at[1], r)
-    return out
-
-
-def _contact_picture(row, cal) -> tuple[np.ndarray, int] | None:
-    """A contact frame as a small brightness picture (saturated pixels at their brightest) and its reduction,
-    None when it can't be read."""
-    from .hdr import _f, load_calibrated
-    try:
-        img, (sat, _o), meta = load_calibrated(row["path"], int(_f(row["iso"], 100)), _f(row["exposure_s"]), cal,
-                                               split=True)
-    except Exception:  # noqa: BLE001
-        return None
-    lum = im.luminance(im.superpixel_rgb(img, meta["cfa"]))
-    satg = im.mask_to_rgb_grid(sat, False)[:lum.shape[0], :lum.shape[1]]
-    lum = np.where(satg, max(float(lum.max()), 1.0), lum)
-    f = max(1, int(round(lum.shape[1] / 1000)))
-    return im.block_mean(lum, f), f
-
-
 def _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep) -> list:
     """Contact (diamond ring) frames: the Moon found in the frame, the Sun placed from the ephemeris."""
     if not contact:
         return []
-    read = [(r, _contact_picture(r, cal)) for r in contact]
+    read = [(r, contact_picture(r, cal)) for r in contact]
     ok = [(r, p) for r, p in read if p is not None]
     size = []
     for r, (_pic, f) in ok:
         c = ephem.circumstances(utc(r), view.site["lat"], view.site["lon"], view.site["h"])
         size.append(r_sun_sp * c["sd_moon_deg"] / c["sd_sun_deg"] / f)
     t0 = utc(contact[0])
-    moons = _contact_moons([p[0] for _r, p in ok], [(utc(r) - t0).total_seconds() for r, _p in ok], size) if ok else []
+    moons = contact_moons([p[0] for _r, p in ok], [(utc(r) - t0).total_seconds() for r, _p in ok], size) if ok else []
     items = [_contact_item(r, m, f, view, utc(r), r_sun_sp, centre, r_out)
              for (r, (_pic, f)), m in zip(ok, moons, strict=True) if m]
     placed = {x["key"] for x in items}
@@ -969,6 +928,21 @@ def _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep) -> lis
 
 
 VIDEO_BYTES_PER_PX = 220       # what a totality worker holds of the video's size, bytes per video pixel (measured)
+
+
+def _brightness_from_others(item: dict, items: list, done: dict) -> float | None:
+    """The brightness factor (frame -> HDR units) a frame should take from the others, or None when its own
+    stands. The factor is the same for every frame up to haze. A frame too faint or too saturated to set its own
+    takes that of the totality frames nearest in time; so does a contact frame whose own is far below theirs,
+    because it was measured on the diamond ring's glare instead of the corona (#1014)."""
+    ks = sorted((abs((x["t"] - item["t"]).total_seconds()), done[x["key"]]["k"]) for x in items
+                if x["kind"] == "totality" and x["key"] in done and done[x["key"]].get("k"))[:5]
+    if not ks:
+        return None
+    near, own = float(np.median([k for _dt, k in ks])), done.get(item["key"], {}).get("k")
+    if own is None or (item["kind"] == "contact" and own < CONTACT_K_MIN * near):
+        return near
+    return None
 
 
 def _render_totality(tot_items, state, sensor_px, workers, rep) -> dict:
@@ -983,11 +957,8 @@ def _render_totality(tot_items, state, sensor_px, workers, rep) -> dict:
             rep.progress(done, len(tot_items), "rendering totality frames", every_s=2)
             if res["ok"]:
                 real_tot[res["key"]] = res
-        # frames too faint (or too saturated) to set their own brightness: the
-        # factor is the same for every frame up to haze, so use the others' median
-        ks = [r_["k"] for r_ in real_tot.values() if r_.get("k")]
-        retry = [dict(x, k_guess=float(np.median(ks))) for x in tot_items
-                 if x["key"] not in real_tot] if ks else []
+        retry = [dict(x, k_guess=k) for x in tot_items
+                 if (k := _brightness_from_others(x, tot_items, real_tot)) is not None]
         if retry:
             for res in pool.map(_render_real, retry):
                 if res["ok"]:
@@ -1036,11 +1007,12 @@ def _totality_frames(H, W, cal, cam, centre, contact, contacts, etype, hs, r_out
 
 
 def _segment(centre_steps, contacts, t_mid, tot_seq, ts):
-    """The totality (or annularity) segment's start and end: the contacts padded, widened to
-    cover every totality frame and centre step."""
+    """The totality (or annularity) segment's start and end: the contacts, widened to cover every totality
+    frame and centre step. An annular eclipse's are padded by timelapse.totality_pad_s: its Moon is drawn along
+    its path there. A total eclipse has only its photographs to show, so nothing is added (#1013)."""
     if contacts.get("C2") and contacts.get("C3"):
-        seg_t0 = contacts["C2"] - dt.timedelta(seconds=float(ts["totality_pad_s"]))
-        seg_t1 = contacts["C3"] + dt.timedelta(seconds=float(ts["totality_pad_s"]))
+        pad = dt.timedelta(seconds=float(ts["totality_pad_s"]) if centre_steps else 0.0)
+        seg_t0, seg_t1 = contacts["C2"] - pad, contacts["C3"] + pad
     elif tot_seq:
         seg_t0, seg_t1 = tot_seq[0]["t"], tot_seq[-1]["t"]
     elif centre_steps:
@@ -1079,16 +1051,41 @@ def _annular_frames(centre_steps, seg_t0, seg_t1, n):
     return out_
 
 
+CONTACT_HOLD_S = 2.0         # the longest a contact photograph is shown from its own time: the beads change in a second
+
+
+def _photos_at(t, tot_seq, times) -> tuple[int, int, float] | None:
+    """The totality photographs to show at time t: (one, the next, the next one's weight), cross-faded. A contact
+    photograph (diamond ring, beads) is shown only within CONTACT_HOLD_S of its own time, and fades out over
+    that; None when nothing may be shown then."""
+    a, b, w = _either_side(times, t)
+    past = {k: abs((times[k] - t).total_seconds()) / CONTACT_HOLD_S for k in (a, b)}
+    brief = {k for k in (a, b) if tot_seq[k]["kind"] == "contact"}
+    if not brief or (past[a] + past[b] <= 2 and max(past.values()) <= 1):
+        return a, b, w
+    if a in brief and b in brief:
+        k = min((a, b), key=past.get)
+        return (k, k, 0.0) if past[k] <= 1 else None
+    k, other = (a, b) if a in brief else (b, a)              # one of them only: it fades over the hold
+    f = min(past[k], 1.0)
+    return (k, other, f) if k == a else (other, k, 1.0 - f)
+
+
 def _totality_frame(t, tot_seq, times, still, contacts, steps, near_s):
     """One totality-segment entry at time t: a cross-fade of the real frames, the still, or the
     nearest partial stack; None when there is nothing to show."""
     if tot_seq:
         j = int(np.argmin([abs((tt - t).total_seconds()) for tt in times]))
         gap = abs((times[j] - t).total_seconds())
+        shown = None
         if gap <= near_s or still is None:
             # cross-fade between the frames either side: the Moon moves about a
             # pixel between them, so no hold-then-jump between exposure runs
-            a, b, w = _either_side(times, t)
+            shown = _photos_at(t, tot_seq, times)
+            if shown is None and still is None:
+                return None
+        if shown is not None:
+            a, b, w = shown
             near = tot_seq[a] if w < 0.5 else tot_seq[b]
             return (t, "real_tot", {"a": tot_seq[a], "b": tot_seq[b], "w": w, "kind": near["kind"],
                                     "photo_t": near["t"]})

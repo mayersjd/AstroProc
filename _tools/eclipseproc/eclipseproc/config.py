@@ -47,11 +47,12 @@ DEFAULTS: dict = {
     },
     "hdr": {
         "resolution": "full",         # "full" (demosaiced) or "half" (2x2 superpixels, faster)
-        "looks": ["natural", "enhanced"],
+        "looks": ["natural", "enhanced", "streamers"],
         "moon": ["black", "earthshine"],
         "moon_disk": "moon",          # black disk's size: "moon", "sun" (shows the prominences' bases), "prominences"
         "outputs": {"tiff16": True, "jpeg": True, "float32": True},
         "contacts": True,             # diamond ring / beads images
+        "diamond_ring": True,         # a finished picture of each contact's ring on the HDR corona
         "crop": "auto",               # "auto" = crop to the area with data, "none" = full frame
         "min_cc": 0.5,                # minimum registration correlation to trust a frame
         "moon_tol_px": 1.5,           # max disagreement with the Moon's track (registration px)
@@ -84,6 +85,7 @@ DEFAULTS: dict = {
         "enhanced_scales": [2, 6, 18],
         "enhanced_saturation": 0.5,
         "enhanced_denoise": 0.001,    # smooth the enhanced look where its noise (log) is above this; 0 = off
+        "streamers_strength": 1.0,    # streamers look: how strongly its detail is shown
         "earthshine_runs": 3,         # longest exposure runs used for the earthshine Moon
         "earthshine_levels": [0.02, 0.22],
         "earthshine_check": True,     # make the earthshine pictures only when the Moon's surface shows in the stack
@@ -122,7 +124,9 @@ DEFAULTS: dict = {
         "arc_radius": 4.3,            # arc layout: distance of the suns from the centre, in Sun radii
         "labels": True,               # local time under each sun
         "stack_window_s": 30,         # frames within this window around each chosen time are stacked
-        "max_frames": 10,             # ...at most this many (both x2.5 where frames are faint)
+        "max_frames": 10,             # ...at most this many
+        "faint_window_s": 90,         # the same two for faint frames, where the stack would be noisy
+        "faint_max_frames": 60,
         "sample_points": [0.12, 0.9], # first and last phase as a fraction of the way to/from totality
         "camera_utc_offset_hours": None,   # camera clock zone if there are no totality frames to set it
         "jpeg_quality": 95,
@@ -136,7 +140,7 @@ DEFAULTS: dict = {
         "fps": 24,
         "partial_seconds": 24,        # smooth version: video seconds for the partial phases (both sides)
         "totality_seconds": 12,       # video seconds from shortly before second to after third contact
-        "totality_pad_s": 20,         # ...starting/ending this many seconds of eclipse outside totality
+        "totality_pad_s": 20,         # annular: that section starts/ends this many seconds outside annularity
         "realtime_partial_speed": 60,   # realtime version: how many times faster the partial phases run; 1 = real time
         "realtime_pad_s": 60,         # ...with real time from this many seconds before totality to as long after
         "step_hold_frames": 3,        # stepping version: video frames per short stack
@@ -149,8 +153,8 @@ DEFAULTS: dict = {
         "max_steps_per_burst": 4,     # a burst of partial-phase frames gives at most this many stacks
         "burst_gap_s": 30,            # frames further apart than this start a new burst
         "sun_radius": 0.18,           # the Sun's radius as a fraction of the video's height
-        "corona_fade": "auto",        # "auto": round fade where the corona stops being complete all
-                                      # around; or [from, to] in Sun radii, e.g. [2.3, 2.9]
+        "corona_fade": "auto",        # "auto": fades where the data ends in each direction; or a
+                                      # circle, [from, to] in Sun radii, e.g. [2.3, 2.9]
         "orientation": "zenith-fixed",   # zenith up at mid-eclipse, held; "zenith" (turning), "north", "camera"
         "colour": None,               # Sun colour in partial phases; None = composite.colour
         "overlay": "time+phase",      # "time+phase", "time" or "none"
@@ -195,11 +199,12 @@ HELP: dict = {
     "calibrate.flat_iso_match": "On: use flats with the light frame's ISO. Off: the most uniform flat for all.",
     "calibrate.workers": "Parallel processes for calibration, a master each; 0 = as many as the processor and the free memory allow, leaving some of both. For an 18-megapixel camera each needs about 1.4 GB.",
     "hdr.resolution": "full: demosaiced, full detail. half: 2x2 superpixels, faster and less memory.",
-    "hdr.looks": "Corona pictures to make: natural (as seen) and/or enhanced (fine structure brought out).",
+    "hdr.looks": "Corona pictures to make: natural (as seen), enhanced (gentle: fine structure brought out) and streamers (strong, and only detail that stands above the noise).",
     "hdr.moon": "Moon in the corona pictures: black, and/or showing earthshine detail.",
     "hdr.moon_disk": "Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences).",
     "hdr.outputs": "File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data).",
     "hdr.contacts": "Also make diamond-ring and Baily's-beads pictures from the contact frames.",
+    "hdr.diamond_ring": "Also make a finished picture of each photographed diamond ring on the HDR corona. It joins photographs taken at different moments.",
     "hdr.crop": "auto: crop to the area with data. none: keep the full frame.",
     "hdr.min_cc": "Frames aligning worse than this correlation (0-1) are left out.",
     "hdr.moon_tol_px": "Frames whose Moon disagrees with the Moon's track by more than this (pixels) are left out.",
@@ -228,10 +233,11 @@ HELP: dict = {
     "hdr.natural_local_contrast": "Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve).",
     "hdr.natural_local_contrast_scale": "Natural look: the largest structures brought out (lunar radii).",
     "hdr.natural_white_cap": "Natural look: the white point is the brightest pixels, but at most this many times the inner corona's brightest (1.05 to 1.3 lunar radii), so the chromosphere and prominences don't set the brightness of the whole picture. 0 = off.",
-    "hdr.enhanced_strength": "Enhanced look: how strongly fine structure is brought out.",
-    "hdr.enhanced_scales": "Enhanced look: structure sizes (pixels) brought out.",
-    "hdr.enhanced_saturation": "Enhanced look: colour saturation (0 = grey).",
-    "hdr.enhanced_denoise": "Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off.",
+    "hdr.enhanced_strength": "Gentle enhanced look: how strongly fine structure is brought out.",
+    "hdr.enhanced_scales": "Gentle enhanced look: structure sizes (pixels) brought out.",
+    "hdr.enhanced_saturation": "Gentle enhanced and streamers looks: colour saturation (0 = grey).",
+    "hdr.enhanced_denoise": "Gentle enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off.",
+    "hdr.streamers_strength": "Streamers look: how strongly the detail is shown (1 = as designed, 0.5 = half).",
     "hdr.earthshine_runs": "The longest exposure runs used for the earthshine Moon.",
     "hdr.earthshine_levels": "Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts.",
     "hdr.earthshine_check": "Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included.",
@@ -264,7 +270,9 @@ HELP: dict = {
     "composite.arc_radius": "Arc layout: distance of the suns from the centre, in Sun radii.",
     "composite.labels": "Print the local time under each sun.",
     "composite.stack_window_s": "Frames within this many seconds of each chosen time are stacked.",
-    "composite.max_frames": "...at most this many (both x2.5 where frames are faint).",
+    "composite.max_frames": "...at most this many.",
+    "composite.faint_window_s": "The same window for faint frames (thin cloud, short exposures), used when max_frames would leave a noisy picture.",
+    "composite.faint_max_frames": "...and their largest number. As many are taken as bring the noise to 1 % of the Sun's brightness.",
     "composite.sample_points": "First and last phase as a fraction of the way from first contact to totality (and back).",
     "composite.camera_utc_offset_hours": "Camera clock's UTC offset; only needed when there are no totality frames to set the clock.",
     "composite.jpeg_quality": "JPEG quality (1-100).",
@@ -275,7 +283,7 @@ HELP: dict = {
     "timelapse.fps": "Video frames per second.",
     "timelapse.partial_seconds": "Smooth version: video seconds for the partial phases (both sides together).",
     "timelapse.totality_seconds": "Video seconds from shortly before second contact to shortly after third (totality, or the ring of fire).",
-    "timelapse.totality_pad_s": "Totality section starts and ends this many seconds of eclipse outside totality.",
+    "timelapse.totality_pad_s": "Annular eclipse: the ring's section starts and ends this many seconds of eclipse outside annularity. A total eclipse's section starts and ends with its photographs.",
     "timelapse.realtime_partial_speed": "Realtime version: the partial phases run this many times faster than they happened. 1 shows the whole eclipse in real time (over two hours).",
     "timelapse.realtime_pad_s": "Realtime version: real time starts this many seconds before second contact and ends as long after third.",
     "timelapse.step_hold_frames": "Stepping version: video frames each short stack is shown.",
@@ -288,7 +296,7 @@ HELP: dict = {
     "timelapse.max_steps_per_burst": "A burst of partial-phase frames gives at most this many stacks.",
     "timelapse.burst_gap_s": "Frames further apart than this many seconds start a new burst.",
     "timelapse.sun_radius": "The Sun's radius as a fraction of the video's height.",
-    "timelapse.corona_fade": "auto: the corona fades out in a circle where it stops being complete all around. Or [from, to] in Sun radii, e.g. [2.3, 2.9].",
+    "timelapse.corona_fade": "auto: the corona fades out where its data ends in each direction. Or a circle, [from, to] in Sun radii, e.g. [2.3, 2.9].",
     "timelapse.orientation": "zenith-fixed: zenith up at mid-eclipse, held (sunspots don't turn). zenith: turning with the sky. north: celestial north up. camera: as shot.",
     "timelapse.colour": "Colour of the Sun's disc in the partial phases; empty = the composite's colour.",
     "timelapse.overlay": "Text on the video: local time and phase, time only, or none.",
@@ -305,7 +313,8 @@ CHOICES: dict = {
     "general.site_from_gps": ["auto", "prefer", "off"],
     "general.eclipse_type": ["auto", "total", "annular", "partial"],
     "hdr.resolution": ["full", "half"],
-    "hdr.looks": [["natural", "enhanced"], ["natural"], ["enhanced"]],
+    "hdr.looks": [["natural", "enhanced", "streamers"], ["natural", "enhanced"], ["natural", "streamers"], ["natural"],
+                  ["enhanced"], ["streamers"]],
     "hdr.moon": [["black", "earthshine"], ["black"], ["earthshine"]],
     "hdr.moon_disk": ["moon", "sun", "prominences"],
     "hdr.moon_direction": ["auto", "fit"],

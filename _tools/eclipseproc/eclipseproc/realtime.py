@@ -36,6 +36,7 @@ RINGS = (0.10, 0.14, 0.2, 0.28, 0.4, 0.56, 0.8, 1.1, 1.5)      # distances (Moon
 GLARE = (2.8, 0.15, 1.2)    # without contact photographs: glare = a (1 + (d / b)^2)^-c, in the brightness of the corona
                             # 1.1 solar radii out per unit of light, b in Moon radii (a small telescope's)
 SEEING = 3.0                # arcsec: how soft the Moon's edge and the beads are drawn (Gaussian sigma)
+FILL_FROM = 3.5             # px: the last pixels of the photographed corona, replaced with the ring inside them
 CLOCK_REACH_S = 6.0         # the contact photographs may move the clock by this much at most
 EDGE_S = 90.0               # eclipse seconds shown before first contact and after last
 RAMP_S = 3.0                # video seconds over which the clock changes speed
@@ -361,7 +362,9 @@ class Photos:
         return False, f"INTERPOLATED: no photograph for {span_text(gap)}"
 
 
-def phase_text(sky: Sky, t, c: dict, etype: str) -> str:
+def phase_text(sky: Sky, t, c: dict, etype: str, filtered: bool = False) -> str:
+    """The line that says what part of the eclipse is shown. filtered: the picture is drawn as through the solar
+    filter, where a total eclipse's beads and diamond ring don't show, only a thin crescent (#1074)."""
     from .timelapse import obscuration
     k = sky.contacts
     names = {"C1": "First contact (C1)", "C2": "Second contact (C2)", "C3": "Third contact (C3)", "C4": "Last contact (C4)"}
@@ -377,7 +380,10 @@ def phase_text(sky: Sky, t, c: dict, etype: str) -> str:
             what = "Totality" if etype == "total" else "Ring of fire"
             return f"{what}  {int(s // 60)}:{int(s % 60):02d} of {int(tot // 60)}:{int(tot % 60):02d}"
         if 0 < (k["C2"] - t).total_seconds() <= 12 or 0 < (t - k["C3"]).total_seconds() <= 12:
-            return "Baily's beads and diamond ring" if etype == "total" else "Baily's beads"
+            if etype != "total":
+                return "Baily's beads"
+            if not filtered:
+                return "Baily's beads and diamond ring"
     ob = obscuration(c["sep_deg"], c["sd_sun_deg"], c["sd_moon_deg"])
     return f"Partial eclipse  {min(ob, 0.999) * 100:.{1 if ob > 0.99 else 0}f}% covered"
 
@@ -430,6 +436,52 @@ def sharp_limb(sun: np.ndarray, r_sun: float) -> np.ndarray:
     return sun * np.interp(rr, mid, gain, left=1.0).astype(np.float32)
 
 
+def fill_inward(pic: np.ndarray, good: np.ndarray, centre, r_moon: float) -> np.ndarray:
+    """The corona carried on inward from where its photographs end, over the ring the video's Moon uncovers.
+
+    Each direction takes the colour and brightness of a band 3.5 to 7.5 px outside the last photographed pixel, evened
+    out over a degree or two, and goes on getting brighter inward at the corona's own rate. The last pixels
+    themselves are the noisiest, seen by a few short exposures alone; carried inward one by one they were coloured
+    streaks, which the moving Moon showed as specks along its edge (#1073)."""
+    from scipy.ndimage import gaussian_filter1d, median_filter
+    n = max(720, int(2 * math.pi * r_moon))
+    th = np.arange(n) * 2 * np.pi / n
+    d = np.arange(0.85 * r_moon, 1.3 * r_moon + 14, 0.5)
+    mx = (centre[0] + np.outer(np.cos(th), d)).astype(np.float32)
+    my = (centre[1] + np.outer(np.sin(th), d)).astype(np.float32)
+    ok = cv2.remap(good.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0.99
+    pol = cv2.remap(pic.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    bad = np.where(ok[:, ::-1].all(1), 0, ok.shape[1] - np.argmin(ok[:, ::-1], axis=1))  # photographed all the way out from here
+    edge = np.minimum(d[np.minimum(bad, d.size - 1)], 1.3 * r_moon)
+
+    def band(a, b):
+        w = ((d[None] >= edge[:, None] + a) & (d[None] < edge[:, None] + b) & ok).astype(np.float32)[..., None]
+        return (pol * w).sum(1) / np.maximum(w.sum(1), 1e-6)
+    even = lambda v, k: gaussian_filter1d(median_filter(v, size=(max(3, int(k * n / 360)) | 1, 1), mode="wrap"),  # noqa: E731
+                                          0.3 * n / 360, axis=0, mode="wrap")
+    base, far = even(band(FILL_FROM, FILL_FROM + 4), 1.5), even(band(FILL_FROM + 4, FILL_FROM + 8), 4.0)
+    rate = np.log(np.maximum(im.luminance(even(band(FILL_FROM, FILL_FROM + 4), 4.0)[None])[0], 1e-9) /
+                  np.maximum(im.luminance(far[None])[0], 1e-9)) / 4.0
+    rate = np.clip(rate, 0.0, 0.05)
+    yy, xx = np.nonzero(np.hypot(*(np.indices(good.shape, np.float32)[::-1] - np.float32([[[centre[0]]], [[centre[1]]]]))) < 1.3 * r_moon + 8)
+    r = np.hypot(xx - centre[0], yy - centre[1])
+    a = np.arctan2(yy - centre[1], xx - centre[0]) % (2 * np.pi) * n / (2 * np.pi)
+    at = lambda v: np.interp(a, np.arange(n + 1), np.append(v, v[0]))  # noqa: E731
+    start = at(edge) + FILL_FROM
+    use = np.clip(start - r, 0, 1)[:, None]
+    fill = np.stack([at(base[:, c]) for c in range(3)], -1) * np.exp(at(rate) * np.clip(start + 2 - r, 0, 0.15 * r_moon))[:, None]
+    out = pic.astype(np.float32).copy()
+    out[yy, xx] = (1 - use) * out[yy, xx] + use * fill
+    return out
+
+
+def filled_ring(hole: np.ndarray) -> np.ndarray:
+    """Where fill_inward draws the corona, for the fade that shows it: the ring no photograph shows (hole) and the
+    last photographed pixels round it, whose noise would otherwise fade them to a dark line at the Moon's edge."""
+    k = 2 * int(math.ceil(FILL_FROM)) + 1
+    return cv2.dilate(hole.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
+
+
 def corona_layer(hdr_v: np.ndarray, hs: dict, centre, r_sun: float, r_moon: float) -> dict:
     """The HDR corona as a picture for every frame (BGR 0..255), and the brightness of white and of the Sun."""
     H, W = hdr_v.shape[:2]
@@ -438,15 +490,11 @@ def corona_layer(hdr_v: np.ndarray, hs: dict, centre, r_sun: float, r_moon: floa
     rr = rd.radius_map((H, W), centre).astype(np.float32)
     params = rd.natural_params(hdr_v, hv, hs, centre, r_moon)
     qm = rd.quality_map(lum, hv, r_moon, hs, center=centre)
-    alpha = _taper(hv & (qm["quality"] > 0.4), centre, r_sun) * rd._smooth01(qm["alpha"] * 2)
+    alpha = taper(hv & (qm["quality"] > 0.4), centre, r_sun) * rd._smooth01(qm["alpha"] * 2)
     # next to the Sun the Moon can uncover places no photograph shows: the nearest corona fills them
     hole = ~hv & (rr < 1.25 * r_moon)
-    filled = hdr_v.copy()
-    if hole.any() and hv.any():
-        from scipy.ndimage import distance_transform_edt
-        ij = distance_transform_edt(~hv, return_distances=False, return_indices=True)
-        filled[hole] = hdr_v[ij[0][hole], ij[1][hole]]
-    alpha = np.where(hole, 1.0, alpha).astype(np.float32)
+    filled = fill_inward(hdr_v, hv, centre, r_moon) if hole.any() and hv.any() else hdr_v.copy()
+    alpha = np.where(filled_ring(hole), 1.0, alpha).astype(np.float32)
     # (the tone curve treats what lies nearer than the Moon's edge differently, with a step there: past it all round)
     pic = rd.apply_natural(filled, params, np.maximum(rr, r_moon + 1)) * alpha[..., None]
     ring = hv & (rr > 1.07 * r_sun) & (rr < 1.13 * r_sun)
@@ -456,7 +504,7 @@ def corona_layer(hdr_v: np.ndarray, hs: dict, centre, r_sun: float, r_moon: floa
             "white": float(params["lmax"]), "glare_white": 7 * float(params["lmax"]), "sun": near / CORONA_AT_1_1, "near": near}
 
 
-def _taper(good: np.ndarray, centre, r_sun: float) -> np.ndarray:
+def taper(good: np.ndarray, centre, r_sun: float) -> np.ndarray:
     """How strongly the corona is shown: full next to the Sun, less further out, gone where the data ends in that
     direction. The end follows the data smoothly, so a straight edge of the camera's frame doesn't show as one."""
     from scipy.ndimage import gaussian_filter1d, minimum_filter1d
@@ -480,8 +528,8 @@ def _taper(good: np.ndarray, centre, r_sun: float) -> np.ndarray:
 def contact_shots(contact, cal, view, utc, r_sun_sp: float) -> list[dict]:
     """The contact photographs with the Moon found in them, as measure_glare wants them."""
     from .hdr import _f
-    from .timelapse import _contact_moons, _contact_picture
-    got = [(r, _contact_picture(r, cal)) for r in contact]
+    from .contacts import contact_moons, contact_picture
+    got = [(r, contact_picture(r, cal)) for r in contact]
     got = [(r, p) for r, p in got if p is not None]
     if not got:
         return []
@@ -490,7 +538,7 @@ def contact_shots(contact, cal, view, utc, r_sun_sp: float) -> list[dict]:
         c = lunarlimb.circumstances(utc(r), view.site["lat"], view.site["lon"], view.site["h"])
         size.append(r_sun_sp * c["sd_moon_deg"] / c["sd_sun_deg"] / f)
     t0 = utc(got[0][0])
-    moons = _contact_moons([p for _r, (p, _f_) in got], [(utc(r) - t0).total_seconds() for r, _p in got], size)
+    moons = contact_moons([p for _r, (p, _f_) in got], [(utc(r) - t0).total_seconds() for r, _p in got], size)
     out = []
     for (r, (pic, _f2)), m in zip(got, moons, strict=True):
         if m is None:
@@ -623,7 +671,7 @@ def _write(scene, sky, frames, says: Photos, photos, off_on, sink, view, etype, 
             drawn = key
         photo = says.say(t, speed / fps)
         count["photo" if photo[0] else "interpolated"] += 1
-        info = {"time": view.local(t).strftime("%H:%M:%S"), "phase": phase_text(sky, t, sky.at(t), etype), "photo": photo,
+        info = {"time": view.local(t).strftime("%H:%M:%S"), "phase": phase_text(sky, t, sky.at(t), etype, open_ < 0.5), "photo": photo,
                 "speed": ("Real time" if speed < 1.05 else f"{speed:.0f}x speed") + ("" if off_on is None else ", without solar filter" if open_ >= 0.5 else ", through a solar filter"),
                 "ticks": ticks, "marks": marks, "now": at(t)}
         words = (key, info["time"], info["phase"], info["speed"], photo)
