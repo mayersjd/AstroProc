@@ -147,6 +147,40 @@ def _capture(n=600, cloud=None, lost=None, drift=0.0, seeing_fall=0.0):
                            frame_shape=(720, 1280), surface=False)
 
 
+def _moved(n=1500, real=(), false=(), shaken=None, diam=False):
+    """A capture whose target is mis-found in the `false` frames (another place and size) and re-centred
+    for good at the `real` frames; `shaken` (start, end) moves it to and fro every 20 frames."""
+    fs = _capture(n)
+    x, y = fs.x0.astype(float), fs.y0.astype(float)
+    d = np.full(n, 40.0)
+    for i in real:
+        x[i:] += 150
+    for i in false:
+        x[i], y[i], d[i] = x[i] + 180, y[i] + 90, 12.0
+    if shaken:
+        for k, i in enumerate(range(*shaken, 20)):
+            x[i:] += 120 if k % 2 == 0 else -120
+    fs.x0, fs.y0 = x, y
+    if diam:
+        fs.diam_frames = d
+    return fs
+
+
+def test_capture_jumps():
+    """#1009: false detections are no jumps (with or without their size to tell them); a real
+    re-centring is one; a shaken mount is one line that counts them."""
+    false = list(range(100, 1400, 17)) + [700, 701, 702]
+    for diam in (True, False):
+        rep = health.capture_report(_moved(false=false, diam=diam), "planetproc")
+        assert "jump" not in _kinds(rep), rep["findings"]
+    rep = health.capture_report(_moved(real=(800,), false=false, diam=True), "planetproc")
+    jumps = [f for f in rep["findings"] if f["kind"] == "jump"]
+    assert len(jumps) == 1 and "re-centred" in jumps[0]["message"], jumps
+    rep = health.capture_report(_moved(shaken=(300, 540), diam=True), "planetproc")
+    jumps = [f for f in rep["findings"] if f["kind"] == "jump"]
+    assert len(jumps) == 1 and "loose mount" in jumps[0]["message"] and jumps[0]["jumps"] == 12, jumps
+
+
 def test_steady_capture():
     rep = health.capture_report(_capture(), "planetproc", "Jupiter 0300")
     assert rep["findings"] == [], rep["findings"]

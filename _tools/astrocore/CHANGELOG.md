@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.47.3
+
+- A capture's session health no longer reports dozens of "the mount was nudged or re-centred" lines when something other than the target was found in some frames: those frames are left out of the target's track as the stacker leaves them out, a jump counts only when the target stays at its new place, and more than three jumps make one line that counts them ("wind, or a loose mount?") (#1009).
+
+Results are unchanged: only the health report changes, not the pictures.
+
 ## 1.47.2
 
 - Stacking a whole Sun or Moon, or a close-up of either, with `stack.drizzle` above 1 no longer fails with "operands could not be broadcast together": the crop's mask is brought to the drizzled stack's size before the noise floor uses it (#988).
