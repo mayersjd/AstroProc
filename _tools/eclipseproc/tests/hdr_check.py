@@ -377,7 +377,7 @@ def main() -> int:
         files = rep["outputs"]["images"]
         names = sorted(Path(f).name for f in files)
         print("images:", names)
-        assert len(files) == 8, names
+        assert len(files) == 12, names
         print("frame methods:", al["methods"], "time-placed runs:", al.get("time_placed_runs"))
         assert any(m.startswith("time") for m in al["methods"]), al["methods"]   # the 4 s run
         print("earthshine:", rep["outputs"].get("earthshine"))
