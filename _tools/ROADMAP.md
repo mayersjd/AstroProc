@@ -42,6 +42,8 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 - **a sample library that looks like real captures** (#336). The Moon, Jupiter, the Sun and the nebula are
   drawn realistically, and the library is made on first use. Left: the nebula's stars, real ones from Gaia
   at their own brightness and colour in place of random ones.
+- **a check that the roadmap is kept up** (#1137). CI fails a pull request that closes an issue still
+  listed here.
 - **a printable quick start** (#138). The user guide with pictures of the window, a check that the docs
   site prints well, and the site's font size.
 - **idea (tier 2, effort M): a Python interface for scripts.** A documented entry point over the
