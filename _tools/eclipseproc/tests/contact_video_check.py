@@ -64,8 +64,29 @@ def fade_check() -> None:
     check(at(auto, 1.02) > 0.95, "next to the Sun it shows in full, the ring behind the HDR's Moon too")
 
 
+def band_check() -> None:
+    """The clean Sun that fills the Moon's edge in the partial phases matches the photograph beside it (#1015), when
+    haze has dimmed the photograph's limb by a quarter against its middle."""
+    s, r = 301, 130.0
+    y, x = np.indices((s, s), np.float32)
+    rs, c = np.hypot(x - 150, y - 150), (s - 1) / 2
+    clean = np.where(rs < r, 1 - 0.6 * (1 - np.sqrt(np.clip(1 - (rs / r) ** 2, 0, 1))), 0).astype(np.float32)
+    photo = clean * (1 - 0.25 * (rs / r) ** 2) + np.random.default_rng(2).normal(0, 0.01, clean.shape).astype(np.float32)
+    band = 5.0
+    for sep in (0.4, 1.0, 1.7):
+        d = np.hypot(x - c - sep * r * 0.8, y - c - sep * r * 0.6) - 1.04 * r
+        got = tl._match_beside(clean, photo, (d > band) & (d < 4 * band) & (rs < 0.98 * r), r)
+        for name, part in (("limb", (rs > 0.8 * r) & (rs < 0.97 * r)), ("middle", rs < 0.5 * r)):
+            sel = (d > 0) & (d < band) & part
+            if sel.sum() < 60:
+                continue
+            before, after = clean[sel].mean() / photo[sel].mean(), got[sel].mean() / photo[sel].mean()
+            check(abs(after - 1) < 0.03, f"separation {sep}, the {name}: the band {before:.3f} of the photograph beside it, now {after:.3f}")
+
+
 def main() -> int:
     fade_check()
+    band_check()
     hs = load_config()["hdr"]
     cx, cy = W / 2, H / 2
     rr = np.hypot(xx - cx, yy - cy)
