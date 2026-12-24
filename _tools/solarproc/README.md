@@ -1,6 +1,7 @@
 # Solar processing (solarproc)
 
-Solar processing turns videos and bursts of photos of the Sun in white light into one sharp picture each.
+Solar processing turns videos and bursts of photos of the Sun, in white light, H-alpha or Ca-K, into one sharp
+picture each.
 It finds every Sun capture in your photo library, calibrates and stacks it, sharpens and finishes it, and
 joins close-ups taken one after another into a picture of the whole disc. It is for anyone who films the
 Sun through a telescope with a solar filter.
@@ -70,17 +71,23 @@ For each capture [[3](#ref-solarproc-finish)]:
 | Sunspots | Spots and groups counted, the relative sunspot number R, and each group's latitude and longitude (with `finish.sunspots`). |
 
 A star diagonal's or Herschel wedge's mirror image is turned back first. The setup's filter decides how a
-capture is processed; with no filter in the setup, the picture's colour is looked at [[4](#ref-astrocore-lightpath-choose)]. H-alpha and
-Ca-K captures are finished as white light, with a warning.
+capture is processed; with no filter in the setup, the picture's colour is looked at [[4](#ref-astrocore-lightpath-choose)].
+
+**H-alpha and Ca-K** captures get a finish of their own (`narrowband`): the disc and the prominences
+beyond the limb are stretched apart and joined at the limb, so faint prominences show beside a disc that
+keeps its filaments and plage. The picture is in the light's own colour (`narrowband.colour`: `colour`,
+`grey` or `as-shot`), and `final_inverted` shows the disc as a negative with the prominences as they are.
+A flat evens an etalon's uneven field, as for white light [[5](#ref-solarproc-narrowband)]. This has been tried on
+synthetic captures only.
 
 **Which way is north:** from `finish.camera_pa_deg` when you give the camera's angle; else from the
-disc's drift across the frames with the mount's tracking off [[5](#ref-astrocore-disctool-north-2)]. With tracking on and no angle given,
+disc's drift across the frames with the mount's tracking off [[6](#ref-astrocore-disctool-north-2)]. With tracking on and no angle given,
 the picture is left as shot, with a warning.
 
 ## Mosaics
 
 Close-ups taken one after another, each within `mosaic.max_gap_min` of the one before, with the same
-camera, frame size and filter, are a **mosaic** [[6](#ref-astrocore-disctool-process_mosaic-2)]. Each panel is processed as a capture. Then the
+camera, frame size and filter, are a **mosaic** [[7](#ref-astrocore-disctool-process_mosaic-2)]. Each panel is processed as a capture. Then the
 panels are aligned on their overlaps, matched in brightness, blended, checked against the Sun's size, and
 finished like a whole disc, in `<date>/mosaic_HHMM-HHMM_processed-…/`. A mosaic is turned to north only with
 `finish.camera_pa_deg`, since close-ups have no drift to measure.
@@ -88,7 +95,7 @@ finished like a whole disc, in `<date>/mosaic_HHMM-HHMM_processed-…/`. A mosai
 ## Eclipses
 
 A capture taken during a solar eclipse is **left to eclipse processing** (eclipseproc), which makes the
-phase composite, the timelapse and the corona [[7](#ref-astrocore-disctool-eclipse_of-2)]. Where it was taken comes from the frames' own GPS,
+phase composite, the timelapse and the corona [[8](#ref-astrocore-disctool-eclipse_of-2)]. Where it was taken comes from the frames' own GPS,
 else from your site. A capture counts when it is:
 
 - between first and last contact at that place (with no site at all: within a few hours of greatest
@@ -108,6 +115,7 @@ _processed/Sun/catalog.csv, catalog.json           the catalogue (set process = 
 _processed/Sun/<date>/<capture>_processed-<date and time>_v<version>/
     final.png, final.tif, final.jpg                the finished picture (TIFF: 16-bit)
     spots.png, spots.jpg                           the finished picture with the sunspot groups numbered
+    final_inverted.png, .jpg                       H-alpha and Ca-K: the disc as a negative, the prominences as they are
     stack_linear.tif, noise_linear.tif             the stack and its noise (32-bit float, linear)
     report.json, session.json                      what was done, the gear, the limb, the Sun's P, B0 and L0
     session_health.md, .json                       what happened during the capture
@@ -122,15 +130,15 @@ _processed/Sun/rotation_processed-…/               the Sun's rotation, one cap
   writes `best_frames.ser`: the best frames, cropped and centred on the Sun's disc and calibrated but not
   debayered, in time order with each frame's time, for AutoStakkert! or RegiStax.
 - **The sunspot report** (in `report.json`, under `sunspots`) counts the spots and their groups and
-  gives the relative sunspot number R = 10 × groups + spots, with no observer's factor [[8](#ref-solarproc-spots-report)].
+  gives the relative sunspot number R = 10 × groups + spots, with no observer's factor [[9](#ref-solarproc-spots-report)].
   For each group it gives the number of spots, the area in millionths of the visible hemisphere, and, when the
   picture is turned to the Sun's north, its latitude, Carrington longitude and distance from the central
   meridian (as in `N12E34`). `spots.png` numbers the groups, largest first. The outer 5 % of the
   radius is left out, because spots there can't be told from the dark limb.
 - **The session health report** follows each capture from its frames: cloud passing, frames where the
-  Sun was lost, the seeing getting worse, and drift across the frame [[9](#ref-astrocore-health-capture_report)]. A close-up has no disc to
+  Sun was lost, the seeing getting worse, and drift across the frame [[10](#ref-astrocore-health-capture_report)]. A close-up has no disc to
   follow, so it gets no drift. It only reports.
-- **The capture advice** says what to change next time [[10](#ref-astrocore-advisor-capture_advice)]: the focal ratio against the pixel size.
+- **The capture advice** says what to change next time [[11](#ref-astrocore-advisor-capture_advice)]: the focal ratio against the pixel size.
   A focal ratio 3 to 5 times the pixel size in micrometres samples best; this needs the optic's aperture
   in the Gear tab. It also covers clipping or a dim Sun, single frames longer than 20 ms, too few frames, and a slow frame rate. It
   only advises.
@@ -138,14 +146,14 @@ _processed/Sun/rotation_processed-…/               the Sun's rotation, one cap
 ## Time and memory
 
 By default a run works on several captures at a time: as many as the processor and the free memory allow, and
-at most 8, because they all read from the same disk [[11](#ref-astrocore-lucky-sidebyside)]. A capture takes about 800 bytes for each pixel of the disc's square in colour and 550 in mono: up to about 4 GB
+at most 8, because they all read from the same disk [[12](#ref-astrocore-lucky-sidebyside)]. A capture takes about 800 bytes for each pixel of the disc's square in colour and 550 in mono: up to about 4 GB
 for a disc in a frame 2,000 pixels high in colour. The
 processor's other threads measure each capture's frames. One processor thread in eight and an eighth of the
 computer's memory are left free, and the work runs below normal priority, so other programs come first
-[[12](#ref-astrocore-resources-use)].
+[[13](#ref-astrocore-resources-use)].
 
 `--workers N` sets how many captures are worked on at a time, and `stack.measure_workers` how many processes
-measure one capture's frames. The pictures are the same whatever the numbers [[13](#ref-solarproc-side_by_side)]. A
+measure one capture's frames. The pictures are the same whatever the numbers [[14](#ref-solarproc-side_by_side)]. A
 capture's log lines come when it is done.
 
 ## Other commands
@@ -155,7 +163,7 @@ capture's log lines come when it is done.
 - **`file FILE…`** processes one capture file, or several images as one burst, from outside the library.
 - **`scan`** and **`process`** run one stage each; **`init-config FILE`** writes every setting with its
   default.
-- **`fit STACK RESULT`** learns a look from a picture you finished by hand [[14](#ref-solarproc-teach-fit_pair)].
+- **`fit STACK RESULT`** learns a look from a picture you finished by hand [[15](#ref-solarproc-teach-fit_pair)].
   `STACK` is a run's `stack_linear.tif` (or another unsharpened stack), and `RESULT` is the picture you made
   from it, at the same scale and orientation (a crop is fine, a turn to north isn't). It finds the
   sharpening, contrast, limb flattening and gamma of solarproc's own finish that come closest, and the colour
@@ -309,10 +317,11 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 
 ## Limits
 
-- **White light only:** H-alpha and Ca-K captures are processed as white light, with a warning.
+- **H-alpha and Ca-K are checked on synthetic captures,** and a separate, longer capture for the prominences
+  isn't joined to the disc's.
 - **A mosaic's north** needs the camera's angle, `finish.camera_pa_deg`.
 - **Tested on synthetic captures:** the end-to-end check builds a drifting whole disc with darks and a
-  flat, four mosaic panels, an eclipse capture, and a wrong and a mirrored gear setup [[15](#ref-solarproc-synthetic_check-3)].
+  flat, four mosaic panels, an eclipse capture, and a wrong and a mirrored gear setup [[16](#ref-solarproc-synthetic_check-3)].
 
 ## Tests
 
@@ -331,14 +340,15 @@ From the `_tools/solarproc` folder:
 2. <a id="ref-astrocore-captures-detect_target"></a>Code: [`astrocore/lucky/captures.py, detect_target`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/captures.py#L71). Test: [`astrocore/tests/test_lucky_sun.py, test_scan_finds_videos_bursts_and_calibration`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L105).
 3. <a id="ref-solarproc-finish"></a>Code: [`solarproc/finish.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/solarproc/finish.py) and [`astrocore/lucky/disctool.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py). Tests: [`solarproc/tests/test_solarproc.py, test_limb_darkening_kept_or_flattened`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/test_solarproc.py#L40); [`solarproc/tests/test_solarproc.py, test_crop_rotation_and_colour`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/test_solarproc.py#L58).
 4. <a id="ref-astrocore-lightpath-choose"></a>Code: [`astrocore/lucky/lightpath.py, choose`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/lightpath.py#L57). Test: [`astrocore/tests/test_lucky_sun.py, test_light_path_from_setup_or_picture`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L196).
-5. <a id="ref-astrocore-disctool-north-2"></a>Code: [`astrocore/lucky/disctool.py, north`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L474) and [`astrocore/lucky/disctool.py, rotation`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L715). Test: [`astrocore/tests/test_lucky_sun.py, test_north_from_drift_and_camera_angle`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L178).
-6. <a id="ref-astrocore-disctool-process_mosaic-2"></a>Code: [`astrocore/lucky/disctool.py, process_mosaic`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L751) and [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/mosaic.py). Test: [`solarproc/tests/synthetic_check.py, the mosaic`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/synthetic_check.py#L170).
-7. <a id="ref-astrocore-disctool-eclipse_of-2"></a>Code: [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184). Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`astrocore/tests/test_lucky_sun.py, test_eclipse_handoff_away_from_the_saved_site`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L240).
-8. <a id="ref-solarproc-spots-report"></a>Code: [`solarproc/spots.py, report`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/spots.py#L182) and [`solarproc/pipeline.py, _sunspot_report`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/pipeline.py#L71). Test: [`solarproc/tests/test_spots.py, test_spots_groups_and_positions`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/tests/test_spots.py#L50).
-9. <a id="ref-astrocore-health-capture_report"></a>Code: [`astrocore/health.py, capture_report`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/health.py#L507). Test: [`astrocore/tests/test_health.py, test_capture_cloud_lost_drift_seeing`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_health.py#L156).
-10. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
-11. <a id="ref-astrocore-lucky-sidebyside"></a>Code: [`astrocore/lucky/sidebyside.py, plan`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/astrocore/lucky/sidebyside.py#L62), [`run`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/astrocore/lucky/sidebyside.py#L107) and [`BYTES_PER_PX`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/astrocore/lucky/sidebyside.py#L29). Tests: [`astrocore/tests/test_sidebyside.py, test_captures_at_a_time_and_the_threads_they_measure_with`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L34), [`test_large_captures_follow_the_free_memory`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L45) [`test_one_large_capture_does_not_hold_back_small_ones`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L65), [`test_the_longest_capture_comes_first`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L83) and [`test_a_stopped_process_loses_no_other_capture`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L124).
-12. <a id="ref-astrocore-resources-use"></a>Code: [`astrocore/resources.py, cores_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L37), [`memory_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L66) and [`astrocore/workers.py, step_back`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/workers.py#L69). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L58), [`test_some_of_the_memory_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L64) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_spawned_workers.py#L105).
-13. <a id="ref-solarproc-side_by_side"></a>Tests: [`solarproc/tests/test_solarproc.py, test_captures_side_by_side_give_the_same_results`](https://github.com/mayersjd/AstroProc/blob/6ef79569120a64133c3199a78f5017dd32ce76a5/_tools/solarproc/tests/test_solarproc.py#L216) and [`astrocore/tests/test_lucky.py, test_measuring_in_worker_processes_changes_nothing`](https://github.com/mayersjd/AstroProc/blob/6ef79569120a64133c3199a78f5017dd32ce76a5/_tools/astrocore/tests/test_lucky.py#L374).
-14. <a id="ref-solarproc-teach-fit_pair"></a>Code: [`solarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/solarproc/solarproc/teach.py#L51), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L229) and [`astrocore/lucky/teach.py, with_reference`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L265). Test: [`solarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/solarproc/tests/test_teach.py#L52).
-15. <a id="ref-solarproc-synthetic_check-3"></a>Test: [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/synthetic_check.py).
+5. <a id="ref-solarproc-narrowband"></a>Code: [`solarproc/narrowband.py, disc_layer`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/solarproc/narrowband.py#L41), [`limb_layer`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/solarproc/narrowband.py#L67), [`join`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/solarproc/narrowband.py#L114) and [`colourise`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/solarproc/narrowband.py#L124). Tests: [`solarproc/tests/test_narrowband.py`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/tests/test_narrowband.py) and [`solarproc/tests/halpha_check.py`](https://github.com/mayersjd/AstroProc/blob/d381f2ba91b93833a5e6c9ffd40ac881894b290d/_tools/solarproc/tests/halpha_check.py).
+6. <a id="ref-astrocore-disctool-north-2"></a>Code: [`astrocore/lucky/disctool.py, north`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L474) and [`astrocore/lucky/disctool.py, rotation`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L715). Test: [`astrocore/tests/test_lucky_sun.py, test_north_from_drift_and_camera_angle`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L178).
+7. <a id="ref-astrocore-disctool-process_mosaic-2"></a>Code: [`astrocore/lucky/disctool.py, process_mosaic`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L751) and [`astrocore/mosaic.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/mosaic.py). Test: [`solarproc/tests/synthetic_check.py, the mosaic`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/synthetic_check.py#L170).
+8. <a id="ref-astrocore-disctool-eclipse_of-2"></a>Code: [`astrocore/lucky/disctool.py, eclipse_of`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/lucky/disctool.py#L184). Tests: [`astrocore/tests/test_lucky_sun.py, test_eclipse_windows`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L211); [`astrocore/tests/test_lucky_sun.py, test_eclipse_handoff_away_from_the_saved_site`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_lucky_sun.py#L240).
+9. <a id="ref-solarproc-spots-report"></a>Code: [`solarproc/spots.py, report`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/spots.py#L182) and [`solarproc/pipeline.py, _sunspot_report`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/solarproc/pipeline.py#L71). Test: [`solarproc/tests/test_spots.py, test_spots_groups_and_positions`](https://github.com/mayersjd/AstroProc/blob/678419e5f204151239700959902e12d62021b0fb/_tools/solarproc/tests/test_spots.py#L50).
+10. <a id="ref-astrocore-health-capture_report"></a>Code: [`astrocore/health.py, capture_report`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/health.py#L507). Test: [`astrocore/tests/test_health.py, test_capture_cloud_lost_drift_seeing`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_health.py#L156).
+11. <a id="ref-astrocore-advisor-capture_advice"></a>Code: [`astrocore/advisor.py, capture_advice`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/astrocore/advisor.py#L521). Test: [`astrocore/tests/test_advisor.py, test_lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/astrocore/tests/test_advisor.py#L37).
+12. <a id="ref-astrocore-lucky-sidebyside"></a>Code: [`astrocore/lucky/sidebyside.py, plan`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/astrocore/lucky/sidebyside.py#L62), [`run`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/astrocore/lucky/sidebyside.py#L107) and [`BYTES_PER_PX`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/astrocore/lucky/sidebyside.py#L29). Tests: [`astrocore/tests/test_sidebyside.py, test_captures_at_a_time_and_the_threads_they_measure_with`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L34), [`test_large_captures_follow_the_free_memory`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L45) [`test_one_large_capture_does_not_hold_back_small_ones`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L65), [`test_the_longest_capture_comes_first`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L83) and [`test_a_stopped_process_loses_no_other_capture`](https://github.com/mayersjd/AstroProc/blob/b84581c5b0685e17a696ceee5b7f3a2ffa2824fe/_tools/astrocore/tests/test_sidebyside.py#L124).
+13. <a id="ref-astrocore-resources-use"></a>Code: [`astrocore/resources.py, cores_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L37), [`memory_to_use`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/resources.py#L66) and [`astrocore/workers.py, step_back`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/astrocore/workers.py#L69). Tests: [`astrocore/tests/test_resources.py, test_some_of_the_processor_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L58), [`test_some_of_the_memory_is_left`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_resources.py#L64) and [`astrocore/tests/test_spawned_workers.py, test_workers_step_back_and_share_the_processor`](https://github.com/mayersjd/AstroProc/blob/b0f97ed00292853ba296f37068d1e8241299563a/_tools/astrocore/tests/test_spawned_workers.py#L105).
+14. <a id="ref-solarproc-side_by_side"></a>Tests: [`solarproc/tests/test_solarproc.py, test_captures_side_by_side_give_the_same_results`](https://github.com/mayersjd/AstroProc/blob/6ef79569120a64133c3199a78f5017dd32ce76a5/_tools/solarproc/tests/test_solarproc.py#L216) and [`astrocore/tests/test_lucky.py, test_measuring_in_worker_processes_changes_nothing`](https://github.com/mayersjd/AstroProc/blob/6ef79569120a64133c3199a78f5017dd32ce76a5/_tools/astrocore/tests/test_lucky.py#L374).
+15. <a id="ref-solarproc-teach-fit_pair"></a>Code: [`solarproc/teach.py`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/solarproc/solarproc/teach.py#L51), [`astrocore/lucky/teach.py, fit_pair`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L229) and [`astrocore/lucky/teach.py, with_reference`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/astrocore/astrocore/lucky/teach.py#L265). Test: [`solarproc/tests/test_teach.py, test_the_fit_reproduces_the_hand_made_look`](https://github.com/mayersjd/AstroProc/blob/30a89b5d0c3b949c0e7e1e6e3a1e0eea10c2f80f/_tools/solarproc/tests/test_teach.py#L52).
+16. <a id="ref-solarproc-synthetic_check-3"></a>Test: [`solarproc/tests/synthetic_check.py`](https://github.com/mayersjd/AstroProc/blob/601a016bc7e0d2b69117aef06df535a31534b205/_tools/solarproc/tests/synthetic_check.py).
