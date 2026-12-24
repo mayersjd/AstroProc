@@ -179,6 +179,8 @@ def measure_stars(rgb: np.ndarray, valid: np.ndarray, sat: np.ndarray | None, ma
         if fl is not None:
             flux[i] = fl
     starlike, satd = _starlike(st, peak, fwhm)
+    darkest = float(np.percentile(lum_full[valid][::7], 10))         # (the sky, even where a nebula fills most of it)
+    starlike &= ~_nebula_knots(lum_full, valid, xs, ys, starlike & ~satd, peak, bgs.mean(axis=1) - darkest, noise, fwhm)
     flux[~starlike] = np.nan
     m = {"n": n, "found": int(st["found"]), "x": xs, "y": ys, "flux": flux, "radius": radius, "bg": bgs, "fwhm": fwhm,
          "peak": peak, "sat": satd, "starlike": starlike}
@@ -345,6 +347,46 @@ def _starlike(st: dict, peak: np.ndarray, fwhm: float):
     starlike = np.isfinite(fws) & np.isfinite(el) & (el < max(1.6, 1.35 * el_typ)) & (fws > 0.4 * fwhm) & \
         (fws < np.where(satd, 3.0, 2.0) * fwhm)
     return starlike, satd
+
+
+KNOT_SPREAD = 0.2            # how much more spread out than the picture's stars a knot is, at least (see _spread)
+
+
+def _spread(lum: np.ndarray, valid: np.ndarray, x: float, y: float, fwhm: float) -> float:
+    """How far a source's light spreads: its brightness half a star's width from its middle plus that one width out,
+    each as a share of the brightness in the middle, above the ring at 1.4 to 1.7 widths. A star in focus has
+    about 0.5 + 0.07. NaN at the edge of the picture."""
+    R = int(math.ceil(1.7 * fwhm)) + 1
+    x0, y0 = int(round(x)) - R, int(round(y)) - R
+    box = np.s_[y0:y0 + 2 * R + 1, x0:x0 + 2 * R + 1]
+    if x0 < 0 or y0 < 0 or x0 + 2 * R >= lum.shape[1] or y0 + 2 * R >= lum.shape[0] or not valid[box].all():
+        return math.nan
+    d = np.hypot(np.arange(y0, y0 + 2 * R + 1)[:, None] - y, np.arange(x0, x0 + 2 * R + 1)[None, :] - x) / fwhm
+    light = lum[box]
+    far = float(np.median(light[(d >= 1.4) & (d < 1.7)]))
+    middle = float(light[d <= max(0.35, 0.8 / fwhm)].mean()) - far
+    half, one = (float(np.median(light[(d >= at - w) & (d < at + w)])) - far for at, w in
+                 ((0.5, max(0.1, 0.5 / fwhm)), (1.0, max(0.1, 0.5 / fwhm))))
+    return (half + one) / middle if middle > 0 else math.inf
+
+
+def _nebula_knots(lum: np.ndarray, valid: np.ndarray, xs: np.ndarray, ys: np.ndarray, sources: np.ndarray, peak: np.ndarray,
+                  under: np.ndarray, noise: float, fwhm: float) -> np.ndarray:
+    """Which sources are round knots of a bright nebula, not stars (#1062): on more than 10 noise levels of light
+    (`under`: the brightness round each source, above the darkest tenth of the picture), at most 3 times as bright
+    as that light, and more spread out than the picture's own stars are."""
+    knots = np.zeros(len(xs), bool)
+    on = sources & (under > 10 * noise)
+    if not on.any():
+        return knots
+    off = np.flatnonzero(sources & ~on & (peak > 50))[:300]                        # (the brightest first)
+    usual = np.array([_spread(lum, valid, xs[i], ys[i], fwhm) for i in off])
+    usual = usual[np.isfinite(usual)]
+    most = (float(np.median(usual)) if len(usual) >= 10 else 0.57) + KNOT_SPREAD
+    for i in np.flatnonzero(on):
+        if peak[i] * noise <= 3 * under[i]:
+            knots[i] = _spread(lum, valid, xs[i], ys[i], fwhm) > most
+    return knots
 
 
 STAR_COLOURS = ("measured", "true", "white")
