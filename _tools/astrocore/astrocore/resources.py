@@ -26,9 +26,12 @@ BYTES_PER_PX = {                 # per worker, per sensor pixel
     "frame_inventory": 20,       # inventory.process_file: 14.5 / 17.5 / 18.3 bytes per pixel
     "master": 63,                # calibrate._build, one bias, dark or flat master: 60 / 62 / 62
     "measure": 44,               # stack.measure, one calibrated light with trails: 48 / 43 / 43
+    "pattern_thread": 45,        # stack.measure_pattern, a frame warped in a thread of the main process (nothing
+                                 # for Python): 34 at 8 megapixels and 31 at 24, more when all peak at once
 }
 DEFAULT_PIXELS = 24_000_000      # a frame whose size can't be read: a 24-megapixel camera
-PARENT_PER_PX = {"stack_double": 150, "stack_single": 100, "pattern_frame": 3}
+PARENT_PER_PX = {"stack_double": 150, "stack_single": 100, "pattern_frame": 3,
+                 "pattern_sky": 64}          # stack.measure_pattern's sums, beside the frames it holds already
 
 
 MAX_WORKERS = 60                 # Windows can wait for at most 61 worker processes in one pool
