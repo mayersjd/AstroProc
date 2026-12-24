@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.44.1
+
+- **Fix** ([#1055](https://github.com/mayersjd/AstroProc/issues/1055)): the lucky stacker measures each frame's shifts
+on the scales where the frame shows the target, not on those that hold only noise. Noise no longer lines up from frame
+to frame, so more of it averages out, less of the sensor's fixed pattern is left when the planet drifts, and the stack's
+noise image holds all of the noise that is left. **Results change:** planetproc's, solarproc's and lunarproc's stacks
+and the pictures made from them: soft, noisy captures come out less grainy; sharp, clean ones hardly change. Run again
+from the process stage.
+- **Fix** ([#1056](https://github.com/mayersjd/AstroProc/issues/1056)): the capture advice judges planetproc's focal
+ratio by the seeing itself. It took a wider number, so it said too often that the seeing set the detail, and named too
+small a focal ratio. **Results change:** planetproc's capture advice. Run again from the process stage.
+
 ## 1.44.0
 
 - **Faster calibration and stacking** ([#1079](https://github.com/mayersjd/AstroProc/issues/1079)): finding a light
