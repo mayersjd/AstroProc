@@ -213,3 +213,32 @@ def test_disc_site_keeps_its_radius():
     d = S.disc("moon", t, site=site, fetch=lambda p, s: (_answer(t, cols), None))
     assert d["sd_deg"] == S.moon_disc(t, site)["sd_deg"] and d["sd_how"] == "from the site"
     assert abs(d["differences"]["sd_deg"]) < 1e-9 and math.isclose(d["differences"]["libration_lon_deg"], 0, abs_tol=1e-5)
+
+
+# ---- solar eclipse contacts against NASA's published ones (#1017) -------------------------------
+# On the central line at sea level: NASA's tables 3 (the site at that time) and 5 (its contacts).
+PUBLISHED = [   # day, lat, lon, C2, C3 (UTC)
+    ("2001-06-21", -(10 + 47.4 / 60), 7 + 43.3 / 60, "12:17:33", "12:22:26"),       # total, Angola coast
+    ("2005-10-03", 12 + 49.0 / 60, 28 + 47.5 / 60, "10:29:44", "10:34:16"),         # annular, Sudan
+    ("2006-03-29", 22 + 46.5 / 60, 16 + 24.7 / 60, "10:07:57", "10:12:03"),         # total, Libya
+]
+
+
+@pytest.mark.parametrize("day, lat, lon, c2, c3", PUBLISHED)
+def test_solar_eclipse_contacts_published(day, lat, lon, c2, c3):
+    """Within 3 s of NASA's contacts once the Moon is put where JPL Horizons has it (data/eclipse_moon.csv);
+    11 to 23 s late without it."""
+    d0 = dt.datetime.fromisoformat(day).replace(tzinfo=UTC)
+    lc = S.local_circumstances(d0, lat, lon, 0.0)
+    for k, hms in (("C2", c2), ("C3", c3)):
+        h, m, s = map(int, hms.split(":"))
+        assert abs((lc[k] - d0.replace(hour=h, minute=m, second=s)).total_seconds()) < 3, (k, lc[k], hms)
+
+
+def test_eclipse_moon_shift_only_near_an_eclipse():
+    assert S.eclipse_moon_shift(dt.datetime(2024, 4, 8, 18, 18, tzinfo=UTC)) != (0.0, 0.0)
+    assert S.eclipse_moon_shift(dt.datetime(2024, 4, 9, 12, tzinfo=UTC)) == (0.0, 0.0)
+    assert S.eclipse_moon_shift(dt.datetime(2075, 1, 1, tzinfo=UTC)) == (0.0, 0.0)
+    t = dt.datetime(2001, 6, 21, 12, 20, tzinfo=UTC)
+    a, b = S.circumstances(t, -10.79, 7.72), S.circumstances(t, -10.79, 7.72, corrected=False)
+    assert 0 < abs(a["sep_deg"] - b["sep_deg"]) * 3600 < 20

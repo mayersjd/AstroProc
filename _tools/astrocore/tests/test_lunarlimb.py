@@ -22,13 +22,15 @@ def _seconds(t, hms):
 
 def test_contacts_at_the_edge_of_the_path():
     """At the path's edge the limb decides everything: 0.1 arcsec of height moves the length of totality by
-    5 s, and a smooth Moon's is 11 s off. The published contacts are for the Sun's radius sunmoon uses."""
+    5 s. The published contacts are for the Sun's radius sunmoon uses. A smooth Moon in Meeus's place was
+    11 s off; sunmoon now puts the Moon where JPL Horizons has it (#1017), and a smooth Moon there is 3 to 4 s
+    off, the limb's own share."""
     c = ll.contacts(VALE_DAY, *VALE)
     assert abs(_seconds(c["C2"], "17:25:34.3")) < 2.5
     assert abs(_seconds(c["C3"], "17:26:06.9")) < 2.5
     assert abs((c["C3"] - c["C2"]).total_seconds() - 32.6) < 3.5
     smooth = sm.local_circumstances(VALE_DAY, *VALE)
-    assert abs((smooth["C3"] - smooth["C2"]).total_seconds() - 32.6) > 10
+    assert 2.5 < abs((smooth["C3"] - smooth["C2"]).total_seconds() - 32.6) < 5
 
 
 def test_the_moon_is_seen_from_the_site():
