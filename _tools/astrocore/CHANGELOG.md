@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.3
+
+- When no capture is found, the warning says how many files could not be read, and why the first one couldn't (#1150). Results are unchanged.
+
 ## 1.48.2
 
 - A pooled stack's alignment reference now comes from the frames of its cleaner captures (at least half the best one's noise weight), so a scaled-up capture's noise isn't in what every frame is aligned to; a capture whose frames would add under a twentieth of the pool's weight is left out, with a line that says so (`pool_left_out` in the stack's report) (#1054).

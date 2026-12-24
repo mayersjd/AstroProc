@@ -45,8 +45,8 @@ it, and `_processed/index.html` shows every result as a gallery [[2](#ref-planet
   a time for each frame [[3](#ref-astrocore-captures-3)].
 - **Raw AVI videos**, which keep the camera's colour pattern [[3](#ref-astrocore-captures-3)].
 - **Compressed videos** from phones and cameras: MP4 and MOV [[3](#ref-astrocore-captures-3)].
-- **Bursts of still photos**: JPEG, PNG or TIFF files taken within 8 seconds of each other, at least 8
-  of them, become one capture [[4](#ref-planetproc-config-7)]. A photo's time comes from its EXIF data, else from its name
+- **Bursts of still photos**: camera raw (CR2, NEF, ARW, DNG and others), JPEG, PNG or TIFF files taken within
+  8 seconds of each other, at least 8 of them, become one capture [[4](#ref-planetproc-config-7)]. A photo's time comes from its EXIF data, else from its name
   (`20260110_030005.jpg`), else from the file's date [[5](#ref-astrocore-captures-_file_time)].
 
 It reads the camera's name from the SER header, from SharpCap's `CameraSettings.txt`, or from the

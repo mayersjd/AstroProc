@@ -115,7 +115,8 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
 
 ### 5. Tests
 
-- The **full** suite, not only the quick one: `python run_all_tests.py`. Every step passes, and any
+- The **full** suite, not only the quick one: `python run_all_tests.py`, after setup and without `--python`, so that
+  each suite runs in its tool's own `.venv`. CI has one environment with every tool's packages, which hides a missing one. Every step passes, and any
   `SKIP:` or INCOMPLETE line has a reason that still holds.
 - **Coverage per tool** (`pip install pytest-cov` in each tool's Python, then
   `python dev/audit_measure.py --coverage`), compared with the last audit. Each feature added since the last release has a test on synthetic data with a

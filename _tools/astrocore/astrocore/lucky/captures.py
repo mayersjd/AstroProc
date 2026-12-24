@@ -606,6 +606,16 @@ def apply_edits(cat: dict, folder) -> dict:
     return cat
 
 
+def unreadable_note(cat: dict) -> str:
+    """For the warning that nothing was found: the files that couldn't be read, with the first one's reason; "" if none.
+    Without it the warning points to the folders' names only (#1150)."""
+    bad = [i for i in cat.get("ignored", []) if str(i.get("reason", "")).startswith("unreadable")]
+    if not bad:
+        return ""
+    more = f"{len(bad)} files could not be read; the first, " if len(bad) > 1 else "one file could not be read: "
+    return f". {more}{Path(bad[0]['file']).name}: {str(bad[0]['reason']).removeprefix('unreadable: ')}"
+
+
 def refresh_versions(cat: dict) -> dict:
     """'results' (how many finished runs) and 'latest' (the newest result folder) per capture."""
     from .runs import results

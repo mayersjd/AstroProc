@@ -233,7 +233,7 @@ def cmd_list(T: D.DiscTool, args, cfg, rep) -> int:
     captures.refresh_versions(cat)
     items = _capture_items(T, cat, cfg) + _set_items(T, cat)
     if not items:                                         # say why the list is empty, as scan does (#121)
-        rep.warning(nothing_found(T, root, cfg))
+        rep.warning(nothing_found(T, root, cfg) + captures.unreadable_note(cat))
     if rep.json_mode:
         rep.emit("items", root=str(root), items=items)
     else:
@@ -285,7 +285,7 @@ def _scan_stage(T, args, cfg, rep, root, only, folder, mode, pause_at, outputs):
     cat = D.stage_scan(T, cfg, rep, only)
     outputs["scan"] = {"catalog_csv": str(folder / "catalog.csv"), "catalog_json": str(folder / "catalog.json")}
     if not cat["captures"]:
-        rep.warning(nothing_found(T, root, cfg))
+        rep.warning(nothing_found(T, root, cfg) + captures.unreadable_note(cat))
         rep.run_done("nothing", outputs)
         return cat, EXIT_NOTHING
     if args.command == "scan":

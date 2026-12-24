@@ -1,5 +1,9 @@
 # solarproc changelog
 
+## 0.10.1
+
+- **Fix** ([#1149](https://github.com/mayersjd/AstroProc/issues/1149)): the time-lapse of a session with three or more captures, and the one across days, no longer stop with *No module named 'PIL'*. Pillow wasn't among the packages setup installs. Run setup again after the update. Results are unchanged.
+
 ## 0.10.0
 
 - H-alpha and Ca-K captures get their own finish: the disc and the prominences beyond the limb are stretched apart and joined at the limb, so faint prominences show beside a disc that keeps its filaments and plage; the picture is in the light's own colour (or grey, or as shot), and `final_inverted` shows the disc as a negative with the prominences as they are. The light comes from the gear setup's filter, or a colour camera's picture. A new `narrowband` section holds the settings. Tried on synthetic captures only so far (#36).

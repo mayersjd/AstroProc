@@ -3,6 +3,7 @@ is the one its code asks for (astrocore.require), so a pip install of a tool get
 The minimum is the same in the four places AGENTS.md names (#63)."""
 import ast
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,35 @@ def test_every_processing_tool_can_read_exif(tool):
     """astrocore goes on without exifread, so a tool whose own .venv lacks it quietly loses every photo's
     time, exposure and camera (#983). CI's one environment has it from the other tools."""
     assert "exifread" in {re.split(r"[<>=!~;]", req)[0].strip().lower() for req in _requirements(tool)}
+
+
+# the package a module comes from, where the names differ
+PACKAGE_OF = {"cv2": "opencv-python-headless", "PIL": "pillow", "PySide6": "pyside6-essentials",
+              "shiboken6": "pyside6-essentials", "yaml": "pyyaml"}
+
+
+@pytest.mark.parametrize("tool", WITH_PYPROJECT)
+def test_every_package_a_tool_imports_is_in_its_requirements(tool):
+    """CI runs every tool in one environment, so a package that only another tool lists is there; a tool's own .venv
+    lacks it (#1149: solarproc's time-lapse had no Pillow). An import inside a try is an optional one."""
+    listed = {re.split(r"[<>=!~;\[]", req)[0].strip().lower() for req in _requirements(tool)}
+    missing = {}
+    for f in sorted((TOOLS / tool / tool).rglob("*.py")):
+        tree = ast.parse(f.read_text(encoding="utf-8"))
+        optional = {id(n) for t in ast.walk(tree) if isinstance(t, ast.Try) for b in t.body for n in ast.walk(b)}
+        for n in ast.walk(tree):
+            names = ([a.name for a in n.names] if isinstance(n, ast.Import) else
+                     [n.module] if isinstance(n, ast.ImportFrom) and not n.level and n.module else [])
+            for top in {x.split(".")[0] for x in names} - sys.stdlib_module_names - {tool, "astrocore"}:
+                if id(n) not in optional and PACKAGE_OF.get(top, top).lower() not in listed:
+                    missing.setdefault(top, f"{f.name}:{n.lineno}")
+    assert not missing, f"{tool}/requirements.txt lacks {missing}"
+
+
+@pytest.mark.parametrize("tool", [t for t in WITH_PYPROJECT if t in ("planetproc", "solarproc", "lunarproc")])
+def test_the_tools_that_take_bursts_can_read_camera_raw(tool):
+    """Their shared catalogue makes a capture of a burst of raw photos, and lists each as unreadable without rawpy (#1150)."""
+    assert "rawpy" in {re.split(r"[<>=!~;]", req)[0].strip().lower() for req in _requirements(tool)}
 
 
 @pytest.mark.parametrize("tool", WITH_PYPROJECT)
