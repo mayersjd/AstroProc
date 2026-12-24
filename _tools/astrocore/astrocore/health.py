@@ -71,6 +71,8 @@ CORONA_DROP = 0.8           # an exposure run of totality below 80 % of the clea
 QUALITY_DROP = 0.75         # a capture's sharpness grade below 75 % of its usual, for a stretch
 QUALITY_TREND = 0.25        # sharpness changing 25 % steadily through a capture
 CAPTURE_DRIFT = 0.1         # a capture's target moving a tenth of the frame or more
+JUMP_SETTLE = 15            # a jump counts when the target stays this many frames at its new place
+JUMPS_LISTED = 3            # more jumps in a capture than this make one line that counts them
 
 
 # ============================================================================ small helpers
@@ -651,6 +653,20 @@ def _night_trends(by: dict[str, list[dict]], findings: list[dict]) -> list[dict]
 
 
 # ============================================================================ lucky-imaging captures
+def _typical(fs, ok) -> np.ndarray:
+    """Which found frames look like the rest of the capture (lucky.stack.typical_frames): something
+    else taken for the target in a few frames has another size or brightness, and its place isn't the
+    target's. All of them when the frameset can't say."""
+    idx = np.flatnonzero(ok)
+    out = np.ones(len(ok), bool)
+    if idx.size < MIN_FRAMES or getattr(fs, "level", None) is None or \
+            (not getattr(fs, "surface", False) and getattr(fs, "diam_frames", None) is None):
+        return out
+    from .lucky.stack import typical_frames
+    out[idx] = typical_frames(fs, idx)
+    return out
+
+
 def capture_report(fs, tool: str, title: str = "", times=None, fps: float | None = None) -> dict:
     """The session health report of one capture (planetproc, solarproc, lunarproc) from its
     FrameSet: each frame's grade (sharpness), brightness above the sky, position in the frame and
@@ -665,8 +681,9 @@ def capture_report(fs, tool: str, title: str = "", times=None, fps: float | None
     ok = np.asarray(fs.ok[:n], bool)
     q = np.where(ok, np.asarray(fs.quality[:n], float), np.nan)
     lv = np.where(ok, np.asarray(fs.level[:n], float), np.nan)
-    x = np.where(ok, np.asarray(fs.x0[:n], float), np.nan)
-    y = np.where(ok, np.asarray(fs.y0[:n], float), np.nan)
+    placed = ok & _typical(fs, ok)            # the frames the stacker would take for the target
+    x = np.where(placed, np.asarray(fs.x0[:n], float), np.nan)
+    y = np.where(placed, np.asarray(fs.y0[:n], float), np.nan)
     frame = tuple(getattr(fs, "frame_shape", ()) or ())
     findings = capture_findings(t, ok, q, lv, x, y, frame[:2] if len(frame) >= 2 else None,
                                 surface=bool(getattr(fs, "surface", False)))
@@ -705,6 +722,31 @@ def _capture_sky_findings(t, quality, level, w: int, clock: Clock) -> list[dict]
     return out
 
 
+def _jumps(gx, gy, gt, steps, big: float, clock: Clock) -> list[dict]:
+    """The target's jumps that it stays after: the median place over JUMP_SETTLE frames on each side
+    of a big step moved as far too. A step there and straight back (a reflection, a bright edge or a
+    gap in cloud taken for the target in a few frames) moves neither median. More than JUMPS_LISTED
+    of them make one line that counts them."""
+    k = JUMP_SETTLE
+    found, last = [], -k
+    for i in np.flatnonzero(steps > big):
+        if i < last + k:
+            continue
+        lo, hi = max(0, i + 1 - k), min(len(gx), i + 1 + k)
+        moved = math.hypot(float(np.median(gx[i + 1:hi]) - np.median(gx[lo:i + 1])),
+                           float(np.median(gy[i + 1:hi]) - np.median(gy[lo:i + 1])))
+        if moved > big:
+            found.append((int(i) + 1, moved))
+            last = int(i)
+    if len(found) <= JUMPS_LISTED:
+        return [finding("jump", f"the target jumped {s:.0f} px at {clock.label(gt[j])}: the mount was nudged or "
+                                "re-centred", "", gt, (j, j), clock, px=float(s)) for j, s in found]
+    a, b = found[0][0], found[-1][0]
+    return [finding("jump", f"the target jumped {len(found)} times between {clock.label(gt[a])} and "
+                            f"{clock.label(gt[b])}: wind, or a loose mount?", "", gt, (a, b), clock,
+                    jumps=len(found), px=float(max(s for _j, s in found)))]
+
+
 def _capture_motion_findings(t, x, y, frame, clock: Clock) -> list[dict]:
     """Jumps of the target in the frame (the mount nudged or re-centred) and a drift across it over a
     capture (tracking or polar alignment)."""
@@ -715,10 +757,7 @@ def _capture_motion_findings(t, x, y, frame, clock: Clock) -> list[dict]:
         steps = np.hypot(np.diff(gx), np.diff(gy))
         usual = float(np.median(steps)) if steps.size else 0.0
         size = float(min(frame))
-        for i, s in enumerate(steps):
-            if s > max(0.05 * size, 8 * usual, 10.0):
-                out.append(finding("jump", f"the target jumped {s:.0f} px at {clock.label(gt[i + 1])}: the mount "
-                                           "was nudged or re-centred", "", gt, (i + 1, i + 1), clock, px=float(s)))
+        out += _jumps(gx, gy, gt, steps, max(0.05 * size, 8 * usual, 10.0), clock)
         dx, dy = float(gx[-1] - gx[0]), float(gy[-1] - gy[0])
         net = math.hypot(dx, dy)
         if net >= CAPTURE_DRIFT * size:
