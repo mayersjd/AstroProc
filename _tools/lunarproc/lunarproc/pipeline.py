@@ -27,6 +27,7 @@ from astrocore.lucky import orient, sources  # noqa: E402
 from astrocore.lucky.imgutil import to_lum, to_uint8, to_uint16  # noqa: E402
 
 from . import finish as F  # noqa: E402
+from . import labels as L  # noqa: E402
 
 TARGET = "Moon"
 GEAR_HELD = D.GEAR_HELD
@@ -144,6 +145,26 @@ def write_and_finish(T, result, out, img, noise, scale, cfg, gear, disc, fs, t_m
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
     sources.imwrite(out / "final.jpg", to_uint8(final))
+    _labels(result, rep, frep, final, out, cfg["labels"], prog)
+
+
+def _labels(result, rep, frep, final, out, lc, prog) -> None:
+    """The named features near the terminator in the report (labels.py, #325), and with labels.picture the
+    finished picture with them named (final_labels.jpg)."""
+    if rep is None or not lc["count"]:
+        return
+    where = L.placement(result, frep)
+    feats = L.near_terminator(rep, lc["count"], lc["sun_max_deg"], where[1] if where else None)
+    result["terminator_features"] = feats
+    if feats:
+        prog.log("    near the terminator: " + ", ".join(f["name"] for f in feats))
+    if not lc["picture"]:
+        return
+    if where is None:
+        result["warnings"].append("labels.picture: the features can only be named on a whole disc turned to the "
+                                  "Moon's or the sky's north (finish.orientation, and north known)")
+        return
+    sources.imwrite(out / "final_labels.jpg", L.draw(to_uint8(final), feats, where, rep["P_deg"]))
 
 
 def _with_reference(fc: dict, light, result) -> dict:
