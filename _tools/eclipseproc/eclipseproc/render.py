@@ -1069,7 +1069,7 @@ def _fill_limb(rad_wb, valid, qm: dict, moon_c, r: float, outputs: dict, rep):
 
 
 def _looks(rad_wb, valid, hs: dict, center, r: float, qm: dict, ratio, rep) -> dict:
-    """The looks asked for (hdr.looks): natural and enhanced."""
+    """The looks asked for (hdr.looks): natural, enhanced (the gentle one) and streamers."""
     looks = {}
     if "natural" in hs["looks"]:
         looks["natural"] = look_natural(rad_wb, valid, hs, center, r, qm, ratio,
@@ -1077,7 +1077,11 @@ def _looks(rad_wb, valid, hs: dict, center, r: float, qm: dict, ratio, rep) -> d
         rep.info("rendered natural look")
     if "enhanced" in hs["looks"]:
         looks["enhanced"] = look_enhanced(rad_wb, valid, center, r, hs, qm, ratio)
-        rep.info("rendered enhanced look")
+        rep.info("rendered gentle enhanced look")
+    if "streamers" in hs["looks"]:
+        from .streamers import look_streamers
+        looks["streamers"] = look_streamers(rad_wb, valid, center, r, hs, qm, ratio)
+        rep.info("rendered streamers look")
     return looks
 
 

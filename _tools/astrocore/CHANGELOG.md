@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.45.0
+
+- **Fix** ([#1068](https://github.com/mayersjd/AstroProc/issues/1068)): the signal-to-noise of the Sun's or Moon's disc is right when a calibrated frame's dark corners are exactly 0. They have no noise, so with more than half of the border like that the noise read 0 and the signal-to-noise came out near 1e15. The unusable pixels are now left out. **Results change:** eclipseproc's phase composite and partial phases, and lunarproc's eclipse frames, where most of the border is unusable: the discs' `lit_snr`, and the choices made from it. Run eclipseproc again from the composite stage.
+- **New** ([#1075](https://github.com/mayersjd/AstroProc/issues/1075)): an eclipse's session health report can take the corona's brightness in each exposure run of totality (`health.eclipse_report(corona=...)`), and names thin cloud there. Without it, the report says that it looked at the partial phases only. Results are unchanged.
+- **New** ([#1076](https://github.com/mayersjd/AstroProc/issues/1076)): `phaseshift.phase_correlate`, the shift between two pictures without OpenCV's half-pixel error. `cv2.phaseCorrelate` is 0.5 px off along each axis whose padded length is odd, even for a picture against itself. **Results change:** planetproc's `teach` step, where a result compared with its stack could be placed 0.5 px off. Run the step again.
+
 ## 1.44.1
 
 - **Fix** ([#1055](https://github.com/mayersjd/AstroProc/issues/1055)): the lucky stacker measures each frame's shifts

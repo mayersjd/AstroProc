@@ -47,7 +47,7 @@ DEFAULTS: dict = {
     },
     "hdr": {
         "resolution": "full",         # "full" (demosaiced) or "half" (2x2 superpixels, faster)
-        "looks": ["natural", "enhanced"],
+        "looks": ["natural", "enhanced", "streamers"],
         "moon": ["black", "earthshine"],
         "moon_disk": "moon",          # black disk's size: "moon", "sun" (shows the prominences' bases), "prominences"
         "outputs": {"tiff16": True, "jpeg": True, "float32": True},
@@ -85,6 +85,7 @@ DEFAULTS: dict = {
         "enhanced_scales": [2, 6, 18],
         "enhanced_saturation": 0.5,
         "enhanced_denoise": 0.001,    # smooth the enhanced look where its noise (log) is above this; 0 = off
+        "streamers_strength": 1.0,    # streamers look: how strongly its detail is shown
         "earthshine_runs": 3,         # longest exposure runs used for the earthshine Moon
         "earthshine_levels": [0.02, 0.22],
         "earthshine_check": True,     # make the earthshine pictures only when the Moon's surface shows in the stack
@@ -198,7 +199,7 @@ HELP: dict = {
     "calibrate.flat_iso_match": "On: use flats with the light frame's ISO. Off: the most uniform flat for all.",
     "calibrate.workers": "Parallel processes for calibration, a master each; 0 = as many as the processor and the free memory allow, leaving some of both. For an 18-megapixel camera each needs about 1.4 GB.",
     "hdr.resolution": "full: demosaiced, full detail. half: 2x2 superpixels, faster and less memory.",
-    "hdr.looks": "Corona pictures to make: natural (as seen) and/or enhanced (fine structure brought out).",
+    "hdr.looks": "Corona pictures to make: natural (as seen), enhanced (gentle: fine structure brought out) and streamers (strong, and only detail that stands above the noise).",
     "hdr.moon": "Moon in the corona pictures: black, and/or showing earthshine detail.",
     "hdr.moon_disk": "Size of the black Moon: moon (as at mid-totality), sun (down to the solar limb wherever the frames near the contacts recorded it, which no single moment showed) or prominences (the same, only under prominences).",
     "hdr.outputs": "File types: 16-bit TIFF, JPEG and 32-bit float TIFF (linear data).",
@@ -232,10 +233,11 @@ HELP: dict = {
     "hdr.natural_local_contrast": "Natural look: how strongly streamers and loops are brought out (0 = off, the plain tone curve).",
     "hdr.natural_local_contrast_scale": "Natural look: the largest structures brought out (lunar radii).",
     "hdr.natural_white_cap": "Natural look: the white point is the brightest pixels, but at most this many times the inner corona's brightest (1.05 to 1.3 lunar radii), so the chromosphere and prominences don't set the brightness of the whole picture. 0 = off.",
-    "hdr.enhanced_strength": "Enhanced look: how strongly fine structure is brought out.",
-    "hdr.enhanced_scales": "Enhanced look: structure sizes (pixels) brought out.",
-    "hdr.enhanced_saturation": "Enhanced look: colour saturation (0 = grey).",
-    "hdr.enhanced_denoise": "Enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off.",
+    "hdr.enhanced_strength": "Gentle enhanced look: how strongly fine structure is brought out.",
+    "hdr.enhanced_scales": "Gentle enhanced look: structure sizes (pixels) brought out.",
+    "hdr.enhanced_saturation": "Gentle enhanced and streamers looks: colour saturation (0 = grey).",
+    "hdr.enhanced_denoise": "Gentle enhanced look: smooth only where the noise per pixel is above this (log brightness, 0.001 = 0.1 %); lower is smoother with less faint fine detail, 0 turns it off.",
+    "hdr.streamers_strength": "Streamers look: how strongly the detail is shown (1 = as designed, 0.5 = half).",
     "hdr.earthshine_runs": "The longest exposure runs used for the earthshine Moon.",
     "hdr.earthshine_levels": "Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts.",
     "hdr.earthshine_check": "Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included.",
@@ -311,7 +313,8 @@ CHOICES: dict = {
     "general.site_from_gps": ["auto", "prefer", "off"],
     "general.eclipse_type": ["auto", "total", "annular", "partial"],
     "hdr.resolution": ["full", "half"],
-    "hdr.looks": [["natural", "enhanced"], ["natural"], ["enhanced"]],
+    "hdr.looks": [["natural", "enhanced", "streamers"], ["natural", "enhanced"], ["natural", "streamers"], ["natural"],
+                  ["enhanced"], ["streamers"]],
     "hdr.moon": [["black", "earthshine"], ["black"], ["earthshine"]],
     "hdr.moon_disk": ["moon", "sun", "prominences"],
     "hdr.moon_direction": ["auto", "fit"],
