@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import urllib.request
+from pathlib import Path
 
 import numpy as np
 
@@ -75,10 +76,11 @@ def minnaert(readme_dir, planet, year, filt):
     for name in sorted(os.listdir(readme_dir)):
         if f"_{planet}-{year}" not in name:
             continue
-        for line in open(os.path.join(readme_dir, name), errors="replace"):
-            m = re.match(rf"\s*{filt}\s+([0-9.]+)\s+([0-9.]+)", line, re.I)
-            if m:
-                return float(m.group(1)), float(m.group(2))
+        with open(os.path.join(readme_dir, name), encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                m = re.match(rf"\s*{filt}\s+([0-9.]+)\s+([0-9.]+)", line, re.I)
+                if m:
+                    return float(m.group(1)), float(m.group(2))
     return float("nan"), float("nan")
 
 
@@ -104,7 +106,7 @@ def main(folder, planets):
         for u in readmes:
             f = os.path.join(rd, os.path.basename(u))
             if not os.path.exists(f):
-                open(f, "wb").write(_get(u))
+                Path(f).write_bytes(_get(u))
         years = {}
         for (y, rot), by in sorted(maps.items()):
             if len(by) == 3 and y not in years:
@@ -118,7 +120,7 @@ def main(folder, planets):
             for filt in FILTERS[planet]:
                 f = os.path.join(folder, planet, os.path.basename(by[filt]))
                 if not os.path.exists(f):
-                    open(f + ".part", "wb").write(_get(by[filt]))
+                    Path(f + ".part").write_bytes(_get(by[filt]))
                     os.replace(f + ".part", f)
                 a, hdr = read_fits(f)
                 k, s = minnaert(rd, planet, y, filt)

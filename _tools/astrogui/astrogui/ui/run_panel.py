@@ -120,7 +120,7 @@ class RunPanel(QWidget):
         self.desc = muted()
         self.desc.setTextFormat(Qt.TextFormat.RichText)
         self.desc.linkActivated.connect(self._desc_link)
-        self._desc_full, self._desc_open = "", False
+        self._desc_full = ""
         lay.addWidget(self.desc)
 
         self.error_box = QFrame()
@@ -452,7 +452,7 @@ class RunPanel(QWidget):
         return text[:cut if cut > 60 else cls.DESC_SHORT].rstrip(" ,;:(") + "…"
 
     def _set_desc(self, text: str, open_: bool = False) -> None:
-        self._desc_full, self._desc_open = text, open_
+        self._desc_full = text
         short = self.short_desc(text) if text else ""
         if not text or short.rstrip(".…") == text.rstrip(".") or len(text) <= len(short) + 30 or open_:
             more = " <a href='less'>Less</a>" if open_ and short.rstrip(".…") != text.rstrip(".") else ""

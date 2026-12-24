@@ -78,7 +78,6 @@ class SerSource:
         color, w, h, depth, n, names, dt_utc = _read_ser_header(self.path, path)
         self.observer, self.instrument, self.telescope = names
         self.width, self.height, self.depth = w, h, depth
-        self.color_id = color
         planes = 3 if color in (100, 101) else 1
         bpp = 2 if depth > 8 else 1
         frame_bytes = w * h * planes * bpp

@@ -231,7 +231,7 @@ class MainWindow(QMainWindow):
              "F1")
         self.tour_action = item(help_menu, "Take the tour", "star", self.start_tour,
                                 "A short walk around the window, ending with a run on the sample library")
-        self.about_action = item(help_menu, "About AstroProc", "info", self.show_about)
+        item(help_menu, "About AstroProc", "info", self.show_about)
         # elided in the middle, so a long path never pushes the menus aside (#461)
         self.lib_lab = ElidedLabel(min_width=80, mode=Qt.TextElideMode.ElideMiddle)
         self.lib_lab.setObjectName("muted")
@@ -613,14 +613,6 @@ class MainWindow(QMainWindow):
         self.tabs.setTabEnabled(i, on)
         why = "" if name == PLANNER_TOOL else "The Planner plans with astroplan: pick it in the tool list first."
         self.tabs.setTabToolTip(i, why or f"Planner (Ctrl+{i + 1})")
-
-    def show_planner(self) -> None:
-        """The planner picked in the tool list, and its tab shown (the tour's Planner step)."""
-        for r in range(self.tool_list.count()):
-            if self.tool_list.item(r).data(Qt.ItemDataRole.UserRole) == PLANNER_TOOL:
-                self.tool_list.setCurrentRow(r)
-                break
-        self.tabs.setCurrentWidget(self.planner_panel)
 
     def _apply_settings_tab(self) -> None:
         """Grey the Settings tab when the selected tool has none to edit. Never while it is showing: the tab
