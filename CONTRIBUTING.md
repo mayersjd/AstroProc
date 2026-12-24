@@ -68,7 +68,8 @@ Then, in a branch of your fork:
    colours, layout helpers, icons and wording, and its checklist (screenshots before and after).
 9. **Update the docs**: the tool's README, and [`ROADMAP.md`](_tools/ROADMAP.md) if you change a planned
    item. Take a finished item out of `ROADMAP.md` (the changelog says it is done), leaving anything still
-   open there under *Later*.
+   open there under *Later*. CI fails a pull request that closes an issue the roadmap still names; if the line
+   names it only as background, add `Roadmap: keeps #n` to the description.
    They are also the [docs site](#the-docs-site): a new Markdown page needs its line in the site's nav.
    A claim of science or number gets a citation by key from the reference library, `[@fried1978]`; run
    `python _tools/dev/refs.py` to number it, and don't number citations by hand (see [Citations](#citations)).

@@ -20,7 +20,7 @@ Everything is under `_tools/`, one folder per tool, each a Python package with i
 | `astrogui` | The AstroProc window (PySide6). It runs the tools as separate processes and knows them only through the interface. |
 | `deepskyproc`, `cometproc`, `planetproc`, `eclipseproc`, `solarproc`, `lunarproc` | The processing tools |
 | `astroplan` | The planner (what to shoot, when, with which gear) |
-| `dev` | Maintainer scripts: `refs.py` (numbers each page's citations from the reference library), `compare_runs.py` (byte-for-byte comparisons), `release_notes.py`, `bump.py` (versions from changelog fragments, and the suite's at a release), `synthetic_night.py` (deep-sky test nights for any gear, with known answers), `docs_audit.py` (the docs checks), `audit_measure.py` (the release audit's measurements) and `settings_tables.py` (each README's settings and options tables, from the code) |
+| `dev` | Maintainer scripts: `refs.py` (numbers each page's citations from the reference library), `compare_runs.py` (byte-for-byte comparisons), `release_notes.py`, `roadmap_check.py` (CI: no closed issue left on the roadmap), `bump.py` (versions from changelog fragments, and the suite's at a release), `synthetic_night.py` (deep-sky test nights for any gear, with known answers), `docs_audit.py` (the docs checks), `audit_measure.py` (the release audit's measurements) and `settings_tables.py` (each README's settings and options tables, from the code) |
 | `docs` | `INSTALL.md`, `USER-GUIDE.md`, `LIBRARY.md`, `TROUBLESHOOTING.md`, `GLOSSARY.md`, `UI-STYLE-GUIDE.md`, `SYNTHETIC-NIGHT.md` and `RELEASE-AUDIT.md`; `build_site.py`, which builds the docs site |
 | `sample_data` | A small synthetic photo library and the scripts that rebuild it |
 
@@ -75,6 +75,10 @@ request that changes what is planned also changes the roadmap, never a later one
 - **The choices are the maintainer's.** Don't mark an idea as agreed, turn one down or reorder *Where to start*
   unless the maintainer decided it. Suggest it in the pull request instead.
 - **In the pull request's description,** name the roadmap lines you changed, or say that none needed it.
+- **CI checks the part a script can** (the *Roadmap* workflow, `_tools/dev/roadmap_check.py`): a pull request
+  that says it closes an issue (`Closes #n`) fails while the roadmap still names that issue. A line that names
+  it only as background stays with `Roadmap: keeps #n` in the description. Ideas without a number are yours to
+  find.
 - **If you find a stale line about something else,** say so in the pull request. Fix it there only when that pull
   request is about docs.
 

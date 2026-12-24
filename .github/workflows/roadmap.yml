@@ -1,0 +1,30 @@
+# A pull request that closes an issue must take its line out of the roadmap (_tools/dev/roadmap_check.py).
+# A workflow of its own, because it needs the pull request's description: tests.yml runs on pushes for
+# branches in this repository. "edited" covers a changed description, and a changed base branch.
+name: Roadmap
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: roadmap-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  roadmap:
+    name: roadmap
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the branch itself, not its merge with the base: in a stack each pull request answers for its own
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Closed issues are off the roadmap (dev/roadmap_check.py)
+        # the script reads the description from the event's file: it is never part of a command
+        working-directory: _tools
+        run: python3 dev/roadmap_check.py
