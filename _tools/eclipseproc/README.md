@@ -250,12 +250,12 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `general.eclipse_type` | `"auto"` | Auto: from the observing site if set, else from the frames (corona or ring of fire). Or force total, annular or partial (outside the central path). Choices: `"auto"`, `"total"`, `"annular"`, `"partial"`. |
 | `general.review_after_inventory` | `false` | Pause after sorting the frames so you can check contact sheets and manifest.csv. |
 | `general.output_dirname` | `"_processed"` | Shared results folder in the photo library. |
-| `general.object_name` | `"Solar Eclipse"` | Results go to <library>\_processed\<this name>\<date>. |
+| `general.object_name` | `"Solar Eclipse"` | Results go to <library>/_processed/<this name>/<date>. |
 | `general.session_match` | `["eclipse"]` | Folders whose name contains any of these words are eclipse sessions. |
 | `general.session_exclude` | `["lunar"]` | ...unless their name contains any of these words. |
 | `general.lunar_sessions` | `true` | Also process folders (any name) whose raw frames were taken during a lunar eclipse (checked against the ephemeris). |
 | `general.solar_by_date` | `true` | Also process folders (any name) whose raw frames were taken during a solar eclipse (seen anywhere on Earth, from the ephemeris) and show the Sun; a folder whose path says sun, solar or eclipse needs only the dates. |
-| `general.lunar_object_name` | `"Lunar Eclipse"` | Lunar eclipse results go to <library>\_processed\<this name>\<date>. |
+| `general.lunar_object_name` | `"Lunar Eclipse"` | Lunar eclipse results go to <library>/_processed/<this name>/<date>. |
 | `general.min_session_files` | `10` | A session needs at least this many raw files. |
 | `general.site_lat` | `null` | Observing site latitude, degrees north. Needed for the Sun's sky track, contact times and zenith-up pictures. |
 | `general.site_lon` | `null` | Observing site longitude, degrees east (west is negative). |
@@ -334,7 +334,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `hdr.earthshine_levels` | `[0.02, 0.22]` | Earthshine Moon: picture brightness (0-1) of its darkest and brightest parts. |
 | `hdr.earthshine_check` | `true` | Make the pictures with the earthshine Moon only when its surface matches a map of the Moon. Off: make them whatever the long exposures hold, reflections included. |
 | `hdr.jpeg_quality` | `95` | JPEG quality (1-100). |
-| `hdr.keep_work` | `false` | Keep the per-run stacks in hdr\_work (large; for diagnosis). |
+| `hdr.keep_work` | `false` | Keep the per-run stacks in hdr/_work (large; for diagnosis). |
 | `hdr.save_run_maps` | `false` | Save small per-run maps (brightness, coverage, level, gain, speckle excess) for diagnosis. |
 | `hdr.workers` | `0` | Parallel processes for the HDR stage; 0 = as many as the processor and the free memory allow, leaving some of both. Stacking the runs needs the most: for an 18-megapixel camera each needs about 2.8 GB at full resolution and 1.2 GB at half. |
 

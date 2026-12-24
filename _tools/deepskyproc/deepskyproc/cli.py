@@ -60,7 +60,7 @@ def tool_info() -> dict:
                        "reduction and natural / HDR / enhanced / eye (true star colour) stretches.",
         "input": {"kind": "folder", "contains": "target folders named by catalogue (M42 ..., NGC ...) with camera raw "
                                                 "files (CR2, CR3, NEF, ARW ...), FITS subs, JPEG/TIFF/PNG or video "
-                                                "(SER/AVI/MP4); calibration library in Cameras\\"},
+                                                "(SER/AVI/MP4); calibration library in Cameras"},
         "default_out": "<library>/_processed/<object>/<YYYY-MM-DD>_processed-<YYYYMMDD-HHMM>_v<version> (each "
                        "night); <library>/_processed/<object>/combined_processed-<YYYYMMDD-HHMM>_v<version>/<optics> "
                        "(all nights; finished pictures in <optics>/finished)",
@@ -177,7 +177,7 @@ def calcheck_note(ctx: dict, stage: str) -> str:
     got = {n: k for (n, st), k in ctx.get("calcheck", {}).items() if st == stage}
     if not got:
         return ""
-    where = "summary.json" if stage == "inventory" else "stacks\\summary.json and calibration_check.jpg"
+    where = "summary.json" if stage == "inventory" else "stacks/summary.json and calibration_check.jpg"
     return (" Calibration check (calibration_check in " + where + "): "
             + ", ".join(f"{n} {k} warning{'s' if k > 1 else ''}" for n, k in got.items()) + ".")
 
@@ -578,7 +578,7 @@ def _end_of_run(rep: Reporter, root: Path, ctx: dict, gen: dict, stages: list[st
     """The run's last word: a gear check or a review to pause for (and how to go on), else done."""
     review_what = {"inventory": "check each night's contact_sheets and manifest.csv (edit the cls column: light, reject, "
                              "skip ...) and calibration_plan.csv (which bias/dark/flat sets each group uses)",
-                "stack": "check each night's stacks\\<group>\\preview.jpg and set use = no in stacks\\stacks.csv "
+                "stack": "check each night's stacks/<group>/preview.jpg and set use = no in stacks/stacks.csv "
                          "for any stack to leave out"}
     if gear_pauses and worst in (EXIT_OK, EXIT_NOTHING):
         first = min(STAGES.index(st) for _n, st, _m in gear_pauses)

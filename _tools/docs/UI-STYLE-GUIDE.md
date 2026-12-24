@@ -178,7 +178,7 @@ it for a window user:
   **Continue** does instead, and keeps what the tool says after it (`review_text()`); it starts with a capital.
   A gear check says "To use this gear anyway, press Continue".
 - A tool's own prefix on a message ("eclipses: …") is taken off.
-- Windows paths in a tool's text (`Cameras\`) use this system's separator.
+- A tool writes a folder in its text by its name (`Cameras`), and a path with `/`, on every system.
 - A long description shows about two lines with **More…** (ending at a sentence when one ends early
   enough).
 - A tool's error says what is wrong; the window's box under it says what to do (not both saying it).
