@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.48.1
+
+- With several captures processed at a time, each capture's `stage_times.json` now gives when its own process began it as `started`, not when its result came back: `Reporter.stage_done` takes `started` beside `seconds` for work timed elsewhere, and solarproc's and lunarproc's captures pass it (#1051).
+
+Results are unchanged.
+
 ## 1.48.0
 
 - Solar eclipse contact times are now within about 2 s of NASA's published ones for eclipses from 1980 to 2060: during an eclipse `sunmoon.circumstances` moves the Moon to where JPL Horizons puts it, from the table that came with the Moon's limb (`data/eclipse_moon.csv`). Before, they could be up to about half a minute late; `circumstances(..., corrected=False)` gives the old place (#1017).

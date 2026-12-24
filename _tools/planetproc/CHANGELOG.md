@@ -1,5 +1,11 @@
 # planetproc changelog
 
+## 1.18.2
+
+- With several captures processed at a time (`--workers 2` or more), each capture's `stage_times.json` now gives when its own process began it as `started`, not when its result came back (#1051).
+
+Results are unchanged.
+
 ## 1.18.1
 
 - **Fix** ([#1056](https://github.com/mayersjd/AstroProc/issues/1056)): `report.json` gives the seeing itself, as
