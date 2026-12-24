@@ -51,6 +51,7 @@ def test_the_fixed_pattern_is_in_the_noise_image():
     for split in (False, True):
         old = core.SPLIT_ALIGN
         core.SPLIT_ALIGN = split
+        held = {}
         try:
             for drift in (0.7, 3.0):
                 out = _stacks(drift)
@@ -67,10 +68,14 @@ def test_the_fixed_pattern_is_in_the_noise_image():
                     # the half-stacks' difference alone misses the pattern (with the split the
                     # halves' different shifts spread it: at 3 px drift it is a quarter as strong)
                     assert info["fixed_pattern_in_noise"] > 1.0, info
-                    assert plain < 0.4 * true_left, (drift, plain, true_left)
+                    assert plain < (0.4 if drift < 1 else 0.8) * true_left, (drift, plain, true_left)
+                held[drift] = true_left
                 # with it the noise image matches what is left
                 total = np.hypot(true_left, plain)
                 assert 0.7 * total < with_pattern < 1.4 * total, (split, drift, with_pattern, true_left, plain)
+            # a planet that drifts over the sensor spreads the pattern out: the shifts follow the planet, not
+            # the pattern (with every scale counting in them, as much of it was left as without a drift)
+            assert held[3.0] < 0.4 * held[0.7], held
         finally:
             core.SPLIT_ALIGN = old
 
@@ -116,6 +121,61 @@ def test_alignment_points_get_the_floor():
     assert info["alignment_points"] > 0 and info["noise_floor_gain"] is not None, info
     assert info["noise_floor_gain"] >= 1.0
 
+
+
+def _soft_capture(seed, noise=0.12, blur=2.7, n=160, size=154, r=35):
+    """A mono capture as a small telescope gives it: a planet with belts and spots, blurred by 2.7 px, each
+    frame moved, bent a little by the seeing and very noisy. (the frames' set, the blurred planet)."""
+    rng = np.random.default_rng(5)                                 # the planet: the same for every seed
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    c = (size - 1) / 2
+    rr = np.hypot(xx - c, yy - c) / r
+    tex = cv2.GaussianBlur(rng.normal(size=(size, size)).astype(np.float32), (0, 0), 3.0)
+    planet = np.where(rr < 1, np.sqrt(np.clip(1 - rr ** 2, 0, 1)) ** 0.8
+                      * (1 + 0.08 * np.sin((yy - c) / r * 7) + 0.05 * tex / tex.std()), 0).astype(np.float32)
+    planet = cv2.GaussianBlur(planet, (0, 0), blur) * 0.6 + 0.05
+    rng = np.random.default_rng(seed)
+
+    def frames():
+        for _ in range(n):
+            wx, wy = (cv2.GaussianBlur(rng.normal(size=(size, size)).astype(np.float32), (0, 0), 0.36 * r) for _ in "xy")
+            dx, dy = rng.normal(0, 1.2, 2)
+            img = cv2.remap(planet, (xx + dx + 0.6 * wx / wx.std()).astype(np.float32),
+                            (yy + dy + 0.6 * wy / wy.std()).astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+            img = img + rng.normal(size=img.shape) * noise * np.sqrt(np.clip(img, 0.02, None) / 0.6)
+            yield (np.clip(img + 0.3, 0, 1.6) * 40000).astype(np.uint16)
+    d = Path(tempfile.mkdtemp(prefix="planetproc_soft_"))
+    sources.write_ser(d / "t.ser", frames(), bayer=None)
+    fs, _ = stack.extract(sources.open_source(str(d / "t.ser")), d / "w", config.load_config(None, None), lambda *a: None)
+    return fs
+
+
+def _fine(x, m, a=0.7, b=1.4):
+    return (cv2.GaussianBlur(x, (0, 0), a) - cv2.GaussianBlur(x, (0, 0), b))[m]
+
+
+def test_the_noise_image_holds_all_the_noise_of_a_soft_capture(monkeypatch):
+    """Two captures of one planet, stacked apart, differ by their noise alone at 1 to 2 px, where a blur of 2.7
+    px leaves no detail. The noise images say how much. With every scale counting in the shifts, the frames' noise
+    lined up on the reference's and the difference was well above it (#1055)."""
+    from astrocore.lucky import align
+    cfg = config.load_config(None, {"stack": {"measure_workers": 1, "keep_fraction": 0.6}})
+    prof = config.planet_profile(cfg, "Jupiter")
+    sets = [_soft_capture(seed) for seed in (1, 2)]
+    ratio, true = {}, {}
+    for way in ("weighted", "all scales"):
+        if way == "all scales":
+            monkeypatch.setattr(core, "signal_weight", lambda *a: None)
+        a, b = (stack.stack(fs, cfg, prof, lambda *a: None)[0] for fs in sets)
+        ia, ib = a["image"], b["image"]
+        dx, dy, _ = align.register(cv2.GaussianBlur(ia, (0, 0), 1.5), cv2.GaussianBlur(ib, (0, 0), 1.5), refine=2)
+        ib, nb = (align.translate(x, dx, dy, interp=cv2.INTER_CUBIC) for x in (ib, b["noise"]))
+        hi, lo = np.percentile(ia, 99), np.percentile(ia, 5)
+        m = cv2.erode((ia > 0.5 * (hi + lo)).astype(np.uint8), np.ones((11, 11))) > 0
+        true[way] = float(_fine(ia - ib, m).std())
+        ratio[way] = true[way] / float(np.hypot(_fine(a["noise"], m).std(), _fine(nb, m).std()))
+    assert 0.85 < ratio["weighted"] < 1.1 and ratio["all scales"] > 1.15, ratio
+    assert true["weighted"] < 0.9 * true["all scales"], true
 
 
 def test_split_halves_see_independent_noise():
