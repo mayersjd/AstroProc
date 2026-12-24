@@ -57,6 +57,8 @@ def _read_ser_header(path, name):
     if len(hdr) < 178 or not hdr[:6].startswith(b"LUCAM-"):
         raise ValueError(f"{name}: not a SER file")
     (_lu, color, _le, w, h, depth, n) = struct.unpack("<7i", hdr[14:42])
+    if w <= 0 or h <= 0 or not 1 <= depth <= 16:
+        raise ValueError(f"{name}: damaged SER header (it says {w} x {h} pixels of {depth} bits)")
     names = tuple(hdr[a:b].split(b"\0")[0].decode("latin1").strip()
                   for a, b in ((42, 82), (82, 122), (122, 162)))
     _dt_local, dt_utc = struct.unpack("<2q", hdr[162:178])
@@ -83,6 +85,9 @@ class SerSource:
         frame_bytes = w * h * planes * bpp
         size = self.path.stat().st_size
         avail = (size - 178) // frame_bytes
+        if avail < 1:
+            raise ValueError(f"{path}: no whole frame in the file ({size:,} bytes; one frame of {w} x {h} "
+                             f"pixels needs {frame_bytes:,}): cut short, or a damaged header")
         self.n_frames_header = int(n)      # what the header says, for cut_short(): 0 while still recording
         if n <= 0 or n > avail:  # truncated / unfinished capture
             n = int(avail)

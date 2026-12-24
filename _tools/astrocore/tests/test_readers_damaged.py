@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from astrocore import readers as R  # noqa: E402
+from astrocore.lucky.sources import SerSource  # noqa: E402
 
 
 def _ser_header(width: int = 4, height: int = 3, frames: int = 1) -> bytes:
@@ -110,6 +111,20 @@ def test_ser_shorter_than_claimed_frame_count_fails_before_reading(tmp_path):
 
     with pytest.raises(OSError, match=rf"{path.name}.*truncated SER data"):
         list(R.ser_frames(path))
+
+
+@pytest.mark.parametrize("header, says", [
+    (_ser_header(width=-1), r"damaged SER header \(it says -1 x 3 pixels of 16 bits\)"),
+    (_ser_header(width=30_000, height=30_000), r"no whole frame in the file"),
+    (_ser_header(frames=0), r"no whole frame in the file"),
+])
+def test_lucky_imaging_says_what_is_wrong_with_a_ser(tmp_path, header, says):
+    """The reader of the planet, Sun and Moon tools: a header with impossible sizes, or a file without one whole
+    frame, is an error that names the file and the reason (never Python's own, or a capture of 0 frames)."""
+    path = tmp_path / "damaged.ser"
+    path.write_bytes(header + b"\0" * 20)              # one frame of 4 x 3 pixels needs 24 bytes
+    with pytest.raises(ValueError, match=rf"{path.name}: {says}"):
+        SerSource(path)
 
 
 @pytest.mark.parametrize("contents", [b"", b"not an image\x00\xff"])
