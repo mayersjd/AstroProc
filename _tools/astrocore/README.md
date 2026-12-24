@@ -11,8 +11,8 @@ astrocore's methods are explained, with their sources and the tests that check t
 
 ## How a tool finds it
 
-- **No setup of its own.** Each tool's `.venv` already has the packages astrocore uses: numpy, SciPy,
-  rawpy, Pillow and OpenCV, with exifread optional [[1](#ref-astrocore-requirements)].
+- **No setup of its own.** Each tool's `.venv` has the packages of the parts of astrocore it uses, such as numpy,
+  SciPy, OpenCV, rawpy and Pillow; the tool's `requirements.txt` lists them [[1](#ref-astrocore-requirements)].
 - **Where it is looked for:** next to the tool's folder in `_tools`, then in the folder that the
   `ASTROCORE_PATH` environment variable names, then an installed copy [[2](#ref-deepskyproc-__init__)].
 - **The version check:** each tool calls `astrocore.require(tool, minimum)`. It compares the major, minor
@@ -36,6 +36,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 | `sessions` | The shared `_processed` layout, nights, and run folders stamped with time and version | every tool |
 | `workers` | Process pools that set up every worker alike, on Windows too | every tool that uses workers |
 | `resources` | Free memory, worker counts, and stacking in bands of rows for large sensors | the stacking tools |
+| `median` | The median of the pixels around each pixel, fast | the deep-sky and comet stages |
 
 **Gear and site**
 
@@ -43,6 +44,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 |---|---|---|
 | `gear` | The shared gear file, with each setup's focal length, focal ratio, image scale and field. It also says which setup took a capture (`match`, `pick_by_scale`), and holds the built-in list of gear (`data/gear_db.json`). | every tool, and the window's Gear tab |
 | `gearframes` | The gear check for tools that work on single frames | deepskyproc, cometproc, eclipseproc |
+| `gearrecord` | The gear check's record, in the one layout every tool writes | every processing tool, and the window |
 | `site` | The shared site file, which site a run uses, and each site's horizon profile | every tool, and the window's Site tab |
 
 **Calibration, stacking and finishing (deep sky and comets)**
@@ -51,14 +53,19 @@ The *Used by* column names the tools that use a module, directly or through anot
 |---|---|---|
 | `inventory` | Sorting frames into lights, darks, flats and bias, light groups, the calibration plan, contact sheets | deepskyproc, cometproc |
 | `calibrate`, `calib_library` | Master bias, darks and flats, dark scaling, and the calibration library | deepskyproc, cometproc |
+| `synthflat` | A flat made from the lights' own sky, for a light group without flats | deepskyproc, cometproc |
 | `calcheck` | Checking flats and dust against the lights | every tool that uses flats |
 | `flatdust` | A library flat's dust that the lights don't have, filled in | deepskyproc, cometproc |
 | `stars` | Finding and matching stars, transforms, aperture photometry | deepskyproc, cometproc |
 | `stack` | The two-pass stack with outlier rejection, fixed-pattern removal and masked trails | deepskyproc, cometproc |
+| `localnorm`, `drizzle` | Each frame's sky matched to the reference frame's before stacking; Bayer drizzle for undersampled frames | deepskyproc |
+| `flatness` | How evenly sharp the stars are across the field: tilt and field curvature | deepskyproc |
+| `focus` | Star size against time and temperature through a night | deepskyproc, cometproc |
 | `lensmap` | Lens distortion between two framings, measured from their stars | deepskyproc |
 | `trails` | Finding satellite, plane and meteor trails | deepskyproc, cometproc |
 | `finish`, `starcolour`, `render`, `skycolour` | Gradient removal, colour, noise reduction, stretches, star colours and size, the faint sky's colour, writing files | deepskyproc, cometproc |
 | `starlight` | The bright stars' light as smooth round profiles, for noise reduction | deepskyproc, cometproc |
+| `deconv`, `starlayers` | Sharpening a stack with its own stars' shape, and starless and stars-only layers | deepskyproc |
 | `platesolve`, `gaia`, `photocolour` | Plate solving with ASTAP, Gaia stars, and colour from them | deepskyproc, cometproc |
 | `skycat`, `chart` | The NGC, IC and Messier catalogue, and charts of solved pictures | deepskyproc, astroplan |
 
@@ -89,11 +96,15 @@ The *Used by* column names the tools that use a module, directly or through anot
 | `health` | The session health report: what happened during a night or a capture | every processing tool |
 | `advisor` | The capture advice: what to change next time | every processing tool, astroplan |
 | `history` | The optics history across nights, and a change flagged | deepskyproc, cometproc, the window |
+| `cover`, `stagegallery` | A run's cover picture, and one picture for each stage | every tool, and the window |
+| `runsettings`, `runcompare` | The settings that differ between two runs, and the outputs that differ | the window; `sample_data/run_samples.py --compare` |
+| `presets`, `xmp` | Named finish presets, and the processing history kept inside the finished pictures | deepskyproc; deepskyproc, cometproc |
 | `events`, `clitools`, `choose` | `--json` events, the shared commands (`info`, `init-config`), and `list` with `--only` | every tool |
 | `defaults`, `settings`, `values` | The shared settings, config files, and reading numbers safely | every tool |
 | `standin` | Stand-in programs for tests, on every system | the tests |
+| `untouched` | A check that a run left its input files unchanged | the tests |
 
-`gear.py` and `history.py` use the standard library only, so the AstroProc window can load them on their
+`gear.py`, `site.py`, `history.py` and `runsettings.py` use the standard library only, so the AstroProc window can load them on their
 own, outside the package.
 
 ## Adding a file format

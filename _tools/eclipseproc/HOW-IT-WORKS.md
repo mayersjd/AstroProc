@@ -134,9 +134,8 @@ fits are off by up to 8 % in radius and 8.7 px across the arc, fits held to the 
 1.5 px [[34](#ref-eclipseproc-moon_radius_check)]. Along the arc the centre stays less certain, and a prominence
 can pull it by a few pixels. Neighbouring frames of a run share the mount's pointing to within a pixel or
 two, so the run's drift places such a frame. The test offsets three frames of a run by 8 to 30 px, and
-the drift places them within 0.5 px of the truth [[34](#ref-eclipseproc-moon_radius_check)]. The old check, a
-radius within 15 % of the size the gear file predicts, allowed for a focal length that is only roughly
-known, but not for a fit that finds the wrong circle.
+the drift places them within 0.5 px of the truth [[34](#ref-eclipseproc-moon_radius_check)]. The alternative, a radius within 15 % of the size the gear file
+predicts, allows for a focal length that is only roughly known, but not for a fit that finds the wrong circle.
 
 Each frame's Moon centre is then refined at the frame's own resolution, before the frames are placed
 and stacked (`hdr.moon_refine`) [[35](#ref-eclipseproc-hdr-refine_moon_centre)]. Around the limb, in 120 sectors of
@@ -205,8 +204,7 @@ second and third contact, which supply the prominences and the innermost corona.
 frames span only part of totality, the fitted speed is the least certain part of the track, and its
 error grows with the time to the frames placed by it. The test fits trusted frames over 20 s with
 0.3 px of noise: 100 s away the fitted track is off by 1.5 px, the track at the true speed by under half
-that [[45](#ref-eclipseproc-align_track_check-check_track_speed)]. The Moon's limb fits themselves are within 0.1 px of the synthetic scene's truth, and the
-HDR test now checks every frame's placement against the true geometry: median under 0.5 px, none over
+that [[45](#ref-eclipseproc-align_track_check-check_track_speed)]. The Moon's limb fits themselves are within 0.1 px of the synthetic scene's truth, and the HDR test checks every frame's placement against the true geometry: median under 0.5 px, none over
 2.5 px [[46](#ref-eclipseproc-hdr_check-2)]. The alternative, `fit`, needs no site, and is what runs without one.
 
 **Why.** In log brightness, a different exposure only adds a constant, and the ECC criterion ignores
@@ -333,11 +331,11 @@ out one by one, scattered as clipping leaves them, hardly shift the window's cen
 is still measured. In the test, a clean run next to its moving Moon read 2.2 times its noise model at
 the Moon's edge when lopsided windows were counted, and 1.0 without them
 [[68](#ref-eclipseproc-noisy_run_check-moving_moon)].
-**Why.** On a real set, a 0.8 s run in its hand-over band was four times noisier at the pixel scale than
-predicted, and its speckle showed above the limb in the enhanced look. The test leaves out 6 % of a long
+**Why.** Speckle that the noise model doesn't know about gets too much weight in the merge, and the enhanced look
+then shows it above the limb. The test leaves out 6 % of a long
 run's frames pixel by pixel where they compress: the merged corona there drops from 0.40 % to 0.32 %
-pixel noise, below the 0.34 % of the short run alone, and a run whose frames are all kept is merged as
-before. The sample eclipse's results are unchanged.
+pixel noise, below the 0.34 % of the short run alone, and a run whose frames are all kept is merged the
+same either way.
 
 The test eclipse has drift, field rotation and a moving Moon. Its 8-run ladder has ±12 % shutter errors,
 ±15 % haze from frame to frame, and haze gradients across the sky up to 8 %. One run's response
@@ -479,8 +477,7 @@ test puts the same image circle off the Sun: halfway into the fade, the circle's
 
 ### The black Moon's size
 
-By default the black Moon is drawn as at mid-totality. The Moon looks about 5 % larger than the Sun,
-so a band above the solar limb stays hidden, with the bases of the prominences. The frames near second
+By default the black Moon is drawn as at mid-totality. The Moon looks a few percent larger than the Sun, so a band above the solar limb stays hidden, with the bases of the prominences. The frames near second
 and third contact record part of that band, each on its own side. With `hdr.moon_disk` `sun`, the black
 disk goes down to where the stack's good data stops in each direction, but never below the solar limb;
 `prominences` does the same only in the directions of a prominence [[97](#ref-eclipseproc-render-disk_radius)]. The Sun's radius is the
@@ -652,7 +649,8 @@ the eclipse, the clock is within 0.1 s and the angle within 0.1°, and the time-
 **Short lenses.** On a small disc, tens of pixels across, each step is made to fit it. The Moon's
 outline needs fewer edge points, in proportion to the disc. The fits blur the disc by at most a tenth of
 its radius. The clock's refinement and the camera's drift are kept only when each is at least twice its
-standard error: a small disc's Moon fits scatter by tens of seconds of the Moon's motion. The composites
+standard error, and the clock is refined only from 5 or more phases with a Moon fit: a small disc's Moon fits
+scatter by tens of seconds of the Moon's motion. The composites
 draw a small disc at most 2.5 times its size, instead of `composite.disk_radius_px`
 [[134](#ref-eclipseproc-small-discs)]. With the Sun 60 px across, the test keeps the clock within 3 s and finds the
 camera's angle within 1.5° from the phases that show their Moon [[134](#ref-eclipseproc-small-discs)].

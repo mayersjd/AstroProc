@@ -48,8 +48,7 @@ already holds files is refused: nothing is overwritten.
 
 `--camera`, `--optic` and `--accessory` (a reducer or Barlow; repeat it for more) name parts as in a
 gear file. They come from `--gear FILE` if you give one (your own `astro_gear.json`, say) and otherwise
-from the built-in list that AstroProc's Gear tab offers (about 190 cameras and 80 telescopes and
-lenses). The image scale, field and aperture follow from them.
+from the built-in list that AstroProc's Gear tab offers (about 190 cameras and 100 telescopes and lenses). The image scale, field and aperture follow from them.
 
 - **Astronomy cameras** write 16-bit FITS with the headers NINA, SharpCap and ASIAIR write
   (`IMAGETYP`, `EXPTIME`, `GAIN`, `OFFSET`, `DATE-OBS`, `INSTRUME`, `TELESCOP`, `FOCALLEN`, `XPIXSZ`,

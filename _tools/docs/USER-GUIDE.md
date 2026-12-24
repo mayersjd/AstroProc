@@ -7,7 +7,7 @@ tool's guide shows how.
 **Before you start:** install AstroProc and let it set up its tools, as [Install](INSTALL.md)
 says. The words this guide uses are explained in the [glossary](GLOSSARY.md).
 
-You can read this guide, and every other, inside AstroProc: press F1 for the **Help** tab.
+You can read this guide, and every other, inside AstroProc: choose **Help ▸ User guide**, or press F1.
 
 ## 1. Try the sample library
 
@@ -18,14 +18,20 @@ answer, so you can see whether a tool did its job. None of it is a real photo [[
 The sample isn't stored as photos: a script makes them, the same every time, the first time they're
 needed, which takes a few seconds for each target.
 
-**In the window:** open the **Help** tab and press **Take the tour**. Its last step, **Try it on the
+**In the window:** choose **Help ▸ Take the tour**. Its last step, **Try it on the
 sample library**, makes the sample's nebula in AstroProc's own folder and runs Deep-sky processing
 on it, with the sample's own gear and site. Your library, gear and site are not touched [[2](#ref-astrogui-tour-2)]. When the
 run ends, the **Results** tab shows what it made.
 
-**Another tool on the sample:** in the `_tools` folder, `python sample_data/run_samples.py --only lunarproc`
-(or another tool's name) makes the frames that tool uses in `_tools/sample_data/library` and runs it;
-`python sample_data/make_sample_data.py` makes every target. Then you can also pick the tool on the left,
+**Another tool on the sample:** in the `_tools` folder, run
+
+| System | Command |
+|---|---|
+| Windows | `deepskyproc\.venv\Scripts\python.exe sample_data\run_samples.py --only lunarproc` |
+| macOS and Linux | `deepskyproc/.venv/bin/python sample_data/run_samples.py --only lunarproc` |
+
+with the name of any tool. It makes the frames that tool uses in `_tools/sample_data/library` and runs the tool on
+them. Without `--only`, it does so for every tool. Once the frames are there, you can also pick the tool on the left,
 press **Browse…** next to **Folder** on the **Run** tab, choose `_tools/sample_data/library`, and press
 **Run now**.
 The sample's cameras are not in your gear, so the tool may pause at its gear check and say so.
@@ -62,9 +68,10 @@ and the optics added.
 differently before your own nights meet it. Run the sample once before you update, then once after
 with `--compare`, in the `_tools` folder:
 
-```
-python sample_data/run_samples.py --compare
-```
+| System | Command |
+|---|---|
+| Windows | `deepskyproc\.venv\Scripts\python.exe sample_data\run_samples.py --compare` |
+| macOS and Linux | `deepskyproc/.venv/bin/python sample_data/run_samples.py --compare` |
 
 Each tool's new run is compared with its last run from before: the pictures whose pixels moved, the
 numbers in the reports and tables that moved (a star size, a frame count), and the files that are new
@@ -87,7 +94,7 @@ it can be organised your way, as long as the folder names tell the tools what is
 [Library folders](LIBRARY.md) gives each tool's rules, with examples, and where to keep darks, flats
 and bias frames.
 
-To choose it, press **AstroProc settings…** at the top of the window, and pick the folder under
+To choose it, choose **File ▸ AstroProc settings…**, and pick the folder under
 *Photo library*. AstroProc asks for it on its first start. Nothing is copied or moved.
 
 Photos still on a camera card or in a download folder? **Add photos…** in the Run tab copies them into
@@ -266,7 +273,7 @@ A **warning** in the log is not an error: the picture is still written.
 
 ## 7. If something goes wrong
 
-Press **Check setup** at the top of the window. It checks the tools, ASTAP (the optional plate
+Choose **Tools ▸ Check setup**. It checks the tools, ASTAP (the optional plate
 solver), the free disk space, your gear and site files and the online services, and says how to fix
 each problem. [Troubleshooting](TROUBLESHOOTING.md) explains the messages you are most likely to see,
 and how to send a bug report.

@@ -435,7 +435,7 @@ grades centre on one [[98](#ref-astrocore-test_lucky-test_pool_and_saving)]. A s
 exposure scaled up is noisier: at equal weights, a capture at a quarter of the light could add more noise than it
 takes away. Inverse-variance weights give the mean with the least noise [[99](#ref-taylor1997)]. Leaving such a
 capture out is the alternative, but it holds moments of good seeing too. The test pools a capture
-with one at a quarter of its exposure: both are used, and the noise stays within 15 % of the better one's
+with one at half its exposure: both are used, and the noise stays within 15 % of the better one's
 alone [[97](#ref-astrocore-stack-pool_weights)].
 
 ### Across image scales

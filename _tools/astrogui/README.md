@@ -279,8 +279,7 @@ How the planner works is in [the planner's guide](../astroplan/README.md).
 Your gear, in one file every tool reads [[18](#ref-astrogui-gearlib)]:
 
 - **Cameras, Optics, Accessories, Filters and Mounts:** pick a model from the built-in list and press
-  **Add**, or **Add custom** and type the numbers in. The list holds 193 cameras, 78 telescopes and
-  lenses, 37 accessories, 23 filters and 25 mounts, each with the page its numbers came from [[19](#ref-astrocore-gear_db)].
+  **Add**, or **Add custom** and type the numbers in. The list holds 193 cameras, 101 telescopes and lenses, 37 accessories, 23 filters and 25 mounts, each with the page its numbers came from [[19](#ref-astrocore-gear_db)].
   Editing a built-in entry's numbers makes them yours.
   **Duplicate** copies the selected entry so you can change its details without editing the original.
 - **Filters** take a pass band and an optical density or transmission; a line under the form says what
@@ -426,7 +425,7 @@ when either is set. **Open AstroProc's data folder** opens the folder containing
 
 The title bar shows the version of the whole suite. A release is a plain number, such as 1.5.0. A copy with
 later changes, from `git pull`, says 1.5.0+dev.
-**About AstroProc**, in the menu beside **Help**, shows it too, with the version of each part (the window, the
+**About AstroProc**, in the **Help** menu, shows it too, with the version of each part (the window, the
 shared code and each tool), the licence, and links to the guides.
 
 ## Keyboard

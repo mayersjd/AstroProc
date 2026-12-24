@@ -375,8 +375,7 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 - **Deep-sky sizes** are the full extent in the catalogue, not the bright part; M 42 is listed at 90′.
 - **Faint asteroids:** those fainter than absolute magnitude 11 aren't in the sky list, even during a
   close pass. `plan --target` works for any of them through Horizons.
-- **The weather** isn't known: clouds aren't in the plan. Trees and houses are, once you give the site a
-  horizon profile (below); without one the horizon is flat.
+- **The weather** isn't known: clouds aren't in the plan. Trees and houses are, once you give the site a [horizon profile](#your-horizon); without one the horizon is flat.
 - **The planets' maps** in the framing preview show the right size, phase and face, but not tonight's
   weather or spots.
 - **The sky images** are survey pictures for framing, not for measuring. They need the internet the
