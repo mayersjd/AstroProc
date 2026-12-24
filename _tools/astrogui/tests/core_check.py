@@ -221,6 +221,12 @@ class _Stand:
 runner.AWAKE = _Stand
 
 
+# ---------------------------------------------------------------- ids
+many = [jobs.Job(tool="fakeproc").id for _ in range(3000)]          # (four random digits gave dozens of pairs here)
+check(len(set(many)) == len(many), f"runs made in the same second have ids of their own ({len(many) - len(set(many))} pairs)")
+check(jobs.Job.from_dict({"tool": "fakeproc", "id": "20260101-120000-1a2b"}).id == "20260101-120000-1a2b",
+      "a saved run keeps the shorter id it was made with")
+
 # ---------------------------------------------------------------- running
 def run(job, tool):
     events, texts = [], []

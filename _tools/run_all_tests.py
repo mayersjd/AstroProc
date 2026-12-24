@@ -282,6 +282,14 @@ def skips_in(text: str) -> list[str]:
     return out
 
 
+def failure_lines(text: str, last: int = 25) -> list[str]:
+    """What to print of a failed step: the end of its output, and before that every earlier line that says which
+    check failed ('FAIL what', pytest's 'FAILED file::test'), which a long script leaves far behind (#1111)."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    early = [ln for ln in lines[:-last] if re.match(r"\s*(FAIL\s|FAILED \S+::)", ln)]
+    return early + (["..."] if early else []) + lines[-last:]
+
+
 def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict) -> tuple[int, str, float]:
     t0 = time.time()
     with open(log, "a", encoding="utf-8", errors="replace") as fh:
@@ -294,7 +302,16 @@ def run_step(py: list[str], args: list[str], cwd: Path, log: Path, env: dict) ->
     return p.returncode, p.stdout, time.time() - t0
 
 
+def _print_anything() -> None:
+    """Characters the output can't show (a file or pipe on Windows is cp1252) are printed as '?': a failed
+    check's text must not stop the run (#1116)."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _print_anything()
     args = _parse(argv)
     only = {s.strip().lower() for s in args.only.split(",") if s.strip()}
     unknown = only - {s[0] for s in SUITES}
@@ -395,7 +412,8 @@ def _pytest_ready(py: list, where: str, args, env: dict) -> bool:
 
 def _run_one(name: str, label: str, py: list, step_args, folder: Path, log: Path, env: dict) -> tuple:
     """One step run and said: (suite, step, status, detail, seconds). A step that passed but
-    skipped part of its checks is INCOMPLETE; a failure prints the end of its output."""
+    skipped part of its checks is INCOMPLETE; a failure prints what failed and
+    the end of its output."""
     live = sys.stdout.isatty()
     if live:
         print(f"   {label:<24} running ...", end="", flush=True)
@@ -405,8 +423,7 @@ def _run_one(name: str, label: str, py: list, step_args, folder: Path, log: Path
     detail = summary_line(out) if not skipped else "skipped: " + "; ".join(skipped)
     print(f"{chr(13) if live else ''}   {label:<24} {status} in {secs:.0f} s: {detail}")
     if code != 0:
-        tail = [ln for ln in out.splitlines() if ln.strip()][-25:]
-        print("      " + "\n      ".join(tail))
+        print("      " + "\n      ".join(failure_lines(out)))
     return name, label, status, detail, secs
 
 

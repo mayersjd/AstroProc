@@ -73,12 +73,21 @@ def disc_blur(lum, mask, planet=None, phase_deg=None):
     planet's own fading towards its limb. Where that model doesn't hold, from the brightness across the
     limb, which counts the fading as blur and reads no more than about 6 px: Saturn (rings), Venus and
     Mercury and a phase above BLUR_MAX_PHASE (a terminator), a flat disc (overexposed) and an unnamed
-    planet."""
+    planet. This is the finish's own measure, which the references were fitted with: a Gaussian that follows
+    the blur's wings too. seeing_sigma gives the blur itself."""
     if planet in ephem.POLAR_RATIO and planet not in NO_DISC_FIT and (phase_deg or 0.0) <= BLUR_MAX_PHASE:
         fit = gearcheck.fit_disc(lum, ephem.POLAR_RATIO[planet])
         if fit is not None and fit["limb_k"] >= FLAT_DISC_K:
             return float(fit["blur_sigma_px"]), "disc"
     return estimate_psf_sigma(lum, mask), "limb"
+
+
+def seeing_sigma(lum, planet) -> float | None:
+    """The blur's width as a star would show it (px; the Gaussian sigma as wide at half the peak), from a disc
+    blurred by a star's real shape, with its wings (gearcheck.fit_disc). disc_blur reads about 1.4 times more.
+    None when the disc can't be fitted."""
+    fit = gearcheck.fit_disc(lum, ephem.POLAR_RATIO[planet], wings=True)
+    return None if fit is None else float(fit["blur_sigma_px"])
 
 
 def geometry(lum, mask, scale=1.0, planet=None, phase_deg=None, blur=None):
@@ -793,6 +802,9 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
     psf, sig, sd, inner = geo["psf"], geo["sigma"], geo["sd"], geo["inner"]
     report["psf_sigma_px"] = round(psf, 2) if psf else None
     report["psf_from"] = geo["blur_from"] if psf else None
+    if geo["blur_from"] == "disc" and params is None:
+        seeing = seeing_sigma(lum, planet)
+        report["seeing_sigma_px"] = None if seeing is None else round(seeing, 2)
     report["disc_px"] = round(geo["diameter"], 1)
     (black, chroma_ratio, clipped, cut, faithful_sharpen, flat_top, k, nlum, sharpening, strength, wl) = _sharpening_plan(
             color, core, faithful_style, geo, img, inner, lossy, lum, noise, par, pc, psf, ref, report,
