@@ -6,7 +6,7 @@ camera turned 1.5 degrees and shifted, its Moon 9 px from where the HDR's stood.
   * the photograph whose ring has the best size is chosen, for each contact, and none when there is no ring;
   * laid on the picture's grid, the bead is at its true angle within 0.3 degrees and 1 px of the Moon's edge;
   * away from the bead the corona is the finished natural look's;
-  * the Moon is black there, with no second edge, and the glare falls off with no visible step.
+  * the Moon is black there, with no second edge, and the glare falls off with no visible step and no even disc.
 
 Run from the eclipseproc folder:  python tests/diamond_check.py
 """
@@ -105,6 +105,9 @@ def main() -> int:
     p = (bx + s * math.cos(ANGLE), by + s * math.sin(ANGLE))
     v = cv2.remap(cv2.GaussianBlur(lum.astype(np.float32), (0, 0), 1.5), np.float32(p[0])[None], np.float32(p[1])[None], cv2.INTER_LINEAR)[0]
     check(np.abs(np.diff(v)).max() < 0.03, f"the glare falls off smoothly (largest step {np.abs(np.diff(v)).max():.3f} a pixel)")
+    fall = [float(np.interp(q * R, s, v)) for q in (0.3, 0.45, 0.6)]
+    check(all(a > b + 0.03 for a, b in zip(fall, fall[1:], strict=False)) and fall[0] < 0.9,
+          "the glare weakens all the way from the bead, no even disc (" + ", ".join(f"{q:.2f}" for q in fall) + ")")
     print("diamond ring: " + (f"{BAD} FAILED" if BAD else "all passed"))
     return 1 if BAD else 0
 

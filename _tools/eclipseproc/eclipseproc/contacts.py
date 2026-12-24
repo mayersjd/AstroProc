@@ -88,6 +88,9 @@ GLARE_ON_MOON = (0.45, 0.9)  # a contact photograph's glare shows on the Moon fr
 GLARE_REACH = (0.03, 0.6)   # ...and only this far from the bead: full to the first, gone at the second (Moon radii)
 
 
+KEEP_FALL = (0.15, 1.5)      # where the glare is held back, how it weakens from the bead: 1 / (1 + distance / the first)^the second
+
+
 def _glare_fall(extra: np.ndarray, good: np.ndarray, d: np.ndarray, r_moon: float) -> np.ndarray:
     """The glare at every pixel, from the light a contact photograph has over the corona (extra, where good): its
     median at each distance d from the bead in each colour, smoothed, and a power of the distance beyond the last."""
@@ -118,8 +121,9 @@ def contact_look(fr, hdr, hv, lw, cov, w, st, moon, tone_r, keep=None) -> np.nda
     has round there, so that the two meet without a step. The Moon is black except near a bead, where the glare on
     it is bright in the picture; it fades out with the distance from the bead, or a large ring's would hide the Moon.
 
-    keep: (a, b) in Moon radii, to fade the glare on the corona too, from all of it a from the bead to none at b. A
-    large ring's glare is brighter than the corona everywhere, which is how it was, but hides it."""
+    keep: (a, b) in Moon radii, to hold the glare back: it weakens with the distance from the bead (KEEP_FALL), and
+    on the corona it fades out from a to none at b. A large ring's glare is brighter than the corona everywhere,
+    which is how it was, but it hides the corona, and brighter than white it shows as an even disc."""
     H, W = lw.shape
     white = (rd._smooth01((lw - 0.8) / 0.15) * cov).astype(np.float32)
     fr = fr + white[..., None] * (np.maximum(fr, 50.0 * st["hdr_max"]) - fr)
@@ -147,9 +151,11 @@ def contact_look(fr, hdr, hv, lw, cov, w, st, moon, tone_r, keep=None) -> np.nda
     good = (w > 0.5) & hv & (white < 0.01) & (past > 0.99) & (hdr[..., 0] < 1.25 * hdr[..., 1])
     glare = _glare_fall(fr - hdr, good, np.hypot(xx - bx, yy - by), mr)
     if keep is not None:
-        near = 1 - rd._smooth01((np.hypot(xx - bx, yy - by) / mr - keep[0]) / (keep[1] - keep[0]))
-        near = np.where(past > 0, near, 1.0)[..., None]
-        fr = np.where(hv[..., None], hdr + (fr - hdr) * near, fr * near)
+        dist = np.hypot(xx - bx, yy - by) / mr
+        near = np.where(past > 0, 1 - rd._smooth01((dist - keep[0]) / (keep[1] - keep[0])), 1.0)
+        near = (near * (1 + dist / KEEP_FALL[0]) ** -KEEP_FALL[1]).astype(np.float32)[..., None]
+        under = hdr * (hv * past)[..., None]                 # no corona on the Moon
+        fr = under + (fr - under) * np.maximum(near, white[..., None])
         glare = glare * near
     out = w[..., None] * fr + ((1 - w) * past)[..., None] * (hdr + glare)
     y = rd.apply_natural(np.maximum(out, 0), st["params"], tone_r)
