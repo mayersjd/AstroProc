@@ -35,6 +35,7 @@ import numpy as np
 
 from astrocore import disks
 from astrocore import cvfiles
+from astrocore.phaseshift import phase_correlate
 from . import imaging as im
 from .composite import COLOURS, _cam_time
 from astrocore.events import Reporter
@@ -213,7 +214,7 @@ def _stack_ring(win: list[dict], cal, full: bool, half: int) -> tuple[np.ndarray
             ref_sm = (sm * winh, winh, x["level"])
             dx = dy = 0.0
         else:
-            (dx, dy), resp = cv2.phaseCorrelate(ref_sm[0], (sm * ref_sm[1]).astype(np.float32))
+            (dx, dy), resp = phase_correlate(ref_sm[0], (sm * ref_sm[1]).astype(np.float32))
             if resp < 0.05 or math.hypot(dx, dy) > 0.05 * half:
                 dx = dy = 0.0
         k = float(np.clip(x["level"] / ref_sm[2], 0.2, 5.0))           # haze between frames
