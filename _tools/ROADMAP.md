@@ -39,8 +39,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## The whole suite
 
-- **a check that the roadmap is kept up** (#1137). CI fails a pull request that closes an issue still
-  listed here.
 - **a printable quick start** (#138). The user guide with pictures of the window, a check that the docs
   site prints well, and the site's font size.
 - **idea (tier 2, effort M): a Python interface for scripts.** A documented entry point over the
