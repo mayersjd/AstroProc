@@ -1,5 +1,6 @@
 numpy>=1.24
 opencv-python-headless>=4.8
+pillow>=10.0      # the time-lapse's animated GIF
 scipy>=1.10
 rawpy>=0.19
 exifread>=3.0

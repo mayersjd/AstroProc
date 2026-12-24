@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.20.1
+
+- Asks for astrocore 1.47.0 or newer: it uses parts that older versions don't have, and stopped with an import error or refused a setting with one of those (#1148). Results are unchanged.
+
 ## 1.20.0
 
 - `finish.stretch_method` (#206, astrocore): `ghs` or `arcsinh` next to the default `natural`, with `finish.ghs_b`, `finish.ghs_lp` and `finish.ghs_hp` for GHS. The README's settings table lists them. Results are unchanged unless `finish.stretch_method` is set.

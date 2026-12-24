@@ -30,6 +30,7 @@ from pathlib import Path
 
 from . import __version__
 from astrocore import clitools
+from astrocore.lucky import captures
 from .config import describe_settings, load_config, write_default_config
 from .events import TOOL, Reporter
 
@@ -49,7 +50,7 @@ def tool_info() -> dict:
                        "RegiStax result (a filter fitted to such results, limited by the measured noise). Optional AutoStakkert hand-off. The gear comes from the "
                        "shared gear file (Gear tab) and is checked against each capture: camera model, and the "
                        "planet's measured size against the setup's image scale (pauses when they disagree).",
-        "requires": ["astrocore >= 1.48.1 (next to planetproc in _tools)"],
+        "requires": ["astrocore >= 1.48.3 (next to planetproc in _tools)"],
         "input": {"kind": "folder",
                   "contains": "folders named after a planet (Jupiter, Saturn, Mars ...) holding planetary-camera "
                               "SER/AVI videos, phone or camera videos (MP4, MOV) or image bursts (JPG, PNG, TIF), "
@@ -437,7 +438,7 @@ def _cmd_list(args, cfg, rep: Reporter) -> int:
     cat = _list_catalog(cfg, root, rep)
     items = _list_items(cat)
     if not items:                                         # say why the list is empty, as scan does (#121)
-        rep.warning(_nothing_found(root, cfg))
+        rep.warning(_nothing_found(root, cfg) + captures.unreadable_note(cat))
     if rep.json_mode:
         rep.emit("items", root=str(root), items=items)
     else:
@@ -568,7 +569,7 @@ def _scan_stage(args, cfg, rep: Reporter, ctx: dict, outputs: dict):
     cat = pipeline.stage_scan(cfg, rep, only)
     outputs["scan"] = {"catalog_csv": str(out_root / "catalog.csv"), "catalog_json": str(out_root / "catalog.json")}
     if not cat["captures"]:
-        rep.warning(_nothing_found(root, cfg))
+        rep.warning(_nothing_found(root, cfg) + captures.unreadable_note(cat))
         rep.run_done("nothing", outputs)
         return cat, EXIT_NOTHING
     # gear check against the captures' headers (camera model, EXIF lens), for the captures to do

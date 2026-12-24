@@ -1,5 +1,10 @@
 # planetproc changelog
 
+## 1.18.5
+
+- Asks for astrocore 1.48.1 or newer: it uses parts that older versions don't have, and stopped with an import error or refused a setting with one of those (#1148). Results are unchanged.
+- **Fix** ([#1150](https://github.com/mayersjd/AstroProc/issues/1150)): bursts of camera raw photos (CR2, NEF, ARW, DNG and others) become captures. `rawpy`, which reads them, wasn't among the packages setup installs, so every raw file was ignored and the run said that no planet was found. Run setup again after the update. **Results change:** raw bursts that were left out are now processed; run again from `scan`.
+
 ## 1.18.4
 
 - Placing a hand-made result on its stack (`planetproc fit`) now pads to an even length before cv2.phaseCorrelate (astrocore's `phaseshift.phase_correlate`), which is half a pixel off along an axis whose padded length is odd (#1077).

@@ -1,5 +1,9 @@
 # lunarproc changelog
 
+## 0.10.2
+
+- Asks for astrocore 1.45.0 or newer: it uses parts that older versions don't have, and stopped with an import error or refused a setting with one of those (#1148). Results are unchanged.
+
 ## 0.10.1
 
 - The earthshine frames' placement now pads to an even length before cv2.phaseCorrelate (astrocore's `phaseshift.phase_correlate`), which is half a pixel off along an axis whose padded length is odd (#1077).

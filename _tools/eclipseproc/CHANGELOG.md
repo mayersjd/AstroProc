@@ -2,6 +2,11 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.23.2
+
+- **Fix** ([#1142](https://github.com/mayersjd/AstroProc/issues/1142)): with a short lens the HDR and timelapse stages find the Moon again. They looked for one of 1000 px, found it in no frame, skipped runs and every totality frame of the video, and wrote no earthshine picture. `summary.json`'s `plate_scale` has `moon_radius_px` again when the scale was measured on the Sun. **Results change:** solar eclipses whose Moon is under 80 px in radius: the HDR pictures and the timelapses. Run again from `inventory`.
+- Asks for astrocore 1.47.1 or newer: it uses parts that older versions don't have, and stopped with an import error or refused a setting with one of those (#1148). Results are unchanged.
+
 ## 1.23.1
 
 - The HDR stage no longer stops when one of its frames has no usable pixel next to the Moon (saturated all round it, say): that frame gives no view of the limb and the others find the Moon's direction (#966).
