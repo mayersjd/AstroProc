@@ -403,8 +403,12 @@ def _imread(p):
 
 
 def imwrite(path, img):
-    """Write a picture on any path: astrocore.cvfiles.imwrite."""
+    """Write a picture on any path: astrocore.cvfiles.imwrite. An 8- or 16-bit JPEG, PNG or TIFF whose name
+    doesn't say it is linear carries the sRGB profile (astrocore.colourprofile, #1229)."""
     _cvfiles.imwrite(path, img)
+    from .. import colourprofile
+    if colourprofile.wanted(path, getattr(img, "dtype", None)):
+        colourprofile.embed(path, grey=np.ndim(img) == 2 or np.shape(img)[-1] == 1)
 
 
 # --------------------------------------------------------------------------- metadata helpers

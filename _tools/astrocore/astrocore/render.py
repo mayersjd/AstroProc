@@ -41,6 +41,7 @@ def write_tiff16(path: Path, rgb01: np.ndarray, history: dict | None = None) -> 
     one the tool set with xmp.processing(), when there is one."""
     from . import cvfiles
     cvfiles.imwrite(path, _bgr(_to_int(rgb01, 65535, np.uint16)))
+    _profile(path, rgb01)
     _xmp.embed(path, history)
     return str(path)
 
@@ -52,8 +53,16 @@ def write_jpeg(path: Path, rgb01: np.ndarray, quality: int = 95, history: dict |
     from . import cvfiles
     cvfiles.imwrite(path, _bgr(_to_int(rgb01, 255, np.uint8)),
                     [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
+    _profile(path, rgb01)
     _xmp.embed(path, history)
     return str(path)
+
+
+def _profile(path, img: np.ndarray) -> None:
+    """The sRGB profile (astrocore.colourprofile), unless the file's name says it is linear."""
+    from . import colourprofile
+    if colourprofile.wanted(path):
+        colourprofile.embed(path, grey=np.ndim(img) == 2 or np.shape(img)[-1] == 1)
 
 
 def write_float(path: Path, rgb: np.ndarray) -> str:

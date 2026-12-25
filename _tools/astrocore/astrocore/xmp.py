@@ -330,39 +330,47 @@ def _tiff_ifd0(f):
 
 
 def embed_tiff(path, xmp: bytes) -> bool:
-    """Adds (or replaces) the XMLPacket tag of IFD0. The packet and a new IFD0 go at the end of the
-    file and the header points at the new IFD; everything else stays where it is."""
+    """Adds (or replaces) the XMLPacket tag of IFD0."""
+    return set_tiff_tag(path, TIFF_XMP_TAG, 1, xmp)
+
+
+def set_tiff_tag(path, tag: int, typ: int, data: bytes) -> bool:
+    """Adds (or replaces) a tag of IFD0 whose value is `data` (type BYTE or UNDEFINED). The data and a new IFD0
+    go at the end of the file and the header points at the new IFD; everything else stays where it is.
+    Also used for the colour profile (astrocore.colourprofile)."""
     with open(path, "r+b") as f:
         bo, _, entries, nxt = _tiff_ifd0(f)
         f.seek(0, 2)
         end = f.tell()
-        if end + len(xmp) + 12 * (len(entries) + 1) + 64 > 0xFFFFFFFF:
+        if end + len(data) + 12 * (len(entries) + 1) + 64 > 0xFFFFFFFF:
             return False
         pad = end % 2
         f.write(b"\0" * pad)
-        xmp_at = end + pad
-        f.write(xmp)
-        entries = [e for e in entries if e[0] != TIFF_XMP_TAG]
-        entries.append((TIFF_XMP_TAG, 1, len(xmp), struct.pack(bo + "I", xmp_at)))
+        data_at = end + pad
+        f.write(data)
+        entries = [e for e in entries if e[0] != tag]
+        raw = data.ljust(4, b"\0") if len(data) <= 4 else struct.pack(bo + "I", data_at)
+        entries.append((tag, typ, len(data), raw))
         entries.sort(key=lambda e: e[0])
         here = f.tell()
         pad = here % 2
         f.write(b"\0" * pad)
         ifd_at = here + pad
         f.write(struct.pack(bo + "H", len(entries)))
-        for tag, typ, count, raw in entries:
-            f.write(struct.pack(bo + "HHI", tag, typ, count) + raw)
+        for t, ty, count, rw in entries:
+            f.write(struct.pack(bo + "HHI", t, ty, count) + rw)
         f.write(struct.pack(bo + "I", nxt))
         f.seek(4)
         f.write(struct.pack(bo + "I", ifd_at))
     return True
 
 
-def _read_tiff(path) -> bytes | None:
+def read_tiff_tag(path, tag: int) -> bytes | None:
+    """The raw value of a tag of IFD0, or None."""
     with open(path, "rb") as f:
         bo, _, entries, _ = _tiff_ifd0(f)
-        for tag, typ, count, raw in entries:
-            if tag != TIFF_XMP_TAG:
+        for t, typ, count, raw in entries:
+            if t != tag:
                 continue
             size = _TYPE_SIZE.get(typ, 1) * count
             if size <= 4:
@@ -370,6 +378,10 @@ def _read_tiff(path) -> bytes | None:
             f.seek(struct.unpack(bo + "I", raw)[0])
             return f.read(size)
     return None
+
+
+def _read_tiff(path) -> bytes | None:
+    return read_tiff_tag(path, TIFF_XMP_TAG)
 
 
 # ============================================================================ the public calls
