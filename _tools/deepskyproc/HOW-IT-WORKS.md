@@ -358,7 +358,8 @@ nights that weren't dithered. Stars and the nebula move with the sky, so they ca
 A DSLR reads each sensor row with a small offset of its own. With `stack.deband_frames` on, each
 calibrated frame's rows are measured per colour, on the frame less its smooth sky, with the stars left
 out, in eighths of the row. The row-to-row part is taken away when it clearly exceeds the noise
-[[60](#ref-astrocore-stack-deband_rows)]. The test adds row offsets to a synthetic frame: the rows must spread less than 0.4 times as much
+[[60](#ref-astrocore-stack-deband_rows)]. A frame is measured once in a run: its offsets are kept for its later loads,
+in both passes and every band, and removed when the stacking ends. The test adds row offsets to a synthetic frame: the rows must spread less than 0.4 times as much
 afterwards, with the sky's level and gradient kept, and a clean frame must be left untouched
 [[61](#ref-astrocore-test_frame_deband-test_banding_removed)].
 
