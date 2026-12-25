@@ -36,7 +36,11 @@ in the section named.
    night (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
    *eclipseproc*).
 
-**2.0.0** comes after 1.6.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
+**1.7.0** comes after 1.6.0: an update button (#1280, *AstroProc*), truer colours and a filter preview, a better
+sample library, and the groundwork for 2.0.0. Its items are in the
+[1.7.0 milestone](https://github.com/mayersjd/AstroProc/milestone/3).
+
+**2.0.0** comes after 1.7.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
 *astrocore*). Its [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
@@ -66,6 +70,10 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   overwritten. A view of how much space each target, tool and run takes.
 - **ask (effort S): older runs archived**, after the view above. A zip saves space only when the originals are
   removed, and the tools never delete anything today.
+- **a sample library that says it is synthetic** (#1282), in the guides' pictures and captions, the Results tab
+  and the library's own folder; and **a brighter sample Jupiter** with natural contrast (#1281).
+- **capture advice that says when a target was low in the sky** (#1287). Low targets are dimmer, redder and
+  blurrier; neither the advice nor the session health report mentions the target's height today.
 - **Later, for finished features:**
   - Optics history: rows for the lucky-imaging tools (the stack's measured blur and seeing per capture)
     and eclipseproc; the session health findings and the capture advice in each row; the drift's
@@ -100,6 +108,11 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
   its interface can still change. A new dependency, so optional: installed only when asked for.
 - **a faster row-banding correction** (#1263), which runs each time a frame is loaded.
+- **more gear in the database** (#1283): filters in more sizes and from more makers, telescopes and Dobsonians,
+  smart telescopes, mounts and accessories. Every entry needs a source that shows its numbers.
+- **light curves for filters and cameras** (#1284): how much of each colour they pass or record, with the source of
+  each curve. The filter preview (#1285, *astroplan*) and star colours from the camera's own response (#1290,
+  *deepskyproc*) both need them.
 - **idea (tier 3, effort L): narrowband and mono cameras.** Filters are in the gear file and the Gear
   tab, and the LRGB combine exists (`astrocore.lucky.lrgb`). Missing: a channels stage (Ha, OIII, SII as
   mono stacks with their own calibration), palettes, and star colours restored from Gaia so the stars do
@@ -147,19 +160,21 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   options (stretch, saturation, sky level, star colour amount, noise) to a hand-processed picture of the
   same target, then finish new targets in that style, from statistics only: no generative recolouring, and
   the linear data stay untouched.
-- **idea (tier 2, effort M): known objects in your picture** (also cometproc). After a plate solve, label
+- **known objects in your picture** (#1291, also cometproc). After a plate solve, label
   known asteroids and comets (astroplan's JPL orbit lists, marked approximate), named stars, and more
   catalogues than NGC, IC and Messier (Sharpless, LDN, Barnard, Abell; each needs a licence check like
   OpenNGC's), written into `report.json` so AstroProc can show details on click.
+- **nights matched colour by colour** (#1286). Integrate brings each night to the reference with one brightness
+  factor, so a night shot through more air or haze leaves its redder colour in the combined picture.
 - **idea (tier 2, effort M): a mosaic mode of integrate**, beside its one-scale and inset modes across optics
   (`integrate.across_optics`): panels registered on their
   overlaps, brightness and gradients matched, seams blended at every scale, and the panels' flats checked for
   mismatch before blending. `astrocore.mosaic` registers panels, matches their brightness and blends them in
   several bands, for the Sun's and Moon's close-ups today. The mosaic planner is in *astroplan*.
 - **idea (tier 2, effort M): smart-telescope data (Seestar, DWARF and the like).** Registration already
-  allows field rotation, the finish crops to the depth-aware field, and FITS subs are read. Missing: gear
-  database entries for these instruments, their FITS header quirks, field-rotation edges checked on real
-  frames, and short-sub defaults. Needs a few real nights.
+  allows field rotation, the finish crops to the depth-aware field, and FITS subs are read. Missing:
+  their FITS header quirks, field-rotation edges checked on real
+  frames, and short-sub defaults. Needs a few real nights. Their gear entries come with #1283.
 - **idea (tier 2, effort M): projects and return reminders** (with astroplan and AstroProc). A small
   project file per target with a goal in hours; progress from what `_processed` holds; astroplan says
   when a target you started comes back into a good window. Hours per filter wait for the tools to read
@@ -172,11 +187,10 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   temperature is already scaled, and its dark current fitted to each light. Amp glow doesn't follow the
   dark current, so it needs a part of its own. Pairs with *cooling and sensor mode* in *astrocore*, which
   would choose a matching dark first.
-- **idea (tier 2, effort M): spectrophotometric colour (SPCC style).** Replace today's Gaia colour fit
-  with one that uses the camera's sensitivity curve and the filter's passband from the gear file (plus
-  an atmosphere term for low targets), so a narrow filter or a modified camera gets a true colour
-  balance. PixInsight SPCC and, since 1.4, Siril's. Needs sensitivity curves for the gear database
-  entries, with sources noted like the rest of it.
+- **spectrophotometric colour (SPCC style)** (#1290, also cometproc). A prototype comes first, and the item is
+  dropped if a target's colours with and without a light-pollution filter don't come closer together. A colour fit
+  that uses the camera's sensitivity curve and the filter's passband, so a narrow filter or a modified camera gets
+  a true colour balance. PixInsight SPCC and, since 1.4, Siril's. Needs the light curves (#1284, *astrocore*).
 - **idea (tier 2, effort M): gradient correction against a reference survey.** Fit the gradient against
   a survey image of the same field (hips2fits, which astroplan already uses), so an extended nebula
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with
@@ -238,12 +252,12 @@ serve as regression data for telling a comet from a star.
   and choose gain and frame count by trial against the known answer.
 - **idea (tier 2, effort M): Saturn's rings and the atmosphere's dispersion in the truth test**, the two parts of the
   faithful finish it hasn't checked (the limb fit with rings; the dispersion smear correction).
-- **idea (tier 2, effort M): show what's trustworthy.** In the index and report: the finest scale the data support for each
+- **show what's trustworthy** (#1292). In the index and report: the finest scale the data support for each
   result (the faithful finish's supported cut-off) and a map of where the noise wins, so "is this detail
   real?" has an answer on the page.
 - **idea (tier 2, effort S): the faithful finish as the default**, or both styles written side by side. It is
   marked experimental today; the README says what would settle it.
-- **idea (tier 2, effort S-M): moons and shadows labelled.** Jupiter's moons and their shadow transits from the ephemeris, as
+- **moons and shadows labelled** (#1293). Jupiter's moons and their shadow transits from the ephemeris, as
   an overlay; also a check of the image's orientation.
 - **idea (tier 2, effort M): derotation of the video frames before stacking,** so a long capture stacks
   without smear (and an alt-az mount's field rotation is removed the same way), not only a night's
@@ -307,6 +321,9 @@ captures only so far.
   highlights`, a view in the Planner tab): close pairs of the Moon and planets, oppositions, greatest
   elongations, bright comets, meteor peaks, each with "Plan this". Satellite passes need orbital
   elements from CelesTrak: optional, later.
+- **how a filter changes the target's colours** (#1285), in the framing view: the picture without and with the
+  filter, marked approximate because a survey picture has three colours and not a spectrum, beside the filter's
+  exact curve. Needs the light curves (#1284, *astrocore*).
 - **idea (tier 2, effort S-M): faint near-Earth asteroids on close passes** (from JPL's close-approach list), which the
   `catalogs.asteroid_max_h` cut leaves out of `sky` today; and comet magnitudes from recent observations
   instead of the published magnitude law.
@@ -331,9 +348,10 @@ captures only so far.
   OpenAI-compatible local server; nothing bundled, nothing sent online) only phrases them, answers "why"
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
-- **idea (tier 2, effort M): greying that depends on a setting.** A setting that does nothing because of another one stays
-  usable today: a tool's `info` doesn't say which settings depend on which. A `depends_on` in the
-  settings `info` reports would let the Settings tab grey the row with the reason.
+- **settings that say their range and what they depend on** (#1288). `info` gives neither today. The Settings tab
+  could then grey a row that does nothing because of another setting, with the reason, and the finishing view
+  needs the ranges for its sliders.
+- **an update button** (#1280) that updates a clone or a download, keeps your own files, and can go back.
 - **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for
   astrophotography, for every tool's results. The first version is for deep-sky and comets: tone and colour
   sliders over a half-size preview, made from the picture just before the stretch and not from a reduced stack,
@@ -357,11 +375,16 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **Python 3.11 as the oldest supported version** (#1267), for 2.0.0. Python 3.10 no longer gets fixes.
-- **idea (tier 2, effort M): a small test set from real data.** A few real frames (cropped eclipse raws,
-  a cropped planet SER, a handful of deep-sky subs), each checked against saved numbers (star size,
-  sharpness, background level) within a tolerance, so a change that passes the synthetic tests but hurts
-  real results shows. **ask:** which frames, and where they may be stored.
+- **Python 3.11 as the oldest supported version** (#1267), for 2.0.0. Python 3.10 no longer gets fixes. 1.6.0 says
+  that its support ends (#1294).
+- **the gear record's older keys taken out** (#1295), for 2.0.0: the copies beside `"groups"` in `gear.json`,
+  `session.json` and `report.json`. Earlier runs still open.
+- **runs compared within a tolerance** (#1289), which GPU stacking needs, and a check of real stacks whose photos
+  and numbers stay on your own computer.
+- **idea (tier 2, effort M): a small test set from real data that everyone can run**, after the private check above
+  (#1289). A few real frames (cropped eclipse raws, a cropped planet SER, a handful of deep-sky subs), each checked
+  against saved numbers, so a change that passes the synthetic tests but hurts real results shows. **ask:** which
+  frames, and where they may be stored.
 
 - **idea (tier 2, effort M): less memory for each stacking worker.** How many frames the deep-sky and comet
   stacks work on at once is set by the free memory, and each worker process holds sums of its own. Threads
