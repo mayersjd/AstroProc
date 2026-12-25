@@ -144,7 +144,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `manifest.csv` | One row per frame: its EXIF, measurements, class and notes. You can edit it. |
 | `summary.json` | Counts, the totality window, exposure runs and the image scale |
 | `gear.json`, `focal_lengths.csv` | The gear check and each frame's focal length |
-| `session_health.md`, `capture_advice.md` | Cloud and gaps during the session; exposure advice for next time |
+| `session_health.md`, `capture_advice.md` | Cloud and gaps during the session, in local time when the observing site is known, else on the camera's clock; exposure advice for next time |
 | `contact_sheets/` | Thumbnails of every frame, by class |
 | `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine. The earthshine pictures are made only when the Moon's surface shows in the longest exposures; the log says which |
 | `hdr/corona_enhanced_*.jpg` | The gentle enhanced look: the corona's fine structure brought out |
@@ -195,8 +195,9 @@ in the **Settings** tab [[21](#ref-eclipseproc-config)]:
 
 `--resolution half` makes the HDR stage faster and lighter, at half the resolution.
 
-For local times in a lunar eclipse's labels, with daylight saving, set `general.timezone` to a name
-such as `America/New_York`; without it the camera's own zone is used.
+The times on the pictures are local. The observing site's time zone is used when it has one, or set `general.timezone`
+to a name such as `America/New_York`. Without either, the zone nearest to the camera clock's time is taken, also a
+half-hour one near the site. Set it if the camera was on another zone's time.
 
 ## Time and memory
 
@@ -265,7 +266,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `general.site_height_m` | `0.0` | Observing site height above sea level, metres. |
 | `general.site_from_gps` | `"auto"` | Where the frames' own GPS (phones, cameras with GPS) is used: auto = when no site is set, and a warning when it is more than 25 km from the site that is set; prefer = the GPS wins over the settings' site; off = never. Choices: `"auto"`, `"prefer"`, `"off"`. |
 | `general.site_name` | `""` | Use this saved site (a name from AstroProc's Site tab) for the run, over the locked site and the GPS matching; empty = automatic (the locked site, else the saved site nearest the frames' GPS, else the first). |
-| `general.timezone` | `null` | Time zone of the site (IANA name, e.g. America/New_York) for the time labels, daylight saving included; empty = the camera clock's zone. |
+| `general.timezone` | `null` | Time zone of the site (IANA name, e.g. America/New_York) for the time labels, daylight saving included; empty = the zone nearest to the camera clock's time. |
 
 **`inventory`**
 
@@ -403,12 +404,14 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `timelapse.realtime_pad_s` | `60` | Realtime version: real time starts this many seconds before second contact and ends as long after third. |
 | `timelapse.step_hold_frames` | `3` | Stepping version: video frames each short stack is shown. |
 | `timelapse.step_dissolve_frames` | `3` | Stepping version: video frames dissolving into the next stack (0 = hard cut). |
-| `timelapse.frames_per_step` | `6` | Photographs stacked into each short stack (less noise, less detail in motion). |
+| `timelapse.frames_per_step` | `6` | How finely a burst of partial-phase photographs is cut into short stacks: a stack has at least half this many (more: less noise, fewer steps). In an annular eclipse, the most ring-of-fire frames in one stack. |
+| `timelapse.max_frames_per_step` | `25` | A short stack uses all the photographs taken during its step, up to this many. Fewer runs faster and is noisier. |
 | `timelapse.centre_stack_s` | `4.0` | Annular eclipse: ring-of-fire and contact frames taken within this many seconds are stacked together (the ring changes quickly near the contacts). |
 | `timelapse.lunar_model` | `true` | Lunar eclipse, smooth version: between the photographs, draw Earth's shadow where it was at each instant, from a model of the shadow fitted to the photographs (the frames are marked as rendered). Off: each photo is held and dissolves into the next. |
 | `timelapse.lunar_photo_hold` | `0.15` | Lunar eclipse, smooth version with the shadow model: each photograph is shown for this fraction of the time to its neighbours on either side, then the model's frames take over. |
 | `timelapse.lunar_dissolve` | `0.25` | Lunar eclipse, smooth version: each photo is held and dissolves into the next over this fraction of the time between them (1 = a continuous cross-fade). |
-| `timelapse.max_steps_per_burst` | `4` | A burst of partial-phase frames gives at most this many stacks. |
+| `timelapse.max_steps_per_burst` | `4` | A burst of partial-phase frames gives at most this many stacks, unless they would last longer than timelapse.max_step_s. |
+| `timelapse.max_step_s` | `30` | The longest time, in seconds, that a short stack of the partial phases covers. A longer burst, such as photographs taken at a steady pace, is cut into as many stacks as it takes. More: fewer steps and a faster run, but the Moon's edge blurs. |
 | `timelapse.burst_gap_s` | `30` | Frames further apart than this many seconds start a new burst. |
 | `timelapse.sun_radius` | `0.18` | The Sun's radius as a fraction of the video's height. |
 | `timelapse.corona_fade` | `"auto"` | Auto: the corona fades out where its data ends in each direction. Or a circle, [from, to] in Sun radii, e.g. [2.3, 2.9]. |
