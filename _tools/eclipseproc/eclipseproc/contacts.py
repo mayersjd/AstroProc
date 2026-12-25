@@ -88,6 +88,10 @@ GLARE_ON_MOON = (0.45, 0.9)  # a contact photograph's glare shows on the Moon fr
 GLARE_REACH = (0.03, 0.6)   # ...and only this far from the bead: full to the first, gone at the second (Moon radii)
 
 
+MOON_SNR = (15.0, 40.0)      # light on the Moon shows when, smoothed, it is this many times its noise: none below the first, all from
+                             # the other. (At 5 to 10 times it is real, but the picture's contrast there makes spots of the noise)
+PIXEL_SNR = (2.0, 6.0)       # ...and shown pixel by pixel, not smoothed, when it is this many times a single pixel's
+
 KEEP_FALL = (0.15, 1.5)      # where the glare is held back, how it weakens from the bead: 1 / (1 + distance / the first)^the second
 
 
@@ -127,6 +131,23 @@ def _glare_fall(extra: np.ndarray, good: np.ndarray, seen: np.ndarray, d: np.nda
     return out
 
 
+def _light_on_moon(fr: np.ndarray, on: np.ndarray, sig: float) -> tuple[np.ndarray, ...]:
+    """The light on the Moon in a contact photograph: smoothed over sig px from where it is dark and clear of its edge
+    and the beads (on), the share of that round each pixel, how far it is glare rather than noise (0..1), and how far
+    single pixels stand above their noise (0..1). A very short exposure is raised so much to the HDR's brightness that
+    its read noise alone is as bright as glare (#1195)."""
+    share = cv2.GaussianBlur(on, (0, 0), sig)[..., None]
+    smooth = cv2.GaussianBlur(fr * on, (0, 0), sig) / np.maximum(share, 1e-3)
+    lum, o = im.luminance(fr), on[..., 0] > 0
+    pair = o[:, 1:] & o[:, :-1]
+    if pair.sum() < 100:
+        return smooth, share, np.ones_like(share), np.ones_like(share)
+    noise = max(1.4826 * float(np.median(np.abs(np.diff(lum, axis=1)[pair]))) / math.sqrt(2), 1e-12)
+    snr = im.luminance(smooth)[..., None] / noise                    # of a pixel; smoothed, the noise is this much less:
+    glare = rd._smooth01((snr * 2 * math.sqrt(math.pi) * sig - MOON_SNR[0]) / (MOON_SNR[1] - MOON_SNR[0]))
+    return smooth, share, glare, rd._smooth01((snr - PIXEL_SNR[0]) / (PIXEL_SNR[1] - PIXEL_SNR[0]))
+
+
 def contact_look(fr, hdr, hv, lw, cov, w, st, moon, tone_r, keep=None) -> np.ndarray:
     """A contact photograph's picture: its beads, its glare and the corona, with no hard edges (#1014).
 
@@ -144,17 +165,19 @@ def contact_look(fr, hdr, hv, lw, cov, w, st, moon, tone_r, keep=None) -> np.nda
     mx, my, mr = moon
     yy, xx = np.indices((H, W), dtype=np.float32)
     past = np.clip(np.hypot(xx - mx, yy - my) - mr + 0.5, 0, 1)      # 0 on the Moon, 1 past its edge
-    # on the Moon only the photograph counts: the HDR's Moon stood elsewhere, and its corona would show as a crescent
-    w = np.where(hv & (past > 0), w, 1.0) * cov
+    # on the Moon only the photograph counts: the HDR's Moon stood elsewhere, and its corona would show as a crescent.
+    # (hdr_filled: also where the HDR's own Moon hid the corona and it was filled in)
+    own = np.where(st.get("hdr_filled", hv), w, 1.0)
+    w, fill = (1 - (1 - own) * past) * cov, past * (1 - own * cov)       # across the Moon's soft edge the two add up to 1
     dark = ((1 - past) * (1 - np.clip(white * 4, 0, 1)))[..., None]           # the glare on the Moon has no detail, only noise
     inner = np.clip((mr - np.hypot(xx - mx, yy - my) - 4) / 6, 0, 1)[..., None] * dark
     # (neither the bright limb nor the beads are mixed in)
     beads = cv2.dilate((white > 0.01).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     on = ((np.hypot(xx - mx, yy - my) < mr - 2) & ~beads).astype(np.float32)[..., None]
-    sig = max(2.5, 0.015 * mr)
-    share = cv2.GaussianBlur(on, (0, 0), sig)[..., None]
-    inner = inner * on * rd._smooth01(share / 0.5)
-    fr = fr + inner * (cv2.GaussianBlur(fr * on, (0, 0), sig) / np.maximum(share, 1e-3) - fr)
+    smooth, share, is_glare, clear = _light_on_moon(fr, on, max(2.5, 0.015 * mr))
+    inner = np.maximum(inner * on, (1 - clear) * dark) * rd._smooth01(share / 0.5)     # up to the edge where pixels are noisy
+    fr = fr + inner * (smooth - fr)
+    fr = fr * (1 - dark * (1 - is_glare) * rd._smooth01(share / 0.1))
     # the glare's fall with the distance from the bead, measured where the photograph is good (a prominence is no
     # glare), and carried on to where it is too faint
     bead = white > 0.5
@@ -171,7 +194,7 @@ def contact_look(fr, hdr, hv, lw, cov, w, st, moon, tone_r, keep=None) -> np.nda
         under = hdr * (hv * past)[..., None]                 # no corona on the Moon
         fr = under + (fr - under) * np.maximum(near, white[..., None])
         glare = glare * near
-    out = w[..., None] * fr + ((1 - w) * past)[..., None] * (hdr + glare)
+    out = w[..., None] * fr + fill[..., None] * (hdr + glare)
     y = rd.apply_natural(np.maximum(out, 0), st["params"], tone_r)
     y *= np.maximum(st["alpha"], white)[..., None]
     # (the brightest glare is one colour, clipped: by its luminance it would darken again towards the bead)

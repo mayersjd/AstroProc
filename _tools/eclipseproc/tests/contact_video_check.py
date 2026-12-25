@@ -9,6 +9,8 @@ saturated and whose faint end is lost in the dark, so the HDR has to fill in. Th
   * the edge of the saturated part is soft;
   * the Moon is black away from the bead, with no crescent of the HDR's corona on it, and the glare fades on it;
   * a small bead beside the red chromosphere: the corona on the far side keeps its own colour and brightness (#1194);
+  * a very short exposure, whose read noise is as bright as glare, with no bead: the Moon is black and its edge is
+    the corona's, with no specks (#1195);
   * a frame matched to the HDR on its glare takes the brightness of the frames next to it.
 
 Run from the eclipseproc folder:  python tests/contact_video_check.py
@@ -106,6 +108,27 @@ def red_limb_check(corona, hdr, hv, st, moon, tone_r, bead, past) -> None:
     check(abs(got.mean() / true.mean() - 1) < 0.05, f"...and it is {got.mean() / true.mean():.2f} as bright")
 
 
+def short_exposure_check(corona, hdr, hv, st, moon, tone_r, past) -> None:
+    """A photograph of 1/4000 s just after second contact (#1195): next to no light, and read noise that is a fifth of the
+    inner corona once it is raised to the HDR's brightness, on faint glare that is real. Between the HDR's Moon and this
+    one's, the HDR is filled in from the corona outside."""
+    rng = np.random.default_rng(6)
+    d = np.hypot(xx - moon[0] + 0.7 * R, yy - moon[1] + 0.7 * R)
+    scene = corona * past[..., None] + (0.8 * np.exp(-d / (0.5 * R)))[..., None]
+    fr = (scene + rng.normal(0, 1.8, scene.shape)).astype(np.float32)
+    lw = np.maximum(fr.mean(-1), 0) * 0.0004
+    hole = ~hv & (np.hypot(xx - W / 2, yy - H / 2) < 1.25 * R)
+    full = np.where(hole[..., None], corona, hdr).astype(np.float32)
+    state = {**st, "hdr_filled": hv | hole}
+    y = contacts.contact_look(fr, full, hv, lw.astype(np.float32), np.ones((H, W), np.float32), tl._smooth01((lw - 0.01) / 0.04),
+                              state, moon, tone_r) * 255
+    want = rd.apply_natural((corona * past[..., None]).astype(np.float32), st["params"], tone_r) * st["alpha"][..., None] * 255
+    face, edge = past == 0, (past > 0.99) & (np.hypot(xx - moon[0], yy - moon[1]) < moon[2] + 4)
+    check(y[face].max() < 1, f"a very short exposure: the Moon is black ({y[face].max():.1f} of 255 at most)")
+    off = np.abs(y - want)[edge]
+    check(np.percentile(off, 99) < 16, f"...and its edge has no specks (99 % within {np.percentile(off, 99):.0f} of 255)")
+
+
 def main() -> int:
     fade_check()
     band_check()
@@ -148,6 +171,7 @@ def main() -> int:
             check(step[edge].max() < 0.25, f"{name}: the saturated part's edge is soft on the Moon (largest step {step[edge].max():.2f})")
             check(lum[bead < 3].min() > 0.98, f"{name}: the bead is white")
     red_limb_check(corona, hdr, hv, st, moon, tone_r, bead, past)
+    short_exposure_check(corona, hdr, hv, st, moon, tone_r, past)
     t0 = dt.datetime(2024, 4, 8, 18, 40, tzinfo=dt.timezone.utc)
     items = [{"key": f"{kind[0]}{s}", "kind": kind, "t": t0 + dt.timedelta(seconds=s)} for kind, s in
              (("contact", -8), ("contact", -2), ("totality", 5), ("totality", 10), ("totality", 15))]
