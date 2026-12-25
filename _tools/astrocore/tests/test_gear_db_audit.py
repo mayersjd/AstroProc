@@ -38,3 +38,18 @@ def test_backfocus_is_positive_where_given():
         if "backfocus_mm" in a:
             assert a["backfocus_mm"] > 0, a["name"]
             assert a["kind"] in ("reducer", "flattener", "corrector"), a["name"]
+
+
+def test_focal_ratios_match_focal_length_and_aperture():
+    """A slip in one of the three numbers shows here (#1283)."""
+    for part, e in _entries():
+        if part == "optics":
+            ratio = e.get("f_ratio") or e.get("f_number")
+            assert abs(e["focal_mm"] / e["aperture_mm"] / ratio - 1) < 0.02, e["name"]
+
+
+def test_the_makers_asked_for_are_there():
+    names = [e["name"] for part, e in _entries() if part == "optics"]
+    for maker in ("Askar", "Takahashi", "Vixen", "Meade", "Sharpstar", "SVBONY"):
+        assert sum(n.startswith(maker + " ") for n in names) >= 5, maker
+    assert sum("Dobsonian" in n for n in names) >= 15
