@@ -102,13 +102,23 @@ ANSWERS = {
 }
 
 
+given_up = threading.Event()               # set once the check has stopped waiting for the slow answer
+
+
+class Server(http.server.ThreadingHTTPServer):
+    """Its threads end before the script does: one that is still writing as Python exits aborts it (#1356)."""
+
+    daemon_threads = False                 # server_close() then waits for them
+
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
     def do_GET(self):  # noqa: N802
         if self.path == "/slow":
-            time.sleep(2)
+            given_up.wait(10)
+            return                         # nobody is listening any more
         code, body = ANSWERS.get(self.path, (200, {"tag_name": "v1.6.0", "html_url": rel["url"]}))
         data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
         self.send_response(code)
@@ -116,7 +126,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+srv = Server(("127.0.0.1", 0), H)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_address[1]}"
 direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # not through this computer's proxy
@@ -127,8 +137,10 @@ for path, what in (("/draft", "a draft"), ("/pre", "a pre-release"), ("/garbled"
 t = time.monotonic()
 check(U.fetch(base + "/slow", timeout=0.5, opener=direct) is None and time.monotonic() - t < 1.8,
       "a slow answer: given up after the time limit")
+given_up.set()
 srv.shutdown()
 srv.server_close()
+check(not [t for t in threading.enumerate() if t is not threading.main_thread() and not t.daemon], "the server's threads have ended")
 check(U.fetch(base + "/newer", timeout=1, opener=direct) is None, "no server (no internet): no release, no error")
 
 print(f"\n{'ALL PASSED' if not fails else str(len(fails)) + ' FAILED'}")
