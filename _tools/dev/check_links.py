@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The docs' links to other websites, checked: which are gone, which moved, which couldn't be checked (#1233).
 
-    python dev/link_check.py                    # every Markdown page and docs/references/*.bib
-    python dev/link_check.py --summary          # also into the GitHub Actions run's summary
-    python dev/link_check.py --json links.json  # every address and its result
+    python dev/check_links.py                    # every Markdown page and docs/references/*.bib
+    python dev/check_links.py --summary          # also into the GitHub Actions run's summary
+    python dev/check_links.py --json links.json  # every address and its result
 
 The docs cite their sources, about 140 addresses outside this repository. The docs site's build checks the
 links between its own pages, and `refs.py --check` the pinned links to our code; this checks the rest. A
@@ -230,7 +230,7 @@ def report(links: dict[str, Link]) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
-                                 epilog="See the top of dev/link_check.py for the groups and what it leaves out.")
+                                 epilog="See the top of dev/check_links.py for the groups and what it leaves out.")
     ap.add_argument("--summary", action="store_true", help="also write the list into $GITHUB_STEP_SUMMARY")
     ap.add_argument("--json", help="write every address and its result here")
     ap.add_argument("--list", action="store_true", help="only list the addresses it would check")

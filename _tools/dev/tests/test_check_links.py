@@ -1,4 +1,4 @@
-"""dev/link_check.py (#1233): the docs' outside addresses collected, and each of the report's groups from a
+"""dev/check_links.py (#1233): the docs' outside addresses collected, and each of the report's groups from a
 stand-in server (never the real websites)."""
 import http.server
 import sys
@@ -11,7 +11,7 @@ import pytest
 
 DEV = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DEV))
-import link_check as L  # noqa: E402
+import check_links as L  # noqa: E402
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
