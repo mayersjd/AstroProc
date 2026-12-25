@@ -352,3 +352,53 @@ def write(path, img: np.ndarray, keywords: dict | None = None, sample_format: st
         fh.write(data)
     os.replace(tmp, path)
     return str(path)
+
+
+def add_keywords(path, keywords: dict, drop: tuple = ()) -> str:
+    """Keywords added to an XISF file whose image is one uncompressed attachment (as write() makes),
+    replacing those of the same names and the names in `drop`; the pixel data's bytes are kept as they are
+    (only where the header puts them may change)."""
+    path = Path(path)
+    root, _size = _xml(path)
+    for el in root.iter():                     # ElementTree keeps the namespace in tags; write a plain one
+        if el.tag.startswith("{"):
+            el.tag = _tag(el)
+    root.set("xmlns", NS)
+    im = _image(root, path)
+    loc = (im.get("location") or "").split(":")
+    if len(loc) != 3 or loc[0] != "attachment" or im.get("compression"):
+        raise ValueError(f"{path.name}: keywords can only be added to an uncompressed attached image")
+    pos, n = int(loc[1]), int(loc[2])
+    with open(path, "rb") as fh:
+        fh.seek(pos)
+        data = fh.read(n)
+    if len(data) != n:
+        raise ValueError(f"{path.name}: the image data is cut short")
+    names = {str(k).upper()[:8] for k in keywords} | {str(k).upper()[:8] for k in drop}
+    for el in [e for e in im if _tag(e) == "FITSKeyword" and (e.get("name") or "").strip().upper() in names]:
+        im.remove(el)
+    first_other = next((i for i, e in enumerate(im) if _tag(e) != "FITSKeyword"), len(im))
+    new = []
+    for k, v in keywords.items():
+        if v is None or (isinstance(v, float) and not math.isfinite(v)):
+            continue
+        el = ET.Element("FITSKeyword", {"name": str(k).upper()[:8], "value": _kw_value(v), "comment": ""})
+        new.append(el)
+    for i, el in enumerate(new):
+        im.insert(first_other + i, el)
+
+    def build(at: int) -> bytes:
+        im.set("location", f"attachment:{at}:{n}")
+        return b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode").encode("utf-8")
+
+    at = 16 + len(build(0)) + 20
+    at += -at % 4096
+    xml = build(at)
+    tmp = Path(str(path) + ".part")
+    with open(tmp, "wb") as fh:
+        fh.write(SIGNATURE + struct.pack("<II", len(xml), 0))
+        fh.write(xml)
+        fh.write(b"\0" * (at - 16 - len(xml)))
+        fh.write(data)
+    os.replace(tmp, path)
+    return str(path)

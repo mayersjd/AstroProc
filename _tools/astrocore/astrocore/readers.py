@@ -32,6 +32,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .folders import walk
+
 FITS_EXTS = {".fit", ".fits", ".fts"}
 XISF_EXTS = {".xisf"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".tif", ".tiff", ".png"}
@@ -485,7 +487,7 @@ def extract_video(path: Path, out_dir: Path, seconds_per_frame: float, reporter=
 def extract_videos(target: Path, out_base: Path, settings: dict, reporter=None) -> int:
     """Videos in a comet folder -> FITS frames under <output>/<comet>/_video_frames/<video>/."""
     n = 0
-    for dirpath, dirs, files in os.walk(target):
+    for dirpath, dirs, files in walk(target):
         dirs[:] = sorted(d for d in dirs if not d.startswith(("_", ".")))
         for f in sorted(files):
             if Path(f).suffix.lower() in VIDEO_EXTS:
@@ -534,7 +536,7 @@ def image_frames(folder: Path, found: list, limit: int | None, exclude: Path | N
     if found:
         return found
     out = []
-    for dirpath, dirs, files in os.walk(folder):
+    for dirpath, dirs, files in walk(folder):
         dirs[:] = sorted(d for d in dirs if not d.startswith(("_", ".")))
         for f in sorted(files):
             if Path(f).suffix.lower() in IMAGE_EXTS:
@@ -593,7 +595,7 @@ def fits_site(path: str) -> dict | None:
 
 
 def has_video(target: Path) -> bool:
-    for _dirpath, dirs, files in os.walk(target):
+    for _dirpath, dirs, files in walk(target):
         dirs[:] = [d for d in dirs if not d.startswith(("_", "."))]
         if any(Path(f).suffix.lower() in VIDEO_EXTS for f in files):
             return True

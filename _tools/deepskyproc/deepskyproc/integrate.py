@@ -34,6 +34,7 @@ Outputs in <library>\\_processed\\<object>\\combined\\<optics>\\:
 from __future__ import annotations
 
 import csv
+import json
 import math
 import time
 from collections import defaultdict
@@ -298,12 +299,25 @@ def _add_stacks(entries, ins, optics, ref, ref_cov, ref_e, ref_lum, ref_sat, ref
     return (acc.agree, acc.brightest, acc.covered, acc.den, acc.depth, acc.dominant, acc.num, skipped, used)
 
 
+def _flat_edges(img: np.ndarray, e: dict, ins: dict, settings: dict, found: dict, rep) -> None:
+    """The flat's own error along the edges taken off one stack, in place (flatedges.correct), with a log line."""
+    if not ins.get("flat_edges", True):
+        return
+    from . import flatedges
+    info = found[id(e)] = flatedges.correct(img, Path(e["dir"]), settings.get("_flat_edges"))
+    done = [f"{side} {v['percent']:+.1f} %" for side, v in info.get("edges", {}).items() if v["corrected"]]
+    if done:
+        rep.info(f"{e['night']} {e['group']}: light that the flat leaves along an edge taken away ({', '.join(done)} "
+                 f"of the sky; the same in {info['groups']} group(s) of frames with this flat)")
+
+
 def _align_one(e: dict, ref_parts: dict, ins: dict, settings: dict, shape, vign: dict, used: list, rep):
     """A stack read, its colour vignetting taken out, aligned on the reference by its stars and warped onto its
     grid: (img, cov, sat, tp, st, lum_e, res), {"again": reason} for a second try later, or a left-out row."""
     img = _render.read_float(Path(e["dir"]) / "stack_float32.tif")
     mp = _render.load_npz(Path(e["dir"]) / "maps.npz")
     cov0, sat0 = mp["coverage"].astype(np.float32), mp["saturated"].astype(np.float32)
+    _flat_edges(img, e, ins, settings, settings["_edges_found"], rep)
     if ins.get("colour_vignetting", True):
         img, vign[id(e)] = _even_colour(img, cov0, e, rep)
     tp0 = mp["throughput"].astype(np.float32) if "throughput" in mp.files else None
@@ -492,7 +506,7 @@ def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, 
             "sky_offsets_rgb": [round(o, 4) for o in offsets], "noise": noise,
             "relative_weight": None, "is_reference": e is ref_e,
             **({"aligned_by": "same night"} if res.get("note") else {}),
-            "colour_vignetting": vign.get(id(e))}
+            "colour_vignetting": vign.get(id(e)), "flat_edges": settings["_edges_found"].get(id(e))}
 
 
 def _combine(brightest, covered, den, num, used):
@@ -514,7 +528,24 @@ def _combine(brightest, covered, den, num, used):
     return comb, valid
 
 
-def _write_integration(agree, comb, depth, dominant, ins, optics, out_dir, settings, used, valid):
+def _reference_sky(ref_dir) -> dict:
+    """The reference stack's sky coordinates as FITS keywords (#1226): the integration keeps its pixel grid, so
+    its solution holds as it is. Nothing when it wasn't plate-solved."""
+    if not ref_dir:
+        return {}
+    try:
+        sky = json.loads((Path(ref_dir) / "report.json").read_text(encoding="utf-8")).get("sky") or {}
+    except (OSError, ValueError):
+        return {}
+    w = sky.get("wcs")
+    if not w:
+        return {}
+    from astrocore.chart import wcs_header
+    from astrocore.platesolve import WCS
+    return wcs_header(WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"]))
+
+
+def _write_integration(agree, comb, depth, dominant, ins, optics, out_dir, settings, used, valid, ref_dir=None):
     """The integration's files: float32, FITS, the maps (weight, thin areas, colour agreement), previews and the
     contribution map."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -525,6 +556,7 @@ def _write_integration(agree, comb, depth, dominant, ins, optics, out_dir, setti
         images.append(_render.write_float(out_dir / "combined_float32.tif", comb))
     keys = {"OBJECT": settings.get("_object_name"), "EXPTIME": total_exp, "STACKCNT": sum(u["frames"] for u in used),
             "PROGRAM": "deepskyproc", "NOTE": f"{len(used)} stacks, optics {optics}"}
+    keys.update(_reference_sky(ref_dir))
     if outs.get("fits", True):
         images.append(_render.write_fits(out_dir / "combined.fits", comb, keys))
     if outs.get("xisf", False):
@@ -552,6 +584,8 @@ def integrate_optics(optics: str, entries: list[dict], out_dir: Path, settings: 
     rmaps = _render.load_npz(Path(ref_e["dir"]) / "maps.npz")
     shape = ref.shape[:2]
     ref_cov = rmaps["coverage"].astype(np.float32)
+    settings = {**settings, "_edges_found": (edges := {})}
+    _flat_edges(ref, ref_e, ins, settings, edges, rep)
     vign = {}
     if ins.get("colour_vignetting", True):
         ref, vign[id(ref_e)] = _even_colour(ref, ref_cov, ref_e, rep)
@@ -571,7 +605,7 @@ def integrate_optics(optics: str, entries: list[dict], out_dir: Path, settings: 
     comb, valid = _combine(brightest, covered, den, num, used)
     del brightest, den, num              # the sums: not needed for the files and previews (#328)
     images, keep, pv, total_exp = _write_integration(agree, comb, depth, dominant, ins, optics, out_dir, settings,
-                                                     used, valid)
+                                                     used, valid, ref_e["dir"])
     report = {"optics": optics, "reference": {"night": ref_e["night"], "group": ref_e["group"]},
               "stacks": used, "left_out": skipped, "total_exposure_s": total_exp,
               "frames": sum(u["frames"] for u in used), "white_balance_preview": pv["white_balance"],
@@ -616,7 +650,9 @@ def _contribution(dominant: np.ndarray, valid: np.ndarray, path: Path, n: int) -
     return _render.write_jpeg(path, rgb, 90)
 
 
-def run_integrate(comb, out: Path, settings: dict, reporter=None) -> dict:
+def run_integrate(comb, out: Path, settings: dict, reporter=None, library: Path | None = None) -> dict:
+    """library: the photo library, whose nights' measurements of a flat's edges are used together (flatedges)."""
+    from . import flatedges
     from astrocore.events import Reporter
     rep = reporter or Reporter("deepskyproc")
     by_optics, notes = collect(comb, settings)
@@ -624,14 +660,21 @@ def run_integrate(comb, out: Path, settings: dict, reporter=None) -> dict:
         rep.info(n)
     if not by_optics:
         return {"status": "nothing", "reason": "no stacks to integrate", "notes": notes}
-    settings = {**settings, "_object_name": comb.object}
+    settings = {**settings, "_object_name": comb.object,
+                "_flat_edges": flatedges.shared_folder(library, settings) if library else None}
     results = []
     for optics, entries in sorted(by_optics.items()):
         r = integrate_optics(optics, entries, out / optics, settings, rep)
         results.append(r)
+    across = None
+    if settings["integrate"].get("across_optics", "off") != "off":
+        from . import across as _across
+        across = _across.run(results, out, settings, rep)
     summary = {"status": "ok" if any(r["status"] == "ok" for r in results) else "nothing",
                "object": comb.object, "nights": [s.night for s in comb.sessions],
                "results": [{k: v for k, v in r.items() if k != "images"} for r in results],
                "images": [i for r in results for i in r.get("images", [])], "notes": notes}
+    if across is not None:
+        summary["across_optics"] = across
     write_json(out / "integrate.json", summary)
     return clean(summary)

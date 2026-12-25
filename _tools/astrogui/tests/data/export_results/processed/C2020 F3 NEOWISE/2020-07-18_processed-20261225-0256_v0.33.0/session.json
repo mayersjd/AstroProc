@@ -1,0 +1,19 @@
+{
+ "source": "C:\\Users\\Pat\\Pictures\\Astro/C2020 F3 NEOWISE",
+ "name": "C2020 F3 NEOWISE 2020-07-18",
+ "object": "C2020 F3 NEOWISE",
+ "date": "2020-07-18",
+ "files": 32,
+ "out": "C:\\Users\\Pat\\Pictures\\Astro/_processed/C2020 F3 NEOWISE/2020-07-18_processed-20261225-0256_v0.33.0",
+ "tool": "cometproc",
+ "version": "0.33.0",
+ "updated": "2026-12-25T02:57:03",
+ "reused": {},
+ "stages_run": [
+  "calibrate",
+  "finish",
+  "inventory",
+  "locate",
+  "stack"
+ ]
+}

@@ -459,6 +459,27 @@ runs the old version twice and leaves out (as UNSTABLE) anything that differs be
 Put the command and its last lines in the pull request. The rules for what counts as the same are
 `normalise()` and `VOLATILE_KEYS` in the script: change them only on purpose, and say so.
 
+A change meant to make a tool faster, or one that might make it slower (a new dependency, a different way
+of reading files), is timed with `dev/benchmark.py`. It runs a tool at two versions on your computer, taking
+turns, on data it makes once and keeps (a deep-sky night at a real sensor's size; a planet library with a
+long capture and a folder of raw calibration photos for the scan), with no network. It prints each step's
+middle time and spread at both versions and flags a step that got slower by more than the spread:
+
+```
+cd _tools
+python dev/benchmark.py --a main                     # main against your working tree, 3 runs of each
+python dev/benchmark.py --a main --only planet --repeat 5
+python dev/benchmark.py --a main --size quick        # small data, for a first look
+```
+
+Put its table in the pull request, with the cores, free memory and workers it prints first. It isn't run in
+CI: GitHub's computers differ in speed by more than most changes gain.
+
+The docs' links to other websites are checked once a week by the *Links* workflow, which runs
+`dev/check_links.py` and lists in its summary the addresses that are gone, have moved for good, or couldn't be
+checked (`python dev/check_links.py` does the same on your computer). It reports and never fails a build. When
+you add an outside address, check that it opens; when the list names one of yours, fix it.
+
 An import that is there on purpose (it sets up a path, installs a test stand-in, or re-exports a
 name) keeps a `# noqa: F401` with a short reason.
 

@@ -1,0 +1,51 @@
+{
+ "source": "C:\\Users\\Pat\\Pictures\\Astro/NGC 9999 - Sample Nebula",
+ "name": "NGC 9999 - Sample Nebula 2026-01-15",
+ "object": "NGC 9999 - Sample Nebula",
+ "date": "2026-01-15",
+ "files": 17,
+ "out": "C:\\Users\\Pat\\Pictures\\Astro/_processed/NGC 9999 - Sample Nebula/2026-01-15_processed-20261225-0252_v1.22.0",
+ "tool": "deepskyproc",
+ "version": "1.22.0",
+ "updated": "2026-12-25T02:52:28",
+ "reused": {},
+ "stages_run": [
+  "calibrate",
+  "inventory",
+  "stack"
+ ],
+ "gear": {
+  "format": 1,
+  "tool": "deepskyproc",
+  "choice": "auto",
+  "confirmed": false,
+  "paused_after": null,
+  "mismatches": [],
+  "groups": {
+   "300mm_ISO100_120s": {
+    "setup": "Sample 300 mm lens",
+    "how": "lens focal length",
+    "focal_mm": 300.0,
+    "pixel_um": 3.76,
+    "expected_scale_arcsec_px": 2.5852,
+    "measured_scale_arcsec_px": null,
+    "implied_focal_mm": null,
+    "scale_off": null,
+    "scale_check": "not checked (ASTAP not installed)",
+    "frame_focal": {
+     "frames": 8,
+     "reference_focal_mm": 300.0,
+     "reference_from": "gear or EXIF",
+     "scale_min": 0.99978,
+     "scale_max": 1.00002,
+     "spread_pct": 0.02,
+     "drift_pct": 0.02,
+     "focal_min_mm": 300.0,
+     "focal_max_mm": 300.1,
+     "focal_median_mm": 300.0
+    },
+    "scale_pick": null
+   }
+  }
+ }
+}

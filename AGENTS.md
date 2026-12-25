@@ -20,7 +20,7 @@ Everything is under `_tools/`, one folder per tool, each a Python package with i
 | `astrogui` | The AstroProc window (PySide6). It runs the tools as separate processes and knows them only through the interface. |
 | `deepskyproc`, `cometproc`, `planetproc`, `eclipseproc`, `solarproc`, `lunarproc` | The processing tools |
 | `astroplan` | The planner (what to shoot, when, with which gear) |
-| `dev` | Maintainer scripts: `refs.py` (numbers each page's citations from the reference library), `compare_runs.py` (byte-for-byte comparisons), `release_notes.py`, `roadmap_guard.py` (CI: no closed issue left on the roadmap), `bump.py` (versions from changelog fragments, and the suite's at a release), `synthetic_night.py` (deep-sky test nights for any gear, with known answers), `docs_audit.py` (the docs checks), `core_minimums.py` (CI: each tool's oldest accepted astrocore has what the tool uses), `audit_measure.py` (the release audit's measurements), `settings_tables.py` (each README's settings and options tables, from the code), `locks.py` (each tool's lock file) and `make_moon_limb.py` (the Moon data astrocore ships) |
+| `dev` | Maintainer scripts: `refs.py` (numbers each page's citations from the reference library), `compare_runs.py` (byte-for-byte comparisons), `benchmark.py` (each step's time at two versions, on this computer), `check_links.py` (the docs' links to other websites: gone, moved or unchecked; weekly in CI), `release_notes.py`, `roadmap_guard.py` (CI: no closed issue left on the roadmap), `bump.py` (versions from changelog fragments, and the suite's at a release), `synthetic_night.py` (deep-sky test nights for any gear, with known answers), `docs_audit.py` (the docs checks), `core_minimums.py` (CI: each tool's oldest accepted astrocore has what the tool uses), `audit_measure.py` (the release audit's measurements), `settings_tables.py` (each README's settings and options tables, from the code), `locks.py` (each tool's lock file) and `make_moon_limb.py` (the Moon data astrocore ships) |
 | `docs` | `INSTALL.md`, `USER-GUIDE.md`, `LIBRARY.md`, `TROUBLESHOOTING.md`, `GLOSSARY.md`, `UI-STYLE-GUIDE.md`, `SYNTHETIC-NIGHT.md`, `RELEASE-AUDIT.md` and `DOCS-AUDIT.md`; `build_site.py`, which builds the docs site |
 | `sample_data` | A small synthetic photo library and the scripts that rebuild it |
 
@@ -129,6 +129,9 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
 - **How it works:** it runs both versions with one worker in temporary git worktrees and compares pictures pixel for pixel, plus JSON, CSV, text and events, after taking out run times, run stamps, paths and versions.
 - **Put the command and its summary lines in the pull request.**
 - **Don't switch branches in the working tree while it runs.**
+- **A change for speed, or one that may cost it (a new dependency, another way of reading files):** time it with
+  `python dev/benchmark.py --a main` (add `--only deep-sky` or `--only planet`) and put its table in the pull
+  request. It flags a step slower by more than the runs' own spread. It reports; it isn't a CI check.
 - **A deep-sky or comet stack is the same for any number of workers:** its frames are split by how many there are
   (`astrocore.stack.split_frames`), never by the workers. Keep it so: the default number of workers depends on the
   computer and its free memory.
@@ -147,6 +150,7 @@ python dev/compare_runs.py check --a main <tool>/tests/<check>.py   # a check sc
   - The sample DSLR frames are lossless-JPEG DNGs written by `dng.py`.
 - **A missing requirement can pass CI.** CI installs every tool's requirements into one environment, so a requirement missing from one tool's `requirements.txt` only fails in that tool's own `.venv`. Add new imports to the right tool's requirements, then run `python dev/locks.py` in `_tools` and commit the tool's `requirements.lock` with them (CI checks it; see CONTRIBUTING.md, *Dependencies and lock files*).
 - **New top-level files are ignored by default.** The top of a clone is also where users keep their photo folders, so `.gitignore` ignores everything there except what it lists. A new top-level file needs its own `!/name` line in `.gitignore`.
+- **Search the photo library with `astrocore.folders.walk()`,** not `os.walk`: on Windows `os.walk` goes through AstroProc's `Results` link into earlier results (#1189). `dev/tests/test_sources.py` checks.
 - **Start worker processes with `astrocore.workers.pool()`,** never a plain `ProcessPoolExecutor`. It starts fresh workers on every system, as Windows always does, and runs the main process's reader set-up in each. A plain pool leaves that set-up out, and on Linux before Python 3.14 it forks the running process, which can hang. `dev/tests/test_sources.py` checks. So on Linux too, a worker sees nothing that the main process changed after import.
 - **Keep the `--json` event schema stable.** Every tool can emit events with `--json`, and AstroProc parses them. Extra keys are fine; renamed or removed keys break the window.
 - **Memory:** the end-to-end checks of eclipseproc are memory-hungry, so run them one at a time on small machines.

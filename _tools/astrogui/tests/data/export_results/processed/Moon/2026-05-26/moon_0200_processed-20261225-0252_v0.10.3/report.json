@@ -1,0 +1,395 @@
+{
+ "id": "Moon/2026-05-26/moon_0200",
+ "kind": "ser",
+ "frame_kind": "disc",
+ "camera": "SampleCam Moon",
+ "filter": null,
+ "date": "2026-05-26",
+ "start_utc": "2026-05-26T02:00:00Z",
+ "duration_s": 1.45,
+ "n_frames": 30,
+ "gain": 100.0,
+ "exposure_ms": 4.0,
+ "files": [
+  "C:\\Users\\Pat\\Pictures\\Astro/Moon/2026-05-26/moon_0200.ser"
+ ],
+ "mosaic": "",
+ "colour_set": "",
+ "tool": "lunarproc",
+ "version": "0.10.3",
+ "target": "Moon",
+ "output": "C:\\Users\\Pat\\Pictures\\Astro/_processed/Moon/2026-05-26/moon_0200_processed-20261225-0252_v0.10.3",
+ "base": "C:\\Users\\Pat\\Pictures\\Astro/_processed/Moon/2026-05-26/moon_0200",
+ "previous": null,
+ "warnings": [],
+ "gear": {
+  "format": 1,
+  "tool": "lunarproc",
+  "choice": "auto",
+  "confirmed": false,
+  "paused_after": null,
+  "mismatches": [],
+  "groups": {
+   "all frames": {
+    "file": "C:\\AstroProc\\_tools/sample_data/sample_gear.json",
+    "setup": "Sample Moon",
+    "how": "camera locked",
+    "capture_camera": "SampleCam Moon",
+    "lens_focal_mm": null,
+    "camera": "Sample Moon Cam",
+    "pixel_um": 3.75,
+    "focal_mm": 204.1,
+    "accessories": [],
+    "mirrored": false,
+    "expected_scale_arcsec_px": 3.7898,
+    "mismatches": [],
+    "aperture_mm": 25.0,
+    "filters": [],
+    "wheel": [],
+    "light": null,
+    "solar_filter": false,
+    "tracking": false,
+    "adc": false,
+    "disc": {
+     "body": "moon",
+     "radius_px": 240.19,
+     "span_deg": 165.0,
+     "whole": true,
+     "radius_arcsec": 909.33,
+     "ephemeris": "from the site"
+    },
+    "measured_scale_arcsec_px": 3.7859,
+    "implied_focal_mm": 204,
+    "expected_radius_px": 239.9,
+    "scale_off": -0.001,
+    "disc_check": "ok"
+   }
+  },
+  "file": "C:\\AstroProc\\_tools/sample_data/sample_gear.json",
+  "setup": "Sample Moon",
+  "how": "camera locked",
+  "capture_camera": "SampleCam Moon",
+  "lens_focal_mm": null,
+  "camera": "Sample Moon Cam",
+  "pixel_um": 3.75,
+  "focal_mm": 204.1,
+  "accessories": [],
+  "mirrored": false,
+  "expected_scale_arcsec_px": 3.7898,
+  "aperture_mm": 25.0,
+  "filters": [],
+  "wheel": [],
+  "light": null,
+  "solar_filter": false,
+  "tracking": false,
+  "adc": false,
+  "disc": {
+   "body": "moon",
+   "radius_px": 240.19,
+   "span_deg": 165.0,
+   "whole": true,
+   "radius_arcsec": 909.33,
+   "ephemeris": "from the site"
+  },
+  "measured_scale_arcsec_px": 3.7859,
+  "implied_focal_mm": 204,
+  "expected_radius_px": 239.9,
+  "scale_off": -0.001,
+  "disc_check": "ok"
+ },
+ "calibration": {
+  "type": "dark",
+  "file": "Moon/2026-05-26/darks/dark_4ms.ser",
+  "hot_pixels": 0
+ },
+ "flat": {
+  "offset": "flat-dark",
+  "unusable_share": 0.0,
+  "level_raw": 187.2,
+  "darkest": 0.7938,
+  "file": "C:\\Users\\Pat\\Pictures\\Astro/Moon/2026-05-26/flats/flat.ser",
+  "same_session": true,
+  "days": 0.01,
+  "flat_dark": "dark",
+  "note": null,
+  "check": [
+   {
+    "group": "",
+    "flat": "flat.ser",
+    "days_from_lights": 0.01,
+    "same_session": true,
+    "spots": [],
+    "map_shape": [
+     600,
+     800
+    ],
+    "kind": "flat_clean",
+    "level": "info",
+    "message": "flat.ser carries no dust spots"
+   }
+  ]
+ },
+ "stack": {
+  "frames_total": 30,
+  "frames_valid": 30,
+  "frames_candidates": 30,
+  "frames_preselected": 18,
+  "frames_kept_per_point": 15,
+  "frames_contributing": 16,
+  "keep_fraction": 0.5,
+  "keep_how": "auto",
+  "grade_spread": 2.41,
+  "alignment_points": 27,
+  "ap_size": 96,
+  "drizzle": 1.0,
+  "bayer_drizzle": false,
+  "split_alignment": false,
+  "split_shrink": null,
+  "rotation": null,
+  "registration_rejects": 0,
+  "abnormal_frames_rejected": 0,
+  "jitter_rms_px": 1.85,
+  "noise_floor_gain": 1.09,
+  "fixed_pattern_in_noise": null,
+  "surface": false,
+  "uncovered_border_px": null,
+  "stack_s": 2.3
+ },
+ "linear": {
+  "stack": "stack_linear.tif",
+  "noise": "noise_linear.tif",
+  "scale": 1.0,
+  "normalised_by": 0.9363623261451721
+ },
+ "light": {
+  "light": "white-light",
+  "how": "assumed (a mono camera: its colour doesn't say which filter)",
+  "disagreement": null
+ },
+ "moon": {
+  "phase_angle_deg": 58.798,
+  "bright_limb_pa_deg": 291.811,
+  "libration_lon_deg": 6.237,
+  "libration_lat_deg": 3.479,
+  "P_deg": 22.086,
+  "colongitude_deg": 24.931,
+  "subsolar_lat_deg": 1.568,
+  "phase": "waxing gibbous",
+  "illuminated": 0.759,
+  "waxing": true,
+  "diameter_arcsec": 1818.7,
+  "size_how": "from the site",
+  "distance_km": 393846,
+  "time_utc": "2026-05-26T02:00:00+00:00",
+  "ephemeris": "built-in (Meeus), from the site",
+  "lit_fraction_measured": 0.747
+ },
+ "north": {
+  "how": "the disc's drift (due west, less the body's own motion)",
+  "drift": {
+   "ok": true,
+   "angle_deg": 0.878,
+   "length_px": 34.9,
+   "speed_px_s": 24.06657,
+   "scatter_px": 2.08,
+   "frames": 30,
+   "reason": "",
+   "own_motion": {
+    "offset_deg": -0.8974,
+    "sky_arcsec_s": 14.972,
+    "own_arcsec_s": [
+     0.4636,
+     -0.2273
+    ]
+   }
+  }
+ },
+ "orientation": {
+  "asked": "lunar",
+  "rotation_deg": -23.861
+ },
+ "finish": {
+  "limb": {
+   "ok": true,
+   "cx": 264.5,
+   "cy": 264.422,
+   "r": 240.088,
+   "span_deg": 165.0,
+   "rms": 0.264,
+   "whole_disc": true,
+   "lit_fraction": 0.541,
+   "reason": ""
+  },
+  "sharpen": "auto",
+  "psf_sigma_px": 1.619,
+  "blur": "measured at the limb",
+  "weights": [
+   1.0,
+   0.996,
+   0.975,
+   0.923,
+   0.743,
+   0.238,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "terminator_lift": {
+   "strength": 0.5,
+   "scale_px": 30.0,
+   "largest_gain": 1.88
+  },
+  "contrast": {
+   "strength": 0.5,
+   "scale_px": 6.0
+  },
+  "black": 4.7e-05,
+  "white": 1.091479,
+  "gamma": 1.0,
+  "rotation_deg": -23.861,
+  "crop": {
+   "size": 520,
+   "disc_centre": [
+    349.5,
+    349.4
+   ]
+  }
+ },
+ "terminator_features": [
+  {
+   "name": "Mare Imbrium",
+   "type": "Mare",
+   "lat": 32.8,
+   "lon": -15.6,
+   "km": 1123.0,
+   "sun_deg": 8.7,
+   "when": "sunrise",
+   "x": -0.3127,
+   "y": 0.4934
+  },
+  {
+   "name": "Mare Nubium",
+   "type": "Mare",
+   "lat": -21.3,
+   "lon": -16.6,
+   "km": 715.0,
+   "sun_deg": 7.2,
+   "when": "sunrise",
+   "x": -0.3616,
+   "y": -0.4147
+  },
+  {
+   "name": "Mare Cognitum",
+   "type": "Mare",
+   "lat": -10.0,
+   "lon": -23.1,
+   "km": 376.0,
+   "sun_deg": 1.5,
+   "when": "sunrise",
+   "x": -0.4825,
+   "y": -0.2254
+  },
+  {
+   "name": "Montes Carpatus",
+   "type": "Montes",
+   "lat": 14.5,
+   "lon": -24.4,
+   "km": 361.0,
+   "sun_deg": 0.9,
+   "when": "sunrise",
+   "x": -0.4934,
+   "y": 0.1994
+  },
+  {
+   "name": "Clavius",
+   "type": "Crater",
+   "lat": -58.8,
+   "lon": -14.1,
+   "km": 245.0,
+   "sun_deg": 4.2,
+   "when": "sunrise",
+   "x": -0.18,
+   "y": -0.8833
+  },
+  {
+   "name": "Longomontanus",
+   "type": "Crater",
+   "lat": -49.6,
+   "lon": -21.8,
+   "km": 157.0,
+   "sun_deg": 0.8,
+   "when": "sunrise",
+   "x": -0.3046,
+   "y": -0.7948
+  },
+  {
+   "name": "Blancanus",
+   "type": "Crater",
+   "lat": -63.8,
+   "lon": -21.4,
+   "km": 117.0,
+   "sun_deg": 0.2,
+   "when": "sunrise",
+   "x": -0.2048,
+   "y": -0.9193
+  },
+  {
+   "name": "Goldschmidt",
+   "type": "Crater",
+   "lat": 73.2,
+   "lon": -3.8,
+   "km": 113.0,
+   "sun_deg": 7.5,
+   "when": "sunrise",
+   "x": -0.0504,
+   "y": 0.9383
+  },
+  {
+   "name": "Moretus",
+   "type": "Crater",
+   "lat": -70.6,
+   "lon": -5.8,
+   "km": 111.0,
+   "sun_deg": 4.8,
+   "when": "sunrise",
+   "x": -0.0693,
+   "y": -0.9612
+  },
+  {
+   "name": "Pitatus",
+   "type": "Crater",
+   "lat": -29.9,
+   "lon": -13.5,
+   "km": 106.0,
+   "sun_deg": 9.1,
+   "when": "sunrise",
+   "x": -0.2928,
+   "y": -0.5471
+  },
+  {
+   "name": "Wilhelm",
+   "type": "Crater",
+   "lat": -43.4,
+   "lon": -20.4,
+   "km": 106.0,
+   "sun_deg": 2.2,
+   "when": "sunrise",
+   "x": -0.3257,
+   "y": -0.7252
+  },
+  {
+   "name": "Nansen",
+   "type": "Crater",
+   "lat": 80.9,
+   "lon": 95.3,
+   "km": 104.0,
+   "sun_deg": 9.4,
+   "when": "sunset",
+   "x": 0.1581,
+   "y": 0.9854
+  }
+ ],
+ "status": "ok",
+ "elapsed_s": 5.8,
+ "started": "2026-12-25T02:52:48"
+}
