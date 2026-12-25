@@ -480,19 +480,19 @@ output says which comparison ran (`Comparison: exact` or `within a tolerance`) a
 |---|---|
 | A clean-up, a function moved, a long function split | `compare_runs.py`, exact |
 | The same calculation done another way | `compare_runs.py --tolerance` |
-| Results change on purpose, or might on real photos | `private_check.py`, beside the synthetic tests |
+| Results change on purpose, or might on real photos | `own_results.py`, beside the synthetic tests |
 
 ### A check on your own photos
 
 Synthetic checks know the right answer, but real photos have faults that nobody thought to draw.
-`dev/private_check.py` measures the pictures of your own runs (star size, sharpness, background, noise, colour) and
+`dev/own_results.py` measures the pictures of your own runs (star size, sharpness, background, noise, colour) and
 compares a later version's with them:
 
 ```
 cd _tools
-python dev/private_check.py save before --results D:\Astrophotography       # the newest runs there
-python dev/private_check.py save after --library D:\Astrophotography --tool deepskyproc -- --only "M 42"
-python dev/private_check.py compare before after
+python dev/own_results.py save before --results D:\Astrophotography       # the newest runs there
+python dev/own_results.py save after --library D:\Astrophotography --tool deepskyproc -- --only "M 42"
+python dev/own_results.py compare before after
 ```
 
 The photos and the numbers stay on your computer, in AstroProc's data folder. What `compare` prints numbers the

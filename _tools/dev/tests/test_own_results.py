@@ -8,7 +8,7 @@ import pytest
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import private_check as P  # noqa: E402
+import own_results as P  # noqa: E402
 
 cv2 = pytest.importorskip("cv2")
 TARGET, NIGHT = "M 99 - Secret Garden", "2026-02-03"
