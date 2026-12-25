@@ -79,4 +79,5 @@ Thumbs.db
 .DS_Store
 
 # the sample library: made on first use (sample_data/make_sample_data.py, #336), not kept in the repository
+/_tools/sample_data/synthetic-sample/
 /_tools/sample_data/library/

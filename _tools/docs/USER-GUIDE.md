@@ -11,16 +11,18 @@ You can read this guide, and every other, inside AstroProc: choose **Help ▸ Us
 
 ## 1. Try the sample library
 
-AstroProc comes with a small sample library: made-up photos of a nebula, Jupiter, the Moon, the
+AstroProc comes with a small **synthetic** sample library: made-up photos of a nebula, Jupiter, the Moon, the
 Sun, a total solar eclipse and a comet. Every picture in it was made by a script with a known
 answer, so you can see whether a tool did its job. None of it is a real photo [[1](#ref-sample_data-make_sample_data-2)].
 
 The sample isn't stored as photos: a script makes them, the same every time, the first time they're
-needed, which takes a few seconds for each target.
+needed, which takes a few seconds for each target. Wherever AstroProc shows a result made from them, it says
+**Synthetic sample**: in the Results tab, in the pictures below, and in the caption that **Export for
+posting…** writes [[2](#ref-astrogui-synthetic-sample)].
 
 **In the window:** choose **Help ▸ Take the tour**. Its last step, **Try it on the
 sample library**, makes the sample's nebula in AstroProc's own folder and runs Deep-sky processing
-on it, with the sample's own gear and site. Your library, gear and site are not touched [[2](#ref-astrogui-tour-2)]. When the
+on it, with the sample's own gear and site. Your library, gear and site are not touched [[3](#ref-astrogui-tour-2)]. When the
 run ends, the **Results** tab shows what it made.
 
 **Another tool on the sample:** in the `_tools` folder, run
@@ -30,16 +32,16 @@ run ends, the **Results** tab shows what it made.
 | Windows | `deepskyproc\.venv\Scripts\python.exe sample_data\run_samples.py --only lunarproc` |
 | macOS and Linux | `deepskyproc/.venv/bin/python sample_data/run_samples.py --only lunarproc` |
 
-with the name of any tool. It makes the frames that tool uses in `_tools/sample_data/library` and runs the tool on
+with the name of any tool. It makes the frames that tool uses in `_tools/sample_data/synthetic-sample` and runs the tool on
 them. Without `--only`, it does so for every tool. Once the frames are there, you can also pick the tool on the left,
-press **Browse…** next to **Folder** on the **Run** tab, choose `_tools/sample_data/library`, and press
+press **Browse…** next to **Folder** on the **Run** tab, choose `_tools/sample_data/synthetic-sample`, and press
 **Run now**.
 The sample's cameras are not in your gear, so the tool may pause at its gear check and say so.
 Press **Continue** to carry on.
 
 What is in the sample library [[1](#ref-sample_data-make_sample_data-2)]:
 
-| Folder in `_tools/sample_data/library` | What is in it | Tool |
+| Folder in `_tools/sample_data/synthetic-sample` | What is in it | Tool |
 |---|---|---|
 | `NGC 9999 - Sample Nebula/2026-01-15` | 8 exposures of 120 s of a star field with a nebula, with darks, flats and bias frames | Deep-sky processing |
 | `Jupiter/2026-01-10` | A video of 80 frames of Jupiter, and a dark | Planetary processing |
@@ -48,17 +50,19 @@ What is in the sample library [[1](#ref-sample_data-make_sample_data-2)]:
 | `Total Eclipse/2026-08-12` | 54 raw photos from a camera on a small telescope, from the partial phases to the corona, with flats, darks and bias frames | Eclipse processing |
 | `C2020 F3 NEOWISE/2020-07-18` | 23 raw photos of comet NEOWISE through a 200 mm lens, one of them under passing cloud | Comet processing |
 
-The sample's comet moves along the real comet's path among real stars [[3](#ref-sample_data-sample_comet)], and the eclipse is the
-real one of 12 August 2026, seen from Reykjavík [[4](#ref-sample_data-sample_eclipse)]. The Moon is NASA's LRO map of its surface,
+The sample's comet moves along the real comet's path among real stars [[4](#ref-sample_data-sample_comet)], and the eclipse is the
+real one of 12 August 2026, seen from Reykjavík [[5](#ref-sample_data-sample_eclipse)]. The Moon is NASA's LRO map of its surface,
 turned and lit as it was from Greenwich on 26 May 2026, and Jupiter is Cassini's map, turned to the face it
 showed on 10 January 2026 (its spots are where they were in 2000). The Sun has the limb darkening,
 granulation, faculae and spots with a penumbra of white light, at their real sizes. The nebula is made up,
 with structure at every scale and dark dust lanes, but its stars are real: Gaia's stars around RA 105°, Dec +35°
 in Auriga, at their own brightness and colour.
 
-![The finished pictures of four tools on the sample library](images/sample-results.jpg)
+![Synthetic sample: the finished pictures of four tools on the sample library](images/sample-results.jpg)
 
-![The eclipse's phase composite and corona, and the comet](images/sample-eclipse-comet.jpg)
+![Synthetic sample: the eclipse's phase composite and corona, and the comet](images/sample-eclipse-comet.jpg)
+
+*Synthetic samples: what the tools make from the sample library's made-up photos.*
 
 The sample's pictures are small and plain on purpose. They show that each step works: the stack
 recovers the shapes that were put into the frames, and the calibration takes out what the camera
@@ -68,7 +72,7 @@ and the optics added.
 one is, a line at the bottom of the window says so, with **What's new** and **How to update**
 (`INSTALL.md`); **Skip this version** hides it until the next one. Nothing about your computer or your
 photos is sent, and **New versions** in **File ▸ AstroProc settings…** turns the check off
-[[5](#ref-astrogui-updatecheck)].
+[[6](#ref-astrogui-updatecheck)].
 
 **What an update changed.** Because the sample never changes, it shows what a new version does
 differently before your own nights meet it. Run the sample once before you update, then once after
@@ -82,7 +86,7 @@ with `--compare`, in the `_tools` folder:
 Each tool's new run is compared with its last run from before: the pictures whose pixels moved, the
 numbers in the reports and tables that moved (a star size, a frame count), and the files that are new
 or gone. Times, folders and version numbers are left out, since they always differ. The list is
-printed and kept in `_tools/sample_data/library/_processed/sample_changes.md`. "Nothing moved" means
+printed and kept in `_tools/sample_data/synthetic-sample/_processed/sample_changes.md`. "Nothing moved" means
 the update left the results as they were; anything listed is worth a look in the changelog.
 `--compare-only` runs nothing and compares each sample's last two runs.
 
@@ -138,7 +142,7 @@ such as which way up the Moon is turned or how hard planetproc sharpens, is on t
 you can keep it in a profile.
 
 A run goes through the tool's **stages** one after another (for deep-sky: inventory, calibrate, stack,
-integrate, finish [[6](#ref-deepskyproc-cli-stages)]). The progress bar shows each one, with the tool's
+integrate, finish [[7](#ref-deepskyproc-cli-stages)]). The progress bar shows each one, with the tool's
 latest line beside **Full log**, which opens the whole log (**Ctrl+L**).
 
 At a **review point** the run pauses, so you can look at what the tool found before it carries on.
@@ -202,7 +206,7 @@ anywhere: it doesn't need to be in your photo library.
    choose all its photos at once. You can also type the paths, separated by `;`.
 3. Press **Run now**.
 
-The results go into a new folder next to the file, such as `planetproc_jupiter_0300_processed-<date and time>_v<version>`. Since the file may not be in your photo library, they don't go into `_processed` [[7](#ref-astrocore-disccli-base)].
+The results go into a new folder next to the file, such as `planetproc_jupiter_0300_processed-<date and time>_v<version>`. Since the file may not be in your photo library, they don't go into `_processed` [[8](#ref-astrocore-disccli-base)].
 
 ## 6. Find and read the results
 
@@ -230,7 +234,7 @@ _processed/
   C2020 F3 NEOWISE/2020-07-18_processed-20261210-1133_v0.25.11/
 ```
 
-An eclipse's results go under `Solar Eclipse` or `Lunar Eclipse`, whatever its own folder is called [[8](#ref-eclipseproc-sessions-base-2)].
+An eclipse's results go under `Solar Eclipse` or `Lunar Eclipse`, whatever its own folder is called [[9](#ref-eclipseproc-sessions-base-2)].
 
 The pictures to look at first:
 
@@ -270,7 +274,7 @@ cover picture. Double-click a night to show that run.
 ### The reports
 
 Each run also writes short reports in plain words, beside its results and in the log. They only
-report: they never change a picture [[9](#ref-astrocore-health-2)].
+report: they never change a picture [[10](#ref-astrocore-health-2)].
 
 | Report | What it tells you |
 |---|---|
@@ -319,11 +323,12 @@ Moving with **Tab** shows an outline around the control that has the keyboard fo
 ## References
 
 1. <a id="ref-sample_data-make_sample_data-2"></a>The sample library and what is in it: code, [`sample_data/make_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/make_sample_data.py#L15-L27) (the deep-sky exposures: [line 235](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/make_sample_data.py#L321)); test, [`sample_data/test_sample_data.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/test_sample_data.py#L40).
-2. <a id="ref-astrogui-tour-2"></a>The tour's last step: code, [`astrogui/core/tour.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/tour.py#L92-L97) and [`astrogui/ui/main_window.py`, `run_sample`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/ui/main_window.py#L1199-L1202); test, [`astrogui/tests/tour_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/tour_check.py#L1).
-3. <a id="ref-sample_data-sample_comet"></a>The comet's track from JPL Horizons and its stars from Gaia DR3: [`sample_data/sample_comet.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/sample_comet.py#L8-L9); the sources are credited in [`DATA-CREDITS.md`](../../DATA-CREDITS.md).
-4. <a id="ref-sample_data-sample_eclipse"></a>The sample eclipse: [`sample_data/sample_eclipse.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/sample_eclipse.py#L1). The path of totality of 12 August 2026 passes over western Iceland, Reykjavík included: NASA Scientific Visualization Studio, [*Animations of the August 12, 2026, Total Solar Eclipse*](https://svs.gsfc.nasa.gov/5656).
-5. <a id="ref-astrogui-updatecheck"></a>Code: [`astrogui/core/updatecheck.py, notice`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L84), [`shown`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L107) and [`ui/main_window.py, _check_for_update`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/ui/main_window.py#L805). Test: [`astrogui/tests/updatecheck_check.py`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/tests/updatecheck_check.py#L80), with a stand-in server, never GitHub.
-6. <a id="ref-deepskyproc-cli-stages"></a>[`deepskyproc/cli.py`, `STAGES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L47).
-7. <a id="ref-astrocore-disccli-base"></a>Code, [`astrocore/lucky/disccli.py`, `cmd_file`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/disccli.py#L416); test of the `file` command, [`planetproc/tests/test_sample_jupiter.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_sample_jupiter.py#L45).
-8. <a id="ref-eclipseproc-sessions-base-2"></a>[`eclipseproc/sessions.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
-9. <a id="ref-astrocore-health-2"></a>The reports: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/health.py#L1) (tests: [`test_health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_health.py#L56)), [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L1) ([`test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L24)), [`astrocore/history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/history.py#L1) ([`test_history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_history.py)), [`astrocore/trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/trails.py#L1) ([`test_trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_trails.py)), and the calibration check's pictures in [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L53-L55) ([`test_calcheck.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_calcheck.py)).
+2. <a id="ref-astrogui-synthetic-sample"></a>Code: [`astrogui/core/runs.py, is_sample`](https://github.com/mayersjd/AstroProc/blob/7d002c9a60873d039a43e357e33c770335cedab5/_tools/astrogui/astrogui/core/runs.py#L78) and [`core/postexport.py, caption`](https://github.com/mayersjd/AstroProc/blob/7d002c9a60873d039a43e357e33c770335cedab5/_tools/astrogui/astrogui/core/postexport.py#L239). Tests: [`astrogui/tests/results_check.py`](https://github.com/mayersjd/AstroProc/blob/7d002c9a60873d039a43e357e33c770335cedab5/_tools/astrogui/tests/results_check.py#L71), a sample run and a run with the same folder names in another library, and [`postexport_check.py`](https://github.com/mayersjd/AstroProc/blob/7d002c9a60873d039a43e357e33c770335cedab5/_tools/astrogui/tests/postexport_check.py#L67), every tool's caption.
+3. <a id="ref-astrogui-tour-2"></a>The tour's last step: code, [`astrogui/core/tour.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/tour.py#L92-L97) and [`astrogui/ui/main_window.py`, `run_sample`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/ui/main_window.py#L1199-L1202); test, [`astrogui/tests/tour_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/tour_check.py#L1).
+4. <a id="ref-sample_data-sample_comet"></a>The comet's track from JPL Horizons and its stars from Gaia DR3: [`sample_data/sample_comet.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/sample_comet.py#L8-L9); the sources are credited in [`DATA-CREDITS.md`](../../DATA-CREDITS.md).
+5. <a id="ref-sample_data-sample_eclipse"></a>The sample eclipse: [`sample_data/sample_eclipse.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/sample_eclipse.py#L1). The path of totality of 12 August 2026 passes over western Iceland, Reykjavík included: NASA Scientific Visualization Studio, [*Animations of the August 12, 2026, Total Solar Eclipse*](https://svs.gsfc.nasa.gov/5656).
+6. <a id="ref-astrogui-updatecheck"></a>Code: [`astrogui/core/updatecheck.py, notice`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L84), [`shown`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L107) and [`ui/main_window.py, _check_for_update`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/ui/main_window.py#L805). Test: [`astrogui/tests/updatecheck_check.py`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/tests/updatecheck_check.py#L80), with a stand-in server, never GitHub.
+7. <a id="ref-deepskyproc-cli-stages"></a>[`deepskyproc/cli.py`, `STAGES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L47).
+8. <a id="ref-astrocore-disccli-base"></a>Code, [`astrocore/lucky/disccli.py`, `cmd_file`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/disccli.py#L416); test of the `file` command, [`planetproc/tests/test_sample_jupiter.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_sample_jupiter.py#L45).
+9. <a id="ref-eclipseproc-sessions-base-2"></a>[`eclipseproc/sessions.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
+10. <a id="ref-astrocore-health-2"></a>The reports: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/health.py#L1) (tests: [`test_health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_health.py#L56)), [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L1) ([`test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L24)), [`astrocore/history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/history.py#L1) ([`test_history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_history.py)), [`astrocore/trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/trails.py#L1) ([`test_trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_trails.py)), and the calibration check's pictures in [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L53-L55) ([`test_calcheck.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_calcheck.py)).

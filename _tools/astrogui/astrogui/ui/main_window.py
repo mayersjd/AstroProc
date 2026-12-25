@@ -1303,7 +1303,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Try the sample library", why)
             return None
         tool = tour_core.sample_tool(self.tools)
-        lib = sub_dir("sample") / "library"
+        lib = sub_dir("sample") / tour_core.SAMPLE_LIBRARY
         # the frames are made in AstroProc's own folder the first time (#336), before the run, as its first step
         make = tour_core.sample_make_argv(self.tools_dir, tool, lib)
         if make is None:

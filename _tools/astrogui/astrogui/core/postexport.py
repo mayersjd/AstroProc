@@ -9,7 +9,8 @@ nights each night's gear check. AstroProc doesn't import the tools, so it reads 
 layouts differ, and anything not found is left out rather than guessed.
 
 Left out by design: the site, its coordinates and any place, and every file and folder name, since a
-caption is posted where anyone can read it. The exported picture carries the same few facts as XMP (tool,
+caption is posted where anyone can read it. A picture from the sample library says that it is synthetic, in the
+caption and in its title, instead of when it was taken (#1282). The exported picture carries the same few facts as XMP (tool,
 version, target), an sRGB profile, and nothing else: no EXIF, no GPS, no list of input files.
 
 The picture: never enlarged; shrunk so its longest side is the chosen one, then sharpened lightly, as
@@ -202,10 +203,11 @@ def _dates_line(session: dict, run: runs.Run | None) -> str:
 
 def facts(picture) -> dict:
     """What a caption can say about a picture, from its run's records: target, gear, exposure, dates, tool,
-    version. Each is "" when the records don't say."""
+    version, each "" when the records don't say; and whether it is of the sample library."""
     picture = Path(picture)
     run = run_folder(picture)
-    out = {"target": "", "gear": "", "exposure": "", "dates": "", "tool": "", "version": ""}
+    out = {"target": "", "gear": "", "exposure": "", "dates": "", "tool": "", "version": "",
+           "sample": run is not None and runs.is_sample(run)}
     if run is None:
         return out
     session = _read(run / "session.json")
@@ -237,11 +239,13 @@ def _clean(text: str) -> str:
 def caption(f: dict) -> str:
     """The caption, one line a fact, the lines with no value left out."""
     lines = [f.get("target", "")]
+    if f.get("sample"):
+        lines.append(f"{runs.SAMPLE_NOTE}.")
     if f.get("gear"):
         lines.append(f"Gear: {f['gear']}")
     if f.get("exposure"):
         lines.append(f"Exposure: {f['exposure']}")
-    if f.get("dates"):
+    if f.get("dates") and not f.get("sample"):
         lines.append(f"Taken: {f['dates']}")
     if f.get("tool"):
         lines.append(f"Processed with AstroProc ({f['tool']}" + (f" {f['version']})" if f.get("version") else ")"))
@@ -286,7 +290,8 @@ def xmp_packet(f: dict) -> bytes:
     """The only metadata the exported picture carries: the tool, its version and the target."""
     from xml.sax.saxutils import escape
     tool = f"{f.get('tool') or 'AstroProc'} {f.get('version') or ''}".strip()
-    target = escape(f.get("target") or "")
+    target = " - ".join(t for t in (f.get("target") or "", "synthetic sample" if f.get("sample") else "") if t)
+    target = escape(target)
     body = (f'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
             f'<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" '
             f'xmlns:dc="http://purl.org/dc/elements/1.1/">'

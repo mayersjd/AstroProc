@@ -12,7 +12,7 @@ from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMenu, QVBoxLayout, QWidget)
 
-from ..core import gallery
+from ..core import gallery, runs
 from .common import EmptyOverlay
 from .thumbs import THUMB, ThumbJob, ThumbSignals
 
@@ -128,7 +128,8 @@ class GalleryView(QWidget):
         runs_ = "\n".join(f"  {r.when:%Y-%m-%d %H:%M} · v{r.version}" for r in s.runs[:8])
         more = f"\n  and {len(s.runs) - 8} more" if len(s.runs) > 8 else ""
         n = len(s.runs)
-        return (f"{s.obj}, {s.date}, by {tool}\n{n} run{'s' if n != 1 else ''}, newest first:\n{runs_}{more}")
+        return (f"{s.obj}, {s.date}, by {tool}\n{n} run{'s' if n != 1 else ''}, newest first:\n{runs_}{more}"
+                + (f"\n\n{runs.SAMPLE_NOTE}" if s.sample else ""))
 
     def _thumb_loaded(self, path: str, gen: int, img: QImage) -> None:
         if gen != self.gen:

@@ -49,6 +49,7 @@ class Session:
     base: str
     runs: list[runs.Run] = field(default_factory=list)
     tool: str = ""
+    sample: bool = False             # of the sample library: its photos are made up
 
     @property
     def newest(self) -> runs.Run:
@@ -70,7 +71,8 @@ class Session:
     def label(self) -> str:
         """The tile's caption: the target, then the date and the tool."""
         tool = TOOL_NAMES.get(self.tool, self.tool)
-        return f"{self.obj}\n{self.date}" + (f" · {tool}" if tool else "")
+        return (f"{self.obj}\n{self.date}" + (f" · {tool}" if tool else "")
+                + (f"\n{runs.SAMPLE_MARK}" if self.sample else ""))
 
 
 def tool_of(run_folder: Path) -> str:
@@ -98,11 +100,12 @@ def session_key(run: runs.Run, processed: Path) -> str:
 def sessions(processed: Path) -> list[Session]:
     """Every session under `processed`, the one with the newest run first."""
     out: dict[str, Session] = {}
+    sample = runs.is_sample(Path(processed))
     for r in runs.find_runs(processed, None):           # newest first, so a session's runs stay in that order
         key = session_key(r, Path(processed))
         s = out.get(key)
         if s is None:
-            s = out[key] = Session(key=key, obj=r.obj, base=r.base)
+            s = out[key] = Session(key=key, obj=r.obj, base=r.base, sample=sample)
         s.runs.append(r)
     for s in out.values():
         s.tool = next((t for t in (tool_of(r.path) for r in s.runs) if t), "")

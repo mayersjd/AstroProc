@@ -83,6 +83,9 @@ check([r.path for r in by["Jupiter"].runs] == [jup_new, jup_old], "a session's r
 check(ss[0].obj == "_plans" or ss[0].when >= ss[-1].when, "the newest session first")
 check(by["Jupiter"].tool == "planetproc" and by["M31"].tool == "deepskyproc" and by["Comet X"].tool == ""
       and by["_plans"].tool == "astroplan", "each session's tool, from what its runs recorded")
+(lib / ".sample.json").write_text('{"recipe": 7, "parts": []}')
+check(all(x.label.endswith("\nSynthetic sample") for x in gallery.sessions(proc)), "the sample library's tiles say that they are synthetic (#1282)")
+(lib / ".sample.json").unlink()
 check(by["Jupiter"].label == "Jupiter\n2026-11-12 · planets" and by["Comet X"].label == "Comet X\n2026-09-01",
       f"the caption: target, date and tool ({by['Jupiter'].label!r}, {by['Comet X'].label!r})")
 check(gallery.session_of(ss, jup_old / "finished") is by["Jupiter"] and gallery.session_of(ss, proc) is None,

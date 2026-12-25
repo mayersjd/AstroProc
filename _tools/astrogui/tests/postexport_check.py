@@ -64,6 +64,16 @@ check(PE.caption(PE.facts(work / "elsewhere.jpg")) == "", "a picture outside any
 f = PE.facts(pics[0])
 check("Gear:" not in PE.caption({**f, "gear": ""}), "a line whose value isn't known is left out")
 
+# ---------------------------------------------------------------- the sample library says that it is synthetic (#1282)
+check(not any("ynthetic" in PE.caption(PE.facts(p)) for p in pics), "photos in a folder of your own: no word of a sample")
+(work / ".sample.json").write_text('{"recipe": 7, "parts": []}')
+for p in pics:
+    f = PE.facts(p)
+    cap = PE.caption(f).split("\n")
+    check(cap[1] == "Synthetic sample: made by a script, not real photos." and not any(c.startswith("Taken") for c in cap)
+          and b"synthetic sample</rdf:li>" in PE.xmp_packet(f), f"{f['tool']}: a sample's caption and title say so ({cap[:2]})")
+(work / ".sample.json").unlink()
+
 # ---------------------------------------------------------------- rules
 check(PE.can_export("a/final.png") and PE.can_export("b/natural.jpg") and PE.can_export("c/hdr.tif")
       and not PE.can_export("d/stack_linear.tif") and not PE.can_export("e/combined_float32.tif")

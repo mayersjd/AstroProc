@@ -78,8 +78,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   overwritten. A view of how much space each target, tool and run takes.
 - **ask (effort S): older runs archived**, after the view above. A zip saves space only when the originals are
   removed, and the tools never delete anything today.
-- **a sample library that says it is synthetic** (#1282), in the guides' pictures and captions, the Results tab
-  and the library's own folder.
 - **capture advice that says when a target was low in the sky** (#1287). Low targets are dimmer, redder and
   blurrier; neither the advice nor the session health report mentions the target's height today.
 - **Later, for finished features:**
