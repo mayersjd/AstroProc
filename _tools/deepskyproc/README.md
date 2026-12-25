@@ -164,7 +164,7 @@ Each night's folder, `_processed/<target>/<date>_processed-<date and time>_v<ver
 | `contact_sheets/` | Thumbnails of every frame, by class, and `tiles.json`: where each frame is on its sheet (AstroProc shows why a frame was rejected on hover) |
 | `session_health.md` | What happened during the night, as a timeline, and how often to refocus (star size against time and temperature, charted in `session_health_focus.png`) |
 | `capture_advice.md` | What to change next time: sub length, dithering, sampling |
-| `stacks/<group>/stack_float32.tif`, `stack.fits` | Each light group's linear stack. With a plate solve, `stack.fits` (and `stack.xisf`) carry its sky coordinates, so Siril, PixInsight or GraXpert open it placed on the sky |
+| `stacks/<group>/stack_float32.tif`, `stack.fits` | Each light group's linear stack. With a plate solve, `stack.fits` (and stack.xisf) carry its sky coordinates, so Siril, PixInsight or GraXpert open it placed on the sky |
 | `stacks/<group>/preview.jpg` | A first look at the stack |
 | `stacks/<group>/flatness.png`, `flatness_corners.jpg` | How evenly sharp the stars are across the field, with tilt or field curvature named, and the corners, edges and centre at full size |
 | `stacks/stacks.csv` | One row per stack; set `use` to `no` to leave one out |
