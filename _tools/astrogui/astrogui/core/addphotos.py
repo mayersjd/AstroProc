@@ -22,6 +22,8 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .resultslink import leads_to_results
+
 # what the files are, and the subfolder of the night they go in ("" = the night's folder itself)
 KINDS = {"lights": "", "darks": "Darks", "flats": "Flats", "bias": "Bias", "dark flats": "Dark Flats"}
 PART = ".astroproc-copy"            # a copy in progress; renamed to the real name when complete
@@ -60,7 +62,8 @@ def existing_targets(library: Path) -> list[str]:
     """The folders at the top of the library, to offer as targets (AstroProc's own and hidden ones left out)."""
     try:
         return sorted((p.name for p in Path(library).iterdir()
-                       if p.is_dir() and not p.name.startswith(("_", ".")) and p.name != "Cameras"), key=str.lower)
+                       if p.is_dir() and not p.name.startswith(("_", ".")) and p.name != "Cameras"
+                       and not leads_to_results(p)), key=str.lower)
     except OSError:
         return []
 
