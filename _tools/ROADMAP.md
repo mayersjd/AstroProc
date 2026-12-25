@@ -399,7 +399,7 @@ item is its own pull request, with outputs checked byte for byte before and afte
   `session.json` and `report.json`. Earlier runs still open.
 - **screenshot tests of the window** (#1304): each tab at a few sizes and scales, against saved pictures, in place
   before the finishing view changes shared parts of the window.
-- **idea (tier 2, effort M): a small test set from real data that everyone can run.** `dev/private_check.py` compares
+- **idea (tier 2, effort M): a small test set from real data that everyone can run.** `dev/own_results.py` compares
   results on photos that stay with their owner, so only that person can run it. What is left is a shared set: a few real frames (cropped eclipse raws, a cropped planet SER, a handful of deep-sky subs), each checked
   against saved numbers, so a change that passes the synthetic tests but hurts real results shows. **ask:** which
   frames, and where they may be stored.

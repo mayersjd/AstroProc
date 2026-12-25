@@ -5,10 +5,10 @@ The synthetic checks know the right answer, but real photos have faults that nob
 script measures the pictures of finished runs (star size, sharpness, background, noise, colour), keeps the
 numbers on your computer, and compares a later version's with them.
 
-    python dev/private_check.py save before --results D:\\Astrophotography
-    python dev/private_check.py save before --library D:\\Astrophotography --tool deepskyproc -- --only "M 42"
-    python dev/private_check.py compare before after
-    python dev/private_check.py list
+    python dev/own_results.py save before --results D:\\Astrophotography
+    python dev/own_results.py save before --library D:\\Astrophotography --tool deepskyproc -- --only "M 42"
+    python dev/own_results.py compare before after
+    python dev/own_results.py list
 
 `save NAME --results DIR` measures the newest run of each capture that is there already. DIR is a photo
 library, its _processed folder or one run's folder. `save NAME --library DIR --tool TOOL` runs the tool first,
@@ -18,7 +18,7 @@ files. What follows -- goes to the tool's run command.
 `compare OLD NEW` lists what moved. What it prints is safe to paste into a pull request: the results are
 numbered, with no paths, targets, places or times. --names shows which result is which, for you only.
 
-The numbers are kept in AstroProc's own data folder (private_checks), or in --store DIR. They hold your
+The numbers are kept in AstroProc's own data folder (own_results), or in --store DIR. They hold your
 folders' names, so the script refuses to write them into a git checkout.
 
 Exit code: 0 nothing got worse, 1 something did, 2 the input was wrong or a run failed.
@@ -161,7 +161,7 @@ def store_dir(given: str | None) -> Path:
         base = Path(os.environ["APPDATA"]) / "AstroProc"
     else:
         base = Path.home() / ".config" / "AstroProc"
-    return base / "private_checks"
+    return base / "own_results"
 
 
 def in_checkout(folder: Path) -> bool:
@@ -212,7 +212,7 @@ def changes(old: dict, new: dict) -> tuple[list[dict], int, int]:
 def table(rows: list[dict], gone: int, fresh: int, names: bool = False) -> str:
     """The comparison in words. Without `names`, nothing in it says whose photos they are."""
     n = len({r["n"] for r in rows})
-    out = [f"Private check: {n} results in both, {gone} only in the old, {fresh} only in the new.",
+    out = [f"Own results: {n} results in both, {gone} only in the old, {fresh} only in the new.",
            "Numbers measured on photos that stay on their owner's computer.", "",
            "| Number | Results | Middle change | Largest rise | Largest fall | Worse |", "|---|---|---|---|---|---|"]
     for name, what, _way, counts in METRICS:
