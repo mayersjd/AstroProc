@@ -43,8 +43,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## The whole suite
 
-- **a printable quick start** (#138). The user guide with pictures of the window, a check that the docs
-  site prints well, and the site's font size.
 - **idea (tier 2, effort M): a Python interface for scripts.** A documented entry point over the
   commands (`astrocore.api`, with the `info` and `--json` events as its types), as Siril's Python
   scripting offers, so people can chain tools and their own steps without parsing output. The reverse of
@@ -454,6 +452,8 @@ Outside what the suite is:
   cooling-time calculator in the Gear tab is possible but of limited use: tier 3, effort S.)
 - **Gear maintenance ledger, cable-routing checklists, desiccant reminders**: not image processing.
 - **Storage and NAS handoff, field-drive space alerts**: the operating system's sync tools do this.
+- **A printable quick start and a larger docs-site font**: superfluous. The user guide is the quick start,
+  and the site's pages can be read and printed from a browser.
 - **Signed macOS and Windows downloads**: not worth the effort. Windows warns at the first start, and
   macOS needs its quarantine mark cleared once; [Installing AstroProc](docs/INSTALL.md#the-download) has the steps.
 - **Online sharing of sites and recipes** (a community database): needs hosting, moderation and privacy
