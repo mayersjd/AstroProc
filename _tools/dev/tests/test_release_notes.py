@@ -241,9 +241,28 @@ def test_the_release_notes_link_to_a_page_and_heading_that_exist():
     links = re.findall(r"https://github\.com/\$GITHUB_REPOSITORY([^)\s\"]*)", wf)
     assert links, "release.yml writes no link to the repository"
     for link in links:
+        if link.startswith("/releases/download/"):
+            continue                    # the downloads themselves: checked below
         m = re.fullmatch(r"/blob/\$GITHUB_REF_NAME/([^#]+)#(.+)", link)
         assert m, f"{link}: link to a page at the release's tag ($GITHUB_REF_NAME) and a heading on it"
         page = root / m[1]
         assert page.is_file(), f"{m[1]} doesn't exist"
         assert m[2] in _anchors(page.read_text(encoding="utf-8")), f"{m[1]} has no heading #{m[2]}"
 
+
+
+def test_the_release_notes_link_each_download_at_the_top():
+    """#1269: the notes open with a link to each system's file, named as the build names it, at the release's tag."""
+    import re
+    root = Path(__file__).resolve().parents[3]
+    wf = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    files = re.search(r'FILES="https://github\.com/\$GITHUB_REPOSITORY/releases/download/\$GITHUB_REF_NAME/'
+                      r'AstroProc-\$\{VERSION/\+/-\}"', wf)
+    assert files, "the notes build the download links from the release's tag and the suite's version"
+    linked = re.findall(r"\]\(\$FILES-(\w+)\.(zip|tar\.gz)\)", wf)
+    assert sorted(linked) == [("linux", "tar.gz"), ("macos", "zip"), ("windows", "zip")], linked
+    # the build names its files AstroProc-<version>-<os> and packs zip on Windows and macOS, tar.gz on Linux
+    assert 'NAME=AstroProc-${VERSION/+/-}-${{ matrix.os }}' in wf
+    assert '"$NAME.zip"' in wf and '"$NAME.tar.gz"' in wf
+    notes = wf[wf.index("- name: Release notes"):]
+    assert notes.index("| Windows |") < notes.index("Unpack the file"), "the table comes first"
