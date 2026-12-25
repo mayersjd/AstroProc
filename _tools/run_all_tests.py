@@ -152,6 +152,7 @@ SUITES = [
                               ("resume the queue after quitting (real Qt)", ["tests/resume_check.py"], False, False),
                               ("same run again? (real Qt)", ["tests/duplicate_check.py"], False, False),
                               ("contact sheet: why a frame was rejected (real Qt)", ["tests/contactsheet_check.py"], False, False),
+                              ("a click on a picture's known objects (real Qt)", ["tests/chartobjects_check.py"], False, False),
                               ("the file viewer: results opened in a tab each (real Qt)", ["tests/fileview_check.py"], False,
                                False),
                               ("adjustable columns (real Qt)", ["tests/columns_check.py"], False, False),

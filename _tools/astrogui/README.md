@@ -243,7 +243,9 @@ one you used last.
   marked *(cover)*. Double-click one to
   view it in the file viewer: the mouse wheel zooms, and the arrow keys step through the pictures. On a
   contact sheet, pointing at a frame shows its class and why it was rejected, from the run's
-  `manifest.csv`, so a class you changed there shows as it now is.
+  `manifest.csv`, so a class you changed there shows as it now is. On a finished deep-sky or comet picture with a plate
+  solve, a click on an object rings it and says what it is: its name, type, size and magnitude, and its place in the
+  sky [@astrogui-chartobjects].
 - **The file viewer** opens the run's other files too, double-clicked in the list under the thumbnails:
   one window, with a tab for each file [[15](#ref-astrogui-file_viewer)]. A 16-bit or 32-bit TIFF and a FITS picture
   are stretched to show their faint parts, and a FITS file's header and parts show beside it (a
