@@ -30,8 +30,7 @@ in the section named.
 
 1. **The items chosen for 1.6.0**, listed in the
    [1.6.0 milestone](https://github.com/mayersjd/AstroProc/milestone/1). The largest is **fields and focal
-   lengths combined** (#1227, *deepskyproc*). The speed benchmarks (#1232, *Clean-up and optimization*)
-   come first, because the speed work is measured with them.
+   lengths combined** (#1227, *deepskyproc*). The speed work is measured with `dev/benchmark.py`.
 2. **The other agreed items**: the lines below with an issue number and no status word. Some wait for data or
    a computer the maintainer doesn't have, which makes them the best place to help: the first real comet
    night (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
@@ -349,8 +348,6 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **speed benchmarks** (#1232): a script that times two versions on one computer, step by step, and flags a step
-  that got slower. Not a check in CI, whose computers differ too much in speed.
 - **the docs' links to other websites checked once a week** (#1233), as a report. The docs site's build checks
   only links between its own pages and headings.
 - **idea (tier 2, effort M): a small test set from real data.** A few real frames (cropped eclipse raws,
