@@ -44,6 +44,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 | Module | What it does | Used by |
 |---|---|---|
 | `gear` | The shared gear file, with each setup's focal length, focal ratio, image scale and field. It also says which setup took a capture (`match`, `pick_by_scale`), and holds the built-in list of gear (`data/gear_db.json`). | every tool, and the window's Gear tab |
+| `curves` | How much of each colour a filter passes and a camera records, and where each curve comes from (`data/light_curves.json`) [@astrocore-curves] | the window |
 | `gearframes` | The gear check for tools that work on single frames | deepskyproc, cometproc, eclipseproc |
 | `gearrecord` | The gear check's record, in the one layout every tool writes | every processing tool, and the window |
 | `site` | The shared site file, which site a run uses, and each site's horizon profile | every tool, and the window's Site tab |
@@ -105,7 +106,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 | `standin` | Stand-in programs for tests, on every system | the tests |
 | `untouched` | A check that a run left its input files unchanged | the tests |
 
-`gear.py`, `site.py`, `history.py` and `runsettings.py` use the standard library only, so the AstroProc window can load them on their
+`gear.py`, `curves.py`, `site.py`, `history.py` and `runsettings.py` use the standard library only, so the AstroProc window can load them on their
 own, outside the package.
 
 ## Adding a file format

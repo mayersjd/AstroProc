@@ -15,6 +15,8 @@ import json  # noqa: F401
 import math  # noqa: F401
 import re  # noqa: F401
 import tempfile  # noqa: F401
+from collections import abc  # noqa: F401  (curves.py's, as is functools)
+from functools import lru_cache  # noqa: F401
 
 from .discovery import set_gear_file
 from .helpers import SourceModule
@@ -25,11 +27,22 @@ class GearUnavailable(Exception):
 
 
 _SOURCE = SourceModule("gear", GearUnavailable, "0.7")
+_CURVES = SourceModule("curves", GearUnavailable, "1.54")
 
 
 def load_module(tools_dir: str | Path):
     """astrocore.gear from this tools folder (cached until the file or folder changes)."""
     return _SOURCE.load(tools_dir)
+
+
+def filter_curve(tools_dir: str | Path, entry: dict):
+    """(astrocore.curves, the filter's light curve) for the Gear tab's plot; None in place of either that isn't
+    there: an older astrocore, or a filter whose curve nobody has given."""
+    try:
+        mod = _CURVES.load(tools_dir)
+        return mod, mod.filter_curve(entry)
+    except (GearUnavailable, OSError, ValueError, KeyError, TypeError):
+        return None, None
 
 
 def gear_file(tools_dir: str | Path) -> Path:

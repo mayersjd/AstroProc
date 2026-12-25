@@ -302,7 +302,10 @@ Your gear, in one file every tool reads [[21](#ref-astrogui-gearlib)]:
   Editing a built-in entry's numbers makes them yours.
   **Duplicate** copies the selected entry so you can change its details without editing the original.
 - **Filters** take a pass band and an optical density or transmission; a line under the form says what
-  the filter passes and how much light.
+  the filter passes and how much light. Below it is the filter's **light curve**: how much it passes at each
+  wavelength, beside the lines of nebulae (green) and of mercury and sodium lamps (yellow, dashed), and where the
+  curve comes from [@astrocore-curves]. A curve is read off the maker's chart or worked out from the filter's narrow
+  bands. A filter whose curve isn't known has no plot, and works as before.
 - **Setups:** a camera, a telescope or lens, accessories and a mount, with the focal length, focal ratio,
   image scale and field they give.
   - Leave setups unlocked and the tools match each capture themselves.
