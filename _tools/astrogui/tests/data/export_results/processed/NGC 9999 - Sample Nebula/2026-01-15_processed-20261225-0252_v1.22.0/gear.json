@@ -1,0 +1,46 @@
+{
+ "format": 1,
+ "tool": "deepskyproc",
+ "choice": "auto",
+ "confirmed": false,
+ "paused_after": null,
+ "mismatches": [],
+ "groups": {
+  "300mm_ISO100_120s": {
+   "setup": "Sample 300 mm lens",
+   "how": "lens focal length",
+   "camera": "ZWO ASI533MC Pro",
+   "pixel_um": 3.76,
+   "focal_mm": 300.0,
+   "mirrored": false,
+   "expected_scale_arcsec_px": 2.5852,
+   "field_deg": [
+    2.16,
+    2.16
+   ],
+   "frames": [
+    {
+     "camera": "ZWO ASI533MC Pro",
+     "lens_focal_mm": 300.0,
+     "count": 8
+    }
+   ],
+   "mismatches": [],
+   "accessories": [],
+   "scale_check": "not checked (ASTAP not installed)",
+   "frame_focal": {
+    "frames": 8,
+    "reference_focal_mm": 300.0,
+    "reference_from": "gear or EXIF",
+    "scale_min": 0.99978,
+    "scale_max": 1.00002,
+    "spread_pct": 0.02,
+    "drift_pct": 0.02,
+    "focal_min_mm": 300.0,
+    "focal_max_mm": 300.1,
+    "focal_median_mm": 300.0
+   }
+  }
+ },
+ "file": "C:\\AstroProc\\_tools/sample_data/sample_gear.json"
+}

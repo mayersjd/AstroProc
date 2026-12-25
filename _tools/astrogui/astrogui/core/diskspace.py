@@ -13,6 +13,7 @@ import statistics
 import time
 from pathlib import Path
 
+from .resultslink import leads_to_results
 from .runs import RUN_RE, human_size
 
 # output bytes per input byte, before a tool has earlier runs to go by: rough, and on the generous side
@@ -38,9 +39,11 @@ def _skipped_dir(name: str, skip_outputs: bool) -> bool:
 
 
 def tree_stats(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) -> dict | None:
-    """The files under `path`, not following links: {"files", "bytes", "newest"} (the newest modification
-    time, whole seconds). Skips hidden folders and, with skip_outputs, the tools' `_processed` output folders
-    and old run folders. None when it can't be read or takes longer than time_limit seconds."""
+    """The files under `path`, not following symbolic links: {"files", "bytes", "newest"} (the newest
+    modification time, whole seconds). Skips hidden folders and, with skip_outputs, the tools' `_processed`
+    output folders, links to them and old run folders. A Windows junction counts as a folder here, as it does
+    for the tools, so AstroProc's `Results` needs leaving out (#1208). None when it can't be read or takes
+    longer than time_limit seconds."""
     t_end = time.monotonic() + time_limit
     files = total = newest = 0
     stack = [Path(path)]
@@ -59,7 +62,7 @@ def tree_stats(path, time_limit: float = TIME_LIMIT, skip_outputs: bool = True) 
                 for e in it:
                     try:
                         if e.is_dir(follow_symlinks=False):
-                            if not _skipped_dir(e.name, skip_outputs):
+                            if not _skipped_dir(e.name, skip_outputs) and not leads_to_results(e.path):
                                 stack.append(Path(e.path))
                         elif e.is_file(follow_symlinks=False):
                             st = e.stat(follow_symlinks=False)
