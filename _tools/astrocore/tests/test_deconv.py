@@ -137,3 +137,61 @@ def test_finish_reports_it_only_when_on(tmp_path):
     said = []
     assert finish.resolve_options({**defaults.DEFAULTS["finish"], "deconvolution": "max"},
                                   said.append)["deconvolution"] == "off" and said
+
+
+def _white_stars(wider=1.2, seed=8, n=160):
+    """White stars whose red and blue images are `wider` times as large as the green ones, on an even sky."""
+    rng = np.random.default_rng(seed)
+    xs, ys = rng.uniform(25, W - 25, n), rng.uniform(25, H - 25, n)
+    fl = 10 ** rng.uniform(3.2, 4.4, n)
+    yy, xx = np.mgrid[:H, :W].astype(np.float32)
+    img = np.zeros((H, W, 3), np.float32)
+    for c, size in enumerate((2.0 * wider, 2.0, 2.0 * wider)):
+        for x, y, f in zip(xs, ys, fl, strict=True):
+            sl = (slice(max(0, int(y) - 16), int(y) + 17), slice(max(0, int(x) - 16), int(x) + 17))
+            img[(*sl, c)] += f / (2 * np.pi * size ** 2) * np.exp(-((xx[sl] - x) ** 2 + (yy[sl] - y) ** 2)
+                                                                  / (2 * size ** 2))
+    alone = [min(np.hypot(xs[i] - np.delete(xs, i), ys[i] - np.delete(ys, i))) > 25 for i in range(n)]
+    return img + rng.normal(0, NOISE, img.shape).astype(np.float32), xs[alone], ys[alone]
+
+
+def test_white_stars_stay_white_when_red_and_blue_stars_are_wider():
+    rgb, xs, ys = _white_stars()
+    out, info = deconv.deconvolve(rgb, np.ones((H, W), bool), NOISE, 12)
+    assert len(xs) >= 20
+
+    def middle(img):                              # red / green in the middle 3 x 3 pixels of each star
+        cut = [img[int(round(y)) - 1:int(round(y)) + 2, int(round(x)) - 1:int(round(x)) + 2].sum(axis=(0, 1))
+               for x, y in zip(xs, ys, strict=True)]
+        return float(np.median([c[0] / c[1] for c in cut]))
+
+    assert middle(rgb) < 0.8                      # green in the middle, as the lens made it
+    assert middle(out) == pytest.approx(1.0, abs=0.05)
+    flux = np.array([stars.aperture_flux(out[..., c], xs, ys, 9.0) for c in range(3)])
+    assert np.median(flux[0] / flux[1]) == pytest.approx(1.0, abs=0.03)
+    assert info["fwhm_after_px"] < 0.8 * info["psf_fwhm_px"]
+    red, green, blue = info["fwhm_by_colour"]
+    assert red / green == pytest.approx(1.2, abs=0.05) and blue / green == pytest.approx(1.2, abs=0.05)
+
+
+def test_the_white_balance_is_the_same_with_deconvolution(tmp_path):
+    import copy
+    import json
+
+    from astrocore import defaults, finish, render
+    from astrocore.events import Reporter
+
+    src = tmp_path / "combined_float32.tif"
+    render.write_float(src, (_white_stars()[0] * np.array([0.7, 1.0, 0.5]) * 1e-4 + 0.02).astype(np.float32))
+    settings = copy.deepcopy(defaults.DEFAULTS)
+    settings["finish"].update(looks=["natural"], crop="none", chart=False)
+    settings["platesolve"]["enabled"] = False
+    gains = {}
+    for strength in ("off", "normal"):
+        settings["finish"]["deconvolution"] = strength
+        finish.finish_one(src, tmp_path / strength, settings, Reporter("test"), None)
+        rep = json.loads((tmp_path / strength / "report.json").read_text())
+        assert rep["deconvolution"]["applied"] == (strength != "off")
+        gains[strength] = rep["colour"]["star_gains"]
+    assert gains["off"][0] > 1.2                  # the stars did set the balance
+    assert gains["normal"] == pytest.approx(gains["off"], rel=1e-6)

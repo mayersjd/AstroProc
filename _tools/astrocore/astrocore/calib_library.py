@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import frames as _frames
+from .folders import walk
 
 CAL_KINDS = ("bias", "dark", "flat", "darkflat")
 MIN_SET_FRAMES = 3          # smaller calibration sets are used only when nothing else fits
@@ -153,7 +154,7 @@ def _frame_folders(library: Path, bases: list[str]) -> dict[Path, list[Path]]:
         base = library / name
         if not base.is_dir():
             continue
-        for dirpath, dirs, files in os.walk(base):
+        for dirpath, dirs, files in walk(base):
             dirs[:] = sorted(d for d in dirs if not d.startswith(("_", ".")))
             for f in files:
                 if Path(f).suffix.lower() in _frames.FRAME_EXTS:

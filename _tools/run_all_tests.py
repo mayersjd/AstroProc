@@ -36,6 +36,7 @@ WINDOWS = os.name == "nt"
 SUITES = [
     ("astrocore", "astrocore", [("unit tests", ["-m", "pytest", "-q", "tests"], True, False)]),
     ("deepskyproc", "deepskyproc", [("unit checks", ["tests/unit_check.py"], False, False),
+                                    ("flat's edges", ["tests/flat_edges_check.py"], False, False),
                                     ("end-to-end (synthetic)", ["tests/synthetic_check.py"], False, True),
                                     ("FITS/JPEG/video inputs", ["tests/inputs_check.py"], False, True),
                                     ("gear check", ["tests/gear_check.py"], False, True)]),
