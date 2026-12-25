@@ -16,14 +16,14 @@ from ..core.discovery import Tool, discover
 from ..core.dropped import folder_from_drop
 from ..core import jobs as jobs_mod
 from ..core.jobs import SETUP_ALL, STATUS_PAUSED, Job, offer_setup_all
-from ..core import bundle, fingerprint, gearlib, resultslink, sitelib, suite, usage
+from ..core import bundle, fingerprint, gearlib, resultslink, runnotice, sitelib, suite, updatecheck, usage
 from ..core import tour as tour_core
 from ..core.paths import default_tools_dir, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
 from .app import restart_command
 from . import look
 from .common import (ATTENTION, DEFAULT_UI_SCALE, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
-                     open_path, show_in_folder, tool_list_text, tool_title, use_column_store)
+                     open_path, open_url, show_in_folder, tool_list_text, tool_title, use_column_store)
 from .addphotos_dialog import AddPhotosDialog
 from .dialogs import AboutDialog, AppSettingsDialog, ask_for_library, pictures_dir
 from .doctor_dialog import DoctorDialog
@@ -48,12 +48,14 @@ MIN_WINDOW = (720, 460)
 FIRST_TOOL = "deepskyproc"           # the tool shown at the first start, when it is there
 PLANNER_TOOL = "astroplan"           # the tool the Planner tab plans with (#137)
 USAGE_EVERY_MS = 3000        # how often the status bar's CPU and memory use is updated during a run (#227)
+UPDATE_AFTER_MS = 5000            # the update check waits until the window is up (#1231)
 
 
 
 class MainWindow(QMainWindow):
     tools_loaded = Signal(object, bool)
     discovery_note = Signal(str)
+    update_found = Signal(object)          # the newest release (a dict), or None: the update check (#1231)
 
     def __init__(self):
         super().__init__()
@@ -81,6 +83,9 @@ class MainWindow(QMainWindow):
         self._resume_offered = False        # picking up after quitting mid-run: asked once per start (#217)
         self.queue = QueueController(self)
         self.queue.stop_long_stages = bool(self.app_settings.get("stop_long_stages", False))
+        self.run_notices = bool(self.app_settings.get("run_notices", True))   # a desktop notice when a run ends (#1228)
+        self._tray = None                   # its icon in the notification area, made the first time it's needed
+        self._queue_ended = 0               # runs the queue finished since it was started, for the notice at its end
         self.doctor_dialog: DoctorDialog | None = None
         self.tour: TourOverlay | None = None
         self._tour_pending = False          # the start asked for the tour when it's due (app.py)
@@ -96,6 +101,13 @@ class MainWindow(QMainWindow):
         self.results_link.linkActivated.connect(lambda _href: self._show_results(self._last_results))
         self.results_link.hide()
         self.statusBar().addPermanentWidget(self.results_link)
+        # a new AstroProc is out: a quiet line with what's new, how to update and Skip this version (#1231)
+        self.update_line = QLabel()
+        self.update_line.setTextFormat(Qt.TextFormat.RichText)
+        self.update_line.linkActivated.connect(self._update_link)
+        self.update_line.hide()
+        self.statusBar().addPermanentWidget(self.update_line)
+        self.update_found.connect(self._update_checked)
         # during a run: the CPU and memory the tool and its workers use (#227)
         self.usage_meter = usage.UsageMeter()
         self.usage_label = QLabel()
@@ -109,6 +121,8 @@ class MainWindow(QMainWindow):
         if last:
             self.progress.show_job(last)
         self.load_tools(force=False)
+        self._show_update()
+        QTimer.singleShot(UPDATE_AFTER_MS, self._check_for_update)
 
     def _build_widgets(self):
         """The tabs and panels."""
@@ -787,6 +801,44 @@ class MainWindow(QMainWindow):
                    f"names inside your library are kept.{notes}", QMessageBox.Icon.Information)
         return made
 
+    # ------------------------------------------------------------------ the update notice (#1231)
+    def _check_for_update(self) -> None:
+        """Ask GitHub for the newest release, at most once a day and off the window's thread. Nothing when the
+        setting is off (or in the test suite); no message and no delay when it fails."""
+        if not updatecheck.on(self.app_settings) or not updatecheck.due(self.app_settings.get(updatecheck.LAST_KEY)):
+            return
+        threading.Thread(target=lambda: self.update_found.emit(updatecheck.fetch()), daemon=True).start()
+
+    def _update_checked(self, release) -> None:
+        updatecheck.remember(self.app_settings, release)
+        self.app_settings.save()
+        self._show_update()
+
+    def _show_update(self) -> None:
+        """The quiet line in the status bar, when a newer release than this one is out and not skipped."""
+        n = updatecheck.shown(self.app_settings, suite.version(self.tools_dir))
+        self._update = n
+        if not n:
+            self.update_line.hide()
+            return
+        self.update_line.setText(f"{n['text']} <a href=\"new\">What's new</a> · <a href=\"how\">How to update</a>"
+                                 f" · <a href=\"skip\">Skip this version</a>")
+        self.update_line.setToolTip("AstroProc looks for a new version once a day. Settings… turns it off.")
+        self.update_line.show()
+
+    def _update_link(self, href: str) -> None:
+        n = self._update
+        if not n:
+            return
+        if href == "new":
+            open_url(n["whats_new"])
+        elif href == "how":
+            open_url(n["how_to_update"])
+        elif href == "skip":
+            updatecheck.skip(self.app_settings, n["version"])
+            self.app_settings.save()
+            self._show_update()
+
     def copy_error(self, job: Job) -> str:
         """Copy a crashed run's error and stack trace, scrubbed, for a bug report (#241). Returns the text."""
         text = bundle.crash_text(job, self.tools_dir, self.library)
@@ -808,12 +860,20 @@ class MainWindow(QMainWindow):
         dlg = AppSettingsDialog(self.library, str(self.tools_dir), sorted(self.tools),
                                 dict(self.app_settings.get("python", {}) or {}), self, ui_scale=old_scale,
                                 titles={n: tool_title(t) for n, t in self.tools.items()},
-                                stop_long=self.queue.stop_long_stages)
+                                stop_long=self.queue.stop_long_stages, notices=self.run_notices,
+                                updates=bool(self.app_settings.get(updatecheck.ON_KEY, True)))
         dlg.help_requested.connect(self.show_help)
         if not dlg.exec():
             return
         self.queue.stop_long_stages = dlg.stop_long_stages()
         self.app_settings.set("stop_long_stages", self.queue.stop_long_stages)
+        self.run_notices = dlg.notices_on()
+        self.app_settings.set("run_notices", self.run_notices)
+        was_on = bool(self.app_settings.get(updatecheck.ON_KEY, True))
+        self.app_settings.set(updatecheck.ON_KEY, dlg.updates_on())
+        self._show_update()
+        if dlg.updates_on() and not was_on:
+            self._check_for_update()
         new_scale = dlg.ui_scale()
         if new_scale != old_scale:
             self.app_settings.set("ui_scale", new_scale)
@@ -971,7 +1031,46 @@ class MainWindow(QMainWindow):
                "nothing": "found nothing to process", "cancelled": "was cancelled"}.get(job.status, job.status)
         self.statusBar().showMessage(f"{job.describe()} {msg}", 0)
         QApplication.alert(self, 0)
+        self._notify(job)
         self._show_job_results(job)
+
+    def _notify(self, job: Job) -> None:
+        """A desktop notice for a run that ended while AstroProc wasn't in front (#1228): at the end of a queue
+        that runs by itself, and for every pause or failure. Where the desktop has no notification area, the
+        taskbar flag above is all there is."""
+        if job.status in ("done", "nothing"):
+            self._queue_ended += 1
+        goes_on = bool(self.queue.auto and self.queue.queued())
+        n = runnotice.notice(job, enabled=self.run_notices, queue_goes_on=goes_on,
+                             in_front=self.isActiveWindow() and not self.isMinimized(),
+                             finished_in_queue=self._queue_ended)
+        if not goes_on:
+            self._queue_ended = 0
+        tray = self._notice_icon() if n else None
+        if tray is not None:
+            tray.show()
+            tray.showMessage(n["title"], n["text"], tray.icon(), 15_000)
+
+    def _notice_icon(self):
+        """The icon in the notification area that notices come from; None where the desktop has none."""
+        from PySide6.QtWidgets import QSystemTrayIcon
+        if self._tray is None:
+            if not (QSystemTrayIcon.isSystemTrayAvailable() and QSystemTrayIcon.supportsMessages()):
+                return None
+            self._tray = QSystemTrayIcon(self.windowIcon(), self)
+            self._tray.setToolTip(self.windowTitle())
+            self._tray.messageClicked.connect(self._bring_forward)
+            self._tray.activated.connect(lambda *_: self._bring_forward())
+        return self._tray
+
+    def _bring_forward(self) -> None:
+        """A notice clicked: the window in front, on the Queue's run."""
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        if self._tray is not None:
+            self._tray.hide()
 
     def _show_job_results(self, job: Job) -> None:
         """After a run: the Show results link, the paused run's progress, the Results tab and the tour's results."""

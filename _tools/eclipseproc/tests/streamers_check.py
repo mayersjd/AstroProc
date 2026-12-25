@@ -6,6 +6,9 @@ with different noise: what the two pictures share is real, and their difference 
   * the noise worked out from the picture (its variance) is right within 30 % in every band;
   * streamers come out at least 1.2 times stronger than in the enhanced look, with less than half its grain, and stand
     out of the grain at least 4 times better;
+  * streamers half as strong, near the noise, still stand at least 5 times above the grain (together with the
+    strength asked for above, this brackets NOISE_MARGIN: a smaller one lets grain through, a larger one takes detail);
+  * no rings: in a smooth corona without noise, what is left next to the Moon is under 0.3 of 255 levels;
   * a corona with the same noise but no streamers stays smooth: no false ones;
   * arcs round the middle of the camera's frame, as an imperfect flat leaves, are taken out, and streamers stay;
   * a small Moon (a short lens) works too.
@@ -89,6 +92,17 @@ def check_noise_model(hs) -> None:
     check(max(abs(x - 1) for x in off[:4]) < 0.3, f"the noise in each band, over the true: {[round(x, 2) for x in off]}")
 
 
+def check_no_rings(hs) -> None:
+    """The corona's fall with distance is taken out without steps: they drew rings hugging the Moon (#1192)."""
+    s = Scene(r_moon=330.0, shape=(1400, 1900), noise=0.0)
+    y = s.look(st.look_streamers, hs, streamers=0.0) * 255
+    k = np.floor(s.rr).astype(int)
+    at = lambda px: float(y[k == int(s.r) + px].mean())           # noqa: E731
+    line = np.array([at(px) for px in range(8, 70)])
+    rough = line - np.convolve(np.pad(line, 6, mode="reflect", reflect_type="odd"), np.ones(13) / 13, "valid")
+    check(rough.std() < 0.3, f"rings next to the Moon in a smooth corona: {rough.std():.2f} of 255 levels rms")
+
+
 def main() -> int:
     hs = load_config()["hdr"]
     check_noise_model(hs)
@@ -96,6 +110,9 @@ def main() -> int:
     (sig0, grain0), (sig1, grain1) = s.measure(rd.look_enhanced, hs), s.measure(st.look_streamers, hs)
     check(sig1 > 1.2 * sig0 and sig1 / grain1 > 4 * sig0 / grain0, f"streamers {sig0:.4f} in the enhanced look, {sig1:.4f} in this one")
     check(grain1 < 0.5 * grain0, f"grain {grain0:.4f} in the enhanced look, {grain1:.4f} in this one")
+    sig2, grain2 = s.measure(st.look_streamers, hs, streamers=0.002)
+    check(sig2 > 5 * grain2, f"streamers half as strong: {sig2:.4f}, grain {grain2:.4f}")
+    check_no_rings(hs)
     plain = s.look(st.look_streamers, hs, streamers=0.0, seed=5)
     ring = (s.rr > 1.2 * s.r) & (s.rr < 1.75 * s.r)
     k = (s.rr[ring] / 4).astype(int)

@@ -83,7 +83,7 @@ class AppSettingsDialog(QDialog):
 
     def __init__(self, library: str, tools_dir: str, tool_names: list[str], overrides: dict[str, str],
                  parent=None, ui_scale: int = DEFAULT_UI_SCALE, titles: dict[str, str] | None = None,
-                 stop_long: bool = False):
+                 stop_long: bool = False, notices: bool = True, updates: bool = True):
         super().__init__(parent)
         self.setWindowTitle("AstroProc settings")
         self.resize(760, 480)
@@ -167,7 +167,25 @@ class AppSettingsDialog(QDialog):
         f4.addWidget(muted("A stage's usual time comes from its earlier runs; a stage is flagged only after "
                            "running more than 3 times that, and at least 2 minutes. Off: the run is flagged and "
                            "carries on."))
+        self.notices = QCheckBox("Show a desktop notice when a run finishes, pauses for review or fails")
+        self.notices.setChecked(bool(notices))
+        self.notices.setToolTip("Only while AstroProc isn't the window in front. A queue that runs by itself gives "
+                                "one notice at its end; a pause or a failure always gives one.")
+        f4.addWidget(self.notices)
+        f4.addWidget(muted("Click the notice to bring AstroProc forward. It names the tool and the target, never "
+                           "a folder's path, since it can show on a locked screen."))
         lay.addWidget(g4)
+
+        g5 = QGroupBox("New versions")
+        f5 = QVBoxLayout(g5)
+        self.updates = QCheckBox("Look for a new version of AstroProc once a day")
+        self.updates.setChecked(bool(updates))
+        self.updates.setToolTip("AstroProc asks GitHub for its newest release. When one is out, a line at the "
+                                "bottom of the window says so, with what's new and how to update.")
+        f5.addWidget(self.updates)
+        f5.addWidget(muted("One request to GitHub a day, which sees the address it comes from. Nothing about "
+                           "this computer or your photos is sent."))
+        lay.addWidget(g5)
 
         row = QHBoxLayout()
         b = QPushButton("Open AstroProc's data folder")
@@ -217,6 +235,14 @@ class AppSettingsDialog(QDialog):
     def stop_long_stages(self) -> bool:
         """Stop a run whose stage runs far longer than usual (#229)."""
         return self.stop_long.isChecked()
+
+    def notices_on(self) -> bool:
+        """A desktop notice when a run ends (#1228)."""
+        return self.notices.isChecked()
+
+    def updates_on(self) -> bool:
+        """Look for a new version once a day (#1231)."""
+        return self.updates.isChecked()
 
     def ui_scale(self) -> int:
         """The UI scale picked, in percent."""

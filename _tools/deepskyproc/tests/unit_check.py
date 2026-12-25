@@ -3,6 +3,7 @@
 """
 from __future__ import annotations
 
+import math
 import sys
 import tempfile
 from pathlib import Path
@@ -393,7 +394,290 @@ def test_integration_lens():
     check("integration: stars round to the edges", worst["auto"][0] < 1.05 and worst["off"][0] > 1.1, str(worst))
 
 
+def test_integration_sky():
+    """#1226: the integration keeps the reference stack's pixels, so its sky coordinates are the reference's."""
+    import json
+    from deepskyproc import integrate
+    from astrocore.chart import sky_record
+    from astrocore.platesolve import WCS
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        w = WCS(150.0, 2.0, 400.0, 300.0, [[-1e-3, 0.0], [0.0, -1e-3]])
+        (d / "report.json").write_text(json.dumps({"sky": sky_record(w, (600, 800), "test")}), encoding="utf-8")
+        keys = integrate._reference_sky(d)
+        (d / "plain").mkdir()
+        (d / "plain" / "report.json").write_text("{}", encoding="utf-8")
+        check("integration: the reference stack's sky coordinates",
+              keys.get("CRVAL1") == 150.0 and keys.get("CRPIX2") == 300.0 and keys.get("CTYPE1") == "RA---TAN"
+              and integrate._reference_sky(d / "plain") == {} and integrate._reference_sky(None) == {}, str(keys))
+
+
+def _two_optics(d: Path, mirrored: bool = False, solved: bool = False, tint=(1.0, 1.0, 1.0),
+                tel_noise: float = 0.01, tel_sky: float = 0.02) -> dict:
+    """One patch of sky through a short lens (4"/px, wide) and a telescope (1"/px, turned 7 deg, half as bright
+    per star, mirrored when asked, its colours tinted by a filter), written as two integrations as integrate leaves them: combined_float32.tif,
+    report.json and their reference stack's report.json (gear scale, and the plate solve when solved)."""
+    import json
+    from astrocore import render
+    from astrocore.chart import sky_record
+    from astrocore.platesolve import WCS
+    rng = np.random.default_rng(5)
+    n = 1600
+    xi, eta = rng.uniform(-1700, 1700, n), rng.uniform(-1300, 1300, n)       # arcsec from the field's centre
+    flux = 10 ** rng.uniform(1.5, 3.6, n)
+    colour = np.array([0.8, 1.0, 1.1])
+    th = math.radians(7.0)
+    tel_c, base_c = np.array([300.0, -150.0]), (np.array([800, 600]) - 1) / 2
+
+    def draw(shape, xy, fl, fwhm, scale):
+        h, w = shape
+        img = np.zeros((h, w), np.float32)
+        s = fwhm / 2.355
+        r = int(4 * s) + 1
+        for (x, y), f in zip(xy, fl, strict=True):
+            ix, iy = int(round(x)), int(round(y))
+            if not (r <= ix < w - r and r <= iy < h - r):
+                continue
+            yy, xx = np.mgrid[iy - r:iy + r + 1, ix - r:ix + r + 1]
+            img[iy - r:iy + r + 1, ix - r:ix + r + 1] += f / (2 * math.pi * s * s) * np.exp(
+                -((xx - x) ** 2 + (yy - y) ** 2) / (2 * s * s))
+        tel = scale == 1.0
+        rgb = img[..., None] * (colour * (tint if tel else 1.0))[None, None, :] + (tel_sky if tel else 0.02)
+        if tel:              # another sky: a gradient across the telescope's field
+            rgb += (np.linspace(0, 0.004, w, dtype=np.float32)[None, :, None])
+        return (rgb + rng.normal(0, tel_noise if tel else 0.01, rgb.shape)).astype(np.float32)
+
+    def base_px(xi_, eta_):
+        return np.column_stack([xi_ / 4.0 + base_c[0], eta_ / 4.0 + base_c[1]])
+
+    def tel_px(xi_, eta_):
+        u, v = xi_ - tel_c[0], eta_ - tel_c[1]
+        x, y = math.cos(th) * u - math.sin(th) * v, math.sin(th) * u + math.cos(th) * v
+        return np.column_stack([(-x if mirrored else x) + 499.5, y + 349.5])
+
+    fields = {"lens": ((600, 800), base_px(xi, eta), flux, 3.5, 4.0),
+              "telescope": ((700, 1000), tel_px(xi, eta), flux * 0.5, 2.6, 1.0)}
+    for name, (shape, xy, fl, fwhm, scale) in fields.items():
+        out, stk = d / "combined" / name, d / "stacks" / name
+        out.mkdir(parents=True)
+        stk.mkdir(parents=True)
+        render.write_float(out / "combined_float32.tif", draw(shape, xy, fl, fwhm, scale))
+        (out / "report.json").write_text(json.dumps({"reference": {"night": "n", "group": "g"},
+                                                     "stacks": [{"night": "n", "group": "g", "dir": str(stk)}]}))
+        srep = {"stack_scale_arcsec_px": scale * 1.02}          # the gear's scale is a little off
+        if solved:
+            # a solve put through the truth: three sky points and their pixels give the CD matrix
+            sx = np.array([0.0, 100.0, 0.0])
+            sy = np.array([0.0, 0.0, 100.0])
+            p = (base_px if name == "lens" else tel_px)(sx, sy)
+            cd = np.linalg.solve(np.column_stack([p[1] - p[0], p[2] - p[0]]).T,
+                                 np.array([[-100 / 3600, 0], [0, 100 / 3600]])).T
+            cx, cy = (base_px if name == "lens" else tel_px)(np.array([0.0]), np.array([0.0]))[0]
+            srep["sky"] = sky_record(WCS(150.0, 0.0, cx, cy, cd), shape, "test")
+        (stk / "report.json").write_text(json.dumps(srep))
+    return {"tel_px": tel_px, "base_px": base_px, "xi": xi, "eta": eta, "flux": flux}
+
+
+def test_across_optics():
+    """#1227: two optics groups' integrations lined up and matched: the telescope's stars land within a pixel
+    of where the lens shows them, by the stars alone, mirrored, and by the plate solves."""
+    import json
+    import tempfile
+    from deepskyproc import across
+    from astrocore.events import Reporter
+    for mirrored, solved, tint in ((False, False, (1, 1, 1)), (True, False, (1, 1, 1)), (False, True, (1, 1, 1)),
+                                   (False, False, (1.3, 1.0, 0.8))):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            sky = _two_optics(d, mirrored, solved, np.array(tint))
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            rep = across.run(res, d / "combined", {"integrate": {"min_star_matches": 8}}, Reporter("deepskyproc"))
+            on_disk = json.loads((d / "combined" / "all_optics" / "report.json").read_text())
+            (row,) = rep["others"]
+            label = f"mirrored={mirrored}, solved={solved}, tint={tint}"
+            tinted = tint != (1, 1, 1)
+            if not row.get("aligned"):
+                check(f"across optics ({label}): lined up", False, str(row))
+                continue
+            m = np.array(row["matrix_to_base"])
+            sel = (np.abs(sky["xi"] - 300) < 450) & (np.abs(sky["eta"] + 150) < 300)
+            got = (m[:, :2] @ sky["tel_px"](sky["xi"][sel], sky["eta"][sel]).T).T + m[:, 2]
+            err = np.hypot(*(got - sky["base_px"](sky["xi"][sel], sky["eta"][sel])).T)
+            br = row["brightness"]
+            check(f"across optics ({label}): the telescope on the lens's field within a pixel",
+                  rep["base"] == "lens" and on_disk["base"] == "lens" and float(err.max()) < 1.0
+                  and abs(row["scale_to_base"] - 0.25) < 0.002 and row["mirrored"] == mirrored
+                  and abs(abs(row["rotation_deg"]) - 7.0) < 0.1
+                  and ("sky coordinates" in row["how"]) == solved,
+                  f"worst {err.max():.3f} px, {row['how']}, scale {row['scale_to_base']}, "
+                  f"rotation {row['rotation_deg']}, mirrored {row['mirrored']}")
+            check(f"across optics ({label}): brightness matched on whole stars",
+                  abs(br["star_light_ratio"] - 2.0) < 0.1
+                  and (abs(br["colour_difference"] - 0.25) < 0.02 if tinted else br["colour_difference"] < 0.05)
+                  and abs(br["pixel_factor"] - 32.0) < 2 and 0.08 < row["overlap"]["of_base_covered"] < 0.10
+                  and row["overlap"]["of_other_on_base"] > 0.99, json.dumps(br) + json.dumps(row["overlap"]))
+
+
+def _quiet_noise(img: np.ndarray, mask: np.ndarray) -> float:
+    """The noise of a picture's sky: the light's spread around a 5 px median, stars clipped."""
+    import cv2
+    lum = img.mean(axis=2).astype(np.float32)
+    r = lum - cv2.medianBlur(lum, 5)
+    v = r[mask]
+    v = v[np.abs(v - np.median(v)) < 5 * 1.4826 * np.median(np.abs(v - np.median(v)))]
+    return float(1.4826 * np.median(np.abs(v - np.median(v))))
+
+
+def test_across_one_scale():
+    """#1227: integrate.across_optics = "one_scale": one picture from the lens and the telescope at the lens's
+    image scale. The telescope's stars land where the lens shows them, its brightness and its other sky match the
+    lens's, no step shows at its edge, and the overlap is no noisier than the better of the two."""
+    import copy
+    import json
+    import tempfile
+    import cv2
+    from deepskyproc import across
+    from deepskyproc.config import DEFAULTS
+    from astrocore import render
+    from astrocore.events import Reporter
+    for tel_noise, label in ((0.01, "a shallow telescope"), (0.0008, "a deep telescope")):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            _two_optics(d, tel_noise=tel_noise, tel_sky=0.05)
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            cfg = copy.deepcopy(DEFAULTS)
+            cfg["integrate"].update({"across_optics": "one_scale",
+                                     "outputs": {"tiff16": False, "float32": True, "fits": True}})
+            rep = across.run(res, d / "combined", cfg, Reporter("deepskyproc"))
+            pic_info = rep.get("picture", {})
+            if not pic_info.get("shape"):
+                check(f"one scale ({label}): a picture", False, json.dumps(pic_info))
+                continue
+            pic = render.read_float(d / "combined" / "all_optics" / "combined_float32.tif")
+            lens = render.read_float(d / "combined" / "lens" / "combined_float32.tif")
+            h, w = lens.shape[:2]
+            on_disk = json.loads((d / "combined" / "all_optics" / "report.json").read_text())
+            # the lens covers the whole picture here: the grid is the lens's own
+            check(f"one scale ({label}): the lens's grid and image scale",
+                  tuple(pic.shape[:2]) == (h, w) and pic_info["pixels_per_base_pixel"] == 1.0
+                  and on_disk["picture"]["mode"] == "one_scale" and (d / "combined" / "all_optics" / "maps.npz").exists()
+                  and (d / "combined" / "all_optics" / "combined.fits").exists(), f"{pic.shape} {pic_info}")
+            # the telescope's footprint on the lens: its stars where the lens shows them, as bright
+            m = np.array(on_disk["others"][0]["matrix_to_base"])
+            tel_cov = cv2.warpAffine(np.ones((700, 1000), np.float32), m, (w, h)) > 0.999
+            inner = cv2.erode(tel_cov.astype(np.uint8), None, iterations=40) > 0
+            outer = cv2.dilate(tel_cov.astype(np.uint8), None, iterations=40) > 0
+            from astrocore import stars as _st
+            sp = _st.detect(pic.mean(axis=2), sigma=8, max_stars=500)
+            sl = _st.detect(lens.mean(axis=2), sigma=8, max_stars=500)
+            from scipy.spatial import cKDTree
+            pp = np.column_stack([sp["x"], sp["y"]])
+            ll = np.column_stack([sl["x"], sl["y"]])
+            dist, j = cKDTree(ll).query(pp, distance_upper_bound=2.0)
+            ins = inner[np.clip(pp[:, 1].round().astype(int), 0, h - 1), np.clip(pp[:, 0].round().astype(int), 0, w - 1)]
+            good = np.isfinite(dist) & ins
+            r_b = 7.0
+            fp = _st.aperture_flux(pic.mean(axis=2), pp[good, 0], pp[good, 1], r_b)
+            fl = _st.aperture_flux(lens.mean(axis=2), ll[j[good], 0], ll[j[good], 1], r_b)
+            ratio = float(np.median(fp / fl)) if good.sum() >= 10 else float("nan")
+            check(f"one scale ({label}): the telescope's stars where the lens shows them, as bright",
+                  good.sum() >= 10 and float(np.median(dist[good])) < 0.5 and abs(ratio - 1) < 0.05,
+                  f"{int(good.sum())} stars, median {float(np.median(dist[good])):.3f} px, light ratio {ratio:.4f}")
+            # no step at the telescope's edge: the sky just inside its field and just outside agree
+            ring_in = tel_cov & ~inner
+            ring_out = outer & ~tel_cov
+            lum = cv2.medianBlur(pic.mean(axis=2).astype(np.float32), 5)
+            step = float(np.median(lum[ring_in]) - np.median(lum[ring_out]))
+            n_lens = _quiet_noise(lens, inner)
+            check(f"one scale ({label}): no step at the telescope's edge, its other sky taken out",
+                  abs(step) < 0.5 * n_lens and abs(float(np.median(lum[inner])) - 0.02) < 0.5 * n_lens,
+                  f"step {step:.5f}, sky inside {float(np.median(lum[inner])):.5f}, lens noise {n_lens:.5f}")
+            n_pic = _quiet_noise(pic, inner)
+            tel_on = cv2.warpAffine(render.read_float(d / "combined" / "telescope" / "combined_float32.tif").mean(axis=2),
+                                    m, (w, h), flags=cv2.INTER_AREA) * 32
+            n_tel = _quiet_noise(np.repeat(tel_on[..., None], 3, axis=2), inner)
+            check(f"one scale ({label}): the overlap no noisier than the better field",
+                  n_pic <= 1.05 * min(n_lens, n_tel), f"picture {n_pic:.5f}, lens {n_lens:.5f}, telescope {n_tel:.5f}")
+
+
+def test_across_inset():
+    """#1227: integrate.across_optics = "inset": the lens's field with the telescope blended in where it covers
+    it. At the lens's image scale, and with integrate.inset_scale = "finest" at the telescope's: there the
+    telescope's stars keep their own sharpness, the lens's light and sky are kept around it, and no step shows
+    at its edge."""
+    import copy
+    import json
+    import tempfile
+    import cv2
+    from scipy.spatial import cKDTree
+    from deepskyproc import across
+    from deepskyproc.config import DEFAULTS
+    from astrocore import render
+    from astrocore import stars as _st
+    from astrocore.events import Reporter
+    for scale in ("base", "finest"):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            _two_optics(d, tel_noise=0.0008, tel_sky=0.05)
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            cfg = copy.deepcopy(DEFAULTS)
+            cfg["integrate"].update({"across_optics": "inset", "inset_scale": scale,
+                                     "outputs": {"tiff16": False, "float32": True, "fits": True}})
+            rep = across.run(res, d / "combined", cfg, Reporter("deepskyproc"))
+            info = rep.get("picture", {})
+            if not info.get("shape"):
+                check(f"inset ({scale}): a picture", False, json.dumps(info))
+                continue
+            k = info["pixels_per_base_pixel"]
+            pic = render.read_float(d / "combined" / "all_optics" / "combined_float32.tif")
+            lens = render.read_float(d / "combined" / "lens" / "combined_float32.tif")
+            h, w = lens.shape[:2]
+            check(f"inset ({scale}): the lens's field, at {'the lens' if scale == 'base' else 'the telescope'}'s image scale",
+                  tuple(pic.shape[:2]) == (round(h * k), round(w * k)) and abs(k - (1.0 if scale == "base" else 4.0)) < 0.01
+                  and info["mode"] == "inset", f"{pic.shape}, {k}")
+            m = np.array(rep["others"][0]["matrix_to_base"])
+            t = np.array([[k, 0, (k - 1) / 2], [0, k, (k - 1) / 2]])
+            mt = across._compose(t, m)
+            W, H = pic.shape[1], pic.shape[0]
+            tel_cov = cv2.warpAffine(np.ones((700, 1000), np.float32), mt, (W, H)) > 0.999
+            it = int(40 * k)
+            inner = cv2.erode(tel_cov.astype(np.uint8), None, iterations=it) > 0
+            outer = cv2.dilate(tel_cov.astype(np.uint8), None, iterations=it) > 0
+            # the stars: where the lens shows them, as bright, and inside the telescope's field as sharp as it draws them
+            sp = _st.detect(pic.mean(axis=2), sigma=8, max_stars=800)
+            sl = _st.detect(lens.mean(axis=2), sigma=8, max_stars=500)
+            pp = np.column_stack([sp["x"], sp["y"]])
+            ll = _st.apply(t, np.column_stack([sl["x"], sl["y"]]))
+            dist, j = cKDTree(ll).query(pp, distance_upper_bound=2.0 * k)
+            ins = inner[np.clip(pp[:, 1].round().astype(int), 0, H - 1), np.clip(pp[:, 0].round().astype(int), 0, W - 1)]
+            good = np.isfinite(dist) & ins
+            fp = _st.aperture_flux(pic.mean(axis=2), pp[good, 0], pp[good, 1], 7.0 * k) / (k * k)
+            fl = _st.aperture_flux(lens.mean(axis=2), np.asarray(sl["x"])[j[good]], np.asarray(sl["y"])[j[good]], 7.0)
+            ratio = float(np.median(fp / fl)) if good.sum() >= 8 else float("nan")
+            fw_in = float(np.median(np.asarray(sp["fwhm"])[good])) / k if good.sum() else float("nan")
+            check(f"inset ({scale}): the telescope's stars where the lens shows them, as bright",
+                  good.sum() >= 8 and float(np.median(dist[good])) / k < 0.5 and abs(ratio - 1) < 0.05,
+                  f"{int(good.sum())} stars, {float(np.median(dist[good])) / k:.3f} base px, light ratio {ratio:.4f}")
+            if scale == "finest":
+                check("inset (finest): the telescope's stars keep their own sharpness",
+                      fw_in < 1.0, f"star width {fw_in:.2f} base px inside (the lens draws 3.5)")
+            lum = cv2.medianBlur(pic.mean(axis=2).astype(np.float32), 5)
+            step = float(np.median(lum[tel_cov & ~inner]) - np.median(lum[outer & ~tel_cov]))
+            n_lens = _quiet_noise(lens, cv2.erode(np.ones((h, w), np.uint8), None, iterations=20) > 0)
+            check(f"inset ({scale}): no step at the telescope's edge",
+                  abs(step) < 0.5 * n_lens, f"step {step:.5f}, lens noise {n_lens:.5f}")
+            outside = cv2.erode((~outer).astype(np.uint8), None, iterations=it) > 0
+            lens_up = cv2.warpAffine(lens, t, (W, H), flags=cv2.INTER_CUBIC)
+            diff = float(np.median(np.abs(cv2.GaussianBlur(pic - lens_up, (0, 0), 2 * k).mean(axis=2)[outside])))
+            check(f"inset ({scale}): the lens's picture kept away from the telescope's field",
+                  diff < 0.2 * n_lens, f"{diff:.6f}")
+
+
 if __name__ == "__main__":
+    test_across_optics()
+    test_across_one_scale()
+    test_across_inset()
+    test_integration_sky()
     test_integration_memory()
     test_integration_lens()
     test_integrate_helpers()

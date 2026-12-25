@@ -199,6 +199,7 @@ with its change since the last release in brackets; the rest are added by hand.
 | Wider ruff rules | `dev/audit_measure.py` (the `--statistics` totals) |
 | vulture findings left on purpose | count |
 | Full suite | steps, passed, time |
+| Speed | `python dev/benchmark.py --a v<previous> --b v<this release>` on the same computer: each step's middle time, and any step flagged SLOWER (with the cores, free memory and workers it prints) |
 | Docs: problems | `python dev/docs_audit.py`: the count of `PROBLEM` lines, by kind |
 | Docs: version history, parentheses, long sentences per guide | the table `dev/docs_audit.py` prints (`--json` for the figures) |
 | Docs: steps that failed when followed literally | the documentation audit's step 2 |

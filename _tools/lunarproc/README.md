@@ -115,7 +115,7 @@ The contacts are the same wherever the Moon is up. A capture in a folder named f
 ```
 _processed/Moon/catalog.csv, catalog.json            the catalogue (set process = no to leave a capture out)
 _processed/Moon/<date>/<capture>_processed-<date and time>_v<version>/
-    final.png, final.tif, final.jpg                  the finished picture (TIFF: 16-bit)
+    final.png, final.tif, final.jpg                  the finished picture (TIFF: 16-bit), with an sRGB profile
     stack_linear.tif, noise_linear.tif               the stack and its noise (32-bit float, linear)
     final_labels.jpg                                 with labels.picture: the features near the terminator, named
     report.json, session.json                        what was done, the gear, the limb, the phase,
