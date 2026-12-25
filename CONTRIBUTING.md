@@ -460,6 +460,47 @@ runs the old version twice and leaves out (as UNSTABLE) anything that differs be
 Put the command and its last lines in the pull request. The rules for what counts as the same are
 `normalise()` and `VOLATILE_KEYS` in the script: change them only on purpose, and say so.
 
+### Changes that may differ in the last digits
+
+A second way of doing the same arithmetic, such as stacking on a graphics card, can't give the same bytes. For
+that, and only for that, ask `dev/compare_runs.py` whether the difference is small enough:
+
+```
+cd _tools
+python dev/compare_runs.py samples --a main --tolerance          # a tenth of each picture's own noise
+python dev/compare_runs.py samples --a main --tolerance 0.05     # stricter
+```
+
+A picture passes when its pixels differ by less than that share of its noise and the difference has no shape: no
+shift, no edge or patch, no gradient, no change of brightness or colour. Decimals in reports may differ by 0.1 % or
+by a rounding; whole numbers and words must be the same. The rules and their limits are in `dev/tolerance.py`. The
+output says which comparison ran (`Comparison: exact` or `within a tolerance`) and lists what passed as `WITHIN`.
+
+| The change | Use |
+|---|---|
+| A clean-up, a function moved, a long function split | `compare_runs.py`, exact |
+| The same calculation done another way | `compare_runs.py --tolerance` |
+| Results change on purpose, or might on real photos | `private_check.py`, beside the synthetic tests |
+
+### A check on your own photos
+
+Synthetic checks know the right answer, but real photos have faults that nobody thought to draw.
+`dev/private_check.py` measures the pictures of your own runs (star size, sharpness, background, noise, colour) and
+compares a later version's with them:
+
+```
+cd _tools
+python dev/private_check.py save before --results D:\Astrophotography       # the newest runs there
+python dev/private_check.py save after --library D:\Astrophotography --tool deepskyproc -- --only "M 42"
+python dev/private_check.py compare before after
+```
+
+The photos and the numbers stay on your computer, in AstroProc's data folder. What `compare` prints numbers the
+results and has no paths, targets, places or times in it, so it can go in a pull request; `--names` says which is
+which, for you only. It needs numpy and OpenCV, and finds them in a tool's `.venv` after the one-click setup.
+
+### Changes in speed
+
 A change meant to make a tool faster, or one that might make it slower (a new dependency, a different way
 of reading files), is timed with `dev/benchmark.py`. It runs a tool at two versions on your computer, taking
 turns, on data it makes once and keeps (a deep-sky night at a real sensor's size; a planet library with a
