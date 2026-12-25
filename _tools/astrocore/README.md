@@ -82,6 +82,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 | `mosaic` | Panels registered, solved, matched and blended into a mosaic | solarproc, lunarproc |
 | `scales` | Stacks at different image scales combined | planetproc |
 | `planets` | The planets' sizes, poles and approximate positions, offline | planetproc, astroplan |
+| `jupitermoons` | Jupiter's four large moons and their shadows at a moment, offline | planetproc |
 
 **Ephemerides and sky images**
 

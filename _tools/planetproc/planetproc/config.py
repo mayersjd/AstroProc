@@ -127,6 +127,7 @@ DEFAULTS: dict = {
         "denoise": 1.0,                # how strictly noisy detail is left unsharpened (higher = smoother)
         "saturation": 1.0,             # colour: 1 = as sharpened, more = stronger
         "gamma": 1.0,                  # 1 = linear like the hand results; more brightens the mid-tones
+        "label_moons": True,          # Jupiter: name its moons and their shadows on an extra picture (moons_labelled.jpg)
         "final_scale": 1.0,            # extra upscale for display output
         "pad_factor": 1.6,             # final crop = planet extent * pad
     },
