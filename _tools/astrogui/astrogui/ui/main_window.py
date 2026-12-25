@@ -16,7 +16,7 @@ from ..core.discovery import Tool, discover
 from ..core.dropped import folder_from_drop
 from ..core import jobs as jobs_mod
 from ..core.jobs import SETUP_ALL, STATUS_PAUSED, Job, offer_setup_all
-from ..core import bundle, fingerprint, gearlib, resultslink, sitelib, suite, usage
+from ..core import bundle, fingerprint, gearlib, resultslink, runnotice, sitelib, suite, usage
 from ..core import tour as tour_core
 from ..core.paths import default_tools_dir, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
@@ -81,6 +81,9 @@ class MainWindow(QMainWindow):
         self._resume_offered = False        # picking up after quitting mid-run: asked once per start (#217)
         self.queue = QueueController(self)
         self.queue.stop_long_stages = bool(self.app_settings.get("stop_long_stages", False))
+        self.run_notices = bool(self.app_settings.get("run_notices", True))   # a desktop notice when a run ends (#1228)
+        self._tray = None                   # its icon in the notification area, made the first time it's needed
+        self._queue_ended = 0               # runs the queue finished since it was started, for the notice at its end
         self.doctor_dialog: DoctorDialog | None = None
         self.tour: TourOverlay | None = None
         self._tour_pending = False          # the start asked for the tour when it's due (app.py)
@@ -808,12 +811,14 @@ class MainWindow(QMainWindow):
         dlg = AppSettingsDialog(self.library, str(self.tools_dir), sorted(self.tools),
                                 dict(self.app_settings.get("python", {}) or {}), self, ui_scale=old_scale,
                                 titles={n: tool_title(t) for n, t in self.tools.items()},
-                                stop_long=self.queue.stop_long_stages)
+                                stop_long=self.queue.stop_long_stages, notices=self.run_notices)
         dlg.help_requested.connect(self.show_help)
         if not dlg.exec():
             return
         self.queue.stop_long_stages = dlg.stop_long_stages()
         self.app_settings.set("stop_long_stages", self.queue.stop_long_stages)
+        self.run_notices = dlg.notices_on()
+        self.app_settings.set("run_notices", self.run_notices)
         new_scale = dlg.ui_scale()
         if new_scale != old_scale:
             self.app_settings.set("ui_scale", new_scale)
@@ -971,7 +976,46 @@ class MainWindow(QMainWindow):
                "nothing": "found nothing to process", "cancelled": "was cancelled"}.get(job.status, job.status)
         self.statusBar().showMessage(f"{job.describe()} {msg}", 0)
         QApplication.alert(self, 0)
+        self._notify(job)
         self._show_job_results(job)
+
+    def _notify(self, job: Job) -> None:
+        """A desktop notice for a run that ended while AstroProc wasn't in front (#1228): at the end of a queue
+        that runs by itself, and for every pause or failure. Where the desktop has no notification area, the
+        taskbar flag above is all there is."""
+        if job.status in ("done", "nothing"):
+            self._queue_ended += 1
+        goes_on = bool(self.queue.auto and self.queue.queued())
+        n = runnotice.notice(job, enabled=self.run_notices, queue_goes_on=goes_on,
+                             in_front=self.isActiveWindow() and not self.isMinimized(),
+                             finished_in_queue=self._queue_ended)
+        if not goes_on:
+            self._queue_ended = 0
+        tray = self._notice_icon() if n else None
+        if tray is not None:
+            tray.show()
+            tray.showMessage(n["title"], n["text"], tray.icon(), 15_000)
+
+    def _notice_icon(self):
+        """The icon in the notification area that notices come from; None where the desktop has none."""
+        from PySide6.QtWidgets import QSystemTrayIcon
+        if self._tray is None:
+            if not (QSystemTrayIcon.isSystemTrayAvailable() and QSystemTrayIcon.supportsMessages()):
+                return None
+            self._tray = QSystemTrayIcon(self.windowIcon(), self)
+            self._tray.setToolTip(self.windowTitle())
+            self._tray.messageClicked.connect(self._bring_forward)
+            self._tray.activated.connect(lambda *_: self._bring_forward())
+        return self._tray
+
+    def _bring_forward(self) -> None:
+        """A notice clicked: the window in front, on the Queue's run."""
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        if self._tray is not None:
+            self._tray.hide()
 
     def _show_job_results(self, job: Job) -> None:
         """After a run: the Show results link, the paused run's progress, the Results tab and the tour's results."""
