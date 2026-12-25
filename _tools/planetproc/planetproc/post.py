@@ -63,7 +63,8 @@ CLIPPED = 0.9              # a channel this close to its brightest value is take
 #                            clipped part, the seeing clips it in some of the stacked frames only
 NO_DISC_FIT = ("Saturn", "Venus", "Mercury")        # planets whose edge isn't a whole limb: no disc fit for the blur
 BLUR_MAX_PHASE = 30.0      # deg: at a larger phase the terminator, part of the edge, spoils the disc fit
-FLAT_DISC_K = 0.15         # a fitted limb darkening below this is a flat (overexposed) disc's, not a planet's
+FLAT_DISC_K = 0.15         # a fitted limb darkening below this may be a flat (overexposed) disc's, not a planet's
+FLAT_TOP = 0.15            # a larger share of the disc's core than this at its brightest value: overexposed
 
 
 # ---------------------------------------------------------------------------------------- the planet
@@ -73,11 +74,13 @@ def disc_blur(lum, mask, planet=None, phase_deg=None):
     planet's own fading towards its limb. Where that model doesn't hold, from the brightness across the
     limb, which counts the fading as blur and reads no more than about 6 px: Saturn (rings), Venus and
     Mercury and a phase above BLUR_MAX_PHASE (a terminator), a flat disc (overexposed) and an unnamed
-    planet. This is the finish's own measure, which the references were fitted with: a Gaussian that follows
-    the blur's wings too. seeing_sigma gives the blur itself."""
+    planet. A flat disc is one fitted without limb darkening and with a flat top (_flat_top): a very soft
+    disc hides its limb darkening from the fit, but not its blur. This is the finish's own measure, which
+    the references were fitted with: a Gaussian that follows the blur's wings too. seeing_sigma gives the
+    blur itself."""
     if planet in ephem.POLAR_RATIO and planet not in NO_DISC_FIT and (phase_deg or 0.0) <= BLUR_MAX_PHASE:
         fit = gearcheck.fit_disc(lum, ephem.POLAR_RATIO[planet])
-        if fit is not None and fit["limb_k"] >= FLAT_DISC_K:
+        if fit is not None and (fit["limb_k"] >= FLAT_DISC_K or _flat_top(lum, _core(mask), False) <= FLAT_TOP):
             return float(fit["blur_sigma_px"]), "disc"
     return estimate_psf_sigma(lum, mask), "limb"
 
@@ -516,9 +519,7 @@ def _background_and_dispersion(color, img, mask, noise, pc, report, scale, befor
 def _white_balance(color, img, mask, noise, pc, report, wb_from, wb_target):
     """The white balance, and the luminance and noise after it."""
     # ---- white balance
-    core = cv2.erode(mask, np.ones((5, 5), np.uint8)) > 0
-    if not core.any():
-        core = mask > 0
+    core = _core(mask)
     wb = pc["white_balance"]
     if color and wb != "none" and core.any():
         med = np.array([max(float(np.median(img[..., c][core])), 1e-6) for c in range(3)])  # B,G,R
@@ -546,7 +547,7 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     """How much to sharpen: from the reference's look, the disc's size and the noise."""
     # ---- how much to sharpen
     flat_top = _flat_top(img, core, color)
-    clipped = flat_top > 0.15
+    clipped = flat_top > FLAT_TOP
     if clipped:
         report["overexposed"] = round(flat_top, 3)
     sharpening, faithful_sharpen = _sharpen_modes(pc, inner, faithful_style)
@@ -584,6 +585,12 @@ def _gentle_for_overexposed(strength: float, flat_top: float, report: dict) -> f
     sharpened into rings, so it is sharpened gently."""
     report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
     return strength * 0.35
+
+
+def _core(mask):
+    """The disc without its outermost pixels; the whole of it when that leaves nothing."""
+    core = cv2.erode(mask, np.ones((5, 5), np.uint8)) > 0
+    return core if core.any() else mask > 0
 
 
 def _flat_top(img, core, color) -> float:
