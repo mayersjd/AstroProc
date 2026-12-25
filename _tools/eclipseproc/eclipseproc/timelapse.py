@@ -503,20 +503,34 @@ def _step_moons(grp: list, cam, site, utc, r_sun_sp: float) -> list[tuple] | Non
     return moons_of(grp, cam, site, utc, r_sun_sp) if len(grp) > 1 else None
 
 
+def _cut_burst(b: list[dict], ts: dict) -> list[list[dict]]:
+    """A burst's photographs shared out over its steps: a few even ones (frames_per_step, max_steps_per_burst), or, when
+    those would last longer than max_step_s, as many steps of that length as it takes. Photographs taken at a steady
+    pace are one burst for the whole partial phase, and four stacks showed all of it as four crescents, with ghosts (#1212)."""
+    n = max(1, min(int(ts["max_steps_per_burst"]), len(b) // max(int(ts["frames_per_step"]) // 2, 1)))
+    steps = [b[int(i * len(b) / n):int((i + 1) * len(b) / n)] for i in range(n)]
+    lasts = lambda g, r: (r["_cam"] - g[0]["_cam"]).total_seconds()              # noqa: E731
+    longest = float(ts["max_step_s"])
+    if all(lasts(g, g[-1]) <= longest for g in steps):
+        return steps
+    steps = []
+    for r in b:
+        if steps and lasts(steps[-1], r) <= longest:
+            steps[-1].append(r)
+        else:
+            steps.append([r])
+    return steps
+
+
 def _burst_jobs(bursts: list, ts: dict, cam, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
-    """The partial phases' short-stack jobs: each burst cut into a few steps of at most
-    frames_per_step frames, with the Moon's size relative to the Sun's and its place in each frame when the
-    site is known."""
-    jobs = []
+    """The partial phases' short-stack jobs: each burst cut into steps (_cut_burst), with the Moon's size relative to the
+    Sun's and its place in each frame when the site is known. A step stacks every photograph it has, up to max_frames_per_step spread over it. They lie between its first and last,
+    so more of them take noise away and add no motion (#1193)."""
+    jobs, most = [], max(int(ts["max_frames_per_step"]), 1)
     for b in bursts:
-        k = int(ts["frames_per_step"])
-        n_steps = max(1, min(int(ts["max_steps_per_burst"]), len(b) // max(k // 2, 1)))
-        for i in range(n_steps):
-            lo = int(i * len(b) / n_steps)
-            hi = int((i + 1) * len(b) / n_steps)
-            grp = b[lo:hi]
-            if len(grp) > k:
-                grp = [grp[int(j * (len(grp) - 1) / (k - 1))] for j in range(k)]
+        for grp in _cut_burst(b, ts):
+            if len(grp) > most:
+                grp = [grp[int(j * (len(grp) - 1) / max(most - 1, 1))] for j in range(most)]
             mr = None
             if site:
                 c = ephem.circumstances(utc(grp[0]), site["lat"], site["lon"], site["h"])
@@ -850,7 +864,7 @@ def _corona_still(hdr_v, hg: dict, cal, centre, hs, r_out, rep, ts, W, H):
     moon_mid_v = np.array(centre) + Dref @ (np.array(geo["moon_mid"]) - sun_ref)
     still = rd.apply_natural(hdr_v, params, rr) * alpha[..., None]
     still = _soft_moon(still, (moon_mid_v[0], moon_mid_v[1], r_moon_v))
-    state = {"size": (W, H), "cal": cal, "wb": hg["wb"], "hdr": hdr_v, "hdr_valid": hv, "r": rr,
+    state = {"size": (W, H), "cal": cal, "wb": hg["wb"], "hdr": hdr_v, "hdr_valid": hv, "hdr_filled": hv | hole, "r": rr,
              "r_moon": r_moon_v, "params": params, "alpha": alpha,
              "hdr_max": float(np.percentile(im.luminance(hdr_v)[hv], 99.9)) if hv.any() else 1.0}
     return still, state, moon_mid_v, r_moon_v
@@ -1295,11 +1309,12 @@ def _timed_rows(session_out: Path) -> dict:
 
 
 def _site_and_clock(comp: dict, rep):
-    """(site, camera minus UTC, assumed zone hours) from the composite stage, or none of them."""
+    """(site, camera minus UTC, the labels' zone in hours) from the composite stage, or none of them."""
     site = comp.get("site")
     clock = comp.get("clock") or {}
     if site and "camera_minus_utc_s" in clock:
-        return site, dt.timedelta(seconds=float(clock["camera_minus_utc_s"])), int(clock.get("assumed_zone_hours", 0))
+        zone = clock.get("label_zone_hours", clock.get("assumed_zone_hours", 0))        # the second: an earlier run's
+        return site, dt.timedelta(seconds=float(clock["camera_minus_utc_s"])), float(zone)
     rep.warning("timelapse: no observing site / clock from the composite stage: camera times, camera "
                 "orientation, and no rendered frames (the smooth version is skipped)")
     return None, dt.timedelta(0), 0

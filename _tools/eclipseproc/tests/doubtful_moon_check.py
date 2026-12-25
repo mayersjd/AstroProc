@@ -97,7 +97,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         for mirrored in (False, True):
             ps, log = phases(mirrored), io.StringIO()
-            cam, _clock, _mode, _off = C._clock_and_angle("from the totality frames", 240.0, cs, "total", OFFSET, ps,
+            cam, _clock, _mode, _off = C._clock_and_angle("from the totality frames", 240.0, cs, "total", {}, OFFSET, ps,
                                                           Reporter("t", stream_human=log), Path(td), SITE)
             assert cam["mirrored"] == mirrored, cam
             assert [p["moon_from"] for p in ps] == ["ephemeris" if i in (2, 5, 7) else "fit" for i in range(10)], \
@@ -112,7 +112,7 @@ def main() -> int:
             assert "3 phase(s) whose Moon could not be measured well: placed from the ephemeris" in log.getvalue()
         # no site: as photographed, without the dark side's noise
         ps, log = phases(False), io.StringIO()
-        C._clock_and_angle("", 240.0, cs, "total", None, ps, Reporter("t", stream_human=log), Path(td), None)
+        C._clock_and_angle("", 240.0, cs, "total", {}, None, ps, Reporter("t", stream_human=log), Path(td), None)
         p = ps[7]
         assert p["fit"]["moon"] is None and p["moon_from"] is None
         img = C._phase_image(p["stack"], p["fit"], "white")

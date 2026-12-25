@@ -396,8 +396,9 @@ def nrgf_profile(e: np.ndarray, sel: np.ndarray, r: np.ndarray, r_moon: float, d
     mean = _smooth_profile(u_bins, med, w, 0.006, 0.05, 0.3)
     spread = _smooth_profile(u_bins, iqr, w, 0.01, 0.06, 0.3)
     spread = np.maximum(spread, 0.02)
-    k = np.clip(np.floor(u / du).astype(np.int64), 0, nb - 1)
-    return mean[k].astype(np.float32), spread[k].astype(np.float32)
+    # between the bins' middles, not the nearest bin's value: the steps between bins drew rings next to the limb (#1192)
+    at = lambda v: np.interp(u.ravel(), u_bins, v).reshape(u.shape).astype(np.float32)       # noqa: E731
+    return at(mean), at(spread)
 
 
 def _extend_into_disk(e: np.ndarray, w: np.ndarray, mean: np.ndarray, r: np.ndarray,

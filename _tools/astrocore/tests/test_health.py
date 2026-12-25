@@ -240,6 +240,21 @@ def test_eclipse_cloud_in_totality(tmp_path):
     assert f["start"] == (T0 + dt.timedelta(seconds=1850)).strftime("%H:%M:%S"), f
     assert "corona's brightness" in rep["basis"] and "totality from" in health.markdown(rep)
     assert health.eclipse_report(tmp_path, "eclipseproc", "x", [dict(r, level=1.0) for r in runs])["findings"] == []
+    # the camera's clock 10 min 41 s fast (#1197): every time is corrected, and the report says so
+    assert "Times are the camera's own." in health.markdown(rep) and "camera_clock_ahead_s" not in rep["session"]
+    right = health.eclipse_report(tmp_path, "eclipseproc", "2024-04-08", runs, 641.0)
+    f2, late = right["findings"][0], dt.timedelta(seconds=641)
+    assert f2["start"] == (T0 + dt.timedelta(seconds=1850) - late).strftime("%H:%M:%S") and f2["start"] in f2["message"], f2
+    assert f2["t_start"] == f["t_start"] and right["session"]["start"] == (T0 - late).isoformat(), right["session"]
+    assert right["session"]["camera_clock_ahead_s"] == 641.0
+    assert "corrected for the camera's clock, which was 10 min 41 s fast." in health.markdown(right)
+
+
+def test_eclipse_clock_note():
+    note = health._clock_note
+    assert note({"camera_clock_ahead_s": -65.0}).endswith("which was 1 min 5 s slow.")
+    assert note({"camera_clock_ahead_s": -120.0}).endswith("which was 2 min slow.")
+    assert note({"camera_clock_ahead_s": 0.4}) == "Times are local; the camera's clock was right."
 
 
 def test_helpers():

@@ -4,7 +4,7 @@ The gear (camera pixel size, focal length) comes from the shared gear file throu
 (its oldest accepted version is in gearcheck.py), found next to eclipseproc in _tools (or through
 ASTROCORE_PATH).
 """
-__version__ = "1.23.5"
+__version__ = "1.25.0"
 
 
 def _find_astrocore() -> bool:
@@ -34,4 +34,4 @@ _find_astrocore()
 
 import astrocore as _astrocore  # noqa: E402
 
-_astrocore.require("eclipseproc", "1.48.7")
+_astrocore.require("eclipseproc", "1.52.0")
