@@ -30,6 +30,8 @@ stacks.json.
 """
 from __future__ import annotations
 
+import contextlib
+
 import json
 import math
 import shutil
@@ -459,12 +461,14 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     meta = {"object": object_name, "date_obs": min(f["timestamp"] for f in frames),
             "total_exposure_s": sum(f["exposure_s"] for f in frames),
             "sky_wcs": (loc.get("sky") or {}).get("wcs")}
-    anim_n, cal_check, cframes, results, sframes = _star_stack(
-            cal_dir, calibration_checks, frames, meta, patterns, ref, rep, scale, sdir, settings, shape, ss,
-            star_ok, workers)
-    series_n = _tail_bins(cframes, ss) if ss["tail_series"] else 0
-    results["comet"] = run_one("comet", cframes, "m_comet", cal_dir, sdir / "comet", shape, ref, patterns, settings,
-                               rep, workers, series_n, meta, anim_scale=float(ss["tail_series_scale"]))
+    # one pool of workers for the star and the comet stacks (#1201); an older astrocore makes a pool for each
+    with getattr(_dstack, "one_pool", contextlib.nullcontext)():
+        anim_n, cal_check, cframes, results, sframes = _star_stack(
+                cal_dir, calibration_checks, frames, meta, patterns, ref, rep, scale, sdir, settings, shape, ss,
+                star_ok, workers)
+        series_n = _tail_bins(cframes, ss) if ss["tail_series"] else 0
+        results["comet"] = run_one("comet", cframes, "m_comet", cal_dir, sdir / "comet", shape, ref, patterns,
+                                   settings, rep, workers, series_n, meta, anim_scale=float(ss["tail_series_scale"]))
     anim_info, series_info, trails = _stack_records(anim_n, cframes, loc, rep, results, sdir, sframes, ss)
     summary = {"status": "ok", "reference": ref["path"], "frames": len(frames), "star_stack": bool(star_ok),
                "fixed_pattern": pinfo, "calibration_check": cal_check, "animation": anim_info, "tail_series": series_info,
