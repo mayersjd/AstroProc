@@ -440,6 +440,36 @@ colour blotches onto every other night, and averaging could no longer even them 
 saturation gives a high-dynamic-range result without a separate HDR step; the alternative, layering
 exposures by hand with masks, needs a person's judgement for each target.
 
+### Across optics (off by default)
+
+A target taken through more than one optics, such as a short lens and a telescope, ends as one result per
+optics. With `integrate.across_optics` set to `align`, each is then lined up on the one with the widest field,
+the base, and the figures go to `all_optics/report.json`; no picture is made from them yet
+[@deepskyproc-across]:
+
+1. **Image scale** from each integration's reference stack: its plate solve, or else the scale its gear and
+   EXIF give.
+2. **Where it sits.** When both are plate-solved, their sky coordinates [@greisen2002] give the mapping, which
+   the stars then refine. Otherwise the other optics' star positions are scaled to the base's image scale, and
+   both lists are cut to their brightest stars so that each has as many per square degree. Then the
+   neighbouring stars that make up each matched triangle [@valdes1995-groth] are the same stars in both
+   pictures, even though the telescope sees far fainter ones. An optics that mirrors the picture is tried
+   too. The mapping is fitted on every star the two share.
+3. **Brightness** from each star's whole light, in apertures of the same size on the sky: twice the base's
+   star width, since a short lens draws its stars several times larger. The ratio is given for a star's light
+   and for a pixel once on the base's grid, which also scales with the pixel's area. It is measured per colour:
+   when the stars' colours differ by more than 10 %, as with another filter, a warning says so, and the light
+   alone is matched.
+
+In the test, a field drawn through a 4"/px lens and a 1"/px telescope, turned 7°, half as bright per star,
+mirrored in one case and with a different filter in another, is lined up within a pixel by the stars alone
+and by the plate solves, and its brightness ratio is found within 5 % [@deepskyproc-unit_check-across].
+
+**Why.** Pattern matching needs the same stars on both sides. A telescope at four times the focal length
+shows stars far too faint for the lens; cutting both lists to equal density keeps only the ones both can
+see, and scaling to one image scale makes the triangles alike in size as well as shape. Comparing whole
+stars rather than peaks is what makes two optics with very different star sizes comparable.
+
 ## Finishing
 
 ### Crop, banding and colour fringes
