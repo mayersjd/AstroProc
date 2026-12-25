@@ -5,6 +5,7 @@ server, never GitHub.
 """
 import http.server
 import json
+import os
 import sys
 import threading
 import time
@@ -52,6 +53,43 @@ check(n and n["version"] == "1.6.0" and "1.6.0 is out" in n["text"] and "you hav
 check(U.notice(rel, "1.5.0", skipped="1.6.0") is None, "skipped: hidden ...")
 check(U.notice({**rel, "version": "1.6.1"}, "1.5.0", skipped="1.6.0") is not None, "... until the next one")
 check(U.notice(rel, "1.6.0") is None and U.notice(None, "1.5.0") is None, "the same, or no answer: nothing")
+
+
+# ---------------------------------------------------------------- what the settings keep
+class Settings(dict):
+    def set(self, k, v):
+        self[k] = v
+
+
+off_env = os.environ.pop(U.OFF_ENV, None)
+st = Settings()
+check(U.on(st), "the check is on from the start")
+st[U.ON_KEY] = False
+check(not U.on(st), "the setting turns it off")
+st[U.ON_KEY] = True
+os.environ[U.OFF_ENV] = "1"
+check(not U.on(st), "never in the test suite (nothing asked of GitHub)")
+os.environ.pop(U.OFF_ENV)
+if off_env is not None:
+    os.environ[U.OFF_ENV] = off_env
+check(U.shown(st, "1.5.0") is None, "no check yet: no notice")
+U.remember(st, {"version": "1.6.0", "url": rel["url"]}, now)
+check(st[U.LAST_KEY] == now.isoformat(timespec="seconds") and not U.due(st[U.LAST_KEY], now + timedelta(hours=1)),
+      "a check is remembered, and the next is a day later")
+n = U.shown(st, "1.5.0")
+check(n is not None and n["version"] == "1.6.0" and n["whats_new"] == rel["url"], "the release found is shown")
+U.remember(st, None, now + timedelta(days=1))
+check(U.shown(st, "1.5.0") is not None, "a failed check keeps the release found before")
+check(U.shown(st, "1.6.0") is None and U.shown(st, "1.6.0+dev") is None, "after updating: no notice")
+U.skip(st, "1.6.0")
+check(U.shown(st, "1.5.0") is None, "Skip this version hides it")
+U.remember(st, {"version": "1.7.0", "url": rel["url"]}, now + timedelta(days=2))
+check((U.shown(st, "1.5.0") or {}).get("version") == "1.7.0", "the next version is shown again")
+st[U.ON_KEY] = False
+check(U.shown(st, "1.5.0") is None, "the check turned off: no notice")
+st[U.ON_KEY] = True
+st[U.SEEN_KEY] = {"version": "nonsense", "url": "javascript:alert(1)"}
+check(U.shown(st, "1.5.0") is None, "a release in the settings that doesn't read as one: no notice")
 
 # ---------------------------------------------------------------- GitHub's answer, from a stand-in
 ANSWERS = {

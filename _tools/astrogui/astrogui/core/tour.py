@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-TOUR_VERSION = 1
+TOUR_VERSION = 2
 SEEN_KEY = "tour_seen"                       # in AstroProc's settings
 DOCS_SITE = "https://mayersjd.github.io/AstroProc/"
 
@@ -89,6 +89,13 @@ STEPS: tuple[Step, ...] = (
          "menu. The same pages are on the docs website, with search. If something goes wrong, **Check setup** "
          "in the **Tools** menu finds the cause and says how to fix it.",
          (GUIDE, "7. If something goes wrong"), "If something goes wrong"),
+    Step("updates", None, "New versions",
+         "Once a day AstroProc asks GitHub whether a newer version is out. When one is, a line at the bottom of "
+         "the window says so, with **What's new** and **How to update**; **Skip this version** hides it until "
+         "the next one. It is the window's only request to the internet of its own: GitHub sees the address it "
+         "comes from, and nothing about this computer or your photos is sent. **AstroProc settings…** in the "
+         "**File** menu turns it off.",
+         (WINDOW, "New versions"), "New versions", added=2),
     Step("finish", None, "Try it on the sample library",
          "AstroProc comes with a small synthetic photo library to practise on. **Try the sample** makes its "
          "frames in AstroProc's own folder and runs {tool} on them, with the sample's own gear and site, so your "

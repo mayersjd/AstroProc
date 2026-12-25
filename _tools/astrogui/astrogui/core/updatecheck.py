@@ -13,6 +13,7 @@ rate limit or an answer that can't be read: no notice and no delay, and the next
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -24,6 +25,8 @@ TIMEOUT_S = 5.0
 EVERY = timedelta(days=1)
 _V = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(\+dev)?")
 LAST_KEY, SKIP_KEY, SEEN_KEY = "update_checked", "update_skip", "update_seen"   # AstroProc's settings
+ON_KEY = "update_check"          # the setting that turns the check off; on from the start (decided Dec 24, 2026)
+OFF_ENV = "ASTROGUI_NO_OPEN"     # the test suite: nothing is opened and nothing is asked of GitHub
 
 
 def parse(v: str) -> tuple[int, int, int] | None:
@@ -86,3 +89,36 @@ def notice(release: dict | None, current: str, skipped: str = "") -> dict | None
     return {"version": release["version"],
             "text": f"AstroProc {release['version']} is out (you have {current}).",
             "whats_new": release["url"], "how_to_update": INSTALL}
+
+
+def on(settings) -> bool:
+    """Does AstroProc look for a new version? The setting (on unless turned off), and never in the test suite."""
+    return bool(settings.get(ON_KEY, True)) and not os.environ.get(OFF_ENV)
+
+
+def _kept(release) -> dict | None:
+    """A release remembered in the settings, if it still reads as one."""
+    if (isinstance(release, dict) and isinstance(release.get("version"), str) and parse(release["version"])
+            and isinstance(release.get("url"), str) and release["url"].startswith("https://")):
+        return {"version": release["version"], "url": release["url"]}
+    return None
+
+
+def shown(settings, current: str) -> dict | None:
+    """The notice to show now, from the release found by the last check: none while the check is off."""
+    if not bool(settings.get(ON_KEY, True)):
+        return None
+    return notice(_kept(settings.get(SEEN_KEY)), current, str(settings.get(SKIP_KEY) or ""))
+
+
+def remember(settings, release: dict | None, now: datetime | None = None) -> None:
+    """After a check: when it ran (the next is a day later), and the release it found, if any. A failed check
+    keeps the release found before, so the notice doesn't come and go with the internet."""
+    settings.set(LAST_KEY, (now or datetime.now()).isoformat(timespec="seconds"))
+    if release:
+        settings.set(SEEN_KEY, {"version": release["version"], "url": release["url"]})
+
+
+def skip(settings, version: str) -> None:
+    """Skip this version: its notice is hidden until a newer one is out."""
+    settings.set(SKIP_KEY, version)

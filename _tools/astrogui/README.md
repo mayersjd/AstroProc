@@ -438,9 +438,24 @@ changed or installed. The same check runs without the window, from the `_tools` 
 In the File menu: the photo library and the **UI scale**. The UI scale, from 80 % to 200 %, makes everything
 bigger or smaller together. It applies when AstroProc starts again, and AstroProc offers to restart
 [[31](#ref-astrogui-common-ui_scales)]. Under **Runs**, a run can be stopped when a
-stage runs far longer than usual (see *The progress and the log*).
+stage runs far longer than usual (see *The progress and the log*), and a desktop notice can mark a run's end.
+Under **New versions**, the once-a-day check for a new AstroProc can be turned off (see *New versions*).
 **Advanced** holds the tools folder and a different Python for one tool, which few need; it starts open
 when either is set. **Open AstroProc's data folder** opens the folder containing profiles, run logs, the queue and window settings.
+
+## New versions
+
+Once a day, a few seconds after it starts, AstroProc asks GitHub for its newest published release (drafts and
+pre-releases don't count). When that is newer than the version in the title bar, a quiet line at the bottom of
+the window says so, with **What's new** (the release's page) and **How to update** (`INSTALL.md`).
+**Skip this version** hides it until the next one. A copy with later changes (1.5.0+dev) is compared as the
+release it builds on, so it isn't told to go back. With no internet, a proxy or any other problem, nothing is
+shown and the window doesn't wait; the next try is the next day.
+
+It is on from the start, and the first-run tour says so. It is the window's only request to the internet of
+its own: GitHub sees the address it comes from, and nothing about this computer, the library or the photos is
+sent. **AstroProc settings…** in the File menu, under **New versions**, turns it off. Updating is yours to do,
+as `INSTALL.md` says: AstroProc doesn't download or change anything itself [@astrogui-updatecheck].
 
 The title bar shows the version of the whole suite. A release is a plain number, such as 1.5.0. A copy with
 later changes, from `git pull`, says 1.5.0+dev.

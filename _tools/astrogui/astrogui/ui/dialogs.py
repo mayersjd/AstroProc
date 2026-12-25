@@ -83,7 +83,7 @@ class AppSettingsDialog(QDialog):
 
     def __init__(self, library: str, tools_dir: str, tool_names: list[str], overrides: dict[str, str],
                  parent=None, ui_scale: int = DEFAULT_UI_SCALE, titles: dict[str, str] | None = None,
-                 stop_long: bool = False, notices: bool = True):
+                 stop_long: bool = False, notices: bool = True, updates: bool = True):
         super().__init__(parent)
         self.setWindowTitle("AstroProc settings")
         self.resize(760, 480)
@@ -176,6 +176,17 @@ class AppSettingsDialog(QDialog):
                            "a folder's path, since it can show on a locked screen."))
         lay.addWidget(g4)
 
+        g5 = QGroupBox("New versions")
+        f5 = QVBoxLayout(g5)
+        self.updates = QCheckBox("Look for a new version of AstroProc once a day")
+        self.updates.setChecked(bool(updates))
+        self.updates.setToolTip("AstroProc asks GitHub for its newest release. When one is out, a line at the "
+                                "bottom of the window says so, with what's new and how to update.")
+        f5.addWidget(self.updates)
+        f5.addWidget(muted("One request to GitHub a day, which sees the address it comes from. Nothing about "
+                           "this computer or your photos is sent."))
+        lay.addWidget(g5)
+
         row = QHBoxLayout()
         b = QPushButton("Open AstroProc's data folder")
         b.setToolTip("Profiles, run logs, the queue and this window's settings")
@@ -228,6 +239,10 @@ class AppSettingsDialog(QDialog):
     def notices_on(self) -> bool:
         """A desktop notice when a run ends (#1228)."""
         return self.notices.isChecked()
+
+    def updates_on(self) -> bool:
+        """Look for a new version once a day (#1231)."""
+        return self.updates.isChecked()
 
     def ui_scale(self) -> int:
         """The UI scale picked, in percent."""

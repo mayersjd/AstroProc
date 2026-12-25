@@ -64,6 +64,12 @@ The sample's pictures are small and plain on purpose. They show that each step w
 recovers the shapes that were put into the frames, and the calibration takes out what the camera
 and the optics added.
 
+**When there's a new version.** Once a day AstroProc asks GitHub whether a newer release is out. When
+one is, a line at the bottom of the window says so, with **What's new** and **How to update**
+(`INSTALL.md`); **Skip this version** hides it until the next one. Nothing about your computer or your
+photos is sent, and **New versions** in **File ▸ AstroProc settings…** turns the check off
+[@astrogui-updatecheck].
+
 **What an update changed.** Because the sample never changes, it shows what a new version does
 differently before your own nights meet it. Run the sample once before you update, then once after
 with `--compare`, in the `_tools` folder:

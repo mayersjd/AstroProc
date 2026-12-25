@@ -2,6 +2,10 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.49.0
+
+- A line at the bottom of the window when a newer AstroProc is out, with **What's new**, **How to update** and **Skip this version**. AstroProc asks GitHub for its newest published release once a day, a few seconds after it starts, and shows nothing and doesn't wait when there's no internet or any other problem. It is on from the start; the first-run tour says so (people who took the tour see that one step after updating), and **New versions** in AstroProc settings turns it off. Only the request itself is sent: nothing about the computer, the library or the photos (#1231).
+
 ## 1.48.1
 
 - The rules for the coming update notice, not shown in the window yet: which release is newer (a `+dev` version counts as the release it builds on), at most one check a day, a skipped version hidden until the next, and GitHub's answer read with no notice on any failure (part of #1231).
