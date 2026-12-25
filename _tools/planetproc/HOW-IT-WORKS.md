@@ -378,6 +378,7 @@ finer; where noise and detail are equal, theory puts it at 0.71 [[85](#ref-plane
 - **It can be too hopeful.** What all the frames share isn't in the noise image: lasting distortions of the
   seeing, a video's compression, dust. A compressed video gets a sentence that says so. A small, very soft disc (60 pixels across, blurred by
   2.6) read up to 40 % too fine in a trial, because its edge leaks into the finer rings.
+- **Near the limb the map says little:** the disc's own edge counts as detail there, so it is hardly ever amber.
 - **Not known:** a stack from another program, which has no noise image of its own; an overexposed disc; a disc too small to
   measure. The result then says why.
 
