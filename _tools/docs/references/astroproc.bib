@@ -301,11 +301,6 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
-@misc{astrocore-finish-_edge_light,
-  text = {Code: [`astrocore/finish.py, _edge_light`](pin:astrocore/finish.py#_edge_light). Tests: [`astrocore/tests/test_finish_clean.py, test_light_along_an_edge_is_sky`](pin:astrocore/tests/test_finish_clean.py#test_light_along_an_edge_is_sky) and [`test_nebula_at_an_edge_keeps_its_light`](pin:astrocore/tests/test_finish_clean.py#test_nebula_at_an_edge_keeps_its_light).},
-  commit = {2ba61e56bc10100d0b1ada502a07dd700e796909},
-}
-
 @misc{astrocore-finish-_fill_pits,
   text = {Code: [`astrocore/finish.py, _fill_pits`](pin:astrocore/finish.py#_fill_pits). Test: [`astrocore/tests/test_finish_clean.py, test_out_of_focus_stars_keep_their_middles`](pin:astrocore/tests/test_finish_clean.py#test_out_of_focus_stars_keep_their_middles).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1869,6 +1864,21 @@
 @misc{deepskyproc-colour-vignetting-skip,
   text = {Code: [`deepskyproc/integrate.py, colour_vignetting`](pin:deepskyproc/integrate.py#colour_vignetting) and [`_corner_change`](pin:deepskyproc/integrate.py#_corner_change). Test: [`deepskyproc/tests/unit_check.py, test_integrate_helpers`](pin:deepskyproc/tests/unit_check.py#test_integrate_helpers).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{deepskyproc-flat_edges_check,
+  text = {Tests: [`deepskyproc/tests/flat_edges_check.py, test_strip_or_nebula`](pin:deepskyproc/tests/flat_edges_check.py#test_strip_or_nebula) and [`test_no_movement`](pin:deepskyproc/tests/flat_edges_check.py#test_no_movement).},
+  commit = {4a934739de1ff52af4177f52dc2711f422c38bc3},
+}
+
+@misc{deepskyproc-flatedges-decide,
+  text = {Code: [`deepskyproc/flatedges.py, decide`](pin:deepskyproc/deepskyproc/flatedges.py#decide). Test: [`deepskyproc/tests/flat_edges_check.py, test_together`](pin:deepskyproc/tests/flat_edges_check.py#test_together).},
+  commit = {4a934739de1ff52af4177f52dc2711f422c38bc3},
+}
+
+@misc{deepskyproc-flatedges-measure,
+  text = {Code: [`deepskyproc/flatedges.py, measure`](pin:deepskyproc/deepskyproc/flatedges.py#measure) and [`astrocore/stack.py, _write_sky_cells`](pin:astrocore/stack.py#_write_sky_cells).},
+  commit = {4a934739de1ff52af4177f52dc2711f422c38bc3},
 }
 
 @misc{deepskyproc-gear_check,
