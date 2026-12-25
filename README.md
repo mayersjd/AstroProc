@@ -69,7 +69,8 @@ your AstroProc folder:
 
 The programs are not signed, so Windows and macOS warn you the first time.
 [Install](_tools/docs/INSTALL.md) says what to click, what Linux needs first, and how to set up
-from the source code instead.
+from the source code instead. It also says how to
+[uninstall AstroProc](_tools/docs/INSTALL.md#uninstalling-astroproc).
 
 ## Your first run
 
