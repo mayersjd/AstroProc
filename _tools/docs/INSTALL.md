@@ -189,7 +189,8 @@ AstroProc/                 the folder you unpacked or cloned (any name works)
 Your photos don't go in this folder. You choose your photo library in AstroProc (**File ▸
 AstroProc settings…**), and it can be on any drive. The results go into a `_processed` folder inside your photo
 library. The `Results` link opens it from here: AstroProc makes the link after your first run, and
-moves it when you choose another library. It never replaces a real folder that you named `Results` [[12](#ref-astrogui-resultslink)].
+moves it when you choose another library. It never replaces a real folder that you named `Results` [[12](#ref-astrogui-resultslink)]. The tools don't look for
+photos through it [[13](#ref-astrocore-folders)].
 
 With the source, `git pull` changes only the code: your photos, results, the program, your gear and site
 files, and any `<tool>_settings.json` are ignored by Git.
@@ -218,3 +219,4 @@ shows a first run on the sample library and on your own photos.
 10. <a id="ref-repo-setup_all-4"></a>[`_tools/setup_all.py`, the options](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/setup_all.py#L399-L413).
 11. <a id="ref-astrogui-pyproject"></a>[`astrogui/pyproject.toml`, `requires-python`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/pyproject.toml#L12); each tool's `pyproject.toml` says the same.
 12. <a id="ref-astrogui-resultslink"></a>Code, [`astrogui/core/resultslink.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/resultslink.py#L8); test, [`astrogui/tests/results_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/results_check.py#L159-L160).
+13. <a id="ref-astrocore-folders"></a>Code: [`astrocore/folders.py`, `is_results_link`](https://github.com/mayersjd/AstroProc/blob/93274937e10114d7875edb1fd00d05a5fd61000f/_tools/astrocore/astrocore/folders.py#L30). Tests: [`astrocore/tests/test_folders.py`](https://github.com/mayersjd/AstroProc/blob/93274937e10114d7875edb1fd00d05a5fd61000f/_tools/astrocore/tests/test_folders.py#L60).
