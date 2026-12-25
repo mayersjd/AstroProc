@@ -16,16 +16,17 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QSortFilterProxyModel, Qt
-from PySide6.QtGui import QImage, QKeySequence, QMovie, QPixmap, QShortcut, QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QLabel,
+from PySide6.QtGui import QColor, QImage, QKeySequence, QMovie, QPen, QPixmap, QShortcut, QStandardItem, QStandardItemModel
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QGraphicsEllipseItem, QGraphicsPixmapItem,
+                               QGraphicsScene, QGraphicsView, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QStackedWidget,
                                QTableView, QTabWidget, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
-from ..core import contactsheet
+from ..core import chartobjects, contactsheet
 from ..core import fileview as FV
 from . import look
-from .common import (ElidedLabel, FlowLayout, ask_choice, copy_path, copy_picture, fit_to_screen, open_path, set_applies,
+from .common import (GOLD, ElidedLabel, FlowLayout, ask_choice, copy_path, copy_picture, fit_to_screen, open_path, set_applies,
                      show_in_folder)
 
 MAX_TREE = 20000           # JSON tree rows shown before the rest are left to the raw text
@@ -51,10 +52,23 @@ def _buttons(path: str, parent: QWidget, extra=()) -> FlowLayout:
 # ------------------------------------------------------------------------------------- pictures
 class ZoomView(QGraphicsView):
     on_hover = None          # fn(scene point, global point), when the picture has something to say on hover
+    on_click = None          # fn(scene point, global point), for a click that didn't drag the picture
+    _pressed = None
 
     def wheelEvent(self, ev) -> None:  # noqa: N802 (Qt name)
         f = 1.25 if ev.angleDelta().y() > 0 else 0.8
         self.scale(f, f)
+
+    def mousePressEvent(self, ev) -> None:  # noqa: N802 (Qt name)
+        self._pressed = ev.position().toPoint() if ev.button() == Qt.MouseButton.LeftButton else None
+        super().mousePressEvent(ev)
+
+    def mouseReleaseEvent(self, ev) -> None:  # noqa: N802 (Qt name)
+        super().mouseReleaseEvent(ev)
+        at, start, self._pressed = ev.position().toPoint(), self._pressed, None
+        if self.on_click is not None and start is not None and ev.button() == Qt.MouseButton.LeftButton \
+                and (at - start).manhattanLength() < QApplication.startDragDistance():
+            self.on_click(self.mapToScene(at), ev.globalPosition().toPoint())
 
     def mouseMoveEvent(self, ev) -> None:  # noqa: N802 (Qt name)
         super().mouseMoveEvent(ev)
@@ -108,7 +122,8 @@ def picture_of(path: str) -> tuple[QPixmap, str, FV.FitsView | None]:
 
 class PictureView(QWidget):
     """A picture fit to the window; wheel to zoom, drag to pan, Left / Right for the previous / next one of
-    `paths` (a folder's pictures). A contact sheet says on hover why a frame was rejected (#225)."""
+    `paths` (a folder's pictures). A contact sheet says on hover why a frame was rejected (#225); a finished
+    picture with known objects in it says what one is on a click (#1291)."""
 
     def __init__(self, paths: list[str], index: int, parent=None):
         super().__init__(parent)
@@ -122,6 +137,9 @@ class PictureView(QWidget):
         self.view.setMouseTracking(True)
         self.view.viewport().setMouseTracking(True)
         self.view.on_hover = self._hover
+        self.view.on_click = self._click
+        self.objects: chartobjects.Objects | None = None
+        self.ring: QGraphicsEllipseItem | None = None
         self.sheet: contactsheet.Sheet | None = None
         self._tip = ""
         self.header = QPlainTextEdit()          # a FITS file's header and parts
@@ -189,6 +207,7 @@ class PictureView(QWidget):
         except (OSError, ValueError, ImportError) as e:
             pm, note, fv = QPixmap(), f"couldn't read it: {e}", None
         self.scene.clear()
+        self.ring = None
         self.item = self.scene.addPixmap(pm)
         self.scene.setSceneRect(self.item.boundingRect())
         self.header.setVisible(fv is not None)
@@ -197,9 +216,12 @@ class PictureView(QWidget):
         self.sheet = contactsheet.load(p)
         self._tip = ""
         QToolTip.hideText()
-        hint = "   Point at a frame to see why it was rejected." if self.sheet else ""
+        self.objects = None if self.sheet else chartobjects.load(p, pm.width(), pm.height())
+        hint = ("   Point at a frame to see why it was rejected." if self.sheet else
+                "   Click an object to see what it is." if self.objects else "")
         extra = f"   {note}" if note else ""
-        self.lab.setText(f"{p}   ({pm.width()} × {pm.height()})   {self.index + 1} of {len(self.paths)}{extra}{hint}")
+        self.line = (f"{p}   ({pm.width()} × {pm.height()})   {self.index + 1} of {len(self.paths)}{extra}{hint}")
+        self.lab.setText(self.line)
         self.fit()
         title = getattr(self.window(), "picture_changed", None)
         if title:
@@ -212,6 +234,30 @@ class PictureView(QWidget):
         elif self._tip:
             QToolTip.hideText()
         self._tip = text or ""
+
+    def _click(self, at, global_pos) -> None:
+        """A click on a finished picture: the object there ringed, with what it is under the picture and beside the
+        pointer. A click on bare sky takes that away again."""
+        if self.objects is None:
+            return
+        zoom = max(self.view.transform().m11(), 1e-6)            # screen pixels for each of the picture's
+        o = self.objects.at(at.x(), at.y(), chartobjects.NEAR_PX / zoom)
+        if self.ring is not None:
+            self.scene.removeItem(self.ring)
+            self.ring = None
+        if o is None:
+            self.lab.setText(self.line)
+            QToolTip.hideText()
+            return
+        r = max(self.objects.radius(o), 14 / zoom)
+        x, y = o["x"] * self.objects.scale, o["y"] * self.objects.scale
+        pen = QPen(QColor(GOLD), 2)
+        pen.setCosmetic(True)                                    # as thick at any zoom
+        self.ring = self.scene.addEllipse(x - r, y - r, 2 * r, 2 * r, pen)
+        self.scene.setSceneRect(self.item.boundingRect())
+        lines = chartobjects.text(o)
+        self.lab.setText("  ·  ".join(lines))
+        QToolTip.showText(global_pos, "\n".join(lines), self.view)
 
     def step(self, d: int) -> None:
         if self.paths:
