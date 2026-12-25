@@ -2,6 +2,13 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.49.0
+
+- The rules for the coming update notice, not shown in the window yet: which release is newer (a `+dev` version counts as the release it builds on), at most one check a day, a skipped version hidden until the next, and GitHub's answer read with no notice on any failure (part of #1231).
+
+Results are unchanged.
+- A line at the bottom of the window when a newer AstroProc is out, with **What's new**, **How to update** and **Skip this version**. AstroProc asks GitHub for its newest published release once a day, a few seconds after it starts, and shows nothing and doesn't wait when there's no internet or any other problem. It is on from the start; the first-run tour says so (people who took the tour see that one step after updating), and **New versions** in AstroProc settings turns it off. Only the request itself is sent: nothing about the computer, the library or the photos (#1231).
+
 ## 1.48.0
 
 - **Export for posting…** in a finished picture's menu (Results tab) and the picture viewer: a JPEG sized for sharing (1080, 2048 or 4096 px on its longest side, or a number; never enlarged, sharpened lightly after shrinking) with an sRGB profile, saved in a folder you choose (never inside `_processed`), and a caption written from the run's reports to edit and copy: target, camera and optics, total exposure and frames, dates, tool and version. The site, its coordinates and every file and folder name are left out; the picture carries only the tool, its version and the target as XMP, with no EXIF or GPS (#1230).
