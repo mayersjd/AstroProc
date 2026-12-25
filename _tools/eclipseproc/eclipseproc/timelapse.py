@@ -504,10 +504,11 @@ def _step_moons(grp: list, cam, site, utc, r_sun_sp: float) -> list[tuple] | Non
 
 
 def _burst_jobs(bursts: list, ts: dict, cam, site, utc, cal, r_sun_sp: float, half: int) -> list[tuple]:
-    """The partial phases' short-stack jobs: each burst cut into a few steps of at most
-    frames_per_step frames, with the Moon's size relative to the Sun's and its place in each frame when the
-    site is known."""
-    jobs = []
+    """The partial phases' short-stack jobs: each burst cut into a few steps, with the Moon's size relative to the
+    Sun's and its place in each frame when the site is known. frames_per_step says how finely a burst is cut; a step
+    stacks every photograph it has, up to max_frames_per_step spread over it. They lie between its first and last,
+    so more of them take noise away and add no motion (#1193)."""
+    jobs, most = [], max(int(ts["max_frames_per_step"]), 1)
     for b in bursts:
         k = int(ts["frames_per_step"])
         n_steps = max(1, min(int(ts["max_steps_per_burst"]), len(b) // max(k // 2, 1)))
@@ -515,8 +516,8 @@ def _burst_jobs(bursts: list, ts: dict, cam, site, utc, cal, r_sun_sp: float, ha
             lo = int(i * len(b) / n_steps)
             hi = int((i + 1) * len(b) / n_steps)
             grp = b[lo:hi]
-            if len(grp) > k:
-                grp = [grp[int(j * (len(grp) - 1) / (k - 1))] for j in range(k)]
+            if len(grp) > most:
+                grp = [grp[int(j * (len(grp) - 1) / max(most - 1, 1))] for j in range(most)]
             mr = None
             if site:
                 c = ephem.circumstances(utc(grp[0]), site["lat"], site["lon"], site["h"])
