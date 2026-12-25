@@ -195,6 +195,52 @@ photos through it [[13](#ref-astrocore-folders)].
 With the source, `git pull` changes only the code: your photos, results, the program, your gear and site
 files, and any `<tool>_settings.json` are ignored by Git.
 
+## Uninstalling AstroProc
+
+There is no uninstaller yet, so you delete AstroProc's files yourself. Your photo library isn't touched, and
+neither are your results, which are in the library's `_processed` folder.
+
+1. **Close AstroProc.**
+2. **Keep what you may want again.** Copy these out of the `_tools` folder, if you have them:
+   `astro_gear.json`, `astro_site.json`, `astro_presets.json`, and any `<tool>/<tool>_settings.json` you made.
+3. **Remove the `Results` link.** It leads to your results, so remove it on its own, before the folder. Open a
+   terminal in the AstroProc folder. (On Windows, open the folder in File Explorer, click the address bar, type
+   `cmd` and press Enter.) Skip this step if there is no `Results`.
+
+   | System | Command |
+   |---|---|
+   | Windows | `rmdir Results` |
+   | macOS and Linux | `rm Results` |
+
+   Type the command as it is, with nothing added. It removes a link and refuses a folder with files in it.
+4. **Delete the AstroProc folder.** First look for photos or other files of your own in it, and move them out.
+   If your photo library is the AstroProc folder itself, or a folder inside it, delete only what is listed in
+   [What is in the AstroProc folder](#what-is-in-the-astroproc-folder).
+5. **Delete AstroProc's own settings and logs:**
+
+   | System | Folder |
+   |---|---|
+   | Windows | `%APPDATA%\AstroProc` (paste it into File Explorer's address bar) |
+   | macOS and Linux | `~/.config/AstroProc` |
+
+   If there is an `AstroGUI` folder beside it, it is from an early version, and can go too
+   [[14](#ref-repo-uninstall-places)].
+6. **Delete the shortcut:** **AstroProc** on the Windows desktop. On Linux, the menu entry and its icons:
+
+   ```
+   rm ~/.local/share/applications/astroproc.desktop
+   rm ~/.local/share/icons/hicolor/*/apps/astroproc.*
+   ```
+
+**If you also want to remove uv,** the program that setup used to install Python: other programs may use it, so
+keep it if you aren't sure. [uv's own page](https://docs.astral.sh/uv/getting-started/installation/#uninstallation)
+has the steps for each system. They also remove the Python versions it downloaded and its cache.
+
+**If you also want to delete your results,** delete the `_processed` folder in your photo library. That can't be
+undone from AstroProc. Your photos are outside that folder.
+
+ASTAP, GraXpert and other programs that you installed yourself have their own uninstallers.
+
 ## If something goes wrong
 
 Choose **Tools ▸ Check setup** in AstroProc. Without the window, run `_tools\doctor.bat` on Windows or
@@ -220,3 +266,4 @@ shows a first run on the sample library and on your own photos.
 11. <a id="ref-astrogui-pyproject"></a>[`astrogui/pyproject.toml`, `requires-python`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/pyproject.toml#L12); each tool's `pyproject.toml` says the same.
 12. <a id="ref-astrogui-resultslink"></a>Code, [`astrogui/core/resultslink.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/resultslink.py#L8); test, [`astrogui/tests/results_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/results_check.py#L159-L160).
 13. <a id="ref-astrocore-folders"></a>Code: [`astrocore/folders.py`, `is_results_link`](https://github.com/mayersjd/AstroProc/blob/93274937e10114d7875edb1fd00d05a5fd61000f/_tools/astrocore/astrocore/folders.py#L30). Tests: [`astrocore/tests/test_folders.py`](https://github.com/mayersjd/AstroProc/blob/93274937e10114d7875edb1fd00d05a5fd61000f/_tools/astrocore/tests/test_folders.py#L60).
+14. <a id="ref-repo-uninstall-places"></a>Where AstroProc keeps things outside its folder: its settings, [`astrogui/core/paths.py`, `_data_base` and `_old_data_base`](https://github.com/mayersjd/AstroProc/blob/56fcfcca657ceae497817c1aafc33df69bc027f5/_tools/astrogui/astrogui/core/paths.py#L24); the shortcut and the menu entry, [`_tools/setup_all.py`, `make_windows_shortcut`](https://github.com/mayersjd/AstroProc/blob/56fcfcca657ceae497817c1aafc33df69bc027f5/_tools/setup_all.py#L294) and [`make_linux_menu_entry`](https://github.com/mayersjd/AstroProc/blob/56fcfcca657ceae497817c1aafc33df69bc027f5/_tools/setup_all.py#L280).
