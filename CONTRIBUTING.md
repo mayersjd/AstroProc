@@ -205,8 +205,9 @@ ready-made downloads for each system. Each release bundles everything merged sin
 **When to release.** Not for every merged pull request:
 
 - **minor or major** (1.5.0, 2.0.0): when new features have built up and are worth announcing;
-- **patch** (1.5.1): when a fix matters to people using the downloads (a crash, wrong results, a broken
-  setup). They get fixes only through a release, while a clone gets them with `git pull`;
+- **patch** (1.5.1): none are planned. Fixes go out with the next minor or major release, and a clone gets
+  them with `git pull`. The steps for one stay here for a fault serious enough that people using the downloads
+  can't wait (a crash, wrong results, a broken setup);
 - **no release** for documentation, refactors and small fixes alone: they go out with the next one.
 
 **Audit first.** Before every minor or major release, the whole repository is audited and the audit's
