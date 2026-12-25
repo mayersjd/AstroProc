@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.49.0
+
+- **Feature** ([#1198](https://github.com/mayersjd/AstroProc/issues/1198)): each deep-sky stack gets a small file `sky_cells.npz` beside it: some of its frames' skies in cells of 64 pixels, and how every frame was placed. deepskyproc uses it to tell a flat's error from faint nebula (`integrate.flat_edges`).
+Results are unchanged.
+
 ## 1.48.7
 
 - **Searches of the photo library leave AstroProc's `Results` link alone** ([#1189](https://github.com/mayersjd/AstroProc/issues/1189)). On Windows, with AstroProc inside the
