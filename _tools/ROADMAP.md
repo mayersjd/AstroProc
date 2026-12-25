@@ -40,7 +40,10 @@ in the section named.
 sample library, and the groundwork for 2.0.0. Its items are in the
 [1.7.0 milestone](https://github.com/mayersjd/AstroProc/milestone/3).
 
-**2.0.0** comes after 1.7.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
+**1.8.0** comes after 1.7.0 and is about the planner: eclipse trips (#1297, *astroplan*), printable plans, working
+offline, weather and the Moon. Its items are in the [1.8.0 milestone](https://github.com/mayersjd/AstroProc/milestone/4).
+
+**2.0.0** comes after 1.8.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
 *astrocore*). Its [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
@@ -306,17 +309,24 @@ captures only so far.
 
 - **idea (tier 3, effort M): a lunation sequence.** Captures from several nights aligned for libration and shown as the
   phases across a month.
-- **idea (tier 2, effort M): planning in astroplan.** When a chosen feature is on the terminator (colongitude), and the best
-  libration for limb features.
 
 ## astroplan
 
-- **idea (tier 2, effort M): site conditions: weather, measured sky brightness, Bortle.** (a) A cloud,
-  humidity, dew point and seeing forecast in the Planner tab from a free online forecast; optional and
-  cached, so offline still works. (b) Sky brightness in magnitudes per square arcsecond, measured from
-  plate-solved stacks with the Gaia zero point, logged per site: a Bortle class without a
-  light-pollution map. (c) The expected star size for a night from the optics history against the
-  forecast.
+- **eclipse trips** (#1297): the path of a coming eclipse, its centre line and limits, totality's length along it,
+  and several places side by side, worked out offline. In time for the total solar eclipse of 2 August 2027.
+- **the Moon's real edge in the eclipse plans' contact times** (#1298), as eclipseproc has it
+  (`astrocore.lunarlimb`). Near the path's edge totality can end several seconds sooner than for a smooth Moon.
+- **printable shooting plans** (#1299): an eclipse or target plan as a one-page PDF to take outdoors.
+- **prepare for a trip** (#1300): the positions, orbit lists and sky images for a place and dates fetched ahead,
+  and a list of what is still missing, so that the planner works with no network.
+- **a weather forecast in the Planner** (#1301), for your saved sites: cloud, humidity, dew and wind through the
+  night. Off until switched on, because it sends a rounded position to a forecast service.
+- **the Moon's features** (#1302): when a crater or valley is near the line between day and night, and when the
+  Moon tips a feature at its edge into view.
+- **idea (tier 2, effort M): site conditions: measured sky brightness, and expected star size.** (a) Sky brightness
+  in magnitudes per square arcsecond, measured from plate-solved stacks with the Gaia zero point, logged per site:
+  a Bortle class without a light-pollution map. (b) The expected star size for a night from the optics history
+  against the forecast (#1301).
 - **a highlights calendar** (#1251). A look ahead of 30 to 60 days (`astroplan
   highlights`, a view in the Planner tab): close pairs of the Moon and planets, oppositions, greatest
   elongations, bright comets, meteor peaks, each with "Plan this". Satellite passes need orbital
@@ -329,7 +339,7 @@ captures only so far.
   instead of the published magnitude law.
 - **Later, for finished features:** progress by stage with a Cancel button in the Planner's busy bar;
   tonight's Great Red Spot (the map's is older), the planets' moons, and maps for Pluto and the
-  asteroids (still a dot); the Moon's real limb (`astrocore.lunarlimb`) in the eclipse plans' contact times.
+  asteroids (still a dot).
 
 ## AstroProc (the GUI)
 
@@ -351,6 +361,7 @@ captures only so far.
 - **settings that say their range and what they depend on** (#1288). `info` gives neither today. The Settings tab
   could then grey a row that does nothing because of another setting, with the reason, and the finishing view
   needs the ranges for its sliders.
+- **Check setup names the star database** (#1303) that ASTAP needs for your gear's fields, and says how to get it.
 - **an update button** (#1280) that updates a clone or a download, keeps your own files, and can go back.
 - **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for
   astrophotography, for every tool's results. The first version is for deep-sky and comets: tone and colour
@@ -381,6 +392,8 @@ item is its own pull request, with outputs checked byte for byte before and afte
   `session.json` and `report.json`. Earlier runs still open.
 - **runs compared within a tolerance** (#1289), which GPU stacking needs, and a check of real stacks whose photos
   and numbers stay on your own computer.
+- **screenshot tests of the window** (#1304): each tab at a few sizes and scales, against saved pictures, in place
+  before the finishing view changes shared parts of the window.
 - **idea (tier 2, effort M): a small test set from real data that everyone can run**, after the private check above
   (#1289). A few real frames (cropped eclipse raws, a cropped planet SER, a handful of deep-sky subs), each checked
   against saved numbers, so a change that passes the synthetic tests but hurts real results shows. **ask:** which
@@ -402,10 +415,6 @@ item is its own pull request, with outputs checked byte for byte before and afte
 One line each and not yet sorted: none is chosen. When one is picked, move it to its tool's section with
 a fuller description (and, when it is agreed, its issue). A few may partly exist already.
 
-**Small (effort S)**
-
-- **idea (tier 2, effort S): printable shooting plans**, the eclipse and target plans as a one-page checklist or PDF.
-
 **Medium (effort M)**
 
 - **idea (tier 2, effort M): a calibration library manager**: master darks, flats and bias with age, ISO,
@@ -419,12 +428,8 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
   `report.json` today) over nights.
 - **idea (tier 2, effort M): a library tidy helper**: folder names that match the naming rules suggested
   with a preview; nothing moves without confirmation.
-- **idea (tier 2, effort M): prepare for a trip**: sky images, ephemerides, maps and orbit lists fetched
-  ahead, so astroplan works offline, and what needs the network marked.
-- **idea (tier 2, effort S-M): an ASTAP star database manager**: the right catalogue for the gear's fields.
 - **idea (tier 2, effort M): ISS and satellite transits of the Sun and Moon** in astroplan, from CelesTrak.
 - **idea (tier 2, effort M): lunar occultations and conjunction framing** (two bodies in one field) in astroplan.
-- **idea (tier 2, effort M): eclipse trip planning**: the path and local times for coming eclipses, beyond `shoot`.
 - **idea (tier 2, effort M): a shared cache of intermediate results** (calibrated frames, registrations)
   keyed by their inputs, built from `reuse_earlier_stages`.
 - **idea (tier 2, effort M): wide-gamut output**: 16-bit TIFFs in Display P3 or Adobe RGB, with their profiles.
@@ -460,8 +465,6 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
 - **idea (tier 2, effort S-M): coverage in CI, and fuzz tests** for the file readers. The release audit
   measures coverage (`dev/audit_measure.py --coverage`), and damaged and cut-short files have tests; random
   ones don't.
-- **idea (tier 2, effort M): screenshot tests of the window**: each tab at a few sizes and UI scales, against
-  saved pictures.
 - **idea (tier 2, effort S): checksums for downloaded and bundled data** (maps, catalogues).
 - **idea (tier 3, effort M): other ways to install** (pip, winget, Flatpak).
 - **idea (tier 2, effort M): synthetic nights beyond deep-sky.** `dev/synthetic_night.py` makes deep-sky
