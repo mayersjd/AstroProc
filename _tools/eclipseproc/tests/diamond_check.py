@@ -6,6 +6,8 @@ camera turned 1.5 degrees and shifted, its Moon 9 px from where the HDR's stood.
   * the photograph whose ring has the best size is chosen, for each contact, and none when there is no ring;
   * laid on the picture's grid, the bead is at its true angle within 0.3 degrees and 1 px of the Moon's edge;
   * away from the bead the corona is the finished natural look's;
+  * where the Moon leaves a strip open that the HDR has only from its shortest exposures, as noise, the strip has the
+    colour of the corona beside it, and a prominence in it stays (#1196);
   * the Moon is black there, with no second edge, and the glare falls off with no visible step and no even disc.
 
 Run from the eclipseproc folder:  python tests/diamond_check.py
@@ -43,6 +45,34 @@ def check(ok, what):
 def corona(x, y):
     rr, a = np.hypot(x, y), np.arctan2(y, x)
     return 3.0 * np.maximum(rr / R, 0.7) ** -5 * (1 + 0.25 * np.sin(5 * a) + 0.08 * np.sin(23 * a))
+
+
+def strip_check(dark, pic, hv, alpha, params, moon, rr, dm) -> None:
+    """On the side the Moon came from, the first exposures saw the corona up to 12 px inside the HDR's Moon, with less
+    and less light over their noise, and a prominence there three times as bright. The photograph is too faint to help."""
+    ang = np.arctan2(yy - CENTRE[1], xx - CENTRE[0])
+    turned = np.abs((ang - ANGLE - math.pi + np.pi) % (2 * np.pi) - np.pi)        # the far side from the bead
+    moon = (CENTRE[0] - moon[0] + CENTRE[0], CENTRE[1] - moon[1] + CENTRE[1], R)      # its Moon stands 9 px the other way
+    dm = np.hypot(xx - moon[0], yy - moon[1]) - R
+    open_ = (rr > R - 12) & (rr <= R + 2) & (turned > math.radians(110))
+    true = corona(xx - CENTRE[0], yy - CENTRE[1])[..., None].repeat(3, -1).astype(np.float32)
+    at = ANGLE + math.radians(12)
+    spot = np.hypot(xx - CENTRE[0] - (R - 2) * math.cos(at), yy - CENTRE[1] - (R - 2) * math.sin(at)) < 6
+    seen = np.where(spot[..., None], true * np.array([4.0, 1.3, 1.6]), true).astype(np.float32)
+    level = (0.7 * np.clip((R + 2 - rr) / 14, 0, 1) ** 1.5)[..., None]
+    noise = np.random.default_rng(8).normal(0, 1, true.shape) * level * np.median(true[open_])
+    hdr_ = np.where((hv | open_)[..., None], seen + noise, 0).astype(np.float32)
+    y = diamond.draw(dark, np.zeros((H, W), np.float32), np.ones((H, W), np.float32), hdr_, hv | open_, alpha, None, params,
+                     CENTRE, R, moon, 0.03)
+    away = cv2.dilate(spot.astype(np.uint8), np.ones((9, 9), np.uint8)) == 0
+    strip = open_ & (dm > 1) & away & (rr < R - 1)
+    beside = (rr > R + 6) & (rr < R + 12) & (turned > math.radians(110)) & away
+    rg = lambda sel: y[sel][:, 0] / np.maximum(y[sel][:, 1], 1e-6)        # noqa: E731
+    off = np.abs(rg(strip) / np.median(rg(beside)) - 1)
+    check(strip.sum() > 200 and np.percentile(off, 99) < 0.1, f"a strip of noise beside the Moon: its colour within {100 * np.percentile(off, 99):.0f} % of the corona's")
+    core = np.hypot(xx - CENTRE[0] - (R - 2) * math.cos(at), yy - CENTRE[1] - (R - 2) * math.sin(at)) < 3
+    core &= dm > 1
+    check(core.sum() > 5 and np.median(rg(core)) > 1.5, f"...and the prominence in it is red ({np.median(rg(core)):.1f} times as red as green)")
 
 
 def main() -> int:
@@ -108,6 +138,7 @@ def main() -> int:
     fall = [float(np.interp(q * R, s, v)) for q in (0.3, 0.45, 0.6)]
     check(all(a > b + 0.03 for a, b in zip(fall, fall[1:], strict=False)) and fall[0] < 0.9,
           "the glare weakens all the way from the bead, no even disc (" + ", ".join(f"{q:.2f}" for q in fall) + ")")
+    strip_check(photo * 0, pic, hv, alpha, params, moon, rr, dm)
     print("diamond ring: " + (f"{BAD} FAILED" if BAD else "all passed"))
     return 1 if BAD else 0
 
