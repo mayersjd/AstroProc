@@ -2,6 +2,11 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.25.0
+
+- **Fix** ([#1212](https://github.com/mayersjd/AstroProc/issues/1212)): photographs taken at a steady pace no longer give only four crescents on each side of totality in the stepping and smooth timelapses, each with a faint ghost of the Moon's edge. They are one long burst, and it was cut into 4 short stacks however long it lasted. A short stack now covers at most 30 s, the new setting `timelapse.max_step_s`; a burst whose stacks would last longer is cut into as many as it takes. A session like that gives a longer stepping video, and the stage takes longer. **Results change:** the partial phases of the two timelapses, only when a burst's stacks lasted longer than 30 s. Run again from the `timelapse` stage.
+- **Fix** ([#1218](https://github.com/mayersjd/AstroProc/issues/1218)): the times on the pictures are right in time zones that are half or a quarter of an hour off, such as central Australia, India and Newfoundland. The camera's zone was taken as a whole hour, so they were 30 minutes off there (15 in Nepal). The observing site's own time zone (`general.timezone`) now decides in a solar eclipse too, not only in a lunar one: with a camera left on another zone's time, the times are the site's. `assumed_zone_hours` in the composite's report can be 9.5, for example. **Results change:** the times on the phase pictures, contact pictures and videos and in `session_health.md`, and the clock error in the composite's report, in such a zone or with such a camera. Alignment and stacking don't change. Run again from the `inventory` stage.
+
 ## 1.24.0
 
 - **Fix** ([#1192](https://github.com/mayersjd/AstroProc/issues/1192)): the streamers look no longer has fine rings hugging the Moon. The corona's fall with distance was taken out in steps of 4 to 7 pixels; now it is smooth. The steps had also passed for noise, so the noise is counted more strictly instead, and the faint streamers far from the Moon stand out of the grain a little better. **Results change:** the streamers look; the natural and gentle enhanced looks by less than can be seen. Run again from the `hdr` stage.
