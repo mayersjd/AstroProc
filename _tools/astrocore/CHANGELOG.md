@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.49.0
+
+- `health.eclipse_report` takes `clock_ahead_s`, how far the camera's clock was ahead of local time ([#1197](https://github.com/mayersjd/AstroProc/issues/1197)): the report's times are corrected by it, `session` in `session_health.json` has it as `camera_clock_ahead_s`, and `session_health.md` says whose clock the times are on.
+
+Results are unchanged without it, apart from that sentence in an eclipse's `session_health.md`.
+
 ## 1.48.5
 
 - **Results change:** a SER video with no frame times, no settings file and no time in its name now starts at the date in its own header, where it had no time at all (#1161). planetproc then knows the planet's position and size and can derotate it, and solarproc and lunarproc can turn the picture north up. Run such captures again from the scan.
