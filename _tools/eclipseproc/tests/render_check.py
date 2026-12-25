@@ -35,6 +35,24 @@ def check_dynamic_range() -> None:
     assert render.dynamic_range(noise_only, valid) == 0.0     # nothing above the noise
 
 
+def check_radial_profile() -> None:
+    """A corona that falls as r^-4, without noise: no rings are left once its radial profile is taken out. The profile
+    was a staircase, a bin's value over 4 to 7 px, and left 0.6 % in rings (#1192). The profile's wide smoothing also
+    leaves an offset of up to 2 %, which changes slowly with distance and draws no ring, so the check takes it off."""
+    h, w, r_moon = 1300, 1800, 330.0
+    r = render.radius_map((h, w), (w / 2 + 20.3, h / 2 - 11.7)).astype(np.float32)
+    e = np.log(1000 * (r_moon / np.maximum(r, 1.0)) ** 4).astype(np.float32)
+    mean, spread = render.nrgf_profile(e, r > r_moon, r, r_moon)
+    k = np.floor(2 * r).astype(int)                                  # half a pixel at a time
+    n = np.maximum(np.bincount(k.ravel()), 1)
+    line = (np.bincount(k.ravel(), (e - mean).ravel()) / n)[int(2.2 * r_moon):int(3.6 * r_moon)]      # 1.1 to 1.8 Moon radii
+    slow = np.convolve(np.pad(line, 30, mode="reflect", reflect_type="odd"), np.ones(61) / 61, "valid")
+    left = line - slow
+    print(f"radial profile: rings of {100 * left.std():.3f} % rms left, {100 * np.abs(left).max():.3f} % at most")
+    assert left.std() < 0.0005, left.std()
+    assert mean.dtype == spread.dtype == np.float32 and mean.shape == e.shape
+
+
 def check_enhanced_limb() -> None:
     """A smooth corona with no structure: the enhanced look has no bright ring along the black disk."""
     from eclipseproc.config import load_config

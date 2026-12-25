@@ -36,6 +36,7 @@ WINDOWS = os.name == "nt"
 SUITES = [
     ("astrocore", "astrocore", [("unit tests", ["-m", "pytest", "-q", "tests"], True, False)]),
     ("deepskyproc", "deepskyproc", [("unit checks", ["tests/unit_check.py"], False, False),
+                                    ("flat's edges", ["tests/flat_edges_check.py"], False, False),
                                     ("end-to-end (synthetic)", ["tests/synthetic_check.py"], False, True),
                                     ("FITS/JPEG/video inputs", ["tests/inputs_check.py"], False, True),
                                     ("gear check", ["tests/gear_check.py"], False, True)]),
@@ -87,8 +88,10 @@ SUITES = [
                                     ("HDR corona", ["tests/hdr_check.py"], False, True),
                                     ("HDR corona on a tripod", ["tests/hdr_check.py", "--tripod"], False, True),
                                     ("HDR corona, short lens", ["tests/hdr_check.py", "--small"], False, True),
+                                    ("bursts in the timelapse", ["tests/burst_steps_check.py"], False, False),
                                     ("contact places", ["tests/contact_place_check.py"], False, False),
                                     ("contact pictures", ["tests/contact_pictures_check.py"], False, False),
+                                    ("time zone of the labels", ["tests/clock_zone_check.py"], False, False),
                                     ("contact photographs in the videos", ["tests/totality_hold_check.py"], False, False),
                                     ("contact pictures in the videos", ["tests/contact_video_check.py"], False, False),
                                     ("diamond ring pictures", ["tests/diamond_check.py"], False, False),

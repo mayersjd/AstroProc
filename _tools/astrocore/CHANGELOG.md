@@ -1,34 +1,68 @@
 # Changelog
 
-## 1.51.0
+## 1.53.0
 
 - The settings gain `integrate.inset_scale` (default `"base"`), and the note on `integrate.across_optics` names `"inset"`, both used by deepskyproc (#1227).
 
 Results are unchanged.
 
-## 1.50.1
+## 1.51.1
+
+## 1.52.1
+
 
 - The note on `integrate.across_optics` names its new choice, `"one_scale"`, used by deepskyproc (part of #1227).
 
 Results are unchanged.
 
-## 1.50.0
+## 1.52.0
+
+- `health.eclipse_report` takes `clock_ahead_s`, how far the camera's clock was ahead of local time ([#1197](https://github.com/mayersjd/AstroProc/issues/1197)): the report's times are corrected by it, `session` in `session_health.json` has it as `camera_clock_ahead_s`, and `session_health.md` says whose clock the times are on.
+
+Results are unchanged without it, apart from that sentence in an eclipse's `session_health.md`.
+
+
+## 1.51.0
 
 - Every finished JPEG, PNG and 16-bit TIFF picture carries an sRGB colour profile (a grey picture one with sRGB's tone curve), so other programs show its colours as meant: `render.write_jpeg` and `write_tiff16`, and `lucky.sources.imwrite` for an 8- or 16-bit picture whose name doesn't say it is linear. It is added after the picture is written, its image data unchanged; linear files carry none. The profiles (`data/sRGB.icc`, `data/sGray.icc`) are made by `dev/make_srgb_icc.py`, the same bytes every time (#1229).
 
 Results are unchanged: the pixels are the same.
 
-## 1.49.1
+## 1.50.1
 
 - The settings gain `integrate.across_optics` (default `"off"`), used by deepskyproc (part of #1227).
 
 Results are unchanged.
 
-## 1.49.0
+## 1.50.0
 
 - `chart.add_sky` writes a plate solution's sky coordinates into a FITS or XISF file after it was written, keeping its pixels byte for byte and replacing an older solution (`render.add_keywords`, `xisf.add_keywords`), and `chart.sky_record` keeps it in a report (#1226).
 
 Results are unchanged.
+
+## 1.49.1
+
+- **Fix** ([#1199](https://github.com/mayersjd/AstroProc/issues/1199)): deconvolution (`finish.deconvolution`, off by default) no longer changes the colours. A lens makes red and blue stars larger than green ones; sharpening brought that out, so small stars turned green, and the white balance, measured on those stars, tinted the whole picture. Now the balance is measured before sharpening, and the sharpened brightness takes its colour from a copy whose stars are the same size in every colour. `report.json` gives the star sizes as `deconvolution.fwhm_by_colour`.
+**Results change:** finished deepskyproc pictures made with `finish.deconvolution` on; with it off, nothing changes. Run again from the finish stage.
+
+## 1.49.0
+
+- **Feature** ([#1198](https://github.com/mayersjd/AstroProc/issues/1198)): each deep-sky stack gets a small file `sky_cells.npz` beside it: some of its frames' skies in cells of 64 pixels, and how every frame was placed. deepskyproc uses it to tell a flat's error from faint nebula (`integrate.flat_edges`).
+Results are unchanged.
+
+## 1.48.7
+
+- **Searches of the photo library leave AstroProc's `Results` link alone** ([#1189](https://github.com/mayersjd/AstroProc/issues/1189)). On Windows, with AstroProc inside the
+photo library, they went through it and read the results of earlier runs as photos, more after every run. New module
+`folders`: `walk()` for `os.walk`, and `is_results_link()`. planetproc, solarproc and lunarproc have it through their
+scan. Results are unchanged.
+
+## 1.48.6
+
+- **The scan no longer decodes every raw calibration photo** ([#1188](https://github.com/mayersjd/AstroProc/issues/1188)):
+planetproc, solarproc and lunarproc decode one of each camera and frame size, and read only the headers of the others.
+With many raw darks and flats in the library, the scan takes seconds again, not minutes. A raw photo whose data can't be
+read is now passed over when its master is made, not in the scan. Results are unchanged.
 
 ## 1.48.5
 

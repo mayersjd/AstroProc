@@ -25,7 +25,7 @@ from . import render as rd
 FINEST = 1.2            # px: the blur of the finest band's lower end
 STEP = 1.8              # from one band's blur to the next
 COARSEST = 0.065        # the widest blur, over the Moon's radius
-NOISE_MARGIN = 1.4      # the expected noise variance is counted this many times over
+NOISE_MARGIN = 5.0      # the expected noise variance is counted this many times over (#1192; the check brackets it)
 MISMATCH = 0.018        # brightness mismatch between exposures 1.2 Moon radii out, for detail as large as the Moon's radius ...
 MISMATCH_FALL = 0.2     # ... it falls by a factor of e over this many Moon radii, and grows with the size of the detail
 CONTRAST = 0.030        # the contrast each band is brought to, on the picture's 0..1 scale
