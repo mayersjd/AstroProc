@@ -54,7 +54,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "sample_data" / "library"
 # The recipe: raise it whenever a generator changes what it draws, so that a library made before is made again.
-RECIPE = 6                                             # #336: 2 the Moon (LRO), 3 Jupiter (Cassini), 4 the Sun, 5 the nebula, 6 its Gaia stars
+# #336: 2 the Moon (LRO), 3 Jupiter (Cassini), 4 the Sun, 5 the nebula, 6 its Gaia stars; #1281: 7 Jupiter's tones
+RECIPE = 7
 STAMP = ".sample.json"                                  # in the library: the recipe and the targets made
 PARTS = ("jupiter", "nebula", "moon", "sun", "eclipse", "comet")
 # the targets each tool's sample run uses
@@ -137,10 +138,16 @@ def jupiter_truth(t0: dt.datetime, h: int, w: int, r: float) -> np.ndarray:
     """Jupiter at t0 (B, G, R float32, 0..1, north up, east left, centred): Cassini's map that astroplan bundles
     (data/maps/jupiter.jpg, PIA07782, NASA/JPL/Space Science Institute; see DATA-CREDITS.md) on the flattened
     globe, as astroplan's framing preview draws it (#336). The map is from December 2000, so its Great Red Spot
-    isn't where it was that night."""
+    isn't where it was that night.
+
+    The map's tones are taken as they are (#1281). It is a picture made to be looked at, and undoing a screen's
+    curve (a power of 2.2) would seem to be the way back to linear light, but it isn't: it makes the belts far
+    darker than Jupiter's. Measured reflectivities (Mendikoa et al. 2017, A&A 607, A72, table A1, central
+    meridian) put the North Equatorial Belt at 0.85, 0.79 and 0.72 of the Equatorial Zone in R, V and B. The
+    map has 0.81, 0.64 and 0.49 as it is, and 0.62, 0.37 and 0.21 with the power."""
     from astroplan import discs
     rgba = np.asarray(discs.render(jupiter_look(t0), r), dtype=np.float32) / 255.0
-    lin = rgba[..., :3] ** 2.2 * rgba[..., 3:]
+    lin = rgba[..., :3] * rgba[..., 3:]
     side = lin.shape[0]
     out = np.zeros((h, w, 3), np.float32)
     y0, x0 = int(round(h / 2 - side / 2)), int(round(w / 2 - side / 2))

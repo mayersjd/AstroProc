@@ -77,6 +77,10 @@ field or an orbit is downloaded once.
 - Anthony Mallama and James L. Hilton (2018), "Computing apparent planetary magnitudes for The
   Astronomical Almanac", *Astronomy and Computing* 25, 10, arXiv:1808.01973: the effective
   wavelengths of the photometric bands (Table 9), used with the albedos above.
+- Iñigo Mendikoa and others (2017), "Temporal and spatial variations of the absolute reflectivity of Jupiter
+  and Saturn from 0.38 to 1.7 μm with PlanetCam-UPV/EHU", *Astronomy & Astrophysics* 607, A72,
+  doi:10.1051/0004-6361/201731109 (table A1, from VizieR's catalogue J/A+A/607/A72): how bright Jupiter's belts are
+  beside its zones, against which the sample library's Jupiter is checked.
 - The meteor-shower calendar in astroplan: the International Meteor Organization's calendar of
   showers (<https://www.imo.net>), taken from Wikipedia's *List of meteor showers* (2026 values;
   Wikipedia's text is licensed CC BY-SA 4.0). Only the facts are used: active dates, peak (solar longitude), radiant, speed and rate (ZHR).
