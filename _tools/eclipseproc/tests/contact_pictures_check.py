@@ -90,10 +90,30 @@ def main() -> int:
     rows = rows_of(pics, t)
     src = {"runs": {"01": rows}, "cal_dir": None, "full": False, "r_guess": scenes.R, "s_o": (1.0, 0.0)}
     half = int(1.8 * scenes.R)
-    places = render._contact_places(src["runs"], None, scenes.R, False)
+    places = render._contact_places(src["runs"], None, scenes.R, False, 1)      # one after another: load is patched here
     err = [math.hypot(places[r["path"]][0] - x, places[r["path"]][1] - y) / (2 * half) for r, (x, y) in
            zip(rows, true, strict=True)]
     print(f"tiles: the Moon at most {100 * max(err):.2f} % of a tile's width from its middle")
+    # a frame each in a pool of workers (#1202), here threads, which see the patched reader: the same pictures,
+    # in the rows' order
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
+    from eclipseproc import contacts, workers
+
+    @contextmanager
+    def threads(max_workers):
+        with ThreadPoolExecutor(max_workers) as p:
+            yield p
+    real_pool, real_count = workers.pool, workers.count
+    workers.pool, workers.count = threads, lambda *a, **k: 3
+    try:
+        pooled = contacts.contact_pictures(rows, None)
+    finally:
+        workers.pool, workers.count = real_pool, real_count
+    alone = [contacts.contact_picture(r, None) for r in rows]
+    assert len(pooled) == len(alone) and all((a is None and b is None) or (a[1] == b[1] and np.array_equal(a[0], b[0]))
+                                             for a, b in zip(alone, pooled, strict=True))
+    print(f"contact pictures in a pool of workers: the same {len(rows)} pictures, in order")
     assert max(err) < 0.02, err
     for r in rows:
         tile = render._contact_tile(r, src, np.ones(3), places[r["path"]], scenes.R)

@@ -927,13 +927,13 @@ def contact_look(rgb: np.ndarray) -> np.ndarray:
     return colorize(crop, y, 1.0)
 
 
-def _contact_places(runs: dict, cal, r_out: float, full: bool) -> dict:
+def _contact_places(runs: dict, cal, r_out: float, full: bool, requested: int = 0, rep=None) -> dict:
     """The Moon's centre in each contact frame, by path, in output pixels: fitted in the frame, or where the glare
     of the diamond ring defeats that, taken from the frames next to it (contacts.py; #1069). r_out: its radius."""
-    from .contacts import contact_moons, contact_picture
+    from .contacts import contact_moons, contact_pictures
     from .hdr import _f
     rows = sorted((r for rs in runs.values() for r in rs), key=lambda r: _f(r.get("t_rel_s"), 0.0))
-    got = [(r, p) for r in rows if (p := contact_picture(r, cal)) is not None]
+    got = [(r, p) for r, p in zip(rows, contact_pictures(rows, cal, requested, rep), strict=True) if p is not None]
     k = 2 if full else 1                                       # output pixels in one of the half-size picture
     moons = contact_moons([p for _r, (p, _f_) in got], [_f(r.get("t_rel_s"), 0.0) for r, _p in got],
                           [r_out / k / f for _r, (_p, f) in got])
@@ -985,7 +985,7 @@ def render_contacts(src: dict, wb: np.ndarray, hs: dict, out_dir: Path, t_mid: f
         return {}
     out_dir.mkdir(parents=True, exist_ok=True)
     r_out = src["r_guess"] * src["s_o"][0]                        # the Moon's radius, output pixels
-    places = _contact_places(src["runs"], src["cal_dir"], r_out, src["full"])
+    places = _contact_places(src["runs"], src["cal_dir"], r_out, src["full"], hs.get("workers", 0), rep)
     outs = {}
     for key, rows in src["runs"].items():
         t = _f(rows[len(rows) // 2].get("t_rel_s"), 0.0)
