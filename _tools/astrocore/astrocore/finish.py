@@ -1787,22 +1787,25 @@ def _deconvolve(fs, rep, sat, valid, x):
 
 
 def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
-            settings, valid, x):
-    """Step 3: colour: the plate solve, photometric colour from Gaia (or the camera's), and a neutral sky."""
+            settings, valid, x, unsharpened=None):
+    """Step 3: colour: the plate solve, photometric colour from Gaia (or the camera's), and a neutral sky.
+    unsharpened: the picture from before deconvolution, when there was one. Its stars are the ones measured,
+    so the colour balance is the same with deconvolution and without (#1199)."""
     # 3. colour
     cmode = _colour_mode(fs, rep)
     cam = _camera_matrix(cmode, raw_for_colour, rep)
     x = apply_matrix(x, cam["daylight_wb"], cam["matrix"])
+    stars_in = x if unsharpened is None else apply_matrix(unsharpened, cam["daylight_wb"], cam["matrix"])
     gains, n_st = (np.ones(3, np.float32), 0)
     balance = {"source": "none"}
     # 3a. plate solve (for photometric colour and the chart)
     wcs, solve_info = None, {"status": "not tried"}
     if cmode in ("auto", "photometric") or fs.get("chart", True):
-        wcs, solve_info = _solve(x, valid, settings, library, out_dir, object_name, scale_hint, rep, focal_hint)
+        wcs, solve_info = _solve(stars_in, valid, settings, library, out_dir, object_name, scale_hint, rep, focal_hint)
     # 3b. photometric colour: star colours from Gaia
     photo = {"ok": False, "error": "not tried"}
     if cmode in ("auto", "photometric"):
-        photo = _photometric(cmode, wcs, solve_info, x, valid, sat, settings, library, out_dir, rep)
+        photo = _photometric(cmode, wcs, solve_info, stars_in, valid, sat, settings, library, out_dir, rep)
         if photo["ok"]:
             gains, n_st, balance = _photometric_balance(photo, rep)
         else:
@@ -1813,8 +1816,9 @@ def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_
     if photo["ok"]:
         mode = "none"                                   # the catalogue balance replaces the star balance
     if mode != "none":
-        gains, balance, n_st = _star_white_balance(mode, fs, x, valid, sat, library, settings, balance_key,
+        gains, balance, n_st = _star_white_balance(mode, fs, stars_in, valid, sat, library, settings, balance_key,
                                                    object_name, rep)
+    del stars_in
     x = x * gains
     # neutral sky: each colour's level on the darkest sky -> 0. Measured on a smoothed copy:
     # choosing the darkest pixels one by one would choose them partly by their noise, and the
@@ -2095,11 +2099,15 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     band, ca, crop, cs, img, rs, sat, valid = _crop_and_clean(fs, img, rep, src, valid0, weight)
 
     bg, gx, model, used, x = _background(fs, img, library, rep, valid)
+    unsharpened = x
     x, deconv_info = _deconvolve(fs, rep, sat, valid, x)
+    if not deconv_info["applied"]:
+        unsharpened = None
 
     (balance, cam, gains, n_st, photo, sky, solve_info, wcs, x) = _colour(
             balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
-            settings, valid, x)
+            settings, valid, x, unsharpened)
+    del unsharpened
 
     nz, sky, x, before, half = _reduce_noise(fs, gx, rep, sky, used, valid, x)
     bgclean, images, nz_after, skyc, x = _sky_clean(cs, fs, out_dir, rep, rs, sat, sky_agreement, valid, valid0,
