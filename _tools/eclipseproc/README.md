@@ -144,7 +144,7 @@ Each eclipse's folder, `_processed/Solar Eclipse/<date>_processed-<date and time
 | `manifest.csv` | One row per frame: its EXIF, measurements, class and notes. You can edit it. |
 | `summary.json` | Counts, the totality window, exposure runs and the image scale |
 | `gear.json`, `focal_lengths.csv` | The gear check and each frame's focal length |
-| `session_health.md`, `capture_advice.md` | Cloud and gaps during the session; exposure advice for next time |
+| `session_health.md`, `capture_advice.md` | Cloud and gaps during the session, in local time when the observing site is known, else on the camera's clock; exposure advice for next time |
 | `contact_sheets/` | Thumbnails of every frame, by class |
 | `hdr/corona_natural_black-moon.jpg` and `_earthshine.jpg` | The corona as the eye saw it, with a black Moon or the Moon lit by earthshine. The earthshine pictures are made only when the Moon's surface shows in the longest exposures; the log says which |
 | `hdr/corona_enhanced_*.jpg` | The gentle enhanced look: the corona's fine structure brought out |

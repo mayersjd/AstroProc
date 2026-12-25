@@ -511,7 +511,8 @@ the frames next to it, as in the timelapse [[102](#ref-eclipseproc-render-contac
 time: the camera's, less what its clock was ahead, from the middle of the totality frames against mid-totality
 at the site. Without a site it is the camera's own [[103](#ref-eclipseproc-composite-contact_clock)]. In the test, every
 Moon is within 2 % of a tile's width of the middle, a blown-out ring that covers much of the tile is white, and
-the times are right within a second [[104](#ref-eclipseproc-contact_pictures_check)].
+the times are right within a second [[104](#ref-eclipseproc-contact_pictures_check)]. The session health report uses the
+same clock, and says how far the camera's was off.
 
 **Why.** The shortest exposures record the chromosphere without clipping it, but over most of the frame they have
 less light than noise. A scale set by the picture alone started in that noise and drew it as coloured speckle.
