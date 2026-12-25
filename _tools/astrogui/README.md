@@ -26,7 +26,7 @@ have no `.venv`, it offers **Set up all tools**: one run in the queue that sets 
 once each time AstroProc starts, with **Set up now** and **Not now**; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
 While the set-up runs, the Run tab says that the tools are being set up, instead of asking for a click.
 
-**The menu bar** has **File** (Add photos…, AstroProc settings…, Quit), **View** (Focus on the run),
+**The menu bar** has **File** (Add photos…, Library overview…, AstroProc settings…, Quit), **View** (Focus on the run),
 **Tools** (Check setup) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
 middle when the window is narrow; hold the mouse over it for the whole library and tools paths.
 
@@ -104,6 +104,29 @@ count nights [[6](#ref-astrocore-frames-night_of-2)], or you give one night for 
   where it stopped.
 
 The Run tab's folder is then the target's, ready to run.
+
+### Library overview
+
+**File ▸ Library overview…** lists the folders of the photo library that the tools would process, each
+with its state:
+
+- **never processed:** no run of the tool has made results from it;
+- **processed:** its newest results come from this version;
+- **made by an older version:** a changelog entry after the version that made its results says
+  **Results change:**, in the tool's changelog or in astrocore's. A newer version alone doesn't count, since
+  most releases change nothing in the results. The **Why** column names the releases;
+- **started, not finished:** a run started there has no results yet: it failed, was stopped, or waits for
+  review.
+
+Each tool's own list of what it would process gives the folders, and each run is matched to its folder by
+what it recorded (its photo folder, target and night), so a folder that was renamed is still found. Results
+from before every changelog section said whether results change, and runs from before a run recorded its
+astrocore version, can't be judged that way: the **Why** column says so. It reads the library and
+`_processed` and changes nothing.
+
+**Process what is new…** shows the folders, and asks before it adds one run of each tool to the Queue,
+for its never-processed folders. Folders made by an older version go in only when you tick them. The runs
+start when you start the queue.
 
 ## Review points
 

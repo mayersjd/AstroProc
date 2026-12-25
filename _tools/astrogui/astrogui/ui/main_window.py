@@ -220,6 +220,8 @@ class MainWindow(QMainWindow):
         file_menu = bar.addMenu("&File")
         file_menu.setToolTipsVisible(True)
         item(file_menu, "Add photos…", "", self.add_photos, "Copy photos from a card or folder into your photo library")
+        item(file_menu, "Library overview…", "", self.show_overview,
+             "Which folders of your photo library were never processed, and which results an older version made")
         item(file_menu, "AstroProc settings…", "settings", self.open_settings,
              "The photo library, the tools folder, Python per tool and the UI scale (Ctrl+,)", "Ctrl+,")
         file_menu.addSeparator()
@@ -712,6 +714,25 @@ class MainWindow(QMainWindow):
         dlg.added.connect(added)
         self._add_photos_dialog = dlg
         dlg.open()
+        return dlg
+
+    def show_overview(self):
+        """File ▸ Library overview… (#1248): what the tools have made of the library, and Process what is new."""
+        if not self.ensure_library():
+            return None
+        from .overview_dialog import OverviewDialog
+        dlg = OverviewDialog(self.library, [t for t in self.tools.values() if t.ok], self.tools_dir, self)
+
+        def queue(jobs) -> None:
+            for job in jobs:
+                self.queue.add(job, front=False, start=False)
+            n = sum(len(j.options.get("--only") or []) for j in jobs)
+            self.statusBar().showMessage(f"Queued {n} folder{'s' if n != 1 else ''} from the library overview. "
+                                         "Start the queue in the Queue tab.", 15000)
+        dlg.queued.connect(queue)
+        self._overview_dialog = dlg
+        dlg.open()
+        dlg.start()
         return dlg
 
     def _help(self) -> HelpWindow:

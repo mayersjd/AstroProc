@@ -369,7 +369,8 @@ def write_session_info(s, tool: str, version: str, reused: dict | None = None,
             prev = json.loads((s.out / "session.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             prev = {}
-    info = {**s.as_dict(), "tool": tool, "version": version,
+    from . import __version__ as core_version
+    info = {**s.as_dict(), "tool": tool, "version": version, "astrocore": core_version,     # (#1248)
             "updated": dt.datetime.now().isoformat(timespec="seconds"),
             "reused": {**prev.get("reused", {}), **(reused or {})},
             "stages_run": sorted(set(prev.get("stages_run", [])) | set(stages or []))}
