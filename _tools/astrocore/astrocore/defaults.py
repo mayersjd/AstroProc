@@ -138,6 +138,9 @@ DEFAULTS: dict = {
         "outputs": {"tiff16": True, "float32": True, "fits": True, "xisf": False},   # the preview JPEGs are always
                                       # written; xisf: the linear integration for PixInsight too (combined.xisf)
         "jpeg_quality": 95,
+        "across_optics": "off",       # a target taken through more than one optics: "off" (a result per optics),
+                                      # "align" (also line each up on the widest field and match its brightness:
+                                      # all_optics/report.json, no new picture)
     },
     "finish": {
         "engine": "auto",             # "auto" (GraXpert when installed, else built in), "builtin", "graxpert"

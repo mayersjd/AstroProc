@@ -3,6 +3,12 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.23.0
+
+- New setting `integrate.across_optics` (default `"off"`). With `"align"`, a target taken through more than one optics has each optics' integration lined up on the one with the widest field, by their plate solves or by their stars at one image scale (also mirrored), and its brightness matched on whole stars, per colour; the figures go to `all_optics/report.json`, and a warning says when the stars' colours differ (another filter). No picture is made from it yet (part of #1227).
+
+Results are unchanged: the setting is off by default.
+
 ## 1.22.0
 
 - With a plate solve, the stacks (`stack.fits`, `stack.xisf`) and the integration (`combined.fits`, `combined.xisf`) carry their sky coordinates, so Siril, PixInsight or GraXpert open them placed on the sky: the stacks from the solve that already checks their image scale (no second solve), the integration from its reference stack, whose pixel grid it keeps. Each stack's `report.json` keeps the solution under `sky` (#1226).
