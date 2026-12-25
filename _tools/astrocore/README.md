@@ -34,6 +34,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 | `xisf` | PixInsight's XISF format: read a frame's pixels and FITS keywords, write a linear image | `readers`, the stacks |
 | `exifcache` | A cache of the files' metadata | deepskyproc, cometproc |
 | `sessions` | The shared `_processed` layout, nights, and run folders stamped with time and version | every tool |
+| `folders` | Walks the photo library without going through AstroProc's `Results` link into earlier results | every tool that looks for photos |
 | `workers` | Process pools that set up every worker alike, on Windows too | every tool that uses workers |
 | `resources` | Free memory, worker counts, and stacking in bands of rows for large sensors | the stacking tools |
 | `median` | The median of the pixels around each pixel, fast | the deep-sky and comet stages |

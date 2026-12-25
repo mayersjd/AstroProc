@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import frames as _frames
+from .folders import is_results_link, walk
 
 MONTHS = {m: i for i, m in enumerate(
     ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}
@@ -132,7 +133,7 @@ def raw_files(folder: Path, limit: int | None = None, exclude: Path | None = Non
 
 def _frame_files(folder: Path, limit: int | None, exclude: Path | None) -> list[Path]:
     out = []
-    for dirpath, dirs, files in os.walk(folder):
+    for dirpath, dirs, files in walk(folder):
         dirs[:] = sorted(d for d in dirs if not d.startswith(("_", ".")))
         if exclude is not None and Path(dirpath).resolve() == exclude:
             dirs[:] = []
@@ -190,7 +191,7 @@ def _any_targets(root: Path, gen: dict) -> list[Path]:
     found = []
     for d in sorted(os.listdir(root)):
         p = root / d
-        if not p.is_dir() or _skip_dir(d, gen) or _excluded(d, gen):
+        if not p.is_dir() or _skip_dir(d, gen) or _excluded(d, gen) or is_results_link(p):
             continue
         if is_calibration_name(d) and gen.get("calibration_auto_dirs", True) and not is_target_name(d, gen):
             continue
@@ -202,7 +203,7 @@ def _any_targets(root: Path, gen: dict) -> list[Path]:
 def _named_targets(root: Path, gen: dict) -> list[Path]:
     """The top-most folders under root named as targets that hold raw files (not looking inside them)."""
     found = []
-    for dirpath, dirs, _ in os.walk(root):
+    for dirpath, dirs, _ in walk(root):
         keep = []
         for d in sorted(dirs):
             if _skip_dir(d, gen):
