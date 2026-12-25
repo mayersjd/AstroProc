@@ -29,8 +29,8 @@ The current direction is a suite that is easy to try and to contribute to. Best 
 in the section named.
 
 1. **The items chosen for 1.6.0**, listed in the
-   [1.6.0 milestone](https://github.com/mayersjd/AstroProc/milestone/1). The largest is **fields and focal
-   lengths combined** (#1227, *deepskyproc*). The speed work is measured with `dev/benchmark.py`.
+   [1.6.0 milestone](https://github.com/mayersjd/AstroProc/milestone/1). The speed work is measured with
+   `dev/benchmark.py`.
 2. **The other agreed items**: the lines below with an issue number and no status word. Some wait for data or
    a computer the maintainer doesn't have, which makes them the best place to help: the first real comet
    night (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
@@ -135,19 +135,8 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   known asteroids and comets (astroplan's JPL orbit lists, marked approximate), named stars, and more
   catalogues than NGC, IC and Messier (Sharpless, LDN, Barnard, Abell; each needs a licence check like
   OpenNGC's), written into `report.json` so AstroProc can show details on click.
-- **fields and focal lengths combined, as modes of integrate** (#1227). Integrate already
-  aligns a target's stacks with rotation, shift and scale (the telescope with and without the reducer),
-  matches their brightness and fades in each field's edge, but only within one optics group. The same
-  stage, across optics and fields, in two new modes:
-  - **one scale**: every stack resampled to one image scale (the finest the data support, or one chosen)
-    and combined as today, across optics groups (a 200 mm lens night with telescope nights);
-  - **inset**: the widest field is the base, and deeper or sharper stacks are blended in where they cover
-    it, brightness and gradients matched, with a soft edge.
-
-  One stage rather than a separate tool, since the modes share calibration, stacking, registration and
-  matching. `astrocore.scales` (from planetproc's combining across image scales) resamples stacks by their
-  measured image scale and weights them detail size by detail size.
-- **idea (tier 2, effort M): a mosaic mode of integrate**, after the two modes above: panels registered on their
+- **idea (tier 2, effort M): a mosaic mode of integrate**, beside its one-scale and inset modes across optics
+  (`integrate.across_optics`): panels registered on their
   overlaps, brightness and gradients matched, seams blended at every scale, and the panels' flats checked for
   mismatch before blending. `astrocore.mosaic` registers panels, matches their brightness and blends them in
   several bands, for the Sun's and Moon's close-ups today. The mosaic planner is in *astroplan*.
@@ -160,8 +149,8 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   when a target you started comes back into a good window. Hours per filter wait for the tools to read
   the filters.
 - **idea (tier 2, effort M): the lens's distortion in the plate solve.** Fit a SIP polynomial to the
-  plate solve and write it with the WCS in the FITS output, for *fields and focal lengths combined* (one
-  scale) and the mosaic mode above, where panels share few stars. Aligning frames and nights already follows the
+  plate solve and write it with the WCS in the FITS output, for integrate's modes across optics and the
+  mosaic mode above, where panels share few stars. Aligning frames and nights already follows the
   distortion from their own stars. Siril 1.4 and APP do both.
 - **idea (tier 2, effort S): amp glow kept apart when a dark is scaled.** A dark of another exposure or
   temperature is already scaled, and its dark current fitted to each light. Amp glow doesn't follow the
