@@ -2,9 +2,13 @@
 
 The stack's star image (its point spread function, PSF) is measured from its own unsaturated, round
 stars: each is cut out, centred to a fraction of a pixel, scaled to the same total and the cut-outs
-are combined by their median. Richardson-Lucy then undoes that blur on the brightness (the colours
-follow it as a ratio, so they don't change), on the linear picture after the background is removed
-and before noise reduction.
+are combined by their median. Richardson-Lucy then undoes that blur on the brightness, on the linear
+picture after the background is removed and before noise reduction.
+
+A lens makes stars of a different size in each colour, so in the picture itself the middle of a star
+has the colour of the sharpest one and its rim that of the others. Sharpening would bring that out.
+So the sharpened brightness takes its colour from a copy whose colours are brought to one star size,
+the largest (colour_sizes, _even_colours): there a star has one colour from middle to rim (#1199).
 
 Three guards keep it honest:
   * only where there is signal: the sharpened brightness fades back to the original below ~3 to 10
@@ -28,6 +32,7 @@ from . import stars as _stars
 
 STRENGTHS = {"off": 0, "light": 6, "normal": 12, "strong": 25}   # Richardson-Lucy iterations
 FIELD_VARIES = 1.2          # star FWHM in the sharpest part against the softest: above this, a PSF per part
+SAME_SIZE = 1.02            # star FWHM in the softest colour against another: up to this, it isn't matched
 MIN_STARS = 8               # stars needed for a PSF (overall, and in each part of the field)
 
 
@@ -91,7 +96,8 @@ def psf_fwhm(psf: np.ndarray) -> float:
 
 
 def measure(lum: np.ndarray, valid: np.ndarray, clipped: np.ndarray | None = None, max_stars: int = 400) -> dict:
-    """The stack's PSF: {"ok", "psf", "fwhm", "stars", "half", "grid": {(i, j): psf} or None, "cell_fwhm"}.
+    """The stack's PSF: {"ok", "psf", "fwhm", "stars", "half", "grid": {(i, j): psf} or None, "cell_fwhm",
+    "x", "y": the stars used}.
     clipped: where the picture clipped (a star there is left out). "ok" False (with "why") when there
     aren't enough good stars."""
     st = _stars.detect(lum, sigma=8.0, max_stars=max_stars, valid=valid, noise_in_valid=True)
@@ -112,7 +118,7 @@ def measure(lum: np.ndarray, valid: np.ndarray, clipped: np.ndarray | None = Non
     if psf is None:
         return {"ok": False, "why": "the stars are too near the edge to measure", "stars": int(good.sum())}
     out = {"ok": True, "psf": psf, "fwhm": psf_fwhm(psf), "stars": int(good.sum()), "half": half,
-           "grid": None, "cell_fwhm": None, "noise": float(st["noise"])}
+           "grid": None, "cell_fwhm": None, "noise": float(st["noise"]), "x": xs, "y": ys}
     # star size across the field: a PSF per part when it varies
     cells = _field_cells(xs, ys, lum.shape)
     if cells is None:
@@ -123,6 +129,26 @@ def measure(lum: np.ndarray, valid: np.ndarray, clipped: np.ndarray | None = Non
     if max(cell_fwhm.values()) / max(min(cell_fwhm.values()), 1e-6) <= FIELD_VARIES:
         return out
     out["grid"] = _psf_grid(lum, xs, ys, cells, half)
+    return out
+
+
+def colour_sizes(rgb: np.ndarray, m: dict) -> list[float] | None:
+    """The stars' FWHM in each colour, from the stars that measure() used; None when it can't be told."""
+    psfs = [_cut_psf(rgb[..., k], m["x"], m["y"], m["half"]) for k in range(3)]
+    return None if any(p is None for p in psfs) else [psf_fwhm(p) for p in psfs]
+
+
+def _even_colours(rgb: np.ndarray, sizes: list[float] | None) -> np.ndarray:
+    """The picture with every colour's stars as large as the largest colour's: the sharper colours
+    softened by the Gaussian that makes up the difference."""
+    import cv2
+    if sizes is None or max(sizes) <= SAME_SIZE * min(sizes):
+        return rgb
+    out = rgb.copy()
+    for k, size in enumerate(sizes):
+        if max(sizes) > SAME_SIZE * size:
+            sigma = math.sqrt(max(sizes) ** 2 - size ** 2) / _stars.FWHM_PER_SIGMA
+            out[..., k] = cv2.GaussianBlur(rgb[..., k], (0, 0), sigma, borderType=cv2.BORDER_REFLECT)
     return out
 
 
@@ -236,16 +262,25 @@ def deconvolve(rgb: np.ndarray, valid: np.ndarray, noise: float, n: int, clipped
         soft = cv2.GaussianBlur(grow.astype(np.float32), (0, 0), max(1.0, m["half"] / 2))
         k = k * (1 - np.clip(soft * 1.5, 0, 1))
         protected = float(grow[valid].mean())
+    seen = lum > noise
+    dec = np.where(seen, np.clip(dec, 0.2 * lum, 5.0 * lum), dec)
     new = lum + k * (dec - lum)
-    ratio = np.where(lum > noise, new / np.maximum(lum, 1e-12), 1.0)
-    ratio = np.clip(ratio, 0.2, 5.0).astype(np.float32)
-    add = np.where(lum > noise, 0.0, new - lum).astype(np.float32)
-    out = rgb * ratio[..., None] + add[..., None]
+    # the sharpened part in the colour of the picture with one star size in every colour
+    sizes = colour_sizes(rgb, m)
+    even = _even_colours(rgb, sizes)
+    el = even.mean(axis=2)
+    seen &= el > noise
+    share = dec / np.where(seen, el, 1.0)
+    out = np.empty_like(rgb, dtype=np.float32)
+    for c in range(3):
+        sharp = np.where(seen, even[..., c] * share, rgb[..., c] + dec - lum)
+        out[..., c] = rgb[..., c] + k * (sharp - rgb[..., c])
     out[~valid] = 0
     after = measure(np.ascontiguousarray(np.where(valid, new, 0), np.float32), valid, clipped)
     info.update({"applied": True, "psf_fwhm_px": round(m["fwhm"], 2), "stars": m["stars"],
                  "psf_size_px": 2 * m["half"] + 1, "field_varying": bool(m.get("grid")),
                  "fwhm_by_part": m.get("cell_fwhm"),
+                 "fwhm_by_colour": [round(v, 2) for v in sizes] if sizes else None,
                  "fwhm_after_px": round(after["fwhm"], 2) if after.get("ok") else None,
                  "protected_fraction": round(protected, 4)})
-    return out.astype(np.float32), info
+    return out, info
