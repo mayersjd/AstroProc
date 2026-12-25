@@ -116,9 +116,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 - **a faster row-banding correction** (#1263), which runs each time a frame is loaded.
 - **more gear in the database** (#1283): filters in more sizes and from more makers, telescopes and Dobsonians,
   smart telescopes, mounts and accessories. Every entry needs a source that shows its numbers.
-- **light curves for filters and cameras** (#1284): how much of each colour they pass or record, with the source of
-  each curve. The filter preview (#1285, *astroplan*) and star colours from the camera's own response (#1290,
-  *deepskyproc*) both need them.
 - **idea (tier 3, effort L): live incremental stacking.** The stacks take two or three passes with
   leave-one-out clipping; an incremental stack needs a different algorithm and gives a worse result.
   The watch folder in *AstroProc* gets most of the benefit.
@@ -192,7 +189,7 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 - **spectrophotometric colour (SPCC style)** (#1290, also cometproc). A prototype comes first, and the item is
   dropped if a target's colours with and without a light-pollution filter don't come closer together. A colour fit
   that uses the camera's sensitivity curve and the filter's passband, so a narrow filter or a modified camera gets
-  a true colour balance. PixInsight SPCC and, since 1.4, Siril's. Needs the light curves (#1284, *astrocore*).
+  a true colour balance. PixInsight SPCC and, since 1.4, Siril's.
 - **idea (tier 2, effort M): gradient correction against a reference survey.** Fit the gradient against
   a survey image of the same field (hips2fits, which astroplan already uses), so an extended nebula
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with
@@ -205,8 +202,7 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   change; compare with a fixed-strength run on the synthetic nights.
 - **dual-band colour-camera data** (#1306). H-alpha and OIII channels separated from a colour camera shot through
   a dual-band filter (named in the gear file), a HOO or similar palette, and the stars' colour kept natural.
-  Siril, APP and Seti Astro Suite do this. Separating the two lines well needs the light curves (#1284,
-  *astrocore*).
+  Siril, APP and Seti Astro Suite do this. Separating the two lines well uses the light curves in `astrocore.curves`.
 - **mono cameras and narrowband filters** (#1307). Frames grouped by filter and stacked without demosaic, the
   filters' stacks combined as LRGB or a narrowband palette, and star colours restored from Gaia so the stars do
   not go magenta. Public raw frames to check it with are listed in the issue.
@@ -335,7 +331,7 @@ captures only so far.
   elements from CelesTrak: optional, later.
 - **how a filter changes the target's colours** (#1285), in the framing view: the picture without and with the
   filter, marked approximate because a survey picture has three colours and not a spectrum, beside the filter's
-  exact curve. Needs the light curves (#1284, *astrocore*).
+  exact curve.
 - **idea (tier 2, effort S-M): faint near-Earth asteroids on close passes** (from JPL's close-approach list), which the
   `catalogs.asteroid_max_h` cut leaves out of `sky` today; and comet magnitudes from recent observations
   instead of the published magnitude law.

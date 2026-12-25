@@ -196,6 +196,11 @@
   commit = {23899856fa05afaf1e0832f04559354c3f058389},
 }
 
+@misc{astrocore-curves,
+  text = {Code: [`astrocore/curves.py, filter_curve`](pin:astrocore/curves.py#filter_curve) and [`camera_response`](pin:astrocore/curves.py#camera_response); the readings, [`dev/read_filter_charts.py`](pin:dev/read_filter_charts.py). Tests: [`astrocore/tests/test_curves.py, test_a_chart_passes_the_nebula_lines_and_blocks_the_lamps`](pin:astrocore/tests/test_curves.py#test_a_chart_passes_the_nebula_lines_and_blocks_the_lamps) (over 85 percent at the nebula lines, under 12 percent at the lamps') and [`test_a_worked_out_band_passes_as_much_as_the_makers_chart`](pin:astrocore/tests/test_curves.py#test_a_worked_out_band_passes_as_much_as_the_makers_chart) (within 15 percent).},
+  commit = {7c5a4dfeee384bed851600ca02f910b6c6cde7f4},
+}
+
 @misc{astrocore-dark-choice,
   text = {Code: [`astrocore/calib_library.py, nearest_dark_for_scaling`](pin:astrocore/calib_library.py#nearest_dark_for_scaling) and [`scaled_noise`](pin:astrocore/calib_library.py#scaled_noise). Tests: [`astrocore/tests/test_dark_choice.py, test_short_session_darks_lose_to_a_quiet_library_set`](pin:astrocore/tests/test_dark_choice.py#test_short_session_darks_lose_to_a_quiet_library_set), [`test_tonights_own_darks_win_when_quiet_enough`](pin:astrocore/tests/test_dark_choice.py#test_tonights_own_darks_win_when_quiet_enough), [`test_a_dark_that_does_more_harm_than_good_is_not_used`](pin:astrocore/tests/test_dark_choice.py#test_a_dark_that_does_more_harm_than_good_is_not_used) and [`test_scaled_noise`](pin:astrocore/tests/test_dark_choice.py#test_scaled_noise).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},

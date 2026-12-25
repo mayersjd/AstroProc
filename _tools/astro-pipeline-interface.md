@@ -402,6 +402,9 @@ keys in older settings files (with a warning).
   `mirrors`), `mounts` (`tracking`), `setups` (`camera`, `optic`, `accessories`, `mount`, optional
   `focal_mm` for a zoom kept at one length, `locked`, `mirrored`), and `folders` (folder → setup).
   Parts are referred to by `name`.
+- A filter's light: `centre_nm` and `bandwidth_nm`, or `bands_nm` for several narrow bands (each `[centre, width]` or
+  `[centre, width, peak]`), or `curve`, the name of a transmission curve in astrocore's `data/light_curves.json`.
+  `astrocore.curves` turns them, and a camera's name, into the share of red, green and blue that is recorded.
 - API: `gear.load()`, `gear.setups(g)` / `gear.resolve(g, name)` (focal length with accessories,
   f-ratio, pixel and sensor size, scale, field, tracking), and `gear.match(g, exif_camera,
   exif_focal_mm, folder)`: a folder override, else a lens setup whose focal length agrees with
