@@ -43,7 +43,11 @@ sample library, and the groundwork for 2.0.0. Its items are in the
 **1.8.0** comes after 1.7.0 and is about the planner: eclipse trips (#1297, *astroplan*), printable plans, working
 offline, weather and the Moon. Its items are in the [1.8.0 milestone](https://github.com/mayersjd/AstroProc/milestone/4).
 
-**2.0.0** comes after 1.8.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
+**1.9.0** comes after 1.8.0 and is about filters and wide fields: dual-band colour data (#1306, *deepskyproc*),
+mono narrowband, the lens's distortion in the plate solve and a mosaic mode. Its items are in the
+[1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
+
+**2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
 *astrocore*). Its [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
@@ -116,10 +120,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 - **light curves for filters and cameras** (#1284): how much of each colour they pass or record, with the source of
   each curve. The filter preview (#1285, *astroplan*) and star colours from the camera's own response (#1290,
   *deepskyproc*) both need them.
-- **idea (tier 3, effort L): narrowband and mono cameras.** Filters are in the gear file and the Gear
-  tab, and the LRGB combine exists (`astrocore.lucky.lrgb`). Missing: a channels stage (Ha, OIII, SII as
-  mono stacks with their own calibration), palettes, and star colours restored from Gaia so the stars do
-  not go magenta. Waits for real narrowband data.
 - **idea (tier 3, effort L): live incremental stacking.** The stacks take two or three passes with
   leave-one-out clipping; an incremental stack needs a different algorithm and gives a worse result.
   The watch folder in *AstroProc* gets most of the benefit.
@@ -169,11 +169,11 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   OpenNGC's), written into `report.json` so AstroProc can show details on click.
 - **nights matched colour by colour** (#1286). Integrate brings each night to the reference with one brightness
   factor, so a night shot through more air or haze leaves its redder colour in the combined picture.
-- **idea (tier 2, effort M): a mosaic mode of integrate**, beside its one-scale and inset modes across optics
-  (`integrate.across_optics`): panels registered on their
-  overlaps, brightness and gradients matched, seams blended at every scale, and the panels' flats checked for
-  mismatch before blending. `astrocore.mosaic` registers panels, matches their brightness and blends them in
-  several bands, for the Sun's and Moon's close-ups today. The mosaic planner is in *astroplan*.
+- **a mosaic mode of integrate** (#1309), beside its one-scale and inset modes across optics
+  (`integrate.across_optics`): panels placed from their plate solutions and their stars, brightness and gradients
+  matched, seams blended at every scale, and the panels' flats checked for mismatch before blending.
+  `astrocore.mosaic` has the matching and the blending, for the Sun's and Moon's close-ups today. The mosaic
+  planner is in *astroplan*.
 - **idea (tier 2, effort M): smart-telescope data (Seestar, DWARF and the like).** Registration already
   allows field rotation, the finish crops to the depth-aware field, and FITS subs are read. Missing:
   their FITS header quirks, field-rotation edges checked on real
@@ -182,10 +182,10 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   project file per target with a goal in hours; progress from what `_processed` holds; astroplan says
   when a target you started comes back into a good window. Hours per filter wait for the tools to read
   the filters.
-- **idea (tier 2, effort M): the lens's distortion in the plate solve.** Fit a SIP polynomial to the
-  plate solve and write it with the WCS in the FITS output, for integrate's modes across optics and the
-  mosaic mode above, where panels share few stars. Aligning frames and nights already follows the
-  distortion from their own stars. Siril 1.4 and APP do both.
+- **the lens's distortion in the plate solve** (#1308, also *astrocore*). Fit a SIP polynomial to the plate solve
+  and write it with the WCS in the FITS output, for integrate's modes across optics and the mosaic mode (#1309),
+  where panels share few stars. Aligning frames and nights already follows the distortion from their own stars.
+  Siril 1.4 and APP do both.
 - **idea (tier 2, effort S): amp glow kept apart when a dark is scaled.** A dark of another exposure or
   temperature is already scaled, and its dark current fitted to each light. Amp glow doesn't follow the
   dark current, so it needs a part of its own. Pairs with *cooling and sensor mode* in *astrocore*, which
@@ -204,10 +204,13 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   it. Today the finish follows the sky's noise in coarse blocks, for the noisier edges, and not the noise of
   each part of the target. This is what StarTools' Tracking does, without tracking every edit. Results
   change; compare with a fixed-strength run on the synthetic nights.
-- **idea (tier 2, effort M): dual-band colour-camera data.** Ha and OIII channels extracted from a
-  colour camera shot through a dual-band filter (named in the gear file), a HOO or similar palette, and
-  the stars' colour kept natural. Siril, APP and Seti Astro Suite do this. Testable on synthetic data,
-  unlike full mono narrowband (*narrowband and mono cameras* in *astrocore*, which waits for real data).
+- **dual-band colour-camera data** (#1306). H-alpha and OIII channels separated from a colour camera shot through
+  a dual-band filter (named in the gear file), a HOO or similar palette, and the stars' colour kept natural.
+  Siril, APP and Seti Astro Suite do this. Separating the two lines well needs the light curves (#1284,
+  *astrocore*).
+- **mono cameras and narrowband filters** (#1307). Frames grouped by filter and stacked without demosaic, the
+  filters' stacks combined as LRGB or a narrowband palette, and star colours restored from Gaia so the stars do
+  not go magenta. Public raw frames to check it with are listed in the issue.
 - **Later, for finished features:** the session health report's elongation direction (the inventory
   measures no angle yet), a chart of the whole timeline (today only star size and temperature have one),
   the findings in the Results tab's summary (today they are a file that opens from there), a roll-up of a
