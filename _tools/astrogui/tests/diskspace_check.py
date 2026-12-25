@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
 
-from astrogui.core import diskspace, discovery, jobs, runner  # noqa: E402
+from astrogui.core import diskspace, discovery, fingerprint, jobs, resultslink, runner  # noqa: E402
 
 fails = []
 MB = 1 << 20
@@ -58,6 +58,81 @@ check(asked == [base] and isinstance(got, int) and got > 0,
       "free space for an output folder not made yet: the disk above it")
 check(diskspace.output_place(str(lib), {"--out": str(base / "out")}) == str(base / "out")
       and diskspace.output_place(str(lib), {}) == str(lib), "the output goes to --out, else beside the input")
+
+# ---------------------------------------------------------------- AstroProc inside the library: its Results link (#1208)
+class _Entry:
+    """A folder entry as Windows gives it for a junction: a folder that isn't a symbolic link."""
+    def __init__(self, e):
+        self._e, self.name, self.path = e, e.name, e.path
+
+    def is_dir(self, follow_symlinks=True):
+        return self._e.is_dir()
+
+    def is_file(self, follow_symlinks=True):
+        return self._e.is_file()
+
+    def stat(self, follow_symlinks=True):
+        return self._e.stat()
+
+
+class _Scan:
+    def __init__(self, d):
+        self._it = _scandir(d)
+
+    def __enter__(self):
+        return (_Entry(e) for e in self._it)
+
+    def __exit__(self, *_a):
+        self._it.close()
+
+
+def link(at: Path, to: Path) -> Path:
+    """A junction on Windows, else a symbolic link."""
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(str(to), str(at))
+    else:
+        os.symlink(to, at, target_is_directory=True)
+    return at
+
+
+_scandir = os.scandir
+photos = base / "Photos"
+(photos / "M78").mkdir(parents=True)
+(photos / "M78" / "a.fits").write_bytes(b"x" * 3000)
+(photos / "_processed" / "M78").mkdir(parents=True)
+(photos / "AstroProc" / "_tools").mkdir(parents=True)
+other = base / "Other disk" / "M31"
+other.mkdir(parents=True)
+(other / "b.fits").write_bytes(b"x" * 400)
+link(photos / "M31", other)
+if sys.platform != "win32":
+    diskspace.os.scandir = _Scan
+try:
+    job = jobs.Job(tool="fakeproc", root=str(photos))
+    before = diskspace.tree_stats(photos)
+    check(before["files"] == 2 and before["bytes"] == 3400, f"a target that is a junction to another disk counts ({before})")
+    problem = resultslink.ensure(photos / "AstroProc", photos / "_processed")
+    results = photos / "AstroProc" / "Results"
+    check(problem is None and results.is_dir(), f"AstroProc's own Results link is made ({problem})")
+    (photos / "_processed" / "M78" / "stack.fits").write_bytes(b"x" * 9000)
+    os.utime(photos / "_processed" / "M78" / "stack.fits", (4e9, 4e9))
+    after = diskspace.tree_stats(photos)
+    check(after == before, f"a run's results behind the Results link aren't input ({after})")
+    check(fingerprint.fingerprint(job, "1", "1", after) == fingerprint.fingerprint(job, "1", "1", before),
+          "so the same run again has the same fingerprint")
+finally:
+    diskspace.os.scandir = _scandir
+check(resultslink.leads_to_results(results), "the Results link leads to results")
+elsewhere = base / "Out"
+(elsewhere / "_tools").mkdir(parents=True)
+check(resultslink.leads_to_results(link(elsewhere / "Results", other)), "AstroProc's own link, wherever it leads")
+check(resultslink.leads_to_results(link(base / "old results", photos / "_processed")), "any link to _processed")
+check(not resultslink.leads_to_results(photos / "M31"), "a link to a photo folder doesn't")
+(photos / "_tools").mkdir()
+(photos / "Results").mkdir()
+check(not resultslink.leads_to_results(photos / "Results"), "nor a real folder named Results")
+check(not resultslink.leads_to_results(photos / "gone"), "nor a folder that isn't there")
 
 # ---------------------------------------------------------------- the estimate and the warning
 hist = [("deepskyproc", 100 * MB, 200 * MB), ("deepskyproc", 100 * MB, 400 * MB), ("deepskyproc", 100 * MB, 300 * MB),
