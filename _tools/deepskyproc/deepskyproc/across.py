@@ -29,6 +29,11 @@ takes it too:
    size or smaller (a field blown up from coarser pixels has none of its own to give). Each field fades in from
    its edge, so no step shows where one ends.
 
+With "inset", the picture is the base's field instead, at the base's image scale or, with integrate.inset_scale
+= "finest", the finest field's (pixels grow with the square of the ratio, so it falls back to the base's when
+the picture wouldn't fit in memory). The finer fields then fill in the detail where they cover it: the base,
+blown up from coarser pixels, gives its fine detail only where nothing finer does.
+
 With the setting off (the default), nothing here runs.
 """
 from __future__ import annotations
@@ -275,8 +280,22 @@ def _corners(m: np.ndarray, shape) -> np.ndarray:
 
 def _grid(mode: str, base: dict, others: list[tuple[dict, dict]], settings: dict) -> dict:
     """The picture made: its size and the mapping from the base's pixels to its own (2x3), with k its pixels
-    per base pixel. One scale: the base's image scale, wide enough for every field."""
+    per base pixel. One scale: the base's image scale, wide enough for every field. Inset: the base's field, at
+    its image scale or (integrate.inset_scale = "finest") the finest field's, when that fits in memory."""
     hb, wb = base["shape"]
+    if mode == "inset":
+        k, why = 1.0, "the base's field and image scale"
+        if settings["integrate"].get("inset_scale", "base") == "finest":
+            finest = max(1.0, max(1.0 / row["scale"] for _, row in others))
+            shape = (int(round(hb * finest)), int(round(wb * finest)))
+            fits, need = _fits_in_memory(shape)
+            if fits:
+                k, why = finest, f"the base's field at the finest field's image scale ({finest:.2f}x the base's pixels)"
+            else:
+                why = (f"the base's field and image scale: the finest field's scale ({shape[1]} x {shape[0]} px) "
+                       f"doesn't fit in memory ({need})")
+        return {"k": k, "t": np.array([[k, 0, (k - 1) / 2], [0, k, (k - 1) / 2]]),
+                "shape": (int(round(hb * k)), int(round(wb * k))), "why": why}
     pts = [_corners(np.array([[1.0, 0, 0], [0, 1.0, 0]]), base["shape"])]
     pts += [_corners(row["m"], d["shape"]) for d, row in others]
     p = np.vstack(pts)
@@ -442,6 +461,8 @@ def combine(mode: str, base: dict, others: list[tuple[dict, dict]], settings: di
     so no step shows where one ends."""
     import cv2
     g = _grid(mode, base, others, settings)
+    if "doesn't fit in memory" in g["why"]:
+        rep.warning(f"all optics (inset): {g['why']}")
     ok, why = _fits_in_memory(g["shape"])
     if not ok:
         return {"ok": False, "reason": f"the picture ({g['shape'][1]} x {g['shape'][0]} px) doesn't fit in memory "

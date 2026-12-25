@@ -600,9 +600,83 @@ def test_across_one_scale():
                   n_pic <= 1.05 * min(n_lens, n_tel), f"picture {n_pic:.5f}, lens {n_lens:.5f}, telescope {n_tel:.5f}")
 
 
+def test_across_inset():
+    """#1227: integrate.across_optics = "inset": the lens's field with the telescope blended in where it covers
+    it. At the lens's image scale, and with integrate.inset_scale = "finest" at the telescope's: there the
+    telescope's stars keep their own sharpness, the lens's light and sky are kept around it, and no step shows
+    at its edge."""
+    import copy
+    import json
+    import tempfile
+    import cv2
+    from scipy.spatial import cKDTree
+    from deepskyproc import across
+    from deepskyproc.config import DEFAULTS
+    from astrocore import render
+    from astrocore import stars as _st
+    from astrocore.events import Reporter
+    for scale in ("base", "finest"):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            _two_optics(d, tel_noise=0.0008, tel_sky=0.05)
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            cfg = copy.deepcopy(DEFAULTS)
+            cfg["integrate"].update({"across_optics": "inset", "inset_scale": scale,
+                                     "outputs": {"tiff16": False, "float32": True, "fits": True}})
+            rep = across.run(res, d / "combined", cfg, Reporter("deepskyproc"))
+            info = rep.get("picture", {})
+            if not info.get("shape"):
+                check(f"inset ({scale}): a picture", False, json.dumps(info))
+                continue
+            k = info["pixels_per_base_pixel"]
+            pic = render.read_float(d / "combined" / "all_optics" / "combined_float32.tif")
+            lens = render.read_float(d / "combined" / "lens" / "combined_float32.tif")
+            h, w = lens.shape[:2]
+            check(f"inset ({scale}): the lens's field, at {'the lens' if scale == 'base' else 'the telescope'}'s image scale",
+                  tuple(pic.shape[:2]) == (round(h * k), round(w * k)) and abs(k - (1.0 if scale == "base" else 4.0)) < 0.01
+                  and info["mode"] == "inset", f"{pic.shape}, {k}")
+            m = np.array(rep["others"][0]["matrix_to_base"])
+            t = np.array([[k, 0, (k - 1) / 2], [0, k, (k - 1) / 2]])
+            mt = across._compose(t, m)
+            W, H = pic.shape[1], pic.shape[0]
+            tel_cov = cv2.warpAffine(np.ones((700, 1000), np.float32), mt, (W, H)) > 0.999
+            it = int(40 * k)
+            inner = cv2.erode(tel_cov.astype(np.uint8), None, iterations=it) > 0
+            outer = cv2.dilate(tel_cov.astype(np.uint8), None, iterations=it) > 0
+            # the stars: where the lens shows them, as bright, and inside the telescope's field as sharp as it draws them
+            sp = _st.detect(pic.mean(axis=2), sigma=8, max_stars=800)
+            sl = _st.detect(lens.mean(axis=2), sigma=8, max_stars=500)
+            pp = np.column_stack([sp["x"], sp["y"]])
+            ll = _st.apply(t, np.column_stack([sl["x"], sl["y"]]))
+            dist, j = cKDTree(ll).query(pp, distance_upper_bound=2.0 * k)
+            ins = inner[np.clip(pp[:, 1].round().astype(int), 0, H - 1), np.clip(pp[:, 0].round().astype(int), 0, W - 1)]
+            good = np.isfinite(dist) & ins
+            fp = _st.aperture_flux(pic.mean(axis=2), pp[good, 0], pp[good, 1], 7.0 * k) / (k * k)
+            fl = _st.aperture_flux(lens.mean(axis=2), np.asarray(sl["x"])[j[good]], np.asarray(sl["y"])[j[good]], 7.0)
+            ratio = float(np.median(fp / fl)) if good.sum() >= 8 else float("nan")
+            fw_in = float(np.median(np.asarray(sp["fwhm"])[good])) / k if good.sum() else float("nan")
+            check(f"inset ({scale}): the telescope's stars where the lens shows them, as bright",
+                  good.sum() >= 8 and float(np.median(dist[good])) / k < 0.5 and abs(ratio - 1) < 0.05,
+                  f"{int(good.sum())} stars, {float(np.median(dist[good])) / k:.3f} base px, light ratio {ratio:.4f}")
+            if scale == "finest":
+                check("inset (finest): the telescope's stars keep their own sharpness",
+                      fw_in < 1.0, f"star width {fw_in:.2f} base px inside (the lens draws 3.5)")
+            lum = cv2.medianBlur(pic.mean(axis=2).astype(np.float32), 5)
+            step = float(np.median(lum[tel_cov & ~inner]) - np.median(lum[outer & ~tel_cov]))
+            n_lens = _quiet_noise(lens, cv2.erode(np.ones((h, w), np.uint8), None, iterations=20) > 0)
+            check(f"inset ({scale}): no step at the telescope's edge",
+                  abs(step) < 0.5 * n_lens, f"step {step:.5f}, lens noise {n_lens:.5f}")
+            outside = cv2.erode((~outer).astype(np.uint8), None, iterations=it) > 0
+            lens_up = cv2.warpAffine(lens, t, (W, H), flags=cv2.INTER_CUBIC)
+            diff = float(np.median(np.abs(cv2.GaussianBlur(pic - lens_up, (0, 0), 2 * k).mean(axis=2)[outside])))
+            check(f"inset ({scale}): the lens's picture kept away from the telescope's field",
+                  diff < 0.2 * n_lens, f"{diff:.6f}")
+
+
 if __name__ == "__main__":
     test_across_optics()
     test_across_one_scale()
+    test_across_inset()
     test_integration_sky()
     test_integration_memory()
     test_integration_lens()

@@ -494,6 +494,16 @@ it, lands on the lens's picture with its stars where the lens shows them, as bri
 inside its edge matches the sky outside within half the noise, and the noise where it covers is no more than
 the better field's [[80](#ref-deepskyproc-unit_check-one_scale)].
 
+**Inset.** With `inset`, the picture is the base's field instead, at its image scale or, with
+`integrate.inset_scale = "finest"`, at the finest field's. That makes as many more pixels as the square of the
+ratio, so the picture falls back to the base's scale, with a warning, when it wouldn't fit in memory. The
+steps are the same. The base, blown up from coarser pixels, gives its fine detail only where no finer field
+covers it, so the inset keeps the telescope's sharpness while the lens's light and sky are kept around it
+[@deepskyproc-across-combine]. In the test, at the telescope's scale (4 times the lens's pixels), the
+stars inside the inset are 0.6 of the lens's pixels wide where the lens draws 3.5, they are as bright as the
+lens's within 5 %, no step shows at the inset's edge, and away from it the picture is the lens's
+[@deepskyproc-unit_check-inset].
+
 **Why.** Weighting by inverse variance is the least-noise way to average measurements of the same thing, and
 splitting by scale keeps it from blurring: a lens and a telescope measure the same large-scale light, but only
 the finer one has the small-scale detail. Matching the background on blocks' medians rather than on the

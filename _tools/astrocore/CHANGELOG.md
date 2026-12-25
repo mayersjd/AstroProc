@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.51.0
+
+- The settings gain `integrate.inset_scale` (default `"base"`), and the note on `integrate.across_optics` names `"inset"`, both used by deepskyproc (#1227).
+
+Results are unchanged.
+
 ## 1.50.1
 
 - The note on `integrate.across_optics` names its new choice, `"one_scale"`, used by deepskyproc (part of #1227).

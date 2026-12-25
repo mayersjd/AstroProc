@@ -138,7 +138,10 @@ DEFAULTS: dict = {
         "across_optics": "off",       # a target taken through more than one optics: "off" (a result per optics),
                                       # "align" (also line each up on the widest field and match its brightness:
                                       # all_optics/report.json, no new picture), "one_scale" (also one picture
-                                      # from every optics at the widest field's image scale, in all_optics)
+                                      # from every optics at the widest field's image scale, in all_optics),
+                                      # "inset" (also the widest field with the others blended in, in all_optics)
+        "inset_scale": "base",        # the inset's image scale: "base" (the widest field's) or "finest" (the
+                                      # finest field's, when it fits in memory: pixels grow with the ratio squared)
     },
     "finish": {
         "engine": "auto",             # "auto" (GraXpert when installed, else built in), "builtin", "graxpert"
