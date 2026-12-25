@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.49.1
+
+- **Fix** ([#1199](https://github.com/mayersjd/AstroProc/issues/1199)): deconvolution (`finish.deconvolution`, off by default) no longer changes the colours. A lens makes red and blue stars larger than green ones; sharpening brought that out, so small stars turned green, and the white balance, measured on those stars, tinted the whole picture. Now the balance is measured before sharpening, and the sharpened brightness takes its colour from a copy whose stars are the same size in every colour. `report.json` gives the star sizes as `deconvolution.fwhm_by_colour`.
+**Results change:** finished deepskyproc pictures made with `finish.deconvolution` on; with it off, nothing changes. Run again from the finish stage.
+
+## 1.49.0
+
+- **Feature** ([#1198](https://github.com/mayersjd/AstroProc/issues/1198)): each deep-sky stack gets a small file `sky_cells.npz` beside it: some of its frames' skies in cells of 64 pixels, and how every frame was placed. deepskyproc uses it to tell a flat's error from faint nebula (`integrate.flat_edges`).
+Results are unchanged.
+
 ## 1.48.7
 
 - **Searches of the photo library leave AstroProc's `Results` link alone** ([#1189](https://github.com/mayersjd/AstroProc/issues/1189)). On Windows, with AstroProc inside the

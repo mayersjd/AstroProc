@@ -11,6 +11,7 @@ raises: a failure returns a message (the link is a convenience).
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from .paths import CREATE_NO_WINDOW, IS_WINDOWS
 
 NAME = "Results"
 TOOLS_NAME = "_tools"
+_JUNCTION = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
 
 
 def top_folder(tools_dir: Path | None) -> Path | None:
@@ -36,6 +38,23 @@ def _is_link(p: Path) -> bool:
         except (OSError, AttributeError):
             return False
     return False
+
+
+def leads_to_results(p) -> bool:
+    """Whether a folder is a link to results: AstroProc's own (`Results`, beside `_tools`), or any link to a
+    folder whose name starts with "_" (_processed). What looks for photos leaves it out. Other links aren't
+    results: a photo folder can be a junction to another drive. (The tools have the same rule, in astrocore's
+    folders.py, which the window doesn't import.)"""
+    p = Path(p)
+    try:
+        st = os.lstat(p)
+        if not (stat.S_ISLNK(st.st_mode) or getattr(st, "st_reparse_tag", 0) == _JUNCTION):
+            return False                 # not _is_link: a OneDrive folder is a reparse point too
+        if p.name.lower() == NAME.lower() and (p.parent / TOOLS_NAME).is_dir():
+            return True
+        return os.path.basename(os.path.realpath(p)).startswith("_")
+    except OSError:
+        return False
 
 
 def _target(p: Path) -> str | None:

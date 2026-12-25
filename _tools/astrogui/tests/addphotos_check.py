@@ -18,6 +18,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ASTROGUI_HOME"] = tempfile.mkdtemp(prefix="astrogui_home_")
 
 from astrogui.core import addphotos as A  # noqa: E402
+from astrogui.core import resultslink  # noqa: E402
 
 fails = []
 try:                    # the library path has letters a Windows console (cp1252) can't print
@@ -61,6 +62,11 @@ before = {p: (p.read_bytes(), p.stat().st_mtime) for p in lights}
 
 # ---------------------------------------------------------------- targets
 check(A.existing_targets(lib) == ["NGC 7000"], "existing targets: AstroProc's own folders and Cameras left out")
+own = base / "AstroProc as the library"              # the clone is the library, so its Results link is at the top (#1209)
+for d in ("_tools", "_processed", "M42"):
+    (own / d).mkdir(parents=True)
+check(resultslink.ensure(own, own / "_processed") is None and (own / "Results").is_dir(), "the Results link is made")
+check(A.existing_targets(own) == ["M42"], f"AstroProc's Results link isn't a target ({A.existing_targets(own)})")
 for bad, word in (("", "Type"), ("M42: Orion", "can't hold"), ("CON", "Windows"), ("Orion.", "Windows"),
                   ("_processed", "AstroProc's own")):
     check(word in A.target_problem(bad), f"target {bad!r} refused ({A.target_problem(bad)})")
