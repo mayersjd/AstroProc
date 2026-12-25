@@ -910,7 +910,7 @@ def measure(path: str, group: str, cal_dir: str, max_stars: int, sat_level: floa
             aperture: float = 4.0, deband: bool = False, trail_opts: dict | None = None, sky: bool = False) -> dict:
     """Stars, sky and noise of one calibrated frame at half resolution; with trail_opts ({"sigma",
     "min_length"}), its satellite and plane trails too (astrocore.trails, full-resolution pixels); with sky,
-    its sky in cells for local normalization (astrocore.localnorm.sky_map)."""
+    its sky in cells (astrocore.localnorm.sky_map), for local normalization and the sky cells file (_write_sky_cells)."""
     try:
         mosaic, meta, img, mask = _load_calibrated(path, group, cal_dir, deband=deband)
         dark_k = _CALIBS[cal_dir].last_dark_k
@@ -1315,8 +1315,7 @@ def _measure_group(cal_dir, gen, group, paths, rep, rows, ss, star_sigma):
                    reporter=rep, what=f"{group}: measuring")
     with _workers.pool(max_workers=workers, threads=_workers.THREADS) as pool:
         futs = [pool.submit(measure, p, group, str(cal_dir), ss["max_stars"], ss["saturation_level"], star_sigma,
-                            aperture, bool(ss.get("deband_frames", True)), t_opts,
-                            ss.get("local_normalization", "off") != "off") for p in paths]
+                            aperture, bool(ss.get("deband_frames", True)), t_opts, True) for p in paths]
         for done, fut in enumerate(as_completed(futs), 1):
             r = fut.result()
             meas[r["path"]] = r
@@ -1937,6 +1936,8 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
             bands, cal_dir, frames, group, out_dir, pattern_file, ref, rep, st_shape, ss, t_mask, workers, dz,
             rejection["method"])
 
+    _write_sky_cells(out_dir / "sky_cells.npz", frames, meas, shape, pattern_file, ref["cfa"], ss)
+
     # outputs: the maps first, then (with only the stack and its valid pixels left) the pictures
     valid = covered & (cover_w >= 0.5 * wsum)
     drizzle_info = _drizzle_info(dz, frames, shape, filled, valid, group, rep) if dz else None
@@ -1994,6 +1995,30 @@ def stack_group(group: str, rows: list[dict], cal_dir: Path, out_dir: Path, sett
             "trails": {k: report["trails"][k] for k in ("mode", "frames_with_trails", "trails", "masked_fraction")},
             "stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg"),
             "notes": _stack_notes(report)}
+
+
+SKY_CELL_FRAMES = 48         # frames whose sky cells are kept, spread evenly over the group
+
+
+def _write_sky_cells(path: Path, frames: list[dict], meas: dict, shape: tuple, pattern_file, cfa, ss: dict) -> None:
+    """The frames' skies in cells of 64 pixels (astrocore.localnorm.sky_map), as they went into the stack but not
+    matched to each other, and how each frame was placed. For what has to be told apart by how the sky moved over
+    the sensor (deepskyproc's flatedges). maps: some frames' cells, which: their numbers; m, k, w, bg:
+    every frame's transform to the reference, brightness factor, weight and sky level. Not written with "smooth"
+    local normalization, which gives every frame the reference's sky."""
+    from . import localnorm
+    path.unlink(missing_ok=True)
+    if ss.get("local_normalization", "off") == "smooth" or any("sky_map" not in meas[f["path"]] for f in frames):
+        return
+    which = np.unique(np.linspace(0, len(frames) - 1, min(len(frames), SKY_CELL_FRAMES)).astype(int))
+    maps = np.stack([meas[frames[i]["path"]]["sky_map"] for i in which])
+    if pattern_file:
+        pattern = np.load(pattern_file).astype(np.float32)
+        if pattern.shape == tuple(shape):
+            maps = maps - localnorm.sky_map(_frames.superpixel(pattern, cfa))
+    np.savez_compressed(path, maps=maps.astype(np.float32), which=which, shape=np.array(shape),
+                        m=np.array([f["m"] for f in frames], np.float64),
+                        **{key: np.array([f[key] for f in frames], np.float64) for key in ("k", "w", "bg")})
 
 
 def _stack_notes(report: dict) -> str:
