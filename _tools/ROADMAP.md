@@ -170,11 +170,11 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with
   its MARS survey data. Optional and cached; offline, the polynomial fit stays.
 - **a noise map steering the noise reduction** (#1250). A prototype comes first, and the item is dropped if
-  its gain can't be seen. Two half-stacks give a noise map of the result (planetproc already does this);
-  the finish then removes noise only where the signal is weak, after the stretch and local contrast have changed it. Today the finish follows the sky's noise
-  in coarse blocks, for the noisier edges, and not the noise of each part of the target. This is what
-  StarTools' Tracking does, without tracking every edit. Results change; compare with a fixed-strength run
-  on the synthetic nights.
+  its gain can't be seen. Two half-stacks give a noise map of the result (planetproc already does this); the
+  finish then removes noise only where the signal is weak, after the stretch and local contrast have changed
+  it. Today the finish follows the sky's noise in coarse blocks, for the noisier edges, and not the noise of
+  each part of the target. This is what StarTools' Tracking does, without tracking every edit. Results
+  change; compare with a fixed-strength run on the synthetic nights.
 - **idea (tier 2, effort M): dual-band colour-camera data.** Ha and OIII channels extracted from a
   colour camera shot through a dual-band filter (named in the gear file), a HOO or similar palette, and
   the stars' colour kept natural. Siril, APP and Seti Astro Suite do this. Testable on synthetic data,
