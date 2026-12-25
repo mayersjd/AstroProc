@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.49.1
+
+- **Fix** ([#1199](https://github.com/mayersjd/AstroProc/issues/1199)): deconvolution (`finish.deconvolution`, off by default) no longer changes the colours. A lens makes red and blue stars larger than green ones; sharpening brought that out, so small stars turned green, and the white balance, measured on those stars, tinted the whole picture. Now the balance is measured before sharpening, and the sharpened brightness takes its colour from a copy whose stars are the same size in every colour. `report.json` gives the star sizes as `deconvolution.fwhm_by_colour`.
+**Results change:** finished deepskyproc pictures made with `finish.deconvolution` on; with it off, nothing changes. Run again from the finish stage.
+
+## 1.49.0
+
+- **Feature** ([#1198](https://github.com/mayersjd/AstroProc/issues/1198)): each deep-sky stack gets a small file `sky_cells.npz` beside it: some of its frames' skies in cells of 64 pixels, and how every frame was placed. deepskyproc uses it to tell a flat's error from faint nebula (`integrate.flat_edges`).
+Results are unchanged.
+
+## 1.48.7
+
+- **Searches of the photo library leave AstroProc's `Results` link alone** ([#1189](https://github.com/mayersjd/AstroProc/issues/1189)). On Windows, with AstroProc inside the
+photo library, they went through it and read the results of earlier runs as photos, more after every run. New module
+`folders`: `walk()` for `os.walk`, and `is_results_link()`. planetproc, solarproc and lunarproc have it through their
+scan. Results are unchanged.
+
+## 1.48.6
+
+- **The scan no longer decodes every raw calibration photo** ([#1188](https://github.com/mayersjd/AstroProc/issues/1188)):
+planetproc, solarproc and lunarproc decode one of each camera and frame size, and read only the headers of the others.
+With many raw darks and flats in the library, the scan takes seconds again, not minutes. A raw photo whose data can't be
+read is now passed over when its master is made, not in the scan. Results are unchanged.
+
 ## 1.48.5
 
 - **Results change:** a SER video with no frame times, no settings file and no time in its name now starts at the date in its own header, where it had no time at all (#1161). planetproc then knows the planet's position and size and can derotate it, and solarproc and lunarproc can turn the picture north up. Run such captures again from the scan.
