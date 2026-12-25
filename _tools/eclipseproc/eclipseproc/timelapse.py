@@ -506,7 +506,7 @@ def _step_moons(grp: list, cam, site, utc, r_sun_sp: float) -> list[tuple] | Non
 def _cut_burst(b: list[dict], ts: dict) -> list[list[dict]]:
     """A burst's photographs shared out over its steps: a few even ones (frames_per_step, max_steps_per_burst), or, when
     those would last longer than max_step_s, as many steps of that length as it takes. Photographs taken at a steady
-    pace are one burst for the whole partial phase, and four stacks of it showed four smeared crescents (#1212)."""
+    pace are one burst for the whole partial phase, and four stacks showed all of it as four crescents, with ghosts (#1212)."""
     n = max(1, min(int(ts["max_steps_per_burst"]), len(b) // max(int(ts["frames_per_step"]) // 2, 1)))
     steps = [b[int(i * len(b) / n):int((i + 1) * len(b) / n)] for i in range(n)]
     lasts = lambda g, r: (r["_cam"] - g[0]["_cam"]).total_seconds()              # noqa: E731
