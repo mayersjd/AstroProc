@@ -257,6 +257,26 @@ QApplication.sendEvent(t, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.K
 QApplication.sendEvent(t, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier))
 QApplication.sendEvent(t, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier))
 check(t.index == 1, "the arrow keys step forward and back")
+# as a keyboard sends them: to the widget with the focus, the card's Next button (#1257)
+from PySide6.QtTest import QTest  # noqa: E402
+w.activateWindow()
+t.show_step(0)
+app.processEvents()
+QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Right)
+QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Right)
+QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Left)
+check(t.index == 1, f"the arrow keys reach the tour with a button focused ({t.index})")
+card_buttons = (t.skip_btn, t.back_btn, t.next_btn, t.sample_btn)
+seen = []
+for _ in range(8):
+    QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Tab)
+    seen.append(QApplication.focusWidget())
+check(all(f in card_buttons for f in seen) and len(set(seen)) >= 2,
+      f"Tab goes round the card's buttons only ({[getattr(f, 'text', lambda: f)() for f in seen][:4]})")
+for _ in range(5):
+    QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
+check(QApplication.focusWidget() in card_buttons, "and so does Shift+Tab")
+check(t.index == 1, "Tab doesn't change the step")
 t.show_step(len(t.steps) - 1)
 check(t.sample_btn.isVisible() and t.sample_btn.objectName() == "primary" and t.next_btn.text() == "Finish"
       and not t.skip_btn.isVisible(), "the last step: Try the sample is the main button, then Finish")
