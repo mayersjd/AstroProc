@@ -212,8 +212,8 @@ Each one needs a citation and an entry under `## References`. A claim without on
 the claims that have no citation at all. `python dev/refs.py --unused` lists library entries that no page
 cites any more: remove them, or cite them where they belong.
 
-**Start from the link check.** The weekly *Links* workflow (`dev/link_check.py`, or run it by hand:
-`python dev/link_check.py`) lists the outside addresses that are gone, have moved for good, or couldn't be
+**Start from the link check.** The weekly *Links* workflow (`dev/check_links.py`, or run it by hand:
+`python dev/check_links.py`) lists the outside addresses that are gone, have moved for good, or couldn't be
 checked, with the page and line of each. Take its latest list: each gone or moved address is a finding, and
 each one it couldn't check is opened by hand here. An address that answers still has to be read below.
 

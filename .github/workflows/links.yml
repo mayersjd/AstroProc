@@ -1,5 +1,5 @@
 # The docs' links to other websites, checked once a week and by hand (Actions > Links > Run workflow):
-# _tools/dev/link_check.py writes what is gone, moved for good or couldn't be checked into the run's summary.
+# _tools/dev/check_links.py writes what is gone, moved for good or couldn't be checked into the run's summary.
 # It reports and doesn't fail: some websites refuse automatic requests, or are down for a day.
 name: Links
 
@@ -18,9 +18,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: The docs' outside links (dev/link_check.py)
+      - name: The docs' outside links (dev/check_links.py)
         working-directory: _tools
-        run: python3 dev/link_check.py --summary --json links.json
+        run: python3 dev/check_links.py --summary --json links.json
       - uses: actions/upload-artifact@v7
         with:
           name: links

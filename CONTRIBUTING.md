@@ -476,8 +476,8 @@ Put its table in the pull request, with the cores, free memory and workers it pr
 CI: GitHub's computers differ in speed by more than most changes gain.
 
 The docs' links to other websites are checked once a week by the *Links* workflow, which runs
-`dev/link_check.py` and lists in its summary the addresses that are gone, have moved for good, or couldn't be
-checked (`python dev/link_check.py` does the same on your computer). It reports and never fails a build. When
+`dev/check_links.py` and lists in its summary the addresses that are gone, have moved for good, or couldn't be
+checked (`python dev/check_links.py` does the same on your computer). It reports and never fails a build. When
 you add an outside address, check that it opens; when the list names one of yours, fix it.
 
 An import that is there on purpose (it sets up a path, installs a test stand-in, or re-exports a
