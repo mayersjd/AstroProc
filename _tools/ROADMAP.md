@@ -161,8 +161,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   known asteroids and comets (astroplan's JPL orbit lists, marked approximate), named stars, and more
   catalogues than NGC, IC and Messier (Sharpless, LDN, Barnard, Abell; each needs a licence check like
   OpenNGC's), written into `report.json` so AstroProc can show details on click.
-- **nights matched colour by colour** (#1286). Integrate brings each night to the reference with one brightness
-  factor, so a night shot through more air or haze leaves its redder colour in the combined picture.
 - **a mosaic mode of integrate** (#1309), beside its one-scale and inset modes across optics
   (`integrate.across_optics`): panels placed from their plate solutions and their stars, brightness and gradients
   matched, seams blended at every scale, and the panels' flats checked for mismatch before blending.

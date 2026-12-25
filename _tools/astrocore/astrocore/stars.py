@@ -293,22 +293,31 @@ def aperture_flux(img: np.ndarray, xs, ys, r: float) -> np.ndarray:
     return out
 
 
+def matched_flux(img_a: np.ndarray, st_a: dict, img_b: np.ndarray, st_b: dict, pairs: np.ndarray,
+                 scale_ab: float, n: int = 60) -> tuple[np.ndarray, np.ndarray]:
+    """The fluxes in a and in b of the n brightest matched stars that are unsaturated in both, with matched
+    apertures (nan where one runs off the picture). scale_ab: pixels of b per pixel of a. Every plane of the same
+    two pictures gives the same stars, so its colours can be compared star by star."""
+    pr = np.asarray(pairs).reshape(-1, 2)
+    pr = pr[(~st_a["sat"][pr[:, 0]]) & (~st_b["sat"][pr[:, 1]])]
+    pr = pr[np.argsort(-st_b["flux"][pr[:, 1]])][:n]
+    if not len(pr):
+        return np.zeros(0), np.zeros(0)
+    fw = np.nanmedian(st_b["fwhm"][pr[:, 1]])
+    r_b = float(np.clip(2.0 * (fw if math.isfinite(fw) else 3.0), 3.0, 25.0))
+    fb = aperture_flux(img_b, st_b["x"][pr[:, 1]], st_b["y"][pr[:, 1]], r_b)
+    fa = aperture_flux(img_a, st_a["x"][pr[:, 0]], st_a["y"][pr[:, 0]], r_b / scale_ab)
+    return fa, fb
+
+
 def flux_ratio(img_a: np.ndarray, st_a: dict, img_b: np.ndarray, st_b: dict, pairs: np.ndarray,
                scale_ab: float, n: int = 60) -> tuple[float, int]:
     """Median flux ratio b/a of matched stars unsaturated in both, with matched apertures.
 
     scale_ab: pixels of b per pixel of a. Returns (ratio, stars used); ratio nan if < 5 stars."""
-    if len(pairs) == 0:
-        return float("nan"), 0
-    ok = (~st_a["sat"][pairs[:, 0]]) & (~st_b["sat"][pairs[:, 1]])
-    pr = pairs[ok]
-    pr = pr[np.argsort(-st_b["flux"][pr[:, 1]])][:n]
-    if len(pr) < 5:
-        return float("nan"), int(len(pr))
-    fw = np.nanmedian(st_b["fwhm"][pr[:, 1]])
-    r_b = float(np.clip(2.0 * (fw if math.isfinite(fw) else 3.0), 3.0, 25.0))
-    fb = aperture_flux(img_b, st_b["x"][pr[:, 1]], st_b["y"][pr[:, 1]], r_b)
-    fa = aperture_flux(img_a, st_a["x"][pr[:, 0]], st_a["y"][pr[:, 0]], r_b / scale_ab)
+    fa, fb = matched_flux(img_a, st_a, img_b, st_b, pairs, scale_ab, n)
+    if len(fa) < 5:
+        return float("nan"), int(len(fa))
     good = np.isfinite(fa) & np.isfinite(fb) & (fa > 0) & (fb > 0)
     if good.sum() < 5:
         return float("nan"), int(good.sum())

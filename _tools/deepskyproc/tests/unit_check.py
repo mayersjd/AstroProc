@@ -275,8 +275,9 @@ def test_integrate_helpers():
 
 
 def _integration_stack(d: Path, h: int, w: int, stars, dx: float, dy: float, k: float, seed: int,
-                       part: bool = False, core: bool = False) -> None:
-    """A night's stack for the integration: a sky, the same stars shifted and scaled, its maps."""
+                       part: bool = False, core: bool = False, tint=(1.0, 1.0, 1.0)) -> None:
+    """A night's stack for the integration: a sky, the same stars shifted and scaled (their colours by `tint`, and a
+    column per colour in stars[2] gives each its own), its maps."""
     from astrocore import render
     d.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
@@ -285,8 +286,8 @@ def _integration_stack(d: Path, h: int, w: int, stars, dx: float, dy: float, k: 
     for y, x, f in zip(stars[0] + dy, stars[1] + dx, stars[2], strict=True):
         iy, ix = int(y), int(x)
         if 5 <= iy < h - 5 and 5 <= ix < w - 5:
-            g = np.exp(-((yy - (y - iy)) ** 2 + (xx - (x - ix)) ** 2) / (2 * 1.5 ** 2)) * f * k
-            img[iy - 4:iy + 5, ix - 4:ix + 5] += g[..., None].astype(np.float32)
+            g = np.exp(-((yy - (y - iy)) ** 2 + (xx - (x - ix)) ** 2) / (2 * 1.5 ** 2)) * k
+            img[iy - 4:iy + 5, ix - 4:ix + 5] += (g[..., None] * f * np.array(tint)).astype(np.float32)
     cov, sat = np.ones((h, w), np.float32), np.zeros((h, w), np.float32)
     if part:                                  # this night covers part of the field only
         cov[:, int(0.7 * w):] = 0
@@ -333,6 +334,88 @@ def test_integration_memory():
             tracemalloc.stop()
     check("integration: three nights in", r["status"] == "ok" and r["stacks"] == 3, str(r.get("stacks")))
     check("integration: peak memory under 210 bytes a pixel", peak / (h * w) < 210, f"{peak / (h * w):.0f}")
+
+
+def test_nights_by_colour():
+    """#1286: nights whose stars are redder or bluer than the reference's are matched in each colour apart, only when it
+    is clear and looks like air or haze; the combined stars have the reference's colours."""
+    import copy
+    import json
+    from astrocore import render, stars as S
+    from deepskyproc import integrate, nightcolour as N
+    from deepskyproc.config import DEFAULTS
+    rng = np.random.default_rng(3)
+    own = np.exp(rng.normal(0, 0.25, (80, 3)))                    # each star's own colour
+    base = rng.uniform(0.5, 20, 80)[:, None] * own
+
+    def look(tint, noise=0.02, n=80):
+        fa = base[:n] * np.array(tint) * np.exp(rng.normal(0, noise, (n, 3)))
+        m = N.compare(fa, base[:n] * np.exp(rng.normal(0, noise, (n, 3))))
+        return m, N.judge(m)
+    air = np.array([0.93, 0.89, 0.82])                            # about one more air mass
+    m, j = look(air)
+    want = (1 / air) / (1 / air).mean()
+    got = np.array(j["factors"] or [0, 0, 0])
+    check("nights by colour: more air is found, each colour within 1 %",
+          j["verdict"] == "air" and np.abs(got / got.mean() / want - 1).max() < 0.01, f"{m} {j}")
+    check("nights by colour: the same colours, however noisy, change nothing",
+          all(look((k, k, k), sd)[1] == {"verdict": "same", "factors": None} for k in (0.5, 1, 3) for sd in (0.003, 0.02, 0.1)))
+    seen = {name: look(t)[1]["verdict"] for name, t in (("L-Pro", (0.39, 0.60, 0.70)), ("CLS", (0.19, 0.39, 0.51)),
+                                                        ("dual band", (0.06, 0.17, 0.18)), ("green up", (0.9, 1.1, 0.9)))}
+    check("nights by colour: a filter on one night isn't taken for air", set(seen.values()) == {"other"}, str(seen))
+    check("nights by colour: too few stars say nothing", look(air, n=9)[1]["verdict"] == "few stars")
+    told = {N.in_words(*look(t), "n1 g")[0] for t in ((0.93, 0.85, 0.72), (0.39, 0.60, 0.70))}
+    check("nights by colour: far off is told, a filter as a warning", told == {"info", "warning"}
+          and N.in_words(*look(air * 0 + 1), "n1 g") is None, str(told))
+
+    class Log:
+        def __init__(self):
+            self.warned = []
+
+        def info(self, *a, **k):
+            pass
+        progress = info
+
+        def warning(self, text, *a, **k):
+            self.warned.append(text)
+
+    h, w = 700, 1000
+    xy = rng.uniform(20, h - 20, 220), rng.uniform(20, w - 20, 220)
+    bright = rng.uniform(0.05, 0.5, 220)[:, None] * np.exp(rng.normal(0, 0.15, (220, 3)))
+    nights = [((0, 0), 1.0, (1, 1, 1)), ((3.2, -2.1), 0.8, tuple(air)), ((-5.5, 4.0), 1.2, (1, 1, 1))]
+    with tempfile.TemporaryDirectory() as td:
+        entries = []
+        for i, ((dx, dy), k, tint) in enumerate(nights):
+            d = Path(td) / f"n{i}" / "g"
+            _integration_stack(d, h, w, (*xy, bright), dx, dy, k, 20 + i, tint=tint)
+            entries.append({"night": f"n{i}", "group": "g", "dir": str(d), "iso": 800, "exposure_s": 60.0,
+                            "total_exposure_s": 3600.0 - i * 100, "frames": 60, "fwhm_px": 3.0})
+
+        def run(name, on, which):
+            cfg, log = copy.deepcopy(DEFAULTS), Log()
+            cfg["integrate"]["brightness_by_colour"] = on
+            out = Path(td) / name
+            integrate.integrate_optics("lens", copy.deepcopy(which), out, cfg, log)
+            return render.read_float(out / "combined_float32.tif"), json.loads((out / "report.json").read_text()), log
+        both = {on: run(f"all_{on}", on, entries) for on in (True, False)}
+        plain = {on: run(f"plain_{on}", on, [entries[0], entries[2]])[0] for on in (True, False)}
+    inside = (xy[0] > 40) & (xy[0] < h - 40) & (xy[1] > 40) & (xy[1] < w - 40)
+    off = {}
+    for on, (img, _rep, _log) in both.items():
+        flux = np.stack([S.aperture_flux(img[..., c], xy[1][inside], xy[0][inside], 6.0) for c in range(3)], 1)
+        c = np.log(flux / flux.mean(1)[:, None]) - np.log(bright[inside] / bright[inside].mean(1)[:, None])
+        off[on] = float(np.ptp(np.median(c, axis=0)))
+    check("nights by colour: the combined stars keep their colours within 0.2 %, against 1.5 % or more with one factor",
+          off[True] < 0.002 and off[False] > 0.015, str(off))
+    rows = {r["night"]: r for r in both[True][1]["stacks"]}
+    check("nights by colour: the report has the factors of the night that needed them only",
+          "brightness_factor_rgb" in rows["n1"] and "brightness_factor_rgb" not in rows["n2"]
+          and rows["n2"]["star_colour"]["verdict"] == "same" and rows["n1"]["brightness_factor"] > 1.3, str(rows["n1"]))
+    old = {r["night"]: r for r in both[False][1]["stacks"]}
+    check("nights by colour: a night raised in blue counts for its noise",
+          rows["n1"]["noise"] > old["n1"]["noise"] * 0.999 and "star_colour" not in old["n1"])
+    check("nights by colour: nights without a change combine as before, to the last bit",
+          np.array_equal(plain[True], plain[False]))
 
 
 def test_integration_lens():
@@ -679,6 +762,7 @@ if __name__ == "__main__":
     test_across_inset()
     test_integration_sky()
     test_integration_memory()
+    test_nights_by_colour()
     test_integration_lens()
     test_integrate_helpers()
     test_astrocore()
