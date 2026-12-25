@@ -341,9 +341,6 @@ captures only so far.
   full-resolution finish into a new stamped folder, the original untouched. **ask:** which edits first,
   whether the preview must be exact, and whether it starts with deep-sky only. For planets the same view
   could hold RegiStax-style wavelet layer sliders over a stack.
-- **a notice when a long run ends, and time estimates** (#1228). A desktop notification
-  when a queued run finishes, pauses for review or fails (today AstroProc asks the system to flag its
-  window), and an estimate in the Queue from earlier runs of the same tool on similar frame counts.
 - **an update notice** (#1231) when a newer release is out, with links to what's new and how to update, and a
   setting to turn the check off. It doesn't install anything itself.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
