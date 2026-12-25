@@ -429,6 +429,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `integrate.edge_feather_px` | `null` | Each stack's weight fades in over this distance from the edge of its field (None = 8% of the width) |
 | `integrate.outputs` | `{"tiff16": true, "float32": true, "fits": true, "xisf": false}` | The preview JPEGs are always written; xisf: the linear integration for PixInsight too (combined.xisf) |
 | `integrate.jpeg_quality` | `95` | JPEG quality of the integration's preview pictures (1-100) |
+| `integrate.across_optics` | `"off"` | A target taken through more than one optics: "off" (a result per optics), "align" (also line each up on the widest field and match its brightness: all_optics/report.json, no new picture). Choices: `"off"`, `"align"`. |
 
 **`finish`**
 

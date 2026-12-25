@@ -666,9 +666,15 @@ def run_integrate(comb, out: Path, settings: dict, reporter=None, library: Path 
     for optics, entries in sorted(by_optics.items()):
         r = integrate_optics(optics, entries, out / optics, settings, rep)
         results.append(r)
+    across = None
+    if settings["integrate"].get("across_optics", "off") != "off":
+        from . import across as _across
+        across = _across.run(results, out, settings, rep)
     summary = {"status": "ok" if any(r["status"] == "ok" for r in results) else "nothing",
                "object": comb.object, "nights": [s.night for s in comb.sessions],
                "results": [{k: v for k, v in r.items() if k != "images"} for r in results],
                "images": [i for r in results for i in r.get("images", [])], "notes": notes}
+    if across is not None:
+        summary["across_optics"] = across
     write_json(out / "integrate.json", summary)
     return clean(summary)

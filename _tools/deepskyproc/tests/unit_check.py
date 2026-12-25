@@ -3,6 +3,7 @@
 """
 from __future__ import annotations
 
+import math
 import sys
 import tempfile
 from pathlib import Path
@@ -411,7 +412,110 @@ def test_integration_sky():
               and integrate._reference_sky(d / "plain") == {} and integrate._reference_sky(None) == {}, str(keys))
 
 
+def _two_optics(d: Path, mirrored: bool = False, solved: bool = False, tint=(1.0, 1.0, 1.0)) -> dict:
+    """One patch of sky through a short lens (4"/px, wide) and a telescope (1"/px, turned 7 deg, half as bright
+    per star, mirrored when asked, its colours tinted by a filter), written as two integrations as integrate leaves them: combined_float32.tif,
+    report.json and their reference stack's report.json (gear scale, and the plate solve when solved)."""
+    import json
+    from astrocore import render
+    from astrocore.chart import sky_record
+    from astrocore.platesolve import WCS
+    rng = np.random.default_rng(5)
+    n = 1600
+    xi, eta = rng.uniform(-1700, 1700, n), rng.uniform(-1300, 1300, n)       # arcsec from the field's centre
+    flux = 10 ** rng.uniform(1.5, 3.6, n)
+    colour = np.array([0.8, 1.0, 1.1])
+    th = math.radians(7.0)
+    tel_c, base_c = np.array([300.0, -150.0]), (np.array([800, 600]) - 1) / 2
+
+    def draw(shape, xy, fl, fwhm, scale):
+        h, w = shape
+        img = np.zeros((h, w), np.float32)
+        s = fwhm / 2.355
+        r = int(4 * s) + 1
+        for (x, y), f in zip(xy, fl, strict=True):
+            ix, iy = int(round(x)), int(round(y))
+            if not (r <= ix < w - r and r <= iy < h - r):
+                continue
+            yy, xx = np.mgrid[iy - r:iy + r + 1, ix - r:ix + r + 1]
+            img[iy - r:iy + r + 1, ix - r:ix + r + 1] += f / (2 * math.pi * s * s) * np.exp(
+                -((xx - x) ** 2 + (yy - y) ** 2) / (2 * s * s))
+        rgb = img[..., None] * (colour * (tint if scale == 1.0 else 1.0))[None, None, :] + 0.02
+        return (rgb + rng.normal(0, 0.01, rgb.shape)).astype(np.float32)
+
+    def base_px(xi_, eta_):
+        return np.column_stack([xi_ / 4.0 + base_c[0], eta_ / 4.0 + base_c[1]])
+
+    def tel_px(xi_, eta_):
+        u, v = xi_ - tel_c[0], eta_ - tel_c[1]
+        x, y = math.cos(th) * u - math.sin(th) * v, math.sin(th) * u + math.cos(th) * v
+        return np.column_stack([(-x if mirrored else x) + 499.5, y + 349.5])
+
+    fields = {"lens": ((600, 800), base_px(xi, eta), flux, 3.5, 4.0),
+              "telescope": ((700, 1000), tel_px(xi, eta), flux * 0.5, 2.6, 1.0)}
+    for name, (shape, xy, fl, fwhm, scale) in fields.items():
+        out, stk = d / "combined" / name, d / "stacks" / name
+        out.mkdir(parents=True)
+        stk.mkdir(parents=True)
+        render.write_float(out / "combined_float32.tif", draw(shape, xy, fl, fwhm, scale))
+        (out / "report.json").write_text(json.dumps({"reference": {"night": "n", "group": "g"},
+                                                     "stacks": [{"night": "n", "group": "g", "dir": str(stk)}]}))
+        srep = {"stack_scale_arcsec_px": scale * 1.02}          # the gear's scale is a little off
+        if solved:
+            # a solve put through the truth: three sky points and their pixels give the CD matrix
+            sx = np.array([0.0, 100.0, 0.0])
+            sy = np.array([0.0, 0.0, 100.0])
+            p = (base_px if name == "lens" else tel_px)(sx, sy)
+            cd = np.linalg.solve(np.column_stack([p[1] - p[0], p[2] - p[0]]).T,
+                                 np.array([[-100 / 3600, 0], [0, 100 / 3600]])).T
+            cx, cy = (base_px if name == "lens" else tel_px)(np.array([0.0]), np.array([0.0]))[0]
+            srep["sky"] = sky_record(WCS(150.0, 0.0, cx, cy, cd), shape, "test")
+        (stk / "report.json").write_text(json.dumps(srep))
+    return {"tel_px": tel_px, "base_px": base_px, "xi": xi, "eta": eta}
+
+
+def test_across_optics():
+    """#1227: two optics groups' integrations lined up and matched: the telescope's stars land within a pixel
+    of where the lens shows them, by the stars alone, mirrored, and by the plate solves."""
+    import json
+    import tempfile
+    from deepskyproc import across
+    from astrocore.events import Reporter
+    for mirrored, solved, tint in ((False, False, (1, 1, 1)), (True, False, (1, 1, 1)), (False, True, (1, 1, 1)),
+                                   (False, False, (1.3, 1.0, 0.8))):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            sky = _two_optics(d, mirrored, solved, np.array(tint))
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            rep = across.run(res, d / "combined", {"integrate": {"min_star_matches": 8}}, Reporter("deepskyproc"))
+            on_disk = json.loads((d / "combined" / "all_optics" / "report.json").read_text())
+            (row,) = rep["others"]
+            label = f"mirrored={mirrored}, solved={solved}, tint={tint}"
+            tinted = tint != (1, 1, 1)
+            if not row.get("aligned"):
+                check(f"across optics ({label}): lined up", False, str(row))
+                continue
+            m = np.array(row["matrix_to_base"])
+            sel = (np.abs(sky["xi"] - 300) < 450) & (np.abs(sky["eta"] + 150) < 300)
+            got = (m[:, :2] @ sky["tel_px"](sky["xi"][sel], sky["eta"][sel]).T).T + m[:, 2]
+            err = np.hypot(*(got - sky["base_px"](sky["xi"][sel], sky["eta"][sel])).T)
+            br = row["brightness"]
+            check(f"across optics ({label}): the telescope on the lens's field within a pixel",
+                  rep["base"] == "lens" and on_disk["base"] == "lens" and float(err.max()) < 1.0
+                  and abs(row["scale_to_base"] - 0.25) < 0.002 and row["mirrored"] == mirrored
+                  and abs(abs(row["rotation_deg"]) - 7.0) < 0.1
+                  and ("sky coordinates" in row["how"]) == solved,
+                  f"worst {err.max():.3f} px, {row['how']}, scale {row['scale_to_base']}, "
+                  f"rotation {row['rotation_deg']}, mirrored {row['mirrored']}")
+            check(f"across optics ({label}): brightness matched on whole stars",
+                  abs(br["star_light_ratio"] - 2.0) < 0.1
+                  and (abs(br["colour_difference"] - 0.25) < 0.02 if tinted else br["colour_difference"] < 0.05)
+                  and abs(br["pixel_factor"] - 32.0) < 2 and 0.08 < row["overlap"]["of_base_covered"] < 0.10
+                  and row["overlap"]["of_other_on_base"] > 0.99, json.dumps(br) + json.dumps(row["overlap"]))
+
+
 if __name__ == "__main__":
+    test_across_optics()
     test_integration_sky()
     test_integration_memory()
     test_integration_lens()
