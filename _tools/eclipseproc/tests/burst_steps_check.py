@@ -5,6 +5,8 @@ the step's first and last, so the Moon moves as far in the stack, and the noise 
 
   * the steps of a burst share out all its photographs, and one of more than max_frames_per_step takes that many,
     spread from its first to its last;
+  * photographs taken at a steady pace are one burst for the whole partial phase: no step of it lasts longer than
+    max_step_s, and every photograph is used (#1212). Bursts minutes apart are cut as before;
   * drawn frames with noise: the Sun's noise is that of 15 frames, and the Moon's edge is as sharp as with 6.
 
 Run from the eclipseproc folder:  python tests/burst_steps_check.py
@@ -35,6 +37,10 @@ def steps(n: int, every_s: float, **settings) -> list[list[int]]:
     """The photographs (their numbers) in each step of a burst of n."""
     ts = {**load_config()["timelapse"], **settings}
     rows = [{"path": f"IMG_{i:04d}.CR2", "_cam": T0 + dt.timedelta(seconds=every_s * i), "n": i} for i in range(n)]
+    return cut(rows, ts)
+
+
+def cut(rows: list[dict], ts: dict) -> list[list[int]]:
     jobs = _burst_jobs(_bursts(rows, float(ts["burst_gap_s"])), ts, None, None, None, None, 300.0, 336)
     return [[r["n"] for r in job[1]] for job in jobs]
 
@@ -49,6 +55,20 @@ def check_steps() -> None:
     assert [(g[0], g[-1]) for g in long] == [(0, 99), (100, 199), (200, 299), (300, 399)], long
     assert [len(g) for g in steps(60, 1.5, max_frames_per_step=6)] == [6] * 4
     assert [len(g) for g in steps(60, 1.5, max_frames_per_step=1)] == [1] * 4
+
+
+def check_steady_pace() -> None:
+    for every_s, n in ((20, 180), (10, 360), (2, 1800), (29, 124)):               # an hour each
+        got = steps(n, every_s, max_frames_per_step=100)
+        last = max(g[-1] - g[0] for g in got) * every_s
+        print(f"a photograph every {every_s} s for an hour: {len(got)} steps of up to {last} s")
+        assert last <= 30 and sorted(sum(got, [])) == list(range(n)), (every_s, last)
+        assert len(got) <= 3600 / 30 and min(len(g) for g in got[:-1]) >= 2, (every_s, [len(g) for g in got])
+    # 40 s bursts of 11 photographs every 5 minutes: three steps each, as before
+    ts = load_config()["timelapse"]
+    rows = [{"path": f"{i}", "_cam": T0 + dt.timedelta(seconds=300 * (i // 11) + 4 * (i % 11)), "n": i} for i in range(33)]
+    assert [len(g) for g in cut(rows, ts)] == [3, 4, 4] * 3, cut(rows, ts)
+    assert len(steps(180, 20, max_step_s=3600)) == 4, "a longer limit leaves the burst's own steps"
 
 
 def edge_width(stack: np.ndarray, moon) -> float:
@@ -90,6 +110,7 @@ def check_noise() -> None:
 
 def main() -> int:
     check_steps()
+    check_steady_pace()
     check_noise()
     print("burst steps check passed")
     return 0

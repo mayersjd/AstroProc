@@ -152,6 +152,7 @@ DEFAULTS: dict = {
         "lunar_photo_hold": 0.15,     # ...each photo held for this fraction of the gap on either side
         "lunar_dissolve": 0.25,       # ...without the model: dissolve over this fraction of each gap        # annular eclipse: ring-of-fire frames within this many s share a stack
         "max_steps_per_burst": 4,     # a burst of partial-phase frames gives at most this many stacks
+        "max_step_s": 30,             # ...unless they would last longer than this: then as many as it takes
         "burst_gap_s": 30,            # frames further apart than this start a new burst
         "sun_radius": 0.18,           # the Sun's radius as a fraction of the video's height
         "corona_fade": "auto",        # "auto": fades where the data ends in each direction; or a
@@ -295,7 +296,8 @@ HELP: dict = {
     "timelapse.lunar_model": "Lunar eclipse, smooth version: between the photographs, draw Earth's shadow where it was at each instant, from a model of the shadow fitted to the photographs (the frames are marked as rendered). Off: each photo is held and dissolves into the next.",
     "timelapse.lunar_photo_hold": "Lunar eclipse, smooth version with the shadow model: each photograph is shown for this fraction of the time to its neighbours on either side, then the model's frames take over.",
     "timelapse.lunar_dissolve": "Lunar eclipse, smooth version: each photo is held and dissolves into the next over this fraction of the time between them (1 = a continuous cross-fade).",
-    "timelapse.max_steps_per_burst": "A burst of partial-phase frames gives at most this many stacks.",
+    "timelapse.max_steps_per_burst": "A burst of partial-phase frames gives at most this many stacks, unless they would last longer than timelapse.max_step_s.",
+    "timelapse.max_step_s": "The longest time, in seconds, that a short stack of the partial phases covers. A longer burst, such as photographs taken at a steady pace, is cut into as many stacks as it takes. More: fewer steps and a faster run, but the Moon's edge blurs.",
     "timelapse.burst_gap_s": "Frames further apart than this many seconds start a new burst.",
     "timelapse.sun_radius": "The Sun's radius as a fraction of the video's height.",
     "timelapse.corona_fade": "auto: the corona fades out where its data ends in each direction. Or a circle, [from, to] in Sun radii, e.g. [2.3, 2.9].",
