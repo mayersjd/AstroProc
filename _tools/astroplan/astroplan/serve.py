@@ -15,6 +15,8 @@ Requests:           {"id": 7, "op": "...", ...}      answers: {"id": 7, "ok": tr
   frame     target, night, time, gear (first = the chosen setup), angle, panels, overlap, survey, offline
                                  framing over a colour sky image (frame.json's content + "text" + "images")
   eclipses  start, months        eclipses for the site (with "text" lines)
+  highlights start, days, offline
+                                 the highlights ahead for the site (highlights.json's "events", each with "text")
   names     query, limit         target names starting with / containing the text (for completion)
   update                         download the orbit lists now
   quit
@@ -238,6 +240,21 @@ class Server:
             img = E.chart(out / f"eclipse_{e['greatest']:%Y%m%d}_{e['kind']}.png", e, tzi) if e.get("visible") else None
             items.append(dict(E.jsonable(e, tzi), text=E.describe(e, tzi), image=img))
         return {"eclipses": items}
+
+    def op_highlights(self, req, rep) -> dict:
+        from . import highlights as HL
+        from .sky import tzinfo_for
+        s = self.settings(req)
+        tzi = tzinfo_for(s["site"].get("timezone", "local"))
+        d0 = dt.date.fromisoformat(req["start"]) if req.get("start") else dt.date.today()
+        start = dt.datetime(d0.year, d0.month, d0.day, tzinfo=tzi)
+        days = max(1.0, min(120.0, float(req.get("days") or s["highlights"]["days"])))
+        if s["site"].get("latitude") is None or s["site"].get("longitude") is None:
+            return {"_error": "highlights need your site"}
+        out = self.folder(req.get("id"))
+        HL.run(s, start, days, self.lib, out, rep, offline=bool(req.get("offline")))
+        res = json.loads((out / "highlights.json").read_text(encoding="utf-8"))
+        return {"events": res["events"], "notes": res.get("notes") or [], "days": days}
 
     def op_names(self, req, rep) -> dict:
         q = " ".join(str(req.get("query", "")).lower().split())

@@ -1,5 +1,5 @@
 """The Planner tab with real Qt (offscreen) and the real astroplan: start its live process, list
-what's up, move the time slider, plan a target, list eclipses, and queue a save.
+what's up, move the time slider, plan a target, list eclipses and the highlights ahead, and queue a save.
 
     python tests/planner_check.py [TOOLS_DIR] [SCREENSHOT_DIR]
 
@@ -222,6 +222,34 @@ check(queued and queued[-1].command == "sky" and queued[-1].options["--time"] ==
       and queued[-1].options["--gear"] == ["Mak"] and queued[-1].config == config, "Save queues astroplan sky")
 args = build_args(queued[-1], ap, "cfg.json")
 check(args[:3] == ["sky", "--root", str(lib)] and "--kind" in args and "--offline" in args, f"command line {args}")
+
+# highlights (#1251): the weeks ahead, offline, and Plan this
+panel.night.setDate(panel.night.date().fromString("2025-01-01", "yyyy-MM-dd"))
+panel.hl_days.setValue(30)
+panel.views.setCurrentIndex(4)
+check(spin(lambda: any("Mars at opposition" in panel.hl_list.item(i).text() for i in range(panel.hl_list.count()))),
+      f"highlights listed, Mars's opposition among them ({panel.hl_list.count()})")
+row = next(i for i in range(panel.hl_list.count()) if "Mars at opposition" in panel.hl_list.item(i).text())
+panel.hl_list.setCurrentRow(row)
+check(panel.hl_plan.isEnabled(), "Plan this offered for a planet")
+check(panel.plan_highlight() == "target" and panel.views.currentIndex() == 1 and panel.target.text() == "Mars"
+      and panel._night_iso() == "2025-01-15", "Plan this plans Mars from the night of its opposition")
+check(spin(lambda: "plan" not in panel.pending.values()), "and the plan comes back")
+panel.views.setCurrentIndex(4)
+check(spin(lambda: panel.hl_list.count() > 0), "the highlights again")
+shower = next((i for i in range(panel.hl_list.count()) if "meteor shower" in panel.hl_list.item(i).text()), None)
+if shower is not None:
+    panel.hl_list.setCurrentRow(shower)
+    check(panel.plan_highlight() == "sky" and panel.views.currentIndex() == 0, "a meteor shower opens What's up")
+panel._save("highlights")
+check(queued and queued[-1].command == "highlights" and queued[-1].options["--ahead"] == "30",
+      "Save queues astroplan highlights")
+hargs = build_args(queued[-1], ap, "cfg.json")
+check(hargs[:3] == ["highlights", "--root", str(lib)] and "--offline" in hargs, f"highlights command line {hargs}")
+from astrogui.ui.planner_panel import highlight_target  # noqa: E402
+check(highlight_target({"kind": "close pair", "bodies": ["Moon", "Saturn"], "seen": {"night": "2025-01-04"}})
+      == ("target", "Saturn", "2025-01-04") and highlight_target({"kind": "close pair", "bodies": ["Moon"]}) is None,
+      "a pair with the Moon plans its planet")
 
 # restart after a settings change, still answering
 panel.settings_changed("astroplan")
