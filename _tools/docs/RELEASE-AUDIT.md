@@ -6,7 +6,8 @@ The audit is for what they can't catch and what builds up over many pull request
 that drifts out of place, duplicated helpers, functions that keep growing, docs that no longer match the
 program, and bugs that only show on another system.
 
-A **patch** release (1.4.1) gets only the short audit at the end of this page.
+**Patch** releases (1.4.1) aren't planned ([Releases](../../CONTRIBUTING.md#releases)). If a serious fault
+needs one, it gets only the short audit at the end of this page.
 
 The audit runs on `main` after everything going into the release has merged, and **before the tag is
 pushed**. The release is tagged only when the audit's blockers and quick fixes have merged.
