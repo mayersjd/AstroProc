@@ -1,8 +1,9 @@
 #!/bin/sh
-# One-click setup for Linux and macOS: installs uv (a small Python manager) if needed, downloads
-# Python 3.13, gives every tool its own .venv, then starts AstroProc. Needs internet.
-# Run it again any time: tools that are ready are skipped. Options go to _tools/setup_all.py (e.g. --rebuild).
-cd "$(dirname "$0")" || exit 2
+# The part of the one-click setup that Linux (Linux/setup.sh) and macOS (macOS/setup.command) share: installs uv
+# (a small Python manager) if needed, downloads Python 3.13, gives every tool its own .venv, then starts AstroProc.
+# Needs internet. Run it again any time: tools that are ready are skipped. Options go to setup_all.py (e.g.
+# --rebuild). It works from the AstroProc folder, the one above this _tools folder, wherever it is started from.
+cd "$(dirname "$0")/.." || exit 2
 UVEXE=$(command -v uv 2>/dev/null)
 [ -z "$UVEXE" ] && [ -x "$HOME/.local/bin/uv" ] && UVEXE="$HOME/.local/bin/uv"
 [ -z "$UVEXE" ] && [ -x "$HOME/.cargo/bin/uv" ] && UVEXE="$HOME/.cargo/bin/uv"

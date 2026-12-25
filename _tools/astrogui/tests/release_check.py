@@ -32,17 +32,18 @@ def check(cond, what):
 
 
 def layout(tmp: Path, script_exit: int = 0) -> Path:
-    """A release-like folder: AstroProc/{setup.bat, setup.sh, _tools/{setup_all.py, aproc, bproc}}. The setup
-    scripts are stand-ins that print what they were given and exit with `script_exit`."""
+    """A release-like folder: AstroProc/{Windows/setup.bat, _tools/{setup_uv.sh, setup_all.py, aproc, bproc}} (#1275).
+    The setup scripts are stand-ins that print what they were given and exit with `script_exit`."""
     root = tmp / "Astro Proc"                      # a space, as in "My Pictures"
     tools = root / "_tools"
     for name in ("aproc", "bproc"):
         (tools / name).mkdir(parents=True)
         (tools / name / "requirements.txt").write_text("numpy\n", encoding="utf-8")
     (tools / "setup_all.py").write_text("# stand-in\n", encoding="utf-8")
-    (root / "setup.sh").write_text(f'#!/bin/sh\necho "setup got: $*"\necho "in: $(pwd)"\nexit {script_exit}\n',
-                                   encoding="utf-8")
-    (root / "setup.bat").write_text(f"@echo off\r\necho setup got: %*\r\necho in: %CD%\r\nexit /b {script_exit}\r\n",
+    (tools / "setup_uv.sh").write_text(f'#!/bin/sh\necho "setup got: $*"\necho "in: $(pwd)"\nexit {script_exit}\n',
+                                       encoding="utf-8")
+    (root / "Windows").mkdir()
+    (root / "Windows" / "setup.bat").write_text(f"@echo off\r\necho setup got: %*\r\necho in: %CD%\r\nexit /b {script_exit}\r\n",
                                     encoding="utf-8")
     return tools
 
@@ -61,21 +62,47 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # ---- finding the one-click setup
     script = jobs.setup_script(tools)
-    check(script == root / ("setup.bat" if WINDOWS else "setup.sh"), f"the setup for this system is found ({script})")
+    check(script == (root / "Windows" / "setup.bat" if WINDOWS else tools / "setup_uv.sh"),
+          f"the setup for this system is found ({script})")
+    check(jobs.setup_script(tools, windows=True) == root / "Windows" / "setup.bat"
+          and jobs.setup_script(tools, windows=False) == tools / "setup_uv.sh",
+          "Windows' setup is in the Windows folder, macOS's and Linux's shared part in _tools (#1275)")
+    # each download carries only its own system's folder; the shared part is in _tools, which every download has
+    for system in ("macOS", "Linux"):
+        dl = Path(tmp) / f"dl-{system}" / "_tools"
+        dl.mkdir(parents=True)
+        (dl / "setup_all.py").write_text("# stand-in\n", encoding="utf-8")
+        (dl / "setup_uv.sh").write_text("", encoding="utf-8")
+        (dl.parent / system).mkdir()
+        check(jobs.setup_script(dl, windows=False) == dl / "setup_uv.sh" and jobs.setup_script(dl, windows=True) is None,
+              f"the {system} download: its setup is found, and no Windows setup")
+    win = Path(tmp) / "dl-Windows" / "_tools"
+    win.mkdir(parents=True)
+    (win / "setup_all.py").write_text("# stand-in\n", encoding="utf-8")
+    (win.parent / "Windows").mkdir()
+    (win.parent / "Windows" / "setup.bat").write_text("", encoding="utf-8")
+    check(jobs.setup_script(win, windows=True) == win.parent / "Windows" / "setup.bat",
+          "the Windows download: its setup is found")
     empty = Path(tmp) / "bare" / "_tools"
     empty.mkdir(parents=True)
-    check(jobs.setup_script(empty) is None, "no setup beside the tools: none")
+    check(jobs.setup_script(empty) is None, "no setup with the tools: none")
     (empty.parent / "setup.sh").write_text("", encoding="utf-8")
     (empty.parent / "setup.bat").write_text("", encoding="utf-8")
-    check(jobs.setup_script(empty) is None, "a setup script without setup_all.py beside the tools: none")
+    check(jobs.setup_script(empty, windows=True) is None and jobs.setup_script(empty, windows=False) is None,
+          "the old places at the top: not looked at")
+    (empty / "setup_uv.sh").write_text("", encoding="utf-8")
+    (empty.parent / "Windows").mkdir()
+    (empty.parent / "Windows" / "setup.bat").write_text("", encoding="utf-8")
+    check(jobs.setup_script(empty, windows=True) is None and jobs.setup_script(empty, windows=False) is None,
+          "a setup script without setup_all.py beside it: none")
 
     # ---- the command line: relative paths, so cmd.exe never splits a quoted path
-    argv = jobs.setup_script_argv(Path(r"C:\My Photos\AstroProc\setup.bat"), Path(r"C:\My Photos\AstroProc\_tools"),
-                                  "--keep-exe", windows=True)
-    check(argv[:3] == ["cmd", "/d", "/c"] and argv[3].endswith("setup.bat") and argv[4:] == ["--keep-exe"],
-          f"Windows runs setup.bat through cmd ({argv})")
-    argv = jobs.setup_script_argv(root / "setup.sh", tools, "--keep-exe", windows=False)
-    check(argv == ["sh", os.path.join("..", "setup.sh"), "--keep-exe"], f"elsewhere through sh, relative ({argv})")
+    argv = jobs.setup_script_argv(Path(r"C:\My Photos\AstroProc\Windows\setup.bat"),
+                                  Path(r"C:\My Photos\AstroProc\_tools"), "--keep-exe", windows=True)
+    check(argv[:3] == ["cmd", "/d", "/c"] and argv[3].endswith("setup.bat") and " " not in argv[3]
+          and argv[4:] == ["--keep-exe"], f"Windows runs setup.bat through cmd, relative ({argv})")
+    argv = jobs.setup_script_argv(tools / "setup_uv.sh", tools, "--keep-exe", windows=False)
+    check(argv == ["sh", "setup_uv.sh", "--keep-exe"], f"elsewhere through sh, relative ({argv})")
     check(" " not in jobs.setup_script_argv(script, tools)[-1], "the script's path has no space in it")
 
     # ---- the steps

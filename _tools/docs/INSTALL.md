@@ -93,15 +93,18 @@ Your photos, your results and AstroProc's own settings are kept elsewhere, so th
 
    Without Git, use **Code → Download ZIP** on the GitHub page and unpack it. On Windows, **Extract
    all** makes a folder `AstroProc-main` with another `AstroProc-main` inside it: the inner one is the
-   AstroProc folder, the one that holds `setup.bat`.
+   AstroProc folder, the one that holds the `Windows` folder.
 
 2. Run the one-click setup in that folder:
 
    | System | What to do |
    |---|---|
-   | Windows | Double-click `setup.bat`. Windows hides file extensions unless you turn them on, so it shows as **setup**: pick the one whose type is *Windows Batch File* |
-   | macOS | Double-click `setup.command`, or run `./setup.sh` in Terminal |
-   | Linux | Run `./setup.sh` in a terminal |
+   | Windows | Open the `Windows` folder and double-click `setup.bat`. Windows hides file extensions unless you turn them on, so it shows as **setup**: pick the one whose type is *Windows Batch File* |
+   | macOS | Open the `macOS` folder and double-click `setup.command` |
+   | Linux | Run `./Linux/setup.sh` in a terminal |
+
+   Each system's setup is in a folder of its own, and works from the AstroProc folder above it, wherever you
+   start it from.
 
    It installs uv if you don't have it, downloads Python 3.13, gives every tool its own Python
    environment (a `.venv` folder), builds the AstroProc program, and starts AstroProc. uv's installer comes from `astral.sh`;
@@ -130,9 +133,14 @@ Close AstroProc (it reads the tools again when it starts), get the new code, the
 git pull
 ```
 
-Then double-click `setup.bat` or `setup.command`, or run `./setup.sh`. Tools that are already set up
+Then run the one-click setup again: `setup.bat` in the `Windows` folder, `setup.command` in the `macOS` folder,
+or `./Linux/setup.sh`. Tools that are already set up
 only get the libraries that the new code needs. The program is built again only if the AstroProc window itself changed [[9](#ref-repo-setup_all-3)]. Run the setup
 again too if you move the AstroProc folder, so that the shortcut points to the new place.
+
+Before AstroProc 1.6.0 the setup scripts sat at the top of the AstroProc folder. The first time you update past
+that, run the setup from its new folder once: it builds the program again, and the new program finds the setup
+for **Set up all tools** and **Set up environment…**.
 
 If `git pull` stops with *Your local changes to the following files would be overwritten*, and names a
 `<tool>_settings.json` you edited, move your copy aside, pull, then put it back. Git ignores that name,
@@ -164,8 +172,9 @@ For example, to move every tool to Python 3.12:
 
 | System | Command |
 |---|---|
-| Windows | `setup.bat --rebuild --python 3.12` |
-| macOS and Linux | `./setup.sh --rebuild --python 3.12` |
+| Windows | `Windows\setup.bat --rebuild --python 3.12` |
+| macOS | `./macOS/setup.command --rebuild --python 3.12` |
+| Linux | `./Linux/setup.sh --rebuild --python 3.12` |
 
 ### Setting up one tool by hand
 
@@ -191,9 +200,12 @@ AstroProc/                 the folder you unpacked or cloned (any name works)
     astro_presets.json     your finish presets, for deep-sky pictures (made when you first save one)
     <tool>/<tool>_settings.json   your own settings for one tool, if you copy one from <tool>_settings.example.json
     doctor.bat, doctor.sh  the setup check (the same as Check setup in AstroProc)
+    setup_uv.sh            the part of the setup that macOS and Linux share
   AstroProc.exe            the program (AstroProc.app on macOS, AstroProc on Linux)
   Results                  a link to your photo library's _processed folder
-  setup.bat, setup.command, setup.sh   the one-click setup
+  Windows/setup.bat        the one-click setup for Windows (a download carries only its own system's folder)
+  macOS/setup.command      the one for macOS
+  Linux/setup.sh           the one for Linux
 ```
 
 Your photos don't go in this folder. You choose your photo library in AstroProc (**File ▸

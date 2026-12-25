@@ -394,8 +394,8 @@ def _run_suite(name: str, folder: Path, steps: list, args, env: dict, logs: Path
     if not args.python and "/.venv" not in where:
         gone = missing_requirements(py, folder)
         if gone:
-            fix = ("setup.bat" if WINDOWS else "setup.command (or ./setup.sh)" if sys.platform == "darwin"
-                   else "./setup.sh")
+            fix = ("Windows\\setup.bat" if WINDOWS else "macOS/setup.command" if sys.platform == "darwin"
+                   else "./Linux/setup.sh")
             detail = f"no .venv, and {where} lacks {', '.join(gone)}: run {fix} in the AstroProc folder (above _tools) to set up every tool"
             results.append((name, "", "not run", detail, 0.0))
             print(f"   NOT RUN: {detail}")

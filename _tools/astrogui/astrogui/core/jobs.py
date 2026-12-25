@@ -219,13 +219,22 @@ def build_args(job: Job, tool: Tool, config_path: str | None = None) -> list[str
 SETUP_ALL = "setup-all"
 
 
-def setup_script(tools_dir: Path) -> Path | None:
-    """The one-click setup beside the tools folder (setup.bat on Windows, setup.sh elsewhere), when this copy has it.
+# where the one-click setup is (#1275): Windows' in a Windows folder beside the tools folder, which only the
+# Windows download carries; on macOS and Linux the part their scripts share, in the tools folder itself, which every
+# download and clone has (macOS/setup.command waits for Return when it fails, which a job shouldn't)
+WINDOWS_SETUP = ("Windows", "setup.bat")
+POSIX_SETUP = "setup_uv.sh"
+
+
+def setup_script(tools_dir: Path, windows: bool = IS_WINDOWS) -> Path | None:
+    """The one-click setup, when this copy has it: Windows\\setup.bat beside the tools folder on Windows, and
+    _tools/setup_uv.sh (what macOS/setup.command and Linux/setup.sh run) elsewhere.
 
     It installs uv when it is missing and lets uv download Python 3.13, so it works on a computer with no Python:
     what a downloaded release needs, since the program carries its own Python but the tools do not."""
-    script = Path(tools_dir).parent / ("setup.bat" if IS_WINDOWS else "setup.sh")
-    return script if script.is_file() and (Path(tools_dir) / "setup_all.py").is_file() else None
+    tools_dir = Path(tools_dir)
+    script = tools_dir.parent.joinpath(*WINDOWS_SETUP) if windows else tools_dir / POSIX_SETUP
+    return script if script.is_file() and (tools_dir / "setup_all.py").is_file() else None
 
 
 def setup_script_argv(script: Path, cwd: Path, *args: str, windows: bool = IS_WINDOWS) -> list[str]:
@@ -252,7 +261,7 @@ def setup_all_steps(tools_dir: Path, frozen: bool | None = None) -> list[list[st
     From the program the desktop shortcut is made too (to the program); from source, no shortcut."""
     script = setup_script(tools_dir)
     if script is None:
-        raise RuntimeError(f"There is no one-click setup beside {tools_dir} (setup.bat, setup.sh), so the tools "
+        raise RuntimeError(f"There is no one-click setup with {tools_dir} (Windows\\setup.bat, setup_uv.sh), so the tools "
                            f"can't be set up from here. Set up each tool with Set up environment… instead.")
     frozen = is_frozen() if frozen is None else frozen
     args = ["--keep-exe", "--no-launch"] + ([] if frozen else ["--no-shortcut"])
