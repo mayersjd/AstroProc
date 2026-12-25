@@ -54,7 +54,7 @@ FIT = {"strength": 1.4, "cut": 0.75, "chroma_strength": 1.7, "chroma_cut": 0.65,
 ADAPT_RANGE = (0.5, 1.6)
 LOSSY_STRENGTH = 0.25
 GRAIN_ALLOW = 1.25         # the finished picture may be this grainy against the reference's (look.py `grain`)
-FINE_ALLOW = 1.0           # ...and have this much of its fine contrast
+FINE_ALLOW = 1.0           # ...and have this much of its fine contrast, where the noise image can't be relied on (_held_limits)
 NOISE_SHOWN = 0.25         # ...and its own noise, sharpened, may reach this share of the belts' contrast (look.py `coarse`)
 GRAIN_MAX_K = 64.0         # the noise limit is tightened by at most this factor to get there
 GRAIN_MIN_CUT = 0.5        # ...and then the filter's cut-off lowered to no less than this share
@@ -63,7 +63,8 @@ CLIPPED = 0.9              # a channel this close to its brightest value is take
 #                            clipped part, the seeing clips it in some of the stacked frames only
 NO_DISC_FIT = ("Saturn", "Venus", "Mercury")        # planets whose edge isn't a whole limb: no disc fit for the blur
 BLUR_MAX_PHASE = 30.0      # deg: at a larger phase the terminator, part of the edge, spoils the disc fit
-FLAT_DISC_K = 0.15         # a fitted limb darkening below this is a flat (overexposed) disc's, not a planet's
+FLAT_DISC_K = 0.15         # a fitted limb darkening below this may be a flat (overexposed) disc's, not a planet's
+FLAT_TOP = 0.15            # a larger share of the disc's core than this at its brightest value: overexposed
 
 
 # ---------------------------------------------------------------------------------------- the planet
@@ -73,11 +74,13 @@ def disc_blur(lum, mask, planet=None, phase_deg=None):
     planet's own fading towards its limb. Where that model doesn't hold, from the brightness across the
     limb, which counts the fading as blur and reads no more than about 6 px: Saturn (rings), Venus and
     Mercury and a phase above BLUR_MAX_PHASE (a terminator), a flat disc (overexposed) and an unnamed
-    planet. This is the finish's own measure, which the references were fitted with: a Gaussian that follows
-    the blur's wings too. seeing_sigma gives the blur itself."""
+    planet. A flat disc is one fitted without limb darkening and with a flat top (_flat_top): a very soft
+    disc hides its limb darkening from the fit, but not its blur. This is the finish's own measure, which
+    the references were fitted with: a Gaussian that follows the blur's wings too. seeing_sigma gives the
+    blur itself."""
     if planet in ephem.POLAR_RATIO and planet not in NO_DISC_FIT and (phase_deg or 0.0) <= BLUR_MAX_PHASE:
         fit = gearcheck.fit_disc(lum, ephem.POLAR_RATIO[planet])
-        if fit is not None and fit["limb_k"] >= FLAT_DISC_K:
+        if fit is not None and (fit["limb_k"] >= FLAT_DISC_K or _flat_top(lum, _core(mask), False) <= FLAT_TOP):
             return float(fit["blur_sigma_px"]), "disc"
     return estimate_psf_sigma(lum, mask), "limb"
 
@@ -114,17 +117,19 @@ def geometry(lum, mask, scale=1.0, planet=None, phase_deg=None, blur=None):
             "look": whole}
 
 
-def limit_grain(lum, nlum, geo, strength, cut, k, targets):
+def limit_grain(lum, nlum, geo, strength, cut, k, targets, noise_estimated=False):
     """Keeps the finished picture no grainier than the reference's: its `grain` (look.metrics: contrast
     at scales finer than the telescope resolves, against the belts') within GRAIN_ALLOW of the
-    reference's, and its `fine` within FINE_ALLOW. The stack's measured noise, sharpened alike, is kept
-    within NOISE_SHOWN of the belts' contrast (`noise`), so a noisy stack isn't sharpened into mottling
-    that the other two take for detail. The half-stack noise image misses noise both halves
-    share (the sensor's fixed pattern on a planet that hardly moved, a video's compression), so the
-    grain is measured on the sharpened picture itself. First the noise limit's k is raised, by up to
-    GRAIN_MAX_K: the frequencies nearest the noise lose their boost first, the belts and the larger
-    detail keep theirs. If that is not enough (a noise estimate that sees too little of the noise),
-    the filter's cut-off is lowered, to no less than GRAIN_MIN_CUT of its value: the finest scales go.
+    reference's. The stack's measured noise, sharpened alike, is kept within NOISE_SHOWN of the belts'
+    contrast (`noise`), so a noisy stack isn't sharpened into mottling that the picture itself can't tell
+    from detail. The half-stack noise image can miss noise both halves share (a video's compression), so
+    the grain is measured on the sharpened picture itself. `fine` is measured too, but it is mostly the
+    planet's own detail, so it is a limit (FINE_ALLOW) only where the other two can't tell the noise
+    (_held_limits); `noise_estimated`: nlum was estimated from the sky, not measured from half-stacks.
+    First the noise limit's k is raised, by up to GRAIN_MAX_K: the frequencies nearest the noise lose
+    their boost first, the belts and the larger detail keep theirs. If that is not enough (a noise
+    estimate that sees too little of the noise), the filter's cut-off is lowered, to no less than
+    GRAIN_MIN_CUT of its value: the finest scales go.
     Returns (weights, k factor, cut, report); weights None when nothing needs doing or can be measured."""
     limits = _grain_limits(targets)
     if nlum is not None:
@@ -143,11 +148,13 @@ def limit_grain(lum, nlum, geo, strength, cut, k, targets):
         return m
 
     m0 = measured(weights(1.0))
-    e0 = _worst_excess(m0, limits)
-    if e0 is None:
+    if _worst_excess(m0, limits) is None:
         return None, 1.0, cut, None
     rep = {key: {"limit": round(lim, 3), "measured": round(m0[key], 3)} for key, lim in limits.items() if m0.get(key)}
-    if e0 <= 1.0:
+    limits = _held_limits(limits, m0, nlum is not None and not noise_estimated)
+    if "fine" in rep and "fine" not in limits:
+        rep["fine"]["held"] = False
+    if _worst_excess(m0, limits) <= 1.0:
         return None, 1.0, cut, rep
     inv, e1, n = look.solve(lambda x: _worst_excess(measured(weights(1.0 / x)), limits), 1.0, 1.0 / GRAIN_MAX_K, 1.0)
     w = weights(1.0 / inv)
@@ -156,7 +163,7 @@ def limit_grain(lum, nlum, geo, strength, cut, k, targets):
         cf, _, n2 = look.solve(lambda x: _worst_excess(measured(w, cut * x), limits), 1.0, GRAIN_MIN_CUT, 1.0)
         cut = cut * cf
         rep.update({"cut": round(cut, 2), "evaluations": n + n2 + 1})
-    _note_reached(rep, limits, measured(w, cut))
+    _note_reached(rep, measured(w, cut))
     return w, 1.0 / inv, cut, rep
 
 
@@ -166,15 +173,24 @@ def _grain_limits(targets) -> dict:
             if targets.get(key)}
 
 
+def _held_limits(limits: dict, m0: dict, own_noise: bool) -> dict:
+    """The limits that are held to. `fine` is left out where the stack has a noise image of its own and the
+    disc is large enough for `grain`: what its contrast holds beyond the noise is then the planet's detail,
+    and noise that the noise image misses shows in `grain`, where the telescope resolves nothing."""
+    if own_noise and m0.get("grain") and "grain" in limits:
+        return {key: lim for key, lim in limits.items() if key != "fine"}
+    return limits
+
+
 def _worst_excess(m: dict, limits: dict):
     """The worst of the measures against its limit (<= 1 is within); None when none was measured."""
     r = [m[key] / lim for key, lim in limits.items() if m.get(key)]
     return max(r) if r else None
 
 
-def _note_reached(rep: dict, limits: dict, m1: dict) -> None:
-    """Add what each limited measure reached after the change to limit_grain's report."""
-    for key in limits:
+def _note_reached(rep: dict, m1: dict) -> None:
+    """Add what each measure in limit_grain's report reached after the change."""
+    for key in ("grain", "fine", "noise"):
         if key in rep:
             rep[key]["reached"] = round(m1[key], 3)
 
@@ -503,9 +519,7 @@ def _background_and_dispersion(color, img, mask, noise, pc, report, scale, befor
 def _white_balance(color, img, mask, noise, pc, report, wb_from, wb_target):
     """The white balance, and the luminance and noise after it."""
     # ---- white balance
-    core = cv2.erode(mask, np.ones((5, 5), np.uint8)) > 0
-    if not core.any():
-        core = mask > 0
+    core = _core(mask)
     wb = pc["white_balance"]
     if color and wb != "none" and core.any():
         med = np.array([max(float(np.median(img[..., c][core])), 1e-6) for c in range(3)])  # B,G,R
@@ -533,7 +547,7 @@ def _sharpening_plan(color, core, faithful_style, geo, img, inner, lossy, lum, n
     """How much to sharpen: from the reference's look, the disc's size and the noise."""
     # ---- how much to sharpen
     flat_top = _flat_top(img, core, color)
-    clipped = flat_top > 0.15
+    clipped = flat_top > FLAT_TOP
     if clipped:
         report["overexposed"] = round(flat_top, 3)
     sharpening, faithful_sharpen = _sharpen_modes(pc, inner, faithful_style)
@@ -571,6 +585,12 @@ def _gentle_for_overexposed(strength: float, flat_top: float, report: dict) -> f
     sharpened into rings, so it is sharpened gently."""
     report["note"] = f"overexposed ({flat_top:.0%} of the disc at its brightest value): gentle sharpening"
     return strength * 0.35
+
+
+def _core(mask):
+    """The disc without its outermost pixels; the whole of it when that leaves nothing."""
+    core = cv2.erode(mask, np.ones((5, 5), np.uint8)) > 0
+    return core if core.any() else mask > 0
 
 
 def _flat_top(img, core, color) -> float:
@@ -644,10 +664,10 @@ def _small_disc_sharpening(strength, lum, psf, report):
     return strength
 
 
-def _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report):
+def _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report, noise_estimated):
     """Grain: no grainier than the reference's pictures (a little more is allowed: detail first).
     Returns (wl, k, cut)."""
-    w2, kf, cut, grep_ = limit_grain(lum, nlum, geo, strength, cut, k, ref["targets"])
+    w2, kf, cut, grep_ = limit_grain(lum, nlum, geo, strength, cut, k, ref["targets"], noise_estimated)
     if grep_:
         report["grain"] = grep_
     if w2 is not None:
@@ -780,10 +800,10 @@ def _crop_and_scale(img, mask, pc):
 
 
 def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=False, planet=None,
-            params=None, full_frame=False, optics=None):
+            params=None, full_frame=False, optics=None, noise_estimated=False):
     """Finish a stack. `planet` (its name) picks the reference; `params` (strength, cut, chroma_strength,
     chroma_cut, black, brightness, wb_target, and blur: disc_blur's when known)
-    replaces the reference's values and switches the per-capture fit off (reference.fit_pair uses it); `full_frame` skips the crop."""
+    replaces the reference's values and switches the per-capture fit off (reference.fit_pair uses it); `full_frame` skips the crop; `noise_estimated`: noise_img was estimated from the sky (stacknoise.py), not measured."""
     pc = cfg["post"]
     faithful_style = pc.get("style") == "faithful" and params is None
     img = stack_img.astype(np.float32).copy()
@@ -806,7 +826,8 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
             same_planet)
     ring = _clip_ring(img, core, mask) if color and clipped else None
     if sharpening and strength > 0 and params is None and _fits_reference(ref, same_planet):
-        wl, k, cut = _grain_step(lum, nlum, geo, strength, cut, k, wl, ref, clipped, report)
+        wl, k, cut = _grain_step(lum, nlum, geo, strength, cut, k, wl, ref, clipped, report,
+                                 noise_estimated)
     if sharpening and strength > 0:
         img = _sharpen(img, noise, lum, nlum, color, par, chroma_ratio, strength, cut, sig, sd, inner, k, wl,
                        clipped, report)
@@ -840,14 +861,14 @@ def _fits_reference(ref, same_planet):
     return ref is not None and same_planet and bool(ref.get("targets"))
 
 
-def _grain_step(lum, nlum, geo, strength, cut, k, wl, ref, clipped, report):
+def _grain_step(lum, nlum, geo, strength, cut, k, wl, ref, clipped, report, noise_estimated):
     """The grain limit on the sharpening (wl, k, cut), or the values as they were on an overexposed disc:
     it has no fine detail to keep grain off, and on its flat top the limit only lowers the cut-off and
     softens the limb; the per-capture fit is skipped there too."""
     if clipped:
         report["grain"] = {"skipped": "overexposed"}
         return wl, k, cut
-    return _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report)
+    return _limit_grain(lum, nlum, geo, strength, cut, k, wl, ref, report, noise_estimated)
 
 
 def _saturate(img, color, pc):
