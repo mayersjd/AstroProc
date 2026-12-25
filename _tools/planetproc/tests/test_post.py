@@ -272,6 +272,30 @@ def test_a_noisy_stack_is_not_sharpened_into_mottling():
         assert n.get("reached", n["measured"]) <= 1.05 * n["limit"], (noise, rep["grain"])
 
 
+def test_real_fine_detail_is_not_limited_as_grain():
+    """A clean disc with more fine structure than the reference, none of it finer than the telescope resolves
+    (#1190), keeps the boost its noise allows: `fine` over its limit doesn't tighten the noise limit. It does where
+    the noise image was estimated from the sky, and a noisy stack with the same structure is still limited."""
+    cfg = _cfg()
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    detail = 1 + 0.05 * np.sin(2 * np.pi * yy / 16.0) * np.sin(2 * np.pi * xx / 21.0)
+
+    def run(noise, **kw):
+        img, nimg = _planet(noise=noise)
+        return post.process((img * detail[..., None]).astype(np.float32), nimg, config.planet_profile(cfg, "Jupiter"),
+                            cfg, 1.0, lambda *a: None, planet="Jupiter", **kw)[1]
+    rep = run(0.0005)
+    g = rep["grain"]
+    assert g["fine"]["measured"] > 1.05 * g["fine"]["limit"] and g["fine"]["held"] is False, g
+    assert g["grain"]["measured"] < g["grain"]["limit"] and g["noise"]["measured"] < g["noise"]["limit"], g
+    assert "noise_limit_factor" not in g, g
+    held = run(0.0005, noise_estimated=True)
+    assert held["grain"]["noise_limit_factor"] > 10 and "held" not in held["grain"]["fine"], held["grain"]
+    assert sum(held["sharpen"]["signal_weight"]) < sum(rep["sharpen"]["signal_weight"]) - 0.5, (held["sharpen"], rep["sharpen"])
+    noisy = run(0.03)["grain"]
+    assert noisy["noise_limit_factor"] > 1 and noisy["noise"]["reached"] <= 1.05 * noisy["noise"]["limit"], noisy
+
+
 def test_no_grain_limit_on_an_overexposed_disc():
     """A flat-topped disc has no fine detail to hold grain off; the grain limit is skipped there, as the
     per-capture fit is, and the report says so."""
