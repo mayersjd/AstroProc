@@ -16,7 +16,8 @@ def listed(name):
 
 
 # the charts mark these lines themselves: a light-pollution filter passes the nebulae's and blocks the lamps'
-@pytest.mark.parametrize("key", ["optolong-l-pro", "optolong-cls", "optolong-cls-ccd", "optolong-uhc"])
+@pytest.mark.parametrize("key", ["optolong-l-pro", "optolong-cls", "optolong-cls-ccd", "optolong-uhc",
+                                 "astronomik-cls", "astronomik-cls-ccd", "astronomik-uhc", "astronomik-uhc-e"])
 def test_a_chart_passes_the_nebula_lines_and_blocks_the_lamps(key):
     c = C.filter_curve({"name": "x", "curve": key})
     assert all(c.at(n) > 0.85 for n in NEBULA), key
@@ -77,6 +78,23 @@ def test_every_curve_the_gear_list_names_is_there():
         if f.get("bands_nm"):
             assert C.filter_curve(f) is not None, f["name"]
     assert set(DATA["cameras"]) <= set(C._built_in()["cameras"])
+
+
+def test_one_filter_in_several_sizes_has_one_curve():
+    """The sizes share a curve by its key, and every curve is used."""
+    filters = C._built_in()["filters"]
+    for what in ("Optolong L-Pro", "Optolong CLS", "Astronomik CLS", "Astronomik UHC", "Optolong L-eNhance"):
+        sizes = [filters[n] for n in (f'{what} 1.25"', f'{what} 2"', f"{what} Canon EOS clip") if n in filters]
+        assert len(sizes) >= 2 and len({f["curve"] for f in sizes}) == 1, what
+        assert len({f["size"] for f in sizes}) == len(sizes), what
+    assert {f["curve"] for f in filters.values() if f.get("curve")} == set(DATA["filters"])
+
+
+def test_narrowband_filters_can_be_worked_out():
+    """Each says its bands, or that it has no numbers: a new entry isn't left without a curve by oversight."""
+    for f in C._built_in()["filters"].values():
+        if f["kind"] == "narrowband" and C.filter_curve(f) is None:
+            assert "no curve" in f.get("note", ""), f["name"]
 
 
 def test_cameras_measured_typical_and_none():
