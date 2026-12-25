@@ -673,7 +673,18 @@ def test_across_inset():
                   diff < 0.2 * n_lens, f"{diff:.6f}")
 
 
+def test_review_resume():
+    """With --review, the command a pause prints goes on pausing while a review point is left (#1258)."""
+    from deepskyproc import cli
+    stages, points = list(cli.STAGES), ["inventory", "stack"]
+    check("review: after the inventory, the stack is still to come", cli.review_left(stages, "calibrate", points))
+    check("review: after the stack, none is left", not cli.review_left(stages, "integrate", points))
+    check("review: resumed at the stack itself, it pauses there", cli.review_left(stages, "stack", points))
+    check("review: a review point at the last stage doesn't count", not cli.review_left(stages, stages[-1], [stages[-1]]))
+
+
 if __name__ == "__main__":
+    test_review_resume()
     test_across_optics()
     test_across_one_scale()
     test_across_inset()
