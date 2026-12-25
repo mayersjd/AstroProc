@@ -225,7 +225,13 @@ def window_part() -> None:
     shutil.copytree(HERE / "fake_tools" / "fakeproc", tools / "fakeproc")
     (Path(os.environ["ASTROPROC_HOME"]) / "settings.json").write_text(json.dumps({"tools_dir": str(tools)}))
     asked = []
-    QMessageBox.question = staticmethod(lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.Yes)
+    def answer(box):                # the set-up question has its own buttons, Set up now and Not now (#1271)
+        asked.append(box.text())
+        now = next(b for b in box.buttons() if b.text() == "Set up now")
+        box.clickedButton = lambda: now
+        return 0
+    real_exec = QMessageBox.exec
+    QMessageBox.exec = answer
     real_frozen = jobs.is_frozen
     jobs.is_frozen = lambda: True
     try:
@@ -249,6 +255,7 @@ def window_part() -> None:
         w.close()
     finally:
         jobs.is_frozen = real_frozen
+        QMessageBox.exec = real_exec
 
 
 window_part()
