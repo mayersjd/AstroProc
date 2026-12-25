@@ -86,6 +86,24 @@ fit_to_screen(w)
 check((w.x(), w.y()) == (screen.x() + 30, screen.y() + 40) and (w.width(), w.height()) == (400, 300),
       "a window that already fits is left alone")
 
+# before the first show the frame isn't known: a restored window that fits isn't moved at all, or it would open a
+# title bar lower at every start on Windows (#1260)
+w = QWidget()
+w.resize(400, 300)
+w.move(screen.x() + 30, screen.y() + 40)
+moves = []
+w.move = lambda *a: moves.append(a)
+fit_to_screen(w)
+check(not w.isVisible() and moves == [], f"a restored window that fits isn't moved before it is shown ({moves})")
+w = QWidget()
+w.resize(400, 300)
+w.move(screen.right() + 5000, screen.bottom() + 5000)
+moves = []
+real_move = w.move
+w.move = lambda *a: (moves.append(a), real_move(*a))
+fit_to_screen(w)
+check(len(moves) == 1 and inside(w), "one that doesn't fit is still moved before it is shown")
+
 w = QWidget()
 w.resize(400, 300)
 w.move(screen.right() - 100, screen.bottom() - 100)       # mostly off the screen, still partly on it
