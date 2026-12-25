@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.49.1
+
+- The settings gain `integrate.across_optics` (default `"off"`), used by deepskyproc (part of #1227).
+
+Results are unchanged.
+
 ## 1.49.0
 
 - `chart.add_sky` writes a plate solution's sky coordinates into a FITS or XISF file after it was written, keeping its pixels byte for byte and replacing an older solution (`render.add_keywords`, `xisf.add_keywords`), and `chart.sky_record` keeps it in a report (#1226).
