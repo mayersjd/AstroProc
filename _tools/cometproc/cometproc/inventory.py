@@ -16,6 +16,7 @@ comet.csv records each frame's comet measurement (full-resolution pixels).
 from __future__ import annotations
 
 import csv
+import inspect
 import math
 import statistics
 from pathlib import Path
@@ -243,8 +244,10 @@ def run_inventory(session, out: Path, settings: dict, dsk_settings: dict, librar
     overrides, groups = _inv.hand_classes(frames, manifest_path, groups, inv["exposure_tolerance"])
 
     sets = CL.session_sets(frames, session.night) + list(library_sets)
+    # the calibration frames read ahead by the same workers (#1203), with an astrocore that can
+    ahead = {"workers": workers} if "workers" in inspect.signature(_inv.plan_calibration).parameters else {}
     plan = _inv.plan_calibration(groups, sets, session.night, dsk_settings, smalls, out, rep,
-                                 hand_flat_alternatives=False)
+                                 hand_flat_alternatives=False, **ahead)
     check, warnings = _inv.plan_warnings(plan, sets, session.night, dsk_settings.get("inventory"))
     if unread := _inv.unreadable_warning(frames):
         warnings.append(unread)
