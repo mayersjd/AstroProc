@@ -2,16 +2,17 @@
 from __future__ import annotations
 
 import html
+import json
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QDir, QSize, Qt, QThreadPool
+from PySide6.QtCore import QDir, QSize, Qt, QThreadPool, Signal
 from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDialog, QFileSystemModel, QFrame, QHBoxLayout,
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
                                QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
-from ..core import framebrowser, gallery, gearinfo, overtime, runs
+from ..core import diagnosis, framebrowser, gallery, gearinfo, overtime, runs
 from . import look
 from .file_viewer import FileViewer, PictureView
 from .gallery_view import GalleryView
@@ -99,6 +100,9 @@ def _finished_first(p: str):
 
 
 class ResultsPanel(QWidget):
+    # Finish again with these… (#1249): {"tool", "root", "changes", "run"}; the window asks, then queues
+    rerun_requested = Signal(object)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.root: Path | None = None
@@ -280,6 +284,33 @@ class ResultsPanel(QWidget):
         self.gear_box.hide()
         self._gear = None
         trl.addWidget(self.gear_box)
+        # why the picture looks like this (#1249): the findings of the run's diagnosis.json files
+        self.diag_box = QFrame()
+        self.diag_box.setObjectName("diagbox")
+        self.diag_box.setStyleSheet(f"QFrame#diagbox {{ border: 1px solid {SURFACE['border']}; border-radius: 4px; }}")
+        dbl = QHBoxLayout(self.diag_box)
+        dbl.setContentsMargins(8, 4, 8, 4)
+        self.diag_lab = WrapLabel()
+        self.diag_lab.setTextFormat(Qt.TextFormat.RichText)
+        self.diag_lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        dbl.addWidget(self.diag_lab, 1)
+        dbtn = QVBoxLayout()
+        self.diag_rerun = QPushButton("Finish again with these…")
+        self.diag_rerun.setToolTip("A run from the finish stage with the settings the picture check names, on top of "
+                                   "the Run tab's settings for this tool. It shows them and asks before it goes in "
+                                   "the Queue.")
+        self.diag_rerun.clicked.connect(self.request_rerun)
+        self.diag_open = QPushButton("Open report")
+        self.diag_open.setToolTip("The picture check's report, diagnosis.md")
+        self.diag_open.clicked.connect(lambda: self._diag and open_path(self._diag[0].path.with_suffix(".md"), self))
+        dbtn.addWidget(self.diag_rerun)
+        dbtn.addWidget(self.diag_open)
+        dbtn.addStretch(1)
+        dbl.addLayout(dbtn)
+        self.diag_box.hide()
+        self._diag: list = []
+        self._diag_run: Path | None = None
+        trl.addWidget(self.diag_box)
         self.images = QListWidget()
         self.images.setViewMode(QListWidget.ViewMode.IconMode)
         self.images.setIconSize(QSize(THUMB, THUMB))
@@ -329,6 +360,8 @@ class ResultsPanel(QWidget):
         self.files.clear()
         self.sum_lab.hide()
         self.gear_box.hide()
+        self.diag_box.hide()
+        self._diag = []
         self.note_box.hide()
         self._note_run = None
         self.tree.hide()
@@ -528,6 +561,7 @@ class ResultsPanel(QWidget):
         self._show_summary(folder)
         self._show_note(folder)
         self._show_gear(folder)
+        self._show_diagnosis(folder)
         self.gen += 1
         self.pool.clear()           # thumbnails still queued for the previous folder are not wanted
         self.images.clear()
@@ -787,6 +821,48 @@ class ResultsPanel(QWidget):
         self.gear_lab.setText(head + "<br>" + "<br>".join(rows))
         self.gear_csv.setVisible(info.focal_csv is not None)
         self.gear_box.show()
+
+    def _show_diagnosis(self, folder: Path) -> None:
+        """What the picture check found in the run's finished pictures, and Finish again with these… when it names
+        settings (#1249); hidden when it found nothing or the run has no check."""
+        run = runs.run_of(Path(folder), self.root)
+        base = run.path if run is not None else Path(folder)
+        try:
+            found = diagnosis.find(base)
+        except Exception:   # noqa: BLE001 - an odd file must never break browsing
+            found = []
+        found = [d for d in found if d.findings]
+        self._diag, self._diag_run = found, (run.path if run is not None else None)
+        if not found:
+            self.diag_box.hide()
+            return
+        rows = []
+        for d in found:
+            head = f"<i>{html.escape(d.picture, quote=False)}</i>: " if len(found) > 1 else ""
+            for f in d.findings:
+                rows.append("• " + head + html.escape(diagnosis.finding_text(f), quote=False))
+        self.diag_lab.setText("<b>Why the picture looks like this</b> "
+                              f"<span style='color:{MUTED}'>(the finish's picture check)</span><br>" + "<br>".join(rows))
+        ch = diagnosis.all_changes(found)
+        can = bool(ch.get("finish")) and self._diag_run is not None and bool(diagnosis.source_of(self._diag_run))
+        self.diag_rerun.setVisible(can)
+        self.diag_box.show()
+
+    def request_rerun(self) -> dict | None:
+        """Finish again with these…: the window gets what to run, and asks before it queues it."""
+        if not self._diag or self._diag_run is None:
+            return None
+        info = {}
+        try:
+            info = json.loads((self._diag_run / "session.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        req = {"tool": str(info.get("tool") or ""), "root": diagnosis.source_of(self._diag_run),
+               "changes": diagnosis.all_changes(self._diag), "run": str(self._diag_run)}
+        if not req["tool"] or not req["root"] or not req["changes"].get("finish"):
+            return None
+        self.rerun_requested.emit(req)
+        return req
 
     def _scan(self, folder: Path):
         imgs, others = [], []
