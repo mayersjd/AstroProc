@@ -44,7 +44,7 @@ sample library, and the groundwork for 2.0.0. Its items are in the
 offline, weather and the Moon. Its items are in the [1.8.0 milestone](https://github.com/mayersjd/AstroProc/milestone/4).
 
 **1.9.0** comes after 1.8.0 and is about filters and wide fields: dual-band colour data (#1306, *deepskyproc*),
-mono narrowband, the lens's distortion in the plate solve and a mosaic mode. Its items are in the
+mono narrowband, the lens's distortion in the plate solve, a mosaic mode and amp glow. Its items are in the
 [1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
 
 **2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
@@ -186,7 +186,7 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   and write it with the WCS in the FITS output, for integrate's modes across optics and the mosaic mode (#1309),
   where panels share few stars. Aligning frames and nights already follows the distortion from their own stars.
   Siril 1.4 and APP do both.
-- **idea (tier 2, effort S): amp glow kept apart when a dark is scaled.** A dark of another exposure or
+- **amp glow kept apart when a dark is scaled** (#1312, also *astrocore*). A dark of another exposure or
   temperature is already scaled, and its dark current fitted to each light. Amp glow doesn't follow the
   dark current, so it needs a part of its own. Pairs with *cooling and sensor mode* in *astrocore*, which
   would choose a matching dark first.
