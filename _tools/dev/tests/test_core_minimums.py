@@ -59,3 +59,22 @@ def test_a_local_variable_hides_a_module_of_its_name(old):
 
 def test_versions_are_compared_as_numbers():
     assert M.key("1.10.0") > M.key("1.9.3")
+
+
+def test_a_number_main_has_is_judged_by_mains_commit(monkeypatch):
+    """A stacked branch that used 1.50.0 before main released it (#1279)."""
+    def log(*sets):
+        return "".join(f'\0{letter * 40}\n+__version__ = "{v}"\n' for letter, v in sets)
+
+    logs = {"HEAD": log(("a", "1.50.0"), ("b", "1.53.0")), "origin/main": log(("c", "1.50.0"))}
+    monkeypatch.setattr(M, "_git", lambda *args: logs.get(args[args.index("--first-parent") + 1]))
+    M.releases.cache_clear()
+    try:
+        assert M.commit_of("1.50.0") == "c" * 40
+        assert M.commit_of("1.53.0") == "b" * 40  # not on main yet: the branch's
+        del logs["origin/main"]
+        M.releases.cache_clear()
+        assert M.commit_of("1.50.0") == "a" * 40
+    finally:
+        M.releases.cache_clear()
+
