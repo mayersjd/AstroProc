@@ -439,7 +439,6 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.background_degree` | `3` | Built-in sky model: polynomial degree (1 plane .. 4); higher follows more, but can eat faint nebulosity that fills the frame |
 | `finish.background_cells` | `32` | Sky sampled in about this many cells across |
 | `finish.background_colour_detail` | `true` | Also remove a colour tint the polynomial can't follow (along an edge, in a corner); the sky's brightness and the nebula's colour are left alone |
-| `finish.background_edge_light` | `true` | Also remove faint light that rises evenly along a whole edge (a flat that is a little off there); off if faint nebula fills an edge of the frame |
 | `finish.deband` | `true` | Remove row/column banding (Canon read-out pattern) when it stands out |
 | `finish.align_colours` | `true` | Correct colour fringes on stars (a lens's lateral chromatic aberration) |
 | `finish.colour` | `"auto"` | "auto": star colours matched to Gaia when the picture can be plate-solved (ASTAP installed, Gaia reachable or cached), else the star balance; "photometric": the same, warning when it can't; "matrix": camera colour matrix + star balance; "none". Choices: `"auto"`, `"photometric"`, `"matrix"`, `"none"`. |

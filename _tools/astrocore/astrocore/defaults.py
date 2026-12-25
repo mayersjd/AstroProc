@@ -129,6 +129,9 @@ DEFAULTS: dict = {
                                       # copy the reference night's large colour blotches onto every stack)
         "colour_vignetting": True,    # even out each stack's colour from the middle of the field to its edge
                                       # (a flat that doesn't quite match leaves pink or blue corners)
+        "flat_edges": True,           # take away the light that a flat which is a little off leaves along an edge of the
+                                      # frame. Told from faint nebula by whether it stays put on the sensor or moves
+                                      # with the stars, in all the nights that used the flat; in doubt it stays
         "saturation_feather_px": 6,   # soft hand-over where a long exposure saturates (HDR)
         "edge_feather_px": None,      # each stack's weight fades in over this distance from the edge of its field
                                       # (None = 8% of the width)
@@ -149,8 +152,6 @@ DEFAULTS: dict = {
         "background_cells": 32,       # sky sampled in about this many cells across
         "background_colour_detail": True,  # also remove a colour tint the polynomial can't follow (along an edge,
                                       # in a corner); the sky's brightness and the nebula's colour are left alone
-        "background_edge_light": True,  # also remove faint light that rises evenly along a whole edge (a flat that
-                                      # is a little off there); off if faint nebula fills an edge of the frame
         "deband": True,               # remove row/column banding (Canon read-out pattern) when it stands out
         "align_colours": True,        # correct colour fringes on stars (a lens's lateral chromatic aberration)
         "colour": "auto",             # "auto": star colours matched to Gaia when the picture can be plate-solved

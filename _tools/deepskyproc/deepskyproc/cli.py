@@ -264,6 +264,10 @@ def stage_stack(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, di
     rep.stage_start("stack", text="registering and stacking")
     s = run_stack(sess.out, cal, settings, reporter=rep, object_name=sess.object, gear=gearcheck.group_gear(g))
     _note_calcheck(ctx, sess.name, "stack", s.get("calibration_check", []))
+    if settings["integrate"].get("flat_edges", True):
+        from . import flatedges
+        flatedges.measure_night(sess.out / "stacks", [v["group"] for v in s["stacks"]], cal,
+                                flatedges.shared_folder(ctx["library"], settings), sess.name, rep)
     _health(sess, "stack", settings, rep, s)
     _advice(sess, rep, s)
     _history(sess, ctx, settings, rep, s)
@@ -362,11 +366,11 @@ def _cover(images, *prefer) -> dict:
     return {"cover": c} if c else {}
 
 
-def stage_integrate(comb, settings: dict, rep: Reporter) -> tuple[int, dict]:
+def stage_integrate(comb, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, dict]:
     from .integrate import run_integrate
 
     rep.stage_start("integrate", text="all nights together, per optics")
-    s = run_integrate(comb, comb.out, settings, reporter=rep)
+    s = run_integrate(comb, comb.out, settings, reporter=rep, library=ctx["library"])
     rep.stage_done({"results": s.get("results", []), "notes": s.get("notes", [])},
                    {"integrate": str(comb.out), "images": s.get("images", []),
                     **_cover(s.get("images", []), "preview")})
@@ -546,7 +550,7 @@ def _combined_stages(comb, these, integrated, ctx, settings, rep, outputs) -> tu
     """Run a combined target's stages: (its status, EXIT_FAILED if one failed else EXIT_OK)."""
     for st in these:
         if st == "integrate":
-            code, res = stage_integrate(comb, settings, rep)
+            code, res = stage_integrate(comb, ctx, settings, rep)
             integrated = comb.out
         else:
             code, res = stage_finish(comb, integrated, ctx, settings, rep)
