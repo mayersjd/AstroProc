@@ -118,6 +118,15 @@ def setup_tool(uv: str, folder: Path, python: str, rebuild: bool, tests: bool = 
     return True
 
 
+def python_note(version: str) -> str:
+    """A note for a Python whose support ends: 3.10 works with every 1.x release, and AstroProc 2.0.0 needs
+    3.11 or newer (#1294). Setup carries on."""
+    if str(version).strip() in ("3.10", "310") or str(version).strip().startswith("3.10."):
+        return ("Note: Python 3.10 works with every 1.x release of AstroProc, but 2.0.0 needs Python 3.11 or "
+                "newer. To use the default, 3.13, leave out --python.")
+    return ""
+
+
 # ---- the AstroProc program ------------------------------------------------------------------------
 
 def exe_name(platform: str | None = None) -> str:
@@ -481,6 +490,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(f"Setting up {len(folders)} tool(s) with Python {args.python} (uv downloads it if needed).\n")
+    if python_note(args.python):
+        print(python_note(args.python) + "\n")
     failed = _set_up_tools(uv, folders, args)
     print("-" * 60)
     if failed:
