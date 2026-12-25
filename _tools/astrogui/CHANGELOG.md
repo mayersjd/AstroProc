@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.48.1
+
+- The rules for the coming update notice, not shown in the window yet: which release is newer (a `+dev` version counts as the release it builds on), at most one check a day, a skipped version hidden until the next, and GitHub's answer read with no notice on any failure (part of #1231).
+
+Results are unchanged.
+
 ## 1.48.0
 
 - **Export for posting…** in a finished picture's menu (Results tab) and the picture viewer: a JPEG sized for sharing (1080, 2048 or 4096 px on its longest side, or a number; never enlarged, sharpened lightly after shrinking) with an sRGB profile, saved in a folder you choose (never inside `_processed`), and a caption written from the run's reports to edit and copy: target, camera and optics, total exposure and frames, dates, tool and version. The site, its coordinates and every file and folder name are left out; the picture carries only the tool, its version and the target as XMP, with no EXIF or GPS (#1230).
