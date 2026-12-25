@@ -10,6 +10,8 @@
 # DRAFT release: look it over on GitHub and publish it. First it checks the suite's version rule (CONTRIBUTING.md,
 # *Releases*); a tag that breaks it makes no release. Its notes: how to install, what the release brings (its
 # section of _tools/CHANGELOG.md), every tool's version, and the pull requests merged since the previous release.
+# They open with a link to each system's file (#1269); in a run by hand those links lead nowhere until a release
+# with that tag exists.
 # Every tool's changelog since then is too long for a release's text (#896), so it is a file of the release:
 #   AstroProc-<version>-changes.md
 # By hand (Actions tab -> Release downloads -> Run workflow) it builds the files from the branch you pick and
@@ -159,8 +161,17 @@ jobs:
           { echo "### Version check"; echo; echo '```'; cat check.txt; echo '```'; echo; } >> "$GITHUB_STEP_SUMMARY"
       - name: Release notes
         run: |
+          VERSION=$(python3 _tools/dev/release_notes.py --suite-version)
+          FILES="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/AstroProc-${VERSION/+/-}"
           {
             echo "## Downloads"
+            echo
+            # each system's file one click from the top, not only under Assets at the bottom (#1269)
+            echo "| System | Download |"
+            echo "|---|---|"
+            echo "| Windows | [AstroProc-${VERSION/+/-}-windows.zip]($FILES-windows.zip) |"
+            echo "| macOS (Apple silicon) | [AstroProc-${VERSION/+/-}-macos.zip]($FILES-macos.zip) |"
+            echo "| Linux | [AstroProc-${VERSION/+/-}-linux.tar.gz]($FILES-linux.tar.gz) |"
             echo
             echo "Unpack the file for your system and start AstroProc in the folder it makes (Windows: \`AstroProc.exe\`,"
             echo "macOS: \`AstroProc.app\`, Linux: \`./AstroProc\`). On its first start it offers to set up the tools,"
@@ -170,7 +181,6 @@ jobs:
             echo
           } > downloads.md
           # what's new and the versions; every change since the previous v* tag goes in a file of its own
-          VERSION=$(python3 _tools/dev/release_notes.py --suite-version)
           python3 _tools/dev/release_notes.py --output new.md --changes "AstroProc-${VERSION/+/-}-changes.md"
           cat downloads.md new.md > notes.md
           cat notes.md
