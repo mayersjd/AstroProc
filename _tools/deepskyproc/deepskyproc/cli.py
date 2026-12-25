@@ -384,6 +384,7 @@ def stage_finish(comb, integrated: Path, ctx: dict, settings: dict, rep: Reporte
     s = run_finish(comb, integrated, comb.out, settings, ctx["library"], reporter=rep)
     rep.stage_done({"results": s.get("results", []), "integrated": str(integrated)},
                    {"finish": str(comb.out), "images": s.get("images", []),
+                    **({"diagnosis": s["diagnosis"]} if s.get("diagnosis") else {}),
                     **_cover(s.get("images", []), *FINISHED_COVER)})
     return (EXIT_OK if s["status"] == "ok" else EXIT_NOTHING), s
 

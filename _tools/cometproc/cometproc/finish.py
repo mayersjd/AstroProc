@@ -637,6 +637,7 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
 
     images, looks, ts = _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep, settings,
                                   valid, x, y)
+    dg = _diagnose(fdir, composite, looks, valid, fs, rep, object_name)
 
     sky, t0 = _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid)
 
@@ -665,9 +666,20 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
               "colour": {"matrix_from": colour.get("source"), "star_gains": gains.tolist(), "stars_used": nstars},
               "noise": noise, "stars_layer": stars is not None,
               "filled_px": int(fill.sum()), "notes": notes, "sky": sky,
-              "images": images, "animation": anim, "seconds": round(time.time() - t_start, 1)}
+              "images": images, "animation": anim, "seconds": round(time.time() - t_start, 1),
+              "diagnosis": (dg.get("outputs") or {}).get("diagnosis")}
     write_json(fdir / "finish.json", report)
     return clean({**report, "out": str(fdir)})
+
+
+def _diagnose(fdir: Path, composite, looks: dict, valid, fs: dict, rep, object_name: str) -> dict:
+    """diagnosis.md/.json beside the pictures (#1249): why the composite looks the way it does, and the finish
+    setting to change. An older astrocore, without the module, writes none."""
+    try:
+        from astrocore import diagnose as _dg
+    except ImportError:
+        return {}
+    return _dg.run(fdir, composite, looks, valid, fs, "cometproc", object_name, rep)
 
 
 def _library_of(out: Path, settings: dict) -> Path | None:
