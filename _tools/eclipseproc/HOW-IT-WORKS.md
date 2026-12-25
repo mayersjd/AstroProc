@@ -705,7 +705,8 @@ under two thirds of their depth that way, against over 90 % on the drawn crescen
 ## The timelapse
 
 The Sun is held still in the frame, turned zenith-up. Each burst of the partial phases is cut into at most
-`timelapse.max_steps_per_burst` (4) steps, and each step stacks all of its photographs, up to `timelapse.max_frames_per_step`
+`timelapse.max_steps_per_burst` (4) steps, or, when they would last longer than `timelapse.max_step_s` (30 s), into as many
+of that length as it takes [@eclipseproc-timelapse-_cut_burst]. Each step stacks all of its photographs, up to `timelapse.max_frames_per_step`
 (25) [[138](#ref-eclipseproc-timelapse-_burst_jobs)]. They are lined up on the Sun as in the composite [[130](#ref-eclipseproc-composite-sun_in_frame)], and
 each stack is centred on a clean Sun built from all the stacks by correlation over shifts up to 4 % of the Sun's
 radius [[139](#ref-eclipseproc-timelapse-_align_shift)]. The Moon is cut out along one smooth path fitted through all its measured positions
@@ -715,6 +716,11 @@ saturated or faint parts and one tone curve for all [[141](#ref-eclipseproc-time
 **Why every photograph.** A few photographs spread over a step would read faster, but they span the same time, so the
 Moon moves as far in the stack, and they leave more noise. In the test, 15 photographs give the noise expected against
 6 of them, within 10 %, and the Moon's edge is no wider [[142](#ref-eclipseproc-burst_steps_check)].
+
+**Why a limit in time.** Photographs taken at a steady pace are one burst for the whole partial phase. Cut into a fixed
+number of steps, each step would last many minutes, and the Moon's edge would be smeared over the Sun. In 30 s the Moon moves
+less than 2 % of the Sun's radius, and with a photograph every 2 to 29 s for an hour, no step in the test lasts longer
+[@eclipseproc-burst_steps_check]. A limit on the number of photographs would be simpler, but it holds only for one pace.
 
 The test, through seeing and in bursts, requires the Sun to stay within 0.5 px, the Moon's path within
 2° of the ephemeris's direction, totality's brightness steady within 3 %, and visible beads [[143](#ref-eclipseproc-timelapse_check)].

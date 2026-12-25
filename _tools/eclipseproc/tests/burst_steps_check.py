@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _testenv  # noqa: E402,F401  (no shared gear file)
 import eclipseproc  # noqa: E402,F401  (finds astrocore)
+from astrocore import sunmoon as ephem  # noqa: E402
 import sun_align_check as drawn  # noqa: E402
 from eclipseproc import composite as C  # noqa: E402
 from eclipseproc import hdr  # noqa: E402
@@ -64,6 +65,14 @@ def check_steady_pace() -> None:
         print(f"a photograph every {every_s} s for an hour: {len(got)} steps of up to {last} s")
         assert last <= 30 and sorted(sum(got, [])) == list(range(n)), (every_s, last)
         assert len(got) <= 3600 / 30 and min(len(g) for g in got[:-1]) >= 2, (every_s, [len(g) for g in got])
+    # how far the Moon moves meanwhile: the partial eclipse of 2026-08-12 at Greenwich, every 5 minutes
+    at = [ephem.circumstances(T0.replace(tzinfo=dt.timezone.utc) + dt.timedelta(minutes=35, seconds=300 * k + s),
+                              51.4779, -0.0015, 46.0) for k in range(20) for s in (0, 30)]
+    xy = [c["sep_deg"] / c["sd_sun_deg"] * np.array([math.cos(math.radians(c["pa_deg"])), math.sin(math.radians(c["pa_deg"]))])
+          for c in at]
+    far = max(float(np.hypot(*(xy[2 * k + 1] - xy[2 * k]))) for k in range(20))
+    print(f"in 30 s the Moon moves at most {100 * far:.1f} % of the Sun's radius")
+    assert far < 0.02, far
     # 40 s bursts of 11 photographs every 5 minutes: three steps each, as before
     ts = load_config()["timelapse"]
     rows = [{"path": f"{i}", "_cam": T0 + dt.timedelta(seconds=300 * (i // 11) + 4 * (i % 11)), "n": i} for i in range(33)]
