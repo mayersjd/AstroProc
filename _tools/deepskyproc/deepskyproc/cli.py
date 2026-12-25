@@ -33,13 +33,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 
 from . import __version__
 from astrocore import clitools, cover
 from .config import describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
+from astrocore.folders import is_results_link, walk
 from astrocore.sessions import (library_root, newest_integrated, night_has, plan_run_folder, resolve_calibration,
                        resolve_sessions, reuse_earlier_stages, reuse_note, run_folders, write_session_info)
 
@@ -86,7 +86,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error", "presets"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.49.1 (next to deepskyproc in _tools)"],
+        "requires": ["astrocore >= 1.50.1 (next to deepskyproc in _tools)"],
         "gear": {"options": ["--gear-setup", "--gear-confirmed"], "checks": ["inventory", "stack"],
                  "file": "astro_gear.json in _tools, or ASTRO_GEAR"},
         "presets": {"option": "--preset", "command": "preset", "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
@@ -264,6 +264,10 @@ def stage_stack(sess, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, di
     rep.stage_start("stack", text="registering and stacking")
     s = run_stack(sess.out, cal, settings, reporter=rep, object_name=sess.object, gear=gearcheck.group_gear(g))
     _note_calcheck(ctx, sess.name, "stack", s.get("calibration_check", []))
+    if settings["integrate"].get("flat_edges", True):
+        from . import flatedges
+        flatedges.measure_night(sess.out / "stacks", [v["group"] for v in s["stacks"]], cal,
+                                flatedges.shared_folder(ctx["library"], settings), sess.name, rep)
     _health(sess, "stack", settings, rep, s)
     _advice(sess, rep, s)
     _history(sess, ctx, settings, rep, s)
@@ -362,11 +366,11 @@ def _cover(images, *prefer) -> dict:
     return {"cover": c} if c else {}
 
 
-def stage_integrate(comb, settings: dict, rep: Reporter) -> tuple[int, dict]:
+def stage_integrate(comb, ctx: dict, settings: dict, rep: Reporter) -> tuple[int, dict]:
     from .integrate import run_integrate
 
     rep.stage_start("integrate", text="all nights together, per optics")
-    s = run_integrate(comb, comb.out, settings, reporter=rep)
+    s = run_integrate(comb, comb.out, settings, reporter=rep, library=ctx["library"])
     rep.stage_done({"results": s.get("results", []), "notes": s.get("notes", [])},
                    {"integrate": str(comb.out), "images": s.get("images", []),
                     **_cover(s.get("images", []), "preview")})
@@ -421,8 +425,8 @@ def _extract_videos(root: Path, out_base: Path, settings: dict, args, rep) -> No
     cands = [root] if is_target_name(root.name, gen) else []
     if gen.get("target_mode") == "any":
         cands += [p for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(("_", "."))
-                  and p.name not in gen["calibration_dirs"]]
-    for dirpath, dirs, _ in os.walk(root):
+                  and not is_results_link(p) and p.name not in gen["calibration_dirs"]]
+    for dirpath, dirs, _ in walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(("_", ".")) and d not in gen["calibration_dirs"]]
         cands += [Path(dirpath) / d for d in dirs if is_target_name(d, gen)]
     for t in dict.fromkeys(cands):
@@ -546,7 +550,7 @@ def _combined_stages(comb, these, integrated, ctx, settings, rep, outputs) -> tu
     """Run a combined target's stages: (its status, EXIT_FAILED if one failed else EXIT_OK)."""
     for st in these:
         if st == "integrate":
-            code, res = stage_integrate(comb, settings, rep)
+            code, res = stage_integrate(comb, ctx, settings, rep)
             integrated = comb.out
         else:
             code, res = stage_finish(comb, integrated, ctx, settings, rep)

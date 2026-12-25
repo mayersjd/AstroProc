@@ -356,6 +356,13 @@ item is its own pull request, with outputs checked byte for byte before and afte
 - **idea (tier 2, effort M): less memory for each stacking worker.** How many frames the deep-sky and comet
   stacks work on at once is set by the free memory, and each worker process holds sums of its own. Threads
   that share one set would let a computer with little free memory use more of its cores.
+- **faster runs, with the same results.** Where the time goes in full runs on a computer with many cores, the
+  largest gain first:
+  - the outlier test in a stack's second pass, on fewer rows at a time (#1200, *astrocore*);
+  - the stacking workers' sums handed back through shared memory, and one pool for all groups (#1201, *astrocore*);
+  - steps that don't need each other at the same time: the videos, the contact pictures, the Moon's direction
+    (#1202, *eclipseproc*);
+  - the calibration planned on several cores (#1203, *astrocore*).
 
 ## Ideas pool
 
