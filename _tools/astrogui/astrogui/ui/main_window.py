@@ -147,6 +147,7 @@ class MainWindow(QMainWindow):
 
         self.settings_panel = SettingsPanel(self.app_settings)
         self.run_panel = RunPanel(self.app_settings, self.settings_panel.config_for)
+        self.run_panel.setting_up = self._setting_up
         self.run_panel.summary_provider = self.settings_panel.summary
         self.queue_panel = QueuePanel(self.queue)
         self.results_panel = ResultsPanel()
@@ -576,14 +577,17 @@ class MainWindow(QMainWindow):
             return False
         if ask:
             names = ", ".join(tool_title(t) for t in need)
-            r = QMessageBox.question(
-                self, "Set up the tools",
+            box = QMessageBox(QMessageBox.Icon.Question, "Set up the tools",
                 f"{len(need)} of {len(self.tools)} tools aren't set up yet ({names}).\n\nSet them all up now? Each "
                 f"gets its own Python environment. This needs internet and takes a while: it downloads Python 3.13 "
                 f"and the tools' packages, and the log shows how it goes. Nothing else on your "
                 f"computer is changed, apart from a desktop shortcut to AstroProc.\n\nNot now: set up a tool later "
-                f"with Set up environment… in its Run tab.")
-            if r != QMessageBox.StandardButton.Yes:
+                f"with Set up environment… in its Run tab.", parent=self)
+            now = box.addButton("Set up now", QMessageBox.ButtonRole.AcceptRole)     # the buttons say what the text does (#1271)
+            box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(now)
+            box.exec()
+            if box.clickedButton() is not now:
                 return False
         job = Job(tool=SETUP_ALL, command=SETUP_ALL, root=str(self.tools_dir))
         self.queue.add(job, front=True, start=True)
@@ -981,8 +985,14 @@ class MainWindow(QMainWindow):
         job = Job(tool=tool.name, command="setup", root=str(tool.folder))       # named by describe(): the title
         self.queue.add(job, front=True, start=True)
 
+    def _setting_up(self) -> bool:
+        """A set-up run (one tool's or all of them) is queued or running."""
+        return any(j.command in ("setup", SETUP_ALL) and j.status in ("queued", "running") for j in self.queue.jobs)
+
     def _job_started(self, job: Job) -> None:
         self.run_panel.set_busy(True)
+        if job.command in ("setup", SETUP_ALL):
+            self.run_panel.show_setup_state()        # a calm line, not "click Set up environment" (#1271)
         tool = self.tools.get(job.tool)
         self.progress.show_job(job, self.queue.tracker(), tool.stages if tool else [])
         self.statusBar().showMessage(f"Running {job.describe()}")
@@ -1032,6 +1042,7 @@ class MainWindow(QMainWindow):
         if self.progress.job is job:
             self.progress.update_job()
         if job.command in ("setup", SETUP_ALL):
+            self.run_panel.show_setup_state()
             self.load_tools(force=True)
         msg = {"done": "finished", STATUS_PAUSED: "paused for review", "failed": "failed",
                "nothing": "found nothing to process", "cancelled": "was cancelled"}.get(job.status, job.status)
