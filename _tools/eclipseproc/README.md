@@ -263,7 +263,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `general.site_height_m` | `0.0` | Observing site height above sea level, metres. |
 | `general.site_from_gps` | `"auto"` | Where the frames' own GPS (phones, cameras with GPS) is used: auto = when no site is set, and a warning when it is more than 25 km from the site that is set; prefer = the GPS wins over the settings' site; off = never. Choices: `"auto"`, `"prefer"`, `"off"`. |
 | `general.site_name` | `""` | Use this saved site (a name from AstroProc's Site tab) for the run, over the locked site and the GPS matching; empty = automatic (the locked site, else the saved site nearest the frames' GPS, else the first). |
-| `general.timezone` | `null` | Time zone of the site (IANA name, e.g. America/New_York) for the time labels, daylight saving included; empty = the camera clock's zone. |
+| `general.timezone` | `null` | Time zone of the site (IANA name, e.g. America/New_York) for the time labels, daylight saving included; empty = the zone nearest to the camera clock's time. |
 
 **`inventory`**
 
