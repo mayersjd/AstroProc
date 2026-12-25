@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtCore import Qt, QTime, Signal
+from PySide6.QtCore import Qt, QTime, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QLabel, QMenu, QMessageBox, QPushButton,
                                QTimeEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from ..core import queuetime
+from ..core import diskspace, queuetime, runnotice
 from ..core.jobs import FINISHED, STATUS_PAUSED, STATUS_QUEUED, STATUS_RUNNING, Job
 from . import look
 from .common import (BUG_REPORT_TIP, MUTED, STATUS_COLOUR, STATUS_TEXT, EmptyOverlay, FlowLayout, adjustable_columns, copy_path,
@@ -160,12 +160,18 @@ class QueuePanel(QWidget):
         self.tree.setAlternatingRowColors(True)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)       # the log's menu (#221)
         self.tree.customContextMenuRequested.connect(self._log_menu_at)
-        self.columns = adjustable_columns(self.tree, "queue", [400, 170, 160, 150, None])   # fits "Paused for review"
+        self.columns = adjustable_columns(self.tree, "queue", [400, 250, 160, 150, None])   # fits "Queued · about 1 h 20 min"
         self.tree.itemSelectionChanged.connect(self._selected)
         self.tree.itemDoubleClicked.connect(lambda *_: self._selected())
         lay.addWidget(self.tree, 1)
         self.empty = EmptyOverlay(self.tree)
 
+        self._sizes: dict[str, int | None] = {}     # a queued run's input size, measured once, for its estimate
+        self._times: dict[str, str] = {}             # run id -> its estimate's words (#1228)
+        self._tick = QTimer(self)                    # the running run's time left, once a minute
+        self._tick.setInterval(60_000)
+        self._tick.timeout.connect(lambda: self.refresh() if self.queue.running_job is not None else None)
+        self._tick.start()
         queue.changed.connect(self.refresh)
         queue.job_started.connect(lambda j: self.refresh())
         queue.job_finished.connect(lambda j: self.refresh())
@@ -183,14 +189,47 @@ class QueuePanel(QWidget):
         self.tree.blockSignals(True)
         self.tree.clear()
         runs, by_id = self._runs(self.queue.jobs)
+        end = self._estimate()
         for j in runs:
             self._add_run(j, by_id, sel_id)
         self.tree.blockSignals(False)
         self.empty.set_text("" if self.queue.jobs else
                             "Nothing queued yet. In the Run tab, pick a tool and press Add to queue; "
                             "runs then go one at a time.")
-        self.hint.setText(self._hint(len(self.queue.queued())))
+        self.hint.setText(self._hint(len(self.queue.queued()))
+                          + (f" The queue should end {runnotice.end_text(end)}." if end else ""))
         self._buttons()
+
+    def _input_size(self, j: Job) -> int | None:
+        """A queued run's input size, measured once (in at most a second; None when it takes longer)."""
+        if j.id not in self._sizes:
+            self._sizes[j.id] = diskspace.tree_size(j.root, time_limit=1.0) if j.root else None
+        return self._sizes[j.id]
+
+    def _estimate(self):
+        """Each running and queued run's estimate in words (self._times), from the earlier runs in the list;
+        and when the queue should end, or None when a run in it has no estimate (#1228)."""
+        self._times = {}
+        history = [j for j in self.queue.jobs if j.status in FINISHED]
+        run = self.queue.running_job
+        running_left = None
+        if run is not None:
+            total = runnotice.estimate(run, history)
+            tr = self.queue.tracker()
+            elapsed = runnotice.run_seconds(run) + ((tr.stage_elapsed() or 0.0) if tr is not None else 0.0)
+            running_left = runnotice.left(total, elapsed)
+            if running_left is not None:
+                self._times[run.id] = (f"{runnotice.about(running_left)} left" if running_left > 0
+                                       else "longer than earlier runs")
+        waiting = []
+        for j in self.queue.queued():
+            est = runnotice.estimate(j, history, self._input_size(j))
+            waiting.append(est)
+            if est is not None:
+                self._times[j.id] = runnotice.about(est)
+        if run is None and not (self.queue.auto and waiting):
+            return None
+        return runnotice.queue_end(running_left, waiting, running=run is not None)
 
     @staticmethod
     def _runs(jobs: list[Job]) -> tuple[list[Job], dict]:
@@ -226,7 +265,10 @@ class QueuePanel(QWidget):
     def _row(self, j: Job, sel_id: str | None) -> QTreeWidgetItem:
         held = self.queue.held(j)
         shown = STATUS_PAUSED if held else j.status
-        it = QTreeWidgetItem([j.describe(), HELD_TEXT if held else STATUS_TEXT.get(j.status, j.status),
+        status = HELD_TEXT if held else STATUS_TEXT.get(j.status, j.status)
+        if j.id in self._times and not held:
+            status += f" · {self._times[j.id]}"
+        it = QTreeWidgetItem([j.describe(), status,
                               j.profile or "", _when(j.started), _when(j.finished)])
         it.setData(0, Qt.ItemDataRole.UserRole, j.id)
         flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled

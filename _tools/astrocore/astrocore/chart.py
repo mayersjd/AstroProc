@@ -240,6 +240,32 @@ def draw_chart(img01: np.ndarray, wcs, path: Path, title: str = "", max_width: i
             "grid": grid, **info}
 
 
+WCS_KEYS = ("CTYPE1", "CTYPE2", "CUNIT1", "CUNIT2", "CRVAL1", "CRVAL2", "CRPIX1", "CRPIX2", "CD1_1", "CD1_2",
+            "CD2_1", "CD2_2", "CDELT1", "CDELT2", "CROTA1", "CROTA2", "PC1_1", "PC1_2", "PC2_1", "PC2_2",
+            "EQUINOX", "RADESYS")       # what a file's old sky coordinates may be written with
+
+
+def sky_record(wcs, shape, how: str) -> dict:
+    """A solution as a report keeps it: the WCS (as_dict, in the picture's own pixels), the field's centre,
+    the image scale and how it was found."""
+    h, w = shape[:2]
+    ra, dec = wcs.pix2world([(w - 1) / 2, (h - 1) / 2])[0]
+    return {"wcs": wcs.as_dict(), "centre_ra_deg": round(float(ra), 6), "centre_dec_deg": round(float(dec), 6),
+            "scale_arcsec_px": round(float(wcs.scale_arcsec), 5), "mirrored": bool(wcs.mirrored), "from": how}
+
+
+def add_sky(paths, wcs) -> list[str]:
+    """The solution's keywords written into each existing FITS or XISF file (its pixels unchanged); the files
+    written."""
+    from .render import add_keywords
+    done = []
+    for p in paths:
+        if Path(p).exists():
+            add_keywords(p, wcs_header(wcs), drop=WCS_KEYS)
+            done.append(str(p))
+    return done
+
+
 def wcs_header(wcs) -> dict:
     """FITS WCS keywords for a picture written top row first (astrocore.render.write_fits):
     FITS pixel (i, j) is picture (x + 1, y + 1)."""

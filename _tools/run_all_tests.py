@@ -36,6 +36,7 @@ WINDOWS = os.name == "nt"
 SUITES = [
     ("astrocore", "astrocore", [("unit tests", ["-m", "pytest", "-q", "tests"], True, False)]),
     ("deepskyproc", "deepskyproc", [("unit checks", ["tests/unit_check.py"], False, False),
+                                    ("flat's edges", ["tests/flat_edges_check.py"], False, False),
                                     ("end-to-end (synthetic)", ["tests/synthetic_check.py"], False, True),
                                     ("FITS/JPEG/video inputs", ["tests/inputs_check.py"], False, True),
                                     ("gear check", ["tests/gear_check.py"], False, True)]),
@@ -144,6 +145,9 @@ SUITES = [
                               ("bug-report bundle", ["tests/bundle_check.py"], False, False),
                               ("free-space check before a run", ["tests/diskspace_check.py"], False, False),
                               ("a stage far longer than usual", ["tests/stagewatch_check.py"], False, False),
+                              ("a notice when a run ends, and time estimates", ["tests/runnotice_check.py"], False, False),
+                              ("export for posting", ["tests/postexport_check.py"], False, False),
+                              ("the update notice's rules", ["tests/updatecheck_check.py"], False, False),
                               ("CPU and memory in the status bar (real Qt)", ["tests/usage_check.py"], False, False),
                               ("resume the queue after quitting (real Qt)", ["tests/resume_check.py"], False, False),
                               ("same run again? (real Qt)", ["tests/duplicate_check.py"], False, False),

@@ -15,7 +15,12 @@ The versions before 0.15.0 are not listed here.
 - **Fix** ([#1195](https://github.com/mayersjd/AstroProc/issues/1195)): no more coloured specks on the Moon, nor a noisy fringe on its edge, in the stepping and smooth timelapses just after second contact. A photograph of 1/4000 s is raised so much to match the others that its noise was as bright as a diamond ring's glare. Light on the Moon now shows only where it stands well above the noise, and where the HDR corona had a gap at the Moon's edge, its filled-in version is used instead of the noisy photograph. **Results change:** the contact frames of the two timelapses, and the Moon's edge in `hdr/diamond_ring_*`. Run again from the `hdr` stage.
 - **Fix** ([#1196](https://github.com/mayersjd/AstroProc/issues/1196)): no more strip of coloured specks along the limb in the finished diamond ring pictures. At a contact the Moon leaves open a few pixels of corona that only the first or last exposures saw, and when those are the shortest, they hold mostly noise. That strip is now drawn from the corona just outside, and the prominences in it stay as they were photographed. **Results change:** `hdr/diamond_ring_*`. Run again from the `hdr` stage.
 - **Fix** ([#1197](https://github.com/mayersjd/AstroProc/issues/1197)): the session health report gives its times in local time, corrected for the camera's clock, like the contact pictures and the videos, and its first lines say how far the clock was off. They were the camera's, so with a clock 10 minutes fast the report dated cloud in totality to after totality was over. Without an observing site the clock isn't known; the times are then the camera's, and the report says so. **Results change:** the times in `session_health.md` and `.json`. Run again from the `inventory` stage. Pictures are unchanged.
-- Asks for astrocore 1.49.0 or newer.
+- Asks for astrocore 1.52.0 or newer.
+
+## 1.23.5
+
+- **The search for photos leaves AstroProc's `Results` link alone** ([#1189](https://github.com/mayersjd/AstroProc/issues/1189)), on Windows with AstroProc inside the photo
+library. Results are unchanged.
 
 ## 1.23.4
 
