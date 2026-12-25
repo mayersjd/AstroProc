@@ -1,0 +1,57 @@
+{
+ "optics": "300mm",
+ "reference": {
+  "night": "2026-01-15",
+  "group": "300mm_ISO100_120s"
+ },
+ "stacks": [
+  {
+   "night": "2026-01-15",
+   "group": "300mm_ISO100_120s",
+   "frames": 8,
+   "total_exposure_s": 960.0,
+   "exposure_s": 120.0,
+   "iso": 100,
+   "matches": 99,
+   "rms_px": 0.0,
+   "worst_zone_px": 0.0,
+   "distortion_px": 0.0,
+   "scale": 1.0,
+   "rotation_deg": 0.0,
+   "brightness_factor": 1.0,
+   "star_flux_ratio": 1.0,
+   "expected_from_exposure_iso": 1.0,
+   "sky_offsets_rgb": [],
+   "noise": 2.5049475586999717,
+   "relative_weight": 1.0,
+   "is_reference": true,
+   "colour_vignetting": {
+    "applied": true,
+    "red": {
+     "centre": 1.1595,
+     "corner_change": -0.0493,
+     "error": 0.007
+    },
+    "blue": {
+     "centre": 0.80267,
+     "corner_change": 0.0003,
+     "error": 0.0014
+    }
+   }
+  }
+ ],
+ "left_out": [],
+ "total_exposure_s": 960.0,
+ "frames": 8,
+ "white_balance_preview": [
+  0.9355,
+  1.0,
+  1.0264
+ ],
+ "hdr_filled_fraction": 0.0,
+ "colour_agreement": {
+  "stacks": 1,
+  "kept_median": null
+ },
+ "seconds": 1.3
+}
