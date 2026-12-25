@@ -518,11 +518,11 @@ same clock, and says how far the camera's was off.
 together. The camera's zone is taken as the nearest whole hour, or a zone off the whole hour that fits 10 minutes better: the
 site's own, or without that one a half-hour zone in use within 2,200 km of the site or a quarter-hour one within 500 km. These
 limits are choices: the half-hour zones belong to large countries, and the quarter-hour ones are small
-[@eclipseproc-clockzone]. The times on the pictures are in the site's own zone when it is set, because a camera may be on
+[[105](#ref-eclipseproc-clockzone)]. The times on the pictures are in the site's own zone when it is set, because a camera may be on
 winter time or on the time at home; the report gives its clock's error in its own zone. The zones come from the IANA time zone
 database, which the tool has with it for its names. Whole hours alone would be simpler, but every time in central Australia or
 India would then be half an hour off. In the test, a clock right within 50 s gives the zone in use in 15 cities, in January
-and in July, and one 10 min 41 s off does in the 8 that keep whole hours [@eclipseproc-clock_zone_check]. Without the site's
+and in July, and one 10 min 41 s off does in the 8 that keep whole hours [[106](#ref-eclipseproc-clock_zone_check)]. Without the site's
 zone, a clock that is off by a quarter of an hour or more can be taken for one in another zone.
 
 **Why.** The shortest exposures record the chromosphere without clipping it, but over most of the frame they have
@@ -965,10 +965,10 @@ Taking the limb at the half-way level makes the measurement independent of the e
 100. <a id="ref-eclipseproc-render_check-check_moon_disk"></a>Test: [`eclipseproc/tests/render_check.py, check_moon_disk`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/render_check.py#L237-L274).
 101. <a id="ref-eclipseproc-render-contact_look"></a>Code: [`eclipseproc/render.py, contact_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/render.py#L894) and [`local_noise`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/render.py#L882).
 102. <a id="ref-eclipseproc-render-contact-places"></a>Code: [`eclipseproc/render.py, _contact_places`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/render.py#L929), and [`eclipseproc/contacts.py, contact_moons`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/contacts.py#L46).
-103. <a id="ref-eclipseproc-composite-contact_clock"></a>Code: [`eclipseproc/composite.py, contact_clock`](https://github.com/mayersjd/AstroProc/blob/abac105a6d1c63a8cf512e2c3628bbd8a1515105/_tools/eclipseproc/eclipseproc/composite.py#L805).
+103. <a id="ref-eclipseproc-composite-contact_clock"></a>Code: [`eclipseproc/composite.py, contact_clock`](https://github.com/mayersjd/AstroProc/blob/32ea6638376166b47003576a0cad64472fa54ea5/_tools/eclipseproc/eclipseproc/composite.py#L799).
 104. <a id="ref-eclipseproc-contact_pictures_check"></a>Test: [`eclipseproc/tests/contact_pictures_check.py`](https://github.com/mayersjd/AstroProc/blob/11ed8abb75c61816089e2d901897b20190fd6dc9/_tools/eclipseproc/tests/contact_pictures_check.py).
-105. <a id="ref-eclipseproc-clockzone"></a>Code: [`eclipseproc/clockzone.py`](https://github.com/mayersjd/AstroProc/blob/abac105a6d1c63a8cf512e2c3628bbd8a1515105/_tools/eclipseproc/eclipseproc/clockzone.py).
-106. <a id="ref-eclipseproc-clock_zone_check"></a>Test: [`eclipseproc/tests/clock_zone_check.py`](https://github.com/mayersjd/AstroProc/blob/abac105a6d1c63a8cf512e2c3628bbd8a1515105/_tools/eclipseproc/tests/clock_zone_check.py).
+105. <a id="ref-eclipseproc-clockzone"></a>Code: [`eclipseproc/clockzone.py`](https://github.com/mayersjd/AstroProc/blob/32ea6638376166b47003576a0cad64472fa54ea5/_tools/eclipseproc/eclipseproc/clockzone.py).
+106. <a id="ref-eclipseproc-clock_zone_check"></a>Test: [`eclipseproc/tests/clock_zone_check.py`](https://github.com/mayersjd/AstroProc/blob/32ea6638376166b47003576a0cad64472fa54ea5/_tools/eclipseproc/tests/clock_zone_check.py).
 107. <a id="ref-eclipseproc-render_check-check_contact_look"></a>Test: [`eclipseproc/tests/render_check.py, check_contact_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/render_check.py#L348).
 108. <a id="ref-eclipseproc-diamond"></a>Code: [`eclipseproc/diamond.py`](https://github.com/mayersjd/AstroProc/blob/5aa5c5692e2b06bce189dee7163e01a301762c0d/_tools/eclipseproc/eclipseproc/diamond.py), and [`eclipseproc/contacts.py, contact_look`](https://github.com/mayersjd/AstroProc/blob/5aa5c5692e2b06bce189dee7163e01a301762c0d/_tools/eclipseproc/eclipseproc/contacts.py#L151).
 109. <a id="ref-eclipseproc-diamond_check"></a>Test: [`eclipseproc/tests/diamond_check.py`](https://github.com/mayersjd/AstroProc/blob/5aa5c5692e2b06bce189dee7163e01a301762c0d/_tools/eclipseproc/tests/diamond_check.py).
