@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.50.0
+
+- `chart.add_sky` writes a plate solution's sky coordinates into a FITS or XISF file after it was written, keeping its pixels byte for byte and replacing an older solution (`render.add_keywords`, `xisf.add_keywords`), and `chart.sky_record` keeps it in a report (#1226).
+
+Results are unchanged.
+
 ## 1.49.1
 
 - **Fix** ([#1199](https://github.com/mayersjd/AstroProc/issues/1199)): deconvolution (`finish.deconvolution`, off by default) no longer changes the colours. A lens makes red and blue stars larger than green ones; sharpening brought that out, so small stars turned green, and the white balance, measured on those stars, tinted the whole picture. Now the balance is measured before sharpening, and the sharpened brightness takes its colour from a copy whose stars are the same size in every colour. `report.json` gives the star sizes as `deconvolution.fwhm_by_colour`.

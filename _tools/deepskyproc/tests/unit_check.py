@@ -393,7 +393,26 @@ def test_integration_lens():
     check("integration: stars round to the edges", worst["auto"][0] < 1.05 and worst["off"][0] > 1.1, str(worst))
 
 
+def test_integration_sky():
+    """#1226: the integration keeps the reference stack's pixels, so its sky coordinates are the reference's."""
+    import json
+    from deepskyproc import integrate
+    from astrocore.chart import sky_record
+    from astrocore.platesolve import WCS
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        w = WCS(150.0, 2.0, 400.0, 300.0, [[-1e-3, 0.0], [0.0, -1e-3]])
+        (d / "report.json").write_text(json.dumps({"sky": sky_record(w, (600, 800), "test")}), encoding="utf-8")
+        keys = integrate._reference_sky(d)
+        (d / "plain").mkdir()
+        (d / "plain" / "report.json").write_text("{}", encoding="utf-8")
+        check("integration: the reference stack's sky coordinates",
+              keys.get("CRVAL1") == 150.0 and keys.get("CRPIX2") == 300.0 and keys.get("CTYPE1") == "RA---TAN"
+              and integrate._reference_sky(d / "plain") == {} and integrate._reference_sky(None) == {}, str(keys))
+
+
 if __name__ == "__main__":
+    test_integration_sky()
     test_integration_memory()
     test_integration_lens()
     test_integrate_helpers()
