@@ -470,7 +470,7 @@ see, and scaling to one image scale makes the triangles alike in size as well as
 stars rather than peaks is what makes two optics with very different star sizes comparable.
 
 **One picture at one scale.** With `one_scale`, a picture is made from every field as well, in `all_optics`,
-written as an optics' integration is, so finish takes it like any other [[[79](#ref-deepskyproc-across-combine)]]:
+written as an optics' integration is, so finish takes it like any other [[79](#ref-deepskyproc-across-combine)]:
 
 1. **The grid** is the base's image scale, wide enough for every field.
 2. **Each field** is resampled onto it with its mapping. A field drawn smaller is blurred first, by a Gaussian
@@ -480,7 +480,7 @@ written as an optics' integration is, so finish takes it like any other [[[79](#
    difference where both have data, leaving out the light within 2 px of anything twice the noise above its
    block's median, and clipped at 3σ. Another sky, or a gradient across the narrow field, is taken out.
 4. **Two bands.** Each field is split by a Gaussian blur into large scales and fine detail. The large scales
-   are every field's mean weighted by the inverse of its noise variance there [[[50](#ref-taylor1997)]], so the overlap
+   are every field's mean weighted by the inverse of its noise variance there [[50](#ref-taylor1997)], so the overlap
    is no noisier than the better field. The fine detail is weighted the same way among the fields drawn at
    their own pixel size or smaller, since a field blown up from coarser pixels has no fine detail of its own.
    Each field's noise in each band is measured by drawing white noise through the same resampling and blur,
@@ -492,7 +492,7 @@ written as an optics' integration is, so finish takes it like any other [[[79](#
 In the test, the telescope's field above, made deep or shallow and given another sky with a gradient across
 it, lands on the lens's picture with its stars where the lens shows them, as bright within 5 %. The sky
 inside its edge matches the sky outside within half the noise, and the noise where it covers is no more than
-the better field's [[[80](#ref-deepskyproc-unit_check-one_scale)]].
+the better field's [[80](#ref-deepskyproc-unit_check-one_scale)].
 
 **Why.** Weighting by inverse variance is the least-noise way to average measurements of the same thing, and
 splitting by scale keeps it from blurring: a lens and a telescope measure the same large-scale light, but only

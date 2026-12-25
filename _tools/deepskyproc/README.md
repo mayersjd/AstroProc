@@ -194,7 +194,7 @@ folder per optics. The setting `integrate.across_optics` can also bring them tog
 | `"one_scale"` | One picture at the widest field's image scale, with every field's sky in it | When the fields overlap and the wide view is the picture: the narrow field's depth lowers the noise where it covers |
 
 The picture made is matched in brightness and background to the widest field, and each field fades in from
-its edge, so no step shows where one ends [[[26](#ref-deepskyproc-across-combine)]].
+its edge, so no step shows where one ends [[26](#ref-deepskyproc-across-combine)].
 
 **Every run writes a new folder,** stamped with its date, time and version, and earlier results are
 never overwritten [[27](#ref-deepskyproc-synthetic_check-29)]. A run that starts at a later stage (`--from stack`) reuses the earlier
