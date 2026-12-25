@@ -6,6 +6,7 @@ server, never GitHub.
 import http.server
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -48,8 +49,24 @@ check(U.due((now + timedelta(days=2)).isoformat(), now), "a check from the futur
 rel = {"version": "1.6.0", "url": "https://github.com/mayersjd/AstroProc/releases/tag/v1.6.0"}
 n = U.notice(rel, "1.5.0")
 check(n and n["version"] == "1.6.0" and "1.6.0 is out" in n["text"] and "you have 1.5.0" in n["text"]
-      and n["whats_new"] == rel["url"] and n["how_to_update"].endswith("INSTALL.md"),
+      and n["whats_new"] == rel["url"] and n["how_to_update"].startswith(U.INSTALL + "#updating-the-"),
       f"newer: a line with what's new and how to update ({n})")
+
+# How to update opens a part of the guide that exists (#1277): the file and the heading, in this repository
+repo = Path(__file__).resolve().parents[3]
+guide = repo / U.INSTALL_DOC
+check(guide.is_file() and U.INSTALL.endswith("/blob/main/" + U.INSTALL_DOC),
+      f"the guide is where the link says: {U.INSTALL_DOC}")
+headings = {U.anchor(h) for h in re.findall(r"^#+ (.+)$", guide.read_text(encoding="utf-8"), re.M)}
+for download in (True, False):
+    url = U.notice(rel, "1.5.0", download=download)["how_to_update"]
+    part = url.split("#", 1)[1]
+    check(part in headings, f"download={download}: {part} is a heading of the guide")
+check(U.notice(rel, "1.5.0", download=True)["how_to_update"].endswith("#updating-the-download")
+      and U.notice(rel, "1.5.0", download=False)["how_to_update"].endswith("#updating-the-source"),
+      "a download is sent to Updating the download, a clone to Updating the source")
+check(U.anchor("What is in the AstroProc folder") == "what-is-in-the-astroproc-folder"
+      and U.anchor("Setup options (advanced)") == "setup-options-advanced", "GitHub's anchors")
 check(U.notice(rel, "1.5.0", skipped="1.6.0") is None, "skipped: hidden ...")
 check(U.notice({**rel, "version": "1.6.1"}, "1.5.0", skipped="1.6.0") is not None, "... until the next one")
 check(U.notice(rel, "1.6.0") is None and U.notice(None, "1.5.0") is None, "the same, or no answer: nothing")
