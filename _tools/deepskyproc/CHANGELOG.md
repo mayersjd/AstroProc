@@ -3,6 +3,10 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.28.0
+
+- **The chart shows what else is in your picture** (#1291): named stars, the Sharpless, Barnard, Lynds and Abell nebulae, and, for a picture from one night, the asteroids and comets that were passing, with their magnitude. `finish.chart_labels` turns each kind off, and `finish.chart_moving_mag` sets how faint an asteroid may be. The lists come from VizieR and JPL the first time (JPL's search can take a minute) and are kept. `report.json` gives each object's place in the picture, type, size and magnitude. **Results change:** `chart.jpg` and `report.json`'s `chart.objects`; the finished pictures are unchanged. Run the finish stage again. Needs astrocore 1.57.
+
 ## 1.27.0
 
 - **The capture advice says when the target was low** (#1287): how high it stood from start to end, how much air its light crossed, and when that night, or in which month, it stands higher. The session health report no longer takes stars that grew or dimmed as the target sank for a drifting focus or cloud. This needs your site (AstroProc's Site tab) and a target folder named after a catalogued object, or a plate-solved stack. The heights are also in `session.json`. **Results change:** `capture_advice`, `session_health` and the target's height in `optics_history`; pictures are unchanged. Run again from the stack stage. Needs astrocore 1.56.

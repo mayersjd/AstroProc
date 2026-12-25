@@ -22,6 +22,7 @@ is MIT licensed (see [`LICENSE`](LICENSE)); the items below keep their own terms
 | **The Moon's elevations around its limb** for Baily's beads and exact eclipse contacts | `_tools/astrocore/astrocore/data/moon_limb.xz` | From the LOLA elevation map `LDEM_16` (16 pixels per degree), Lunar Reconnaissance Orbiter: NASA/GSFC/MIT, <https://imbrium.mit.edu/DATA/LOLA_GDR/CYLINDRICAL/IMG/>, PDS data set LRO-L-LOLA-4-GDR-V1.0; public domain. Cut to the strip that can be on the limb in a solar eclipse and rounded to 20 m by `_tools/dev/make_moon_limb.py`. |
 | **The Moon's named features** for lunarproc's labels near the terminator | `_tools/lunarproc/lunarproc/data/lunar_features.csv` | The IAU's named lunar craters of 20 km or more (not the lettered satellite craters), maria, lakes, bays, marshes, mountain ranges, mountains of 10 km or more, scarps, valleys and promontories, with their positions and sizes, selected from Jonathan McDowell's lunar nomenclature lists (<https://planet4589.org/astro/lunar/>; the 2023 revision), which merge the NASA Catalog of Lunar Nomenclature (Andersson and Whitaker 1982, NASA RP-1097) with the USGS Gazetteer of Planetary Nomenclature (<https://planetarynames.wr.usgs.gov>). The names are the IAU's. |
 | **The Moon's place in every solar eclipse from 1980 to 2060** | `_tools/astrocore/astrocore/data/eclipse_moon.csv` | How far NASA/JPL's Horizons system (<https://ssd.jpl.nasa.gov/horizons>) puts the Moon from where the built-in ephemeris does; made by the same script. |
+| **Names of stars** for the charts of deepskyproc and cometproc | `_tools/astrocore/astrocore/data/star_names.csv` | The *IAU Catalog of Star Names* (4 April 2022), by the Working Group on Star Names of the International Astronomical Union (<https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt>), which releases it under Creative Commons Attribution and calls the names themselves public domain (<https://exopla.net/star-names/modern-iau-star-names/>). Changed here: only the names, letters, magnitudes and positions are kept, by `_tools/dev/make_star_names.py`. |
 | **sRGB colour profiles** that the finished pictures carry | `_tools/astrocore/astrocore/data/sRGB.icc`, `sGray.icc` | Made by the suite's own `_tools/dev/make_srgb_icc.py` from the published values of the sRGB standard (IEC 61966-2-1: its primaries and white, adapted to D50 with the Bradford transform as ICC profiles ask, and its tone curve). No one else's profile is copied; dedicated to the public domain (CC0), so a picture that carries them can go anywhere. |
 | **cometproc's test crops** | `_tools/cometproc/tests/data` | Small crops of the author's own frames; MIT, like the code. |
 
@@ -37,9 +38,14 @@ field or an orbit is downloaded once.
   Consortium ([DPAC](https://www.cosmos.esa.int/web/gaia/dpac/consortium)). The Gaia G and BP-RP to
   Johnson V conversion follows Riello et al. (2021). VizieR: Ochsenbein, Bauer and Marcout (2000),
   A&AS 143, 23; the tools use the CDS mirrors, including the Harvard (CfA) one.
+- **Nebula lists for the charts** of deepskyproc and cometproc, through VizieR: Sharpless (1959), *A Catalogue of H II
+  Regions* (VII/20); Barnard (1927), *A Photographic Atlas of Selected Regions of the Milky Way* (VII/220A); Lynds (1962),
+  *Catalogue of Dark Nebulae* (VII/7A); and Acker and others (1992), the *Strasbourg-ESO Catalogue of Galactic Planetary
+  Nebulae* (V/84), for Abell's planetary nebulae. VizieR's rules clear its data for scientific use and leave other uses to each
+  catalogue's origin (<https://vizier.cds.unistra.fr/viz-bin/cite/IX/56>), so AstroProc doesn't bundle them.
 - **Orbits and ephemerides** from NASA/JPL: the Small-Body Database (comets and asteroids, used by
-  astroplan and cometproc) and Horizons (positions of moving targets, cross-checks of the Sun and
-  Moon). <https://ssd.jpl.nasa.gov>.
+  astroplan and cometproc), its small-body identification service (the asteroids and comets in a picture's field)
+  and Horizons (positions of moving targets, cross-checks of the Sun and Moon). <https://ssd.jpl.nasa.gov>.
 - **Sky survey images for astroplan's framing preview**, cut out by NASA's **SkyView** (below) or, as
   the backup, CDS's **hips2fits** service
   (<https://alasky.cds.unistra.fr/hips-image-services/hips2fits>): this research made use of

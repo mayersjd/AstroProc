@@ -155,10 +155,8 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   options (stretch, saturation, sky level, star colour amount, noise) to a hand-processed picture of the
   same target, then finish new targets in that style, from statistics only: no generative recolouring, and
   the linear data stay untouched.
-- **known objects in your picture** (#1291, also cometproc). After a plate solve, label
-  known asteroids and comets (astroplan's JPL orbit lists, marked approximate), named stars, and more
-  catalogues than NGC, IC and Messier (Sharpless, LDN, Barnard, Abell; each needs a licence check like
-  OpenNGC's), written into `report.json` so AstroProc can show details on click.
+- **details of a labelled object on a click** (#1291). Charts label named stars, nebulae, asteroids and comets, and
+  `report.json` lists each with its place in the picture, type, size and magnitude; AstroProc doesn't show them yet.
 - **a mosaic mode of integrate** (#1309), beside its one-scale and inset modes across optics
   (`integrate.across_optics`): panels placed from their plate solutions and their stars, brightness and gradients
   matched, seams blended at every scale, and the panels' flats checked for mismatch before blending.

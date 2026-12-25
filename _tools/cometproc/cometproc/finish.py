@@ -220,8 +220,8 @@ def structure_images(lum: np.ndarray, x: float, y: float, r_coma: float, noise: 
 
 # --------------------------------------------------------------------------- chart
 
-def draw_chart(img01: np.ndarray, sky: dict, title: str, lines: list[str]) -> np.ndarray:
-    """North/east, motion and Sun arrows in a corner, and a caption."""
+def draw_chart(img01: np.ndarray, sky: dict, title: str, lines: list[str], objects: list[dict] = ()) -> np.ndarray:
+    """North/east, motion and Sun arrows in a corner, a caption, and the known objects (fieldobjects.in_field)."""
     from PIL import Image, ImageDraw, ImageFont
     im = Image.fromarray((np.clip(img01, 0, 1) * 255 + 0.5).astype(np.uint8))
     d = ImageDraw.Draw(im)
@@ -232,6 +232,9 @@ def draw_chart(img01: np.ndarray, sky: dict, title: str, lines: list[str]) -> np
         big = ImageFont.load_default(size=int(fsz * 1.4))
     except TypeError:
         font = big = ImageFont.load_default()
+    if objects:
+        from astrocore.chart import draw_objects
+        draw_objects(d, objects, W, H, fsz, font)
     L = max(40, W // 14)
     cx, cy = W - L - 3 * fsz, H - L - 3 * fsz
 
@@ -516,21 +519,53 @@ def _tail_pictures(images, c_hole, comet, fdir, fs, loc, noise, r_coma, ts, vali
                                  fs["jpeg_quality"], history=_xmp.with_look("tail_sun_right")))
 
 
-def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
-    """The chart and the compare sheet."""
+def _known_objects(loc: dict, sky: dict, crop: tuple[int, int], shape: tuple[int, int], fs: dict, settings: dict,
+                   out: Path, notes: list, rep) -> list[dict]:
+    """What a plate-solved picture holds besides the comet (astrocore.fieldobjects): [] without a plate solve."""
+    from astrocore import SHARED_CALIBRATION_DIR, fieldobjects as FO
+    from astrocore.platesolve import WCS
+    w = sky.get("wcs")
+    most = int(fs.get("chart_max_labels", 40))
+    if not w or most <= 0:
+        return []
+    kinds = [str(k).lower() for k in fs.get("chart_labels") or []]
+    for k in sorted(set(kinds) - set(FO.KINDS)):
+        rep.warning(f"finish.chart_labels: '{k}' isn't one of {', '.join(FO.KINDS)}")
+    wcs = WCS(*w["crval"], *w["crpix"], w["cd"]).scaled(1.0, -np.asarray(crop, float))
+    when, why = None, "the time of the reference frame isn't known"
+    if sky.get("utc_reference"):
+        minutes = [f["time_min"] for f in loc["frame_list"]]
+        at = next(f["time_min"] for f in loc["frame_list"] if f["path"] == loc["reference"])
+        when = dt.datetime.fromisoformat(sky["utc_reference"]) + dt.timedelta(minutes=(min(minutes) + max(minutes)) / 2 - at)
+    library = _library_of(out, settings)
+    cache = (library / settings["general"]["output_dirname"] / "_calibration" / SHARED_CALIBRATION_DIR if library else
+             out) / "sky_lists"
+    extra, missing = FO.gather(wcs, shape, kinds, cache, when, why, settings["site"], float(fs.get("chart_moving_mag", 16.0)))
+    notes += [f"chart: {m}" for m in missing]
+    return FO.in_field(wcs, shape, extra, most)
+
+
+def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid, crop, settings, out, rep):
+    """The chart and the compare sheet; also what the chart labels, for the report."""
     # chart
     sky = dict(loc.get("sky") or {})
     mo = loc.get("motion") or {}
     t0 = dt.datetime.fromisoformat(loc["track"]["t0"]) if loc.get("track") else None
     title = sky.get("target") or object_name
     lines = _chart_lines(loc, sky)
+    known: list[dict] = []
     if fs["annotate"] and "composite" in looks:
         if mo:
             sky["_vx"], sky["_vy"] = mo.get("vx_px_min", 0), mo.get("vy_px_min", 0)
-        chart = draw_chart(np.where(valid[..., None], looks["composite"], 0), sky, title or "comet", lines)
+        try:
+            known = _known_objects(loc, sky, crop, valid.shape, fs, settings, out, notes, rep)
+        except Exception as e:  # noqa: BLE001 - the labels must not cost the chart
+            notes.append(f"known objects not labelled ({type(e).__name__}: {e})")
+        chart = draw_chart(np.where(valid[..., None], looks["composite"], 0), sky, title or "comet", lines, known)
         images.append(write_jpeg(fdir / "composite_chart.jpg", chart, fs["jpeg_quality"]))
     _compare_sheet(fdir, looks, images, notes)
-    return sky, t0
+    from astrocore.fieldobjects import record
+    return sky, t0, [record(o) for o in known]
 
 
 def _chart_lines(loc: dict, sky: dict) -> list[str]:
@@ -638,7 +673,8 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
     images, looks, ts = _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep, settings,
                                   valid, x, y)
 
-    sky, t0 = _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid)
+    sky, t0, known = _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid, (ox, oy), settings, out,
+                                      rep)
 
     anim, images = _animation(colour, fdir, fs, gains, images, noise, notes, r_coma, rep, rx, ry, sdir, t0, ts, x,
                               y)
@@ -664,7 +700,7 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
               "coma_radius_px": r_coma, "background": {"comet_degree": bgc["degree"], "cells_kept": bgc["kept"]},
               "colour": {"matrix_from": colour.get("source"), "star_gains": gains.tolist(), "stars_used": nstars},
               "noise": noise, "stars_layer": stars is not None,
-              "filled_px": int(fill.sum()), "notes": notes, "sky": sky,
+              "filled_px": int(fill.sum()), "notes": notes, "sky": sky, "objects": known,
               "images": images, "animation": anim, "seconds": round(time.time() - t_start, 1)}
     write_json(fdir / "finish.json", report)
     return clean({**report, "out": str(fdir)})

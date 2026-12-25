@@ -178,6 +178,12 @@ DEFAULTS: dict = {
         "ls_angle_deg": 8.0,          # Larson-Sekanina rotation
         "ls_shift_px": 0.0,           # ... and radial shift
         "annotate": True,             # add a small chart: north/east (from Horizons), direction of motion, Sun
+        "chart_labels": ["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"],  # what the chart
+                                      # labels with a plate solve, besides NGC, IC and Messier objects: named stars;
+                                      # the nebula lists of Sharpless, Barnard, Lynds (dark nebulae) and Abell
+                                      # (planetary nebulae); asteroids and other comets. [] = none of them
+        "chart_max_labels": 40,       # label at most this many objects (Messier and named ones first); 0 = none
+        "chart_moving_mag": 16.0,     # label asteroids and comets of this magnitude or brighter
         "animation": True,            # motion animation (needs the stack stage's animation frames)
         "animation_fps": 8,                   # frames per second of the animations
         "animation_width": 960,       # GIF width (MP4 keeps the stacked resolution, up to 1920)

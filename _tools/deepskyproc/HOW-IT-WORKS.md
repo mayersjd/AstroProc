@@ -801,8 +801,26 @@ why it is used when it is there.
 ### Chart and plate solve
 
 With a plate solve, `chart.jpg` draws a grid of right ascension and declination, every NGC, IC and
-Messier object in the field from OpenNGC [[151](#ref-openngc)], north and east, and a scale bar [[152](#ref-astrocore-chart-draw_chart)]. The
-solve is also written into `linear_calibrated.fits` as standard WCS keywords [[84](#ref-greisen2002)], so Siril,
+Messier object in the field from OpenNGC [[151](#ref-openngc)], north and east, and a scale bar [[152](#ref-astrocore-chart-draw_chart)]. It also labels
+[@astrocore-fieldobjects]:
+
+- **named stars,** from the catalogue of names that the International Astronomical Union approved [@iau-csn];
+- **four nebula lists:** Sharpless's glowing clouds [@sharpless1959], Barnard's dark clouds [@barnard1927], Lynds's dark nebulae
+  [@lynds1962], drawn as circles of their catalogued area, and Abell's planetary nebulae, by their entries in the
+  Strasbourg-ESO catalogue [@acker1992]. A nebula in two lists keeps its better-known name;
+- **asteroids and comets,** down to `finish.chart_moving_mag` (magnitude 16). NASA/JPL's small-body search [@jpl-sb-ident] is asked
+  for the field and for the middle of the captures. It integrates each orbit to that moment, so it also holds for photos
+  that are years old, which today's orbital elements alone wouldn't. They move while the frames are taken, so their marks are
+  approximate, and a picture made from several nights gets none.
+
+A full field takes the most notable first, up to `finish.chart_max_labels`: Messier and named objects, then asteroids and
+comets, named stars, the other NGC and IC objects by size, and the nebula lists by size, dark nebulae last.
+`finish.chart_labels` turns each kind off. The nebula lists come from VizieR and the asteroids from JPL the first time, and
+are kept in `_processed/_calibration` after that; without internet the chart is drawn without them, and the log says so.
+`report.json` lists every labelled object with its place in the picture, type, size and magnitude. The tests put each kind at a known
+place in synthetic pictures, and compare one asteroid's place with JPL Horizons.
+
+The solve is also written into `linear_calibrated.fits` as standard WCS keywords [[84](#ref-greisen2002)], so Siril,
 PixInsight or ASTAP know where it points [[152](#ref-astrocore-chart-draw_chart)]. The stacks get the same keywords from the plate solve that checks their image
 scale, added to `stack.fits` and its XISF copy after they are written, with their pixels unchanged; the
 integration keeps its reference stack's pixel grid, so `combined.fits` and `combined.xisf` carry the reference's

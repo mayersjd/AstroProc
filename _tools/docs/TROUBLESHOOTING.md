@@ -86,6 +86,8 @@ from a star catalogue. Without them, they use the stars' own balance [[6](#ref-a
   also when its plate solve moves a little [[17](#ref-astrocore-gaia-cache)]. The first time, a wide field (a 200 mm
   lens) can take a minute or two.
 - Target planning's sky pictures come from SkyView or hips2fits.
+- A chart's nebula lists come from VizieR and its asteroids and comets from JPL, once each, and are kept. Without them the
+  chart has the NGC, IC and Messier objects and the named stars only, and the log says so. JPL's search can take a minute.
 
 ## How a run ended
 
