@@ -29,13 +29,14 @@ def rich(text: str) -> str:
 
 class TourOverlay(QWidget):
     """The tour over `host` (the main window). `steps` from core.tour; `resolve` finds a step's target;
-    `on_enter(step)` lets the window get ready for a step (switch tab). Emits `finished(how)` with "done",
+    `on_enter(step)` lets the window get ready for a step (switch tab). `sample_ok` ((ok, why)) and `tool_title`
+    may be functions: they are then asked again each time the last step is shown, so a tool set up while the tour
+    is open is offered for the sample (#1256). Emits `finished(how)` with "done",
     "skipped" or "sample" (the last step's Try the sample) once, and removes itself."""
 
     finished = Signal(str)
 
-    def __init__(self, host: QWidget, steps: list, resolve, on_enter=None, sample_ok: tuple[bool, str] = (True, ""),
-                 tool_title: str = ""):
+    def __init__(self, host: QWidget, steps: list, resolve, on_enter=None, sample_ok=(True, ""), tool_title=""):
         super().__init__(host)
         self.host = host
         self.steps = list(steps)
@@ -114,7 +115,7 @@ class TourOverlay(QWidget):
         self.count_lab.setText(f"Step {self.index + 1} of {len(self.steps)}")
         self.title_lab.setFont(scaled_font(rel=1.25, bold=True))
         self.title_lab.setText(step.title)
-        self.text_lab.setText(rich(step.text.replace("{tool}", self.tool_title or "a tool")))
+        self.text_lab.setText(rich(step.text.replace("{tool}", self._tool_title() or "a tool")))
         self._show_docs_link(step)
         ok = self._set_buttons(step, last)
         self.place()
@@ -137,15 +138,23 @@ class TourOverlay(QWidget):
         self.next_btn.setObjectName("" if last else "primary")
         self.sample_btn.setVisible(last and step.key == "finish")
         self.sample_btn.setObjectName("primary" if self.sample_btn.isVisible() else "")
-        ok, why = self.sample_ok
+        ok, why = self.sample_ok() if callable(self.sample_ok) else self.sample_ok
         set_applies(self.sample_btn, ok, why)
         if ok:
             self.sample_btn.setToolTip("Copy the sample library into AstroProc's own folder and run "
-                                       f"{self.tool_title or 'a tool'} on it")
+                                       f"{self._tool_title() or 'a tool'} on it")
         for b in (self.next_btn, self.sample_btn):         # the object name decides its look
             b.style().unpolish(b)
             b.style().polish(b)
         return ok
+
+    def _tool_title(self) -> str:
+        return self.tool_title() if callable(self.tool_title) else self.tool_title
+
+    def refresh(self) -> None:
+        """Show the current step again: the tools changed (a set-up run ended) while the tour is open (#1256)."""
+        if not self._done:
+            self.show_step(self.index)
 
     def next(self) -> None:
         if self.index >= len(self.steps) - 1:
