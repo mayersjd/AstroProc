@@ -1,5 +1,14 @@
 # planetproc changelog
 
+## 1.18.9
+
+- **Fix** ([#1190](https://github.com/mayersjd/AstroProc/issues/1190)): a clean stack a little over the reference's fine contrast is no longer softened. The grain limit took that contrast for grain and cut the sharpening's boost of the finest real detail by up to 64 times the usual noise limit. Now only the measured noise and the grain finer than the telescope resolves are limited, as long as the stack has its own noise image and the disc is at least 60 px. `report.json` marks a fine contrast that isn't limited with `held: false`. **Results change:** finished pictures of clean stacks with much fine detail; run again from `process`, or `planetproc post` on the stack.
+
+## 1.18.8
+
+- **A dark or bias that can't be read is a warning** ([#1188](https://github.com/mayersjd/AstroProc/issues/1188)), and the
+capture is processed without it, as solarproc and lunarproc do. Results are unchanged.
+
 ## 1.18.7
 
 - **Folders in messages are written the same way on every system** ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)): the help, the pauses and the tool's description no longer show Windows' separator (`Cameras\`) on Linux and macOS. Results are unchanged.
