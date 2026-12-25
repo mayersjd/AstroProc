@@ -211,11 +211,15 @@ def _open_capture(rec, result, prog):
 
 def _dark(rec, calibration, cfg, src, cal_dir, result, reused, prog):
     """(master dark, hot-pixel map): the matching dark's, else for raw video a hot-pixel map from
-    the lights themselves; (None, None) when neither."""
+    the lights themselves; (None, None) when neither. A dark that can't be read is a warning."""
     master = hot = None
     mrec, mkind = calib.find_master(rec, calibration, cfg)
     if mrec:
-        master = calib.build_master(mrec, cal_dir, cfg["calibration"]["max_dark_frames"], prog.log)
+        try:
+            master = calib.build_master(mrec, cal_dir, cfg["calibration"]["max_dark_frames"], prog.log)
+        except Exception as e:  # noqa: BLE001
+            result["warnings"].append(f"the {mkind} could not be used: {type(e).__name__}: {e}")
+    if master is not None:
         reused["calibration"] = str(cal_dir)
         if master.shape != (src.height, src.width):
             master = None
@@ -374,7 +378,7 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     measure_noise, estimated = _noise_for_finish(noise, stacked, prog)
     final, prep = post.process(stacked, None if measure_noise is None else measure_noise.copy(),
                                planet_profile(ccfg, planet), ccfg, scale, prog.log, lossy=lossy, planet=planet,
-                               optics=optics)
+                               optics=optics, noise_estimated=estimated is not None)
     if estimated is not None:
         prep["noise_estimate"] = estimated
     result["post"] = prep
@@ -1197,7 +1201,8 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
                        res.get("start_utc"), res.get("duration_s"))
     final, rep = post.process(a, measure_noise, planet_profile(cfg, planet), cfg, scale, prog.log,
                               lossy=bool(lin.get("lossy")), planet=planet,
-                              optics=dict(optics, rgb_shift_before=lin.get("rgb_shift_before")))
+                              optics=dict(optics, rgb_shift_before=lin.get("rgb_shift_before")),
+                              noise_estimated=estimated is not None)
     if (rep.get("dispersion") or {}).get("warning"):
         prog.log(f"  dispersion: {rep['dispersion']['warning']}")
     rep["noise_image"] = noise is not None

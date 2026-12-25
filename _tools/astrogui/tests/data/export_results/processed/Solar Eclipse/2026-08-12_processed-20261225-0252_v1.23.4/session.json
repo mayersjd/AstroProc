@@ -1,0 +1,98 @@
+{
+ "gear": {
+  "format": 1,
+  "tool": "eclipseproc",
+  "choice": null,
+  "confirmed": false,
+  "paused_after": null,
+  "mismatches": [],
+  "groups": {
+   "all frames": {
+    "setup": "Sample eclipse",
+    "how": "camera locked",
+    "focal_mm": 58.1,
+    "pixel_um": 4.3,
+    "expected_scale_arcsec_px": 15.2657,
+    "mirrored": false,
+    "mismatches": [],
+    "scale_pick": null,
+    "mirroring": {
+     "used": false,
+     "from": "measured",
+     "clear": true
+    },
+    "frame_focal": {
+     "all": {
+      "frames": 14,
+      "body": "sun",
+      "drift_pct": 0.63,
+      "arcsec_per_px_median": 15.6321,
+      "focal_median_mm": 56.7,
+      "focal_p5_mm": 56.7,
+      "focal_p95_mm": 57.0
+     }
+    },
+    "implied_focal_mm": [
+     58
+    ]
+   }
+  },
+  "setup": "Sample eclipse",
+  "how": "camera locked",
+  "focal_mm": 58.1,
+  "pixel_um": 4.3,
+  "expected_scale_arcsec_px": 15.2657,
+  "mirrored": false,
+  "scale_pick": null,
+  "mirroring": {
+   "used": false,
+   "from": "measured",
+   "clear": true
+  },
+  "frame_focal": {
+   "all": {
+    "frames": 14,
+    "body": "sun",
+    "drift_pct": 0.63,
+    "arcsec_per_px_median": 15.6321,
+    "focal_median_mm": 56.7,
+    "focal_p5_mm": 56.7,
+    "focal_p95_mm": 57.0
+   }
+  },
+  "implied_focal_mm": [
+   58
+  ]
+ },
+ "site": {
+  "lat": 64.1417,
+  "lon": -21.9266,
+  "h": 75.0,
+  "from": "saved site: Hallgrimskirkja, Reykjavik (the sample eclipse)",
+  "name": "Hallgrimskirkja, Reykjavik (the sample eclipse)",
+  "gps": {
+   "lat": 64.1417,
+   "lon": -21.9266,
+   "h": 75.0,
+   "frames": 10,
+   "of": 12,
+   "distance_km": 1896.4
+  }
+ },
+ "source": "C:\\Users\\Pat\\Pictures\\Astro/Total Eclipse",
+ "name": "Total Eclipse",
+ "date": "2026-08-12",
+ "out": "C:\\Users\\Pat\\Pictures\\Astro/_processed/Solar Eclipse/2026-08-12_processed-20261225-0252_v1.23.4",
+ "kind": "solar",
+ "tool": "eclipseproc",
+ "version": "1.23.4",
+ "updated": "2026-12-25T02:56:52",
+ "reused": {},
+ "stages_run": [
+  "calibrate",
+  "composite",
+  "hdr",
+  "inventory",
+  "timelapse"
+ ]
+}

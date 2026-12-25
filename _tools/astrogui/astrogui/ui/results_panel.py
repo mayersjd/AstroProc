@@ -481,6 +481,12 @@ class ResultsPanel(QWidget):
                          ("Copy path", lambda _c=False, p=pic: copy_path(p, self)),
                          ("Show in folder", lambda _c=False, p=pic: show_in_folder(p, self))):
             m.addAction(text).triggered.connect(fn)
+        from ..core.postexport import can_export
+        if can_export(pic):
+            from .export_dialog import open_export
+            ex = m.addAction("Export for posting…")
+            ex.setToolTip("A JPEG sized for sharing, and a caption written from the run (#1230)")
+            ex.triggered.connect(lambda _c=False, p=pic: open_export(p, self))
         s = self.session_shown()
         if s is None:
             return m
