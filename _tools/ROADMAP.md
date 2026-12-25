@@ -36,6 +36,9 @@ in the section named.
    night (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
    *eclipseproc*).
 
+**2.0.0** is meant to be led by the **finishing view** (*AstroProc*), **GPU stacking** (*Ideas pool*), or both.
+Neither has an issue yet: the finishing view has open questions, and GPU stacking starts with a benchmark.
+
 After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## The whole suite
@@ -58,12 +61,13 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   already lists the options a run used; it should also say which layer each came from, so a result can
   be reproduced. A layer could point to a finish preset (deepskyproc's `preset` command saves them); the
   **finishing view** (see *AstroProc*) is where one would be made by eye.
-- **idea (tier 2, effort M): a library overview.** Which folders have never been processed, which were
+- **a library overview** (#1248). Which folders have never been processed, which were
   last processed by an older tool version (every run is stamped with its version), and a **Process what
-  is new** button that queues them. Reads `_processed` and the catalogues; changes nothing.
-- **idea (tier 2, effort S): disk use by target.** `_processed` only grows, since runs are never
-  overwritten. A view of how much space each target and tool takes, with an option to zip older runs of
-  a target into one archive file. Nothing is ever deleted by the tools.
+  is new** button that queues them. Reads the library and `_processed`; changes nothing.
+- **disk use by target** (#1252). `_processed` only grows, since runs are never
+  overwritten. A view of how much space each target, tool and run takes.
+- **ask (effort S): older runs archived**, after the view above. A zip saves space only when the originals are
+  removed, and the tools never delete anything today.
 - **Later, for finished features:**
   - Optics history: rows for the lucky-imaging tools (the stack's measured blur and seeing per capture)
     and eclipseproc; the session health findings and the capture advice in each row; the drift's
@@ -122,7 +126,7 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## deepskyproc
 
-- **idea (tier 2, effort M): result diagnostics, "why does my image look like this?"** (also cometproc).
+- **result diagnostics, "why does my image look like this?"** (#1249, also cometproc).
   Rules over the finish report and the linear image: black point clipped, a gradient left, banding left,
   a colour cast in the sky, bloated stars. Each finding names the `finish.*` setting to change and offers
   a finish-only re-run. Same findings format as the session health report.
@@ -165,9 +169,9 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   a survey image of the same field (hips2fits, which astroplan already uses), so an extended nebula
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with
   its MARS survey data. Optional and cached; offline, the polynomial fit stays.
-- **idea (tier 2, effort M): a noise map steering the noise reduction.** Two half-stacks give a noise
-  map of the result (planetproc already does this); the finish then removes noise only where the signal
-  is weak, after the stretch and local contrast have changed it. Today the finish follows the sky's noise
+- **a noise map steering the noise reduction** (#1250). A prototype comes first, and the item is dropped if
+  its gain can't be seen. Two half-stacks give a noise map of the result (planetproc already does this);
+  the finish then removes noise only where the signal is weak, after the stretch and local contrast have changed it. Today the finish follows the sky's noise
   in coarse blocks, for the noisier edges, and not the noise of each part of the target. This is what
   StarTools' Tracking does, without tracking every edit. Results change; compare with a fixed-strength run
   on the synthetic nights.
@@ -287,7 +291,7 @@ captures only so far.
   plate-solved stacks with the Gaia zero point, logged per site: a Bortle class without a
   light-pollution map. (c) The expected star size for a night from the optics history against the
   forecast.
-- **idea (tier 2, effort S-M): highlights calendar.** A look ahead of 30 to 60 days (`astroplan
+- **a highlights calendar** (#1251). A look ahead of 30 to 60 days (`astroplan
   highlights`, a view in the Planner tab): close pairs of the Moon and planets, oppositions, greatest
   elongations, bright comets, meteor peaks, each with "Plan this". Satellite passes need orbital
   elements from CelesTrak: optional, later.
@@ -325,6 +329,7 @@ captures only so far.
   full-resolution finish into a new stamped folder, the original untouched. **ask:** which edits first,
   whether the preview must be exact, and whether it starts with deep-sky only. For planets the same view
   could hold RegiStax-style wavelet layer sliders over a stack.
+- **a red night mode** (#1253) for the window, for using the Planner at the telescope.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; a light theme; a
   search across all documents in the help.
@@ -351,7 +356,6 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
 
 **Small (effort S)**
 
-- **idea (tier 2, effort S): a red night mode** for the window, for using the Planner at the telescope.
 - **idea (tier 2, effort S): printable shooting plans**, the eclipse and target plans as a one-page checklist or PDF.
 
 **Medium (effort M)**
