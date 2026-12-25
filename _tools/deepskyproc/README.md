@@ -257,10 +257,13 @@ After stacking, three reports sit beside `manifest.csv`. They change no result [
 
 - **Session health** tells the night as a timeline: cloud or haze, trailing, soft stars, a brightening
   sky, cooling optics, focus drift, gaps, and drift without dithering. It also says how often to refocus,
-  or that the stars grew at one moment, after which the focus was worth a check.
+  or that the stars grew at one moment, after which the focus was worth a check. Stars that grew or dimmed
+  only because the target sank are put down to the thicker air, not to the focus or cloud.
 - **Capture advice** says which sub length would lift the sky well above the camera's read noise,
   whether and how far to dither, and whether the stars are under- or oversampled, or soft (focus, tracking,
-  tilt).
+  tilt). It also says how high the target stood, and when that night, or in which month, it stands higher.
+  This needs your observing site (AstroProc's Site tab), the camera's clock set to the site's time zone, and
+  a target folder named after a catalogued object, such as `M42`, or a plate-solved stack.
 - **Optics history** adds one row per light group and night to
   `_processed/_calibration/optics_history.csv`, and flags a setup whose stars have grown, turned less
   round or become fewer since its earlier nights. AstroProc's Results tab draws it.

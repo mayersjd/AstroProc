@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+
+- The code that brings catalogue positions to the date moved to astrocore, where the other tools use it too (#1287). Results are unchanged. Needs astrocore 1.56.
+
 ## 1.5.0
 
 - `frame --filter NAME`, and the Planner tab's Framing view, show what a filter does to a deep-sky target's colours: the

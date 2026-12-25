@@ -2,6 +2,11 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.50.1
+
+- **Fix** ([#1348](https://github.com/mayersjd/AstroProc/issues/1348)): a bug report keeps its version numbers. One that
+starts like your site's latitude or longitude, such as 1.50.0 for 1.5, lost that part.
+
 ## 1.50.0
 
 - Results made from the sample library say that they are synthetic: the Results tab marks its runs and tiles

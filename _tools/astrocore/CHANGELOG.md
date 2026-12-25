@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.56.0
+
+- **The capture advice and the session health report know how high the target stood** (#1287): `targetheight` works out the target's height for each frame from the site, the camera's clock and the target's place. `advisor` says when a target was shot low and when, that night or in another month, it stands higher. `health` keeps stars that grew or dimmed because the target sank apart from cloud, cooling and a drifting focus, and the refocus interval leaves that part out. Results are unchanged.
+- **The optics history reads a site's time zone written as a fixed offset** (#1352), such as `UTC-5`; it took the computer's zone instead. **Results change:** the target's height and the Moon's numbers in new rows of `optics_history.csv` for such a site. Every new row's height also moves by up to 0.4°, because the catalogue's positions are now brought to the date. Run the stack stage again (locate for a comet) to replace a night's row.
+- **The optics history reads a FITS file's time as UTC** (#1353) unless the file gives a local time; it took it for the site's local time. **Results change:** the target's height and the Moon's numbers in new rows of `optics_history.csv` for FITS nights. Run the stack stage again (locate for a comet) to replace a night's row.
+- **The optics history keeps the targets' heights out of the log** (#1355), which goes into bug reports; they stay in the night's `optics_history.md`. Results are unchanged.
+
 ## 1.55.0
 
 - The settings gain `integrate.brightness_by_colour` (default on), used by deepskyproc. `stars.matched_flux` gives the
