@@ -33,8 +33,8 @@ from ..core.jobs import Job
 from ..core.live import LiveClient, interactive
 from ..core.paths import app_dir
 from . import look
-from .common import (STATUS_COLOUR, ElidedLabel, EmptyOverlay, FlowLayout, adjustable_columns, empty_state, muted, open_path, relax_combo,
-                     scaled_font, set_applies)
+from .common import (STATUS_COLOUR, ElidedLabel, EmptyOverlay, FlowLayout, WordCompleter, WrapLabel, adjustable_columns, empty_state,
+                     muted, open_path, relax_combo, scaled_font, set_applies)
 
 PROTOCOL = "astroplan/1"
 NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later) in the tools folder. "
@@ -43,6 +43,8 @@ NEEDS_SITE = (0, 1, 2)                      # the views (What's up, Target, Ecli
 NO_SITE = "Needs your site: set it in the Site tab. (Framing works without one for a fixed target.)"
 SLIDER_OFF = "Tick At one time to move through the night."
 BEST_ANGLE = "Use the best angle"                     # the Framing button; the best one needs the fewest panels
+NO_FILTER = "None"                                    # the Framing view's filter list
+PICK_FILTER = "Pick a filter on the left to see what it does to the target's colours"
 SITE_AUTO = "Site: Auto (your usual site)"           # as the Run tab says it
 NO_ECLIPSES = "No eclipses in this time. Look further ahead (Look ahead, on the left)."
 KIND_LABELS = [("planet", "Planets"), ("moon", "Moon"), ("deep sky", "Deep sky"), ("comet", "Comets"),
@@ -583,6 +585,16 @@ class PlannerPanel(QWidget):
             self.f_survey.addItem(label, key)
         self.f_survey.currentIndexChanged.connect(self._frame_changed)
         form.addRow("Sky image:", self.f_survey)
+        self.f_filter = relax_combo(QComboBox(), 14)     # nor do the filters' names
+        self.f_filter.setEditable(True)
+        self.f_filter.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.f_filter.setToolTip("Also show what a filter does to the target's colours: yours first, then the built-in "
+                                 "list. Type any words of its name.")
+        self.f_filter.lineEdit().setPlaceholderText(NO_FILTER)
+        self.f_filter.activated.connect(self._filter_chosen)
+        self.f_filter.lineEdit().editingFinished.connect(self._filter_chosen)
+        self._filter_shown = ""
+        form.addRow("Filter:", self.f_filter)
         go = QPushButton("Frame")
         go.clicked.connect(self._request_frame)
         self.f_go = go
@@ -625,6 +637,13 @@ class PlannerPanel(QWidget):
 
         self.f_all = ImageView("Every setup's field over the sky appears here")
         self.f_camera = ImageView("The chosen setup as its camera sees it appears here")
+        self.f_filtered = ImageView(PICK_FILTER)
+        self.f_filter_words = WrapLabel("")
+        self.f_filter_words.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        filtered = QWidget()
+        fv = QVBoxLayout(filtered)
+        fv.addWidget(self.f_filtered, 1)
+        fv.addWidget(self.f_filter_words)
         self.f_text = QPlainTextEdit()
         self.f_text.setReadOnly(True)
         self.f_text.setFont(scaled_font(mono=True, rel=0.9))      # the base size, as the run log
@@ -632,8 +651,10 @@ class PlannerPanel(QWidget):
         pics = QTabWidget()
         pics.addTab(self.f_all, "All setups")
         pics.addTab(self.f_camera, "As the camera sees it")
+        pics.addTab(filtered, "With a filter")
         pics.addTab(self.f_text, "Details")
         pics.addTab(self.f_panels_table, "Panels")
+        self.f_pics, self.f_filter_page = pics, filtered
         # the controls and the pictures share the window; the handle between them moves (the pictures take the rest)
         split = QSplitter(Qt.Orientation.Horizontal)
         # the controls scroll on their own: with many setups the readouts and warnings under them are taller than the
@@ -898,12 +919,43 @@ class PlannerPanel(QWidget):
             gear = [setup] + [g for g in (gear or [a.text() for a in self.gear_actions]) if g != setup]
         self._send("frame", "frame", target=name, night=self._night_iso(), gear=gear,
                    angle=self.f_angle_box.value(), panels=self._panels(),
-                   overlap=self.f_overlap.value(), survey=self.f_survey.currentData(),
+                   overlap=self.f_overlap.value(), survey=self.f_survey.currentData(), filter=self._filter(),
                    offline=self.offline.isChecked())
 
     def _panels(self) -> str:
         """The mosaic as the tool takes it ("2x1"); the list shows "2 × 1"."""
         return self.f_panels.currentText().replace("×", "x").replace(" ", "").strip() or "1x1"
+
+    def _filter(self) -> str:
+        """The filter chosen for the framing; "" for none, or for text that is no filter's name."""
+        text = self.f_filter.currentText().strip()
+        return text if self.f_filter.findText(text, Qt.MatchFlag.MatchFixedString) > 0 else ""
+
+    def _filter_chosen(self, *_a) -> None:
+        """A filter was picked, or taken away: frame again and show its picture."""
+        name = self._filter()
+        if name == self._filter_shown:
+            return
+        self._filter_shown = name
+        if name:
+            self.f_pics.setCurrentWidget(self.f_filter_page)
+        self._frame_changed()
+
+    def _fill_filters(self, res: dict) -> None:
+        """The planner's filters: none, yours, then the built-in list's. An older astroplan sends none."""
+        names = [f["name"] for f in res.get("filters") or []]
+        mine = sum(1 for f in res.get("filters") or [] if f.get("mine"))
+        cur = self._filter() or str((res.get("frame") or {}).get("filter") or "")
+        self.f_filter.blockSignals(True)
+        self.f_filter.clear()
+        self.f_filter.addItems([NO_FILTER, *names])
+        if 0 < mine < len(names):
+            self.f_filter.insertSeparator(1 + mine)
+        self.f_filter.setCompleter(WordCompleter(names, self.f_filter))
+        self.f_filter.setCurrentIndex(max(0, self.f_filter.findText(cur)) if cur else 0)
+        self.f_filter.blockSignals(False)
+        self._filter_shown = self._filter()
+        set_applies(self.f_filter, bool(names), "This astroplan is too old to preview a filter.")
 
     def _frame_busy(self, on: bool) -> None:
         """Show (or hide) the moving bar under Frame, and grey the button while a framing is made."""
@@ -1069,6 +1121,7 @@ class PlannerPanel(QWidget):
         i = self.f_setup.findData(cur)
         self.f_setup.setCurrentIndex(max(i, 0))
         self.f_setup.blockSignals(False)
+        self._fill_filters(res)
 
     def _fill_frame(self, fr: dict) -> None:
         """The framing's angle and overlap from the planner's settings, without re-planning."""
@@ -1245,6 +1298,9 @@ class PlannerPanel(QWidget):
         imgs = res.get("images") or {}
         self.f_all.show_file(imgs.get("framing"))
         self.f_camera.show_file(self._chosen(res, "camera_view"))
+        seen = res.get("filter") or {}
+        self.f_filtered.show_file(seen.get("picture"))
+        self.f_filter_words.setText("\n".join(seen.get("text") or []))
         self.f_text.setPlainText(res.get("text", ""))
         _fill(self.f_panels_table, [[str(p["panel"]), str(p["row"]), str(p["col"]), p["ra_hms"], p["dec_dms"]]
                                     for p in res.get("panels") or []])
@@ -1370,7 +1426,7 @@ class PlannerPanel(QWidget):
         fgear = ([setup] + [g for g in gear if g != setup]) if setup else gear
         opts = {"--target": [name], "--start": night, "--gear": fgear, "--angle": str(self.f_angle_box.value()),
                 "--panels": self._panels(), "--overlap": str(self.f_overlap.value()),
-                "--survey": self.f_survey.currentData(), "--offline": True if self.offline.isChecked() else None}
+                "--survey": self.f_survey.currentData(), "--filter": self._filter() or None, "--offline": True if self.offline.isChecked() else None}
         return opts, f"Frame {name}"
 
     @staticmethod

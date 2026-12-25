@@ -12,7 +12,7 @@ Requests:           {"id": 7, "op": "...", ...}      answers: {"id": 7, "ok": tr
                                  what's up (sky.json's content + "text" + "images")
   plan      target, start, days, gear, set
                                  one target's nights (plan.json's content + "text" + "images")
-  frame     target, night, time, gear (first = the chosen setup), angle, panels, overlap, survey, offline
+  frame     target, night, time, gear (first = the chosen setup), angle, panels, overlap, survey, filter, offline
                                  framing over a colour sky image (frame.json's content + "text" + "images")
   eclipses  start, months        eclipses for the site (with "text" lines)
   names     query, limit         target names starting with / containing the text (for completion)
@@ -142,6 +142,7 @@ class Server:
     # ------------------------------------------------------------------ operations
     def op_hello(self, req, rep) -> dict:
         from . import catalogs as C
+        from . import filterview as FV
         from . import gear as G
         from .config import SKY_KINDS
         s = self.base_settings
@@ -154,9 +155,10 @@ class Server:
                 "gear": gear, "gear_error": gear_error,
                 "gear_use": list(s["gear"]["use"]),
                 "gear_source": G.shared_gear(s)[1],
+                "filters": FV.names(G.shared_gear(s)[0]),
                 "kinds": SKY_KINDS, "sky": s["sky"],
                 "plan": {k: s["plan"][k] for k in ("days", "min_altitude_deg", "targets")},
-                "frame": {k: s["frame"][k] for k in ("angle_deg", "overlap_pct", "panels", "survey")},
+                "frame": {k: s["frame"][k] for k in ("angle_deg", "overlap_pct", "panels", "survey", "filter")},
                 "lists": {k: {"count": v["count"], "age_h": v["age_h"]} for k, v in st.items()}}
 
     def op_sky(self, req, rep) -> dict:
@@ -203,7 +205,8 @@ class Server:
         from .cli import _tonight
         from .framing import run_frame
         sets = dict(req.get("set") or {})
-        for key, name in (("angle", "angle_deg"), ("panels", "panels"), ("overlap", "overlap_pct"), ("survey", "survey")):
+        for key, name in (("angle", "angle_deg"), ("panels", "panels"), ("overlap", "overlap_pct"), ("survey", "survey"),
+                          ("filter", "filter")):
             if req.get(key) is not None:
                 sets[f"frame.{name}"] = req[key]
         s = self.settings(dict(req, set=sets))

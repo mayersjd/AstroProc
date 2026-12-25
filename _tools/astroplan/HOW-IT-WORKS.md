@@ -188,6 +188,38 @@ angle, and the Moon's map facing us and lit from the Sun's side [[43](#ref-astro
 to lay out. A survey image shows what the camera will see, with the right stars; an alternative such as a
 plain star chart shows positions but not how faint nebulosity fills the frame.
 
+## A filter's effect on the colours
+
+**The method.** A filter works on the spectrum, but a camera and a sky survey record only three colours. So the
+planner takes the target's light from its type, and adds up that light times the filter's curve times the camera's
+sensitivity, wavelength by wavelength, with and without the filter [[44](#ref-astroplan-filterview)]. The ratio, for red, green
+and blue each, is the change shown.
+
+- **Nebulae that glow** (emission and planetary nebulae, supernova remnants) shine in lines. Their strengths are
+  those of the whole Orion Nebula as observed [[45](#ref-sanchez2007)].
+- **Everything else** in the deep sky shines by starlight, taken as a black body at the Sun's 5772 K [[46](#ref-prsa2016)].
+- **Stars in a nebula's field** get starlight's change. They are told from the nebula by an opening by
+  reconstruction, which removes what is narrow and gives wide shapes back whole [[47](#ref-vincent1993)]. A target as small as
+  a star, such as a planetary nebula, is left out of that.
+- **The sky's glow** is taken as starlight too, which is what the Moon and, roughly, white lamps give.
+
+Both halves are drawn as if exposed until the target is equally bright, with the sky as neutral grey. So a filter that
+helps shows a darker sky. The colours are as the camera records them, before any colour balance.
+
+**How far to trust it.** The curve and what it passes at each line are as exact as the filter's data. The picture is an
+estimate. The tests compare it with nebulae whose O III, N II and S II lines run from weak to strong, and with stars
+from 3500 to 10,000 K [[48](#ref-astroplan-test_filterview)]. For light-pollution filters, the share kept of a nebula's red is
+within 0.02, of its green within 0.04 and of its blue within 0.15, and for starlight all three are within 0.08. For
+dual-band filters it is up to 0.32 off in a nebula's blue, because that depends on how strong its O III is. A galaxy's
+red knots, a comet's gas and a filter without a curve are beyond it: the first is said in words, and the others get
+no picture.
+
+**Why.** The question is which filter suits a target, and the answer depends on the kind of light: a narrow filter
+that lifts a nebula out of the sky dims a galaxy as much as the sky. Showing it on the target itself says that at
+a glance. The main alternative is a table of filters by target type, which hides the camera and the size of the
+effect. Real spectra for each point of the sky would give a truer picture, but there is no such survey to download
+for every target. Changing the survey picture's three colours by a fixed tint would look alike but ignore the light.
+
 ## References
 
 1. <a id="ref-astroplan-orbits"></a>Code: [`astroplan/orbits.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/orbits.py).
@@ -233,3 +265,8 @@ plain star chart shows positions but not how faint nebulosity fills the frame.
 41. <a id="ref-astroplan-framing-panels"></a>Code: [`astroplan/framing.py, panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L118), [`astroplan/framing.py, auto_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L86) and [`astroplan/framing.py, best_angle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L105).
 42. <a id="ref-astroplan-discs"></a>Code: [`astroplan/discs.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/discs.py).
 43. <a id="ref-astroplan-test_frame-test_rotation_and_panels"></a>Tests: [`astroplan/tests/test_frame.py, test_rotation_and_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L60); [`astroplan/tests/test_frame.py, test_moon_map_faces_us_and_is_lit_toward_the_sun`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L267).
+44. <a id="ref-astroplan-filterview"></a>Code: [`astroplan/filterview.py, study`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L96) and [`recolour`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/astroplan/filterview.py#L200); the sum over the wavelengths, [`astrocore/curves.py, recorded`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astrocore/astrocore/curves.py#L184).
+45. <a id="ref-sanchez2007"></a>S. F. Sánchez, N. Cardiel, M. A. W. Verheijen, D. Martín-Gordón, J. M. Vilchez and J. Alves (2007), "PPAK integral field spectroscopy survey of the Orion nebula", *Astronomy & Astrophysics* 465, 207-217, [doi:10.1051/0004-6361:20066620](https://doi.org/10.1051/0004-6361:20066620). tables 1 and 3.
+46. <a id="ref-prsa2016"></a>A. Prša, P. Harmanec, G. Torres and E. Mamajek (2016), "Nominal values for selected solar and planetary quantities: IAU 2015 Resolution B3", *The Astronomical Journal* 152, 41, [doi:10.3847/0004-6256/152/2/41](https://doi.org/10.3847/0004-6256/152/2/41).
+47. <a id="ref-vincent1993"></a>L. Vincent (1993), "Morphological grayscale reconstruction in image analysis: applications and efficient algorithms", *IEEE Transactions on Image Processing* 2, 176-201, [doi:10.1109/83.217222](https://doi.org/10.1109/83.217222).
+48. <a id="ref-astroplan-test_filterview"></a>Tests: [`astroplan/tests/test_filterview.py, test_a_light_pollution_filters_change_is_close_for_any_nebula_and_star`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L44), [`test_a_dual_band_filters_change_is_rougher`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L52) and [`test_the_picture_changes_as_the_spectra_say`](https://github.com/mayersjd/AstroProc/blob/d991fc48ba33c7146a52bca24b7aded617377141/_tools/astroplan/tests/test_filterview.py#L69).

@@ -14,6 +14,7 @@ For one target on one night (and, for a moving target, at one time):
 * for each setup a picture as the camera would see it (the frame upright), and readouts: the field,
   the image scale, the sampling against the seeing, the target's size in pixels, and a warning when
   it is too small (or too big) for the frame;
+* with a filter named (`frame.filter`), what it does to the target's colours (astroplan.filterview);
 * the mosaic's panel centres in mosaic.csv.
 
 The geometry is on the tangent plane about the target (the projection both the sensor and the
@@ -28,6 +29,7 @@ import re
 from pathlib import Path
 
 from . import discs as DS
+from . import filterview as FV
 from . import gear as G
 from . import sky
 from . import targets as T
@@ -365,16 +367,16 @@ def _nice_bar(half_deg: float) -> float:
     return 1 / 60
 
 
-def camera_view(path: Path, img_info, s: G.Setup, angle: float, cols: int, rows: int, overlap: float,
-                tgt: T.Target, night: dict, title: str, max_px: int = 900) -> str | None:
-    """The frame (or the whole mosaic) as the camera sees it: upright, cropped to the sensor's shape."""
-    from PIL import Image, ImageDraw
-    lk = DS.look(tgt, night)
+def _camera_crop(img_info, s: G.Setup, angle: float, cols: int, rows: int, overlap: float, dark: bool = False,
+                 max_px: int = 900) -> tuple | None:
+    """The sky image turned upright for the camera and cropped to the frame (or the whole mosaic), and its pixels
+    per radian; None when there is no image (or a dark sky, when asked for) or it doesn't cover the frame."""
+    from PIL import Image
     hw, hh = half_field(s)
     W = 2 * hw * (cols - (cols - 1) * overlap)
     H = 2 * hh * (rows - (rows - 1) * overlap)
     if img_info is None:
-        if lk is None:
+        if not dark:
             return None
         n = 1200                                             # no sky image: the body on a dark sky
         src = Image.new("RGB", (n, n), (8, 10, 18))
@@ -392,13 +394,25 @@ def camera_view(path: Path, img_info, s: G.Setup, angle: float, cols: int, rows:
     crop = up.crop(tuple(round(v) for v in box))
     scale = min(1.0, max_px / max(crop.size)) if max(crop.size) > max_px else max(1.0, 500 / max(crop.size))
     crop = crop.resize((max(1, round(crop.size[0] * scale)), max(1, round(crop.size[1] * scale))), Image.LANCZOS)
+    return crop, k * scale
+
+
+def camera_view(path: Path, img_info, s: G.Setup, angle: float, cols: int, rows: int, overlap: float,
+                tgt: T.Target, night: dict, title: str, max_px: int = 900) -> str | None:
+    """The frame (or the whole mosaic) as the camera sees it: upright, cropped to the sensor's shape."""
+    from PIL import ImageDraw
+    lk = DS.look(tgt, night)
+    hw, hh = half_field(s)
+    got = _camera_crop(img_info, s, angle, cols, rows, overlap, lk is not None, max_px)
+    if got is None:
+        return None
+    crop, kk = got
     r_body = None
     if lk is not None:
-        crop, r_body = DS.draw(crop, crop.size[0] / 2, crop.size[1] / 2, k * scale, lk, angle)
+        crop, r_body = DS.draw(crop, crop.size[0] / 2, crop.size[1] / 2, kk, lk, angle)
         crop = DS.finder(crop, crop.size[0] / 2, crop.size[1] / 2, r_body, lk)
     d = ImageDraw.Draw(crop, "RGBA")
     if cols * rows > 1:
-        kk = k * scale
         sx, sy = 2 * hw * (1 - overlap) * kk, 2 * hh * (1 - overlap) * kk
         for j in range(rows):
             for i in range(cols):
@@ -523,11 +537,22 @@ def _camera_views(out: Path, entries: list[dict], img, half: float, sky_get, tgt
             own, _more = sky_get(2 * math.degrees(math.atan(own_half)))
             if own is None:
                 own = img
+        e["sky"] = own
         p = camera_view(out / f"camera_{_safe(s.name)}.png", own, s, angle, e["cols"], e["rows"], overlap, tgt, n, title)
         if p:
             views[s.name] = p
             made.append(p)
     return views, made
+
+
+def _filter_view(out: Path, name: str, e: dict, tgt: T.Target, angle: float, overlap: float) -> dict:
+    """What the filter does to the target in the chosen setup's frame (filter.png and the study)."""
+    s = e["setup"]
+    gear, _where = G.shared_gear()
+    camera = next((c for c in (gear or {}).get("cameras", []) if c.get("name") == s.camera), {"name": s.camera})
+    got = _camera_crop(e.get("sky"), s, angle, e["cols"], e["rows"], overlap)
+    return FV.view(out / "filter.png", name, gear, camera, tgt, got[0] if got else None,
+                   _credit_line(e.get("sky"), None), got[1] if got else 0.0)
 
 
 def _setup_lines(entries: list[dict], chosen: int, ext, angle: float, overlap: float) -> list[str]:
@@ -552,8 +577,9 @@ def _setup_lines(entries: list[dict], chosen: int, ext, angle: float, overlap: f
 
 
 def _frame_lines(title: str, tgt: T.Target, n: dict, angle: float, overlap: float, img, notes: list, entries: list,
-                 chosen: int, ext, warnings: list[str]) -> list[str]:
-    """frame.txt: the target and framing, each setup, the warnings, the chosen mosaic's panels and the look."""
+                 chosen: int, ext, warnings: list[str], seen: dict | None = None) -> list[str]:
+    """frame.txt: the target and framing, each setup, the warnings, the filter, the chosen mosaic's panels and the
+    look."""
     from astrocore import skyimage
     best = entries[chosen]
     mosaic = best["panels"]
@@ -564,6 +590,9 @@ def _frame_lines(title: str, tgt: T.Target, n: dict, angle: float, overlap: floa
     lines += _setup_lines(entries, chosen, ext, angle, overlap)
     if warnings:
         lines += ["", "Warnings:"] + [f"  - {w}" for w in warnings]
+    if seen:
+        lines += ["", f"With a filter, in {best['setup'].name}" + (" (filter.png):" if seen["picture"] else ":")]
+        lines += [f"  {x}" for x in seen["text"]]
     if len(mosaic) > 1:
         lines += ["", f"Panels of {best['setup'].name} (mosaic.csv):"]
         for p in mosaic:
@@ -578,15 +607,15 @@ def _frame_lines(title: str, tgt: T.Target, n: dict, angle: float, overlap: floa
 
 
 def _frame_json(tgt: T.Target, title: str, n: dict, angle: float, overlap: float, img, notes: list,
-                warnings: list[str], entries: list[dict], best: dict, views: dict) -> dict:
-    """frame.json's content."""
+                warnings: list[str], entries: list[dict], best: dict, views: dict, seen: dict | None = None) -> dict:
+    """frame.json's content; "filter" only when one was asked for."""
     return {"target": tgt.to_dict(), "title": title, "when": n["when"], "ra": n["ra"], "dec": n["dec"],
             "angle_deg": angle, "overlap_pct": overlap * 100, "chosen": best["setup"].name,
             "sky_image": img.to_dict() if img else None, "notes": notes, "warnings": warnings,
             "setups": [dict(e["setup"].to_dict(), fit=e["fit"], why=e["why"], lines=e["lines"], cols=e["cols"],
                             rows=e["rows"], camera_view=views.get(e["setup"].name),
                             best_angle=e.get("best_angle")) for e in entries],
-            "panels": [_panel_row(p, n) for p in best["panels"]]}
+            "panels": [_panel_row(p, n) for p in best["panels"]], **({"filter": seen} if seen else {})}
 
 
 def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, out: Path, rep, lib: Path,
@@ -600,6 +629,12 @@ def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, o
     want = parse_panels(fs["panels"])
     seeing = float(settings["plan"]["seeing_arcsec"])
     cache_hz = lib / "_calibration" / "astroplan" / "horizons"
+    want_filter = str(fs.get("filter") or "").strip()
+    if want_filter:
+        try:
+            FV.check(want_filter, G.shared_gear()[0])
+        except ValueError as e:
+            return {"status": "bad_setup", "error": str(e)}
     n, err = position(tgt, day, at, settings, rep, cache_hz, lib, fetch)
     if n is None:
         return {"status": "ephemeris_failed", "error": err}
@@ -634,12 +669,15 @@ def run_frame(tgt: T.Target, day: dt.date, at: dt.time | None, settings: dict, o
                        bool(fs["labels"]))]
     views, made = _camera_views(out, entries, img, half, sky_get, tgt, n, angle, overlap, title)
     images += made
+    seen = _filter_view(out, want_filter, best, tgt, angle, overlap) if want_filter else None
+    if seen and seen["picture"]:
+        images.append(seen["picture"])
     _write_mosaic_csv(out / "mosaic.csv", best, n, angle, overlap)
-    lines = _frame_lines(title, tgt, n, angle, overlap, img, notes, entries, chosen, ext, warnings)
+    lines = _frame_lines(title, tgt, n, angle, overlap, img, notes, entries, chosen, ext, warnings, seen)
     (out / "frame.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     for w in warnings:
         rep.warning(w)
-    res = _frame_json(tgt, title, n, angle, overlap, img, notes, warnings, entries, best, views)
+    res = _frame_json(tgt, title, n, angle, overlap, img, notes, warnings, entries, best, views, seen)
     write_json(out / "frame.json", res)
     return {"status": "ok", "result": res, "text": lines,
             "outputs": {"text": str(out / "frame.txt"), "json": str(out / "frame.json"),

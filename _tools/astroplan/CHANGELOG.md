@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0
+
+- `frame --filter NAME`, and the Planner tab's Framing view, show what a filter does to a deep-sky target's colours: the
+sky picture without and with it (approximate), over the filter's light curve, the camera's colours and the lines of
+nebulae and street lamps. In words: what it keeps and dims, how much longer an exposure can get, and how much better
+the target stands out. Framings without a filter are as before. Results are unchanged.
+
 ## 1.4.1
 
 - **Folders in messages are written the same way on every system** ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)): the help, the pauses and the tool's description no longer show Windows' separator (`Cameras\`) on Linux and macOS. Results are unchanged.

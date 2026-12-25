@@ -525,7 +525,11 @@ What each tool reports in `info`, checked against the tools themselves (`python 
 
 - **`list` and `--only`:** every processing tool offers them, with `info.choose`; the ids are described
   under *Choosing what to process*.
-- **Live view:** astroplan's `serve` (`info.interactive`, protocol `astroplan/1`).
+- **Live view:** astroplan's `serve` (`info.interactive`, protocol `astroplan/1`). Its `hello` lists the `filters` to
+  preview (`name`, and `mine` for the gear file's), and its `frame` takes one as `filter`, as the command takes
+  `--filter NAME`. `frame.json` then has `filter`: what it passes at the lines (`lines`, `lamps`), the shares the
+  camera's colours keep (`nebula_rgb`, `starlight_rgb`), those of all three together (`nebula`, `sky`), the `text`,
+  and the `picture` (null when the filter's curve isn't known).
 - **Extra events:** planetproc, solarproc and lunarproc send `capture_done`. Its statuses include `ok`,
   `failed`, `no_target`, `gear_check` (held by the gear check) and, for solarproc and lunarproc,
   `handoff` (a capture taken during an eclipse, left to eclipseproc).

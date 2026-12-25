@@ -7,9 +7,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QSize, QSortFilterProxyModel, QStringListModel, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QPalette, QWheelEvent
-from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QCompleter, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QLayout, QMessageBox, QScrollArea, QSizePolicy, QSlider,
                                QTabWidget, QVBoxLayout, QWidget, QWidgetItem)
 
@@ -1015,3 +1015,33 @@ class ScrollTabs(QTabWidget):
 
     def indexOf(self, panel):
         return super().indexOf(self._outer_of(panel))
+
+
+class _Words(QSortFilterProxyModel):
+    """The names that hold every word typed, in any order."""
+    words: tuple[str, ...] = ()
+
+    def look_for(self, text: str) -> None:
+        self.words = tuple(text.casefold().split())
+        self.invalidate()
+
+    def filterAcceptsRow(self, row, parent):                    # Qt's name
+        name = self.sourceModel().data(self.sourceModel().index(row, 0, parent)).casefold()
+        return all(w in name for w in self.words)
+
+
+class WordCompleter(QCompleter):
+    """Suggestions for a long list: "astronomik clip" finds "Astronomik CLS Canon EOS clip". Qt's own search takes
+    what is typed as one piece of text. The Add button already looks for words (gear.find)."""
+
+    def __init__(self, names: list[str], parent):
+        super().__init__(parent)
+        self.found = _Words(self)
+        self.found.setSourceModel(QStringListModel(names, self))
+        self.setModel(self.found)
+        self.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.setMaxVisibleItems(20)
+
+    def splitPath(self, path):                                  # Qt's name: it asks this what to look for
+        self.found.look_for(path)
+        return [""]
