@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.47.0
+
+- A desktop notice when a run finishes, pauses for review or fails while AstroProc isn't in front: one at the end of a queue that runs by itself, always one for a pause or a failure; it names the tool and the target, never a folder's path, and clicking it brings AstroProc forward. A setting in AstroProc settings turns it off. The Queue shows how long each running and queued run should take, from earlier whole runs of the same tool allowing for the input's size, and when the queue should end (#1228).
+
+Results are unchanged.
+
 ## 1.46.6
 
 - The window shows a tool's text about folders as the tool writes it, now that the tools write it for every system ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)).
