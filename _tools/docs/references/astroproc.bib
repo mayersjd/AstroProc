@@ -191,6 +191,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-colourprofile,
+  text = {Code: [`astrocore/colourprofile.py`](pin:astrocore/colourprofile.py#embed), with the profiles made by [`dev/make_srgb_icc.py`](pin:dev/make_srgb_icc.py#srgb) from the sRGB standard (IEC 61966-2-1). Test: [`astrocore/tests/test_colourprofile.py`](pin:astrocore/tests/test_colourprofile.py#test_render_pictures_carry_it).},
+  commit = {23899856fa05afaf1e0832f04559354c3f058389},
+}
+
 @misc{astrocore-dark-choice,
   text = {Code: [`astrocore/calib_library.py, nearest_dark_for_scaling`](pin:astrocore/calib_library.py#nearest_dark_for_scaling) and [`scaled_noise`](pin:astrocore/calib_library.py#scaled_noise). Tests: [`astrocore/tests/test_dark_choice.py, test_short_session_darks_lose_to_a_quiet_library_set`](pin:astrocore/tests/test_dark_choice.py#test_short_session_darks_lose_to_a_quiet_library_set), [`test_tonights_own_darks_win_when_quiet_enough`](pin:astrocore/tests/test_dark_choice.py#test_tonights_own_darks_win_when_quiet_enough), [`test_a_dark_that_does_more_harm_than_good_is_not_used`](pin:astrocore/tests/test_dark_choice.py#test_a_dark_that_does_more_harm_than_good_is_not_used) and [`test_scaled_noise`](pin:astrocore/tests/test_dark_choice.py#test_scaled_noise).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
