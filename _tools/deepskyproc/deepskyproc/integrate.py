@@ -675,6 +675,7 @@ def run_integrate(comb, out: Path, settings: dict, reporter=None, library: Path 
                "results": [{k: v for k, v in r.items() if k != "images"} for r in results],
                "images": [i for r in results for i in r.get("images", [])], "notes": notes}
     if across is not None:
+        summary["images"] += across.pop("images", [])
         summary["across_optics"] = across
     write_json(out / "integrate.json", summary)
     return clean(summary)

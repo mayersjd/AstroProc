@@ -16,8 +16,20 @@ how the others sit on the widest field, its base:
    shape. Per colour too: a different filter gives the other optics' stars a different colour, which is
    reported, not corrected.
 
-All of it goes to <combined>/all_optics/report.json. No picture is made yet; the one-scale and inset modes
-(later) build on this. With the setting off (the default), nothing here runs.
+All of it goes to <combined>/all_optics/report.json. With "align", that is all; with "one_scale", one picture
+is made from every field as well (combine), in all_optics/ as integrate writes an optics' integration, so finish
+takes it too:
+
+4. The grid: the base's image scale, wide enough for every field.
+5. Each field resampled onto it (blurred first when drawn smaller, so its finest detail doesn't alias), its
+   brightness matched on whole stars and its background on the base's (a plane fitted to their blurred
+   difference where both have data, stars clipped).
+6. Two bands: the large scales from every field, each weighted by the inverse of its noise there, so the overlap
+   is no noisier than the better field; the fine detail the same way from the fields drawn at their own pixel
+   size or smaller (a field blown up from coarser pixels has none of its own to give). Each field fades in from
+   its edge, so no step shows where one ends.
+
+With the setting off (the default), nothing here runs.
 """
 from __future__ import annotations
 
@@ -34,6 +46,12 @@ from astrocore.platesolve import WCS
 
 COLOUR_WARN = 0.10           # star colours that differ by more than this between two optics: reported
 TOL_PX = 1.5                 # star match tolerance, in the base's half-resolution pixels
+FEATHER_FRAC = 0.05          # each field's weight fades in over this share of its smaller side ...
+FEATHER_MIN_PX = 8           # ... and at least this many pixels of the picture made
+BACKGROUND_BLOCK = 16        # the background difference between two fields is fitted on medians of blocks this
+                             # many base pixels across
+NOISE_PATCH = 384            # the side of the noise drawn through each field's resampling and bands, own pixels
+BUFFERS = 12                 # float32 colour pictures the size of the picture made held at once, about
 
 
 def _stack_report(res: dict) -> dict:
@@ -55,7 +73,7 @@ def field_of(res: dict) -> dict:
     wcs = WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"]) if w else None
     scale = sky.get("scale_arcsec_px") or srep.get("stack_scale_arcsec_px") or srep.get("image_scale_arcsec_px")
     img = _render.read_float(Path(res["out"]) / "combined_float32.tif")
-    return {"optics": res["optics"], "img": img, "shape": img.shape[:2], "wcs": wcs,
+    return {"optics": res["optics"], "out": Path(res["out"]), "img": img, "shape": img.shape[:2], "wcs": wcs,
             "scale": float(scale) if scale else None, "scale_from": "plate solve" if w else
             ("gear and EXIF" if scale else None)}
 
@@ -239,16 +257,325 @@ def overlap(other: dict, base: dict, m: np.ndarray) -> dict:
     return {"of_other_on_base": round(share, 4), "of_base_covered": round(min(1.0, share * w * h * det / (wb * hb)), 4)}
 
 
+# ---------------------------------------------------------------- one picture from every optics (#1227)
+def _covered(d: dict) -> np.ndarray:
+    """Where the integration has data: its maps.npz's covered map, else where it isn't empty."""
+    try:
+        return _render.load_npz(d["out"] / "maps.npz")["covered"].astype(bool)
+    except (OSError, KeyError, ValueError):
+        img = d["img"]
+        return np.isfinite(img).all(axis=2) & (np.nan_to_num(img).sum(axis=2) != 0) if img.ndim == 3 else \
+            np.isfinite(img) & (img != 0)
+
+
+def _corners(m: np.ndarray, shape) -> np.ndarray:
+    h, w = shape
+    return _stars.apply(m, np.array([[-0.5, -0.5], [w - 0.5, -0.5], [w - 0.5, h - 0.5], [-0.5, h - 0.5]]))
+
+
+def _grid(mode: str, base: dict, others: list[tuple[dict, dict]], settings: dict) -> dict:
+    """The picture made: its size and the mapping from the base's pixels to its own (2x3), with k its pixels
+    per base pixel. One scale: the base's image scale, wide enough for every field."""
+    hb, wb = base["shape"]
+    pts = [_corners(np.array([[1.0, 0, 0], [0, 1.0, 0]]), base["shape"])]
+    pts += [_corners(row["m"], d["shape"]) for d, row in others]
+    p = np.vstack(pts)
+    x0, y0 = np.floor(p.min(axis=0) + 0.5)
+    x1, y1 = np.ceil(p.max(axis=0) - 0.5)
+    return {"k": 1.0, "t": np.array([[1.0, 0, -x0], [0, 1.0, -y0]]),
+            "shape": (int(y1 - y0 + 1), int(x1 - x0 + 1)), "why": "the base's image scale, every field kept"}
+
+
+def _fits_in_memory(shape) -> tuple[bool, str]:
+    from astrocore import resources
+    need = float(shape[0] * shape[1] * 3 * 4 * BUFFERS)
+    avail = resources.available_ram()
+    if avail is None:
+        return True, ""
+    room = resources.memory_to_use(avail)
+    return need <= room, f"about {resources.gb(need)} needed, {resources.gb(room)} free"
+
+
+def _warp(img: np.ndarray, m: np.ndarray, shape, s: float, interp: int) -> np.ndarray:
+    """img (own pixels) onto the picture made (m: own -> picture, s its pixels per own pixel). A field drawn
+    smaller is blurred first, so its finest detail doesn't alias."""
+    import cv2
+    a = np.nan_to_num(img.astype(np.float32))
+    if s < 0.95:
+        sig = 0.5 * math.sqrt(1.0 / (s * s) - 1.0)
+        a = cv2.GaussianBlur(a, (0, 0), sig)
+    h, w = shape
+    if a.ndim == 3:
+        return np.dstack([cv2.warpAffine(np.ascontiguousarray(a[..., c]), m, (w, h), flags=interp,
+                                         borderMode=cv2.BORDER_CONSTANT) for c in range(a.shape[2])])
+    return cv2.warpAffine(a, m, (w, h), flags=interp, borderMode=cv2.BORDER_CONSTANT)
+
+
+def _blur(a: np.ndarray, sig: float) -> np.ndarray:
+    import cv2
+    return cv2.GaussianBlur(a, (0, 0), max(sig, 0.3))
+
+
+def _background_fit(diff: np.ndarray, mask: np.ndarray, sky: np.ndarray, block: int) -> np.ndarray:
+    """A plane a + b x + c y fitted to the difference between two fields where both have data: per colour, the
+    background the other field has that the base doesn't (another sky, another gradient). Fitted on the
+    medians of blocks, which a star doesn't move, and clipped, so a nebula's edge doesn't either."""
+    h, w = mask.shape
+    nby, nbx = h // block, w // block
+    xs, ys, vals = [], [], []
+    for by in range(nby):
+        for bx in range(nbx):
+            sl = (slice(by * block, (by + 1) * block), slice(bx * block, (bx + 1) * block))
+            mk = sky[sl] & mask[sl]
+            if mask[sl].mean() < 0.9 or mk.mean() < 0.15:
+                continue
+            xs.append((bx + 0.5) * block / w)
+            ys.append((by + 0.5) * block / h)
+            vals.append(np.median(diff[sl][mk], axis=0))
+    if len(vals) < 6:
+        return np.zeros((diff.shape[2], 3))
+    x, y, v = np.array(xs), np.array(ys), np.array(vals)
+    a = np.column_stack([np.ones_like(x), x, y])
+    planes = []
+    for c in range(diff.shape[2]):
+        vc = v[:, c].astype(np.float64)
+        keep = np.isfinite(vc)
+        coef = np.zeros(3)
+        for _ in range(4):
+            if keep.sum() < 6:
+                break
+            coef = np.linalg.lstsq(a[keep], vc[keep], rcond=None)[0]
+            r = vc - a @ coef
+            sd = 1.4826 * np.median(np.abs(r[keep] - np.median(r[keep])))
+            keep = np.isfinite(vc) & (np.abs(r) < 3 * max(sd, 1e-12))
+        planes.append(coef)
+    return np.array(planes)
+
+
+def _sky_only(lum: np.ndarray, cov: np.ndarray, sigma: float, block: int) -> np.ndarray:
+    """Where a field shows only sky: not within 2 px of light more than twice its noise above its block's
+    median (a star's core and the near part of its wings)."""
+    import cv2
+    h, w = lum.shape
+    nby, nbx = max(1, h // block), max(1, w // block)
+    med = np.zeros((nby, nbx), np.float32)
+    for by in range(nby):
+        for bx in range(nbx):
+            sl = (slice(by * block, (by + 1) * block), slice(bx * block, (bx + 1) * block))
+            v = lum[sl][cov[sl]]
+            med[by, bx] = np.median(v) if v.size else 0.0
+    bg = cv2.resize(med, (w, h), interpolation=cv2.INTER_LINEAR)
+    bright = ((lum - bg) > 2.0 * sigma).astype(np.uint8)
+    return cov & (cv2.dilate(bright, np.ones((5, 5), np.uint8)) == 0)
+
+
+def _plane(coef: np.ndarray, shape) -> np.ndarray:
+    h, w = shape
+    x = (np.arange(w, dtype=np.float32) / w)[None, :]
+    y = (np.arange(h, dtype=np.float32) / h)[:, None]
+    return np.dstack([(c[0] + c[1] * x + c[2] * y).astype(np.float32) for c in coef])
+
+
+def _feather(cov: np.ndarray, frac_side: float) -> np.ndarray:
+    """0 at the field's edge, rising to 1 over FEATHER_FRAC of its smaller side (at least FEATHER_MIN_PX)."""
+    import cv2
+    width = max(FEATHER_MIN_PX, FEATHER_FRAC * frac_side)
+    d = cv2.distanceTransform(cov.astype(np.uint8), cv2.DIST_L2, 5)
+    return np.clip(d / width, 0.0, 1.0).astype(np.float32)
+
+
+def _residual_spread(lum: np.ndarray, mask: np.ndarray) -> float:
+    """The spread of a picture's light around its 5 px median: noise, with stars and nebulae left out."""
+    import cv2
+    r = lum.astype(np.float32) - cv2.medianBlur(lum.astype(np.float32), 5)
+    v = r[mask]
+    if v.size < 100:
+        return float("nan")
+    for _ in range(3):
+        sd = 1.4826 * np.median(np.abs(v - np.median(v)))
+        v = v[np.abs(v - np.median(v)) < 5 * sd]
+    return float(1.4826 * np.median(np.abs(v - np.median(v))))
+
+
+_UNIT: dict = {}
+
+
+def _unit_noise() -> np.ndarray:
+    """White noise of spread 1 in three colours, the same each time."""
+    if "n" not in _UNIT:
+        _UNIT["n"] = np.random.default_rng(1227).normal(0, 1, (NOISE_PATCH, NOISE_PATCH, 3)).astype(np.float32)
+    return _UNIT["n"]
+
+
+def _own_noise(img: np.ndarray, cov: np.ndarray) -> float:
+    """A field's noise per own pixel and colour: its light's spread around the median, against the same
+    measure of white noise of spread 1."""
+    a = np.nan_to_num(img.astype(np.float32))
+    lum = a.mean(axis=2) if a.ndim == 3 else a
+    import cv2
+    inner = cv2.erode(cov.astype(np.uint8), None, iterations=4) > 0
+    u = _unit_noise()
+    return _residual_spread(lum, inner) / _residual_spread(u.mean(axis=2), np.ones(u.shape[:2], bool))
+
+
+def _band_noise(s: float, split: float) -> np.ndarray:
+    """The light's noise in each band (large scales, fine detail) of a field of white noise of spread 1 per own
+    pixel and colour, drawn at s picture pixels per own pixel: the same resampling and bands as the field."""
+    import cv2
+    u = _unit_noise()
+    n = int(NOISE_PATCH * s)
+    m = np.array([[s, 0, (s - 1) / 2], [0, s, (s - 1) / 2]])
+    w = _warp(u, m, (n, n), s, cv2.INTER_CUBIC if s >= 0.95 else cv2.INTER_LINEAR)
+    lo = _blur(w, split)
+    hi = w - lo
+    c = max(4, int(4 * split), int(3 * s))
+    sl = (slice(c, n - c), slice(c, n - c))
+    return np.array([float(np.std(lo[sl].mean(axis=2))), float(np.std(hi[sl].mean(axis=2)))])
+
+
+def combine(mode: str, base: dict, others: list[tuple[dict, dict]], settings: dict, rep) -> dict:
+    """One picture from the base and every field lined up on it: each resampled onto the picture's grid, its
+    brightness matched on whole stars and its background on the base's, and all combined in two bands. The
+    large scales are each field's inverse-variance mean, so the overlap is no noisier than the better field;
+    the fine detail comes from the fields drawn at their own pixel size or larger, the same way, so a field
+    blown up from coarser pixels only fills in where nothing finer covers. Each field fades in from its edge,
+    so no step shows where one ends."""
+    import cv2
+    g = _grid(mode, base, others, settings)
+    ok, why = _fits_in_memory(g["shape"])
+    if not ok:
+        return {"ok": False, "reason": f"the picture ({g['shape'][1]} x {g['shape'][0]} px) doesn't fit in memory "
+                                       f"({why})"}
+    t, k, shape = g["t"], g["k"], g["shape"]
+    items = [(base, np.array([[1.0, 0, 0], [0, 1.0, 0]]), 1.0, 1.0)]
+    for d, row in others:
+        items.append((d, row["m"], row["scale"], row["pixel_factor"]))
+    layers = []
+    for d, m_own, sc, factor in items:
+        m = _compose(t, m_own)
+        s = k * sc                                   # the picture's pixels per the field's own pixel
+        interp = cv2.INTER_CUBIC if s >= 0.95 else cv2.INTER_LINEAR
+        img = _warp(d["img"], m, shape, s, interp) * np.float32(factor)
+        cov = cv2.warpAffine(_covered(d).astype(np.float32), m, (shape[1], shape[0]), flags=cv2.INTER_LINEAR) > 0.999
+        if img.ndim == 2:
+            img = np.repeat(img[..., None], 3, axis=2)
+        side = min(d["shape"]) * s
+        layers.append({"optics": d["optics"], "img": img, "cov": cov, "s": s, "feather": _feather(cov, side),
+                       "sigma": factor * _own_noise(d["img"], _covered(d))})
+    # the background each other field has that the base doesn't: matched on the base's, over their overlap
+    b0 = layers[0]
+    block = max(8, int(round(BACKGROUND_BLOCK * k)))
+    split = max(1.0, max(la["s"] for la in layers))
+    for la in layers:
+        la["bands"] = la["sigma"] * _band_noise(la["s"], split)
+        la["sky"] = _sky_only(la["img"].mean(axis=2), la["cov"], float(np.hypot(*la["bands"])), block)
+    for la in layers[1:]:
+        both = la["cov"] & b0["cov"]
+        if both.sum() < 12 * block * block:
+            continue
+        coef = _background_fit(la["img"] - b0["img"], both, la["sky"] & b0["sky"], block)
+        la["img"] -= _plane(coef, shape)
+        la["img"][~la["cov"]] = 0
+        la["background"] = [round(float(c[0]), 6) for c in coef]
+    # two bands: the large scales from every field, the fine detail from the fields drawn at their own pixels
+    lo_num = np.zeros(shape + (3,), np.float32)
+    hi_num = np.zeros(shape + (3,), np.float32)
+    lo_den = np.zeros(shape, np.float32)
+    hi_den = np.zeros(shape, np.float32)
+    noise = []
+    for la in layers:
+        lo = _blur(la["img"], split)
+        hi = la["img"] - lo
+        n_lo, n_hi = (float(x) for x in la["bands"])
+        fine = la["s"] <= 1.05
+        w_lo = la["feather"] / max(n_lo, 1e-12) ** 2 if math.isfinite(n_lo) else la["feather"] * 0
+        w_hi = (la["feather"] / max(n_hi, 1e-12) ** 2 if math.isfinite(n_hi) else la["feather"] * 0) if fine \
+            else la["feather"] * 1e-12
+        w_lo, w_hi = w_lo * la["cov"], w_hi * la["cov"]
+        lo_num += lo * w_lo[..., None]
+        lo_den += w_lo
+        hi_num += hi * w_hi[..., None]
+        hi_den += w_hi
+        noise.append({"optics": la["optics"], "large_scales": round(float(n_lo), 7),
+                      "fine_detail": round(float(n_hi), 7),
+                      "drawn_at": round(la["s"], 4), "fine_detail_used": fine,
+                      **({"background_removed": la["background"]} if "background" in la else {})})
+        la["img"] = None
+    with np.errstate(invalid="ignore", divide="ignore"):
+        pic = lo_num / lo_den[..., None] + np.where(hi_den[..., None] > 0, hi_num / hi_den[..., None], 0)
+    valid = lo_den > 0
+    pic[~valid] = 0
+    pic = np.nan_to_num(pic).astype(np.float32)
+    covered = [la["cov"] for la in layers]
+    depth = np.sum([c.astype(np.float32) for c in covered], axis=0)
+    return {"ok": True, "picture": pic, "valid": valid, "depth": depth, "grid": g, "fields": noise}
+
+
+def _sky_of(base: dict, g: dict) -> dict:
+    """The base's plate solve carried onto the picture made (its pixels: k times the base's, shifted)."""
+    w = base["wcs"]
+    if w is None:
+        return {}
+    from astrocore.chart import wcs_header
+    k, t = g["k"], g["t"]
+    c = _stars.apply(t, w.crpix[None, :])[0]
+    return wcs_header(WCS(math.degrees(w.ra0), math.degrees(w.dec0), c[0] + 1.0, c[1] + 1.0, w.cd / k))
+
+
+def write_picture(res: dict, base: dict, out: Path, settings: dict, mode: str, results: list[dict]) -> dict:
+    """The picture made, as integrate writes one optics' integration, so finish takes it like any other:
+    combined_float32.tif, combined.fits, maps.npz (weight, covered) and previews; {"images", "stacks" (for
+    report.json: the base's reference stack stays the reference when the picture keeps the base's image
+    scale, so finish takes its camera and scale), "total_exposure_s"}."""
+    from astrocore import render as R
+    ins = settings["integrate"]
+    outs = ins.get("outputs", {})
+    d = out / "all_optics"
+    d.mkdir(parents=True, exist_ok=True)
+    pic, valid, depth = res["picture"], res["valid"], res["depth"]
+    images = []
+    if outs.get("float32", True):
+        images.append(R.write_float(d / "combined_float32.tif", pic))
+    stacks = []
+    total = 0.0
+    for r in results:
+        try:
+            rep = json.loads((Path(r["out"]) / "report.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, KeyError):
+            continue
+        total += float(rep.get("total_exposure_s") or 0)
+        for s in rep.get("stacks", []):
+            s = dict(s)
+            s["optics"] = r["optics"]
+            if r["optics"] != base["optics"] or res["grid"]["k"] != 1.0:
+                s.pop("is_reference", None)
+            stacks.append(s)
+    keys = {"OBJECT": settings.get("_object_name"), "EXPTIME": total, "PROGRAM": "deepskyproc",
+            "NOTE": f"{mode}: {', '.join(r['optics'] for r in results)}"}
+    keys.update(_sky_of(base, res["grid"]))
+    if outs.get("fits", True):
+        images.append(R.write_fits(d / "combined.fits", pic, keys))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rel = depth / max(float(np.percentile(depth[valid], 99)) if valid.any() else 1.0, 1e-30)
+    np.savez_compressed(d / "maps.npz", weight=np.clip(rel, 0, 4).astype(np.float16), covered=valid)
+    pv = R.previews(pic, valid, settings["render"], d, "preview", ins.get("jpeg_quality", 95),
+                    outs.get("tiff16", True))
+    images += pv["images"]
+    return {"images": images, "stacks": stacks, "total_exposure_s": total}
+
+
 def run(results: list[dict], out: Path, settings: dict, rep) -> dict | None:
     """Every optics group's integration lined up and matched on the widest field's, into
     out/all_optics/report.json; None when fewer than two optics groups were integrated."""
     ok = [r for r in results if r.get("status") == "ok"]
     if len(ok) < 2:
         return None
+    mode = settings["integrate"].get("across_optics", "align")
     fields = [field_of(r) for r in ok]
     known = [d for d in fields if d["scale"]]
     base = max(known or fields, key=lambda d: d["shape"][0] * d["shape"][1] * (d["scale"] or 1) ** 2)
     rows = []
+    others = []                  # (field, its mapping, image scale and brightness on the base): for the picture
     for d in fields:
         if d is base:
             continue
@@ -271,9 +598,33 @@ def run(results: list[dict], out: Path, settings: dict, rep) -> dict | None:
             rep.warning(f"{d['optics']}: its stars' colours differ from {base['optics']}'s by "
                         f"{100 * br['colour_difference']:.0f}% (a different filter?): matched on the light only")
         rows.append(row)
+        if br.get("pixel_factor"):
+            others.append((d, {"m": al["m"], "scale": al["scale"], "pixel_factor": br["pixel_factor"]}))
+        elif mode != "align":
+            rep.warning(f"{d['optics']}: left out of the picture: its brightness couldn't be matched "
+                        f"({br.get('note', 'too few stars')})")
         del al
     report = {"base": base["optics"], "base_image_scale_arcsec_px": base["scale"], "base_scale_from":
-              base["scale_from"], "base_shape": list(base["shape"]), "others": rows}
+              base["scale_from"], "base_shape": list(base["shape"]), "others": rows, "mode": mode}
     (out / "all_optics").mkdir(parents=True, exist_ok=True)
+    if mode != "align" and others:
+        made = combine(mode, base, others, settings, rep)
+        if made["ok"]:
+            w = write_picture(made, base, out, settings, mode, [r for r in ok if r["optics"] in
+                                                               {base["optics"], *(d["optics"] for d, _ in others)}])
+            g = made["grid"]
+            report["picture"] = {"mode": mode, "shape": list(g["shape"]), "pixels_per_base_pixel": g["k"],
+                                 "image_scale_arcsec_px": round(base["scale"] / g["k"], 5) if base["scale"] else None,
+                                 "grid": g["why"], "fields": made["fields"]}
+            report.update({"stacks": w["stacks"], "total_exposure_s": w["total_exposure_s"]})
+            report["images"] = w["images"]
+            rep.info(f"all optics ({mode.replace('_', ' ')}): {g['shape'][1]} x {g['shape'][0]} px from "
+                     f"{1 + len(others)} fields; {g['why']}")
+        else:
+            rep.warning(f"all optics: no picture made: {made['reason']}")
+            report["picture"] = {"mode": mode, "made": False, "reason": made["reason"]}
+    elif mode != "align":
+        rep.warning("all optics: no picture made: no other optics lined up and matched on the base")
+        report["picture"] = {"mode": mode, "made": False, "reason": "no other optics lined up and matched"}
     write_json(out / "all_optics" / "report.json", report)
     return report

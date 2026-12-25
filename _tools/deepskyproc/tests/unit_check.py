@@ -412,7 +412,8 @@ def test_integration_sky():
               and integrate._reference_sky(d / "plain") == {} and integrate._reference_sky(None) == {}, str(keys))
 
 
-def _two_optics(d: Path, mirrored: bool = False, solved: bool = False, tint=(1.0, 1.0, 1.0)) -> dict:
+def _two_optics(d: Path, mirrored: bool = False, solved: bool = False, tint=(1.0, 1.0, 1.0),
+                tel_noise: float = 0.01, tel_sky: float = 0.02) -> dict:
     """One patch of sky through a short lens (4"/px, wide) and a telescope (1"/px, turned 7 deg, half as bright
     per star, mirrored when asked, its colours tinted by a filter), written as two integrations as integrate leaves them: combined_float32.tif,
     report.json and their reference stack's report.json (gear scale, and the plate solve when solved)."""
@@ -440,8 +441,11 @@ def _two_optics(d: Path, mirrored: bool = False, solved: bool = False, tint=(1.0
             yy, xx = np.mgrid[iy - r:iy + r + 1, ix - r:ix + r + 1]
             img[iy - r:iy + r + 1, ix - r:ix + r + 1] += f / (2 * math.pi * s * s) * np.exp(
                 -((xx - x) ** 2 + (yy - y) ** 2) / (2 * s * s))
-        rgb = img[..., None] * (colour * (tint if scale == 1.0 else 1.0))[None, None, :] + 0.02
-        return (rgb + rng.normal(0, 0.01, rgb.shape)).astype(np.float32)
+        tel = scale == 1.0
+        rgb = img[..., None] * (colour * (tint if tel else 1.0))[None, None, :] + (tel_sky if tel else 0.02)
+        if tel:              # another sky: a gradient across the telescope's field
+            rgb += (np.linspace(0, 0.004, w, dtype=np.float32)[None, :, None])
+        return (rgb + rng.normal(0, tel_noise if tel else 0.01, rgb.shape)).astype(np.float32)
 
     def base_px(xi_, eta_):
         return np.column_stack([xi_ / 4.0 + base_c[0], eta_ / 4.0 + base_c[1]])
@@ -471,7 +475,7 @@ def _two_optics(d: Path, mirrored: bool = False, solved: bool = False, tint=(1.0
             cx, cy = (base_px if name == "lens" else tel_px)(np.array([0.0]), np.array([0.0]))[0]
             srep["sky"] = sky_record(WCS(150.0, 0.0, cx, cy, cd), shape, "test")
         (stk / "report.json").write_text(json.dumps(srep))
-    return {"tel_px": tel_px, "base_px": base_px, "xi": xi, "eta": eta}
+    return {"tel_px": tel_px, "base_px": base_px, "xi": xi, "eta": eta, "flux": flux}
 
 
 def test_across_optics():
@@ -514,8 +518,91 @@ def test_across_optics():
                   and row["overlap"]["of_other_on_base"] > 0.99, json.dumps(br) + json.dumps(row["overlap"]))
 
 
+def _quiet_noise(img: np.ndarray, mask: np.ndarray) -> float:
+    """The noise of a picture's sky: the light's spread around a 5 px median, stars clipped."""
+    import cv2
+    lum = img.mean(axis=2).astype(np.float32)
+    r = lum - cv2.medianBlur(lum, 5)
+    v = r[mask]
+    v = v[np.abs(v - np.median(v)) < 5 * 1.4826 * np.median(np.abs(v - np.median(v)))]
+    return float(1.4826 * np.median(np.abs(v - np.median(v))))
+
+
+def test_across_one_scale():
+    """#1227: integrate.across_optics = "one_scale": one picture from the lens and the telescope at the lens's
+    image scale. The telescope's stars land where the lens shows them, its brightness and its other sky match the
+    lens's, no step shows at its edge, and the overlap is no noisier than the better of the two."""
+    import copy
+    import json
+    import tempfile
+    import cv2
+    from deepskyproc import across
+    from deepskyproc.config import DEFAULTS
+    from astrocore import render
+    from astrocore.events import Reporter
+    for tel_noise, label in ((0.01, "a shallow telescope"), (0.0008, "a deep telescope")):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            _two_optics(d, tel_noise=tel_noise, tel_sky=0.05)
+            res = [{"status": "ok", "optics": o, "out": str(d / "combined" / o)} for o in ("lens", "telescope")]
+            cfg = copy.deepcopy(DEFAULTS)
+            cfg["integrate"].update({"across_optics": "one_scale",
+                                     "outputs": {"tiff16": False, "float32": True, "fits": True}})
+            rep = across.run(res, d / "combined", cfg, Reporter("deepskyproc"))
+            pic_info = rep.get("picture", {})
+            if not pic_info.get("shape"):
+                check(f"one scale ({label}): a picture", False, json.dumps(pic_info))
+                continue
+            pic = render.read_float(d / "combined" / "all_optics" / "combined_float32.tif")
+            lens = render.read_float(d / "combined" / "lens" / "combined_float32.tif")
+            h, w = lens.shape[:2]
+            on_disk = json.loads((d / "combined" / "all_optics" / "report.json").read_text())
+            # the lens covers the whole picture here: the grid is the lens's own
+            check(f"one scale ({label}): the lens's grid and image scale",
+                  tuple(pic.shape[:2]) == (h, w) and pic_info["pixels_per_base_pixel"] == 1.0
+                  and on_disk["picture"]["mode"] == "one_scale" and (d / "combined" / "all_optics" / "maps.npz").exists()
+                  and (d / "combined" / "all_optics" / "combined.fits").exists(), f"{pic.shape} {pic_info}")
+            # the telescope's footprint on the lens: its stars where the lens shows them, as bright
+            m = np.array(on_disk["others"][0]["matrix_to_base"])
+            tel_cov = cv2.warpAffine(np.ones((700, 1000), np.float32), m, (w, h)) > 0.999
+            inner = cv2.erode(tel_cov.astype(np.uint8), None, iterations=40) > 0
+            outer = cv2.dilate(tel_cov.astype(np.uint8), None, iterations=40) > 0
+            from astrocore import stars as _st
+            sp = _st.detect(pic.mean(axis=2), sigma=8, max_stars=500)
+            sl = _st.detect(lens.mean(axis=2), sigma=8, max_stars=500)
+            from scipy.spatial import cKDTree
+            pp = np.column_stack([sp["x"], sp["y"]])
+            ll = np.column_stack([sl["x"], sl["y"]])
+            dist, j = cKDTree(ll).query(pp, distance_upper_bound=2.0)
+            ins = inner[np.clip(pp[:, 1].round().astype(int), 0, h - 1), np.clip(pp[:, 0].round().astype(int), 0, w - 1)]
+            good = np.isfinite(dist) & ins
+            r_b = 7.0
+            fp = _st.aperture_flux(pic.mean(axis=2), pp[good, 0], pp[good, 1], r_b)
+            fl = _st.aperture_flux(lens.mean(axis=2), ll[j[good], 0], ll[j[good], 1], r_b)
+            ratio = float(np.median(fp / fl)) if good.sum() >= 10 else float("nan")
+            check(f"one scale ({label}): the telescope's stars where the lens shows them, as bright",
+                  good.sum() >= 10 and float(np.median(dist[good])) < 0.5 and abs(ratio - 1) < 0.05,
+                  f"{int(good.sum())} stars, median {float(np.median(dist[good])):.3f} px, light ratio {ratio:.4f}")
+            # no step at the telescope's edge: the sky just inside its field and just outside agree
+            ring_in = tel_cov & ~inner
+            ring_out = outer & ~tel_cov
+            lum = cv2.medianBlur(pic.mean(axis=2).astype(np.float32), 5)
+            step = float(np.median(lum[ring_in]) - np.median(lum[ring_out]))
+            n_lens = _quiet_noise(lens, inner)
+            check(f"one scale ({label}): no step at the telescope's edge, its other sky taken out",
+                  abs(step) < 0.5 * n_lens and abs(float(np.median(lum[inner])) - 0.02) < 0.5 * n_lens,
+                  f"step {step:.5f}, sky inside {float(np.median(lum[inner])):.5f}, lens noise {n_lens:.5f}")
+            n_pic = _quiet_noise(pic, inner)
+            tel_on = cv2.warpAffine(render.read_float(d / "combined" / "telescope" / "combined_float32.tif").mean(axis=2),
+                                    m, (w, h), flags=cv2.INTER_AREA) * 32
+            n_tel = _quiet_noise(np.repeat(tel_on[..., None], 3, axis=2), inner)
+            check(f"one scale ({label}): the overlap no noisier than the better field",
+                  n_pic <= 1.05 * min(n_lens, n_tel), f"picture {n_pic:.5f}, lens {n_lens:.5f}, telescope {n_tel:.5f}")
+
+
 if __name__ == "__main__":
     test_across_optics()
+    test_across_one_scale()
     test_integration_sky()
     test_integration_memory()
     test_integration_lens()
