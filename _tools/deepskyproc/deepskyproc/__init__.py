@@ -67,7 +67,7 @@ _aliases()
 
 import astrocore as _astrocore  # noqa: E402
 
-_astrocore.require("deepskyproc", "1.50.1")
+_astrocore.require("deepskyproc", "1.53.0")
 _astrocore.set_program("deepskyproc")   # default reporter name and FITS PROGRAM key
 
 from astrocore import readers as _readers  # noqa: E402

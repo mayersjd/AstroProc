@@ -5,7 +5,7 @@ Results are never overwritten: every run writes its own stamped folder
 
 ## 1.25.0
 
-- `integrate.across_optics` gains `"inset"`: the widest field with the narrower ones blended in where they cover it, brightness and background matched and a soft edge, in `all_optics`. The new setting `integrate.inset_scale` picks its image scale: `"base"` (the widest field's, the default) or `"finest"` (the finest field's, so a close-up keeps its detail; it falls back to the widest field's scale, with a warning, when the picture wouldn't fit in memory). The README says when to use which mode (#1227).
+- `integrate.across_optics` gains `"inset"`: the widest field with the narrower ones blended in where they cover it, brightness and background matched and a soft edge, in `all_optics`. The new setting `integrate.inset_scale` picks its image scale: `"base"` (the widest field's, the default) or `"finest"` (the finest field's, so a close-up keeps its detail; it falls back to the widest field's scale, with a warning, when the picture wouldn't fit in memory). The README says when to use which mode (#1227). Asks for astrocore 1.53.0 or newer, which has the setting (#1278).
 
 Results are unchanged unless `integrate.across_optics` is set to `"inset"`.
 
