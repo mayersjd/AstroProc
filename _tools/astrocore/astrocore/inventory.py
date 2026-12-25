@@ -240,24 +240,42 @@ def _plane_residual(b: np.ndarray, f: np.ndarray) -> float:
     return s / level if level > 0 else float("inf")
 
 
+# the small versions of calibration frames read ahead in a pool of workers (#1203), by (path, shape, full_scale);
+# None outside plan_calibration. _RECORD collects what the planning would read, in its first, dry pass.
+_SMALLS: dict | None = None
+_RECORD: set | None = None
+
+
+def _small_of(key: tuple) -> np.ndarray | None:
+    """One frame, black-subtracted and reduced like the inventory thumbnails (see _lowres); None when it can't be
+    read or has another size. key: (path, shape, full_scale)."""
+    path, shape, full_scale = key
+    try:
+        m, meta = _frames.read_mosaic(Path(path))
+    except Exception:  # noqa: BLE001
+        return None
+    black = float(np.mean(meta["black"]))
+    lum = (_frames.superpixel(m, meta["cfa"]) - black).mean(axis=2)
+    if full_scale:
+        lum = lum / max(meta["clip"] - black, 1.0)
+    f = max(1, int(round(lum.shape[1] / _frames.THUMB_WIDTH)))
+    small = _frames.block_mean(lum, f)[:shape[0], :shape[1]]
+    return small if small.shape == shape else None
+
+
 def _lowres(files: list[str], n: int, shape: tuple[int, int], full_scale: bool = False) -> np.ndarray | None:
     """Median of up to n frames, black-subtracted, reduced like the inventory thumbnails: in raw ADU, or
     with full_scale as a fraction of the frame's range above black, the units of the lights' thumbnails
-    (frames.analyze)."""
-    imgs = []
+    (frames.analyze). A frame read ahead (plan_calibration, #1203) is taken from there."""
     idx = np.linspace(0, len(files) - 1, min(n, len(files))).round().astype(int)
-    for i in sorted(set(idx)):
-        try:
-            m, meta = _frames.read_mosaic(Path(files[i]))
-        except Exception:  # noqa: BLE001
-            continue
-        black = float(np.mean(meta["black"]))
-        lum = (_frames.superpixel(m, meta["cfa"]) - black).mean(axis=2)
-        if full_scale:
-            lum = lum / max(meta["clip"] - black, 1.0)
-        f = max(1, int(round(lum.shape[1] / _frames.THUMB_WIDTH)))
-        small = _frames.block_mean(lum, f)[:shape[0], :shape[1]]
-        if small.shape == shape:
+    keys = [(str(files[i]), tuple(shape), bool(full_scale)) for i in sorted(set(idx))]
+    if _RECORD is not None:                  # the dry pass: note what would be read
+        _RECORD.update(keys)
+        return np.ones(shape)
+    imgs = []
+    for key in keys:
+        small = _SMALLS[key] if _SMALLS is not None and key in _SMALLS else _small_of(key)
+        if small is not None:
             imgs.append(small)
     return np.median(np.stack(imgs), axis=0) if imgs else None
 
@@ -721,14 +739,69 @@ def _hand_edits(row: dict, edits: dict, hand_flat_alternatives: bool) -> None:
 
 
 def plan_calibration(groups: dict, sets: list, night: str, settings: dict, smalls: dict, out: Path, rep,
-                     min_frames: int | None = None, hand_flat_alternatives: bool = True) -> list[dict]:
+                     min_frames: int | None = None, hand_flat_alternatives: bool = True,
+                     workers: int = 1) -> list[dict]:
     """Each light group's calibration plan row, with the hand edits of an earlier
     calibration_plan.csv. hand_flat_alternatives: a flat picked by hand shows its own fit (and the
     automatic pick joins the alternatives). min_frames: a group with fewer lights says it isn't
-    stacked, in its notes and as row["stacked"] (which calibration_plan.csv doesn't have)."""
+    stacked, in its notes and as row["stacked"] (which calibration_plan.csv doesn't have). workers: how many
+    workers may read the calibration frames ahead (_read_ahead); 1 reads them as the planning goes."""
+    global _SMALLS
     plan_over = load_plan_overrides(out / "calibration_plan.csv")
     flat_cache: dict = {}
     plan = []
+    _read_ahead(groups, sets, night, settings, smalls, workers, rep)
+    try:
+        _plan_rows(groups, sets, night, settings, smalls, rep, min_frames, hand_flat_alternatives, plan_over,
+                   flat_cache, plan)
+    finally:
+        _SMALLS = None
+    return plan
+
+
+def _read_ahead(groups: dict, sets: list, night: str, settings: dict, smalls: dict, workers: int, rep) -> None:
+    """Read the small versions of the flats, dark flats, biases and darks that the planning will judge, a frame
+    each in a pool of workers (#1203), into _SMALLS. A dry pass of the planning names them: the files are the
+    same, whatever the scores turn out to be, and one the dry pass missed is read when it is needed. The
+    planning itself, and so calibration_plan.csv, is the same."""
+    global _SMALLS, _RECORD
+    if workers <= 1:
+        return
+    _RECORD = set()
+    try:
+        cache: dict = {}
+        for name, fs in sorted(groups.items()):
+            if any(f.cls == "light" for f in fs):
+                plan_group(name, fs, sets, night, settings, smalls, cache)
+        keys = sorted(_RECORD)
+    finally:
+        _RECORD = None
+    if len(keys) < 2:
+        return
+    from .resources import plan as _plan
+    n = _plan("frame_inventory", _frames_pixels(keys), workers, cap=len(keys), reporter=rep,
+              what="reading the calibration frames")
+    if n <= 1:
+        return
+    rep.progress(0, len(keys), "reading the calibration frames for the plan", every_s=0)
+    with _workers.pool(max_workers=n, threads=_workers.THREADS) as pool:
+        _SMALLS = dict(zip(keys, pool.map(_small_of, keys, chunksize=max(1, len(keys) // (4 * n))), strict=True))
+
+
+def _frames_pixels(keys: list) -> int:
+    """A calibration frame's sensor pixels, from the first that can be read (the memory plan's guess else)."""
+    from .resources import DEFAULT_PIXELS
+    for path, _shape, _full in keys[:3]:
+        try:
+            m, _meta = _frames.read_mosaic(Path(path))
+            return int(m.size)
+        except Exception:  # noqa: BLE001
+            continue
+    return DEFAULT_PIXELS
+
+
+def _plan_rows(groups, sets, night, settings, smalls, rep, min_frames, hand_flat_alternatives, plan_over,
+               flat_cache, plan) -> None:
     for name, fs in sorted(groups.items()):
         n_light = sum(f.cls == "light" for f in fs)
         if n_light == 0:
@@ -741,7 +814,6 @@ def plan_calibration(groups: dict, sets: list, night: str, settings: dict, small
             row["notes"] = (row["notes"] + "; " if row["notes"] else "") + \
                 f"only {n_light} frames: not stacked (stack.min_frames = {min_frames})"
         plan.append(row)
-    return plan
 
 
 def plan_warnings(plan: list[dict], sets: list, night: str, inv: dict | None = None) -> tuple[list[dict], list[str]]:
@@ -896,7 +968,8 @@ def run_inventory(session, out: Path, settings: dict, library_sets: list[CL.CalS
     # calibration: this night's own frames first, then the library
     sets = CL.session_sets(frames, session.night) + list(library_sets)
     min_frames = settings["stack"]["min_frames"]
-    plan = plan_calibration(groups, sets, session.night, settings, smalls, out, rep, min_frames=min_frames)
+    plan = plan_calibration(groups, sets, session.night, settings, smalls, out, rep, min_frames=min_frames,
+                            workers=workers)
     check, warnings = plan_warnings(plan, sets, session.night, inv)
     if few := not_stacked_line(plan, min_frames):
         rep.info(few)

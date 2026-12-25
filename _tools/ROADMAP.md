@@ -408,8 +408,7 @@ item is its own pull request, with outputs checked byte for byte before and afte
 - **faster runs, with the same results.** Where the time goes in full runs on a computer with many cores, the
   largest gain first:
   - steps that don't need each other at the same time: the videos and the Moon's direction (#1202,
-    *eclipseproc*); the contact pictures are done;
-  - the calibration planned on several cores (#1203, *astrocore*).
+    *eclipseproc*); the contact pictures are done.
 
 ## Ideas pool
 
