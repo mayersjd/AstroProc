@@ -243,6 +243,8 @@ class MainWindow(QMainWindow):
         self.check_action = item(tools_menu, "Check setup", "doctor", self.check_setup,
                                  "Check what runs depend on (environments, ASTAP, disk space, gear and site files, "
                                  "online services) and see how to fix any problem")
+        item(tools_menu, "Disk use…", "", self.show_disk_use,
+             "How much space each target, run and tool takes in _processed, and the free space on its disk")
         help_menu = bar.addMenu("&Help")
         help_menu.setToolTipsVisible(True)
         item(help_menu, "User guide", "book", self.show_help, "The user guide and every README, inside AstroProc (F1)",
@@ -744,6 +746,17 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Queued {tool.name}'s finish with the picture check's changes. Start the "
                                      "queue in the Queue tab.", 15000)
         return job
+
+    def show_disk_use(self):
+        """Tools ▸ Disk use… (#1252): where the space in _processed went, largest first; it removes nothing."""
+        if not self.ensure_library():
+            return None
+        from .diskuse_dialog import DiskUseDialog
+        dlg = DiskUseDialog(processed_dir(Path(self.library)), self)
+        self._disk_use_dialog = dlg
+        dlg.open()
+        dlg.start()
+        return dlg
 
     def show_overview(self):
         """File ▸ Library overview… (#1248): what the tools have made of the library, and Process what is new."""

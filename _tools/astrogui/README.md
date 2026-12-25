@@ -27,7 +27,7 @@ once each time AstroProc starts, with **Set up now** and **Not now**; answer **N
 While the set-up runs, the Run tab says that the tools are being set up, instead of asking for a click.
 
 **The menu bar** has **File** (Add photos…, Library overview…, AstroProc settings…, Quit), **View** (Focus on the run),
-**Tools** (Check setup) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
+**Tools** (Check setup, Disk use…) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
 middle when the window is narrow; hold the mouse over it for the whole library and tools paths.
 
 **After an update**, start AstroProc again: it reads the tools when it starts. How to update a download or
@@ -333,6 +333,19 @@ A live view of the planner, astroplan [[20](#ref-astrogui-live-liveclient)]:
   `_processed/_plans` like any other run.
 
 How the planner works is in [the planner's guide](../astroplan/README.md).
+
+## Disk use
+
+Runs are never overwritten, so `_processed` only grows. **Tools ▸ Disk use…** shows where the space went: each
+target with its runs, largest first, the `_` folders (the plans, and the calibration library with the downloads),
+how much each tool's runs take, and the free space on the disk. Starred runs and each night's newest run are
+marked. **Show in folder** opens the selected target's or run's folder, so you can clear up yourself in your file
+manager: AstroProc never removes a run.
+
+Links are never followed, so nothing is counted twice: a symbolic link, a Windows junction and AstroProc's own
+`Results` link are left out, and a folder or hard-linked file reached twice counts once. Measuring runs in the
+background, with **Cancel**. When a folder couldn't be read, or the measuring was cancelled, the figures are said
+to be short.
 
 ## The Gear tab
 

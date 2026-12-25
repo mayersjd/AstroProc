@@ -71,10 +71,8 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   already lists the options a run used; it should also say which layer each came from, so a result can
   be reproduced. A layer could point to a finish preset (deepskyproc's `preset` command saves them); the
   **finishing view** (see *AstroProc*) is where one would be made by eye.
-- **disk use by target** (#1252). `_processed` only grows, since runs are never
-  overwritten. A view of how much space each target, tool and run takes.
-- **ask (effort S): older runs archived**, after the view above. A zip saves space only when the originals are
-  removed, and the tools never delete anything today.
+- **ask (effort S): older runs archived.** Tools ▸ Disk use… shows where the space went; a zip saves space only
+  when the originals are removed, and the tools never delete anything today.
 - **a sample library that says it is synthetic** (#1282), in the guides' pictures and captions, the Results tab
   and the library's own folder; and **a brighter sample Jupiter** with natural contrast (#1281).
 - **capture advice that says when a target was low in the sky** (#1287). Low targets are dimmer, redder and
