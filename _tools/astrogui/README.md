@@ -366,8 +366,8 @@ AstroProc itself come last, under **For developers**. The Run tab's **README** b
 
 **The first-run tour** shows you around the window, one part at a time, the first time AstroProc starts.
 Its last step offers **Try the sample**: the sample's frames are made in AstroProc's own folder the first
-time (a few seconds, as the run's first step) and processed there, with the sample's gear and site, so your photo library, gear and site aren't touched. Its results are marked **Synthetic sample**. **Take the
-tour** in the Help menu shows it again [[26](#ref-astrogui-tour)].
+time (a few seconds, as the run's first step) and processed there, with the sample's gear and site, so your photo library, gear and site aren't touched. Its results are marked **Synthetic sample** [[26](#ref-astrogui-synthetic-sample)]. **Take the
+tour** in the Help menu shows it again [[27](#ref-astrogui-tour)].
 
 ## The progress and the log
 
@@ -380,13 +380,13 @@ chips, progress, any pause or failure banner and the **Full log** row), so the t
 **Full log** there to read the log, or drag the divider. When a run finds no photos, the pane links to the
 *Library folders* page, which says how to arrange them. Every run's log is kept
 in AstroProc's data folder (`%APPDATA%\AstroProc\runs\<id>\` on Windows), with the exact settings and
-command used [[27](#ref-astrogui-jobs-job)].
+command used [[28](#ref-astrogui-jobs-job)].
 **Open log file** opens the full log for the displayed run in your text editor.
 
 Before a run starts, AstroProc measures its input folder and estimates what the run will write: from the
 tool's earlier runs (the median of the newest five, as output per input byte), or a rough rule per tool
 before there are any. Results of earlier runs aren't counted as input, nor is AstroProc's `Results` link to
-them [[28](#ref-astrogui-resultslink-leads_to_results)]. If the disk the output goes to has less free space than that, the run starts with a
+them [[29](#ref-astrogui-resultslink-leads_to_results)]. If the disk the output goes to has less free space than that, the run starts with a
 warning naming both. It still runs; free some space if it stops on a full disk.
 
 A stage that has run for more than 3 times its usual time (the median of its earlier runs), and at least
@@ -399,7 +399,7 @@ its worker processes together, CPU as a share of the whole computer. Pointing at
 there are, and how many cores and how much memory the computer has.
 
 **Bug report**, beside the log and in the Queue tab, zips one run for a GitHub issue: its log, its
-settings, the reports it wrote, and the versions [[29](#ref-astrogui-bundle-make_bundle)].
+settings, the reports it wrote, and the versions [[30](#ref-astrogui-bundle-make_bundle)].
 
 - **Taken out:** your folders, user and computer names, and your site, with everything worked out from
   it, such as the Sun's position.
@@ -411,7 +411,7 @@ settings, the reports it wrote, and the versions [[29](#ref-astrogui-bundle-make
 ## Check setup
 
 **Check setup**, in the Tools menu, checks what a run quietly depends on and names the fix for each problem
-[[30](#ref-repo-doctor)]:
+[[31](#ref-repo-doctor)]:
 
 - **Tools:** each tool's `.venv`, its Python version, that every requirement loads, and that the tool
   starts.
@@ -424,7 +424,7 @@ settings, the reports it wrote, and the versions [[29](#ref-astrogui-bundle-make
   Helioviewer, each asked with the Python of the tool that uses it. Untick **Check online services** to
   skip them. A service with mirrors passes when one of them answers. When a mirror answered but with an
   error, the row is a warning saying to try again later, not firewall advice; two rows that ask the same
-  mirrors ask them one after the other [[31](#ref-repo-doctor-mirrors)].
+  mirrors ask them one after the other [[32](#ref-repo-doctor-mirrors)].
 
 **Copy report** puts the results on the clipboard; it holds folder paths, never your site. Nothing is
 changed or installed. The same check runs without the window, from the `_tools` folder:
@@ -438,7 +438,7 @@ changed or installed. The same check runs without the window, from the `_tools` 
 
 In the File menu: the photo library and the **UI scale**. The UI scale, from 80 % to 200 %, makes everything
 bigger or smaller together. It applies when AstroProc starts again, and AstroProc offers to restart
-[[32](#ref-astrogui-common-ui_scales)]. Under **Runs**, a run can be stopped when a
+[[33](#ref-astrogui-common-ui_scales)]. Under **Runs**, a run can be stopped when a
 stage runs far longer than usual (see *The progress and the log*), and a desktop notice can mark a run's end.
 Under **New versions**, the once-a-day check for a new AstroProc can be turned off (see *New versions*).
 **Advanced** holds the tools folder and a different Python for one tool, which few need; it starts open
@@ -456,7 +456,7 @@ shown and the window doesn't wait; the next try is the next day.
 It is on from the start, and the first-run tour says so. It is the window's only request to the internet of
 its own: GitHub sees the address it comes from, and nothing about this computer, the library or the photos is
 sent. **AstroProc settings…** in the File menu, under **New versions**, turns it off. Updating is yours to do,
-as `INSTALL.md` says: AstroProc doesn't download or change anything itself [[33](#ref-astrogui-updatecheck)].
+as `INSTALL.md` says: AstroProc doesn't download or change anything itself [[34](#ref-astrogui-updatecheck)].
 
 The title bar shows the version of the whole suite. A release is a plain number, such as 1.5.0. A copy with
 later changes, from `git pull`, says 1.5.0+dev.
@@ -510,11 +510,12 @@ that has the keyboard focus; a click doesn't. The full list is in the
 23. <a id="ref-astrogui-sitelib"></a>Code: [`astrogui/core/sitelib.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/sitelib.py) and [`astrocore/site.py, validate_all`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/site.py#L233). Test: [`astrogui/tests/site_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/site_check.py).
 24. <a id="ref-astrocore-site-match_km"></a>Code: [`astrocore/site.py, MATCH_KM`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/site.py#L52) and [`eclipseproc/site.py, _match_km`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/site.py#L62).
 25. <a id="ref-astrogui-helpdocs"></a>Code: [`astrogui/core/helpdocs.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/helpdocs.py). Test: [`astrogui/tests/help_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/help_check.py).
-26. <a id="ref-astrogui-tour"></a>Code: [`astrogui/core/tour.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/tour.py). Test: [`astrogui/tests/tour_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/tour_check.py).
-27. <a id="ref-astrogui-jobs-job"></a>Code: [`astrogui/core/jobs.py, Job`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/jobs.py#L43). Test: [`astrogui/tests/core_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/core_check.py).
-28. <a id="ref-astrogui-resultslink-leads_to_results"></a>Code: [`astrogui/core/resultslink.py, leads_to_results`](https://github.com/mayersjd/AstroProc/blob/95972372f6650ce590a79662d8967f43e894cc94/_tools/astrogui/astrogui/core/resultslink.py#L43). Test: [`astrogui/tests/diskspace_check.py`](https://github.com/mayersjd/AstroProc/blob/95972372f6650ce590a79662d8967f43e894cc94/_tools/astrogui/tests/diskspace_check.py#L121).
-29. <a id="ref-astrogui-bundle-make_bundle"></a>Code: [`astrogui/core/bundle.py, make_bundle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/bundle.py#L367) and [`astrogui/core/scrub.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/scrub.py). Test: [`astrogui/tests/bundle_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/bundle_check.py).
-30. <a id="ref-repo-doctor"></a>Code: [`doctor.py, DISK_FAIL_GB and DISK_WARN_GB`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L51) and [`astrogui/core/doctor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/doctor.py). Test: [`astrogui/tests/doctor_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/doctor_check.py).
-31. <a id="ref-repo-doctor-mirrors"></a>Services with the same addresses asked one after the other, and a host that answered ruling out firewall advice: code, [`_tools/doctor.py`, `check_online`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L682) and [`service_check`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L654); test, [`astrogui/tests/doctor_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/doctor_check.py#L219).
-32. <a id="ref-astrogui-common-ui_scales"></a>Code: [`astrogui/ui/common.py, UI_SCALES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/ui/common.py#L317). Test: [`astrogui/tests/polish_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/polish_check.py).
-33. <a id="ref-astrogui-updatecheck"></a>Code: [`astrogui/core/updatecheck.py, notice`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L84), [`shown`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L107) and [`ui/main_window.py, _check_for_update`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/ui/main_window.py#L805). Test: [`astrogui/tests/updatecheck_check.py`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/tests/updatecheck_check.py#L80), with a stand-in server, never GitHub.
+26. <a id="ref-astrogui-synthetic-sample"></a>Code: [`astrogui/core/runs.py, is_sample`](https://github.com/mayersjd/AstroProc/blob/7d002c9a60873d039a43e357e33c770335cedab5/_tools/astrogui/astrogui/core/runs.py#L78) and [`core/postexport.py, caption`](https://github.com/mayersjd/AstroProc/blob/7d002c9a60873d039a43e357e33c770335cedab5/_tools/astrogui/astrogui/core/postexport.py#L239). Tests: [`astrogui/tests/results_check.py`](https://github.com/mayersjd/AstroProc/blob/7d002c9a60873d039a43e357e33c770335cedab5/_tools/astrogui/tests/results_check.py#L71), a sample run and a run with the same folder names in another library, and [`postexport_check.py`](https://github.com/mayersjd/AstroProc/blob/7d002c9a60873d039a43e357e33c770335cedab5/_tools/astrogui/tests/postexport_check.py#L67), every tool's caption.
+27. <a id="ref-astrogui-tour"></a>Code: [`astrogui/core/tour.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/tour.py). Test: [`astrogui/tests/tour_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/tour_check.py).
+28. <a id="ref-astrogui-jobs-job"></a>Code: [`astrogui/core/jobs.py, Job`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/jobs.py#L43). Test: [`astrogui/tests/core_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/core_check.py).
+29. <a id="ref-astrogui-resultslink-leads_to_results"></a>Code: [`astrogui/core/resultslink.py, leads_to_results`](https://github.com/mayersjd/AstroProc/blob/95972372f6650ce590a79662d8967f43e894cc94/_tools/astrogui/astrogui/core/resultslink.py#L43). Test: [`astrogui/tests/diskspace_check.py`](https://github.com/mayersjd/AstroProc/blob/95972372f6650ce590a79662d8967f43e894cc94/_tools/astrogui/tests/diskspace_check.py#L121).
+30. <a id="ref-astrogui-bundle-make_bundle"></a>Code: [`astrogui/core/bundle.py, make_bundle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/bundle.py#L367) and [`astrogui/core/scrub.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/scrub.py). Test: [`astrogui/tests/bundle_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/bundle_check.py).
+31. <a id="ref-repo-doctor"></a>Code: [`doctor.py, DISK_FAIL_GB and DISK_WARN_GB`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L51) and [`astrogui/core/doctor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/doctor.py). Test: [`astrogui/tests/doctor_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/doctor_check.py).
+32. <a id="ref-repo-doctor-mirrors"></a>Services with the same addresses asked one after the other, and a host that answered ruling out firewall advice: code, [`_tools/doctor.py`, `check_online`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L682) and [`service_check`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L654); test, [`astrogui/tests/doctor_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/doctor_check.py#L219).
+33. <a id="ref-astrogui-common-ui_scales"></a>Code: [`astrogui/ui/common.py, UI_SCALES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/ui/common.py#L317). Test: [`astrogui/tests/polish_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/polish_check.py).
+34. <a id="ref-astrogui-updatecheck"></a>Code: [`astrogui/core/updatecheck.py, notice`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L84), [`shown`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L107) and [`ui/main_window.py, _check_for_update`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/ui/main_window.py#L805). Test: [`astrogui/tests/updatecheck_check.py`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/tests/updatecheck_check.py#L80), with a stand-in server, never GitHub.
