@@ -125,6 +125,7 @@ Each capture's folder holds [[2](#ref-planetproc-pipeline-write_outputs)]:
 | `stack_linear.tif` | The stack before any sharpening or stretching, for your own finishing or for WinJUPOS |
 | `noise_linear.tif` | The stack's noise, measured from two half-stacks, in the same units |
 | `preview.jpg` | The best single frame, the stack and the finished picture side by side |
+| `moons_labelled.jpg` | Jupiter: its moons and their shadows by name, with north and east, when they are found in the picture [@planetproc-moons] |
 | `reliable_detail.jpg` | Which detail to trust: the finest reliable size, and in amber where the noise wins at that size. The same sentence is in the index and in `report.json` (`detail`) [[23](#ref-planetproc-trust)] |
 | `quality.png` | Each frame's sharpness grade through the capture: the frames used, the ones left out, and the ones rejected as broken [[24](#ref-planetproc-report-quality_plot)] |
 | `report.json` | Everything measured and decided: the gear, the frames kept, the finish's settings, warnings, and the central meridian longitudes [[25](#ref-astrocore-planets-central_meridian)] |
@@ -383,6 +384,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `post.denoise` | `1.0` | How strictly noisy detail is left unsharpened (higher = smoother) |
 | `post.saturation` | `1.0` | Colour: 1 = as sharpened, more = stronger |
 | `post.gamma` | `1.0` | 1 = linear like the hand results; more brightens the mid-tones |
+| `post.label_moons` | `true` | Jupiter: name its moons and their shadows on an extra picture (moons_labelled.jpg) |
 | `post.final_scale` | `1.0` | Extra upscale for display output |
 | `post.pad_factor` | `1.6` | Final crop = planet extent * pad |
 

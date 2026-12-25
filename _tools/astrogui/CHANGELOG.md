@@ -2,6 +2,11 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.51.0
+
+- **Click an object in a finished picture to see what it is** (#1291): in the file viewer, a click on a deep-sky or comet picture with a plate solve rings the object and shows its name, type, size, magnitude and place in the sky. It works on `chart.jpg` and on the finished pictures, for named stars, nebulae, galaxies, asteroids and comets. Pictures from earlier deep-sky runs work too, with fewer details.
+- The Results tab's summary of a planet's result says how fine a detail in it can be trusted (#1292).
+
 ## 1.50.1
 
 - **Fix** ([#1348](https://github.com/mayersjd/AstroProc/issues/1348)): a bug report keeps its version numbers. One that

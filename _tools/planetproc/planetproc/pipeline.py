@@ -21,7 +21,7 @@ from . import calibration as calib
 from astrocore.lucky import flats as lflats
 from . import catalog as catmod
 from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, identify, post, reference, report, runs, stack
-from . import stacknoise, trust
+from . import moons, stacknoise, trust
 from astrocore import cover, gearrecord
 from astrocore.events import began_at
 from astrocore.lucky import disctool as D
@@ -32,7 +32,8 @@ from .config import non_defaults, planet_profile
 from .events import TOOL, Reporter, write_json
 from astrocore.lucky.imgutil import to_uint16, to_uint8
 
-IMAGE_FILES = ("final.png", "preview.jpg", "reliable_detail.jpg", "quality.png", "timelapse.gif", "keep_compare.jpg")
+IMAGE_FILES = ("final.png", "preview.jpg", "moons_labelled.jpg", "reliable_detail.jpg",
+               "quality.png", "timelapse.gif", "keep_compare.jpg")
 KEEP_DIR = "keep"                 # stack.keep_set: one stack and finish per share, in keep/<share>pct/
 KEEP_SHEET = "keep_compare.jpg"   # ... and their finished pictures side by side
 NOISE_FILE = "noise_linear.tif"
@@ -388,6 +389,8 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     _horizon_warning(result, optics, planet, prog)
     sources.imwrite(out / "final.tif", to_uint16(final))
     sources.imwrite(out / "final.png", to_uint8(final))
+    if planet == "Jupiter" and ccfg["post"].get("label_moons", True):
+        _label_moons(result, stacked, final, ccfg["post"], out, prog)
     report.preview(best, stacked, final, out / "preview.jpg")
     if sres is not None:
         report.quality_plot(sres["quality"], sres["valid"], sres["used"], out / "quality.png")
@@ -403,6 +406,27 @@ def _reliable_detail(result, prep, final, path, prog) -> None:
         trust.picture(final, wins, result["detail"], path)
         result["detail"]["map"] = Path(path).name
     prog.log(f"  detail: {result['detail']['text']}")
+
+
+def _label_moons(result, stacked, final, pc, out, prog) -> None:
+    """Jupiter's moons and shadows (moons.py): result["moons"], the log, and moons_labelled.jpg when any was found.
+    Needs the capture's time of day; never fails a run."""
+    start, stop = gearcheck.capture_time(result) if result.get("start_utc") else (None, None)
+    if start is None:
+        result["moons"] = {"checked": False, "text": "Jupiter's moons aren't labelled: the capture's time isn't known."}
+        return
+    try:
+        found = moons.find(stacked, start + (stop - start) / 2)
+        if found["checked"]:
+            moons.picture(stacked, final, post.crop_corner(stacked, pc), float(pc["final_scale"] or 1.0), found, out / moons.FILE)
+            found["picture"] = moons.FILE
+    except Exception as e:  # noqa: BLE001 - labels must not cost the result
+        prog.log(f"  moons: not labelled ({type(e).__name__}: {e})")
+        return
+    result["moons"] = {k: v for k, v in found.items() if not k.startswith("_")}
+    prog.log(f"  moons: {found['text']}")
+    if found.get("warning"):
+        result.setdefault("warnings", []).append(found["warning"])
 
 
 def _noise_for_finish(noise, img, prog):

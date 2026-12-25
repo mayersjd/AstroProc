@@ -1,5 +1,10 @@
 # planetproc changelog
 
+## 1.19.0
+
+- **Each result says which detail to trust** (#1292), for example "Detail finer than about 0.9 arcseconds (3.1 pixels) is not reliable here." It is in the log, `report.json` (`detail`) and the index, and `reliable_detail.jpg` marks in amber where the noise wins. The figure comes from the stack's own noise and holds for the finished picture. It can be too hopeful, because what all frames share isn't in the noise; stacks from other programs and overexposed discs say that it isn't known. Results are unchanged.
+- **Jupiter's moons and their shadows by name** (#1293), on an extra picture, `moons_labelled.jpg`, with north and east. Only what is found in the picture where the ephemeris puts it gets a name. `report.json` (`moons`) says which moon was beside the disc, in front of it, behind it or in its shadow. A warning says when the moons fit only a mirrored picture, or another hour than the capture's. `post.label_moons` turns it off. Results are unchanged. Needs astrocore 1.58.
+
 ## 1.18.10
 
 - **Fix** ([#1191](https://github.com/mayersjd/AstroProc/issues/1191)): the blur of a very soft planet that isn't overexposed no longer jumps between two values more than a factor of two apart, which changed the picture's size and sharpening and could leave its edge lumpy. The fitted blur is now used whenever the disc has no flat top, also when the fit finds no fading towards the limb. **Results change:** finished pictures of very soft planets that aren't overexposed; run again from `process`, or `planetproc post` on the stack.

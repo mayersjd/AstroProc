@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.58.0
+
+- **Jupiter's moons and their shadows** (#1293): `jupitermoons` gives where each of the four large moons and its shadow stands at a moment, and whether the moon is in front of the planet, behind it or in its shadow. It works offline and is checked against JPL Horizons. Results are unchanged.
+
 ## 1.57.0
 
 - **Charts label more than NGC, IC and Messier objects** (#1291): `fieldobjects` adds the IAU's named stars, the nebula lists of Sharpless, Barnard, Lynds and Abell, and the asteroids and comets in the field at the middle of the captures. The settings gain `finish.chart_labels` and `finish.chart_moving_mag`. Labels on a chart now keep clear of each other. **Results change:** `chart.jpg` and the finish report's `chart.objects`; the finished pictures are unchanged. Run the finish stage again.

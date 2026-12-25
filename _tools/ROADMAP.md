@@ -246,8 +246,6 @@ serve as regression data for telling a comet from a star.
   faithful finish it hasn't checked (the limb fit with rings; the dispersion smear correction).
 - **idea (tier 2, effort S): the faithful finish as the default**, or both styles written side by side. It is
   marked experimental today; the README says what would settle it.
-- **moons and shadows labelled** (#1293). Jupiter's moons and their shadow transits from the ephemeris, as
-  an overlay; also a check of the image's orientation.
 - **idea (tier 2, effort M): derotation of the video frames before stacking,** so a long capture stacks
   without smear (and an alt-az mount's field rotation is removed the same way), not only a night's
   stacks as today. WinJUPOS derotates videos.

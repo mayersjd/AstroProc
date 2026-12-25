@@ -387,6 +387,40 @@ they hold the same planet and different noise. The alternatives are the telescop
 reach, and the sky's noise, which misses the noise of the planet's own light [[2](#ref-berry2005)]. The figure is a judgement about where to draw the line: at equal strength
 half of what is seen at that size is noise.
 
+### Jupiter's moons and shadows
+
+A Jupiter capture with a time of day gets its four large moons and their shadows named on an extra picture, `moons_labelled.jpg`; the finished
+picture stays without labels (`post.label_moons` turns it off). `report.json` (`moons`) says for each moon whether it stood beside
+the disc, in front of it, behind it or in its shadow.
+
+Their places come from L1.2, a published theory of their motions [@lainey2006], in the form that Astronomy Engine gives it
+[@astronomy-engine], so it works offline. Against JPL Horizons over 35 years, a moon comes within 0.15 arcseconds plus 0.2 % of its
+distance from the planet; the stored reference values also check 480 cases of what is in front, behind or eclipsed, and 51 shadows on
+the disc [@astrocore-jupitermoons].
+
+The prediction alone isn't enough to label by: the time may be wrong, and the picture may be turned or mirrored. So it is laid over
+the picture, and only what is found there gets a name [@planetproc-moons]:
+
+1. The disc's flattening gives the planet's axis, and its width the scale.
+2. Bright spots beside the disc are matched with the moons for both ends of the axis, plain and mirrored. The way that puts the most moons on spots
+   wins. Two moons are enough. A moon on its own must be the only spot and the only one expected, at the right distance and in line with
+   the axis, and the report adds that its name rests on the clock.
+3. A shadow is named where the disc is at least 8 % darker than around it. When no moon is in the frame, a shadow can still tell which end is
+   north, if it is 15 % darker there and twice as dark as at the other end.
+
+This also gives the picture's orientation, drawn as north and east. When only a mirrored picture fits, a warning says to mark the setup as mirrored.
+The moons lie nearly on one line, so often neither way can be ruled out, and the report then says so. When the
+moons fit another whole hour but not the capture's, nothing is labelled and a warning names the difference: a time zone or daylight saving.
+
+The tests draw Jupiter with moons and shadows, turned, mirrored and with a wrong clock. In a trial with 60 such pictures,
+120 unrelated times gave one false label, of a single moon. A moon in front of the disc hardly shows, so it is marked where the
+ephemeris puts it and called that. In a stack made from many minutes, moons are smeared, because the stack follows the planet; one that is too smeared to stand out is
+left out.
+
+**Why.** L1.2 agrees with JPL's own positions far better than labels need and takes 75 terms. The alternative, asking Horizons
+for each capture, needs the internet. Matching first is what makes a label worth trusting: an hour's error moves Io by about 19 arcseconds, nearly half of
+the disc's width.
+
 ## Checking the gear
 
 The planet's diameter in pixels is measured by fitting a limb-darkened disc, blurred by the seeing, to
