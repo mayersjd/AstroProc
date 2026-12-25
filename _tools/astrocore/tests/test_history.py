@@ -5,6 +5,8 @@ import csv
 import datetime as dt
 import json
 import math
+import types
+from pathlib import Path
 
 import pytest
 
@@ -206,3 +208,13 @@ def test_loads_standalone_with_the_standard_library(tmp_path):
     rows = [_row(f"2026-10-{d:02d}", 3.0) for d in (1, 5, 9, 13)]
     history.write(tmp_path / "h.csv", rows)
     assert mod.summary(mod.read(tmp_path / "h.csv"))["S"]["findings"][0]["kind"] == "steady"
+
+
+def test_the_log_gets_no_heights():
+    """Logs go into bug reports, and a target's height helps to tell where the site is."""
+    message = "star size up 40 % (4.2\" against 3.0\"); the targets were lower than before (28° against 45°), which alone swells stars"
+    lines = []
+    log = types.SimpleNamespace(info=lines.append, warning=lines.append)
+    for level in ("warning", "info"):
+        history._log_night(log, "M42", [], {}, [{"level": level, "setup": "Mak / 20D", "message": message}], Path("optics_history.csv"))
+    assert "°" not in "".join(lines) and sum("lower than before, which alone" in x for x in lines) == 2, lines

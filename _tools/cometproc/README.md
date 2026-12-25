@@ -192,7 +192,8 @@ as in `--set finish.ls_angle_deg=12`; in AstroProc they are in the **Settings** 
   saturate. A few exposures at a quarter to a half of your normal one fill in a saturated centre, which
   the stack does by itself. The capture advice says how long a sub keeps the inner coma sharp [[17](#ref-astrocore-advisor)].
 - **Shoot the comet at its highest.** The capture advice says how high it stood and when that night it was
-  highest in the dark. It needs your observing site and, for the comet's place, a plate solve.
+  highest in the dark. It needs your observing site and the comet's place, from JPL Horizons or a
+  plate solve.
 - **Take darks and flats the same night.**
 - **Check that the comet is in the frame:** near a bright star or planet it is easy to frame the bright
   object instead.

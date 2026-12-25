@@ -507,7 +507,7 @@ def height_item(h: dict, group: str = "") -> dict | None:
                     "horizon, so its height can't be judged: check the camera's clock, its time zone and the site", group)
     where = f"the target {targetheight.moved(h)}, its light crossing {targetheight.air(h)}"
     mid, got = h["altitude_median_deg"], targetheight.airmass(h["altitude_median_deg"])
-    best, top = h["altitude_night_best_deg"], h["altitude_site_best_deg"]
+    best, top = h["altitude_night_best_deg"], h.get("altitude_site_best_deg")
     at = h["altitude_night_best_at"]
     if got >= AIR_GAIN * targetheight.airmass(best):
         first, last = h["altitude_first_at"], h["altitude_last_at"]
@@ -517,6 +517,8 @@ def height_item(h: dict, group: str = "") -> dict | None:
         return _height(CHANGE, msg, f"the target was low, and higher at another time that night: {do}", group, h)
     if mid >= LOW_ALT:
         return _height(OK, f"{where}: high enough", "the target stood high enough", group, h)
+    if top is None:                                           # a comet: next month it is somewhere else
+        return _height(INFO, f"{where}, which wasn't far from its best for that night", "the target was low all night", group, h)
     if got >= AIR_GAIN * targetheight.airmass(top):
         month = h["altitude_site_best_month"]
         when = f"in {month}, when it is highest around midnight," if month else "at another time of the year"
@@ -957,7 +959,7 @@ def report(tool: str, kind: str, title: str, advice: list[dict], groups: list[di
 def _advice_lines(advice: list[dict]) -> list[str]:
     """The advice under its three headings (a heading with nothing under it is left out)."""
     lines: list[str] = []
-    multi = len({a.get("group") for a in advice}) > 1
+    multi = len({a.get("group") for a in advice if a.get("group")}) > 1
     for level, head in ((CHANGE, "To change next time"), (INFO, "Worth knowing"), (OK, "Fine as it was")):
         got = [a for a in advice if a["level"] == level]
         if not got:
@@ -1011,7 +1013,7 @@ def log(rep: dict, reporter, prefix: str = "") -> None:
     if reporter is None:
         return
     reporter.info(f"{prefix}capture advice: {rep['summary']}" + (f" ({FILE_MD})" if rep.get("advice") else ""))
-    multi = len({a.get("group") for a in rep.get("advice") or []}) > 1
+    multi = len({a.get("group") for a in rep.get("advice") or [] if a.get("group")}) > 1
     for a in rep.get("advice") or []:
         if a["level"] == CHANGE:
             grp = f" [{a['group']}]" if multi and a.get("group") else ""

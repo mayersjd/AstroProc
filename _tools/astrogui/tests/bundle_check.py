@@ -91,9 +91,11 @@ for keep in ["shift 0.1234, 0.5678 px", "star size 3.21 px, 120 frames, v0.27.0"
 d = s.data({"site": {"lat": 47.6123, "lon": -122.3345}, "site_lat": None, "general.site_lon": -122.3345,
             "phases": [{"sun_alt": 41.2, "sun_az": 201.0, "camera_time": "2024-04-08T11:00:00"}],
             "contacts_utc": {"C1": "2024-04-08T17:00:00"}, "libration_lat_deg": 4.2, "site_from_gps": "auto",
+            "target_altitude": {"300mm_ISO800_120s": {"altitude_start_deg": 41.2, "airmass_start": 1.5}},
             "odd": [47.6123, 2.5], "flat": 0.5, r"D:\Astrophotography\M42": 1})
 check(d["site"] == REMOVED and d["general.site_lon"] == REMOVED and d["contacts_utc"] == REMOVED,
       "JSON: the site and what follows from it are removed")
+check(d["target_altitude"] == REMOVED, "JSON: a deep-sky target's heights go (#1287)")
 check(d["phases"][0] == {"sun_alt": REMOVED, "sun_az": REMOVED, "camera_time": "2024-04-08T11:00:00"},
       "JSON: the Sun's altitude and azimuth go, the camera time stays")
 check(d["site_lat"] is None and d["site_from_gps"] == "auto" and d["libration_lat_deg"] == 4.2 and d["flat"] == 0.5,

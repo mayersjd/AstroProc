@@ -38,6 +38,7 @@ import datetime as dt
 import json
 import math
 import os
+import re
 import statistics
 import tempfile
 from pathlib import Path
@@ -370,7 +371,7 @@ def sky_at(times: list[dt.datetime], track: targetheight.Track) -> dict:
     out: dict = {}
     if not track.missing:
         out["altitude_deg"] = float(statistics.median(track.altitudes([ts[0], ts[len(ts) // 2], ts[-1]] if len(ts) > 2 else ts)))
-    p = sunmoon.positions(track.utc(ts[len(ts) // 2]), track.lat, track.lon)
+    p = sunmoon.positions(track.utc(ts[len(ts) // 2]), track.lat, track.lon, track.elevation_m)
     (ra_s, de_s, _), (ra_m, de_m, _) = p["sun"], p["moon"]
     elong, _pa = sunmoon.separation_pa(ra_s, de_s, ra_m, de_m)
     out["moon_illumination"] = (1 - math.cos(math.radians(elong))) / 2
@@ -531,10 +532,11 @@ def _log_night(reporter, title: str, rows: list[dict], groups: dict, findings: l
     reporter.info(f"{pre}optics history: {len(rows)} row{'s' if len(rows) != 1 else ''} in {cp} ("
                   + ", ".join(f"{k}: {v} night{'s' if v != 1 else ''}" for k, v in n.items()) + ")")
     for f in findings:
+        msg = re.sub(r" \(-?\d+° against -?\d+°\)", "", f["message"])     # no heights: the log goes into bug reports (#1355)
         if f["level"] == "warning":
-            reporter.warning(f"{pre}optics history: {f['setup']}: {f['message']}")
+            reporter.warning(f"{pre}optics history: {f['setup']}: {msg}")
         else:
-            reporter.info(f"  {f['setup']}: {f['message']}")
+            reporter.info(f"  {f['setup']}: {msg}")
 
 
 def night(out: str | Path, tool: str, version: str, processed: str | Path, reporter=None, title: str = "",

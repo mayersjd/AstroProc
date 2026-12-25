@@ -34,7 +34,7 @@ DARK_ALT = (-12.0, -6.0)    # the Sun below this: dark enough for a target to co
 EPOCH = 0.25                # Julian centuries since J2000 for what hardly changes with the date: the year 2025
 STEP_MIN = 10               # minutes between the night's points when looking for the highest
 NO_SITE = "no observing site is saved (AstroProc's Site tab)"
-NO_POSITION = "the target's place in the sky isn't known: its folder isn't named after a catalogued object, and no stack is plate-solved"
+NO_POSITION = "the target's place in the sky isn't known: its folder isn't named after a catalogued object, and nothing was plate-solved"
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
 
@@ -57,7 +57,9 @@ class Track:
     lat: float | None = None
     lon: float | None = None
     timezone: str = "local"             # the zone the camera's clock ran in (astrocore.site.to_utc)
+    elevation_m: float = 0.0
     clock_offset_s: float = 0.0         # added to the camera's time
+    moves: bool = False                 # a comet: where it stands in another month can't be told from this night's place
     site_name: str = ""                 # set when several sites are saved, so that a report can say which
 
     @property
@@ -68,9 +70,8 @@ class Track:
         return NO_POSITION if self.ra is None or self.dec is None else ""
 
     def utc(self, t: dt.datetime) -> dt.datetime:
-        if t.tzinfo is not None:
-            return t.astimezone(dt.timezone.utc)
-        return _site.to_utc(t + dt.timedelta(seconds=self.clock_offset_s), self.timezone)
+        t = t + dt.timedelta(seconds=self.clock_offset_s)
+        return t.astimezone(dt.timezone.utc) if t.tzinfo is not None else _site.to_utc(t, self.timezone)
 
     def altitude(self, t: dt.datetime) -> float:
         """The target's apparent altitude (deg) at a camera time; nan when it can't be known."""
@@ -133,24 +134,27 @@ class Track:
         best, when = self.night_best(ts[len(ts) // 2])
         best = max(best, max(alts))
         r1, r2 = (lambda v: round(v, 1)), (lambda v: round(v, 2))
+        season = {} if self.moves else {"altitude_site_best_deg": r1(self._site_best),
+                                        "altitude_site_best_month": self.best_month(ts[0])}
         return {"altitude_start_deg": r1(alts[0]), "altitude_end_deg": r1(alts[-1]), "altitude_highest_deg": r1(max(alts)),
                 "altitude_lowest_deg": r1(min(alts)), "altitude_median_deg": r1(statistics.median(alts)),
                 "airmass_start": r2(air[0]), "airmass_end": r2(air[-1]), "airmass_median": r2(statistics.median(air)),
                 "altitude_night_best_deg": r1(best), "altitude_night_best_at": when.isoformat(timespec="minutes"),
-                "altitude_site_best_deg": r1(self._site_best), "altitude_site_best_month": self.best_month(ts[0]),
-                "altitude_first_at": ts[0].isoformat(timespec="minutes"), "altitude_last_at": ts[-1].isoformat(timespec="minutes")}
+                "altitude_first_at": ts[0].isoformat(timespec="minutes"),
+                "altitude_last_at": ts[-1].isoformat(timespec="minutes"), **season}
 
 
-def _position(out: Path, target: str) -> tuple[float | None, float | None]:
-    """Where the target is (J2000): the middle of the solved field (a comet's locate.json, else the first
-    solved stack's report.json), else the catalogue's object that the target's folder names."""
+def _position(out: Path, target: str) -> tuple[float | None, float | None, bool]:
+    """Where the target is (J2000): the middle of the solved field or the comet's place from JPL Horizons
+    (a comet's locate.json), else the middle of the first solved stack (its report.json), else the catalogue's object that the target's folder names; and whether it moves (a comet)."""
     try:
         sky = json.loads((out / "locate.json").read_text(encoding="utf-8")).get("sky") or {}
     except (OSError, ValueError, AttributeError):
         sky = {}
-    ra, dec = _f(sky.get("field_centre_ra_deg")), _f(sky.get("field_centre_dec_deg"))
-    if math.isfinite(ra) and math.isfinite(dec):
-        return ra, dec
+    for a, d in (("field_centre_ra_deg", "field_centre_dec_deg"), ("ra_deg", "dec_deg")):
+        ra, dec = _f(sky.get(a)), _f(sky.get(d))
+        if math.isfinite(ra) and math.isfinite(dec):
+            return ra, dec, True
     for rp in sorted((out / "stacks").glob("*/report.json")):
         try:
             sky = json.loads(rp.read_text(encoding="utf-8")).get("sky") or {}
@@ -158,13 +162,13 @@ def _position(out: Path, target: str) -> tuple[float | None, float | None]:
             continue
         ra, dec = _f(sky.get("centre_ra_deg")), _f(sky.get("centre_dec_deg"))
         if math.isfinite(ra) and math.isfinite(dec):
-            return ra, dec
+            return ra, dec, False
     try:
         from . import skycat
         o = skycat.find(target)
     except Exception:  # noqa: BLE001 - no catalogue: no position
         o = None
-    return (float(o.ra), float(o.dec)) if o is not None else (None, None)
+    return (float(o.ra), float(o.dec), False) if o is not None else (None, None, False)
 
 
 def first_light(out: Path) -> Path | None:
@@ -201,12 +205,12 @@ def of_run(out: str | Path, target: str = "", site: dict | None | bool = True, c
     several = False
     if site is True:
         site, several = _shared_site()
-    ra, dec = _position(out, target)
+    ra, dec, moves = _position(out, target)
     s = site if isinstance(site, dict) else {}
     lat, lon = _f(s.get("latitude")), _f(s.get("longitude"))
     known = math.isfinite(lat) and math.isfinite(lon)
     return Track(ra, dec, lat if known else None, lon if known else None, clock_zone(out, s.get("timezone")),
-                 float(clock_offset_s or 0.0), str(s.get("name") or "") if several else "")
+                 _f(s.get("elevation_m"), 0.0), float(clock_offset_s or 0.0), moves, str(s.get("name") or "") if several else "")
 
 
 def moved(h: dict) -> str:

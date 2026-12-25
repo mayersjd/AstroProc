@@ -65,7 +65,10 @@ def test_the_camera_clock_its_zone_and_its_error():
     t = _t("2026-01-10", "20:00")
     want = _track(M42).altitude(t)
     assert Track(*M42, LAT, LON, "UTC-5").altitude(t - dt.timedelta(hours=5)) == pytest.approx(want)
-    assert _track(M42, clock_offset_s=-1800).altitude(t + dt.timedelta(minutes=30)) == pytest.approx(want)
+    late = t + dt.timedelta(minutes=30)
+    assert _track(M42, clock_offset_s=-1800).altitude(late) == pytest.approx(want)
+    own = late.replace(tzinfo=dt.timezone.utc).astimezone(dt.timezone(dt.timedelta(hours=9)))       # a photo with its own offset
+    assert Track(*M42, LAT, LON, "UTC-5", clock_offset_s=-1800).altitude(own) == pytest.approx(want)
 
 
 def test_the_best_of_the_night_and_of_the_site():
@@ -117,6 +120,12 @@ def test_advice_for_a_better_month_and_for_a_high_target():
     assert a["level"] == advisor.CHANGE and "in December, when it is highest around midnight" in a["message"], a["message"]
     a = _advice(M57, "2026-07-10", ("23:00", "23:30", "23:59"))
     assert a["level"] == advisor.OK and "high enough" in a["message"]
+
+
+def test_a_comet_gets_no_advice_on_another_month():
+    h = _track(M42, moves=True).session([_t("2026-04-10", c) for c in ("20:10", "20:30")])
+    a = advisor.height_item(h, "g")
+    assert a["level"] == advisor.INFO and "best for that night" in a["message"] and "December" not in a["message"]
 
 
 def test_below_the_horizon_points_at_the_clock():
@@ -246,6 +255,10 @@ def test_the_place_comes_from_the_solve_then_the_name(tmp_path):
     rp.write_text(json.dumps({**json.loads(rp.read_text(encoding="utf-8")),
                               "sky": {"centre_ra_deg": 100.0, "centre_dec_deg": 5.0}}), encoding="utf-8")
     assert targetheight.of_run(out, "My favourite field", SITE).ra == 100.0
+    assert not targetheight.of_run(out, "M57", SITE).moves
+    (out / "locate.json").write_text(json.dumps({"sky": {"ra_deg": 200.0, "dec_deg": 7.0}}), encoding="utf-8")
+    tr = targetheight.of_run(out, "C2020 F3", SITE)                                    # a comet's, from JPL Horizons
+    assert tr.ra == 200.0 and tr.moves
 
 
 def test_the_shared_site_file_and_its_name(tmp_path, monkeypatch):
