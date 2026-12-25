@@ -74,7 +74,7 @@ from the source code instead. It also says how to
 
 ## Your first run
 
-1. **Set up the tools.** The download offers **Set up all tools** when it first starts. Say yes: it downloads
+1. **Set up the tools.** The download offers to set up all the tools when it first starts. Choose **Set up now**: it downloads
    what the tools need, including their own copy of Python. This takes several minutes and needs an internet
    connection, and runs while you go on. From the source, the setup script has already done this, so AstroProc
    doesn't ask.
