@@ -393,8 +393,8 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
-- **Python 3.11 as the oldest supported version** (#1267), for 2.0.0. Python 3.10 no longer gets fixes. 1.6.0 says
-  that its support ends (#1294).
+- **Python 3.11 as the oldest supported version** (#1267), for 2.0.0. Python 3.10 no longer gets fixes. Check setup
+  and setup already say that its support ends.
 - **the gear record's older keys taken out** (#1295), for 2.0.0: the copies beside `"groups"` in `gear.json`,
   `session.json` and `report.json`. Earlier runs still open.
 - **runs compared within a tolerance** (#1289), which GPU stacking needs, and a check of real stacks whose photos

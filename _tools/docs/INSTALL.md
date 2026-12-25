@@ -170,7 +170,7 @@ For example, to move every tool to Python 3.12:
 ### Setting up one tool by hand
 
 AstroProc can set up one tool: pick it on the left, then press **Set up environment…** on the **Run**
-tab. To do it yourself, you need Python 3.10 or newer [[11](#ref-astrogui-pyproject)]. In the tool's folder (for example
+tab. To do it yourself, you need Python 3.10 or newer (3.11 or newer from AstroProc 2.0.0) [[11](#ref-astrogui-pyproject)]. In the tool's folder (for example
 `_tools/planetproc`):
 
 | System | Commands |
