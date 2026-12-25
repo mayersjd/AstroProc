@@ -142,45 +142,49 @@ and radial views, don't depend on an angle and are easier to read; all three are
 something the others miss. The adaptive smoothing of the tail follows its falling signal, so the faint
 tail gets more averaging than the bright coma.
 
+The composite is also checked for a clipped black point, a gradient or banding left, a colour cast and bloated
+or soft stars, as deepskyproc's pictures are, with cometproc's own `finish` settings named where one mends it
+[[31](#ref-astrocore-diagnose)].
+
 ## Science
 
 **Photometry.** With a plate solve, stars in the star stack are matched to Gaia DR3 through VizieR
-[[31](#ref-gaia2023)], and their V magnitudes come from Gaia's G and BP−RP by the relation of Riello and colleagues
-[[32](#ref-riello2021), [33](#ref-astrocore-gaia)]. That gives a zero point for the camera's green channel [[34](#ref-cometproc-science-zero_point)]. The comet is then
+[[32](#ref-gaia2023)], and their V magnitudes come from Gaia's G and BP−RP by the relation of Riello and colleagues
+[[33](#ref-riello2021), [34](#ref-astrocore-gaia)]. That gives a zero point for the camera's green channel [[35](#ref-cometproc-science-zero_point)]. The comet is then
 measured in apertures of `science.aperture_arcsec`, and of `science.aperture_km` at the comet's distance
-[[35](#ref-cometproc-science-comet_fluxes)]. The test recovers the synthetic comet's magnitudes within 0.05 mag of the truth [[36](#ref-cometproc-synthetic_check-5)]. A
+[[36](#ref-cometproc-science-comet_fluxes)]. The test recovers the synthetic comet's magnitudes within 0.05 mag of the truth [[37](#ref-cometproc-synthetic_check-5)]. A
 DSLR's green channel is close to, but not, Johnson V, so real magnitudes are good to about 0.1 to 0.2
 mag; that figure is a judgement.
 
 **Afρ.** A'Hearn and colleagues' measure of dust production, Afρ, is the grains' albedo A times their
 filling factor f times the aperture's radius ρ [[3](#ref-ahearn1984)]. For a steady 1/ρ coma it doesn't depend on the
 aperture. It is computed from each aperture's magnitude, the comet's distances from the Sun and Earth,
-and the Sun's magnitude, without a phase-angle correction, which is reported [[37](#ref-cometproc-science-afrho)]. The test checks
+and the Sun's magnitude, without a phase-angle correction, which is reported [[38](#ref-cometproc-science-afrho)]. The test checks
 the formula against its closed form, and that doubling the aperture halves it for the same magnitude
-[[38](#ref-cometproc-test_science-test_afrho)].
+[[39](#ref-cometproc-test_science-test_afrho)].
 
 **The dust tail.** With Horizons' orbit, syndynes and synchrones are drawn over the composite: syndynes
 are grains of one size released over the past `science.tail_days`, synchrones are grains of every size
-released on one day [[39](#ref-cometproc-science-tail_model)]. Each grain's size is its β, radiation pressure over the Sun's gravity,
-and its path is a Kepler orbit under the reduced gravity (1 − β) [[40](#ref-cometproc-science-kepler)]. This is the model of Finson
-and Probstein [[41](#ref-finson1968)]. The tests check Kepler orbits, circular and hyperbolic, and the model's
-geometry [[42](#ref-cometproc-test_science-test_kepler_circular_and_hyperbolic)].
+released on one day [[40](#ref-cometproc-science-tail_model)]. Each grain's size is its β, radiation pressure over the Sun's gravity,
+and its path is a Kepler orbit under the reduced gravity (1 − β) [[41](#ref-cometproc-science-kepler)]. This is the model of Finson
+and Probstein [[42](#ref-finson1968)]. The tests check Kepler orbits, circular and hyperbolic, and the model's
+geometry [[43](#ref-cometproc-test_science-test_kepler_circular_and_hyperbolic)].
 
 **The light curve.** Across nights, the total magnitudes are fitted with the usual law for comets:
 
     m = H + 5 log Δ + 2.5 n log r
 
 Δ and r are the distances from Earth and the Sun in au. H is the
-absolute magnitude and n how steeply the comet brightens towards the Sun [[43](#ref-arxiv2610.33167), [44](#ref-cometproc-lightcurve-fit_law)]. With fewer
+absolute magnitude and n how steeply the comet brightens towards the Sun [[44](#ref-arxiv2610.33167), [45](#ref-cometproc-lightcurve-fit_law)]. With fewer
 than `lightcurve.fit_min_nights` (3) nights spread in distance, n is held at `lightcurve.n_fixed` (4). The
-test recovers H within 0.15 and n within 0.4 from six noisy nights [[45](#ref-cometproc-test_lightcurve-test_fit_recovers_h_and_n)].
+test recovers H within 0.15 and n within 0.4 from six noisy nights [[46](#ref-cometproc-test_lightcurve-test_fit_recovers_h_and_n)].
 
 **Why.** These are the measures comet observers report: total magnitudes for the light curve, and Afρ
 because, unlike a magnitude, it doesn't change with the aperture or the distance, so nights and observers
 can be compared [[3](#ref-ahearn1984)]. Gaia gives a zero point in every field with no standard stars to observe.
 The syndyne and synchrone model shows what grain sizes and release dates the tail's shape implies, and
-needs only the orbit [[41](#ref-finson1968)]. The magnitude law is the one JPL Horizons and the Minor Planet Center
-fit [[43](#ref-arxiv2610.33167)].
+needs only the orbit [[42](#ref-finson1968)]. The magnitude law is the one JPL Horizons and the Minor Planet Center
+fit [[44](#ref-arxiv2610.33167)].
 
 ## References
 
@@ -214,18 +218,19 @@ fit [[43](#ref-arxiv2610.33167)].
 28. <a id="ref-larson1984"></a>S. M. Larson and Z. Sekanina (1984), "Coma morphology and dust-emission pattern of periodic Comet Halley. I. High-resolution images taken at Mount Wilson in 1910", *The Astronomical Journal* 89, 571-578, [1984AJ.....89..571L](https://ui.adsabs.harvard.edu/abs/1984AJ.....89..571L).
 29. <a id="ref-cometproc-tail-adaptive_smooth"></a>Code: [`cometproc/tail.py, adaptive_smooth`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/tail.py#L33) and [`series`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/tail.py#L117).
 30. <a id="ref-cometproc-test_tail-test_series_shows_a_moving_knot"></a>Test: [`cometproc/tests/test_tail.py, test_series_shows_a_moving_knot`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_tail.py#L70).
-31. <a id="ref-gaia2023"></a>Gaia Collaboration, A. Vallenari et al. (2023), "Gaia Data Release 3: summary of the content and survey properties", *Astronomy & Astrophysics* 674, A1, [doi:10.1051/0004-6361/202243940](https://doi.org/10.1051/0004-6361/202243940).
-32. <a id="ref-riello2021"></a>M. Riello et al. (2021), "Gaia Early Data Release 3: photometric content and validation", *Astronomy & Astrophysics* 649, A3, [doi:10.1051/0004-6361/202039587](https://doi.org/10.1051/0004-6361/202039587).
-33. <a id="ref-astrocore-gaia"></a>Code: [`astrocore/gaia.py, gaia_v`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/gaia.py#L31).
-34. <a id="ref-cometproc-science-zero_point"></a>Code: [`cometproc/science.py, zero_point`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L175).
-35. <a id="ref-cometproc-science-comet_fluxes"></a>Code: [`cometproc/science.py, comet_fluxes`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L204).
-36. <a id="ref-cometproc-synthetic_check-5"></a>Test: [`cometproc/tests/synthetic_check.py, the comet's magnitudes`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/synthetic_check.py#L452).
-37. <a id="ref-cometproc-science-afrho"></a>Code: [`cometproc/science.py, afrho`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L241-L247).
-38. <a id="ref-cometproc-test_science-test_afrho"></a>Test: [`cometproc/tests/test_science.py, test_afrho`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_science.py#L123).
-39. <a id="ref-cometproc-science-tail_model"></a>Code: [`cometproc/science.py, tail_model`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L96).
-40. <a id="ref-cometproc-science-kepler"></a>Code: [`cometproc/science.py, kepler`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L52).
-41. <a id="ref-finson1968"></a>M. L. Finson and R. F. Probstein (1968), "A theory of dust comets. I. Model and equations", *The Astrophysical Journal* 154, 327-352, [doi:10.1086/149761](https://doi.org/10.1086/149761).
-42. <a id="ref-cometproc-test_science-test_kepler_circular_and_hyperbolic"></a>Tests: [`cometproc/tests/test_science.py, test_kepler_circular_and_hyperbolic`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_science.py#L19) and [`test_tail_model_geometry`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_science.py#L51).
-43. <a id="ref-arxiv2610.33167"></a>"Empirical brightening model for distant long-period comets" (2026), [arXiv:2610.33167](https://arxiv.org/abs/2610.33167): the traditional H, n model, which JPL Horizons and the Minor Planet Center fit.
-44. <a id="ref-cometproc-lightcurve-fit_law"></a>Code: [`cometproc/lightcurve.py, fit_law`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/lightcurve.py#L114).
-45. <a id="ref-cometproc-test_lightcurve-test_fit_recovers_h_and_n"></a>Test: [`cometproc/tests/test_lightcurve.py, test_fit_recovers_h_and_n`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_lightcurve.py#L78).
+31. <a id="ref-astrocore-diagnose"></a>Code: [`astrocore/diagnose.py, diagnose`](https://github.com/mayersjd/AstroProc/blob/55a30f1a794778ac49797728afd0240f6307bbab/_tools/astrocore/astrocore/diagnose.py#L372), [`regions`](https://github.com/mayersjd/AstroProc/blob/55a30f1a794778ac49797728afd0240f6307bbab/_tools/astrocore/astrocore/diagnose.py#L148), [`black_point`](https://github.com/mayersjd/AstroProc/blob/55a30f1a794778ac49797728afd0240f6307bbab/_tools/astrocore/astrocore/diagnose.py#L115), [`gradient`](https://github.com/mayersjd/AstroProc/blob/55a30f1a794778ac49797728afd0240f6307bbab/_tools/astrocore/astrocore/diagnose.py#L182), [`banding`](https://github.com/mayersjd/AstroProc/blob/55a30f1a794778ac49797728afd0240f6307bbab/_tools/astrocore/astrocore/diagnose.py#L278), [`colour_cast`](https://github.com/mayersjd/AstroProc/blob/55a30f1a794778ac49797728afd0240f6307bbab/_tools/astrocore/astrocore/diagnose.py#L229) and [`stars`](https://github.com/mayersjd/AstroProc/blob/55a30f1a794778ac49797728afd0240f6307bbab/_tools/astrocore/astrocore/diagnose.py#L318). Tests: [`astrocore/tests/test_diagnose.py`](https://github.com/mayersjd/AstroProc/blob/55a30f1a794778ac49797728afd0240f6307bbab/_tools/astrocore/tests/test_diagnose.py).
+32. <a id="ref-gaia2023"></a>Gaia Collaboration, A. Vallenari et al. (2023), "Gaia Data Release 3: summary of the content and survey properties", *Astronomy & Astrophysics* 674, A1, [doi:10.1051/0004-6361/202243940](https://doi.org/10.1051/0004-6361/202243940).
+33. <a id="ref-riello2021"></a>M. Riello et al. (2021), "Gaia Early Data Release 3: photometric content and validation", *Astronomy & Astrophysics* 649, A3, [doi:10.1051/0004-6361/202039587](https://doi.org/10.1051/0004-6361/202039587).
+34. <a id="ref-astrocore-gaia"></a>Code: [`astrocore/gaia.py, gaia_v`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/gaia.py#L31).
+35. <a id="ref-cometproc-science-zero_point"></a>Code: [`cometproc/science.py, zero_point`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L175).
+36. <a id="ref-cometproc-science-comet_fluxes"></a>Code: [`cometproc/science.py, comet_fluxes`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L204).
+37. <a id="ref-cometproc-synthetic_check-5"></a>Test: [`cometproc/tests/synthetic_check.py, the comet's magnitudes`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/synthetic_check.py#L452).
+38. <a id="ref-cometproc-science-afrho"></a>Code: [`cometproc/science.py, afrho`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L241-L247).
+39. <a id="ref-cometproc-test_science-test_afrho"></a>Test: [`cometproc/tests/test_science.py, test_afrho`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_science.py#L123).
+40. <a id="ref-cometproc-science-tail_model"></a>Code: [`cometproc/science.py, tail_model`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L96).
+41. <a id="ref-cometproc-science-kepler"></a>Code: [`cometproc/science.py, kepler`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/science.py#L52).
+42. <a id="ref-finson1968"></a>M. L. Finson and R. F. Probstein (1968), "A theory of dust comets. I. Model and equations", *The Astrophysical Journal* 154, 327-352, [doi:10.1086/149761](https://doi.org/10.1086/149761).
+43. <a id="ref-cometproc-test_science-test_kepler_circular_and_hyperbolic"></a>Tests: [`cometproc/tests/test_science.py, test_kepler_circular_and_hyperbolic`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_science.py#L19) and [`test_tail_model_geometry`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_science.py#L51).
+44. <a id="ref-arxiv2610.33167"></a>"Empirical brightening model for distant long-period comets" (2026), [arXiv:2610.33167](https://arxiv.org/abs/2610.33167): the traditional H, n model, which JPL Horizons and the Minor Planet Center fit.
+45. <a id="ref-cometproc-lightcurve-fit_law"></a>Code: [`cometproc/lightcurve.py, fit_law`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/lightcurve.py#L114).
+46. <a id="ref-cometproc-test_lightcurve-test_fit_recovers_h_and_n"></a>Test: [`cometproc/tests/test_lightcurve.py, test_fit_recovers_h_and_n`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_lightcurve.py#L78).

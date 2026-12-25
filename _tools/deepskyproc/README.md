@@ -181,6 +181,7 @@ holds [[2](#ref-deepskyproc-cli)]:
 | `finished/linear_calibrated_float32.tif`, `.fits` | Cropped, gradient removed, colour calibrated and noise reduced, still linear: start here to finish by hand |
 | `finished/chart.jpg` | With a plate solve: a sky grid and the catalogued objects in the field |
 | `finished/colour_calibration.jpg` | With photometric colour: each matched star's measured against expected colour |
+| `finished/diagnosis.md`, `.json` | Why the natural picture looks the way it does: a clipped black point, a gradient or banding left, a colour cast in the sky, bloated or soft stars, each with how strong it is and the `finish` setting to change, to what. It changes nothing in the picture; see [How it works](HOW-IT-WORKS.md#why-the-picture-looks-like-this) |
 
 The stack and combined previews are only a first look; the `finished` pictures are the result.
 

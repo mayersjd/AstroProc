@@ -144,6 +144,7 @@ Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<vers
 | `finished/comet.jpg` | The comet without stars |
 | `finished/hdr.jpg` | The bright coma compressed, so it keeps its structure |
 | `finished/composite_chart.jpg` | North, east, the comet's motion and the direction of the Sun |
+| `finished/diagnosis.md`, `.json` | Why the composite looks the way it does, and the `finish` setting to change, to what, as deepskyproc's [picture diagnosis](../deepskyproc/HOW-IT-WORKS.md#why-the-picture-looks-like-this). It changes nothing in the picture |
 | (in each picture) | The processing history as XMP: cometproc's version, the look, the finish options and the stacks it came from, by name only |
 | `finished/structure_ls.jpg`, `structure_rho.jpg`, `structure_radial.jpg` | The coma's structure, three ways |
 | `finished/tail.jpg`, `tail_sun_right.jpg` | The faint tail, as is and turned so the direction away from the Sun points right |

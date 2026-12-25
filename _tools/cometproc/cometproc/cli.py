@@ -707,7 +707,9 @@ def _stage_finish(sess, settings, rep) -> tuple[int, dict]:
     for n in s["notes"]:
         rep.info(n)
     rep.stage_done({"crop": s["crop"], "notes": s["notes"]},
-                   {"finished": s["out"], "images": s["images"], **_cover(s["images"], "composite", "comet")})
+                   {"finished": s["out"], "images": s["images"],
+                    **({"diagnosis": s["diagnosis"]} if s.get("diagnosis") else {}),
+                    **_cover(s["images"], "composite", "comet")})
     if not rep.json_mode:
         print(f"\nFinished pictures: {s['out']}", file=rep.human)
     return EXIT_OK, s
