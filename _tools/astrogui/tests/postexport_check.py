@@ -3,7 +3,7 @@ in it; the exported JPEG's size, profile and metadata; the box, with real Qt (of
 
     python tests/postexport_check.py
 
-data/export_results holds the records (session.json, gear.json, report.json, cometproc's locate.json) of one
+data/export_results/processed holds the records (session.json, gear.json, report.json, cometproc's locate.json) of one
 finished picture of each tool from the sample library, with the sample's folders replaced by a made-up
 user's, to show that no path gets through. The pictures themselves are made here.
 """
@@ -32,7 +32,7 @@ def check(cond, what):
 
 
 work = Path(tempfile.mkdtemp(prefix="export_"))
-shutil.copytree(HERE / "data" / "export_results" / "_processed", work / "_processed")
+shutil.copytree(HERE / "data" / "export_results" / "processed", work / "_processed")   # (a _processed folder isn't kept in git)
 pics = [work / "_processed" / ln for ln in (HERE / "data" / "export_results" / "pictures.txt").read_text().split("\n") if ln]
 for p in pics:
     p.parent.mkdir(parents=True, exist_ok=True)

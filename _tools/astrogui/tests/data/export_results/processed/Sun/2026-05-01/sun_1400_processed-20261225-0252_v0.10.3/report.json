@@ -1,0 +1,305 @@
+{
+ "id": "Sun/2026-05-01/sun_1400",
+ "kind": "ser",
+ "frame_kind": "disc",
+ "camera": "SampleCam Sun",
+ "filter": null,
+ "date": "2026-05-01",
+ "start_utc": "2026-05-01T14:00:00Z",
+ "duration_s": 1.45,
+ "n_frames": 30,
+ "gain": 100.0,
+ "exposure_ms": 4.0,
+ "files": [
+  "C:\\Users\\Pat\\Pictures\\Astro/Sun/2026-05-01/sun_1400.ser"
+ ],
+ "mosaic": "",
+ "tool": "solarproc",
+ "version": "0.10.3",
+ "target": "Sun",
+ "output": "C:\\Users\\Pat\\Pictures\\Astro/_processed/Sun/2026-05-01/sun_1400_processed-20261225-0252_v0.10.3",
+ "base": "C:\\Users\\Pat\\Pictures\\Astro/_processed/Sun/2026-05-01/sun_1400",
+ "previous": null,
+ "warnings": [],
+ "gear": {
+  "format": 1,
+  "tool": "solarproc",
+  "choice": "auto",
+  "confirmed": false,
+  "paused_after": null,
+  "mismatches": [],
+  "groups": {
+   "all frames": {
+    "file": "C:\\AstroProc\\_tools/sample_data/sample_gear.json",
+    "setup": "Sample Sun",
+    "how": "camera locked",
+    "capture_camera": "SampleCam Sun",
+    "lens_focal_mm": null,
+    "camera": "Sample Sun Cam",
+    "pixel_um": 3.75,
+    "focal_mm": 194.9,
+    "accessories": [],
+    "mirrored": false,
+    "expected_scale_arcsec_px": 3.9687,
+    "mismatches": [],
+    "aperture_mm": 25.0,
+    "filters": [
+     "Sample solar film"
+    ],
+    "wheel": [],
+    "light": "white-light",
+    "solar_filter": true,
+    "tracking": false,
+    "adc": false,
+    "disc": {
+     "body": "sun",
+     "radius_px": 239.14,
+     "span_deg": 360.0,
+     "whole": true,
+     "radius_arcsec": 952.49,
+     "ephemeris": "from the site"
+    },
+    "measured_scale_arcsec_px": 3.9831,
+    "implied_focal_mm": 194,
+    "expected_radius_px": 240.0,
+    "scale_off": 0.0036,
+    "disc_check": "ok"
+   }
+  },
+  "file": "C:\\AstroProc\\_tools/sample_data/sample_gear.json",
+  "setup": "Sample Sun",
+  "how": "camera locked",
+  "capture_camera": "SampleCam Sun",
+  "lens_focal_mm": null,
+  "camera": "Sample Sun Cam",
+  "pixel_um": 3.75,
+  "focal_mm": 194.9,
+  "accessories": [],
+  "mirrored": false,
+  "expected_scale_arcsec_px": 3.9687,
+  "aperture_mm": 25.0,
+  "filters": [
+   "Sample solar film"
+  ],
+  "wheel": [],
+  "light": "white-light",
+  "solar_filter": true,
+  "tracking": false,
+  "adc": false,
+  "disc": {
+   "body": "sun",
+   "radius_px": 239.14,
+   "span_deg": 360.0,
+   "whole": true,
+   "radius_arcsec": 952.49,
+   "ephemeris": "from the site"
+  },
+  "measured_scale_arcsec_px": 3.9831,
+  "implied_focal_mm": 194,
+  "expected_radius_px": 240.0,
+  "scale_off": 0.0036,
+  "disc_check": "ok"
+ },
+ "calibration": {
+  "type": "dark",
+  "file": "Sun/2026-05-01/darks/dark_4ms.ser",
+  "hot_pixels": 0
+ },
+ "flat": {
+  "offset": "flat-dark",
+  "unusable_share": 0.0,
+  "level_raw": 187.2,
+  "darkest": 0.7938,
+  "file": "C:\\Users\\Pat\\Pictures\\Astro/Sun/2026-05-01/flats/flat.ser",
+  "same_session": true,
+  "days": 0.01,
+  "flat_dark": "dark",
+  "note": null,
+  "check": [
+   {
+    "group": "",
+    "flat": "flat.ser",
+    "days_from_lights": 0.01,
+    "same_session": true,
+    "spots": [],
+    "map_shape": [
+     600,
+     800
+    ],
+    "kind": "flat_clean",
+    "level": "info",
+    "message": "flat.ser carries no dust spots"
+   }
+  ]
+ },
+ "stack": {
+  "frames_total": 30,
+  "frames_valid": 30,
+  "frames_candidates": 30,
+  "frames_preselected": 18,
+  "frames_kept_per_point": 15,
+  "frames_contributing": 17,
+  "keep_fraction": 0.5,
+  "keep_how": "auto",
+  "grade_spread": 2.237,
+  "alignment_points": 64,
+  "ap_size": 96,
+  "drizzle": 1.0,
+  "bayer_drizzle": false,
+  "split_alignment": false,
+  "split_shrink": null,
+  "rotation": null,
+  "registration_rejects": 0,
+  "abnormal_frames_rejected": 0,
+  "jitter_rms_px": 1.66,
+  "noise_floor_gain": 1.1,
+  "fixed_pattern_in_noise": null,
+  "surface": false,
+  "uncovered_border_px": null,
+  "stack_s": 3.3
+ },
+ "linear": {
+  "stack": "stack_linear.tif",
+  "noise": "noise_linear.tif",
+  "scale": 1.0,
+  "normalised_by": 0.7725555896759033
+ },
+ "light": {
+  "light": "white-light",
+  "how": "the gear setup's filter",
+  "disagreement": null
+ },
+ "north": {
+  "how": "the disc's drift (due west)",
+  "drift": {
+   "ok": true,
+   "angle_deg": 2.026,
+   "length_px": 34.62,
+   "speed_px_s": 23.87396,
+   "scatter_px": 1.94,
+   "frames": 30,
+   "reason": ""
+  }
+ },
+ "sun": {
+  "P_deg": -24.019,
+  "B0_deg": -4.143,
+  "L0_deg": 149.777,
+  "carrington_rotation": 2310
+ },
+ "orientation": {
+  "asked": "solar",
+  "rotation_deg": 21.993
+ },
+ "finish": {
+  "limb": {
+   "ok": true,
+   "cx": 262.489,
+   "cy": 262.46,
+   "r": 239.175,
+   "span_deg": 360.0,
+   "rms": 0.19,
+   "whole_disc": true,
+   "lit_fraction": 0.998,
+   "reason": ""
+  },
+  "limb_darkening": {
+   "I0": 0.7566,
+   "a": 0.4598,
+   "b": 0.2308,
+   "rms": 0.0015,
+   "mu_range": [
+    0.287,
+    1.0
+   ]
+  },
+  "sharpen": "auto",
+  "psf_sigma_px": 1.315,
+  "blur": "measured at the limb",
+  "weights": [
+   1.0,
+   0.996,
+   0.959,
+   0.837,
+   0.513,
+   0.118,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "contrast": {
+   "strength": 1.0,
+   "scale_px": 9.6
+  },
+  "black": 3.9e-05,
+  "white": 0.803245,
+  "gamma": 1.0,
+  "rotation_deg": 21.993,
+  "crop": {
+   "size": 518,
+   "disc_centre": [
+    342.5,
+    342.5
+   ]
+  }
+ },
+ "sunspots": {
+  "ok": true,
+  "groups": 3,
+  "spots": 6,
+  "R": 36,
+  "list": [
+   {
+    "spots": 3,
+    "area_msh": 798.7,
+    "x": 143.0,
+    "y": 269.8,
+    "largest_msh": 639.2,
+    "darkest": 0.251,
+    "lat_deg": -16.1,
+    "lon_deg": 121.7,
+    "cmd_deg": -28.0,
+    "where": "S16E28",
+    "number": 1
+   },
+   {
+    "spots": 2,
+    "area_msh": 255.3,
+    "x": 410.5,
+    "y": 258.0,
+    "largest_msh": 232.2,
+    "darkest": 0.441,
+    "lat_deg": 11.0,
+    "lon_deg": 185.1,
+    "cmd_deg": 35.3,
+    "where": "N11W35",
+    "number": 2
+   },
+   {
+    "spots": 1,
+    "area_msh": 101.7,
+    "x": 442.4,
+    "y": 374.1,
+    "largest_msh": 101.7,
+    "darkest": 0.734,
+    "lat_deg": -10.6,
+    "lon_deg": 212.3,
+    "cmd_deg": 62.6,
+    "where": "S11W63",
+    "number": 3
+   }
+  ],
+  "positions": "heliographic (latitude, Carrington longitude, from the central meridian: E east, W west)",
+  "levels": {
+   "spot": 0.86,
+   "mottling": 0.0094,
+   "umbra": 0.55,
+   "edge": 0.95,
+   "group_deg": 10.0
+  },
+  "picture": "spots.png"
+ },
+ "status": "ok",
+ "elapsed_s": 7.0,
+ "started": "2026-12-25T02:52:41"
+}
