@@ -272,6 +272,7 @@ class MainWindow(QMainWindow):
         self.settings_panel.changed.connect(lambda name: self.run_panel.refresh_settings_summary())
         self.settings_panel.changed.connect(self.planner_panel.settings_changed)
         self.planner_panel.run_requested.connect(self._run_requested)
+        self.planner_panel.site_requested.connect(lambda: self.tabs.setCurrentWidget(self.site_panel))
         self.gear_panel.saved.connect(lambda _p: self.planner_panel.gear_changed())
         self.gear_panel.saved.connect(lambda _p: self._refresh_gear_choices())
         self.site_panel.saved.connect(lambda _p: self._refresh_site_choices())

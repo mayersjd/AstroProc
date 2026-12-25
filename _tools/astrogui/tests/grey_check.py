@@ -276,13 +276,21 @@ check(greyed(pp.f_go, "being made") and pp.f_save.isEnabled(), "framing: Frame g
 pp._frame_busy(False)
 check(pp.f_go.isEnabled(), "framed: on again")
 pp.views.setCurrentIndex(1)
+pp._show_enabled(True)
 pp._apply_site(False)
 check([pp.views.isTabEnabled(i) for i in range(4)] == [False, False, False, True] and pp.views.currentIndex() == 3
       and all("Site tab" in pp.views.tabToolTip(i) for i in range(3)),
       "no site: the views that need one are greyed with the reason, Framing is open")
+check(pp.site_note.isVisibleTo(pp) and "needs your observing site" in pp.site_note_lab.text() and pp.site_btn.isEnabled(),
+      "no site: a line on the page says so, with a button to the Site tab, without hovering (#1272)")
+w.tabs.setCurrentWidget(pp)
+pp.site_btn.click()
+check(w.tabs.currentWidget() is w.site_panel, "Open the Site tab goes to the Site tab")
+w.tabs.setCurrentWidget(pp)
 pp._apply_site(True)
 check(all(pp.views.isTabEnabled(i) and not pp.views.tabToolTip(i) for i in range(4)) and pp.views.currentIndex() == 1,
       "site set: all on, back on the view you were on")
+check(not pp.site_note.isVisibleTo(pp), "site set: the line is gone")
 
 wait(lambda: q.running_job is None, 30)
 w.gear_panel.dirty = w.site_panel.dirty = False

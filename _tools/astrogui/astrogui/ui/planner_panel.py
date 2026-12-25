@@ -41,6 +41,8 @@ NO_PLANNER = ("No planning tool found. The Planner needs astroplan (0.3 or later
               "Check the tools folder in AstroProc settings (File menu), then start AstroProc again.")
 NEEDS_SITE = (0, 1, 2)                      # the views (What's up, Target, Eclipses) that work only for a site
 NO_SITE = "Needs your site: set it in the Site tab. (Framing works without one for a fixed target.)"
+SITE_NOTE = ("The Planner needs your observing site for What's up, Target and Eclipses, so they are greyed until "
+             "one is set. Framing works without one.")   # on the page, not only in a tooltip (#1272)
 SLIDER_OFF = "Tick At one time to move through the night."
 BEST_ANGLE = "Use the best angle"                     # the Framing button; the best one needs the fewest panels
 SITE_AUTO = "Site: Auto (your usual site)"           # as the Run tab says it
@@ -232,6 +234,7 @@ def _sky_note(res: dict, n: int, lim: int, at: bool, kept: int | None = None, wh
 
 class PlannerPanel(QWidget):
     run_requested = Signal(object, bool)        # (Job, run now)
+    site_requested = Signal()                   # "Open the Site tab" on the note shown while no site is set
     _message = Signal(object)
     _exited = Signal(int, str)
 
@@ -336,9 +339,22 @@ class PlannerPanel(QWidget):
         self.views.currentChanged.connect(self._view_changed)
 
         self.placeholder = empty_state(NO_PLANNER)
+        # with no site, a line on the page says why three views are greyed, with the way to fix it (#1272)
+        self.site_note = QFrame()
+        self.site_note.setObjectName("banner")
+        note_lay = QHBoxLayout(self.site_note)
+        self.site_note_lab = QLabel(SITE_NOTE)
+        self.site_note_lab.setWordWrap(True)
+        self.site_btn = QPushButton("Open the Site tab")
+        self.site_btn.setToolTip("Set where you observe from; the Planner reads it again when it is saved")
+        self.site_btn.clicked.connect(self.site_requested.emit)
+        note_lay.addWidget(self.site_note_lab, 1)
+        note_lay.addWidget(self.site_btn)
+        self.site_note.hide()
         lay = QVBoxLayout(self)
         lay.addLayout(head)
         lay.addLayout(shared)
+        lay.addWidget(self.site_note)
         lay.addWidget(self.views, 1)
         lay.addWidget(self.placeholder, 1)
         self.target.textChanged.connect(lambda _t: self._apply_targets())
@@ -798,6 +814,7 @@ class PlannerPanel(QWidget):
     def _show_enabled(self, on: bool) -> None:
         self.views.setVisible(on)
         self.placeholder.setVisible(not on)
+        self.site_note.setVisible(on and self.no_site)
         set_applies(self.update_btn, on, "No planning tool found: see the message below.")
 
     # ------------------------------------------------------------------ requests
@@ -1013,7 +1030,7 @@ class PlannerPanel(QWidget):
         getattr(self, f"_show_{kind}")(res)
         if warnings:
             self._say(warnings[-1], "warning")
-        elif kind != "names":
+        elif kind != "names" and not self.no_site:   # with no site, the line on the page says what's needed (#1272)
             self._say("Ready")
 
     def _on_exit(self, code: int, err: str) -> None:
@@ -1100,6 +1117,7 @@ class PlannerPanel(QWidget):
     def _apply_site(self, have: bool) -> None:
         """Grey the views that need a site while none is set, and go back to the one left when it is."""
         was, self.no_site = self.no_site, not have
+        self.site_note.setVisible(not have and self.views.isVisibleTo(self))
         if not have:
             if not was:
                 self._view_before = self.views.currentIndex()
