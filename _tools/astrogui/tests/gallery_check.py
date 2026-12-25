@@ -192,7 +192,7 @@ else:
                 if panel.images.item(i).data(0x0100).endswith("final.jpg"))
     pm = panel.picture_menu(item)
     acts = [a.text() for a in pm.actions() if a.text()]
-    check(acts == ["Copy picture", "Copy path", "Show in folder", "Use as cover"],
+    check(acts == ["Copy picture", "Copy path", "Show in folder", "Export for posting…", "Use as cover"],
           f"a picture's menu offers to copy it or its path (#221), and Use as cover ({acts})")
     from PySide6.QtWidgets import QApplication as _QA
     next(a for a in pm.actions() if a.text() == "Copy path").trigger()
