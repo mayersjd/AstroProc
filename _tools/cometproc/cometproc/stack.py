@@ -462,7 +462,9 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
             "total_exposure_s": sum(f["exposure_s"] for f in frames),
             "sky_wcs": (loc.get("sky") or {}).get("wcs")}
     # one pool of workers for the star and the comet stacks (#1201); an older astrocore makes a pool for each
-    with getattr(_dstack, "one_pool", contextlib.nullcontext)():
+    # and the row-banding offsets kept for each frame's next loads (#1263), with an astrocore that can
+    with getattr(_dstack, "one_pool", contextlib.nullcontext)(), \
+            getattr(_dstack, "keep_deband", lambda _d: contextlib.nullcontext())(cal_dir):
         anim_n, cal_check, cframes, results, sframes = _star_stack(
                 cal_dir, calibration_checks, frames, meta, patterns, ref, rep, scale, sdir, settings, shape, ss,
                 star_ok, workers)

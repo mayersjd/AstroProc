@@ -115,7 +115,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   FFT library, so deconvolution and noise reduction need one written for it or stay on the CPU at first; it
   works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
   its interface can still change. A new dependency, so optional: installed only when asked for.
-- **a faster row-banding correction** (#1263), which runs each time a frame is loaded.
 - **more gear in the database** (#1283): filters in more sizes and from more makers, telescopes and Dobsonians,
   smart telescopes, mounts and accessories. Every entry needs a source that shows its numbers.
 - **light curves for filters and cameras** (#1284): how much of each colour they pass or record, with the source of

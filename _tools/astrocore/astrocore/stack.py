@@ -64,6 +64,7 @@ from __future__ import annotations
 import contextlib
 import csv
 import math
+import os
 import re
 import shutil
 import time
@@ -637,7 +638,7 @@ def _starlight(z: np.ndarray) -> np.ndarray:
 
 
 def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, scale: float = 32.0,
-                min_ratio: float = 1.5) -> tuple[np.ndarray, float]:
+                min_ratio: float = 1.5, cache_dir: Path | None = None) -> tuple[np.ndarray, float]:
     """A DSLR's row banding, removed from one calibrated frame (a Bayer mosaic).
 
     Every sensor row is read out with its own small offset, which also drifts along the row.
@@ -648,12 +649,92 @@ def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, sca
     their faint outskirts left out: counted in, they darkened the sky along each bright star's rows), averaged over each eighth of the row, the eighths blended
     smoothly along the row; only the row-to-row part (what changes faster than ~scale px down the
     frame) is removed. Done only when the rows clearly differ more than their noise allows
-    (min_ratio). Returns (frame, how far the rows stood out: their spread / what noise gives)."""
+    (min_ratio). Returns (frame, how far the rows stood out: their spread / what noise gives).
+
+    cache_dir: when it is there (keep_deband() makes it for a run's stacks), the offsets measured are kept in it, by
+    a digest of the frame, its mask and the settings, so the next
+    load of the same calibrated frame (the stack measures it, then reads it in each pass and band) takes them
+    instead of measuring again (#1263). They are kept only for exactly that frame, so the result is the same."""
+    key = _deband_key(img, mask, segments, scale, min_ratio) if cache_dir is not None and Path(cache_dir).is_dir() \
+        else None
+    got = _deband_cached(cache_dir, key) if key else None
+    if got is None:
+        got = _deband_offsets(img, mask, segments, scale, min_ratio)
+        if key:
+            _deband_keep(cache_dir, key, got)
+    offs, ratio = got
+    if offs is None:
+        return img, ratio
+    import cv2
+    h2, w2 = (img.shape[0] // 2) * 2, (img.shape[1] // 2) * 2
+    field = cv2.resize(offs, (w2, h2), interpolation=cv2.INTER_LINEAR)
+    out = img.astype(np.float32, copy=True)
+    out[:h2, :w2] -= field
+    if mask is not None:
+        out[~mask] = 0.0
+    return out, ratio
+
+
+DEBAND_DIR = "_deband"          # in the calibration folder: the offsets kept during a stack (#1263)
+
+
+def _deband_key(img, mask, segments, scale, min_ratio) -> str:
+    """A digest of exactly what the offsets are measured from."""
+    import hashlib
+    h = hashlib.blake2b(digest_size=16)
+    h.update(f"{img.shape}|{img.dtype}|{segments}|{scale}|{min_ratio}|{mask is None}".encode())
+    h.update(np.ascontiguousarray(img).data)
+    if mask is not None:
+        h.update(np.packbits(mask).data)
+    return h.hexdigest()
+
+
+def _deband_cached(cache_dir: Path, key: str):
+    """(offsets or None, ratio) kept for this frame, or None."""
+    try:
+        with np.load(Path(cache_dir) / f"{key}.npz") as z:
+            offs = z["offs"] if z["offs"].size else None
+            return offs, float(z["ratio"])
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def _deband_keep(cache_dir: Path, key: str, got) -> None:
+    """Keep the offsets. Another worker may write the same file: each writes its own and renames it."""
+    offs, ratio = got
+    try:
+        tmp = Path(cache_dir) / f"{key}.{os.getpid()}.tmp.npz"
+        np.savez(tmp, offs=offs if offs is not None else np.zeros(0, np.float32), ratio=np.float64(ratio))
+        os.replace(tmp, Path(cache_dir) / f"{key}.npz")
+    except OSError:
+        pass
+
+
+@contextlib.contextmanager
+def keep_deband(cal_dir):
+    """Inside, the row-banding offsets measured for a frame are kept for its next loads (deband_rows, #1263), in a
+    folder of the calibration folder that is emptied first and removed at the end, also when the run stops."""
+    folder = Path(cal_dir) / DEBAND_DIR
+    shutil.rmtree(folder, ignore_errors=True)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass                            # can't write there: measured each time, as before
+    try:
+        yield
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _deband_offsets(img: np.ndarray, mask: np.ndarray | None, segments: int, scale: float, min_ratio: float):
+    """The row offsets to take out (rows x segments, before they are spread along the rows), or None when the rows
+    don't stand out enough; and how far they stood out."""
+
     import cv2
     h, w = img.shape
     h2, w2 = (h // 2) * 2, (w // 2) * 2
     if h2 < 64 or w2 < 64:
-        return img, 0.0
+        return None, 0.0
     hp = np.zeros((h2, w2), np.float32)
     ok = np.zeros((h2, w2), np.float32)
     detail = np.zeros((h2 // 2, w2 // 2), np.float32)
@@ -663,8 +744,9 @@ def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, sca
             p = img[dy:h2:2, dx:w2:2].astype(np.float32)
             v = mask[dy:h2:2, dx:w2:2] if mask is not None else np.ones(p.shape, bool)
             if v.sum() < 1000:
-                return img, 0.0
-            fill = np.where(v, p, np.float32(np.median(p[v])))
+                return None, 0.0
+            # nothing masked: nothing to fill (#1263); else the masked pixels at the plane's median
+            fill = p if v.all() else np.where(v, p, np.float32(np.median(p[v], overwrite_input=True)))
             ph, pw = p.shape
             small = cv2.resize(fill, (max(1, pw // 8), max(1, ph // 8)), interpolation=cv2.INTER_AREA)
             bg = cv2.resize(cv2.GaussianBlur(cv2.medianBlur(small, 5), (0, 0), scale / 16),
@@ -690,14 +772,7 @@ def deband_rows(img: np.ndarray, mask: np.ndarray | None, segments: int = 8, sca
     offs = offs - cv2.GaussianBlur(offs, (0, 0), sigmaX=0.01, sigmaY=scale / 2, borderType=cv2.BORDER_REFLECT)
     expected = float(np.median(sig)) / math.sqrt(max(float(np.median(cnt)), 1.0))
     ratio = float(np.std(offs[cnt >= 20])) / max(expected, 1e-12) if (cnt >= 20).any() else 0.0
-    if ratio < min_ratio:
-        return img, ratio
-    field = cv2.resize(offs, (w2, h2), interpolation=cv2.INTER_LINEAR)
-    out = img.astype(np.float32, copy=True)
-    out[:h2, :w2] -= field
-    if mask is not None:
-        out[~mask] = 0.0
-    return out, ratio
+    return (None if ratio < min_ratio else offs), ratio
 
 
 def _load_calibrated(path: str, group: str, cal_dir: str, pattern: str | None = None, deband: bool = False):
@@ -708,7 +783,7 @@ def _load_calibrated(path: str, group: str, cal_dir: str, pattern: str | None = 
     img, mask = calib.apply(mosaic, group, meta)
     meta["deband_ratio"] = None
     if deband:
-        img, meta["deband_ratio"] = deband_rows(img, mask)
+        img, meta["deband_ratio"] = deband_rows(img, mask, cache_dir=Path(cal_dir) / DEBAND_DIR)
     if pattern:
         pat = _PATTERNS.get(pattern)
         if pat is None:
@@ -2278,7 +2353,7 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter=None, object_na
     stacks_dir.mkdir(parents=True, exist_ok=True)
     flags = load_use_flags(stacks_dir / "stacks.csv")
     results, skipped = [], []
-    with one_pool():                     # one pool of workers for every group (#1201)
+    with one_pool(), keep_deband(cal_dir):   # one pool for every group (#1201); offsets kept (#1263)
         for g, rs in sorted(groups.items()):
             if len(rs) < settings["stack"]["min_frames"]:
                 skipped.append({"group": g, "reason": f"only {len(rs)} frames"})
