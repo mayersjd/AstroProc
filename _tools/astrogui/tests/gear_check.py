@@ -163,11 +163,17 @@ mw.close()
 # filters: from the built-in list and custom, in a setup, renamed, removed
 check("Filters" in [p.tabs.tabText(i) for i in range(p.tabs.count())], "a Filters tab")
 check(flts.db_combo.count() >= 16, f"built-in filter list ({flts.db_combo.count()})")
+comp = flts.db_combo.completer()
+for typed, first, few in (("astronomik clip", "Astronomik CLS Canon EOS clip", 20), ('2" cls optolong', 'Optolong CLS 2"', 2),
+                          ("no such filter", None, 0)):
+    comp.setCompletionPrefix(typed)
+    got = [comp.completionModel().index(i, 0).data() for i in range(comp.completionCount())]
+    check((got[0] if got else None) == first and len(got) <= few, f"typing {typed!r} suggests {got}")
 flts.db_combo.setEditText("Baader Solar Continuum 1.25")
 flts.add_from_db()
 flts.db_combo.setEditText("Baader AstroSolar Safety Film")
 flts.add_from_db()
-flts.db_combo.setEditText("Baader IR-Pass")
+flts.db_combo.setEditText('ir-pass baader 1.25"')      # words in any order (#1283)
 flts.add_from_db()
 names_f = [f["name"] for f in p.gear["filters"]]
 check(len(names_f) == 3 and names_f[0].startswith("Baader Solar Continuum"), f"filters added from the list: {names_f}")

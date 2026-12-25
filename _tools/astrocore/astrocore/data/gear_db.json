@@ -6210,6 +6210,1248 @@
    "position": "rear",
    "source": "https://alpineastro.com/products/baader-3-5-4-ultra-narrowband-filters-h-alpha-o-iii-s-ii-cmos-optimized",
    "verified": true
+  },
+  {
+   "brand": "Optolong",
+   "model": "L-Pro 2\"",
+   "name": "Optolong L-Pro 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-l-pro-2inch-astronomy-filter-lpro-200 ; https://optolong.com/cms/document/detail/id/13.html",
+   "verified": true,
+   "curve": "optolong-l-pro"
+  },
+  {
+   "brand": "Optolong",
+   "model": "L-eNhance 1.25\"",
+   "name": "Optolong L-eNhance 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-l-enhance-light-pollution-filter-125-inch-lnh-125 ; https://optolong.com/cms/document/detail/id/14.html",
+   "verified": true,
+   "curve": "optolong-l-enhance"
+  },
+  {
+   "brand": "Optolong",
+   "model": "L-eNhance 2\"",
+   "name": "Optolong L-eNhance 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-l-enhance-light-pollution-filter-2-inch-lnh-200 ; https://optolong.com/cms/document/detail/id/14.html",
+   "verified": true,
+   "curve": "optolong-l-enhance"
+  },
+  {
+   "brand": "Optolong",
+   "model": "L-eNhance Canon EOS clip",
+   "name": "Optolong L-eNhance Canon EOS clip",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-l-enhance-light-pollution-filter-for-canon-eos-aps-c-lnh ; https://optolong.com/cms/document/detail/id/14.html",
+   "verified": true,
+   "curve": "optolong-l-enhance"
+  },
+  {
+   "brand": "Optolong",
+   "model": "L-eXtreme 2\"",
+   "name": "Optolong L-eXtreme 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-2-inch-l-extreme-dual-band-7nm-ha-oiii-filter-lxt-200",
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     7
+    ],
+    [
+     500.7,
+     7
+    ]
+   ]
+  },
+  {
+   "brand": "Optolong",
+   "model": "L-Ultimate 2\"",
+   "name": "Optolong L-Ultimate 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-l-ultimate-2-light-pollution-dual-band-filter-lult-200",
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     3
+    ],
+    [
+     500.7,
+     3
+    ]
+   ]
+  },
+  {
+   "brand": "Optolong",
+   "model": "L-Quad Enhance 2\"",
+   "name": "Optolong L-Quad Enhance 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.firstlightoptics.com/light-pollution-reduction/optolong-l-quad-enhance-filter.html",
+   "verified": true,
+   "note": "Four wide bands for colour cameras."
+  },
+  {
+   "brand": "Optolong",
+   "model": "UHC 1.25\"",
+   "name": "Optolong UHC 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-uhc-astronomy-filter-1-25inch-mounted-uhc-125 ; https://optolong.com/cms/document/detail/id/73.html",
+   "verified": true,
+   "curve": "optolong-uhc"
+  },
+  {
+   "brand": "Optolong",
+   "model": "CLS 1.25\"",
+   "name": "Optolong CLS 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-cls-astronomy-filter-1-25inch-mounted-cls-125 ; https://optolong.com/cms/document/detail/id/114.html",
+   "verified": true,
+   "curve": "optolong-cls"
+  },
+  {
+   "brand": "Optolong",
+   "model": "CLS-CCD 1.25\"",
+   "name": "Optolong CLS-CCD 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-cls-ccd-astronomy-filter-1-25inch-mounted-clsccd-125 ; https://optolong.com/cms/document/detail/id/115.html",
+   "verified": true,
+   "curve": "optolong-cls-ccd"
+  },
+  {
+   "brand": "Optolong",
+   "model": "Moon & Skyglow 1.25\"",
+   "name": "Optolong Moon & Skyglow 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-moon-skyglow-astronomy-filter-1-25inch-mounted-msg-125 ; https://optolong.com/cms/document/detail/id/104.html",
+   "verified": true,
+   "curve": "optolong-moon-skyglow"
+  },
+  {
+   "brand": "Optolong",
+   "model": "UHC 2\"",
+   "name": "Optolong UHC 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-uhc-astronomy-filter-2inch-mounted-uhc-200 ; https://optolong.com/cms/document/detail/id/73.html",
+   "verified": true,
+   "curve": "optolong-uhc"
+  },
+  {
+   "brand": "Optolong",
+   "model": "CLS 2\"",
+   "name": "Optolong CLS 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-cls-astronomy-filter-2inch-mounted-cls-2 ; https://optolong.com/cms/document/detail/id/114.html",
+   "verified": true,
+   "curve": "optolong-cls"
+  },
+  {
+   "brand": "Optolong",
+   "model": "CLS-CCD 2\"",
+   "name": "Optolong CLS-CCD 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-cls-ccd-astronomy-filter-2inch-mounted-clsccd-200 ; https://optolong.com/cms/document/detail/id/115.html",
+   "verified": true,
+   "curve": "optolong-cls-ccd"
+  },
+  {
+   "brand": "Optolong",
+   "model": "Moon & Skyglow 2\"",
+   "name": "Optolong Moon & Skyglow 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-moon-skyglow-astronomy-filter-2inch-mounted-msg-200 ; https://optolong.com/cms/document/detail/id/104.html",
+   "verified": true,
+   "curve": "optolong-moon-skyglow"
+  },
+  {
+   "brand": "Optolong",
+   "model": "L 1.25\"",
+   "name": "Optolong L 1.25\"",
+   "kind": "uv-ir-cut",
+   "band": "L",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-lrgb-imaging-filter-set-1-25inch-mounted-lrgb-125 ; https://optolong.com/cms/document/detail/id/49.html",
+   "verified": true,
+   "curve": "optolong-l"
+  },
+  {
+   "brand": "Optolong",
+   "model": "R 1.25\"",
+   "name": "Optolong R 1.25\"",
+   "kind": "colour",
+   "band": "R",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-lrgb-imaging-filter-set-1-25inch-mounted-lrgb-125 ; https://optolong.com/cms/document/detail/id/49.html",
+   "verified": true,
+   "curve": "optolong-r"
+  },
+  {
+   "brand": "Optolong",
+   "model": "G 1.25\"",
+   "name": "Optolong G 1.25\"",
+   "kind": "colour",
+   "band": "G",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-lrgb-imaging-filter-set-1-25inch-mounted-lrgb-125 ; https://optolong.com/cms/document/detail/id/49.html",
+   "verified": true,
+   "curve": "optolong-g"
+  },
+  {
+   "brand": "Optolong",
+   "model": "B 1.25\"",
+   "name": "Optolong B 1.25\"",
+   "kind": "colour",
+   "band": "B",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-lrgb-imaging-filter-set-1-25inch-mounted-lrgb-125 ; https://optolong.com/cms/document/detail/id/49.html",
+   "verified": true,
+   "curve": "optolong-b"
+  },
+  {
+   "brand": "Optolong",
+   "model": "L 2\"",
+   "name": "Optolong L 2\"",
+   "kind": "uv-ir-cut",
+   "band": "L",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-lrgb-imaging-filter-set-2inch-mounted-lrgb-200 ; https://optolong.com/cms/document/detail/id/49.html",
+   "verified": true,
+   "curve": "optolong-l"
+  },
+  {
+   "brand": "Optolong",
+   "model": "R 2\"",
+   "name": "Optolong R 2\"",
+   "kind": "colour",
+   "band": "R",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-lrgb-imaging-filter-set-2inch-mounted-lrgb-200 ; https://optolong.com/cms/document/detail/id/49.html",
+   "verified": true,
+   "curve": "optolong-r"
+  },
+  {
+   "brand": "Optolong",
+   "model": "G 2\"",
+   "name": "Optolong G 2\"",
+   "kind": "colour",
+   "band": "G",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-lrgb-imaging-filter-set-2inch-mounted-lrgb-200 ; https://optolong.com/cms/document/detail/id/49.html",
+   "verified": true,
+   "curve": "optolong-g"
+  },
+  {
+   "brand": "Optolong",
+   "model": "B 2\"",
+   "name": "Optolong B 2\"",
+   "kind": "colour",
+   "band": "B",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-lrgb-imaging-filter-set-2inch-mounted-lrgb-200 ; https://optolong.com/cms/document/detail/id/49.html",
+   "verified": true,
+   "curve": "optolong-b"
+  },
+  {
+   "brand": "Optolong",
+   "model": "H-alpha 7 nm 1.25\"",
+   "name": "Optolong H-alpha 7 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 7,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-h-alpha-7nm-astronomy-filter-1-25inch-mounted-hal7-125",
+   "verified": true
+  },
+  {
+   "brand": "Optolong",
+   "model": "OIII 6.5 nm 1.25\"",
+   "name": "Optolong OIII 6.5 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 6.5,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-oiii-ccd-6-5-nm-astronomy-filter-1-25inch-mounted-oiiiccd65-125",
+   "verified": true
+  },
+  {
+   "brand": "Optolong",
+   "model": "SII 6.5 nm 1.25\"",
+   "name": "Optolong SII 6.5 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 6.5,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-sii-ccd-6-5nm-astronomy-filter-1-25inch-mounted-siiccd65-125",
+   "verified": true
+  },
+  {
+   "brand": "Optolong",
+   "model": "H-alpha 7 nm 2\"",
+   "name": "Optolong H-alpha 7 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 7,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-h-alpha-7nm-astronomy-filter-2inch-mounted-hal7-200",
+   "verified": true
+  },
+  {
+   "brand": "Optolong",
+   "model": "OIII 6.5 nm 2\"",
+   "name": "Optolong OIII 6.5 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 6.5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-oiii-ccd-6-5-nm-astronomy-filter-2inch-mounted-oiiiccd65-200",
+   "verified": true
+  },
+  {
+   "brand": "Optolong",
+   "model": "SII 6.5 nm 2\"",
+   "name": "Optolong SII 6.5 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 6.5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/optolong-sii-ccd-6-5nm-astronomy-filter-2inch-mounted-siiccd65-200",
+   "verified": true
+  },
+  {
+   "brand": "Antlia",
+   "model": "H-alpha 3 nm Pro 2\"",
+   "name": "Antlia H-alpha 3 nm Pro 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 3,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/antlia-h-alpha-3nm-pro-filter-2-inch-ha3p-2",
+   "verified": true
+  },
+  {
+   "brand": "Antlia",
+   "model": "OIII 3 nm Pro 2\"",
+   "name": "Antlia OIII 3 nm Pro 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 3,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/antlia-oxygen-iii-3nm-pro-filter-2inch-oiii3p-2",
+   "verified": true
+  },
+  {
+   "brand": "Antlia",
+   "model": "SII 3 nm Pro 2\"",
+   "name": "Antlia SII 3 nm Pro 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 671.6,
+   "bandwidth_nm": 3,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/antlia-sii-3nm-pro-filter-2-inch-sii3p-2",
+   "verified": true
+  },
+  {
+   "brand": "Antlia",
+   "model": "H-alpha 4.5 nm Edge 2\"",
+   "name": "Antlia H-alpha 4.5 nm Edge 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 4.5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/antlia-h-alpha-4-5nm-edge-filter-2inch",
+   "verified": true
+  },
+  {
+   "brand": "Antlia",
+   "model": "OIII 4.5 nm Edge 2\"",
+   "name": "Antlia OIII 4.5 nm Edge 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 4.5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/antlia-oiii-4-5nm-edge-filter-2inch",
+   "verified": true
+  },
+  {
+   "brand": "Antlia",
+   "model": "SII 4.5 nm Edge 2\"",
+   "name": "Antlia SII 4.5 nm Edge 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 671.6,
+   "bandwidth_nm": 4.5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/antlia-sii-4-5nm-edge-filter-2inch",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "CLS 1.25\"",
+   "name": "Astronomik CLS 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-cls-filter-1-25-inch-cls-1 ; https://www.astronomik.com/Lichtverschmutzung/CLS/",
+   "verified": true,
+   "curve": "astronomik-cls"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "CLS 2\"",
+   "name": "Astronomik CLS 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-cls-filter-2-inch-cls-2 ; https://www.astronomik.com/Lichtverschmutzung/CLS/",
+   "verified": true,
+   "curve": "astronomik-cls"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "CLS Canon EOS clip",
+   "name": "Astronomik CLS Canon EOS clip",
+   "kind": "light-pollution",
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-cls-canon-eos-clip-filter-cls-eos ; https://www.astronomik.com/Lichtverschmutzung/CLS/",
+   "verified": true,
+   "curve": "astronomik-cls"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "CLS-CCD 1.25\"",
+   "name": "Astronomik CLS-CCD 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-cls-ccd-filter-1-25-inch-clsccd-1 ; https://www.astronomik.com/Lichtverschmutzung/CLS-CCD/",
+   "verified": true,
+   "curve": "astronomik-cls-ccd"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "CLS-CCD 2\"",
+   "name": "Astronomik CLS-CCD 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-cls-ccd-light-pollution-filter-2-clsccd-2 ; https://www.astronomik.com/Lichtverschmutzung/CLS-CCD/",
+   "verified": true,
+   "curve": "astronomik-cls-ccd"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "CLS-CCD Canon EOS clip",
+   "name": "Astronomik CLS-CCD Canon EOS clip",
+   "kind": "light-pollution",
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-cls-ccd-canon-eos-clip-filter-clsccd-eos ; https://www.astronomik.com/Lichtverschmutzung/CLS-CCD/",
+   "verified": true,
+   "curve": "astronomik-cls-ccd"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "UHC 1.25\"",
+   "name": "Astronomik UHC 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-uhc-filter-1-25-round-mounted-uhc-1 ; https://www.astronomik.com/Lichtverschmutzung/UHC/",
+   "verified": true,
+   "curve": "astronomik-uhc"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "UHC 2\"",
+   "name": "Astronomik UHC 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-uhc-filter-2-round-mounted-uhc-2 ; https://www.astronomik.com/Lichtverschmutzung/UHC/",
+   "verified": true,
+   "curve": "astronomik-uhc"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "UHC Canon EOS clip",
+   "name": "Astronomik UHC Canon EOS clip",
+   "kind": "light-pollution",
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-uhc-canon-eos-clip-filter-uhc-eos ; https://www.astronomik.com/Lichtverschmutzung/UHC/",
+   "verified": true,
+   "curve": "astronomik-uhc"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "UHC-E 1.25\"",
+   "name": "Astronomik UHC-E 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-uhc-e-filter-1-25-round-mounted-uhce-1 ; https://www.astronomik.com/Lichtverschmutzung/UHC-E/",
+   "verified": true,
+   "curve": "astronomik-uhc-e"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "UHC-E 2\"",
+   "name": "Astronomik UHC-E 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-uhc-e-filter-2-round-mounted-uhce-2 ; https://www.astronomik.com/Lichtverschmutzung/UHC-E/",
+   "verified": true,
+   "curve": "astronomik-uhc-e"
+  },
+  {
+   "brand": "Astronomik",
+   "model": "H-alpha 6 nm 1.25\"",
+   "name": "Astronomik H-alpha 6 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 6,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-h-alpha-6-nm-ccd-filter-1-25-round-mounted-ha6-1",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "H-alpha 6 nm 2\"",
+   "name": "Astronomik H-alpha 6 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 6,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-h-alpha-6-nm-ccd-filter-2-round-mounted-ha6-2",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "H-alpha 6 nm Canon EOS clip",
+   "name": "Astronomik H-alpha 6 nm Canon EOS clip",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 6,
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-h-alpha-6-nm-eos-clip-filter-ha6-eos",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "OIII 6 nm 1.25\"",
+   "name": "Astronomik OIII 6 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 6,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-oiii-6-nm-ccd-filter-1-25-round-mounted-oiiiccd6-1",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "OIII 6 nm 2\"",
+   "name": "Astronomik OIII 6 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 6,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-oiii-6-nm-ccd-filter-2-round-mounted-oiiiccd6-2",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "SII 6 nm 1.25\"",
+   "name": "Astronomik SII 6 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 6,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-sii-6-nm-ccd-filter-1-25-sii6-1",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "SII 6 nm 2\"",
+   "name": "Astronomik SII 6 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 6,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-sii-6-nm-ccd-filter-2-sii6-2",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "SII 6 nm Canon EOS clip",
+   "name": "Astronomik SII 6 nm Canon EOS clip",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 6,
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-sii-6-nm-ccd-eos-clip-filter-sii6-eos",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "H-alpha 12 nm 1.25\"",
+   "name": "Astronomik H-alpha 12 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 12,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-h-alpha-12-nm-ccd-filter-1-25-round-mounted-ha12-1",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "H-alpha 12 nm 2\"",
+   "name": "Astronomik H-alpha 12 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 12,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-h-alpha-12-nm-ccd-filter-2-round-mounted-ha12-2",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "H-alpha 12 nm Canon EOS clip",
+   "name": "Astronomik H-alpha 12 nm Canon EOS clip",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 12,
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-h-alpha-12-nm-eos-clip-filter-ha12-eos",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "OIII 12 nm 1.25\"",
+   "name": "Astronomik OIII 12 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 12,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-oiii-12-nm-ccd-filter-1-25-round-mounted-oiiiccd-1",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "OIII 12 nm 2\"",
+   "name": "Astronomik OIII 12 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 12,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-oiii-12-nm-ccd-filter-2-round-mounted-oiiiccd-2",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "OIII 12 nm Canon EOS clip",
+   "name": "Astronomik OIII 12 nm Canon EOS clip",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 12,
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-oiii-12-nm-ccd-filter-eos-clip-oiiiccd-eos",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "SII 12 nm 1.25\"",
+   "name": "Astronomik SII 12 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 12,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-sii-12-nm-ccd-filter-1-25-sii-1",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "SII 12 nm 2\"",
+   "name": "Astronomik SII 12 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 12,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-sii-12-nm-ccd-filter-2-sii-2",
+   "verified": true
+  },
+  {
+   "brand": "Astronomik",
+   "model": "SII 12 nm Canon EOS clip",
+   "name": "Astronomik SII 12 nm Canon EOS clip",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 12,
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/astronomik-sii-12-nm-ccd-eos-clip-filter-sii-eos",
+   "verified": true
+  },
+  {
+   "brand": "Baader",
+   "model": "H-alpha 6.5 nm CMOS narrowband 2\"",
+   "name": "Baader H-alpha 6.5 nm CMOS narrowband 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 6.5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/baader-h-alpha-2-inch-narrowband-cmos-optimized-6-5nm-filter-fchaln-2",
+   "verified": true
+  },
+  {
+   "brand": "Baader",
+   "model": "OIII 6.5 nm CMOS narrowband 2\"",
+   "name": "Baader OIII 6.5 nm CMOS narrowband 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 6.5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/baader-oiii-2-inch-narrowband-cmos-optimized-6-5-nm-filter-fcoiiin-2",
+   "verified": true
+  },
+  {
+   "brand": "Baader",
+   "model": "SII 6.5 nm CMOS narrowband 2\"",
+   "name": "Baader SII 6.5 nm CMOS narrowband 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 671.7,
+   "bandwidth_nm": 6.5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/baader-sii-2-inch-narrowband-cmos-optimized-6-5-nm-filter-fcsiin-2",
+   "verified": true
+  },
+  {
+   "brand": "Baader",
+   "model": "H-alpha 3.5 nm CMOS narrowband 2\"",
+   "name": "Baader H-alpha 3.5 nm CMOS narrowband 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 3.5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/baader-h-alpha-2-inch-ultra-narrowband-cmos-optimized-3-5nm-filter-fchalnu-2",
+   "verified": true
+  },
+  {
+   "brand": "Baader",
+   "model": "Moon & Skyglow 2\"",
+   "name": "Baader Moon & Skyglow 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/baader-planetarium-2-moon-and-skyglow-filter-fms-2",
+   "verified": true
+  },
+  {
+   "brand": "Baader",
+   "model": "UHC-L 2\"",
+   "name": "Baader UHC-L 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/baader-uhc-l-ultra-l-booster-2-filter",
+   "verified": true
+  },
+  {
+   "brand": "Baader",
+   "model": "IR-Pass 685 nm 2\"",
+   "name": "Baader IR-Pass 685 nm 2\"",
+   "kind": "ir-pass",
+   "range_nm": [
+    685,
+    null
+   ],
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/baader-planetarium-2-ir-pass-685-nm-filter-firp-2",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "Duo-Band 1.25\"",
+   "name": "ZWO Duo-Band 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/zwo-1-25-duo-band-filter-db1-25",
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     15
+    ],
+    [
+     500.7,
+     35
+    ]
+   ]
+  },
+  {
+   "brand": "ZWO",
+   "model": "Duo-Band 2\"",
+   "name": "ZWO Duo-Band 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/zwo-2-duo-band-filter-db2",
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     15
+    ],
+    [
+     500.7,
+     35
+    ]
+   ]
+  },
+  {
+   "brand": "ZWO",
+   "model": "H-alpha 7 nm 1.25\"",
+   "name": "ZWO H-alpha 7 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 7,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/zwo-h-alpha-ccd-filter-ha125",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "OIII 7 nm 1.25\"",
+   "name": "ZWO OIII 7 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 7,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/zwo-oxygen-iii-filter-oiii125",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "SII 7 nm 1.25\"",
+   "name": "ZWO SII 7 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 7,
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/zwo-sulfur-ii-filter-sii125",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "H-alpha 7 nm 36 mm",
+   "name": "ZWO H-alpha 7 nm 36 mm",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 7,
+   "size": "36 mm",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/zwo-h-alpha-ccd-filter-ha36",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "OIII 7 nm 36 mm",
+   "name": "ZWO OIII 7 nm 36 mm",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 7,
+   "size": "36 mm",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/zwo-oxygen-iii-filter-oiii36",
+   "verified": true
+  },
+  {
+   "brand": "ZWO",
+   "model": "SII 7 nm 36 mm",
+   "name": "ZWO SII 7 nm 36 mm",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 7,
+   "size": "36 mm",
+   "position": "rear",
+   "source": "https://www.highpointscientific.com/zwo-sulfur-ii-filter-sii36",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "CLS 1.25\"",
+   "name": "SVBONY CLS 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/cls-filter",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "CLS 2\"",
+   "name": "SVBONY CLS 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/cls-filter",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "CLS Canon EOS clip",
+   "name": "SVBONY CLS Canon EOS clip",
+   "kind": "light-pollution",
+   "size": "Canon EOS clip",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/cls-filter",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV220 Ha/OIII 7 nm 1.25\"",
+   "name": "SVBONY SV220 Ha/OIII 7 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv220-dual-band-7nm-nebula-telescope-filter-1-25-inch",
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     7,
+     0.94
+    ],
+    [
+     500.7,
+     7,
+     0.9
+    ]
+   ]
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV220 Ha/OIII 7 nm 2\"",
+   "name": "SVBONY SV220 Ha/OIII 7 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv220-dual-band-7nm-nebula-filter",
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     7
+    ],
+    [
+     500.7,
+     7
+    ]
+   ]
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV220 Ha/OIII 3 nm 1.25\"",
+   "name": "SVBONY SV220 Ha/OIII 3 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv220-3nm-filter",
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     3,
+     0.85
+    ],
+    [
+     500.7,
+     3,
+     0.85
+    ]
+   ]
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV220 Ha/OIII 3 nm 2\"",
+   "name": "SVBONY SV220 Ha/OIII 3 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv220-2inch-3nm-filter",
+   "verified": true,
+   "bands_nm": [
+    [
+     656.3,
+     3
+    ],
+    [
+     500.7,
+     3
+    ]
+   ]
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV220 SII/OIII 7 nm 1.25\"",
+   "name": "SVBONY SV220 SII/OIII 7 nm 1.25\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/7nm-oiii-sii-duo-band-filter",
+   "verified": true,
+   "bands_nm": [
+    [
+     672,
+     7
+    ],
+    [
+     500.7,
+     7
+    ]
+   ]
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV227 H-alpha 5 nm 2\"",
+   "name": "SVBONY SV227 H-alpha 5 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 656.3,
+   "bandwidth_nm": 5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv227-h-alpha-5nm-filter-2-inch",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV227 OIII 5 nm 2\"",
+   "name": "SVBONY SV227 OIII 5 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 500.7,
+   "bandwidth_nm": 5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv227-oiii-5nm-filter-2-inch",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV227 SII 5 nm 2\"",
+   "name": "SVBONY SV227 SII 5 nm 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "centre_nm": 672,
+   "bandwidth_nm": 5,
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv227-sii-5nm-filter-2-inch",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV240 multi-narrowband 1.25\"",
+   "name": "SVBONY SV240 multi-narrowband 1.25\"",
+   "kind": "light-pollution",
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv240-narrowband-filter",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV240 multi-narrowband 2\"",
+   "name": "SVBONY SV240 multi-narrowband 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv240-multi-narrowband-filter",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV260 multi-broadband 2\"",
+   "name": "SVBONY SV260 multi-broadband 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv260-multi-broadband-filter",
+   "verified": true
+  },
+  {
+   "brand": "SVBONY",
+   "model": "SV183 IR-Pass 685 nm 1.25\"",
+   "name": "SVBONY SV183 IR-Pass 685 nm 1.25\"",
+   "kind": "ir-pass",
+   "range_nm": [
+    685,
+    null
+   ],
+   "size": "1.25\"",
+   "position": "rear",
+   "source": "https://www.svbony.com/products/sv183-filter",
+   "verified": true
+  },
+  {
+   "brand": "IDAS",
+   "model": "NBZ-II dual band 2\"",
+   "name": "IDAS NBZ-II dual band 2\"",
+   "kind": "narrowband",
+   "medium": "interference",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.firstlightoptics.com/light-pollution-reduction/idas-nbz-ii-dual-band-nebula-boost-filter.html",
+   "verified": true,
+   "note": "H-alpha and OIII. Its maker gives no bandwidths there, so it has no curve."
+  },
+  {
+   "brand": "IDAS",
+   "model": "NGS1 (LPS-D3) 2\"",
+   "name": "IDAS NGS1 (LPS-D3) 2\"",
+   "kind": "light-pollution",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.firstlightoptics.com/light-pollution-reduction/idas-ngs1-light-pollution-filter.html",
+   "verified": true
+  },
+  {
+   "brand": "IDAS",
+   "model": "HEUIB-II 2\"",
+   "name": "IDAS HEUIB-II 2\"",
+   "kind": "uv-ir-cut",
+   "size": "2\"",
+   "position": "rear",
+   "source": "https://www.firstlightoptics.com/uv-ir-filters/idas-heuib-ii-enhanced-h-alpha-filter-with-uvir-blocking.html",
+   "verified": true
   }
  ],
  "mounts": [
