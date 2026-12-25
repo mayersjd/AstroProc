@@ -440,7 +440,7 @@ keys in older settings files (with a warning).
   Runs made before format 1 have each family's older shape; AstroProc reads both.
 - A processing tool with no gear file, or no setups, runs from EXIF and the built-in camera list,
   and says so; it doesn't pause. astroplan, which compares setups, stops and says so.
-- The built-in list of popular gear is `astrocore/data/gear_db.json` (each entry with its source).
+- The built-in list of popular gear is `astrocore/data/gear_db.json` (each entry with its source). Its `setups` are ready-made ones, for smart telescopes (`gear.add_ready_made`).
 
 Which tools check what:
 
