@@ -114,8 +114,8 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
   its interface can still change. A new dependency, so optional: installed only when asked for.
 - **a faster row-banding correction** (#1263), which runs each time a frame is loaded.
-- **more gear in the database** (#1283): smart telescopes, mounts and accessories. It has 119 filters and 256 telescopes
-  and lenses by now. Every entry needs a source that shows its numbers.
+- **more gear in the database** (#1283): mounts and accessories. It has 125 filters, 268 telescopes and lenses, and 12
+  smart telescopes by now. Every entry needs a source that shows its numbers.
 - **idea (tier 3, effort L): live incremental stacking.** The stacks take two or three passes with
   leave-one-out clipping; an incremental stack needs a different algorithm and gives a worse result.
   The watch folder in *AstroProc* gets most of the benefit.
@@ -172,8 +172,9 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   planner is in *astroplan*.
 - **idea (tier 2, effort M): smart-telescope data (Seestar, DWARF and the like).** Registration already
   allows field rotation, the finish crops to the depth-aware field, and FITS subs are read. Missing:
-  their FITS header quirks, field-rotation edges checked on real
-  frames, and short-sub defaults. Needs a few real nights. Their gear entries come with #1283.
+  their FITS header quirks (a Seestar S50 Pro's frames have no `INSTRUME`: its name is in `CREATOR`),
+  field-rotation edges checked on real
+  frames, and short-sub defaults. Needs a few real nights. Their gear is in the built-in list.
 - **idea (tier 2, effort M): projects and return reminders** (with astroplan and AstroProc). A small
   project file per target with a goal in hours; progress from what `_processed` holds; astroplan says
   when a target you started comes back into a good window. Hours per filter wait for the tools to read

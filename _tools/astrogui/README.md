@@ -298,7 +298,7 @@ How the planner works is in [the planner's guide](../astroplan/README.md).
 Your gear, in one file every tool reads [[21](#ref-astrogui-gearlib)]:
 
 - **Cameras, Optics, Accessories, Filters and Mounts:** pick a model from the built-in list and press
-  **Add**, or **Add custom** and type the numbers in. The list holds 193 cameras, 256 telescopes and lenses, 37 accessories, 119 filters and 25 mounts, each with the page its numbers came from [[22](#ref-astrocore-gear_db)].
+  **Add**, or **Add custom** and type the numbers in. The list holds 205 cameras, 268 telescopes and lenses, 37 accessories, 125 filters and 37 mounts, each with the page its numbers came from [[22](#ref-astrocore-gear_db)].
   Type any words of a name to search it, in any order: *clip astronomik* finds *Astronomik CLS Canon EOS clip*.
   Editing a built-in entry's numbers makes them yours.
   **Duplicate** copies the selected entry so you can change its details without editing the original.
@@ -309,6 +309,9 @@ Your gear, in one file every tool reads [[21](#ref-astrogui-gearlib)]:
   bands. A filter whose curve isn't known has no plot, and works as before.
 - **Setups:** a camera, a telescope or lens, accessories and a mount, with the focal length, focal ratio,
   image scale and field they give.
+  - **A smart telescope** (a Seestar, DWARF, Vespera or Origin) comes whole: choose it in the Setups tab's list
+    and press **Add**. Its camera, telescope, mount and built-in filters come along, as one setup
+    [@astrocore-ready_made].
   - Leave setups unlocked and the tools match each capture themselves.
   - **Lock to this camera** on one telescope setup per camera forces it for that camera's frames that
     have no lens focal length, such as a camera on a telescope.

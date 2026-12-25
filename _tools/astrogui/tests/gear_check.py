@@ -371,6 +371,20 @@ check(not any(o["key"] == "mystery cam 9" for o in p.offers), "Not now hides an 
 check(p.save(), "the added gear saves")
 p.set_tools_dir(str(tools), "")
 check(not p.offers_box.isVisibleTo(p), "no library: no offers")
+# a smart telescope is added whole, from the Setups tab's list (#1283)
+sets.db_combo.setEditText("dwarf 3")
+sets.add_from_db()
+got = sets.current()
+check(got["name"] == "DWARFLAB DWARF 3" and got["camera"] == got["optic"] == got["mount"] == got["name"] and p.dirty,
+      f"a smart telescope's setup: {got}")
+check(all(got["name"] in [x["name"] for x in p.gear[part]] for part in ("cameras", "optics", "mounts"))
+      and [f["name"] for f in p.gear["filters"]][-2:] == got["wheel"], "its camera, telescope, mount and filters come along")
+check(any(cams.list.item(i).text() == got["name"] for i in range(cams.list.count())), "and show in their own tabs")
+n = {part: len(p.gear[part]) for part in ("cameras", "optics", "filters", "mounts", "setups")}
+sets.add_from_db()
+check(n == {part: len(p.gear[part]) for part in n} and sets.current()["name"] == got["name"], "adding it twice adds nothing")
+check("150 mm" in sets.derived.text(), "the form shows its numbers: " + sets.derived.text()[:160])
+check(p.save(), "a smart telescope saves")
 if shots:
     shots.mkdir(parents=True, exist_ok=True)
     p.tabs.setCurrentWidget(sets)

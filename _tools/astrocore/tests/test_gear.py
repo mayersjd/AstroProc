@@ -197,3 +197,38 @@ def test_each_save_keeps_the_old_file_in_backup(tmp_path):
     copies = sorted((tmp_path / "_backup").glob("astro_gear-*.json"))
     assert len(copies) == gear.BACKUPS
     assert json.loads(copies[-1].read_text(encoding="utf-8"))["setups"][0]["name"] == f"Name {gear.BACKUPS + 1}"
+
+
+# --------------------------------------------------------------------------- smart telescopes (#1283)
+
+def test_every_ready_made_setup_is_whole_and_matches_its_own_frames():
+    for s in gear.database()["setups"]:
+        g = {"version": 1}
+        added = gear.add_ready_made(g, s["name"])
+        assert added[-1] == ("setups", s["name"]) and gear.file_problems(g) == {"errors": [], "unknown": []}, s["name"]
+        assert gear.validate(g) == [], s["name"]
+        r = gear.resolve(g, s["name"])
+        assert r.scale_arcsec_px and r.field_deg and r.mount["kind"] == "altaz", s["name"]
+        assert [f["name"] for f in r.wheel] == s.get("wheel", []), s["name"]
+        for name in r.camera["exif"]:
+            assert gear.match(g, name).setup.name == s["name"], name
+
+
+def test_a_ready_made_setup_keeps_what_you_have():
+    mine = {"name": "ZWO Seestar S50", "kind": "telescope", "focal_mm": 251.0, "aperture_mm": 50}
+    g = {"version": 1, "optics": [mine]}
+    added = gear.add_ready_made(g, "ZWO Seestar S50")
+    assert ("optics", "ZWO Seestar S50") not in added and g["optics"] == [mine]
+    assert gear.resolve(g, "ZWO Seestar S50").focal_mm == 251.0
+    assert gear.add_ready_made(g, "ZWO Seestar S50") is None and gear.add_ready_made(g, "no such telescope") is None
+
+
+def test_a_smart_telescopes_pro_is_another_camera():
+    """The S50 Pro's sensor isn't the S50's, while a "Pro" astronomy camera has the plain one's."""
+    g = {"version": 1}
+    gear.add_ready_made(g, "ZWO Seestar S50")
+    gear.add_ready_made(g, "ZWO Seestar S50 Pro")
+    for name, pixels in (("Seestar S50", [1920, 1080]), ("Seestar S50 Pro", [3840, 2160])):
+        assert [c["pixels"] for c in gear.camera_for_model(g, name)] == [pixels]
+        assert gear.database_camera(name)["pixels"] == pixels
+    assert gear.norm_model("ZWO ASI533MC Pro") == gear.norm_model("ZWO ASI533MC")

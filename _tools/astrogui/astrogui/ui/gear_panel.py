@@ -251,21 +251,20 @@ class PartEditor(QWidget):
         lv.addWidget(QLabel(f"<b>Your {PART_TITLES[part].lower()}</b>"))
         lv.addWidget(self.list, 1)
         self.empty = EmptyOverlay(self.list, self._empty_text())     # until the list is filled
-        if part != "setups":
-            pick = FlowLayout()
-            self.db_combo = QComboBox()
-            self.db_combo.setEditable(True)
-            self.db_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-            relax_combo(self.db_combo, 10)
-            self.db_combo.lineEdit().setPlaceholderText("Type to search the built-in list")
-            add_db = QPushButton("Add")
-            add_db.setToolTip("Add the model chosen in the list")
-            add_db.clicked.connect(self.add_from_db)
-            pick.addWidget(self.db_combo, 1)
-            pick.addWidget(add_db)
-            lv.addLayout(pick)
-        else:
-            self.db_combo = None
+        pick = FlowLayout()
+        self.db_combo = QComboBox()
+        self.db_combo.setEditable(True)
+        self.db_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        relax_combo(self.db_combo, 10)
+        self.db_combo.lineEdit().setPlaceholderText("Type to search the built-in list" if part != "setups"
+                                                    else "Smart telescope")
+        self.add_db_btn = QPushButton("Add")
+        self.add_db_btn.setToolTip("Add the model chosen in the list" if part != "setups"
+                                   else "Add the smart telescope chosen in the list, with its camera, mount and filters")
+        self.add_db_btn.clicked.connect(self.add_from_db)
+        pick.addWidget(self.db_combo, 1)
+        pick.addWidget(self.add_db_btn)
+        lv.addLayout(pick)
         row = FlowLayout()
         b = QPushButton("Add custom" if part != "setups" else "New setup")
         b.setToolTip("Add one of your own and type its numbers in" if part != "setups"
@@ -439,7 +438,7 @@ class PartEditor(QWidget):
         """What the empty list says to do."""
         if self.part == "setups":
             return ("No setups yet. Add your camera and telescope or lens in their tabs, then press New setup "
-                    "to put them together.")
+                    "to put them together. A smart telescope is in the list below: press Add.")
         return (f"No {PART_TITLES[self.part].lower()} yet. Search the built-in list below and press Add, "
                 f"or press Add custom.")
 
@@ -456,13 +455,13 @@ class PartEditor(QWidget):
         return x["name"] + gone
 
     def fill_db(self, db: dict) -> None:
-        if self.db_combo is None:
-            return
         names = [e["name"] + ("" if e.get("verified", True) else UNVERIFIED) for e in db.get(self.part, [])]
         self.db_combo.clear()
         self.db_combo.addItems(names)
         self.db_combo.setCurrentIndex(-1)
         self.db_combo.setCompleter(WordCompleter(names, self.db_combo))
+        for w in (self.db_combo, self.add_db_btn):              # an older astrocore has no ready-made setups
+            w.setVisible(bool(names))
 
     def _refs(self) -> None:
         """Fill the setup form's camera / optic / accessory / mount choices. Retired gear is left out,
@@ -710,7 +709,7 @@ class PartEditor(QWidget):
         return f"{base} ({i})"
 
     def add_from_db(self) -> None:
-        if not self.panel.mod or self.db_combo is None:
+        if not self.panel.mod:
             return
         text = self.db_combo.currentText().replace(UNVERIFIED, "").strip()
         entry = self.panel.mod.from_database(self.part, text)
@@ -719,7 +718,11 @@ class PartEditor(QWidget):
             entry = self.panel.mod.from_database(self.part, hits[0]["name"]) if len(hits) == 1 else None
         if entry is None:
             QMessageBox.information(self, "Add from the list", "Choose a model from the list (type part of its name), "
-                                                  "or use Add custom and type its numbers in.")
+                                    + ("or use Add custom and type its numbers in." if self.part != "setups"
+                                       else "or use New setup to put your own parts together."))
+            return
+        if self.part == "setups":
+            self._add_ready_made(entry["name"])
             return
         for k in ("brand", "model"):
             entry.pop(k, None)
@@ -728,6 +731,16 @@ class PartEditor(QWidget):
         self.panel.mark_dirty()
         self.refresh(select=entry["name"])
         self.panel.parts_changed(self.part)
+
+    def _add_ready_made(self, name: str) -> None:
+        """A smart telescope: the setup and every part of it that isn't in the gear yet."""
+        added = self.panel.mod.add_ready_made(self.panel.gear, name)
+        if added:
+            self.panel.mark_dirty()
+            for part in dict.fromkeys(p for p, _n in added if p != "setups"):
+                self.panel.editors[part].refresh()
+                self.panel.parts_changed(part)
+        self.refresh(select=name)
 
     def add_custom(self) -> None:
         g = self.panel.gear
