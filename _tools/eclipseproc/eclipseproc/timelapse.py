@@ -851,7 +851,7 @@ def _corona_still(hdr_v, hg: dict, cal, centre, hs, r_out, rep, ts, W, H):
     moon_mid_v = np.array(centre) + Dref @ (np.array(geo["moon_mid"]) - sun_ref)
     still = rd.apply_natural(hdr_v, params, rr) * alpha[..., None]
     still = _soft_moon(still, (moon_mid_v[0], moon_mid_v[1], r_moon_v))
-    state = {"size": (W, H), "cal": cal, "wb": hg["wb"], "hdr": hdr_v, "hdr_valid": hv, "r": rr,
+    state = {"size": (W, H), "cal": cal, "wb": hg["wb"], "hdr": hdr_v, "hdr_valid": hv, "hdr_filled": hv | hole, "r": rr,
              "r_moon": r_moon_v, "params": params, "alpha": alpha,
              "hdr_max": float(np.percentile(im.luminance(hdr_v)[hv], 99.9)) if hv.any() else 1.0}
     return still, state, moon_mid_v, r_moon_v
