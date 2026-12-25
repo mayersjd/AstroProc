@@ -4,8 +4,9 @@
     day, summer time included, and so are the times on the contact pictures and in the session health report;
   * a clock 10 min 41 s fast in a whole-hour zone, or 8 minutes off in a half-hour one: the same zone, and that error;
   * beside a half-hour zone, a clock in a whole-hour one keeps it;
-  * general.timezone decides, also when the camera is on another zone's time or it is written as an offset, and
-    composite.camera_utc_offset_hours does without it;
+  * general.timezone, a name or an offset, decides the labels, also when the camera is on another zone's time; the
+    camera's own zone, and so its error, stays the camera's (winter time, or the time at home);
+  * composite.camera_utc_offset_hours decides the camera's zone;
   * without the time zone table, or with a zone the computer doesn't know, the whole hour is taken as before.
 
 Run from the eclipseproc folder:  python tests/clock_zone_check.py
@@ -43,9 +44,9 @@ PLACES = {"Darwin": (-12.46, 130.84, "Australia/Darwin"), "Alice Springs": (-23.
           "Halifax": (44.65, -63.57, "America/Halifax")}
 
 
-def hours(lat, lon, t, offset_h, gen=None, stated=None) -> float:
-    return clockzone.zone_hours(dt.timedelta(hours=offset_h), t, {"lat": lat, "lon": lon, "h": 0.0}, gen or {},
-                                {"camera_utc_offset_hours": stated})
+def hours(lat, lon, t, offset_h, gen=None, stated=None, zone=clockzone.label_zone_hours) -> float:
+    return zone(dt.timedelta(hours=offset_h), t, {"lat": lat, "lon": lon, "h": 0.0}, gen or {},
+                {"camera_utc_offset_hours": stated})
 
 
 def check_places() -> None:
@@ -72,7 +73,15 @@ def check_settings() -> None:
     assert hours(*darwin, t, 9.8, {}, 9.5) == 9.5 and hours(*darwin, t, 10.2, {}, 9.95) == 10
     for name in (None, "", "local", "Not/AZone"):
         assert hours(*darwin, t, 9.51, {"timezone": name}) == 9.5, name
-    assert clockzone.zone_hours(dt.timedelta(hours=-5.1), t, None, {}, {}) == -5
+    assert clockzone.label_zone_hours(dt.timedelta(hours=-5.1), t, None, {}, {}) == -5
+    # what the camera's clock is set to, with the site's zone known
+    camera = lambda place, off_h, name: hours(*PLACES[place][:2], t, off_h, {"timezone": name}, zone=clockzone.camera_zone_hours)  # noqa: E731
+    for place, off_h, name, want in (("Darwin", 9.51, "Australia/Darwin", 9.5), ("Darwin", 10.02, "Australia/Darwin", 10),
+                                     ("Darwin", 8.5, "Australia/Darwin", 8.5), ("Dallas", -5.987, "America/Chicago", -6),
+                                     ("Dallas", -4.8, "America/Chicago", -5), ("Kathmandu", 5.76, "Asia/Kathmandu", 5.75)):
+        assert camera(place, off_h, name) == want, (place, off_h, camera(place, off_h, name))
+    for name, want in (("Australia/Darwin", 12.5), ("UTC+9:30", 12.5), (None, 13)):
+        assert composite.local_time(t, {"timezone": name}, 10) == dt.datetime(2028, 7, 22) + dt.timedelta(hours=want), name
     keep, clockzone._zone_places = clockzone._zone_places, tuple
     try:
         assert hours(*darwin, t, 9.6) == 10 and hours(32.78, -96.80, t, -4.8) == -5
@@ -108,9 +117,12 @@ def check_labels() -> None:
             "", 240.0, settings["composite"], "total", settings["general"], dt.timedelta(hours=9.5, seconds=-20), phases,
             Reporter("t", stream_human=log), Path(td), site)
     print(f"the composite's clock: {found['assumed_zone_hours']} h and {found['camera_clock_error_s']} s")
-    assert found["assumed_zone_hours"] == 9.5 and abs(found["camera_clock_error_s"] + 20) < 3, found
+    assert found["assumed_zone_hours"] == found["label_zone_hours"] == 9.5 and abs(found["camera_clock_error_s"] + 20) < 3, found
     assert "(UTC+9:30 zone assumed)" in log.getvalue(), log.getvalue()
     assert timelapse._site_and_clock({"site": site, "clock": found}, None)[2] == 9.5
+    assert timelapse._site_and_clock({"site": site, "clock": {**found, "assumed_zone_hours": 10}}, None)[2] == 9.5
+    earlier = {k: v for k, v in found.items() if k != "label_zone_hours"}                       # an earlier run's report
+    assert timelapse._site_and_clock({"site": site, "clock": earlier}, None)[2] == 9.5
 
 
 def main() -> int:

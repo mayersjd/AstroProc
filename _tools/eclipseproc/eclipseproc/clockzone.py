@@ -1,8 +1,9 @@
 """The time zone that the times on the pictures are given in.
 
 The eclipse itself says how far the camera's clock is from UTC (composite._clock_offset). That offset is the clock's zone
-plus its error, and only the zone belongs in a label. Where the site's zone isn't known, it is guessed: the whole hour
-nearest to the offset, or a zone half or a quarter of an hour off it that is in use near the site (#1218).
+plus its error (camera_zone_hours): the whole hour nearest to the offset, or a zone half or a quarter of an hour off it
+that is in use near the site (#1218). The labels are in the site's own zone when it is known, else in the camera's
+(label_zone_hours); a camera left on winter time, or on the time at home, isn't on the site's.
 """
 from __future__ import annotations
 
@@ -79,20 +80,33 @@ def known_zone_hours(gen: dict, t_utc: dt.datetime) -> float | None:
         return None
 
 
-def zone_hours(offset: dt.timedelta, t_utc: dt.datetime, site: dict | None, gen: dict, cs: dict) -> float:
-    """The zone the labels are in, in hours from UTC, from how far the camera's clock is ahead of UTC: general.timezone;
-    else composite.camera_utc_offset_hours, when it is a zone (a multiple of a quarter hour) and not also the clock's
-    error; else the nearest one, a whole hour unless one off it is in use near the site and fits clearly better."""
+def camera_zone_hours(offset: dt.timedelta, t_utc: dt.datetime, site: dict | None, gen: dict, cs: dict) -> float:
+    """The zone the camera's clock is set to, in hours from UTC, from how far it is ahead of UTC; the rest is its error.
+    composite.camera_utc_offset_hours, when it is a zone (a multiple of a quarter hour) and not also the clock's error.
+    Else the nearest whole hour, unless a zone off it fits clearly better: general.timezone, or whole hours from it (a
+    camera left on winter time), or without that one in use near the site."""
     h = offset.total_seconds() / 3600
-    zone, stated = known_zone_hours(gen, t_utc), cs.get("camera_utc_offset_hours")
-    if zone is None and stated is not None and float(stated) * 4 % 1 == 0 and abs(float(stated) - h) <= 0.5:
+    known, stated = known_zone_hours(gen, t_utc), cs.get("camera_utc_offset_hours")
+    if stated is not None and float(stated) * 4 % 1 == 0 and abs(float(stated) - h) <= 0.5:
         zone = float(stated)
-    if zone is None:
+    else:
         fit = {float(round(h)): abs(round(h) - h)}
-        for z in _off_hour_zones(site, t_utc) if site else ():
-            fit[z] = abs(z - h) + OFF_HOUR_MIN / 60
+        if known is not None:
+            off_hour = {known + round(h - known)} if known % 1 else set()
+        else:
+            off_hour = _off_hour_zones(site, t_utc) if site else set()
+        for z in off_hour:
+            fit[z] = abs(z - h) + (0 if z == known else OFF_HOUR_MIN / 60)
         zone = min(fit, key=fit.get)
     return int(zone) if zone % 1 == 0 else zone
+
+
+def label_zone_hours(offset: dt.timedelta, t_utc: dt.datetime, site: dict | None, gen: dict, cs: dict) -> float:
+    """The zone the labels are in: general.timezone, else the camera's."""
+    known = known_zone_hours(gen, t_utc)
+    if known is None:
+        return camera_zone_hours(offset, t_utc, site, gen, cs)
+    return int(known) if known % 1 == 0 else known
 
 
 def zone_text(hours: float) -> str:

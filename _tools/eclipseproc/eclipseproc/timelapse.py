@@ -1309,11 +1309,12 @@ def _timed_rows(session_out: Path) -> dict:
 
 
 def _site_and_clock(comp: dict, rep):
-    """(site, camera minus UTC, assumed zone hours) from the composite stage, or none of them."""
+    """(site, camera minus UTC, the labels' zone in hours) from the composite stage, or none of them."""
     site = comp.get("site")
     clock = comp.get("clock") or {}
     if site and "camera_minus_utc_s" in clock:
-        return site, dt.timedelta(seconds=float(clock["camera_minus_utc_s"])), float(clock.get("assumed_zone_hours", 0))
+        zone = clock.get("label_zone_hours", clock.get("assumed_zone_hours", 0))        # the second: an earlier run's
+        return site, dt.timedelta(seconds=float(clock["camera_minus_utc_s"])), float(zone)
     rep.warning("timelapse: no observing site / clock from the composite stage: camera times, camera "
                 "orientation, and no rendered frames (the smooth version is skipped)")
     return None, dt.timedelta(0), 0

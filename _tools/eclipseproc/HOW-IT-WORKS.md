@@ -515,14 +515,15 @@ the times are right within a second [[104](#ref-eclipseproc-contact_pictures_che
 same clock, and says how far the camera's was off.
 
 **Which zone.** What the eclipse gives is the camera clock's distance from UTC, which is its time zone and its error
-together. The site's own zone separates them, when it is set. Otherwise the nearest whole hour is taken, or a zone half an hour
-off it that is in use within 2,200 km of the site and fits 10 minutes better; a quarter-hour zone counts within 500 km. These
+together. The camera's zone is taken as the nearest whole hour, or a zone off the whole hour that fits 10 minutes better: the
+site's own, or without that one a half-hour zone in use within 2,200 km of the site or a quarter-hour one within 500 km. These
 limits are choices: the half-hour zones belong to large countries, and the quarter-hour ones are small
-[[105](#ref-eclipseproc-clockzone)]. The zones come from the IANA time zone database, which the tool has with it for its names. Whole hours
-alone would be simpler, but every time in central Australia or India would then be half an hour off. In the test, a
-clock right within 50 s gives the zone in use in 15 cities, in January and in July, and one 10 min 41 s off does in the 8
-that keep whole hours [[106](#ref-eclipseproc-clock_zone_check)]. A clock that is off by a quarter of an hour or more can still be
-taken for one in another zone.
+[@eclipseproc-clockzone]. The times on the pictures are in the site's own zone when it is set, because a camera may be on
+winter time or on the time at home; the report gives its clock's error in its own zone. The zones come from the IANA time zone
+database, which the tool has with it for its names. Whole hours alone would be simpler, but every time in central Australia or
+India would then be half an hour off. In the test, a clock right within 50 s gives the zone in use in 15 cities, in January
+and in July, and one 10 min 41 s off does in the 8 that keep whole hours [@eclipseproc-clock_zone_check]. Without the site's
+zone, a clock that is off by a quarter of an hour or more can be taken for one in another zone.
 
 **Why.** The shortest exposures record the chromosphere without clipping it, but over most of the frame they have
 less light than noise. A scale set by the picture alone started in that noise and drew it as coloured speckle.

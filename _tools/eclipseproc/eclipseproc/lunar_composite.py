@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import sunmoon as ephem
-from .clockzone import zone_hours, zone_text
+from .clockzone import camera_zone_hours, zone_text
 from .composite import (_as_utc, _cam_time, _label, _place, _sky_positions, display_matrix, local_time,
                         mirroring_text, setup_mirrored, solve_camera_angle)
 from astrocore.events import Reporter
@@ -135,7 +135,7 @@ def _lunar_clock(cs, ecl, gen, moments, rep):
     offset = None
     if clk:
         offset = dt.timedelta(seconds=clk["offset_s"])
-        tz_h = zone_hours(offset, ecl["max"], site, gen, cs)
+        tz_h = camera_zone_hours(offset, ecl["max"], site, gen, cs)
         clock = {"camera_minus_utc_s": round(clk["offset_s"], 1), "assumed_zone_hours": tz_h,
                  "camera_clock_error_s": round(clk["offset_s"] - tz_h * 3600, 1),
                  "coverage_rms": round(clk["rms_coverage"], 4), "informative_moments": clk["informative_moments"],
