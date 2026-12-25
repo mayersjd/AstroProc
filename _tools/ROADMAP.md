@@ -65,8 +65,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 - **idea (tier 2, effort S): disk use by target.** `_processed` only grows, since runs are never
   overwritten. A view of how much space each target and tool takes, with an option to zip older runs of
   a target into one archive file. Nothing is ever deleted by the tools.
-- **export for posting** (#1230). A JPEG sized for sharing plus a caption written from
-  the run (gear, total exposure, dates, tool versions), with the site and any place left out by default.
 - **Later, for finished features:**
   - Optics history: rows for the lucky-imaging tools (the stack's measured blur and seeing per capture)
     and eclipseproc; the session health findings and the capture advice in each row; the drift's

@@ -204,6 +204,11 @@ Results go into the `_processed` folder of your photo library, sorted by object 
 **Results** tab lists the newest runs of every tool, and **Open results folder** opens the folder. In the
 Results tab, **Open folder** opens the folder shown and **Copy path** copies its full path, to paste into a
 bug report or another program.
+
+To share a finished picture, right-click it in the Results tab (or press the button in the picture viewer)
+and choose **Export for posting…**. Pick the size and a folder, press **Export**, and **Copy caption** for a
+caption written from the run: the target, the gear, the total exposure, the dates and the tool. Where you
+took it, and the names of your files and folders, stay out of both the caption and the picture.
 **Every run makes a new folder**, named with the date and time of the run and the tool's version, so
 nothing is ever overwritten. The sample library's runs, for example, make:
 
