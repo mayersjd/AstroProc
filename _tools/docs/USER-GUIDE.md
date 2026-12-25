@@ -11,12 +11,14 @@ You can read this guide, and every other, inside AstroProc: choose **Help ▸ Us
 
 ## 1. Try the sample library
 
-AstroProc comes with a small sample library: made-up photos of a nebula, Jupiter, the Moon, the
+AstroProc comes with a small **synthetic** sample library: made-up photos of a nebula, Jupiter, the Moon, the
 Sun, a total solar eclipse and a comet. Every picture in it was made by a script with a known
 answer, so you can see whether a tool did its job. None of it is a real photo [[1](#ref-sample_data-make_sample_data-2)].
 
 The sample isn't stored as photos: a script makes them, the same every time, the first time they're
-needed, which takes a few seconds for each target.
+needed, which takes a few seconds for each target. Wherever AstroProc shows a result made from them, it says
+**Synthetic sample**: in the Results tab, in the pictures below, and in the caption that **Export for
+posting…** writes.
 
 **In the window:** choose **Help ▸ Take the tour**. Its last step, **Try it on the
 sample library**, makes the sample's nebula in AstroProc's own folder and runs Deep-sky processing
@@ -30,16 +32,16 @@ run ends, the **Results** tab shows what it made.
 | Windows | `deepskyproc\.venv\Scripts\python.exe sample_data\run_samples.py --only lunarproc` |
 | macOS and Linux | `deepskyproc/.venv/bin/python sample_data/run_samples.py --only lunarproc` |
 
-with the name of any tool. It makes the frames that tool uses in `_tools/sample_data/library` and runs the tool on
+with the name of any tool. It makes the frames that tool uses in `_tools/sample_data/synthetic-sample` and runs the tool on
 them. Without `--only`, it does so for every tool. Once the frames are there, you can also pick the tool on the left,
-press **Browse…** next to **Folder** on the **Run** tab, choose `_tools/sample_data/library`, and press
+press **Browse…** next to **Folder** on the **Run** tab, choose `_tools/sample_data/synthetic-sample`, and press
 **Run now**.
 The sample's cameras are not in your gear, so the tool may pause at its gear check and say so.
 Press **Continue** to carry on.
 
 What is in the sample library [[1](#ref-sample_data-make_sample_data-2)]:
 
-| Folder in `_tools/sample_data/library` | What is in it | Tool |
+| Folder in `_tools/sample_data/synthetic-sample` | What is in it | Tool |
 |---|---|---|
 | `NGC 9999 - Sample Nebula/2026-01-15` | 8 exposures of 120 s of a star field with a nebula, with darks, flats and bias frames | Deep-sky processing |
 | `Jupiter/2026-01-10` | A video of 80 frames of Jupiter, and a dark | Planetary processing |
@@ -56,9 +58,11 @@ granulation, faculae and spots with a penumbra of white light, at their real siz
 with structure at every scale and dark dust lanes, but its stars are real: Gaia's stars around RA 105°, Dec +35°
 in Auriga, at their own brightness and colour.
 
-![The finished pictures of four tools on the sample library](images/sample-results.jpg)
+![Synthetic sample: the finished pictures of four tools on the sample library](images/sample-results.jpg)
 
-![The eclipse's phase composite and corona, and the comet](images/sample-eclipse-comet.jpg)
+![Synthetic sample: the eclipse's phase composite and corona, and the comet](images/sample-eclipse-comet.jpg)
+
+*Synthetic samples: what the tools make from the sample library's made-up photos.*
 
 The sample's pictures are small and plain on purpose. They show that each step works: the stack
 recovers the shapes that were put into the frames, and the calibration takes out what the camera
@@ -82,7 +86,7 @@ with `--compare`, in the `_tools` folder:
 Each tool's new run is compared with its last run from before: the pictures whose pixels moved, the
 numbers in the reports and tables that moved (a star size, a frame count), and the files that are new
 or gone. Times, folders and version numbers are left out, since they always differ. The list is
-printed and kept in `_tools/sample_data/library/_processed/sample_changes.md`. "Nothing moved" means
+printed and kept in `_tools/sample_data/synthetic-sample/_processed/sample_changes.md`. "Nothing moved" means
 the update left the results as they were; anything listed is worth a look in the changelog.
 `--compare-only` runs nothing and compares each sample's last two runs.
 

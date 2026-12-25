@@ -366,7 +366,7 @@ AstroProc itself come last, under **For developers**. The Run tab's **README** b
 
 **The first-run tour** shows you around the window, one part at a time, the first time AstroProc starts.
 Its last step offers **Try the sample**: the sample's frames are made in AstroProc's own folder the first
-time (a few seconds, as the run's first step) and processed there, with the sample's gear and site, so your photo library, gear and site aren't touched. **Take the
+time (a few seconds, as the run's first step) and processed there, with the sample's gear and site, so your photo library, gear and site aren't touched. Its results are marked **Synthetic sample**. **Take the
 tour** in the Help menu shows it again [[26](#ref-astrogui-tour)].
 
 ## The progress and the log

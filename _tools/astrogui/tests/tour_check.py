@@ -39,6 +39,7 @@ SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 REPO = SRC.parent
 
 # ---------------------------------------------------------------- the steps, when they're due, the docs links
+from astrogui.core import runs as R  # noqa: E402
 from astrogui.core import tour as T  # noqa: E402
 from astrogui.core.jobs import Job  # noqa: E402
 
@@ -131,7 +132,7 @@ class _T:
     name, launcher = "deepskyproc", _L()
 
 
-dest = tmp / "home" / "sample" / "library"
+dest = tmp / "home" / "sample" / T.SAMPLE_LIBRARY
 argv = T.sample_make_argv(fake_tools, _T(), dest)
 check(argv is not None and argv[0] == "/venv/python" and argv[1].endswith(T.MAKER)
       and argv[2:] == ["--out", str(dest), "--for", "deepskyproc", "--if-missing"],
@@ -331,7 +332,7 @@ else:
     check(wait(lambda: w.tour is None, 5), "Try the sample closes the tour")
     job = next((j for j in reversed(w.queue.jobs) if j.title.endswith("on the sample library")), None)
     check(job is not None and job.tool == "deepskyproc", "and queues the sample run")
-    sample_lib = Path(os.environ["ASTROGUI_HOME"]) / "sample" / "library"
+    sample_lib = Path(os.environ["ASTROGUI_HOME"]) / "sample" / T.SAMPLE_LIBRARY
     check(job is not None and Path(job.root) == sample_lib and job.before and job.before[0][-3:] ==
           ["--for", "deepskyproc", "--if-missing"], "on the sample library in AstroProc's own folder, made first")
     check(job is not None and job.env.get("ASTRO_GEAR", "").endswith("sample_gear.json"), "with the sample's gear file")
@@ -347,7 +348,9 @@ else:
     shot("sample_results")
     check(not (lib / "_processed").exists() and json.loads(settings.read_text()).get("library") == str(lib),
           "the user's photo library is untouched and still the library")
-    check(not (tools_dir / "sample_data" / "library" / "_processed").exists(), "nothing is written in the tools folder")
+    check(not (tools_dir / "sample_data" / T.SAMPLE_LIBRARY / "_processed").exists(), "nothing is written in the tools folder")
+    said = w.results_panel.sum_lab.text() + w.results_panel.latest.item(0).text()
+    check(R.SAMPLE_NOTE in said and said.endswith(R.SAMPLE_MARK), f"its results are marked as synthetic ({said[-60:]!r})")
     w.tabs.setCurrentWidget(w.run_panel)
     w.tabs.setCurrentWidget(w.results_panel)
     check(w.results_panel.root == lib / "_processed", "the Results tab goes back to the library afterwards")

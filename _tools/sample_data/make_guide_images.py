@@ -4,7 +4,8 @@
     python sample_data/run_samples.py               # makes the sample library first if it isn't there
     python sample_data/make_guide_images.py        # writes docs/images/*.jpg
 
-Uses the newest result of each tool under sample_data/library/_processed.
+Uses the newest result of each tool under sample_data/synthetic-sample/_processed. Each picture has "Synthetic
+sample" written in it (#1282), since they are seen without their captions too.
 """
 from __future__ import annotations
 
@@ -19,9 +20,11 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "astrocore"))
 from astrocore import readers as R  # noqa: E402
 
-PROC = HERE / "library" / "_processed"
+LIB = HERE / "synthetic-sample"
+PROC = LIB / "_processed"
 OUT = ROOT / "docs" / "images"
 H = 340
+MARK = "Synthetic sample"
 
 
 def newest(pattern: str) -> Path:
@@ -36,6 +39,8 @@ def panel(img: np.ndarray, caption: str, h: int = H) -> np.ndarray:
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     s = h / img.shape[0]
     img = cv2.resize(img, (max(1, round(img.shape[1] * s)), h), interpolation=cv2.INTER_CUBIC)
+    for colour, width in (((0, 0, 0), 3), ((235, 235, 235), 1)):        # an outline, to read on the Sun too
+        cv2.putText(img, MARK, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.45, colour, width, cv2.LINE_AA)
     bar = np.full((34, img.shape[1], 3), 24, np.uint8)
     cv2.putText(bar, caption, (8, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (235, 235, 235), 1, cv2.LINE_AA)
     return np.vstack([img, bar])
@@ -75,7 +80,7 @@ def main() -> None:
         panel(cv2.imread(str(comet)), "cometproc: C/2020 F3 (NEOWISE)", h=300),
     ]))
     # one night's way from a single frame to the finished picture
-    light = sorted((HERE / "library").glob("NGC 9999*/*/Light_000.fits"))[0]
+    light = sorted(LIB.glob("NGC 9999*/*/Light_000.fits"))[0]
     mosaic, _hdr = R.read_fits_data(light)
     rgb = cv2.cvtColor(np.clip(mosaic, 0, 65535).astype(np.uint16), cv2.COLOR_BayerBG2BGR)   # OpenCV names the pattern from the other end
     lo, hi = np.percentile(rgb, (1, 99.7))

@@ -5,7 +5,7 @@ sample_site.json from this folder, so it behaves the same on every computer.
 
     python sample_data/run_samples.py                    # every tool
     python sample_data/run_samples.py --only eclipseproc,cometproc
-    python sample_data/run_samples.py --library D:\\Sample\\library
+    python sample_data/run_samples.py --library D:\\Sample\\synthetic-sample
     python sample_data/run_samples.py --compare          # after an update: run, then show what moved
     python sample_data/run_samples.py --compare-only     # what moved between the last two runs
 
@@ -71,6 +71,18 @@ def make_library(lib: Path, tools: list[str]) -> int:
                             "--for", ",".join(tools), "--if-missing"], cwd=ROOT, env=dict(os.environ, PYTHONUTF8="1"))
 
 
+def library_folder() -> Path:
+    """The sample library's folder. One made before its name said that it is synthetic (`library`) gets the new
+    name (#1282), so that --compare still finds the runs from before an update."""
+    new, old = HERE / "synthetic-sample", HERE / "library"
+    if not new.exists() and (old / ".sample.json").is_file():
+        try:
+            old.rename(new)
+        except OSError:             # open in another program: a new one is made, and the old one stays
+            pass
+    return new
+
+
 def _runcompare():
     sys.path.insert(0, str(ROOT / "astrocore"))
     from astrocore import __version__, runcompare
@@ -126,7 +138,7 @@ def report_changes(lib: Path, before=None) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--library", default=str(HERE / "library"))
+    ap.add_argument("--library", help="where the sample library is (default: synthetic-sample in this folder)")
     ap.add_argument("--only", default=",".join(TOOLS), help="comma-separated tools")
     ap.add_argument("--compare", action="store_true",
                     help="after running, show what moved against the last run before this one (after an update)")
@@ -134,7 +146,7 @@ def main() -> int:
                     help="run nothing: show what moved between each sample's last two runs")
     ap.add_argument("--before", help=argparse.SUPPRESS)      # --compare's runs from before, for a second Python
     a = ap.parse_args()
-    lib = Path(a.library).resolve()
+    lib = Path(a.library).resolve() if a.library else library_folder()
     tools = [t.strip() for t in a.only.split(",") if t.strip()]
     unknown = [t for t in tools if t not in TOOLS]
     if unknown:

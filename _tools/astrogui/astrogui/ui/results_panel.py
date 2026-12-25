@@ -600,14 +600,16 @@ class ResultsPanel(QWidget):
         self.latest_lab.setText("<b>Starred runs</b>" if only else "<b>Latest runs</b>")
         found = runs.starred_runs(self.root) if only else runs.find_runs(self.root)
         star = look.icon("star")
+        sample = runs.is_sample(self.root)
         for r in found:
             starred = only or runs.is_starred(r.path)
-            it = QListWidgetItem(("★ " if starred and star is None else "") + r.short_label)
+            it = QListWidgetItem(("★ " if starred and star is None else "") + r.short_label
+                                 + (f" · {runs.SAMPLE_MARK}" if sample else ""))
             if starred and star is not None:
                 it.setIcon(star)
             it.setData(Qt.ItemDataRole.UserRole, str(r.path))
             note = runs.read_note(r.path)
-            it.setToolTip(str(r.path) + ("\n\nStarred" if starred else "") + (f"\n\nYour note: {note}" if note else ""))
+            it.setToolTip(str(r.path) + (f"\n\n{runs.SAMPLE_NOTE}" if sample else "") + ("\n\nStarred" if starred else "") + (f"\n\nYour note: {note}" if note else ""))
             self.latest.addItem(it)
         if found:
             self.latest_empty.set_text("")

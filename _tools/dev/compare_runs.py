@@ -737,7 +737,7 @@ def _compare_samples(a, cos, gear, site, keep, tmp) -> dict | None:
             # the old version's library, copied afresh to one path for each run: calibration masters
             # and caches are named from the frames' paths, sizes and times, so both runs get the
             # same ones (copytree keeps the times). Each run starts with no _processed.
-            src = cos[0].tools / "sample_data" / "library"
+            src = sample_library(cos[0].tools)
             make_sample(cos[0].tools, src, tool)
             # A root named "library-eclipseproc" is itself an eclipse session,
             # so its results would go outside the library we compare.
@@ -750,6 +750,13 @@ def _compare_samples(a, cos, gear, site, keep, tmp) -> dict | None:
                                      limit=a.tolerance))
     results.append(cli_pair(cos, [t.strip() for t in a.only.split(",") if t.strip()], gear, site, a.versions, tmp))
     return merge(results)
+
+
+def sample_library(tools: Path) -> Path:
+    """Where a checkout has its sample library, or makes it: in `library` before #336, which kept it in the
+    repository, else wherever that is asked for."""
+    kept = tools / "sample_data" / "library"
+    return kept if kept.is_dir() else tools / "sample_data" / "synthetic-sample"
 
 
 def make_sample(tools: Path, lib: Path, tool: str) -> None:

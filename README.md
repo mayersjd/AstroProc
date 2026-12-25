@@ -13,9 +13,9 @@ It is for anyone who takes pictures of the night sky with a camera or a telescop
 not process every night by hand. You don't need to know Python or use a terminal: AstroProc is one
 window, and it sets up everything it needs on its first start.
 
-![Results from AstroProc's sample library: a star field with a nebula, Jupiter, the Moon and the Sun](_tools/docs/images/sample-results.jpg)
+![Synthetic samples, results from AstroProc's sample library: a star field with a nebula, Jupiter, the Moon and the Sun](_tools/docs/images/sample-results.jpg)
 
-*What AstroProc makes from its own small sample library [[2](#ref-sample_data-make_sample_data)], which you can try yourself.*
+*Synthetic samples: what AstroProc makes from its own small sample library, whose photos are made up [[2](#ref-sample_data-make_sample_data)]. You can try it yourself.*
 
 <!-- github-only: start -->
 The docs are also a website, with search: [mayersjd.github.io/AstroProc](https://mayersjd.github.io/AstroProc/).
