@@ -336,8 +336,6 @@ captures only so far.
   full-resolution finish into a new stamped folder, the original untouched. **ask:** which edits first,
   whether the preview must be exact, and whether it starts with deep-sky only. For planets the same view
   could hold RegiStax-style wavelet layer sliders over a stack.
-- **an update notice** (#1231) when a newer release is out, with links to what's new and how to update, and a
-  setting to turn the check off. It doesn't install anything itself.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; a light theme; a
   search across all documents in the help.

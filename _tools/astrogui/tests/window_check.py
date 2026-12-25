@@ -429,6 +429,30 @@ hp.show_rel("docs/USER-GUIDE.md")
 check("MARKER-LOCAL" in hp.browser.toPlainText(), "a guide in the tools folder is the one shown")
 w.tabs.setCurrentIndex(0)
 
+# a newer AstroProc is out (#1231): never asked of GitHub here; the line from a release a check found
+from astrogui.core import suite as suite_core, updatecheck  # noqa: E402
+check(not updatecheck.on(w.app_settings), "the update check asks nothing of GitHub in the tests")
+check(w.update_line.isHidden(), "no release found: no update line")
+mine = updatecheck.parse(suite_core.version(w.tools_dir)) or (1, 0, 0)
+later = f"{mine[0]}.{mine[1] + 1}.0"
+w._update_checked({"version": later, "url": "https://github.com/mayersjd/AstroProc/releases/tag/v" + later})
+app.processEvents()
+check(not w.update_line.isHidden() and later in w.update_line.text() and "Skip this version" in w.update_line.text(),
+      f"a newer release found: a quiet line says so ({later})")
+n = len(ui_common.OPENED)
+w._update_link("new")
+w._update_link("how")
+check(ui_common.OPENED[n:] == ["https://github.com/mayersjd/AstroProc/releases/tag/v" + later, updatecheck.INSTALL],
+      "What's new opens the release's page, How to update INSTALL.md")
+w._update_link("skip")
+check(w.update_line.isHidden() and w.app_settings.get(updatecheck.SKIP_KEY) == later, "Skip this version hides it")
+w.app_settings.set(updatecheck.SKIP_KEY, "")
+w._show_update()
+w.app_settings.set(updatecheck.ON_KEY, False)
+w._show_update()
+check(w.update_line.isHidden(), "the setting turned off: no line")
+w.app_settings.set(updatecheck.ON_KEY, True)
+
 check(not errors, f"no error dialogs {errors[:2]}")
 check(not hook_errors, f"no uncaught exceptions {hook_errors[:3]}")
 w.close()
