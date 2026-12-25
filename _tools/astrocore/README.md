@@ -70,6 +70,7 @@ The *Used by* column names the tools that use a module, directly or through anot
 | `deconv`, `starlayers` | Sharpening a stack with its own stars' shape, and starless and stars-only layers | deepskyproc |
 | `platesolve`, `gaia`, `photocolour` | Plate solving with ASTAP, Gaia stars, and colour from them | deepskyproc, cometproc |
 | `skycat`, `chart` | The NGC, IC and Messier catalogue, and charts of solved pictures | deepskyproc, astroplan |
+| `fieldobjects` | What else a chart labels: named stars, the nebula lists of Sharpless, Barnard, Lynds and Abell, asteroids and comets | deepskyproc, cometproc |
 
 **Lucky imaging, the Sun and the Moon**
 

@@ -179,7 +179,7 @@ holds [[2](#ref-deepskyproc-cli)]:
 | `contribution.jpg` | Which night's stack dominates where |
 | `finished/natural.jpg`, `hdr.jpg`, `enhanced.jpg` | The finished pictures, and 16-bit TIFF copies. Each carries its processing history as XMP: deepskyproc's version, the look, the finish options and the night stacks behind it, by name only; and an sRGB colour profile [[24](#ref-iec61966)], so other programs show its colours as meant [[25](#ref-astrocore-colourprofile)] |
 | `finished/linear_calibrated_float32.tif`, `.fits` | Cropped, gradient removed, colour calibrated and noise reduced, still linear: start here to finish by hand |
-| `finished/chart.jpg` | With a plate solve: a sky grid and the catalogued objects in the field |
+| `finished/chart.jpg` | With a plate solve: a sky grid and what is in the field: NGC, IC and Messier objects, named stars, the Sharpless, Barnard, Lynds and Abell nebulae, and, for a picture from one night, the asteroids and comets that were passing |
 | `finished/colour_calibration.jpg` | With photometric colour: each matched star's measured against expected colour |
 
 The stack and combined previews are only a first look; the `finished` pictures are the result.
@@ -475,6 +475,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.photometric_mag_limit` | `null` | Faintest Gaia stars downloaded (G); None = from the field size |
 | `finish.chart` | `true` | Chart.jpg (with a plate solve): RA/Dec grid, NGC/IC/Messier objects, N/E |
 | `finish.chart_max_labels` | `40` | Label at most this many objects (Messier and named ones first) |
+| `finish.chart_labels` | `["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"]` | What chart.jpg labels besides NGC, IC and Messier: named stars; the nebula lists of Sharpless, Barnard, Lynds (dark nebulae) and Abell (planetary nebulae); asteroids and comets passing on the night (one-night pictures). [] = none of them |
+| `finish.chart_moving_mag` | `16.0` | Label asteroids and comets of this magnitude or brighter |
 | `finish.star_white_balance` | `"auto"` | Make the average star white (also removes a filter's tint): "auto" (the image's stars, unless few or unusual -- then the balance this camera and optics gave on other targets), "image", "equipment", "none". Choices: `"auto"`, `"image"`, `"equipment"`, `"none"`. |
 | `finish.balance_min_stars` | `40` | Fewer stars than this: the image's own balance isn't trusted (auto) |
 | `finish.balance_tolerance` | `1.3` | Own balance differs from the equipment's by more than this factor (auto) |

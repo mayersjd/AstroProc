@@ -62,6 +62,7 @@ from . import stars as _stars
 from .events import clean, write_json
 from . import program as _program, SHARED_CALIBRATION_DIR
 from . import xmp as _xmp
+from .fieldobjects import middle_of
 
 
 # --------------------------------------------------------------------------- crop
@@ -2088,9 +2089,11 @@ def _looks(amount, fs, images, mode, nz_after, out_dir, rep, stars_m, valid, var
 def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: str | None,
                weight: np.ndarray | None = None, library: Path | None = None,
                balance_key: str | None = None, object_name: str = "", scale_hint: float | None = None,
-               sky_agreement: tuple[np.ndarray, int] | None = None, focal_hint: float | None = None) -> dict:
+               sky_agreement: tuple[np.ndarray, int] | None = None, focal_hint: float | None = None,
+               capture: tuple = (None, "", None)) -> dict:
     """sky_agreement: (keep maps for R-G and B-G at 1/f resolution, f) from the integration's
-    maps.npz, for finish.sky_colour "compare"."""
+    maps.npz, for finish.sky_colour "compare". capture: when the frames were taken (fieldobjects.middle_of),
+    for the asteroids and comets on the chart."""
     fs = resolve_options(settings["finish"], rep.warning)
     t0 = time.time()
     img = _render.read_float(src)
@@ -2123,7 +2126,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
     layers = _star_layers(fs, looks, valid, stars_m, library, out_dir, rep, images)
 
     chart = _diagnostics(img, valid, model, bg, looks, wcs, photo, eye_share, fs, settings, object_name, out_dir,
-                         rep, images)
+                         rep, images, _catalog_cache(library, settings, out_dir).parent / "sky_lists", capture)
     report = {
         "source": str(src), "crop": {"rows": crop[:2], "cols": crop[2:], "size": [img.shape[1], img.shape[0]]},
         "engine": used, "graxpert": gx,
@@ -2163,7 +2166,7 @@ def _star_layers(fs: dict, looks: dict, valid: np.ndarray, stars_m, library: Pat
 
 def _diagnostics(img: np.ndarray, valid: np.ndarray, model: np.ndarray, bg: dict, looks: dict, wcs, photo: dict,
                  eye_share, fs: dict, settings: dict, object_name: str, out_dir: Path, rep,
-                 images: list) -> dict | None:
+                 images: list, sky_cache: Path, capture: tuple) -> dict | None:
     """The background model and samples, the before-and-after comparison, the chart, the colour calibration
     plot and the star close-up, added to images; returns the chart's record (None when not drawn)."""
     mv = model - np.median(model[valid], axis=0)
@@ -2174,7 +2177,7 @@ def _diagnostics(img: np.ndarray, valid: np.ndarray, model: np.ndarray, bg: dict
     if ref_look is not None:
         images.append(_samples_image(ref_look.mean(axis=2), bg, out_dir / "background_samples.jpg"))
     images.append(_compare(img, valid, looks, out_dir / "compare.jpg", settings))
-    chart = _chart(ref_look, wcs, fs, object_name, out_dir, rep, images)
+    chart = _chart(ref_look, wcs, fs, object_name, out_dir, rep, images, sky_cache, capture)
     if photo.get("ok"):
         from .photocolour import plot
         pp = plot(photo, out_dir / "colour_calibration.jpg")
@@ -2188,15 +2191,17 @@ def _diagnostics(img: np.ndarray, valid: np.ndarray, model: np.ndarray, bg: dict
 
 
 def _chart(ref_look: np.ndarray | None, wcs, fs: dict, object_name: str, out_dir: Path, rep,
-           images: list) -> dict | None:
+           images: list, cache: Path, capture: tuple) -> dict | None:
     """chart.jpg, the catalogued objects in the plate-solved field, when there is a solution and a look."""
     if wcs is None or not fs.get("chart", True) or ref_look is None:
         return None
     from .chart import draw_chart
     chart = None
     try:
+        extra, note = _chart_extras(wcs, ref_look.shape[:2], fs, cache, capture, rep)
         chart = draw_chart(ref_look, wcs, out_dir / "chart.jpg", title=object_name,
-                           max_labels=int(fs.get("chart_max_labels", 40)), quality=fs["jpeg_quality"])
+                           max_labels=int(fs.get("chart_max_labels", 40)), quality=fs["jpeg_quality"], extra=extra,
+                           note=note)
         images.append(chart["path"])
         named = [o["name"] for o in chart["objects"][:6]]
         rep.info(f"chart: {len(chart['objects'])} catalogued objects in the field"
@@ -2204,6 +2209,25 @@ def _chart(ref_look: np.ndarray | None, wcs, fs: dict, object_name: str, out_dir
     except Exception as e:  # noqa: BLE001
         rep.warning(f"chart.jpg not drawn ({type(e).__name__}: {e})")
     return chart
+
+
+def _chart_extras(wcs, shape: tuple[int, int], fs: dict, cache: Path, capture: tuple, rep) -> tuple[list, str]:
+    """What chart.jpg labels besides skycat's objects (finish.chart_labels), and the chart's line on when the
+    asteroids and comets were there. capture: fieldobjects.middle_of's answer."""
+    from . import fieldobjects as FO
+    kinds = [str(k).lower() for k in fs.get("chart_labels") or []]
+    for k in sorted(set(kinds) - set(FO.KINDS)):
+        rep.warning(f"finish.chart_labels: '{k}' isn't one of {', '.join(FO.KINDS)}")
+    if not kinds:
+        return [], ""
+    when, why, site = capture
+    if when is not None and {FO.ASTEROIDS, FO.COMETS} & set(kinds):
+        rep.info("chart: looking up the asteroids and comets in the field (JPL; up to a minute the first time)")
+    extra, notes = FO.gather(wcs, shape, kinds, cache, when, why, site, float(fs.get("chart_moving_mag", 16.0)))
+    for n in notes:
+        rep.info(f"chart: {n}")
+    moving = any(o.source in (FO.ASTEROIDS, FO.COMETS) for o in extra)
+    return extra, f"asteroids and comets as at {when:%Y-%m-%d %H:%M} UTC (approximate)" if moving else ""
 
 
 def _background_report(bg: dict, model: np.ndarray, valid: np.ndarray) -> dict:
@@ -2398,7 +2422,7 @@ def _finish_optics(comb, d: Path, out: Path, settings: dict, rep, library: Path 
         r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight,
                        library, balance_key=key, object_name=comb.object,
                        scale_hint=sr.get("stack_scale_arcsec_px") or sr.get("image_scale_arcsec_px"),
-                       sky_agreement=agreement, focal_hint=sr.get("focal_mm"))
+                       sky_agreement=agreement, focal_hint=sr.get("focal_mm"), capture=middle_of(d))
     r["optics"] = d.name
     return r
 

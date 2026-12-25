@@ -3,7 +3,9 @@
 chart.jpg shows the finished picture (natural look) with
 * a grid of right ascension and declination, labelled at the edges;
 * the deep-sky objects in the field (skycat: NGC, IC, Messier ...), outlined at their
-  catalogue size and orientation and labelled ("M 42 Great Orion Nebula");
+  catalogue size and orientation and labelled ("M 42 Great Orion Nebula"), and with them what
+  fieldobjects adds: named stars, the nebulae of Sharpless, Barnard, Lynds and Abell, and the
+  asteroids and comets that were passing;
 * north and east arrows (east is counter-clockwise from north on an ordinary picture, clockwise
   on a mirrored one), a scale bar, and a caption with the centre, field size, image scale and
   the orientation.
@@ -15,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import skycat as _skycat
+from . import fieldobjects as _fieldobjects
 
 RA_STEPS_MIN = [0.25, 0.5, 1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 240]           # minutes of time
 DEC_STEPS_ARCMIN = [0.5, 1, 2, 5, 10, 15, 20, 30, 60, 120, 300, 600, 900]
@@ -152,41 +154,92 @@ def _arrow(draw, x0, y0, ang_deg, length, colour, label, font):
 
 
 def _object_colour(obj) -> tuple[int, int, int]:
-    """A catalogue object's outline colour: Messier gold, nebulae green, galaxies violet, others blue."""
+    """A catalogue object's outline colour: Messier gold, nebulae green, dark nebulae sand, galaxies violet,
+    asteroids and comets orange, named stars white, others blue."""
     if obj.messier:
         return (255, 210, 90)
+    if obj.type in ("Ast", "Com"):
+        return (255, 150, 80)
+    if obj.type == "*":
+        return (240, 240, 240)
+    if getattr(obj, "source", "") and obj.type == "DrkN":
+        return (215, 185, 140)
     if obj.type in ("HII", "EmN", "Neb", "RfN", "Cl+N", "SNR", "PN", "DrkN"):
         return (150, 230, 150)
     return (220, 170, 255) if obj.type.startswith("G") else (160, 210, 255)
 
 
-def _draw_object(draw, o: dict, w: int, h: int, fs: int, font) -> None:
-    """One catalogue object on the chart: its outline and its label (an object larger than the picture
-    gets no outline, and its label says it fills the field)."""
-    a = max(o["maj_px"] / 2, 7.0)
-    b = max(o["min_px"] / 2, 7.0) if o["min_px"] > 0 else a
-    col = _object_colour(o["obj"])
-    label = o["obj"].label
-    if max(a, b) > 0.6 * max(w, h):
-        label += " (fills the field)"
-        tx, ty = o["x"] + 10, o["y"] - fs - 4
+def _outline(draw, o: dict, w: int, h: int, fs: int, col) -> list[tuple[float, float]]:
+    """The object's mark, and where its label may go, best place first. A star gets a small ring, an asteroid
+    or comet a cross with an open middle, the rest their catalogue ellipse; an object larger than the picture
+    gets none."""
+    x, y, kind = o["x"], o["y"], o["obj"].type
+    if kind in ("Ast", "Com"):
+        r = 0.9 * fs
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            draw.line([(x + 0.5 * r * dx, y + 0.5 * r * dy), (x + 1.5 * r * dx, y + 1.5 * r * dy)], fill=col, width=2)
+        a = b = r
+    elif kind == "*":
+        a = b = 0.7 * fs
+        draw.ellipse([x - a, y - a, x + a, y + a], outline=col, width=1)
     else:
-        pts = _ellipse(o["x"], o["y"], a, b, o["angle_deg"])
+        a = max(o["maj_px"] / 2, 7.0)
+        b = max(o["min_px"] / 2, 7.0) if o["min_px"] > 0 else a
+        if max(a, b) > 0.6 * max(w, h):
+            return [(x + 10, y - fs - 4), (x + 10, y + 4)]
+        pts = _ellipse(x, y, a, b, o["angle_deg"])
         draw.line(pts + [pts[0]], fill=col, width=2)
-        # beside the outline's top-right, or inside it when that is off the picture
-        tx, ty = o["x"] + 0.72 * a + 4, o["y"] - 0.72 * b - fs - 2
-        tw = draw.textlength(label, font=font)
-        if not (0 <= tx and tx + tw <= w and 0 <= ty <= h - fs):
-            tx, ty = o["x"] + 6, o["y"] - fs - 4
+    # beside the outline's top-right, else at its other corners, else inside it
+    return [(x + 0.72 * a + 4, y - 0.72 * b - fs - 2), (x + 0.72 * a + 4, y + 0.72 * b + 2),
+            (x - 0.72 * a - 4, y - 0.72 * b - fs - 2), (x - 0.72 * a - 4, y + 0.72 * b + 2), (x + 6, y - fs - 4)]
+
+
+def _plain(text: str) -> str:
+    """A label in letters that the chart's font has: accents taken off."""
+    import unicodedata
+    t = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    return "".join(c if ord(c) < 256 else {"\u2019": "'", "\u02bb": "'"}.get(c, "?") for c in t)
+
+
+def _draw_object(draw, o: dict, w: int, h: int, fs: int, font, taken: list) -> None:
+    """One object on the chart: its mark and its label (an object larger than the picture says that it fills
+    the field). taken: the boxes of the labels so far, which this one keeps clear of where it can."""
+    col = _object_colour(o["obj"])
+    label = _plain(o["obj"].label)
+    if max(o["maj_px"], o["min_px"]) / 2 > 0.6 * max(w, h):
+        label += " (fills the field)"
+    places = _outline(draw, o, w, h, fs, col)
     tw = draw.textlength(label, font=font)
-    tx = min(max(tx, 4), max(4, w - tw - 4))
-    ty = min(max(ty, 4), h - fs - 4)
-    draw.text((tx, ty), label, fill=col, font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+    best = None
+    for i, (tx, ty) in enumerate(places):
+        tx = tx - tw if i in (2, 3) else tx
+        if not (0 <= tx and tx + tw <= w and 0 <= ty <= h - fs):
+            continue
+        box = (tx, ty, tx + tw, ty + 1.2 * fs)
+        if best is None:
+            best = box
+        if not any(box[0] < t[2] and t[0] < box[2] and box[1] < t[3] and t[1] < box[3] for t in taken):
+            best = box
+            break
+    if best is None:
+        tx = min(max(o["x"] + 6, 4), max(4, w - tw - 4))
+        ty = min(max(o["y"] - fs - 4, 4), h - fs - 4)
+        best = (tx, ty, tx + tw, ty + 1.2 * fs)
+    taken.append(best)
+    draw.text(best[:2], label, fill=col, font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+
+
+def draw_objects(draw, objs: list[dict], w: int, h: int, fs: int, font) -> None:
+    """Every object of fieldobjects.in_field on a picture of w x h pixels, their labels kept apart where possible."""
+    taken: list = []
+    for o in objs:
+        _draw_object(draw, o, w, h, fs, font, taken)
 
 
 def draw_chart(img01: np.ndarray, wcs, path: Path, title: str = "", max_width: int = 2400,
-               max_labels: int = 40, quality: int = 92) -> dict:
-    """Write chart.jpg. img01: the picture (H, W, 3) in 0..1, in the pixels of wcs."""
+               max_labels: int = 40, quality: int = 92, extra=(), note: str = "") -> dict:
+    """Write chart.jpg. img01: the picture (H, W, 3) in 0..1, in the pixels of wcs. extra: more objects than
+    skycat's (fieldobjects.gather); note: a line under the caption."""
     from PIL import Image, ImageDraw
     h0, w0 = img01.shape[:2]
     f = min(1.0, max_width / w0)
@@ -201,9 +254,8 @@ def draw_chart(img01: np.ndarray, wcs, path: Path, title: str = "", max_width: i
 
     grid = _grid(draw, sw, w, h, small)
 
-    objs = _skycat.in_field(sw, (h, w), max_objects=max_labels, min_size_px=4.0)
-    for o in objs:
-        _draw_object(draw, o, w, h, fs, font)
+    objs = _fieldobjects.in_field(sw, (h, w), list(extra), max_labels)
+    draw_objects(draw, objs, w, h, fs, font)
 
     # compass, bottom right
     cx, cy = w - 5 * fs, h - 5 * fs
@@ -232,11 +284,11 @@ def draw_chart(img01: np.ndarray, wcs, path: Path, title: str = "", max_width: i
         draw.text((2 * fs, y), title, fill=(255, 255, 255), font=big, stroke_width=3, stroke_fill=(0, 0, 0))
         y += int(fs * 1.9)
     draw.text((2 * fs, y), caption, fill=(230, 230, 230), font=small, stroke_width=2, stroke_fill=(0, 0, 0))
+    if note:
+        draw.text((2 * fs, y + int(fs * 1.3)), note, fill=(230, 230, 230), font=small, stroke_width=2, stroke_fill=(0, 0, 0))
     path.parent.mkdir(parents=True, exist_ok=True)
     im.save(path, quality=quality)
-    return {"path": str(path), "objects": [{"name": o["obj"].designation, "label": o["obj"].label,
-                                            "type": o["obj"].kind, "x": round(o["x"] / (w / w0), 1),
-                                            "y": round(o["y"] / (h / h0), 1)} for o in objs],
+    return {"path": str(path), "objects": [_fieldobjects.record(o, w0 / w) for o in objs],
             "grid": grid, **info}
 
 

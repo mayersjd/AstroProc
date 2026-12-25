@@ -171,6 +171,11 @@ DEFAULTS: dict = {
         "photometric_mag_limit": None,  # faintest Gaia stars downloaded (G); None = from the field size
         "chart": True,                # chart.jpg (with a plate solve): RA/Dec grid, NGC/IC/Messier objects, N/E
         "chart_max_labels": 40,       # label at most this many objects (Messier and named ones first)
+        "chart_labels": ["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"],  # what chart.jpg
+                                      # labels besides NGC, IC and Messier: named stars; the nebula lists of Sharpless,
+                                      # Barnard, Lynds (dark nebulae) and Abell (planetary nebulae); asteroids and
+                                      # comets passing on the night (one-night pictures). [] = none of them
+        "chart_moving_mag": 16.0,     # label asteroids and comets of this magnitude or brighter
         "star_white_balance": "auto", # make the average star white (also removes a filter's tint): "auto" (the
                                       # image's stars, unless few or unusual -- then the balance this camera and
                                       # optics gave on other targets), "image", "equipment", "none"

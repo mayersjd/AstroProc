@@ -143,7 +143,7 @@ Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<vers
 | `finished/composite.jpg` | Sharp stars and a sharp comet together |
 | `finished/comet.jpg` | The comet without stars |
 | `finished/hdr.jpg` | The bright coma compressed, so it keeps its structure |
-| `finished/composite_chart.jpg` | North, east, the comet's motion and the direction of the Sun |
+| `finished/composite_chart.jpg` | North, east, the comet's motion and the direction of the Sun. With a plate solve, also the known objects in the field: deep-sky objects, named stars, and other comets and asteroids |
 | (in each picture) | The processing history as XMP: cometproc's version, the look, the finish options and the stacks it came from, by name only |
 | `finished/structure_ls.jpg`, `structure_rho.jpg`, `structure_radial.jpg` | The coma's structure, three ways |
 | `finished/tail.jpg`, `tail_sun_right.jpg` | The faint tail, as is and turned so the direction away from the Sun points right |
@@ -468,6 +468,9 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.ls_angle_deg` | `8.0` | Larson-Sekanina rotation |
 | `finish.ls_shift_px` | `0.0` | ... and radial shift |
 | `finish.annotate` | `true` | Add a small chart: north/east (from Horizons), direction of motion, Sun |
+| `finish.chart_labels` | `["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"]` | What the chart labels with a plate solve, besides NGC, IC and Messier objects: named stars; the nebula lists of Sharpless, Barnard, Lynds (dark nebulae) and Abell (planetary nebulae); asteroids and other comets. [] = none of them |
+| `finish.chart_max_labels` | `40` | Label at most this many objects (Messier and named ones first); 0 = none |
+| `finish.chart_moving_mag` | `16.0` | Label asteroids and comets of this magnitude or brighter |
 | `finish.animation` | `true` | Motion animation (needs the stack stage's animation frames) |
 | `finish.animation_fps` | `8` | Frames per second of the animations |
 | `finish.animation_width` | `960` | GIF width (MP4 keeps the stacked resolution, up to 1920) |

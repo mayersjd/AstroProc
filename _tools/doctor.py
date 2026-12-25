@@ -526,7 +526,7 @@ _HIPS_Q = ("?hips=CDS%2FP%2FDSS2%2Fcolor&width=32&height=32&fov=0.500000&project
 
 SERVICES = [
     *[Service(f"vizier-{t}", f"Gaia (VizieR), from {t}", (t,),
-              "star colours and magnitudes (deep-sky photometric colour, comet photometry)",
+              "star colours and magnitudes (deep-sky photometric colour, comet photometry), and the nebula lists on charts",
               tuple(f"https://{h}{_VIZIER_Q}" for h in VIZIER_HOSTS), "text:RA_ICRS")
       for t in ("deepskyproc", "cometproc")],
     Service("skyview", "NASA SkyView", ("astroplan",), "the framing preview's sky picture",
@@ -537,7 +537,8 @@ SERVICES = [
     Service("horizons", "JPL Horizons", ("astroplan", "cometproc"), "positions of comets, asteroids and planets",
             ("https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND=%27499%27&OBJ_DATA=YES&MAKE_EPHEM=NO",),
             "json:result"),
-    Service("sbdb", "JPL Small-Body Database", ("astroplan",), "the planner's comet and asteroid lists",
+    Service("sbdb", "JPL Small-Body Database", ("astroplan", "deepskyproc", "cometproc"),
+            "the planner's comet and asteroid lists, and the asteroids and comets on charts",
             ("https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=pdes&sb-kind=c&limit=1",), "json:data"),
     Service("helioviewer", "Helioviewer", ("astroplan",), "the day's Sun picture in the framing preview",
             ("https://api.helioviewer.org/v2/getDataSources/",), "json:SDO", True),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.57.0
+
+- **Charts label more than NGC, IC and Messier objects** (#1291): `fieldobjects` adds the IAU's named stars, the nebula lists of Sharpless, Barnard, Lynds and Abell, and the asteroids and comets in the field at the middle of the captures. The settings gain `finish.chart_labels` and `finish.chart_moving_mag`. Labels on a chart now keep clear of each other. **Results change:** `chart.jpg` and the finish report's `chart.objects`; the finished pictures are unchanged. Run the finish stage again.
+
 ## 1.56.0
 
 - **The capture advice and the session health report know how high the target stood** (#1287): `targetheight` works out the target's height for each frame from the site, the camera's clock and the target's place. `advisor` says when a target was shot low and when, that night or in another month, it stands higher. `health` keeps stars that grew or dimmed because the target sank apart from cloud, cooling and a drifting focus, and the refocus interval leaves that part out. Results are unchanged.
