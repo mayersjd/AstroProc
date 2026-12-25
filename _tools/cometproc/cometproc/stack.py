@@ -219,6 +219,23 @@ def _stack_maps(res: dict, frames: list[dict], work: Path, out_dir: Path) -> tup
     return stack, valid, figures
 
 
+def _sky_wcs(meta: dict, transform: str):
+    """The reference frame's plate solution for the stack aligned on the stars (it keeps that frame's pixel
+    grid); None for the comet-aligned stack, whose stars are trailed and which is on the sky only at the
+    reference time (#1226)."""
+    w = (meta or {}).get("sky_wcs")
+    if transform == "m_comet" or not w:
+        return None
+    from astrocore.platesolve import WCS
+    return WCS(w["crval"][0], w["crval"][1], w["crpix"][0], w["crpix"][1], w["cd"])
+
+
+def _sky_keys(meta: dict, transform: str) -> dict:
+    from astrocore.chart import wcs_header
+    w = _sky_wcs(meta, transform)
+    return wcs_header(w) if w is not None else {}
+
+
 def _stack_images(stack: np.ndarray, valid: np.ndarray, out_dir: Path, frames: list[dict], transform: str,
                   meta: dict | None) -> tuple[list, list[float]]:
     """Write the stack's float TIFF, FITS and previews; return the pictures and the background noise."""
@@ -227,7 +244,8 @@ def _stack_images(stack: np.ndarray, valid: np.ndarray, out_dir: Path, frames: l
     images.append(write_fits(out_dir / "stack.fits", stack, {
         "OBJECT": meta.get("object"), "INSTRUME": meta.get("camera"), "EXPTIME": meta.get("total_exposure_s"),
         "STACKCNT": len(frames), "DATE-OBS": meta.get("date_obs"), "PROGRAM": "cometproc",
-        "BAYERPAT": "none (demosaiced RGB)", "COMMENT": f"aligned on the {'comet' if transform == 'm_comet' else 'stars'}"}))
+        "BAYERPAT": "none (demosaiced RGB)", "COMMENT": f"aligned on the {'comet' if transform == 'm_comet' else 'stars'}",
+        **_sky_keys(meta, transform)}))
     from astrocore.defaults import DEFAULTS as _DSK
     pv = previews(stack, valid, _DSK["render"], out_dir, "preview", 92, False)
     images += pv["images"]
@@ -274,6 +292,11 @@ def run_one(name: str, frames: list[dict], transform: str, cal_dir: Path, out_di
     del res
     images, bg_noise = _stack_images(stack, valid, out_dir, frames, transform, meta)
     report = _stack_report(name, frames, transform, ref, patterns, bg_noise, figures, t0, out_dir, rep)
+    w = _sky_wcs(meta, transform)
+    if w is not None:
+        from astrocore.chart import sky_record
+        report["sky"] = sky_record(w, stack.shape, "the reference frame's plate solve")
+        write_json(out_dir / "report.json", report)
     result = {"stack": str(out_dir / "stack_float32.tif"), "preview": str(out_dir / "preview.jpg"),
               "images": images, "report": report}
     if anim:
@@ -434,7 +457,8 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
         return _calibration_checks(out, frames, patterns, pinfo, ss, star_ok, sdir, rep, star_stack, star_valid)
 
     meta = {"object": object_name, "date_obs": min(f["timestamp"] for f in frames),
-            "total_exposure_s": sum(f["exposure_s"] for f in frames)}
+            "total_exposure_s": sum(f["exposure_s"] for f in frames),
+            "sky_wcs": (loc.get("sky") or {}).get("wcs")}
     anim_n, cal_check, cframes, results, sframes = _star_stack(
             cal_dir, calibration_checks, frames, meta, patterns, ref, rep, scale, sdir, settings, shape, ss,
             star_ok, workers)

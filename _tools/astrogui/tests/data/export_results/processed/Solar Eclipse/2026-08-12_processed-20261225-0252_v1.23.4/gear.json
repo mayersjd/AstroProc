@@ -1,0 +1,91 @@
+{
+ "format": 1,
+ "tool": "eclipseproc",
+ "choice": "auto",
+ "confirmed": false,
+ "paused_after": null,
+ "mismatches": [],
+ "groups": {
+  "all frames": {
+   "file": "C:\\AstroProc\\_tools/sample_data/sample_gear.json",
+   "setup": "Sample eclipse",
+   "how": "camera locked",
+   "camera": "Sample DSLR",
+   "pixel_um": 4.3,
+   "focal_mm": 58.1,
+   "mirrored": false,
+   "expected_scale_arcsec_px": 15.2657,
+   "field_deg": [
+    2.031,
+    1.361
+   ],
+   "frames": [
+    {
+     "camera": "Sample DSLR",
+     "lens_focal_mm": null,
+     "count": 45
+    }
+   ],
+   "mismatches": [],
+   "accessories": [],
+   "frame_focal": {
+    "all": {
+     "frames": 14,
+     "body": "sun",
+     "drift_pct": 0.63,
+     "arcsec_per_px_median": 15.6321,
+     "focal_median_mm": 56.7,
+     "focal_p5_mm": 56.7,
+     "focal_p95_mm": 57.0
+    }
+   },
+   "mirroring": {
+    "used": false,
+    "from": "measured",
+    "clear": true,
+    "setup_mirrored": false,
+    "rms_not_mirrored_deg": 0.095,
+    "rms_mirrored_deg": 14.039
+   }
+  }
+ },
+ "file": "C:\\AstroProc\\_tools/sample_data/sample_gear.json",
+ "setup": "Sample eclipse",
+ "how": "camera locked",
+ "camera": "Sample DSLR",
+ "pixel_um": 4.3,
+ "focal_mm": 58.1,
+ "mirrored": false,
+ "expected_scale_arcsec_px": 15.2657,
+ "field_deg": [
+  2.031,
+  1.361
+ ],
+ "frames": [
+  {
+   "camera": "Sample DSLR",
+   "lens_focal_mm": null,
+   "count": 45
+  }
+ ],
+ "accessories": [],
+ "frame_focal": {
+  "all": {
+   "frames": 14,
+   "body": "sun",
+   "drift_pct": 0.63,
+   "arcsec_per_px_median": 15.6321,
+   "focal_median_mm": 56.7,
+   "focal_p5_mm": 56.7,
+   "focal_p95_mm": 57.0
+  }
+ },
+ "mirroring": {
+  "used": false,
+  "from": "measured",
+  "clear": true,
+  "setup_mirrored": false,
+  "rms_not_mirrored_deg": 0.095,
+  "rms_mirrored_deg": 14.039
+ }
+}

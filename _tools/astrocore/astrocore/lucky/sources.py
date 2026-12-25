@@ -403,8 +403,12 @@ def _imread(p):
 
 
 def imwrite(path, img):
-    """Write a picture on any path: astrocore.cvfiles.imwrite."""
+    """Write a picture on any path: astrocore.cvfiles.imwrite. An 8- or 16-bit JPEG, PNG or TIFF whose name
+    doesn't say it is linear carries the sRGB profile (astrocore.colourprofile, #1229)."""
     _cvfiles.imwrite(path, img)
+    from .. import colourprofile
+    if colourprofile.wanted(path, getattr(img, "dtype", None)):
+        colourprofile.embed(path, grey=np.ndim(img) == 2 or np.shape(img)[-1] == 1)
 
 
 # --------------------------------------------------------------------------- metadata helpers
@@ -673,17 +677,22 @@ class RawSource:
     """Camera raw files (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF), one or a burst, through
     astrocore.frames.read_mosaic: the Bayer mosaic (X-Trans binned to one, as everywhere in astrocore)
     with the black level of each colour taken off, so 0 is black and `max_value` the white level.
-    Frames of another size are skipped."""
+    Frames of another size are skipped, and those that can't be read.
+
+    layouts: for a scan, which needs to know what many files hold but not their pictures. A dict that its calls
+    share: only the first file of each camera and frame size is decoded, and the others take its Bayer pattern
+    and levels (#1188). Such a source describes its file; open it again without layouts to read frames."""
     kind = "raw"
 
-    def __init__(self, paths):
+    def __init__(self, paths, layouts: dict | None = None):
         from .. import frames as _frames
         self._frames = _frames
         self.paths = [Path(p) for p in paths]
         if not self.paths:
             raise ValueError("no raw files")
-        img, meta = _frames.read_mosaic(self.paths[0])
-        self.height, self.width = img.shape
+        self._exif = {}
+        shape, meta = self._layout(layouts)
+        self.height, self.width = shape
         self.channels = 1
         black = np.asarray(meta["black"], np.float32)
         self.black = float(black.mean())
@@ -693,11 +702,7 @@ class RawSource:
         self.n_frames = len(self.paths)
         self.path = self.paths[0]
         self.fps = None
-        ex = {}
-        try:
-            ex = _frames.read_exif(self.paths[0]) or {}
-        except Exception:  # noqa: BLE001 - metadata is a bonus
-            pass
+        ex = self.exif(self.paths[0])
         self.meta = {k: v for k, v in {
             "camera": ex.get("camera"), "exposure_s": ex.get("exposure_s"), "iso": ex.get("iso"),
             "focal_mm": ex.get("focal_mm"), "black_level": self.black, "white_level": float(meta["white"]),
@@ -705,16 +710,50 @@ class RawSource:
         if meta.get("binned", 1) != 1:
             self.meta["binned"] = meta["binned"]
 
+    def _layout(self, layouts: dict | None) -> tuple:
+        """(shape, meta) of the frames: read_mosaic's, of the first file that can be read, or an earlier file's
+        from the same camera and of the same size (layouts)."""
+        key = self._sensor(self.paths[0]) if layouts is not None else None
+        if key is not None and key in layouts:
+            return layouts[key]
+        error = None
+        for p in self.paths:
+            try:
+                img, meta = self._frames.read_mosaic(p)
+            except Exception as e:  # noqa: BLE001 - as in iter_frames, a file that can't be read is passed over
+                error = error or e
+                continue
+            if key is not None:
+                layouts[key] = (img.shape, meta)
+            return img.shape, meta
+        raise error
+
+    def _sensor(self, p: Path) -> tuple | None:
+        """The camera and the frame's size, from the file's header alone; None when it doesn't say (then the
+        file has to be decoded). A damaged header raises, as decoding it would."""
+        camera = self.exif(p).get("camera")
+        if not camera or self._frames.registered_reader(p).get("mosaic"):
+            return None
+        import rawpy
+        with rawpy.imread(str(p)) as raw:
+            s = raw.sizes
+        return (p.suffix.lower(), camera, s.raw_height, s.raw_width, s.height, s.width, s.top_margin, s.left_margin)
+
+    def exif(self, p: Path) -> dict:
+        """A file's EXIF data, read once; {} when it can't be."""
+        if p not in self._exif:
+            try:
+                self._exif[p] = self._frames.read_exif(p) or {}
+            except Exception:  # noqa: BLE001 - metadata is a bonus
+                self._exif[p] = {}
+        return self._exif[p]
+
     def timestamps(self):
         """Each file's EXIF time (the camera's clock, taken as this computer's zone), else its name."""
         out = []
         for p in self.paths:
-            t = None
-            try:
-                ts = self._frames.read_exif(p).get("timestamp")
-                t = local_time_to_unix(ts) if ts else None
-            except Exception:  # noqa: BLE001
-                pass
+            ts = self.exif(p).get("timestamp")
+            t = local_time_to_unix(ts) if ts else None
             if t is None:
                 t = filename_time(p)
             if t is None:

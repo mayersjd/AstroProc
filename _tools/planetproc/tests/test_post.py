@@ -235,6 +235,25 @@ def test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb():
         assert post.disc_blur(flat, post.disc_mask(flat, rel=0.12, dilate=0), "Jupiter")[1] == "limb"
 
 
+def test_the_blur_of_a_soft_disc_does_not_jump():
+    """A disc blurred by more than a tenth of its size hides its limb darkening from the fit, not its blur (#1191):
+    whatever the noise makes of the darkening, the blur is read within 10 %. The same disc overexposed, with a
+    flat top, still falls back on the brightness across the limb."""
+    y, x = np.mgrid[0:300, 0:300].astype(np.float64)
+    rr = ((x - 150) / 46.0) ** 2 + ((y - 150) / (46.0 * 0.9351)) ** 2
+    sharp = np.where(rr < 1, np.clip(1 - rr, 0, 1) ** 0.05, 0).astype(np.float32)
+    img = cv2.GaussianBlur(sharp, (0, 0), 12.0)
+    fades = []
+    for seed in range(6):
+        noisy = img + np.random.default_rng(seed).normal(0, 0.002 * img.max(), img.shape).astype(np.float32)
+        got, how = post.disc_blur(noisy, post.disc_mask(noisy, rel=0.12, dilate=0), "Jupiter")
+        assert how == "disc" and abs(got / 12.0 - 1) < 0.1, (seed, got, how)
+        fades.append(post.gearcheck.fit_disc(noisy, 0.9351)["limb_k"])
+    assert min(fades) < post.FLAT_DISC_K, fades                            # it reads as a flat disc's
+    clipped = cv2.GaussianBlur(np.minimum(cv2.GaussianBlur(sharp, (0, 0), 4.0), 0.5), (0, 0), 1.0)
+    assert post.disc_blur(clipped, post.disc_mask(clipped, rel=0.12, dilate=0), "Jupiter")[1] == "limb"
+
+
 def test_the_seeing_is_read_right_through_a_stars_wings():
     """Banded planets blurred by a star's real shape, a core with wide wings (#1056): the reported seeing is the
     core's width within 20 %, where the finish's own measure, a plain Gaussian, reads 1.2 to 1.7 times too much. The
@@ -270,6 +289,30 @@ def test_a_noisy_stack_is_not_sharpened_into_mottling():
         n = rep["grain"]["noise"]
         assert (n["measured"] > n["limit"]) is held, (noise, rep["grain"])
         assert n.get("reached", n["measured"]) <= 1.05 * n["limit"], (noise, rep["grain"])
+
+
+def test_real_fine_detail_is_not_limited_as_grain():
+    """A clean disc with more fine structure than the reference, none of it finer than the telescope resolves
+    (#1190), keeps the boost its noise allows: `fine` over its limit doesn't tighten the noise limit. It does where
+    the noise image was estimated from the sky, and a noisy stack with the same structure is still limited."""
+    cfg = _cfg()
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    detail = 1 + 0.05 * np.sin(2 * np.pi * yy / 16.0) * np.sin(2 * np.pi * xx / 21.0)
+
+    def run(noise, **kw):
+        img, nimg = _planet(noise=noise)
+        return post.process((img * detail[..., None]).astype(np.float32), nimg, config.planet_profile(cfg, "Jupiter"),
+                            cfg, 1.0, lambda *a: None, planet="Jupiter", **kw)[1]
+    rep = run(0.0005)
+    g = rep["grain"]
+    assert g["fine"]["measured"] > 1.05 * g["fine"]["limit"] and g["fine"]["held"] is False, g
+    assert g["grain"]["measured"] < g["grain"]["limit"] and g["noise"]["measured"] < g["noise"]["limit"], g
+    assert "noise_limit_factor" not in g, g
+    held = run(0.0005, noise_estimated=True)
+    assert held["grain"]["noise_limit_factor"] > 10 and "held" not in held["grain"]["fine"], held["grain"]
+    assert sum(held["sharpen"]["signal_weight"]) < sum(rep["sharpen"]["signal_weight"]) - 0.5, (held["sharpen"], rep["sharpen"])
+    noisy = run(0.03)["grain"]
+    assert noisy["noise_limit_factor"] > 1 and noisy["noise"]["reached"] <= 1.05 * noisy["noise"]["limit"], noisy
 
 
 def test_no_grain_limit_on_an_overexposed_disc():

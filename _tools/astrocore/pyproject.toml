@@ -28,7 +28,7 @@ test = ["pytest>=7"]
 packages = ["astrocore"]
 
 [tool.setuptools.package-data]
-astrocore = ["data/*.gz", "data/*.txt", "data/*.json", "data/*.xz", "data/*.csv"]
+astrocore = ["data/*.gz", "data/*.txt", "data/*.json", "data/*.xz", "data/*.csv", "data/*.icc"]
 
 [tool.setuptools.dynamic]
 version = { attr = "astrocore.__version__" }

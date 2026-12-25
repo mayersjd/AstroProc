@@ -71,8 +71,11 @@ upd = T.due_steps(real_version)
 check([s.key for s in upd] == ["welcome", "new", "finish"] and upd[0] is T.WELCOME_UPDATE,
       f"after an update that adds a step: what's new only ({[s.key for s in upd]})")
 check(len(T.due_steps(0)) == len(real_steps) + 1, "a first start still gets every step")
+T.TOUR_VERSION, T.STEPS = real_version + 1, real_steps      # raised, with no step added at it
+check(T.due_steps(real_version) == [], "an update that adds nothing shows nothing")
 T.TOUR_VERSION, T.STEPS = real_version, real_steps
-check(T.due_steps(real_version - 1) == [] if real_version > 1 else True, "an update that adds nothing shows nothing")
+check([s.key for s in T.due_steps(1)] == ["welcome", "updates", "finish"],
+      "after the update that added it, the step on the update check is shown by itself (#1231)")
 
 check(T.slug("4. Reading a run") == "4-reading-a-run" and T.slug("Using it") == "using-it", "heading anchors")
 check(T.site_page("README.md") == "" and T.site_page("_tools/docs/USER-GUIDE.md") == "docs/user-guide/"

@@ -181,9 +181,10 @@ def unit_checks(td: Path) -> None:
           f"one warning about the old settings, listing them as items ({len(warn)})")
 
 
-class FakeWCS:
-    def __init__(self, scale):
-        self.scale_arcsec = scale
+def FakeWCS(scale):                                     # noqa: N802 - a plate solution at that scale
+    from astrocore.platesolve import WCS
+    s = scale / 3600
+    return WCS(185.0, 15.0, 100.0, 80.0, [[-s, 0.0], [0.0, -s]])
 
 
 def main() -> int:
@@ -253,6 +254,17 @@ def main() -> int:
         check("about 1250 mm" in rt and "--from integrate" in rt and "--gear-confirmed" in rt,
               f"with the implied focal length and the command to continue: {rt[:260]}")
         newest = run_folders(n2b)[-1]
+        sdir = newest / "stacks" / "300mm_ISO800_60s"
+        from astrocore import readers as _R
+        import numpy as np
+        from astrocore.render import read_float
+        simg, shdr = _R.read_fits_data(sdir / "stack.fits")
+        same = np.array_equal(np.moveaxis(np.asarray(simg, np.float32), 0, -1),
+                              np.nan_to_num(read_float(sdir / "stack_float32.tif")))
+        srep = json.loads((sdir / "report.json").read_text())
+        check(abs(float(shdr.get("CRVAL1", 0)) - 185.0) < 1e-9 and same
+              and (srep.get("sky") or {}).get("scale_arcsec_px") == round(206.265 * 3.0 / 1250, 5),
+              "the solve's sky coordinates are in stack.fits (its pixels unchanged) and report.json (#1226)")
         g = gearrecord.to_check(json.loads((newest / "gear.json").read_text()))
         e = g["groups"]["300mm_ISO800_60s"]
         check(e.get("implied_focal_mm") == 1250 and e.get("scale_check") == "disagrees" and not g["confirmed"],
