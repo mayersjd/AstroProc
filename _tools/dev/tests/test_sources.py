@@ -67,6 +67,23 @@ def test_worker_processes_start_through_astrocore():
     assert not bad, "start worker processes with astrocore.workers.pool():\n" + "\n".join(bad)
 
 
+def test_the_photo_library_is_walked_through_astrocore():
+    """The tools search the photo library with astrocore.folders.walk(), not os.walk: on Windows os.walk goes
+    through AstroProc's `Results` link and takes earlier results for photos (#1189). astrogui, which looks at the
+    results themselves, and maintainer scripts are left out."""
+    allowed = {"_tools/astrocore/astrocore/folders.py"}
+    bad = []
+    for p in sorted((ROOT / "_tools").glob("*/*/**/*.py")):
+        rel = p.relative_to(ROOT).as_posix()
+        parts = rel.split("/")
+        if rel in allowed or {"tests", ".venv", "tools"} & set(parts) or parts[1] in ("dev", "astrogui", "docs", "sample_data"):
+            continue
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            if "os.walk(" in line.split("#", 1)[0] and '"""' not in line:
+                bad.append(f"{rel}:{n}: {line.strip()}")
+    assert not bad, "walk the photo library with astrocore.folders.walk():\n" + "\n".join(bad)
+
+
 def test_pictures_are_read_and_written_through_astrocore():
     """A tool reads and writes pictures with astrocore.cvfiles, never cv2.imread or cv2.imwrite: on Windows
     those take a narrow path, so a library path with a character outside the code page loses every picture,

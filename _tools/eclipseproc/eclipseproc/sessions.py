@@ -28,6 +28,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from astrocore.folders import walk
+
 
 def _runs():
     """astrocore's sessions module, imported when first needed (it loads numpy, which `info`
@@ -75,7 +77,7 @@ def _frame_exts(pictures: bool = False) -> set[str]:
 def _raw_files(folder: Path, limit: int | None = None, pictures: bool = False) -> list[Path]:
     out = []
     exts = _frame_exts(pictures)
-    for dirpath, dirs, files in os.walk(folder):
+    for dirpath, dirs, files in walk(folder):
         dirs[:] = sorted(d for d in dirs if not d.startswith(("_", ".")))
         for f in sorted(files):
             if Path(f).suffix.lower() in exts:
@@ -90,7 +92,7 @@ def find_sessions(root: Path, gen: dict) -> list[Path]:
     if _is_session_name(root.name, gen) and _raw_files(root, gen["min_session_files"], pictures=True):
         return [root]
     found = []
-    for dirpath, dirs, _ in os.walk(root):
+    for dirpath, dirs, _ in walk(root):
         keep = []
         for d in sorted(dirs):
             if d.startswith(("_", ".")):
@@ -297,7 +299,7 @@ def find_solar_by_date(root: Path, gen: dict, skip: list[Path]) -> list[Path]:
     if _date_candidate(root) and solar_session(root, gen):
         return [root]
     found = []
-    for dirpath, dirs, _ in os.walk(root):
+    for dirpath, dirs, _ in walk(root):
         keep = []
         for d in sorted(dirs):
             p = Path(dirpath) / d
@@ -320,7 +322,7 @@ def find_lunar_sessions(root: Path, gen: dict, skip: list[Path]) -> list[Path]:
     if root.resolve() not in skip_set and _date_candidate(root) and lunar_session(root, gen):
         return [root]
     found = []
-    for dirpath, dirs, _ in os.walk(root):
+    for dirpath, dirs, _ in walk(root):
         keep = []
         for d in sorted(dirs):
             p = Path(dirpath) / d
