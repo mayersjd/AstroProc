@@ -2,6 +2,20 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.50.0
+
+- Results made from the sample library say that they are synthetic: the Results tab marks its runs and tiles
+**Synthetic sample**, and **Export for posting…** writes it in the caption and in the picture's title. The sample's
+folder is now called `synthetic-sample`, with a `README.txt` that says its photos are made up. Your own results
+aren't marked, whatever their folders are called.
+- The Gear tab's Setups list adds a smart telescope whole: its camera, telescope, mount and built-in filters come along as
+one setup. The built-in lists find any words of a name, in any order ("clip astronomik" suggests the Astronomik CLS Canon
+EOS clip), and are more than twice as long.
+- The Gear tab shows a filter's light curve, with the lines of nebulae and street lamps on it and where the curve comes
+from.
+- The Planner tab's Framing view has a **Filter** list. *With a filter* then shows the target's colours without and with it
+(approximate), over the filter's light curve.
+
 ## 1.49.0
 
 - The rules for the coming update notice, not shown in the window yet: which release is newer (a `+dev` version counts as the release it builds on), at most one check a day, a skipped version hidden until the next, and GitHub's answer read with no notice on any failure (part of #1231).

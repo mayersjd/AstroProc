@@ -26,8 +26,8 @@ import html
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QSortFilterProxyModel, QStringListModel, Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDoubleSpinBox, QFileDialog,
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
                                QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMessageBox, QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem,
                                QTabWidget, QVBoxLayout, QWidget)
@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QComplet
 from ..core import gearlib, gearseen, paths
 from . import look
 from .curve_plot import CurvePlot
-from .common import (STATUS_COLOUR, EmptyOverlay, FlowLayout, WrapLabel, adjustable_columns, breakable, muted, open_path, relax_combo,
+from .common import (STATUS_COLOUR, EmptyOverlay, FlowLayout, WordCompleter, WrapLabel, adjustable_columns, breakable, muted, open_path, relax_combo,
                      set_applies)
 
 NONE = "(none)"
@@ -43,37 +43,6 @@ MAX_OFFERS = 3                                # gear seen in your runs: offers s
 UNVERIFIED = "  (specs not checked)"          # a model in the built-in list whose numbers no one has checked yet
 SINGULAR = {"cameras": "camera", "optics": "telescope or lens", "accessories": "accessory", "filters": "filter",
             "mounts": "mount", "setups": "setup"}
-
-
-class _Words(QSortFilterProxyModel):
-    """The names that hold every word typed, in any order."""
-    words: tuple[str, ...] = ()
-
-    def look_for(self, text: str) -> None:
-        self.words = tuple(text.casefold().split())
-        self.invalidate()
-
-    def filterAcceptsRow(self, row, parent):                    # Qt's name
-        name = self.sourceModel().data(self.sourceModel().index(row, 0, parent)).casefold()
-        return all(w in name for w in self.words)
-
-
-class WordCompleter(QCompleter):
-    """Suggestions for a long list: "astronomik clip" finds "Astronomik CLS Canon EOS clip". Qt's own search takes
-    what is typed as one piece of text. The Add button already looks for words (gear.find)."""
-
-    def __init__(self, names: list[str], parent):
-        super().__init__(parent)
-        self.found = _Words(self)
-        self.found.setSourceModel(QStringListModel(names, self))
-        self.setModel(self.found)
-        self.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        self.setMaxVisibleItems(20)
-
-    def splitPath(self, path):                                  # Qt's name: it asks this what to look for
-        self.found.look_for(path)
-        return [""]
-
 
 # key, label, widget type, extra (choices / suffix / reference part)
 FIELDS = {

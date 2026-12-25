@@ -109,6 +109,11 @@ you set [[6](#ref-astroplan-framing-run_frame)]:
   with a warning when it is too small or too big for the frame.
 - **The sky image** comes from NASA's SkyView, or CDS's hips2fits when SkyView has none. `--survey` picks
   the survey. A field is downloaded once and kept; `--offline` uses only what is kept.
+- **A filter** (`--filter`, one of yours or of the built-in list) adds `filter.png`: a deep-sky target without and
+  with it, over the filter's light curve, your camera's colours and the lines of nebulae and street lamps. The
+  words beside it say what the filter keeps and dims, how much longer an exposure can get, and how much better the
+  target stands out from the sky. The picture is approximate, the curve isn't
+  [[how it works](HOW-IT-WORKS.md#a-filters-effect-on-the-colours)].
 - **The Sun, the Moon and the planets** are drawn from real maps on a globe, as seen at that time: their
   size, phase, the face turned to us and the angle of their axis. The Sun is that day's picture from the
   Solar Dynamics Observatory, with a solar-filter warning.
@@ -175,7 +180,7 @@ Settings tab and your setups from the Gear tab, and starts again when you change
 - **Target:** type a name, with suggestions, for its nights, its plan, the best night's altitudes and
   its field with your setups.
 - **Eclipses:** the eclipses ahead, with a chart of each one you can see.
-- **Framing:** a target with your setups' fields, the camera angle, the panels and the overlap.
+- **Framing:** a target with your setups' fields, the camera angle, the panels, the overlap and a filter's effect.
 - **Save to library** runs the ordinary command as a queued run, so the result is kept in
   `_processed/_plans` and shows up in Results.
 
@@ -194,6 +199,7 @@ Settings tab and your setups from the Gear tab, and starts again when you change
     best_night.png, field.png                               the best night's altitudes; the field with your setups
   <target>/frame-<night>_<date and time>_v<version>/       framing preview
     framing.png, camera_<setup>.png                         every setup over the sky; each as its camera sees it
+    filter.png                                              with a filter named: the target without and with it
     mosaic.csv, frame.txt, frame.json                       the panels' centres; the readouts and warnings
 ```
 
@@ -349,6 +355,7 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 | `frame.angle_deg` | `0.0` | Camera angle: where the top of the frame points, degrees from north through east (0: north up; 90: east up) |
 | `frame.panels` | `"1x1"` | Mosaic of the chosen setup: columns x rows ("3x2"), or "auto" to cover the target's catalogue size |
 | `frame.overlap_pct` | `15` | Mosaic panels overlap by this share of a panel |
+| `frame.filter` | `""` | Also show what this filter does to the target's colours: a name from your gear or the built-in list; empty: none |
 | `frame.margin` | `1.3` | The sky image reaches this many times past the largest field |
 | `frame.image_px` | `1200` | The sky image's size to download (pixels on a side) |
 | `frame.labels` | `true` | Circle and name catalogue objects and bright stars (checks orientation) |

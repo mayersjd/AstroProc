@@ -287,6 +287,8 @@ A live view of the planner, astroplan [[20](#ref-astrogui-live-liveclient)]:
   - **Framing:** a target over a colour sky image with every setup's field; turn the camera, and set the
     panels and overlap of a mosaic. The first look at a field downloads its image; after that it is
     kept. **Use the best angle** turns the camera to the angle that covers the target with the fewest panels.
+    Pick a **Filter** (yours come first, then the built-in list) and *With a filter* shows what it does to the
+    target's colours, over the filter's light curve.
 - **Update comet/asteroid lists** downloads the current orbit lists from JPL without waiting for the daily refresh.
 - **Save to library** queues the planner's ordinary command, so the result is kept in
   `_processed/_plans` like any other run.

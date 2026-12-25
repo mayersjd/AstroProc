@@ -79,6 +79,9 @@ field or an orbit is downloaded once.
 - Anthony Mallama and James L. Hilton (2018), "Computing apparent planetary magnitudes for The
   Astronomical Almanac", *Astronomy and Computing* 25, 10, arXiv:1808.01973: the effective
   wavelengths of the photometric bands (Table 9), used with the albedos above.
+- Sebastián F. Sánchez and others (2007), "PPAK integral field spectroscopy survey of the Orion nebula", *Astronomy &
+  Astrophysics* 465, 207-217, doi:10.1051/0004-6361:20066620: the strengths of the Orion Nebula's lines, which astroplan's
+  filter preview takes for the light of a glowing nebula.
 - Iñigo Mendikoa and others (2017), "Temporal and spatial variations of the absolute reflectivity of Jupiter
   and Saturn from 0.38 to 1.7 μm with PlanetCam-UPV/EHU", *Astronomy & Astrophysics* 607, A72,
   doi:10.1051/0004-6361/201731109 (table A1, from VizieR's catalogue J/A+A/607/A72): how bright Jupiter's belts are

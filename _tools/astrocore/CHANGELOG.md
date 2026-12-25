@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.54.0
+
+- The built-in gear list is more than twice as long, and each entry names the page that shows its numbers:
+125 filters (23 before), in 1.25", 2", 36 mm and Canon EOS clip-in sizes; 268 telescopes and lenses (101 before), with
+Askar, Takahashi, Vixen, Meade, Sharpstar and SVBONY and 21 Dobsonians; 106 accessories (37 before), mostly reducers,
+flatteners, coma correctors and Barlows; 62 mounts (25 before); and 12 smart telescopes, from Seestar, DWARFLAB, Vaonis
+and Celestron, as ready-made setups (`gear.add_ready_made`). Astronomik's CLS, CLS-CCD, UHC and UHC-E have light
+curves, read off the maker's charts. A Seestar or Vespera "Pro" is no longer taken for the model without the "Pro", which
+has another sensor. Results are unchanged.
+- New module `curves`: how much light of each colour a filter passes and a camera records. It holds the transmission
+curves of ten Optolong filters, L-Pro, L-eNhance, UHC and CLS among them, read off their maker's charts, works out
+narrowband filters from their centre and width, and has the measured colour response of 29 cameras, with a typical
+one for the others. Each curve says where it comes from, and a filter without one is never guessed. The gear file's
+filters may have `curve` and `bands_nm`; the built-in dual-band filters now do. Results are unchanged.
+
 ## 1.53.0
 
 - The settings gain `integrate.inset_scale` (default `"base"`), and the note on `integrate.across_optics` names `"inset"`, both used by deepskyproc (#1227).

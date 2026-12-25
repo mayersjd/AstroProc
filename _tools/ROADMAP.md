@@ -328,9 +328,6 @@ captures only so far.
   highlights`, a view in the Planner tab): close pairs of the Moon and planets, oppositions, greatest
   elongations, bright comets, meteor peaks, each with "Plan this". Satellite passes need orbital
   elements from CelesTrak: optional, later.
-- **how a filter changes the target's colours** (#1285), in the framing view: the picture without and with the
-  filter, marked approximate because a survey picture has three colours and not a spectrum, beside the filter's
-  exact curve.
 - **idea (tier 2, effort S-M): faint near-Earth asteroids on close passes** (from JPL's close-approach list), which the
   `catalogs.asteroid_max_h` cut leaves out of `sky` today; and comet magnitudes from recent observations
   instead of the published magnitude law.

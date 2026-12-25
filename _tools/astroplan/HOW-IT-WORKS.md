@@ -188,6 +188,38 @@ angle, and the Moon's map facing us and lit from the Sun's side [[43](#ref-astro
 to lay out. A survey image shows what the camera will see, with the right stars; an alternative such as a
 plain star chart shows positions but not how faint nebulosity fills the frame.
 
+## A filter's effect on the colours
+
+**The method.** A filter works on the spectrum, but a camera and a sky survey record only three colours. So the
+planner takes the target's light from its type, and adds up that light times the filter's curve times the camera's
+sensitivity, wavelength by wavelength, with and without the filter [@astroplan-filterview]. The ratio, for red, green
+and blue each, is the change shown.
+
+- **Nebulae that glow** (emission and planetary nebulae, supernova remnants) shine in lines. Their strengths are
+  those of the whole Orion Nebula as observed [@sanchez2007].
+- **Everything else** in the deep sky shines by starlight, taken as a black body at the Sun's 5772 K [@prsa2016].
+- **Stars in a nebula's field** get starlight's change. They are told from the nebula by an opening by
+  reconstruction, which removes what is narrow and gives wide shapes back whole [@vincent1993]. A target as small as
+  a star, such as a planetary nebula, is left out of that.
+- **The sky's glow** is taken as starlight too, which is what the Moon and, roughly, white lamps give.
+
+Both halves are drawn as if exposed until the target is equally bright, with the sky as neutral grey. So a filter that
+helps shows a darker sky. The colours are as the camera records them, before any colour balance.
+
+**How far to trust it.** The curve and what it passes at each line are as exact as the filter's data. The picture is an
+estimate. The tests compare it with nebulae whose O III, N II and S II lines run from weak to strong, and with stars
+from 3500 to 10,000 K [@astroplan-test_filterview]. For light-pollution filters, the share kept of a nebula's red is
+within 0.02, of its green within 0.04 and of its blue within 0.15, and for starlight all three are within 0.08. For
+dual-band filters it is up to 0.32 off in a nebula's blue, because that depends on how strong its O III is. A galaxy's
+red knots, a comet's gas and a filter without a curve are beyond it: the first is said in words, and the others get
+no picture.
+
+**Why.** The question is which filter suits a target, and the answer depends on the kind of light: a narrow filter
+that lifts a nebula out of the sky dims a galaxy as much as the sky. Showing it on the target itself says that at
+a glance. The main alternative is a table of filters by target type, which hides the camera and the size of the
+effect. Real spectra for each point of the sky would give a truer picture, but there is no such survey to download
+for every target. Changing the survey picture's three colours by a fixed tint would look alike but ignore the light.
+
 ## References
 
 1. <a id="ref-astroplan-orbits"></a>Code: [`astroplan/orbits.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/orbits.py).

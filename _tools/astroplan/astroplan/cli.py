@@ -82,7 +82,8 @@ def tool_info() -> dict:
                             "the camera angle (--angle, degrees from north through east), a mosaic grid "
                             "(--panels CxR or auto, --overlap), the image scale, sampling against the seeing, and "
                             "the panels' centres. Sky images from NASA's SkyView, CDS's hips2fits the backup (DSS2 or "
-                            "Mellinger colour), downloaded once and cached; the Sun, Moon and planets drawn on them.",
+                            "Mellinger colour), downloaded once and cached; the Sun, Moon and planets drawn on them. With "
+                            "--filter, the target's colours without and with it (approximate) and its curve.",
              "root": "optional", "outputs": "<library>/_processed/_plans/<target>/frame-<date>_..."},
             {"name": "eclipses", "title": "Eclipses ahead",
              "description": "Lunar and solar eclipses in the coming months (--months), worked out for your site: "
@@ -102,12 +103,13 @@ def tool_info() -> dict:
         "events": ["run_start", "session_start", "stage_start", "progress", "message", "stage_done", "session_done",
                    "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to plan", "2": "bad arguments", "4": "a target failed"},
-        "requires": ["astrocore >= 1.18.0 (next to astroplan in _tools)"],
+        "requires": ["astrocore >= 1.54.0 (next to astroplan in _tools)"],
         "settings": describe_settings(),
         # the options that only set one setting for a run (#843): a GUI keeps them with the settings
         "setting_flags": {"--days": "plan.days", "--kind": "sky.kinds", "--limit": "sky.limit",
                           "--min-alt": "sky.min_altitude_deg", "--survey": "frame.survey",
-                          "--overlap": "frame.overlap_pct", "--iso": "shoot.iso", "--filter-nd": "shoot.filter_nd"},
+                          "--overlap": "frame.overlap_pct", "--filter": "frame.filter", "--iso": "shoot.iso",
+                          "--filter-nd": "shoot.filter_nd"},
     }
 
 
@@ -185,6 +187,8 @@ def build_parser() -> argparse.ArgumentParser:
     fr.add_argument("--panels", default=None, metavar="CxR", help="mosaic columns x rows, or auto (default frame.panels)")
     fr.add_argument("--overlap", type=float, default=None, metavar="PCT", help="mosaic overlap in percent (default frame.overlap_pct)")
     fr.add_argument("--survey", default=None, choices=["auto", "panstarrs", "dss", "mellinger"], help="sky image survey (default frame.survey)")
+    fr.add_argument("--filter", default=None, metavar="NAME",
+                    help="also show what this filter does to the target's colours (your gear's or the built-in list's; default frame.filter)")
     fr.add_argument("--offline", action="store_true", help="don't download a sky image: use the cache, else draw without one")
     fr.add_argument("--out", type=Path, default=None, metavar="DIR", help="folder for the pictures")
     fr.add_argument("--config", type=Path, default=None, metavar="FILE", help="JSON settings file")
@@ -294,7 +298,8 @@ def _sky_overrides(args, over: dict) -> None:
 
 def _frame_shoot_overrides(args, over: dict) -> None:
     """The frame command's options and the shooting options into the settings overrides."""
-    for opt, key in (("angle", "angle_deg"), ("panels", "panels"), ("overlap", "overlap_pct"), ("survey", "survey")):
+    for opt, key in (("angle", "angle_deg"), ("panels", "panels"), ("overlap", "overlap_pct"), ("survey", "survey"),
+                     ("filter", "filter")):
         if getattr(args, opt, None) is not None and getattr(args, "command", "") == "frame":
             over.setdefault("frame", {})[key] = getattr(args, opt)
     for opt, key in (("iso", "iso"), ("f_ratio", "f_ratio"), ("filter_nd", "filter_nd"),

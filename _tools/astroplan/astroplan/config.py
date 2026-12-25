@@ -81,6 +81,8 @@ DEFAULTS = {
         "panels": "1x1",              # mosaic of the chosen setup: columns x rows ("3x2"), or "auto" to cover
                                       # the target's catalogue size
         "overlap_pct": 15,            # mosaic panels overlap by this share of a panel
+        "filter": "",                 # also show what this filter does to the target's colours: a name from your
+                                      # gear or the built-in list; empty: none
         "margin": 1.3,                # the sky image reaches this many times past the largest field
         "image_px": 1200,             # the sky image's size to download (pixels on a side)
         "labels": True,               # circle and name catalogue objects and bright stars (checks orientation)
