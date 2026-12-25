@@ -255,7 +255,7 @@ def test_plan_falls_back_to_local_positions(tmp_path):
 def test_info_lists_extra_commands():
     from astroplan.cli import tool_info
     info = tool_info()
-    assert [d["name"] for d in info["extra_commands"]] == ["sky", "frame", "eclipses", "shoot", "update"]
+    assert [d["name"] for d in info["extra_commands"]] == ["sky", "frame", "eclipses", "highlights", "shoot", "update"]
     assert info["interactive"] == {"command": "serve", "protocol": "astroplan/1", "title": "Planner"}
     keys = {s["key"] for s in info["settings"]}
     assert {"sky.kinds", "sky.comet_max_mag", "catalogs.refresh_hours", "frame.survey", "frame.angle_deg"} <= keys
