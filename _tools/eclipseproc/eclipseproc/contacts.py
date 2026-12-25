@@ -91,25 +91,39 @@ GLARE_REACH = (0.03, 0.6)   # ...and only this far from the bead: full to the fi
 KEEP_FALL = (0.15, 1.5)      # where the glare is held back, how it weakens from the bead: 1 / (1 + distance / the first)^the second
 
 
-def _glare_fall(extra: np.ndarray, good: np.ndarray, d: np.ndarray, r_moon: float) -> np.ndarray:
+GLARE_COVER = 0.5            # the glare is measured at the distances where the photograph is good on this share of what it shows
+GLARE_SLOPE = -2.0           # farther out it falls at least this steeply (a power of the distance)
+GLARE_NEUTRAL = 2.5          # ...and has lost its colour at this many times the last distance measured
+
+
+def _glare_fall(extra: np.ndarray, good: np.ndarray, seen: np.ndarray, d: np.ndarray, r_moon: float) -> np.ndarray:
     """The glare at every pixel, from the light a contact photograph has over the corona (extra, where good): its
-    median at each distance d from the bead in each colour, smoothed, and a power of the distance beyond the last."""
+    median at each distance d from the bead in each colour, smoothed, and a power of the distance beyond the last,
+    turning neutral.
+
+    A distance counts only when at least half of what the photograph shows there (seen) is good. Farther out just the
+    brightest spots are, which with a small bead are the red chromosphere: their light isn't glare, and carried on over
+    the whole corona it turned it pink (#1194)."""
     edges = r_moon * np.geomspace(0.05, 6.0, 33)
     mid, k = np.sqrt(edges[1:] * edges[:-1]), np.digitize(d, edges) - 1
     out = np.zeros_like(extra)
-    rows = [(good & (k == j)) for j in range(32)]
-    v = np.array([np.median(extra[m], axis=0) if m.sum() >= 50 else (np.nan,) * 3 for m in rows], np.float64)
+    inside = (k >= 0) & (k < 32)
+    n, of = (np.bincount(k[m & inside], minlength=32) for m in (good, seen))
+    v = np.array([np.median(extra[good & (k == j)], axis=0) if n[j] >= max(50, GLARE_COVER * of[j]) else (np.nan,) * 3
+                  for j in range(32)], np.float64)
     ok = np.isfinite(v).all(1) & (v > 0).all(1)                  # the same distances in every colour, or its hue would jump
     if ok.sum() < 4:
         return out
     x, y = np.log(mid[ok]), np.log(v[ok])
-    far = x > x[-1] - math.log(2.5)                             # the slope of the outer part, never flat or rising
-    slope = min(float(np.polyfit(x[far], y[far].mean(1), 1)[0]), -1.0) if far.sum() >= 3 else -2.0
+    far = x > x[-1] - math.log(2.5)                             # the slope of the outer part
+    slope = min(float(np.polyfit(x[far], y[far].mean(1), 1)[0]), GLARE_SLOPE) if far.sum() >= 3 else GLARE_SLOPE
     q = np.log(np.maximum(d, edges[0]))
-    for c in range(3):
-        # a smooth curve through them: the red limb and prominences make single distances stand out as rings
-        co = np.polyfit(x, y[:, c], 2 if len(x) >= 6 else 1)
-        out[..., c] = np.exp(np.polyval(co, np.clip(q, x[0], x[-1])) + slope * np.maximum(q - x[-1], 0))
+    # a smooth curve through them: the red limb and prominences make single distances stand out as rings
+    fits = np.stack([np.polyval(np.polyfit(x, y[:, c], 2 if len(x) >= 6 else 1), np.clip(q, x[0], x[-1]))
+                     for c in range(3)], axis=-1)
+    grey = fits.mean(axis=-1, keepdims=True)
+    hue = 1 - rd._smooth01((q - x[-1]) / math.log(GLARE_NEUTRAL))[..., None]
+    out[:] = np.exp(grey + (fits - grey) * hue + slope * np.maximum(q - x[-1], 0)[..., None])
     return out
 
 
@@ -148,8 +162,8 @@ def contact_look(fr, hdr, hv, lw, cov, w, st, moon, tone_r, keep=None) -> np.nda
         bead = np.zeros((H, W), bool)
         bead[np.unravel_index(int(np.argmax(np.where(past > 0, im.luminance(fr), 0))), (H, W))] = True
     by, bx = (float(c.mean()) for c in np.nonzero(bead))
-    good = (w > 0.5) & hv & (white < 0.01) & (past > 0.99) & (hdr[..., 0] < 1.25 * hdr[..., 1])
-    glare = _glare_fall(fr - hdr, good, np.hypot(xx - bx, yy - by), mr)
+    seen = hv & (cov > 0.99) & (white < 0.01) & (past > 0.99) & (hdr[..., 0] < 1.25 * hdr[..., 1])
+    glare = _glare_fall(fr - hdr, seen & (w > 0.5), seen, np.hypot(xx - bx, yy - by), mr)
     if keep is not None:
         dist = np.hypot(xx - bx, yy - by) / mr
         near = np.where(past > 0, 1 - rd._smooth01((dist - keep[0]) / (keep[1] - keep[0])), 1.0)
