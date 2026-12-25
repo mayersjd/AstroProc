@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.49.0
+
+- `chart.add_sky` writes a plate solution's sky coordinates into a FITS or XISF file after it was written, keeping its pixels byte for byte and replacing an older solution (`render.add_keywords`, `xisf.add_keywords`), and `chart.sky_record` keeps it in a report (#1226).
+
+Results are unchanged.
+
 ## 1.48.5
 
 - **Results change:** a SER video with no frame times, no settings file and no time in its name now starts at the date in its own header, where it had no time at all (#1161). planetproc then knows the planet's position and size and can derotate it, and solarproc and lunarproc can turn the picture north up. Run such captures again from the scan.

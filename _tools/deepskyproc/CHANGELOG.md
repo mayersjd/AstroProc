@@ -3,6 +3,12 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.21.0
+
+- With a plate solve, the stacks (`stack.fits`, `stack.xisf`) and the integration (`combined.fits`, `combined.xisf`) carry their sky coordinates, so Siril, PixInsight or GraXpert open them placed on the sky: the stacks from the solve that already checks their image scale (no second solve), the integration from its reference stack, whose pixel grid it keeps. Each stack's `report.json` keeps the solution under `sky` (#1226).
+
+Results are unchanged: the pixels are the same, and nothing changes without ASTAP.
+
 ## 1.20.2
 
 - **Folders in messages are written the same way on every system** ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)): the help, the pauses and the tool's description no longer show Windows' separator (`Cameras\`) on Linux and macOS. Results are unchanged.
