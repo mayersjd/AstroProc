@@ -48,7 +48,8 @@ mono narrowband, the lens's distortion in the plate solve, a mosaic mode and amp
 [1.9.0 milestone](https://github.com/mayersjd/AstroProc/milestone/5).
 
 **2.0.0** comes after 1.9.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
-*astrocore*). Its [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
+*astrocore*). The view has recipes from processing guides built in (#1314 to #1317, *AstroProc*). Its
+[milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
@@ -371,7 +372,10 @@ captures only so far.
   sliders over a half-size preview, made from the picture just before the stretch and not from a reduced stack,
   whose noise and stars would differ. **Save** writes a full-size finish into a new stamped folder, the original
   untouched, and the settings can be saved as a finish preset and applied to other results.
-- **ask (effort L): the finishing view, further.** After the first version: noise and star controls, more edits
+- **recipes in the finishing view**, for 2.0.0, built in with it: methods from processing guides, each with
+  sliders for strength. A stretch for faint detail with smaller stars (#1314), HDR for bright cores (#1315),
+  the nebula and the stars processed apart (#1316) and narrowband palettes (#1317, after #1306 and #1307).
+- **ask (effort L): the finishing view, further.** After the first version: noise controls, more edits
   (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
   planets. **ask:** the order.
 - **a folder for each system's scripts** (#1275): setup moves into `Windows`, `macOS` and `Linux`, and a download
