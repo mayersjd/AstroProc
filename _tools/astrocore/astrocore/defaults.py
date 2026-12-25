@@ -129,6 +129,9 @@ DEFAULTS: dict = {
                                       # copy the reference night's large colour blotches onto every stack)
         "colour_vignetting": True,    # even out each stack's colour from the middle of the field to its edge
                                       # (a flat that doesn't quite match leaves pink or blue corners)
+        "flat_edges": True,           # take away the light that a flat which is a little off leaves along an edge of the
+                                      # frame. Told from faint nebula by whether it stays put on the sensor or moves
+                                      # with the stars, in all the nights that used the flat; in doubt it stays
         "saturation_feather_px": 6,   # soft hand-over where a long exposure saturates (HDR)
         "edge_feather_px": None,      # each stack's weight fades in over this distance from the edge of its field
                                       # (None = 8% of the width)

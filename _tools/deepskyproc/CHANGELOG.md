@@ -3,23 +3,33 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
-## 1.23.0
+## 1.24.0
 
 - `integrate.across_optics` gains `"one_scale"`: a target taken through more than one optics also gets one picture from every field, at the widest field's image scale, in `all_optics`, which finish takes like any other optics. Each field's brightness is matched on whole stars and its background on the widest field's, the large scales and the fine detail are each combined by inverse-variance weight (a field blown up from coarser pixels gives no fine detail), and each field fades in from its edge. The default, `"off"`, is unchanged (part of #1227).
 
 Results are unchanged unless `integrate.across_optics` is set to `"one_scale"`.
 
-## 1.22.0
+## 1.23.0
 
 - New setting `integrate.across_optics` (default `"off"`). With `"align"`, a target taken through more than one optics has each optics' integration lined up on the one with the widest field, by their plate solves or by their stars at one image scale (also mirrored), and its brightness matched on whole stars, per colour; the figures go to `all_optics/report.json`, and a warning says when the stars' colours differ (another filter). No picture is made from it yet (part of #1227).
 
 Results are unchanged: the setting is off by default.
 
-## 1.21.0
+## 1.22.0
 
 - With a plate solve, the stacks (`stack.fits`, `stack.xisf`) and the integration (`combined.fits`, `combined.xisf`) carry their sky coordinates, so Siril, PixInsight or GraXpert open them placed on the sky: the stacks from the solve that already checks their image scale (no second solve), the integration from its reference stack, whose pixel grid it keeps. Each stack's `report.json` keeps the solution under `sky` (#1226).
 
 Results are unchanged: the pixels are the same, and nothing changes without ASTAP.
+
+## 1.21.0
+
+- **Fix** ([#1198](https://github.com/mayersjd/AstroProc/issues/1198)): a flat that is about a percent off towards an edge of the frame left a strip of the sky's light there, which the stretch turned purple. It is now taken away when nights are combined, and faint nebula along an edge is left alone. The two are told apart by how they move: nebula moves with the stars, a flat's error stays put on the sensor. Every night that used the same flat counts, and in doubt the strip stays, for example when the frames never moved. `integrate.flat_edges` turns it off. The log and the integration's `report.json` say what was taken away, and each stack's `flat_edges.json` holds what its frames showed.
+**Results change:** combined stacks and finished pictures of targets whose flat leaves such a strip. Run again from the stack stage, which measures it.
+
+## 1.20.3
+
+- **No more warning about "two target folders"** for AstroProc's own `Results` link ([#1189](https://github.com/mayersjd/AstroProc/issues/1189)), on Windows with AstroProc inside
+the photo library. Results are unchanged.
 
 ## 1.20.2
 
