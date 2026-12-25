@@ -118,12 +118,14 @@ def _card(r: dict, out_root: Path) -> str:
     tl = f'<br><a href="{html.escape(rel(gif))}">rotation timelapse</a>' if gif.exists() else ""
     cm = ephem.central_meridian_text(r.get("central_meridian"))
     cm = f" &middot; {html.escape(cm)}" if cm else ""
+    det = (r.get("detail") or {}).get("text")
+    det = f"<br>{html.escape(det)}" if det else ""
     over = ('<br><span class=w><b>Overexposed</b>: listed after the other captures of its night</span>'
             if overexposed(r) else "")
     return f"""<figure class="card {html.escape(str(r.get('status','')))}{' overexposed' if over else ''}">{img}
 <figcaption><b>{html.escape(str(r.get('planet')))}</b> {html.escape(str(r.get('start_utc') or ''))}{cm}<br>
 {html.escape(str(r.get('camera') or ''))} &middot; {html.escape(str(r.get('kind') or ''))}<br>
-{st.get('frames_contributing', '–')} of {st.get('frames_total', '–')} frames &middot; {html.escape(str(r.get('status','')))}
+{st.get('frames_contributing', '–')} of {st.get('frames_total', '–')} frames &middot; {html.escape(str(r.get('status','')))}{det}
 {over}{('<br><span class=w>' + html.escape(warn) + '</span>') if warn else ''}
 {tl}{vtxt}<br><small>{html.escape(r.get('id',''))}</small></figcaption></figure>"""
 

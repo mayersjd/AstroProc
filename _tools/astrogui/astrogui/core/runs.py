@@ -63,6 +63,7 @@ class Summary:
     stage_times: list[tuple[str, float]] = field(default_factory=list)   # (stage, seconds), in order
     note: str = ""                 # the run's note (note.txt), "" when it has none
     synthetic_flats: list[str] = field(default_factory=list)   # light groups calibrated with a synthetic flat
+    detail: str = ""                                            # planetproc: how fine a detail can be trusted (#1292)
     sample: bool = False           # a run on the sample library: its photos are made up
 
     @property
@@ -210,6 +211,7 @@ def _run_details(s: Summary, folder: Path, processed: Path | None) -> None:
         s.stage_times = stage_times(s.run.path)
         s.note = read_note(s.run.path)
         s.synthetic_flats = synthetic_flats(s.run.path)
+        s.detail = reliable_detail(s.run.path)
     try:
         from . import gearinfo
         info = gearinfo.find(folder, processed)
@@ -226,6 +228,15 @@ def synthetic_flats(run: Path) -> list[str]:
         return sorted(g for g, i in groups.items() if ((i or {}).get("synthetic_flat") or {}).get("used"))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return []
+
+
+def reliable_detail(run: Path) -> str:
+    """planetproc's sentence on the finest detail to trust in a capture's result (report.json's detail); "" when
+    the run has none (another tool, or an earlier version)."""
+    try:
+        return str(json.loads((Path(run) / "report.json").read_text(encoding="utf-8"))["detail"]["text"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
 
 
 def summarize(folder: Path, processed: Path | None = None) -> Summary:
@@ -410,6 +421,8 @@ def summary_lines(s: Summary) -> list[str]:
     out.append(f"{human_size(s.size)} in all" + (f", last written {s.newest:%Y-%m-%d %H:%M}" if s.newest else ""))
     if s.stage_times:
         out.append(_took_line(s.stage_times))
+    if s.detail:
+        out.append(s.detail)
     if s.synthetic_flats:
         out.append("Synthetic flat (approximate, fitted to the lights' sky): " + ", ".join(s.synthetic_flats))
     return out

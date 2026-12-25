@@ -21,7 +21,7 @@ from . import calibration as calib
 from astrocore.lucky import flats as lflats
 from . import catalog as catmod
 from . import combine, combine_scales, derotate, dispersion, ephem, gearcheck, identify, post, reference, report, runs, stack
-from . import stacknoise
+from . import stacknoise, trust
 from astrocore import cover, gearrecord
 from astrocore.events import began_at
 from astrocore.lucky import disctool as D
@@ -32,7 +32,7 @@ from .config import non_defaults, planet_profile
 from .events import TOOL, Reporter, write_json
 from astrocore.lucky.imgutil import to_uint16, to_uint8
 
-IMAGE_FILES = ("final.png", "preview.jpg", "quality.png", "timelapse.gif", "keep_compare.jpg")
+IMAGE_FILES = ("final.png", "preview.jpg", "reliable_detail.jpg", "quality.png", "timelapse.gif", "keep_compare.jpg")
 KEEP_DIR = "keep"                 # stack.keep_set: one stack and finish per share, in keep/<share>pct/
 KEEP_SHEET = "keep_compare.jpg"   # ... and their finished pictures side by side
 NOISE_FILE = "noise_linear.tif"
@@ -382,6 +382,7 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     if estimated is not None:
         prep["noise_estimate"] = estimated
     result["post"] = prep
+    _reliable_detail(result, prep, final, out / trust.FILE, prog)
     _overexposed_warning(result, prep)
     _dispersion_warning(result, prep, prog)
     _horizon_warning(result, optics, planet, prog)
@@ -391,6 +392,17 @@ def write_outputs(result, out, stacked, noise, scale, best, sres, gear, ccfg, pl
     if sres is not None:
         report.quality_plot(sres["quality"], sres["valid"], sres["used"], out / "quality.png")
     return final
+
+
+def _reliable_detail(result, prep, final, path, prog) -> None:
+    """The finest detail to trust (trust.py), from the finish's report to the result's own `detail`, the log and
+    the map of where the noise wins."""
+    result["detail"] = prep.pop("detail", None) or trust.unknown("the finish didn't measure it")
+    wins = prep.pop("_noise_wins", None)
+    if wins is not None:
+        trust.picture(final, wins, result["detail"], path)
+        result["detail"]["map"] = Path(path).name
+    prog.log(f"  detail: {result['detail']['text']}")
 
 
 def _noise_for_finish(noise, img, prog):
@@ -1206,11 +1218,14 @@ def post_only(image_path, planet, cfg, out_dir, prog=None):
     if (rep.get("dispersion") or {}).get("warning"):
         prog.log(f"  dispersion: {rep['dispersion']['warning']}")
     rep["noise_image"] = noise is not None
+    found: dict = {}
     if estimated is not None:
         rep["noise_estimate"] = estimated
     png, tif = _post_paths(Path(out_dir), Path(image_path).stem)
     sources.imwrite(png, to_uint8(final))
     sources.imwrite(tif, to_uint16(final))
+    _reliable_detail(found, rep, final, png.with_name(f"{png.stem}_{trust.FILE}"), prog)
+    rep["detail"] = found["detail"]
     return png, rep
 
 
