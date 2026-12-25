@@ -33,6 +33,7 @@ from pathlib import Path
 
 from . import __version__
 from astrocore import clitools, cover
+from astrocore.folders import walk
 from .config import deepsky_settings, describe_settings, load_config, write_default_config
 from .sessions import STAGES, plan_run_folder, resolve_calibration, resolve_stacks, reuse_earlier_stages, \
     run_folders, stage_done
@@ -74,7 +75,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.45.0 (next to cometproc in _tools)"],
+        "requires": ["astrocore >= 1.50.0 (next to cometproc in _tools)"],
         "settings": describe_settings(),
     }
 
@@ -207,12 +208,11 @@ def _run_stages(mine: list[str], sess, ctx: dict, settings: dict, dsk: dict, rep
 
 def _extract_videos(root: Path, dsk: dict, settings: dict, rep) -> None:
     """Videos in the comet folders become frames (averaged) under _processed\\<comet>\\_video_frames\\."""
-    import os
     from astrocore import readers
     from astrocore.sessions import is_target_name
     gen = settings["general"]
     cands = [root] if is_target_name(root.name, dsk["general"]) else []
-    for dirpath, dirs, _ in os.walk(root):
+    for dirpath, dirs, _ in walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(("_", ".")) and d not in gen["calibration_dirs"]]
         cands += [Path(dirpath) / d for d in dirs if is_target_name(d, dsk["general"])]
     for t in cands:

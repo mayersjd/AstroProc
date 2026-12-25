@@ -177,6 +177,7 @@ def _check_stack(out: Path, grp: str, info: dict, settings: dict, library, ra, d
     if w is None:
         entry["scale_check"] = f"not checked ({why})"
         return None, why in ("ASTAP not installed", "plate solving off (platesolve.enabled)")
+    _keep_sky(d, report, w, img.shape, rep, grp)
     was_pending = GF.is_pending(entry)
     # a drizzled stack's pixels are smaller than the camera's by the drizzle scale
     dz = float((report.get("drizzle") or {}).get("scale") or 1)
@@ -193,6 +194,19 @@ def _check_stack(out: Path, grp: str, info: dict, settings: dict, library, ra, d
     if msg:
         entry.setdefault("mismatches", []).append(msg)
     return msg, False
+
+
+def _keep_sky(d: Path, report: dict, w, shape, rep, grp: str) -> None:
+    """The solution kept with the stack (#1226): its sky coordinates in stack.fits and stack.xisf (their pixels
+    unchanged) and in its report.json, so other programs open the stack placed on the sky."""
+    from astrocore.chart import add_sky, sky_record
+    try:
+        add_sky([d / "stack.fits", d / "stack.xisf"], w)
+        report["sky"] = sky_record(w, shape, "plate solve of the stack (ASTAP)")
+        (d / "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    except (OSError, ValueError) as e:
+        if rep:
+            rep.warning(f"{grp}: the stack's sky coordinates weren't written ({e})")
 
 
 def _unsettled(out: Path | None, info: dict, why: str) -> list[str]:

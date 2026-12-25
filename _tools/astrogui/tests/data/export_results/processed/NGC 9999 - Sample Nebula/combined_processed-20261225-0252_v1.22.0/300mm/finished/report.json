@@ -1,0 +1,107 @@
+{
+ "source": "C:\\Users\\Pat\\Pictures\\Astro/_processed/NGC 9999 - Sample Nebula/combined_processed-20261225-0252_v1.22.0/300mm/combined_float32.tif",
+ "crop": {
+  "rows": [
+   61,
+   581
+  ],
+  "cols": [
+   65,
+   833
+  ],
+  "size": [
+   768,
+   520
+  ]
+ },
+ "engine": {
+  "background": "built-in",
+  "denoise": "built-in"
+ },
+ "graxpert": null,
+ "background": {
+  "degree": 3,
+  "sky_cells_used": 187,
+  "cells": 672,
+  "colour_detail": {
+   "applied": true,
+   "peak": 4.445655822753906,
+   "scatter": 0.20095572242933687,
+   "edge_cells_added": 75
+  },
+  "range_rgb": [
+   37.624053955078125,
+   30.467193603515625,
+   25.66802978515625
+  ]
+ },
+ "plate_solve": {
+  "status": "not solved",
+  "message": "ASTAP not installed",
+  "hint": {
+   "object": null,
+   "scale_arcsec_px": 2.585
+  }
+ },
+ "chart": null,
+ "deconvolution": {
+  "applied": false
+ },
+ "chromatic_aberration": {
+  "applied": false,
+  "stars": 36,
+  "red": {
+   "scale": 0.999777,
+   "shift_px": [
+    0.132,
+    0.014
+   ],
+   "misalignment_px": 0.142,
+   "after_px": 0.153,
+   "stars": 31
+  },
+  "blue": {
+   "scale": 0.999955,
+   "shift_px": [
+    -0.065,
+    0.077
+   ],
+   "misalignment_px": 0.135,
+   "after_px": 0.117,
+   "stars": 31
+  }
+ },
+ "banding": {
+  "rows": false,
+  "columns": false,
+  "strength": 0.0,
+  "rows_ratio": 1.86,
+  "columns_ratio": 1.29
+ },
+ "star_reduction": {
+  "level": "off"
+ },
+ "star_layers": null,
+ "sky_colour": {
+  "mode": "smooth (no agreement map: one stack, or integrated before deepskyproc 0.10)",
+  "scale_px": 9.2,
+  "kept_mean": 0.166,
+  "large_colour_before": 7.452935,
+  "large_colour_after": 4.714183
+ },
+ "sky_cleanup": {
+  "applied": true,
+  "smoothing_px": 12.0,
+  "grain": 0.25,
+  "specks_filled": 43,
+  "sky_fraction": 0.258,
+  "sky_noise_before": 0.2001570946728503,
+  "sky_noise_after": 0.03964740245809955
+ },
+ "noise": {
+  "before": 2.4331586494220523,
+  "after": 0.19735814941615148,
+  "reduction": 12.328645442917425
+ },
+ "seconds": 3.9
+}

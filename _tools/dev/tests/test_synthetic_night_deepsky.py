@@ -95,3 +95,94 @@ def test_deepskyproc_stacks_the_sky_the_generator_drew(tmp_path, kind):
     corr = np.corrcoef(w.ravel(), g.ravel() - a[:, 1:] @ coef[1:])[0, 1]
     assert coef[0] > 0 and corr > 0.5, corr
 
+
+
+FAKE_ASTAP = r'''
+# stand-in for ASTAP (#1226): solves a half-resolution picture of the synthetic night by finding which
+# frame's star pattern it shows (the stack keeps its reference frame's pixels) and answering with that
+# frame's true solution; anything else (a cropped finished picture) is "not solved".
+import json, sys
+from pathlib import Path
+import numpy as np
+from scipy import ndimage
+sys.path.insert(0, {astrocore!r})
+from astrocore import readers
+a = sys.argv[1:]
+o = a[a.index("-o") + 1]
+img, _ = readers.read_fits_data(Path(a[a.index("-f") + 1]))
+img = np.asarray(img, float)
+img = img if img.ndim == 2 else img.mean(axis=0)
+pk = (img == ndimage.maximum_filter(img, 5)) & (img > np.percentile(img, 99.7))
+py, px = np.nonzero(pk)
+truth = json.loads(Path({truth!r}).read_text())
+best, hits = None, 0
+for f in truth:
+    s = np.asarray(f["stars"])
+    if not len(px):
+        break
+    d = np.hypot(s[:, None, 0] - px[None], s[:, None, 1] - py[None]).min(axis=1)
+    n = int((d < 1.5).sum())
+    if n > hits:
+        best, hits = f, n
+if best is None or hits < 8 or img.shape != tuple(best["shape"]):
+    open(o + ".ini", "w").write("PLTSOLVD=F\nERROR=no match\n")
+    sys.exit(1)
+k = best["wcs"]
+open(o + ".ini", "w").write("PLTSOLVD=T\n" + "".join(f"{{n}}={{v}}\n" for n, v in k.items()))
+'''
+
+
+def _frame_wcs(pt, fr):
+    """A frame's true solution at half resolution (ASTAP's picture): sky-grid pixel s -> frame pixel
+    f = R (s - c) + c + d, so its CD is the pointing's times R^-1."""
+    a = math.radians(fr["rot_deg"])
+    rot = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+    c = np.array([pt.w / 2, pt.h / 2])
+    f0 = rot @ (np.array(pt.crpix) - c) + c + np.array([fr["dx"], fr["dy"]])
+    cd = pt.cd() @ np.linalg.inv(rot) * 2
+    h0 = (f0 - 0.5) / 2
+    return {"CRVAL1": pt.ra, "CRVAL2": pt.dec, "CRPIX1": h0[0] + 1, "CRPIX2": h0[1] + 1,
+            "CD1_1": cd[0, 0], "CD1_2": cd[0, 1], "CD2_1": cd[1, 0], "CD2_2": cd[1, 1]}
+
+
+def test_the_stack_is_placed_on_the_sky(tmp_path):
+    """#1226: the plate solve that checks the stack's image scale also writes its sky coordinates into
+    stack.fits (pixels unchanged) and report.json; they put the night's stars where they are."""
+    from astrocore import readers as R
+    from astrocore.platesolve import wcs_from_keys
+    from astrocore.render import read_float
+    from astrocore.standin import make_program
+    n = S.Night(**NIGHTS["fits"], random_stars=True, frames=6, darks=3, flats=3, bias=3, seed=11)
+    t = S.make_night(n, tmp_path)
+    p = t["pointing"]
+    pt = S.Pointing(p["ra"], p["dec"], p["scale_arcsec_px"], p["angle_deg"], p["width"], p["height"])
+    stars = sorted(t["stars"], key=lambda s: -s["e_s"][1])[:60]
+    sx, sy = np.array([s["x"] for s in stars]), np.array([s["y"] for s in stars])
+    truth = []
+    for fr in t["frames"]:
+        xs, ys = S.transform(sx, sy, {"dx": fr["dx"], "dy": fr["dy"], "rot": fr["rot_deg"]}, pt)
+        truth.append({"wcs": _frame_wcs(pt, fr), "stars": np.column_stack([(xs - 0.5) / 2, (ys - 0.5) / 2]).tolist(),
+                      "shape": [pt.h // 2, pt.w // 2]})
+    (tmp_path / "truth.json").write_text(json.dumps(truth))
+    astap = make_program(tmp_path / "astap_cli", FAKE_ASTAP.format(astrocore=str(TOOLS / "astrocore"),
+                                                                   truth=str(tmp_path / "truth.json")))
+    env = dict(os.environ, ASTRO_GEAR=str(tmp_path / "synthetic_gear.json"))
+    cmd = [sys.executable, "-m", "deepskyproc", "run", "--root", str(tmp_path / "library"), "--workers", "1",
+           "--set", f"platesolve.astap_path={astap}", "--set", "finish.colour=matrix"]
+    r = subprocess.run(cmd, cwd=TOOLS / "deepskyproc", env=env, capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    log = r.stdout + r.stderr
+    ref = re.search(r"(\d+) frames aligned to (Light_\d+\.\w+)", log).group(2)
+    stack = next((tmp_path / "library" / "_processed").rglob("stacks/*/stack.fits"))
+    img, hdr = R.read_fits_data(stack)
+    assert np.array_equal(np.moveaxis(np.asarray(img, np.float32), 0, -1),
+                          np.nan_to_num(read_float(stack.parent / "stack_float32.tif")))      # the pixels as written
+    w = wcs_from_keys(hdr)
+    assert w is not None and hdr.get("CTYPE1", "").strip() == "RA---TAN", hdr
+    report = json.loads((stack.parent / "report.json").read_text())
+    assert report["sky"]["wcs"]["crval"] == pytest.approx(w.as_dict()["crval"])
+    fr = next(f for f in t["frames"] if f["file"] == ref)
+    xs, ys = S.transform(sx, sy, {"dx": fr["dx"], "dy": fr["dy"], "rot": fr["rot_deg"]}, pt)
+    got = w.world2pix(np.column_stack(pt.to_sky(sx, sy)))
+    err = np.hypot(got[:, 0] - xs, got[:, 1] - ys)
+    assert float(np.max(err)) < 1.0, err

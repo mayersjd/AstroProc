@@ -113,7 +113,7 @@ and the limb fit.
 ```
 _processed/Sun/catalog.csv, catalog.json           the catalogue (set process = no to leave a capture out)
 _processed/Sun/<date>/<capture>_processed-<date and time>_v<version>/
-    final.png, final.tif, final.jpg                the finished picture (TIFF: 16-bit)
+    final.png, final.tif, final.jpg                the finished picture (TIFF: 16-bit), with an sRGB profile
     spots.png, spots.jpg                           the finished picture with the sunspot groups numbered
     final_inverted.png, .jpg                       H-alpha and Ca-K: the disc as a negative, the prominences as they are
     stack_linear.tif, noise_linear.tif             the stack and its noise (32-bit float, linear)

@@ -129,12 +129,18 @@ DEFAULTS: dict = {
                                       # copy the reference night's large colour blotches onto every stack)
         "colour_vignetting": True,    # even out each stack's colour from the middle of the field to its edge
                                       # (a flat that doesn't quite match leaves pink or blue corners)
+        "flat_edges": True,           # take away the light that a flat which is a little off leaves along an edge of the
+                                      # frame. Told from faint nebula by whether it stays put on the sensor or moves
+                                      # with the stars, in all the nights that used the flat; in doubt it stays
         "saturation_feather_px": 6,   # soft hand-over where a long exposure saturates (HDR)
         "edge_feather_px": None,      # each stack's weight fades in over this distance from the edge of its field
                                       # (None = 8% of the width)
         "outputs": {"tiff16": True, "float32": True, "fits": True, "xisf": False},   # the preview JPEGs are always
                                       # written; xisf: the linear integration for PixInsight too (combined.xisf)
         "jpeg_quality": 95,
+        "across_optics": "off",       # a target taken through more than one optics: "off" (a result per optics),
+                                      # "align" (also line each up on the widest field and match its brightness:
+                                      # all_optics/report.json, no new picture)
     },
     "finish": {
         "engine": "auto",             # "auto" (GraXpert when installed, else built in), "builtin", "graxpert"

@@ -28,12 +28,13 @@ wanted too (#35).
 The current direction is a suite that is easy to try and to contribute to. Best first; each is described
 in the section named.
 
-1. **The agreed items**: the lines below with an issue number and no status word. Some wait for data or
+1. **The items chosen for 1.6.0**, listed in the
+   [1.6.0 milestone](https://github.com/mayersjd/AstroProc/milestone/1). The largest is **fields and focal
+   lengths combined** (#1227, *deepskyproc*). The speed work is measured with `dev/benchmark.py`.
+2. **The other agreed items**: the lines below with an issue number and no status word. Some wait for data or
    a computer the maintainer doesn't have, which makes them the best place to help: the first real comet
    night (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
    *eclipseproc*).
-2. **Fields and focal lengths combined** (*deepskyproc*), the tier 2 idea whose outline is settled: one
-   integrate stage with three modes. Two questions about it are still open there.
 
 After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
@@ -46,10 +47,8 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   scripting offers, so people can chain tools and their own steps without parsing output. The reverse of
   *plugins* in the *Ideas pool*: that is outside tools in AstroProc, this is AstroProc inside other
   code.
-- **idea (tier 3, effort S): signed macOS and Windows downloads.** The release downloads are unsigned, so
-  Windows warns and macOS needs the quarantine mark cleared by hand
-  ([Installing AstroProc](docs/INSTALL.md#the-download) has the steps). Signing and notarizing need paid
-  developer certificates; an Intel macOS build needs a second runner.
+- **idea (tier 3, effort S): a macOS download for Intel Macs.** The download is built for Apple silicon; an
+  Intel build needs a second runner. Until then an Intel Mac uses the source.
 - **ask (effort M): default processing settings, by target, by gear setup, or both?** Suggestion: both,
   as layers, each overriding the one before: tool defaults, then your own defaults, then the **gear
   setup**, then the **target**, then the run's command line. Gear holds what depends on the equipment
@@ -65,12 +64,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 - **idea (tier 2, effort S): disk use by target.** `_processed` only grows, since runs are never
   overwritten. A view of how much space each target and tool takes, with an option to zip older runs of
   a target into one archive file. Nothing is ever deleted by the tools.
-- **idea (tier 2, effort S-M): export for posting.** A JPEG sized for sharing plus a caption written from
-  the run (gear, total exposure, dates, tool versions), with the site and any place left out by default.
-- **idea (tier 2, effort S): plate-solve coordinates in every linear file.** deepskyproc's finish writes the
-  solved WCS into `linear_calibrated.fits`, so Siril, PixInsight or GraXpert open it already placed on the
-  sky. The stacks (`stack.fits`, cometproc's too), the integration (`combined.fits`) and their XISF copies
-  don't have it yet.
 - **Later, for finished features:**
   - Optics history: rows for the lucky-imaging tools (the stack's measured blur and seeing per capture)
     and eclipseproc; the session health findings and the capture advice in each row; the drift's
@@ -142,23 +135,22 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   known asteroids and comets (astroplan's JPL orbit lists, marked approximate), named stars, and more
   catalogues than NGC, IC and Messier (Sharpless, LDN, Barnard, Abell; each needs a licence check like
   OpenNGC's), written into `report.json` so AstroProc can show details on click.
-- **idea (tier 2, effort M-L): fields and focal lengths combined, as modes of integrate.** Integrate already
+- **fields and focal lengths combined, as modes of integrate** (#1227). Integrate already
   aligns a target's stacks with rotation, shift and scale (the telescope with and without the reducer),
   matches their brightness and fades in each field's edge, but only within one optics group. The same
-  stage, across optics and fields, in three modes:
+  stage, across optics and fields, in two new modes:
   - **one scale**: every stack resampled to one image scale (the finest the data support, or one chosen)
     and combined as today, across optics groups (a 200 mm lens night with telescope nights);
   - **inset**: the widest field is the base, and deeper or sharper stacks are blended in where they cover
-    it, brightness and gradients matched, with a soft edge;
-  - **mosaic**: panels registered on their overlaps, brightness and gradients matched, seams blended at
-    every scale, and the panels' flats checked for mismatch before blending.
+    it, brightness and gradients matched, with a soft edge.
 
-  One stage rather than a separate tool, since the three share calibration, stacking, registration and
+  One stage rather than a separate tool, since the modes share calibration, stacking, registration and
   matching. `astrocore.scales` (from planetproc's combining across image scales) resamples stacks by their
-  measured image scale and weights them detail size by detail size; `astrocore.mosaic` registers panels,
-  matches their brightness and blends them in several bands, for the Sun's and Moon's close-ups today. The
-  mosaic planner is in *astroplan*. **ask:** whether inset keeps the base's scale or resamples it finer,
-  and the default mode.
+  measured image scale and weights them detail size by detail size.
+- **idea (tier 2, effort M): a mosaic mode of integrate**, after the two modes above: panels registered on their
+  overlaps, brightness and gradients matched, seams blended at every scale, and the panels' flats checked for
+  mismatch before blending. `astrocore.mosaic` registers panels, matches their brightness and blends them in
+  several bands, for the Sun's and Moon's close-ups today. The mosaic planner is in *astroplan*.
 - **idea (tier 2, effort M): smart-telescope data (Seestar, DWARF and the like).** Registration already
   allows field rotation, the finish crops to the depth-aware field, and FITS subs are read. Missing: gear
   database entries for these instruments, their FITS header quirks, field-rotation edges checked on real
@@ -169,7 +161,7 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   the filters.
 - **idea (tier 2, effort M): the lens's distortion in the plate solve.** Fit a SIP polynomial to the
   plate solve and write it with the WCS in the FITS output, for *fields and focal lengths combined* (one
-  scale and mosaic) above, where panels share few stars. Aligning frames and nights already follows the
+  scale) and the mosaic mode above, where panels share few stars. Aligning frames and nights already follows the
   distortion from their own stars. Siril 1.4 and APP do both.
 - **idea (tier 2, effort S): amp glow kept apart when a dark is scaled.** A dark of another exposure or
   temperature is already scaled, and its dark current fitted to each light. Amp glow doesn't follow the
@@ -344,9 +336,6 @@ captures only so far.
   full-resolution finish into a new stamped folder, the original untouched. **ask:** which edits first,
   whether the preview must be exact, and whether it starts with deep-sky only. For planets the same view
   could hold RegiStax-style wavelet layer sliders over a stack.
-- **idea (tier 2, effort S): a notice when a long run ends, and time estimates.** A desktop notification
-  when a queued run finishes, pauses for review or fails (today AstroProc asks the system to flag its
-  window), and an estimate in the Queue from earlier runs of the same tool on similar frame counts.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; a light theme; a
   search across all documents in the help.
@@ -365,6 +354,13 @@ item is its own pull request, with outputs checked byte for byte before and afte
 - **idea (tier 2, effort M): less memory for each stacking worker.** How many frames the deep-sky and comet
   stacks work on at once is set by the free memory, and each worker process holds sums of its own. Threads
   that share one set would let a computer with little free memory use more of its cores.
+- **faster runs, with the same results.** Where the time goes in full runs on a computer with many cores, the
+  largest gain first:
+  - the outlier test in a stack's second pass, on fewer rows at a time (#1200, *astrocore*);
+  - the stacking workers' sums handed back through shared memory, and one pool for all groups (#1201, *astrocore*);
+  - steps that don't need each other at the same time: the videos, the contact pictures, the Moon's direction
+    (#1202, *eclipseproc*);
+  - the calibration planned on several cores (#1203, *astrocore*).
 
 ## Ideas pool
 
@@ -373,8 +369,6 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
 
 **Small (effort S)**
 
-- **idea (tier 2, effort S): an update notice** when `main` has moved on, with a button that pulls and runs
-  setup, and a "What's new" page from the changelogs.
 - **idea (tier 2, effort S): a red night mode** for the window, for using the Planner at the telescope.
 - **idea (tier 2, effort S): printable shooting plans**, the eclipse and target plans as a one-page checklist or PDF.
 
@@ -399,8 +393,7 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
 - **idea (tier 2, effort M): eclipse trip planning**: the path and local times for coming eclipses, beyond `shoot`.
 - **idea (tier 2, effort M): a shared cache of intermediate results** (calibrated frames, registrations)
   keyed by their inputs, built from `reuse_earlier_stages`.
-- **idea (tier 2, effort M): colour-managed output**: embedded ICC profiles (sRGB, Display P3, Adobe RGB) and
-  16-bit wide-gamut TIFFs.
+- **idea (tier 2, effort M): wide-gamut output**: 16-bit TIFFs in Display P3 or Adobe RGB, with their profiles.
 - **idea (tier 2, effort S-M): print and wallpaper export**: sized for a print at a chosen DPI with output
   sharpening, and phone and desktop crops.
 - **idea (tier 2, effort M): accessibility**: colour-blind-safe palettes, and screen-reader labels beyond the
@@ -446,11 +439,8 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
 - **idea (tier 2, effort S-M): coverage in CI, and fuzz tests** for the file readers. The release audit
   measures coverage (`dev/audit_measure.py --coverage`), and damaged and cut-short files have tests; random
   ones don't.
-- **idea (tier 2, effort M): speed benchmarks** that flag a slower stack or finish.
 - **idea (tier 2, effort M): screenshot tests of the window**: each tab at a few sizes and UI scales, against
   saved pictures.
-- **idea (tier 3, effort S): check the docs' links to other websites** on a schedule (the docs site's build checks
-  only links between its own pages and headings).
 - **idea (tier 2, effort S): checksums for downloaded and bundled data** (maps, catalogues).
 - **idea (tier 3, effort M): other ways to install** (pip, winget, Flatpak).
 - **idea (tier 2, effort M): synthetic nights beyond deep-sky.** `dev/synthetic_night.py` makes deep-sky
@@ -471,6 +461,8 @@ Outside what the suite is:
   cooling-time calculator in the Gear tab is possible but of limited use: tier 3, effort S.)
 - **Gear maintenance ledger, cable-routing checklists, desiccant reminders**: not image processing.
 - **Storage and NAS handoff, field-drive space alerts**: the operating system's sync tools do this.
+- **Signed macOS and Windows downloads**: not worth the effort. Windows warns at the first start, and
+  macOS needs its quarantine mark cleared once; [Installing AstroProc](docs/INSTALL.md#the-download) has the steps.
 - **Online sharing of sites and recipes** (a community database): needs hosting, moderation and privacy
   care. Several local sites and exported presets share by file.
 - **Phone-camera horizon mapper**: a separate mobile app. AstroProc's Site tab reads other programs' horizon
