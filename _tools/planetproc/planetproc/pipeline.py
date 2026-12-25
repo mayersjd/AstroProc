@@ -211,11 +211,15 @@ def _open_capture(rec, result, prog):
 
 def _dark(rec, calibration, cfg, src, cal_dir, result, reused, prog):
     """(master dark, hot-pixel map): the matching dark's, else for raw video a hot-pixel map from
-    the lights themselves; (None, None) when neither."""
+    the lights themselves; (None, None) when neither. A dark that can't be read is a warning."""
     master = hot = None
     mrec, mkind = calib.find_master(rec, calibration, cfg)
     if mrec:
-        master = calib.build_master(mrec, cal_dir, cfg["calibration"]["max_dark_frames"], prog.log)
+        try:
+            master = calib.build_master(mrec, cal_dir, cfg["calibration"]["max_dark_frames"], prog.log)
+        except Exception as e:  # noqa: BLE001
+            result["warnings"].append(f"the {mkind} could not be used: {type(e).__name__}: {e}")
+    if master is not None:
         reused["calibration"] = str(cal_dir)
         if master.shape != (src.height, src.width):
             master = None

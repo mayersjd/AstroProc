@@ -299,12 +299,25 @@ def _add_stacks(entries, ins, optics, ref, ref_cov, ref_e, ref_lum, ref_sat, ref
     return (acc.agree, acc.brightest, acc.covered, acc.den, acc.depth, acc.dominant, acc.num, skipped, used)
 
 
+def _flat_edges(img: np.ndarray, e: dict, ins: dict, settings: dict, found: dict, rep) -> None:
+    """The flat's own error along the edges taken off one stack, in place (flatedges.correct), with a log line."""
+    if not ins.get("flat_edges", True):
+        return
+    from . import flatedges
+    info = found[id(e)] = flatedges.correct(img, Path(e["dir"]), settings.get("_flat_edges"))
+    done = [f"{side} {v['percent']:+.1f} %" for side, v in info.get("edges", {}).items() if v["corrected"]]
+    if done:
+        rep.info(f"{e['night']} {e['group']}: light that the flat leaves along an edge taken away ({', '.join(done)} "
+                 f"of the sky; the same in {info['groups']} group(s) of frames with this flat)")
+
+
 def _align_one(e: dict, ref_parts: dict, ins: dict, settings: dict, shape, vign: dict, used: list, rep):
     """A stack read, its colour vignetting taken out, aligned on the reference by its stars and warped onto its
     grid: (img, cov, sat, tp, st, lum_e, res), {"again": reason} for a second try later, or a left-out row."""
     img = _render.read_float(Path(e["dir"]) / "stack_float32.tif")
     mp = _render.load_npz(Path(e["dir"]) / "maps.npz")
     cov0, sat0 = mp["coverage"].astype(np.float32), mp["saturated"].astype(np.float32)
+    _flat_edges(img, e, ins, settings, settings["_edges_found"], rep)
     if ins.get("colour_vignetting", True):
         img, vign[id(e)] = _even_colour(img, cov0, e, rep)
     tp0 = mp["throughput"].astype(np.float32) if "throughput" in mp.files else None
@@ -493,7 +506,7 @@ def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, 
             "sky_offsets_rgb": [round(o, 4) for o in offsets], "noise": noise,
             "relative_weight": None, "is_reference": e is ref_e,
             **({"aligned_by": "same night"} if res.get("note") else {}),
-            "colour_vignetting": vign.get(id(e))}
+            "colour_vignetting": vign.get(id(e)), "flat_edges": settings["_edges_found"].get(id(e))}
 
 
 def _combine(brightest, covered, den, num, used):
@@ -571,6 +584,8 @@ def integrate_optics(optics: str, entries: list[dict], out_dir: Path, settings: 
     rmaps = _render.load_npz(Path(ref_e["dir"]) / "maps.npz")
     shape = ref.shape[:2]
     ref_cov = rmaps["coverage"].astype(np.float32)
+    settings = {**settings, "_edges_found": (edges := {})}
+    _flat_edges(ref, ref_e, ins, settings, edges, rep)
     vign = {}
     if ins.get("colour_vignetting", True):
         ref, vign[id(ref_e)] = _even_colour(ref, ref_cov, ref_e, rep)
@@ -635,7 +650,9 @@ def _contribution(dominant: np.ndarray, valid: np.ndarray, path: Path, n: int) -
     return _render.write_jpeg(path, rgb, 90)
 
 
-def run_integrate(comb, out: Path, settings: dict, reporter=None) -> dict:
+def run_integrate(comb, out: Path, settings: dict, reporter=None, library: Path | None = None) -> dict:
+    """library: the photo library, whose nights' measurements of a flat's edges are used together (flatedges)."""
+    from . import flatedges
     from astrocore.events import Reporter
     rep = reporter or Reporter("deepskyproc")
     by_optics, notes = collect(comb, settings)
@@ -643,7 +660,8 @@ def run_integrate(comb, out: Path, settings: dict, reporter=None) -> dict:
         rep.info(n)
     if not by_optics:
         return {"status": "nothing", "reason": "no stacks to integrate", "notes": notes}
-    settings = {**settings, "_object_name": comb.object}
+    settings = {**settings, "_object_name": comb.object,
+                "_flat_edges": flatedges.shared_folder(library, settings) if library else None}
     results = []
     for optics, entries in sorted(by_optics.items()):
         r = integrate_optics(optics, entries, out / optics, settings, rep)
