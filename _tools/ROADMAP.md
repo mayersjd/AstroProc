@@ -71,9 +71,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   already lists the options a run used; it should also say which layer each came from, so a result can
   be reproduced. A layer could point to a finish preset (deepskyproc's `preset` command saves them); the
   **finishing view** (see *AstroProc*) is where one would be made by eye.
-- **a library overview** (#1248). Which folders have never been processed, which were
-  last processed by an older tool version (every run is stamped with its version), and a **Process what
-  is new** button that queues them. Reads the library and `_processed`; changes nothing.
 - **disk use by target** (#1252). `_processed` only grows, since runs are never
   overwritten. A view of how much space each target, tool and run takes.
 - **ask (effort S): older runs archived**, after the view above. A zip saves space only when the originals are

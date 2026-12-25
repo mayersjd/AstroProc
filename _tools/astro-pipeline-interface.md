@@ -73,6 +73,8 @@ Solar Eclipse\
   (calibration masters) is referenced by path in `session.json` under
   `reused` (e.g. `"reused": {"inventory": "<folder>", "calibration": "<folder>\\calibration"}`).
 - `--overwrite` writes into the newest folder instead.
+- Each run folder's `session.json` names the tool, its version and, in newer runs, astrocore's
+  (`"astrocore"`), so AstroProc's library overview can tell results made before a change in astrocore.
 - Each run folder keeps `stage_times.json`: how long each stage took, in order
   (`stage`, `started`, `seconds`; `total_seconds`), written after each stage by
   `astrocore.events.Reporter`. A run that carries on in the folder keeps the
