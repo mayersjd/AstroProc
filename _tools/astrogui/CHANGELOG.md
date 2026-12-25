@@ -2,6 +2,14 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.46.7
+
+- **Fix** ([#1208](https://github.com/mayersjd/AstroProc/issues/1208)): on Windows, with AstroProc inside the photo
+library, the window no longer counts the results of earlier runs as input photos. It went into them through AstroProc's
+own `Results` link, so **Same run again?** never asked there, and the free-space estimate grew with every run.
+- **Fix** ([#1209](https://github.com/mayersjd/AstroProc/issues/1209)): with AstroProc's own folder as the photo library,
+**Add photos…** no longer offers its `Results` link as a target.
+
 ## 1.46.6
 
 - The window shows a tool's text about folders as the tool writes it, now that the tools write it for every system ([#1183](https://github.com/mayersjd/AstroProc/issues/1183)).
