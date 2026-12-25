@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import shutil
 import sys
 from pathlib import Path
 
@@ -89,19 +88,22 @@ def test_a_photo_without_a_camera_name_is_decoded(library, decoded, monkeypatch)
     assert len([n for n in decoded if not n.startswith("IMG_9")]) == 24
 
 
-def test_a_cut_short_photo_is_passed_over_when_the_master_is_made(library, tmp_path):
-    """Its header reads, so the scan can't tell: the master dark is made from the others, the first file too."""
+def test_a_photo_that_cannot_be_decoded_is_passed_over_when_the_master_is_made(library, tmp_path, monkeypatch):
+    """Its header reads, so the scan can't tell: the master dark is made from the others, the first file too. (Whether
+    a file cut short decodes depends on the system's LibRaw, so the error is made here.)"""
     folder = library / "Cameras" / "Darks" / "30s"
     first = sorted(folder.iterdir())[0]
-    others = tmp_path / "others"
-    shutil.copytree(folder, others)
-    (others / first.name).unlink()
-    first.write_bytes(first.read_bytes()[:-len(first.read_bytes()) // 2])
     rec = next(c for c in _scan(library)["calibration"] if "30s" in c["relpath"])
-    assert len(rec["files"]) == 4
+    assert len(rec["files"]) == 4 and rec["files"][0] == str(first)
+    real = frames.read_mosaic
+
+    def read(p):
+        if Path(p) == first:
+            raise OSError("data cut short")
+        return real(p)
+    monkeypatch.setattr(frames, "read_mosaic", read)
     master = calib.build_master(rec, tmp_path / "cache", log=lambda *_a: None)
-    want = calib.build_master({"files": sorted(map(str, others.iterdir())), "cal_type": "dark"}, tmp_path / "cache",
-                              log=lambda *_a: None)
+    want = calib.build_master({"files": rec["files"][1:], "cal_type": "dark"}, tmp_path / "cache", log=lambda *_a: None)
     assert np.array_equal(master, want)
-    with pytest.raises(Exception, match="."):
+    with pytest.raises(OSError, match="cut short"):
         sources.RawSource([first])
