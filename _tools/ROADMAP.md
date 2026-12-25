@@ -67,10 +67,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   a target into one archive file. Nothing is ever deleted by the tools.
 - **export for posting** (#1230). A JPEG sized for sharing plus a caption written from
   the run (gear, total exposure, dates, tool versions), with the site and any place left out by default.
-- **plate-solve coordinates in every linear file** (#1226). deepskyproc's finish writes the
-  solved WCS into `linear_calibrated.fits`, so Siril, PixInsight or GraXpert open it already placed on the
-  sky. The stacks (`stack.fits`, cometproc's too), the integration (`combined.fits`) and their XISF copies
-  don't have it yet. deepskyproc already solves each stack to check its image scale, so its solution can be kept.
 - **an sRGB profile in every finished picture** (#1229), so other programs show its colours as meant. Wide-gamut
   output is an idea in the *Ideas pool*.
 - **Later, for finished features:**

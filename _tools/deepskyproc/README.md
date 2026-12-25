@@ -164,7 +164,7 @@ Each night's folder, `_processed/<target>/<date>_processed-<date and time>_v<ver
 | `contact_sheets/` | Thumbnails of every frame, by class, and `tiles.json`: where each frame is on its sheet (AstroProc shows why a frame was rejected on hover) |
 | `session_health.md` | What happened during the night, as a timeline, and how often to refocus (star size against time and temperature, charted in `session_health_focus.png`) |
 | `capture_advice.md` | What to change next time: sub length, dithering, sampling |
-| `stacks/<group>/stack_float32.tif`, `stack.fits` | Each light group's linear stack |
+| `stacks/<group>/stack_float32.tif`, `stack.fits` | Each light group's linear stack. With a plate solve, `stack.fits` (and `stack.xisf`) carry its sky coordinates, so Siril, PixInsight or GraXpert open it placed on the sky |
 | `stacks/<group>/preview.jpg` | A first look at the stack |
 | `stacks/<group>/flatness.png`, `flatness_corners.jpg` | How evenly sharp the stars are across the field, with tilt or field curvature named, and the corners, edges and centre at full size |
 | `stacks/stacks.csv` | One row per stack; set `use` to `no` to leave one out |
@@ -174,7 +174,7 @@ holds [[2](#ref-deepskyproc-cli)]:
 
 | File | What it is |
 |---|---|
-| `combined_float32.tif`, `combined.fits` | All nights combined, linear |
+| `combined_float32.tif`, `combined.fits` | All nights combined, linear. With the reference stack plate-solved, `combined.fits` (and `combined.xisf`) carry its sky coordinates |
 | `contribution.jpg` | Which night's stack dominates where |
 | `finished/natural.jpg`, `hdr.jpg`, `enhanced.jpg` | The finished pictures, and 16-bit TIFF copies. Each carries its processing history as XMP: deepskyproc's version, the look, the finish options and the night stacks behind it, by name only |
 | `finished/linear_calibrated_float32.tif`, `.fits` | Cropped, gradient removed, colour calibrated and noise reduced, still linear: start here to finish by hand |
