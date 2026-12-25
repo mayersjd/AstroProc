@@ -511,7 +511,8 @@ the frames next to it, as in the timelapse [[102](#ref-eclipseproc-render-contac
 time: the camera's, less what its clock was ahead, from the middle of the totality frames against mid-totality
 at the site. Without a site it is the camera's own [[103](#ref-eclipseproc-composite-contact_clock)]. In the test, every
 Moon is within 2 % of a tile's width of the middle, a blown-out ring that covers much of the tile is white, and
-the times are right within a second [[104](#ref-eclipseproc-contact_pictures_check)].
+the times are right within a second [[104](#ref-eclipseproc-contact_pictures_check)]. The session health report uses the
+same clock, and says how far the camera's was off.
 
 **Why.** The shortest exposures record the chromosphere without clipping it, but over most of the frame they have
 less light than noise. A scale set by the picture alone started in that noise and drew it as coloured speckle.
@@ -948,7 +949,7 @@ Taking the limb at the half-way level makes the measurement independent of the e
 101. <a id="ref-eclipseproc-render-contact_look"></a>Code: [`eclipseproc/render.py, contact_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/render.py#L894) and [`local_noise`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/render.py#L882).
 102. <a id="ref-eclipseproc-render-contact-places"></a>Code: [`eclipseproc/render.py, _contact_places`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/render.py#L929), and [`eclipseproc/contacts.py, contact_moons`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/contacts.py#L46).
 103. <a id="ref-eclipseproc-composite-contact_clock"></a>Code: [`eclipseproc/composite.py, contact_clock`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/composite.py#L804).
-104. <a id="ref-eclipseproc-contact_pictures_check"></a>Test: [`eclipseproc/tests/contact_pictures_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/contact_pictures_check.py).
+104. <a id="ref-eclipseproc-contact_pictures_check"></a>Test: [`eclipseproc/tests/contact_pictures_check.py`](https://github.com/mayersjd/AstroProc/blob/11ed8abb75c61816089e2d901897b20190fd6dc9/_tools/eclipseproc/tests/contact_pictures_check.py).
 105. <a id="ref-eclipseproc-render_check-check_contact_look"></a>Test: [`eclipseproc/tests/render_check.py, check_contact_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/render_check.py#L348).
 106. <a id="ref-eclipseproc-diamond"></a>Code: [`eclipseproc/diamond.py`](https://github.com/mayersjd/AstroProc/blob/5aa5c5692e2b06bce189dee7163e01a301762c0d/_tools/eclipseproc/eclipseproc/diamond.py), and [`eclipseproc/contacts.py, contact_look`](https://github.com/mayersjd/AstroProc/blob/5aa5c5692e2b06bce189dee7163e01a301762c0d/_tools/eclipseproc/eclipseproc/contacts.py#L151).
 107. <a id="ref-eclipseproc-diamond_check"></a>Test: [`eclipseproc/tests/diamond_check.py`](https://github.com/mayersjd/AstroProc/blob/5aa5c5692e2b06bce189dee7163e01a301762c0d/_tools/eclipseproc/tests/diamond_check.py).

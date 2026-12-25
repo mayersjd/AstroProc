@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.52.0
+
+- `health.eclipse_report` takes `clock_ahead_s`, how far the camera's clock was ahead of local time ([#1197](https://github.com/mayersjd/AstroProc/issues/1197)): the report's times are corrected by it, `session` in `session_health.json` has it as `camera_clock_ahead_s`, and `session_health.md` says whose clock the times are on.
+
+Results are unchanged without it, apart from that sentence in an eclipse's `session_health.md`.
+
 ## 1.51.0
 
 - Every finished JPEG, PNG and 16-bit TIFF picture carries an sRGB colour profile (a grey picture one with sRGB's tone curve), so other programs show its colours as meant: `render.write_jpeg` and `write_tiff16`, and `lucky.sources.imwrite` for an 8- or 16-bit picture whose name doesn't say it is linear. It is added after the picture is written, its image data unchanged; linear files carry none. The profiles (`data/sRGB.icc`, `data/sGray.icc`) are made by `dev/make_srgb_icc.py`, the same bytes every time (#1229).

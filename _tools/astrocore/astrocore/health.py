@@ -813,7 +813,8 @@ def _corona_findings(runs_: list[dict], t0: dt.datetime, clock: Clock) -> list[d
     return out
 
 
-def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "", corona: list[dict] | None = None) -> dict:
+def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "", corona: list[dict] | None = None,
+                   clock_ahead_s: float | None = None) -> dict:
     """The session health report of an eclipse session (eclipseproc's manifest.csv): cloud from the
     Sun's brightness per second of exposure in the filtered partial phases, and gaps. (No drift: the
     manifest has the bright region's centre, which moves with the phase as the crescent changes, not
@@ -821,7 +822,10 @@ def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "", corona
 
     corona: once the HDR stage has compared them, totality's exposure runs, each with its first and last frame's
     time ("start", "end"), its frames, and the corona's brightness per second of exposure in it against the other
-    runs ("level"). Without it the report says that totality wasn't looked at (#1075)."""
+    runs ("level"). Without it the report says that totality wasn't looked at (#1075).
+
+    clock_ahead_s: how far the camera's clock was ahead of local time, when that is known: the report's times are then
+    corrected, as in the tool's other outputs, and it says so. Without it they are the camera's, and it says that (#1197)."""
     out = Path(out)
     try:
         with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
@@ -833,7 +837,8 @@ def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "", corona
     if not lights:
         return report(tool, "inventory", "eclipse", title, [], [], {"frames": 0}, basis="no light frames")
     t0 = _time(lights[0]["timestamp"])
-    clock = Clock(t0)
+    began = t0 - dt.timedelta(seconds=float(clock_ahead_s or 0.0))        # t0 on the right clock, for what is shown
+    clock = Clock(began)
     t_all = np.array([(_time(r["timestamp"]) - t0).total_seconds() for r in lights])
     findings = gap_findings(t_all, clock, min_s=ECLIPSE_GAP_MIN_S)
     part = [r for r in lights if r.get("cls") in ("partial", "annular")
@@ -859,9 +864,10 @@ def eclipse_report(out: Path, tool: str = "eclipseproc", title: str = "", corona
         basis += ", and the corona's brightness in each exposure run of totality"
     elif total:
         basis += "; totality is added after the HDR stage has compared its exposures"
+    known = {} if clock_ahead_s is None else {"camera_clock_ahead_s": round(float(clock_ahead_s), 1)}
     return report(tool, "inventory", "eclipse", title, findings, [], {
-        "start": t0.isoformat(), "end": (t0 + dt.timedelta(seconds=span)).isoformat(), "duration_s": round(span, 1),
-        "frames": len(lights), "partial_frames_measured": len(part)},
+        "start": began.isoformat(), "end": (began + dt.timedelta(seconds=span)).isoformat(), "duration_s": round(span, 1),
+        "frames": len(lights), "partial_frames_measured": len(part), **known},
         basis=basis)
 
 
@@ -911,8 +917,21 @@ def _session_line(kind: str, s: dict) -> str | None:
                 f"found in {s.get('found', 0)}.")
     if kind == "eclipse" and s.get("start"):
         return (f"**Session:** {str(s['start'])[:16].replace('T', ' ')} to {str(s.get('end') or '')[11:16]} "
-                f"({duration(s.get('duration_s') or 0)}), {s.get('frames', 0)} lights.")
+                f"({duration(s.get('duration_s') or 0)}), {s.get('frames', 0)} lights. {_clock_note(s)}")
     return None
+
+
+def _clock_note(s: dict) -> str:
+    """Whose clock an eclipse report's times are on: local time, corrected for the camera's, or the camera's own."""
+    ahead = s.get("camera_clock_ahead_s")
+    if ahead is None:
+        return "Times are the camera's own."
+    sec = int(round(abs(ahead)))
+    if sec < 2:
+        return "Times are local; the camera's clock was right."
+    off = " ".join(p for p in (f"{sec // 3600} h" if sec >= 3600 else "", f"{sec % 3600 // 60} min" if sec >= 60 else "",
+                               f"{sec % 60} s" if sec % 60 else "") if p)
+    return f"Times are local, corrected for the camera's clock, which was {off} {'fast' if ahead > 0 else 'slow'}."
 
 
 def _timeline(findings: list[dict], groups: list[dict]) -> list[str]:
