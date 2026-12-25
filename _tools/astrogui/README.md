@@ -298,7 +298,7 @@ How the planner works is in [the planner's guide](../astroplan/README.md).
 Your gear, in one file every tool reads [[21](#ref-astrogui-gearlib)]:
 
 - **Cameras, Optics, Accessories, Filters and Mounts:** pick a model from the built-in list and press
-  **Add**, or **Add custom** and type the numbers in. The list holds 193 cameras, 101 telescopes and lenses, 37 accessories, 119 filters and 25 mounts, each with the page its numbers came from [[22](#ref-astrocore-gear_db)].
+  **Add**, or **Add custom** and type the numbers in. The list holds 193 cameras, 256 telescopes and lenses, 37 accessories, 119 filters and 25 mounts, each with the page its numbers came from [[22](#ref-astrocore-gear_db)].
   Type any words of a name to search it, in any order: *clip astronomik* finds *Astronomik CLS Canon EOS clip*.
   Editing a built-in entry's numbers makes them yours.
   **Duplicate** copies the selected entry so you can change its details without editing the original.
