@@ -538,6 +538,14 @@ would show something nobody recorded. In the test the bead is within 0.3° and 1
 from it within 2 % of the natural look [[107](#ref-eclipseproc-diamond_check)]; through the whole HDR stage the bead is within 3 %
 of the Moon's radius [[108](#ref-eclipseproc-hdr_check-diamond)].
 
+**The strip the Moon leaves open.** At a contact the Moon stands to one side of its place at mid-totality, and uncovers a
+few pixels of corona that only the first or last exposures saw. Inward from where their noise passes 5 % of the
+corona's brightness, as at the black disk's edge above, the strip is drawn from the corona just outside. What is 1.6 to 2.2 times brighter than
+that corona is kept as photographed: it is a prominence [[106](#ref-eclipseproc-diamond)]. **Why.** When those exposures are the shortest,
+the strip was drawn as coloured specks. Averaging it would leave blotches, because there are only a handful of pixels
+between the noise and the Moon. In the test, a strip whose noise grows to 70 % of the corona keeps the
+corona's colour within 10 %, and a prominence in it stays red [[107](#ref-eclipseproc-diamond_check)].
+
 ### The earthshine Moon
 
 The Moon is stacked from the longest exposures, aligned on the Moon itself, with the same saturation
@@ -942,8 +950,8 @@ Taking the limb at the half-way level makes the measurement independent of the e
 103. <a id="ref-eclipseproc-composite-contact_clock"></a>Code: [`eclipseproc/composite.py, contact_clock`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/composite.py#L804).
 104. <a id="ref-eclipseproc-contact_pictures_check"></a>Test: [`eclipseproc/tests/contact_pictures_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/contact_pictures_check.py).
 105. <a id="ref-eclipseproc-render_check-check_contact_look"></a>Test: [`eclipseproc/tests/render_check.py, check_contact_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/render_check.py#L348).
-106. <a id="ref-eclipseproc-diamond"></a>Code: [`eclipseproc/diamond.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/diamond.py), and [`eclipseproc/contacts.py, contact_look`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/contacts.py#L116).
-107. <a id="ref-eclipseproc-diamond_check"></a>Test: [`eclipseproc/tests/diamond_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/diamond_check.py).
+106. <a id="ref-eclipseproc-diamond"></a>Code: [`eclipseproc/diamond.py`](https://github.com/mayersjd/AstroProc/blob/5aa5c5692e2b06bce189dee7163e01a301762c0d/_tools/eclipseproc/eclipseproc/diamond.py), and [`eclipseproc/contacts.py, contact_look`](https://github.com/mayersjd/AstroProc/blob/5aa5c5692e2b06bce189dee7163e01a301762c0d/_tools/eclipseproc/eclipseproc/contacts.py#L151).
+107. <a id="ref-eclipseproc-diamond_check"></a>Test: [`eclipseproc/tests/diamond_check.py`](https://github.com/mayersjd/AstroProc/blob/5aa5c5692e2b06bce189dee7163e01a301762c0d/_tools/eclipseproc/tests/diamond_check.py).
 108. <a id="ref-eclipseproc-hdr_check-diamond"></a>Test: [`eclipseproc/tests/hdr_check.py, _diamond_rings`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/tests/hdr_check.py#L215).
 109. <a id="ref-eclipseproc-render-earthshine_layer"></a>Code: [`eclipseproc/render.py, earthshine_layer`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/render.py#L771).
 110. <a id="ref-moon-kit"></a>NASA's Scientific Visualization Studio, [*CGI Moon Kit*](https://svs.gsfc.nasa.gov/4720): the Moon's colour map, from the LRO LROC WAC mosaic (NASA/GSFC/Arizona State University). Credited in [`DATA-CREDITS.md`](../../DATA-CREDITS.md).
