@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.48.6
+
+- **The scan no longer decodes every raw calibration photo** ([#1188](https://github.com/mayersjd/AstroProc/issues/1188)):
+planetproc, solarproc and lunarproc decode one of each camera and frame size, and read only the headers of the others.
+With many raw darks and flats in the library, the scan takes seconds again, not minutes. A raw photo whose data can't be
+read is now passed over when its master is made, not in the scan. Results are unchanged.
+
 ## 1.48.5
 
 - **Results change:** a SER video with no frame times, no settings file and no time in its name now starts at the date in its own header, where it had no time at all (#1161). planetproc then knows the planet's position and size and can derotate it, and solarproc and lunarproc can turn the picture north up. Run such captures again from the scan.
