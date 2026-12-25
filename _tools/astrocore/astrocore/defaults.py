@@ -140,7 +140,8 @@ DEFAULTS: dict = {
         "jpeg_quality": 95,
         "across_optics": "off",       # a target taken through more than one optics: "off" (a result per optics),
                                       # "align" (also line each up on the widest field and match its brightness:
-                                      # all_optics/report.json, no new picture)
+                                      # all_optics/report.json, no new picture), "one_scale" (also one picture
+                                      # from every optics at the widest field's image scale, in all_optics)
     },
     "finish": {
         "engine": "auto",             # "auto" (GraXpert when installed, else built in), "builtin", "graxpert"
