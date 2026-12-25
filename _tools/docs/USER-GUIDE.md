@@ -68,7 +68,7 @@ and the optics added.
 one is, a line at the bottom of the window says so, with **What's new** and **How to update**
 (`INSTALL.md`); **Skip this version** hides it until the next one. Nothing about your computer or your
 photos is sent, and **New versions** in **File ▸ AstroProc settings…** turns the check off
-[@astrogui-updatecheck].
+[[5](#ref-astrogui-updatecheck)].
 
 **What an update changed.** Because the sample never changes, it shows what a new version does
 differently before your own nights meet it. Run the sample once before you update, then once after
@@ -138,7 +138,7 @@ such as which way up the Moon is turned or how hard planetproc sharpens, is on t
 you can keep it in a profile.
 
 A run goes through the tool's **stages** one after another (for deep-sky: inventory, calibrate, stack,
-integrate, finish [[5](#ref-deepskyproc-cli-stages)]). The progress bar shows each one, with the tool's
+integrate, finish [[6](#ref-deepskyproc-cli-stages)]). The progress bar shows each one, with the tool's
 latest line beside **Full log**, which opens the whole log (**Ctrl+L**).
 
 At a **review point** the run pauses, so you can look at what the tool found before it carries on.
@@ -202,7 +202,7 @@ anywhere: it doesn't need to be in your photo library.
    choose all its photos at once. You can also type the paths, separated by `;`.
 3. Press **Run now**.
 
-The results go into a new folder next to the file, such as `planetproc_jupiter_0300_processed-<date and time>_v<version>`. Since the file may not be in your photo library, they don't go into `_processed` [[6](#ref-astrocore-disccli-base)].
+The results go into a new folder next to the file, such as `planetproc_jupiter_0300_processed-<date and time>_v<version>`. Since the file may not be in your photo library, they don't go into `_processed` [[7](#ref-astrocore-disccli-base)].
 
 ## 6. Find and read the results
 
@@ -230,7 +230,7 @@ _processed/
   C2020 F3 NEOWISE/2020-07-18_processed-20261210-1133_v0.25.11/
 ```
 
-An eclipse's results go under `Solar Eclipse` or `Lunar Eclipse`, whatever its own folder is called [[7](#ref-eclipseproc-sessions-base-2)].
+An eclipse's results go under `Solar Eclipse` or `Lunar Eclipse`, whatever its own folder is called [[8](#ref-eclipseproc-sessions-base-2)].
 
 The pictures to look at first:
 
@@ -270,7 +270,7 @@ cover picture. Double-click a night to show that run.
 ### The reports
 
 Each run also writes short reports in plain words, beside its results and in the log. They only
-report: they never change a picture [[8](#ref-astrocore-health-2)].
+report: they never change a picture [[9](#ref-astrocore-health-2)].
 
 | Report | What it tells you |
 |---|---|
@@ -322,7 +322,8 @@ Moving with **Tab** shows an outline around the control that has the keyboard fo
 2. <a id="ref-astrogui-tour-2"></a>The tour's last step: code, [`astrogui/core/tour.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/core/tour.py#L92-L97) and [`astrogui/ui/main_window.py`, `run_sample`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/ui/main_window.py#L1199-L1202); test, [`astrogui/tests/tour_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/tour_check.py#L1).
 3. <a id="ref-sample_data-sample_comet"></a>The comet's track from JPL Horizons and its stars from Gaia DR3: [`sample_data/sample_comet.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/sample_comet.py#L8-L9); the sources are credited in [`DATA-CREDITS.md`](../../DATA-CREDITS.md).
 4. <a id="ref-sample_data-sample_eclipse"></a>The sample eclipse: [`sample_data/sample_eclipse.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/sample_data/sample_eclipse.py#L1). The path of totality of 12 August 2026 passes over western Iceland, Reykjavík included: NASA Scientific Visualization Studio, [*Animations of the August 12, 2026, Total Solar Eclipse*](https://svs.gsfc.nasa.gov/5656).
-5. <a id="ref-deepskyproc-cli-stages"></a>[`deepskyproc/cli.py`, `STAGES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L47).
-6. <a id="ref-astrocore-disccli-base"></a>Code, [`astrocore/lucky/disccli.py`, `cmd_file`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/disccli.py#L416); test of the `file` command, [`planetproc/tests/test_sample_jupiter.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_sample_jupiter.py#L45).
-7. <a id="ref-eclipseproc-sessions-base-2"></a>[`eclipseproc/sessions.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
-8. <a id="ref-astrocore-health-2"></a>The reports: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/health.py#L1) (tests: [`test_health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_health.py#L56)), [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L1) ([`test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L24)), [`astrocore/history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/history.py#L1) ([`test_history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_history.py)), [`astrocore/trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/trails.py#L1) ([`test_trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_trails.py)), and the calibration check's pictures in [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L53-L55) ([`test_calcheck.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_calcheck.py)).
+5. <a id="ref-astrogui-updatecheck"></a>Code: [`astrogui/core/updatecheck.py, notice`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L84), [`shown`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L107) and [`ui/main_window.py, _check_for_update`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/ui/main_window.py#L805). Test: [`astrogui/tests/updatecheck_check.py`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/tests/updatecheck_check.py#L80), with a stand-in server, never GitHub.
+6. <a id="ref-deepskyproc-cli-stages"></a>[`deepskyproc/cli.py`, `STAGES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/deepskyproc/deepskyproc/cli.py#L47).
+7. <a id="ref-astrocore-disccli-base"></a>Code, [`astrocore/lucky/disccli.py`, `cmd_file`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/disccli.py#L416); test of the `file` command, [`planetproc/tests/test_sample_jupiter.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_sample_jupiter.py#L45).
+8. <a id="ref-eclipseproc-sessions-base-2"></a>[`eclipseproc/sessions.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/eclipseproc/eclipseproc/sessions.py#L388).
+9. <a id="ref-astrocore-health-2"></a>The reports: [`astrocore/health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/health.py#L1) (tests: [`test_health.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_health.py#L56)), [`astrocore/advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L1) ([`test_advisor.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L24)), [`astrocore/history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/history.py#L1) ([`test_history.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_history.py)), [`astrocore/trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/trails.py#L1) ([`test_trails.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_trails.py)), and the calibration check's pictures in [`astrocore/stack.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/stack.py#L53-L55) ([`test_calcheck.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_calcheck.py)).
