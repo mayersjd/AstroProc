@@ -344,7 +344,10 @@ captures only so far.
 - **ask (effort L): the finishing view, further.** After the first version: noise and star controls, more edits
   (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
   planets. **ask:** the order.
-- **an uninstaller** (#1264) that never touches photos or results, and a page that says how to remove AstroProc.
+- **a folder for each system's scripts** (#1275): setup moves into `Windows`, `macOS` and `Linux`, and a download
+  carries only its own.
+- **an uninstaller** (#1264), in those folders, that never touches photos or results, and a page that says how to
+  remove AstroProc.
 - **a red night mode** (#1253) for the window, for using the Planner at the telescope.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; a light theme; a
