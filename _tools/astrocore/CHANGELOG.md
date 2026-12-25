@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.48.7
+
+- **Searches of the photo library leave AstroProc's `Results` link alone** ([#1189](https://github.com/mayersjd/AstroProc/issues/1189)). On Windows, with AstroProc inside the
+photo library, they went through it and read the results of earlier runs as photos, more after every run. New module
+`folders`: `walk()` for `os.walk`, and `is_results_link()`. planetproc, solarproc and lunarproc have it through their
+scan. Results are unchanged.
+
 ## 1.48.6
 
 - **The scan no longer decodes every raw calibration photo** ([#1188](https://github.com/mayersjd/AstroProc/issues/1188)):

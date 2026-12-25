@@ -35,9 +35,10 @@ import csv
 import datetime as dt
 import fnmatch
 import json
-import os
 import re
 from pathlib import Path
+
+from ..folders import walk
 
 PROCESSED_NAME = re.compile(r"(_pipp|_lapl\d|_ap\d+|_conv|_RS\d|drizzle|_stack|_final|_processed)", re.I)
 RANK = {".ser": 0, ".mp4": 1, ".mov": 1, ".m4v": 1, ".mkv": 2, ".avi": 3, ".wmv": 4}
@@ -61,7 +62,7 @@ def _skip_dir(name: str, globs) -> bool:
 
 
 def _walk(root: Path, skip_globs):
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in walk(root):
         dirnames[:] = sorted(d for d in dirnames if not _skip_dir(d, skip_globs))
         yield Path(dirpath), sorted(filenames)
 
