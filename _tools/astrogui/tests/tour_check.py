@@ -272,7 +272,7 @@ for _ in range(8):
     QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Tab)
     seen.append(QApplication.focusWidget())
 check(all(f in card_buttons for f in seen) and len(set(seen)) >= 2,
-      f"Tab goes round the card's buttons only ({[getattr(f, 'text', lambda: f)() for f in seen][:4]})")
+      f"Tab goes round the card's buttons only ({[w.text() if hasattr(w, 'text') else w for w in seen][:4]})")
 for _ in range(5):
     QTest.keyClick(QApplication.focusWidget() or t, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
 check(QApplication.focusWidget() in card_buttons, "and so does Shift+Tab")

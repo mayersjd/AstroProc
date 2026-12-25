@@ -182,7 +182,7 @@ err = w.run_panel.error_lab.text()
 check(w.run_panel.error_box.isVisibleTo(w.run_panel) and "can't run yet" in err and "What to do" in err,
       "the Run tab says the tool can't run, and what to do")
 # while the tools are being set up, the Run tab says so calmly, with nothing to click that is greyed (#1271)
-from astrogui.core.jobs import SETUP_ALL, Job  # noqa: E402
+from astrogui.core.jobs import SETUP_ALL  # noqa: E402
 needs = w.run_panel._needs_setup()
 setting_up = Job(tool=SETUP_ALL, command=SETUP_ALL, root=str(w.tools_dir))
 setting_up.status = "running"
