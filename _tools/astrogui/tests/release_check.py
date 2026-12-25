@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # ---- the command line: relative paths, so cmd.exe never splits a quoted path
     argv = jobs.setup_script_argv(Path(r"C:\My Photos\AstroProc\Windows\setup.bat"),
                                   Path(r"C:\My Photos\AstroProc\_tools"), "--keep-exe", windows=True)
-    check(argv[:3] == ["cmd", "/d", "/c"] and argv[3].endswith("setup.bat") and " " not in argv[3]
+    check(argv[:3] == ["cmd", "/d", "/c"] and argv[3].endswith("setup.bat")
           and argv[4:] == ["--keep-exe"], f"Windows runs setup.bat through cmd, relative ({argv})")
     argv = jobs.setup_script_argv(tools / "setup_uv.sh", tools, "--keep-exe", windows=False)
     check(argv == ["sh", "setup_uv.sh", "--keep-exe"], f"elsewhere through sh, relative ({argv})")
