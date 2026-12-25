@@ -33,7 +33,7 @@ object and date:
   _plans\_eclipses\                eclipses ahead and eclipse shooting plans (astroplan)
   _calibration\                  shared calibration caches (planetproc);
                                  optics_history.csv (a row per deep-sky or comet session, astrocore.history)
-                                 _calibration\deepskyproc\ (library masters, EXIF cache, Gaia cache; astrocore keeps this name, used by both tools)
+                                 _calibration\deepskyproc\ (library masters, what each flat leaves along the edges, EXIF cache, Gaia cache; astrocore keeps this name, used by both tools)
                                  _calibration\cometproc\ (EXIF cache, JPL Horizons and Gaia answers)
                                  _calibration\astroplan\ (Horizons answers; orbits\ = JPL comet and asteroid lists)
   catalog.csv/json, index.html   planetproc's catalogue and gallery
