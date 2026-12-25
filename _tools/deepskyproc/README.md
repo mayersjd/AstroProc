@@ -183,6 +183,19 @@ holds [[2](#ref-deepskyproc-cli)]:
 
 The stack and combined previews are only a first look; the `finished` pictures are the result.
 
+**A target taken through more than one optics,** such as a short lens and a telescope, gives one combined
+folder per optics. The setting `integrate.across_optics` can also bring them together, in a folder of its own,
+`all_optics`, which finish takes like any other:
+
+| Setting | What it makes | When to use it |
+|---|---|---|
+| `"off"` (the default) | One result per optics, as always | When the fields are separate pictures |
+| `"align"` | Only `all_optics/report.json`: where each field sits on the widest one, and how bright it is | To check that the fields line up, before choosing |
+| `"one_scale"` | One picture at the widest field's image scale, with every field's sky in it | When the fields overlap and the wide view is the picture: the narrow field's depth lowers the noise where it covers |
+
+The picture made is matched in brightness and background to the widest field, and each field fades in from
+its edge, so no step shows where one ends [[@deepskyproc-across-combine]].
+
 **Every run writes a new folder,** stamped with its date, time and version, and earlier results are
 never overwritten [[26](#ref-deepskyproc-synthetic_check-29)]. A run that starts at a later stage (`--from stack`) reuses the earlier
 stages, including your hand edits. `--overwrite` writes into the newest folder instead.
@@ -424,7 +437,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `integrate.edge_feather_px` | `null` | Each stack's weight fades in over this distance from the edge of its field (None = 8% of the width) |
 | `integrate.outputs` | `{"tiff16": true, "float32": true, "fits": true, "xisf": false}` | The preview JPEGs are always written; xisf: the linear integration for PixInsight too (combined.xisf) |
 | `integrate.jpeg_quality` | `95` | JPEG quality of the integration's preview pictures (1-100) |
-| `integrate.across_optics` | `"off"` | A target taken through more than one optics: "off" (a result per optics), "align" (also line each up on the widest field and match its brightness: all_optics/report.json, no new picture). Choices: `"off"`, `"align"`. |
+| `integrate.across_optics` | `"off"` | A target taken through more than one optics: "off" (a result per optics), "align" (also line each up on the widest field and match its brightness: all_optics/report.json, no new picture), "one_scale" (also one picture from every optics at the widest field's image scale, in all_optics). Choices: `"off"`, `"align"`, `"one_scale"`. |
 
 **`finish`**
 

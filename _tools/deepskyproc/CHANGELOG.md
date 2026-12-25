@@ -3,6 +3,12 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.23.0
+
+- `integrate.across_optics` gains `"one_scale"`: a target taken through more than one optics also gets one picture from every field, at the widest field's image scale, in `all_optics`, which finish takes like any other optics. Each field's brightness is matched on whole stars and its background on the widest field's, the large scales and the fine detail are each combined by inverse-variance weight (a field blown up from coarser pixels gives no fine detail), and each field fades in from its edge. The default, `"off"`, is unchanged (part of #1227).
+
+Results are unchanged unless `integrate.across_optics` is set to `"one_scale"`.
+
 ## 1.22.0
 
 - New setting `integrate.across_optics` (default `"off"`). With `"align"`, a target taken through more than one optics has each optics' integration lined up on the one with the widest field, by their plate solves or by their stars at one image scale (also mirrored), and its brightness matched on whole stars, per colour; the figures go to `all_optics/report.json`, and a warning says when the stars' colours differ (another filter). No picture is made from it yet (part of #1227).

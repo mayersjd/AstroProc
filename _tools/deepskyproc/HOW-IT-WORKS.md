@@ -444,8 +444,7 @@ exposures by hand with masks, needs a person's judgement for each target.
 
 A target taken through more than one optics, such as a short lens and a telescope, ends as one result per
 optics. With `integrate.across_optics` set to `align`, each is then lined up on the one with the widest field,
-the base, and the figures go to `all_optics/report.json`; no picture is made from them yet
-[[76](#ref-deepskyproc-across)]:
+the base, and the figures go to `all_optics/report.json` [[76](#ref-deepskyproc-across)]:
 
 1. **Image scale** from each integration's reference stack: its plate solve, or else the scale its gear and
    EXIF give.
@@ -469,6 +468,37 @@ and by the plate solves, and its brightness ratio is found within 5 % [[78](#ref
 shows stars far too faint for the lens; cutting both lists to equal density keeps only the ones both can
 see, and scaling to one image scale makes the triangles alike in size as well as shape. Comparing whole
 stars rather than peaks is what makes two optics with very different star sizes comparable.
+
+**One picture at one scale.** With `one_scale`, a picture is made from every field as well, in `all_optics`,
+written as an optics' integration is, so finish takes it like any other [[@deepskyproc-across-combine]]:
+
+1. **The grid** is the base's image scale, wide enough for every field.
+2. **Each field** is resampled onto it with its mapping. A field drawn smaller is blurred first, by a Gaussian
+   of 0.5 √(1/s² − 1) of its own pixels for s of the picture's pixels per its own, so that its finest detail
+   doesn't alias. Its brightness is multiplied by the pixel's ratio found above.
+3. **Its background** is matched on the base's: a plane fitted, per colour, to the medians of blocks of their
+   difference where both have data, leaving out the light within 2 px of anything twice the noise above its
+   block's median, and clipped at 3σ. Another sky, or a gradient across the narrow field, is taken out.
+4. **Two bands.** Each field is split by a Gaussian blur into large scales and fine detail. The large scales
+   are every field's mean weighted by the inverse of its noise variance there [[@taylor1997]], so the overlap
+   is no noisier than the better field. The fine detail is weighted the same way among the fields drawn at
+   their own pixel size or smaller, since a field blown up from coarser pixels has no fine detail of its own.
+   Each field's noise in each band is measured by drawing white noise through the same resampling and blur,
+   scaled by the field's own noise, which is read from its light's spread around a 5 px median. A star or a
+   nebula would add to a noise measured in the picture itself.
+5. **Each field fades in** from its edge over 5 % of its smaller side, at least 8 px, so no step shows where
+   one ends.
+
+In the test, the telescope's field above, made deep or shallow and given another sky with a gradient across
+it, lands on the lens's picture with its stars where the lens shows them, as bright within 5 %. The sky
+inside its edge matches the sky outside within half the noise, and the noise where it covers is no more than
+the better field's [[@deepskyproc-unit_check-one_scale]].
+
+**Why.** Weighting by inverse variance is the least-noise way to average measurements of the same thing, and
+splitting by scale keeps it from blurring: a lens and a telescope measure the same large-scale light, but only
+the finer one has the small-scale detail. Matching the background on blocks' medians rather than on the
+pictures' means keeps the stars, which the two optics draw at different sizes, from looking like a sky
+difference.
 
 ## Finishing
 

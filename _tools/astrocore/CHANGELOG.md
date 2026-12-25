@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.50.1
+
+- The note on `integrate.across_optics` names its new choice, `"one_scale"`, used by deepskyproc (part of #1227).
+
+Results are unchanged.
+
 ## 1.50.0
 
 - Every finished JPEG, PNG and 16-bit TIFF picture carries an sRGB colour profile (a grey picture one with sRGB's tone curve), so other programs show its colours as meant: `render.write_jpeg` and `write_tiff16`, and `lucky.sources.imwrite` for an 8- or 16-bit picture whose name doesn't say it is linear. It is added after the picture is written, its image data unchanged; linear files carry none. The profiles (`data/sRGB.icc`, `data/sGray.icc`) are made by `dev/make_srgb_icc.py`, the same bytes every time (#1229).
