@@ -5,9 +5,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import json
-import os
 import re
-import time
 
 import numpy as np
 import pytest
@@ -32,18 +30,6 @@ def _t(day, clock):
 
 def _track(target, **more):
     return Track(*target, LAT, LON, "UTC", **more)
-
-
-@pytest.fixture
-def new_york_computer(monkeypatch):
-    """A computer whose own zone is New York's, where the system lets a program set it (not Windows)."""
-    if not hasattr(time, "tzset"):
-        pytest.skip("this system has no time.tzset")
-    monkeypatch.setenv("TZ", "America/New_York")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
 
 
 # ---------------------------------------------------------------------------- the heights
@@ -275,13 +261,12 @@ def test_the_shared_site_file_and_its_name(tmp_path, monkeypatch):
     assert targetheight.of_run(out, "M57").site_name == SITE["name"]
 
 
-def test_history_reads_a_fixed_zone(tmp_path, new_york_computer):
-    """#1352: a site's zone written as UTC+0 was taken for the computer's."""
-    assert os.environ["TZ"] == "America/New_York"
-    out = _night(tmp_path, M42, "2026-01-10", "20:00", 0.1)
-    for zone in ("UTC", "UTC+0", "Europe/London"):
+def test_history_reads_a_fixed_zone(tmp_path):
+    """#1352: a site's zone written as UTC-5 was taken for the computer's, so every fixed zone gave the same height."""
+    out, tr = _night(tmp_path, M42, "2026-01-10", "20:00", 0.1), _track(M42)
+    for zone, hours in (("UTC", 0), ("UTC+0", 0), ("Europe/London", 0), ("UTC-2", 2), ("UTC+1:30", -1.5)):
         r = history.night_rows(out, "deepskyproc", "1.0.0", "M42", "2026-01-10", {**SITE, "timezone": zone})[0]
-        assert r["altitude_deg"] == pytest.approx(26.5, abs=0.5), zone
+        assert r["altitude_deg"] == pytest.approx(tr.altitude(_t("2026-01-10", "20:03") + dt.timedelta(hours=hours)), abs=0.1), zone
 
 
 def test_history_reads_fits_times_as_utc(tmp_path):
