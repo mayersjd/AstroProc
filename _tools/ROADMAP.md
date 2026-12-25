@@ -67,8 +67,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   a target into one archive file. Nothing is ever deleted by the tools.
 - **export for posting** (#1230). A JPEG sized for sharing plus a caption written from
   the run (gear, total exposure, dates, tool versions), with the site and any place left out by default.
-- **an sRGB profile in every finished picture** (#1229), so other programs show its colours as meant. Wide-gamut
-  output is an idea in the *Ideas pool*.
 - **Later, for finished features:**
   - Optics history: rows for the lucky-imaging tools (the stack's measured blur and seeing per capture)
     and eclipseproc; the session health findings and the capture advice in each row; the drift's
