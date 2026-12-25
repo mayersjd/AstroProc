@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.55.0
+
+- The settings gain `integrate.brightness_by_colour` (default on), used by deepskyproc. `stars.matched_flux` gives the
+fluxes of the same stars in two pictures. Results are unchanged.
+
 ## 1.54.0
 
 - The built-in gear list is more than twice as long, and each entry names the page that shows its numbers:

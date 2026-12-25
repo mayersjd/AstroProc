@@ -411,7 +411,9 @@ All nights' stacks of a target and optics, with `use` set to `yes`, are combined
    is followed as it is within a night. A warning says when the stars of part of the field are still more than
    1.5 px off. In the test, stars near the edges of two combined nights stay round [[70](#ref-deepskyproc-integrate-bend)].
 2. **Brightness** scaled by star fluxes in matched apertures, and by the scale squared. The test checks
-   the scale against the exposure ratio [[69](#ref-deepskyproc-synthetic_check-15)].
+   the scale against the exposure ratio [[69](#ref-deepskyproc-synthetic_check-15)]. A night shot through more air or haze is redder as
+   well as dimmer, so each colour gets a factor of its own when the stars show it clearly
+   (`integrate.brightness_by_colour`, below).
 3. **Sky** difference to the reference removed: its brightness as a smooth surface, its colour only as
    a gentle quadratic (`integrate.colour_match`) [[68](#ref-deepskyproc-integrate)].
 4. **Weighted** by one over the noise squared, the coverage, and the square of the light the optics
@@ -420,6 +422,31 @@ All nights' stacks of a target and optics, with `use` set to `yes`, are combined
    frames that saturated there, so shorter exposures take over [[71](#ref-deepskyproc-integrate-w)]. In the test, a nebula core
    saturates the long exposures; the combined core must match the true brightness profile within 10 %
    [[72](#ref-deepskyproc-synthetic_check-16)].
+
+**Nights of another colour** (`integrate.brightness_by_colour`). Air takes more blue than red from starlight: at La
+Silla 0.17 magnitudes for each air mass at 460 nm and 0.08 at 620 nm [@eso-extinction]; typically 0.25 in B and 0.10
+in R [@massey-atmosphere]. With one factor, a low night's redder colour goes into the combined picture. So up to 150 stars that both nights show, unsaturated in
+both, are measured in red, green and blue. Each star is compared with itself, so its own colour and brightness cancel, and the median and
+its error follow [@deepskyproc-nightcolour]. What happens then depends on the difference:
+
+- **under 1 %, or under four times its error in every colour:** one factor for all, as without the setting;
+- **as air and haze change light,** green between red and blue, and blue against red at most 0.38 magnitudes: a factor
+  for each colour. That much is about 2.5 air masses more at 0.15 magnitudes each;
+- **anything else,** a filter on one of the nights above all: one factor, and a warning. A light-pollution filter
+  keeps nearly all of a nebula's lines but only part of the starlight, so factors that suit the stars would tint the
+  nebula.
+
+In the test, a night through about one more air mass leaves 1.9 % of false colour in the combined stars with one factor, and
+under 0.2 % with three. Nights without a difference combine exactly as before, and three filters' changes aren't
+taken for air [@deepskyproc-unit_check-nightcolour].
+
+The combined picture has the colour of the reference night, the one with the most exposure, whatever that was: the
+finish sets the overall balance on the stars. A colour that is raised gets noisier, and the stack's weight follows,
+because its noise is measured after the scaling.
+
+**Why.** The alternative is to calibrate each night's colours against a star catalogue before combining. That needs
+a plate solve and a catalogue for each night, and gives the same colours after the finish's balance. Working
+out the change from the target's height would need the site, the clock and the haze. The stars have it all in them.
 
 Each stack's colour change from the centre to the edge is measured on its sky and divided out first
 (`integrate.colour_vignetting`) [[73](#ref-deepskyproc-integrate-colour_vignetting)]. The

@@ -9,7 +9,9 @@ night's newest run folder) and, separately for each optics ("200mm",
    telescope with and without a focal reducer still line up; the reference's
    pixel grid is kept).
 3. Photometry: brightness scaled to the reference with the median flux ratio
-   of stars unsaturated in both (exposure, ISO, sky transparency all at once).
+   of stars unsaturated in both (exposure, ISO, sky transparency all at once),
+   and in each colour apart when the stars are clearly redder or bluer, as
+   through more air or haze (nightcolour).
 4. Sky: each stack's difference to the reference is fitted with a smooth
    surface (integrate.gradient_match: "smooth", or "plane", "quadratic",
    "offset") and removed, so nights under different light pollution, and with
@@ -50,6 +52,8 @@ from astrocore.events import clean, write_json
 from astrocore.sessions import newest_stacks
 from astrocore.stack import full_xy, to_full_res, warp, warp_mask
 from astrocore.values import to_float as _to_float
+
+from . import nightcolour
 
 
 _f = _to_float          # a number, or the default (nan) if it can't be read: astrocore.values
@@ -338,6 +342,8 @@ def _align_one(e: dict, ref_parts: dict, ins: dict, settings: dict, shape, vign:
     m_full, maps = to_full_res(res["m"]), None
     if settings["stack"].get("distortion", "auto") != "off":
         res, m_full, maps = _bend(e, res, m_full, st, ref_st, img.shape, shape, rep)
+    if ins.get("brightness_by_colour", True):
+        res = {**res, "colour": nightcolour.measure(img, st, ref_parts["img"], ref_st, res["pairs"], float(res["scale"]))}
     img = warp(img, m_full, shape, settings["stack"]["interpolation"], maps)
     cov = warp_mask(cov0, m_full, shape, maps)
     del cov0
@@ -379,6 +385,22 @@ def _brightness(e: dict, ref_e: dict, lum_e, st, ref_parts: dict, res: dict) -> 
     # whose pixels cover scale^2 more sky (e.g. with a focal reducer) has scale^2 brighter
     # pixels for the same sky, and warping resamples without changing them.
     return flux_ratio / float(res["scale"]) ** 2, flux_ratio
+
+
+def _colour_factors(e: dict, res: dict, rep) -> dict:
+    """What each colour needs on top of the stack's brightness factor (None: nothing), with a line in the log for a
+    night far off in colour, and the record for the report."""
+    m = res.get("colour")
+    if m is None:
+        return {"factors": None, "record": None}
+    j = nightcolour.judge(m)
+    said = nightcolour.in_words(m, j, f"{e['night']} {e['group']}")
+    if said:
+        (rep.warning if said[0] == "warning" else rep.info)(said[1])
+    record = {"verdict": j["verdict"], "stars": m["stars"]}
+    if "rgb" in m:
+        record.update({k: [round(v, 5) for v in m[k]] for k in ("rgb", "error")})
+    return {"factors": j["factors"], "record": record}
 
 
 def _match_sky(x, ref, both, shape: tuple, ins: dict) -> list[float] | None:
@@ -453,6 +475,7 @@ def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, 
     else:
         k, flux_ratio = _brightness(e, ref_e, lum_e, st, ref_parts, res)
         del lum_e
+    colour = _colour_factors(e, res, rep)
     expected = (ref_e["exposure_s"] * ref_e["iso"]) / max(e["exposure_s"] * e["iso"], 1e-9)
     # brightness to the reference's: the stack's own copy is scaled in place; the reference (k = 1) is
     # used as it is, since the other stacks are compared with it
@@ -460,7 +483,7 @@ def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, 
         x = img
     else:
         x = img
-        x *= np.float32(k)
+        x *= np.float32(k) if colour["factors"] is None else np.array([k * f for f in colour["factors"]], np.float32)
     del img
     valid_e = (cov > 0.5) & (sat < 0.01)
     # sky difference to the reference: offset/plane/quadratic per colour
@@ -502,6 +525,8 @@ def _add_one(e, ref_e, ref_parts, ins, settings, shape, vign, used, acc: _Sums, 
             "worst_zone_px": round(float(res.get("zone_px", 0.0)), 3), "distortion_px": (res.get("lens") or {}).get("max_px", 0.0),
             "scale": round(float(res["scale"]), 5), "rotation_deg": round(float(res["rotation"]), 3),
             "brightness_factor": round(k, 5), "star_flux_ratio": round(flux_ratio, 5),
+            **({"brightness_factor_rgb": [round(k * f, 5) for f in colour["factors"]]} if colour["factors"] else {}),
+            **({"star_colour": colour["record"]} if colour["record"] else {}),
             "expected_from_exposure_iso": round(expected, 5),
             "sky_offsets_rgb": [round(o, 4) for o in offsets], "noise": noise,
             "relative_weight": None, "is_reference": e is ref_e,

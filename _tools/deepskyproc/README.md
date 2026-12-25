@@ -441,6 +441,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `integrate.min_star_matches` | `8` | Matched stars to align a stack to the reference |
 | `integrate.gradient_match` | `"smooth"` | Matching each stack's sky brightness to the reference: "smooth" surface, "quadratic", "plane", "offset". Choices: `"smooth"`, `"quadratic"`, `"plane"`, `"offset"`. |
 | `integrate.colour_match` | `"quadratic"` | Matching each stack's sky colour to the reference (same choices; "smooth" would copy the reference night's large colour blotches onto every stack). Choices: `"quadratic"`, `"smooth"`, `"plane"`, `"offset"`. |
+| `integrate.brightness_by_colour` | `true` | Match each stack's brightness to the reference in red, green and blue apart, when its stars are clearly redder or bluer: a target lower in the sky, or haze |
 | `integrate.colour_vignetting` | `true` | Even out each stack's colour from the middle of the field to its edge (a flat that doesn't quite match leaves pink or blue corners) |
 | `integrate.flat_edges` | `true` | Take away the light that a flat which is a little off leaves along an edge of the frame. Told from faint nebula by whether it stays put on the sensor or moves with the stars, in all the nights that used the flat; in doubt it stays |
 | `integrate.saturation_feather_px` | `6` | Soft hand-over where a long exposure saturates (HDR) |

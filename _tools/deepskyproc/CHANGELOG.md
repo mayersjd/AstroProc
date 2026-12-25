@@ -3,6 +3,14 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.26.0
+
+- Integrate matches a night's brightness in red, green and blue apart when its stars are clearly redder or bluer than the
+reference night's, as with a target lower in the sky or behind haze. When the difference looks like a filter instead,
+it says so and keeps one factor. `report.json` has the factors as `brightness_factor_rgb`, and what was measured as
+`star_colour`. `integrate.brightness_by_colour: false` turns it off. **Results change:** combined pictures of targets
+with such nights; run again from the integrate stage.
+
 ## 1.25.0
 
 - `integrate.across_optics` gains `"inset"`: the widest field with the narrower ones blended in where they cover it, brightness and background matched and a soft edge, in `all_optics`. The new setting `integrate.inset_scale` picks its image scale: `"base"` (the widest field's, the default) or `"finest"` (the finest field's, so a close-up keeps its detail; it falls back to the widest field's scale, with a warning, when the picture wouldn't fit in memory). The README says when to use which mode (#1227). Asks for astrocore 1.53.0 or newer, which has the setting (#1278).
