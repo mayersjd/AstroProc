@@ -1,7 +1,7 @@
 """cometproc: automated comet image processing (comet- and star-aligned stacks, composite,
 star removal, coma/tail structure, motion animation). Built on astrocore; observing plans are
 astroplan's."""
-__version__ = "0.33.0"
+__version__ = "0.34.0"
 
 
 def _find_astrocore() -> bool:
@@ -34,7 +34,7 @@ if not _find_astrocore():
 import astrocore as _astrocore  # noqa: E402
 from astrocore import readers as _readers  # noqa: E402
 
-_astrocore.require("cometproc", "1.50.0")
+_astrocore.require("cometproc", "1.56.0")
 _astrocore.set_program("cometproc")     # default reporter name and FITS PROGRAM key
 
 _readers.install()                 # FITS, XISF, JPEG/TIFF and video frames for the frame readers

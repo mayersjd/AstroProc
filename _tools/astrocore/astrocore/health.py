@@ -9,6 +9,8 @@ bad; this module says *what happened*, in time order and in plain words:
   "stars elongated from 02:14 to 02:31 (up to 1.9): trailing, wind or a cable snag"
   "star size fell for the first 50 minutes, then settled: the optics were still cooling"
   "frames drifted one way all night (85 px) and were never dithered: dither next time"
+  "the stars were 1.3x as wide and 28 % dimmer when the target was lowest (it sank from 41° to 17° ...):
+   the thicker air there is enough to explain it, so don't take it for the focus or cloud"
 
 It is rule-based, from the grading limits that exist (star size 1.5x, elongation 1.6 or 1.3x,
 star count, sky 2.5x) and a few of its own (below), and it changes nothing: the findings are only
@@ -39,6 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from . import focus as _focus
+from . import targetheight
 from .events import clean, write_json
 from .values import finite_float as _f
 
@@ -68,6 +71,13 @@ DITHER_PX = 3.0             # scatter about a steady drift below this: not dithe
 JUMP_PX = 25.0              # a step between frames this large (and 6x the usual): re-framed or bumped
 LEVEL_DROP = 0.7            # a capture's target (or the eclipse's Sun) below 70 % of its usual brightness
 CORONA_DROP = 0.8           # an exposure run of totality below 80 % of the clearest run's corona
+AIR_CHANGE = 1.25           # the least and the most air of a group's frames differ this much before the height counts
+AIR_LOSS = 0.25             # magnitudes lost for each air mass near sea level (Schaefer 2013: 0.23 on the best nights ...
+AIR_LOSS_MOST = 0.4         # ... about 0.4 on average ones)
+SEEING_POWER = 0.6          # star size grows as the air mass to this power (Kolmogorov turbulence)
+SEEING_MOST = 5.0           # the largest part of the star size (arcsec, straight up) put down to the seeing: a poor night's
+SIZE_CHANGE = 1.1           # star size at the most air 10 % above that at the least: worth explaining
+DIM_CHANGE = 0.9            # the stars' brightness 10 % below
 QUALITY_DROP = 0.75         # a capture's sharpness grade below 75 % of its usual, for a stretch
 QUALITY_TREND = 0.25        # sharpness changing 25 % steadily through a capture
 CAPTURE_DRIFT = 0.1         # a capture's target moving a tenth of the frame or more
@@ -201,14 +211,43 @@ def _when(t, span, clock: Clock, n: int) -> str:
 # ============================================================================ nights (deep sky, comets)
 class _Night:
     """One light group's timeline as night_findings reads it: the times, the measurements raw and
-    smoothed, and their clear levels."""
+    smoothed, and their clear levels. When the target's height is known and changed enough (`air`), `level`
+    has the measurements with the height's own part taken out."""
 
-    def __init__(self, t, col, sm, clear, group, clock):
+    def __init__(self, t, col, sm, clear, group, clock, alt=None, scale=None):
         self.t, self.col, self.sm, self.group, self.clock = t, col, sm, group, clock
         self.n = len(t)
         self.base_s, self.base_f, self.base_e, self.base_k = (clear["stars"], clear["fwhm_px"], clear["elongation"],
                                                               clear["sky"])
         self.base_t = _pct(col["transparency"], 80)
+        self.alt = np.full(self.n, np.nan) if alt is None else alt
+        self.air = np.array([targetheight.airmass(a) for a in self.alt])
+        self.level = None
+        ok = np.isfinite(self.air)
+        if ok.all() and self.air.max() >= AIR_CHANGE * self.air.min():
+            self.dim = 10 ** (-0.4 * AIR_LOSS * (self.air - self.air.min()))
+            self.swell = self._swelling(scale)
+            self.level = {"stars": col["stars"] / self.dim, "transparency": col["transparency"] / self.dim,
+                          "fwhm": col["fwhm"] / self.swell}
+
+    def _swelling(self, scale) -> np.ndarray:
+        """How much larger the air alone can make each frame's stars than those through the least air. Only the
+        seeing's part of a star grows with the air, and that part is at most SEEING_MOST straight up, so the
+        wide stars of a short lens hardly change. Ones when the image scale isn't known."""
+        size = self.base_f * _f(scale)
+        if not size > 0:
+            return np.ones(self.n)
+        x0 = float(self.air.min())
+        part = min(1.0, SEEING_MOST * x0 ** SEEING_POWER / size) ** 2
+        return np.sqrt(1 - part + part * (self.air / x0) ** (2 * SEEING_POWER))
+
+    def beyond_height(self, k, test, pct) -> np.ndarray:
+        """Where a measurement still meets the test once the height's part is out of it (all frames when the
+        height isn't known): test(smoothed values, their clear level, the `pct` percentile)."""
+        if self.level is None:
+            return np.ones(self.n, bool)
+        v = smooth(self.level[k], window(self.n))
+        return np.isfinite(v) & test(v, _pct(self.level[k], pct))
 
     def mask(self, k, test):
         v = self.sm[k]
@@ -226,11 +265,12 @@ class _Night:
         return finding(kind, msg, self.group, self.t, sp, self.clock, **numbers)
 
 
-def night_findings(rows: list[dict], group: str, clock: Clock, limits: dict | None = None) -> tuple[list[dict], dict]:
+def night_findings(rows: list[dict], group: str, clock: Clock, limits: dict | None = None,
+                   scale: float | None = None) -> tuple[list[dict], dict]:
     """The timeline of one light group. rows: {"t" (s from the session's start), "stars", "fwhm",
     "elong", "sky", and after registration "transparency" (1 = the clearest), "x", "y" (where the
-    stars were on the sensor against the reference, full-resolution px), "rotation" (degrees)},
-    sorted by time. Returns (findings, the group's clear levels)."""
+    stars were on the sensor against the reference, full-resolution px), "rotation" (degrees), and
+    "alt" (the target's height, degrees; targetheight)}, sorted by time. scale: arcsec per pixel. Returns (findings, the group's clear levels)."""
     lim = {"fwhm": FWHM_RISE, "elong": ELONG_MIN, "elong_ratio": ELONG_RATIO, **(limits or {})}
     n = len(rows)
     t = np.array([r["t"] for r in rows], float)
@@ -243,7 +283,7 @@ def night_findings(rows: list[dict], group: str, clock: Clock, limits: dict | No
     if n < MIN_FRAMES:
         return out, clear
 
-    nt = _Night(t, col, sm, clear, group, clock)
+    nt = _Night(t, col, sm, clear, group, clock, np.array([_f(r.get("alt")) for r in rows]), scale)
     m_stars, r_sky, r_tr, r_fw, r_el = _night_runs(nt, lim)
     used: set[tuple[str, tuple[int, int]]] = set()
     events = [_star_event(nt, sp, r_sky, r_tr, r_el, r_fw, used) for sp in runs(m_stars)]
@@ -253,7 +293,7 @@ def night_findings(rows: list[dict], group: str, clock: Clock, limits: dict | No
     out += [e for _i, e in events]
     busy = [(f["t_start"], f["t_end"]) for f in out if "t_start" in f]
     _cooling(nt, out, busy)
-    out += _focus_drift(nt, busy) + _uneven(nt, rows)
+    out += _height(nt) + _focus_drift(nt, busy) + _uneven(nt, rows)
     # drift and dithering (after registration)
     out += drift_findings(rows, group, clock, t)
     return out, clear
@@ -268,6 +308,9 @@ def _night_runs(nt: _Night, lim: dict):
     m_sky = nt.mask("sky", lambda v: v > SKY_RISE * base_k) if base_k > 0 else np.zeros(n, bool)
     m_tr = nt.mask("transparency", lambda v: v < TRANSPARENCY_DROP * base_t) if base_t > 0 else np.zeros(n, bool)
     m_fw = nt.mask("fwhm", lambda v: v > lim["fwhm"] * base_f) if base_f > 0 else np.zeros(n, bool)
+    m_stars &= nt.beyond_height("stars", lambda v, b: v < STAR_DROP * b, 80)
+    m_tr &= nt.beyond_height("transparency", lambda v, b: v < TRANSPARENCY_DROP * b, 80)
+    m_fw &= nt.beyond_height("fwhm", lambda v, b: v > lim["fwhm"] * b, 25)
     e_lim = max(lim["elong"], lim["elong_ratio"] * base_e) if math.isfinite(base_e) else lim["elong"]
     m_el = nt.mask("elong", lambda v: v > e_lim)
     return m_stars, runs(m_sky), runs(m_tr), runs(m_fw), runs(m_el)
@@ -299,8 +342,9 @@ def _star_event(nt: _Night, sp, r_sky, r_tr, r_el, r_fw, used) -> tuple[int, dic
         msg = (f"stars swelled {g:.1f}x and {fall:.0%} fewer were found {when}: the focus slipped, dew on the "
                "optics, or poor seeing")
         return sp[0], nt.finding("soft", msg, sp, fwhm_rise=g, star_fall=fall)
-    msg = (f"star count fell {fall:.0%} {when}, with the sky unchanged: thin high cloud, dew on the optics, "
-           "or the target sinking low")
+    known = np.isfinite(nt.air).all()                  # the height's own part is out of these frames already
+    msg = (f"star count fell {fall:.0%} {when}, with the sky unchanged: thin high cloud"
+           + (" or dew on the optics" if known else ", dew on the optics, or the target sinking low"))
     return sp[0], nt.finding("fewer_stars", msg, sp, star_fall=fall)
 
 
@@ -380,6 +424,8 @@ def _cooling(nt: _Night, out: list[dict], busy: list) -> None:
     settled = float(np.nanmedian(half)) if np.isfinite(half).any() else float("nan")
     if not (math.isfinite(settled) and settled > 0 and math.isfinite(fw[0]) and fw[0] >= COOLING_RATIO * settled):
         return
+    if not nt.beyond_height("fwhm", lambda v, _b: v >= COOLING_RATIO * np.nanmedian(v[n // 2:]), 25)[0]:
+        return                                               # the target rose out of thick air
     k = next((i for i in range(n) if math.isfinite(fw[i]) and fw[i] <= 1.05 * settled), None)
     if k is not None and k >= MIN_RUN and k <= 0.6 * n and t[k] - t[0] >= COOLING_MIN_S:
         msg = (f"star size fell from {fw[0]:.1f} to {settled:.1f} px over the first {duration(t[k] - t[0])}, "
@@ -403,6 +449,40 @@ def _uneven(nt: _Night, rows: list[dict]) -> list[dict]:
     return [nt.finding("uneven", msg, (0, nt.n - 1), **un)]
 
 
+def _height(nt: _Night) -> list[dict]:
+    """Star size or brightness that changed along with the target's height, by no more than the air explains."""
+    if nt.level is None:
+        return []
+    low, high = nt.air >= np.percentile(nt.air, 75), nt.air <= np.percentile(nt.air, 25)
+
+    def change(v) -> tuple[float, float]:
+        """(the value through the most air over that through the least, its correlation with the air)"""
+        ok = np.isfinite(v)
+        if ok.sum() < MIN_FRAMES or not (ok & low).any() or not (ok & high).any() or np.std(v[ok]) <= 0:
+            return float("nan"), 0.0
+        return (float(np.median(v[ok & low]) / max(np.median(v[ok & high]), 1e-12)),
+                float(np.corrcoef(nt.air[ok], v[ok])[0, 1]))
+
+    grew, r_size = change(nt.col["fwhm"])
+    dim, r_dim = change(nt.col["transparency"])
+    size = grew >= SIZE_CHANGE and r_size >= TREND_R and grew <= 1.05 * change(nt.swell)[0]
+    more = float(np.median(nt.air[low]) - np.median(nt.air[high]))
+    dimmed = dim <= DIM_CHANGE and r_dim <= -TREND_R and dim >= 0.95 * 10 ** (-0.4 * AIR_LOSS_MOST * more)
+    if not (size or dimmed):
+        return []
+    h = {"altitude_start_deg": nt.alt[0], "altitude_end_deg": nt.alt[-1], "altitude_highest_deg": nt.alt.max(),
+         "altitude_lowest_deg": nt.alt.min(), "altitude_median_deg": float(np.median(nt.alt))}
+    bits = ([f"the stars were {grew:.1f}x as wide"] if size else []) + ([f"{1 - dim:.0%} dimmer"] if dimmed else [])
+    what = (" and ".join(bits) if size else "the stars were " + bits[0]) + " when the target was lowest"
+    not_for = " or ".join((["the focus"] if size else []) + (["cloud"] if dimmed else []))
+    why = f": the thicker air there is enough to explain it, so don't take it for {not_for}"
+    f = nt.finding("height", f"{what} (it {targetheight.moved(h)}, its light crossing {targetheight.air(h)}){why}",
+                   (0, nt.n - 1), **({"fwhm_rise": grew} if size else {}), **({"dimming": 1 - dim} if dimmed else {}),
+                   **{k: float(v) for k, v in h.items()})
+    f["log"] = what + why                                    # no heights in the log: it goes into bug reports
+    return [f]
+
+
 def _focus_drift(nt: _Night, busy: list) -> list[dict]:
     """Focus drift: star size rising steadily, away from the events found before."""
     t, n, col = nt.t, nt.n, nt.col
@@ -412,10 +492,16 @@ def _focus_drift(nt: _Night, busy: list) -> list[dict]:
     rise, r = trend(t[keep], col["fwhm"][keep])
     if not (rise >= FOCUS_DRIFT and r >= TREND_R):
         return []
+    beyond = ""
+    if nt.level is not None:
+        left, r_left = trend(t[keep], nt.level["fwhm"][keep])
+        if not (left >= FOCUS_DRIFT and r_left >= TREND_R):
+            return []                                    # the target sank into thicker air (_height says so)
+        beyond = ", more than the target's height explains" if left < rise else ""
     v = col["fwhm"][keep]
     if _focus.step(t, col["fwhm"], keep & np.isfinite(col["fwhm"]), FOCUS_DRIFT / 2 * float(np.nanmedian(v))):
         return []                                        # one jump, not a drift: the focus section names it
-    msg = (f"star size grew steadily, {rise:.0%} over {duration(np.ptp(t[keep]))}: the focus drifting as the "
+    msg = (f"star size grew steadily, {rise:.0%} over {duration(np.ptp(t[keep]))}{beyond}: the focus drifting as the "
            "telescope cools; refocus every hour or so, or after the temperature drops a degree or two")
     return [nt.finding("focus_drift", msg, (int(np.argmax(keep)), n - 1 - int(np.argmax(keep[::-1]))),
                        rise=rise, correlation=r, fwhm_first=_pct(v[:max(3, len(v) // 5)], 50),
@@ -507,9 +593,9 @@ def gap_findings(t: np.ndarray, clock: Clock, group: str = "", min_s: float = GA
     return out
 
 
-def night_rows(out: Path) -> tuple[list[dict], dt.datetime | None, dict]:
+def night_rows(out: Path, track: targetheight.Track | None = None) -> tuple[list[dict], dt.datetime | None, dict]:
     """The lights of a night (light and reject rows of manifest.csv), with what registration adds:
-    deepskyproc's stacks\\*\\report.json frames, cometproc's locate.json frame_list."""
+    deepskyproc's stacks\\*\\report.json frames, cometproc's locate.json frame_list. track: the target's heights."""
     out = Path(out)
     try:
         with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
@@ -521,7 +607,7 @@ def night_rows(out: Path) -> tuple[list[dict], dt.datetime | None, dict]:
         return [], None, {}
     t0 = min(_time(r["timestamp"]) for r in lights)
     reg = registration(out)
-    rows = [_light_row(r, t0, reg) for r in lights]
+    rows = [_light_row(r, t0, reg, track) for r in lights]
     counts = {"lights": sum(r["cls"] == "light" for r in lights), "rejected": sum(r["cls"] == "reject" for r in lights),
               "registered": sum(1 for r in rows if "x" in r)}
     return sorted(rows, key=lambda r: r["t"]), t0, counts
@@ -534,9 +620,12 @@ def _night_lights(man: list[dict]) -> list[dict]:
             and "not used as a dark" not in (r.get("notes") or "")]
 
 
-def _light_row(r: dict, t0: dt.datetime, reg: dict) -> dict:
-    """One light's row: its manifest numbers, seconds since the night's first light, and its registration."""
+def _light_row(r: dict, t0: dt.datetime, reg: dict, track: targetheight.Track | None = None) -> dict:
+    """One light's row: its manifest numbers, seconds since the night's first light, its registration and,
+    with a track, the target's height."""
     name = Path(r["path"]).name
+    if track is not None and not track.missing:
+        reg = {**reg, name: {**reg.get(name, {}), "alt": track.altitude(_time(r["timestamp"]))}}
     return {"name": name, "group": r.get("group") or "", "cls": r.get("cls"),
             "t": (_time(r["timestamp"]) - t0).total_seconds(),
             "stars": _f(r.get("stars")), "fwhm": _f(r.get("fwhm_px")), "elong": _f(r.get("elong")),
@@ -598,10 +687,12 @@ def registration(out: Path) -> dict[str, dict]:
     return res
 
 
-def night_report(out: Path, tool: str, stage: str, title: str = "", settings: dict | None = None) -> dict:
+def night_report(out: Path, tool: str, stage: str, title: str = "", settings: dict | None = None,
+                 track: targetheight.Track | None = None) -> dict:
     """The session health report of a night's run folder (deepskyproc, cometproc), from its
-    manifest.csv and, once registered, the stacks' reports or locate.json."""
-    rows, t0, counts = night_rows(out)
+    manifest.csv and, once registered, the stacks' reports or locate.json. track: the target's heights
+    (astrocore.targetheight), which tell a low target from cloud and a focus that drifted."""
+    rows, t0, counts = night_rows(out, track)
     inv = (settings or {}).get("inventory", {})
     limits = {"fwhm": _f(inv.get("reject_fwhm_ratio"), FWHM_RISE), "elong": _f(inv.get("reject_elongation"), ELONG_MIN),
               "elong_ratio": _f(inv.get("reject_elongation_ratio"), ELONG_RATIO)}
@@ -609,11 +700,12 @@ def night_report(out: Path, tool: str, stage: str, title: str = "", settings: di
     by: dict[str, list[dict]] = {}
     for r in rows:
         by.setdefault(r["group"], []).append(r)
-    findings, groups = _group_health(by, clock, limits)
+    scales = _scales(out, by) if track is not None and not track.missing else {}
+    findings, groups = _group_health(by, clock, limits, scales)
     findings += gap_findings(np.array([r["t"] for r in rows]), clock)
     findings.sort(key=lambda f: f.get("t_start", 0))
     span = rows[-1]["t"] if rows else 0.0
-    trends = _night_trends(by, findings)
+    trends = _night_trends(by, findings, scales)
     rep = report(tool, stage, "night", title, findings, groups, {
         "start": t0.isoformat() if t0 else None,
         "end": (t0 + dt.timedelta(seconds=span)).isoformat() if t0 else None,
@@ -623,14 +715,34 @@ def night_report(out: Path, tool: str, stage: str, title: str = "", settings: di
                   "; the drift and the stars' brightness are added once the frames are registered")))
     if trends:
         rep["focus"] = clean(trends)
+    if track is not None and rows:
+        rep["height_note"] = _height_note(track, rows)
     return rep
 
 
-def _group_health(by: dict[str, list[dict]], clock, limits: dict) -> tuple[list[dict], list[dict]]:
+def _height_note(track: targetheight.Track, rows: list[dict]) -> str:
+    """What the report's findings know of the target's height."""
+    if track.missing:
+        return f"The target's height isn't in this report: {track.missing}."
+    if any(r["alt"] < 0 for r in rows):
+        return ("The target's height isn't in this report: by the camera's clock and the saved site it was below the "
+                "horizon, so check the clock, its time zone and the site.")
+    where = f" from the site \"{track.site_name}\"" if track.site_name else ""
+    return f"The target's height is worked out from the frames' times and its place in the sky{where}."
+
+
+def _scales(out: Path, by: dict) -> dict[str, float | None]:
+    """Each light group's image scale (arcsec per pixel): measured, else the gear's; None when unknown."""
+    from . import advisor, gearframes
+    gear = gearframes.read(out)
+    return {g: advisor._scale_of(gear, g) for g in by}
+
+
+def _group_health(by: dict[str, list[dict]], clock, limits: dict, scales: dict) -> tuple[list[dict], list[dict]]:
     """Each light group's findings and summary row, the largest group first."""
     findings, groups = [], []
     for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
-        f, clear = night_findings(rs, g, clock, limits)
+        f, clear = night_findings(rs, g, clock, limits, scales.get(g))
         findings += f
         groups.append({"group": g, "frames": len(rs), "rejected": sum(r["cls"] == "reject" for r in rs),
                        "start": clock.label(rs[0]["t"]), "end": clock.label(rs[-1]["t"]),
@@ -638,18 +750,42 @@ def _group_health(by: dict[str, list[dict]], clock, limits: dict) -> tuple[list[
     return findings, groups
 
 
-def _night_trends(by: dict[str, list[dict]], findings: list[dict]) -> list[dict]:
+def _night_trends(by: dict[str, list[dict]], findings: list[dict], scales: dict) -> list[dict]:
     """Focus and temperature trends (#233) from each group's accepted lights, the largest group first. Frames
     in a stretch of cloud or haze are marked, and don't count: haze swells the stars too."""
     trends = []
     for g, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
         hazy = [(f["t_start"], f["t_end"]) for f in findings
                 if f["group"] == g and f["kind"] in ("cloud", "haze") and "t_start" in f]
-        tr = _focus.analyse([{**r, "cloud": any(a - 0.1 <= r["t"] <= b + 0.1 for a, b in hazy)}
-                             for r in rs if r["cls"] == "light"], g)
+        kept = [{**r, "cloud": any(a - 0.1 <= r["t"] <= b + 0.1 for a, b in hazy)} for r in rs if r["cls"] == "light"]
+        tr = _focus.analyse(kept, g)
         if tr:
-            trends.append(tr)
+            trends.append(_without_height(tr, kept, g, scales.get(g)))
     return trends
+
+
+def _without_height(tr: dict, rows: list[dict], group: str, scale) -> dict:
+    """A trend that asks for refocusing, judged again without the part of the stars' growth that the target's
+    sinking explains: the interval and the advice follow what is left. The chart keeps the measured sizes."""
+    if not tr.get("refocus_every_min"):
+        return tr
+    col = {k: np.array([_f(r.get(k)) for r in rows]) for k in ("stars", "fwhm", "elong", "sky", "transparency")}
+    nt = _Night(np.array([r["t"] for r in rows]), col, {}, {"stars": 0.0, "fwhm_px": _pct(col["fwhm"], 25),
+                "elongation": 0.0, "sky": 0.0}, group, None, np.array([_f(r.get("alt")) for r in rows]), scale)
+    if nt.level is None or not nt.swell.max() > 1:
+        return tr
+    left = _focus.analyse([{**r, "fwhm": float(v)} for r, v in zip(rows, nt.level["fwhm"], strict=True)], group)
+    if left is None or left["px_per_hour"] >= tr["px_per_hour"]:
+        return tr                                            # the target was rising: the growth isn't the air's
+    out = {k: v for k, v in tr.items() if k not in ("refocus_every_min", "refocus_every_c")}
+    out.update({k: left[k] for k in ("refocus_every_min", "refocus_every_c", "steady") if k in left})
+    out["px_per_hour_without_height"] = left["px_per_hour"]
+    if left.get("refocus_every_min"):
+        out["advice"] = f"with the part that the target's sinking explains taken out, {left['advice']}"
+    else:
+        out["advice"] = (f"the stars grew {tr['px_per_hour']:.2f} px an hour while the target sank, no more than the thicker "
+                         "air explains: one focus was enough")
+    return out
 
 
 # ============================================================================ lucky-imaging captures
@@ -898,6 +1034,8 @@ def markdown(rep: dict) -> str:
         lines += _timeline(rep["findings"], rep.get("groups") or [])
     if rep.get("groups"):
         lines += _groups_table(rep["groups"])
+    if rep.get("height_note"):
+        lines += [rep["height_note"], ""]
     if rep.get("focus"):
         lines += _focus.markdown(rep["focus"], _focus.FILE_CHART if rep.get("focus_chart") else None)
     lines += [f"From {rep.get('basis')}." if rep.get("basis") else "",
@@ -996,7 +1134,7 @@ def log(rep: dict, reporter, prefix: str = "") -> None:
         when = x.get("start", "")
         if x.get("end") and x["end"] != when:
             when += f"-{x['end']}"
-        reporter.info(f"  {when + ' ' if when else ''}{x['message']}{_group_tag(x, multi)}")
+        reporter.info(f"  {when + ' ' if when else ''}{x.get('log') or x['message']}{_group_tag(x, multi)}")
     for tr in rep.get("focus") or []:
         reporter.info(f"  focus: {tr['advice']}{_group_tag(tr, multi)}")
 
@@ -1006,11 +1144,12 @@ def _group_tag(item: dict, multi: bool) -> str:
     return f" [{item['group']}]" if item.get("group") and multi else ""
 
 
-def night(out: Path, tool: str, stage: str, reporter=None, title: str = "", settings: dict | None = None) -> dict:
-    """Build, write and log a night's report (deepskyproc, cometproc). Never fails a run: on an
+def night(out: Path, tool: str, stage: str, reporter=None, title: str = "", settings: dict | None = None,
+          track: targetheight.Track | None = None) -> dict:
+    """Build, write and log a night's report (deepskyproc, cometproc). track: as in night_report. Never fails a run: on an
     error it logs a note and returns {}."""
     try:
-        rep = night_report(out, tool, stage, title, settings)
+        rep = night_report(out, tool, stage, title, settings, track)
         if not rep["session"].get("lights") and not rep["session"].get("rejected"):
             return {}
         paths = write(out, rep)

@@ -41,6 +41,10 @@ import os
 import statistics
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from . import targetheight
 
 FILE = "optics_history.csv"
 RUN_FILE = "optics_history.json"
@@ -356,61 +360,24 @@ def summary(rows: list[dict]) -> dict[str, dict]:
 
 
 # ============================================================================ building a night's rows
-def _local_tz(site: dict | None):
-    tz = (site or {}).get("timezone")
-    if tz and tz not in ("", "local"):
-        try:
-            from zoneinfo import ZoneInfo
-            return ZoneInfo(str(tz))
-        except Exception:  # noqa: BLE001 - no tz database (Windows without tzdata): the computer's zone
-            return None
-    return None
-
-
-def _aware(t: dt.datetime, tz) -> dt.datetime:
-    if t.tzinfo is not None:
-        return t
-    return t.replace(tzinfo=tz) if tz is not None else t.astimezone()
-
-
-def sky_at(times: list[dt.datetime], ra: float | None, dec: float | None, site: dict | None) -> dict:
+def sky_at(times: list[dt.datetime], track: targetheight.Track) -> dict:
     """The target's median altitude and the Moon's (illuminated share, altitude, distance from the
-    target) at the middle of the session, from the site. {} without a site or times."""
-    if not site or site.get("latitude") is None or site.get("longitude") is None or not times:
+    target) at the middle of the session, as the track's site saw them. {} without a site or times."""
+    if track.lat is None or track.lon is None or not times:
         return {}
     from . import sunmoon
-    lat, lon, h = float(site["latitude"]), float(site["longitude"]), _f(site.get("elevation_m"), 0.0)
-    tz = _local_tz(site)
-    ts = sorted(_aware(t, tz) for t in times)
+    ts = sorted(times)
     out: dict = {}
-    if ra is not None and dec is not None:
-        picks = [ts[0], ts[len(ts) // 2], ts[-1]] if len(ts) > 2 else ts
-        alts = [sunmoon.altaz(ra, dec, sunmoon.positions(t, lat, lon, h)["lst"], lat)[0] for t in picks]
-        out["altitude_deg"] = float(statistics.median(alts))
-    mid = ts[len(ts) // 2]
-    p = sunmoon.positions(mid, lat, lon, h)
+    if not track.missing:
+        out["altitude_deg"] = float(statistics.median(track.altitudes([ts[0], ts[len(ts) // 2], ts[-1]] if len(ts) > 2 else ts)))
+    p = sunmoon.positions(track.utc(ts[len(ts) // 2]), track.lat, track.lon)
     (ra_s, de_s, _), (ra_m, de_m, _) = p["sun"], p["moon"]
     elong, _pa = sunmoon.separation_pa(ra_s, de_s, ra_m, de_m)
     out["moon_illumination"] = (1 - math.cos(math.radians(elong))) / 2
-    out["moon_altitude_deg"] = sunmoon.altaz(ra_m, de_m, p["lst"], lat)[0]
-    if ra is not None and dec is not None:
-        out["moon_separation_deg"] = sunmoon.separation_pa(ra, dec, ra_m, de_m)[0]
+    out["moon_altitude_deg"] = sunmoon.altaz(ra_m, de_m, p["lst"], track.lat)[0]
+    if not track.missing:
+        out["moon_separation_deg"] = sunmoon.separation_pa(track.ra, track.dec, ra_m, de_m)[0]
     return out
-
-
-def _target_coords(out: Path, target: str) -> tuple[float | None, float | None]:
-    """Where the target is: a comet's solved field centre (locate.json), else the catalogue's object
-    the target folder names (astrocore.skycat)."""
-    sky = (_read_json(out / "locate.json").get("sky") or {}) if (out / "locate.json").is_file() else {}
-    ra, dec = _f(sky.get("field_centre_ra_deg")), _f(sky.get("field_centre_dec_deg"))
-    if math.isfinite(ra) and math.isfinite(dec):
-        return ra, dec
-    try:
-        from . import skycat
-        o = skycat.find(target)
-    except Exception:  # noqa: BLE001 - no catalogue: no altitude
-        o = None
-    return (float(o.ra), float(o.dec)) if o is not None else (None, None)
 
 
 def _gear_of(gear: dict, group: str) -> dict:
@@ -488,11 +455,13 @@ def _group_measures(ls: list[dict], ge: dict, scale: float) -> dict:
 
 
 def night_rows(out: str | Path, tool: str, version: str, target: str, night: str = "",
-               site: dict | None = None, processed: str | Path | None = None) -> list[dict]:
+               site: dict | None = None, processed: str | Path | None = None,
+               track: targetheight.Track | None = None) -> list[dict]:
     """The rows of one night's run folder: one per light group with at least MIN_FRAMES accepted
     lights, from manifest.csv (the accepted lights' medians), gear.json (setup, camera, focal
     length, image scale: the measured one, else the setup's), the stacks' or locate's measured star
-    size and scale, and the site (altitude, Moon). site: the shared site (None: blank columns)."""
+    size and scale, and the site (altitude, Moon). site: the shared site (None: blank columns); track: the
+    target's heights when the tool has them already (else worked out from target and site)."""
     out = Path(out)
     groups = _light_groups(out)
     if groups is None:
@@ -501,7 +470,9 @@ def night_rows(out: str | Path, tool: str, version: str, target: str, night: str
     gear = gearframes.read(out)                       # as the tool keeps it, whatever layout the file has
     loc = _read_json(out / "locate.json") if (out / "locate.json").is_file() else {}
     stacks = _stack_reports(out)
-    ra, dec = _target_coords(out, target)
+    if track is None:
+        from . import targetheight
+        track = targetheight.of_run(out, target, site)
     run = _run_label(out, processed)
     now = dt.datetime.now().isoformat(timespec="seconds")
     rows = []
@@ -514,7 +485,7 @@ def night_rows(out: str | Path, tool: str, version: str, target: str, night: str
                **_group_measures(ls, ge, _group_scale(stacks.get(g, {}), loc, ge)),
                "site": (site or {}).get("name") or "", "run": run, "updated": now}
         try:
-            row.update(sky_at(times, ra, dec, site))
+            row.update(sky_at(times, track))
         except Exception:  # noqa: BLE001 - the ephemeris must not lose the row
             pass
         rows.append(row)
@@ -567,14 +538,15 @@ def _log_night(reporter, title: str, rows: list[dict], groups: dict, findings: l
 
 
 def night(out: str | Path, tool: str, version: str, processed: str | Path, reporter=None, title: str = "",
-          target: str = "", night_name: str = "", site: dict | None | bool = True) -> dict:
+          target: str = "", night_name: str = "", site: dict | None | bool = True,
+         track: targetheight.Track | None = None) -> dict:
     """Add a night's rows to the library's optics_history.csv, judge its setups' drift, write
     optics_history.json and .md into the run folder and log them. site: True for the shared site
-    file, None for none, or a site dict. Never fails a run: on an error it logs a note and returns {}."""
+    file, None for none, or a site dict; track: as in night_rows. Never fails a run: on an error it logs a note and returns {}."""
     try:
         out = Path(out)
         s = _site() if site is True else site
-        rows = night_rows(out, tool, version, target, night_name, s, processed)
+        rows = night_rows(out, tool, version, target, night_name, s, processed, track)
         if not rows:
             return {}
         cp = path(processed)

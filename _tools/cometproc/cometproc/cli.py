@@ -75,7 +75,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.50.0 (next to cometproc in _tools)"],
+        "requires": ["astrocore >= 1.56.0 (next to cometproc in _tools)"],
         "settings": describe_settings(),
     }
 
@@ -535,29 +535,39 @@ def _gear(sess, ctx: dict, rep) -> dict:
     return g
 
 
-def _health(sess, stage: str, dsk: dict, rep) -> dict:
+def _track(sess, settings: dict, rep):
+    """The comet's heights that night (astrocore.targetheight), from the run's site, else the place the
+    frames record, and the camera's clock."""
+    from astrocore import targetheight
+    from .skygeom import site_and_clock
+    first = targetheight.first_light(sess.out)
+    site = site_and_clock(settings, str(first), rep, quiet=True)[0] if first is not None else settings["site"]
+    return targetheight.of_run(sess.out, sess.object, site, settings["site"].get("clock_offset_s") or 0.0)
+
+
+def _health(sess, stage: str, dsk: dict, rep, track) -> dict:
     """The session health report (astrocore.health): the night as a timeline, from the inventory's
-    numbers per frame and, after locate, the drift and the stars' brightness. Only reports; returns
+    numbers per frame, the comet's height and, after locate, the drift and the stars' brightness. Only reports; returns
     its outputs (none when nothing was written)."""
     from astrocore import health
-    return health.night(sess.out, "cometproc", stage, rep, sess.name, dsk).get("outputs", {})
+    return health.night(sess.out, "cometproc", stage, rep, sess.name, dsk, track).get("outputs", {})
 
 
-def _advice(sess, rep) -> dict:
+def _advice(sess, rep, track) -> dict:
     """The capture advice (astrocore.advisor): what to change next time, from locate's numbers
-    (sub length against the read noise, dithering, sampling, the comet's motion). Only advice;
+    (sub length against the read noise, dithering, sampling, the comet's motion and height). Only advice;
     returns its outputs (none when nothing was written)."""
     from astrocore import advisor
-    return advisor.night(sess.out, "cometproc", rep, sess.name).get("outputs", {})
+    return advisor.night(sess.out, "cometproc", rep, sess.name, track).get("outputs", {})
 
 
-def _history(sess, ctx: dict, settings: dict, rep) -> dict:
+def _history(sess, ctx: dict, settings: dict, rep, track) -> dict:
     """The optics history (astrocore.history): this night's row in the library's
     _processed\\_calibration\\optics_history.csv (after locate, with the measured image scale), and a
     flag when the setup's stars have drifted against its earlier nights. Only reports."""
     from astrocore import history
     return history.night(sess.out, TOOL, __version__, history.processed_dir(ctx["library"], settings), rep,
-                         sess.name, sess.object, sess.night).get("outputs", {})
+                         sess.name, sess.object, sess.night, track=track).get("outputs", {})
 
 
 def _cover(images, *prefer) -> dict:
@@ -583,7 +593,7 @@ def _stage_inventory(sess, ctx, settings, dsk, rep, library_sets) -> tuple[int, 
     n = sum(f.get("level") == "warning" for f in s.get("calibration_check", []))
     if n:
         ctx.setdefault("calcheck", {})[sess.name] = n
-    s["outputs"].update(_health(sess, "inventory", dsk, rep))
+    s["outputs"].update(_health(sess, "inventory", dsk, rep, _track(sess, settings, rep)))
     if not s["counts"].get("light"):
         rep.stage_done({k: s[k] for k in ("counts", "light_groups", "calibration_plan")}, s["outputs"])
         return EXIT_NOTHING, s
@@ -658,9 +668,13 @@ def _stage_locate(sess, ctx, settings, dsk, rep) -> tuple[int, dict]:
         rep.info(n)
     from . import gearcheck
     g, msg = _locate_gear(out, s, rep)
-    s["outputs"].update(_health(sess, "locate", dsk, rep))
-    s["outputs"].update(_advice(sess, rep))
-    s["outputs"].update(_history(sess, ctx, settings, rep))
+    from astrocore import advisor
+    from astrocore.sessions import write_session_info
+    track = _track(sess, settings, rep)
+    s["outputs"].update(_health(sess, "locate", dsk, rep, track))
+    s["outputs"].update(_advice(sess, rep, track))
+    s["outputs"].update(_history(sess, ctx, settings, rep, track))
+    write_session_info(sess, TOOL, __version__, target_altitude=advisor.session_heights(out, track))
     rep.stage_done({**{k: s[k] for k in ("frames", "by_method", "star_stack", "motion", "sky", "comet")},
                     "gear": {k: g.get(k) for k in ("setup", "how", "expected_scale_arcsec_px",
                                                    "measured_scale_arcsec_px", "implied_focal_mm", "scale_off",

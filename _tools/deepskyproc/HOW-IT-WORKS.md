@@ -829,6 +829,16 @@ These reports change no result.
   a refocus half way, whose rate must come out right. They also make groups of 8 to 30 frames that only scatter,
   by 20 %: at most 2 % of them may give an interval, and at most 2 % a jump
   [[158](#ref-astrocore-focus-step)].
+  A target that sinks crosses more air, so its stars grow and dim without cloud or a slipping focus. With the
+  observing site and the target's place known, each frame gets the target's height, and the height gives the
+  air mass: how much air the light crosses, as a multiple of straight up [@kasten1989]. Seeing makes a
+  star's width grow as the air mass to the power 3/5 [@neilsen2019], and the stars lose 0.25 magnitudes for
+  each air mass, a clear night's loss near sea level [@schaefer2013]. Cloud, soft stars, cooling and focus drift are
+  reported only when they remain after that part is taken out. Only the seeing's part of a star
+  can grow, so at most 5 arcseconds of its width counts, which leaves the wide stars of a short lens to the focus;
+  the 5 is a judgement, a poor night's seeing. A change that the air is enough to explain is reported as the target's height
+  [@astrocore-health-height]. The tests make nights with a setting, a rising and a level target, and one where cloud and a drifting
+  focus come on top of the setting.
 - **Capture advice** compares each frame's noise with the camera's read noise from the master bias. It
   suggests longer subs until the sky's noise variance is 10 times the read noise's, where read noise adds
   under 5 % [[159](#ref-astrocore-advisor-sub_length), [160](#ref-howell2006-ch4)]. It also advises on dithering, and on sampling from the star size: under
@@ -838,6 +848,13 @@ These reports change no result.
   them. The 10 is a judgement: about three times the seeing that the planner assumes (3 arcseconds), so it
   leaves room for a poor night [[163](#ref-astrocore-advisor-soft)]. The test checks
   the sub-length advice on a read-noise-limited group [[164](#ref-deepskyproc-synthetic_check-27)].
+  It also says how high the target stood from the first frame to the last, and compares that with the highest it stood in
+  the dark that night, with the Sun at least 12° down. When another hour would have given 1.5 times less air, it says to start
+  earlier or later; when that night had nothing better but another month has, it names the month. A
+  target that never stands high from the site is compared with its own best, not with straight up. The heights
+  include the air's refraction and agree with Astropy's within 0.03° at the Royal Observatory, Greenwich
+  [@astrocore-targetheight, @astropy2022]. They are kept in the night's folder, also as `target_altitude` in
+  `session.json`, and stay out of the log, because a log goes into bug reports and heights with times can give a site away.
 - **Field flatness** splits each stack into 5 x 5 zones and keeps the median star size and elongation of
   each. A fit of star size over the field, a slope plus a bowl, tells two patterns apart: stars growing
   toward one side is tilt, and stars growing toward every corner alike is field curvature, as when the
