@@ -111,6 +111,14 @@ check(tl == "Took 1 h 05 min: inventory 12.3 s, stack 3 min 05 s, finish 1 h 02 
 (run_b / "stage_times.json").write_text("{not json")
 check(runs.summarize(run_b, proc).stage_times == [], "an unreadable stage_times.json is left out")
 (run_b / "stage_times.json").unlink()
+# planetproc's sentence on the finest detail to trust (#1292)
+(run_b / "report.json").write_text(json.dumps({"detail": {"known": True, "text": "Detail finer than about 0.9 arcseconds "
+                                                          "(3.1 pixels) is not reliable here."}}), encoding="utf-8")
+check(runs.summary_lines(runs.summarize(run_b, proc))[-1].startswith("Detail finer than about 0.9 arcseconds"),
+      "the summary says which detail can be trusted")
+(run_b / "report.json").write_text(json.dumps({"detail": None}), encoding="utf-8")
+check(runs.summarize(run_b, proc).detail == "", "a report without it adds nothing")
+(run_b / "report.json").unlink()
 # a synthetic flat (#330) is named in the summary, approximate
 (run_b / "calibration").mkdir()
 (run_b / "calibration" / "calibration.json").write_text(json.dumps({"groups": {

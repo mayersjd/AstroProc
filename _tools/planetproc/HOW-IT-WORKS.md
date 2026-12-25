@@ -360,6 +360,32 @@ Richardson-Lucy and regularised deconvolution can go further, but they can produ
 noise is stronger than the signal [[61](#ref-starck2002)]. A telescope passes nothing beyond its cut-off, so anything
 restored there would be noise; that is why the restoration stops at it [[68](#ref-planetproc-test_faithful-test_local_wiener_keeps_detail_where_the_signal_is)].
 
+### Which detail can be trusted
+
+Every result says how fine a detail in it is reliable, in arcseconds and pixels: in the log, `report.json` (`detail`), the
+index and AstroProc's Results tab. `reliable_detail.jpg` shows the finished picture in grey, with amber where the noise is stronger than
+the planet's own detail already at that size.
+
+The disc's power at each spatial frequency is compared with the noise image's, from coarse to fine. The figure is the size
+(the length of one period) at which the noise becomes as strong as the planet's own detail, or the telescope's resolution limit where
+that is coarser [@planetproc-trust]. It holds for the finished picture: sharpening multiplies detail and noise alike at each
+frequency, so it doesn't change which of them wins. A warning is added when the finished picture still shows texture finer than the figure.
+
+The tests blur a disc of known detail, add noise and finish it. Compared with the truth ring by ring of frequency
+[@vanheel2005], the finished picture's correlation is above 0.8 at sizes a third coarser than the figure and below 0.5 at sizes a quarter
+finer; where noise and detail are equal, theory puts it at 0.71 [@planetproc-test_trust].
+
+- **It can be too hopeful.** What all the frames share isn't in the noise image: lasting distortions of the
+  seeing, a video's compression, dust. A compressed video gets a sentence that says so. A small, very soft disc (60 pixels across, blurred by
+  2.6) read up to 40 % too fine in a trial, because its edge leaks into the finer rings.
+- **Not known:** a stack from another program, which has no noise image of its own; an overexposed disc; a disc too small to
+  measure. The result then says why.
+
+**Why.** Sharpening makes noise look like detail, and no look at the picture alone tells them apart. The half-stacks do, because
+they hold the same planet and different noise. The alternatives are the telescope's limit alone, which the seeing seldom lets a stack
+reach, and the sky's noise, which misses the noise of the planet's own light [@berry2005]. The figure is a judgement about where to draw the line: at equal strength
+half of what is seen at that size is noise.
+
 ## Checking the gear
 
 The planet's diameter in pixels is measured by fitting a limb-darkened disc, blurred by the seeing, to

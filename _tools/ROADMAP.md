@@ -244,9 +244,6 @@ serve as regression data for telling a comet from a star.
   and choose gain and frame count by trial against the known answer.
 - **idea (tier 2, effort M): Saturn's rings and the atmosphere's dispersion in the truth test**, the two parts of the
   faithful finish it hasn't checked (the limb fit with rings; the dispersion smear correction).
-- **show what's trustworthy** (#1292). In the index and report: the finest scale the data support for each
-  result (the faithful finish's supported cut-off) and a map of where the noise wins, so "is this detail
-  real?" has an answer on the page.
 - **idea (tier 2, effort S): the faithful finish as the default**, or both styles written side by side. It is
   marked experimental today; the README says what would settle it.
 - **moons and shadows labelled** (#1293). Jupiter's moons and their shadow transits from the ephemeris, as

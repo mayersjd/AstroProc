@@ -35,7 +35,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from . import dispersion, ephem, faithful, gearcheck, limbfit, look, reference
+from . import dispersion, ephem, faithful, gearcheck, limbfit, look, reference, trust
 from . import _lucky  # noqa: F401  (astrocore found, or a clear error)
 from astrocore.lucky.align import _centroid, rgb_shift  # noqa: F401
 from astrocore.lucky.sharpen import (_F_CENTERS, _F_EDGES, _ring_power, estimate_psf_sigma,  # noqa: F401
@@ -839,9 +839,29 @@ def process(stack_img, noise_img, planet_prof, cfg, scale=1.0, log=print, lossy=
         black = 0.0
     img = _saturate(img, color, pc)
     img = _stretch(img, mask, geo, black, color, faithful_style, par, pc, planet_prof, report)
+    if params is None:
+        _trust(img, lum, nlum, geo, optics, scale, pc, clipped, lossy, noise_estimated, mask, report)
     if full_frame:
         return img.astype(np.float32), report
     return _crop_and_scale(img, mask, pc), report
+
+
+def _trust(img, lum, nlum, geo, optics, scale, pc, clipped, lossy, noise_estimated, mask, report) -> None:
+    """report["detail"]: the finest reliable scale (trust.py); report["_noise_wins"]: its map, cropped as the
+    finished picture is, for the caller to draw and take out. Only measures: the picture stays as it is."""
+    why = ("the disc is too small" if geo["sd"] is None or geo["inner"].sum() < 40 else
+           "the disc is overexposed" if clipped else
+           trust.NO_NOISE if nlum is None or noise_estimated else "")
+    if why:
+        report["detail"] = trust.unknown(why)
+        return
+    _, arcsec_px, fc = _cutoff(optics, scale)
+    inner, win = faithful.disc_window(geo["sd"], geo["diameter"], geo["sigma"])
+    snr, share, _, _ = _disc_curve(lum, nlum, geo["sd"], geo["diameter"], inner, win)
+    report["detail"], wins = trust.judge(lum, nlum, (snr, share), geo, to_lum(img) if img.ndim == 3 else img, arcsec_px, fc,
+                                         float(pc["final_scale"] or 1.0), lossy)
+    if wins is not None:
+        report["_noise_wins"] = _crop_and_scale(wins.astype(np.float32), mask, pc) > 0.5
 
 
 def _report_geometry(geo, lum, planet, params, report):

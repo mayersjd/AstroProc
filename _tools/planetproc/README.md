@@ -125,6 +125,7 @@ Each capture's folder holds [[2](#ref-planetproc-pipeline-write_outputs)]:
 | `stack_linear.tif` | The stack before any sharpening or stretching, for your own finishing or for WinJUPOS |
 | `noise_linear.tif` | The stack's noise, measured from two half-stacks, in the same units |
 | `preview.jpg` | The best single frame, the stack and the finished picture side by side |
+| `reliable_detail.jpg` | Which detail to trust: the finest reliable size, and in amber where the noise wins at that size. The same sentence is in the index and in `report.json` (`detail`) [@planetproc-trust] |
 | `quality.png` | Each frame's sharpness grade through the capture: the frames used, the ones left out, and the ones rejected as broken [[23](#ref-planetproc-report-quality_plot)] |
 | `report.json` | Everything measured and decided: the gear, the frames kept, the finish's settings, warnings, and the central meridian longitudes [[24](#ref-astrocore-planets-central_meridian)] |
 | `session.json` | Where the capture came from, the version, and the settings that differed from the defaults |
