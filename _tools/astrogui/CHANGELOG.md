@@ -4,13 +4,10 @@ AstroProc (the window, `_tools/astrogui`). Newest first.
 
 ## 1.49.0
 
-- A line at the bottom of the window when a newer AstroProc is out, with **What's new**, **How to update** and **Skip this version**. AstroProc asks GitHub for its newest published release once a day, a few seconds after it starts, and shows nothing and doesn't wait when there's no internet or any other problem. It is on from the start; the first-run tour says so (people who took the tour see that one step after updating), and **New versions** in AstroProc settings turns it off. Only the request itself is sent: nothing about the computer, the library or the photos (#1231).
-
-## 1.48.1
-
 - The rules for the coming update notice, not shown in the window yet: which release is newer (a `+dev` version counts as the release it builds on), at most one check a day, a skipped version hidden until the next, and GitHub's answer read with no notice on any failure (part of #1231).
 
 Results are unchanged.
+- A line at the bottom of the window when a newer AstroProc is out, with **What's new**, **How to update** and **Skip this version**. AstroProc asks GitHub for its newest published release once a day, a few seconds after it starts, and shows nothing and doesn't wait when there's no internet or any other problem. It is on from the start; the first-run tour says so (people who took the tour see that one step after updating), and **New versions** in AstroProc settings turns it off. Only the request itself is sent: nothing about the computer, the library or the photos (#1231).
 
 ## 1.48.0
 
@@ -23,6 +20,14 @@ Results are unchanged.
 - A desktop notice when a run finishes, pauses for review or fails while AstroProc isn't in front: one at the end of a queue that runs by itself, always one for a pause or a failure; it names the tool and the target, never a folder's path, and clicking it brings AstroProc forward. A setting in AstroProc settings turns it off. The Queue shows how long each running and queued run should take, from earlier whole runs of the same tool allowing for the input's size, and when the queue should end (#1228).
 
 Results are unchanged.
+
+## 1.46.7
+
+- **Fix** ([#1208](https://github.com/mayersjd/AstroProc/issues/1208)): on Windows, with AstroProc inside the photo
+library, the window no longer counts the results of earlier runs as input photos. It went into them through AstroProc's
+own `Results` link, so **Same run again?** never asked there, and the free-space estimate grew with every run.
+- **Fix** ([#1209](https://github.com/mayersjd/AstroProc/issues/1209)): with AstroProc's own folder as the photo library,
+**Add photos…** no longer offers its `Results` link as a target.
 
 ## 1.46.6
 

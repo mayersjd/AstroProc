@@ -206,6 +206,16 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-deconv-_even_colours,
+  text = {Code: [`astrocore/deconv.py, _even_colours`](pin:astrocore/deconv.py#_even_colours). Tests: [`astrocore/tests/test_deconv.py, test_white_stars_stay_white_when_red_and_blue_stars_are_wider`](pin:astrocore/tests/test_deconv.py#test_white_stars_stay_white_when_red_and_blue_stars_are_wider) and [`test_the_white_balance_is_the_same_with_deconvolution`](pin:astrocore/tests/test_deconv.py#test_the_white_balance_is_the_same_with_deconvolution).},
+  commit = {789f36f7ce77247cbd52ad2ae4200a0d2a56d143},
+}
+
+@misc{astrocore-deconv-deconvolve,
+  text = {Code: [`astrocore/deconv.py, deconvolve`](pin:astrocore/deconv.py#deconvolve).},
+  commit = {789f36f7ce77247cbd52ad2ae4200a0d2a56d143},
+}
+
 @misc{astrocore-defaults,
   text = {Code: [`astrocore/defaults.py`, `target_match`](pin:astrocore/defaults.py#'"target_match":'). Test: [`deepskyproc/tests/unit_check.py`](pin:deepskyproc/tests/unit_check.py#cat).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -414,6 +424,11 @@
 @misc{astrocore-focus-step,
   text = {Code: [`astrocore/focus.py, step`](pin:astrocore/focus.py#step), [`_trend`](pin:astrocore/focus.py#_trend) and [`analyse`](pin:astrocore/focus.py#analyse); [`astrocore/health.py, _night_trends`](pin:astrocore/health.py#_night_trends). Tests: [`astrocore/tests/test_focus.py, test_a_jump_is_not_a_drift`](pin:astrocore/tests/test_focus.py#test_a_jump_is_not_a_drift), [`test_a_drift_with_a_jump_keeps_its_rate`](pin:astrocore/tests/test_focus.py#test_a_drift_with_a_jump_keeps_its_rate), [`test_scatter_in_a_short_group_is_neither_a_jump_nor_a_drift`](pin:astrocore/tests/test_focus.py#test_scatter_in_a_short_group_is_neither_a_jump_nor_a_drift), [`test_a_clear_change_shows_in_a_short_group`](pin:astrocore/tests/test_focus.py#test_a_clear_change_shows_in_a_short_group) and [`test_health_marks_the_haze`](pin:astrocore/tests/test_focus.py#test_health_marks_the_haze).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-folders,
+  text = {Code: [`astrocore/folders.py`, `is_results_link`](pin:astrocore/folders.py#is_results_link). Tests: [`astrocore/tests/test_folders.py`](pin:astrocore/tests/test_folders.py#test_the_scan_of_a_library_leaves_the_results_out).},
+  commit = {93274937e10114d7875edb1fd00d05a5fd61000f},
 }
 
 @misc{astrocore-frames-night_of,
@@ -1326,6 +1341,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrogui-resultslink-leads_to_results,
+  text = {Code: [`astrogui/core/resultslink.py, leads_to_results`](pin:astrogui/core/resultslink.py#leads_to_results). Test: [`astrogui/tests/diskspace_check.py`](<pin:astrogui/tests/diskspace_check.py#"a run's results behind the Results link aren't input">).},
+  commit = {95972372f6650ce590a79662d8967f43e894cc94},
+}
+
 @misc{astrogui-run_panel,
   text = {Code: [`astrogui/ui/run_panel.py`](pin:astrogui/ui/run_panel.py) and [`astrogui/core/jobs.py, build_args`](pin:astrogui/core/jobs.py#build_args). Tests: [`astrogui/tests/core_check.py`](pin:astrogui/tests/core_check.py) and [`astrogui/tests/grey_check.py`](pin:astrogui/tests/grey_check.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1896,6 +1916,21 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{deepskyproc-flat_edges_check,
+  text = {Tests: [`deepskyproc/tests/flat_edges_check.py, test_strip_or_nebula`](pin:deepskyproc/tests/flat_edges_check.py#test_strip_or_nebula) and [`test_no_movement`](pin:deepskyproc/tests/flat_edges_check.py#test_no_movement).},
+  commit = {4a934739de1ff52af4177f52dc2711f422c38bc3},
+}
+
+@misc{deepskyproc-flatedges-decide,
+  text = {Code: [`deepskyproc/flatedges.py, decide`](pin:deepskyproc/deepskyproc/flatedges.py#decide). Test: [`deepskyproc/tests/flat_edges_check.py, test_together`](pin:deepskyproc/tests/flat_edges_check.py#test_together).},
+  commit = {4a934739de1ff52af4177f52dc2711f422c38bc3},
+}
+
+@misc{deepskyproc-flatedges-measure,
+  text = {Code: [`deepskyproc/flatedges.py, measure`](pin:deepskyproc/deepskyproc/flatedges.py#measure) and [`astrocore/stack.py, _write_sky_cells`](pin:astrocore/stack.py#_write_sky_cells).},
+  commit = {4a934739de1ff52af4177f52dc2711f422c38bc3},
+}
+
 @misc{deepskyproc-gear_check,
   text = {Test: [`deepskyproc/tests/gear_check.py, a wrong setup pauses`](<pin:deepskyproc/tests/gear_check.py#'check(code == 3, f"wrong setup pauses (exit'+5>).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -2191,6 +2226,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{eclipseproc-burst_steps_check,
+  text = {Test: [`eclipseproc/tests/burst_steps_check.py`](pin:eclipseproc/tests/burst_steps_check.py).},
+  commit = {5634efe2711b6bd65c819acb2be2c77602c8b594},
+}
+
 @misc{eclipseproc-calibrate,
   text = {Code: [`eclipseproc/calibrate.py`](<pin:eclipseproc/calibrate.py#'"""Stage 2: master calibration frames, and the Calibrator'+31>).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -2216,6 +2256,16 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{eclipseproc-clock_zone_check,
+  text = {Test: [`eclipseproc/tests/clock_zone_check.py`](pin:eclipseproc/tests/clock_zone_check.py).},
+  commit = {32ea6638376166b47003576a0cad64472fa54ea5},
+}
+
+@misc{eclipseproc-clockzone,
+  text = {Code: [`eclipseproc/clockzone.py`](pin:eclipseproc/eclipseproc/clockzone.py).},
+  commit = {32ea6638376166b47003576a0cad64472fa54ea5},
+}
+
 @misc{eclipseproc-composite,
   text = {Code: [`eclipseproc/composite.py`](<pin:eclipseproc/composite.py#'"""Stage 4: partial-phase composites.'+23>).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -2228,7 +2278,7 @@
 
 @misc{eclipseproc-composite-contact_clock,
   text = {Code: [`eclipseproc/composite.py, contact_clock`](pin:eclipseproc/composite.py#contact_clock).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {32ea6638376166b47003576a0cad64472fa54ea5},
 }
 
 @misc{eclipseproc-composite-moons,
@@ -2278,22 +2328,22 @@
 
 @misc{eclipseproc-contact_pictures_check,
   text = {Test: [`eclipseproc/tests/contact_pictures_check.py`](pin:eclipseproc/tests/contact_pictures_check.py).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {11ed8abb75c61816089e2d901897b20190fd6dc9},
 }
 
 @misc{eclipseproc-contact_video_check,
   text = {Test: [`eclipseproc/tests/contact_video_check.py`](pin:eclipseproc/tests/contact_video_check.py).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {de2f026538c63d25319e6e3c6becbde4b236dc88},
 }
 
 @misc{eclipseproc-diamond,
   text = {Code: [`eclipseproc/diamond.py`](pin:eclipseproc/diamond.py), and [`eclipseproc/contacts.py, contact_look`](pin:eclipseproc/contacts.py#contact_look).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {5aa5c5692e2b06bce189dee7163e01a301762c0d},
 }
 
 @misc{eclipseproc-diamond_check,
   text = {Test: [`eclipseproc/tests/diamond_check.py`](pin:eclipseproc/tests/diamond_check.py).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {5aa5c5692e2b06bce189dee7163e01a301762c0d},
 }
 
 @misc{eclipseproc-doubtful_moon_check,
@@ -2746,6 +2796,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{eclipseproc-render_check-check_radial_profile,
+  text = {Test: [`eclipseproc/tests/render_check.py, check_radial_profile`](pin:eclipseproc/tests/render_check.py#check_radial_profile+20).},
+  commit = {42aa7854123a8c800c196c848b86bbc5e20a8c39},
+}
+
 @misc{eclipseproc-ring,
   text = {Code: [`eclipseproc/ring.py`](<pin:eclipseproc/ring.py#'"""Stage 3 for an annular eclipse: the ring of fire and'+26>) and [`the limb darkening`](<pin:eclipseproc/ring.py#"# divide out limb darkening (I ~ 1 - u (1 - mu), fitted on"+2>).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -2818,12 +2873,12 @@
 
 @misc{eclipseproc-streamers,
   text = {Code: [`eclipseproc/streamers.py`](pin:eclipseproc/streamers.py).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {42aa7854123a8c800c196c848b86bbc5e20a8c39},
 }
 
 @misc{eclipseproc-streamers_check,
   text = {Test: [`eclipseproc/tests/streamers_check.py`](pin:eclipseproc/tests/streamers_check.py).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {42aa7854123a8c800c196c848b86bbc5e20a8c39},
 }
 
 @misc{eclipseproc-sun_align_check,
@@ -2841,9 +2896,14 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{eclipseproc-timelapse-_burst_jobs,
+  text = {Code: [`eclipseproc/timelapse.py, _burst_jobs`](pin:eclipseproc/timelapse.py#_burst_jobs+22).},
+  commit = {5634efe2711b6bd65c819acb2be2c77602c8b594},
+}
+
 @misc{eclipseproc-timelapse-_contact_look,
   text = {Code: [`eclipseproc/contacts.py, contact_look`](pin:eclipseproc/contacts.py#contact_look), [`_glare_fall`](pin:eclipseproc/contacts.py#_glare_fall) and [`eclipseproc/timelapse.py, _brightness_from_others`](pin:eclipseproc/timelapse.py#_brightness_from_others).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {de2f026538c63d25319e6e3c6becbde4b236dc88},
 }
 
 @misc{eclipseproc-timelapse-_contact_moons,
@@ -2854,6 +2914,11 @@
 @misc{eclipseproc-timelapse-_corona_alpha,
   text = {Code: [`eclipseproc/timelapse.py, _corona_alpha`](pin:eclipseproc/timelapse.py#_corona_alpha) and [`eclipseproc/realtime.py, taper`](pin:eclipseproc/realtime.py#taper).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{eclipseproc-timelapse-_cut_burst,
+  text = {Code: [`eclipseproc/timelapse.py, _cut_burst`](pin:eclipseproc/timelapse.py#_cut_burst+20).},
+  commit = {5634efe2711b6bd65c819acb2be2c77602c8b594},
 }
 
 @misc{eclipseproc-timelapse-_moon_track,
@@ -3246,19 +3311,24 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{planetproc-post-_held_limits,
+  text = {Code: [`planetproc/post.py, _held_limits`](pin:planetproc/post.py#_held_limits). Test: [`planetproc/tests/test_post.py, test_real_fine_detail_is_not_limited_as_grain`](pin:planetproc/tests/test_post.py#test_real_fine_detail_is_not_limited_as_grain).},
+  commit = {9ad0fb7a25661a7693504e59a96e5c42d1223c1e},
+}
+
 @misc{planetproc-post-adapt_range,
   text = {[`planetproc/post.py`, `ADAPT_RANGE`](pin:planetproc/post.py#ADAPT_RANGE) and [`post.adapt`](<pin:planetproc/config.py#'"adapt": 0.5,                  # per-capture fit: how far'>).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
 @misc{planetproc-post-disc_blur,
-  text = {Code: [`planetproc/post.py, disc_blur`](pin:planetproc/post.py#disc_blur) and [`planetproc/gearcheck.py, fit_disc`](pin:planetproc/gearcheck.py#fit_disc). Test: [`planetproc/tests/test_post.py, test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb`](pin:planetproc/tests/test_post.py#test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  text = {Code: [`planetproc/post.py, disc_blur`](pin:planetproc/post.py#disc_blur) and [`planetproc/gearcheck.py, fit_disc`](pin:planetproc/gearcheck.py#fit_disc). Tests: [`planetproc/tests/test_post.py, test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb`](pin:planetproc/tests/test_post.py#test_the_blur_is_read_right_on_a_planet_that_fades_to_its_limb) and [`test_the_blur_of_a_soft_disc_does_not_jump`](pin:planetproc/tests/test_post.py#test_the_blur_of_a_soft_disc_does_not_jump).},
+  commit = {c9a5804826ef7fb4cef2494fb16ac33b21b4516f},
 }
 
 @misc{planetproc-post-grain_allow,
   text = {Code: [`planetproc/post.py`, `GRAIN_ALLOW`](pin:planetproc/post.py#GRAIN_ALLOW). Test: [`test_grain_is_held_to_the_references`](pin:planetproc/tests/test_post.py#test_grain_is_held_to_the_references).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {9ad0fb7a25661a7693504e59a96e5c42d1223c1e},
 }
 
 @misc{planetproc-post-lossy_strength,
@@ -3268,7 +3338,7 @@
 
 @misc{planetproc-post-noise_shown,
   text = {Code: [`planetproc/post.py, NOISE_SHOWN`](pin:planetproc/post.py#NOISE_SHOWN) and [`limit_grain`](pin:planetproc/post.py#limit_grain). Test: [`planetproc/tests/test_post.py, test_a_noisy_stack_is_not_sharpened_into_mottling`](pin:planetproc/tests/test_post.py#test_a_noisy_stack_is_not_sharpened_into_mottling).},
-  commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+  commit = {9ad0fb7a25661a7693504e59a96e5c42d1223c1e},
 }
 
 @misc{planetproc-post-seeing_sigma,
@@ -3444,6 +3514,11 @@
 @misc{planetproc-truth_test,
   text = {[`planetproc/tools/truth_test.py`](pin:planetproc/tools/truth_test.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{planetproc-unreadable_dark,
+  text = {Code: [`planetproc/pipeline.py`, `_dark`](pin:planetproc/pipeline.py#_dark). Test: [`planetproc/tests/test_unreadable_dark.py`](pin:planetproc/tests/test_unreadable_dark.py#test_the_capture_goes_on_without_it).},
+  commit = {d412072f2738cd92cdc3d098a8da178bb343a4d7},
 }
 
 @misc{planetproc-upright_video,

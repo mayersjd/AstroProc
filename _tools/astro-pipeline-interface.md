@@ -33,7 +33,7 @@ object and date:
   _plans\_eclipses\                eclipses ahead and eclipse shooting plans (astroplan)
   _calibration\                  shared calibration caches (planetproc);
                                  optics_history.csv (a row per deep-sky or comet session, astrocore.history)
-                                 _calibration\deepskyproc\ (library masters, EXIF cache, Gaia cache; astrocore keeps this name, used by both tools)
+                                 _calibration\deepskyproc\ (library masters, what each flat leaves along the edges, EXIF cache, Gaia cache; astrocore keeps this name, used by both tools)
                                  _calibration\cometproc\ (EXIF cache, JPL Horizons and Gaia answers)
                                  _calibration\astroplan\ (Horizons answers; orbits\ = JPL comet and asteroid lists)
   catalog.csv/json, index.html   planetproc's catalogue and gallery
@@ -304,7 +304,8 @@ run's stamped folder). A GUI should ignore event types it doesn't know.
   cometproc, eclipseproc) or in each capture's folder (planetproc, solarproc, lunarproc, also as
   `report.json`'s `session_health`). It lists their paths in the stage's `outputs`
   (`session_health`, `session_health_json`). The JSON: `format` (1), `tool`, `stage`, `kind`
-  (`night`, `capture` or `eclipse`), `title`, `session` (times, frame counts), `groups` (per light
+  (`night`, `capture` or `eclipse`), `title`, `session` (times, frame counts; an eclipse whose camera clock is known
+  has `camera_clock_ahead_s`, and its times are corrected by it), `groups` (per light
   group: frames, rejected, the clear-sky levels), `summary` (one sentence), `basis` and `findings`,
   each `{"kind", "level": "info", "group", "message", "start", "end", "t_start", "t_end", "frames",
   numbers}` in time order. Kinds: `cloud`, `haze`, `fewer_stars`, `sky`, `trailing`, `soft`,

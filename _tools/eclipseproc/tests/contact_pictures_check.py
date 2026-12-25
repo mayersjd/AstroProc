@@ -6,14 +6,17 @@ exposures.
   * the clipped middle of the ring is white, also with brighter pixels beside it (#1070);
   * the times on the tiles are the site's local time, within a second, from a camera clock 10 min 41 s fast; with
     no site, or one where the eclipse wasn't total, they are the camera's (#1071);
+  * the session health report's times are on that same clock, from its first line on (#1197);
   * a tile that reaches past the frame's edge keeps its size and its Moon in the middle, black beyond the frame.
 
 Run from the eclipseproc folder:  python tests/contact_pictures_check.py
 """
 from __future__ import annotations
 
+import csv
 import datetime as dt
 import io
+import json
 import math
 import sys
 import tempfile
@@ -29,7 +32,7 @@ import eclipseproc  # noqa: E402,F401  (finds astrocore)
 from astrocore import cvfiles  # noqa: E402
 from astrocore import sunmoon as ephem  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
-from eclipseproc import hdr, render  # noqa: E402
+from eclipseproc import cli, hdr, render  # noqa: E402
 from eclipseproc.composite import contact_clock  # noqa: E402
 from eclipseproc.config import load_config  # noqa: E402
 
@@ -48,6 +51,32 @@ def rows_of(pics, times) -> list[dict]:
     PICS.update({f"f{k}.CR2": p for k, p in enumerate(pics)})
     return [{"path": f"f{k}.CR2", "iso": "100", "exposure_s": "0.01", "t_rel_s": str(t), "sharpness": "1",
              "timestamp": f"2024-04-08T13:40:{int(t):02d}.000"} for k, t in enumerate(times)]
+
+
+def check_health(tot, lat, lon, known, cam, fast) -> None:
+    """The session health report of the same session, its second exposure run dimmed by thin cloud."""
+    rows = [{**r, "path": f"t{k}.CR2", "iso": "100", "exposure_s": str((0.01, 0.1, 1.0)[k // 3]), "t_rel_s": str(k),
+             "sharpness": "1"} for k, r in enumerate(tot)]
+    with tempfile.TemporaryDirectory() as td:
+        with open(Path(td) / "manifest.csv", "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        runs = hdr.group_runs(hdr.read_rows(Path(td) / "manifest.csv"), "totality")
+        assert len(runs) == 3, list(runs)
+        level = dict(zip(sorted(runs), (1.0, 0.6, 1.0), strict=True))
+        settings = load_config(overrides={"general": {"site_lat": lat, "site_lon": lon}})
+        files = cli._health(Path(td), Reporter("t", stream_human=io.StringIO()), settings,
+                            hdr.corona_runs(Path(td), {"exposure_factors": {"factor": level}}))
+        rep = json.loads(Path(files["session_health_json"]).read_text(encoding="utf-8"))
+        text = Path(files["session_health"]).read_text(encoding="utf-8")
+    first = dt.datetime.fromisoformat(rows[3]["timestamp"]) - (fast if known else dt.timedelta(0))
+    got, (found,) = rep["session"].get("camera_clock_ahead_s"), rep["findings"]
+    off = abs((dt.datetime.strptime(found["start"], "%H:%M:%S") - dt.datetime.strptime(first.strftime("%H:%M:%S"),
+                                                                                      "%H:%M:%S")).total_seconds())
+    print(f"  the health report: cloud from {found['start']}, {off:.0f} s off; clock ahead by {got} s")
+    assert off <= 1 and (got is not None) == known, (found, first)
+    assert ("10 min 4" in text) == known and ("Times are the camera's own." in text) != known, text
 
 
 def main() -> int:
@@ -106,6 +135,7 @@ def main() -> int:
                                                                                  "%H:%M:%S")).total_seconds())
         print(f"second contact on a tile: {shown}, {off:.0f} s from {('the camera', 'local')[known]} time")
         assert off <= 1, (shown, want)
+        check_health(tot, lat, lon, known, cam, fast)
     # no place known: round the brightest part, also when that is evenly saturated, and the middle of a dark frame
     PICS["even.CR2"], PICS["dark.CR2"] = np.zeros_like(pics[0]), np.zeros_like(pics[0])
     PICS["even.CR2"][200:320, 300:420] = CLIP

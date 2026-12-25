@@ -41,16 +41,24 @@ def key(version: str) -> tuple[int, ...]:
     return tuple(int(x) for x in version.split("."))
 
 
-@cache
-def releases() -> dict[tuple[int, ...], str]:
-    """The commit that set each of astrocore's versions."""
-    log = _git("log", "--reverse", "--format=%x00%H", "-p", "-U0", "--no-color", "-m", "--first-parent", "HEAD", "--",
+def _releases_of(ref: str) -> dict[tuple[int, ...], str]:
+    """The commit that set each of astrocore's versions along one branch."""
+    log = _git("log", "--reverse", "--format=%x00%H", "-p", "-U0", "--no-color", "-m", "--first-parent", ref, "--",
                f"{CORE}/__init__.py") or ""
     out: dict[tuple[int, ...], str] = {}
     for part in log.split("\0")[1:]:
         for v in re.findall(r'^\+__version__ = "([\d.]+)"', part, re.M):
             out.setdefault(key(v), part[:40])
     return out
+
+
+@cache
+def releases() -> dict[tuple[int, ...], str]:
+    """The commit of each version: main's where main has it, else this branch's.
+
+    A stacked branch can have used one of main's numbers for a change of its own before main released it (#1279);
+    what ships under that number is main's. Without origin/main, only this branch's history is read."""
+    return {**_releases_of("HEAD"), **_releases_of("origin/main")}
 
 
 def commit_of(version: str) -> str | None:

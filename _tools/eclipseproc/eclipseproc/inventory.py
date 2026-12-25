@@ -23,7 +23,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
-import os
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -34,6 +33,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import inventory as _core_inventory
+from astrocore.folders import walk
 
 from . import frames as _frames
 from . import smallfit as SF
@@ -94,7 +94,7 @@ def discover(source: Path, out: Path) -> tuple[list[tuple[Path, str]], list[Path
     neither is processed from its pictures: JPEG, TIFF or PNG files, as a camera that saves only JPEGs makes."""
     out = out.resolve()
     raws, jpegs, pictures = [], {}, []
-    for root, dirs, files in os.walk(source):
+    for root, dirs, files in walk(source):
         rp = Path(root).resolve()
         if rp == out or out in rp.parents:
             dirs[:] = []
