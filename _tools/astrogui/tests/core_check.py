@@ -490,9 +490,9 @@ check(jobs.option_args(_Cmd(fs), "file", {"NOPE": "x"}) == [], "a positional the
 # ---------------------------------------------------------------- PySide6 missing (#124)
 from astrogui.ui.app import pyside_missing  # noqa: E402
 
-for plat, frozen, want, never in (("win32", False, "setup.bat", "setup.sh"),
-                                  ("darwin", False, "setup.command", "setup.bat"),
-                                  ("linux", False, "./setup.sh", "setup.bat"),
+for plat, frozen, want, never in (("win32", False, "setup.bat in the Windows folder", "setup.sh"),
+                                  ("darwin", False, "setup.command in the macOS folder", "setup.bat"),
+                                  ("linux", False, "./Linux/setup.sh", "setup.bat"),
                                   ("linux", True, "glibc 2.35", "setup"),
                                   ("win32", True, "Download it again", "glibc")):
     m = pyside_missing("No module named 'PySide6'", frozen=frozen, platform=plat)

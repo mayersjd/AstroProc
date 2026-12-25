@@ -28,7 +28,8 @@ Other key files:
 - `_tools/VERSION`: the suite's version, which AstroProc's title bar and the release tags show. `_tools/CHANGELOG.md` says what each release brings; only a release's pull request writes in it.
 - `_tools/astro-pipeline-interface.md`: the contract every tool follows (commands, `info`, `--json` events, exit codes, review points, output layout, the shared gear and site files).
 - `_tools/ROADMAP.md`: what is planned and why. GitHub issues hold the state. Every pull request keeps it true (*Keeping the roadmap current*, below).
-- `setup.bat`, `setup.command` and `setup.sh` (top level): the one-click setup, which builds every tool's `.venv`.
+- `Windows/setup.bat`, `macOS/setup.command` and `Linux/setup.sh`: the one-click setup, which builds every tool's `.venv`.
+  The macOS and Linux ones run `_tools/setup_uv.sh`, the part they share. Each download carries only its own folder.
 - `zensical.toml` (top level): the docs site, built from the repository's Markdown files by `_tools/docs/build_site.py` (CONTRIBUTING, *The docs site*).
 
 ## Rules for any change
@@ -99,7 +100,7 @@ This is a public repository, and astrophotography data carries locations.
 ## Setting up and running the checks
 
 ```
-./setup.sh --no-launch --no-shortcut      # or setup.bat / setup.command: builds every tool's .venv
+./Linux/setup.sh --no-launch --no-shortcut   # or Windows\setup.bat / macOS/setup.command: builds every tool's .venv
 cd _tools
 python run_all_tests.py --quick           # a few minutes; --only astrocore,planetproc for some tools
 python run_all_tests.py                   # everything, including the slow end-to-end runs

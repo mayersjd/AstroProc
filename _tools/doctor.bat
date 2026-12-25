@@ -13,7 +13,7 @@ if not defined PY (
 if defined PY (
   "%PY%" doctor.py %*
 ) else (
-  echo No Python found. Run setup.bat in the AstroProc folder first.
+  echo No Python found. Run setup.bat in the Windows folder of the AstroProc folder first.
 )
 echo.
 pause

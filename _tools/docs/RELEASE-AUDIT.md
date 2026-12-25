@@ -175,7 +175,7 @@ Also check:
 - **Repository settings** (the maintainer): secret scanning and Dependabot alerts read and dealt with.
 - **A dry run of the release:** run *Release downloads* by hand; the version check passes, all three
   downloads build and start, and the notes in the run's summary read well.
-- **Setup from scratch:** a fresh clone, `setup.sh --no-launch --no-shortcut` (or `setup.bat`), and
+- **Setup from scratch:** a fresh clone, `./Linux/setup.sh --no-launch --no-shortcut` (or `Windows\setup.bat`, `macOS/setup.command`), and
   `doctor.py` reports nothing wrong.
 
 ### 9. Open issues

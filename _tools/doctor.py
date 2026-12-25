@@ -66,9 +66,10 @@ class Check:
 
 
 def setup_name() -> str:
+    """The one-click setup for this system, as found in the AstroProc folder (#1275)."""
     if WINDOWS:
-        return "setup.bat"
-    return "setup.command" if sys.platform == "darwin" else "./setup.sh"
+        return "Windows\\setup.bat"
+    return "macOS/setup.command" if sys.platform == "darwin" else "./Linux/setup.sh"
 
 
 def run_setup() -> str:

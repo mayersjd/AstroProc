@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """One-time setup: give every tool its own Python 3.13 environment (.venv) with uv.
 
-Normally you don't run this directly: double-click setup.bat (Windows), setup.command (macOS) or
-run ./setup.sh (Linux). They install uv if it's missing, then run this file with a Python 3.13
-that uv downloads for you, so nothing needs to be installed beforehand.
+Normally you don't run this directly: double-click setup.bat in the Windows folder, or setup.command
+in the macOS folder, or run ./Linux/setup.sh. They install uv if it's missing, then run this file with
+a Python 3.13 that uv downloads for you, so nothing needs to be installed beforehand.
 
     setup_all.py                 set up every tool that has no .venv yet, then start AstroProc
     setup_all.py --only cometproc,astrogui
@@ -198,11 +198,11 @@ def launcher_text(platform: str | None = None, tools: str = TOOLS_NAME) -> str:
     key = platform or ("nt" if WINDOWS else "darwin" if sys.platform == "darwin" else "posix")
     if key == "nt":
         return ("@echo off\r\n"
-                "rem Starts AstroProc with the .venv that setup.bat made. Safe to copy a shortcut to this file.\r\n"
+                "rem Starts AstroProc with the .venv that Windows\\setup.bat made. Safe to copy a shortcut to this file.\r\n"
                 "setlocal\r\n"
                 f'cd /d "%~dp0{tools}\\astrogui"\r\n'
                 'if not exist ".venv\\Scripts\\python.exe" (\r\n'
-                "  echo AstroProc is not set up yet. Run setup.bat first.\r\n"
+                "  echo AstroProc is not set up yet. Run setup.bat in the Windows folder first.\r\n"
                 "  pause\r\n"
                 "  exit /b 1\r\n"
                 ")\r\n"
@@ -212,14 +212,15 @@ def launcher_text(platform: str | None = None, tools: str = TOOLS_NAME) -> str:
                 '  start "" ".venv\\Scripts\\python.exe" astrogui_main.py\r\n'
                 ")\r\n")
     first = "#!/bin/sh\n"
+    again = "setup.command in the macOS folder" if key == "darwin" else "./Linux/setup.sh"
     if key == "darwin":
         first += "# Double-click this in Finder to start AstroProc (made by setup).\n"
     else:
-        first += "# Starts AstroProc with the .venv that ./setup.sh made.\n"
+        first += "# Starts AstroProc with the .venv that ./Linux/setup.sh made.\n"
     return (first +
             f'cd "$(dirname "$0")/{tools}/astrogui" || exit 2\n'
             'if [ ! -x .venv/bin/python ]; then\n'
-            '  echo "AstroProc is not set up yet. Run ./setup.sh first."\n'
+            f'  echo "AstroProc is not set up yet. Run {again} first."\n'
             '  [ -t 0 ] && { echo "Press Return to close."; read -r _; }\n'
             '  exit 1\n'
             'fi\n'
@@ -481,8 +482,8 @@ def main(argv: list[str] | None = None) -> int:
 
     uv = find_uv()
     if not uv:
-        print("uv wasn't found. Run setup.bat (Windows), setup.command (macOS) or ./setup.sh (Linux): "
-              "they install it first.")
+        print("uv wasn't found. Run setup.bat in the Windows folder, setup.command in the macOS folder or "
+              "./Linux/setup.sh: they install it first.")
         return 2
     only = {s.strip().lower() for s in args.only.split(",") if s.strip()}
     folders = _chosen_folders(only, args.keep_exe)

@@ -8,5 +8,5 @@ done
 if command -v python3 >/dev/null 2>&1; then
   exec python3 doctor.py "$@"
 fi
-echo "No Python found. Run setup (setup.sh or setup.command) in the AstroProc folder first."
+echo "No Python found. Run setup (Linux/setup.sh, or setup.command in the macOS folder) in the AstroProc folder first."
 exit 2
