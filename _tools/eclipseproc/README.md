@@ -195,8 +195,9 @@ in the **Settings** tab [[21](#ref-eclipseproc-config)]:
 
 `--resolution half` makes the HDR stage faster and lighter, at half the resolution.
 
-For local times in a lunar eclipse's labels, with daylight saving, set `general.timezone` to a name
-such as `America/New_York`; without it the camera's own zone is used.
+The times on the pictures are local. The observing site's time zone is used when it has one, or set `general.timezone`
+to a name such as `America/New_York`. Without either, the zone nearest to the camera clock's time is taken, also a
+half-hour one near the site. Set it if the camera was on another zone's time.
 
 ## Time and memory
 
@@ -265,7 +266,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `general.site_height_m` | `0.0` | Observing site height above sea level, metres. |
 | `general.site_from_gps` | `"auto"` | Where the frames' own GPS (phones, cameras with GPS) is used: auto = when no site is set, and a warning when it is more than 25 km from the site that is set; prefer = the GPS wins over the settings' site; off = never. Choices: `"auto"`, `"prefer"`, `"off"`. |
 | `general.site_name` | `""` | Use this saved site (a name from AstroProc's Site tab) for the run, over the locked site and the GPS matching; empty = automatic (the locked site, else the saved site nearest the frames' GPS, else the first). |
-| `general.timezone` | `null` | Time zone of the site (IANA name, e.g. America/New_York) for the time labels, daylight saving included; empty = the camera clock's zone. |
+| `general.timezone` | `null` | Time zone of the site (IANA name, e.g. America/New_York) for the time labels, daylight saving included; empty = the zone nearest to the camera clock's time. |
 
 **`inventory`**
 
