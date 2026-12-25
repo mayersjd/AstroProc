@@ -36,8 +36,8 @@ in the section named.
    night (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
    *eclipseproc*).
 
-**2.0.0** is meant to be led by the **finishing view** (*AstroProc*), **GPU stacking** (*Ideas pool*), or both.
-Neither has an issue yet: the finishing view has open questions, and GPU stacking starts with a benchmark.
+**2.0.0** comes after 1.6.0 and is led by the **finishing view** (#1265, *AstroProc*) and **GPU stacking** (#1266,
+*astrocore*). Its [milestone](https://github.com/mayersjd/AstroProc/milestone/2) has the rest.
 
 After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
@@ -88,6 +88,20 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## astrocore
 
+- **GPU stacking, with WebGPU** (#1266), for 2.0.0; the finish later. The heavy steps run on the graphics
+  card, as Tachyon Stacker does on Windows: calibration, the warps that align frames, pixel rejection and the
+  combine first (the deep-sky, comet and lucky-imaging stacks share this code), then deconvolution and noise
+  reduction in the finish. One module in astrocore with a fixed interface and two engines: numpy (today's code,
+  always there) and WebGPU through `wgpu-py`, whose compute shaders run on NVIDIA, AMD, Intel and Apple cards
+  through Vulkan, DirectX 12 and Metal, with a download of a few MB. A setting (off or auto) picks it; with no
+  usable card the tools fall back to the CPU and say so in the report. Results match the CPU's within a stated
+  tolerance, checked with `dev/compare_runs.py`. First, a timing test on a real card, copying included, to
+  choose the steps to move. Chosen over OpenCL (deprecated by Apple, so Macs would need a second
+  engine) and PyTorch (about 2 GB, and a separate install for each card maker). What it costs: WebGPU has no
+  FFT library, so deconvolution and noise reduction need one written for it or stay on the CPU at first; it
+  works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
+  its interface can still change. A new dependency, so optional: installed only when asked for.
+- **a faster row-banding correction** (#1263), which runs each time a frame is loaded.
 - **idea (tier 3, effort L): narrowband and mono cameras.** Filters are in the gear file and the Gear
   tab, and the LRGB combine exists (`astrocore.lucky.lrgb`). Missing: a channels stage (Ha, OIII, SII as
   mono stacks with their own calibration), palettes, and star colours restored from Gaia so the stars do
@@ -322,13 +336,15 @@ captures only so far.
 - **idea (tier 2, effort M): greying that depends on a setting.** A setting that does nothing because of another one stays
   usable today: a tool's `info` doesn't say which settings depend on which. A `depends_on` in the
   settings `info` reports would let the Settings tab grey the row with the reason.
-- **idea (tier 2, effort L): a finishing view with live edits and finishing templates.** Pick a result,
-  change colour, contrast and sharpening with sliders while the picture updates live (from a reduced copy
-  of the linear stack, through the same finish code the tool uses), then save the settings as a finish
-  preset, which deepskyproc's runs can already use, and apply it to other results. **Save** writes a
-  full-resolution finish into a new stamped folder, the original untouched. **ask:** which edits first,
-  whether the preview must be exact, and whether it starts with deep-sky only. For planets the same view
-  could hold RegiStax-style wavelet layer sliders over a stack.
+- **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for
+  astrophotography, for every tool's results. The first version is for deep-sky and comets: tone and colour
+  sliders over a half-size preview, made from the picture just before the stretch and not from a reduced stack,
+  whose noise and stars would differ. **Save** writes a full-size finish into a new stamped folder, the original
+  untouched, and the settings can be saved as a finish preset and applied to other results.
+- **ask (effort L): the finishing view, further.** After the first version: noise and star controls, more edits
+  (curves, masks, crop, local contrast), and the other tools, with RegiStax-style wavelet layer sliders for
+  planets. **ask:** the order.
+- **an uninstaller** (#1264) that never touches photos or results, and a page that says how to remove AstroProc.
 - **a red night mode** (#1253) for the window, for using the Planner at the telescope.
 - **Later, for finished features:** a **Warnings only** filter (or a count-and-jump link) for the log, the
   same bullets for the Results tab's gear warnings and the gear-check pause message; a light theme; a
@@ -340,6 +356,7 @@ What more than one tool needs goes into astrocore, with each tool keeping only w
 item is its own pull request, with outputs checked byte for byte before and after
 (`dev/compare_runs.py`) where the results should not change.
 
+- **Python 3.11 as the oldest supported version** (#1267), for 2.0.0. Python 3.10 no longer gets fixes.
 - **idea (tier 2, effort M): a small test set from real data.** A few real frames (cropped eclipse raws,
   a cropped planet SER, a handful of deep-sky subs), each checked against saved numbers (star size,
   sharpness, background level) within a tolerance, so a change that passes the synthetic tests but hurts
@@ -396,19 +413,6 @@ a fuller description (and, when it is agreed, its issue). A few may partly exist
   crater depths from shadow lengths, exoplanet transits, double-star measurement.
 - **idea (tier 3, effort L): a spectroscopy tool**: star spectra from a slitless grating, calibrated in
   wavelength, with lines named.
-- **idea (tier 2, effort L): GPU stacking and finishing, with WebGPU.** The heavy steps run on the graphics
-  card, as Tachyon Stacker does on Windows: calibration, the warps that align frames, pixel rejection and the
-  combine first (the deep-sky, comet and lucky-imaging stacks share this code), then deconvolution and noise
-  reduction in the finish. One module in astrocore with a fixed interface and two engines: numpy (today's code,
-  always there) and WebGPU through `wgpu-py`, whose compute shaders run on NVIDIA, AMD, Intel and Apple cards
-  through Vulkan, DirectX 12 and Metal, with a download of a few MB. A setting (off or auto) picks it; with no
-  usable card the tools fall back to the CPU and say so in the report. Results match the CPU's within a stated
-  tolerance, checked with `dev/compare_runs.py`. First, a benchmark on the sample library and a large synthetic
-  night, to find where a run's time goes. Chosen over OpenCL (deprecated by Apple, so Macs would need a second
-  engine) and PyTorch (about 2 GB, and a separate install for each card maker). What it costs: WebGPU has no
-  FFT library, so deconvolution and noise reduction need one written for it or stay on the CPU at first; it
-  works in 32-bit floats only, which the first steps already use in places; and `wgpu-py` is before 1.0, so
-  its interface can still change. A new dependency, so optional: installed only when asked for.
 - **idea (tier 2, effort L): plugins**: AstroProc finds outside tools that follow the interface spec in a plugins folder.
 - **idea (tier 3, effort L): a local web view**: run progress, results and the Planner on a phone over the
   home network, with optional phone alerts (ntfy).
