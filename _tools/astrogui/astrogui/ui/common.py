@@ -873,7 +873,14 @@ def fit_to_screen(win: QWidget, default_w: int = 1400, default_h: int = 900) -> 
     w = min(geo.width() or default_w, max_w)
     h = min(geo.height() or default_h, max_h)
     win.resize(max(w, 200), max(h, 150))
-    win.move(*_kept_on_screen(win.frameGeometry(), target, visible))
+    frame = win.frameGeometry()
+    x, y = _kept_on_screen(frame, target, visible)
+    if not win.isVisible() and (x, y) == (frame.x(), frame.y()):
+        # before the first show Qt doesn't know the frame: frameGeometry() is the area inside it, and moving there
+        # would put the window a title bar lower at every start (#1260). It already fits: leave it where it was
+        # restored; the call after the show places it if it doesn't.
+        return
+    win.move(x, y)
 
 
 def _most_covered(areas, frame):
