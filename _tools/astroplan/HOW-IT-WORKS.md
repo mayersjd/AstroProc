@@ -139,12 +139,47 @@ brighter than magnitude 9 within `sky.conjunction_deg` of each other.
 sharply each peak falls, and the Moon's effect, are rough values per shower: a judgement good enough to say
 whether a night is worth going out for. The test checks the peaks and the Moon's phases [[31](#ref-astroplan-test_sky-test_events)].
 
+## Highlights ahead
+
+**The method.** `highlights` steps through the coming weeks with the positions the sky list uses: the planets
+from JPL's approximate elements [[2](#ref-standish-kepler)] and the low-precision Moon, both offline
+[[32](#ref-astroplan-highlights)].
+
+- **Close pairs:** the separation of each two bodies every hour; at each least separation, a parabola through
+  the three hours around it gives the time and the separation, as for planetary conjunctions
+  [[33](#ref-meeus1998-ch18)]. Pairs are geocentric: seen from a site, the Moon can be up to a degree off, which the
+  calendar says.
+- **Oppositions:** when a planet's geocentric ecliptic longitude is 180° from the Sun's, found by halving the
+  day that brackets it to a few seconds. **Greatest elongations:** the largest angle between Mercury or Venus and
+  the Sun, by golden-section search on the day around each daily maximum; east of the Sun is the evening sky
+  [[34](#ref-meeus1998-ch36)].
+- **Meteor peaks:** when the Sun reaches each shower's peak longitude [[28](#ref-imo-calendar)]. **Eclipses:** as below.
+  **Comets:** each comet's forecast magnitude from JPL's orbit list each day, at its brightest when 15° or more
+  from the Sun.
+- **Seen from the site:** the night the event falls in, every 10 minutes, with the body's position at each
+  time (the Moon moves several degrees in a night): seen when it is above `highlights.min_altitude_deg` and
+  above the site's horizon profile while the Sun is 12° or more below the horizon, or 6° for Mercury and
+  Venus. Local times come from the site's time zone with its daylight saving time.
+
+The tests compare against published values: Mars's, Saturn's, Neptune's and Uranus's 2025 oppositions within 3
+hours, and Mercury's and Venus's 2025 greatest elongations within a day and 0.15° [[35](#ref-starwalk-2025)]; and the
+2020 great conjunction of Jupiter and Saturn, 0.1° apart at about 18:20 UTC on December 21, within 0.03° and 12
+hours [[36](#ref-timeanddate-conjunction2020)]. They also check that the times follow daylight saving time, and that the
+command works offline [[32](#ref-astroplan-highlights)].
+
+**Why.** The sky list sees one night, so an opposition or a close pair was found only on the night itself.
+Searching the positions astroplan already has keeps the calendar offline and fast; JPL Horizons would be more
+precise, but needs the internet for every body and every day. An arcminute in a planet's position moves an
+opposition by about half an hour, since the Sun gains a degree a day on it, which is well within what planning a
+night needs. A close pair's least separation is a flat minimum: two planets closing at a few arcminutes a day
+shift it by hours for an arcminute's error, which is why that tolerance is 12 hours.
+
 ## Eclipses
 
 **The problem.** Eclipses are rare, and finding them needs the Sun and the Moon precisely. Searching every
 minute of two years with a precise ephemeris would be slow.
 
-**The method.** It goes in two steps [[32](#ref-astroplan-eclipses-limit_deg)]:
+**The method.** It goes in two steps [[37](#ref-astroplan-eclipses-limit_deg)]:
 
 1. **Candidates:** at every new and full Moon, the low-precision Moon says how far it is from the
    ecliptic. The search keeps candidates less than 1.7° from the ecliptic. This works offline.
@@ -155,22 +190,22 @@ minute of two years with a precise ephemeris would be slow.
      the Sun's altitude.
 
 The test finds every eclipse from 2025 to 2027 among the candidates, and checks lunar and solar geometry
-on synthetic tables with known answers [[33](#ref-astroplan-test_live-test_candidates_find_known_eclipses)].
+on synthetic tables with known answers [[38](#ref-astroplan-test_live-test_candidates_find_known_eclipses)].
 
-**Why.** An eclipse needs the Moon near the ecliptic at new or full Moon [[34](#ref-meeus1998-ch54)], so the screen is cheap
+**Why.** An eclipse needs the Moon near the ecliptic at new or full Moon [[39](#ref-meeus1998-ch54)], so the screen is cheap
 and needs no internet; the test shows it finds every eclipse from 2025 to 2027. The air around the Earth
 makes its shadow larger than geometry says. The 2 % enlargement of the shadow is Chauvenet's conventional
 value; NASA's eclipse catalog uses Danjon's method, which enlarges the Earth's radius and gives a
-slightly smaller umbra [[35](#ref-espenak2009-shadow)]. A reference test compares the 2025 March 14 lunar eclipse with NASA's
-published contacts and umbral magnitude, allowing for differences in the shadow model and ephemeris [[36](#ref-espenak-le2025)].
+slightly smaller umbra [[40](#ref-espenak2009-shadow)]. A reference test compares the 2025 March 14 lunar eclipse with NASA's
+published contacts and umbral magnitude, allowing for differences in the shadow model and ephemeris [[41](#ref-espenak-le2025)].
 
 ## The eclipse shooting plan
 
 **The method.** The eclipse is worked out offline with astrocore's ephemeris; the test checks the 2024
-total eclipse from Dallas, with totality between 228 and 238 seconds [[37](#ref-astroplan-test_shoot-test_total_2024_dallas)]. Exposures follow Espenak's
+total eclipse from Dallas, with totality between 228 and 238 seconds [[42](#ref-astroplan-test_shoot-test_total_2024_dallas)]. Exposures follow Espenak's
 eclipse exposure guide, `t = f² / (ISO × 2^Q)`, with a brightness value Q for each subject, bracketed a stop
-either side [[38](#ref-espenak2004-tab23), [39](#ref-astroplan-shoot-exposure_s)]. The lunar values are from Espenak's lunar eclipse guide, as written out
-in the code. The tests check the formula against the published tables [[40](#ref-astroplan-test_shoot-test_espenak_solar_table_iso100_f16)].
+either side [[43](#ref-espenak2004-tab23), [44](#ref-astroplan-shoot-exposure_s)]. The lunar values are from Espenak's lunar eclipse guide, as written out
+in the code. The tests check the formula against the published tables [[45](#ref-astroplan-test_shoot-test_espenak_solar_table_iso100_f16)].
 
 **Why.** The guide's values come from eclipse photographs, and are the usual starting point. Haze and a
 low Sun or Moon need more light, so every exposure is bracketed.
@@ -178,11 +213,11 @@ low Sun or Moon need more light, so every exposure is bracketed.
 ## Framing
 
 **The method.** Fields and mosaic panels are laid out on the tangent plane around the target, at the camera
-angle; the best angle is the one, in 5° steps, that needs the fewest panels [[41](#ref-astroplan-framing-panels)]. The sky image is a
+angle; the best angle is the one, in 5° steps, that needs the fewest panels [[46](#ref-astroplan-framing-panels)]. The sky image is a
 survey cut-out from SkyView, else hips2fits, at that projection. The Sun, the Moon and the planets aren't
 where a survey shows them, so each is drawn from a map projected onto its globe as seen at that time. The
-globe has the body's size, the face turned to us, its pole and its phase [[42](#ref-astroplan-discs)]. The tests check the panels' spacing at any
-angle, and the Moon's map facing us and lit from the Sun's side [[43](#ref-astroplan-test_frame-test_rotation_and_panels)].
+globe has the body's size, the face turned to us, its pole and its phase [[47](#ref-astroplan-discs)]. The tests check the panels' spacing at any
+angle, and the Moon's map facing us and lit from the Sun's side [[48](#ref-astroplan-test_frame-test_rotation_and_panels)].
 
 **Why.** On the tangent plane, a camera's rectangular field is a rectangle, so panels and angles are simple
 to lay out. A survey image shows what the camera will see, with the right stars; an alternative such as a
@@ -221,15 +256,20 @@ plain star chart shows positions but not how faint nebulosity fills the frame.
 29. <a id="ref-astroplan-events"></a>Code: [`astroplan/events.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/events.py).
 30. <a id="ref-olech2002"></a>A. Olech and M. Wiśniewski (2002), "An artificial meteor database as a test for the presence of weak showers", *Astronomy & Astrophysics* 384, 711-724, [doi:10.1051/0004-6361:20020054](https://doi.org/10.1051/0004-6361:20020054). Equation 2: a shower's zenithal hourly rate.
 31. <a id="ref-astroplan-test_sky-test_events"></a>Test: [`astroplan/tests/test_sky.py, test_events`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_sky.py#L200).
-32. <a id="ref-astroplan-eclipses-limit_deg"></a>Code: [`astroplan/eclipses.py, LIMIT_DEG`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/eclipses.py#L27), [`astroplan/eclipses.py, lunar`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/eclipses.py#L107) and [`astroplan/eclipses.py, solar_local`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/eclipses.py#L230).
-33. <a id="ref-astroplan-test_live-test_candidates_find_known_eclipses"></a>Tests: [`astroplan/tests/test_live.py, test_candidates_find_known_eclipses`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L121); [`astroplan/tests/test_live.py, test_lunar_geometry`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L50); [`astroplan/tests/test_live.py, test_solar_local_geometry`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L101).
-34. <a id="ref-meeus1998-ch54"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 54, eclipses.
-35. <a id="ref-espenak2009-shadow"></a>F. Espenak and J. Meeus (2009), *Five Millennium Canon of Lunar Eclipses: −1999 to +3000*, NASA/TP-2009-214172, [eclipse.gsfc.nasa.gov/LEcat5/shadow.html](https://eclipse.gsfc.nasa.gov/LEcat5/shadow.html): "Enlargement of Earth's shadows".
-36. <a id="ref-espenak-le2025"></a>F. Espenak, NASA/GSFC, [Total Lunar Eclipse of 2025 Mar 14](https://eclipse.gsfc.nasa.gov/LEplot/LEplot2001/LE2025Mar14T.pdf). The offline comparison uses the published UT contacts and umbral magnitude with bundled [NASA/JPL Horizons](https://ssd.jpl.nasa.gov/horizons) samples.
-37. <a id="ref-astroplan-test_shoot-test_total_2024_dallas"></a>Test: [`astroplan/tests/test_shoot.py, test_total_2024_dallas`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L95).
-38. <a id="ref-espenak2004-tab23"></a>F. Espenak and J. Anderson (2004), *Total Solar Eclipse of 2006 March 29*, NASA/TP-2004-212762, [eclipse.gsfc.nasa.gov](https://eclipse.gsfc.nasa.gov/SEmono/TSE2006/TSE2006tab/TSE2006-tab23.html): Table 23, solar eclipse exposure guide.
-39. <a id="ref-astroplan-shoot-exposure_s"></a>Code: [`astroplan/shoot.py, exposure_s`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/shoot.py#L48) and [`astroplan/shoot.py, bracket`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/shoot.py#L87).
-40. <a id="ref-astroplan-test_shoot-test_espenak_solar_table_iso100_f16"></a>Tests: [`astroplan/tests/test_shoot.py, test_espenak_solar_table_iso100_f16`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L40); [`astroplan/tests/test_shoot.py, test_espenak_lunar_partial_iso400_f8`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L46).
-41. <a id="ref-astroplan-framing-panels"></a>Code: [`astroplan/framing.py, panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L118), [`astroplan/framing.py, auto_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L86) and [`astroplan/framing.py, best_angle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L105).
-42. <a id="ref-astroplan-discs"></a>Code: [`astroplan/discs.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/discs.py).
-43. <a id="ref-astroplan-test_frame-test_rotation_and_panels"></a>Tests: [`astroplan/tests/test_frame.py, test_rotation_and_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L60); [`astroplan/tests/test_frame.py, test_moon_map_faces_us_and_is_lit_toward_the_sun`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L267).
+32. <a id="ref-astroplan-highlights"></a>Code: [`astroplan/highlights.py, find`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L286), [`close_pairs`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L90), [`oppositions`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L134), [`greatest_elongations`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L166) and [`seen_from`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/astroplan/highlights.py#L256). Tests: [`astroplan/tests/test_highlights.py`](https://github.com/mayersjd/AstroProc/blob/5a8e6c00793d6965f3121e0e0bc46331863a3984/_tools/astroplan/tests/test_highlights.py).
+33. <a id="ref-meeus1998-ch18"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 18, planetary conjunctions.
+34. <a id="ref-meeus1998-ch36"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 36, the calculation of some planetary phenomena.
+35. <a id="ref-starwalk-2025"></a>Star Walk, "Calendar of all astronomical events 2025", [starwalk.space/en/news/astronomy-calendar-2025](https://starwalk.space/en/news/astronomy-calendar-2025).
+36. <a id="ref-timeanddate-conjunction2020"></a>timeanddate.com, "The December 2020 great conjunction", [timeanddate.com/astronomy/planets/great-conjunction](https://www.timeanddate.com/astronomy/planets/great-conjunction).
+37. <a id="ref-astroplan-eclipses-limit_deg"></a>Code: [`astroplan/eclipses.py, LIMIT_DEG`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/eclipses.py#L27), [`astroplan/eclipses.py, lunar`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/eclipses.py#L107) and [`astroplan/eclipses.py, solar_local`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/eclipses.py#L230).
+38. <a id="ref-astroplan-test_live-test_candidates_find_known_eclipses"></a>Tests: [`astroplan/tests/test_live.py, test_candidates_find_known_eclipses`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L121); [`astroplan/tests/test_live.py, test_lunar_geometry`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L50); [`astroplan/tests/test_live.py, test_solar_local_geometry`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_live.py#L101).
+39. <a id="ref-meeus1998-ch54"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd edition, Willmann-Bell: chapter 54, eclipses.
+40. <a id="ref-espenak2009-shadow"></a>F. Espenak and J. Meeus (2009), *Five Millennium Canon of Lunar Eclipses: −1999 to +3000*, NASA/TP-2009-214172, [eclipse.gsfc.nasa.gov/LEcat5/shadow.html](https://eclipse.gsfc.nasa.gov/LEcat5/shadow.html): "Enlargement of Earth's shadows".
+41. <a id="ref-espenak-le2025"></a>F. Espenak, NASA/GSFC, [Total Lunar Eclipse of 2025 Mar 14](https://eclipse.gsfc.nasa.gov/LEplot/LEplot2001/LE2025Mar14T.pdf). The offline comparison uses the published UT contacts and umbral magnitude with bundled [NASA/JPL Horizons](https://ssd.jpl.nasa.gov/horizons) samples.
+42. <a id="ref-astroplan-test_shoot-test_total_2024_dallas"></a>Test: [`astroplan/tests/test_shoot.py, test_total_2024_dallas`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L95).
+43. <a id="ref-espenak2004-tab23"></a>F. Espenak and J. Anderson (2004), *Total Solar Eclipse of 2006 March 29*, NASA/TP-2004-212762, [eclipse.gsfc.nasa.gov](https://eclipse.gsfc.nasa.gov/SEmono/TSE2006/TSE2006tab/TSE2006-tab23.html): Table 23, solar eclipse exposure guide.
+44. <a id="ref-astroplan-shoot-exposure_s"></a>Code: [`astroplan/shoot.py, exposure_s`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/shoot.py#L48) and [`astroplan/shoot.py, bracket`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/shoot.py#L87).
+45. <a id="ref-astroplan-test_shoot-test_espenak_solar_table_iso100_f16"></a>Tests: [`astroplan/tests/test_shoot.py, test_espenak_solar_table_iso100_f16`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L40); [`astroplan/tests/test_shoot.py, test_espenak_lunar_partial_iso400_f8`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_shoot.py#L46).
+46. <a id="ref-astroplan-framing-panels"></a>Code: [`astroplan/framing.py, panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L118), [`astroplan/framing.py, auto_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L86) and [`astroplan/framing.py, best_angle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/framing.py#L105).
+47. <a id="ref-astroplan-discs"></a>Code: [`astroplan/discs.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/astroplan/discs.py).
+48. <a id="ref-astroplan-test_frame-test_rotation_and_panels"></a>Tests: [`astroplan/tests/test_frame.py, test_rotation_and_panels`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L60); [`astroplan/tests/test_frame.py, test_moon_map_faces_us_and_is_lit_toward_the_sun`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astroplan/tests/test_frame.py#L267).

@@ -56,6 +56,15 @@ DEFAULTS = {
         "eclipse_months": 12,         # list lunar and solar eclipses this many months ahead (0 = none;
                                       # worked out with JPL Horizons, cached)
     },
+    "highlights": {                   # astroplan highlights: the weeks ahead's close pairs, oppositions, elongations ...
+        "days": 45,                   # how many days ahead (1 to 120)
+        "kinds": ["close pair", "opposition", "greatest elongation", "meteor shower", "eclipse", "comet"],  # which
+                                      # kinds of event to list
+        "close_pair_deg": 3.0,        # the Moon and the planets closer than this (degrees) are a close pair
+        "comet_max_mag": 8.0,         # comets forecast brighter than this at their brightest are listed
+        "min_altitude_deg": 10,       # an event counts as seen when its body is this high in the dark (twilight for
+                                      # Mercury and Venus)
+    },
     "shoot": {                        # astroplan shoot: a shooting plan for one eclipse (F. Espenak's exposures)
         "iso": 100,                   # ISO for the exposures
         "f_ratio": None,              # focal ratio; None = the gear setup's focal length / aperture
@@ -151,6 +160,10 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
 def check(cfg: dict) -> None:
     """Problems a JSON schema can't see: sky kinds, and gear.use against your gear setups."""
     _check_horizon(cfg)
+    from .highlights import KINDS as HL_KINDS
+    bad = [k for k in cfg.get("highlights", {}).get("kinds") or [] if k not in HL_KINDS]
+    if bad:
+        raise ValueError(f"highlights.kinds: unknown {', '.join(map(str, bad))} (choose from {', '.join(HL_KINDS)})")
     bad = [k for k in cfg["sky"]["kinds"] if k not in SKY_KINDS]
     if bad:
         raise ValueError(f"sky.kinds: unknown {', '.join(map(str, bad))} (choose from {', '.join(SKY_KINDS)})")
