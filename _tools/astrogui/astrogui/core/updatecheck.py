@@ -3,7 +3,7 @@
 AstroProc asks GitHub for the newest published release (drafts and pre-releases don't count), at most once
 a day, off the window's thread, with a short time limit. When it is newer than the suite's version
 (_tools/VERSION, core/suite.py), the window shows a quiet line with links to what's new (the release's page)
-and how to update (INSTALL.md); Skip this version hides it until the next one. Nothing about the computer or
+and how to update (the part of _tools/docs/INSTALL.md for a download or for a clone, #1277); Skip this version hides it until the next one. Nothing about the computer or
 the library is sent: it is one request to GitHub's public API, which sees the address it comes from.
 
 A version ending in +dev is that release plus later changes (a clone of main): it is compared as the release
@@ -20,7 +20,9 @@ import urllib.request
 from datetime import datetime, timedelta
 
 API = "https://api.github.com/repos/mayersjd/AstroProc/releases/latest"
-INSTALL = "https://github.com/mayersjd/AstroProc/blob/main/INSTALL.md"
+INSTALL_DOC = "_tools/docs/INSTALL.md"   # the install guide, from the repository's top
+INSTALL = f"https://github.com/mayersjd/AstroProc/blob/main/{INSTALL_DOC}"
+HOW_TO_UPDATE = {True: "Updating the download", False: "Updating the source"}   # INSTALL's headings, by download or not
 TIMEOUT_S = 5.0
 EVERY = timedelta(days=1)
 _V = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(\+dev)?")
@@ -81,14 +83,28 @@ def fetch(url: str = API, timeout: float = TIMEOUT_S, opener=None) -> dict | Non
         return None
 
 
-def notice(release: dict | None, current: str, skipped: str = "") -> dict | None:
+def anchor(heading: str) -> str:
+    """The anchor GitHub gives a Markdown heading: lower case, punctuation dropped, spaces as hyphens."""
+    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+
+
+def how_to_update(download: bool) -> str:
+    """The part of the install guide that says how to update: the download's or the source's."""
+    return f"{INSTALL}#{anchor(HOW_TO_UPDATE[bool(download)])}"
+
+
+def notice(release: dict | None, current: str, skipped: str = "", download: bool | None = None) -> dict | None:
     """What the window says: {"version", "text", "whats_new", "how_to_update"} when `release` is newer than
-    `current` and not the version the person skipped; else None."""
+    `current` and not the version the person skipped; else None. `download`: a built program (the download)
+    rather than a clone; by default, whether this is the built program."""
     if not release or not newer(release["version"], current) or release["version"] == skipped:
         return None
+    if download is None:
+        from .paths import is_frozen
+        download = is_frozen()
     return {"version": release["version"],
             "text": f"AstroProc {release['version']} is out (you have {current}).",
-            "whats_new": release["url"], "how_to_update": INSTALL}
+            "whats_new": release["url"], "how_to_update": how_to_update(download)}
 
 
 def on(settings) -> bool:
