@@ -447,6 +447,21 @@ def main(fmt: str = "raw") -> int:
             print(f"  photometry: zero point {ph.get('zero_point', float('nan')):.3f} from {ph.get('stars')} stars; "
                   f"comet minus truth {[round(d, 3) for d in diffs]} mag")
             check(len(diffs) == 3 and all(abs(d) < 0.05 for d in diffs), "comet magnitudes against the truth", fails)
+        if fake_astap is not None:
+            # the star stack keeps the reference frame's pixels and its plate solution (#1226); the comet stack,
+            # on the sky only at the reference time, has none
+            from astrocore import readers as _R
+            from astrocore.platesolve import wcs_from_keys
+            _img, shdr = _R.read_fits_data(night / "stacks" / "stars" / "stack.fits")
+            _img, chdr = _R.read_fits_data(night / "stacks" / "comet" / "stack.fits")
+            sw = wcs_from_keys(shdr)
+            want = np.column_stack([SX, SY]) @ mref[:, :2].T + mref[:, 2]
+            inside = (want[:, 0] > 0) & (want[:, 0] < W) & (want[:, 1] > 0) & (want[:, 1] < H)
+            err = (np.hypot(*(sw.world2pix(rd[inside]) - want[inside]).T).max() if sw is not None and inside.any()
+                   else float("inf"))
+            srep = json.loads((night / "stacks" / "stars" / "report.json").read_text())
+            check(err < 1.0 and "CRVAL1" not in chdr and (srep.get("sky") or {}).get("wcs"),
+                  f"the star stack's sky coordinates put the stars within {err:.3f} px; the comet stack has none", fails)
         # stars removed from the comet stack: around bright star positions far from the coma
         pts_ref = np.column_stack([SX, SY]) @ mref[:, :2].T + mref[:, 2]
         bright = [(x, y) for (x, y), f in zip(pts_ref, SF, strict=True) if f > 150 and 20 < x < W - 20 and 20 < y < H - 20

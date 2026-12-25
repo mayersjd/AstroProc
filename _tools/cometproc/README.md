@@ -152,6 +152,7 @@ Each night's folder, `_processed/<comet>/<date>_processed-<date and time>_v<vers
 | `finished/tail_model.jpg` | Dust-tail lines over the composite (with Horizons) |
 | `finished/science.txt`, `photometry_comet.csv` | Magnitudes and Afρ (with a plate solve and Gaia) |
 | `finished/*_linear_float32.tif` | The comet, the stars and the composite, linear, for your own processing |
+| `stacks/stars/`, `stacks/comet/` (`stack_float32.tif`, `stack.fits`) | The stacks aligned on the stars and on the comet, linear. With a plate solve, the star stack's `stack.fits` carries the reference frame's sky coordinates; the comet stack's has none, since it is on the sky only at the reference time |
 | `track.jpg`, `track.csv`, `locate.json` | Where the comet was in every frame, and how each was aligned |
 | `gear.json`, `focal_lengths.csv` | The gear check and each frame's focal length |
 | `session_health.md`, `capture_advice.md` | What happened during the night, with how often to refocus (`session_health_focus.png`); what to change next time |

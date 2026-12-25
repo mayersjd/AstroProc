@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0
+
+- With a plate solve, the star stack's `stack.fits` carries the reference frame's sky coordinates (it keeps that frame's pixel grid), and its `report.json` the solution under `sky`. The comet stack gets none: it is on the sky only at the reference time (#1226).
+
+Results are unchanged: the pixels are the same.
+
 ## 0.32.4
 
 - **The search for photos leaves AstroProc's `Results` link alone** ([#1189](https://github.com/mayersjd/AstroProc/issues/1189)), on Windows with AstroProc inside the photo
