@@ -74,15 +74,15 @@ from the source code instead. It also says how to
 
 ## Your first run
 
-1. **Start AstroProc and choose your photo library:** the folder that holds your astro photos, on any
-   drive. Your photos stay where they are; nothing is copied or moved. No photos sorted yet? Choose
-   **Not now**; you can set it later in **File ▸ AstroProc settings…**.
-2. **Set up the tools.** The download then offers **Set up all tools**. Say yes: it downloads what the
-   tools need, including their own copy of Python. This takes several minutes and needs an internet
-   connection. From the source, the setup script has already done this, so AstroProc doesn't ask.
-3. **Take the tour.** A short tour shows you around the window. If the tools were still being set up,
-   choose **Help ▸ Take the tour** once they're ready. Its last step runs a tool
-   on the sample library, so you can see a whole run and its results without your own photos.
+1. **Set up the tools.** The download offers **Set up all tools** when it first starts. Say yes: it downloads
+   what the tools need, including their own copy of Python. This takes several minutes and needs an internet
+   connection, and runs while you go on. From the source, the setup script has already done this, so AstroProc
+   doesn't ask.
+2. **Choose your photo library:** the folder that holds your astro photos, on any drive. Your photos stay where
+   they are; nothing is copied or moved. No photos sorted yet? Choose **Not now**; you can set it later in
+   **File ▸ AstroProc settings…**.
+3. **Take the tour.** A short tour shows you around the window. Its last step runs a tool on the sample
+   library (its button can be pressed once the tools are set up), so you can see a whole run and its results without your own photos.
 4. **Describe your gear** (your cameras, and your telescopes or lenses) in the **Gear** tab, and where
    you observe from in the **Site** tab. The tools use them to measure and check your pictures.
 5. **Run a tool** from the **Run** tab. When it finishes, the **Results** tab shows what it made.
