@@ -2,9 +2,10 @@
 whether it is in front of the planet, behind it or in its shadow.
 
 The theory is L1.2 by V. Lainey, L. Duriez and A. Vienne (IMCCE), as Don Cross's Astronomy Engine has it (MIT
-licence, data/ASTRONOMY-ENGINE-LICENSE.txt). Against JPL Horizons, 2000 to 2035, a moon comes within 0.15 arcsec plus
-0.2 % of its distance from the planet, 0.8 arcsec at worst (tests/test_jupitermoons.py); the disc is 30 to 50 arcsec
-across. Most of that is astrocore.planets' distance to Jupiter, not the theory.
+licence, data/ASTRONOMY-ENGINE-LICENSE.txt). Against JPL Horizons, 2000 to 2035, a moon comes within 0.05 arcsec plus
+0.15 % of the size of its orbit, 0.8 arcsec at worst (tests/test_jupitermoons.py); the disc is 30 to 50 arcsec
+across. Much of that is astrocore.planets' direction to Jupiter, which is a few arcminutes off and so tilts the view
+of the orbits a little, not the theory.
 
   at(t)    the moons, their shadows on the disc and the disc's size, for the Earth's centre: seen from anywhere
            on the Earth, a moon moves by less than 0.01 arcsec against the planet

@@ -394,8 +394,8 @@ picture stays without labels (`post.label_moons` turns it off). `report.json` (`
 the disc, in front of it, behind it or in its shadow.
 
 Their places come from L1.2, a published theory of their motions [[86](#ref-lainey2006)], in the form that Astronomy Engine gives it
-[[87](#ref-astronomy-engine)], so it works offline. Against JPL Horizons over 35 years, a moon comes within 0.15 arcseconds plus 0.2 % of its
-distance from the planet; the stored reference values also check 480 cases of what is in front, behind or eclipsed, and 51 shadows on
+[[87](#ref-astronomy-engine)], so it works offline. Against JPL Horizons over 35 years, a moon comes within 0.05 arcseconds plus 0.15 % of the
+size of its orbit, 0.8 arcseconds at worst; the stored reference values also check 480 cases of what is in front, behind or eclipsed, and 51 shadows on
 the disc [[88](#ref-astrocore-jupitermoons)].
 
 The prediction alone isn't enough to label by: the time may be wrong, and the picture may be turned or mirrored. So it is laid over

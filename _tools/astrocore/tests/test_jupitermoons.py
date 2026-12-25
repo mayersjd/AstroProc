@@ -20,14 +20,16 @@ def _when(jd):
 
 
 def test_places_agree_with_horizons():
-    """Within 0.8 arcsec at worst, far from the planet, and within 0.2 % of a moon's distance plus 0.15 arcsec anywhere."""
+    """Within 0.05 arcsec plus 0.15 % of the size of the moon's orbit (seen from here), and 0.8 arcsec at worst. The error
+    goes with the orbit, not with how far the moon looks from the planet: it comes from the direction of the view."""
     off = {n: [] for n in JM.NAMES}
     for row in REF["offsets"]:
         view = JM.at(_when(row[0]))
         for k, m in enumerate(view.moons):
             x, y = row[1 + 2 * k], row[2 + 2 * k]
             d = math.hypot(m.x - x, m.y - y)
-            assert d < 0.15 + 0.002 * math.hypot(x, y), (row[0], m.name, d)
+            orbit = JM.MODEL[m.name]["a"][0][0] / view.distance_au * JM.planets.ARCSEC_PER_RAD
+            assert d < 0.05 + 0.0015 * orbit, (row[0], m.name, d)
             off[m.name].append(d)
     assert max(max(v) for v in off.values()) < 0.8 and np.median(off["Io"]) < 0.1
 
