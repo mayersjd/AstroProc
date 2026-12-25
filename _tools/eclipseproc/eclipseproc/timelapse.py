@@ -41,7 +41,7 @@ from astrocore import cvfiles
 from . import imaging as im
 from . import render as rd
 from .imaging import smoothstep as _smooth01
-from .contacts import contact_look, contact_moons, contact_picture
+from .contacts import contact_look, contact_moons, contact_pictures
 from .composite import COLOURS, _as_utc, _cam_time, _stack_phase, display_matrix, display_radius, moons_of
 from astrocore.events import Reporter
 from .sessions import resolve_calibration, resolve_composite, resolve_hdr
@@ -916,11 +916,11 @@ def _place_moons(tot_items, samples, hg: dict, centre, r_out, moon_mid_v, r_moon
     return track
 
 
-def _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep) -> list:
+def _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep, requested: int = 0) -> list:
     """Contact (diamond ring) frames: the Moon found in the frame, the Sun placed from the ephemeris."""
     if not contact:
         return []
-    read = [(r, contact_picture(r, cal)) for r in contact]
+    read = list(zip(contact, contact_pictures(contact, cal, requested, rep), strict=True))
     ok = [(r, p) for r, p in read if p is not None]
     size = []
     for r, (_pic, f) in ok:
@@ -1005,7 +1005,8 @@ def _totality_frames(H, W, cal, cam, centre, contact, contacts, etype, hs, r_out
             tot_items, samples = _totality_items(totality, fmap, hg, utc)
             tot_track = _place_moons(tot_items, samples, hg, centre, r_out, moon_mid_v, r_moon_v, rep)
             if site and cam:
-                tot_items += _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep)
+                tot_items += _contact_items(contact, cal, view, utc, r_sun_sp, centre, r_out, rep,
+                                            hs.get("workers", 0))
             tot_items.sort(key=lambda x: x["t"])
             if tot_items:
                 real_tot = _render_totality(tot_items, state, sensor_pixels(totality + contact), workers, rep)
