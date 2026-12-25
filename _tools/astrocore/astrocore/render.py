@@ -13,6 +13,7 @@ automatic stretch to judge a stack by eye:
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +41,7 @@ def write_tiff16(path: Path, rgb01: np.ndarray, history: dict | None = None) -> 
     one the tool set with xmp.processing(), when there is one."""
     from . import cvfiles
     cvfiles.imwrite(path, _bgr(_to_int(rgb01, 65535, np.uint16)))
+    _profile(path, rgb01)
     _xmp.embed(path, history)
     return str(path)
 
@@ -51,8 +53,16 @@ def write_jpeg(path: Path, rgb01: np.ndarray, quality: int = 95, history: dict |
     from . import cvfiles
     cvfiles.imwrite(path, _bgr(_to_int(rgb01, 255, np.uint8)),
                     [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
+    _profile(path, rgb01)
     _xmp.embed(path, history)
     return str(path)
+
+
+def _profile(path, img: np.ndarray) -> None:
+    """The sRGB profile (astrocore.colourprofile), unless the file's name says it is linear."""
+    from . import colourprofile
+    if colourprofile.wanted(path):
+        colourprofile.embed(path, grey=np.ndim(img) == 2 or np.shape(img)[-1] == 1)
 
 
 def write_float(path: Path, rgb: np.ndarray) -> str:
@@ -98,20 +108,7 @@ def write_fits(path: Path, rgb: np.ndarray, header: dict | None = None) -> str:
             continue
         cards.append((k.upper()[:8], v, ""))
 
-    def card(k, v, c):
-        if isinstance(v, bool):
-            val = f"{'T' if v else 'F':>20}"
-        elif isinstance(v, (int, np.integer)):
-            val = f"{int(v):>20}"
-        elif isinstance(v, (float, np.floating)):
-            val = f"{float(v):>20.10G}"
-        else:
-            s = str(v).replace("'", "''")[:68]
-            val = f"'{s:<8}'"
-        txt = f"{k:<8}= {val}" + (f" / {c}" if c else "")
-        return txt[:80].ljust(80)
-
-    hdr = "".join(card(*c) for c in cards) + "END".ljust(80)
+    hdr = "".join(_fits_card(*c) for c in cards) + "END".ljust(80)
     hdr += " " * ((2880 - len(hdr) % 2880) % 2880)
     data = np.ascontiguousarray(np.moveaxis(np.nan_to_num(rgb).astype(">f4"), -1, 0)).tobytes()
     pad = b"\0" * ((2880 - len(data) % 2880) % 2880)
@@ -120,6 +117,56 @@ def write_fits(path: Path, rgb: np.ndarray, header: dict | None = None) -> str:
         fh.write(data)
         fh.write(pad)
     return str(path)
+
+
+def _fits_card(k, v, c="") -> str:
+    if isinstance(v, bool):
+        val = f"{'T' if v else 'F':>20}"
+    elif isinstance(v, (int, np.integer)):
+        val = f"{int(v):>20}"
+    elif isinstance(v, (float, np.floating)):
+        val = f"{float(v):>20.10G}"
+    else:
+        s = str(v).replace("'", "''")[:68]
+        val = f"'{s:<8}'"
+    txt = f"{k:<8}= {val}" + (f" / {c}" if c else "")
+    return txt[:80].ljust(80)
+
+
+def add_fits_keywords(path: Path, keys: dict, drop: tuple = ()) -> str:
+    """Keywords added to a FITS file's primary header after it was written, replacing those of the same names
+    and the names in `drop`; the data (everything after the header) is kept byte for byte."""
+    raw = Path(path).read_bytes()
+    _hdr, start = _fits_header(raw)
+    names = {k.upper()[:8] for k in keys} | {k.upper()[:8] for k in drop}
+    cards = []
+    for i in range(0, start, 80):
+        c = raw[i:i + 80].decode("ascii", "replace")
+        key = c[:8].strip()
+        if key == "END":
+            break
+        if key not in names:
+            cards.append(c)
+    for k, v in keys.items():
+        if v is None or (isinstance(v, float) and not math.isfinite(v)):
+            continue
+        cards.append(_fits_card(k.upper()[:8], v))
+    hdr = "".join(cards) + "END".ljust(80)
+    hdr += " " * ((2880 - len(hdr) % 2880) % 2880)
+    tmp = Path(str(path) + ".part")
+    with open(tmp, "wb") as fh:
+        fh.write(hdr.encode("ascii"))
+        fh.write(raw[start:])
+    os.replace(tmp, path)
+    return str(path)
+
+
+def add_keywords(path: Path, keys: dict, drop: tuple = ()) -> str:
+    """add_fits_keywords for a .fits/.fit/.fts file, xisf.add_keywords for a .xisf one."""
+    if Path(path).suffix.lower() == ".xisf":
+        from . import xisf
+        return xisf.add_keywords(path, keys, drop)
+    return add_fits_keywords(path, keys, drop)
 
 
 def write_xisf(path: Path, rgb: np.ndarray, header: dict | None = None) -> str:

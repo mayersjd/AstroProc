@@ -1,0 +1,79 @@
+{
+ "format": 1,
+ "tool": "cometproc",
+ "choice": "auto",
+ "confirmed": false,
+ "paused_after": null,
+ "mismatches": [],
+ "groups": {
+  "all frames": {
+   "file": "C:\\AstroProc\\_tools/sample_data/sample_gear.json",
+   "setup": "Sample 200 mm lens",
+   "how": "lens focal length",
+   "pixel_um": 4.3,
+   "focal_mm": 200.0,
+   "mirrored": false,
+   "expected_scale_arcsec_px": 4.4347,
+   "field_deg": [
+    0.59,
+    0.395
+   ],
+   "frames": [
+    {
+     "camera": "Sample DSLR",
+     "lens_focal_mm": 200.0,
+     "count": 22
+    }
+   ],
+   "mismatches": [],
+   "camera": "Sample DSLR",
+   "accessories": [],
+   "frame_focal": {
+    "frames": 11,
+    "of_frames": 22,
+    "reference_focal_mm": 200.0,
+    "reference_from": "the gear setup",
+    "scale_min": 0.99977,
+    "scale_max": 1.0007,
+    "spread_pct": 0.09,
+    "drift_pct": 0.07,
+    "focal_min_mm": 199.9,
+    "focal_max_mm": 200.0,
+    "focal_median_mm": 200.0
+   }
+  }
+ },
+ "file": "C:\\AstroProc\\_tools/sample_data/sample_gear.json",
+ "setup": "Sample 200 mm lens",
+ "how": "lens focal length",
+ "pixel_um": 4.3,
+ "focal_mm": 200.0,
+ "mirrored": false,
+ "expected_scale_arcsec_px": 4.4347,
+ "field_deg": [
+  0.59,
+  0.395
+ ],
+ "frames": [
+  {
+   "camera": "Sample DSLR",
+   "lens_focal_mm": 200.0,
+   "count": 22
+  }
+ ],
+ "camera": "Sample DSLR",
+ "accessories": [],
+ "frame_focal": {
+  "frames": 11,
+  "of_frames": 22,
+  "reference_focal_mm": 200.0,
+  "reference_from": "the gear setup",
+  "scale_min": 0.99977,
+  "scale_max": 1.0007,
+  "spread_pct": 0.09,
+  "drift_pct": 0.07,
+  "focal_min_mm": 199.9,
+  "focal_max_mm": 200.0,
+  "focal_median_mm": 200.0
+ }
+}
