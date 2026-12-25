@@ -201,11 +201,13 @@ AstroProc/                 the folder you unpacked or cloned (any name works)
     <tool>/<tool>_settings.json   your own settings for one tool, if you copy one from <tool>_settings.example.json
     doctor.bat, doctor.sh  the setup check (the same as Check setup in AstroProc)
     setup_uv.sh            the part of the setup that macOS and Linux share
+    uninstall_all.py       the uninstaller, which the uninstall scripts start
   AstroProc.exe            the program (AstroProc.app on macOS, AstroProc on Linux)
   Results                  a link to your photo library's _processed folder
   Windows/setup.bat        the one-click setup for Windows (a download carries only its own system's folder)
-  macOS/setup.command      the one for macOS
-  Linux/setup.sh           the one for Linux
+  Windows/uninstall.bat    the uninstaller for Windows
+  macOS/setup.command      the one-click setup for macOS, and uninstall.command beside it
+  Linux/setup.sh           the one-click setup for Linux, and uninstall.sh beside it
 ```
 
 Your photos don't go in this folder. You choose your photo library in AstroProc (**File ▸
@@ -219,8 +221,30 @@ files, and any `<tool>_settings.json` are ignored by Git.
 
 ## Uninstalling AstroProc
 
-There is no uninstaller yet, so you delete AstroProc's files yourself. Your photo library isn't touched, and
-neither are your results, which are in the library's `_processed` folder.
+**Close AstroProc first,** then run the uninstaller for your system:
+
+| System | What to do |
+|---|---|
+| Windows | Open the `Windows` folder and double-click `uninstall.bat` |
+| macOS | Open the `macOS` folder and double-click `uninstall.command` |
+| Linux | Run `./Linux/uninstall.sh` in a terminal |
+
+It lists what it will remove, with sizes, and asks once; type `yes` to go on. It removes only what is
+AstroProc's, by name: the tools and their Python environments, the program, the setup folders' own scripts, the
+`Results` link (as a link, first, never followed), the source's files, AstroProc's settings and logs, and the
+shortcut or menu entry when it starts this copy. The AstroProc folder itself goes only when nothing else is left
+in it.
+
+It never touches your photos, your results (`_processed`), the photo library chosen in AstroProc, or anything
+of yours in the AstroProc folder. Your gear, site and preset files, and the tools' own settings files, stay in
+`_tools` unless you add `--my-files`. `--dry-run` only lists what would go. AstroProc's settings stay when they
+belong to another copy of AstroProc, and a clone's changes that aren't committed are named before anything goes.
+uv and the Python it downloaded stay too, since other programs may use them; the list says how to remove them.
+
+### Uninstalling by hand
+
+Without the uninstaller, or if it can't run, delete AstroProc's files yourself. Your photo library isn't
+touched, and neither are your results, which are in the library's `_processed` folder.
 
 1. **Close AstroProc.**
 2. **Keep what you may want again.** Copy these out of the `_tools` folder, if you have them:
