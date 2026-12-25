@@ -149,6 +149,8 @@ DEFAULTS: dict = {
         "background_cells": 32,       # sky sampled in about this many cells across
         "background_colour_detail": True,  # also remove a colour tint the polynomial can't follow (along an edge,
                                       # in a corner); the sky's brightness and the nebula's colour are left alone
+        "background_edge_light": True,  # also remove faint light that rises evenly along a whole edge (a flat that
+                                      # is a little off there); off if faint nebula fills an edge of the frame
         "deband": True,               # remove row/column banding (Canon read-out pattern) when it stands out
         "align_colours": True,        # correct colour fringes on stars (a lens's lateral chromatic aberration)
         "colour": "auto",             # "auto": star colours matched to Gaia when the picture can be plate-solved

@@ -3,6 +3,7 @@ signal, an edge tint removed with the sky's colour, and a colour balance that do
 stars inside a bright nebula."""
 import json
 
+import cv2
 import numpy as np
 import pytest
 
@@ -14,7 +15,6 @@ from astrocore.starcolour import measure_stars, recolour_stars
 
 def _sky_with_nebula(seed=2, h=360, w=540, blotch=0.01, noise=0.02):
     """Flat sky (0) with blotchy noise, a faint round nebula, a few stars and dark specks."""
-    import cv2
     rng = np.random.default_rng(seed)
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     neb = 0.25 * np.exp(-((xx - 150) ** 2 + (yy - 180) ** 2) / (2 * 45 ** 2))
@@ -36,7 +36,6 @@ def _sky_with_nebula(seed=2, h=360, w=540, blotch=0.01, noise=0.02):
 
 
 def _blotch(L, mask):
-    import cv2
     m = cv2.GaussianBlur(L, (0, 0), 6.0)
     return float(np.std(m[mask]))
 
@@ -112,6 +111,54 @@ def test_edge_tint_removed_nebula_kept():
     assert "colour_detail" not in bg0
 
 
+def _sky_and_stars(h=800, w=1200, sky=50.0, noise=0.5, stars=400):
+    """An even sky with stars, the same in every colour."""
+    rng = np.random.default_rng(11)
+    img = np.full((h, w), sky, np.float32)
+    for x, y, f in zip(rng.uniform(0, w, stars), rng.uniform(0, h, stars), 10 ** rng.uniform(0.5, 2.5, stars), strict=True):
+        img[int(y), int(x)] += 12 * f
+    img = cv2.GaussianBlur(img, (0, 0), 1.6)[..., None] + rng.normal(0, noise, (h, w, 3)).astype(np.float32)
+    return img, np.mgrid[0:h, 0:w].astype(np.float32)
+
+
+def _strip(x, side):
+    """The level left in the outermost 20 pixels of a side."""
+    return float(np.median({"left": x[:, :20], "right": x[:, -20:], "top": x[:20], "bottom": x[-20:]}[side]))
+
+
+@pytest.mark.parametrize("side", ["left", "right", "top", "bottom"])
+def test_light_along_an_edge_is_sky(side):
+    img, (yy, xx) = _sky_and_stars()
+    h, w = img.shape[:2]
+    away = {"left": xx, "right": w - 1 - xx, "top": yy, "bottom": h - 1 - yy}[side]
+    img += (0.01 * 50.0 * np.clip(1 - away / 90.0, 0, 1))[..., None]       # 1 % of the sky, as a flat leaves it
+    valid = np.ones((h, w), bool)
+    before = img - F.background_builtin(img, valid, 3, 32, colour_detail=True)["model"]
+    bg = F.background_builtin(img, valid, 3, 32, colour_detail=True, edge_light=True)
+    after = img - bg["model"]
+    assert _strip(before, side) > 0.3                           # the polynomial alone leaves it in
+    assert abs(_strip(after, side)) < 0.08
+    assert list(bg["edge_light"]["edges"]) == [side]
+    assert abs(float(np.median(after[300:500, 400:800]))) < 0.05         # the middle stays level
+
+
+@pytest.mark.parametrize("what", ["nothing", "part of the edge", "patchy", "bright"])
+def test_nebula_at_an_edge_keeps_its_light(what):
+    img, (yy, xx) = _sky_and_stars()
+    h, w = img.shape[:2]
+    fade = np.exp(-xx / 90.0)
+    neb = {"nothing": 0 * xx,
+           "part of the edge": 0.6 * fade * (np.abs(yy - 400) < 250),
+           "patchy": 0.6 * fade * (0.15 + 0.85 * np.cos(yy / 60.0) ** 2),
+           "bright": 3.0 * fade}[what]                          # 6 % of the sky: more than a flat is wrong by
+    img += neb[..., None]
+    valid = np.ones((h, w), bool)
+    without = F.background_builtin(img, valid, 3, 32, colour_detail=True)
+    bg = F.background_builtin(img, valid, 3, 32, colour_detail=True, edge_light=True)
+    assert not bg["edge_light"]["applied"], bg["edge_light"]
+    assert np.array_equal(bg["model"], without["model"])
+
+
 def test_balance_ignores_stars_in_nebula_and_uses_camera(tmp_path):
     settings = json.loads(json.dumps(DEFAULTS))
     book = F.ColourBook(tmp_path, settings)
@@ -172,7 +219,6 @@ def test_deband_without_a_yardstick_does_nothing():
 # ---- the noise's own extremes (#968)
 def _blotchy_noise(seed, h=700, w=1000, blur=0.7):
     """Noise blurred like a resampled stack's, its brightness with a pixel noise of 1."""
-    import cv2
     rng = np.random.default_rng(seed)
     img = np.stack([cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), blur) for _ in range(3)], -1)
     return img / S.robust_noise(img.mean(axis=2))
@@ -195,7 +241,6 @@ def _finished_sky(img, tell=True):
 
 def _dots(L, where=slice(None)):
     """The share of pixels that differ from the 5 x 5 around them by over half the original noise."""
-    import cv2
     return float((np.abs(L - cv2.medianBlur(L.astype(np.float32), 5))[where] > 0.5).mean())
 
 
@@ -321,7 +366,6 @@ def test_an_out_of_focus_star_stays_one():
 # ---- blotchy noise (#1022)
 def test_the_blotchiness_table():
     """_BLOTCHY is what a blur makes of white noise, and it is read back from a picture with stars in it."""
-    import cv2
     white = np.random.default_rng(0).normal(0, 1, (1100, 1100)).astype(np.float32)
     for blur, row in zip((0.0, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0), F._BLOTCHY, strict=True):
         spread = [np.median(np.abs(p)) / n for p, n in
@@ -429,7 +473,6 @@ def _bright_stars(seed, width, shape=(700, 1000), at=None):
 def test_no_dark_dots_beside_bright_stars(width, blur, most):
     """Within 4 px of a bright star's edge, 4 to 24 % of the pixels were dark dots; the star itself comes out as close
     to the truth as before."""
-    import cv2
     light = _bright_stars(5, width)
     _, out, _, _ = _finished_sky(_blotchy_noise(5, blur=blur) + light[..., None])
     away = cv2.distanceTransform((light < 1).astype(np.uint8), cv2.DIST_L2, 5)
@@ -512,7 +555,6 @@ def test_out_of_focus_stars_keep_their_middles():
 def test_noisier_edges_and_a_quiet_middle():
     """Noise 2.2 times as strong in the corners. One level for all left 7 % of specks there, and took 61 % of the
     light of faint stars in the middle, where 30 % goes when the noise is even."""
-    import cv2
     h, w = 900, 1200
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     out_from = np.hypot((xx - w / 2) / (w / 2), (yy - h / 2) / (h / 2))

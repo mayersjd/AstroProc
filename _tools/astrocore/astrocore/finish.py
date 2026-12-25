@@ -263,7 +263,7 @@ def _poly(y, x, h, w, degree):
 
 def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: int = 32,
                        sky_percentile: float = 60.0, k_hi: float = 1.5, k_lo: float = 3.0,
-                       colour_detail: bool = False) -> dict:
+                       colour_detail: bool = False, edge_light: bool = False) -> dict:
     """Smooth per-colour sky model through the darkest, true-sky parts of the image.
 
     The frame is cut into about `cells` x `cells*h/w` cells; each cell's value is the median
@@ -324,6 +324,79 @@ def background_builtin(rgb: np.ndarray, valid: np.ndarray, degree: int, cells: i
         cd["edge_cells_added"] = int((use & ~keep).sum())
         out["model"] = model
         out["colour_detail"] = cd
+    if edge_light:
+        out["edge_light"] = _edge_light(rgb, valid, out["model"])
+    return out
+
+
+EDGE_REACH = 0.16           # light along an edge is looked for this far in (a share of the longer side)
+EDGE_EVEN = 0.3             # ... its dim parts (20 %) at least this share of its bright parts (80 %)
+EDGE_MOST = 0.02            # ... and at most this share of the sky: more than a flat is wrong by, so it's in the sky
+EDGE_CLEAR = 2.0            # ... and at least this many times the scatter of the cells further in
+
+
+def _edge_light(rgb: np.ndarray, valid: np.ndarray, model: np.ndarray) -> dict:
+    """Light that rises towards an edge of the frame along all of it, added to the sky model (in place).
+
+    A flat that is wrong by a percent at the edge of the field leaves a strip of the sky's own light
+    there. It rises too steeply for the polynomial, whose fit throws its cells out as if they were
+    nebula. A strip counts as the sky's when it is faint against the sky and about even along the whole
+    edge (the EDGE_ limits above); a nebula that covers part of the edge, or is patchy or bright, stays.
+    What is added depends on the distance from the edge only, and is the same for every colour (a tint
+    is _colour_detail's). Returns {"applied", "sky", "edges": {side: counts at the edge}}."""
+    import cv2
+    h, w = valid.shape
+    c = max(8, w // 64)
+    sky = float(np.median(model[::16, ::16].mean(axis=2)))
+    info = {"applied": False, "sky": sky, "edges": {}}
+    m = math.ceil(EDGE_REACH * max(h, w) / c)
+    for side in ("left", "right", "top", "bottom"):
+        rows, flip = side in ("top", "bottom"), side in ("right", "bottom")
+        length = h if rows else w
+        if length < 3 * m * c:
+            continue
+        cells = _edge_cells(rgb, valid, model, rows, flip, c, m + m // 2)
+        inner = cells[:, m:]
+        if np.isfinite(cells[:, 0]).mean() < 0.9 or not np.isfinite(inner).any():
+            continue
+        level = float(np.nanpercentile(inner, 35))
+        scatter = 1.4826 * float(np.nanmedian(np.abs(inner - np.nanmedian(inner))))
+        dim, bright = np.nanpercentile(cells[:, 0], [20, 80]) - level
+        # by distance from the edge: a low percentile along it, so that stars and nebula don't count,
+        # and never rising inwards
+        rise = np.array([np.nanpercentile(q, 35) if np.isfinite(q).any() else level for q in cells[:, :m].T]) - level
+        rise = np.minimum.accumulate(np.maximum(rise, 0.0))
+        if not (rise[0] > EDGE_CLEAR * scatter and dim > EDGE_EVEN * bright and rise[0] < EDGE_MOST * sky):
+            continue
+        at = np.append((np.arange(m) + 0.5) * c, (m + 2) * c)
+        line = np.interp(np.arange(length), at, np.append(rise, 0.0)).astype(np.float32)
+        line = cv2.GaussianBlur(line[None, :], (0, 0), c / 2, borderType=cv2.BORDER_REPLICATE)[0]
+        line = line[::-1] if flip else line
+        model += line[:, None, None] if rows else line[None, :, None]
+        info["edges"][side] = float(rise[0])
+    info["applied"] = bool(info["edges"])
+    return info
+
+
+def _edge_cells(rgb: np.ndarray, valid: np.ndarray, model: np.ndarray, rows: bool, flip: bool, c: int,
+                deep: int) -> np.ndarray:
+    """The brightness left after the sky model near one edge: the medians of cells of c pixels, one row for
+    each place along the edge and one column for each distance from it (counted from the edge itself, so
+    that its last pixels take part). NaN where a cell is less than 90 % valid."""
+    side = 0 if rows else 1
+    n, along = valid.shape[side], valid.shape[1 - side] // c
+    out = np.full((along, deep), np.nan)
+    for j in range(deep):
+        a = slice(n - (j + 1) * c, n - j * c, 2) if flip else slice(j * c, (j + 1) * c, 2)
+        cut = (a, slice(0, along * c, 2)) if rows else (slice(0, along * c, 2), a)
+        left = (rgb[cut] - model[cut]).mean(axis=2)
+        ok = valid[cut]
+        if rows:
+            left, ok = left.T, ok.T
+        for i in range(along):
+            sl = slice(-(-i * c // 2), -(-(i + 1) * c // 2))      # the even pixels of the cell
+            if ok[sl].mean() >= 0.9:
+                out[i, j] = np.median(left[sl][ok[sl]])
     return out
 
 
@@ -1745,7 +1818,8 @@ def _background(fs, img, library, rep, valid):
                     "using the built-in methods")
     used = {"background": "built-in", "denoise": "built-in"}
     bg = background_builtin(img, valid, fs["background_degree"], fs["background_cells"],
-                            colour_detail=bool(fs.get("background_colour_detail", True)))
+                            colour_detail=bool(fs.get("background_colour_detail", True)),
+                            edge_light=bool(fs.get("background_edge_light", True)))
     model = bg["model"]
     if gx:
         rep.info(f"background extraction with GraXpert ({gx})")
@@ -1761,6 +1835,9 @@ def _background(fs, img, library, rep, valid):
         rep.info("background: a tint along an edge or in a corner removed with the sky's colour "
                  f"(up to {bg['colour_detail']['peak']:.3g}, {bg['colour_detail']['peak'] / bg['colour_detail']['scatter']:.1f}x "
                  "the sky's colour scatter)")
+    if bg.get("edge_light", {}).get("applied") and used["background"] == "built-in":
+        edges = ", ".join(f"{side} {100 * v / bg['edge_light']['sky']:.1f} %" for side, v in bg["edge_light"]["edges"].items())
+        rep.info(f"background: light along an edge of the frame removed ({edges} of the sky)")
     rep.info(f"background: {used['background']}"
              + (f", polynomial degree {bg['degree']} through {bg['kept']} of {bg['total']} sky cells"
                 if used["background"] == "built-in" else ""))
@@ -2201,7 +2278,7 @@ def _chart(ref_look: np.ndarray | None, wcs, fs: dict, object_name: str, out_dir
 def _background_report(bg: dict, model: np.ndarray, valid: np.ndarray) -> dict:
     """report.json's background: the fit, the sky cells it used and the model's range per channel."""
     return {"degree": bg["degree"], "sky_cells_used": bg["kept"], "cells": bg["total"],
-            "colour_detail": bg.get("colour_detail"),
+            "colour_detail": bg.get("colour_detail"), "edge_light": bg.get("edge_light"),
             "range_rgb": [float(np.percentile(model[..., k][valid], 99.5) -
                                 np.percentile(model[..., k][valid], 0.5)) for k in range(3)]}
 
