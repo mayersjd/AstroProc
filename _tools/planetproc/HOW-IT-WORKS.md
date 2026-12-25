@@ -368,12 +368,12 @@ the planet's own detail already at that size.
 
 The disc's power at each spatial frequency is compared with the noise image's, from coarse to fine. The figure is the size
 (the length of one period) at which the noise becomes as strong as the planet's own detail, or the telescope's resolution limit where
-that is coarser [@planetproc-trust]. It holds for the finished picture: sharpening multiplies detail and noise alike at each
+that is coarser [[84](#ref-planetproc-trust)]. It holds for the finished picture: sharpening multiplies detail and noise alike at each
 frequency, so it doesn't change which of them wins. A warning is added when the finished picture still shows texture finer than the figure.
 
 The tests blur a disc of known detail, add noise and finish it. Compared with the truth ring by ring of frequency
-[@vanheel2005], the finished picture's correlation is above 0.8 at sizes a third coarser than the figure and below 0.5 at sizes a quarter
-finer; where noise and detail are equal, theory puts it at 0.71 [@planetproc-test_trust].
+[[36](#ref-vanheel2005)], the finished picture's correlation is above 0.8 at sizes a third coarser than the figure and below 0.5 at sizes a quarter
+finer; where noise and detail are equal, theory puts it at 0.71 [[85](#ref-planetproc-test_trust)].
 
 - **It can be too hopeful.** What all the frames share isn't in the noise image: lasting distortions of the
   seeing, a video's compression, dust. A compressed video gets a sentence that says so. A small, very soft disc (60 pixels across, blurred by
@@ -383,21 +383,21 @@ finer; where noise and detail are equal, theory puts it at 0.71 [@planetproc-tes
 
 **Why.** Sharpening makes noise look like detail, and no look at the picture alone tells them apart. The half-stacks do, because
 they hold the same planet and different noise. The alternatives are the telescope's limit alone, which the seeing seldom lets a stack
-reach, and the sky's noise, which misses the noise of the planet's own light [@berry2005]. The figure is a judgement about where to draw the line: at equal strength
+reach, and the sky's noise, which misses the noise of the planet's own light [[2](#ref-berry2005)]. The figure is a judgement about where to draw the line: at equal strength
 half of what is seen at that size is noise.
 
 ## Checking the gear
 
 The planet's diameter in pixels is measured by fitting a limb-darkened disc, blurred by the seeing, to
-the best frames; for Saturn, the span of its rings [[84](#ref-planetproc-test_planet_gear-test_measure_disc_limb_darkened_and_blurred)]. The darkening towards the limb follows
-Minnaert's law, `μ^k` [[85](#ref-minnaert1941)]. The planet's size in arcseconds that night comes from JPL Horizons [[86](#ref-astrocore-horizons-3)], or
-from a built-in ephemeris offline, which the test compares with Horizons' values [[87](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)]. With the setup's
-image scale, that predicts the diameter in pixels; more than 10 % off pauses the run [[88](#ref-astrocore-gearcheck-scale_tolerance)].
+the best frames; for Saturn, the span of its rings [[86](#ref-planetproc-test_planet_gear-test_measure_disc_limb_darkened_and_blurred)]. The darkening towards the limb follows
+Minnaert's law, `μ^k` [[87](#ref-minnaert1941)]. The planet's size in arcseconds that night comes from JPL Horizons [[88](#ref-astrocore-horizons-3)], or
+from a built-in ephemeris offline, which the test compares with Horizons' values [[89](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)]. With the setup's
+image scale, that predicts the diameter in pixels; more than 10 % off pauses the run [[90](#ref-astrocore-gearcheck-scale_tolerance)].
 
 The best frames are chosen among those that look like the rest: the planet's size within 20 % of the
 median, and its brightness 0.4 to 2.5 times the median. A fit with limb darkening steeper than any
 planet's (`k` above 2), or a disc more than 5 % larger than the part brighter than a fifth of its peak, is
-not used [[89](#ref-planetproc-gearcheck-reference_image)].
+not used [[91](#ref-planetproc-gearcheck-reference_image)].
 
 The same measurement gives each capture's image scale, and with the camera's pixel size its effective
 focal length. After a run, `_processed/focal_lengths.csv` lists them for every capture, and a night
@@ -409,7 +409,7 @@ doesn't count. Refocusing a Schmidt-Cassegrain or Maksutov moves its mirror and 
 rotation limit, the sharpening and the restoration on the wrong scale. A planet frame has no stars, so
 plate solving can't measure the scale; the planet's known size can. A disc fit with a darkened limb is
 used because a plain disc would put the edge too far in, and the test checks the fit on a darkened,
-blurred disc [[89](#ref-planetproc-gearcheck-reference_image)]. A missing Barlow is the case the test checks [[87](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)].
+blurred disc [[91](#ref-planetproc-gearcheck-reference_image)]. A missing Barlow is the case the test checks [[89](#ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons)].
 While a planet is out of the frame, noise or a hot pixel can be taken for it. Such a blob is small and
 sharp, so its grade is far above the planet's, and choosing by the grade alone would measure the blob.
 
@@ -417,14 +417,14 @@ sharp, so its grade is far above the planet's, and choosing by the grade alone w
 
 When neither a folder nor the file's name says which planet a capture shows (a file run with
 `planetproc file`, or `Unknown` in `catalog.csv`), planetproc looks for it after the frames are
-read [[90](#ref-planetproc-identify)]. The capture time rules out the planets closer than 5 degrees
+read [[92](#ref-planetproc-identify)]. The capture time rules out the planets closer than 5 degrees
 to the Sun and, with a saved site, those below the horizon. Then the disc rules out the rest: its size
 at the setup's image scale against each planet's size that night (within 15 %), its outline (Saturn's
 rings, or the lit share of Venus or Mercury that night), and whether it looks the same turned half round
 (a whole disc or Saturn does, a crescent doesn't). A planet is named only when exactly one is left, and
 the log says what told it; otherwise the capture stays `Unknown`, with the planets left and why the
 others were ruled out in its `result.json`. The tests draw Jupiter, a third-lit Venus and Saturn with
-open rings at known dates and find each [[91](#ref-planetproc-test_identify)].
+open rings at known dates and find each [[93](#ref-planetproc-test_identify)].
 
 **Why.** The planet sets the white balance, the rotation limit and which captures are combined, so an
 `Unknown` capture is finished worse than a named one. Positions and sizes are the built-in ephemeris,
@@ -439,14 +439,14 @@ too and nothing is named when more than one planet fits.
 A telescope passes no detail finer than `1/(λ·N)` cycles per millimetre on the sensor, where `N` is the
 focal ratio [[69](#ref-goodman2005-ch6)]. To sample that, a pixel `p` must be at most half of a cycle: `N ≥ 2p/λ`, or about
 `3.6·p` for green light (`p` in micrometres). The advice calls 3 to 5 times the pixel size well
-sampled: f/11 to f/19 for 3.75 µm pixels [[92](#ref-astrocore-advisor-lucky_sampling)]. The test checks the advice on an oversampled setup [[93](#ref-astrocore-test_advisor-test_capture_oversampled_dim_rotation)].
+sampled: f/11 to f/19 for 3.75 µm pixels [[94](#ref-astrocore-advisor-lucky_sampling)]. The test checks the advice on an oversampled setup [[95](#ref-astrocore-test_advisor-test_capture_oversampled_dim_rotation)].
 
 **Why.** Below two pixels per cycle of the finest detail, that detail aliases into false patterns; this
-is the sampling theorem [[94](#ref-shannon1949)]. Above it, the same light is spread over more pixels, so each frame
+is the sampling theorem [[96](#ref-shannon1949)]. Above it, the same light is spread over more pixels, so each frame
 is noisier and needs a longer exposure. The 3 to 5 times margin above the minimum is a judgement.
 
 The advice also says when the seeing, not the focal ratio, set the detail: when the stack's blur is wider than 6 px at half
-its peak, it names the smaller focal ratio that would hold the same detail [[95](#ref-astrocore-advisor-seeing)]. The blur is the seeing
+its peak, it names the smaller focal ratio that would hold the same detail [[97](#ref-astrocore-advisor-seeing)]. The blur is the seeing
 (`seeing_sigma_px`) where the disc could be fitted, and otherwise the sharpening's number.
 
 ## Combining a night's captures
@@ -455,46 +455,46 @@ its peak, it names the smaller focal ratio that would hold the same detail [[95]
 
 Captures of one planet with the same camera and image scale, less than 20 minutes apart, are stacked
 as one, choosing the best frames across all of them. Each capture's grades are divided by its own
-median first, so a noisier capture isn't favoured [[96](#ref-planetproc-combine)]. The frames come from a window short
+median first, so a noisier capture isn't favoured [[98](#ref-planetproc-combine)]. The frames come from a window short
 enough that the disc's centre turns by no more than `combine.max_rotation_blur`, by default half the blur
-measured in the stacks [[97](#ref-planetproc-combine-2)].
+measured in the stacks [[99](#ref-planetproc-combine-2)].
 
 The captures' exposures and gains may differ. Each one's frames are scaled to the brightest capture's
 median brightness, and weighted by the inverse square of their noise, measured on the disc in single
-frames with Immerkær's method [[98](#ref-immerkaer1996), [99](#ref-astrocore-stack-pool_weights)].
+frames with Immerkær's method [[100](#ref-immerkaer1996), [101](#ref-astrocore-stack-pool_weights)].
 
 **Why.** Pooling lets the stack take the moments of best seeing from the whole session, where stacking each
 capture alone keeps the best of each. Each capture's grades are divided by their median because the
 grade also depends on the noise, the brightness and the image scale; the test checks that the pooled
-grades centre on one [[100](#ref-astrocore-test_lucky-test_pool_and_saving)]. A shorter
+grades centre on one [[102](#ref-astrocore-test_lucky-test_pool_and_saving)]. A shorter
 exposure scaled up is noisier: at equal weights, a capture at a quarter of the light could add more noise than it
-takes away. Inverse-variance weights give the mean with the least noise [[101](#ref-taylor1997)]. Leaving such a
+takes away. Inverse-variance weights give the mean with the least noise [[103](#ref-taylor1997)]. Leaving such a
 capture out is the alternative, but it holds moments of good seeing too. The test pools a capture
 with one at half its exposure: both are used, and the noise stays within 15 % of the better one's
-alone [[99](#ref-astrocore-stack-pool_weights)].
+alone [[101](#ref-astrocore-stack-pool_weights)].
 
 ### Across image scales
 
 Stacks at different image scales are resampled to the finest one, by the ratio of their measured disc
 sizes: the width of an ellipse fitted to the outline where the brightness is 12 % of the way from the sky to the
-brightest level [[102](#ref-astrocore-scales-disc)]. Counting from the sky matters at dusk, when the sky alone can be above 12 %
+brightest level [[104](#ref-astrocore-scales-disc)]. Counting from the sky matters at dusk, when the sky alone can be above 12 %
 and the outline would be the frame's. Each stack's red and blue are lined up on its green before anything else.
 The air's shift between them changes with the altitude and with the way the camera is turned, so once two stacks are
 blended no single shift can line their colours up. The test gives two stacks opposite shifts of 2 to 3 px, and finds
-the colours of the combined one within half a pixel [[103](#ref-planetproc-combine_scales-measure)]. The finish
+the colours of the combined one within half a pixel [[105](#ref-planetproc-combine_scales-measure)]. The finish
 doesn't line them up again: a second measurement would add only its own error. The camera is often turned when a Barlow goes in, so each stack is then lined up by the planet's own
 detail: every turn is tried 3 degrees apart, then the turn, the scale within 8 % and the centre are refined to the
 best correlation. The limb darkening is taken out first, since it looks the same at every turn. A stack
 that matches less than 0.8 is left out, with a warning. The tests turn a stack by up to 140 degrees and find it
-within half a degree and 1 % of scale, and refuse one with other belts or none [[104](#ref-astrocore-scales-line_up)]. They are combined spatial frequency by spatial frequency, each weighted by its own signal
-over its noise there [[105](#ref-planetproc-combine_scales)]. The test checks this against a known answer: a fine noisy stack and a coarse
-clean one combine nearer the truth than either [[106](#ref-astrocore-test_scales)].
+within half a degree and 1 % of scale, and refuse one with other belts or none [[106](#ref-astrocore-scales-line_up)]. They are combined spatial frequency by spatial frequency, each weighted by its own signal
+over its noise there [[107](#ref-planetproc-combine_scales)]. The test checks this against a known answer: a fine noisy stack and a coarse
+clean one combine nearer the truth than either [[108](#ref-astrocore-test_scales)].
 
 **Why.** A stack at a finer scale holds finer detail; one at a coarser scale may hold less noise. Weighting
 each by its inverse noise variance gives the combination with the least noise for independent
-measurements [[101](#ref-taylor1997)], and doing so per spatial frequency keeps each stack where it is best. The
+measurements [[103](#ref-taylor1997)], and doing so per spatial frequency keeps each stack where it is best. The
 alternatives, averaging the pictures equally or keeping only the finest, lose one or the other, and the
-test shows the combination beating either stack [[105](#ref-planetproc-combine_scales)]. Lining
+test shows the combination beating either stack [[107](#ref-planetproc-combine_scales)]. Lining
 stacks up by their outlines alone is simpler, but an almost round disc doesn't show its turn, and the blur widens a
 small disc's outline more than a large one's, so its size gives the wrong scale. A planet without
 visible detail can't be lined up this way, so its stacks aren't combined across scales; there is little to gain there.
@@ -503,31 +503,31 @@ visible detail can't be lined up this way, so its stacks aren't combined across 
 
 Each stack's details are moved back to where they were at one moment. Every point of the disc is treated as a
 point on the planet's flattened globe, and turned about its axis by the rotation between the two
-times [[107](#ref-planetproc-derotate)]. Before that, a stack taken with the camera turned is turned back, as above, and each one's match with the target
-is checked again once it is derotated [[104](#ref-astrocore-scales-line_up)]. The axis's direction comes from the planet's outline, or for a round planet from the direction
-that best lines up the stacks' details [[107](#ref-planetproc-derotate)]. It must do better than leaving the
+times [[109](#ref-planetproc-derotate)]. Before that, a stack taken with the camera turned is turned back, as above, and each one's match with the target
+is checked again once it is derotated [[106](#ref-astrocore-scales-line_up)]. The axis's direction comes from the planet's outline, or for a round planet from the direction
+that best lines up the stacks' details [[109](#ref-planetproc-derotate)]. It must do better than leaving the
 stacks as they are, and than its opposite, which turns them the wrong way and is off by twice the rotation. After a
 few degrees the first difference is tiny and the second still shows. Belts alone look the same turned either way, so
-they give no axis and no derotated result [[108](#ref-planetproc-derotate-find_pole)]. The tests render a textured globe at several times, and
+they give no axis and no derotated result [[110](#ref-planetproc-derotate-find_pole)]. The tests render a textured globe at several times, and
 check that a derotated stack matches the truth, that the axis is found, and that derotated stacks
-combine nearer the truth than one alone [[109](#ref-planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth)].
+combine nearer the truth than one alone [[111](#ref-planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth)].
 
 The globe's size and limb darkening come from a limb-darkened, blurred disc fitted to the finest stack. As a
 detail moves, its brightness changes by what a plain globe with that blur shows at its old and new places, with each
 stack's own fading at the edge. The outline alone is simpler, but the blur widens it: the globe comes out too large and
 its edge too dark, which painted arcs along the limb. In the test, globes blurred by 2 to 6 px are combined within 5 %
 of full brightness everywhere at the limb. Saturn and a planet with a phase keep the outline: rings and a terminator
-aren't a limb the fit can use [[110](#ref-planetproc-derotate-fit_globe)].
+aren't a limb the fit can use [[112](#ref-planetproc-derotate-fit_globe)].
 
 A derotated result is written when the planet turned by more than one blur between two stacks, or when the rotation
 limit made the pooled result leave a tenth or more of the good frames out. In the second case the captures' own stacks are
-derotated in place of the pooled one, so every capture counts, weighted by its noise [[111](#ref-planetproc-derotate-units)]. The tenth
+derotated in place of the pooled one, so every capture counts, weighted by its noise [[113](#ref-planetproc-derotate-units)]. The tenth
 is a judgement: below it there is little noise to gain.
 
 **Why.** Derotation lets captures spread over longer than the rotation limit add their light. WinJUPOS is
 the common tool for it; there the user fits an outline to each image by hand [[16](#ref-winjupos)]. planetproc finds
 the axis from the stacks themselves, so it runs without help, and the tests check it against a known
-globe [[107](#ref-planetproc-derotate)].
+globe [[109](#ref-planetproc-derotate)].
 
 ### Mars across nights
 
@@ -535,20 +535,20 @@ globe [[107](#ref-planetproc-derotate)].
 face comes round about 37 minutes later each night, but between nights the disc's size, the tilt of
 its axis and the phase change. Each night's picture is therefore put on the planet's latitude and
 longitude: the axis's direction in the picture from the night's derotation, the central meridian (the
-longitude facing us), the tilt and the Sun's direction from the ephemeris [[112](#ref-planetproc-nights-geometry), [113](#ref-astrocore-planets-central_meridian)]. Which side the Sun is on in the picture is read from the disc's
+longitude facing us), the tilt and the Sun's direction from the ephemeris [[114](#ref-planetproc-nights-geometry), [115](#ref-astrocore-planets-central_meridian)]. Which side the Sun is on in the picture is read from the disc's
 own brightness, since a mirrored picture swaps it. The disc's centre comes from its limb's arc, as the
 outline leans to the lit side when there is a phase.
 
 Each night's brightness is taken as the ground's albedo times Minnaert's law, `μ0^k μ^(k-1)`, with `μ`
-the cosine from the line of sight and `μ0` from the Sun [[85](#ref-minnaert1941)]. On the night with the biggest
+the cosine from the line of sight and `μ0` from the Sun [[87](#ref-minnaert1941)]. On the night with the biggest
 disc, each pixel is looked up in the other nights. Their axis and longitude are nudged by up to 3
 degrees where their details line up best, and a night that wasn't derotated has its axis searched all
-round [[114](#ref-planetproc-nights)]. The albedo of each night is scaled to the target's on ground both saw
+round [[116](#ref-planetproc-nights)]. The albedo of each night is scaled to the target's on ground both saw
 well, and the nights are averaged, each weighted by how squarely it saw and lit each point. The result
 is lit again as the target night was, and also drawn as a map. The test renders a made-up Mars for
 three nights, with the Sun where the ephemeris puts it: the searched axis comes within 3 degrees, the
 combined albedo follows the truth (correlation above 0.97) over more of the disc than the target night
-saw, and the map matches the truth [[115](#ref-planetproc-test_nights)].
+saw, and the map matches the truth [[117](#ref-planetproc-test_nights)].
 
 **Why.** Albedo, not brightness, is what stays the same from night to night, so the lighting is taken
 out before the nights are compared and put back afterwards. Looking each point up on the globe handles
@@ -560,11 +560,11 @@ the changing size, tilt and phase in one step, where shifting and scaling pictur
 through a simulated telescope and a turbulent atmosphere with Kolmogorov statistics, set by Fried's
 parameter `r0` [[1](#ref-fried1978), [3](#ref-fried1966)], onto a colour sensor with photon and read noise. The tool runs the result through stacking and
 both finishes, and measures, ring by ring of spatial frequency, how much of the true detail each
-result holds and how much else it adds [[116](#ref-planetproc-truth_test)]. It needs the OPAL maps, about 750 MB, which
-`tools/opal_maps.py` downloads [[117](#ref-planetproc-opal_maps)].
+result holds and how much else it adds [[118](#ref-planetproc-truth_test)]. It needs the OPAL maps, about 750 MB, which
+`tools/opal_maps.py` downloads [[119](#ref-planetproc-opal_maps)].
 
 `tools/truth_calibrate.py` makes the simulation match one real capture, and compares the alignment
-methods on it [[118](#ref-planetproc-truth_calibrate)].
+methods on it [[120](#ref-planetproc-truth_calibrate)].
 
 These tools measure; the guide states only what the unit tests above check.
 
@@ -656,38 +656,40 @@ statistics of real turbulence gives one [[1](#ref-fried1978), [3](#ref-fried1966
 81. <a id="ref-mallama2018-bands"></a>A. Mallama and J. L. Hilton (2018), "Computing apparent planetary magnitudes for The Astronomical Almanac", *Astronomy and Computing* 25, 10, [arXiv:1808.01973](https://arxiv.org/abs/1808.01973): the bands' effective wavelengths.
 82. <a id="ref-planetproc-faithful-albedo_bands_um"></a>Code: [`planetproc/faithful.py`, `ALBEDO` and `CAMERA_RGB_UM`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/faithful.py#L55-L66). Test: [`test_true_colour_from_the_albedos`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_faithful.py#L18).
 83. <a id="ref-planetproc-test_faithful-test_the_glow_is_measured_and_taken_out"></a>Test: [`planetproc/tests/test_faithful.py`, `test_the_glow_is_measured_and_taken_out`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_faithful.py#L62).
-84. <a id="ref-planetproc-test_planet_gear-test_measure_disc_limb_darkened_and_blurred"></a>Tests: [`planetproc/tests/test_planet_gear.py`, `test_measure_disc_limb_darkened_and_blurred`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L111) and [`test_saturn_ring_tilt`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L53).
-85. <a id="ref-minnaert1941"></a>M. Minnaert (1941), "The reciprocity principle in lunar photometry", *The Astrophysical Journal* 93, 403-410, [doi:10.1086/144279](https://doi.org/10.1086/144279).
-86. <a id="ref-astrocore-horizons-3"></a>J. D. Giorgini et al. (1996), "JPL's On-Line Solar System Data Service", [NASA Technical Reports Server 20060036597](https://ntrs.nasa.gov/citations/20060036597). Code: [`astrocore/horizons.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/horizons.py).
-87. <a id="ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons"></a>Test: [`planetproc/tests/test_planet_gear.py`, `test_builtin_ephemeris_matches_horizons`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L43).
-88. <a id="ref-astrocore-gearcheck-scale_tolerance"></a>Code: [`astrocore/lucky/gearcheck.py`, `SCALE_TOLERANCE`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/gearcheck.py#L32). Test: [`test_disc_check_ok_and_missing_barlow`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L232).
-89. <a id="ref-planetproc-gearcheck-reference_image"></a>Code: [`planetproc/gearcheck.py, reference_image`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/gearcheck.py#L57), [`fit_disc`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/gearcheck.py#L178) and [`astrocore/lucky/stack.py, typical_frames`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L780). Tests: [`planetproc/tests/test_planet_gear.py, test_false_detections_dont_spoil_the_measured_disc`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L143), [`test_a_fit_no_planet_could_have_failed`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L153) and [`test_fit_disc_small_soft_discs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L119).
-90. <a id="ref-planetproc-identify"></a>Code: [`planetproc/identify.py`, `identify`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/identify.py#L188).
-91. <a id="ref-planetproc-test_identify"></a>Tests: [`planetproc/tests/test_identify.py`, `test_venus_by_its_phase`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_identify.py#L81), [`test_jupiter_by_its_size`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_identify.py#L70) and [`test_saturn_by_its_rings_and_size`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_identify.py#L104).
-92. <a id="ref-astrocore-advisor-lucky_sampling"></a>[`astrocore/advisor.py`, `lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L194-L197).
-93. <a id="ref-astrocore-test_advisor-test_capture_oversampled_dim_rotation"></a>Test: [`astrocore/tests/test_advisor.py`, `test_capture_oversampled_dim_rotation`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L250).
-94. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
-95. <a id="ref-astrocore-advisor-seeing"></a>Code: [`astrocore/advisor.py, _seeing_advice`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L644) and [`SEEING_PX`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L78). Test: [`astrocore/tests/test_advisor.py, test_capture_oversampled_dim_rotation`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L250).
-96. <a id="ref-planetproc-combine"></a>Code: [`planetproc/combine.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine.py), [`astrocore/lucky/stack.py`, the grades divided](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L468) and [`planetproc/config.py`, `combine`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L82-L94). Tests: [`test_candidates_group_by_night_camera_and_gap`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L76) and [`test_run_writes_a_combined_result`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L174).
-97. <a id="ref-planetproc-combine-2"></a>[`planetproc/combine.py`, the rotation blur allowed](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine.py#L143).
-98. <a id="ref-immerkaer1996"></a>J. Immerkær (1996), "Fast noise variance estimation", *Computer Vision and Image Understanding* 64(2), 300-302, [doi:10.1006/cviu.1996.0060](https://doi.org/10.1006/cviu.1996.0060).
-99. <a id="ref-astrocore-stack-pool_weights"></a>Code: [`astrocore/lucky/stack.py, Pool`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L462), [`_relative_noise`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L550) and [`_noise_weights`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L572). Tests: [`astrocore/tests/test_lucky.py, test_captures_of_different_exposures_are_pooled`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky.py#L440) and [`planetproc/tests/test_combine.py, test_run_writes_a_combined_result`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L174).
-100. <a id="ref-astrocore-test_lucky-test_pool_and_saving"></a>Test: [`astrocore/tests/test_lucky.py`, `test_pool_and_saving`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky.py#L88-L105).
-101. <a id="ref-taylor1997"></a>J. R. Taylor (1997), *An Introduction to Error Analysis*, 2nd edition, University Science Books: chapter 7, weighted averages.
-102. <a id="ref-astrocore-scales-disc"></a>Code: [`astrocore/scales.py, disc`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/scales.py#L55). Tests: [`astrocore/tests/test_scales.py, test_disc_finds_centre_size_and_angle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py#L37) and [`test_a_bright_sky_is_not_the_disc`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py#L46).
-103. <a id="ref-planetproc-combine_scales-measure"></a>Code: [`planetproc/combine_scales.py, measure`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine_scales.py#L120) and [`planetproc/post.py, align_colours`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/post.py#L468). Test: [`planetproc/tests/test_combine.py, test_colours_are_lined_up_before_stacks_are_combined`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L291).
-104. <a id="ref-astrocore-scales-line_up"></a>Code: [`astrocore/scales.py, line_up`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/scales.py#L159), [`planetproc/combine_scales.py, on_target_grid`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine_scales.py#L203) and [`planetproc/derotate.py, turn_like_target`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L317). Tests: [`astrocore/tests/test_scales.py, test_a_turned_stack_is_lined_up_by_its_detail`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py#L77), [`test_stacks_that_show_different_pictures_are_not_lined_up`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py#L96), [`planetproc/tests/test_combine.py, test_run_combines_across_image_scales`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L324) and [`planetproc/tests/test_derotate.py, test_a_turned_camera_is_undone_before_derotating`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L241).
-105. <a id="ref-planetproc-combine_scales"></a>Code: [`planetproc/combine_scales.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine_scales.py) and [`astrocore/scales.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/scales.py). Test: [`test_run_combines_across_image_scales`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L324).
-106. <a id="ref-astrocore-test_scales"></a>Test: [`astrocore/tests/test_scales.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py).
-107. <a id="ref-planetproc-derotate"></a>[`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py).
-108. <a id="ref-planetproc-derotate-find_pole"></a>Code: [`planetproc/derotate.py, find_pole`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L257). Test: [`planetproc/tests/test_derotate.py, test_an_axis_is_found_after_a_small_turn_but_not_from_belts_alone`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L205).
-109. <a id="ref-planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth"></a>Tests: [`test_derotation_map_turns_back_to_the_truth`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L68), [`test_the_axis_is_found_from_the_stacks`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L146) and [`test_derotated_stacks_combine_nearer_the_truth`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L166).
-110. <a id="ref-planetproc-derotate-fit_globe"></a>Code: [`planetproc/derotate.py, fit_globe`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L94) and [`_edge`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L213). Tests: [`planetproc/tests/test_derotate.py, test_a_blurred_globe_is_derotated_right_up_to_its_limb`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L87) and [`test_a_planet_with_a_phase_keeps_its_outline`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L112).
-111. <a id="ref-planetproc-derotate-units"></a>Code: [`planetproc/derotate.py`, `units`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L439) and [`choose`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L447). Tests: [`planetproc/tests/test_derotate.py`, `test_a_cut_combined_result_gives_way_to_its_captures`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L326) and [`test_run_derotates_what_the_rotation_limit_left_out`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L348).
-112. <a id="ref-planetproc-nights-geometry"></a>Code: [`planetproc/nights.py, view_to_body`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L51), [`sun_geometry`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L82), [`sun_side`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L164) and [`read_night`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L126).
-113. <a id="ref-astrocore-planets-central_meridian"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd ed., chapters 42 and 43; the poles and rotations of the IAU WGCCRE (2015). Code: [`astrocore/planets.py`, `central_meridian`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/planets.py#L123-L144) and [`planetproc/ephem.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/ephem.py#L77-L105). Tests: [`astrocore/tests/test_central_meridian.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_central_meridian.py#L30-L49) and [`test_central_meridian_in_the_middle_of_a_capture`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L58).
-114. <a id="ref-planetproc-nights"></a>Code: [`planetproc/nights.py, combine`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L263), [`place`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L217), [`albedo_on`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L181), [`lighting`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L105) and [`planet_map`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L314).
-115. <a id="ref-planetproc-test_nights"></a>Test: [`planetproc/tests/test_nights.py, test_the_nights_combine_on_the_planets_longitude`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_nights.py#L100) and [`test_the_map_matches_the_planet`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_nights.py#L120).
-116. <a id="ref-planetproc-truth_test"></a>[`planetproc/tools/truth_test.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tools/truth_test.py).
-117. <a id="ref-planetproc-opal_maps"></a>[`planetproc/tools/opal_maps.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tools/opal_maps.py).
-118. <a id="ref-planetproc-truth_calibrate"></a>[`planetproc/tools/truth_calibrate.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tools/truth_calibrate.py).
+84. <a id="ref-planetproc-trust"></a>Code: [`planetproc/trust.py`](https://github.com/mayersjd/AstroProc/blob/69bc9852c0d7fd125fe8e86a8c0833eff8a84f04/_tools/planetproc/planetproc/trust.py) and [`planetproc/post.py, _trust`](https://github.com/mayersjd/AstroProc/blob/69bc9852c0d7fd125fe8e86a8c0833eff8a84f04/_tools/planetproc/planetproc/post.py#L849).
+85. <a id="ref-planetproc-test_trust"></a>Test: [`planetproc/tests/test_trust.py`](https://github.com/mayersjd/AstroProc/blob/69bc9852c0d7fd125fe8e86a8c0833eff8a84f04/_tools/planetproc/tests/test_trust.py).
+86. <a id="ref-planetproc-test_planet_gear-test_measure_disc_limb_darkened_and_blurred"></a>Tests: [`planetproc/tests/test_planet_gear.py`, `test_measure_disc_limb_darkened_and_blurred`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L111) and [`test_saturn_ring_tilt`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L53).
+87. <a id="ref-minnaert1941"></a>M. Minnaert (1941), "The reciprocity principle in lunar photometry", *The Astrophysical Journal* 93, 403-410, [doi:10.1086/144279](https://doi.org/10.1086/144279).
+88. <a id="ref-astrocore-horizons-3"></a>J. D. Giorgini et al. (1996), "JPL's On-Line Solar System Data Service", [NASA Technical Reports Server 20060036597](https://ntrs.nasa.gov/citations/20060036597). Code: [`astrocore/horizons.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/horizons.py).
+89. <a id="ref-planetproc-test_planet_gear-test_builtin_ephemeris_matches_horizons"></a>Test: [`planetproc/tests/test_planet_gear.py`, `test_builtin_ephemeris_matches_horizons`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L43).
+90. <a id="ref-astrocore-gearcheck-scale_tolerance"></a>Code: [`astrocore/lucky/gearcheck.py`, `SCALE_TOLERANCE`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/gearcheck.py#L32). Test: [`test_disc_check_ok_and_missing_barlow`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L232).
+91. <a id="ref-planetproc-gearcheck-reference_image"></a>Code: [`planetproc/gearcheck.py, reference_image`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/gearcheck.py#L57), [`fit_disc`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/gearcheck.py#L178) and [`astrocore/lucky/stack.py, typical_frames`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L780). Tests: [`planetproc/tests/test_planet_gear.py, test_false_detections_dont_spoil_the_measured_disc`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L143), [`test_a_fit_no_planet_could_have_failed`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L153) and [`test_fit_disc_small_soft_discs`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L119).
+92. <a id="ref-planetproc-identify"></a>Code: [`planetproc/identify.py`, `identify`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/identify.py#L188).
+93. <a id="ref-planetproc-test_identify"></a>Tests: [`planetproc/tests/test_identify.py`, `test_venus_by_its_phase`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_identify.py#L81), [`test_jupiter_by_its_size`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_identify.py#L70) and [`test_saturn_by_its_rings_and_size`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_identify.py#L104).
+94. <a id="ref-astrocore-advisor-lucky_sampling"></a>[`astrocore/advisor.py`, `lucky_sampling`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L194-L197).
+95. <a id="ref-astrocore-test_advisor-test_capture_oversampled_dim_rotation"></a>Test: [`astrocore/tests/test_advisor.py`, `test_capture_oversampled_dim_rotation`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L250).
+96. <a id="ref-shannon1949"></a>C. E. Shannon (1949), "Communication in the presence of noise", *Proceedings of the IRE* 37(1), 10-21, [doi:10.1109/JRPROC.1949.232969](https://doi.org/10.1109/JRPROC.1949.232969).
+97. <a id="ref-astrocore-advisor-seeing"></a>Code: [`astrocore/advisor.py, _seeing_advice`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L644) and [`SEEING_PX`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/advisor.py#L78). Test: [`astrocore/tests/test_advisor.py, test_capture_oversampled_dim_rotation`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_advisor.py#L250).
+98. <a id="ref-planetproc-combine"></a>Code: [`planetproc/combine.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine.py), [`astrocore/lucky/stack.py`, the grades divided](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L468) and [`planetproc/config.py`, `combine`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/config.py#L82-L94). Tests: [`test_candidates_group_by_night_camera_and_gap`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L76) and [`test_run_writes_a_combined_result`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L174).
+99. <a id="ref-planetproc-combine-2"></a>[`planetproc/combine.py`, the rotation blur allowed](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine.py#L143).
+100. <a id="ref-immerkaer1996"></a>J. Immerkær (1996), "Fast noise variance estimation", *Computer Vision and Image Understanding* 64(2), 300-302, [doi:10.1006/cviu.1996.0060](https://doi.org/10.1006/cviu.1996.0060).
+101. <a id="ref-astrocore-stack-pool_weights"></a>Code: [`astrocore/lucky/stack.py, Pool`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L462), [`_relative_noise`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L550) and [`_noise_weights`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/lucky/stack.py#L572). Tests: [`astrocore/tests/test_lucky.py, test_captures_of_different_exposures_are_pooled`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky.py#L440) and [`planetproc/tests/test_combine.py, test_run_writes_a_combined_result`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L174).
+102. <a id="ref-astrocore-test_lucky-test_pool_and_saving"></a>Test: [`astrocore/tests/test_lucky.py`, `test_pool_and_saving`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_lucky.py#L88-L105).
+103. <a id="ref-taylor1997"></a>J. R. Taylor (1997), *An Introduction to Error Analysis*, 2nd edition, University Science Books: chapter 7, weighted averages.
+104. <a id="ref-astrocore-scales-disc"></a>Code: [`astrocore/scales.py, disc`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/scales.py#L55). Tests: [`astrocore/tests/test_scales.py, test_disc_finds_centre_size_and_angle`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py#L37) and [`test_a_bright_sky_is_not_the_disc`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py#L46).
+105. <a id="ref-planetproc-combine_scales-measure"></a>Code: [`planetproc/combine_scales.py, measure`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine_scales.py#L120) and [`planetproc/post.py, align_colours`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/post.py#L468). Test: [`planetproc/tests/test_combine.py, test_colours_are_lined_up_before_stacks_are_combined`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L291).
+106. <a id="ref-astrocore-scales-line_up"></a>Code: [`astrocore/scales.py, line_up`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/scales.py#L159), [`planetproc/combine_scales.py, on_target_grid`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine_scales.py#L203) and [`planetproc/derotate.py, turn_like_target`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L317). Tests: [`astrocore/tests/test_scales.py, test_a_turned_stack_is_lined_up_by_its_detail`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py#L77), [`test_stacks_that_show_different_pictures_are_not_lined_up`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py#L96), [`planetproc/tests/test_combine.py, test_run_combines_across_image_scales`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L324) and [`planetproc/tests/test_derotate.py, test_a_turned_camera_is_undone_before_derotating`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L241).
+107. <a id="ref-planetproc-combine_scales"></a>Code: [`planetproc/combine_scales.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/combine_scales.py) and [`astrocore/scales.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/scales.py). Test: [`test_run_combines_across_image_scales`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_combine.py#L324).
+108. <a id="ref-astrocore-test_scales"></a>Test: [`astrocore/tests/test_scales.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_scales.py).
+109. <a id="ref-planetproc-derotate"></a>[`planetproc/derotate.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py).
+110. <a id="ref-planetproc-derotate-find_pole"></a>Code: [`planetproc/derotate.py, find_pole`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L257). Test: [`planetproc/tests/test_derotate.py, test_an_axis_is_found_after_a_small_turn_but_not_from_belts_alone`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L205).
+111. <a id="ref-planetproc-test_derotate-test_derotation_map_turns_back_to_the_truth"></a>Tests: [`test_derotation_map_turns_back_to_the_truth`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L68), [`test_the_axis_is_found_from_the_stacks`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L146) and [`test_derotated_stacks_combine_nearer_the_truth`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L166).
+112. <a id="ref-planetproc-derotate-fit_globe"></a>Code: [`planetproc/derotate.py, fit_globe`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L94) and [`_edge`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L213). Tests: [`planetproc/tests/test_derotate.py, test_a_blurred_globe_is_derotated_right_up_to_its_limb`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L87) and [`test_a_planet_with_a_phase_keeps_its_outline`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L112).
+113. <a id="ref-planetproc-derotate-units"></a>Code: [`planetproc/derotate.py`, `units`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L439) and [`choose`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/derotate.py#L447). Tests: [`planetproc/tests/test_derotate.py`, `test_a_cut_combined_result_gives_way_to_its_captures`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L326) and [`test_run_derotates_what_the_rotation_limit_left_out`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_derotate.py#L348).
+114. <a id="ref-planetproc-nights-geometry"></a>Code: [`planetproc/nights.py, view_to_body`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L51), [`sun_geometry`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L82), [`sun_side`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L164) and [`read_night`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L126).
+115. <a id="ref-astrocore-planets-central_meridian"></a>J. Meeus (1998), *Astronomical Algorithms*, 2nd ed., chapters 42 and 43; the poles and rotations of the IAU WGCCRE (2015). Code: [`astrocore/planets.py`, `central_meridian`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/astrocore/planets.py#L123-L144) and [`planetproc/ephem.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/ephem.py#L77-L105). Tests: [`astrocore/tests/test_central_meridian.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrocore/tests/test_central_meridian.py#L30-L49) and [`test_central_meridian_in_the_middle_of_a_capture`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_planet_gear.py#L58).
+116. <a id="ref-planetproc-nights"></a>Code: [`planetproc/nights.py, combine`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L263), [`place`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L217), [`albedo_on`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L181), [`lighting`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L105) and [`planet_map`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/planetproc/nights.py#L314).
+117. <a id="ref-planetproc-test_nights"></a>Test: [`planetproc/tests/test_nights.py, test_the_nights_combine_on_the_planets_longitude`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_nights.py#L100) and [`test_the_map_matches_the_planet`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tests/test_nights.py#L120).
+118. <a id="ref-planetproc-truth_test"></a>[`planetproc/tools/truth_test.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tools/truth_test.py).
+119. <a id="ref-planetproc-opal_maps"></a>[`planetproc/tools/opal_maps.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tools/opal_maps.py).
+120. <a id="ref-planetproc-truth_calibrate"></a>[`planetproc/tools/truth_calibrate.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/planetproc/tools/truth_calibrate.py).
