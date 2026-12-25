@@ -220,3 +220,14 @@ def test_serve_keeps_only_recent_pictures(tmp_path):
         a = srv.handle(r)
         assert a["ok"] and Path(a["result"]["images"]["sky_map"]).exists()
     assert len(list(srv.tmp.iterdir())) == serve.KEEP
+
+
+def test_serve_lists_the_highlights_ahead(tmp_path):
+    """#1251: the Planner's Highlights view asks `highlights` with a start, a number of days and offline."""
+    srv = _server(tmp_path)
+    a = srv.handle({"id": 1, "op": "highlights", "start": "2025-01-01", "days": 30, "offline": True})
+    assert a["ok"] and a["result"]["days"] == 30
+    ev = a["result"]["events"]
+    mars = next(e for e in ev if e["kind"] == "opposition")
+    assert mars["planet"] == "Mars" and "Mars at opposition" in mars["text"] and "seen" in mars
+    assert srv.handle({"id": 2, "op": "highlights", "start": "2025-01-01", "days": 999, "offline": True})["result"]["days"] == 120

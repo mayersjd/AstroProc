@@ -323,10 +323,8 @@ captures only so far.
   in magnitudes per square arcsecond, measured from plate-solved stacks with the Gaia zero point, logged per site:
   a Bortle class without a light-pollution map. (b) The expected star size for a night from the optics history
   against the forecast (#1301).
-- **a highlights calendar** (#1251). A look ahead of 30 to 60 days (`astroplan
-  highlights`, a view in the Planner tab): close pairs of the Moon and planets, oppositions, greatest
-  elongations, bright comets, meteor peaks, each with "Plan this". Satellite passes need orbital
-  elements from CelesTrak: optional, later.
+- **satellite passes among the highlights** (`astroplan highlights`): they need orbital elements from CelesTrak.
+  Optional, later.
 - **how a filter changes the target's colours** (#1285), in the framing view: the picture without and with the
   filter, marked approximate because a survey picture has three colours and not a spectrum, beside the filter's
   exact curve. Needs the light curves (#1284, *astrocore*).
