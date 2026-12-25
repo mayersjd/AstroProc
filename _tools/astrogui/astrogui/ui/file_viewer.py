@@ -146,7 +146,9 @@ class PictureView(QWidget):
                 ("Copy path", "", lambda: copy_path(self.path, self),
                  "Copy the picture's full path, to paste into a bug report or another program"),
                 ("Copy picture", "", self.copy_picture,
-                 "Copy the picture as it is shown, to paste into a message or another program")):
+                 "Copy the picture as it is shown, to paste into a message or another program"),
+                ("Export for posting…", "", self.export_for_posting,
+                 "A JPEG sized for sharing, with an sRGB profile, and a caption written from the run")):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.setAutoDefault(False)
@@ -170,6 +172,15 @@ class PictureView(QWidget):
         """The picture shown, on the clipboard (#221): the one on screen, so a FITS file copies as it is shown."""
         pix = self.item.pixmap() if self.item is not None else None
         return copy_picture(pix if pix is not None and not pix.isNull() else self.path, self, Path(self.path).name)
+
+    def export_for_posting(self):
+        """Export for posting… (#1230), for a finished picture; a note for any other file."""
+        from .export_dialog import open_export
+        dlg = open_export(self.path, self)
+        if dlg is None:
+            self.lab.setText(f"{Path(self.path).name}: only a finished JPEG, PNG or TIFF can be exported for posting "
+                             "(not a linear file)")
+        return dlg
 
     def load(self) -> None:
         p = self.path

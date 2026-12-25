@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.48.0
+
+- **Export for posting…** in a finished picture's menu (Results tab) and the picture viewer: a JPEG sized for sharing (1080, 2048 or 4096 px on its longest side, or a number; never enlarged, sharpened lightly after shrinking) with an sRGB profile, saved in a folder you choose (never inside `_processed`), and a caption written from the run's reports to edit and copy: target, camera and optics, total exposure and frames, dates, tool and version. The site, its coordinates and every file and folder name are left out; the picture carries only the tool, its version and the target as XMP, with no EXIF or GPS (#1230).
+
+Results are unchanged.
+
 ## 1.47.0
 
 - A desktop notice when a run finishes, pauses for review or fails while AstroProc isn't in front: one at the end of a queue that runs by itself, always one for a pause or a failure; it names the tool and the target, never a folder's path, and clicking it brings AstroProc forward. A setting in AstroProc settings turns it off. The Queue shows how long each running and queued run should take, from earlier whole runs of the same tool allowing for the input's size, and when the queue should end (#1228).
