@@ -38,6 +38,7 @@ from astrocore import sunmoon as ephem
 from astrocore.phaseshift import phase_correlate
 from . import imaging as im
 from . import smallfit as SF
+from .clockzone import zone_hours, zone_text
 from astrocore.events import Reporter
 from astrocore.values import to_float as _to_float
 from .sessions import resolve_calibration, resolve_hdr, resolve_ring
@@ -57,7 +58,7 @@ def _cam_time(ts: str) -> dt.datetime | None:
 
 def local_time(t_utc: dt.datetime, gen: dict, zone_h: float) -> dt.datetime:
     """Local clock time for labels: general.timezone (IANA name, daylight saving
-    included) if set and known, else UTC + zone_h (the camera clock's zone)."""
+    included) if set and known, else UTC + zone_h (clockzone.zone_hours)."""
     name = gen.get("timezone")
     if name:
         try:
@@ -802,7 +803,7 @@ def _clock_offset(lc, cam_mid, etype, mid_note, cs):
 
 
 def contact_clock(rows: list[dict], settings: dict) -> dt.timedelta | None:
-    """How far the camera's clock is ahead of local time (its whole-hour zone kept), from the middle of the
+    """How far the camera's clock is ahead of local time (its zone: clockzone.zone_hours), from the middle of the
     totality frames against mid-totality at the site: for the HDR stage's pictures, which are made before the
     composite refines the same clock from the partial phases (#1071). None without a site, or at one where the
     eclipse wasn't total."""
@@ -816,7 +817,9 @@ def contact_clock(rows: list[dict], settings: dict) -> dt.timedelta | None:
     if not site or not lc["C2"] or not lc["C3"]:
         return None
     offset, _note, _span = _clock_offset(lc, cam_mid, "total", note, settings["composite"])
-    return None if offset is None else offset - dt.timedelta(hours=round(offset.total_seconds() / 3600))
+    if offset is None:
+        return None
+    return offset - dt.timedelta(hours=zone_hours(offset, lc["max"], site, settings["general"], settings["composite"]))
 
 
 def _camera_clock(site, lc, cam_mid, etype, mid_note, cs, rep):
@@ -1134,7 +1137,7 @@ def _moons_from_ephemeris(phases: list[dict], cam, site, clock_known: bool, rep)
         rep.info(f"{doubtful} phase(s) with a doubtful Moon fit; their Moon is shown as photographed")
 
 
-def _clock_and_angle(clock_note, clock_span, cs, etype, offset, phases, rep, session_out, site):
+def _clock_and_angle(clock_note, clock_span, cs, etype, gen, offset, phases, rep, session_out, site):
     """Step 4: the clock refined from the Moon's positions, the camera angle solved, and the Moons that
     weren't measured well placed from the ephemeris."""
     # ---- 4. refine the clock, solve the camera angle
@@ -1145,7 +1148,7 @@ def _clock_and_angle(clock_note, clock_span, cs, etype, offset, phases, rep, ses
             p["fit"]["moon"] = p["moon_vec"] = None
     if site:
         offset1, rms = solve_clock(phases, site, offset, span_s=clock_span)
-        tz_h = round((offset1.total_seconds()) / 3600)
+        tz_h = zone_hours(offset1, _as_utc(phases[len(phases) // 2]["cam_time"], offset1), site, gen, cs)
         clock = {"camera_minus_utc_s": round(offset1.total_seconds(), 1), "assumed_zone_hours": tz_h,
                  "camera_clock_error_s": round(offset1.total_seconds() - tz_h * 3600, 1),
                  "refined_by_s": round((offset1 - offset).total_seconds(), 1),
@@ -1155,7 +1158,7 @@ def _clock_and_angle(clock_note, clock_span, cs, etype, offset, phases, rep, ses
         clock_known = not math.isnan(rms) or (etype != "partial" and not clock_note.startswith("from composite"))
         err = clock["camera_clock_error_s"]
         rep.info(f"camera clock: {abs(err) // 60:.0f} min {abs(err) % 60:.0f} s {'fast' if err > 0 else 'slow'} "
-                 f"(UTC{tz_h:+d} zone assumed)")
+                 f"({zone_text(tz_h)} zone assumed)")
         for p in phases:
             p["t_utc"] = _as_utc(p["cam_time"], offset)
             c = ephem.circumstances(p["t_utc"], site["lat"], site["lon"], site["h"])
@@ -1447,7 +1450,7 @@ def run_composite(session_out: Path, settings: dict, reporter: Reporter | None =
         rep.error("composite: no phase could be measured")
         return {"status": "error"}
 
-    solve = lambda ps, say: _clock_and_angle(clock_note, clock_span, cs, etype, offset, ps, say, session_out, site)  # noqa: E731
+    solve = lambda ps, say: _clock_and_angle(clock_note, clock_span, cs, etype, gen, offset, ps, say, session_out, site)  # noqa: E731
     cam, _clock, _mode, offset1 = solve(phases, Reporter("eclipseproc", stream_human=io.StringIO()))
     # each phase stacked again on the Sun itself, and the clock and the camera's angle from those
     phases = _restack(phases, groups, cal, cam, cs, offset1, partial, r_sun, int(math.ceil(1.12 * r_sun)), rep, site)

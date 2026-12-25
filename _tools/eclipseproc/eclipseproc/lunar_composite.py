@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 
 from astrocore import sunmoon as ephem
+from .clockzone import zone_hours, zone_text
 from .composite import (_as_utc, _cam_time, _label, _place, _sky_positions, display_matrix, local_time,
                         mirroring_text, setup_mirrored, solve_camera_angle)
 from astrocore.events import Reporter
@@ -134,13 +135,13 @@ def _lunar_clock(cs, ecl, gen, moments, rep):
     offset = None
     if clk:
         offset = dt.timedelta(seconds=clk["offset_s"])
-        tz_h = round(clk["offset_s"] / 3600)
+        tz_h = zone_hours(offset, ecl["max"], site, gen, cs)
         clock = {"camera_minus_utc_s": round(clk["offset_s"], 1), "assumed_zone_hours": tz_h,
                  "camera_clock_error_s": round(clk["offset_s"] - tz_h * 3600, 1),
                  "coverage_rms": round(clk["rms_coverage"], 4), "informative_moments": clk["informative_moments"],
                  "source": "Earth's shadow on the Moon against the ephemeris"}
         err = clock["camera_clock_error_s"]
-        rep.info(f"camera clock: UTC{tz_h:+d} zone, {abs(err) // 60:.0f} min {abs(err) % 60:.0f} s "
+        rep.info(f"camera clock: {zone_text(tz_h)} zone, {abs(err) // 60:.0f} min {abs(err) % 60:.0f} s "
                  f"{'fast' if err > 0 else 'slow'} (from the shadow's coverage in "
                  f"{clk['informative_moments']} partial-phase moments; rms {clk['rms_coverage']:.3f})")
         if clk["informative_moments"] < 2:

@@ -1313,7 +1313,7 @@ def _site_and_clock(comp: dict, rep):
     site = comp.get("site")
     clock = comp.get("clock") or {}
     if site and "camera_minus_utc_s" in clock:
-        return site, dt.timedelta(seconds=float(clock["camera_minus_utc_s"])), int(clock.get("assumed_zone_hours", 0))
+        return site, dt.timedelta(seconds=float(clock["camera_minus_utc_s"])), float(clock.get("assumed_zone_hours", 0))
     rep.warning("timelapse: no observing site / clock from the composite stage: camera times, camera "
                 "orientation, and no rendered frames (the smooth version is skipped)")
     return None, dt.timedelta(0), 0

@@ -90,6 +90,7 @@ SUITES = [
                                     ("bursts in the timelapse", ["tests/burst_steps_check.py"], False, False),
                                     ("contact places", ["tests/contact_place_check.py"], False, False),
                                     ("contact pictures", ["tests/contact_pictures_check.py"], False, False),
+                                    ("time zone of the labels", ["tests/clock_zone_check.py"], False, False),
                                     ("contact photographs in the videos", ["tests/totality_hold_check.py"], False, False),
                                     ("contact pictures in the videos", ["tests/contact_video_check.py"], False, False),
                                     ("diamond ring pictures", ["tests/diamond_check.py"], False, False),

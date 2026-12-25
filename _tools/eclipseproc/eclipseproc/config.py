@@ -184,7 +184,7 @@ HELP: dict = {
     "general.min_session_files": "A session needs at least this many raw files.",
     "general.site_lat": "Observing site latitude, degrees north. Needed for the Sun's sky track, contact times and zenith-up pictures.",
     "general.site_lon": "Observing site longitude, degrees east (west is negative).",
-    "general.timezone": "Time zone of the site (IANA name, e.g. America/New_York) for the time labels, daylight saving included; empty = the camera clock's zone.",
+    "general.timezone": "Time zone of the site (IANA name, e.g. America/New_York) for the time labels, daylight saving included; empty = the zone nearest to the camera clock's time.",
     "general.site_height_m": "Observing site height above sea level, metres.",
     "general.site_name": "Use this saved site (a name from AstroProc's Site tab) for the run, over the locked site and the GPS matching; empty = automatic (the locked site, else the saved site nearest the frames' GPS, else the first).",
     "general.site_from_gps": "Where the frames' own GPS (phones, cameras with GPS) is used: auto = when no site is set, and a warning when it is more than 25 km from the site that is set; prefer = the GPS wins over the settings' site; off = never.",

@@ -192,8 +192,9 @@ in the **Settings** tab [[20](#ref-eclipseproc-config)]:
 
 `--resolution half` makes the HDR stage faster and lighter, at half the resolution.
 
-For local times in a lunar eclipse's labels, with daylight saving, set `general.timezone` to a name
-such as `America/New_York`; without it the camera's own zone is used.
+The times on the pictures are local. The observing site's time zone is used when it has one, or set `general.timezone`
+to a name such as `America/New_York`. Without either, the zone nearest to the camera clock's time is taken, also a
+half-hour one near the site. Set it if the camera was on another zone's time.
 
 ## Time and memory
 
