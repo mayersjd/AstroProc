@@ -201,10 +201,22 @@ print(json.dumps(out))
 """
 
 
+BUILT_PROGRAMS = ("AstroProc.exe", "AstroProc.app", "AstroProc")   # what the build leaves at the top (setup_all.exe_name)
+
+
+def ready_made(top: Path) -> bool:
+    """A downloaded release: the built program at the top of the AstroProc folder, and not a git clone. It brings
+    AstroProc ready-made and is updated by downloading the next release, so the window needs no .venv (#1262)."""
+    return not (top / ".git").exists() and any((top / n).exists() for n in BUILT_PROGRAMS)
+
+
 def _no_venv(env: ToolEnv, gui: bool) -> list[Check]:
-    """A tool with no Python to run it: a warning for AstroProc itself, a failure for any other tool."""
+    """A tool with no Python to run it: for AstroProc itself fine in a download and a warning in a clone, a failure
+    for any other tool."""
     g, name = "Tools", env.name
     if gui:
+        if ready_made(env.folder.parent.parent):
+            return [Check(g, name, OK, "ready-made program; update it by downloading the next release.")]
         return [Check(g, name, WARN, "no .venv: AstroProc can't be rebuilt after an update.", run_setup())]
     return [Check(g, name, FAIL, "no .venv: its packages aren't set up.",
                   run_setup() + " Or pick the tool in AstroProc and click Set up environment.")]

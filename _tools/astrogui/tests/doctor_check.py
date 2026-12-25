@@ -108,6 +108,17 @@ b = doctor.check_tool(doctor.ToolEnv("x", tools / "bareproc", ["py"]))[0]
 check(b.status == "fail" and "DLL load failed" in b.detail, "a package that doesn't load fails")
 doctor.run = real
 
+# ---- AstroProc itself with no .venv: fine in a download, a warning in a clone (#1262)
+for case, made in (("download", ["AstroProc.exe"]), ("clone", ["AstroProc.exe", ".git"]), ("source only", [])):
+    top = tmp / f"top_{case.replace(' ', '_')}"
+    (top / "_tools" / "astrogui").mkdir(parents=True)
+    for n in made:
+        (top / n).mkdir() if n == ".git" else (top / n).write_text("")
+    c = doctor.check_tool(doctor.ToolEnv("astrogui", top / "_tools" / "astrogui", None))[0]
+    want = "ok" if case == "download" else "warn"
+    check(c.status == want and (("ready-made" in c.detail) if want == "ok" else ("setup" in c.fix.lower())),
+          f"{case}: AstroProc with no .venv is {want} ({c.status}: {c.detail})")
+
 # ---- disk and library
 Usage = namedtuple("Usage", "total used free")
 lib = tmp / "Photos"
