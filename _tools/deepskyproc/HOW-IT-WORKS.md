@@ -680,7 +680,7 @@ With a plate solve, `chart.jpg` draws a grid of right ascension and declination,
 Messier object in the field from OpenNGC [[138](#ref-openngc)], north and east, and a scale bar [[139](#ref-astrocore-chart-draw_chart)]. The
 solve is also written into `linear_calibrated.fits` as standard WCS keywords [[140](#ref-greisen2002)], so Siril,
 PixInsight or ASTAP know where it points [[139](#ref-astrocore-chart-draw_chart)]. The stacks get the same keywords from the plate solve that checks their image
-scale, added to `stack.fits` and `stack.xisf` after they are written, with their pixels unchanged; the
+scale, added to `stack.fits` and its XISF copy after they are written, with their pixels unchanged; the
 integration keeps its reference stack's pixel grid, so `combined.fits` and `combined.xisf` carry the reference's
 solution [[141](#ref-astrocore-chart-add_sky)].
 
