@@ -273,6 +273,8 @@ A live view of the planner, astroplan [[20](#ref-astrogui-live-liveclient)]:
 - The first time you open the tab, AstroProc starts the planner with your photo library and its settings
   profile, and keeps it running. It starts it again when you change the settings, or when you click
   **Restart**.
+- What's up, Target and Eclipses need your observing site. Until one is set they are greyed, and a line at the
+  top of the tab says so, with **Open the Site tab**. Framing works without a site.
 - Pick the night, the gear setups to compare, and *Work offline* if you have no internet. Then use the views:
   - **What's up:** the whole night, or one moment with the time slider. A ranked table, a sky map,
     altitudes through the night, events such as meteor showers and eclipses, and the selected target's
