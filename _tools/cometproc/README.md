@@ -476,8 +476,9 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 
 ## Limits
 
-- **Real comets:** the tool is checked on synthetic nights and on frames of a bright star; no real comet
-  night is among its tests yet. Please report what you see on real data.
+- **Real comets:** the tests use synthetic nights and frames of a bright star. The tool has been tried on public
+  frames of one real comet, from a mono camera (see `DATA-CREDITS.md` at the top of the repository). Please report
+  what you see on real data.
 - **Telling a comet from a star** uses the shape of its brightness profile. A very condensed comet can
   look star-like, and a planet with a big glare comet-like; set the class by hand in `manifest.csv`
   [[23](#ref-cometproc-comet-detect)].

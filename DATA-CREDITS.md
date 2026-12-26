@@ -92,8 +92,8 @@ field or an orbit is downloaded once.
 
 - Comet C/2022 E3 (ZTF), January and February 2023: raw frames and calibration masters by the **Moana Project**,
   <https://erellaz.com/moana/open-datasets/comet-c2022-e3-ztf/>, licensed
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). cometproc's comet search, star alignment and star masks
-  were checked and tuned on them. None of the frames is in this repository.
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). cometproc's comet search, star alignment, star masks
+  and sky model, and the use of ready-made calibration masters, were checked and tuned on them. None of the frames is in this repository.
 
 ## Programs the tools can use (not included)
 
