@@ -75,6 +75,32 @@ def test_the_comets_own_saturated_core_is_measured():
     assert not d["star_like"] and math.hypot(d["x"] - 600, d["y"] - 450) < 1.0
 
 
+def _rich_field(comet_amp):
+    """Twelve stars that each stand out more than the comet does (when there is one)."""
+    rng = np.random.default_rng(21)
+    yy, xx = np.mgrid[0:800, 0:1100].astype(np.float64)
+    img = 200.0 + rng.normal(0, 4, xx.shape)
+    if comet_amp:
+        img += comet_amp * 5.0 / (np.hypot(xx - 550, yy - 400) + 5.0)
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        r = np.hypot(xx - (550 + 400 * math.cos(a)), yy - (400 + 300 * math.sin(a)))
+        img += 50000.0 * np.exp(-0.5 * (r / 3.0) ** 2) + 3000.0 * (3.0 / (r + 3.0)) ** 3
+    return img.astype(np.float32)
+
+
+def test_a_comet_is_found_among_many_brighter_stars():
+    """Only the five strongest objects were looked at (#1379)."""
+    d = comet.detect(_rich_field(500.0))
+    assert d["found"] and not d["star_like"]
+    assert math.hypot(d["x"] - 550, d["y"] - 400) < 2.0
+    assert sum(c["star_like"] for c in d["candidates"]) >= 5      # stars came first
+
+
+def test_many_bright_stars_without_a_comet_stay_star_like():
+    assert comet.detect(_rich_field(0.0))["star_like"]
+
+
 def _trailed(img, length, angle_deg):
     """Smear an image along a line (a trailed exposure)."""
     from scipy import ndimage
