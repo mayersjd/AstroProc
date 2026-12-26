@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.60.0
+
+- **Colours behind a light-pollution filter** (#1290): `finish.filter_colour` (`auto` or `off`). When the gear setup names
+  a filter with a known light curve and the picture's stars agree that it was in use, photometric colour adjusts the
+  camera's colour matrix for it, so star colours come closer to those without the filter (new module `filtercolour`, with
+  typical star spectra from Hubble's NGSL library).
+- **Photometric colour finds and uses its balance before the camera's colour matrix,** not after it, with a filter or
+  without. `star_gains` in `report.json` are therefore other numbers than before, and `colour.photometric` has the matrix used
+  and what was decided about the filter. **Results change:** finished pictures of raw frames with photometric colour: run
+  again from the finish stage. Stacks don't change, nor do pictures with the star balance.
+
 ## 1.59.0
 
 - **Settings' ranges and what they need** (#1288): the new `astrocore.limits` describes a setting's usual range and the

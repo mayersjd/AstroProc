@@ -216,6 +216,8 @@ serve as regression data for telling a comet from a star.
   movers, brightness changes of variables or supernovae, a Minor Planet Center report. The aperture
   photometry and Gaia zero point here do the hard part, but reports need astrometry good enough for the
   MPC and an observatory code.
+- **idea (tier 2, effort M): star colours matched to Gaia,** with the correction for a light-pollution filter, as deepskyproc
+  has them. Now the average star is made white.
 - Also shared with deepskyproc: result diagnostics and known objects in the picture (see *deepskyproc*).
 
 ## planetproc

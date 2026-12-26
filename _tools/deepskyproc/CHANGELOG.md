@@ -3,6 +3,15 @@
 Results are never overwritten: every run writes its own stamped folder
 (`<night>_processed-YYYYMMDD-HHMM_v<version>`, since 0.12 the first run too).
 
+## 1.30.0
+
+- **A light-pollution filter in the gear setup now counts for the colours** (#1290). When the stars show that it was in use,
+  the colours are corrected with the filter's light curve; the log says so. `finish.filter_colour` on `off` turns it off. The
+  setup is read at the finish, so a filter can be added to it afterwards.
+- **Photometric colour is steadier with and without a filter:** the balance is found before the camera's colour matrix.
+  **Results change:** finished pictures of raw frames with photometric colour: run again from the finish stage. Stacks
+  don't change.
+
 ## 1.29.0
 
 - **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and

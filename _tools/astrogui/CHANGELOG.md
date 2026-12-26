@@ -2,6 +2,14 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.53.0
+
+- **Update AstroProc…** (#1280), in the **Help** menu and beside the notice of a new version. It says what an update of this
+  copy would do and asks first. A git clone on `main` is pulled and set up. A release's download gets the new release from
+  GitHub, checked, tried and swapped in with AstroProc closed. Only the release's own files change (`_tools/release.json`
+  lists them), and an update that is cut short is put back. The version before is kept, and **Go back to …** restores it. A
+  copy that can't update itself says why. Downloads from before 1.7.0 are updated by hand once more. Setup has `--after PID`.
+
 ## 1.52.0
 
 - **The Settings tab greys a setting that does nothing** because of another one, and says which (#1288). It keeps its value
