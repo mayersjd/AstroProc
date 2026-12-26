@@ -421,6 +421,18 @@ def _in_place(a: np.ndarray, b, op) -> np.ndarray:
     return op(a, b)
 
 
+def _seen_share(maps) -> np.ndarray:
+    """The share of the frames that saw each pixel of the star stack: the ones stacked there, and the ones
+    left out there because they were saturated. A bright star's core is saturated in every frame: nothing
+    was stacked, yet the star is there, and its core shows the brightest value (#1385)."""
+    seen = maps["depth"].astype(np.float32)
+    if "saturated" in maps:                                  # (a share of the frames that cover the pixel)
+        sat = maps["saturated"].astype(np.float32)
+        sat *= maps["coverage"].astype(np.float32)
+        seen += sat
+    return seen
+
+
 def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_hole, smask, valid, w, x, y):
     """Step 4: the comet, star and composite layers (star holes filled)."""
     # 4. layers
@@ -435,7 +447,7 @@ def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_h
     comet, noise = dn["rgb"], dn["noise"]
     comet[~valid] = 0
     if have_stars:
-        # only where the star stack is deep: at the edge of where the comet was left out, few frames
+        # only where many frames saw the stars: at the edge of where the comet was left out, few frames
         # cover a pixel and their noise would pass for faint stars
         deep = valid & ~s_hole & (s_depth >= 0.5 * float(np.percentile(s_depth[valid], 90)))
         more = compact_sources(S, deep, None, k=5.0)
@@ -619,7 +631,7 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
         smaps = load_npz(sdir / "stars" / "maps.npz")
         s_cov = smaps["coverage"].astype(np.float32)
         s_hole = smaps["hole"].astype(bool)
-        s_depth = smaps["depth"].astype(np.float32)
+        s_depth = _seen_share(smaps)
         smask = load_npz(sdir / "star_mask.npz")["mask"].astype(bool)
     else:
         S = s_cov = s_hole = s_depth = smask = None                  # no star stack
