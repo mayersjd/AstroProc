@@ -86,8 +86,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "${{ inputs.tag }}" --repo "${{ github.repository }}" --pattern "*-windows.zip" --dir zip
 
-      # --- a fresh user: a folder with a space and a letter outside ASCII, an empty profile, no Python or uv
-      - name: Unzip it, and make an empty user profile
+      # --- a new user: a folder with a space and letters outside ASCII, no Python or uv, empty AstroProc settings.
+      # The runner's user is new with each runner; its profile is kept, since uv's installer and uv itself find the
+      # profile's folders through Windows, not through USERPROFILE, and a stand-in profile would split them.
+      - name: Unzip it
         run: |
           $zip = Get-ChildItem zip -Filter "*-windows.zip" | Select-Object -First 1
           if (-not $zip) { Write-Output "::error::No *-windows.zip in the download"; exit 1 }
@@ -96,20 +98,24 @@ jobs:
           Expand-Archive -Path $zip.FullName -DestinationPath $base
           $app = Get-ChildItem $base -Directory | Select-Object -First 1
           if (-not (Test-Path (Join-Path $app.FullName "AstroProc.exe"))) { Write-Output "::error::No AstroProc.exe in the zip"; exit 1 }
-          $fresh = Join-Path $env:RUNNER_TEMP "fresh-user"
-          foreach ($d in "", "AppData\Roaming", "AppData\Local", "AppData\Local\Temp", "AstroProc") {
-            New-Item -ItemType Directory -Force -Path (Join-Path $fresh $d) | Out-Null
-          }
+          $settings = Join-Path $env:RUNNER_TEMP "AstroProc settings"
+          New-Item -ItemType Directory -Force -Path $settings | Out-Null
           "APP=$($app.FullName)" >> $env:GITHUB_ENV
-          "FRESH=$fresh" >> $env:GITHUB_ENV
+          "SETTINGS=$settings" >> $env:GITHUB_ENV
           "OUT=$(Join-Path $env:RUNNER_TEMP 'first-run')" >> $env:GITHUB_ENV
           Write-Output "Unzipped to $($app.FullName)"
 
-      # the runner's own Python launcher sits in C:\Windows, which a minimal PATH still has; a new user has none
+      # the runner's Python launcher sits in C:\Windows, which a minimal PATH still has, and uv may sit in the profile
+      # where the one-click setup looks for it; a new user has neither
       - name: Hide the runner's Python and uv
         run: |
-          foreach ($f in "C:\Windows\py.exe", "C:\Windows\pyw.exe") {
-            if (Test-Path $f) { Rename-Item $f "$f.hidden" }
+          $hide = @("C:\Windows\py.exe", "C:\Windows\pyw.exe",
+                    (Join-Path $env:USERPROFILE ".local\bin\uv.exe"), (Join-Path $env:USERPROFILE ".cargo\bin\uv.exe"))
+          foreach ($f in $hide) {
+            if (Test-Path $f) { Rename-Item $f "$f.hidden"; Write-Output "hidden: $f" }
+          }
+          foreach ($d in (Join-Path $env:APPDATA "uv"), (Join-Path $env:LOCALAPPDATA "uv")) {
+            if (Test-Path $d) { Rename-Item $d "$d.hidden"; Write-Output "hidden: $d" }
           }
 
       - name: First run (set up all tools, the tour, the sample)
@@ -118,13 +124,7 @@ jobs:
           foreach ($tool in "python", "py", "uv") {
             if (Get-Command $tool -ErrorAction SilentlyContinue) { Write-Output "::error::$tool is still found"; exit 1 }
           }
-          $env:USERPROFILE = $env:FRESH
-          $env:HOME = $env:FRESH
-          $env:APPDATA = Join-Path $env:FRESH "AppData\Roaming"
-          $env:LOCALAPPDATA = Join-Path $env:FRESH "AppData\Local"
-          $env:TEMP = Join-Path $env:FRESH "AppData\Local\Temp"
-          $env:TMP = $env:TEMP
-          $env:ASTROPROC_HOME = Join-Path $env:FRESH "AstroProc"
+          $env:ASTROPROC_HOME = $env:SETTINGS
           foreach ($v in "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_TOOL_DIR", "PIP_CACHE_DIR", "PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV") {
             Remove-Item "Env:$v" -ErrorAction SilentlyContinue
           }
@@ -141,6 +141,10 @@ jobs:
             Write-Output "::error::The check wrote no report (exit code $($p.ExitCode))"
           }
           Select-String -Path $report -Pattern "^FAIL" -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::$($_.Line)" }
+          foreach ($log in Get-ChildItem (Join-Path $env:OUT "logs") -Filter *.txt -ErrorAction SilentlyContinue) {
+            Write-Output "--- the end of $($log.Name)"
+            Get-Content $log.FullName -Tail 60
+          }
           exit $p.ExitCode
 
       - uses: actions/upload-artifact@v7
