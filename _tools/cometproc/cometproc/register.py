@@ -179,8 +179,10 @@ def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: fl
     Warm pixels, dark residue and pattern noise stay put on the sensor; stars move across it
     (drift, re-centring, and against a comet that is being followed). With few real stars in
     the field, such artifacts would otherwise win the star matching and tie every frame to the
-    sensor, i.e. to the comet. When tracking holds the field nearly still, use the paths
-    in time order to look for slow drift before giving up the repeated positions.
+    sensor, i.e. to the comet. On a guided night real stars stay put for long stretches too. When most
+    of the bright detections move together, that motion is the field's, and a repeated position is dropped
+    only when it holds on the sensor in more frames than on the sky (#1381). When that isn't clear, use the
+    paths in time order to look for slow drift before giving up the repeated positions.
     Returns how many detections were dropped."""
     from scipy.spatial import cKDTree
     pts, owner = [], []
@@ -199,9 +201,64 @@ def drop_sensor_artifacts(st: dict, paths: list[str], tol: float = 1.0, frac: fl
     for j, nb in enumerate(neighbours):
         if len(nb) >= need and len(set(own[nb].tolist())) >= need:
             bad[j] = True
+    shifts, sure = _field_shifts(xy, own, [np.asarray(st[p]["peak"]) for p in paths if st[p]["count"]], tol)
+    if shifts is not None:
+        return _remove_detections(st, paths, _on_the_sensor(bad, xy, own, neighbours, shifts, sure, tol))
     if not _spare_drifting(bad, xy, own, neighbours, need, len(pts), min_matches):
         return 0
     return _remove_detections(st, paths, bad)
+
+
+def _common_shift(a: np.ndarray, b: np.ndarray, tol: float) -> tuple[np.ndarray, int]:
+    """The shift a -> b that most of a's detections agree on, and how many do. Of shifts about as good, the
+    smallest: an evenly spaced pattern also fits itself moved on by a step."""
+    from scipy.spatial import cKDTree
+    d = (b[None] - a[:, None]).reshape(-1, 2)
+    if not len(d):
+        return np.zeros(2), 0
+    tree = cKDTree(d)
+    votes = tree.query_ball_point(d, tol, return_length=True)
+    good = np.flatnonzero(votes >= 0.9 * votes.max())
+    best = good[np.argmin(np.hypot(*d[good].T))]
+    return np.median(d[tree.query_ball_point(d[best], tol)], axis=0), int(votes[best])
+
+
+def _field_shifts(xy: np.ndarray, own: np.ndarray, peaks: list[np.ndarray], tol: float, n_bright: int = 60,
+                  share: float = 0.5, min_votes: int = 8) -> tuple[np.ndarray | None, np.ndarray]:
+    """Each frame's shift onto the frame with the most detections, from its n_bright brightest, and for
+    which frames that is certain: at least `share` of them agree. No shifts (None) when a fifth of the
+    frames or more aren't certain, or when none moved: the field can't be told from the sensor then."""
+    lists = [xy[own == i] for i in range(len(peaks))]
+    n = len(lists)
+    ref = max(range(n), key=lambda i: (len(lists[i]), -abs(i - n // 2)))
+    shifts, sure = np.zeros((n, 2)), np.zeros(n, bool)
+    for i, (pos, peak) in enumerate(zip(lists, peaks, strict=True)):
+        bright = pos[np.argsort(-peak, kind="stable")[:n_bright]]
+        shifts[i], votes = _common_shift(bright, lists[ref], tol)
+        sure[i] = votes >= max(min_votes, share * len(bright))
+    if sure.sum() <= 0.8 * n or np.hypot(*np.ptp(shifts[sure], axis=0)) <= 2 * tol:
+        return None, sure
+    return shifts, sure
+
+
+def _on_the_sensor(bad: np.ndarray, xy: np.ndarray, own: np.ndarray, neighbours, shifts: np.ndarray,
+                   sure: np.ndarray, tol: float) -> np.ndarray:
+    """Of the repeated positions (bad), the ones seen in more frames at one place on the sensor than at one
+    place on the sky. Frames without a certain shift don't vote: what they hold is judged by the frames that do."""
+    from scipy.spatial import cKDTree
+    voting = np.flatnonzero(sure[own])
+    sky = xy[voting] + shifts[own[voting]]
+    on_sky = cKDTree(sky).query_ball_point(sky, tol)
+    out = np.zeros(len(xy), bool)
+    for k, j in enumerate(voting):
+        if bad[j]:
+            here = {o for o in own[neighbours[j]].tolist() if sure[o]}
+            out[j] = len(here) > len(set(own[voting[on_sky[k]]].tolist()))
+    for j in np.flatnonzero(bad & ~sure[own]):
+        nb = np.asarray(neighbours[j])
+        nb = nb[sure[own[nb]]]
+        out[j] = len(nb) > 0 and out[nb].mean() > 0.5
+    return out
 
 
 def _supported_frames(own: np.ndarray, mask: np.ndarray, min_matches: int) -> int:
