@@ -15,6 +15,8 @@ that uv downloads for you, so nothing needs to be installed beforehand.
     setup_all.py --keep-exe      keep the program that is already there (a downloaded release's): don't build
                                  it or set up astrogui's .venv; AstroProc's "Set up all tools" runs this
     setup_all.py --python 3.12   use another Python (3.10 - 3.13 work)
+    setup_all.py --after PID     wait until this program has ended first (AstroProc's update: Windows can't
+                                 replace a program that is running)
 
 This file lives in _tools, inside your AstroProc folder (the clone). When AstroProc's environment is
 ready it builds AstroProc itself into a program for this system, with PyInstaller, at the top of that
@@ -36,6 +38,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent          # the tools folder, _tools
@@ -393,6 +396,39 @@ def launch_astroproc(program: Path | None = None) -> None:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def _running(pid: int) -> bool:
+    """Whether a process with this number is still there."""
+    if WINDOWS:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.OpenProcess.restype = ctypes.c_void_p
+        h = k.OpenProcess(0x00100000, False, pid)                       # SYNCHRONIZE
+        if not h:
+            return False
+        try:
+            return k.WaitForSingleObject(ctypes.c_void_p(h), 0) == 0x102        # WAIT_TIMEOUT: it hasn't ended
+        finally:
+            k.CloseHandle(ctypes.c_void_p(h))
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def wait_for(pids: list[int], timeout_s: float = 60.0, step_s: float = 0.2, running=_running) -> bool:
+    """Wait until none of these processes is running any more. False when one still is after timeout_s."""
+    end = time.monotonic() + timeout_s
+    while left := [p for p in pids if running(p)]:
+        if time.monotonic() > end:
+            print(f"AstroProc is still running (process {', '.join(map(str, left))}). Close it, then run setup again.")
+            return False
+        time.sleep(step_s)
+    return True
+
+
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
     """setup's command line."""
     ap = argparse.ArgumentParser(description="Set up every tool's .venv with uv.")
@@ -411,6 +447,8 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--no-tests", action="store_true",
                     help="don't install pytest (what run_all_tests.py needs) into the tools' .venv")
     ap.add_argument("--python", default="3.13", help="Python version uv should use (default 3.13)")
+    ap.add_argument("--after", type=int, action="append", default=[], metavar="PID",
+                    help="wait until the program with this process number has ended first (repeatable)")
     ap.add_argument("--verbose", action="store_true",
                     help="echo every command in full, and all of PyInstaller's messages")
     return ap.parse_args(argv)
@@ -480,6 +518,8 @@ def main(argv: list[str] | None = None) -> int:
     if folders is None:
         return 2
 
+    if args.after and not wait_for(args.after):
+        return 1
     print(f"Setting up {len(folders)} tool(s) with Python {args.python} (uv downloads it if needed).\n")
     failed = _set_up_tools(uv, folders, args)
     print("-" * 60)

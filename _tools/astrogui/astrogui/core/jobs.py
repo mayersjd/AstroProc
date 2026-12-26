@@ -259,6 +259,29 @@ def setup_all_steps(tools_dir: Path, frozen: bool | None = None) -> list[list[st
     return [setup_script_argv(script, Path(tools_dir), *args)]
 
 
+# an update of a clone, step by step (#1280)
+UPDATE_TITLE = "Update AstroProc"
+
+
+def update_clone_job(tools_dir: Path) -> Job:
+    """The job that updates a git clone: the new code, then every tool's environment. A pull that isn't a plain step
+    forward changes nothing and fails, so setup doesn't run. The window's own program comes after it (window_setup)."""
+    return Job(tool=SETUP_ALL, command=SETUP_ALL, root=str(tools_dir), title=UPDATE_TITLE,
+               before=[["git", "pull", "--ff-only"]], env={"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"})
+
+
+def window_setup(tools_dir: Path, pids: list[int], frozen: bool | None = None) -> list[str]:
+    """After such an update changed the window itself: the setup command that waits until the running AstroProc has
+    ended, sets its environment up, builds the program again when this copy runs one, and starts AstroProc. Run it in
+    a terminal, from the tools folder."""
+    script = setup_script(tools_dir)
+    if script is None:
+        raise RuntimeError(f"There is no one-click setup with {tools_dir}. Run setup yourself to finish the update.")
+    frozen = is_frozen() if frozen is None else frozen
+    return setup_script_argv(script, Path(tools_dir), "--only", "astrogui", "--no-shortcut",
+                             *([] if frozen else ["--no-exe"]), *(x for p in pids for x in ("--after", str(p))))
+
+
 def tools_without_venv(tools) -> list[Tool]:
     """The tools that have no .venv of their own (and no Python chosen for them in AstroProc settings)."""
     return [t for t in tools if t.package and (t.launcher is None or t.launcher.kind not in ("venv", "custom"))]
