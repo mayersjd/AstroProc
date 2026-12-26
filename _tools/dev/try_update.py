@@ -101,6 +101,7 @@ def at_the_next_start(top: Path, system: str) -> None:
     time.sleep(1)
     second = open_window(top, system)
     while R.read_state(top / "_tools").get("phase") in (R.READY, R.SWAPPING) and time.monotonic() - t < 180:
+        first.poll(), second.poll()                      # (else one that has ended stays listed as running, off Windows)
         time.sleep(0.5)
     print(f"  finished in {time.monotonic() - t:.0f} s", flush=True)
     while (R.work_dir(top / "_tools") / R.AT_IT).exists() and time.monotonic() - t < 200:
