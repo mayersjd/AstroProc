@@ -111,7 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--target", type=Path, action="append", default=None,
                         help="process only this target folder (repeatable)")
         sp.add_argument("--night", action="append", default=None, metavar="YYYY-MM-DD",
-                        help="process only this night (repeatable)")
+                        help="process only this night, named by the date of its evening (repeatable)")
         sp.add_argument("--only", action="append", default=None, metavar="ID",
                         help="process exactly this: a target folder name, or TARGET/YYYY-MM-DD for one of its "
                              "nights; a target with only some nights named is combined from those alone "

@@ -91,7 +91,8 @@ def build_parser() -> argparse.ArgumentParser:
     def common(sp):
         sp.add_argument("--root", type=Path, required=True, help="photo library or one comet folder")
         sp.add_argument("--target", type=Path, action="append", default=None, help="only this comet folder")
-        sp.add_argument("--night", action="append", default=None, metavar="YYYY-MM-DD", help="only this night")
+        sp.add_argument("--night", action="append", default=None, metavar="YYYY-MM-DD",
+                        help="only this night, named by the date of its evening (repeatable)")
         sp.add_argument("--only", action="append", default=None, metavar="ID",
                         help="process exactly this: a comet folder name, or FOLDER/YYYY-MM-DD for one of its "
                              "nights (repeatable; see the list command)")

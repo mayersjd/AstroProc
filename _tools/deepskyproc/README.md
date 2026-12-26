@@ -314,7 +314,7 @@ The options of `run`, written from the tool's own help:
 |---|---|
 | `--root ROOT` | Photo library (target folders are found automatically) or one target folder |
 | `--target TARGET` | Process only this target folder (repeatable) |
-| `--night YYYY-MM-DD` | Process only this night (repeatable) |
+| `--night YYYY-MM-DD` | Process only this night, named by the date of its evening (repeatable) |
 | `--only ID` | Process exactly this: a target folder name, or TARGET/YYYY-MM-DD for one of its nights; a target with only some nights named is combined from those alone (repeatable; see the list command) |
 | `--out OUT` | Results folder for a single night (default <library>/_processed/<object>/<date>) |
 | `--config CONFIG` | JSON settings file |

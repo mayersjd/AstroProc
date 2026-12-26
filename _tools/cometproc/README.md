@@ -227,7 +227,7 @@ The options of `run`, written from the tool's own help:
 |---|---|
 | `--root ROOT` | Photo library or one comet folder |
 | `--target TARGET` | Only this comet folder |
-| `--night YYYY-MM-DD` | Only this night |
+| `--night YYYY-MM-DD` | Only this night, named by the date of its evening (repeatable) |
 | `--only ID` | Process exactly this: a comet folder name, or FOLDER/YYYY-MM-DD for one of its nights (repeatable; see the list command) |
 | `--out OUT` | Results folder for a single night |
 | `--config CONFIG` | JSON settings file |
