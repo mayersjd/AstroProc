@@ -162,22 +162,31 @@ def _frame_folders(library: Path, bases: list[str]) -> dict[Path, list[Path]]:
     return folders
 
 
-def _folder_kind(rel: str, files: list[Path], exif: dict, warnings: list[str]) -> str:
-    """A folder's kind of calibration frame: from its path, else the frames' own type, else their pixels
-    (with a warning); "" when none of those tells (with a warning)."""
+def _folder_kinds(rel: str, files: list[Path], exif: dict, warnings: list[str]) -> dict[str, list[Path]]:
+    """A folder's frames by kind of calibration frame. The folder's path gives one kind to them all; else each
+    frame's own type counts, so one folder can hold several kinds (#1387), and the frames without a type are
+    judged by their pixels (with a warning, also when those don't tell)."""
     kind = kind_from_text(rel)
+    if kind:
+        return {kind: files}
+    kinds: dict[str, list[Path]] = defaultdict(list)
+    for p in files:
+        declared = _frames.declared_frame_type(p)
+        kinds[declared if declared in CAL_KINDS else ""].append(p)
+    rest = kinds.pop("", [])
+    if not rest:
+        return kinds
+    which = f"{len(rest)} of its {len(files)} frames, which don't say their type," if kinds else "its frames"
+    kind = kind_from_pixels(rest, exif)
     if not kind:
-        declared = {_frames.declared_frame_type(p) for p in files[:5]} - {""}
-        kind = declared.pop() if len(declared) == 1 and next(iter(declared)) in CAL_KINDS else ""
-    if not kind:
-        kind = kind_from_pixels(files, exif)
-        if not kind:
-            warnings.append(f"calibration folder without bias/dark/flat in its path, and its frames "
-                            f"don't look like either, skipped: {rel}")
-            return ""
-        warnings.append(f"calibration folder without bias/dark/flat in its path: taken as {kind} "
-                        f"from its frames: {rel}")
-    return kind
+        warnings.append(f"calibration folder without bias/dark/flat in its path, and {which} "
+                        f"don't look like either, skipped: {rel}")
+        return kinds
+    warnings.append("calibration folder without bias/dark/flat in its path: "
+                    + (f"{which} taken as {kind} from their pixels: {rel}" if kinds else
+                       f"taken as {kind} from its frames: {rel}"))
+    kinds[kind] += rest
+    return kinds
 
 
 def _exposure_groups(files: list[Path], exif: dict) -> dict[tuple, list[Path]]:
@@ -200,8 +209,10 @@ def _median_exposure(infos: list[dict]) -> float:
     return statistics.median(exps) if exps else float("nan")
 
 
-def _folder_sets(folder: Path, rel: str, kind: str, files: list[Path], exif: dict, gen: dict) -> list[CalSet]:
-    """A folder's calibration sets: one, or one per camera, ISO and exposure when it holds several."""
+def _folder_sets(folder: Path, rel: str, kind: str, files: list[Path], exif: dict, gen: dict,
+                 mixed: bool = False) -> list[CalSet]:
+    """A folder's calibration sets of one kind: one, or one per camera, ISO and exposure when it holds several.
+    mixed: the folder has frames of other kinds too, so the set's id names its kind."""
     sets: list[CalSet] = []
     tags = tags_from_text(rel)
     groups = _exposure_groups(files, exif)
@@ -210,7 +221,8 @@ def _folder_sets(folder: Path, rel: str, kind: str, files: list[Path], exif: dic
         exp = _median_exposure([exif[str(p)] for p in ps])
         date, first, last = _median_time([exif[str(p)].get("timestamp", "") for p in ps])
         focal = statistics.median([exif[str(p)].get("focal_mm", 0.0) or 0.0 for p in ps])
-        sid = rel + (f"#ISO{iso}_{exposure_slug(exp)}" if multi else "")
+        parts = ([kind] if mixed else []) + ([f"ISO{iso}_{exposure_slug(exp)}"] if multi else [])
+        sid = "#".join([rel, "_".join(parts)] if parts else [rel])
         sets.append(CalSet(id=sid, kind=kind, camera=camera or _camera_from_path(rel), iso=iso,
                            exposure_s=exp, files=[str(p) for p in ps], date=date or tags.get("date", ""),
                            first=first, last=last, optics=_frames.optics_label(focal, gen["telescope_label"]),
@@ -227,9 +239,9 @@ def scan_library(library: Path, gen: dict, cache, progress=None) -> tuple[list[C
     exif = cache.get_many(all_files, progress) if all_files else {}
     for folder, files in sorted(folders.items()):
         rel = folder.relative_to(library).as_posix()
-        kind = _folder_kind(rel, files, exif, warnings)
-        if kind:
-            sets += _folder_sets(folder, rel, kind, files, exif, gen)
+        kinds = _folder_kinds(rel, files, exif, warnings)
+        for kind, fs in sorted(kinds.items()):
+            sets += _folder_sets(folder, rel, kind, fs, exif, gen, mixed=len(kinds) > 1)
     return sets, warnings
 
 
