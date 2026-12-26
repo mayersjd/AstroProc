@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.54.0
+
+- **Fix** ([#1380](https://github.com/mayersjd/AstroProc/issues/1380)): frames with a dot in their name (N.I.N.A. writes the exposure as
+`60.00s`) are plate-solved. ASTAP cut the name of its result at the dot, and the result wasn't found. The working
+picture is also deleted when a solve fails, about 8 MB a frame at 16 megapixels. **Results change:** cometproc's sky
+checks, clock check and alignment through the sky now run on such frames. Run again from the locate stage.
+- **Fix** ([#1387](https://github.com/mayersjd/AstroProc/issues/1387)): a calibration folder whose name says no kind can hold darks, flats and
+bias frames together: each FITS or XISF frame counts by its own `IMAGETYP`. Before, a mixed folder was judged by its
+first frames' pixels, so its darks could all be taken for flats. **Results change:** nights whose calibration frames are
+in such a folder get their darks and flats. Run again from the inventory stage.
+- **Fix** ([#1388](https://github.com/mayersjd/AstroProc/issues/1388)): `--night` with a date that no target has now says which nights there
+are, the nearest first. A night is named by the date of its evening, so photos taken after midnight belong to the day
+before. Results are unchanged.
+- **New** ([#1391](https://github.com/mayersjd/AstroProc/issues/1391)): ready-made calibration masters, as PixInsight writes them, are used by
+deepskyproc and cometproc. A FITS or XISF file whose type is "Master Dark", "Master Flat" or "Master Bias", or a dark,
+flat or bias whose header counts more than one combined frame, is a set of its own and is used as it is. A gain, focal
+length or camera that its header doesn't give isn't held against it, and the plan says so. When no dark or flat fits, the
+plan names the masters there are and why each doesn't fit. FITS files of floats from 0 to 1 are put on the scale of a
+16-bit camera file. **Results change:** nights with such masters are calibrated with them, and lights that are floats
+from 0 to 1 are now measured on the 16-bit scale. Run again from the inventory stage.
+
 ## 1.53.0
 
 - The settings gain `integrate.inset_scale` (default `"base"`), and the note on `integrate.across_optics` names `"inset"`, both used by deepskyproc (#1227).
