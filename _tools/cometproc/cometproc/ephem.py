@@ -22,6 +22,7 @@ from astrocore import horizons as _hz
 from astrocore import site as _site
 
 API = _hz.API
+_COMET_QUANTITIES = _hz.DEFAULT_QUANTITIES + ",24"  # Include the S-T-O angle for the science report.
 
 
 # 'C2020 F3 NEOWISE' -> 'C/2020 F3'; '12P Pons-Brooks' -> '12P'; None if it doesn't look like one
@@ -56,14 +57,23 @@ to_utc = _site.to_utc
 
 def _params(des: str, start: dt.datetime, stop: dt.datetime, step_min: int, site: dict,
             command: str | None = None) -> dict:
-    return _hz.observer_params(command or _hz.comet_command(des), start, stop, step_min, site)
+    return _hz.observer_params(command or _hz.comet_command(des), start, stop, step_min, site, _COMET_QUANTITIES)
 
 
 def query(des: str, start_utc: dt.datetime, stop_utc: dt.datetime, site: dict, step_min: int = 5,
           timeout_s: float = 30, cache_dir: Path | None = None, command: str | None = None) -> dict:
     """Horizons observer table between two UTC times. Returns {"ok", "rows": [...], "source", ...}.
     The comet `des` (or any body: `command`, e.g. "599"); astrocore.horizons does the work."""
-    return _hz.query(command or _hz.comet_command(des), start_utc, stop_utc, site, step_min, timeout_s, cache_dir)
+    target = command or _hz.comet_command(des)
+    result = _hz.query(target, start_utc, stop_utc, site, step_min, timeout_s, cache_dir,
+                       quantities=_COMET_QUANTITIES)
+    if not result["ok"] and cache_dir is not None:
+        # A previously cached position and motion still work offline, with no phase angle.
+        cached = _hz.query(target, start_utc, stop_utc, site, step_min, timeout_s, cache_dir,
+                           fetch=lambda *_: (None, result["error"]))
+        if cached["ok"]:
+            return cached
+    return result
 
 
 # the table readers live in astrocore (shared with astroplan); these names stay for cometproc's code
