@@ -17,7 +17,7 @@ from . import look
 from .file_viewer import FileViewer, PictureView
 from .gallery_view import GalleryView
 from .thumbs import THUMB, ThumbJob, ThumbSignals
-from .common import (MUTED, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, copy_path,
+from .common import (MUTED, NIGHT_SHORTCUT, STATUS_COLOUR, SURFACE, ElidedLabel, EmptyOverlay, FlowLayout, WrapLabel, copy_path,
                      copy_picture, muted, open_path, set_applies, show_in_folder)
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
@@ -118,6 +118,11 @@ class ResultsPanel(QWidget):
         self._items: dict[str, QListWidgetItem] = {}
 
         lay = QVBoxLayout(self)
+        # Night mode (#1253) shows every picture in red: say so, so no one judges a picture by it
+        self.night_lab = muted(f"Night mode is on, so these pictures show in red only. Judge them with it off "
+                               f"({NIGHT_SHORTCUT}).")
+        self.night_lab.hide()
+        lay.addWidget(self.night_lab)
         top = FlowLayout()
         self.path_lab = ElidedLabel(min_width=80, hint_cap=640)
         top.addWidget(self.path_lab, 1)
@@ -345,6 +350,9 @@ class ResultsPanel(QWidget):
         self.note = muted()
         lay.addWidget(self.note)
         self.set_no_library()
+
+    def set_night(self, on: bool) -> None:
+        self.night_lab.setVisible(bool(on))
 
     def _clear_shown(self) -> None:
         """Forget the run on show: its thumbnails (and those still being made), files, summary, gear and note.

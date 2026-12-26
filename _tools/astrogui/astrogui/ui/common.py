@@ -33,6 +33,11 @@ MUTED, DISABLED_TEXT, ATTENTION = "#9aa5b1", "#787d85", "#ef9a9a"
 SURFACE = {"window": "#262a32", "button": "#30353e", "border": "#454b55", "hover": "#3a4150"}
 # the first-run tour: the window dimmed around what a step points at (black, alpha 0-255)
 TOUR_DIM_ALPHA = 165
+# Night mode (#1253): everything drawn in red only, its brightness the grey of the normal colour (Qt's qGray) times
+# NIGHT_RED / 255. The check (tests/nightmode_check.py) lets green and blue reach NIGHT_LEAK at most.
+NIGHT_RED = 200
+NIGHT_LEAK = 2
+NIGHT_SHORTCUT = "Ctrl+Shift+N"
 STATUS_TEXT = {"queued": "Queued", "running": "Running", "done": "Done", "paused": "Paused for review",
                "resumed": "Continued", "nothing": "Nothing to process", "failed": "Failed",
                "cancelled": "Cancelled"}
