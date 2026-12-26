@@ -17,6 +17,8 @@
 # By hand (Actions tab -> Release downloads -> Run workflow) it builds the files from the branch you pick and
 # keeps them as the run's artifacts only, to try them before tagging, and shows the notes (all but the pull
 # requests) in the run's summary. A pull request that changes this file builds them the same way.
+# Every run then checks the Windows download as a new user meets it (First run on Windows, first-run.yml): the
+# draft waits for nothing from it, but look at its result and screenshots before publishing.
 name: Release downloads
 
 on:
@@ -24,7 +26,7 @@ on:
     tags: ["v*"]
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/release.yml"]
+    paths: [".github/workflows/release.yml", ".github/workflows/first-run.yml", "_tools/astrogui/astrogui/firstrun.py"]
 
 permissions:
   contents: read
@@ -138,6 +140,14 @@ jobs:
           path: ${{ env.FILE }}
           if-no-files-found: error
           retention-days: 14
+
+  # the Windows download, as a new user meets it: set up, the tour, the sample, with screenshots (#1274)
+  first-run:
+    needs: build
+    uses: ./.github/workflows/first-run.yml
+    permissions:
+      contents: read
+      actions: read
 
   # the draft's text, made on every run so a run by hand (or a pull request) shows it in its summary first
   notes:

@@ -167,6 +167,7 @@ SUITES = [
                               ("picture check in Results (real Qt)", ["tests/diagnosis_check.py"], False, False),
                               ("disk use (real Qt)", ["tests/diskuse_check.py"], False, False),
                               ("night mode (real Qt)", ["tests/nightmode_check.py"], False, False),
+                              ("the first-run check (real Qt)", ["tests/firstrun_check.py"], False, False),
                               ("first-run tour and the sample run (real Qt)", ["tests/tour_check.py"], False, False)]),
 ]
 # suites whose tests rely on fork(): they run on Linux/macOS (and on GitHub), not on Windows.
