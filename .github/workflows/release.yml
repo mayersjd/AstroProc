@@ -129,6 +129,11 @@ jobs:
           ls -la "$FILE"
           echo "FILE=dist/$FILE" >> "$GITHUB_ENV"
 
+      # the packed file as an update of an older copy, with the real programs: got ready, put in place while the old
+      # window closes, and gone back from (#1280)
+      - name: An older copy updates itself with it
+        run: python _tools/dev/try_update.py "$FILE" --system ${{ matrix.os }}
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}
