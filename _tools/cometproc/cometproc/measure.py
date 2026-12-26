@@ -46,15 +46,6 @@ def _find_comet(lum: np.ndarray, valid: np.ndarray, hint: dict, search_r: float 
     return c, None
 
 
-def _sat_radius(sat: np.ndarray, near: np.ndarray, cx: float, cy: float) -> float:
-    """The radius of the saturated core around the comet (half-res px), 0 when none is saturated."""
-    satc = sat & near
-    if satc.any():
-        ys, xs = np.nonzero(satc)
-        return float(np.percentile(np.hypot(xs - cx, ys - cy), 98)) + 1.0
-    return 0.0
-
-
 def _star_area(away: np.ndarray, cal_dir: str, group: str, h: int, w: int) -> np.ndarray:
     """Where to look for stars: away from the comet, and only where the optics deliver at least 35% of
     the light (in vignetted corners the flat amplifies the noise, which then passes for faint stars)."""
@@ -121,7 +112,7 @@ def measure_frame(path: str, group: str, cal_dir: str, hint: dict, ls: dict, sat
         if error:
             return {"path": path, "ok": False, "error": error}
         cx, cy, rc = c["x"], c["y"], c["r_coma"]
-        r_sat = _sat_radius(sat, _comet.comet_mask((h, w), cx, cy, rc), cx, cy)
+        r_sat = _comet.saturated_core(sat, cx, cy, c["r_half"], rc)[1]
         away = valid & ~_comet.comet_mask((h, w), cx, cy, 1.3 * rc)
         st = _frame_stars(lum, ls, sat_level, lev, _star_area(away, cal_dir, group, h, w))
         bg, noise, noise8 = _sky_levels(rgb, away)
