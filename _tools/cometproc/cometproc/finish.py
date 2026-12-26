@@ -546,15 +546,21 @@ def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
 
 
 def _chart_lines(loc: dict, sky: dict) -> list[str]:
-    """The chart's lines under the title: when, how many frames and how long; the comet's distances and
-    magnitude; its motion and the image scale."""
+    """The chart's lines under the title: when, how many frames and how long; the comet's distances; its
+    magnitude, measured and as JPL Horizons predicts it, each when known; its motion and the image scale."""
     nfr = len(loc["frame_list"])
     texp = sum(f["exposure_s"] for f in loc["frame_list"])
     lines = [f"{loc['reference_time'][:16].replace('T', ' ')} (camera clock), {nfr} frames, "
              f"{texp / 60:.1f} min total"]
     if sky.get("delta_au"):
-        lines.append(f"{sky['delta_au']:.3f} au from Earth, {sky['r_au']:.3f} au from the Sun, "
-                     f"magnitude {sky.get('magnitude', float('nan')):.1f}")
+        lines.append(f"{sky['delta_au']:.3f} au from Earth, {sky['r_au']:.3f} au from the Sun")
+    mags = []
+    if sky.get("measured_magnitude") is not None:
+        mags.append(f"measured V {sky['measured_magnitude']:.1f} in {sky['measured_aperture_arcsec']:.0f}\"")
+    if sky.get("magnitude") is not None and math.isfinite(sky["magnitude"]):
+        mags.append(f"predicted {sky['magnitude']:.1f} (JPL Horizons)")
+    if mags:
+        lines.append("magnitude: " + ", ".join(mags))
     scale = sky.get("solved_scale_arcsec_px") or sky.get("measured_scale_arcsec_px")
     if scale:
         moving = f"moving {sky['sky_motion_arcsec_min']:.2f}\"/min; " if sky.get("sky_motion_arcsec_min") else ""
@@ -650,28 +656,13 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
     images, looks, ts = _pictures(c_hole, comet, composite, fdir, fs, loc, noise, notes, r_coma, rep, settings,
                                   valid, x, y)
 
+    tail_image = _science(out, sdir, loc, settings, rep, fdir, (ox, oy), looks, notes)
     sky, t0 = _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid)
 
     anim, images = _animation(colour, fdir, fs, gains, images, noise, notes, r_coma, rep, rx, ry, sdir, t0, ts, x,
                               y)
+    images += [tail_image] if tail_image else []
 
-    # 7. science: photometry, Afρ, dust-tail model
-    science = None
-    try:
-        from .science import run_science
-        science = run_science(out, sdir, loc, settings, rep, fdir, (ox, oy), looks.get("composite"),
-                              library=_library_of(out, settings))
-        if science.get("tail_model") and science["tail_model"].get("image"):
-            images.append(science["tail_model"]["image"])
-        for n in science.get("notes", []):
-            notes.append(n)
-        p = science.get("photometry")
-        if p and p.get("m1_estimate") is not None:
-            rep.info(f"comet magnitude V {p['m1_estimate']:.2f} in {p['m1_aperture_arcsec']:.0f}\" "
-                     f"(zero point from {p['stars']} Gaia stars, ±{p['zp_scatter']:.2f})")
-    except Exception as e:  # noqa: BLE001
-        notes.append(f"science outputs not made ({type(e).__name__}: {e})")
-        rep.warning(notes[-1])
     report = {"status": "ok", "crop": {"x": [ox, ox + w], "y": [oy, oy + h]}, "comet_xy": [x, y],
               "coma_radius_px": r_coma, "background": {"comet_degree": bgc["degree"], "cells_kept": bgc["kept"]},
               "colour": {"matrix_from": colour.get("source"), "star_gains": gains.tolist(), "stars_used": nstars},
@@ -680,6 +671,28 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
               "images": images, "animation": anim, "seconds": round(time.time() - t_start, 1)}
     write_json(fdir / "finish.json", report)
     return clean({**report, "out": str(fdir)})
+
+
+def _science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Path, crop: tuple[int, int], looks: dict,
+             notes: list) -> str | None:
+    """Photometry, Afρ and the dust-tail model (science.py); returns the tail model's picture. Before the chart,
+    which gives the measured magnitude: it is put into loc["sky"] beside Horizons' predicted one (#1390)."""
+    try:
+        from .science import run_science
+        science = run_science(out, sdir, loc, settings, rep, fdir, crop, looks.get("composite"),
+                              library=_library_of(out, settings))
+        notes += science.get("notes", [])
+        p = science.get("photometry")
+        if p and p.get("m1_estimate") is not None:
+            loc["sky"] = {**(loc.get("sky") or {}), "measured_magnitude": p["m1_estimate"],
+                          "measured_aperture_arcsec": p["m1_aperture_arcsec"]}
+            rep.info(f"comet magnitude measured: V {p['m1_estimate']:.2f} in {p['m1_aperture_arcsec']:.0f}\" "
+                     f"(zero point from {p['stars']} Gaia stars, ±{p['zp_scatter']:.2f})")
+        return (science.get("tail_model") or {}).get("image")
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"science outputs not made ({type(e).__name__}: {e})")
+        rep.warning(notes[-1])
+        return None
 
 
 def _library_of(out: Path, settings: dict) -> Path | None:

@@ -451,8 +451,11 @@ def science_text(rep: dict, sky: dict) -> list[str]:
             af = f"{a['afrho_cm']:9.0f}" if a.get("afrho_cm") else ""
             L.append(f"  {a['aperture']:<12} {a['radius_arcsec']:6.1f}\"  {a['mag_v']:6.2f}  {a['error']:5.2f}  {af}")
         if p.get("m1_estimate") is not None:
-            L.append(f"  total magnitude (largest reliable aperture, {p['m1_aperture_arcsec']:.0f}\"): "
+            L.append(f"  total magnitude, estimated from the largest reliable aperture ({p['m1_aperture_arcsec']:.0f}\"): "
                      f"{p['m1_estimate']:.2f}")
+            L.append("  (a coma that reaches beyond the aperture is brighter than this)")
+        if sky.get("magnitude") is not None and math.isfinite(sky["magnitude"]):
+            L.append(f"  JPL Horizons predicts {sky['magnitude']:.1f} for the whole coma")
     if rep.get("tail_model"):
         L += ["", "Dust tail model: tail_model.jpg (syndynes: one grain size, released over the past weeks; "
                   "synchrones: released on one day, all sizes)"]
