@@ -18,6 +18,8 @@ The ways compared:
   today*   as today, but the gains are found and used before the colour matrix
   curves*  as curves, but before the colour matrix
   matrix   curves*, and a colour matrix of its own for the camera with the filter
+  both     today*, and the raw's own matrix changed as the filter changes it
+  checked  both, when the stars agree that this filter was in use; else today*
 Distances are between the two pictures' shares of red, green and blue, in % (0 = the same colour).
 """
 from __future__ import annotations
@@ -39,7 +41,8 @@ NM = np.arange(380.0, 721.0, 2.0)
 WHITE_K = 5800.0
 FIELDS = {"orion": (83.82, -5.39, 30), "pleiades": (56.75, 24.12, 40), "highlat": (148.89, 69.07, 60),
           "cygnus": (314.70, 44.30, 14)}
-WAYS = ("today", "curves", "today*", "curves*", "matrix")
+WAYS = ("today", "curves", "today*", "curves*", "matrix", "both", "checked")
+TILT = 0.09         # the stars' colours may stray by so much per magnitude of BP-RP from what the named filter gives
 
 
 # ------------------------------------------------------------------------------- light, cameras and filters
@@ -117,15 +120,39 @@ def by_temperature(flux, bprp):
     return np.array([math.exp(k[0]), 1.0, math.exp(k[1])]), sc
 
 
-def balanced(way, stars, others, bprp, spectra, wb, m, rgb):
-    """(stars, others, scatter) in linear sRGB, balanced `way`. rgb: the response with the filter; None: unknown."""
+def tilt(flux, expected, bprp) -> float:
+    """How far the stars' measured colours drift from the expected ones, from blue stars to red ones."""
+    d = _ratios(flux) - _ratios(expected)
+    ok = np.isfinite(d).all(1)
+    x, out = bprp[ok], []
+    for y in d[ok].T:
+        use = np.ones(len(y), bool)
+        for _ in range(4):
+            q = np.polyfit(x[use], y[use], 1)
+            left = y - np.polyval(q, x)
+            use = np.abs(left) < 3 * 1.4826 * np.median(np.abs(left[use] - np.median(left[use])))
+        out.append(q[0])
+    return float(np.hypot(*out))
+
+
+def filter_agrees(flux, bprp, spectra, rgb, plain) -> bool:
+    """Whether the stars look as they should through the named filter, and more so than through none."""
+    named = tilt(flux, spectra @ rgb.T, bprp)
+    return named < TILT and named < tilt(flux, spectra @ plain.T, bprp)
+
+
+def balanced(way, stars, others, bprp, spectra, wb, m, rgb, plain):
+    """(stars, others, scatter) in linear sRGB, balanced `way`. rgb, plain: the camera's
+    response with the filter and without."""
     def after(q):
         return (q * wb) @ m.T
     if way == "today":
         g, sc = by_temperature(after(stars), bprp)
         return after(stars) * g, after(others) * g, sc
-    if way == "today*":
+    if way in ("today*", "both", "checked"):
         g, sc = by_temperature(stars, bprp)
+        if way == "both" or (way == "checked" and filter_agrees(stars, bprp, spectra, rgb, plain)):
+            m = matrix_for(rgb) @ np.linalg.inv(matrix_for(plain)) @ m
         return (stars * g) @ m.T, (others * g) @ m.T, sc
     exp, white = spectra @ rgb.T, black_body(WHITE_K) @ rgb.T
     if way == "curves":
@@ -222,7 +249,7 @@ def cmd_spectra(a) -> int:
                 noise = np.random.default_rng(5).normal(1, a.noise, (len(spec), 3))
                 for w in WAYS:
                     res[key, w] = balanced(w, spec @ lit.T * noise, other @ lit.T, bprp, typical, wb, m,
-                                           model * passes(a.wrong_filter if a.wrong_filter and key != "none" else key))
+                                           model * passes(a.wrong_filter if a.wrong_filter and key != "none" else key), model)
             for w in WAYS:
                 (s0, o0, _), (s1, o1, sc) = res["none", w], res[f, w]
                 d = apart(s1, s0)
@@ -309,7 +336,9 @@ def compare_stacks(a, stars=None) -> dict:
             raise SystemExit(col["note"])
         for way in WAYS:
             done[side, way] = balanced(way, flux, box[bright], bprp, of_colour(bprp, spec, known),
-                                       np.array(col["daylight_wb"]), np.array(col["matrix"]), camera(cam) * passes(filt))
+                                       np.array(col["daylight_wb"]), np.array(col["matrix"]), camera(cam) * passes(filt), camera(cam))
+        if filt != "none":
+            out["agrees"] = filter_agrees(flux, bprp, of_colour(bprp, spec, known), camera(cam) * passes(filt), camera(cam))
     for way in WAYS:
         (s0, o0, _), (s1, o1, sc) = done[0, way], done[1, way]
         out[way] = (float(np.nanmedian(apart(s1, s0))), float(np.nanmedian(apart(o1, o0))) if bright.any() else math.nan,
@@ -321,6 +350,8 @@ def cmd_stacks(a) -> int:
     a.spectra = None
     r = compare_stacks(a)
     print(f"{r['stars']} stars and {r['patches']} bright places in both stacks (safe to share: no names or places)")
+    if "agrees" in r:
+        print("the stars " + ("agree" if r["agrees"] else "don't agree") + " with the filter that was named")
     print(f"{'way':10}{'stars apart':>13}{'bright places apart':>21}{'scatter in B':>14}")
     for way in WAYS:
         print(f"{way:10}{r[way][0]:12.1f}%{r[way][1]:20.1f}%{r[way][2]:13.1f}%")
