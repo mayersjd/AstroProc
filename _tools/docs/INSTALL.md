@@ -148,6 +148,7 @@ The three setup scripts all run `_tools/setup_all.py`, and pass it these options
 | `--rebuild-exe` | Builds the program again, even if the window hasn't changed |
 | `--keep-exe` | Keeps the program that is already there, such as a download's |
 | `--no-tests` | Doesn't install pytest, which only the tests need |
+| `--after PID` | Waits until the program with this process number has ended. AstroProc's own update uses it |
 | `--verbose` | Shows every command in full, and all of PyInstaller's messages |
 
 For example, to move every tool to Python 3.12:
