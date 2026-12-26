@@ -90,6 +90,12 @@ tour_core.SAMPLE_TOOLS = ("fakeproc",)
 firstrun.SETUP_MINUTES = 2
 firstrun.SAMPLE_MINUTES = 2
 
+# as in a download: the window asks at its start whether to set the tools up (a modal question); the check must
+# not wait for a click on it
+import astrogui.ui.main_window as _mw  # noqa: E402
+
+_mw.offer_setup_all = lambda tools, tools_dir, frozen=None: _mw.jobs_mod.tools_without_venv(tools)
+
 if os.name == "nt":
     print("SKIP the whole run on Windows: the fake one-click setup is a shell script")
 else:
@@ -123,6 +129,23 @@ else:
     rc = firstrun.run(["--first-run-check", str(out3)])
     report = (out3 / "report.txt").read_text(encoding="utf-8")
     check(rc == 1 and "not ready after Set up all tools: ghostproc" in report, "a tool missing after the set-up fails it")
+
+    # a question the window asks that the check doesn't know is noted and answered with its default button
+    from PySide6.QtCore import QTimer  # noqa: E402
+    from PySide6.QtWidgets import QMessageBox as _QMB  # noqa: E402
+    firstrun.EXPECTED_TOOLS = ("fakeproc",)
+    asked = []
+
+    def ask_something():
+        box = _QMB(_QMB.Icon.Question, "Something new", "Shall I?", _QMB.StandardButton.Yes | _QMB.StandardButton.No)
+        box.setDefaultButton(_QMB.StandardButton.No)
+        asked.append(box.exec())
+    QTimer.singleShot(2500, ask_something)
+    out4 = out.with_name("out4")
+    rc = firstrun.run(["--first-run-check", str(out4)])
+    report = (out4 / "report.txt").read_text(encoding="utf-8")
+    check("a question: Something new: 'Shall I?', answered No" in report and asked == [_QMB.StandardButton.No],
+          "a question nobody expected is noted, and answered with its default button")
 
 print("ALL OK" if not fails else f"{len(fails)} FAILED")
 sys.exit(1 if fails else 0)

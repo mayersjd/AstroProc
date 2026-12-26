@@ -87,6 +87,26 @@ class _Check:
         self.app = None
         self.win = None
 
+    def watch_questions(self) -> None:
+        """Any other question the window asks (a modal message box) is noted in the report and answered with its
+        default button, as a new user pressing Enter would; without this the check would wait for a click."""
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QApplication, QMessageBox
+
+        def look() -> None:
+            box = QApplication.activeModalWidget()
+            if isinstance(box, QMessageBox):
+                btn = box.defaultButton() or (box.buttons()[0] if box.buttons() else None)
+                self.say(f"a question: {box.windowTitle()}: {box.text()[:200]!r}, answered "
+                         f"{btn.text().replace('&', '') if btn else 'by closing it'}")
+                if btn is not None:
+                    btn.click()
+                else:
+                    box.reject()
+        self._watch = QTimer()
+        self._watch.timeout.connect(look)
+        self._watch.start(1000)
+
     def say(self, text: str) -> None:
         self.lines.append(text)
         try:
@@ -235,7 +255,12 @@ def run(argv: list[str] | None = None) -> int:
         check.app = app
         from .ui.main_window import MainWindow
         win = MainWindow()
-        win._tour_pending = False                      # the check takes the tour itself, at its own pace
+        # the check answers the start's questions itself: it presses Set up all tools and takes the tour at its own
+        # pace, and a new user has no unfinished run to resume. Asked anyway, a question would wait for a click.
+        win._tour_pending = False
+        win._setup_all_offered = True
+        win._resume_offered = True
+        check.watch_questions()
         win.resize(1280, 860)
         win.show()
         check.win = win
