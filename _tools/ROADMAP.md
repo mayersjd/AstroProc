@@ -177,10 +177,6 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
   temperature is already scaled, and its dark current fitted to each light. Amp glow doesn't follow the
   dark current, so it needs a part of its own. Pairs with *cooling and sensor mode* in *astrocore*, which
   would choose a matching dark first.
-- **spectrophotometric colour (SPCC style)** (#1290, also cometproc). A prototype comes first, and the item is
-  dropped if a target's colours with and without a light-pollution filter don't come closer together. A colour fit
-  that uses the camera's sensitivity curve and the filter's passband, so a narrow filter or a modified camera gets
-  a true colour balance. PixInsight SPCC and, since 1.4, Siril's.
 - **idea (tier 2, effort M): gradient correction against a reference survey.** Fit the gradient against
   a survey image of the same field (hips2fits, which astroplan already uses), so an extended nebula
   keeps its outer glow where a polynomial would remove it. PixInsight MultiscaleGradientCorrection with

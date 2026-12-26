@@ -251,6 +251,16 @@ plate-solved and its stars' colours are matched to the Gaia catalogue, so a blue
 balance the same camera and optics gave on other targets [[31](#ref-astrocore-finish-choose_balance-2)]. `finish.colour` on `photometric`
 warns when the photometric colour can't be done; `matrix` always uses the stars' average.
 
+**A light-pollution filter** changes colours in a way that no balance undoes. Put the filter in the gear setup
+(AstroProc's **Gear** tab), and the camera's colour matrix is adjusted by the filter's light curve, so that star
+colours come out closer to those without it [@astrocore-filtercolour]. This happens only when the stars in the picture show that the
+filter was in use, so an outdated setup does no harm; the log and `finished/report.json` (`colour`, `photometric`,
+`filter`) say what was done and why. It works with photometric colour, for raw frames of a colour camera and a
+filter of moderate strength with a known curve, such as Optolong's L-Pro or a CLS filter. Dual-band and UHC filters
+leave too little starlight to do it safely. The setup is read at the finish: after adding a filter, run again from
+**finish**. A nebula still looks different through the filter, because its light is. `finish.filter_colour` on `off`
+turns this off.
+
 ## Reports about the night
 
 After stacking, three reports sit beside `manifest.csv`. They change no result [[32](#ref-astrocore-health)]:
@@ -473,6 +483,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `finish.colour` | `"auto"` | "auto": star colours matched to Gaia when the picture can be plate-solved (ASTAP installed, Gaia reachable or cached), else the star balance; "photometric": the same, warning when it can't; "matrix": camera colour matrix + star balance; "none". Choices: `"auto"`, `"photometric"`, `"matrix"`, `"none"`. |
 | `finish.photometric_min_stars` | `20` | Photometric colour needs at least this many stars matched to Gaia. Usually 5 to 200 stars. Only when `finish.colour` is `"auto"` or `"photometric"`; and `platesolve.enabled` is not `false`. |
 | `finish.photometric_mag_limit` | `null` | Faintest Gaia stars downloaded (G); None = from the field size. Usually 8 to 18 mag. Only when `finish.colour` is `"auto"` or `"photometric"`; and `platesolve.enabled` is not `false`. |
+| `finish.filter_colour` | `"auto"` | Colours behind a light-pollution filter that the gear setup names: "auto" (the camera's colour matrix is adjusted by the filter's light curve, when the stars' colours agree that it was in use) or "off". Choices: `"auto"`, `"off"`. Only when `finish.colour` is `"auto"` or `"photometric"`; and `platesolve.enabled` is not `false`. |
 | `finish.chart` | `true` | Chart.jpg (with a plate solve): RA/Dec grid, NGC/IC/Messier objects, N/E. Only when `platesolve.enabled` is not `false`. |
 | `finish.chart_max_labels` | `40` | Label at most this many objects (Messier and named ones first). Usually 0 to 200 labels. Only when `finish.chart` is `true`; and `platesolve.enabled` is not `false`. |
 | `finish.chart_labels` | `["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"]` | What chart.jpg labels besides NGC, IC and Messier: named stars; the nebula lists of Sharpless, Barnard, Lynds (dark nebulae) and Abell (planetary nebulae); asteroids and comets passing on the night (one-night pictures). [] = none of them. Only when `finish.chart` is `true`; and `platesolve.enabled` is not `false`. |

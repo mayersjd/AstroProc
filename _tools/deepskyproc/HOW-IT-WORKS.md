@@ -619,7 +619,7 @@ Richardson-Lucy raise noise too, which is why the count is fixed and low [[104](
 ### Colour
 
 The camera's own colour matrix and daylight white balance, read from a raw frame, turn camera colour
-into real colour [[105](#ref-astrocore-finish-camera_colour)]. Then red and blue gains are set in one of two ways (`finish.colour`):
+into real colour [[105](#ref-astrocore-finish-camera_colour)]. Red and blue gains are set in one of two ways (`finish.colour`):
 
 - **Photometric** (`auto` when it can be done): the picture is plate-solved with ASTAP [[106](#ref-astap)], its
   stars are matched to Gaia DR3 [[107](#ref-gaia2023)], and each star's BP-RP colour gives its temperature
@@ -629,7 +629,8 @@ into real colour [[105](#ref-astrocore-finish-camera_colour)]. Then red and blue
   ask for different gains. A line through what the stars ask for against their colour is therefore read off
   for a white star. The simpler choice, the median of all stars, depends on which stars are in the field: in the
   test, a field of blue stars and one of red stars both give the right balance within 3 % [[111](#ref-astrocore-photocolour-_gains_at_white)].
-- **Star balance** (otherwise): the median star on dark sky is made white [[112](#ref-astrocore-finish-star_balance_ex)]. A field whose
+  The gains are found on the camera's own colours and used before the colour matrix [@astrocore-filtercolour].
+- **Star balance** (otherwise): after the matrix, the median star on dark sky is made white [[112](#ref-astrocore-finish-star_balance_ex)]. A field whose
   stars aren't typical, such as a cluster of hot blue stars, uses the balance the same camera and optics
   gave on other targets [[113](#ref-astrocore-finish-choose_balance)].
 
@@ -638,11 +639,40 @@ within 6 % in red and blue [[114](#ref-deepskyproc-synthetic_check-20)], and tha
 typical one uses its own [[115](#ref-deepskyproc-synthetic_check-21)]. The photometric path is tested with a stand-in for ASTAP and Gaia
 [[116](#ref-astrocore-test_photometric_finish-test_gains_undo_the_cast)].
 
+**Behind a light-pollution filter** that the gear setup names, photometric colour also adjusts the colour matrix
+[@astrocore-filtercolour]. From the light curves of the camera and the filter [@astrocore-curves], two matrices are fitted
+to the same smooth lights, one with the filter and one without. The camera's own matrix is multiplied by the first and
+the inverse of the second. White stays white. A camera without a curve of its own gets the typical one of its maker. The
+error of that curve is in both matrices, so most of it cancels.
+
+The stars then decide whether the adjustment is used. Behind the named filter, their red/green and blue/green should
+follow from blue stars to red ones as typical star spectra give it through that filter. The adjustment is used when
+they drift from that by less than 0.15 per magnitude of BP-RP, and by less than 0.6 of their drift from what no filter
+gives. Stars redder than BP-RP 1.6 are left out: many are ordinary stars reddened by dust, with another spectrum. The
+typical spectra come from Hubble's Next Generation Spectral Library [@ngsl]. The two limits are a judgement: they were
+set on simulated fields, so that a wrong filter name is seldom accepted and does little harm when it is. A filter is
+never adjusted for when it would change a part of the matrix by more than 1.2, when it is a narrow-band filter, or when
+it has no light curve. In the test, the median distance between star colours with and without an L-Pro, a CLS-CCD or a
+Moon & Skyglow filter falls by at least 30 %, though the camera's own curve isn't known. A filter that wasn't there
+changes nothing [@astrocore-test_filter_colour].
+
 **Why.** A camera's raw colour isn't the eye's; its colour matrix maps one to the other. What white is
 remains a choice. Making the median star white is the simplest choice and needs no internet, but it
 turns a field of blue stars grey. Gaia's measured colour for every star gives an outside reference that
-keeps a blue cluster blue. Siril's spectrophotometric colour calibration does the same with Gaia DR3's spectra in place of a
-colour index, and with the camera's and filters' response, which it needs to be told [[117](#ref-siril-spcc)]. A temperature from BP-RP is approximate for stars
+keeps a blue cluster blue. The gains come before the matrix because a filter
+dims the camera's colours, and the matrix mixes them: after it, one number per colour can't undo what the filter did. In
+the test, star colours with and without an L-Pro end at least 20 % closer together this way than with the gains after
+the matrix [@astrocore-test_filter_colour]. A balance only scales three numbers, so it can't bring back colours that the
+filter moved against each other; that takes a matrix.
+
+The main alternative is spectrophotometric calibration, as in Siril: it fits the balance to Gaia DR3's spectra seen
+through the camera's and the filters' response, which it needs to be told [[117](#ref-siril-spcc)]. Here the response goes
+into the matrix instead, and the stars check what the gear file says, because an old entry there would otherwise spoil a
+picture unnoticed. Gaia's spectra aren't used for the check: their licence allows no commercial use [@gaia-licence], and
+AstroProc is free for any use. No method makes an emission nebula look the same through such a filter. The filter passes
+the nebula's lines and removes part of the starlight, so the two really do change against each other.
+
+ A temperature from BP-RP is approximate for stars
 reddened by dust, which keep their reddened look here, as they appear [[109](#ref-astrocore-gaia-teff_from_bprp)].
 
 ### Noise reduction

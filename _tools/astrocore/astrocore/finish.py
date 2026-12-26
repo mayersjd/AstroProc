@@ -1788,15 +1788,18 @@ def _deconvolve(fs, rep, sat, valid, x):
 
 
 def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
-            settings, valid, x, unsharpened=None):
+            settings, valid, x, unsharpened=None, light=None):
     """Step 3: colour: the plate solve, photometric colour from Gaia (or the camera's), and a neutral sky.
+    light: the gear setup's camera and filters (_light_path), for the colour matrix behind a filter (#1290).
     unsharpened: the picture from before deconvolution, when there was one. Its stars are the ones measured,
     so the colour balance is the same with deconvolution and without (#1199)."""
     # 3. colour
     cmode = _colour_mode(fs, rep)
     cam = _camera_matrix(cmode, raw_for_colour, rep)
-    x = apply_matrix(x, cam["daylight_wb"], cam["matrix"])
-    stars_in = x if unsharpened is None else apply_matrix(unsharpened, cam["daylight_wb"], cam["matrix"])
+    raw, raw_stars = x, x if unsharpened is None else unsharpened           # the camera's own colours
+    del unsharpened
+    x = apply_matrix(raw, cam["daylight_wb"], cam["matrix"])
+    stars_in = x if raw_stars is raw else apply_matrix(raw_stars, cam["daylight_wb"], cam["matrix"])
     gains, n_st = (np.ones(3, np.float32), 0)
     balance = {"source": "none"}
     # 3a. plate solve (for photometric colour and the chart)
@@ -1806,9 +1809,12 @@ def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_
     # 3b. photometric colour: star colours from Gaia
     photo = {"ok": False, "error": "not tried"}
     if cmode in ("auto", "photometric"):
-        photo = _photometric(cmode, wcs, solve_info, stars_in, valid, sat, settings, library, out_dir, rep)
+        photo = _photometric(wcs, solve_info, raw_stars, cam, light, valid, sat, settings, library, out_dir)
         if photo["ok"]:
             gains, n_st, balance = _photometric_balance(photo, rep)
+            # found before the colour matrix, so used before it (#1290)
+            del x, stars_in, raw_stars
+            x = apply_matrix(raw, np.asarray(cam["daylight_wb"], np.float32) * gains, photo.get("matrix", cam["matrix"]))
         else:
             (rep.warning if cmode == "photometric" else rep.info)(
                 f"photometric colour not possible ({photo['error']}); star white balance instead")
@@ -1816,11 +1822,14 @@ def _colour(balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_
     mode = "auto" if mode is True else ("none" if mode is False else str(mode))
     if photo["ok"]:
         mode = "none"                                   # the catalogue balance replaces the star balance
-    if mode != "none":
-        gains, balance, n_st = _star_white_balance(mode, fs, stars_in, valid, sat, library, settings, balance_key,
-                                                   object_name, rep)
-    del stars_in
-    x = x * gains
+    del raw
+    if not photo["ok"]:
+        del raw_stars
+        if mode != "none":
+            gains, balance, n_st = _star_white_balance(mode, fs, stars_in, valid, sat, library, settings, balance_key,
+                                                       object_name, rep)
+        del stars_in
+        x = x * gains
     # neutral sky: each colour's level on the darkest sky -> 0. Measured on a smoothed copy:
     # choosing the darkest pixels one by one would choose them partly by their noise, and the
     # colour matrix mixes channels (red = 4 x red - 1 x green ...), so each colour's level there
@@ -1853,15 +1862,16 @@ def _camera_matrix(cmode: str, raw_for_colour, rep) -> dict:
     return cam
 
 
-def _photometric(cmode, wcs, solve_info, x, valid, sat, settings, library, out_dir, rep) -> dict:
+def _photometric(wcs, solve_info, raw, cam, light, valid, sat, settings, library, out_dir) -> dict:
     """Photometric colour: the star colours matched to Gaia ({"ok": False, "error": ...} when that can't
-    be done; never raises)."""
+    be done; never raises). raw: the picture in the camera's own colours."""
     if wcs is None:
         return {"ok": False, "error": f"no plate solve ({solve_info['message']})"}
     from . import photocolour as _pc
     try:
-        return _pc.calibrate(x, valid, sat, wcs, settings, _catalog_cache(library, settings, out_dir),
-                             star_photometry)
+        return _pc.calibrate(raw * np.asarray(cam["daylight_wb"], np.float32), valid, sat, wcs, settings,
+                             _catalog_cache(library, settings, out_dir), star_photometry,
+                             matrix=cam["matrix"] if cam.get("source") else None, light=light)
     except Exception as e:  # noqa: BLE001 - never lose the picture over the calibration
         return {"ok": False, "error": f"{type(e).__name__}: {e}"}
 
@@ -1875,6 +1885,12 @@ def _photometric_balance(photo: dict, rep):
                "colour_slope": photo["colour_slope"], "white_k": photo["white_k"]}
     rep.info(f"photometric colour: {photo['n']} stars matched to Gaia give R x{gains[0]:.3f} "
              f"B x{gains[2]:.3f} (a {photo['white_k']:.0f} K star is white)")
+    f = photo.get("filter") or {}
+    if f.get("used"):
+        rep.info(f"filter: the colour matrix is adjusted for {' and '.join(f['filters'])}; the stars agree "
+                 f"(their colours drift by {f['drift']:.2f}, by {f['drift_without']:.2f} without it)")
+    elif f.get("filters"):
+        rep.info(f"filter: the colour matrix isn't adjusted for {' and '.join(f['filters'])}: {f['why']}")
     return gains, n_st, balance
 
 
@@ -2090,10 +2106,10 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
                weight: np.ndarray | None = None, library: Path | None = None,
                balance_key: str | None = None, object_name: str = "", scale_hint: float | None = None,
                sky_agreement: tuple[np.ndarray, int] | None = None, focal_hint: float | None = None,
-               capture: tuple = (None, "", None)) -> dict:
+               capture: tuple = (None, "", None), light: dict | None = None) -> dict:
     """sky_agreement: (keep maps for R-G and B-G at 1/f resolution, f) from the integration's
     maps.npz, for finish.sky_colour "compare". capture: when the frames were taken (fieldobjects.middle_of),
-    for the asteroids and comets on the chart."""
+    for the asteroids and comets on the chart. light: the camera and filters it was taken with (_light_path)."""
     fs = resolve_options(settings["finish"], rep.warning)
     t0 = time.time()
     img = _render.read_float(src)
@@ -2109,7 +2125,7 @@ def finish_one(src: Path, out_dir: Path, settings: dict, rep, raw_for_colour: st
 
     (balance, cam, gains, n_st, photo, sky, solve_info, wcs, x) = _colour(
             balance_key, focal_hint, fs, library, object_name, out_dir, raw_for_colour, rep, sat, scale_hint,
-            settings, valid, x, unsharpened)
+            settings, valid, x, unsharpened, light)
     del unsharpened
 
     nz, sky, x, before, half = _reduce_noise(fs, gx, rep, sky, used, valid, x)
@@ -2356,18 +2372,48 @@ def _reference_stack_report(combined_dir: Path) -> dict | None:
     except (OSError, ValueError):
         return None
     for s in rep.get("stacks", []):
-        if not s.get("is_reference"):
-            continue
-        # the stacks folder of that night: find its report.json by name next to the night folders
-        lib_obj = combined_dir.parent.parent
-        for night_dir in sorted(lib_obj.glob(f"{s['night']}*"), reverse=True):
-            r = night_dir / "stacks" / s["group"] / "report.json"
-            if r.exists():
-                try:
-                    return json.loads(r.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    return None
+        if s.get("is_reference"):
+            return _night_stack_report(combined_dir, s)
     return None
+
+
+def _night_stack_report(combined_dir: Path, s: dict) -> dict | None:
+    """The report.json of one night's stack in an integration, found by name next to the night folders."""
+    for night_dir in sorted(combined_dir.parent.parent.glob(f"{s['night']}*"), reverse=True):
+        r = night_dir / "stacks" / s["group"] / "report.json"
+        if r.exists():
+            try:
+                return json.loads(r.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
+    return None
+
+
+def _light_path(combined_dir: Path) -> dict | None:
+    """run_finish: what this optics' light went through, for the colour behind a filter (#1290): {"camera",
+    "filters"}, the entries of the gear setup that every stack of it used, or {"why": ...} when that isn't one
+    answer; None when no stack names a setup. The gear file is read now, not as it was when the photos were
+    stacked: a filter added to the setup counts from the next finish on."""
+    from . import gearframes as _gf
+    try:
+        stacks = json.loads((combined_dir / "report.json").read_text(encoding="utf-8")).get("stacks", [])
+    except (OSError, ValueError):
+        return None
+    names = {(_night_stack_report(combined_dir, s) or {}).get("gear_setup") for s in stacks}
+    if not names or names == {None}:
+        return None
+    if None in names:
+        return {"why": "the gear setup of some of the stacks isn't known"}
+    g, _error = _gf.load_gear()
+    found = [_gf.gear_module().resolve(g, n) for n in sorted(names)]
+    if None in found:
+        return {"why": "a setup that the stacks name isn't in the gear file any more"}
+    if any(s.wheel for s in found):
+        return {"why": "the setup has a filter wheel, and which of its filters was used isn't recorded"}
+    paths = {(s.camera_name, tuple(f.get("name") for f in s.filters)) for s in found}
+    if len(paths) > 1:
+        return {"why": "the stacks were taken with different cameras or filters"}
+    return {"camera": found[0].camera, "filters": found[0].filters}
 
 
 def _stacks_of(combined_dir: Path) -> list[str]:
@@ -2422,7 +2468,8 @@ def _finish_optics(comb, d: Path, out: Path, settings: dict, rep, library: Path 
         r = finish_one(d / "combined_float32.tif", out / d.name / "finished", settings, rep, raw, weight,
                        library, balance_key=key, object_name=comb.object,
                        scale_hint=sr.get("stack_scale_arcsec_px") or sr.get("image_scale_arcsec_px"),
-                       sky_agreement=agreement, focal_hint=sr.get("focal_mm"), capture=middle_of(d))
+                       sky_agreement=agreement, focal_hint=sr.get("focal_mm"), capture=middle_of(d),
+                       light=_light_path(d))
     r["optics"] = d.name
     return r
 
