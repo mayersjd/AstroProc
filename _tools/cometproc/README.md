@@ -483,9 +483,9 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 - **Without ASTAP,** north and the image scale come from the comet's motion, so it must move a few pixels
   at least, and the image is taken as not mirrored unless the gear setup says so [[24](#ref-cometproc-skygeom-sky_geometry)].
 - **With very few stars** some frames can't be aligned on the stars. They still go into the comet stack,
-  aligned on the comet, but not into the star stack [[25](#ref-cometproc-register-fit_track)].
+  aligned on the comet, but not into the star stack [[25](#ref-cometproc-register-fit_track), [26](#ref-cometproc-stack-star_stack)].
 - **When tracking keeps the stars nearly still**, Locate can use the repeating pattern to
-  align the frames. Check the star stack for warm pixels, which can stay in the same places too [[26](#ref-cometproc-test_night-test_tracking_the_stars_without_dithering)].
+  align the frames. Check the star stack for warm pixels, which can stay in the same places too [[27](#ref-cometproc-test_night-test_tracking_the_stars_without_dithering)].
 - **Magnitudes** from a DSLR's green channel are close to, but not, Johnson V: expect about 0.1 to
   0.2 mag.
 
@@ -516,4 +516,5 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 23. <a id="ref-cometproc-comet-detect"></a>Code: [`cometproc/comet.py, detect`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/comet.py#L246).
 24. <a id="ref-cometproc-skygeom-sky_geometry"></a>Code: [`cometproc/skygeom.py, sky_geometry`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/skygeom.py#L248).
 25. <a id="ref-cometproc-register-fit_track"></a>Code: [`cometproc/register.py, fit_track`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/register.py#L304).
-26. <a id="ref-cometproc-test_night-test_tracking_the_stars_without_dithering"></a>[Tracked star field test](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_night.py#L122) and [sensor filter](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/register.py#L175).
+26. <a id="ref-cometproc-stack-star_stack"></a>Code: [`cometproc/stack.py, _star_stack`](https://github.com/mayersjd/AstroProc/blob/961bd12b0ddbf4f609ff86650761441f5dc4c522/_tools/cometproc/cometproc/stack.py#L417). Test: [`cometproc/tests/test_star_stack.py, test_a_frame_without_a_star_alignment_is_used_for_the_comet_only`](https://github.com/mayersjd/AstroProc/blob/961bd12b0ddbf4f609ff86650761441f5dc4c522/_tools/cometproc/tests/test_star_stack.py#L91).
+27. <a id="ref-cometproc-test_night-test_tracking_the_stars_without_dithering"></a>[Tracked star field test](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/tests/test_night.py#L122) and [sensor filter](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/cometproc/cometproc/register.py#L175).
