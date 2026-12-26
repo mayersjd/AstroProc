@@ -172,6 +172,8 @@ nights**) takes each night's newest results and writes
 `.txt` and `.json` [[16](#ref-cometproc-lightcurve-build)]. A `run` makes it by itself once 2 or more nights have magnitudes
 (`lightcurve.min_nights`). Nights without magnitudes are listed with the reason.
 
+The phase angle comes from JPL Horizons and needs internet access [[8](#ref-cometproc-ephem)].
+
 ## Choosing how the pictures look
 
 These settings change only the finish, so try them with `--from finish`. On the command line use `--set`,

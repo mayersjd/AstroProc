@@ -304,7 +304,7 @@ def _phase_angle(out: Path, sky: dict) -> float | None:
     try:
         e = json.loads((out / "ephemeris.json").read_text(encoding="utf-8"))
         t_ref = dt.datetime.fromisoformat(sky["utc_reference"])
-        rows = [{**r, "time": dt.datetime.fromisoformat(r["time"])} for r in e["rows"]]
+        rows = [{"time": dt.datetime.fromisoformat(r["time"]), "phase": r.get("phase")} for r in e["rows"]]
         phase = _ephem.at(rows, t_ref).get("phase")
         phase = phase if phase is not None and math.isfinite(phase) else None
     except (OSError, KeyError, ValueError, TypeError):
