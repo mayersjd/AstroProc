@@ -304,11 +304,11 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `inventory.reject_star_ratio` | `0.5` | Fewer than half the group's median star count: cloud, haze, dew |
 | `inventory.reject_background_ratio` | `2.5` | Sky 2.5x brighter than the group median: twilight, Moon, cloud glow |
 | `inventory.flat_check` | `true` | Rank candidate flats by how well they explain the lights' vignetting |
-| `inventory.flat_check_frames` | `5` | Frames read per candidate flat for that check |
+| `inventory.flat_check_frames` | `5` | Frames read per candidate flat for that check. Only when `inventory.flat_check` is `true`. |
 | `inventory.flat_exposure_check` | `true` | Measure each flat set's level against the target, suggest an exposure |
-| `inventory.flat_target_level` | `0.45` | Flats' target level, as a share of the camera's range (black to clip) |
-| `inventory.flat_level_low` | `0.2` | Flats below this share of the range are under-exposed ... |
-| `inventory.flat_level_high` | `0.75` | ... and above it over-exposed (the sensor stops being linear) |
+| `inventory.flat_target_level` | `0.45` | Flats' target level, as a share of the camera's range (black to clip). Usually 0.2 to 0.7. Only when `inventory.flat_exposure_check` is `true`. |
+| `inventory.flat_level_low` | `0.2` | Flats below this share of the range are under-exposed ... Usually 0 to 0.5. Only when `inventory.flat_exposure_check` is `true`. |
+| `inventory.flat_level_high` | `0.75` | ... and above it over-exposed (the sensor stops being linear). Usually 0.5 to 1. Only when `inventory.flat_exposure_check` is `true`. |
 | `inventory.dark_max_lit_adu` | `0.3` | A 'dark' this much brighter (ADU) in the middle than in the corners caught light (cover leak, cloud): rejected, not used as a dark |
 | `inventory.comet_min_snr` | `8.0` | A light needs the comet at least this far above the noise (smoothed) |
 | `inventory.star_slope` | `-2.2` | An object whose brightness falls off faster than r^-2.2 outside its core is a star's glare, not a coma (a coma: about r^-1) |
@@ -325,16 +325,16 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.max_frames` | `64` | Use at most this many frames per master (evenly spaced) |
 | `calibrate.dark_exposure_tolerance` | `0.15` | A dark matches a light within +/-15% exposure |
 | `calibrate.scale_darks` | `true` | No matching dark: bias + dark current scaled from another exposure (the least noisy) |
-| `calibrate.min_dark_frames` | `5` | A matching dark set with fewer frames loses to a larger set scaled |
+| `calibrate.min_dark_frames` | `5` | A matching dark set with fewer frames loses to a larger set scaled. Only when `calibrate.scale_darks` is `true`. |
 | `calibrate.dark_optimise` | `true` | Fit the dark current to each light (temperature changes, library darks) |
 | `calibrate.flat_dust` | `true` | A flat from another session: fill in the dust shadows that the lights don't have |
-| `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle |
+| `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle. Usually 0 to 1. |
 | `calibrate.hot_sigma` | `8.0` | Hot pixels: this many robust sigmas above the master dark's median |
 | `calibrate.hot_from_lights` | `true` | No dark at all: find hot pixels from the median of the lights |
 | `calibrate.cold_sigma` | `10.0` | Cold pixels: this many robust sigmas below the master dark's median |
-| `calibrate.cold_flat_level` | `0.5` | Cold pixels: below this fraction of their neighbours in the flat (0 = off) |
+| `calibrate.cold_flat_level` | `0.5` | Cold pixels: below this fraction of their neighbours in the flat (0 = off). Usually 0 to 1. |
 | `calibrate.synthetic_flat` | `false` | No flat: fit the vignetting to the lights' own sky and divide by it (approximate; corrects the fall-off toward the corners, not dust) |
-| `calibrate.bad_line_fraction` | `0.5` | A row or column with more than this share of bad pixels is dead |
+| `calibrate.bad_line_fraction` | `0.5` | A row or column with more than this share of bad pixels is dead. Usually 0 to 1. |
 | `calibrate.keep_bad_pixel_maps` | `true` | Keep each camera's bad-pixel map; a night with no darks uses it |
 | `calibrate.share_library_masters` | `true` | Masters from the calibration library are built once and shared |
 | `calibrate.workers` | `0` | 0 = as many as the processor and free memory allow, leaving some of both |
@@ -344,50 +344,50 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | Setting | Default | What it does |
 |---|---|---|
 | `tail.enabled` | `true` | Make the tail pictures |
-| `tail.sharp_radius` | `1.0` | No smoothing within this many coma radii |
-| `tail.max_smooth_px` | `12` | Smoothing (Gaussian sigma, px) far from the coma |
-| `tail.noise_steps` | `3.0` | Log stretch: the curve's first "unit" is this many times the sky noise (smaller: fainter tail shown, more noise) |
-| `tail.sun_right` | `true` | Also turn the picture so the tail (away from the Sun) points right |
-| `tail.change_sigma` | `4` | Tail_changes: full black/white at this many times the typical change |
+| `tail.sharp_radius` | `1.0` | No smoothing within this many coma radii. Usually 0 to 5. Only when `tail.enabled` is `true`. |
+| `tail.max_smooth_px` | `12` | Smoothing (Gaussian sigma, px) far from the coma. Usually 1 to 60 px. Only when `tail.enabled` is `true`. |
+| `tail.noise_steps` | `3.0` | Log stretch: the curve's first "unit" is this many times the sky noise (smaller: fainter tail shown, more noise). Usually 0.5 to 20. Only when `tail.enabled` is `true`. |
+| `tail.sun_right` | `true` | Also turn the picture so the tail (away from the Sun) points right. Only when `tail.enabled` is `true`. |
+| `tail.change_sigma` | `4` | Tail_changes: full black/white at this many times the typical change. Usually 1 to 20. Only when `tail.enabled` is `true`. |
 
 **`science`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `science.enabled` | `true` | Make the science outputs |
-| `science.photometry` | `true` | V magnitudes against Gaia DR3 (needs a plate solve: ASTAP) |
-| `science.mag_limit` | `15.5` | Catalog stars down to this G magnitude |
-| `science.aperture_arcsec` | `[10, 20, 40, 80]` | Photometry apertures (radius, arcsec) |
-| `science.aperture_km` | `[5000, 10000, 20000, 50000]` | Apertures fixed at the comet (for Afρ) |
-| `science.tail_model` | `true` | Syndynes and synchrones from Horizons' orbit vectors |
-| `science.betas` | `[0.01, 0.03, 0.1, 0.3, 1.0]` | Syndynes: grain sizes as beta = radiation pressure / gravity (big grains: small beta) |
-| `science.synchrone_days` | `[1, 2, 5, 10, 20, 40]` | Synchrones: dust released this many days before the picture |
-| `science.tail_days` | `60` | Dust-tail model: how far back to follow released dust (days) |
+| `science.photometry` | `true` | V magnitudes against Gaia DR3 (needs a plate solve: ASTAP). Only when `science.enabled` is `true`. |
+| `science.mag_limit` | `15.5` | Catalog stars down to this G magnitude. Only when `science.enabled` is `true`; and `science.photometry` is `true`. |
+| `science.aperture_arcsec` | `[10, 20, 40, 80]` | Photometry apertures (radius, arcsec). Only when `science.enabled` is `true`; and `science.photometry` is `true`. |
+| `science.aperture_km` | `[5000, 10000, 20000, 50000]` | Apertures fixed at the comet (for Afρ). Only when `science.enabled` is `true`; and `science.photometry` is `true`. |
+| `science.tail_model` | `true` | Syndynes and synchrones from Horizons' orbit vectors. Only when `science.enabled` is `true`. |
+| `science.betas` | `[0.01, 0.03, 0.1, 0.3, 1.0]` | Syndynes: grain sizes as beta = radiation pressure / gravity (big grains: small beta). Only when `science.enabled` is `true`; and `science.tail_model` is `true`. |
+| `science.synchrone_days` | `[1, 2, 5, 10, 20, 40]` | Synchrones: dust released this many days before the picture. Only when `science.enabled` is `true`; and `science.tail_model` is `true`. |
+| `science.tail_days` | `60` | Dust-tail model: how far back to follow released dust (days). Only when `science.enabled` is `true`; and `science.tail_model` is `true`. |
 
 **`lightcurve`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `lightcurve.enabled` | `true` | After a run that finished nights: a light curve of each comet with 2+ nights |
-| `lightcurve.min_nights` | `2` | ... with magnitudes (the lightcurve command makes one from any number) |
-| `lightcurve.fit_min_nights` | `3` | Fit both H and n with this many nights spread in distance from the Sun |
-| `lightcurve.n_fixed` | `4.0` | Otherwise n is held at this (the average comet), and only H is fitted |
-| `lightcurve.afrho_aperture_km` | `10000` | The Afρ plotted (one of science.aperture_km) |
+| `lightcurve.min_nights` | `2` | ... with magnitudes (the lightcurve command makes one from any number). Only when `lightcurve.enabled` is `true`. |
+| `lightcurve.fit_min_nights` | `3` | Fit both H and n with this many nights spread in distance from the Sun. Only when `lightcurve.enabled` is `true`. |
+| `lightcurve.n_fixed` | `4.0` | Otherwise n is held at this (the average comet), and only H is fitted. Only when `lightcurve.enabled` is `true`. |
+| `lightcurve.afrho_aperture_km` | `10000` | The Afρ plotted (one of science.aperture_km). Only when `lightcurve.enabled` is `true`. |
 
 **`platesolve`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `platesolve.enabled` | `"auto"` | "auto" = when ASTAP is installed; True = warn if it isn't; False = never. Choices: `"auto"`, `true`, `false`. |
-| `platesolve.astap_path` | `null` | Astap_cli / astap executable; None = look in the usual places |
-| `platesolve.database` | `null` | ASTAP star database, e.g. "d50"; None = ASTAP's own choice |
-| `platesolve.radius_deg` | `10` | Search radius around the comet's position (blind without Horizons) |
-| `platesolve.timeout_s` | `180` | Give ASTAP this long per frame (s) |
-| `platesolve.max_offset_arcmin` | `3` | Bright object further than this from the ephemeris: not the comet |
-| `platesolve.frames` | `"auto"` | Which frames to solve: "auto" (the reference, frames not aligned on the stars, and sample_frames others), "all", or "off" (the reference only). Choices: `"auto"`, `"all"`, `"off"`. |
-| `platesolve.sample_frames` | `6` | Frames to solve besides the reference and those not aligned on the stars |
-| `platesolve.max_clock_error_h` | `14` | A common offset along the comet's path up to this is a camera clock error |
-| `platesolve.max_star_sky_px` | `3.0` | Star alignment this far (half-res px) from the plate solve: use the solve |
+| `platesolve.astap_path` | `null` | Astap_cli / astap executable; None = look in the usual places. Only when `platesolve.enabled` is not `false`. |
+| `platesolve.database` | `null` | ASTAP star database, e.g. "d50"; None = ASTAP's own choice. Only when `platesolve.enabled` is not `false`. |
+| `platesolve.radius_deg` | `10` | Search radius around the comet's position (blind without Horizons). Only when `platesolve.enabled` is not `false`. |
+| `platesolve.timeout_s` | `180` | Give ASTAP this long per frame (s). Only when `platesolve.enabled` is not `false`. |
+| `platesolve.max_offset_arcmin` | `3` | Bright object further than this from the ephemeris: not the comet. Only when `platesolve.enabled` is not `false`. |
+| `platesolve.frames` | `"auto"` | Which frames to solve: "auto" (the reference, frames not aligned on the stars, and sample_frames others), "all", or "off" (the reference only). Choices: `"auto"`, `"all"`, `"off"`. Only when `platesolve.enabled` is not `false`. |
+| `platesolve.sample_frames` | `6` | Frames to solve besides the reference and those not aligned on the stars. Only when `platesolve.enabled` is not `false`; and `platesolve.frames` is `"auto"`. |
+| `platesolve.max_clock_error_h` | `14` | A common offset along the comet's path up to this is a camera clock error. Only when `platesolve.enabled` is not `false`. |
+| `platesolve.max_star_sky_px` | `3.0` | Star alignment this far (half-res px) from the plate solve: use the solve. Only when `platesolve.enabled` is not `false`. |
 
 **`ephemeris`**
 
@@ -395,8 +395,8 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 |---|---|---|
 | `ephemeris.enabled` | `true` | Ask JPL Horizons for the comet's position and motion (needs internet) |
 | `ephemeris.designation` | `null` | E.g. "C/2022 E3"; None = from the folder name |
-| `ephemeris.step_min` | `5` | Ephemeris step |
-| `ephemeris.timeout_s` | `30` | Wait this long for JPL Horizons (s) |
+| `ephemeris.step_min` | `5` | Ephemeris step. Only when `ephemeris.enabled` is `true`. |
+| `ephemeris.timeout_s` | `30` | Wait this long for JPL Horizons (s). Only when `ephemeris.enabled` is `true`. |
 
 **`locate`**
 
@@ -424,58 +424,58 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `stack.clip_sigma` | `3.0` | Outlier rejection (stars in the comet stack, satellites, hot pixels) |
 | `stack.min_clip_frames` | `5` | Rejection only where at least this many frames cover a pixel |
 | `stack.interpolation` | `"lanczos"` | "lanczos", "cubic" or "linear". Choices: `"lanczos"`, `"cubic"`, `"linear"`. |
-| `stack.saturation_level` | `0.85` | Raw level (fraction of clipping) treated as saturated |
+| `stack.saturation_level` | `0.85` | Raw level (fraction of clipping) treated as saturated. Usually 0.5 to 1. |
 | `stack.weights` | `"noise"` | "noise" (1/noise^2 after normalisation) or "equal". Choices: `"noise"`, `"equal"`. |
-| `stack.comet_mask_scale` | `1.5` | Star stack: each frame's comet is left out to this x the radius of its bright coma (where one frame shows it at 5x its noise) |
-| `stack.star_mask_sigma` | `4.0` | Comet stack: stars found in the star stack above this many x its noise ... |
-| `stack.star_mask_px` | `6` | Comet stack: stars (from the star stack) left out, grown by this many px |
+| `stack.comet_mask_scale` | `1.5` | Star stack: each frame's comet is left out to this x the radius of its bright coma (where one frame shows it at 5x its noise). Usually 0.5 to 5. |
+| `stack.star_mask_sigma` | `4.0` | Comet stack: stars found in the star stack above this many x its noise ... Usually 2 to 20. |
+| `stack.star_mask_px` | `6` | Comet stack: stars (from the star stack) left out, grown by this many px. Usually 0 to 30 px. |
 | `stack.pattern_removal` | `true` | Measure the fixed sensor pattern from the lights and remove it |
-| `stack.pattern_frames` | `24` | Frames used to measure it (memory: ~16 MB each) |
-| `stack.pattern_min_frames` | `10` | Smaller stacks skip it |
+| `stack.pattern_frames` | `24` | Frames used to measure it (memory: ~16 MB each). Only when `stack.pattern_removal` is `true`. |
+| `stack.pattern_min_frames` | `10` | Smaller stacks skip it. Only when `stack.pattern_removal` is `true`. |
 | `stack.animation` | `true` | Also stack short runs of frames for the motion animation |
-| `stack.animation_frames` | `30` | About this many animation frames |
-| `stack.animation_scale` | `0.25` | Their resolution (fraction of full; memory: ~0.2 GB per worker at 0.25) |
+| `stack.animation_frames` | `30` | About this many animation frames. Only when `stack.animation` is `true`. |
+| `stack.animation_scale` | `0.25` | Their resolution (fraction of full; memory: ~0.2 GB per worker at 0.25). Usually 0.05 to 1. Only when `stack.animation` is `true`. |
 | `stack.workers` | `0` | 0 = as many as the processor and free memory allow, leaving some of both (about 210 bytes per sensor pixel each), at most 16; the stack is the same for any number |
 | `stack.tail_series` | `true` | Comet-aligned stacks over time windows (changes in the tail) |
-| `stack.tail_series_min` | `20` | Window length; needs a night at least twice as long |
-| `stack.tail_series_scale` | `0.5` | Their resolution (fraction of full) |
+| `stack.tail_series_min` | `20` | Window length; needs a night at least twice as long. Only when `stack.tail_series` is `true`. |
+| `stack.tail_series_scale` | `0.5` | Their resolution (fraction of full). Usually 0.05 to 1. Only when `stack.tail_series` is `true`. |
 | `stack.sum_precision` | `"auto"` | "double", "single" (less memory), or "auto": single only when memory is short. Choices: `"auto"`, `"double"`, `"single"`. |
 | `stack.trails` | `"mask"` | Satellite and plane trails: "mask" (found in each frame while locating and left out of it in both stacks), "report" (found and reported; the clipping alone removes them), "off". A streak through the comet's coma is never one: the comet's own tail and motion are left alone. Choices: `"mask"`, `"report"`, `"off"`. |
-| `stack.trail_sigma` | `2.5` | Trail pixels: this many x the noise of the slightly smoothed frame |
-| `stack.trail_min_length` | `0.08` | Shortest trail, as a share of the frame's shorter side |
+| `stack.trail_sigma` | `2.5` | Trail pixels: this many x the noise of the slightly smoothed frame. Only when `stack.trails` is not `"off"`. |
+| `stack.trail_min_length` | `0.08` | Shortest trail, as a share of the frame's shorter side. Usually 0.02 to 1. Only when `stack.trails` is not `"off"`. |
 
 **`finish`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `finish.crop` | `"auto"` | "auto" = largest rectangle around the comet with data everywhere, "none". Choices: `"auto"`, `"none"`. |
-| `finish.crop_min_depth` | `0.5` | ... where at least this fraction of the frames contributed |
-| `finish.background_degree` | `2` | Sky model polynomial degree (1 plane .. 4) |
-| `finish.background_cells` | `32` | Sky sampled in about this many cells across |
-| `finish.coma_exclude_scale` | `3.0` | The sky model ignores this x the coma radius around the comet |
+| `finish.crop_min_depth` | `0.5` | ... where at least this fraction of the frames contributed. Usually 0 to 1. Only when `finish.crop` is `"auto"`. |
+| `finish.background_degree` | `2` | Sky model polynomial degree (1 plane .. 4). Usually 1 to 4. |
+| `finish.background_cells` | `32` | Sky sampled in about this many cells across. Usually 8 to 64. |
+| `finish.coma_exclude_scale` | `3.0` | The sky model ignores this x the coma radius around the comet. Usually 1 to 10. |
 | `finish.colour` | `"matrix"` | "matrix" (camera colour matrix + star balance) or "none". Choices: `"matrix"`, `"none"`. |
 | `finish.star_white_balance` | `true` | Make the average star white (also removes a filter's tint) |
-| `finish.denoise` | `1.0` | Luminance noise reduction (0 = off) |
-| `finish.colour_denoise` | `1.5` | Detailed: colour-noise reduction (1.5 = normal); None = from noise_reduction |
-| `finish.sky_level` | `0.12` | Median brightness (mostly sky) in the pictures (0..1) |
-| `finish.shadows_mad` | `2.8` | Black point this many MADs below the median |
-| `finish.saturation` | `1.3` | Colour strength (1 = as calibrated, 1.25 normal, 1.5 vivid) |
-| `finish.hdr_scale` | `0.01` | Hdr look: size of the compressed brightness base (fraction of width) |
-| `finish.hdr_strength` | `0.6` | Hdr: how much brighter-than-usual regions are compressed (0..1) |
-| `finish.stars` | `1.0` | Brightness of the star layer in the composite (0 = comet only) |
+| `finish.denoise` | `1.0` | Luminance noise reduction (0 = off). Usually 0 to 3. |
+| `finish.colour_denoise` | `1.5` | Detailed: colour-noise reduction (1.5 = normal); None = from noise_reduction. Usually 0 to 4. Only when `finish.denoise` is not `0`. |
+| `finish.sky_level` | `0.12` | Median brightness (mostly sky) in the pictures (0..1). Usually 0.02 to 0.3. |
+| `finish.shadows_mad` | `2.8` | Black point this many MADs below the median. Usually 0 to 8. |
+| `finish.saturation` | `1.3` | Colour strength (1 = as calibrated, 1.25 normal, 1.5 vivid). Usually 0 to 3. |
+| `finish.hdr_scale` | `0.01` | Hdr look: size of the compressed brightness base (fraction of width). Usually 0.002 to 0.1. Only when `finish.looks` has `"hdr"`; and `finish.hdr_strength` is not `0`. |
+| `finish.hdr_strength` | `0.6` | Hdr: how much brighter-than-usual regions are compressed (0..1). Usually 0 to 1. Only when `finish.looks` has `"hdr"`. |
+| `finish.stars` | `1.0` | Brightness of the star layer in the composite (0 = comet only). Usually 0 to 2. |
 | `finish.looks` | `["composite", "comet", "hdr"]` | Composite: sharp stars + sharp comet; comet: stars removed; hdr: composite with the bright coma compressed |
 | `finish.structure` | `["ls", "rho", "radial"]` | Ls: Larson-Sekanina rotational gradient; rho: 1/rho normalised (coma flattened); radial: divided by the mean profile |
-| `finish.ls_angle_deg` | `8.0` | Larson-Sekanina rotation |
-| `finish.ls_shift_px` | `0.0` | ... and radial shift |
-| `finish.annotate` | `true` | Add a small chart: north/east (from Horizons), direction of motion, Sun |
-| `finish.chart_labels` | `["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"]` | What the chart labels with a plate solve, besides NGC, IC and Messier objects: named stars; the nebula lists of Sharpless, Barnard, Lynds (dark nebulae) and Abell (planetary nebulae); asteroids and other comets. [] = none of them |
-| `finish.chart_max_labels` | `40` | Label at most this many objects (Messier and named ones first); 0 = none |
-| `finish.chart_moving_mag` | `16.0` | Label asteroids and comets of this magnitude or brighter |
+| `finish.ls_angle_deg` | `8.0` | Larson-Sekanina rotation. Usually 1 to 45 deg. Only when `finish.structure` has `"ls"`. |
+| `finish.ls_shift_px` | `0.0` | ... and radial shift. Usually 0 to 20 px. Only when `finish.structure` has `"ls"`. |
+| `finish.annotate` | `true` | Add a small chart: north/east (from Horizons), direction of motion, Sun. Only when `finish.looks` has `"composite"`. |
+| `finish.chart_labels` | `["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"]` | What the chart labels with a plate solve, besides NGC, IC and Messier objects: named stars; the nebula lists of Sharpless, Barnard, Lynds (dark nebulae) and Abell (planetary nebulae); asteroids and other comets. [] = none of them. Only when `finish.annotate` is `true`; and `finish.looks` has `"composite"`; and `finish.chart_max_labels` is not `0`. |
+| `finish.chart_max_labels` | `40` | Label at most this many objects (Messier and named ones first); 0 = none. Usually 0 to 200 labels. Only when `finish.annotate` is `true`; and `finish.looks` has `"composite"`. |
+| `finish.chart_moving_mag` | `16.0` | Label asteroids and comets of this magnitude or brighter. Usually 6 to 22 mag. Only when `finish.annotate` is `true`; and `finish.looks` has `"composite"`; and `finish.chart_max_labels` is not `0`; and `finish.chart_labels` has `"asteroids"` or `"comets"`. |
 | `finish.animation` | `true` | Motion animation (needs the stack stage's animation frames) |
-| `finish.animation_fps` | `8` | Frames per second of the animations |
-| `finish.animation_width` | `960` | GIF width (MP4 keeps the stacked resolution, up to 1920) |
+| `finish.animation_fps` | `8` | Frames per second of the animations. Usually 1 to 30 frames/s. Only when `finish.animation` is `true`, or `tail.enabled` is `true`. |
+| `finish.animation_width` | `960` | GIF width (MP4 keeps the stacked resolution, up to 1920). Usually 240 to 1920 px. Only when `finish.animation` is `true`. |
 | `finish.tiff16` | `true` | Also write 16-bit TIFFs of the pictures |
-| `finish.jpeg_quality` | `95` | JPEG quality (1-100) |
+| `finish.jpeg_quality` | `95` | JPEG quality (1-100). Usually 1 to 100. |
 <!-- settings: end -->
 
 ## Limits

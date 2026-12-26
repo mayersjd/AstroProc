@@ -394,8 +394,59 @@ def write_default_config(path: str | Path) -> None:
     _write(DEFAULTS, path)
 
 
+def limits() -> tuple[dict, dict]:
+    """(ranges, needs): the values that make sense for a setting, and the settings it needs to do anything
+    (astrocore.limits' tables)."""
+    from astrocore.limits import either, needs, span, unless
+    share, ratio, quality = span(0, 1, 0.05), span(0, 3, 0.05), span(1, 100, 1)
+    ranges = {
+        "calibrate.dark_exposure_tolerance": share, "calibrate.flat_min_level": share,
+        "hdr.min_cc": share, "hdr.min_flat": share, "hdr.moon_rim": span(0, 0.1, 0.002),
+        "hdr.gain_match_scale": span(0, 0.5, 0.01), "hdr.fade_edge": span(0, 1, 0.05),
+        "hdr.edge_circle_radius": span(0, 10, 0.1, "lunar radii"),
+        "hdr.natural_radial_compression": share, "hdr.natural_compression_radius": span(1.2, 6, 0.1, "lunar radii"),
+        "hdr.natural_softness": span(0.2, 5, 0.1), "hdr.natural_gamma": span(0.4, 2.5, 0.05),
+        "hdr.natural_saturation": ratio, "hdr.natural_local_contrast": span(0, 4, 0.1),
+        "hdr.natural_local_contrast_scale": span(0.02, 1, 0.01, "lunar radii"),
+        "hdr.natural_white_cap": span(0, 20, 0.5), "hdr.enhanced_strength": ratio, "hdr.enhanced_saturation": ratio,
+        "hdr.enhanced_denoise": span(0, 0.02, 0.0005), "hdr.streamers_strength": ratio,
+        "hdr.earthshine_runs": span(1, 10, 1, "runs"), "hdr.jpeg_quality": quality,
+        "ring.enhanced_strength": ratio,
+        "lunar.shadow_level": span(0.02, 0.6, 0.01), "lunar.saturation": ratio, "lunar.enhanced_saturation": ratio,
+        "lunar.enhanced_detail": span(0, 2, 0.05), "lunar.partial_coverage": share,
+        "composite.phases": span(2, 40, 2, "phases"), "composite.disk_radius_px": span(40, 600, 10, "px"),
+        "composite.spacing": span(1, 3, 0.05, "Sun diameters"), "composite.corona_clearance": span(1, 6, 0.1, "Sun radii"),
+        "composite.arc_radius": span(2, 10, 0.1, "Sun radii"), "composite.jpeg_quality": quality,
+        "timelapse.width": span(640, 3840, 160, "px"), "timelapse.height": span(360, 2160, 90, "px"),
+        "timelapse.fps": span(10, 60, 1, "frames/s"), "timelapse.partial_seconds": span(2, 120, 1, "s"),
+        "timelapse.totality_seconds": span(2, 60, 1, "s"), "timelapse.realtime_partial_speed": span(1, 300, 1),
+        "timelapse.step_hold_frames": span(1, 30, 1, "frames"), "timelapse.step_dissolve_frames": span(0, 30, 1, "frames"),
+        "timelapse.lunar_photo_hold": share, "timelapse.lunar_dissolve": share,
+        "timelapse.sun_radius": span(0.05, 0.45, 0.01), "timelapse.gif_width": span(160, 1280, 40, "px"),
+        "timelapse.gif_fps": span(2, 30, 1, "frames/s"),
+    }
+    enhanced, natural = needs("hdr.looks", "enhanced"), needs("hdr.looks", "natural")
+    contrast, earthshine = unless("hdr.natural_local_contrast", 0), needs("hdr.moon", "earthshine")
+    gif, smooth = needs("timelapse.gif", True), needs("timelapse.versions", "smooth")
+    return ranges, {
+        "hdr.edge_circle_radius": [needs("hdr.edge_shape", "circle")],
+        "hdr.natural_local_contrast": [natural], "hdr.natural_local_contrast_scale": [natural, contrast],
+        "hdr.enhanced_strength": [enhanced], "hdr.enhanced_scales": [enhanced],
+        "hdr.enhanced_saturation": [needs("hdr.looks", "enhanced", "streamers")],
+        "hdr.enhanced_denoise": [either(enhanced, natural), either(enhanced, contrast)],
+        "hdr.streamers_strength": [needs("hdr.looks", "streamers")],
+        **{f"hdr.{k}": [earthshine] for k in ("earthshine_runs", "earthshine_levels", "earthshine_check")},
+        "composite.arc_radius": [needs("composite.layouts", "arc")],
+        "timelapse.gif_width": [gif], "timelapse.gif_fps": [gif],
+        "timelapse.partial_seconds": [smooth], "timelapse.lunar_model": [smooth], "timelapse.lunar_dissolve": [smooth],
+        "timelapse.lunar_photo_hold": [smooth, needs("timelapse.lunar_model", True)],
+        **{f"timelapse.{k}": [needs("timelapse.versions", "stepping")] for k in ("step_hold_frames", "step_dissolve_frames")},
+        **{f"timelapse.{k}": [needs("timelapse.versions", "realtime")] for k in ("realtime_partial_speed", "realtime_pad_s")},
+    }
+
+
 def describe_settings() -> list[dict]:
     """Flat list of settings with types, defaults, help and allowed values, for a GUI to build a form
     (astrocore.settings', with the help lines in HELP)."""
     from astrocore.settings import describe_settings as _describe
-    return _describe(DEFAULTS, [], CHOICES, HELP)
+    return _describe(DEFAULTS, [], CHOICES, HELP, *limits())

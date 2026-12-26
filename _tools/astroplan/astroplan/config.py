@@ -104,6 +104,26 @@ CHOICES = {
     "shoot.danjon": [0, 1, 2, 3, 4],
     "frame.survey": ["auto", "panstarrs", "dss", "mellinger"],
 }
+
+
+def limits() -> tuple[dict, dict]:
+    """(ranges, needs): the values that make sense for a setting, and the settings it needs to do anything
+    (astrocore.limits' tables)."""
+    from astrocore.limits import either, needs, span, unless
+    ranges = {
+        "plan.min_altitude_deg": span(0, 80, 5, "deg"), "sky.min_altitude_deg": span(0, 80, 5, "deg"),
+        "frame.angle_deg": span(-360, 360, 5, "deg"), "frame.overlap_pct": span(0, 60, 5, "%"),
+        "frame.margin": span(1, 4, 0.1),
+    }
+
+    def listed(kind):
+        return [needs("sky.kinds", kind, [])]                                   # (an empty list is all kinds)
+    return ranges, {
+        "sky.deepsky_max_mag": listed("deep sky"), "sky.deepsky_min_size_arcmin": listed("deep sky"),
+        "sky.comet_max_mag": listed("comet"), "sky.asteroid_max_mag": listed("asteroid"),
+        "frame.overlap_pct": [unless("frame.panels", "1x1")],
+        "frame.endpoints": [either(needs("frame.fallback", True), needs("frame.survey", "panstarrs"))],
+    }
 # keys of older settings files that are no longer used: the gear comes only from the
 # shared gear file (AstroProc's Gear tab)
 LEGACY_KEYS = {"gear": ("setups", "source", "file")}
@@ -200,4 +220,4 @@ def describe_settings() -> list[dict]:
     """Flat list of settings with types, defaults, a help line and (for some) the allowed values, for
     a GUI to build a form (help from the comments in this file)."""
     from astrocore.settings import describe_settings as _describe
-    return _describe(copy.deepcopy(DEFAULTS), [Path(__file__)], CHOICES)
+    return _describe(copy.deepcopy(DEFAULTS), [Path(__file__)], CHOICES, None, *limits())

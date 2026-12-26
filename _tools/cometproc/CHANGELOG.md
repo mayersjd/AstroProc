@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.0
+
+- **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and
+  `depends_on`. The README's settings tables show them, and AstroProc's Settings tab greys what does nothing. Needs
+  astrocore 1.59. Results are unchanged.
+
 ## 0.35.0
 
 - **The comet's chart shows what else is in the picture** (#1291), with a plate solve: deep-sky objects, named stars, and other comets and asteroids with their magnitude. `finish.chart_labels`, `finish.chart_max_labels` and `finish.chart_moving_mag` choose what is labelled. `finish.json` lists each with its place in the picture (`objects`). **Results change:** `composite_chart.jpg` of plate-solved nights; the finished pictures are unchanged. Run the finish stage again. Needs astrocore 1.57.

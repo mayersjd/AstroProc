@@ -239,8 +239,8 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 |---|---|---|
 | `calibration.use_darks` | `true` | Subtract a dark (or bias) of the same camera, size, gain and exposure |
 | `calibration.use_flats` | `true` | Divide by a flat of the same camera and frame size from the session |
-| `calibration.max_exposure_mismatch` | `0.15` | A dark's exposure within this share of the capture's |
-| `calibration.flat_max_days` | `0.0` | A flat from another session up to this many days away (0: same session only) |
+| `calibration.max_exposure_mismatch` | `0.15` | A dark's exposure within this share of the capture's. Usually 0 to 1. Only when `calibration.use_darks` is `true`. |
+| `calibration.flat_max_days` | `0.0` | A flat from another session up to this many days away (0: same session only). Usually 0 to 365 days. Only when `calibration.use_flats` is `true`. |
 | `calibration.hot_pixel_sigma` | `6.0` | Hot pixels in the dark (or the frames' median) this far above their neighbours |
 | `calibration.max_frames` | `200` | Frames combined into a master dark or flat |
 
@@ -249,7 +249,7 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | Setting | Default | What it does |
 |---|---|---|
 | `stack.keep_fraction` | `"auto"` | Share of frames each alignment point keeps: 'auto' (by the frame count, more when the seeing was even), or a share (0.5) or percentage (50) |
-| `stack.preselect_fraction` | `0.6` | The globally best share kept for the ranking per alignment point |
+| `stack.preselect_fraction` | `0.6` | The globally best share kept for the ranking per alignment point. Usually 0.05 to 1. |
 | `stack.min_frames` | `5` | At least this many frames stacked (of a capture that has them) |
 | `stack.max_frames` | `1500` | At most this many frames stacked per alignment point |
 | `stack.local_align` | `"auto"` | Alignment points over the disc (auto: when the disc is 60 px or more) |
@@ -265,16 +265,16 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | Setting | Default | What it does |
 |---|---|---|
 | `finish.sharpen` | `"auto"` | 'auto' (the blur measured at the limb undone, as far as the noise allows) \| 'none'. Choices: `"auto"`, `"none"`. |
-| `finish.sharpen_strength` | `1.0` | Multiplier on the sharpening (1 = the measured blur undone) |
-| `finish.sharpen_cut` | `0.5` | How far past the blur the finest detail is kept (higher = crisper, grainier) |
-| `finish.noise_k` | `2.0` | How strictly noisy detail is left unsharpened (higher = smoother) |
-| `finish.flatten_limb` | `0.0` | Limb darkening divided out: 0 = the Sun as it looks (darker limb), 1 = an evenly lit disc (more contrast for spots and faculae near the limb) |
-| `finish.contrast` | `1.0` | Sunspot, facula and granulation contrast (local contrast); 0 = none |
-| `finish.gamma` | `1.0` | 1 = linear; more brightens the mid-tones |
+| `finish.sharpen_strength` | `1.0` | Multiplier on the sharpening (1 = the measured blur undone). Usually 0 to 3. Only when `finish.sharpen` is not `"none"`. |
+| `finish.sharpen_cut` | `0.5` | How far past the blur the finest detail is kept (higher = crisper, grainier). Usually 0.2 to 1.2. Only when `finish.sharpen` is not `"none"`; and `finish.sharpen_strength` is not `0`. |
+| `finish.noise_k` | `2.0` | How strictly noisy detail is left unsharpened (higher = smoother). Usually 0 to 6. Only when `finish.sharpen` is not `"none"`; and `finish.sharpen_strength` is not `0`. |
+| `finish.flatten_limb` | `0.0` | Limb darkening divided out: 0 = the Sun as it looks (darker limb), 1 = an evenly lit disc (more contrast for spots and faculae near the limb). Usually 0 to 1. |
+| `finish.contrast` | `1.0` | Sunspot, facula and granulation contrast (local contrast); 0 = none. Usually 0 to 4. |
+| `finish.gamma` | `1.0` | 1 = linear; more brightens the mid-tones. Usually 0.6 to 3. |
 | `finish.colour` | `"neutral"` | 'neutral' (grey, as white light is) \| 'solar' (a warm yellow tint) \| 'as-shot' (the camera's colour). Choices: `"neutral"`, `"solar"`, `"as-shot"`. |
 | `finish.orientation` | `"solar"` | 'solar' (the Sun's north up, from the P angle) \| 'celestial' (north up, east left) \| 'as-shot'. North comes from finish.camera_pa_deg, else the disc's drift (tracking off); when neither is known, as shot. Choices: `"solar"`, `"celestial"`, `"as-shot"`. |
-| `finish.camera_pa_deg` | `null` | The position angle of the frame's up direction (deg from north through east), when known; leave empty to measure it from the drift |
-| `finish.margin` | `0.08` | Space around a whole disc in the finished picture (share of its diameter) |
+| `finish.camera_pa_deg` | `null` | The position angle of the frame's up direction (deg from north through east), when known; leave empty to measure it from the drift. Usually -180 to 360 deg. |
+| `finish.margin` | `0.08` | Space around a whole disc in the finished picture (share of its diameter). Usually 0 to 0.5. |
 | `finish.reference` | `""` | A reference file made with `solarproc fit` from pictures finished by hand: each kind of light starts from its settings there (those set here win) |
 | `finish.sunspots` | `true` | Count the sunspots and their groups (a relative sunspot number), where each group lies on the Sun, and a picture with the groups numbered |
 
@@ -283,36 +283,36 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | Setting | Default | What it does |
 |---|---|---|
 | `narrowband.enabled` | `true` | An H-alpha or Ca-K capture (the gear setup's filter, or its colour) gets its own finish: the disc and the prominences stretched apart and joined at the limb |
-| `narrowband.flatten_limb` | `0.5` | The disc's limb darkening divided out (0 = as it looks, 1 = evenly lit) |
-| `narrowband.contrast` | `1.5` | The chromosphere's detail (filaments, plage, spicules); 0 = none |
-| `narrowband.gamma` | `1.0` | More brightens the mid-tones, of the disc and the prominences alike |
-| `narrowband.prominence_extent` | `0.15` | How far beyond the limb the prominences are looked for (share of the radius) |
-| `narrowband.prominence_level` | `"auto"` | How bright the brightest prominence comes out, as a share of the disc's white (0..1), or 'auto' (0.6) |
-| `narrowband.colour` | `"colour"` | 'colour' (the light's own: H-alpha red-orange, Ca-K violet) \| 'grey' \| 'as-shot' (a colour camera's). Choices: `"colour"`, `"grey"`, `"as-shot"`. |
-| `narrowband.inverted` | `true` | Also write final_inverted: the disc turned negative, the prominences as they are |
+| `narrowband.flatten_limb` | `0.5` | The disc's limb darkening divided out (0 = as it looks, 1 = evenly lit). Usually 0 to 1. Only when `narrowband.enabled` is `true`. |
+| `narrowband.contrast` | `1.5` | The chromosphere's detail (filaments, plage, spicules); 0 = none. Usually 0 to 4. Only when `narrowband.enabled` is `true`. |
+| `narrowband.gamma` | `1.0` | More brightens the mid-tones, of the disc and the prominences alike. Usually 0.6 to 3. Only when `narrowband.enabled` is `true`. |
+| `narrowband.prominence_extent` | `0.15` | How far beyond the limb the prominences are looked for (share of the radius). Usually 0.02 to 1. Only when `narrowband.enabled` is `true`. |
+| `narrowband.prominence_level` | `"auto"` | How bright the brightest prominence comes out, as a share of the disc's white (0..1), or 'auto' (0.6). Usually 0 to 1. Only when `narrowband.enabled` is `true`. |
+| `narrowband.colour` | `"colour"` | 'colour' (the light's own: H-alpha red-orange, Ca-K violet) \| 'grey' \| 'as-shot' (a colour camera's). Choices: `"colour"`, `"grey"`, `"as-shot"`. Only when `narrowband.enabled` is `true`. |
+| `narrowband.inverted` | `true` | Also write final_inverted: the disc turned negative, the prominences as they are. Only when `narrowband.enabled` is `true`. |
 
 **`mosaic`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `mosaic.enabled` | `true` | Close-ups taken one after another assembled into a full-disc mosaic |
-| `mosaic.max_gap_min` | `15.0` | Panels starting more than this after the one before start a new mosaic |
-| `mosaic.min_panels` | `2` | A mosaic needs at least this many close-ups |
-| `mosaic.rotate` | `true` | Panels may be turned against each other (alt-az mounts, field rotation) |
-| `mosaic.brightness` | `"gain_offset"` | 'gain_offset' \| 'gradient' \| 'none': how each panel is matched. Choices: `"gain_offset"`, `"gradient"`, `"none"`. |
-| `mosaic.blend` | `"multiband"` | 'multiband' \| 'feather'. Choices: `"multiband"`, `"feather"`. |
+| `mosaic.max_gap_min` | `15.0` | Panels starting more than this after the one before start a new mosaic. Only when `mosaic.enabled` is `true`. |
+| `mosaic.min_panels` | `2` | A mosaic needs at least this many close-ups. Only when `mosaic.enabled` is `true`. |
+| `mosaic.rotate` | `true` | Panels may be turned against each other (alt-az mounts, field rotation). Only when `mosaic.enabled` is `true`. |
+| `mosaic.brightness` | `"gain_offset"` | 'gain_offset' \| 'gradient' \| 'none': how each panel is matched. Choices: `"gain_offset"`, `"gradient"`, `"none"`. Only when `mosaic.enabled` is `true`. |
+| `mosaic.blend` | `"multiband"` | 'multiband' \| 'feather'. Choices: `"multiband"`, `"feather"`. Only when `mosaic.enabled` is `true`. |
 
 **`timelapse`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `timelapse.enabled` | `true` | A run turns a session's whole-disc captures into an aligned time-lapse (timelapse_processed-*: timelapse.gif and its frames) |
-| `timelapse.max_gap_min` | `30.0` | A capture starting more than this after the one before starts a new session |
-| `timelapse.min_captures` | `3` | A session needs at least this many captures |
-| `timelapse.fps` | `4.0` | Timelapse.gif's frames per second |
-| `timelapse.days` | `true` | A run also turns whole-disc captures on several days, one a day, into a time-lapse of the Sun's rotation (rotation_processed-*), from pictures turned to the Sun's north (finish.orientation solar) |
-| `timelapse.days_max_gap` | `3` | A day more than this many days after the one before starts a new series |
-| `timelapse.days_min` | `3` | A series across days needs at least this many days |
+| `timelapse.max_gap_min` | `30.0` | A capture starting more than this after the one before starts a new session. Only when `timelapse.enabled` is `true`. |
+| `timelapse.min_captures` | `3` | A session needs at least this many captures. Only when `timelapse.enabled` is `true`. |
+| `timelapse.fps` | `4.0` | Timelapse.gif's frames per second. Usually 1 to 30 frames/s. Only when `timelapse.enabled` is `true`. |
+| `timelapse.days` | `true` | A run also turns whole-disc captures on several days, one a day, into a time-lapse of the Sun's rotation (rotation_processed-*), from pictures turned to the Sun's north (finish.orientation solar). Only when `timelapse.enabled` is `true`. |
+| `timelapse.days_max_gap` | `3` | A day more than this many days after the one before starts a new series. Only when `timelapse.enabled` is `true`; and `timelapse.days` is `true`. |
+| `timelapse.days_min` | `3` | A series across days needs at least this many days. Only when `timelapse.enabled` is `true`; and `timelapse.days` is `true`. |
 <!-- settings: end -->
 
 ## Limits

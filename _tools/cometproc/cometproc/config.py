@@ -13,7 +13,9 @@ import copy
 import json
 from pathlib import Path
 
+from astrocore import defaults as _defaults
 from astrocore.defaults import DEFAULTS as _DSK
+from astrocore.limits import either, needs, span, unless
 from astrocore.settings import merge as _merge  # the shared merge: unknown keys are errors, "_" keys comments
 
 _INV = copy.deepcopy(_DSK["inventory"])
@@ -241,6 +243,63 @@ CHOICES = {
     "finish.crop": ["auto", "none"],
     "finish.colour": ["matrix", "none"],
 }
+# the ranges that make sense, and the settings each one needs to do anything (astrocore.limits): the shared
+# inventory, calibration and stacking ones, and cometproc's own
+_SHARED = ("inventory.", "calibrate.", "stack.")
+
+
+def _shared(table: dict) -> dict:
+    return {k: v for k, v in table.items() if k.startswith(_SHARED) and k.split(".")[1] in DEFAULTS[k.split(".")[0]]}
+
+
+RANGES = {
+    **_shared(_defaults.RANGES),
+    **{f"finish.{k}": _defaults.RANGES[f"finish.{k}"] for k in
+       ("crop_min_depth", "background_degree", "background_cells", "denoise", "colour_denoise", "shadows_mad", "saturation",
+        "hdr_scale", "hdr_strength", "chart_max_labels", "chart_moving_mag", "jpeg_quality")},
+    "stack.comet_mask_scale": span(0.5, 5, 0.1), "stack.star_mask_sigma": span(2, 20, 0.5),
+    "stack.star_mask_px": span(0, 30, 1, "px"), "stack.animation_scale": span(0.05, 1, 0.05),
+    "stack.tail_series_scale": span(0.05, 1, 0.05),
+    "tail.sharp_radius": span(0, 5, 0.1), "tail.max_smooth_px": span(1, 60, 1, "px"),
+    "tail.noise_steps": span(0.5, 20, 0.5), "tail.change_sigma": span(1, 20, 0.5),
+    "finish.coma_exclude_scale": span(1, 10, 0.5), "finish.sky_level": span(0.02, 0.3, 0.005),
+    "finish.stars": span(0, 2, 0.05), "finish.ls_angle_deg": span(1, 45, 0.5, "deg"),
+    "finish.ls_shift_px": span(0, 20, 0.5, "px"), "finish.animation_fps": span(1, 30, 1, "frames/s"),
+    "finish.animation_width": span(240, 1920, 40, "px"),
+}
+
+
+def _needs() -> dict:
+    solve, ask = unless("platesolve.enabled", False), needs("ephemeris.enabled", True)
+    science, photometry = needs("science.enabled", True), needs("science.photometry", True)
+    model, hdr = needs("science.tail_model", True), needs("finish.looks", "hdr")
+    moving = needs("finish.animation", True)
+    chart = [needs("finish.annotate", True), needs("finish.looks", "composite"), unless("finish.chart_max_labels", 0)]
+    return {
+        **_shared(_defaults.NEEDS),
+        **{f"{sec}.{k}": [needs(f"{sec}.enabled", True)] for sec in ("tail", "lightcurve") for k in DEFAULTS[sec]
+           if k != "enabled"},
+        **{f"platesolve.{k}": [solve] for k in DEFAULTS["platesolve"] if k != "enabled"},
+        "platesolve.sample_frames": [solve, needs("platesolve.frames", "auto")],
+        **{f"ephemeris.{k}": [ask] for k in ("step_min", "timeout_s")},
+        "science.photometry": [science], "science.tail_model": [science],
+        **{f"science.{k}": [science, photometry] for k in ("mag_limit", "aperture_arcsec", "aperture_km")},
+        **{f"science.{k}": [science, model] for k in ("betas", "synchrone_days", "tail_days")},
+        **{f"stack.{k}": [needs("stack.animation", True)] for k in ("animation_frames", "animation_scale")},
+        **{f"stack.{k}": [needs("stack.tail_series", True)] for k in ("tail_series_min", "tail_series_scale")},
+        "finish.crop_min_depth": [needs("finish.crop", "auto")],
+        "finish.colour_denoise": [unless("finish.denoise", 0)],
+        "finish.hdr_strength": [hdr], "finish.hdr_scale": [hdr, unless("finish.hdr_strength", 0)],
+        "finish.ls_angle_deg": [needs("finish.structure", "ls")], "finish.ls_shift_px": [needs("finish.structure", "ls")],
+        "finish.annotate": [needs("finish.looks", "composite")],
+        "finish.chart_max_labels": chart[:2],
+        "finish.chart_labels": chart,
+        "finish.chart_moving_mag": [*chart, needs("finish.chart_labels", "asteroids", "comets")],
+        "finish.animation_fps": [either(moving, needs("tail.enabled", True))], "finish.animation_width": [moving],
+    }
+
+
+NEEDS = _needs()
 
 
 def describe_settings() -> list[dict]:
@@ -250,7 +309,7 @@ def describe_settings() -> list[dict]:
     import astrocore.defaults as _dc
     from astrocore.settings import describe_settings as _describe
     return _describe(DEFAULTS, [Path(inspect.getsourcefile(_dc)), Path(__file__)], CHOICES,
-                     {"inventory.contact_sheets": "contact sheets of the frames after the inventory"})
+                     {"inventory.contact_sheets": "contact sheets of the frames after the inventory"}, RANGES, NEEDS)
 
 
 def deepsky_settings(settings: dict) -> dict:

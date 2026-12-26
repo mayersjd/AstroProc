@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
+from astrocore.limits import either, needs, span, unless
 from astrocore.lucky import discconfig as _dc
 
 DEFAULTS: dict = {
@@ -100,6 +101,24 @@ CHOICES = {
     "finish.orientation": ["lunar", "celestial", "as-shot"],
     "colour_sets.colour": ["mineral", "natural"],
 }
+# the ranges that make sense, and the settings each one needs to do anything (astrocore.limits)
+RANGES = {
+    **_dc.SHARED_RANGES,
+    "finish.terminator_lift": span(0, 1, 0.05), "finish.contrast": span(0, 3, 0.1), "finish.saturation": span(0, 8, 0.1),
+    "finish.colour_smooth_px": span(0, 30, 0.5, "px"),
+    "labels.count": span(0, 60, 1, "features"), "labels.sun_max_deg": span(1, 45, 1, "deg"),
+    "earthshine.min_exposure_ratio": span(1, 1000, 1), "earthshine.max_illuminated": span(0, 1, 0.05),
+    "colour_sets.lum_weight": span(0, 1, 0.05),
+}
+_SETS = needs("colour_sets.enabled", True)
+_LABELLED = [unless("labels.count", 0)]
+NEEDS = {
+    **_dc.SHARED_NEEDS, **_dc.section_needs(DEFAULTS, "earthshine"), **_dc.section_needs(DEFAULTS, "colour_sets"),
+    "finish.saturation": [either(needs("finish.colour", "mineral"), _SETS),
+                          either(needs("finish.colour", "mineral"), needs("colour_sets.colour", "mineral"))],
+    "finish.colour_smooth_px": [either(needs("finish.colour", "natural", "mineral"), _SETS)],
+    "labels.sun_max_deg": _LABELLED, "labels.picture": _LABELLED,
+}
 
 
 def _colour_checks(cfg: dict) -> None:
@@ -144,7 +163,7 @@ def describe_settings() -> list[dict]:
     """Flat list of settings with types, defaults, a help line (the comment after each setting, here or,
     for the shared sections, in astrocore.lucky.discconfig) and the allowed values, for a GUI to build a
     form: astrocore.settings'."""
-    return _dc.describe_settings(DEFAULTS, __file__, CHOICES)
+    return _dc.describe_settings(DEFAULTS, __file__, CHOICES, RANGES, NEEDS)
 
 
 def site_of(cfg: dict) -> dict | None:

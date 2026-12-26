@@ -184,14 +184,32 @@ errors, and keys starting with `_` are ignored (comments).
               "file": "astro_presets.json in _tools, or ASTRO_PRESETS"},
   "settings": [{"key": "section.name", "default": 3.0, "type": "float",
                 "help": "one line on what it does",           // optional
-                "choices": ["auto", "all", "off"]}, "..."]     // optional: the allowed values
+                "choices": ["auto", "all", "off"],            // optional: the allowed values
+                "min": 0, "max": 5, "step": 0.1, "unit": "px", // optional: the usual range, for a slider
+                "depends_on": [{"key": "section.mode", "values": ["ghs"]}]}, "..."]  // optional: what it needs
 }
 ```
 
 A GUI can list tools by `category`, build a settings form from `settings`
-(a list to pick from where `choices` is given, `help` beside each setting), and
+(a list to pick from where `choices` is given, `help` beside each setting, and *Ranges and needs* below), and
 show stage progress from `stages`. It can leave the options in `setting_flags` out of its option form, because
 each has a setting that does the same: AstroProc shows them on its Settings tab only.
+
+### Ranges and needs of the settings
+
+- **`min`, `max`, `step` and `unit`** give the values that usually make sense, for a slider or a hint. They are a guide:
+  a tool takes a value outside them unless it says otherwise, and a setting's own words (`"auto"`, null) are always
+  fine. A number without them has no usual range worth giving.
+- **`depends_on`** lists what a setting needs from other settings to do anything. Every condition in it must hold:
+  - `{"key": K, "values": [...]}`: setting K has one of these values. When K is a list, it holds one of them, and `[]`
+    among the values stands for an empty list.
+  - `{"key": K, "not": [...]}`: K has none of them.
+  - `{"any": [condition, ...]}`: at least one of these holds.
+- A condition about a setting that isn't in `settings`, or of a kind the reader doesn't know, counts as fulfilled.
+- `depends_on` tells what the settings alone decide. An option on the command line or a preset can change one of them for
+  a run, and a setting can do nothing for other reasons, such as a program that isn't installed.
+- Both are optional, so a tool without them works as before. `astrocore.limits` has the helpers to write and to read
+  them, and `dev/idle_settings.py` checks a tool's on the sample library.
 
 ## Choosing what to process (`list` and `--only`)
 
@@ -475,7 +493,8 @@ in it when:
   is needed) puts them under *Other* in the Run tab. Without it, AstroProc offers
   every command that isn't a stage, `run`, `info` or `init-config`, by name.
 - **Settings.** `help` and `choices` in `info.settings` show as the *About*
-  column and as drop-down lists in the Settings tab.
+  column and as drop-down lists in the Settings tab. A setting whose `depends_on` isn't fulfilled is greyed with the
+  reason and keeps its value, and a number outside `min` to `max` is marked.
 - **Resume command.** The `review_needed` message ends with the exact resume
   command (`... --from X` [`--review`]). The command starts with the Python
   that is running the tool, then `-m <tool>` (`astrocore.clitools.command`),
