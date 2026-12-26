@@ -86,6 +86,71 @@ def measure_pattern(frames: list[dict], group: str, cal_dir: Path, shape, ref_bg
 
 # --------------------------------------------------------------------------- star mask
 
+MAX_STAR_AREA = 4000         # half-res px: a larger object in the star stack isn't one star's image but a bright
+                             # coma with the stars in it, or a star with its glow and spikes
+
+
+MAX_STAR_HALF = 15           # ... and a star's light falls to half within this many half-res px, saturated or not
+
+
+def _star_reach(ring: np.ndarray, flat: np.ndarray, limit: float) -> float:
+    """How far a star's light reaches above `limit` (half-res px); 0 when the peak isn't a star. ring: its
+    radial profile; flat: the same with the surroundings' light taken off, which also takes a wide glow off."""
+    ring = ring - np.nanmedian(ring[60:])
+    half = np.flatnonzero(~(flat > 0.5 * flat[0]))
+    if not half.size or half[0] > MAX_STAR_HALF:
+        return 0.0                                           # a step in the coma, not a star
+    r = int(np.append(np.flatnonzero(~(flat > limit)), 60)[0])
+    a, b = max(r, 2), min(2 * max(r, 2), 60)
+    if ring[b] < 0.35 * ring[a]:                             # a star's glow goes on (about as r^-2.5: 0.18), and
+        r = int(np.append(np.flatnonzero(~(ring > limit)), 60)[0])       # not a sloping coma
+    return float(max(1, min(r, 60)))
+
+
+def _stars_within(res: np.ndarray, inside: np.ndarray, limit: np.ndarray, empty: np.ndarray) -> np.ndarray:
+    """The stars in a large object (`inside`, half-res) of the background-free star stack `res`: the coma is
+    taken off as the median of its surroundings, wide against a star and narrow against a coma, and each star
+    is covered out to where its own light falls to `limit` (#1386). empty: where the comet was left out of
+    every frame, so that nothing was stacked."""
+    from scipy import ndimage
+
+    from .comet import comet_mask, radial_profile
+    if empty.any() and not empty.all():
+        # the cut-out would pull the level down all round it: it takes its nearest neighbours' light
+        near = ndimage.distance_transform_edt(ndimage.binary_dilation(empty, iterations=2), return_distances=False,
+                                              return_indices=True)
+        res = res[tuple(near)]
+    level = ndimage.median_filter(res[::2, ::2], size=13, mode="nearest")
+    level = np.repeat(np.repeat(level, 2, axis=0), 2, axis=1)[:res.shape[0], :res.shape[1]]
+    flat = res - level
+    sm = ndimage.gaussian_filter(ndimage.median_filter(flat, size=3), 1.0)
+    # in a coma, a star also has to stand out from its light: the median leaves some of the coma's own curve,
+    # and more light brings more noise
+    limit = np.maximum(limit, 0.1 * level)
+    det = inside & ~empty & (sm > limit)
+    lab, n = ndimage.label(det, structure=np.ones((3, 3)))
+    out = np.zeros(res.shape, bool)
+    h, w = res.shape
+    for i, box in enumerate(ndimage.find_objects(lab), 1):
+        left = lab[box] == i
+        for _ in range(40):                                  # its stars, the brightest first; then their spikes
+            if left.sum() < 4:
+                break
+            yy, xx = np.nonzero(left)
+            k = int(np.argmax(sm[box][left]))
+            by, bx = int(yy[k]), int(xx[k])
+            y, x = by + box[0].start, bx + box[1].start
+            r = _star_reach(radial_profile(res, x, y, 80)[0], radial_profile(flat, x, y, 80)[0], float(limit[y, x]))
+            if r <= 0:
+                left &= ~comet_mask(left.shape, bx, by, 5.0)
+                continue
+            y0, y1, x0, x1 = max(0, y - 61), min(h, y + 62), max(0, x - 61), min(w, x + 62)
+            out[y0:y1, x0:x1] |= comet_mask((y1 - y0, x1 - x0), x - x0, y - y0, r)
+            out[box] |= left & comet_mask(left.shape, bx, by, 2.0 * r)
+            left &= ~comet_mask(left.shape, bx, by, 2.0 * r)
+    return out
+
+
 def star_mask(stack: np.ndarray, valid: np.ndarray, grow_px: int, depth: np.ndarray | None = None,
               sigma: float = 4.0) -> tuple[np.ndarray, int]:
     """Stars in the star stack (full resolution, reference coordinates), grown by grow_px.
@@ -103,7 +168,8 @@ def star_mask(stack: np.ndarray, valid: np.ndarray, grow_px: int, depth: np.ndar
         rel = np.sqrt(dmax / np.clip(dh, 0.05 * dmax, None))
     noise = _stars.robust_noise(np.where(vh & (rel < 1.2), res, np.nan))
     sm = ndimage.gaussian_filter(ndimage.median_filter(res, size=3), 1.0)
-    det = sm > sigma * noise * 0.282 * 1.2 * rel
+    limit = sigma * noise * 0.282 * 1.2 * rel
+    det = sm > limit
     lab, n = ndimage.label(det, structure=np.ones((3, 3)))
     if n == 0:
         return np.zeros(stack.shape[:2], bool), 0
@@ -114,13 +180,21 @@ def star_mask(stack: np.ndarray, valid: np.ndarray, grow_px: int, depth: np.ndar
     objs = ndimage.find_objects(lab)
     hh = np.array([o[0].stop - o[0].start if o else 1 for o in objs])
     ww = np.array([o[1].stop - o[1].start if o else 1 for o in objs])
-    keep = (area >= 4) & (area <= 4000) & (np.maximum(hh, ww) <= 4 * np.minimum(hh, ww))
+    keep = (area >= 4) & (area <= MAX_STAR_AREA) & (np.maximum(hh, ww) <= 4 * np.minimum(hh, ww))
     mh = np.isin(lab, idx[keep])
+    found = int(keep.sum())
+    empty = _frames.block_mean((stack == 0).all(axis=2).astype(np.float32), 2) > 0
+    for i in idx[area > MAX_STAR_AREA]:
+        box = tuple(slice(max(0, s.start - 60), s.stop + 60) for s in objs[i - 1])       # with some surroundings
+        more = _stars_within(res[box], lab[box] == i, limit[box] if np.ndim(limit) else np.full_like(res[box], limit),
+                             empty[box])
+        mh[box] |= more
+        found += int(ndimage.label(more, structure=np.ones((3, 3)))[1])
     mh = ndimage.binary_dilation(mh, iterations=max(1, (grow_px + 1) // 2))
     full = np.repeat(np.repeat(mh, 2, axis=0), 2, axis=1)
     out = np.zeros(stack.shape[:2], bool)
     out[:full.shape[0], :full.shape[1]] = full[:out.shape[0], :out.shape[1]]
-    return out, int(keep.sum())
+    return out, found
 
 
 # --------------------------------------------------------------------------- one stack
@@ -314,7 +388,8 @@ def _light_patterns(cal_dir, cfa, frames, ref, rep, sdir, shape, ss, star_ok, wo
     if ss["pattern_removal"] and star_ok:
         by_g: dict[str, list[dict]] = {}
         for f in frames:
-            by_g.setdefault(f["group"], []).append(f)
+            if f["m_star"] is not None:
+                by_g.setdefault(f["group"], []).append(f)
         for g, fs in by_g.items():
             if len(fs) < ss["pattern_min_frames"]:
                 continue
@@ -335,23 +410,31 @@ def _light_patterns(cal_dir, cfa, frames, ref, rep, sdir, shape, ss, star_ok, wo
     return patterns, pinfo
 
 
+def _n_frames(n: int) -> str:
+    return f"{n} frame{'s' if n != 1 else ''}"
+
+
 def _star_stack(cal_dir, calibration_checks, frames, meta, patterns, ref, rep, scale, sdir, settings, shape, ss,
                 star_ok, workers):
     """The star-aligned stack (each frame's comet left out), then the comet's frames with the stars left out.
-    The star-aligned stack (each frame's comet left out), then the comet's frames with the stars left out."""
+    A frame without a star alignment is in the comet's frames only, without the star mask: where the stars
+    are in it isn't known (#1382)."""
     # ---- the star-aligned stack, then the comet's frames
     results = {}
     anim_n = 0
     if ss["animation"] and star_ok:
         anim_n = int(max(2, min(ss["animation_frames"], len(frames) // 2)))
+    aligned = [f for f in frames if f["m_star"] is not None]
     sframes = None                                                    # (star-aligned stack only)
     if star_ok:
         rep.info("star-aligned stack (each frame's comet left out)")
-        sframes = [f for f in frames if f.get("stars_ok", True)]
+        if len(aligned) < len(frames):
+            rep.info(f"{_n_frames(len(frames) - len(aligned))} without a star alignment used for the comet only")
+        sframes = [f for f in aligned if f.get("stars_ok", True)]
         if len(sframes) < ss["min_frames"]:
-            sframes = frames
-        elif len(sframes) < len(frames):
-            rep.info(f"{len(frames) - len(sframes)} frames with trailed stars are used for the comet only")
+            sframes = aligned
+        elif len(sframes) < len(aligned):
+            rep.info(f"{_n_frames(len(aligned) - len(sframes))} with trailed stars used for the comet only")
         if anim_n:
             anim_n = int(max(2, min(ss["animation_frames"], len(sframes) // 2)))
         results["stars"] = run_one("stars", [{**f, "excl_circles": f["excl_circles"]} for f in sframes], "m_star",
@@ -362,7 +445,7 @@ def _star_stack(cal_dir, calibration_checks, frames, meta, patterns, ref, rep, s
         maps = load_npz(sdir / "stars" / "maps.npz")
         valid = maps["coverage"].astype(np.float32) > 0.5
         corridor = np.zeros(shape, bool)
-        for f in frames:
+        for f in aligned:
             p = _stars.apply(np.asarray(f["m_star"]), np.array([[f["comet"]["x"], f["comet"]["y"]]]))[0]
             _dstack._circle(corridor, p[0], p[1], scale * f["comet"].get("r_bright", f["comet"]["r_coma"]))
         sm, nst = star_mask(st_img, valid, ss["star_mask_px"], maps["depth"], ss["star_mask_sigma"])
@@ -370,7 +453,8 @@ def _star_stack(cal_dir, calibration_checks, frames, meta, patterns, ref, rep, s
         rep.info(f"{nst} stars found in the star stack; left out of the comet stack")
         cal_check = calibration_checks(st_img, valid & ~corridor)
         del st_img
-        cframes = [{**f, "excl_circles": [], "excl_starmask": str(sdir / "star_mask.npz")} for f in frames]
+        cframes = [{**f, "excl_circles": [],
+                    **({"excl_starmask": str(sdir / "star_mask.npz")} if f["m_star"] is not None else {})} for f in frames]
     else:
         rep.warning("no star alignment: only the comet stack is made (stars removed by clipping alone)")
         cframes = [{**f, "excl_circles": []} for f in frames]
@@ -446,7 +530,8 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     workers = _plan_memory(shape, ss, rep, len(frames))
     sdir = out / "stacks"
     sdir.mkdir(parents=True, exist_ok=True)
-    star_ok = loc.get("star_stack") and all(f["m_star"] is not None for f in frames)
+    aligned = [f for f in frames if f["m_star"] is not None]          # the others are placed by the comet only
+    star_ok = bool(loc.get("star_stack")) and len(aligned) >= ss["min_frames"]
     scale = ss["comet_mask_scale"]
     for f in frames:
         f["excl_circles"] = [[f["comet"]["x"], f["comet"]["y"], scale * f["comet"].get("r_bright", f["comet"]["r_coma"])]]
@@ -466,7 +551,8 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     results["comet"] = run_one("comet", cframes, "m_comet", cal_dir, sdir / "comet", shape, ref, patterns, settings,
                                rep, workers, series_n, meta, anim_scale=float(ss["tail_series_scale"]))
     anim_info, series_info, trails = _stack_records(anim_n, cframes, loc, rep, results, sdir, sframes, ss)
-    summary = {"status": "ok", "reference": ref["path"], "frames": len(frames), "star_stack": bool(star_ok),
+    summary = {"status": "ok", "reference": ref["path"], "frames": len(frames), "star_stack": star_ok,
+               "star_frames": len(sframes) if sframes else 0,
                "fixed_pattern": pinfo, "calibration_check": cal_check, "animation": anim_info, "tail_series": series_info,
                "trails": trails,
                "stacks": {k: {"stack": v["stack"], "preview": v["preview"], **v["report"]} for k, v in results.items()}}
