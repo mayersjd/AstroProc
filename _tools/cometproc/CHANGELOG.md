@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.34.0
+
+- **Fix** ([#1378](https://github.com/mayersjd/AstroProc/issues/1378)): a saturated star inside a bright comet's coma no longer
+passes for the comet's own saturated core. Good frames were rejected as "fades like a star's glare", and the warning
+about a saturated centre counted stars. **Results change:** nights of a bright comet with saturated stars near it use
+more frames. Run again from the inventory stage.
+- **Fix** ([#1379](https://github.com/mayersjd/AstroProc/issues/1379)): a comet in a field with five or more brighter stars is found. When none of
+the five strongest objects in a frame looks like a comet, the next fifteen are looked at too. **Results change:** nights
+in rich star fields use frames that were rejected as having no comet. Run again from the inventory stage.
+- **Fix** ([#1381](https://github.com/mayersjd/AstroProc/issues/1381)): on a well-guided night, stars that stay on the same pixels for a while are
+no longer dropped as warm pixels. When the stars show how the field moved, only what stays put on the sensor and not on
+the sky is dropped. **Results change:** guided nights with a little drift align on far more stars, and frames that were
+placed by the comet's path or a wrong match get their own star alignment. Run again from the locate stage.
+- **Fix** ([#1382](https://github.com/mayersjd/AstroProc/issues/1382)): one frame that can't be aligned on the stars no longer costs the
+whole night its star stack. Such frames go into the comet stack only, and the log says how many. **Results change:**
+nights with such frames get a star stack, a composite with sharp stars and an animation, and their comet stack loses
+its star streaks. Run again from the stack stage.
+- **Fix** ([#1383](https://github.com/mayersjd/AstroProc/issues/1383)): FITS and XISF frames that hold both the local time and UTC, as N.I.N.A.
+writes them, are timed by their own UTC. The local time was converted with this computer's time zone, which is wrong
+for a telescope in another one. A zone set in `site.timezone` still wins. **Results change:** for such frames, the
+comet's place, chart, distances and dust-tail model from JPL Horizons, by the hours the zones differ. Run again from
+the locate stage.
+- **Fix** ([#1384](https://github.com/mayersjd/AstroProc/issues/1384)): a wrong camera clock is found from the comet's place even when the
+comet is still within `platesolve.max_offset_arcmin` of its predicted one. For a comet that moves 2.7" a minute, an error
+of an hour went unnoticed, and the log said that the comet was where the ephemeris puts it. The suggested
+`site.clock_offset_s` now also counts an offset that is already set. **Results change:** the reported clock error, its
+note and the log. Run again from the locate stage; pictures change only once the clock is corrected.
+- **Fix** ([#1385](https://github.com/mayersjd/AstroProc/issues/1385)): the brightest stars are back in the composite. A star whose core is
+saturated in every frame was taken out with its glow, and a dark patch with the diffraction spikes round it was left.
+**Results change:** the composite, HDR, chart and tail-model pictures and the linear star layer of nights with saturated
+stars. Run again from the finish stage.
+- **Fix** ([#1386](https://github.com/mayersjd/AstroProc/issues/1386)): stars inside a bright comet's coma, and very bright stars with their glow
+and spikes, are left out of the comet stack. They drew streaks across the comet pictures, which looked like jets in the
+structure images. **Results change:** the comet stack and every picture made from it, on nights with a bright, wide coma
+or a very bright star in the field. Run again from the stack stage.
+- **Fix** ([#1388](https://github.com/mayersjd/AstroProc/issues/1388)): `--night` with a date that no comet folder has no longer says that no
+comet folders were found. It names the nights there are. Two comet folders with the same name are now also pointed out.
+Results are unchanged.
+- **Fix** ([#1389](https://github.com/mayersjd/AstroProc/issues/1389)): in `tail_model.jpg`, the label of a line that leaves the picture is no
+longer cut off at its edge, and labels no longer lie over each other. **Results change:** only the labels in
+`tail_model.jpg`. Run again from the finish stage.
+- **Fix** ([#1390](https://github.com/mayersjd/AstroProc/issues/1390)): the chart and the log say which magnitude is JPL Horizons'
+prediction, and the chart gives the measured one with its aperture beside it. `science.txt` gives both, and says that a
+coma reaching beyond the aperture is brighter than the measured value. **Results change:** the captions in
+`composite_chart.jpg` and `science.txt`; `finish.json` also holds the measured magnitude. Run again from the finish stage.
+- **New** ([#1392](https://github.com/mayersjd/AstroProc/issues/1392)): a sky gradient no longer shows as a second tail. With north and JPL
+Horizons' directions known, the sky model takes every cell of the picture outside the directions that a tail can have,
+and fits the coma's own fall-off together with the sky. A bright corner goes, and the tail and the outer coma keep their
+light. New setting `finish.sky_model`; `darkest` gives the way before, which is still used on nights without those
+directions. In `tail.jpg`, an uneven sky stays dark, and small differences between the colours tint the faint light
+less. **Results change:** every finished picture, the linear layers and the tail series; the stacks and the photometry
+don't. Run again from the finish stage.
+- **Fix** ([#1393](https://github.com/mayersjd/AstroProc/issues/1393)): request the comet's
+phase angle from Horizons. **Results change:** the science report and light curve show
+the phase angle when Horizons returns it. Rerun from `locate` with internet access,
+then rebuild the light curve. Older cached positions still work offline without an angle.
+- **Fix** ([#1403](https://github.com/mayersjd/AstroProc/issues/1403)): the finish stage no longer fails for a comet that JPL Horizons
+gives no magnitude. The chart leaves it out. **Results change:** such comets get their chart, animation, photometry and
+tail model. Run again from the finish stage.
+- **Fix** ([#1404](https://github.com/mayersjd/AstroProc/issues/1404)): `--review` pauses after any stage that `general.review_points` names. After
+a stage other than inventory and locate, it ended with an error. Results are unchanged.
+
 ## 0.33.0
 
 - With a plate solve, the star stack's `stack.fits` carries the reference frame's sky coordinates (it keeps that frame's pixel grid), and its `report.json` the solution under `sky`. The comet stack gets none: it is on the sky only at the reference time (#1226).
