@@ -40,7 +40,7 @@ from astrocore import clitools, cover
 from .config import describe_settings, load_config, write_default_config
 from astrocore.events import Reporter
 from astrocore.folders import is_results_link, walk
-from astrocore.sessions import (library_root, newest_integrated, night_has, plan_run_folder, resolve_calibration,
+from astrocore.sessions import (find_targets, library_root, newest_integrated, night_has, plan_run_folder, resolve_calibration,
                        resolve_sessions, reuse_earlier_stages, reuse_note, run_folders, write_session_info)
 
 TOOL = "deepskyproc"
@@ -111,7 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--target", type=Path, action="append", default=None,
                         help="process only this target folder (repeatable)")
         sp.add_argument("--night", action="append", default=None, metavar="YYYY-MM-DD",
-                        help="process only this night (repeatable)")
+                        help="process only this night, named by the date of its evening (repeatable)")
         sp.add_argument("--only", action="append", default=None, metavar="ID",
                         help="process exactly this: a target folder name, or TARGET/YYYY-MM-DD for one of its "
                              "nights; a target with only some nights named is combined from those alone "
@@ -728,8 +728,11 @@ def main(argv: list[str] | None = None) -> int:
     out_base = library / gen["output_dirname"]
     rep.run_start(stages, root, out_base, [s.as_dict() for s in sessions] + [c.as_dict() for c in combined])
     if not sessions:
-        rep.warning(f"no targets with raw files found under {root} (folder names starting with a catalogue "
-                    "designation such as 'M42 - ...' or 'NGC 7000', or listed in general.target_include)")
+        if getattr(args, "night", None) and find_targets(root, gen):
+            rep.warning(f"the target folders have no night {', '.join(args.night)} to process")
+        else:
+            rep.warning(f"no targets with raw files found under {root} (folder names starting with a catalogue "
+                        "designation such as 'M42 - ...' or 'NGC 7000', or listed in general.target_include)")
         rep.run_done("nothing", {})
         return EXIT_NOTHING
     night_stages = [s for s in first_pass if s in NIGHT_STAGES]

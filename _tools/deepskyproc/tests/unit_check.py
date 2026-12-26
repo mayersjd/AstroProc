@@ -3,6 +3,8 @@
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import math
 import sys
 import tempfile
@@ -120,6 +122,13 @@ def test_folders() -> None:
         _, _, comb = S.resolve_sessions(lib, {"general": dict(gen, small_sets=True)}, _Cache(), warn=said.append)
         check("two target folders with one name: the top-level one is used, with a warning",
               [c.target for c in comb] == [lib / "M42 - Orion"] and len(said) == 1, f"{[str(c.target) for c in comb]} {said}")
+        said.clear()
+        from deepskyproc.cli import main as cli
+        with contextlib.redirect_stdout(io.StringIO()) as shown, contextlib.redirect_stderr(shown):
+            code = cli(["inventory", "--root", str(lib), "--night", "1999-01-01"])
+        check("a night that no target has: said as such, not as a library without targets",
+              code == 1 and "the target folders have no night 1999-01-01" in shown.getvalue()
+              and "no targets with raw files" not in shown.getvalue(), shown.getvalue()[-300:])
         anyg = dict(gen, target_mode="any")
         got = [p.name for p in S.find_targets(lib, anyg)]
         check("any mode: every top-level folder with raw files", got == ["Backyard Milky Way", "Horsehead attempt",
