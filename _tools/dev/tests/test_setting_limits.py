@@ -1,6 +1,6 @@
 """Every tool's setting ranges and needs (astrocore.limits) against its settings (#1288): they name settings and
 values that exist, the defaults are inside, and every number of a finish has a range. That a setting does nothing
-without what it needs is checked by each tool's own tests."""
+without what it needs is checked by dev/idle_settings.py, which runs the tools: here, only that its runs are fair."""
 from __future__ import annotations
 
 import importlib
@@ -10,7 +10,9 @@ from pathlib import Path
 import pytest
 
 TOOLS_DIR = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(TOOLS_DIR / "astrocore")]
+sys.path[:0] = [str(TOOLS_DIR / "astrocore"), str(TOOLS_DIR / "dev")]
+
+import idle_settings as IS  # noqa: E402
 
 from astrocore import limits as L  # noqa: E402
 
@@ -78,6 +80,18 @@ def test_needs(tool):
                     assert v in flat, (k, c)
                 elif isinstance(on["default"], bool):
                     assert isinstance(v, bool), (k, c)
+
+
+@pytest.mark.parametrize("tool", IS.TOOLS)
+def test_the_idle_check_turns_off_what_each_setting_needs(tool):
+    info = {"settings": config(tool).describe_settings()}
+    needs = {s["key"]: s.get("depends_on") or [] for s in info["settings"]}
+    base = {s["key"]: s["default"] for s in info["settings"]}
+    runs = IS.batches(info, tool)
+    for r in runs:
+        for k in r["change"]:
+            assert not all(L.holds(c, {**base, **r["with"]}) for c in needs[k]), (k, r["with"])
+    assert {k for r in runs for k in r["change"]} == {k for k, conds in needs.items() if conds} - IS.NOT_HERE
 
 
 def test_an_older_tool_without_them_is_as_before():
