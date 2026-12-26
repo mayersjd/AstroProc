@@ -26,11 +26,11 @@ have no `.venv`, it offers **Set up all tools**: one run in the queue that sets 
 once each time AstroProc starts; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
 
 **The menu bar** has **File** (Add photos…, AstroProc settings…, Quit), **View** (Focus on the run),
-**Tools** (Check setup) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
+**Tools** (Check setup) and **Help** (User guide, Take the tour, Update AstroProc…, About AstroProc). At its right end it names the photo library, shortened in the
 middle when the window is narrow; hold the mouse over it for the whole library and tools paths.
 
-**After an update**, start AstroProc again: it reads the tools when it starts. How to update a download or
-the source is in [Installing AstroProc](../docs/INSTALL.md#updating-the-download).
+**After an update by hand**, start AstroProc again: it reads the tools when it starts. **Update AstroProc…** in the
+**Help** menu does the whole of it (see *New versions*). Updating a download or the source by hand is in [Installing AstroProc](../docs/INSTALL.md#updating-the-download).
 
 **Greyed out:** a control, setting or tab that makes no sense for what is selected is greyed, not
 hidden. Hold the mouse over it for the reason [[3](#ref-astrogui-grey_check)].
@@ -463,15 +463,33 @@ when either is set. **Open AstroProc's data folder** opens the folder containing
 
 Once a day, a few seconds after it starts, AstroProc asks GitHub for its newest published release (drafts and
 pre-releases don't count). When that is newer than the version in the title bar, a quiet line at the bottom of
-the window says so, with **What's new** (the release's page) and **How to update** (`INSTALL.md`).
+the window says so, with **What's new** (the release's page) and **Update…**.
 **Skip this version** hides it until the next one. A copy with later changes (1.5.0+dev) is compared as the
 release it builds on, so it isn't told to go back. With no internet, a proxy or any other problem, nothing is
 shown and the window doesn't wait; the next try is the next day.
 
-It is on from the start, and the first-run tour says so. It is the window's only request to the internet of
-its own: GitHub sees the address it comes from, and nothing about this computer, the library or the photos is
-sent. **AstroProc settings…** in the File menu, under **New versions**, turns it off. Updating is yours to do,
-as `INSTALL.md` says: AstroProc doesn't download or change anything itself [[38](#ref-astrogui-updatecheck)].
+It is on from the start, and the first-run tour says so. It is the only request to the internet that the window makes
+without a click: GitHub sees the address it comes from, and nothing about this computer, the library or the photos is
+sent. **AstroProc settings…** in the File menu, under **New versions**, turns it off [[38](#ref-astrogui-updatecheck)].
+
+**Update AstroProc…**, beside that line and in the **Help** menu, looks for a new version, says what an update of this copy
+would do, and does nothing before you press **Update**. It waits until no run is going or queued. What it does depends on
+the copy [@astrogui-updating]:
+
+| Copy | What **Update** does |
+|---|---|
+| A git clone on `main` with nothing edited | `git pull --ff-only`, then setup, as a job in the queue. When the window changed too, its program is built again and AstroProc starts again: on Windows and macOS a terminal window does that with AstroProc closed |
+| A release's download, 1.7.0 or newer | Downloads the new one for this system from this repository's releases, checks its size and SHA-256 against what GitHub says, unpacks it beside this copy and tries whether it starts. Then AstroProc closes, the files change places, and it starts again |
+| Any other copy | Says why it can't, and what to do |
+
+For a download, only the files that came with the release are replaced or taken away: a list in the download
+(`_tools/release.json`) names them. Your gear, sites, presets, settings, photos, results and the tools' environments
+stay where they are, and so does any file that isn't on the list. A file of the release that you changed is kept in
+`_tools/_update/old` and named afterwards. When something goes wrong, or the computer goes off in the middle, the version
+from before is put back [@astrogui-releaseupdate].
+
+The version from before is kept in `_tools/_update/old`. **Go back to 1.7.0…** in the same window swaps the two again. The
+next update replaces it. To free the space, delete the `_update` folder while AstroProc is closed.
 
 The title bar shows the version of the whole suite. A release is a plain number, such as 1.5.0. A copy with
 later changes, from `git pull`, says 1.5.0+dev.

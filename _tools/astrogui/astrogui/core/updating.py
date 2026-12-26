@@ -30,6 +30,7 @@ CLONE, RELEASE, BY_HAND = "clone", "release", "by hand"
 REPO = "mayersjd/astroproc"
 MANIFEST = "release.json"               # in _tools
 FORMAT = 1
+CACHE = "__pycache__"
 PROGRAMS = {"windows": "AstroProc.exe", "macos": "AstroProc.app", "linux": "AstroProc"}
 GIT_TIMEOUT_S = 30.0
 # yours, whatever a list says: never replaced, moved or deleted by an update (paths under the AstroProc folder)
@@ -93,6 +94,7 @@ def read_manifest(text: str) -> Manifest | None:
         if not re.fullmatch(r"\d+\.\d+\.\d+(\+dev)?", d["version"]):
             return None
         if not all(isinstance(h, str) and re.fullmatch(r"[0-9a-f]{64}", h) and safe_path(p) and not is_yours(p)
+                   and CACHE not in p.split("/")
                    for p, h in files.items()):
             return None
         return Manifest(d["version"], d["system"], dict(files))
@@ -109,12 +111,14 @@ def sha256(path: Path) -> str:
 
 
 def list_files(root: Path, version: str, system: str) -> dict:
-    """The list for a release's folder, just put together: every file but the program and the list itself."""
+    """The list for a release's folder, just put together: every file but the program, the list itself and what Python
+    keeps for itself (__pycache__)."""
     program = PROGRAMS[system]
     files = {}
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root).as_posix()
-        if p.is_file() and PurePosixPath(rel).parts[0] != program and rel != f"_tools/{MANIFEST}":
+        parts = PurePosixPath(rel).parts
+        if p.is_file() and parts[0] != program and rel != f"_tools/{MANIFEST}" and CACHE not in parts:
             files[rel] = sha256(p)
     return {"format": FORMAT, "version": version, "system": system, "files": files}
 
@@ -228,9 +232,10 @@ def _same_folder(a: Path, b: Path) -> bool:
 
 
 # ------------------------------------------------------------------------------------ the answer
-def look(tools_dir: Path | str, git=git_run, system: str | None = None) -> Copy:
+def look(tools_dir: Path | str, git=git_run, system: str | None = None, runs: Path | None = None) -> Copy:
     """What kind of copy the one with this tools folder is, and what stands in the way of updating it. Reads only; run
-    it off the window's thread (git, and a download's files)."""
+    it off the window's thread (git, and a download's files). runs: the program that is running, which has to be the
+    download's own (not checked when None)."""
     tools = Path(tools_dir)
     root, version = tools.parent, suite_version(tools)
 
@@ -257,4 +262,8 @@ def look(tools_dir: Path | str, git=git_run, system: str | None = None) -> Copy:
         return by_hand(f"This is the {m.system} download, on another system.", guide)
     if not (root / m.program).exists():
         return by_hand(f"{m.program} isn't in the AstroProc folder any more.", guide)
+    if runs is not None and (root / m.program) not in (runs, *runs.parents) and not any(
+            _same_folder(p, root / m.program) for p in (runs, *runs.parents)):
+        return by_hand("The AstroProc that is running isn't the one in this copy's folder.",
+                       f"Start {m.program} in the AstroProc folder, then try again.")
     return Copy(RELEASE, root, version, release=m)

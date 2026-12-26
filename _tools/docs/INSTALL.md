@@ -68,7 +68,11 @@ The download is built for Apple silicon (M1 and later) [[4](#ref-github-release-
 
 ### Updating the download
 
-Download the new release and unpack it beside the old folder. Copy these from the old
+From 1.7.0 on, AstroProc updates itself: **Help ▸ Update AstroProc…** downloads the new release, checks it, puts it in
+place and starts it [@astrogui-releaseupdate]. Your gear, sites, settings, photos and results stay where they are, and the
+version from before is kept, so that you can go back from the same window.
+
+By hand, or from an older version: download the new release and unpack it beside the old folder. Copy these from the old
 `_tools` folder to the new one, if you have them: `astro_gear.json` (your gear), `astro_site.json` (your
 sites), `astro_presets.json` (your finish presets), and any `<tool>/<tool>_settings.json` you made.
 Your photos, your results and AstroProc's own settings are kept elsewhere, so they stay as they are. Close AstroProc first: it reads the tools again when it starts.
@@ -114,7 +118,10 @@ starts [[8](#ref-repo-setup_all-2)].
 
 ### Updating the source
 
-Close AstroProc (it reads the tools again when it starts), get the new code, then run the setup again:
+From 1.7.0 on, **Help ▸ Update AstroProc…** does this for a git clone that is on `main` and has nothing edited
+[@astrogui-updating]. When it can't, it says why.
+
+By hand: close AstroProc (it reads the tools again when it starts), get the new code, then run the setup again:
 
 ```
 git pull

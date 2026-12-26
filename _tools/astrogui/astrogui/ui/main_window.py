@@ -15,12 +15,14 @@ from PySide6.QtWidgets import (QApplication, QFrame, QInputDialog, QLabel, QLayo
 from ..core.discovery import Tool, discover
 from ..core.dropped import folder_from_drop
 from ..core import jobs as jobs_mod
-from ..core.jobs import SETUP_ALL, STATUS_PAUSED, Job, offer_setup_all
-from ..core import bundle, fingerprint, gearlib, resultslink, runnotice, sitelib, suite, updatecheck, usage
+from ..core.jobs import (SETUP_ALL, STATUS_PAUSED, UPDATE_TITLE, Job, offer_setup_all, update_clone_job,
+                         window_setup)
+from ..core import (bundle, fingerprint, gearlib, releaseupdate, resultslink, runnotice, sitelib, suite, updatecheck,
+                    updating, usage)
 from ..core import tour as tour_core
-from ..core.paths import default_tools_dir, processed_dir, sub_dir, translocated
+from ..core.paths import app_dir, default_tools_dir, is_frozen, processed_dir, sub_dir, translocated
 from ..core.state import AppSettings
-from .app import restart_command
+from .app import restart_command, start_detached
 from . import look
 from .common import (ATTENTION, DEFAULT_UI_SCALE, OPENED, ElidedLabel, EmptyOverlay, ask_choice, ScrollTabs, breakable, clamp_ui_scale, fit_to_screen, muted,
                      open_path, open_url, show_in_folder, tool_list_text, tool_title, use_column_store)
@@ -38,6 +40,7 @@ from .run_panel import RunPanel
 from .settings_panel import SettingsPanel
 from .site_panel import SitePanel
 from .tour import TourOverlay
+from .update_dialog import UpdateDialog
 
 
 # The smallest the window can be dragged to. It is set explicitly and the layout is told not to
@@ -101,7 +104,7 @@ class MainWindow(QMainWindow):
         self.results_link.linkActivated.connect(lambda _href: self._show_results(self._last_results))
         self.results_link.hide()
         self.statusBar().addPermanentWidget(self.results_link)
-        # a new AstroProc is out: a quiet line with what's new, how to update and Skip this version (#1231)
+        # a new AstroProc is out: a quiet line with what's new, Update… and Skip this version (#1231)
         self.update_line = QLabel()
         self.update_line.setTextFormat(Qt.TextFormat.RichText)
         self.update_line.linkActivated.connect(self._update_link)
@@ -245,6 +248,8 @@ class MainWindow(QMainWindow):
              "F1")
         self.tour_action = item(help_menu, "Take the tour", "star", self.start_tour,
                                 "A short walk around the window, ending with a run on the sample library")
+        item(help_menu, "Update AstroProc…", "", self.update_astroproc,
+             "Look for a new version, see what an update would do, and go back to the one before")
         item(help_menu, "About AstroProc", "info", self.show_about)
         # elided in the middle, so a long path never pushes the menus aside (#461)
         self.lib_lab = ElidedLabel(min_width=80, mode=Qt.TextElideMode.ElideMiddle)
@@ -821,7 +826,7 @@ class MainWindow(QMainWindow):
         if not n:
             self.update_line.hide()
             return
-        self.update_line.setText(f"{n['text']} <a href=\"new\">What's new</a> · <a href=\"how\">How to update</a>"
+        self.update_line.setText(f"{n['text']} <a href=\"new\">What's new</a> · <a href=\"update\">Update…</a>"
                                  f" · <a href=\"skip\">Skip this version</a>")
         self.update_line.setToolTip("AstroProc looks for a new version once a day. Settings… turns it off.")
         self.update_line.show()
@@ -832,12 +837,90 @@ class MainWindow(QMainWindow):
             return
         if href == "new":
             open_url(n["whats_new"])
-        elif href == "how":
-            open_url(n["how_to_update"])
+        elif href == "update":
+            self.update_astroproc()
         elif href == "skip":
             updatecheck.skip(self.app_settings, n["version"])
             self.app_settings.save()
             self._show_update()
+
+    def update_astroproc(self, dialog=UpdateDialog) -> None:
+        """Update AstroProc… (#1280): the dialog says what it would do and asks first."""
+        self.update_dialog = dialog(self.tools_dir, busy=self._queue_busy, clone_job=self._update_clone,
+                                    restart=self._finish_update, parent=self)
+        self.update_dialog.exec()
+
+    def _queue_busy(self) -> bool:
+        return self.queue.running_job is not None or bool(self.queue.queued())
+
+    def _update_clone(self) -> Job:
+        """Queue a git clone's update. The commit it started from tells afterwards whether the window changed."""
+        self._clone_was_at = updating.head(self.tools_dir.parent)
+        job = update_clone_job(self.tools_dir, window_too=updating.this_system() == "linux")
+        self.queue.add(job, front=True, start=True)
+        return job
+
+    def _clone_updated(self, job: Job) -> None:
+        """After a clone's update: the new window, when it changed. On Windows and macOS its program can only be built
+        with this one closed: a terminal does it, and starts it."""
+        if job.status != "done" or not updating.window_changed(self.tools_dir.parent, getattr(self, "_clone_was_at", "")):
+            self.setWindowTitle(suite.name(self.tools_dir))
+            self._show_update()
+            return
+        argv = window_setup(self.tools_dir, updating.our_pids(is_frozen()))
+        term = updating.terminal_command(argv, self.tools_dir, app_dir())
+        text = ("The new code is here and the tools are set up. AstroProc's own window changed too." +
+                (" A terminal window finishes that with AstroProc closed, which can take a few minutes, and starts it again."
+                 if term else " It is ready, and shows when AstroProc starts again."))
+        if not ask_choice(self, "Update AstroProc", text, "Close and finish" if term else "Restart now", "Later"):
+            self.statusBar().showMessage("To finish the update, close AstroProc and run setup." if term else
+                                         "The update shows when AstroProc starts again.")
+            return
+        if term:
+            self._quit_and_start(term[0], **term[1])
+        else:
+            prog, args, cwd = restart_command()
+            self._quit_and_start([prog, *args], cwd=cwd)
+
+    def _finish_update(self) -> None:
+        """Close, and let the new version's own program put itself in place and start."""
+        argv, cwd = releaseupdate.finish_command(self.tools_dir, updating.our_pids(is_frozen()))
+        self._quit_and_start(argv, cwd=str(cwd))
+
+    def _quit_and_start(self, argv: list[str], **kw) -> bool:
+        """Close AstroProc and leave this command running. False when the window stays open (unsaved changes)."""
+        if not self.close():
+            return False
+        if os.environ.get("ASTROGUI_NO_OPEN"):         # tests: record, don't start anything
+            OPENED.append(" ".join(argv))
+        else:
+            start_detached(argv, **kw)
+        QApplication.quit()
+        return True
+
+    def show_update_result(self) -> None:
+        """At the first start after an update of a download: how it went, once; then the tools whose libraries changed."""
+        state = releaseupdate.read_state(self.tools_dir)
+        phase = state.get("phase")
+        if phase == releaseupdate.DONE:
+            kept = releaseupdate.work_dir(self.tools_dir) / "old"
+            text = f"This is AstroProc {state['to']} now. {state['from']} is kept, in case you want to go back (Update " \
+                   f"AstroProc… in the Help menu)."
+            changed = state.get("changed") or []
+            if changed:
+                text += ("\n\nThese files of AstroProc had been changed. Your versions are in " + str(kept) + ":\n"
+                         + "\n".join(changed[:10]) + (f"\nand {len(changed) - 10} more" if len(changed) > 10 else ""))
+            tools = [t for t in state.get("set_up") or [] if t in self.tools or not self.tools]
+            if tools:
+                text += "\n\nThe tools are being set up for it now. The Queue tab shows how that goes."
+            self._tell("Update AstroProc", text, QMessageBox.Icon.Information)
+            if tools:
+                self.queue.add(Job(tool=SETUP_ALL, command=SETUP_ALL, root=str(self.tools_dir)), front=True, start=True)
+        elif phase == releaseupdate.FAILED:
+            self._tell("Update AstroProc", f"AstroProc {state['to']} isn't in place, and this is still {state['from']}.\n\n"
+                       f"{state.get('why') or 'It is not known why.'}", QMessageBox.Icon.Warning)
+        if state:
+            releaseupdate.tidy(self.tools_dir)
 
     def copy_error(self, job: Job) -> str:
         """Copy a crashed run's error and stack trace, scrubbed, for a bug report (#241). Returns the text."""
@@ -1027,6 +1110,8 @@ class MainWindow(QMainWindow):
             self.progress.update_job()
         if job.command in ("setup", SETUP_ALL):
             self.load_tools(force=True)
+        if job.title == UPDATE_TITLE:
+            QTimer.singleShot(0, lambda: self._clone_updated(job))
         msg = {"done": "finished", STATUS_PAUSED: "paused for review", "failed": "failed",
                "nothing": "found nothing to process", "cancelled": "was cancelled"}.get(job.status, job.status)
         self.statusBar().showMessage(f"{job.describe()} {msg}", 0)

@@ -263,11 +263,14 @@ def setup_all_steps(tools_dir: Path, frozen: bool | None = None) -> list[list[st
 UPDATE_TITLE = "Update AstroProc"
 
 
-def update_clone_job(tools_dir: Path) -> Job:
+def update_clone_job(tools_dir: Path, window_too: bool = False, frozen: bool | None = None) -> Job:
     """The job that updates a git clone: the new code, then every tool's environment. A pull that isn't a plain step
-    forward changes nothing and fails, so setup doesn't run. The window's own program comes after it (window_setup)."""
-    return Job(tool=SETUP_ALL, command=SETUP_ALL, root=str(tools_dir), title=UPDATE_TITLE,
-               before=[["git", "pull", "--ff-only"]], env={"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"})
+    forward changes nothing and fails, so setup doesn't run. window_too: AstroProc's own environment and program as
+    well, where a running program can be replaced (Linux); elsewhere they come after it (window_setup)."""
+    before = [["git", "pull", "--ff-only"]]
+    if window_too:
+        before.append([*window_setup(tools_dir, [], frozen), "--no-launch"])
+    return Job(tool=SETUP_ALL, command=SETUP_ALL, root=str(tools_dir), title=UPDATE_TITLE, before=before, env={"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"})
 
 
 def window_setup(tools_dir: Path, pids: list[int], frozen: bool | None = None) -> list[str]:

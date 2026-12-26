@@ -89,6 +89,8 @@ def step(top: Path, system: str, want: str) -> None:
     r = subprocess.run(argv, cwd=cwd, env=R.fresh_env(), timeout=300, capture_output=True, text=True, errors="replace")
     state = R.read_state(top / "_tools")
     print(f"  finished in {time.monotonic() - t:.0f} s: exit code {r.returncode}, {state}", flush=True)
+    if state.get("changed"):
+        raise SystemExit(f"FAILED: files that nobody changed are called changed: {state['changed'][:5]}")
     if r.returncode or state.get("phase") != R.DONE:
         raise SystemExit(f"FAILED: {r.stdout}{r.stderr}")
     if (now := says(top, system)) != want:

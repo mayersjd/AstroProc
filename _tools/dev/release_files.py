@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -18,10 +19,12 @@ from astrogui.core import suite, updating as U
 
 
 def write(folder: Path, system: str) -> dict:
-    """Write the list; ValueError when the folder isn't a download, or holds a file that would be somebody's own."""
+    """Write the list, without the __pycache__ folders that trying the program left (deleted here); ValueError when the folder isn't a download, or holds a file that would be somebody's own."""
     program = folder / U.PROGRAMS[system]
     if not program.exists():
         raise ValueError(f"no {program.name} in {folder}")
+    for cache in list(folder.rglob(U.CACHE)):
+        shutil.rmtree(cache)
     listed = U.list_files(folder, suite.version(folder / "_tools"), system)
     text = json.dumps(listed, indent=0, sort_keys=True) + "\n"
     if U.read_manifest(text) is None:

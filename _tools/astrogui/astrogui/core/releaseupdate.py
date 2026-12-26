@@ -493,6 +493,19 @@ def recover(tools_dir: Path) -> dict:
     return undo(tools, "The update was cut short, so the version from before was put back. You can try again.")
 
 
+def at_start(tools_dir: Path) -> dict:
+    """What a start has to do about an update, before the window opens: put a cut-short swap right, and say (phase READY)
+    that one waits to be finished. One that was tried and is still waiting didn't work: it isn't tried for ever."""
+    tools = Path(tools_dir)
+    state = recover(tools)
+    if state.get("phase") != READY:
+        return state
+    if state.get("tried"):
+        return _write(tools, {**state, "phase": FAILED, "why": "The new version didn't finish putting itself in place."})
+    _write(tools, {**state, "tried": True})
+    return state
+
+
 def tidy(tools_dir: Path) -> dict:
     """After an update was shown to have worked, or not: the unpacked copy goes; the old one stays for going back."""
     tools = Path(tools_dir)

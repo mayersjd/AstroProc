@@ -91,9 +91,9 @@ STEPS: tuple[Step, ...] = (
          (GUIDE, "7. If something goes wrong"), "If something goes wrong"),
     Step("updates", None, "New versions",
          "Once a day AstroProc asks GitHub whether a newer version is out. When one is, a line at the bottom of "
-         "the window says so, with **What's new** and **How to update**; **Skip this version** hides it until "
-         "the next one. It is the window's only request to the internet of its own: GitHub sees the address it "
-         "comes from, and nothing about this computer or your photos is sent. **AstroProc settings…** in the "
+         "the window says so, with **What's new** and **Update…**, which says what it would do and asks first; "
+         "**Skip this version** hides it until the next one. It is the only request to the internet that the window "
+         "makes without a click: GitHub sees the address it comes from, and nothing about this computer or your photos is sent. **AstroProc settings…** in the "
          "**File** menu turns it off.",
          (WINDOW, "New versions"), "New versions", added=2),
     Step("finish", None, "Try it on the sample library",
