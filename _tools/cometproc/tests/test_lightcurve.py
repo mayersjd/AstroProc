@@ -5,6 +5,8 @@ locate.json, comet.csv), with magnitudes that follow m = H + 5 log Δ + 2.5 n lo
 a little noise), so the fit must give back H and n.
 """
 import copy
+import csv
+import datetime as dt
 import json
 import math
 import sys
@@ -84,6 +86,62 @@ def test_fit_recovers_h_and_n(tmp_path):
     assert fit["H"] == pytest.approx(H_TRUE, abs=0.15)
     assert fit["n"] == pytest.approx(N_TRUE, abs=0.4)
     assert fit["rms_mag"] < 0.1
+
+
+def test_horizons_phase_reaches_the_light_curve(tmp_path, monkeypatch):
+    from astrocore import horizons
+    from cometproc import ephem, science, skygeom
+
+    data = Path(__file__).parent / "data"
+    table = (data / "horizons_c2022_e3_observer.txt").read_text(encoding="utf-8")
+    old_table = (data / "horizons_c2022_e3_legacy.txt").read_text(encoding="utf-8")
+    t0 = dt.datetime(2023, 2, 15, 19, 0, tzinfo=dt.timezone.utc)
+    t1 = t0 + dt.timedelta(minutes=5)
+    cfg = settings()
+    designation = "C/2022 E3"
+    cfg["ephemeris"]["designation"] = designation
+    site = {"timezone": "UTC"}
+    cache = tmp_path / cfg["general"]["output_dirname"] / "_calibration" / "cometproc" / "horizons"
+    old = horizons.query(horizons.comet_command(designation), t0, t1, site, cache_dir=cache,
+                         fetch=lambda *_: (old_table, None))
+    assert old["ok"] and math.isnan(old["rows"][0]["phase"])
+
+    monkeypatch.setattr(horizons, "_fetch", lambda *_: (None, "offline"))
+    offline = ephem.query(designation, t0, t1, site, cache_dir=cache)
+    assert offline["ok"] and offline["source"].startswith("cache")
+    assert math.isnan(offline["rows"][0]["phase"])
+
+    calls = []
+
+    def fetch(params, _timeout):
+        calls.append(params)
+        assert "24" in params["QUANTITIES"].strip("'").split(",")
+        return table, None
+
+    monkeypatch.setattr(horizons, "_fetch", fetch)
+    proc = tmp_path / "lightcurve"
+    night = write_night(proc, "2023-02-15", 1.24, 0.55, 9.9, phase=None)
+    sky = {}
+    skygeom._ephemeris(cfg["ephemeris"], ["first", "last"], tmp_path, night, sky, "first", _Rep(),
+                       None, cfg, site, t0.replace(tzinfo=None), {"first": 2, "last": 5})
+    assert len(calls) == 1
+    phase = science._phase_angle(night, sky)
+    assert phase == pytest.approx(50.50618, abs=1e-5)
+    assert ephem.query(designation, t0, t1, site, cache_dir=cache)["source"].startswith("cache")
+    assert len(calls) == 1
+
+    finished = night / "finished"
+    report = json.loads((finished / "science.json").read_text(encoding="utf-8"))
+    report["phase_angle_deg"] = phase
+    science._write_science(finished, report, sky, None)
+    assert "phase angle 50.5°" in (finished / "science.txt").read_text(encoding="utf-8")
+
+    write_night(proc, "2023-02-16", 1.23, 0.56, 9.8)
+    result = LC.build(proc / COMET, cfg, "0.33.0", _Rep())
+    with (Path(result["out"]) / "lightcurve.csv").open(encoding="utf-8", newline="") as csv_file:
+        assert next(csv.DictReader(csv_file))["phase_deg"] == "50.51"
+    text_rows = (Path(result["out"]) / "lightcurve.txt").read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith("2023-02-15") and "50.5" in line.split() for line in text_rows)
 
 
 def test_exact_law_exactly(tmp_path):
