@@ -388,7 +388,8 @@ def _light_patterns(cal_dir, cfa, frames, ref, rep, sdir, shape, ss, star_ok, wo
     if ss["pattern_removal"] and star_ok:
         by_g: dict[str, list[dict]] = {}
         for f in frames:
-            by_g.setdefault(f["group"], []).append(f)
+            if f["m_star"] is not None:
+                by_g.setdefault(f["group"], []).append(f)
         for g, fs in by_g.items():
             if len(fs) < ss["pattern_min_frames"]:
                 continue
@@ -409,23 +410,31 @@ def _light_patterns(cal_dir, cfa, frames, ref, rep, sdir, shape, ss, star_ok, wo
     return patterns, pinfo
 
 
+def _n_frames(n: int) -> str:
+    return f"{n} frame{'s' if n != 1 else ''}"
+
+
 def _star_stack(cal_dir, calibration_checks, frames, meta, patterns, ref, rep, scale, sdir, settings, shape, ss,
                 star_ok, workers):
     """The star-aligned stack (each frame's comet left out), then the comet's frames with the stars left out.
-    The star-aligned stack (each frame's comet left out), then the comet's frames with the stars left out."""
+    A frame without a star alignment is in the comet's frames only, without the star mask: where the stars
+    are in it isn't known (#1382)."""
     # ---- the star-aligned stack, then the comet's frames
     results = {}
     anim_n = 0
     if ss["animation"] and star_ok:
         anim_n = int(max(2, min(ss["animation_frames"], len(frames) // 2)))
+    aligned = [f for f in frames if f["m_star"] is not None]
     sframes = None                                                    # (star-aligned stack only)
     if star_ok:
         rep.info("star-aligned stack (each frame's comet left out)")
-        sframes = [f for f in frames if f.get("stars_ok", True)]
+        if len(aligned) < len(frames):
+            rep.info(f"{_n_frames(len(frames) - len(aligned))} without a star alignment used for the comet only")
+        sframes = [f for f in aligned if f.get("stars_ok", True)]
         if len(sframes) < ss["min_frames"]:
-            sframes = frames
-        elif len(sframes) < len(frames):
-            rep.info(f"{len(frames) - len(sframes)} frames with trailed stars are used for the comet only")
+            sframes = aligned
+        elif len(sframes) < len(aligned):
+            rep.info(f"{_n_frames(len(aligned) - len(sframes))} with trailed stars used for the comet only")
         if anim_n:
             anim_n = int(max(2, min(ss["animation_frames"], len(sframes) // 2)))
         results["stars"] = run_one("stars", [{**f, "excl_circles": f["excl_circles"]} for f in sframes], "m_star",
@@ -436,7 +445,7 @@ def _star_stack(cal_dir, calibration_checks, frames, meta, patterns, ref, rep, s
         maps = load_npz(sdir / "stars" / "maps.npz")
         valid = maps["coverage"].astype(np.float32) > 0.5
         corridor = np.zeros(shape, bool)
-        for f in frames:
+        for f in aligned:
             p = _stars.apply(np.asarray(f["m_star"]), np.array([[f["comet"]["x"], f["comet"]["y"]]]))[0]
             _dstack._circle(corridor, p[0], p[1], scale * f["comet"].get("r_bright", f["comet"]["r_coma"]))
         sm, nst = star_mask(st_img, valid, ss["star_mask_px"], maps["depth"], ss["star_mask_sigma"])
@@ -444,7 +453,8 @@ def _star_stack(cal_dir, calibration_checks, frames, meta, patterns, ref, rep, s
         rep.info(f"{nst} stars found in the star stack; left out of the comet stack")
         cal_check = calibration_checks(st_img, valid & ~corridor)
         del st_img
-        cframes = [{**f, "excl_circles": [], "excl_starmask": str(sdir / "star_mask.npz")} for f in frames]
+        cframes = [{**f, "excl_circles": [],
+                    **({"excl_starmask": str(sdir / "star_mask.npz")} if f["m_star"] is not None else {})} for f in frames]
     else:
         rep.warning("no star alignment: only the comet stack is made (stars removed by clipping alone)")
         cframes = [{**f, "excl_circles": []} for f in frames]
@@ -520,7 +530,8 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     workers = _plan_memory(shape, ss, rep, len(frames))
     sdir = out / "stacks"
     sdir.mkdir(parents=True, exist_ok=True)
-    star_ok = loc.get("star_stack") and all(f["m_star"] is not None for f in frames)
+    aligned = [f for f in frames if f["m_star"] is not None]          # the others are placed by the comet only
+    star_ok = bool(loc.get("star_stack")) and len(aligned) >= ss["min_frames"]
     scale = ss["comet_mask_scale"]
     for f in frames:
         f["excl_circles"] = [[f["comet"]["x"], f["comet"]["y"], scale * f["comet"].get("r_bright", f["comet"]["r_coma"])]]
@@ -540,7 +551,8 @@ def run_stack(out: Path, cal_dir: Path, settings: dict, reporter, object_name: s
     results["comet"] = run_one("comet", cframes, "m_comet", cal_dir, sdir / "comet", shape, ref, patterns, settings,
                                rep, workers, series_n, meta, anim_scale=float(ss["tail_series_scale"]))
     anim_info, series_info, trails = _stack_records(anim_n, cframes, loc, rep, results, sdir, sframes, ss)
-    summary = {"status": "ok", "reference": ref["path"], "frames": len(frames), "star_stack": bool(star_ok),
+    summary = {"status": "ok", "reference": ref["path"], "frames": len(frames), "star_stack": star_ok,
+               "star_frames": len(sframes) if sframes else 0,
                "fixed_pattern": pinfo, "calibration_check": cal_check, "animation": anim_info, "tail_series": series_info,
                "trails": trails,
                "stacks": {k: {"stack": v["stack"], "preview": v["preview"], **v["report"]} for k, v in results.items()}}
