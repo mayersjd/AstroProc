@@ -39,6 +39,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import warnings
 from concurrent.futures import as_completed
 from pathlib import Path
@@ -164,7 +165,19 @@ def _evenly(paths: list[str], k: int) -> list[str]:
     return paths
 
 
+def under_key(under: str | None) -> str:
+    """What a flat's key takes from the master under it (its flat dark or flat bias): that master's own key, the
+    end of its file name, which says what it is made of. Not its path: a night's own bias or dark lies in the run's
+    folder, whose name has the run's time, so the flat got a new name in every run (#1327)."""
+    if not under:
+        return ""
+    tail = Path(under).stem.rsplit("_", 1)[-1]
+    return tail if re.fullmatch(r"[0-9a-f]{12}", tail) else str(under)
+
+
 def master_key(kind: str, paths: list[str], cs: dict, under: str = "") -> str:
+    """The master's key, the end of its file name: its kind, the settings it depends on, its frames (path, size
+    and time) and, for a flat, what the master under it is made of (under_key)."""
     h = hashlib.sha1()
     h.update(f"{FLAT_VERSION if kind == 'flat' else MASTER_VERSION}|{kind}|{cs['clip_sigma']}|{under}".encode())
     for p in sorted(paths):
@@ -663,7 +676,7 @@ def _build_masters(jobs: dict[str, tuple], label: str, where, workers, entries: 
     todo = []
     for sid, (kind, under) in jobs.items():
         paths = _evenly(sets[sid]["files"], cs["max_frames"])
-        key = master_key(kind, paths, cs, under or "")
+        key = master_key(kind, paths, cs, under_key(under))
         dest = _master_dest(where, sid, kind, key)
         if dest.exists() and dest.with_suffix(".json").exists():
             entries[sid] = {**json.loads(dest.with_suffix(".json").read_text(encoding="utf-8")), "reused": True}
