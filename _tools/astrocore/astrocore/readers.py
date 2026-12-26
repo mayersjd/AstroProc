@@ -181,6 +181,53 @@ def fits_frame_type(path: Path) -> str:
     return ""
 
 
+_COMBINED_KEYS = ("STACKCNT", "NCOMBINE", "NIMAGES")               # Siril and MaxIm DL, IRAF, others
+
+
+def _combined(hdr: dict) -> int:
+    """How many frames a header's keywords say were combined (0: not said)."""
+    for k in _COMBINED_KEYS:
+        try:
+            if (n := int(float(hdr.get(k) or 0))) > 0:
+                return n
+        except (TypeError, ValueError):
+            continue
+    return 0
+
+
+def is_master(hdr: dict) -> bool:
+    """Whether a header says that the file is a ready-made calibration master: a type such as "Master Dark", or a
+    dark, flat or bias in which more than one frame was combined."""
+    t = str(hdr.get("IMAGETYP", hdr.get("FRAME", "")) or "").lower()
+    return any(k in t for k in ("bias", "offset", "dark", "flat")) and ("master" in t or _combined(hdr) > 1)
+
+
+def master_info(path: Path, hdr: dict | None = None) -> dict | None:
+    """What a ready-made calibration master's header says of it (#1391): how many frames were combined in it
+    (0: not said), its size, and which of gain, focal length and camera are missing. None for any other file."""
+    path = Path(path)
+    if path.suffix.lower() not in FITS_EXTS | XISF_EXTS:
+        return None
+    try:
+        hdr = read_header(path) if hdr is None else hdr
+        if not is_master(hdr):
+            return None
+        if path.suffix.lower() in XISF_EXTS:
+            from . import xisf
+            info = xisf.header(path)[1]
+            size, said = [info["width"], info["height"]], " ".join(info["history"])
+        else:
+            size = [int(hdr.get("NAXIS1", 0)), int(hdr.get("NAXIS2", 0))]
+            with open(path, "rb") as fh:
+                said = fh.read(read_fits_header(path)[1]).decode("ascii", "replace")
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    m = re.search(r"numberOfImages:\s*(\d+)", said)                 # PixInsight tells it in the history
+    missing = [what for what, keys in (("gain", ("ISOSPEED", "GAIN")), ("focal length", ("FOCALLEN",)),
+                                       ("camera", ("INSTRUME",))) if not any(hdr.get(k) not in (None, "") for k in keys)]
+    return {"combined": _combined(hdr) or (int(m[1]) if m else 0), "size": size, "missing": missing}
+
+
 def fits_clock_is_utc(path: Path) -> bool:
     """FITS times are UTC (DATE-OBS) unless the file also has a local time (DATE-LOC)."""
     try:
@@ -213,6 +260,8 @@ def _fits_exif(path: Path, gps: bool = False) -> dict:
     t = _fits_temperature(hdr)
     if t is not None:
         out["temperature_c"] = t
+    if is_master(hdr) and (m := master_info(path, hdr)):
+        out["master"] = m
     return out
 
 
@@ -248,7 +297,12 @@ TEMPERATURE_RANGE = (-50.0, 80.0)        # as astrocore.frames.TEMPERATURE_RANGE
 
 def _fits_mosaic(path: Path) -> tuple[np.ndarray, dict]:
     data, hdr = read_fits_data(path)
-    white = float(hdr.get("DATAMAX") or (65535.0 if int(hdr["BITPIX"]) in (16, 8) else float(np.max(data))))
+    white = float(hdr.get("DATAMAX") or 0.0)
+    if int(hdr["BITPIX"]) < 0 and data.size and float(np.nanmax(data)) <= 1.0 and white <= 1.0:
+        # PixInsight and Siril write floats from 0 to 1: put on the scale of a 16-bit camera file, as XISF is (#1391)
+        data = np.nan_to_num(data) * np.float32(65535.0)
+        white = 65535.0
+    white = white or (65535.0 if int(hdr["BITPIX"]) in (16, 8) else float(np.max(data)))
     return _mosaic(data, hdr, white, float(hdr.get("PEDESTAL") or 0.0), "fits")
 
 
