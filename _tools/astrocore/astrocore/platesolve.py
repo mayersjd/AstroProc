@@ -10,6 +10,7 @@ PATH, in _tools\\astap, or at platesolve.astap_path. Without it, tools work as b
 """
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import shutil
@@ -137,18 +138,32 @@ def read_ini(path: Path) -> dict:
 def solve(astap: str, lum_half: np.ndarray, name: str, workdir: Path, scale_half: float | None = None,
           ra_deg: float | None = None, dec_deg: float | None = None, radius_deg: float = 30.0,
           timeout_s: float = 120, extra: list[str] | None = None) -> tuple[WCS | None, str]:
-    """Solve a half-resolution brightness image. Returns (WCS in those half-res pixels, message)."""
+    """Solve a half-resolution brightness image. Returns (WCS in those half-res pixels, message).
+
+    name: what the working files in workdir are called. ASTAP takes everything after the last dot of its
+    output name for an extension and drops it ("..._60.00s_0002" gives "..._60.ini"), so dots are replaced."""
     from .readers import write_fits
     workdir.mkdir(parents=True, exist_ok=True)
     img = np.nan_to_num(lum_half.astype(np.float32))
     lo, hi = np.percentile(img, [1, 99.995])
     img = np.clip((img - lo) / max(hi - lo, 1e-9) * 60000 + 1000, 0, 65535)
+    name = name.replace(".", "_")
     fits = workdir / f"{name}.fits"
     write_fits(fits, img, {"IMAGETYP": "Light"})
     base = workdir / name
     for ext in (".ini", ".wcs"):
         (Path(str(base) + ext)).unlink(missing_ok=True)
     cmd = _astap_command(astap, fits, base, img.shape[0], scale_half, ra_deg, dec_deg, radius_deg, extra)
+    try:
+        return _run_astap(cmd, base, timeout_s)
+    finally:
+        if not os.environ.get("COMETPROC_KEEP_SOLVE"):
+            with contextlib.suppress(OSError):          # Windows: a stopped ASTAP may still hold it
+                fits.unlink(missing_ok=True)
+
+
+def _run_astap(cmd: list[str], base: Path, timeout_s: float) -> tuple[WCS | None, str]:
+    """Run ASTAP and read what it wrote beside base: (WCS or None, message)."""
     try:
         cp = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -167,8 +182,6 @@ def solve(astap: str, lum_half: np.ndarray, name: str, workdir: Path, scale_half
         w = _wcs_file_solution(base)
     if w is None:
         return None, "solution not readable"
-    if not os.environ.get("COMETPROC_KEEP_SOLVE"):
-        fits.unlink(missing_ok=True)
     return w, "solved"
 
 
