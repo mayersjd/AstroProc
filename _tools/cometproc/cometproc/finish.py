@@ -4,9 +4,9 @@ From the two stacks (same reference coordinates):
 
 1. Crop to the largest rectangle around the comet where both stacks have data
    from at least finish.crop_min_depth of the frames.
-2. Sky gradient removed from each (deepskyproc's iterative polynomial through the
-   darkest cells), with the coma (finish.coma_exclude_scale x its radius) kept
-   out of the sky model.
+2. Sky gradient removed from each: a polynomial fitted together with the coma, away from
+   where a tail can be (skymodel.py); without north or Horizons' directions, deepskyproc's
+   iterative polynomial through the darkest cells. The bright coma is kept out of both.
 3. Colour: the camera's colour matrix (from a raw frame), then the median star
    in the star stack made white (also removes a filter's tint); the same gains
    go to the comet.
@@ -48,6 +48,8 @@ from astrocore import stars as _stars
 from astrocore.events import clean, write_json
 from astrocore import xmp as _xmp
 from astrocore.render import load_npz, read_float, write_float, write_jpeg, write_tiff16
+
+from . import skymodel as _skymodel
 
 
 # --------------------------------------------------------------------------- geometry helpers
@@ -374,17 +376,33 @@ def _crop(C, S, c_cov, c_depth, c_hole, cx, cy, fs, have_stars, r_coma, rep, s_c
     return C, S, c_depth, c_hole, h, ox, oy, rx, ry, s_depth, s_hole, smask, valid, w, x, y
 
 
-def _background_and_colour(C, S, c_hole, fs, h, have_stars, notes, r_coma, ref, s_hole, valid, w, x, y):
+def _sky(img: np.ndarray, valid: np.ndarray, fs: dict, r_coma: float, xy: tuple[float, float], fan) -> dict:
+    """A stack's sky model. With the fan of directions that a tail can lie in: fitted together with the coma
+    (skymodel.fit), which needs less of the coma left out and holds one degree more. Else, or when that has too
+    few cells: astrocore's, through the darkest cells."""
+    shape = img.shape[:2]
+    if fan is not None:
+        near = _comet_disc(shape, *xy, 2 / 3 * fs["coma_exclude_scale"] * r_coma)
+        found = _skymodel.fit(img, valid & ~near, xy, fan, min(4, int(fs["background_degree"]) + 1), fs["background_cells"])
+        if found is not None:
+            return {**found, "fitted": "with the comet"}
+    near = _comet_disc(shape, *xy, fs["coma_exclude_scale"] * r_coma)
+    return {**_dfin.background_builtin(img, valid & ~near, fs["background_degree"], fs["background_cells"]),
+            "fitted": "darkest cells"}
+
+
+def _background_and_colour(C, S, c_hole, fs, have_stars, notes, r_coma, ref, s_hole, sky, valid, x, y):
     """Steps 2-3: the background (gradient) taken out, and the colour calibrated."""
+    h, w = valid.shape
     # 2. background
-    near = _comet_disc((h, w), x, y, fs["coma_exclude_scale"] * r_coma)
-    bgv = valid & ~c_hole & ~near
-    bgc = _dfin.background_builtin(C, bgv, fs["background_degree"], fs["background_cells"])
+    fan = _skymodel.tail_fan(sky) if fs["sky_model"] == "comet" else None
+    if fan is None and fs["sky_model"] == "comet":
+        notes.append("sky model through the darkest cells: north or the tail's directions (JPL Horizons) aren't known")
+    bgc = _sky(C, valid & ~c_hole, fs, r_coma, (x, y), fan)
     # the stacks are this step's own (read for it): changed in place, not copied (#328)
     C = _in_place(C, bgc.pop("model"), np.subtract)
     if have_stars:
-        bgs = _dfin.background_builtin(S, valid & ~s_hole & ~near, fs["background_degree"], fs["background_cells"])
-        S = _in_place(S, bgs.pop("model"), np.subtract)
+        S = _in_place(S, _sky(S, valid & ~s_hole, fs, r_coma, (x, y), fan)["model"], np.subtract)
 
     # 3. colour
     colour = {"matrix": None}
@@ -647,7 +665,7 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
             C, S, c_cov, c_depth, c_hole, cx, cy, fs, have_stars, r_coma, rep, s_cov, s_depth, s_hole, smask)
 
     C, S, bgc, colour, gains, nstars = _background_and_colour(
-            C, S, c_hole, fs, h, have_stars, notes, r_coma, ref, s_hole, valid, w, x, y)
+            C, S, c_hole, fs, have_stars, notes, r_coma, ref, s_hole, loc.get("sky") or {}, valid, x, y)
 
     comet, composite, fill, noise, stars = _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth,
                                                    s_hole, smask, valid, w, x, y)
@@ -664,7 +682,7 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
     images += [tail_image] if tail_image else []
 
     report = {"status": "ok", "crop": {"x": [ox, ox + w], "y": [oy, oy + h]}, "comet_xy": [x, y],
-              "coma_radius_px": r_coma, "background": {"comet_degree": bgc["degree"], "cells_kept": bgc["kept"]},
+              "coma_radius_px": r_coma, "background": {"comet_degree": bgc["degree"], "cells_kept": bgc["kept"], "fitted": bgc["fitted"]},
               "colour": {"matrix_from": colour.get("source"), "star_gains": gains.tolist(), "stars_used": nstars},
               "noise": noise, "stars_layer": stars is not None,
               "filled_px": int(fill.sum()), "notes": notes, "sky": sky,

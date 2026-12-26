@@ -448,9 +448,10 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 |---|---|---|
 | `finish.crop` | `"auto"` | "auto" = largest rectangle around the comet with data everywhere, "none". Choices: `"auto"`, `"none"`. |
 | `finish.crop_min_depth` | `0.5` | ... where at least this fraction of the frames contributed |
-| `finish.background_degree` | `2` | Sky model polynomial degree (1 plane .. 4) |
+| `finish.sky_model` | `"comet"` | "comet": a gradient told from the tail by the directions a tail can have (JPL Horizons), and from the coma by its shape, which are fitted together; "darkest": through the darkest cells only (also used without those directions). Choices: `"comet"`, `"darkest"`. |
+| `finish.background_degree` | `2` | Sky model polynomial degree (1 plane .. 4); one more with sky_model "comet" |
 | `finish.background_cells` | `32` | Sky sampled in about this many cells across |
-| `finish.coma_exclude_scale` | `3.0` | The sky model ignores this x the coma radius around the comet |
+| `finish.coma_exclude_scale` | `3.0` | The sky model ignores this x the coma radius around the comet (two thirds of it with sky_model "comet") |
 | `finish.colour` | `"matrix"` | "matrix" (camera colour matrix + star balance) or "none". Choices: `"matrix"`, `"none"`. |
 | `finish.star_white_balance` | `true` | Make the average star white (also removes a filter's tint) |
 | `finish.denoise` | `1.0` | Luminance noise reduction (0 = off) |
@@ -475,8 +476,9 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 
 ## Limits
 
-- **Real comets:** the tool is checked on synthetic nights and on frames of a bright star; no real comet
-  night is among its tests yet. Please report what you see on real data.
+- **Real comets:** the tests use synthetic nights and frames of a bright star. The tool has been tried on public
+  frames of one real comet, from a mono camera (see `DATA-CREDITS.md` at the top of the repository). Please report
+  what you see on real data.
 - **Telling a comet from a star** uses the shape of its brightness profile. A very condensed comet can
   look star-like, and a planet with a big glare comet-like; set the class by hand in `manifest.csv`
   [[23](#ref-cometproc-comet-detect)].

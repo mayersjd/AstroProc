@@ -223,9 +223,8 @@ Comet features are tested on synthetic nights; crops of real frames of a bright 
 data for telling a comet from a star.
 
 - **the first real comet night** (#309). Two nights of public frames (a mono camera on a telescope, credited in
-  `DATA-CREDITS.md`) run from start to finish, with ASTAP, Horizons and Gaia. Left: the faults they showed that
-  are still open (listed in the issue), the magnitudes and Afρ against published values, and a night from a
-  colour camera or a lens.
+  `DATA-CREDITS.md`) run from start to finish, with ASTAP, Horizons and Gaia. Left: the magnitudes and Afρ
+  against published values, and a night from a colour camera or a lens.
 - **idea (tier 2, effort S-M): more trailed stars told from a coma.** The check is set low so no comet is lost; trailed stars
   whose light across the trail is 0.34–0.45 of the average around them still pass (4 of 6 in synthetic
   trials). Comparing with the frame's other stars (their size and trail) would catch more; it needs the
