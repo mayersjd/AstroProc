@@ -108,7 +108,8 @@ def header(path) -> tuple[dict, dict]:
             "color_space": img.get("colorSpace", "Gray"), "storage": img.get("pixelStorage", "Planar"),
             "byte_order": img.get("byteOrder", "little"), "location": loc, "compression": img.get("compression"),
             "bounds": img.get("bounds"), "cfa": cfa, "size": size, "data_end": _data_end(loc), "properties": props,
-            "element": img}
+            "element": img, "history": [el.get("comment", "") for el in img if _tag(el) == "FITSKeyword"
+                                        and (el.get("name") or "").strip().upper() == "HISTORY"]}
     return hdr, info
 
 
