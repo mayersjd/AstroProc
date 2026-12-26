@@ -322,17 +322,17 @@ def _lights_exposure(lights: list[Frame]) -> float:
 
 
 def _plan_dark(row: dict, notes: list, sets: list[CL.CalSet], camera, iso, exp: float, night: str, cs: dict,
-               bias: list) -> tuple[list, CL.CalSet | None]:
+               bias: list, size=None) -> tuple[list, CL.CalSet | None]:
     """The group's dark: one at its exposure, else a well-averaged one scaled to it, else none (with a note).
     Fills the row's dark and dark scale; returns the matching darks and the one for scaling."""
-    dark = CL.candidates(sets, "dark", camera, iso, exp, night, tol=cs["dark_exposure_tolerance"])
+    dark = CL.candidates(sets, "dark", camera, iso, exp, night, tol=cs["dark_exposure_tolerance"], size=size)
     few = cs["min_dark_frames"]
-    near = CL.nearest_dark_for_scaling(sets, camera, iso, exp, night, few) if cs["scale_darks"] and bias else None
-    if dark and len(dark[0].files) < few and near is not None and len(near.files) >= few \
+    near = CL.nearest_dark_for_scaling(sets, camera, iso, exp, night, few, size) if cs["scale_darks"] and bias else None
+    if dark and dark[0].averaged < few and near is not None and near.averaged >= few \
             and near.id != dark[0].id:
         # a master from one or two frames carries their noise into every light, where stacking
         # can't average it away: a well-averaged dark scaled to the exposure is better
-        notes.append(f"{dark[0].id} has only {len(dark[0].files)} frame(s): using {near.id} scaled instead")
+        notes.append(f"{dark[0].id} has only {dark[0].averaged} frame(s): using {near.id} scaled instead")
         dark = []
     if dark:
         row["dark"] = dark[0].id
@@ -342,20 +342,23 @@ def _plan_dark(row: dict, notes: list, sets: list[CL.CalSet], camera, iso, exp: 
         notes.append(f"no {CL.fmt_exposure(exp)} dark at ISO{iso}: dark current scaled from {CL.fmt_exposure(near.exposure_s)}")
     else:
         row["dark"] = "none"
-        noisy = CL.darks_to_scale(sets, camera, iso) if cs["scale_darks"] and bias else []
+        noisy = CL.darks_to_scale(sets, camera, iso, size) if cs["scale_darks"] and bias else []
         if noisy:
             best = min(noisy, key=lambda s: CL.scaled_noise(s, exp))
-            notes.append(f"no dark for {CL.fmt_exposure(exp)} at ISO{iso}: {best.id} ({len(best.files)} x "
+            notes.append(f"no dark for {CL.fmt_exposure(exp)} at ISO{iso}: {best.id} ({best.averaged} x "
                          f"{CL.fmt_exposure(best.exposure_s)}) would add more noise than it takes off when scaled "
                          "(bias only)")
         else:
-            notes.append(f"no dark at ISO{iso}" + (" (bias only)" if bias else " and no bias (camera black level only)"))
+            notes.append(f"no dark at ISO{iso}" + (" (bias only)" if bias else " and no bias (camera black level only)")
+                         + CL.turned_down(sets, "dark", camera, iso, exp, tol=cs["dark_exposure_tolerance"], size=size))
     return dark, near
 
 
 def _flat_under(sets: list[CL.CalSet], camera, tol: float, night: str,
                 fl: CL.CalSet) -> tuple[CL.CalSet | None, CL.CalSet | None]:
-    """A flat's own dark flat and bias, if there are any."""
+    """A flat's own dark flat and bias, if there are any. A ready-made master flat has had its own taken off."""
+    if fl.master:
+        return None, None
     fd = CL.candidates(sets, "flat_dark", camera, fl.iso, fl.exposure_s, fl.date or night, tol=tol)
     fb = CL.candidates(sets, "bias", camera, fl.iso, fl.exposure_s, fl.date or night)
     return (fd[0] if fd else None), (fb[0] if fb else None)
@@ -399,10 +402,12 @@ def _plan_flat(row: dict, notes: list, sets: list[CL.CalSet], lights: list[Frame
     inv, tol = settings["inventory"], settings["calibrate"]["dark_exposure_tolerance"]
     f0 = lights[0]
     camera, optics = f0.camera, f0.optics
-    flats = CL.candidates(sets, "flat", camera, f0.iso, row["exposure_s"], night, optics=optics)
+    size = _light_size(f0)
+    flats = CL.candidates(sets, "flat", camera, f0.iso, row["exposure_s"], night, optics=optics, size=size)
     if not flats:
         row.update(flat="none", flat_dark="none", flat_bias="none")
-        notes.append(f"no flats for optics '{optics}': vignetting and dust will not be corrected")
+        notes.append(f"no flats for optics '{optics}': vignetting and dust will not be corrected"
+                     + CL.turned_down(sets, "flat", camera, f0.iso, row["exposure_s"], optics, size=size))
         return
     under = functools.partial(_flat_under, sets, camera, tol, night)
     chosen = flats[0]
@@ -412,8 +417,25 @@ def _plan_flat(row: dict, notes: list, sets: list[CL.CalSet], lights: list[Frame
     fd, fb = under(chosen)
     row["flat_dark"] = fd.id if fd else "none"
     row["flat_bias"] = fb.id if fb else "none"
-    if not fd and not fb:
+    if not fd and not fb and not chosen.master:
         notes.append("flat has no dark flat or bias: camera black level subtracted")
+
+
+def _light_size(f: Frame) -> tuple[int, int] | None:
+    return (f.width, f.height) if f.width and f.height else None
+
+
+def _guessed_masters(row: dict, sets: list[CL.CalSet]) -> list[str]:
+    """A note for each ready-made master in the plan row whose header leaves out what it should be matched by."""
+    by_id = {s.id: s for s in sets}
+    notes = []
+    for role in ("bias", "dark", "flat"):
+        s = by_id.get(row[role])
+        unsaid = [u for u in s.unsaid if u != ("gain" if role == "flat" else "focal length")] if s else []
+        if unsaid:
+            notes.append(f"{role} {Path(s.files[0]).name}: a ready-made master that doesn't say its "
+                         f"{' or '.join(unsaid)}, so check that it is the lights'")
+    return notes
 
 
 def plan_group(name: str, fs: list[Frame], sets: list[CL.CalSet], night: str, settings: dict,
@@ -427,14 +449,15 @@ def plan_group(name: str, fs: list[Frame], sets: list[CL.CalSet], night: str, se
     row = {"group": name, "frames": sum(f.cls == "light" for f in fs), "camera": camera, "iso": iso,
            "exposure_s": exp, "optics": optics, "dark_scale": "", "flat_score": "", "flat_alternatives": ""}
 
-    bias = CL.candidates(sets, "bias", camera, iso, exp, night)
+    size = _light_size(f0)
+    bias = CL.candidates(sets, "bias", camera, iso, exp, night, size=size)
     row["bias"] = bias[0].id if bias else "none"
-    dark, near = _plan_dark(row, notes, sets, camera, iso, exp, night, cs, bias)
+    dark, near = _plan_dark(row, notes, sets, camera, iso, exp, night, cs, bias, size)
     # the lights' own offset comes out first: their dark at this exposure, else their bias,
     # else the dark that is scaled to it (its offset is right, its dark current small here)
     _plan_flat(row, notes, sets, lights, night, settings, smalls, flat_cache,
                lambda: dark[0] if dark else (bias[0] if bias else near))
-    row["notes"] = "; ".join(notes)
+    row["notes"] = "; ".join(notes + _guessed_masters(row, sets))
     for r in PLAN_ROLES:
         row[f"auto_{r}"] = row[r]
     return row
@@ -756,7 +779,8 @@ def plan_warnings(plan: list[dict], sets: list, night: str, inv: dict | None = N
                 warnings.append(f"{row['group']}: {r} set '{row[r]}' not found (typo in calibration_plan.csv?)")
         if not row.get("stacked", True):
             continue
-        if "CHECK" in row["notes"] or "no flats" in row["notes"] or "no dark" in row["notes"]:
+        if "CHECK" in row["notes"] or "no flats" in row["notes"] or "no dark" in row["notes"] \
+                or "ready-made master" in row["notes"]:
             warnings.append(f"{row['group']}: {row['notes']}")
     check, more = calibration_check([r for r in plan if r.get("stacked", True)], sets, night, inv)
     return check, warnings + more
@@ -952,6 +976,8 @@ def flat_exposure_check(plan: list[dict], by_id: dict, inv: dict, n: int = 3) ->
     out = []
     for sid, groups in users.items():
         fs = by_id[sid]
+        if fs.master:                     # its frames' level isn't in it any more
+            continue
         ms = []
         for p in _evenly(list(fs.files), n):
             try:
