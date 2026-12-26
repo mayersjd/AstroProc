@@ -144,6 +144,8 @@ jobs:
   # the Windows download, as a new user meets it: set up, the tour, the sample, with screenshots (#1274)
   first-run:
     needs: build
+    # the Windows download alone is needed: a macOS or Linux build that fails or is cancelled doesn't hold it back
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/first-run.yml
     permissions:
       contents: read
