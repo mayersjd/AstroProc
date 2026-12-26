@@ -32,8 +32,8 @@ in the section named.
    [1.6.0 milestone](https://github.com/mayersjd/AstroProc/milestone/1). The speed work is measured with
    `dev/benchmark.py`.
 2. **The other agreed items**: the lines below with an issue number and no status word. Some wait for data or
-   a computer the maintainer doesn't have, which makes them the best place to help: the first real comet
-   night (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
+   a computer the maintainer doesn't have, which makes them the best place to help: a comet night from a
+   colour camera (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
    *eclipseproc*).
 
 **1.7.0** comes after 1.6.0: an update button (#1280, *AstroProc*), truer colours and a filter preview, a better
@@ -219,11 +219,13 @@ After those, the other tier 2 ideas. No tier 1 idea is waiting to be chosen.
 
 ## cometproc
 
-Every comet feature has been checked on synthetic nights only; crops of real frames of a bright star
-serve as regression data for telling a comet from a star.
+Comet features are tested on synthetic nights; crops of real frames of a bright star serve as regression
+data for telling a comet from a star.
 
-- **the first real comet night** (#309). A full run with ASTAP and internet (Horizons, Gaia): the first
-  real check of locate, the sky checks, the science outputs, the tail tools and the light curve.
+- **the first real comet night** (#309). Two nights of public frames (a mono camera on a telescope, credited in
+  `DATA-CREDITS.md`) run from start to finish, with ASTAP, Horizons and Gaia. Left: the faults they showed that
+  are still open (listed in the issue), the magnitudes and Afρ against published values, and a night from a
+  colour camera or a lens.
 - **idea (tier 2, effort S-M): more trailed stars told from a coma.** The check is set low so no comet is lost; trailed stars
   whose light across the trail is 0.34–0.45 of the average around them still pass (4 of 6 in synthetic
   trials). Comparing with the frame's other stars (their size and trail) would catch more; it needs the
