@@ -49,21 +49,35 @@ def pick_frames(order: list[str], ref: str, aligned: set[str], sample: int) -> l
     return pick
 
 
+CLOCK_FLOOR_ARCSEC = 15.0        # a common offset below this may be the plate solve's, the orbit's or the coma's own
+
+
+def _agreed(v: np.ndarray, med: np.ndarray, u: np.ndarray, floor: float) -> bool:
+    """Whether offsets smaller than the wrong-object limit can only be the clock's: at least three frames, the
+    common offset above `floor`, along the comet's path, and many times the frames' own scatter (#1384)."""
+    if len(v) < 3:
+        return False
+    along, cross = abs(float(med @ u)), abs(float(med @ np.array([u[1], -u[0]])))
+    scatter = 1.4826 * float(np.median(np.hypot(*(v - med).T)))
+    return along >= floor and cross <= max(0.2 * along, 0.25 * floor) and along >= 5 * scatter
+
+
 def consensus(off: dict[str, np.ndarray], pa_motion: float | None, speed_arcmin_min: float | None,
-              lim: float, max_clock_h: float) -> tuple[np.ndarray, float | None]:
+              lim: float, max_clock_h: float, floor: float = CLOCK_FLOOR_ARCSEC / 60) -> tuple[np.ndarray, float | None]:
     """Common offset (east, north arcmin) of the frames' objects from the ephemeris, if it looks like a
-    clock error: most frames off by about the same amount, along the comet's path. Returns the
+    clock error: most frames off by about the same amount, along the comet's path. An offset within `lim`,
+    where the object still passes for the comet, has to be clearer (_agreed; floor: arcmin). Returns the
     shift to allow for and the clock error in minutes (None: no clock error)."""
     if len(off) < 2 or pa_motion is None or not speed_arcmin_min:
         return np.zeros(2), None
     v = np.array(list(off.values()))
     med = np.median(v, axis=0)
-    if math.hypot(*med) <= lim:
+    u = np.array([math.sin(math.radians(pa_motion)), math.cos(math.radians(pa_motion))])   # east, north
+    if math.hypot(*med) <= lim and not _agreed(v, med, u, floor):
         return np.zeros(2), None
     close = np.hypot(*(v - med).T) <= lim
     if close.mean() < 0.6:
         return np.zeros(2), None
-    u = np.array([math.sin(math.radians(pa_motion)), math.cos(math.radians(pa_motion))])   # east, north
     along = float(med @ u)
     cross = float(abs(med @ np.array([u[1], -u[0]])))
     minutes = along / speed_arcmin_min
@@ -72,13 +86,26 @@ def consensus(off: dict[str, np.ndarray], pa_motion: float | None, speed_arcmin_
     return med, minutes
 
 
+def clock_words(minutes: float) -> str:
+    """'62 min slow', '4.5 min fast': a clock error for people."""
+    return f"{abs(minutes):.{0 if abs(minutes) >= 10 else 1}f} min {'slow' if minutes > 0 else 'fast'}"
+
+
+def _clock_floor(row: dict, geocentric: bool) -> float:
+    """The smallest common offset (arcmin) that can be a clock error. Without an observing site the
+    comet's place is the Earth's centre's, off by up to its parallax: 8.8" over its distance in au."""
+    delta = row.get("delta")
+    parallax = 8.794 / delta if geocentric and delta else 0.0
+    return (CLOCK_FLOOR_ARCSEC + 1.5 * parallax) / 60
+
+
 def _comet_track(library, order, ref, rep, session, settings, t0, tmin):
     """The comet's position at each frame's time (Horizons)."""
     # the comet's position at each frame's time (Horizons)
     from .skygeom import site_and_clock
     site, _ = site_and_clock(settings, ref, rep, quiet=True)
     es = settings["ephemeris"]
-    rows, target = None, "the comet"
+    rows, target, geocentric = None, "the comet", False
     clock = dt.timedelta(seconds=float(settings["site"]["clock_offset_s"] or 0))
 
     def utc(p):
@@ -90,10 +117,10 @@ def _comet_track(library, order, ref, rep, session, settings, t0, tmin):
                 if library else None
             q = _ephem.query(des, utc(order[0]), utc(order[-1]), site, es["step_min"], es["timeout_s"], cache)
             if q["ok"]:
-                rows, target = q["rows"], q["target"]
+                rows, target, geocentric = q["rows"], q["target"], q.get("center") == "geocentric"
         except Exception:  # noqa: BLE001 - time zone not understood etc.: no position check
             rows = None
-    return rows, target, utc
+    return rows, target, utc, geocentric
 
 
 def _first_hint(out, rows, utc, ref: str, ps: dict):
@@ -155,7 +182,8 @@ def _solve_frames(cal_dir, exe, frames, meta, out, out_d, ps, ref, rep, rows, ut
     return lum_cache
 
 
-def _check_comet_position(lim, out_d, ps, ref, remeasure, res, rows, shape_half, target, utc):
+def _check_comet_position(lim, out_d, ps, ref, remeasure, res, rows, shape_half, target, utc, geocentric=False,
+                          clock_set: float = 0.0):
     """Check 1: is the comet where Horizons puts it?"""
     # 1. the comet where Horizons puts it?
     if rows is not None:
@@ -166,15 +194,16 @@ def _check_comet_position(lim, out_d, ps, ref, remeasure, res, rows, shape_half,
             ra, dec = w.pix2world([mx, my])[0]
             off[p] = _sky_offset(ra, dec, r)
             pred[p] = r
-        mo = _ephem.motion(pred[ref] if ref in pred else next(iter(pred.values())))
+        r0 = pred[ref] if ref in pred else next(iter(pred.values()))
+        mo = _ephem.motion(r0)
         shift, minutes = consensus(off, mo["pa_deg"], mo["speed_arcsec_min"] / 60, lim,
-                                   float(ps.get("max_clock_error_h", 14)))
+                                   float(ps.get("max_clock_error_h", 14)), _clock_floor(r0, geocentric))
         if minutes is not None:
             out_d["clock_offset_min"] = minutes
             out_d["notes"].append(
                 f"the comet sits {math.hypot(*shift):.1f}' along its path from where Horizons puts it at the camera's "
-                f"times: the camera clock looks {abs(minutes):.0f} min {'slow' if minutes > 0 else 'fast'} "
-                f"(set site.clock_offset_s to {minutes * 60:+.0f}, or check site.timezone)")
+                f"times: the camera clock looks {clock_words(minutes)} "
+                f"(set site.clock_offset_s to {clock_set + minutes * 60:+.0f}, or check site.timezone)")
         for p, o in off.items():
             _check_frame(out_d, p, o, shift, pred[p], lim, shape_half, remeasure, target)
 
@@ -254,7 +283,7 @@ def sky_checks(settings: dict, session, res: dict, meta: dict, order: list[str],
     frames = order if mode == "all" else pick_frames(order, ref, set(star_m), int(ps.get("sample_frames", 6)))
     lim = float(ps.get("max_offset_arcmin", 3))
 
-    rows, target, utc = _comet_track(library, order, ref, rep, session, settings, t0, tmin)
+    rows, target, utc, geocentric = _comet_track(library, order, ref, rep, session, settings, t0, tmin)
 
     lum_cache = _solve_frames(cal_dir, exe, frames, meta, out, out_d, ps, ref, rep, rows, utc)
     out_d["status"] = f"{out_d['solved']} of {out_d['tried']} frames solved"
@@ -266,7 +295,8 @@ def sky_checks(settings: dict, session, res: dict, meta: dict, order: list[str],
         return out_d
     wref = out_d["wcs"].get(ref)
 
-    _check_comet_position(lim, out_d, ps, ref, remeasure, res, rows, shape_half, target, utc)
+    _check_comet_position(lim, out_d, ps, ref, remeasure, res, rows, shape_half, target, utc, geocentric,
+                          float(settings["site"]["clock_offset_s"] or 0))
 
     _check_alignment(out_d, ps, ref, shape_half, star_m, wref)
     return out_d
