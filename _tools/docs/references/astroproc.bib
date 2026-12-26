@@ -86,6 +86,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{astrocore-calib_library-_folder_kinds,
+  text = {Code: [`astrocore/calib_library.py, _folder_kinds`](pin:astrocore/calib_library.py#_folder_kinds). Test: [`astrocore/tests/test_readers.py, test_darks_and_flats_in_one_folder`](pin:astrocore/tests/test_readers.py#test_darks_and_flats_in_one_folder).},
+  commit = {c77f2268bd2231d04c92736623f3407bf42a2bdb},
+}
+
 @misc{astrocore-calibrate-combine,
   text = {Code: [`astrocore/calibrate.py, combine`](pin:astrocore/calibrate.py#combine).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -744,6 +749,11 @@
 @misc{astrocore-readers-install,
   text = {Code: [`astrocore/readers.py, install`](pin:astrocore/readers.py#install). Test: [`astrocore/tests/test_readers.py`](pin:astrocore/tests/test_readers.py).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{astrocore-ready-made,
+  text = {Code: [`astrocore/readers.py, master_info`](pin:astrocore/readers.py#master_info) and [`astrocore/calib_library.py, why_not`](pin:astrocore/calib_library.py#why_not). Tests: [`astrocore/tests/test_ready_made_masters.py`](pin:astrocore/tests/test_ready_made_masters.py).},
+  commit = {667173659ae6a53e447975a5ca98e09dd1f45bfd},
 }
 
 @misc{astrocore-reference-frame,
@@ -1641,9 +1651,19 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{cometproc-comet-more_candidates,
+  text = {Code: [`cometproc/comet.py, detect`](pin:cometproc/comet.py#detect). Tests: [`cometproc/tests/test_units.py, test_a_comet_is_found_among_many_brighter_stars`](pin:cometproc/tests/test_units.py#test_a_comet_is_found_among_many_brighter_stars) and [`test_many_bright_stars_without_a_comet_stay_star_like`](pin:cometproc/tests/test_units.py#test_many_bright_stars_without_a_comet_stay_star_like).},
+  commit = {2e66d7d26f4f2d6d5ba0eb02d465fb132066f41a},
+}
+
 @misc{cometproc-comet-profile_slope,
   text = {Code: [`cometproc/comet.py, profile_slope`](pin:cometproc/comet.py#profile_slope) and [`the setting`](<pin:cometproc/config.py#'"star_slope": -2.2,               # an object whose'>).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{cometproc-comet-saturated_core,
+  text = {Code: [`cometproc/comet.py, saturated_core`](pin:cometproc/comet.py#saturated_core). Tests: [`cometproc/tests/test_units.py, test_a_saturated_star_in_the_coma_is_not_its_core`](pin:cometproc/tests/test_units.py#test_a_saturated_star_in_the_coma_is_not_its_core) and [`test_the_comets_own_saturated_core_is_measured`](pin:cometproc/tests/test_units.py#test_the_comets_own_saturated_core_is_measured).},
+  commit = {4e721a792c1bdd054b39e66c70fe25c114cd6e59},
 }
 
 @misc{cometproc-config,
@@ -1659,6 +1679,11 @@
 @misc{cometproc-finish-run_finish,
   text = {Code: [`cometproc/finish.py, run_finish`](pin:cometproc/finish.py#run_finish).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{cometproc-finish-seen_share,
+  text = {Code: [`cometproc/finish.py, _seen_share`](pin:cometproc/finish.py#_seen_share). Test: [`cometproc/tests/test_finish_stars.py, test_saturated_stars_are_kept_in_the_composite`](pin:cometproc/tests/test_finish_stars.py#test_saturated_stars_are_kept_in_the_composite).},
+  commit = {61c9e8ddaf3872c942bdab1b41bafa646f22eb36},
 }
 
 @misc{cometproc-finish-structure_images,
@@ -1706,6 +1731,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{cometproc-register-field_shifts,
+  text = {Code: [`cometproc/register.py, _field_shifts`](pin:cometproc/register.py#_field_shifts) and [`_on_the_sensor`](pin:cometproc/register.py#_on_the_sensor). Tests: [`cometproc/tests/test_night.py, test_a_guided_night_keeps_its_stars`](pin:cometproc/tests/test_night.py#test_a_guided_night_keeps_its_stars) and [`cometproc/tests/test_units.py, test_remove_fixed_pattern_even_when_it_outnumbers_moving_stars`](pin:cometproc/tests/test_units.py#test_remove_fixed_pattern_even_when_it_outnumbers_moving_stars).},
+  commit = {5f7cace6ecdc88845b39bde4d058b4f3eb893823},
+}
+
 @misc{cometproc-register-fit_track,
   text = {Code: [`cometproc/register.py, fit_track`](pin:cometproc/register.py#fit_track).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1731,6 +1761,11 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{cometproc-science-m1,
+  text = {Code: [`cometproc/science.py, _m1_estimate`](pin:cometproc/science.py#_m1_estimate) and [`cometproc/finish.py, _chart_lines`](pin:cometproc/finish.py#_chart_lines). Test: [`cometproc/tests/test_chart_magnitude.py`](pin:cometproc/tests/test_chart_magnitude.py).},
+  commit = {970acad77428f10bbe4cc66f292a0a9244921b19},
+}
+
 @misc{cometproc-science-tail_model,
   text = {Code: [`cometproc/science.py, tail_model`](pin:cometproc/science.py#tail_model).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1751,6 +1786,16 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{cometproc-skycheck-small_clock,
+  text = {Code: [`cometproc/skycheck.py, _agreed`](pin:cometproc/skycheck.py#_agreed) and [`_clock_floor`](pin:cometproc/skycheck.py#_clock_floor). Tests: [`cometproc/tests/test_skycheck.py, test_clock_errors_of_a_slow_comet`](pin:cometproc/tests/test_skycheck.py#test_clock_errors_of_a_slow_comet) and [`test_small_offsets_that_are_not_the_clock`](pin:cometproc/tests/test_skycheck.py#test_small_offsets_that_are_not_the_clock).},
+  commit = {c66c957ebddea9160543f21822a5724ba51e41c5},
+}
+
+@misc{cometproc-skygeom-fits_zone,
+  text = {Code: [`cometproc/skygeom.py, fits_zone`](pin:cometproc/skygeom.py#fits_zone). Test: [`cometproc/tests/test_skygeom.py, test_the_header_says_the_clocks_zone`](pin:cometproc/tests/test_skygeom.py#test_the_header_says_the_clocks_zone).},
+  commit = {6bb69917c877b87b022292b30a34abe0899413a2},
+}
+
 @misc{cometproc-skygeom-site_and_clock,
   text = {Code: [`cometproc/skygeom.py, site_and_clock`](pin:cometproc/skygeom.py#site_and_clock).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
@@ -1761,9 +1806,24 @@
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
 }
 
+@misc{cometproc-skymodel,
+  text = {Code: [`cometproc/skymodel.py`](pin:cometproc/skymodel.py). Tests: [`cometproc/tests/test_skymodel.py, test_the_gradient_goes_and_the_tails_stay`](pin:cometproc/tests/test_skymodel.py#test_the_gradient_goes_and_the_tails_stay) and [`test_a_coma_that_is_not_quite_one_over_r`](pin:cometproc/tests/test_skymodel.py#test_a_coma_that_is_not_quite_one_over_r).},
+  commit = {92eddc648921311bf39e205d518672ce2cf22e6b},
+}
+
 @misc{cometproc-stack,
   text = {Code: [`cometproc/stack.py`](<pin:cometproc/stack.py#'"""Stage 4: two stacks of the same frames, one aligned on'+31>).},
   commit = {86a9a1a4b3668ff88a85722cc7aef3d86c7d180f},
+}
+
+@misc{cometproc-stack-star_mask,
+  text = {Code: [`cometproc/stack.py, star_mask`](pin:cometproc/stack.py#star_mask) and [`_stars_within`](pin:cometproc/stack.py#_stars_within). Tests: [`cometproc/tests/test_star_mask.py, test_stars_inside_a_bright_coma_are_masked`](pin:cometproc/tests/test_star_mask.py#test_stars_inside_a_bright_coma_are_masked), [`test_a_coma_without_stars_leaves_no_mask`](pin:cometproc/tests/test_star_mask.py#test_a_coma_without_stars_leaves_no_mask) and [`test_a_very_bright_star_is_masked_with_its_glow`](pin:cometproc/tests/test_star_mask.py#test_a_very_bright_star_is_masked_with_its_glow).},
+  commit = {607a615347e7690d272bf526206ee51860380a82},
+}
+
+@misc{cometproc-stack-star_stack,
+  text = {Code: [`cometproc/stack.py, _star_stack`](pin:cometproc/stack.py#_star_stack). Test: [`cometproc/tests/test_star_stack.py, test_a_frame_without_a_star_alignment_is_used_for_the_comet_only`](pin:cometproc/tests/test_star_stack.py#test_a_frame_without_a_star_alignment_is_used_for_the_comet_only)},
+  commit = {961bd12b0ddbf4f609ff86650761441f5dc4c522},
 }
 
 @misc{cometproc-synthetic_check,
