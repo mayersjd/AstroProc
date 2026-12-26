@@ -158,9 +158,13 @@ DEFAULTS: dict = {
     "finish": {
         "crop": "auto",               # "auto" = largest rectangle around the comet with data everywhere, "none"
         "crop_min_depth": 0.5,        # ... where at least this fraction of the frames contributed
-        "background_degree": 2,       # sky model polynomial degree (1 plane .. 4)
+        "sky_model": "comet",         # "comet": a gradient told from the tail by the directions a tail can have (JPL
+                                      # Horizons), and from the coma by its shape, which are fitted together;
+                                      # "darkest": through the darkest cells only (also used without those directions)
+        "background_degree": 2,       # sky model polynomial degree (1 plane .. 4); one more with sky_model "comet"
         "background_cells": 32,
-        "coma_exclude_scale": 3.0,    # the sky model ignores this x the coma radius around the comet
+        "coma_exclude_scale": 3.0,    # the sky model ignores this x the coma radius around the comet (two thirds of it
+                                      # with sky_model "comet")
         "colour": "matrix",           # "matrix" (camera colour matrix + star balance) or "none"
         "star_white_balance": True,   # make the average star white (also removes a filter's tint)
         "denoise": 1.0,               # luminance noise reduction (0 = off)
@@ -233,6 +237,7 @@ CHOICES = {
     "stack.trails": ["mask", "report", "off"],
     "locate.align_on": ["nucleus", "track"],
     "finish.crop": ["auto", "none"],
+    "finish.sky_model": ["comet", "darkest"],
     "finish.colour": ["matrix", "none"],
 }
 
