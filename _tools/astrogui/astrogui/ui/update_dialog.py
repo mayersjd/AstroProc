@@ -80,7 +80,7 @@ class UpdateDialog(QDialog):
         set_applies(self.update_btn, False, "Still looking for a new version.")
         self.looked.connect(self._show)
         self.progressed.connect(self._progress)
-        self.said.connect(self.step.setText)
+        self.said.connect(self._say)
         self.prepared.connect(self._ready)
         threading.Thread(target=lambda: self.looked.emit(self._look(), self._ask()), daemon=True).start()
 
@@ -115,6 +115,13 @@ class UpdateDialog(QDialog):
         """As tall as its text needs at this width: a dialog doesn't grow by itself for text that wraps."""
         self.layout().activate()
         self.resize(self.width(), max(self.layout().totalHeightForWidth(self.width()), self.layout().totalMinimumSize().height()))
+
+    def _say(self, text: str) -> None:
+        """The line under the bar; the dialog grows when it needs more room for it."""
+        self.step.setText(text)
+        self.layout().activate()
+        if self.height() < self.layout().totalHeightForWidth(self.width()):
+            self._fit()
 
     def _by_hand(self, version: str) -> None:
         self.head.setText(f"AstroProc {version} is out, and this copy can't update itself")
@@ -178,7 +185,7 @@ class UpdateDialog(QDialog):
     # ---------------------------------------------------------------- doing it
     def _update(self) -> None:
         if self._grey_when_busy():
-            self.step.setText(BUSY)
+            self._say(BUSY)
             return
         if self.copy.kind == U.CLONE:
             self.accept()
@@ -210,21 +217,20 @@ class UpdateDialog(QDialog):
     def _progress(self, n: int, of: int) -> None:
         self.bar.setRange(0, 1000)
         self.bar.setValue(int(1000 * n / max(of, 1)))
-        self.step.setText(f"Downloading… {n / 1e6:.0f} of {of / 1e6:.0f} MB")
+        self._say(f"Downloading… {n / 1e6:.0f} of {of / 1e6:.0f} MB")
         if n >= of:
             self.bar.setRange(0, 0)
 
     def _ready(self, state: dict | None, why: str) -> None:
         self._work(False)
         if state is None:
-            self.step.setText(why)
-            self._fit()
+            self._say(why)
             return
         self._finish_or_later(state["to"])
 
     def _go_back(self) -> None:
         if self._grey_when_busy():
-            self.step.setText(BUSY)
+            self._say(BUSY)
             return
         old = R.can_go_back(self.tools_dir)
         if not ask_choice(self, "Update AstroProc", f"Put AstroProc {old} back in place of {self.copy.version}?\n\nYour gear, "
@@ -234,7 +240,7 @@ class UpdateDialog(QDialog):
         try:
             state = R.go_back(self.tools_dir)
         except (R.UpdateError, OSError) as e:
-            self.step.setText(str(e))
+            self._say(str(e))
             return
         self._finish_or_later(state["to"])
 
@@ -242,7 +248,7 @@ class UpdateDialog(QDialog):
         """The last step needs AstroProc closed: now, or when it starts next."""
         self.head.setText(f"AstroProc {version} is ready")
         self.text.setText("AstroProc has to close for the last step. It starts again by itself, in about a minute.")
-        self.step.setText("")
+        self._say("")
         self.back_btn.hide()
         set_applies(self.update_btn, True)
         self.update_btn.setText("Restart now")
@@ -254,7 +260,7 @@ class UpdateDialog(QDialog):
 
     def _restart_now(self) -> None:
         if self._grey_when_busy():
-            self.step.setText(BUSY)
+            self._say(BUSY)
             return
         self.accept()
         self.restart()
@@ -262,6 +268,6 @@ class UpdateDialog(QDialog):
     def reject(self) -> None:
         if self._working:                   # Cancel, Esc and the window's X: stop, and stay to say so
             self._stop.set()
-            self.step.setText("Stopping…")
+            self._say("Stopping…")
             return
         super().reject()
