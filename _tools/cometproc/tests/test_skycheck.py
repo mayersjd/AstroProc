@@ -148,6 +148,43 @@ def test_clock_error_is_not_a_wrong_object(world):
     assert any("clock_offset_s to +1800" in n for n in out["notes"])
 
 
+def test_a_small_clock_error_is_reported(world):
+    """5 minutes are 1' here: within the 3' at which the object still passes for the comet (#1384)."""
+    out = world["run"](world["res_at"](minutes_late=5.0), world["star_m"]())
+    assert not out["drop"] and out["clock_offset_min"] == pytest.approx(5.0, abs=0.1)
+    assert any("5.0 min slow" in n and "clock_offset_s to +300" in n for n in out["notes"])
+
+
+def _offsets(along, cross=0.0, scatter=0.5, n=7):
+    """Frames' offsets in arcmin (from arcsec), along and across a path towards PA 90 (east)."""
+    rng = np.random.default_rng(4)
+    return {str(i): (np.array([along, cross]) + rng.normal(0, scatter, 2)) / 60 for i in range(n)}
+
+
+@pytest.mark.parametrize("minutes", [10, 60, -60])
+def test_clock_errors_of_a_slow_comet(minutes):
+    shift, found = skycheck.consensus(_offsets(2.7 * minutes), 90.0, 2.7 / 60, 3.0, 14)
+    assert found == pytest.approx(minutes, abs=0.5) and shift[0] == pytest.approx(2.7 * minutes / 60, abs=0.02)
+
+
+@pytest.mark.parametrize(("offsets", "why"), [
+    (_offsets(2.0), "as small as the plate solve's error"),
+    (_offsets(30.0, cross=20.0), "not along the path"),
+    (_offsets(30.0, scatter=15.0), "the frames don't agree"),
+    (_offsets(60.0, n=2), "two frames can't show their scatter")])
+def test_small_offsets_that_are_not_the_clock(offsets, why):
+    assert skycheck.consensus(offsets, 90.0, 2.7 / 60, 3.0, 14)[1] is None, why
+
+
+def test_a_comet_near_the_earth_without_a_site():
+    """From the Earth's centre, a comet at 0.2 au can sit 44" away from its place seen from the ground."""
+    row = {"delta": 0.2}
+    assert skycheck._clock_floor(row, False) * 60 == pytest.approx(15)
+    floor = skycheck._clock_floor(row, True)
+    assert skycheck.consensus(_offsets(44.0), 90.0, 2.7 / 60, 3.0, 14, floor)[1] is None
+    assert skycheck.consensus(_offsets(162.0), 90.0, 2.7 / 60, 3.0, 14, floor)[1] == pytest.approx(60, abs=0.5)
+
+
 def test_bright_star_framed_by_mistake(world):
     # every frame shows an object 1.5 deg from the comet, across its path: nothing to do with the clock
     f = world["frames"]

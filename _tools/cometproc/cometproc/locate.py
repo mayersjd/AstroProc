@@ -157,7 +157,8 @@ def run_locate(out: Path, cal_dir: Path, settings: dict, reporter, session=None,
     # 6. scale and orientation
     ref = al.ref
     sky = sky_geometry(settings, session, meta, ref, n.tmin, n.t0, motion, n.good, out, library, rep,
-                       cal_dir=cal_dir, comet_xy=2 * n.nuc[ref] + 0.5, pre_solve=sky_pre)
+                       cal_dir=cal_dir, comet_xy=2 * n.nuc[ref] + 0.5, pre_solve=sky_pre,
+                       clock_min=sc["clock_offset_min"] if sc else None)
     if sc is not None and sc["tried"]:
         sky["sky_checks"] = {"status": sc["status"], "dropped": len(sc["drop"]), "remeasured": len(sc["remeasured"]),
                              "aligned_on_sky": len(sc["sky_m"]), "clock_offset_min": sc["clock_offset_min"]}
