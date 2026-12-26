@@ -181,7 +181,7 @@ class AppSettingsDialog(QDialog):
         self.updates = QCheckBox("Look for a new version of AstroProc once a day")
         self.updates.setChecked(bool(updates))
         self.updates.setToolTip("AstroProc asks GitHub for its newest release. When one is out, a line at the "
-                                "bottom of the window says so, with what's new and how to update.")
+                                "bottom of the window says so, with what's new and a button to update.")
         f5.addWidget(self.updates)
         f5.addWidget(muted("One request to GitHub a day, which sees the address it comes from. Nothing about "
                            "this computer or your photos is sent."))

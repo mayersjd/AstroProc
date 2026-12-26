@@ -441,9 +441,8 @@ check(not w.update_line.isHidden() and later in w.update_line.text() and "Skip t
       f"a newer release found: a quiet line says so ({later})")
 n = len(ui_common.OPENED)
 w._update_link("new")
-w._update_link("how")
-check(ui_common.OPENED[n:] == ["https://github.com/mayersjd/AstroProc/releases/tag/v" + later, updatecheck.INSTALL],
-      "What's new opens the release's page, How to update INSTALL.md")
+check(ui_common.OPENED[n:] == ["https://github.com/mayersjd/AstroProc/releases/tag/v" + later] and "Update…" in w.update_line.text(),
+      "What's new opens the release's page; Update… is beside it (updatedialog_check.py)")
 w._update_link("skip")
 check(w.update_line.isHidden() and w.app_settings.get(updatecheck.SKIP_KEY) == later, "Skip this version hides it")
 w.app_settings.set(updatecheck.SKIP_KEY, "")

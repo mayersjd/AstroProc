@@ -36,7 +36,7 @@ in the section named.
    night (#309, *cometproc*), H-alpha and Ca-K (#36, *solarproc*), and other cameras' raw files (#34,
    *eclipseproc*).
 
-**1.7.0** comes after 1.6.0: an update button (#1280, *AstroProc*), truer colours and a filter preview, a better
+**1.7.0** comes after 1.6.0: truer colours and a filter preview, a better
 sample library, and the groundwork for 2.0.0. Its items are in the
 [1.7.0 milestone](https://github.com/mayersjd/AstroProc/milestone/3).
 
@@ -340,7 +340,6 @@ captures only so far.
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
 - **Check setup names the star database** (#1303) that ASTAP needs for your gear's fields, and says how to get it.
-- **an update button** (#1280) that updates a clone or a download, keeps your own files, and can go back.
 - **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for
   astrophotography, for every tool's results. The first version is for deep-sky and comets: tone and colour
   sliders over a half-size preview, made from the picture just before the stretch and not from a reduced stack,

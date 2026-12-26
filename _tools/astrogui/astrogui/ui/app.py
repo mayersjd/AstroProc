@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import sys
 import traceback
+from pathlib import Path
 
 from ..core.paths import IS_WINDOWS, app_dir, is_frozen
 
@@ -42,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Astrophotography.AstroProc")
         except (AttributeError, OSError):
             pass
+    if finish_waiting_update():
+        return 0
     try:
         from PySide6.QtCore import QTimer
         from PySide6.QtWidgets import QApplication, QMessageBox
@@ -94,15 +97,51 @@ def main(argv: list[str] | None = None) -> int:
     from .main_window import MainWindow
     win = MainWindow()
     win.show()
+    QTimer.singleShot(0, win.show_update_result)
     QTimer.singleShot(0, win.ensure_library)     # the first start asks for the photo library
     win.request_tour_on_start()                  # then the tour, the first time (and after it gains steps)
     return app.exec()
 
 
+def start_detached(argv: list[str], cwd: str | None = None, creationflags: int = 0) -> None:
+    """Start a program that goes on when this one ends. creationflags: Windows', for a console window of its own."""
+    import subprocess
+
+    from ..core.releaseupdate import fresh_env
+    if IS_WINDOWS:
+        kw = {"creationflags": creationflags or 0x00000008 | 0x00000200}        # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    else:
+        kw = {"start_new_session": True}
+    if not creationflags:
+        kw.update(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.Popen(argv, cwd=cwd, env=fresh_env(), **kw)
+
+
+def finish_waiting_update() -> bool:
+    """An update that was got ready and left for the next start (#1280): this start hands over to it. True when it did;
+    a problem with it never keeps AstroProc from starting."""
+    if not is_frozen():
+        return False
+    from ..core import releaseupdate, updating
+    from ..core.paths import default_tools_dir
+    from ..core.state import AppSettings
+    try:
+        tools = Path(AppSettings().get("tools_dir") or default_tools_dir())
+        phase = releaseupdate.at_start(tools).get("phase")
+        if phase == releaseupdate.BUSY:                 # opened once more meanwhile: AstroProc opens when that is done
+            return True
+        if phase != releaseupdate.READY:
+            return False
+        argv, cwd = releaseupdate.finish_command(tools, updating.our_pids(True))
+        start_detached(argv, cwd=str(cwd))
+        return True
+    except Exception:   # noqa: BLE001
+        return False
+
+
 def restart_command() -> tuple[str, list[str], str]:
     """How to start AstroProc again (program, arguments, working folder): the exe itself, or this Python
     with astrogui_main.py, as the launcher and setup start it."""
-    from pathlib import Path
     if is_frozen():
         return sys.executable, [], str(Path(sys.executable).parent)
     gui = Path(__file__).resolve().parents[2]          # the folder holding astrogui_main.py

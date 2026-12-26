@@ -5,8 +5,8 @@
 
 It unpacks the file twice over: once as the copy in use, made to look older, with somebody's own files in it, and once as
 what AstroProc's update fetches (from the disk here, not from GitHub). The old window is open while the update waits for
-it. Then it checks the new version and goes back. `release.yml` runs this on each system before a release is drafted. Runs
-on the system that the file is for; exit code 0 when all went well.
+it. Then it checks the new version and goes back, at the next start, with AstroProc opened twice. `release.yml` runs
+this on each system before a release is drafted. Runs on the system that the file is for; exit code 0 when all went well.
 """
 from __future__ import annotations
 
@@ -80,17 +80,45 @@ def says(top: Path, system: str) -> str:
     return next(ln for ln in text.splitlines() if ln.startswith("title:")).split()[-1]
 
 
-def step(top: Path, system: str, want: str) -> None:
-    """Finish what is ready, with the window that runs now open for the first seconds, and look at the result."""
-    window = subprocess.Popen([str(R.program_inside(top, system))], cwd=top, env=R.fresh_env(), start_new_session=os.name != "nt")
+def open_window(top: Path, system: str) -> subprocess.Popen:
+    return subprocess.Popen([str(R.program_inside(top, system))], cwd=top, env=R.fresh_env(), start_new_session=os.name != "nt")
+
+
+def restart_now(top: Path, window: subprocess.Popen) -> None:
+    """The new program finishes what is ready, while the window that runs now is open for its first seconds."""
     argv, cwd = R.finish_command(top / "_tools", [window.pid])
     close_later(window, 8)
     t = time.monotonic()
     r = subprocess.run(argv, cwd=cwd, env=R.fresh_env(), timeout=300, capture_output=True, text=True, errors="replace")
+    print(f"  finished in {time.monotonic() - t:.0f} s: exit code {r.returncode}", flush=True)
+    if r.returncode:
+        raise SystemExit(f"FAILED: {R.read_state(top / '_tools')}\n{r.stdout}{r.stderr}")
+
+
+def at_the_next_start(top: Path, system: str) -> None:
+    """AstroProc is opened, and a moment later once more: it hands over to the new program and closes itself."""
+    t, first = time.monotonic(), open_window(top, system)
+    time.sleep(1)
+    second = open_window(top, system)
+    while R.read_state(top / "_tools").get("phase") in (R.READY, R.SWAPPING) and time.monotonic() - t < 180:
+        first.poll(), second.poll()                      # (else one that has ended stays listed as running, off Windows)
+        time.sleep(0.5)
+    print(f"  finished in {time.monotonic() - t:.0f} s", flush=True)
+    while (R.work_dir(top / "_tools") / R.AT_IT).exists() and time.monotonic() - t < 200:
+        time.sleep(0.5)
+    for w in (first, second):                            # (the second may have come too late, and be the old version's window)
+        close_later(w, 5)
+    for w in (first, second):
+        w.wait()
+
+
+def look_at(top: Path, system: str, want: str) -> None:
     state = R.read_state(top / "_tools")
-    print(f"  finished in {time.monotonic() - t:.0f} s: exit code {r.returncode}, {state}", flush=True)
-    if r.returncode or state.get("phase") != R.DONE:
-        raise SystemExit(f"FAILED: {r.stdout}{r.stderr}")
+    print(f"  {state}", flush=True)
+    if state.get("changed"):
+        raise SystemExit(f"FAILED: files that nobody changed are called changed: {state['changed'][:5]}")
+    if state.get("phase") != R.DONE:
+        raise SystemExit("FAILED: it isn't done")
     if (now := says(top, system)) != want:
         raise SystemExit(f"FAILED: the window says {now}, not {want}")
     if any((top / rel).read_text(encoding="utf-8") != text for rel, text in MINE.items()):
@@ -117,13 +145,16 @@ def main(argv=None) -> int:
             raise SystemExit(f"FAILED: {copy.why}")
         print(f"The update from {copy.version} to {version}", flush=True)
         asset = R.Asset(version, a.file.name, "https://github.com/", a.file.stat().st_size, U.sha256(a.file))
+        window = open_window(top, a.system)
         R.prepare(copy, asset, opener=FromDisk(a.file), say=lambda s: print(f"  {s}", flush=True))
-        step(top, a.system, version)
+        restart_now(top, window)
+        look_at(top, a.system, version)
         if (top / "_tools" / "gone.txt").exists() or not (top / "LICENSE").exists():
             raise SystemExit("FAILED: the files aren't the new version's")
-        print("Going back", flush=True)
+        print("Going back, at the next start", flush=True)
         R.go_back(top / "_tools")
-        step(top, a.system, OLD)
+        at_the_next_start(top, a.system)
+        look_at(top, a.system, OLD)
         if not (top / "_tools" / "gone.txt").exists() or (top / "LICENSE").exists():
             raise SystemExit("FAILED: the files aren't the old version's")
     print("The update and the way back work.")

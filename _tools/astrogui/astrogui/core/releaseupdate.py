@@ -54,6 +54,8 @@ FINISH = "--finish-update"              # the new program's option for step 3
 SELFTEST_TIMEOUT_S = 180
 _JUNCTION = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
 READ_TIMEOUT_S = 30.0
+BUSY = "busy"           # never written: what a start sees while another process puts an update in place
+TRY_S = 20              # a new version that a start handed over to has begun by then
 AT_IT = "at-it"         # in the update's folder: the process that puts it in place now
 AT_IT_S = 300           # after so long it isn't at it any more, whatever its number belongs to now
 
@@ -493,6 +495,24 @@ def recover(tools_dir: Path) -> dict:
         return _write(tools, {"phase": DONE, "from": state["from"], "to": state["to"], "system": system,
                               "changed": changed, "set_up": locks})
     return undo(tools, "The update was cut short, so the version from before was put back. You can try again.")
+
+
+def at_start(tools_dir: Path) -> dict:
+    """What a start has to do about an update, before the window opens: put a cut-short swap right, and say (phase READY)
+    that one waits to be finished. One that was tried and is still waiting didn't work: it isn't tried for ever.
+    Phase BUSY: another process is about to put it in place, or at it, and opens AstroProc when it is done."""
+    tools = Path(tools_dir)
+    if being_finished(tools):
+        return {"phase": BUSY}
+    state = recover(tools)
+    if state.get("phase") != READY:
+        return state
+    if tried := state.get("tried"):
+        if 0 <= time.time() - tried < TRY_S:                            # opened twice: the first one's is on its way
+            return {"phase": BUSY}
+        return _write(tools, {**state, "phase": FAILED, "why": "The new version didn't finish putting itself in place."})
+    _write(tools, {**state, "tried": time.time()})
+    return state
 
 
 def tidy(tools_dir: Path) -> dict:

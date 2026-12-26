@@ -26,11 +26,11 @@ have no `.venv`, it offers **Set up all tools**: one run in the queue that sets 
 once each time AstroProc starts; answer **Not now** to set tools up one by one later [[2](#ref-astrogui-main_window-offer_setup_all)].
 
 **The menu bar** has **File** (Add photos…, AstroProc settings…, Quit), **View** (Focus on the run),
-**Tools** (Check setup) and **Help** (User guide, Take the tour, About AstroProc). At its right end it names the photo library, shortened in the
+**Tools** (Check setup) and **Help** (User guide, Take the tour, Update AstroProc…, About AstroProc). At its right end it names the photo library, shortened in the
 middle when the window is narrow; hold the mouse over it for the whole library and tools paths.
 
-**After an update**, start AstroProc again: it reads the tools when it starts. How to update a download or
-the source is in [Installing AstroProc](../docs/INSTALL.md#updating-the-download).
+**After an update by hand**, start AstroProc again: it reads the tools when it starts. **Update AstroProc…** in the
+**Help** menu does the whole of it (see *New versions*). Updating a download or the source by hand is in [Installing AstroProc](../docs/INSTALL.md#updating-the-download).
 
 **Greyed out:** a control, setting or tab that makes no sense for what is selected is greyed, not
 hidden. Hold the mouse over it for the reason [[3](#ref-astrogui-grey_check)].
@@ -463,15 +463,33 @@ when either is set. **Open AstroProc's data folder** opens the folder containing
 
 Once a day, a few seconds after it starts, AstroProc asks GitHub for its newest published release (drafts and
 pre-releases don't count). When that is newer than the version in the title bar, a quiet line at the bottom of
-the window says so, with **What's new** (the release's page) and **How to update** (`INSTALL.md`).
+the window says so, with **What's new** (the release's page) and **Update…**.
 **Skip this version** hides it until the next one. A copy with later changes (1.5.0+dev) is compared as the
 release it builds on, so it isn't told to go back. With no internet, a proxy or any other problem, nothing is
 shown and the window doesn't wait; the next try is the next day.
 
-It is on from the start, and the first-run tour says so. It is the window's only request to the internet of
-its own: GitHub sees the address it comes from, and nothing about this computer, the library or the photos is
-sent. **AstroProc settings…** in the File menu, under **New versions**, turns it off. Updating is yours to do,
-as `INSTALL.md` says: AstroProc doesn't download or change anything itself [[38](#ref-astrogui-updatecheck)].
+It is on from the start, and the first-run tour says so. It is the only request to the internet that the window makes
+without a click: GitHub sees the address it comes from, and nothing about this computer, the library or the photos is
+sent. **AstroProc settings…** in the File menu, under **New versions**, turns it off [[38](#ref-astrogui-updatecheck)].
+
+**Update AstroProc…**, beside that line and in the **Help** menu, looks for a new version, says what an update of this copy
+would do, and does nothing before you press **Update**. It waits until no run is going or queued. What it does depends on
+the copy [[39](#ref-astrogui-updating)]:
+
+| Copy | What **Update** does |
+|---|---|
+| A git clone on `main` with nothing edited | `git pull --ff-only`, then setup, as a job in the queue. When the window changed too, its program is built again and AstroProc starts again: on Windows and macOS a terminal window does that with AstroProc closed |
+| A release's download, 1.7.0 or newer | Downloads the new one for this system from this repository's releases, checks its size and SHA-256 against what GitHub says, unpacks it beside this copy and tries whether it starts. Then AstroProc closes, the files change places, and it starts again |
+| Any other copy | Says why it can't, and what to do |
+
+For a download, only the files that came with the release are replaced or taken away: a list in the download
+(`_tools/release.json`) names them. Your gear, sites, presets, settings, photos, results and the tools' environments
+stay where they are, and so does any file that isn't on the list. A file of the release that you changed is kept in
+`_tools/_update/old` and named afterwards. When something goes wrong, or the computer goes off in the middle, the version
+from before is put back [[40](#ref-astrogui-releaseupdate)].
+
+The version from before is kept in `_tools/_update/old`. **Go back to 1.7.0…** in the same window swaps the two again. The
+next update replaces it. To free the space, delete the `_update` folder while AstroProc is closed.
 
 The title bar shows the version of the whole suite. A release is a plain number, such as 1.5.0. A copy with
 later changes, from `git pull`, says 1.5.0+dev.
@@ -538,3 +556,5 @@ that has the keyboard focus; a click doesn't. The full list is in the
 36. <a id="ref-repo-doctor-mirrors"></a>Services with the same addresses asked one after the other, and a host that answered ruling out firewall advice: code, [`_tools/doctor.py`, `check_online`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L682) and [`service_check`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L654); test, [`astrogui/tests/doctor_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/doctor_check.py#L219).
 37. <a id="ref-astrogui-common-ui_scales"></a>Code: [`astrogui/ui/common.py, UI_SCALES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/ui/common.py#L317). Test: [`astrogui/tests/polish_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/polish_check.py).
 38. <a id="ref-astrogui-updatecheck"></a>Code: [`astrogui/core/updatecheck.py, notice`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L84), [`shown`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L107) and [`ui/main_window.py, _check_for_update`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/ui/main_window.py#L805). Test: [`astrogui/tests/updatecheck_check.py`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/tests/updatecheck_check.py#L80), with a stand-in server, never GitHub.
+39. <a id="ref-astrogui-updating"></a>Code: [`astrogui/core/updating.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/astrogui/core/updating.py) and [`ui/update_dialog.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/astrogui/ui/update_dialog.py). Tests: [`astrogui/tests/updating_check.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/tests/updating_check.py) and [`updatedialog_check.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/tests/updatedialog_check.py).
+40. <a id="ref-astrogui-releaseupdate"></a>Code: [`astrogui/core/releaseupdate.py`](https://github.com/mayersjd/AstroProc/blob/6930b84c00ebbdf1e1f4e560c5345a3d5d8846b4/_tools/astrogui/astrogui/core/releaseupdate.py). Tests: [`astrogui/tests/releaseupdate_check.py`](https://github.com/mayersjd/AstroProc/blob/6930b84c00ebbdf1e1f4e560c5345a3d5d8846b4/_tools/astrogui/tests/releaseupdate_check.py), which cuts an update short after each of its steps, and [`dev/try_update.py`](https://github.com/mayersjd/AstroProc/blob/6930b84c00ebbdf1e1f4e560c5345a3d5d8846b4/_tools/dev/try_update.py), with the real programs on each system.
