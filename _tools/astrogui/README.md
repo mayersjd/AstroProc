@@ -474,7 +474,7 @@ sent. **AstroProc settings…** in the File menu, under **New versions**, turns 
 
 **Update AstroProc…**, beside that line and in the **Help** menu, looks for a new version, says what an update of this copy
 would do, and does nothing before you press **Update**. It waits until no run is going or queued. What it does depends on
-the copy [@astrogui-updating]:
+the copy [[39](#ref-astrogui-updating)]:
 
 | Copy | What **Update** does |
 |---|---|
@@ -486,7 +486,7 @@ For a download, only the files that came with the release are replaced or taken 
 (`_tools/release.json`) names them. Your gear, sites, presets, settings, photos, results and the tools' environments
 stay where they are, and so does any file that isn't on the list. A file of the release that you changed is kept in
 `_tools/_update/old` and named afterwards. When something goes wrong, or the computer goes off in the middle, the version
-from before is put back [@astrogui-releaseupdate].
+from before is put back [[40](#ref-astrogui-releaseupdate)].
 
 The version from before is kept in `_tools/_update/old`. **Go back to 1.7.0…** in the same window swaps the two again. The
 next update replaces it. To free the space, delete the `_update` folder while AstroProc is closed.
@@ -556,3 +556,5 @@ that has the keyboard focus; a click doesn't. The full list is in the
 36. <a id="ref-repo-doctor-mirrors"></a>Services with the same addresses asked one after the other, and a host that answered ruling out firewall advice: code, [`_tools/doctor.py`, `check_online`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L682) and [`service_check`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/doctor.py#L654); test, [`astrogui/tests/doctor_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/doctor_check.py#L219).
 37. <a id="ref-astrogui-common-ui_scales"></a>Code: [`astrogui/ui/common.py, UI_SCALES`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/astrogui/ui/common.py#L317). Test: [`astrogui/tests/polish_check.py`](https://github.com/mayersjd/AstroProc/blob/86a9a1a4b3668ff88a85722cc7aef3d86c7d180f/_tools/astrogui/tests/polish_check.py).
 38. <a id="ref-astrogui-updatecheck"></a>Code: [`astrogui/core/updatecheck.py, notice`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L84), [`shown`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/core/updatecheck.py#L107) and [`ui/main_window.py, _check_for_update`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/astrogui/ui/main_window.py#L805). Test: [`astrogui/tests/updatecheck_check.py`](https://github.com/mayersjd/AstroProc/blob/82409e4dfc2d61f809c595e19ce1cb74258c0baa/_tools/astrogui/tests/updatecheck_check.py#L80), with a stand-in server, never GitHub.
+39. <a id="ref-astrogui-updating"></a>Code: [`astrogui/core/updating.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/astrogui/core/updating.py) and [`ui/update_dialog.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/astrogui/ui/update_dialog.py). Tests: [`astrogui/tests/updating_check.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/tests/updating_check.py) and [`updatedialog_check.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/tests/updatedialog_check.py).
+40. <a id="ref-astrogui-releaseupdate"></a>Code: [`astrogui/core/releaseupdate.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/astrogui/core/releaseupdate.py). Tests: [`astrogui/tests/releaseupdate_check.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/astrogui/tests/releaseupdate_check.py), which cuts an update short after each of its steps, and [`dev/try_update.py`](https://github.com/mayersjd/AstroProc/blob/2c37cd95d91455608099600aee1843a3d4814931/_tools/dev/try_update.py), with the real programs on each system.
