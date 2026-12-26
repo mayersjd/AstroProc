@@ -111,7 +111,7 @@ A run has five **stages** [[13](#ref-cometproc-cli-2)]:
    whose only bright object is a star, from aiming at a bright star or losing the comet, is rejected. A
    file that can't be read, such as an empty file or a copy cut short, is left out, and the warning
    names it and why.
-2. **Calibrate** builds the master bias, dark and flat frames, as deep-sky processing does.
+2. **Calibrate** builds the master bias, dark and flat frames, or takes ready-made ones, as deep-sky processing does.
 3. **Locate** finds the comet and the stars in every frame, aligns every frame twice, on the stars and on
    the comet, and checks against JPL Horizons and the plate solve.
 4. **Stack** makes the star stack and the comet stack.
