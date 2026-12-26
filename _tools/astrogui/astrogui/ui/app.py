@@ -127,7 +127,10 @@ def finish_waiting_update() -> bool:
     from ..core.state import AppSettings
     try:
         tools = Path(AppSettings().get("tools_dir") or default_tools_dir())
-        if releaseupdate.at_start(tools).get("phase") != releaseupdate.READY:
+        phase = releaseupdate.at_start(tools).get("phase")
+        if phase == releaseupdate.BUSY:                 # opened once more meanwhile: AstroProc opens when that is done
+            return True
+        if phase != releaseupdate.READY:
             return False
         argv, cwd = releaseupdate.finish_command(tools, updating.our_pids(True))
         start_detached(argv, cwd=str(cwd))

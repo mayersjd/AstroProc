@@ -6,6 +6,7 @@ closing and going back, and what the start after it shows.
 Real Qt (offscreen); skipped when PySide6 isn't installed. No internet: GitHub's answer is made up.
 """
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -242,6 +243,16 @@ settings = gui_app.app_dir() / "settings.json"
 win.app_settings.set("tools_dir", str(tools))
 win.app_settings.save()
 check(settings.is_file() and gui_app.finish_waiting_update() is True and started and R.FINISH in started[0], "the next start hands over")
+check(gui_app.finish_waiting_update() is True and R.read_state(tools)["phase"] == R.READY and len(started) == 1,
+      "opened twice: the second start closes again, and leaves it to the first")
+at_it = R.work_dir(tools) / R.AT_IT
+other = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+at_it.write_text(str(other.pid), encoding="utf-8")
+state = R._write(tools, {**R.read_state(tools), "phase": R.SWAPPING, "aside": [], "place": []})
+check(gui_app.finish_waiting_update() is True and R.read_state(tools) == state and len(started) == 1,
+      "opened while the files are being swapped: it closes again, and puts nothing back")
+other.communicate(b"\n")
+R._write(tools, {"phase": R.READY, "from": "1.7.0", "to": "1.8.0", "system": SYSTEM, "tried": time.time() - 60})
 check(gui_app.finish_waiting_update() is False and R.read_state(tools)["phase"] == R.FAILED and len(started) == 1,
       "but not for ever: one that comes back unfinished is given up")
 
