@@ -4,6 +4,8 @@ rem gives every tool its own .venv, then starts AstroProc. Needs internet; nothi
 rem Run it again any time: tools that are ready are skipped. Options go to _tools\setup_all.py (e.g. --rebuild).
 rem It works from the AstroProc folder, the one above this Windows folder, wherever it is started from.
 setlocal
+rem started from PowerShell 7, its module path stops Windows PowerShell (uv's installer, the shortcut) loading its own modules
+set "PSModulePath="
 cd /d "%~dp0.."
 set "UVEXE="
 where uv >nul 2>nul && set "UVEXE=uv"
