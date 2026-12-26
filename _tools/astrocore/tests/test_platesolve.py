@@ -91,6 +91,28 @@ def test_solve_with_stand_in(tmp_path):
     assert args[args.index("-r") + 1] == "180"                  # blind without a position
 
 
+def test_a_dot_in_the_name_does_not_lose_the_solution(tmp_path):
+    """ASTAP drops everything after the last dot of its output name (#1380): a stand-in that does the same."""
+    cut = FAKE.format(ok=1).replace('o = a[a.index("-o") + 1]',
+                                    'import os.path\no = os.path.splitext(a[a.index("-o") + 1])[0]')
+    prog = make_program(tmp_path / "astap_cut", cut)
+    img = np.random.default_rng(1).normal(100, 5, (80, 100)).astype(np.float32)
+    names = ["2099-01-13_L_60.00s_0002", "2099-01-13_L_60.00s_0003"]
+    for name in names:
+        w, msg = ps.solve(prog, img, name, tmp_path / "w", scale_half=2.0)
+        assert msg == "solved" and w is not None
+    assert len(list((tmp_path / "w").glob("*.ini"))) == 2      # each frame keeps its own
+
+
+def test_the_working_picture_goes_after_a_failed_solve_too(tmp_path):
+    img = np.random.default_rng(1).normal(100, 5, (80, 100)).astype(np.float32)
+    w, _ = ps.solve(_fake(tmp_path, 0), img, "a", tmp_path / "w")
+    assert w is None
+    w, msg = ps.solve(str(tmp_path / "no_such_program"), img, "b", tmp_path / "w")
+    assert w is None and "could not be started" in msg
+    assert not list((tmp_path / "w").glob("*.fits"))
+
+
 def test_find_astap(tmp_path, monkeypatch):
     monkeypatch.setattr(ps, "CANDIDATES", [])
     monkeypatch.setattr(ps.shutil, "which", lambda n: None)
