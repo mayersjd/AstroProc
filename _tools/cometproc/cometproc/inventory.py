@@ -60,13 +60,12 @@ def measure_file(path_str: str, jpeg_pair: str, star_sigma: float, sat_level: fl
         sat = level >= black + sat_level * (meta["clip"] - black)
         r = _comet.detect(lum, sat=sat, rgb=rgb, star_slope=star_slope)
         if r.get("found"):
-            near = _comet.comet_mask(level.shape, r["x"], r["y"], r["r_coma"])
             hal = r.get("halo_rgb") or [float("nan")] * 3
             cm.update(found=True, x=2 * r["x"] + 0.5, y=2 * r["y"] + 0.5, snr=r["snr"], peak_snr=r["peak_snr"],
                       r_half=2 * r["r_half"], r_coma=2 * r["r_coma"], fwhm=2 * r["fwhm"], elong=r["elong"],
                       angle=r["angle"], flux=r["flux"], slope=r["slope"], star_like=r["star_like"],
                       halo_r_g=hal[0], halo_b_g=hal[2], candidates=len(r.get("candidates", [])),
-                      sat_px=int(np.count_nonzero(sat[near])))
+                      sat_px=_comet.saturated_core(sat, r["x"], r["y"], r["r_half"], r["r_coma"])[0])
     except Exception as e:  # noqa: BLE001
         fr.auto_class = fr.cls = "error"
         fr.add_note(f"raw read failed: {e}")
