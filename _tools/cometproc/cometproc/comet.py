@@ -47,6 +47,10 @@ TRAIL_ELONG, CROSS_MIN = 1.3, 0.3   # a small (reach < WEAK_REACH), elongated ca
                                     # trailed or with a tail (0.38 and up). Low, so that no comet is lost
 
 
+MORE_CANDIDATES = 20         # how many of the strongest objects are looked at when none of the first few
+                             # is a comet: in a rich field, bright stars outrank it (#1379)
+
+
 def _candidates(m: np.ndarray, region: np.ndarray, n: int, min_snr: float) -> list[tuple]:
     """Bright extended objects: local maxima of a difference of Gaussians at several scales,
     (snr, px, py, scale) at quarter resolution, strongest first, one per object."""
@@ -262,9 +266,10 @@ def detect(lum: np.ndarray, valid: np.ndarray | None = None, hint: tuple[float, 
            star_slope: float = STAR_SLOPE) -> dict:
     """Find the comet in a half-resolution brightness image.
 
-    Several bright extended objects are considered; each one's radial profile is measured
-    outside its core: a coma fades slowly (about 1/r), a bright star's glare fast. The
-    strongest comet-like one wins; if none is comet-like, the strongest one is returned with
+    The n_candidates strongest bright extended objects are considered; each one's radial profile
+    is measured outside its core: a coma fades slowly (about 1/r), a bright star's glare fast. The
+    strongest comet-like one wins. If none is comet-like, the next ones are looked at too, up to
+    MORE_CANDIDATES. If none of those is either, the strongest one is returned with
     star_like = True (the comet may not be in the frame at all).
 
     hint/search_r: look only within search_r (half-res px) of hint (x, y).
@@ -282,9 +287,22 @@ def detect(lum: np.ndarray, valid: np.ndarray | None = None, hint: tuple[float, 
     if valid is not None:
         mask = valid if mask is None else (mask & valid)
     measured = [r for r in (_judge(lum, c, valid, sat, mask, rgb, star_slope) for c in cands) if r is not None]
+    best = _best_candidate(measured) if measured else {"found": False, "snr": 0.0, "star_like": True}
+    if best["star_like"] and len(cands) >= n_candidates:
+        seen = {c[1:3] for c in cands}
+        for c in _candidates(m, region, MORE_CANDIDATES, 5.0):
+            r = None if c[1:3] in seen else _judge(lum, c, valid, sat, mask, rgb, star_slope)
+            # faint patches of sky are common this far down the list: only one that stands out clearly counts
+            if r is None or min(r["snr"], r["peak_snr"]) < WEAK_SNR:
+                continue
+            measured.append(r)
+            if not r["star_like"]:
+                best = _best_candidate(measured)
+                if not best["star_like"]:
+                    break
     if not measured:
         return {"found": False, "snr": 0.0}
-    return _best_candidate(measured)
+    return best
 
 
 def radial_profile(img: np.ndarray, x: float, y: float, rmax: int, valid: np.ndarray | None = None):
