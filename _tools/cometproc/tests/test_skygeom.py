@@ -76,3 +76,31 @@ def test_sky_geometry_flags_comet_outside_field(tmp_path, monkeypatch):
     assert out["orientation_from"] == "plate solve"
     assert "outside this frame" in out["warning"]
     assert out["sun_deg"] == pytest.approx(0.0, abs=0.1)              # PA 90 = east = left; Sun opposite
+
+
+@pytest.mark.parametrize("local, utc, zone", [
+    ("2099-01-13T04:42:49.565", "2099-01-13T10:42:49.565", "UTC-6:00"),
+    ("2099-01-14T03:10:00.1234567", "2099-01-13T21:25:00.1234567", "UTC+5:45"),       # past midnight, N.I.N.A.'s digits
+    (None, "2099-01-13T10:42:49", "UTC"),
+    ("2099-01-13T04:42:49", None, None),                                                # nothing to compare with
+])
+def test_the_header_says_the_clocks_zone(tmp_path, local, utc, zone):
+    """Local and UTC times in one header give the zone, whatever this computer's is (#1383)."""
+    import datetime as dt
+    from astrocore import frames, readers
+    from cometproc import config, skygeom
+    from cometproc import ephem as E
+    f = tmp_path / "light.fits"
+    readers.write_fits(f, np.zeros((8, 8), np.float32), {k: v for k, v in (("DATE-LOC", local), ("DATE-OBS", utc)) if v})
+    assert skygeom.fits_zone(f) == zone
+    settings = config.load_config(None)
+    settings["site"].update(latitude=51.48, longitude=0.0)
+    site, note = skygeom.site_and_clock(settings, str(f), None)
+    assert site["timezone"] == (zone or "local")
+    if zone:
+        taken = dt.datetime.fromisoformat(frames.read_exif(f)["timestamp"])
+        want = dt.datetime.fromisoformat(utc[:19]).replace(tzinfo=dt.timezone.utc)
+        assert abs(E.to_utc(taken, site["timezone"]) - want) < dt.timedelta(seconds=1)
+        assert "FITS" in note
+    settings["site"]["timezone"] = "UTC+9"                       # a zone set by hand wins
+    assert skygeom.site_and_clock(settings, str(f), None)[0]["timezone"] == "UTC+9"
