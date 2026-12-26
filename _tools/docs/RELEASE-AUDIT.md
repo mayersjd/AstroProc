@@ -114,7 +114,7 @@ Most development and CI happens on Linux; most users are on Windows. Check what 
   download is built and started.
 - **A first run of the Windows download:** every *Release downloads* run (the dry run of area 8, and a tag's)
   is followed by *First run on Windows* on its Windows download. On a fresh runner, from a folder whose path has
-  a space and a letter outside ASCII, with an empty user profile and no Python or uv, the program itself presses
+  a space and a letter outside ASCII, with empty AstroProc settings and no Python or uv, the program itself presses
   **Set up all tools**, checks that all seven tools are ready, takes the tour and runs the sample from its last
   step. It fails on a tool that isn't ready, a failed run, or a warning in the sample run that
   `_tools/dev/first_run_expected.txt` doesn't list. Read its result, and look through the screenshots of the
