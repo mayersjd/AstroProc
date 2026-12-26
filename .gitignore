@@ -34,6 +34,9 @@ dist/
 .coverage.*
 htmlcov/
 
+# the list of a download's own files: written when a release is packed (dev/release_files.py)
+/_tools/release.json
+
 # Your observing site and your gear never belong in the repository (_tools/astro_site.example.json and
 # _tools/sample_data/sample_gear.json show the formats; AstroProc's Site and Gear tabs make the files)
 astro_site.json
