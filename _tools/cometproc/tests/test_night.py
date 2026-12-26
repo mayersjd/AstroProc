@@ -145,6 +145,32 @@ def test_tracking_the_stars_without_dithering(monkeypatch, frames, drift, stars,
     assert n.n_art == len(res) * fixed
 
 
+def test_a_guided_night_keeps_its_stars():
+    """The field creeps a few pixels, then stands still: its stars are seen at one place on the sensor in
+    far more frames than a warm pixel needs to be taken for one (#1381)."""
+    rng = np.random.default_rng(31)
+    sky = rng.uniform([50, 50], [1100, 740], (120, 2))
+    warm = rng.uniform([50, 50], [1100, 740], (6, 2))
+    flux = np.concatenate([rng.uniform(200, 2000, 120), rng.uniform(50, 600, 6)])
+    res, meta, moved = {}, {}, []
+    for i in range(60):
+        p = f"guided_{i:02d}.cr2"
+        offset = np.array([-0.2, 0.1]) * min(i, 25)
+        seen = rng.random(126) < 0.9                           # not every detection in every frame
+        if i == 40:
+            seen[:120] = rng.random(120) < 0.03                # cloud: hardly any stars
+        xy = np.vstack([sky + offset, warm]) + rng.normal(0, 0.1, (126, 2))
+        res[p] = _measurement(p, xy[seen], flux[seen], np.eye(2, 3), C0 + V * i + offset)
+        meta[p] = {"timestamp": (T0 + dt.timedelta(minutes=i)).isoformat(), "exposure_s": "30"}
+        moved.append((p, offset, int(seen[120:].sum())))
+    n, _, main, al, track, _, have = run_steps(res, meta)
+    assert n.n_art == pytest.approx(sum(w for *_, w in moved), abs=3)          # the warm pixels only
+    assert np.median(list(al.nmatch.values())) > 80
+    at_ref = dict((p, o) for p, o, _ in moved)[al.ref]
+    for p, offset, _ in moved:
+        assert np.allclose(np.asarray(al.star_m[p])[:, 2], at_ref - offset, atol=0.6), p
+
+
 def test_one_star_system_across_the_recentring(night):
     n, systems, main_s, al, track, resid, have, truth = night
     assert len(main_s["frames"]) == 13                         # all but the starless frame
