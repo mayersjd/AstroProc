@@ -42,9 +42,10 @@ OTHER_LOOK = {"deepskyproc": "eye", "cometproc": "comet", "eclipseproc": "natura
 NOT_HERE = {"finish.graxpert_path", "finish.starnet_path", "finish.starnet_args", "platesolve.astap_path", "autostakkert.exe",
             "autostakkert.wait_for_output_s"}
 
-# what only a report says about a setting, with the same pictures: why no stack was checked, and where a compression of
-# strength 0 would begin
-SAYS = {"platesolve.check_stacks": {"scale_check"}, "finish.hdr_scale": {"knee_log"}}
+# what only a report says about a setting, with the same pictures: why no stack was checked, where and how smoothly a
+# compression of strength 0 would begin, and the stars' temperatures, counted from the eye look's white
+SAYS = {"platesolve.check_stacks": {"scale_check"}, "finish.hdr_scale": {"knee_log", "sigma_px"},
+        "finish.eye_reference_k": {"reference_k", "temperature_k"}}
 MASTER = re.compile(r"_[0-9a-f]{12}\b")           # the end of a calibration master's name goes by the run's folder
 
 
@@ -176,12 +177,18 @@ def check(tool: str, control: bool, tmp: Path) -> int:
     worst = 0
     for n, b in enumerate(batches(info, tool), 1):
         out = [tmp / tool / f"{n}{x}" for x in "ab"]
-        for flat, keep in ((b["with"], out[0]), ({**b["with"], **b["change"]}, out[1])):
-            why = run(tool, lib, flat, keep)
-            if why:
-                print(f"{tool}: run {n} failed\n{why}")
-                return 2
-        found = differences(out[0], out[1], set(b["change"]))
+        for again in (False, True):         # once more when they differ: the internet may have answered in one run only
+            for flat, keep in ((b["with"], out[0]), ({**b["with"], **b["change"]}, out[1])):
+                shutil.rmtree(keep, ignore_errors=True)
+                why = run(tool, lib, flat, keep)
+                if why:
+                    print(f"{tool}: run {n} failed\n{why}")
+                    return 2
+            found = differences(out[0], out[1], set(b["change"]))
+            if not found:
+                break
+            if not again:
+                print(f"{tool}: run {n}: they differ ({len(found)} files, {found[0]}): once more", flush=True)
         print(f"{tool}: run {n}: {len(b['change'])} settings {'do nothing' if not found else 'CHANGE SOMETHING'} with "
               + ", ".join(f"{k} = {json.dumps(v)}" for k, v in b["with"].items()), flush=True)
         for f in found:
