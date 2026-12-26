@@ -63,6 +63,38 @@ def test_library_folder_kind_from_fits_header(tmp_path):
     assert [s.kind for s in sets] == ["dark"]
 
 
+def _calibration_folder(tmp_path, files):
+    """A calibration folder whose name says no kind: files {name: (IMAGETYP, exposure, level)}. Its sets, as
+    (kind, exposure, number of frames), the ids and the warnings."""
+    from astrocore import calib_library as CL
+    lib = tmp_path / "lib"
+    d = lib / "Cameras" / "ZWO ASI533MC" / "2024-10"
+    d.mkdir(parents=True)
+    for name, (kind, exp, level) in files.items():
+        R.write_fits(d / name, np.full((16, 16), level), {"IMAGETYP": kind, "EXPTIME": exp, "INSTRUME": "ZWO ASI533MC"})
+    cache = type("Cache", (), {"get_many": lambda self, fs, progress=None: {str(p): F.read_exif(p) for p in fs}})()
+    sets, warns = CL.scan_library(lib, {"calibration_dirs": ["Cameras"], "calibration_auto_dirs": False,
+                                        "telescope_label": "telescope"}, cache)
+    return sorted((s.kind, s.exposure_s, len(s.files)) for s in sets), [s.id for s in sets], warns
+
+
+def test_darks_and_flats_in_one_folder(tmp_path):
+    """Each frame's own type counts, not the first five frames' (#1387)."""
+    files = {f"a{t}_{i}.fits": ("DARK", float(t), 500) for t in (60, 120) for i in range(3)}
+    files |= {f"b{i}.fits": ("FLAT", 1.5, 20000) for i in range(4)}
+    sets, ids, warns = _calibration_folder(tmp_path, files)
+    assert sets == [("dark", 60.0, 3), ("dark", 120.0, 3), ("flat", 1.5, 4)] and not warns
+    assert len(set(ids)) == 3 and sum("#dark_" in i for i in ids) == 2 and sum(i.endswith("#flat") for i in ids) == 1
+
+
+def test_frames_without_a_type_beside_ones_with_it(tmp_path):
+    """Only the frames that don't say their type are judged by their pixels, and the warning says how many."""
+    files = {f"a{i}.fits": ("DARK", 60.0, 500) for i in range(3)} | {f"b{i}.fits": (None, 1.5, 20000) for i in range(2)}
+    sets, _, warns = _calibration_folder(tmp_path, files)
+    assert sets == [("dark", 60.0, 3), ("flat", 1.5, 2)]
+    assert len(warns) == 1 and "2 of its 5 frames" in warns[0] and "taken as flat" in warns[0]
+
+
 def test_jpeg_linearised(tmp_path):
     import cv2
     rgb = np.zeros((20, 30, 3), np.uint8)
