@@ -179,15 +179,24 @@ def _pixel_um(co: dict, ref) -> float | None:
     return pu
 
 
-def _check_comet_place(out_d: dict, wcs, shape, row: dict, comet_xy, settings, target: str, rep) -> None:
-    """Where the ephemeris puts the comet on the solved frame, against the bright object that was tracked."""
+def _check_comet_place(out_d: dict, wcs, shape, row: dict, comet_xy, settings, target: str, rep,
+                       clock_min: float | None = None) -> None:
+    """Where the ephemeris puts the comet on the solved frame, against the bright object that was tracked.
+    clock_min: the clock error the sky checks found, which explains the distance."""
     h, w_ = shape
     pred = wcs.world2pix([row["ra"], row["dec"]])[0]
     off = float(np.hypot(*(pred - np.asarray(comet_xy)))) * wcs.scale_arcsec / 60
     out_d.update(comet_predicted_px=[float(pred[0]), float(pred[1])], comet_offset_arcmin=off)
     inside = 0 <= pred[0] < w_ and 0 <= pred[1] < h
     lim = float(settings.get("platesolve", {}).get("max_offset_arcmin", 3))
-    if not inside:
+    if clock_min is not None:
+        from .skycheck import clock_words
+        dist = f"{off:.1f}'" if off >= 1 else f'{off * 60:.0f}"'
+        msg = (f"{target} is {dist} from where the ephemeris puts it at the camera's times: the camera clock "
+               f"looks {clock_words(clock_min)}")
+        out_d["warning"] = msg
+        rep.warning(msg)
+    elif not inside:
         msg = (f"{target} should be at pixel ({pred[0]:.0f}, {pred[1]:.0f}), outside this frame "
                f"({off:.1f}' from the bright object that was tracked): the comet is not in the field")
         out_d["warning"] = msg
@@ -203,7 +212,7 @@ def _check_comet_place(out_d: dict, wcs, shape, row: dict, comet_xy, settings, t
 
 
 def _solved_geometry(out_d: dict, wcs, shape, co: dict, pu, focal: float, expected, row, mo, motion,
-                     comet_xy, settings, target: str, rep) -> None:
+                     comet_xy, settings, target: str, rep, clock_min: float | None = None) -> None:
     """Scale and orientation from the plate solve, and whether the comet is where it should be."""
     h, w_ = shape
     centre = np.array([w_ / 2.0, h / 2.0])
@@ -221,7 +230,7 @@ def _solved_geometry(out_d: dict, wcs, shape, co: dict, pu, focal: float, expect
         rep.info(f"the plate solve says the image is {'' if wcs.mirrored else 'not '}mirrored "
                  "(the gear setup's mirroring is overridden)")
     if row is not None and comet_xy is not None:
-        _check_comet_place(out_d, wcs, shape, row, comet_xy, settings, target, rep)
+        _check_comet_place(out_d, wcs, shape, row, comet_xy, settings, target, rep, clock_min)
     north = wcs.north_deg(comet_xy if comet_xy is not None else centre)
     _orient(out_d, north, wcs.mirrored, row)
     out_d["orientation_from"] = "plate solve"
@@ -267,9 +276,9 @@ def _motion_geometry(out_d: dict, co: dict, pu, focal: float, expected, row: dic
 
 
 def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, library, rep,
-                 cal_dir=None, comet_xy=None, pre_solve=None) -> dict:
+                 cal_dir=None, comet_xy=None, pre_solve=None, clock_min: float | None = None) -> dict:
     """Horizons ephemeris and (with ASTAP) a plate solve; from them, or from the comet's measured
-    motion: the image scale and where north is."""
+    motion: the image scale and where north is. clock_min: the clock error the sky checks found."""
     es = settings["ephemeris"]
     site, out_note_clock = site_and_clock(settings, ref, rep)
     from . import gearcheck
@@ -288,7 +297,7 @@ def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, libr
     out_d["plate_solve"] = ps_msg
     if wcs is not None:
         _solved_geometry(out_d, wcs, shape, co, pu, focal, expected, row, mo, motion, comet_xy, settings, target,
-                         rep)
+                         rep, clock_min)
         return out_d
     if row is None:
         if es["enabled"] and "ephemeris" in out_d:

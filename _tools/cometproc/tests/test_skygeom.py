@@ -76,6 +76,10 @@ def test_sky_geometry_flags_comet_outside_field(tmp_path, monkeypatch):
     assert out["orientation_from"] == "plate solve"
     assert "outside this frame" in out["warning"]
     assert out["sun_deg"] == pytest.approx(0.0, abs=0.1)              # PA 90 = east = left; Sun opposite
+    # the same distance, explained by the clock error that the sky checks found (#1384)
+    out = skygeom.sky_geometry(settings, None, meta, "ref", {"ref": 300.0}, t0, None, ["ref"], tmp_path, None,
+                               rep, cal_dir=None, comet_xy=np.array([1000.0, 800.0]), clock_min=62.0)
+    assert "the camera clock looks 62 min slow" in out["warning"] and "field" not in out["warning"]
 
 
 @pytest.mark.parametrize("local, utc, zone", [
