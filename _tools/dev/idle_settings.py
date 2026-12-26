@@ -71,8 +71,10 @@ def unfulfil(c: dict, settings: dict, tool: str) -> dict:
     """The settings that make a condition fail."""
     if "any" in c:
         out: dict = {}
-        for x in c["any"]:
-            out.update(unfulfil(x, settings, tool))
+        for key in dict.fromkeys(x["key"] for x in c["any"]):            # one setting named twice has to fail both
+            same = [x for x in c["any"] if x["key"] == key]
+            one = same[0] if len(same) == 1 else {"key": key, "values": [v for x in same for v in x["values"]]}
+            out.update(unfulfil(one, settings, tool))
         return out
     s, bad = settings[c["key"]], c.get("values")
     if bad is None:
@@ -107,6 +109,8 @@ def batches(info: dict, tool: str) -> list[dict]:
                     and fair({**b["with"], **over}, {**b["why"], k: i})):
                 break
         else:
+            if L.holds(settings[k]["depends_on"][i], {**base, **over}):
+                raise RuntimeError(f"{k}: {over} doesn't turn off what it needs")
             b = {"with": {}, "why": {}}
             out.append(b)
         b["with"].update(over)
