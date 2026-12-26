@@ -112,6 +112,10 @@ jobs:
           # it read the suite's version from the download's _tools/VERSION (Windows writes \r\n)
           tr -d '\r' < selftest.txt | grep -qxF "title: AstroProc $VERSION"
 
+      # so that an update can tell the release's files from the person's own, in a folder that may hold both (#1280)
+      - name: The list of the download's own files
+        run: python _tools/dev/release_files.py "dist/$NAME" --system ${{ matrix.os }}
+
       # zip on Windows and macOS (ditto keeps the app bundle's links and the scripts' execute bits), tar.gz on
       # Linux (the execute bits)
       - name: Pack it
