@@ -312,6 +312,32 @@ def _chosen_sessions(t: Path, every: list[Session], mine: list[Session], chosen)
     return [s for s in mine if s.night in chosen]
 
 
+def _missing_nights(only_nights: list[str], found: list[tuple[str, list[str]]], most: int = 4, near: int = 5) -> str | None:
+    """What to say about nights asked for (--night) that no target has: which, and the nights nearest to the
+    first of them, target by target (at most `most` targets, `near` nights each). None when all are there."""
+    have = {n for _, nights in found for n in nights}
+    gone = [n for n in only_nights if n not in have]
+    found = [(name, nights) for name, nights in found if nights]
+    if not gone or not found:
+        return None
+
+    def away(night: str) -> int:
+        try:
+            return abs((dt.date.fromisoformat(night) - dt.date.fromisoformat(gone[0])).days)
+        except ValueError:                                   # not a date
+            return 0
+    found.sort(key=lambda f: min(map(away, f[1])))
+    parts = []
+    for name, nights in found[:most]:
+        close = sorted(sorted(nights, key=away)[:near])
+        more = len(nights) - len(close)
+        parts.append(f"{name} has {', '.join(close)}" + (f" and {more} more" if more else ""))
+    if len(found) > most:
+        parts.append(f"and {len(found) - most} other targets")
+    return (f"no night {', '.join(gone)}: {'; '.join(parts)} "
+            "(a night is named by the date of its evening, also after midnight)")
+
+
 def _fix_output(sessions: list[Session], combined: list[Combined], out_override, gen: dict) -> None:
     """Point the one session (and its target's combined image) at the --out folder."""
     if len(sessions) != 1:
@@ -334,16 +360,17 @@ def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | Non
     only: --only ids (astrocore.choose): "Target" for every night of a target, "Target/YYYY-MM-DD"
     for one night. Exactly what's named is processed, and a target with some of its nights named
     is combined from those nights alone (Combined.chosen). An id that matches nothing is a
-    ValueError."""
+    ValueError. A night in only_nights that no target has is said through warn, with the nights there are."""
     from .choose import parse_only
     gen = settings["general"]
     lib = library_root(root, gen)
     picked = parse_only(only)
     targets = _unique_targets(_pick_targets(root, gen, only_targets, picked), warn)
     out_base = lib / gen["output_dirname"]
-    sessions, combined = [], []
+    sessions, combined, found = [], [], []
     for t in targets:
         every = _target_sessions(t, gen, out_base, cache, progress)
+        found.append((t.name, [s.night for s in every]))
         chosen = picked.get(t.name.lower()) if picked is not None else None
         mine = _chosen_sessions(t, every, [s for s in every if not only_nights or s.night in only_nights], chosen)
         sessions += mine
@@ -353,6 +380,8 @@ def resolve_sessions(root: Path, settings: dict, cache, out_override: Path | Non
             cb = out_base / t.name / gen["combined_dirname"]
             combined.append(Combined(target=t, object=t.name, sessions=mine if chosen is not None else every,
                                      out=cb, base=cb, chosen=chosen is not None))
+    if only_nights and warn and (said := _missing_nights(only_nights, found)):
+        warn(said)
     if out_override:
         _fix_output(sessions, combined, out_override, gen)
     return lib, sessions, combined

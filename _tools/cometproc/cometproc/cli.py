@@ -292,7 +292,7 @@ def _comet_sessions(args, root: Path, dsk: dict, cache, rep):
         library, sessions, _ = resolve_sessions(root, dsk, cache, getattr(args, "out", None),
                                                 getattr(args, "target", None), getattr(args, "night", None),
                                                 progress=lambda d, t: rep.progress(d, t, "reading dates"),
-                                                only=getattr(args, "only", None))
+                                                warn=rep.warning, only=getattr(args, "only", None))
     except ValueError as e:
         rep.error(str(e))
         return None
@@ -378,7 +378,7 @@ def _start_session(args, sess, mine: list[str], rep) -> Path:
 def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int:
     """Every stage of the run (or the one command) for each comet night."""
     from astrocore.exifcache import ExifCache
-    from astrocore.sessions import library_root
+    from astrocore.sessions import find_targets, library_root
     lib0 = library_root(root, dsk["general"])
     cache = ExifCache(lib0 / gen["output_dirname"] / "_calibration" / TOOL / "exif_cache.json")
     # videos in comet folders become frames (averaged) under _processed\<comet>\_video_frames\
@@ -395,8 +395,12 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
     stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
     rep.run_start(stages, root, library / gen["output_dirname"], [s.as_dict() for s in sessions])
     if not sessions:
-        rep.warning(f"no comet folders with raw files found under {root} (folder names starting with a "
-                    "designation such as 'C2020 F3 NEOWISE' or '12P Pons-Brooks', or listed in general.target_include)")
+        if getattr(args, "night", None) and find_targets(root, dsk["general"]):
+            rep.warning(f"the comet folders have no night {', '.join(args.night)} to process")
+        else:
+            rep.warning(f"no comet folders with raw files found under {root} (folder names starting with a "
+                        "designation such as 'C2020 F3 NEOWISE' or '12P Pons-Brooks', or listed in "
+                        "general.target_include)")
         rep.run_done("nothing", {})
         return EXIT_NOTHING
     pause_at, todo = _pause_point(args, gen, stages)
