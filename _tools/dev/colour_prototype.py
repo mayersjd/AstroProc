@@ -219,6 +219,13 @@ def of_colour(bprp: np.ndarray, spectra: np.ndarray, known: np.ndarray) -> np.nd
     return np.array([unit[np.argsort(np.abs(known - c))[:9]].mean(0) for c in bprp])
 
 
+def typical_stars(cache: Path, without: str = "") -> tuple[np.ndarray, np.ndarray]:
+    """Known spectra and their BP-RP from every field but `without`. One field alone won't do: far from the
+    Milky Way hardly any star is hot, so blue stars were given spectra that are too red."""
+    got = [field(n, cache) for n in FIELDS if n != without]
+    return np.concatenate([s / s.sum(1, keepdims=True) for s, _ in got]), np.concatenate([c for _, c in got])
+
+
 def lines(*at) -> np.ndarray:
     s = np.zeros_like(NM)
     for nm, strength in at:
@@ -242,7 +249,7 @@ def cmd_spectra(a) -> int:
     for f in a.filters:
         rows: dict[str, list] = {w: [] for w in WAYS}
         for n, (spec, bprp) in data.items():
-            typical = spec if a.own_spectra else of_colour(bprp, *data["highlat" if n != "highlat" else "pleiades"])
+            typical = spec if a.own_spectra else of_colour(bprp, *typical_stars(a.cache, n))
             res = {}
             for key in ("none", f):
                 lit = true * passes(key)
@@ -324,7 +331,7 @@ def compare_stacks(a, stars=None) -> dict:
         noise = 1.4826 * np.median(np.abs(lum - np.median(lum)))
         with np.errstate(invalid="ignore"):
             bright &= (v > 0).all(axis=1) & (v.mean(axis=1) > np.median(lum) + 5 * noise)
-    spec, known = field("highlat", a.cache) if a.spectra is None else a.spectra
+    spec, known = typical_stars(a.cache) if a.spectra is None else a.spectra
     out: dict = {"stars": len(common), "patches": int(bright.sum())}
     done: dict = {}
     for side, p, box, raw, cam, filt in ((0, pa, boxes[0], a.raw, a.camera, a.filter_a),
