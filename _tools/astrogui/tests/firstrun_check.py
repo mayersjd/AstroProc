@@ -139,7 +139,9 @@ else:
     def ask_something():
         box = _QMB(_QMB.Icon.Question, "Something new", "Shall I?", _QMB.StandardButton.Yes | _QMB.StandardButton.No)
         box.setDefaultButton(_QMB.StandardButton.No)
-        asked.append(box.exec())
+        box.exec()
+        # which button closed it (exec()'s value is a plain number with some PySide6 versions)
+        asked.append(box.standardButton(box.clickedButton()) if box.clickedButton() else None)
     QTimer.singleShot(2500, ask_something)
     out4 = out.with_name("out4")
     rc = firstrun.run(["--first-run-check", str(out4)])
