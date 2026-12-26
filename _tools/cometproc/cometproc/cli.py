@@ -75,7 +75,7 @@ def tool_info() -> dict:
                    "review_needed", "session_done", "run_done", "error"],
         "exit_codes": {"0": "ok", "1": "nothing to process", "2": "bad arguments",
                        "3": "paused for review", "4": "stage failed"},
-        "requires": ["astrocore >= 1.50.0 (next to cometproc in _tools)"],
+        "requires": ["astrocore >= 1.54.0 (next to cometproc in _tools)"],
         "settings": describe_settings(),
     }
 
@@ -91,7 +91,8 @@ def build_parser() -> argparse.ArgumentParser:
     def common(sp):
         sp.add_argument("--root", type=Path, required=True, help="photo library or one comet folder")
         sp.add_argument("--target", type=Path, action="append", default=None, help="only this comet folder")
-        sp.add_argument("--night", action="append", default=None, metavar="YYYY-MM-DD", help="only this night")
+        sp.add_argument("--night", action="append", default=None, metavar="YYYY-MM-DD",
+                        help="only this night, named by the date of its evening (repeatable)")
         sp.add_argument("--only", action="append", default=None, metavar="ID",
                         help="process exactly this: a comet folder name, or FOLDER/YYYY-MM-DD for one of its "
                              "nights (repeatable; see the list command)")
@@ -268,7 +269,8 @@ def _review_pause_note(root: Path, ctx: dict, stages: list[str], pause_at: str) 
     nxt = stages[stages.index(pause_at) + 1]
     cmd = f'{clitools.command(TOOL)} run --root "{root}" --from {nxt} --review'
     what = {"inventory": "check contact_sheets, manifest.csv (cls) and calibration_plan.csv",
-            "locate": "check track.jpg (the comet's path against the stars) and track.csv"}[pause_at]
+            "locate": "check track.jpg (the comet's path against the stars) and track.csv"
+            }.get(pause_at, f"check the results of the {pause_at} stage")
     cc = ctx.get("calcheck", {}) if pause_at == "inventory" else {}
     if cc:
         what += (" -- calibration check (calibration_check in summary.json): "
@@ -292,7 +294,7 @@ def _comet_sessions(args, root: Path, dsk: dict, cache, rep):
         library, sessions, _ = resolve_sessions(root, dsk, cache, getattr(args, "out", None),
                                                 getattr(args, "target", None), getattr(args, "night", None),
                                                 progress=lambda d, t: rep.progress(d, t, "reading dates"),
-                                                only=getattr(args, "only", None))
+                                                warn=rep.warning, only=getattr(args, "only", None))
     except ValueError as e:
         rep.error(str(e))
         return None
@@ -378,7 +380,7 @@ def _start_session(args, sess, mine: list[str], rep) -> Path:
 def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int:
     """Every stage of the run (or the one command) for each comet night."""
     from astrocore.exifcache import ExifCache
-    from astrocore.sessions import library_root
+    from astrocore.sessions import find_targets, library_root
     lib0 = library_root(root, dsk["general"])
     cache = ExifCache(lib0 / gen["output_dirname"] / "_calibration" / TOOL / "exif_cache.json")
     # videos in comet folders become frames (averaged) under _processed\<comet>\_video_frames\
@@ -395,8 +397,12 @@ def _process(args, root: Path, settings: dict, dsk: dict, gen: dict, rep) -> int
     stages = STAGES[STAGES.index(args.start):] if args.command == "run" else [args.command]
     rep.run_start(stages, root, library / gen["output_dirname"], [s.as_dict() for s in sessions])
     if not sessions:
-        rep.warning(f"no comet folders with raw files found under {root} (folder names starting with a "
-                    "designation such as 'C2020 F3 NEOWISE' or '12P Pons-Brooks', or listed in general.target_include)")
+        if getattr(args, "night", None) and find_targets(root, dsk["general"]):
+            rep.warning(f"the comet folders have no night {', '.join(args.night)} to process")
+        else:
+            rep.warning(f"no comet folders with raw files found under {root} (folder names starting with a "
+                        "designation such as 'C2020 F3 NEOWISE' or '12P Pons-Brooks', or listed in "
+                        "general.target_include)")
         rep.run_done("nothing", {})
         return EXIT_NOTHING
     pause_at, todo = _pause_point(args, gen, stages)
