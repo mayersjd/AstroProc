@@ -62,14 +62,35 @@ def plate_solve(settings, ref, group, cal_dir, out, library, rep, expected, ra=N
     return w.scaled(2.0, 0.5), "solved", (2 * lum.shape[0], 2 * lum.shape[1])
 
 
+def fits_zone(path: str | Path) -> str | None:
+    """The time zone of a FITS or XISF frame's times, from its header: 'UTC' when it has only DATE-OBS (which
+    is UTC), 'UTC-6:00' and the like when it has the local time (DATE-LOC, the one the frame's time is
+    taken from) beside it, as N.I.N.A. writes them. None when the header doesn't say."""
+    from astrocore import readers
+    if readers.fits_clock_is_utc(Path(path)):
+        return "UTC"
+    try:
+        hdr = readers.read_header(path)
+        local, utc = (dt.datetime.fromisoformat(str(hdr[k]).strip()[:19]) for k in ("DATE-LOC", "DATE-OBS"))
+    except (OSError, ValueError, KeyError):
+        return None
+    minutes = 15 * round((local - utc).total_seconds() / 900)          # every zone is a quarter hour's multiple
+    if abs(minutes) > 14 * 60:
+        return None
+    return f"UTC{'-' if minutes < 0 else '+'}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
+
+
 def site_and_clock(settings: dict, ref: str, rep, quiet: bool = False) -> tuple[dict, str]:
-    """The observing site (settings, else the frame's GPS/FITS header) and the camera clock's zone."""
+    """The observing site (settings, else the frame's GPS/FITS header) and the camera clock's zone
+    (settings, else what a FITS header says, else this computer's)."""
     from astrocore import readers
     site = dict(settings["site"])
-    if readers.frame_format(ref) == "fits" and readers.fits_clock_is_utc(Path(ref)) and \
-            str(site.get("timezone", "local")).lower() == "local":
-        site["timezone"] = "UTC"                       # FITS DATE-OBS is UTC
-        note = "UTC (FITS DATE-OBS)"
+    zone = None
+    if readers.frame_format(ref) == "fits" and str(site.get("timezone", "local")).lower() == "local":
+        zone = fits_zone(ref)
+    if zone is not None:
+        site["timezone"] = zone
+        note = "UTC (FITS DATE-OBS)" if zone == "UTC" else f"{zone} (FITS DATE-LOC and DATE-OBS)"
     else:
         note = site.get("timezone")
     if site.get("latitude") is None or site.get("longitude") is None:
