@@ -42,9 +42,10 @@ OTHER_LOOK = {"deepskyproc": "eye", "cometproc": "comet", "eclipseproc": "natura
 NOT_HERE = {"finish.graxpert_path", "finish.starnet_path", "finish.starnet_args", "platesolve.astap_path", "autostakkert.exe",
             "autostakkert.wait_for_output_s"}
 
-# what only a report says about a setting, with the same pictures: why no stack was checked, and where and how smoothly a
-# compression of strength 0 would begin
-SAYS = {"platesolve.check_stacks": {"scale_check"}, "finish.hdr_scale": {"knee_log", "sigma_px"}}
+# what only a report says about a setting, with the same pictures: why no stack was checked, where and how smoothly a
+# compression of strength 0 would begin, and the stars' temperatures, counted from the eye look's white
+SAYS = {"platesolve.check_stacks": {"scale_check"}, "finish.hdr_scale": {"knee_log", "sigma_px"},
+        "finish.eye_reference_k": {"reference_k", "temperature_k"}}
 MASTER = re.compile(r"_[0-9a-f]{12}\b")           # the end of a calibration master's name goes by the run's folder
 
 
