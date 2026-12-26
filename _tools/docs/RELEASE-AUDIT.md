@@ -1,8 +1,8 @@
 # The release audit
 
 Before every **minor or major** release (1.4.0, 2.0.0), the whole repository is audited: code, tests,
-docs, privacy, security and the release itself. Tests and lint catch mechanical mistakes on every push.
-The audit is for what they can't catch and what builds up over many pull requests. That means code
+docs, privacy, security, licences and credits, and the release itself. Tests and lint catch mechanical
+mistakes on every push. The audit is for what they can't catch and what builds up over many pull requests. That means code
 that drifts out of place, duplicated helpers, functions that keep growing, docs that no longer match the
 program, and bugs that only show on another system.
 
@@ -34,7 +34,7 @@ pushed**. The release is tagged only when the audit's blockers and quick fixes h
 
 | Kind | What | When it's fixed |
 |---|---|---|
-| **Blocker** | Wrong results, a crash or a hang on ordinary input, lost or overwritten data, an input file changed, a privacy leak, a security problem, broken setup or downloads, a broken `--json` event or exit code | Before the tag |
+| **Blocker** | Wrong results, a crash or a hang on ordinary input, lost or overwritten data, an input file changed, a privacy leak, a security problem, something shipped that its licence doesn't allow or without the licence text or credit it asks for, broken setup or downloads, a broken `--json` event or exit code | Before the tag |
 | **Quick fix** | Small and safe: a wrong doc line, dead code, a missing test for existing behaviour, a stale roadmap line, a small bug with an obvious fix. As a rule of thumb, under an hour of work and under about 100 changed lines | Before the tag, in its own pull request |
 | **Later** | Refactors (moving code into astrocore, splitting long functions), new tests that need new fixtures, design changes, anything that needs a decision | An issue for a later release |
 
@@ -166,8 +166,7 @@ Also check:
 
 - **Dependencies:** `pip-audit -r <tool>/requirements.lock` for each tool (the versions setup installs), and
   `python dev/locks.py --check`; any new dependency since the
-  last release has a compatible licence, is in the right tool's `requirements.txt` and `pyproject.toml`,
-  and is credited in [DATA-CREDITS.md](../../DATA-CREDITS.md) if it brings data.
+  last release is in the right tool's `requirements.txt` and `pyproject.toml`. Its licence is area 10's.
 - **Untrusted input:** files from the photo library and from online services are read defensively
   (truncated and corrupt files fail with a clear message, not a crash or a hang).
 - **Workflows:** `.github/workflows/*.yml` give no more `permissions` than they need, and their actions
@@ -182,6 +181,43 @@ Also check:
 
 - Every open issue is still valid and still labelled correctly; issues fixed along the way are closed.
 - Findings from earlier audits still labelled `audit` and still open: is any of them now a blocker?
+
+### 10. Licences and credits
+
+Everything in the repository or a download that someone else made is there with a licence that allows it, with
+its terms met, and with its credit in [DATA-CREDITS.md](../../DATA-CREDITS.md). The whole list is checked before
+every release, not only what is new, because terms change and files move. This is a careful reading, not legal
+advice: if a source's terms can't be found or aren't clear, leave it out or ask its owner.
+
+- **The rule for what is shipped:** AstroProc is under the MIT licence, so anyone may use, change and sell it.
+  Data, pictures or code that forbid commercial use or changes aren't shipped, in the sample data and the tests
+  either. Something that is only downloaded while a tool runs may have such a limit if DATA-CREDITS says so.
+- **Files:** list the ones that aren't code or docs with
+  `git ls-files .. | grep -vE '\.(py|md|toml|yml|lock|bat|sh|command)$'`. Each is the project's own work or has a
+  row in *Bundled in this repository*, and each row's file still exists. Look inside a file that mixes sources.
+- **Code and numbers:** read what was added since the last release for work taken from elsewhere: a function
+  ported from another program, an answer from a forum, a table of coefficients. Its source is named beside it
+  and credited, and its licence text is kept where the licence asks for it.
+- **Terms at the source:** open each source's own licence page, not a copy or a memory of it. It still says what
+  DATA-CREDITS says, and what it asks for is done: the author, the link, the licence's name, what was
+  changed, and the exact sentence where one is asked for (Gaia's, for example).
+- **Python libraries:** for each tool, `pip-licenses --python=<tool>/.venv/bin/python --from=expression`
+  (`pip install pip-licenses`; on Windows `<tool>\.venv\Scripts\python.exe`). Run it again with
+  `--from=classifier` for those it calls UNKNOWN, and read the licence file of any still unknown. Read any licence
+  that is new or copyleft (GPL, LGPL, MPL). These lists cover a package's own code only: a package can carry
+  another program with other terms, as `imageio-ffmpeg` carries FFmpeg. Every library that a tool's
+  `requirements.txt` names is in *Python libraries*.
+- **The downloads:** the program carries Python, Qt and other libraries inside it, so shipping it means meeting their
+  terms too, which the source alone doesn't. For each system's download from the dry run (area 8),
+  `pyi-archive_viewer -l -r <program>` lists what is inside (`pip install pyinstaller`; on macOS, look in
+  `AstroProc.app`). Each library, the system's own included, has its licence text in the download, where a user can
+  find it. For Qt and PySide6, check the [LGPL](https://www.gnu.org/licenses/lgpl-3.0.html), section 4: a
+  notice that they are used, the texts of the LGPL and the GPL, and a way to run the program with a changed Qt.
+- **What a user sees:** a picture made from someone else's map or survey names its source where the licence asks
+  for it (astroplan's framing preview, for example), and the About box and the Help tab lead to the credits.
+- **The suite's own licence:** `LICENSE` is in every download, and each `pyproject.toml` names it.
+- **People:** everyone whose commits went in since the last release is credited on `main`
+  ([Crediting contributors](../../CONTRIBUTING.md#crediting-contributors)).
 
 ## Measurements
 
@@ -204,6 +240,7 @@ with its change since the last release in brackets; the rest are added by hand.
 | Docs: version history, parentheses, long sentences per guide | the table `dev/docs_audit.py` prints (`--json` for the figures) |
 | Docs: steps that failed when followed literally | the documentation audit's step 2 |
 | Docs: citations | the documentation audit's step 7: claims checked, citations checked, claims without a citation, citations that were wrong, methods without a reason |
+| Licences and credits | area 10: bundled files, libraries and online sources checked; how many lacked a credit, a licence text or a licence that allows them |
 
 ## The tracking issue
 
@@ -219,8 +256,9 @@ Audited commit: <sha>   Compared with: v<previous>
 - [ ] 5. Tests (full suite, coverage, new features tested)
 - [ ] 6. Docs: DOCS-AUDIT.md (docs_audit.py, settings_tables.py --check, refs.py --check and --unused, followed literally, structure, clarity, term and claim check, writing, citation audit); site build, READMEs vs --help, user guide, changelogs, roadmap, CONTRIBUTING vs AGENTS
 - [ ] 7. The AstroProc window (style guide, screenshots, keyboard)
-- [ ] 8. Security, dependencies and the release (pip-audit, licences, workflows, release dry run, fresh setup)
+- [ ] 8. Security, dependencies and the release (pip-audit, workflows, release dry run, fresh setup)
 - [ ] 9. Open issues
+- [ ] 10. Licences and credits (bundled files, code and numbers, terms at the source, libraries, what is inside each download, what a user sees, LICENSE, people)
 - [ ] Measurements recorded in a comment
 - [ ] All blockers and quick fixes merged; checks they touched run again
 
@@ -234,5 +272,6 @@ Later:
 A patch release carries fixes only, so it gets areas **1** (what changed, and `compare_runs.py` against
 the last release), **2** (privacy, for the files that changed), **5** (the full suite), the automated part
 of **6** (`python dev/docs_audit.py`: no doc changed since the last release adds a problem; and every
-claim a changed doc adds carries an accurate citation, and every method a changed methods page adds gives its reason) and the dry run
-from **8**, with no tracking issue needed: note what was run in the pull request or on the release.
+claim a changed doc adds carries an accurate citation, and every method a changed methods page adds gives its reason), the dry run
+from **8**, and **10** for the files, code and libraries that are new. It needs no tracking issue: note what was
+run in the pull request or on the release.

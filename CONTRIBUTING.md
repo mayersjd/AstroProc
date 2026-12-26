@@ -519,5 +519,12 @@ the repository.
 
 ## Credits for data
 
-If you add data or a method from someone else, credit it in [`DATA-CREDITS.md`](DATA-CREDITS.md)
-and check that its licence allows it.
+If you add data, a picture, code or a method from someone else:
+
+- **Check its licence at the source,** and link it in the pull request. AstroProc is MIT licensed, so anyone may
+  use, change and sell it: what is shipped with it can't forbid commercial use or changes.
+- **Credit it in [`DATA-CREDITS.md`](DATA-CREDITS.md):** who made it, a link, the licence, and what you changed.
+- **Keep its licence text beside the file** if the licence asks for that, as `OPENNGC-LICENSE.txt` does.
+- **A new Python library** goes in that page's *Python libraries*.
+
+The [release audit](_tools/docs/RELEASE-AUDIT.md#10-licences-and-credits) checks all of it before each release.
