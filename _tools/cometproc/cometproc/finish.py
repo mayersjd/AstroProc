@@ -4,9 +4,9 @@ From the two stacks (same reference coordinates):
 
 1. Crop to the largest rectangle around the comet where both stacks have data
    from at least finish.crop_min_depth of the frames.
-2. Sky gradient removed from each (deepskyproc's iterative polynomial through the
-   darkest cells), with the coma (finish.coma_exclude_scale x its radius) kept
-   out of the sky model.
+2. Sky gradient removed from each: a polynomial fitted together with the coma, away from
+   where a tail can be (skymodel.py); without north or Horizons' directions, deepskyproc's
+   iterative polynomial through the darkest cells. The bright coma is kept out of both.
 3. Colour: the camera's colour matrix (from a raw frame), then the median star
    in the star stack made white (also removes a filter's tint); the same gains
    go to the comet.
@@ -48,6 +48,8 @@ from astrocore import stars as _stars
 from astrocore.events import clean, write_json
 from astrocore import xmp as _xmp
 from astrocore.render import load_npz, read_float, write_float, write_jpeg, write_tiff16
+
+from . import skymodel as _skymodel
 
 
 # --------------------------------------------------------------------------- geometry helpers
@@ -374,17 +376,33 @@ def _crop(C, S, c_cov, c_depth, c_hole, cx, cy, fs, have_stars, r_coma, rep, s_c
     return C, S, c_depth, c_hole, h, ox, oy, rx, ry, s_depth, s_hole, smask, valid, w, x, y
 
 
-def _background_and_colour(C, S, c_hole, fs, h, have_stars, notes, r_coma, ref, s_hole, valid, w, x, y):
+def _sky(img: np.ndarray, valid: np.ndarray, fs: dict, r_coma: float, xy: tuple[float, float], fan) -> dict:
+    """A stack's sky model. With the fan of directions that a tail can lie in: fitted together with the coma
+    (skymodel.fit), which needs less of the coma left out and holds one degree more. Else, or when that has too
+    few cells: astrocore's, through the darkest cells."""
+    shape = img.shape[:2]
+    if fan is not None:
+        near = _comet_disc(shape, *xy, 2 / 3 * fs["coma_exclude_scale"] * r_coma)
+        found = _skymodel.fit(img, valid & ~near, xy, fan, min(4, int(fs["background_degree"]) + 1), fs["background_cells"])
+        if found is not None:
+            return {**found, "fitted": "with the comet"}
+    near = _comet_disc(shape, *xy, fs["coma_exclude_scale"] * r_coma)
+    return {**_dfin.background_builtin(img, valid & ~near, fs["background_degree"], fs["background_cells"]),
+            "fitted": "darkest cells"}
+
+
+def _background_and_colour(C, S, c_hole, fs, have_stars, notes, r_coma, ref, s_hole, sky, valid, x, y):
     """Steps 2-3: the background (gradient) taken out, and the colour calibrated."""
+    h, w = valid.shape
     # 2. background
-    near = _comet_disc((h, w), x, y, fs["coma_exclude_scale"] * r_coma)
-    bgv = valid & ~c_hole & ~near
-    bgc = _dfin.background_builtin(C, bgv, fs["background_degree"], fs["background_cells"])
+    fan = _skymodel.tail_fan(sky) if fs["sky_model"] == "comet" else None
+    if fan is None and fs["sky_model"] == "comet":
+        notes.append("sky model through the darkest cells: north or the tail's directions (JPL Horizons) aren't known")
+    bgc = _sky(C, valid & ~c_hole, fs, r_coma, (x, y), fan)
     # the stacks are this step's own (read for it): changed in place, not copied (#328)
     C = _in_place(C, bgc.pop("model"), np.subtract)
     if have_stars:
-        bgs = _dfin.background_builtin(S, valid & ~s_hole & ~near, fs["background_degree"], fs["background_cells"])
-        S = _in_place(S, bgs.pop("model"), np.subtract)
+        S = _in_place(S, _sky(S, valid & ~s_hole, fs, r_coma, (x, y), fan)["model"], np.subtract)
 
     # 3. colour
     colour = {"matrix": None}
@@ -421,6 +439,18 @@ def _in_place(a: np.ndarray, b, op) -> np.ndarray:
     return op(a, b)
 
 
+def _seen_share(maps) -> np.ndarray:
+    """The share of the frames that saw each pixel of the star stack: the ones stacked there, and the ones
+    left out there because they were saturated. A bright star's core is saturated in every frame: nothing
+    was stacked, yet the star is there, and its core shows the brightest value (#1385)."""
+    seen = maps["depth"].astype(np.float32)
+    if "saturated" in maps:                                  # (a share of the frames that cover the pixel)
+        sat = maps["saturated"].astype(np.float32)
+        sat *= maps["coverage"].astype(np.float32)
+        seen += sat
+    return seen
+
+
 def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_hole, smask, valid, w, x, y):
     """Step 4: the comet, star and composite layers (star holes filled)."""
     # 4. layers
@@ -435,7 +465,7 @@ def _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth, s_h
     comet, noise = dn["rgb"], dn["noise"]
     comet[~valid] = 0
     if have_stars:
-        # only where the star stack is deep: at the edge of where the comet was left out, few frames
+        # only where many frames saw the stars: at the edge of where the comet was left out, few frames
         # cover a pixel and their noise would pass for faint stars
         deep = valid & ~s_hole & (s_depth >= 0.5 * float(np.percentile(s_depth[valid], 90)))
         more = compact_sources(S, deep, None, k=5.0)
@@ -534,15 +564,21 @@ def _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid):
 
 
 def _chart_lines(loc: dict, sky: dict) -> list[str]:
-    """The chart's lines under the title: when, how many frames and how long; the comet's distances and
-    magnitude; its motion and the image scale."""
+    """The chart's lines under the title: when, how many frames and how long; the comet's distances; its
+    magnitude, measured and as JPL Horizons predicts it, each when known; its motion and the image scale."""
     nfr = len(loc["frame_list"])
     texp = sum(f["exposure_s"] for f in loc["frame_list"])
     lines = [f"{loc['reference_time'][:16].replace('T', ' ')} (camera clock), {nfr} frames, "
              f"{texp / 60:.1f} min total"]
     if sky.get("delta_au"):
-        lines.append(f"{sky['delta_au']:.3f} au from Earth, {sky['r_au']:.3f} au from the Sun, "
-                     f"magnitude {sky.get('magnitude', float('nan')):.1f}")
+        lines.append(f"{sky['delta_au']:.3f} au from Earth, {sky['r_au']:.3f} au from the Sun")
+    mags = []
+    if sky.get("measured_magnitude") is not None:
+        mags.append(f"measured V {sky['measured_magnitude']:.1f} in {sky['measured_aperture_arcsec']:.0f}\"")
+    if sky.get("magnitude") is not None and math.isfinite(sky["magnitude"]):
+        mags.append(f"predicted {sky['magnitude']:.1f} (JPL Horizons)")
+    if mags:
+        lines.append("magnitude: " + ", ".join(mags))
     scale = sky.get("solved_scale_arcsec_px") or sky.get("measured_scale_arcsec_px")
     if scale:
         moving = f"moving {sky['sky_motion_arcsec_min']:.2f}\"/min; " if sky.get("sky_motion_arcsec_min") else ""
@@ -619,7 +655,7 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
         smaps = load_npz(sdir / "stars" / "maps.npz")
         s_cov = smaps["coverage"].astype(np.float32)
         s_hole = smaps["hole"].astype(bool)
-        s_depth = smaps["depth"].astype(np.float32)
+        s_depth = _seen_share(smaps)
         smask = load_npz(sdir / "star_mask.npz")["mask"].astype(bool)
     else:
         S = s_cov = s_hole = s_depth = smask = None                  # no star stack
@@ -629,7 +665,7 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
             C, S, c_cov, c_depth, c_hole, cx, cy, fs, have_stars, r_coma, rep, s_cov, s_depth, s_hole, smask)
 
     C, S, bgc, colour, gains, nstars = _background_and_colour(
-            C, S, c_hole, fs, h, have_stars, notes, r_coma, ref, s_hole, valid, w, x, y)
+            C, S, c_hole, fs, have_stars, notes, r_coma, ref, s_hole, loc.get("sky") or {}, valid, x, y)
 
     comet, composite, fill, noise, stars = _layers(C, S, c_depth, c_hole, fdir, fs, h, have_stars, r_coma, s_depth,
                                                    s_hole, smask, valid, w, x, y)
@@ -639,30 +675,15 @@ def _run_finish(out: Path, sdir: Path, settings: dict, reporter, object_name: st
                                   valid, x, y)
     dg = _diagnose(fdir, composite, looks, valid, fs, rep, object_name)
 
+    tail_image = _science(out, sdir, loc, settings, rep, fdir, (ox, oy), looks, notes)
     sky, t0 = _chart_and_sheet(fdir, fs, images, loc, looks, notes, object_name, valid)
 
     anim, images = _animation(colour, fdir, fs, gains, images, noise, notes, r_coma, rep, rx, ry, sdir, t0, ts, x,
                               y)
+    images += [tail_image] if tail_image else []
 
-    # 7. science: photometry, Afρ, dust-tail model
-    science = None
-    try:
-        from .science import run_science
-        science = run_science(out, sdir, loc, settings, rep, fdir, (ox, oy), looks.get("composite"),
-                              library=_library_of(out, settings))
-        if science.get("tail_model") and science["tail_model"].get("image"):
-            images.append(science["tail_model"]["image"])
-        for n in science.get("notes", []):
-            notes.append(n)
-        p = science.get("photometry")
-        if p and p.get("m1_estimate") is not None:
-            rep.info(f"comet magnitude V {p['m1_estimate']:.2f} in {p['m1_aperture_arcsec']:.0f}\" "
-                     f"(zero point from {p['stars']} Gaia stars, ±{p['zp_scatter']:.2f})")
-    except Exception as e:  # noqa: BLE001
-        notes.append(f"science outputs not made ({type(e).__name__}: {e})")
-        rep.warning(notes[-1])
     report = {"status": "ok", "crop": {"x": [ox, ox + w], "y": [oy, oy + h]}, "comet_xy": [x, y],
-              "coma_radius_px": r_coma, "background": {"comet_degree": bgc["degree"], "cells_kept": bgc["kept"]},
+              "coma_radius_px": r_coma, "background": {"comet_degree": bgc["degree"], "cells_kept": bgc["kept"], "fitted": bgc["fitted"]},
               "colour": {"matrix_from": colour.get("source"), "star_gains": gains.tolist(), "stars_used": nstars},
               "noise": noise, "stars_layer": stars is not None,
               "filled_px": int(fill.sum()), "notes": notes, "sky": sky,
@@ -681,6 +702,28 @@ def _diagnose(fdir: Path, composite, looks: dict, valid, fs: dict, rep, object_n
     except ImportError:
         return {}
     return _dg.run(fdir, composite, looks, valid, fs, "cometproc", object_name, rep)
+
+
+def _science(out: Path, sdir: Path, loc: dict, settings: dict, rep, fdir: Path, crop: tuple[int, int], looks: dict,
+             notes: list) -> str | None:
+    """Photometry, Afρ and the dust-tail model (science.py); returns the tail model's picture. Before the chart,
+    which gives the measured magnitude: it is put into loc["sky"] beside Horizons' predicted one (#1390)."""
+    try:
+        from .science import run_science
+        science = run_science(out, sdir, loc, settings, rep, fdir, crop, looks.get("composite"),
+                              library=_library_of(out, settings))
+        notes += science.get("notes", [])
+        p = science.get("photometry")
+        if p and p.get("m1_estimate") is not None:
+            loc["sky"] = {**(loc.get("sky") or {}), "measured_magnitude": p["m1_estimate"],
+                          "measured_aperture_arcsec": p["m1_aperture_arcsec"]}
+            rep.info(f"comet magnitude measured: V {p['m1_estimate']:.2f} in {p['m1_aperture_arcsec']:.0f}\" "
+                     f"(zero point from {p['stars']} Gaia stars, ±{p['zp_scatter']:.2f})")
+        return (science.get("tail_model") or {}).get("image")
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"science outputs not made ({type(e).__name__}: {e})")
+        rep.warning(notes[-1])
+        return None
 
 
 def _library_of(out: Path, settings: dict) -> Path | None:

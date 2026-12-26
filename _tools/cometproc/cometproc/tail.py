@@ -73,9 +73,14 @@ def tail_params(rgb: np.ndarray, valid: np.ndarray, x: float, y: float, r_coma: 
     sig = max(1.4826 * float(np.median(np.abs(hp[far] - np.median(hp[far])))), 1e-6,
               noise / (2 * math.sqrt(math.pi) * max(float(ts["max_smooth_px"]), 1.0)))
     top = float(np.percentile(sm[valid], 99.95)) - sky
-    # black point a little above the sky, so the smoothed noise stays dark instead of mottled
-    return {"r0": r0, "r1": r1, "sky": sky + 1.5 * sig, "c": float(ts["noise_steps"]) * sig,
-            "top": max(top, 10 * sig), "smax": float(ts["max_smooth_px"])}
+    # how uneven the sky is there, from its darker half (a tail only makes parts of it brighter)
+    uneven = sky - float(np.percentile(sm[far], 16))
+    # black point a little above the sky, so neither the smoothed noise nor an uneven sky shows as mottles
+    lift = max(1.5 * sig, 1.5 * uneven)
+    # each colour's own sky level, so that a small difference between them doesn't tint all the faint light
+    tint = np.median(rgb[far], axis=0) - float(np.median(rgb[far].mean(axis=1)))
+    return {"r0": r0, "r1": r1, "sky": sky + lift, "c": float(ts["noise_steps"]) * sig,
+            "top": max(top, 10 * sig), "smax": float(ts["max_smooth_px"]), "tint": tint}
 
 
 def tail_look(rgb: np.ndarray, valid: np.ndarray, x: float, y: float, p: dict, saturation: float = 1.2) -> np.ndarray:
@@ -86,7 +91,7 @@ def tail_look(rgb: np.ndarray, valid: np.ndarray, x: float, y: float, p: dict, s
     y01 = np.clip(y01, 0, 1)
     # colour: the smoothed image's own colour, a little more saturated; none where it's only noise
     with np.errstate(invalid="ignore", divide="ignore"):
-        ratio = np.where(L[..., None] > 0, (sm - p["sky"]) / np.maximum(L[..., None], 1e-9), 1.0)
+        ratio = np.where(L[..., None] > 0, (sm - p["sky"] - p["tint"]) / np.maximum(L[..., None], 1e-9), 1.0)
     ratio = np.clip(ratio, 0, 3)
     conf = np.clip(L / (4 * p["c"]), 0, 1)[..., None]
     ratio = 1 + (ratio - 1) * saturation * conf
