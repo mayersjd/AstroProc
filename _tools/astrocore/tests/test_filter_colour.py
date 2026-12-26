@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from astrocore import curves, defaults, finish, gaia, gear, photocolour, platesolve, render  # noqa: E402
+from astrocore import curves, defaults, finish, gaia, gear, gearframes, photocolour, platesolve, render  # noqa: E402
 from astrocore import filtercolour as F  # noqa: E402
 from astrocore.events import Reporter  # noqa: E402
 
@@ -127,7 +127,8 @@ def test_the_table_of_star_spectra():
 
 
 # ---- the gear behind an integration
-def _integration(tmp_path, setups, monkeypatch, in_gear=("wide", "scope")):
+def _integration(tmp_path, setups, monkeypatch, in_gear=("wide", "scope"), chosen_later=()):
+    """An integration of one stack per setup named; chosen_later: setups only the nights' gear.json names."""
     g = gear.empty()
     g["cameras"] = [{"name": "Canon EOS 20D", "kind": "dslr", "pixel_um": 6.42}]
     g["optics"] = [{"name": "T", "kind": "telescope", "focal_mm": 900, "aperture_mm": 90}]
@@ -143,6 +144,8 @@ def _integration(tmp_path, setups, monkeypatch, in_gear=("wide", "scope")):
         d = tmp_path / "M 42" / f"2024-01-0{i + 1}_processed-x" / "stacks" / "g"
         d.mkdir(parents=True)
         (d / "report.json").write_text(json.dumps({"gear_setup": name}), encoding="utf-8")
+        if i < len(chosen_later):
+            gearframes.write(d.parents[1], {"groups": {"g": {"setup": chosen_later[i], "how": "the image scale"}}}, "deepskyproc")
         stacks.append({"night": f"2024-01-0{i + 1}", "group": "g", "is_reference": i == 0})
     comb = tmp_path / "M 42" / "combined_processed-x" / "telescope"
     comb.mkdir(parents=True)
@@ -158,6 +161,9 @@ def test_the_light_path_comes_from_every_stacks_setup(tmp_path, monkeypatch):
     assert "isn't known" in _integration(tmp_path / "d", ["scope", None], monkeypatch)["why"]
     assert "any more" in _integration(tmp_path / "e", ["scope"], monkeypatch, in_gear=("wide",))["why"]
     assert _integration(tmp_path / "f", [None, None], monkeypatch) is None
+    # two setups fit the frames, and the plate solve chose after stacking: the stack's own report names none
+    later = _integration(tmp_path / "g", [None, None], monkeypatch, chosen_later=("scope", "scope"))
+    assert [f["name"] for f in later["filters"]] == [LPRO["name"]]
     assert finish._light_path(tmp_path / "nothing here") is None
 
 

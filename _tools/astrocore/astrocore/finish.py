@@ -2377,16 +2377,28 @@ def _reference_stack_report(combined_dir: Path) -> dict | None:
     return None
 
 
+def _night_of(combined_dir: Path, s: dict) -> Path | None:
+    """The run folder that holds one stack of an integration, found by name next to the night folders."""
+    return next((d for d in sorted(combined_dir.parent.parent.glob(f"{s['night']}*"), reverse=True)
+                 if (d / "stacks" / s["group"] / "report.json").exists()), None)
+
+
 def _night_stack_report(combined_dir: Path, s: dict) -> dict | None:
-    """The report.json of one night's stack in an integration, found by name next to the night folders."""
-    for night_dir in sorted(combined_dir.parent.parent.glob(f"{s['night']}*"), reverse=True):
-        r = night_dir / "stacks" / s["group"] / "report.json"
-        if r.exists():
-            try:
-                return json.loads(r.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                return None
-    return None
+    """The report.json of one night's stack in an integration."""
+    night = _night_of(combined_dir, s)
+    try:
+        return json.loads((night / "stacks" / s["group"] / "report.json").read_text(encoding="utf-8")) if night else None
+    except (OSError, ValueError):
+        return None
+
+
+def _setup_of(combined_dir: Path, s: dict) -> str | None:
+    """The gear setup of one stack of an integration: from its night's gear.json, which also has the setups that
+    the plate solve chose after stacking, else from the stack's own report."""
+    from . import gearframes as _gf
+    night = _night_of(combined_dir, s)
+    group = ((_gf.read(night) if night else {}).get("groups") or {}).get(s["group"]) or {}
+    return group.get("setup") or (_night_stack_report(combined_dir, s) or {}).get("gear_setup")
 
 
 def _light_path(combined_dir: Path) -> dict | None:
@@ -2399,7 +2411,7 @@ def _light_path(combined_dir: Path) -> dict | None:
         stacks = json.loads((combined_dir / "report.json").read_text(encoding="utf-8")).get("stacks", [])
     except (OSError, ValueError):
         return None
-    names = {(_night_stack_report(combined_dir, s) or {}).get("gear_setup") for s in stacks}
+    names = {_setup_of(combined_dir, s) for s in stacks}
     if not names or names == {None}:
         return None
     if None in names:
