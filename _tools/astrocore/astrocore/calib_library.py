@@ -28,6 +28,7 @@ from .folders import walk
 
 CAL_KINDS = ("bias", "dark", "flat", "darkflat")
 MIN_SET_FRAMES = 3          # smaller calibration sets are used only when nothing else fits
+ASSUMED_COMBINED = 16       # a ready-made master that doesn't say how many frames are in it counts as this many
 
 
 def kind_from_text(text: str) -> str:
@@ -100,13 +101,25 @@ class CalSet:
     tags: dict = field(default_factory=dict)
     source: str = "library"         # library | session
     folder: str = ""
+    master: dict | None = None      # a ready-made master's readers.master_info: its one file is used as it is
 
     def as_dict(self) -> dict:
         return asdict(self)
 
     @property
+    def averaged(self) -> int:
+        """How many frames its master averages."""
+        return (self.master.get("combined") or ASSUMED_COMBINED) if self.master else len(self.files)
+
+    @property
+    def unsaid(self) -> list[str]:
+        """What a ready-made master's header doesn't give, of what sets are matched by."""
+        return list(self.master.get("missing") or []) if self.master else []
+
+    @property
     def label(self) -> str:
-        return f"{self.kind} ISO{self.iso} {fmt_exposure(self.exposure_s)} ({len(self.files)} frames, {self.date or 'undated'})"
+        what = "ready-made master" if self.master else f"{len(self.files)} frames"
+        return f"{self.kind} ISO{self.iso} {fmt_exposure(self.exposure_s)} ({what}, {self.date or 'undated'})"
 
 
 def _median_time(ts: list[str]) -> tuple[str, str, str]:
@@ -209,11 +222,27 @@ def _median_exposure(infos: list[dict]) -> float:
     return statistics.median(exps) if exps else float("nan")
 
 
+def _master_set(p: Path, sid: str, kind: str, ex: dict, telescope_label: str, tags: dict, source: str,
+                night: str = "") -> CalSet:
+    """The set of one ready-made master: what its header leaves out stays empty, and `unsaid` names it."""
+    m = ex["master"]
+    exp = ex.get("exposure_s", float("nan"))
+    stamp = ex.get("timestamp", "")
+    return CalSet(id=sid, kind=kind, camera="" if "camera" in m["missing"] else ex.get("camera", ""),
+                  iso=int(ex.get("iso", 0) or 0), exposure_s=exp, files=[str(p)],
+                  date=stamp[:10] or tags.get("date", "") or night, first=stamp, last=stamp,
+                  optics="" if "focal length" in m["missing"] else _frames.optics_label(ex.get("focal_mm", 0.0), telescope_label),
+                  tags=tags, source=source, folder=str(p.parent), master=m)
+
+
 def _folder_sets(folder: Path, rel: str, kind: str, files: list[Path], exif: dict, gen: dict,
                  mixed: bool = False) -> list[CalSet]:
     """A folder's calibration sets of one kind: one, or one per camera, ISO and exposure when it holds several.
     mixed: the folder has frames of other kinds too, so the set's id names its kind."""
-    sets: list[CalSet] = []
+    ready = [p for p in files if exif.get(str(p), {}).get("master")]
+    sets = [_master_set(p, f"{rel}#{p.name}", kind, exif[str(p)], gen["telescope_label"], tags_from_text(f"{rel}/{p.stem}"),
+                        "library") for p in sorted(ready)]
+    files = [p for p in files if p not in set(ready)]
     tags = tags_from_text(rel)
     groups = _exposure_groups(files, exif)
     multi = len(groups) > 1
@@ -280,12 +309,20 @@ def _camera_from_path(rel: str) -> str:
 
 def session_sets(frames: list, night: str) -> list[CalSet]:
     """Calibration sets from frames classified bias/dark/flat in one night's own folder."""
-    groups: dict[tuple, list] = defaultdict(list)
-    clusters = cluster_exposures([f.exposure_s for f in frames if f.cls in ("bias", "dark", "flat", "darkflat")])
+    from . import readers
+    frames = [f for f in frames if f.cls in CAL_KINDS]
+    out, ready = [], set()
     for f in frames:
-        if f.cls in ("bias", "dark", "flat", "darkflat"):
-            groups[(f.cls, f.camera, f.iso, _exp_bucket(f.exposure_s, clusters))].append(f)
-    out = []
+        if (m := readers.master_info(Path(f.path))) is not None:
+            ready.add(f.path)
+            out.append(_master_set(Path(f.path), f"night {night}/{Path(f.path).name}", f.cls,
+                                   {**_frames.read_exif(Path(f.path)), "master": m}, "", tags_from_text(f.path), "session", night))
+            out[-1].optics = "" if "focal length" in m["missing"] else f.optics
+    frames = [f for f in frames if f.path not in ready]
+    groups: dict[tuple, list] = defaultdict(list)
+    clusters = cluster_exposures([f.exposure_s for f in frames])
+    for f in frames:
+        groups[(f.cls, f.camera, f.iso, _exp_bucket(f.exposure_s, clusters))].append(f)
     for (kind, camera, iso, _), fs in sorted(groups.items(), key=lambda kv: str(kv[0])):
         exp = statistics.median(f.exposure_s for f in fs)
         date, first, last = _median_time([f.timestamp for f in fs])
@@ -310,37 +347,66 @@ def _same_camera(a: str, b: str) -> bool:
     return not a or not b or a.strip().lower() == b.strip().lower()
 
 
-def _fits_role(s: CalSet, role: str, iso: int, exposure_s: float, optics: str, tol: float) -> bool:
-    """Whether one set of the right camera can serve as this role (ValueError for an unknown role)."""
-    if role == "bias":
-        return s.kind == "bias" and s.iso == iso
-    if role in ("dark", "flat_dark"):
-        kinds = ("dark",) if role == "dark" else ("darkflat", "dark")
-        return (s.kind in kinds and s.iso == iso and math.isfinite(s.exposure_s)
-                and abs(s.exposure_s - exposure_s) <= tol * exposure_s)
-    if role == "flat":
-        return s.kind == "flat" and (not optics or s.optics == optics)
-    raise ValueError(role)
+def _camera_fits(s: CalSet, camera: str, size) -> bool:
+    """Whether a set is this camera's. A ready-made master's camera may be written a little differently (cut
+    short, or longer): one name has to begin with the other, and the pictures have to be the same size."""
+    if _same_camera(s.camera, camera):
+        return True
+    a, b = s.camera.strip().lower(), camera.strip().lower()
+    return bool(s.master and size and list(s.master["size"]) == list(size) and min(len(a), len(b)) >= 4
+                and (a.startswith(b) or b.startswith(a)))
+
+
+ROLE_KINDS = {"bias": ("bias",), "dark": ("dark",), "flat": ("flat",), "flat_dark": ("darkflat", "dark")}
+
+
+def why_not(s: CalSet, role: str, camera: str, iso: int, exposure_s: float, optics: str = "", tol: float = 0.15,
+            size=None) -> str:
+    """Why a set of the right kind can't serve as this role, '' when it can. What a ready-made master's header
+    doesn't give (`unsaid`) doesn't count against it. size: the lights' (width, height), if known."""
+    if s.master and size and list(s.master["size"]) != list(size):
+        return "{} x {} px, not {} x {}".format(*s.master["size"], *size)
+    if not _camera_fits(s, camera, size):
+        return f"from another camera, {s.camera}"
+    if role != "flat" and s.iso != iso and "gain" not in s.unsaid:
+        return f"ISO or gain {s.iso}, not {iso}"
+    if role in ("dark", "flat_dark") and not (math.isfinite(s.exposure_s)
+                                              and abs(s.exposure_s - exposure_s) <= tol * exposure_s):
+        return f"{fmt_exposure(s.exposure_s)}, not {fmt_exposure(exposure_s)}"
+    if role == "flat" and optics and s.optics != optics and "focal length" not in s.unsaid:
+        return f"optics '{s.optics}', not '{optics}'"
+    return ""
 
 
 def candidates(sets: list[CalSet], role: str, camera: str, iso: int, exposure_s: float, night: str,
-               optics: str = "", tol: float = 0.15) -> list[CalSet]:
+               optics: str = "", tol: float = 0.15, size=None) -> list[CalSet]:
     """Calibration sets usable for one role, best first (same night, then nearest date).
 
     role: bias (same ISO) | dark (same ISO and exposure) | flat (same optics) |
-    flat_dark (dark or dark flat with the flat's ISO and exposure).
+    flat_dark (dark or dark flat with the flat's ISO and exposure). size: the lights' (width, height).
     """
-    out = [s for s in sets
-           if _same_camera(s.camera, camera) and _fits_role(s, role, iso, exposure_s, optics, tol)]
+    out = [s for s in sets if s.kind in ROLE_KINDS[role]
+           and not why_not(s, role, camera, iso, exposure_s, optics, tol, size)]
 
     def key(s: CalSet):
         exp_diff = 0.0
         if role in ("dark", "flat_dark") and math.isfinite(s.exposure_s) and exposure_s > 0:
             exp_diff = abs(math.log(max(s.exposure_s, 1e-6) / exposure_s))
-        # a set of only one or two frames makes a noisy master: last resort
-        return (len(s.files) < MIN_SET_FRAMES, s.source != "session", _days(s.date, night), exp_diff, -len(s.files))
+        # a set of only one or two frames makes a noisy master: last resort; then a master that says less
+        return (s.averaged < MIN_SET_FRAMES, len(s.unsaid), s.source != "session", _days(s.date, night), exp_diff,
+                -s.averaged)
 
     return sorted(out, key=key)
+
+
+def turned_down(sets: list[CalSet], role: str, camera: str, iso: int, exposure_s: float, optics: str = "",
+                tol: float = 0.15, size=None, most: int = 3) -> str:
+    """The ready-made masters of this kind that don't fit, each with the reason: ' (name: why; ...)', '' for none."""
+    found = [f"{Path(s.files[0]).name}: {why}" for s in sets if s.master and s.kind in ROLE_KINDS[role]
+             and (why := why_not(s, role, camera, iso, exposure_s, optics, tol, size))]
+    if len(found) > most:
+        found[most:] = [f"and {len(found) - most} more"]
+    return f" (ready-made masters that don't fit: {'; '.join(found)})" if found else ""
 
 
 MAX_SCALED_NOISE = 1.0       # a dark may add at most one light's read noise when scaled to the light's exposure
@@ -351,23 +417,23 @@ MASTER_FRAMES = 64           # a master is made from at most this many frames (c
 def scaled_noise(s: CalSet, exposure_s: float) -> float:
     """The noise that a dark set's master brings into a light when its dark current is scaled to the light's
     exposure, in units of one frame's read noise: scaling up multiplies it, more frames average it down."""
-    return exposure_s / s.exposure_s / math.sqrt(max(1, min(len(s.files), MASTER_FRAMES)))
+    return exposure_s / s.exposure_s / math.sqrt(max(1, min(s.averaged, MASTER_FRAMES)))
 
 
-def darks_to_scale(sets: list[CalSet], camera: str, iso: int) -> list[CalSet]:
+def darks_to_scale(sets: list[CalSet], camera: str, iso: int, size=None) -> list[CalSet]:
     """The dark sets of this camera and ISO that are long enough (1 s) to hold some dark current."""
-    return [s for s in sets if s.kind == "dark" and s.iso == iso and _same_camera(s.camera, camera)
-            and math.isfinite(s.exposure_s) and s.exposure_s >= 1.0]
+    return [s for s in sets if s.kind == "dark" and math.isfinite(s.exposure_s) and s.exposure_s >= 1.0
+            and not why_not(s, "bias", camera, iso, s.exposure_s, size=size)]
 
 
 def nearest_dark_for_scaling(sets: list[CalSet], camera: str, iso: int, exposure_s: float, night: str,
-                             min_frames: int = MIN_SET_FRAMES) -> CalSet | None:
+                             min_frames: int = MIN_SET_FRAMES, size=None) -> CalSet | None:
     """The dark set to scale to a light's exposure: one that adds little noise (scaled_noise), then this
     session's, then the nearest exposure and date. None when every set would add more noise than a light's own
     read noise: such a dark does more harm than the dark current it takes off."""
     def key(s: CalSet):
         noise = scaled_noise(s, exposure_s)
-        return (len(s.files) < max(min_frames, MIN_SET_FRAMES), noise if noise > LOW_SCALED_NOISE else 0.0,
+        return (s.averaged < max(min_frames, MIN_SET_FRAMES), noise if noise > LOW_SCALED_NOISE else 0.0,
                 s.source != "session", abs(math.log(s.exposure_s / exposure_s)), _days(s.date, night))
-    return min((s for s in darks_to_scale(sets, camera, iso) if scaled_noise(s, exposure_s) <= MAX_SCALED_NOISE),
+    return min((s for s in darks_to_scale(sets, camera, iso, size) if scaled_noise(s, exposure_s) <= MAX_SCALED_NOISE),
                key=key, default=None)
