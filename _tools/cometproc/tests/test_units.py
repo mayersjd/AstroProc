@@ -42,6 +42,39 @@ def test_detect_flags_lone_bright_star():
     assert (not d["found"]) or d["star_like"]
 
 
+def _wide_coma(star_at=None, core_clip=None):
+    """A bright comet whose coma spans hundreds of pixels, with a saturated star inside it (or a saturated
+    core of its own): the image and its saturated pixels."""
+    rng = np.random.default_rng(12)
+    yy, xx = np.mgrid[0:900, 0:1200].astype(np.float64)
+    r = np.hypot(xx - 600, yy - 450)
+    img = 200.0 + 4000.0 * 6.0 / (r + 6.0) + rng.normal(0, 4, r.shape)
+    if star_at:
+        img += 60000.0 * np.exp(-0.5 * (np.hypot(xx - star_at[0], yy - star_at[1]) / 1.2) ** 2)
+    clip = core_clip or 30000.0
+    return np.minimum(img, clip).astype(np.float32), img >= clip
+
+
+def test_a_saturated_star_in_the_coma_is_not_its_core():
+    """The star's distance was taken for the size of the comet's saturated core, its profile was then
+    measured from there on, and the comet passed for a star (#1378)."""
+    img, sat = _wide_coma(star_at=(760.0, 520.0))
+    assert sat.any()
+    d = comet.detect(img, sat=sat)
+    assert d["found"] and not d["star_like"] and math.hypot(d["x"] - 600, d["y"] - 450) < 1.0
+    assert -1.3 < d["slope"] < -0.7
+    assert comet.saturated_core(sat, d["x"], d["y"], d["r_half"], d["r_coma"]) == (0, 0.0)
+
+
+def test_the_comets_own_saturated_core_is_measured():
+    img, sat = _wide_coma(star_at=(760.0, 520.0), core_clip=2200.0)
+    d = comet.detect(img, sat=sat)
+    n, r = comet.saturated_core(sat, d["x"], d["y"], d["r_half"], d["r_coma"])
+    # 4000 * 6 / (r + 6) = 2000 at r = 6
+    assert 80 < n < 150 and 5.5 < r < 8.0
+    assert not d["star_like"] and math.hypot(d["x"] - 600, d["y"] - 450) < 1.0
+
+
 def _trailed(img, length, angle_deg):
     """Smear an image along a line (a trailed exposure)."""
     from scipy import ndimage
