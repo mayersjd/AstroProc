@@ -176,6 +176,18 @@ def master_key(kind: str, paths: list[str], cs: dict, under: str = "") -> str:
     return h.hexdigest()[:12]
 
 
+def _file_scale(path: str) -> str:
+    """A part of the master's key for FITS files of floats, whose values from 0 to 1 weren't scaled before #1391:
+    a master kept from then isn't used again."""
+    from .readers import FITS_EXTS, read_fits_header
+    if Path(path).suffix.lower() not in FITS_EXTS:
+        return ""
+    try:
+        return "|float2" if int(read_fits_header(Path(path))[0].get("BITPIX", 16)) < 0 else ""
+    except (OSError, ValueError, TypeError):
+        return ""
+
+
 def _slug(text: str) -> str:
     keep = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in text).strip("_")
     return keep if len(keep) <= 80 else keep[-80:].split("_", 1)[-1]
@@ -663,7 +675,7 @@ def _build_masters(jobs: dict[str, tuple], label: str, where, workers, entries: 
     todo = []
     for sid, (kind, under) in jobs.items():
         paths = _evenly(sets[sid]["files"], cs["max_frames"])
-        key = master_key(kind, paths, cs, under or "")
+        key = master_key(kind, paths, cs, (under or "") + _file_scale(paths[0]))
         dest = _master_dest(where, sid, kind, key)
         if dest.exists() and dest.with_suffix(".json").exists():
             entries[sid] = {**json.loads(dest.with_suffix(".json").read_text(encoding="utf-8")), "reused": True}
