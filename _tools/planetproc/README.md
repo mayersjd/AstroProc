@@ -321,18 +321,18 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | Setting | Default | What it does |
 |---|---|---|
 | `calibration.use_darks` | `true` | Subtract a dark (or bias) of the same camera, size, gain and exposure |
-| `calibration.max_exposure_mismatch` | `0.15` | Relative |
+| `calibration.max_exposure_mismatch` | `0.15` | Relative. Usually 0 to 1. Only when `calibration.use_darks` is `true`. |
 | `calibration.hot_pixel_sigma` | `6.0` | Hot pixels in the dark (or the frames' median) this far above their neighbours |
 | `calibration.max_dark_frames` | `200` | Frames combined into a master dark, bias or flat |
 | `calibration.use_flats` | `true` | Divide by a flat of the same camera and frame size (raw captures) |
-| `calibration.flat_max_days` | `0.0` | A flat from another session up to this many days away (0: same session only) |
+| `calibration.flat_max_days` | `0.0` | A flat from another session up to this many days away (0: same session only). Usually 0 to 365 days. Only when `calibration.use_flats` is `true`. |
 
 **`stack`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `stack.backend` | `"builtin"` | 'builtin' \| 'autostakkert'. Choices: `"builtin"`, `"autostakkert"`. |
-| `stack.preselect_fraction` | `0.6` | Globally best fraction kept for local ranking |
+| `stack.preselect_fraction` | `0.6` | Globally best fraction kept for local ranking. Usually 0.05 to 1. |
 | `stack.keep_fraction` | `"auto"` | Share of frames each point keeps: 'auto' (by the frame count, more when the seeing was even), or a share (0.5) or percentage (50) to set it |
 | `stack.keep_set` | `[]` | Also stack and finish at each of these shares (e.g. [10, 25, 50]: the best 10, 25 and 50 %), each in keep/<share>pct/, with keep_compare.jpg side by side; empty = one stack, at keep_fraction; one share = keep_fraction |
 | `stack.min_frames` | `20` | At least this many frames stacked (of a capture that has them) |
@@ -353,22 +353,22 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `combine.enabled` | `true` | Write a combined result beside the captures' own when two or more fit |
 | `combine.max_rotation_blur` | `0.5` | How far the planet may turn across the frames used, in units of the blur (sigma) measured in the stacks: 0.5 costs the finest detail at most a fifth of its contrast, at the disc's centre (Jupiter, 90 mm: 3-5 minutes) |
 | `combine.max_gap_min` | `20.0` | Captures starting more than this after the one before aren't grouped |
-| `combine.max_scale_difference` | `0.04` | Captures whose planet differs in size by more (a Barlow) are kept apart |
-| `combine.across_scales` | `true` | Also combine the stacks at different image scales (Barlows), resampled to the finest and weighted detail size by detail size (combine_scales.py) |
-| `combine.scales_max_rotation_blur` | `3.0` | ...leaving out stacks whose details turned more than this many blurs (sigma of the finest stack) from its time; nearer ones count less at fine detail the further they turned |
+| `combine.max_scale_difference` | `0.04` | Captures whose planet differs in size by more (a Barlow) are kept apart. Usually 0 to 0.5. |
+| `combine.across_scales` | `true` | Also combine the stacks at different image scales (Barlows), resampled to the finest and weighted detail size by detail size (combine_scales.py). Only when `combine.enabled` is `true`. |
+| `combine.scales_max_rotation_blur` | `3.0` | ...leaving out stacks whose details turned more than this many blurs (sigma of the finest stack) from its time; nearer ones count less at fine detail the further they turned. Only when `combine.enabled` is `true`; and `combine.across_scales` is `true`. |
 
 **`derotate`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `derotate.enabled` | `true` | Write a derotated result when stacks are further apart than the combined results allow |
-| `derotate.max_turn_deg` | `30.0` | Stacks whose planet turned more than this from the target's time are left out of the derotated result (Jupiter: 50 min; Mars: 2 h) |
-| `derotate.min_turn_blur` | `1.0` | ...and none is written when no stack turned more than this many blurs (sigma) at the disc's centre, unless the rotation made the combined result leave frames out (otherwise that result covers it) |
-| `derotate.residual` | `0.1` | What derotation leaves of a turn (the globe's shape, the period, the axis), counted as a blur against a stack's fine detail |
-| `derotate.timelapse` | `true` | Also a rotation timelapse (timelapse.gif, timelapse/frame_NNN.png) |
-| `derotate.timelapse_step_deg` | `3.0` | A frame every this many degrees of the planet's rotation |
-| `derotate.timelapse_max_frames` | `60` | At most this many timelapse frames |
-| `derotate.timelapse_fps` | `8.0` | Timelapse.gif's frames per second |
+| `derotate.max_turn_deg` | `30.0` | Stacks whose planet turned more than this from the target's time are left out of the derotated result (Jupiter: 50 min; Mars: 2 h). Usually 1 to 90 deg. Only when `derotate.enabled` is `true`. |
+| `derotate.min_turn_blur` | `1.0` | ...and none is written when no stack turned more than this many blurs (sigma) at the disc's centre, unless the rotation made the combined result leave frames out (otherwise that result covers it). Only when `derotate.enabled` is `true`. |
+| `derotate.residual` | `0.1` | What derotation leaves of a turn (the globe's shape, the period, the axis), counted as a blur against a stack's fine detail. Usually 0 to 1. Only when `derotate.enabled` is `true`. |
+| `derotate.timelapse` | `true` | Also a rotation timelapse (timelapse.gif, timelapse/frame_NNN.png). Only when `derotate.enabled` is `true`. |
+| `derotate.timelapse_step_deg` | `3.0` | A frame every this many degrees of the planet's rotation. Usually 0.5 to 30 deg. Only when `derotate.enabled` is `true`; and `derotate.timelapse` is `true`. |
+| `derotate.timelapse_max_frames` | `60` | At most this many timelapse frames. Only when `derotate.enabled` is `true`; and `derotate.timelapse` is `true`. |
+| `derotate.timelapse_fps` | `8.0` | Timelapse.gif's frames per second. Usually 1 to 30 frames/s. Only when `derotate.enabled` is `true`; and `derotate.timelapse` is `true`. |
 
 **`post`**
 
@@ -378,22 +378,22 @@ in a settings file (`init-config FILE` writes one with every default), or in Ast
 | `post.style` | `"reference"` | 'reference': look like the hand-made results (below) \| 'faithful' (experimental): the most the data supports, from its measured noise, blur and resolution limit and the planet's true colour (faithful.py), no taste added; its limits are in the README. Choices: `"reference"`, `"faithful"`. |
 | `post.white_balance` | `"planet"` | 'planet' (the disc's colour set to the planet's true colour, from its. Choices: `"planet"`, `"reference"`, `"gray"`, `"none"`. |
 | `post.reference` | `"auto"` | The hand-made results to look like: 'auto' (the built-in ones) \| 'none' \| a reference file made with: planetproc fit STACK RESULT |
-| `post.adapt` | `0.5` | Per-capture fit: how far each capture's sharpening and contrast move from the reference's towards what makes it look like the reference's results (0 = not at all, 1 = fully) |
+| `post.adapt` | `0.5` | Per-capture fit: how far each capture's sharpening and contrast move from the reference's towards what makes it look like the reference's results (0 = not at all, 1 = fully). Usually 0 to 1. Only when `post.sharpen` is not `"none"`; and `post.style` is `"reference"`; and `post.reference` is not `"none"`. |
 | `post.sharpen` | `"auto"` | 'auto' (the reference's sharpening) \| 'none'. Choices: `"auto"`, `"none"`. |
-| `post.sharpen_strength` | `1.0` | Multiplier on the sharpening (1 = like the hand results) |
-| `post.denoise` | `1.0` | How strictly noisy detail is left unsharpened (higher = smoother) |
-| `post.saturation` | `1.0` | Colour: 1 = as sharpened, more = stronger |
-| `post.gamma` | `1.0` | 1 = linear like the hand results; more brightens the mid-tones |
+| `post.sharpen_strength` | `1.0` | Multiplier on the sharpening (1 = like the hand results). Usually 0 to 3. Only when `post.sharpen` is not `"none"`. |
+| `post.denoise` | `1.0` | How strictly noisy detail is left unsharpened (higher = smoother). Usually 0 to 3. |
+| `post.saturation` | `1.0` | Colour: 1 = as sharpened, more = stronger. Usually 0 to 3. |
+| `post.gamma` | `1.0` | 1 = linear like the hand results; more brightens the mid-tones. Usually 0.5 to 3. |
 | `post.label_moons` | `true` | Jupiter: name its moons and their shadows on an extra picture (moons_labelled.jpg) |
-| `post.final_scale` | `1.0` | Extra upscale for display output |
-| `post.pad_factor` | `1.6` | Final crop = planet extent * pad |
+| `post.final_scale` | `1.0` | Extra upscale for display output. Usually 0.5 to 4. |
+| `post.pad_factor` | `1.6` | Final crop = planet extent * pad. Usually 1 to 4. |
 
 **`autostakkert`**
 
 | Setting | Default | What it does |
 |---|---|---|
-| `autostakkert.exe` | `null` | Path to AutoStakkert.exe (optional) |
-| `autostakkert.wait_for_output_s` | `0` | >0: poll this long for AS!4 output then post-process it |
+| `autostakkert.exe` | `null` | Path to AutoStakkert.exe (optional). Only when `stack.backend` is `"autostakkert"`. |
+| `autostakkert.wait_for_output_s` | `0` | >0: poll this long for AS!4 output then post-process it. Only when `stack.backend` is `"autostakkert"`. |
 
 **`cameras`**
 

@@ -300,7 +300,7 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 | `plan.targets` | `[]` | Watch list: the targets `run` plans, e.g. ["C/2023 A3", "M 42", "Jupiter"] |
 | `plan.days` | `14` | Nights to plan |
 | `plan.step_min` | `20` | Time step through each night |
-| `plan.min_altitude_deg` | `20` | A target counts as observable above this |
+| `plan.min_altitude_deg` | `20` | A target counts as observable above this. Usually 0 to 80 deg. |
 | `plan.darkness` | `"auto"` | "astronomical" (Sun below -18), "nautical" (-12), "civil" (-6); "auto": civil for the Moon and planets, nautical for comets brighter than magnitude 5, else astronomical. Choices: `"auto"`, `"astronomical"`, `"nautical"`, `"civil"`. |
 | `plan.max_trail_px` | `1.5` | Longest exposure of a moving target: it may move this much against the stars... |
 | `plan.seeing_arcsec` | `3.0` | ... or half the seeing, whichever is more |
@@ -313,16 +313,16 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 | Setting | Default | What it does |
 |---|---|---|
 | `sky.kinds` | `["planet", "moon", "deep sky", "comet", "asteroid"]` | Which kinds of target to list |
-| `sky.min_altitude_deg` | `20` | A target counts as up above this |
+| `sky.min_altitude_deg` | `20` | A target counts as up above this. Usually 0 to 80 deg. |
 | `sky.step_min` | `15` | Time step through the night |
 | `sky.session_hours` | `3` | A night is rated by a target's best this-many hours (height x Moon) |
 | `sky.limit` | `40` | How many targets sky.txt lists (sky.csv has all that are up) |
 | `sky.per_kind` | `6` | ... and how many of each kind in its 'By kind' lines |
 | `sky.map_labels` | `25` | How many of the best targets sky_map.png marks |
-| `sky.deepsky_max_mag` | `10.0` | NGC/IC objects brighter than this (and big enough) are listed; every Messier and named object is listed anyway |
-| `sky.deepsky_min_size_arcmin` | `3.0` | ... and at least this large |
-| `sky.comet_max_mag` | `13.0` | Comets brighter than this tonight are listed |
-| `sky.asteroid_max_mag` | `11.0` | Asteroids brighter than this tonight are listed |
+| `sky.deepsky_max_mag` | `10.0` | NGC/IC objects brighter than this (and big enough) are listed; every Messier and named object is listed anyway. Only when `sky.kinds` has `"deep sky"`. |
+| `sky.deepsky_min_size_arcmin` | `3.0` | ... and at least this large. Only when `sky.kinds` has `"deep sky"`. |
+| `sky.comet_max_mag` | `13.0` | Comets brighter than this tonight are listed. Only when `sky.kinds` has `"comet"`. |
+| `sky.asteroid_max_mag` | `11.0` | Asteroids brighter than this tonight are listed. Only when `sky.kinds` has `"asteroid"`. |
 | `sky.conjunction_deg` | `3.0` | Planets, the Moon and bright comets closer than this are a close pair |
 | `sky.meteor_min_zhr` | `5` | Meteor showers with at least this ZHR are listed |
 | `sky.eclipse_months` | `12` | List lunar and solar eclipses this many months ahead (0 = none; worked out with JPL Horizons, cached) |
@@ -352,15 +352,15 @@ with `--site` or with `--site-name`, replaces the Site tab's for the planner.
 | Setting | Default | What it does |
 |---|---|---|
 | `frame.survey` | `"auto"` | Sky image: "auto" (DSS2 colour for most fields, Mellinger's panorama from 8 deg), or one of "panstarrs" (hips2fits only), "dss", "mellinger". Choices: `"auto"`, `"panstarrs"`, `"dss"`, `"mellinger"`. |
-| `frame.angle_deg` | `0.0` | Camera angle: where the top of the frame points, degrees from north through east (0: north up; 90: east up) |
+| `frame.angle_deg` | `0.0` | Camera angle: where the top of the frame points, degrees from north through east (0: north up; 90: east up). Usually -360 to 360 deg. |
 | `frame.panels` | `"1x1"` | Mosaic of the chosen setup: columns x rows ("3x2"), or "auto" to cover the target's catalogue size |
-| `frame.overlap_pct` | `15` | Mosaic panels overlap by this share of a panel |
+| `frame.overlap_pct` | `15` | Mosaic panels overlap by this share of a panel. Usually 0 to 60 %. Only when `frame.panels` is not `"1x1"`. |
 | `frame.filter` | `""` | Also show what this filter does to the target's colours: a name from your gear or the built-in list; empty: none |
-| `frame.margin` | `1.3` | The sky image reaches this many times past the largest field |
+| `frame.margin` | `1.3` | The sky image reaches this many times past the largest field. Usually 1 to 4. |
 | `frame.image_px` | `1200` | The sky image's size to download (pixels on a side) |
 | `frame.labels` | `true` | Circle and name catalogue objects and bright stars (checks orientation) |
 | `frame.timeout_s` | `60` | Wait this long for the sky image (s) |
-| `frame.endpoints` | `[]` | Hips2fits servers (the backup) to try in turn; empty = CDS's two |
+| `frame.endpoints` | `[]` | Hips2fits servers (the backup) to try in turn; empty = CDS's two. Only when `frame.fallback` is `true`, or `frame.survey` is `"panstarrs"`. |
 | `frame.fallback` | `true` | NASA's SkyView is asked first; when it gives no image, try CDS's hips2fits |
 
 **`catalogs`**

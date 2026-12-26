@@ -2,6 +2,12 @@
 
 AstroProc (the window, `_tools/astrogui`). Newest first.
 
+## 1.52.0
+
+- **The Settings tab greys a setting that does nothing** because of another one, and says which (#1288). It keeps its value
+  and comes back when the other setting allows it. A number outside its usual range is marked, with the range beside it;
+  the run still uses it.
+
 ## 1.51.0
 
 - **Click an object in a finished picture to see what it is** (#1291): in the file viewer, a click on a deep-sky or comet picture with a plate solve rings the object and shows its name, type, size, magnitude and place in the sky. It works on `chart.jpg` and on the finished pictures, for named stars, nebulae, galaxies, asteroids and comets. Pictures from earlier deep-sky runs work too, with fewer details.

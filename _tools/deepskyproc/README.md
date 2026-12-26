@@ -347,7 +347,7 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `general.review_points` | `["inventory", "stack"]` | Where a review pauses: after sorting, after stacking |
 | `general.output_dirname` | `"_processed"` | Shared output folder in the library (as planetproc/eclipseproc) |
 | `general.combined_dirname` | `"combined"` | <library>\_processed\<object>\combined\<optics>\ (all nights together) |
-| `general.target_match` | `["^(M\|NGC\|IC\|Sh2-?\|C\|B\|LDN\|LBN\|vdB\|Mel\|Cr\|Abell\|Arp\|UGC\|PGC\|Caldwell)\\s?-?\\d+\\b"]` | Folder names that are targets (regular expressions, case-insensitive): a catalogue designation at the start, e.g. M42, NGC 7000, IC 434, Sh2-155 |
+| `general.target_match` | `["^(M\|NGC\|IC\|Sh2-?\|C\|B\|LDN\|LBN\|vdB\|Mel\|Cr\|Abell\|Arp\|UGC\|PGC\|Caldwell)\\s?-?\\d+\\b"]` | Folder names that are targets (regular expressions, case-insensitive): a catalogue designation at the start, e.g. M42, NGC 7000, IC 434, Sh2-155. Only when `general.target_mode` is `"catalogue"`. |
 | `general.target_mode` | `"catalogue"` | "catalogue": target folders are named by a catalogue designation (target_match); "any": every top-level library folder with raw files is a target. Choices: `"catalogue"`, `"any"`. |
 | `general.target_include` | `[]` | Extra folder names to treat as targets, e.g. ["Night Sky"] |
 | `general.target_exclude` | `["^C\\s?\\d{4}", "comet", "eclipse", "lunar", "moon", "jupiter", "saturn", "mars", "venus", "planet", "sun\\b"]` | Folder names that are never targets, even when they match (regular expressions, case-insensitive): comets, eclipses, the Moon, the planets and the Sun, which have tools of their own |
@@ -378,11 +378,11 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `inventory.reject_star_ratio` | `0.5` | Fewer than half the group's median star count: cloud, haze, dew |
 | `inventory.reject_background_ratio` | `2.5` | Sky 2.5x brighter than the group median: twilight, Moon, cloud glow |
 | `inventory.flat_check` | `true` | Rank candidate flats by how well they explain the lights' vignetting |
-| `inventory.flat_check_frames` | `5` | Frames read per candidate flat for that check |
+| `inventory.flat_check_frames` | `5` | Frames read per candidate flat for that check. Only when `inventory.flat_check` is `true`. |
 | `inventory.flat_exposure_check` | `true` | Measure each flat set's level against the target, suggest an exposure |
-| `inventory.flat_target_level` | `0.45` | Flats' target level, as a share of the camera's range (black to clip) |
-| `inventory.flat_level_low` | `0.2` | Flats below this share of the range are under-exposed ... |
-| `inventory.flat_level_high` | `0.75` | ... and above it over-exposed (the sensor stops being linear) |
+| `inventory.flat_target_level` | `0.45` | Flats' target level, as a share of the camera's range (black to clip). Usually 0.2 to 0.7. Only when `inventory.flat_exposure_check` is `true`. |
+| `inventory.flat_level_low` | `0.2` | Flats below this share of the range are under-exposed ... Usually 0 to 0.5. Only when `inventory.flat_exposure_check` is `true`. |
+| `inventory.flat_level_high` | `0.75` | ... and above it over-exposed (the sensor stops being linear). Usually 0.5 to 1. Only when `inventory.flat_exposure_check` is `true`. |
 | `inventory.dark_max_lit_adu` | `0.3` | A 'dark' this much brighter (ADU) in the middle than in the corners caught light (cover leak, cloud): rejected, not used as a dark |
 
 **`calibrate`**
@@ -393,16 +393,16 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `calibrate.max_frames` | `64` | Use at most this many frames per master (evenly spaced) |
 | `calibrate.dark_exposure_tolerance` | `0.15` | A dark matches a light within +/-15% exposure |
 | `calibrate.scale_darks` | `true` | No matching dark: bias + dark current scaled from another exposure (the least noisy) |
-| `calibrate.min_dark_frames` | `5` | A matching dark set with fewer frames loses to a larger set scaled |
+| `calibrate.min_dark_frames` | `5` | A matching dark set with fewer frames loses to a larger set scaled. Only when `calibrate.scale_darks` is `true`. |
 | `calibrate.dark_optimise` | `true` | Fit the dark current to each light (temperature changes, library darks) |
 | `calibrate.flat_dust` | `true` | A flat from another session: fill in the dust shadows that the lights don't have |
-| `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle |
+| `calibrate.flat_min_level` | `0.1` | Flat below this fraction of its peak = outside the image circle. Usually 0 to 1. |
 | `calibrate.hot_sigma` | `8.0` | Hot pixels: this many robust sigmas above the master dark's median |
 | `calibrate.hot_from_lights` | `true` | No dark at all: find hot pixels from the median of the lights |
 | `calibrate.cold_sigma` | `10.0` | Cold pixels: this many robust sigmas below the master dark's median |
-| `calibrate.cold_flat_level` | `0.5` | Cold pixels: below this fraction of their neighbours in the flat (0 = off) |
+| `calibrate.cold_flat_level` | `0.5` | Cold pixels: below this fraction of their neighbours in the flat (0 = off). Usually 0 to 1. |
 | `calibrate.synthetic_flat` | `false` | No flat: fit the vignetting to the lights' own sky and divide by it (approximate; corrects the fall-off toward the corners, not dust) |
-| `calibrate.bad_line_fraction` | `0.5` | A row or column with more than this share of bad pixels is dead |
+| `calibrate.bad_line_fraction` | `0.5` | A row or column with more than this share of bad pixels is dead. Usually 0 to 1. |
 | `calibrate.keep_bad_pixel_maps` | `true` | Keep each camera's bad-pixel map; a night with no darks uses it |
 | `calibrate.share_library_masters` | `true` | Masters from the calibration library are built once and shared |
 | `calibrate.workers` | `0` | 0 = as many as the processor and free memory allow, leaving some of both |
@@ -422,19 +422,19 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `stack.distortion` | `"auto"` | Lens distortion between framings: "auto" (stars line up to the corners after the camera was moved or turned; used only where the stars show it) or "off" (shift, rotation and scale only); for aligning frames and nights. Choices: `"auto"`, `"off"`. |
 | `stack.interpolation` | `"lanczos"` | "lanczos", "cubic" or "linear" (resampling when aligning). Choices: `"lanczos"`, `"cubic"`, `"linear"`. |
 | `stack.drizzle` | `"off"` | Bayer drizzle for undersampled fields (short lenses, big pixels): "off", or the stack's scale, 1.5 or 2 (x the sensor's pixels). Each raw sample keeps its own colour and lands where it falls on the finer grid; needs dithered frames. Choices: `"off"`, `1.5`, `2`. |
-| `stack.saturation_level` | `0.85` | Raw level (fraction of clipping) treated as saturated |
+| `stack.saturation_level` | `0.85` | Raw level (fraction of clipping) treated as saturated. Usually 0.5 to 1. |
 | `stack.normalise` | `"stars"` | "stars" (matched star fluxes) or "background" (noise scale). Choices: `"stars"`, `"background"`. |
 | `stack.local_normalization` | `"off"` | Each frame's sky matched to the reference's place by place, so a gradient that moves during the night averages out: "off", "plane", "quadratic" or "smooth". Choices: `"off"`, `"plane"`, `"quadratic"`, `"smooth"`. |
 | `stack.weights` | `"auto"` | "noise" (1/noise^2 after normalisation), "quality" (also sharpness, roundness, star count), "equal", or "auto" (quality when many frames are much softer or more trailed than the best, else noise). Choices: `"auto"`, `"noise"`, `"quality"`, `"equal"`. |
 | `stack.pattern_removal` | `true` | Measure the fixed sensor pattern from the lights and remove it (stops 'walking noise' streaks when frames drift without dithering) |
-| `stack.pattern_frames` | `24` | Frames used to measure it (memory: ~16 MB each) |
-| `stack.pattern_min_frames` | `10` | Smaller stacks skip it |
+| `stack.pattern_frames` | `24` | Frames used to measure it (memory: ~16 MB each). Only when `stack.pattern_removal` is `true`. |
+| `stack.pattern_min_frames` | `10` | Smaller stacks skip it. Only when `stack.pattern_removal` is `true`. |
 | `stack.deband_frames` | `true` | Remove each frame's row banding (DSLR read-out) before stacking; only frames whose rows clearly differ more than noise are changed |
 | `stack.trails` | `"mask"` | Satellite and plane trails: "mask" (found in each frame and left out of it before stacking), "report" (found and reported; the clipping alone removes them), "off". Choices: `"mask"`, `"report"`, `"off"`. |
-| `stack.trail_sigma` | `2.5` | Trail pixels: this many x the noise of the slightly smoothed frame |
-| `stack.trail_min_length` | `0.08` | Shortest trail, as a share of the frame's shorter side |
+| `stack.trail_sigma` | `2.5` | Trail pixels: this many x the noise of the slightly smoothed frame. Only when `stack.trails` is not `"off"`. |
+| `stack.trail_min_length` | `0.08` | Shortest trail, as a share of the frame's shorter side. Usually 0.02 to 1. Only when `stack.trails` is not `"off"`. |
 | `stack.outputs` | `{"tiff16": true, "float32": true, "fits": true, "xisf": false}` | The preview JPEGs are always written; xisf: the linear stack for PixInsight too (stack.xisf) |
-| `stack.jpeg_quality` | `95` | JPEG quality of the stack's preview pictures (1-100) |
+| `stack.jpeg_quality` | `95` | JPEG quality of the stack's preview pictures (1-100). Usually 1 to 100. |
 | `stack.workers` | `0` | 0 = as many as the processor and free memory allow, leaving some of both (about 210 bytes per sensor pixel each), at most 16; the stack is the same for any number |
 
 **`integrate`**
@@ -450,82 +450,82 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 | `integrate.saturation_feather_px` | `6` | Soft hand-over where a long exposure saturates (HDR) |
 | `integrate.edge_feather_px` | `null` | Each stack's weight fades in over this distance from the edge of its field (None = 8% of the width) |
 | `integrate.outputs` | `{"tiff16": true, "float32": true, "fits": true, "xisf": false}` | The preview JPEGs are always written; xisf: the linear integration for PixInsight too (combined.xisf) |
-| `integrate.jpeg_quality` | `95` | JPEG quality of the integration's preview pictures (1-100) |
+| `integrate.jpeg_quality` | `95` | JPEG quality of the integration's preview pictures (1-100). Usually 1 to 100. |
 | `integrate.across_optics` | `"off"` | A target taken through more than one optics: "off" (a result per optics), "align" (also line each up on the widest field and match its brightness: all_optics/report.json, no new picture), "one_scale" (also one picture from every optics at the widest field's image scale, in all_optics), "inset" (also the widest field with the others blended in, in all_optics). Choices: `"off"`, `"align"`, `"one_scale"`, `"inset"`. |
-| `integrate.inset_scale` | `"base"` | The inset's image scale: "base" (the widest field's) or "finest" (the finest field's, when it fits in memory: pixels grow with the ratio squared). Choices: `"base"`, `"finest"`. |
+| `integrate.inset_scale` | `"base"` | The inset's image scale: "base" (the widest field's) or "finest" (the finest field's, when it fits in memory: pixels grow with the ratio squared). Choices: `"base"`, `"finest"`. Only when `integrate.across_optics` is `"inset"`. |
 
 **`finish`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `finish.engine` | `"auto"` | "auto" (GraXpert when installed, else built in), "builtin", "graxpert". Choices: `"auto"`, `"builtin"`, `"graxpert"`. |
-| `finish.graxpert_path` | `null` | GraXpert executable; None = look in _tools\\GraXpert, Program Files, PATH |
-| `finish.graxpert_smoothing` | `0.1` | GraXpert background extraction smoothing (0..1) |
-| `finish.graxpert_denoise_strength` | `0.5` | GraXpert AI denoising strength (0..1) |
+| `finish.graxpert_path` | `null` | GraXpert executable; None = look in _tools\\GraXpert, Program Files, PATH. Only when `finish.engine` is `"auto"` or `"graxpert"`. |
+| `finish.graxpert_smoothing` | `0.1` | GraXpert background extraction smoothing (0..1). Usually 0 to 1. Only when `finish.engine` is `"auto"` or `"graxpert"`. |
+| `finish.graxpert_denoise_strength` | `0.5` | GraXpert AI denoising strength (0..1). Usually 0 to 1. Only when `finish.engine` is `"auto"` or `"graxpert"`; and `finish.denoise` is not `0`; and `finish.denoise` is not `null`, or `finish.noise_reduction` is not `"off"`. |
 | `finish.crop` | `"auto"` | "auto" = largest rectangle with data everywhere, "none". Choices: `"auto"`, `"none"`. |
-| `finish.crop_min_depth` | `0.3` | ...and at least this fraction of the full integration (when a weight map exists) |
-| `finish.crop_margin` | `0.01` | Trim this fraction more on each side |
-| `finish.background_degree` | `3` | Built-in sky model: polynomial degree (1 plane .. 4); higher follows more, but can eat faint nebulosity that fills the frame |
-| `finish.background_cells` | `32` | Sky sampled in about this many cells across |
+| `finish.crop_min_depth` | `0.3` | ...and at least this fraction of the full integration (when a weight map exists). Usually 0 to 1. Only when `finish.crop` is `"auto"`. |
+| `finish.crop_margin` | `0.01` | Trim this fraction more on each side. Usually 0 to 0.2. Only when `finish.crop` is `"auto"`. |
+| `finish.background_degree` | `3` | Built-in sky model: polynomial degree (1 plane .. 4); higher follows more, but can eat faint nebulosity that fills the frame. Usually 1 to 4. |
+| `finish.background_cells` | `32` | Sky sampled in about this many cells across. Usually 8 to 64. |
 | `finish.background_colour_detail` | `true` | Also remove a colour tint the polynomial can't follow (along an edge, in a corner); the sky's brightness and the nebula's colour are left alone |
 | `finish.deband` | `true` | Remove row/column banding (Canon read-out pattern) when it stands out |
 | `finish.align_colours` | `true` | Correct colour fringes on stars (a lens's lateral chromatic aberration) |
 | `finish.colour` | `"auto"` | "auto": star colours matched to Gaia when the picture can be plate-solved (ASTAP installed, Gaia reachable or cached), else the star balance; "photometric": the same, warning when it can't; "matrix": camera colour matrix + star balance; "none". Choices: `"auto"`, `"photometric"`, `"matrix"`, `"none"`. |
-| `finish.photometric_min_stars` | `20` | Photometric colour needs at least this many stars matched to Gaia |
-| `finish.photometric_mag_limit` | `null` | Faintest Gaia stars downloaded (G); None = from the field size |
-| `finish.chart` | `true` | Chart.jpg (with a plate solve): RA/Dec grid, NGC/IC/Messier objects, N/E |
-| `finish.chart_max_labels` | `40` | Label at most this many objects (Messier and named ones first) |
-| `finish.chart_labels` | `["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"]` | What chart.jpg labels besides NGC, IC and Messier: named stars; the nebula lists of Sharpless, Barnard, Lynds (dark nebulae) and Abell (planetary nebulae); asteroids and comets passing on the night (one-night pictures). [] = none of them |
-| `finish.chart_moving_mag` | `16.0` | Label asteroids and comets of this magnitude or brighter |
+| `finish.photometric_min_stars` | `20` | Photometric colour needs at least this many stars matched to Gaia. Usually 5 to 200 stars. Only when `finish.colour` is `"auto"` or `"photometric"`; and `platesolve.enabled` is not `false`. |
+| `finish.photometric_mag_limit` | `null` | Faintest Gaia stars downloaded (G); None = from the field size. Usually 8 to 18 mag. Only when `finish.colour` is `"auto"` or `"photometric"`; and `platesolve.enabled` is not `false`. |
+| `finish.chart` | `true` | Chart.jpg (with a plate solve): RA/Dec grid, NGC/IC/Messier objects, N/E. Only when `platesolve.enabled` is not `false`. |
+| `finish.chart_max_labels` | `40` | Label at most this many objects (Messier and named ones first). Usually 0 to 200 labels. Only when `finish.chart` is `true`; and `platesolve.enabled` is not `false`. |
+| `finish.chart_labels` | `["stars", "sharpless", "barnard", "ldn", "abell", "asteroids", "comets"]` | What chart.jpg labels besides NGC, IC and Messier: named stars; the nebula lists of Sharpless, Barnard, Lynds (dark nebulae) and Abell (planetary nebulae); asteroids and comets passing on the night (one-night pictures). [] = none of them. Only when `finish.chart` is `true`; and `platesolve.enabled` is not `false`. |
+| `finish.chart_moving_mag` | `16.0` | Label asteroids and comets of this magnitude or brighter. Usually 6 to 22 mag. Only when `finish.chart` is `true`; and `platesolve.enabled` is not `false`; and `finish.chart_labels` has `"asteroids"` or `"comets"`. |
 | `finish.star_white_balance` | `"auto"` | Make the average star white (also removes a filter's tint): "auto" (the image's stars, unless few or unusual -- then the balance this camera and optics gave on other targets), "image", "equipment", "none". Choices: `"auto"`, `"image"`, `"equipment"`, `"none"`. |
-| `finish.balance_min_stars` | `40` | Fewer stars than this: the image's own balance isn't trusted (auto) |
-| `finish.balance_tolerance` | `1.3` | Own balance differs from the equipment's by more than this factor (auto) |
-| `finish.deconvolution` | `"off"` | Sharpen with the PSF measured from the stack's own stars (Richardson-Lucy, on the linear picture before noise reduction; clipped stars and the sky's noise are left alone): "off", "light", "normal" or "strong". Choices: `"off"`, `"light"`, `"normal"`, `"strong"`. |
-| `finish.deconvolution_iterations` | `null` | Detailed: Richardson-Lucy iterations; None = from deconvolution (light 6, normal 12, strong 25) |
-| `finish.noise_reduction` | `"normal"` | Noise reduction: "off", "light", "normal" or "strong" (sets denoise and colour_denoise below, unless those are given). Choices: `"off"`, `"light"`, `"normal"`, `"strong"`. |
-| `finish.denoise` | `null` | Detailed: luminance noise reduction (0 = off, 1 = normal, 2 = strong); None = from noise_reduction |
-| `finish.colour_denoise` | `null` | Detailed: colour-noise reduction (1.5 = normal); None = from noise_reduction |
+| `finish.balance_min_stars` | `40` | Fewer stars than this: the image's own balance isn't trusted (auto). Usually 10 to 200 stars. Only when `finish.star_white_balance` is `"auto"` or `"image"`. |
+| `finish.balance_tolerance` | `1.3` | Own balance differs from the equipment's by more than this factor (auto). Usually 1 to 3. Only when `finish.star_white_balance` is `"auto"`. |
+| `finish.deconvolution` | `"off"` | Sharpen with the PSF measured from the stack's own stars (Richardson-Lucy, on the linear picture before noise reduction; clipped stars and the sky's noise are left alone): "off", "light", "normal" or "strong". Choices: `"off"`, `"light"`, `"normal"`, `"strong"`. Only when `finish.deconvolution_iterations` is `null`. |
+| `finish.deconvolution_iterations` | `null` | Detailed: Richardson-Lucy iterations; None = from deconvolution (light 6, normal 12, strong 25). Usually 0 to 50. |
+| `finish.noise_reduction` | `"normal"` | Noise reduction: "off", "light", "normal" or "strong" (sets denoise and colour_denoise below, unless those are given). Choices: `"off"`, `"light"`, `"normal"`, `"strong"`. Only when `finish.denoise` is `null`, or `finish.colour_denoise` is `null`; and `finish.denoise` is not `0`. |
+| `finish.denoise` | `null` | Detailed: luminance noise reduction (0 = off, 1 = normal, 2 = strong); None = from noise_reduction. Usually 0 to 3. |
+| `finish.colour_denoise` | `null` | Detailed: colour-noise reduction (1.5 = normal); None = from noise_reduction. Usually 0 to 4. Only when `finish.denoise` is not `0`; and `finish.denoise` is not `null`, or `finish.noise_reduction` is not `"off"`. |
 | `finish.looks` | `["natural", "hdr", "enhanced"]` | Also "eye": as natural, stars always in their true colour |
-| `finish.star_colour` | `"true"` | Star colours in natural/hdr/enhanced: "true" (from each star's temperature: pale, as the eye sees them), "measured" (each star's average camera colour, vivid) or "white". Choices: `"measured"`, `"true"`, `"white"`. |
-| `finish.star_colour_amount` | `1.0` | How much star colour (0 = white, 1 = as chosen above, 1.5 = stronger) |
-| `finish.star_saturation` | `1.0` | Colour strength of the stars (1 = as painted above; the nebula's is saturation) |
+| `finish.star_colour` | `"true"` | Star colours in natural/hdr/enhanced: "true" (from each star's temperature: pale, as the eye sees them), "measured" (each star's average camera colour, vivid) or "white". Choices: `"measured"`, `"true"`, `"white"`. Only when `finish.looks` has `"natural"` or `"hdr"` or `"enhanced"`. |
+| `finish.star_colour_amount` | `1.0` | How much star colour (0 = white, 1 = as chosen above, 1.5 = stronger). Usually 0 to 2. Only when `finish.looks` has `"natural"` or `"hdr"` or `"enhanced"`; and `finish.star_colour` is not `"white"`. |
+| `finish.star_saturation` | `1.0` | Colour strength of the stars (1 = as painted above; the nebula's is saturation). Usually 0 to 3. Only when `finish.stretch_method` is not `"arcsinh"`. |
 | `finish.star_reduction` | `"off"` | Make stars smaller so the nebula stands out: "off", "light" or "strong". Choices: `"off"`, `"light"`, `"strong"`. |
 | `finish.star_layers` | `"off"` | Also write a starless and a stars-only picture of the natural look, for editing elsewhere (a screen blend of the two gives the look back): "off", "auto" (StarNet if found, else the classic method), "classic" or "starnet". Choices: `"off"`, `"auto"`, `"classic"`, `"starnet"`. |
-| `finish.starnet_path` | `null` | StarNet's command-line program; None = look in _tools\\StarNet, Program Files, PATH |
-| `finish.starnet_args` | `["{input}", "{output}", "256"]` | StarNet's arguments ({input}/{output}: 16-bit TIFFs) |
-| `finish.eye_reference_k` | `5800` | A star this hot is white: in the eye look (the median star) and in photometric colour (Sun-like); lower = warmer stars |
-| `finish.eye_colour_scale` | `1.0` | Eye: spread of temperatures (1 = as measured; <1 calmer, >1 stronger) |
+| `finish.starnet_path` | `null` | StarNet's command-line program; None = look in _tools\\StarNet, Program Files, PATH. Only when `finish.star_layers` is `"auto"` or `"starnet"`. |
+| `finish.starnet_args` | `["{input}", "{output}", "256"]` | StarNet's arguments ({input}/{output}: 16-bit TIFFs). Only when `finish.star_layers` is `"auto"` or `"starnet"`. |
+| `finish.eye_reference_k` | `5800` | A star this hot is white: in the eye look (the median star) and in photometric colour (Sun-like); lower = warmer stars. Usually 3000 to 10000 K. Only when `finish.colour` is `"auto"` or `"photometric"`, or `finish.looks` has `"eye"`, or `finish.star_colour` is `"true"`. |
+| `finish.eye_colour_scale` | `1.0` | Eye: spread of temperatures (1 = as measured; <1 calmer, >1 stronger). Usually 0 to 2. Only when `finish.looks` has `"eye"`, or `finish.star_colour` is `"true"`. |
 | `finish.sky_colour` | `"compare"` | Large colour blotches in the faint sky: "compare" (keep the colour the nights agree on, fade the rest), "smooth" (fade colour where the sky has no brightness to carry it), "neutral" (stronger: only bright nebula keeps its colour) or "keep" (leave as stacked). Choices: `"compare"`, `"smooth"`, `"neutral"`, `"keep"`. |
-| `finish.stretch` | `"normal"` | Brightness of the faint parts: "gentle" (darker sky, quieter -- for short total exposures), "normal" or "strong" (sets sky_level and shadows_mad below). Choices: `"gentle"`, `"normal"`, `"strong"`. |
+| `finish.stretch` | `"normal"` | Brightness of the faint parts: "gentle" (darker sky, quieter -- for short total exposures), "normal" or "strong" (sets sky_level and shadows_mad below). Choices: `"gentle"`, `"normal"`, `"strong"`. Only when `finish.sky_level` is `null`, or `finish.shadows_mad` is `null`, or `finish.stretch_level` is `null`. |
 | `finish.stretch_method` | `"natural"` | The curve: "natural" (an arcsinh curve, then the sky darkened while the faint parts keep their brightness), "ghs" (the generalised hyperbolic stretch, its contrast greatest at the sky; ghs_b, ghs_lp, ghs_hp below) or "arcsinh" (plain, colour-preserving: every pixel keeps its colour ratios, finish.saturation unused). Choices: `"natural"`, `"ghs"`, `"arcsinh"`. |
-| `finish.ghs_b` | `2.0` | Ghs: the curve's shape (-5..15): 0 exponential, 1 harmonic, higher puts the contrast more tightly at the sky, below 0 toward a logarithm (-1) |
-| `finish.ghs_lp` | `0.0` | Ghs: shadows kept straight below this (0..1 of the black-to-white range) |
-| `finish.ghs_hp` | `1.0` | Ghs: highlights kept straight above this (lower it to keep star cores from flattening) |
-| `finish.sky_level` | `null` | Detailed: brightness of the sky in the pictures (0..1; normal 0.07, about 18 of 255); None = from stretch |
-| `finish.stretch_level` | `null` | Detailed: how far the faint parts are lifted: the sky's level before it is darkened to sky_level (normal 0.15); None = from stretch |
-| `finish.shadows_mad` | `null` | Detailed: black point this many noise levels below the sky (normal 2.8); None = from stretch |
-| `finish.background_smoothing` | `1.0` | Clean sky in the pictures: where there is only sky (no nebula, galaxy or star), brightness and colour are averaged out (0 = off, 1 = normal, 2 = wider) |
-| `finish.sky_smoothing_px` | `12` | ...over about this many pixels |
-| `finish.sky_grain` | `0.25` | ...keeping this much of the sky's own texture (0 = perfectly smooth) |
-| `finish.saturation` | `1.25` | Colour strength (1 = as calibrated, 1.25 normal, 1.5 vivid) |
-| `finish.hdr_scale` | `0.02` | Hdr: size of the brightness 'base' that is compressed (fraction of width) |
-| `finish.hdr_strength` | `0.6` | Hdr: how much brighter-than-usual regions are compressed (0..1) |
-| `finish.enhance_contrast` | `0.6` | Enhanced: local contrast |
-| `finish.enhance_scale_px` | `12` | Enhanced: scale of that contrast (px) |
-| `finish.enhance_saturation` | `1.35` | Enhanced: extra colour on top of saturation |
+| `finish.ghs_b` | `2.0` | Ghs: the curve's shape (-5..15): 0 exponential, 1 harmonic, higher puts the contrast more tightly at the sky, below 0 toward a logarithm (-1). Usually -5 to 15. Only when `finish.stretch_method` is `"ghs"`. |
+| `finish.ghs_lp` | `0.0` | Ghs: shadows kept straight below this (0..1 of the black-to-white range). Usually 0 to 1. Only when `finish.stretch_method` is `"ghs"`. |
+| `finish.ghs_hp` | `1.0` | Ghs: highlights kept straight above this (lower it to keep star cores from flattening). Usually 0 to 1. Only when `finish.stretch_method` is `"ghs"`. |
+| `finish.sky_level` | `null` | Detailed: brightness of the sky in the pictures (0..1; normal 0.07, about 18 of 255); None = from stretch. Usually 0.02 to 0.3. |
+| `finish.stretch_level` | `null` | Detailed: how far the faint parts are lifted: the sky's level before it is darkened to sky_level (normal 0.15); None = from stretch. Usually 0.03 to 0.5. Only when `finish.stretch_method` is `"natural"`. |
+| `finish.shadows_mad` | `null` | Detailed: black point this many noise levels below the sky (normal 2.8); None = from stretch. Usually 0 to 8. |
+| `finish.background_smoothing` | `1.0` | Clean sky in the pictures: where there is only sky (no nebula, galaxy or star), brightness and colour are averaged out (0 = off, 1 = normal, 2 = wider). Usually 0 to 2. |
+| `finish.sky_smoothing_px` | `12` | ...over about this many pixels. Usually 2 to 60 px. Only when `finish.background_smoothing` is not `0`. |
+| `finish.sky_grain` | `0.25` | ...keeping this much of the sky's own texture (0 = perfectly smooth). Usually 0 to 1. Only when `finish.background_smoothing` is not `0`. |
+| `finish.saturation` | `1.25` | Colour strength (1 = as calibrated, 1.25 normal, 1.5 vivid). Usually 0 to 3. Only when `finish.stretch_method` is not `"arcsinh"`. |
+| `finish.hdr_scale` | `0.02` | Hdr: size of the brightness 'base' that is compressed (fraction of width). Usually 0.002 to 0.1. Only when `finish.looks` has `"hdr"` or `"enhanced"`; and `finish.hdr_strength` is not `0`. |
+| `finish.hdr_strength` | `0.6` | Hdr: how much brighter-than-usual regions are compressed (0..1). Usually 0 to 1. Only when `finish.looks` has `"hdr"` or `"enhanced"`. |
+| `finish.enhance_contrast` | `0.6` | Enhanced: local contrast. Usually 0 to 2. Only when `finish.looks` has `"enhanced"`. |
+| `finish.enhance_scale_px` | `12` | Enhanced: scale of that contrast (px). Usually 2 to 60 px. Only when `finish.looks` has `"enhanced"`; and `finish.enhance_contrast` is not `0`. |
+| `finish.enhance_saturation` | `1.35` | Enhanced: extra colour on top of saturation. Usually 0 to 3. Only when `finish.looks` has `"enhanced"`. |
 | `finish.tiff16` | `true` | Also write each finished picture as a 16-bit TIFF beside its JPEG |
-| `finish.jpeg_quality` | `95` | JPEG quality of the finished pictures (1-100) |
+| `finish.jpeg_quality` | `95` | JPEG quality of the finished pictures (1-100). Usually 1 to 100. |
 
 **`platesolve`**
 
 | Setting | Default | What it does |
 |---|---|---|
 | `platesolve.enabled` | `"auto"` | "auto" = when ASTAP is installed; True = warn if it isn't; False = never. Choices: `"auto"`, `true`, `false`. |
-| `platesolve.astap_path` | `null` | Astap_cli / astap executable; None = look in the usual places |
-| `platesolve.database` | `null` | ASTAP star database, e.g. "d50"; None = ASTAP's own choice |
-| `platesolve.radius_deg` | `15` | Search radius around the object the folder is named after |
-| `platesolve.timeout_s` | `180` | Give ASTAP this long (s) |
-| `platesolve.check_stacks` | `true` | Plate-solve each stack and check its image scale against the gear setup's |
+| `platesolve.astap_path` | `null` | Astap_cli / astap executable; None = look in the usual places. Only when `platesolve.enabled` is not `false`. |
+| `platesolve.database` | `null` | ASTAP star database, e.g. "d50"; None = ASTAP's own choice. Only when `platesolve.enabled` is not `false`. |
+| `platesolve.radius_deg` | `15` | Search radius around the object the folder is named after. Only when `platesolve.enabled` is not `false`. |
+| `platesolve.timeout_s` | `180` | Give ASTAP this long (s). Only when `platesolve.enabled` is not `false`. |
+| `platesolve.check_stacks` | `true` | Plate-solve each stack and check its image scale against the gear setup's. Only when `platesolve.enabled` is not `false`. |
 
 **`video`**
 
@@ -537,11 +537,11 @@ Every setting, written from the tool's own `info`. Change one for a single run w
 
 | Setting | Default | What it does |
 |---|---|---|
-| `render.gradient_degree` | `1` | Previews only: sky gradient removed (0 = none, 1 = plane, 2 = quadratic) |
-| `render.stf_target` | `0.2` | Previews: the sky background is stretched to this level |
+| `render.gradient_degree` | `1` | Previews only: sky gradient removed (0 = none, 1 = plane, 2 = quadratic). Usually 0 to 2. |
+| `render.stf_target` | `0.2` | Previews: the sky background is stretched to this level. Usually 0.05 to 0.5. |
 | `render.stf_shadows_mad` | `2.8` | Previews: black point this many MADs below the background |
 | `render.hdr_strength` | `600.0` | HDR preview: asinh softening (higher = more compression of bright cores) |
-| `render.colour_saturation` | `1.3` | Previews: colour boost after stretching |
+| `render.colour_saturation` | `1.3` | Previews: colour boost after stretching. Usually 0 to 3. |
 <!-- settings: end -->
 
 ## Limits

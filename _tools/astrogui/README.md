@@ -133,6 +133,10 @@ Every setting the tool reports, with its default [[9](#ref-astrogui-settings_pan
   is saved until you **Save**, and **Revert** brings back what was saved. **Only changed** and the filter
   box, which also searches the descriptions, help you find a setting; beside it, how many settings are
   shown out of all of them.
+- A setting that does nothing because of another one is greyed, and says which on hover and in the line under the
+  table: `finish.ghs_b`, for example, counts only when `finish.stretch_method` is `ghs`. It keeps its value and
+  comes back as soon as the other setting allows it [@astrogui-settinglimits].
+- A number outside its usual range is marked, with the range beside it. That is a hint: the run uses the value as it is.
 - How the tool does its work, every run, is here; what to process and how this one run goes is on the Run
   tab. A setting the tool's command line also takes as an option, such as lunarproc's `finish.colour`
   (`--colour`), is set here only.

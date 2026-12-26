@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
+from astrocore.limits import needs, span
 from astrocore.lucky import discconfig as _dc
 
 DEFAULTS: dict = {
@@ -96,6 +97,20 @@ CHOICES = {
     "narrowband.colour": ["colour", "grey", "as-shot"],
     "finish.orientation": ["solar", "celestial", "as-shot"],
 }
+# the ranges that make sense, and the settings each one needs to do anything (astrocore.limits)
+RANGES = {
+    **_dc.SHARED_RANGES,
+    "finish.flatten_limb": span(0, 1, 0.05), "finish.contrast": span(0, 4, 0.1),
+    "narrowband.flatten_limb": span(0, 1, 0.05), "narrowband.contrast": span(0, 4, 0.1),
+    "narrowband.gamma": span(0.6, 3, 0.05), "narrowband.prominence_extent": span(0.02, 1, 0.01),
+    "narrowband.prominence_level": span(0, 1, 0.05),
+    "timelapse.fps": span(1, 30, 1, "frames/s"),
+}
+NEEDS = {
+    **_dc.SHARED_NEEDS, **_dc.section_needs(DEFAULTS, "narrowband"), **_dc.section_needs(DEFAULTS, "timelapse"),
+    **{f"timelapse.{k}": [needs("timelapse.enabled", True), needs("timelapse.days", True)]
+       for k in ("days_max_gap", "days_min")},
+}
 
 
 def _narrowband_checks(cfg: dict) -> None:
@@ -135,7 +150,7 @@ def describe_settings() -> list[dict]:
     """Flat list of settings with types, defaults, a help line (the comment after each setting, here or,
     for the shared sections, in astrocore.lucky.discconfig) and the allowed values, for a GUI to build a
     form: astrocore.settings'."""
-    return _dc.describe_settings(DEFAULTS, __file__, CHOICES)
+    return _dc.describe_settings(DEFAULTS, __file__, CHOICES, RANGES, NEEDS)
 
 
 def site_of(cfg: dict) -> dict | None:

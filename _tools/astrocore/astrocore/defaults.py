@@ -256,3 +256,88 @@ DEFAULTS: dict = {
         "colour_saturation": 1.3,     # previews: colour boost after stretching
     },
 }
+
+
+def _limits() -> tuple[dict, dict]:
+    """RANGES and NEEDS (astrocore.limits) of the settings above. A range is what makes sense, not what is allowed."""
+    from .limits import either, needs, span, unless
+    share = span(0, 1, 0.05)
+    ranges = {
+        "inventory.flat_target_level": span(0.2, 0.7, 0.05), "inventory.flat_level_low": span(0, 0.5, 0.05),
+        "inventory.flat_level_high": span(0.5, 1, 0.05),
+        "calibrate.bad_line_fraction": share, "calibrate.flat_min_level": share, "calibrate.cold_flat_level": share,
+        "stack.saturation_level": span(0.5, 1, 0.01), "stack.trail_min_length": span(0.02, 1, 0.01),
+        "stack.jpeg_quality": span(1, 100, 1), "integrate.jpeg_quality": span(1, 100, 1),
+        "finish.graxpert_smoothing": share, "finish.graxpert_denoise_strength": share,
+        "finish.crop_min_depth": share, "finish.crop_margin": span(0, 0.2, 0.005),
+        "finish.background_degree": span(1, 4, 1), "finish.background_cells": span(8, 64, 4),
+        "finish.photometric_min_stars": span(5, 200, 5, "stars"), "finish.photometric_mag_limit": span(8, 18, 0.5, "mag"),
+        "finish.chart_max_labels": span(0, 200, 5, "labels"), "finish.chart_moving_mag": span(6, 22, 0.5, "mag"),
+        "finish.balance_min_stars": span(10, 200, 5, "stars"), "finish.balance_tolerance": span(1, 3, 0.05),
+        "finish.deconvolution_iterations": span(0, 50, 1), "finish.denoise": span(0, 3, 0.1),
+        "finish.colour_denoise": span(0, 4, 0.1), "finish.star_colour_amount": span(0, 2, 0.05),
+        "finish.star_saturation": span(0, 3, 0.05), "finish.eye_reference_k": span(3000, 10000, 100, "K"),
+        "finish.eye_colour_scale": span(0, 2, 0.05), "finish.ghs_b": span(-5, 15, 0.1), "finish.ghs_lp": span(0, 1, 0.01),
+        "finish.ghs_hp": span(0, 1, 0.01), "finish.sky_level": span(0.02, 0.3, 0.005),
+        "finish.stretch_level": span(0.03, 0.5, 0.01), "finish.shadows_mad": span(0, 8, 0.1),
+        "finish.background_smoothing": span(0, 2, 0.1), "finish.sky_smoothing_px": span(2, 60, 1, "px"),
+        "finish.sky_grain": share, "finish.saturation": span(0, 3, 0.05), "finish.hdr_scale": span(0.002, 0.1, 0.002),
+        "finish.hdr_strength": share, "finish.enhance_contrast": span(0, 2, 0.05),
+        "finish.enhance_scale_px": span(2, 60, 1, "px"), "finish.enhance_saturation": span(0, 3, 0.05),
+        "finish.jpeg_quality": span(1, 100, 1),
+        "render.stf_target": span(0.05, 0.5, 0.01), "render.colour_saturation": span(0, 3, 0.05),
+        "render.gradient_degree": span(0, 2, 1),
+    }
+    graxpert = needs("finish.engine", "auto", "graxpert")
+    photometric = needs("finish.colour", "auto", "photometric")
+    denoised = [unless("finish.denoise", 0), either(unless("finish.denoise", None), unless("finish.noise_reduction", "off"))]
+    painted = needs("finish.looks", "natural", "hdr", "enhanced")
+    flats, trails, pattern = (needs("inventory.flat_exposure_check", True), unless("stack.trails", "off"),
+                              needs("stack.pattern_removal", True))
+    solve = unless("platesolve.enabled", False)
+    need = {
+        "inventory.flat_check_frames": [needs("inventory.flat_check", True)],
+        "inventory.flat_target_level": [flats], "inventory.flat_level_low": [flats], "inventory.flat_level_high": [flats],
+        "calibrate.min_dark_frames": [needs("calibrate.scale_darks", True)],
+        "stack.trail_sigma": [trails], "stack.trail_min_length": [trails],
+        "stack.pattern_frames": [pattern], "stack.pattern_min_frames": [pattern],
+        "general.target_match": [needs("general.target_mode", "catalogue")],
+        "integrate.inset_scale": [needs("integrate.across_optics", "inset")],
+        "finish.graxpert_path": [graxpert], "finish.graxpert_smoothing": [graxpert],
+        "finish.graxpert_denoise_strength": [graxpert, *denoised],
+        "finish.crop_min_depth": [needs("finish.crop", "auto")], "finish.crop_margin": [needs("finish.crop", "auto")],
+        "finish.photometric_min_stars": [photometric, solve], "finish.photometric_mag_limit": [photometric, solve],
+        "finish.chart": [solve], "finish.chart_max_labels": [needs("finish.chart", True), solve],
+        "finish.chart_labels": [needs("finish.chart", True), solve],
+        "finish.chart_moving_mag": [needs("finish.chart", True), solve, needs("finish.chart_labels", "asteroids", "comets")],
+        "finish.balance_min_stars": [needs("finish.star_white_balance", "auto", "image")],
+        "finish.balance_tolerance": [needs("finish.star_white_balance", "auto")],
+        # a detailed setting that is given wins over the preset it belongs to
+        "finish.deconvolution": [needs("finish.deconvolution_iterations", None)],
+        "finish.noise_reduction": [either(needs("finish.denoise", None), needs("finish.colour_denoise", None)),
+                                   unless("finish.denoise", 0)],
+        "finish.colour_denoise": denoised,
+        "finish.stretch": [either(needs("finish.sky_level", None), needs("finish.shadows_mad", None),
+                                  needs("finish.stretch_level", None))],
+        "finish.stretch_level": [needs("finish.stretch_method", "natural")],
+        "finish.star_colour": [painted], "finish.star_colour_amount": [painted, unless("finish.star_colour", "white")],
+        "finish.star_saturation": [unless("finish.stretch_method", "arcsinh")],
+        "finish.saturation": [unless("finish.stretch_method", "arcsinh")],
+        "finish.starnet_path": [needs("finish.star_layers", "auto", "starnet")],
+        "finish.starnet_args": [needs("finish.star_layers", "auto", "starnet")],
+        "finish.eye_reference_k": [either(photometric, needs("finish.looks", "eye"), needs("finish.star_colour", "true"))],
+        "finish.eye_colour_scale": [either(needs("finish.looks", "eye"), needs("finish.star_colour", "true"))],
+        **{f"finish.{k}": [needs("finish.stretch_method", "ghs")] for k in ("ghs_b", "ghs_lp", "ghs_hp")},
+        "finish.sky_smoothing_px": [unless("finish.background_smoothing", 0)],
+        "finish.sky_grain": [unless("finish.background_smoothing", 0)],
+        "finish.hdr_strength": [needs("finish.looks", "hdr", "enhanced")],
+        "finish.hdr_scale": [needs("finish.looks", "hdr", "enhanced"), unless("finish.hdr_strength", 0)],
+        "finish.enhance_contrast": [needs("finish.looks", "enhanced")],
+        "finish.enhance_scale_px": [needs("finish.looks", "enhanced"), unless("finish.enhance_contrast", 0)],
+        "finish.enhance_saturation": [needs("finish.looks", "enhanced")],
+        **{f"platesolve.{k}": [solve] for k in ("astap_path", "database", "radius_deg", "timeout_s", "check_stacks")},
+    }
+    return ranges, need
+
+
+RANGES, NEEDS = _limits()

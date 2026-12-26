@@ -339,9 +339,6 @@ captures only so far.
   OpenAI-compatible local server; nothing bundled, nothing sent online) only phrases them, answers "why"
   questions about a run, or turns "warmer stars, darker sky" into `finish.*` settings shown before they
   are applied. Numbers always come from the tools; no step depends on it; tests use a stand-in server.
-- **settings that say their range and what they depend on** (#1288). `info` gives neither today. The Settings tab
-  could then grey a row that does nothing because of another setting, with the reason, and the finishing view
-  needs the ranges for its sliders.
 - **Check setup names the star database** (#1303) that ASTAP needs for your gear's fields, and says how to get it.
 - **an update button** (#1280) that updates a clone or a download, keeps your own files, and can go back.
 - **a finishing view with live edits** (#1265), for 2.0.0. The aim is a basic photo editor made for

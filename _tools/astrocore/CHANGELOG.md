@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.59.0
+
+- **Settings' ranges and what they need** (#1288): the new `astrocore.limits` describes a setting's usual range and the
+  settings without which it does nothing, and `settings.describe_settings` puts both into a tool's `info`. The shared
+  settings of the deep-sky, comet, Sun and Moon tools have them. Results are unchanged.
+
 ## 1.58.0
 
 - **Jupiter's moons and their shadows** (#1293): `jupitermoons` gives where each of the four large moons and its shadow stands at a moment, and whether the moon is in front of the planet, behind it or in its shadow. It works offline and is checked against JPL Horizons. Results are unchanged.

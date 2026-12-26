@@ -482,6 +482,18 @@ output says which comparison ran (`Comparison: exact` or `within a tolerance`) a
 | The same calculation done another way | `compare_runs.py --tolerance` |
 | Results change on purpose, or might on real photos | `own_results.py`, beside the synthetic tests |
 
+### Settings that need another setting
+
+A setting's usual range and the settings it needs are in two tables beside its choices (`RANGES` and `NEEDS`, or
+`limits()`), made with the helpers in `astrocore.limits`. When a change adds a setting that only counts in one mode, or
+takes such a mode away, change the tables too. `dev/tests/test_setting_limits.py` checks that they name settings and
+values that exist and that every number of a finish has a range. This one shows, on the sample library, that a setting
+really does nothing without what it needs, and with `--control` which of them the sample can't tell about:
+
+```
+python dev/idle_settings.py --only planetproc --control
+```
+
 ### A check on your own photos
 
 Synthetic checks know the right answer, but real photos have faults that nobody thought to draw.

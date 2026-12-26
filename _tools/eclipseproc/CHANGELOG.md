@@ -2,6 +2,12 @@
 
 The versions before 0.15.0 are not listed here.
 
+## 1.26.0
+
+- **`info` says which values of a setting are usual and which settings it needs** (#1288): `min`, `max`, `step`, `unit` and
+  `depends_on`. The README's settings tables show them, and AstroProc's Settings tab greys what does nothing. Needs
+  astrocore 1.59. Results are unchanged.
+
 ## 1.25.0
 
 - **Fix** ([#1212](https://github.com/mayersjd/AstroProc/issues/1212)): photographs taken at a steady pace no longer give only four crescents on each side of totality in the stepping and smooth timelapses, each with a faint ghost of the Moon's edge. They are one long burst, and it was cut into 4 short stacks however long it lasted. A short stack now covers at most 30 s, the new setting `timelapse.max_step_s`; a burst whose stacks would last longer is cut into as many as it takes. A session like that gives a longer stepping video, and the stage takes longer. **Results change:** the partial phases of the two timelapses, only when a burst's stacks lasted longer than 30 s. Run again from the `timelapse` stage.
