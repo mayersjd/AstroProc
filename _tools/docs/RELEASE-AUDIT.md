@@ -192,6 +192,8 @@ advice: if a source's terms can't be found or aren't clear, leave it out or ask 
 - **The rule for what is shipped:** AstroProc is under the MIT licence, so anyone may use, change and sell it.
   Data, pictures or code that forbid commercial use or changes aren't shipped, in the sample data and the tests
   either. Something that is only downloaded while a tool runs may have such a limit if DATA-CREDITS says so.
+  Only the maintainer can accept an exception, for one release and with an open issue to end it: DATA-CREDITS says what
+  the file's licence forbids, and the tracking issue lists it.
 - **Files:** list the ones that aren't code or docs with
   `git ls-files .. | grep -vE '\.(py|md|toml|yml|lock|bat|sh|command)$'`. Each is the project's own work or has a
   row in *Bundled in this repository*, and each row's file still exists. Look inside a file that mixes sources.
