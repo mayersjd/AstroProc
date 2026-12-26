@@ -310,7 +310,7 @@ def _limits() -> tuple[dict, dict]:
         "finish.chart": [solve], "finish.chart_max_labels": [needs("finish.chart", True), solve],
         "finish.chart_labels": [needs("finish.chart", True), solve],
         "finish.chart_moving_mag": [needs("finish.chart", True), solve, needs("finish.chart_labels", "asteroids", "comets")],
-        "finish.balance_min_stars": [needs("finish.star_white_balance", "auto", "image")],
+        "finish.balance_min_stars": [unless("finish.star_white_balance", "none")],
         "finish.balance_tolerance": [needs("finish.star_white_balance", "auto")],
         # a detailed setting that is given wins over the preset it belongs to
         "finish.deconvolution": [needs("finish.deconvolution_iterations", None)],

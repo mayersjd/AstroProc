@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -40,6 +41,11 @@ OTHER_LOOK = {"deepskyproc": "eye", "cometproc": "comet", "eclipseproc": "natura
 # what a sample run can't do: programs that aren't there, and answers from the internet
 NOT_HERE = {"finish.graxpert_path", "finish.starnet_path", "finish.starnet_args", "platesolve.astap_path", "autostakkert.exe",
             "autostakkert.wait_for_output_s"}
+
+# what only a report says about a setting, with the same pictures: why no stack was checked, and where a compression of
+# strength 0 would begin
+SAYS = {"platesolve.check_stacks": {"scale_check"}, "finish.hdr_scale": {"knee_log"}}
+MASTER = re.compile(r"_[0-9a-f]{12}\b")           # the end of a calibration master's name goes by the run's folder
 
 
 def another(s: dict):
@@ -134,14 +140,16 @@ def _without(x, names: set[str]):
     if isinstance(x, dict):
         out = {k: _without(v, names) for k, v in x.items() if k not in names}
         return {k: v for k, v in out.items() if v != {}}
-    return [_without(v, names) for v in x] if isinstance(x, list) else x
+    if isinstance(x, list):
+        return [_without(v, names) for v in x]
+    return MASTER.sub("", x) if isinstance(x, str) else x
 
 
 def differences(a: Path, b: Path, changed: set[str]) -> list[str]:
     """What differs between two runs, without the settings that the reports repeat."""
     na, nb = CR.Norm({str(a): "<run>"}, True), CR.Norm({str(b): "<run>"}, True)
     res = CR.compare_trees(a, b, na, nb)
-    names = {k.split(".", 1)[1] for k in changed}
+    names = {k.split(".", 1)[1] for k in changed}.union(*(SAYS.get(k, ()) for k in changed))
     out = [f"only in one run: {x}" for x in [*res["only_old"], *res["only_new"]]]
     for d in res["differ"]:
         if d["file"].endswith(".json"):
