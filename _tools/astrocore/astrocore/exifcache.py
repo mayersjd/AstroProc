@@ -15,6 +15,9 @@ from pathlib import Path
 from . import frames as _frames
 
 
+_HEADER_EXTS = {".fit", ".fits", ".fts", ".xisf"}
+
+
 class ExifCache:
     def __init__(self, path: Path | None):
         self.path = Path(path) if path else None
@@ -29,7 +32,8 @@ class ExifCache:
     @staticmethod
     def _key(p: Path) -> str:
         st = p.stat()
-        return f"{p}|{st.st_size}|{int(st.st_mtime)}"
+        # "|2": what is remembered of a FITS or XISF file now says whether it is a ready-made master (#1391)
+        return f"{p}|{st.st_size}|{int(st.st_mtime)}" + ("|2" if p.suffix.lower() in _HEADER_EXTS else "")
 
     def get_many(self, paths: list[Path], progress=None) -> dict[str, dict]:
         out: dict[str, dict] = {}
