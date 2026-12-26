@@ -34,7 +34,7 @@ PROGRAMS = {"windows": "AstroProc.exe", "macos": "AstroProc.app", "linux": "Astr
 GIT_TIMEOUT_S = 30.0
 # yours, whatever a list says: never replaced, moved or deleted by an update (paths under the AstroProc folder)
 YOURS = ("_tools/astro_gear.json", "_tools/astro_site.json", "_tools/astro_presets.json", "_tools/*/*_settings.json",
-         "_tools/_backup/*", "_tools/*/.venv/*", "_processed/*", "Results/*", ".git/*")
+         "_tools/_backup/*", "_tools/_update/*", "_tools/*/.venv/*", "_processed/*", "Results/*", ".git/*")
 
 
 @dataclass(frozen=True)
