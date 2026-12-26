@@ -24,6 +24,7 @@ import release_files  # noqa: E402
 from astrogui.core import releaseupdate as R  # noqa: E402
 from astrogui.core import updating as U  # noqa: E402
 
+os.environ.pop("ASTROGUI_NO_OPEN", None)     # what is started here is written down, not opened
 fails = []
 
 
@@ -344,6 +345,26 @@ R.go_back(tools)
 code = R.finish([R.FINISH, str(tools), "11"], lambda pid: True, lambda cmd, **kw: started.append((cmd, kw)), timeout_s=0.3)
 check(code == 1 and "still running" in R.read_state(tools)["why"] and program(root) == b"program 1.8.0" and len(started) == 2,
       "AstroProc didn't close: nothing is swapped, and it starts again")
+
+# AstroProc opened twice, or once more while the swap goes on: one process does it, and nobody else touches anything
+R.tidy(tools)
+R.go_back(tools)
+at_it, before, was = R.work_dir(tools) / R.AT_IT, content(root), R.read_state(tools)
+other = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+at_it.write_text(str(other.pid), encoding="utf-8")
+check(R.being_finished(tools), "another process is at it")
+code = R.finish([R.FINISH, str(tools), "11"], lambda pid: False, lambda cmd, **kw: started.append((cmd, kw)))
+check(code == 0 and content(root) == before and R.read_state(tools) == was and len(started) == 2 and at_it.exists(),
+      "... so a second one leaves everything to it")
+os.utime(at_it, (0, 0))
+check(not R.being_finished(tools), "... unless that was long ago (its number may be another program's by now)")
+at_it.write_text("", encoding="utf-8")
+check(R.being_finished(tools), "one that has only just begun counts")
+at_it.write_text(str(other.pid), encoding="utf-8")
+other.communicate(b"\n")
+check(not R.being_finished(tools), "one that has ended doesn't")
+code = R.finish([R.FINISH, str(tools), "11"], lambda pid: False, lambda cmd, **kw: started.append((cmd, kw)))
+check(code == 0 and R.read_state(tools)["phase"] == R.DONE and not at_it.exists() and len(started) == 3, "... and is taken over from")
 R.unpack, R.starts = unpack, starts
 check(R.read_state(tmp) == {}, "no update here: no state")
 (R.work_dir(tools) / R.STATE).write_text("{half", encoding="utf-8")

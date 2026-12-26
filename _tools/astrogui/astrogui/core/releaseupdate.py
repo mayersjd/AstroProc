@@ -54,6 +54,8 @@ FINISH = "--finish-update"              # the new program's option for step 3
 SELFTEST_TIMEOUT_S = 180
 _JUNCTION = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
 READ_TIMEOUT_S = 30.0
+AT_IT = "at-it"         # in the update's folder: the process that puts it in place now
+AT_IT_S = 300           # after so long it isn't at it any more, whatever its number belongs to now
 
 
 class UpdateError(Exception):
@@ -574,14 +576,17 @@ def finish_command(tools_dir: Path, pids: list[int]) -> tuple[list[str], Path]:
 
 def finish(argv: list[str], running: Callable[[int], bool] | None = None, start=subprocess.Popen, timeout_s: float = 60.0) -> int:
     """`AstroProc --finish-update TOOLS PID...`: wait until these have ended, swap, and start AstroProc again, whichever
-    version is there now. It shows nothing: the window that starts says how it went."""
+    version is there now. It shows nothing: the window that starts says how it went. When another process is at it
+    already (AstroProc opened twice), that one does it."""
     tools = Path(argv[1])
     system = read_state(tools).get("system") or U.this_system()
     alive, end = running or _running, time.monotonic() + timeout_s
-    while any(alive(int(p)) for p in argv[2:]) and time.monotonic() < end:
-        time.sleep(0.2)
+    if not _claim(tools):
+        return 0
     code = 0
     try:
+        while any(alive(int(p)) for p in argv[2:]) and time.monotonic() < end:
+            time.sleep(0.2)
         if any(alive(int(p)) for p in argv[2:]):
             raise UpdateError("AstroProc was still running, so the update wasn't put in place.")
         code = 0 if swap(tools)["phase"] == DONE else 1
@@ -591,12 +596,42 @@ def finish(argv: list[str], running: Callable[[int], bool] | None = None, start=
             _write(tools, {**read_state(tools), "phase": FAILED, "why": str(e)})
         except OSError:
             pass
+    finally:
+        (work_dir(tools) / AT_IT).unlink(missing_ok=True)
     if os.environ.get("ASTROGUI_NO_OPEN"):                              # the tests: nothing is opened
         return code
     top = program_inside(tools.parent, system)
     start(["open", str(tools.parent / U.PROGRAMS[system])] if system == "macos" else [str(top)], cwd=str(tools.parent), env=fresh_env(),
           **({"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}))
     return code
+
+
+def being_finished(tools_dir: Path) -> bool:
+    """Whether another process is putting an update in place right now: nothing here may be touched, or opened."""
+    lock = work_dir(tools_dir) / AT_IT
+    try:
+        age, text = time.time() - lock.stat().st_mtime, lock.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    if not text.strip().isdigit():
+        return age < 10                                                 # just made, and not written yet
+    return age < AT_IT_S and int(text) != os.getpid() and _running(int(text))
+
+
+def _claim(tools: Path) -> bool:
+    """Say that this process puts the update in place; False when another one does."""
+    if being_finished(tools):
+        return False
+    lock = work_dir(tools) / AT_IT
+    try:
+        lock.unlink(missing_ok=True)                                    # (left by one that was cut short)
+        with open(lock, "x", encoding="utf-8") as f:
+            f.write(str(os.getpid()))
+    except FileExistsError:
+        return False
+    except OSError:
+        pass                                                            # (the swap itself says what is wrong)
+    return True
 
 
 def _running(pid: int) -> bool:
