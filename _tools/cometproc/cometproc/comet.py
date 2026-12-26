@@ -177,15 +177,27 @@ def _search_region(shape: tuple[int, int], vq: np.ndarray | None, hint, search_r
     return region
 
 
-def _saturated_radius(lum: np.ndarray, res: dict, sat: np.ndarray | None) -> float:
-    """How far the saturated core reaches from the centre (0 when nothing near it is saturated)."""
+def saturated_core(sat: np.ndarray | None, x: float, y: float, r_half: float, r_coma: float) -> tuple[int, float]:
+    """(pixels, radius) of the comet's own saturated core, (0, 0.0) without one: the saturated patches
+    within the coma that touch its central condensation (r_half around the centre). A bright comet's
+    coma spans hundreds of pixels, and saturated stars lie in it: those are not its core (#1378)."""
     if sat is None:
-        return 0.0
-    near = comet_mask(lum.shape, res["x"], res["y"], res["r_coma"]) & sat
+        return 0, 0.0
+    h, w = sat.shape
+    x0, x1 = max(0, int(x - r_coma)), min(w, int(x + r_coma) + 2)
+    y0, y1 = max(0, int(y - r_coma)), min(h, int(y + r_coma) + 2)
+    if x0 >= x1 or y0 >= y1:
+        return 0, 0.0
+    cut = sat[y0:y1, x0:x1]
+    near = cut & comet_mask(cut.shape, x - x0, y - y0, r_coma)
     if not near.any():
-        return 0.0
-    ys, xs = np.nonzero(near)
-    return float(np.percentile(np.hypot(xs - res["x"], ys - res["y"]), 98)) + 1.0
+        return 0, 0.0
+    patches, _ = ndimage.label(near, structure=np.ones((3, 3)))
+    ids = np.unique(patches[near & comet_mask(cut.shape, x - x0, y - y0, max(2.0, r_half))])
+    ys, xs = np.nonzero(np.isin(patches, ids[ids > 0]))
+    if not len(xs):
+        return 0, 0.0
+    return len(xs), float(np.percentile(np.hypot(xs + x0 - x, ys + y0 - y), 98)) + 1.0
 
 
 def _halo_colour(lum: np.ndarray, res: dict, r_in: float, mask, rgb: np.ndarray) -> list | None:
@@ -207,7 +219,8 @@ def _judge(lum: np.ndarray, cand, valid, sat, mask, rgb, star_slope: float) -> d
     res = measure(lum, 2 * px + 0.5, 2 * py + 0.5, valid=valid, search=max(4.0, 3 * s))
     if not res.get("ok"):
         return None
-    r_in = max(1.3 * res["r_half"], _saturated_radius(lum, res, sat) + 2.0, 4.0)
+    r_sat = saturated_core(sat, res["x"], res["y"], res["r_half"], res["r_coma"])[1]
+    r_in = max(1.3 * res["r_half"], r_sat + 2.0, 4.0)
     slope, reach = profile_slope(lum, res["x"], res["y"], r_in, res["noise"], res["bg"], mask)
     # comet-like: a halo that reaches well beyond the core (not just a star's own image) and
     # fades slowly (not a bright star's glare)
