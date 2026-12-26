@@ -144,9 +144,10 @@ def _ephemeris(es, good, library, out, out_d, ref, rep, session, settings, site,
                                  magnitude=row.get("tmag"), r_au=row.get("r"), delta_au=row.get("delta"),
                                  sky_motion_arcsec_min=mo["speed_arcsec_min"], motion_pa_deg=mo["pa_deg"],
                                  antisolar_pa_deg=row.get("psang"), neg_velocity_pa_deg=row.get("psamv"))
+                    tmag = row.get("tmag")
                     rep.info(f"{q['target']}: {mo['speed_arcsec_min']:.2f}\"/min towards PA {mo['pa_deg']:.0f} deg, "
-                             f"{row.get('delta', float('nan')):.3f} au from Earth, "
-                             f"magnitude {row.get('tmag', float('nan')):.1f}")
+                             f"{row.get('delta', float('nan')):.3f} au from Earth"
+                             + (f", predicted magnitude {tmag:.1f}" if tmag is not None and np.isfinite(tmag) else ""))
     return mo, row, target
 
 
