@@ -481,16 +481,51 @@ def _label_font(size: int):
         return ImageFont.load_default()
 
 
-def _draw_curves(d, curves: dict, px, colour, lw: int, size, font, label, dy: int) -> None:
-    """Draw each curve (sky offsets, turned into pixels by px) and label its last point on the picture,
-    `dy` below it."""
-    W, H = size
+def _on_picture(p: list, size, step: float) -> np.ndarray:
+    """Points at most `step` px apart along the curve through p that lie on the picture, its far end first."""
+    p = np.asarray(p, float)
+    a, b = p[:-1], p[1:]
+    counts = np.clip(np.ceil(np.hypot(*(b - a).T) / step), 1, 5000).astype(int)
+    q = np.concatenate([a[:1]] + [a[i] + (b[i] - a[i]) * (np.arange(1, n + 1) / n)[:, None]
+                                  for i, n in enumerate(counts)])
+    on = (q >= 0).all(axis=1) & (q[:, 0] < size[0]) & (q[:, 1] < size[1])
+    return q[on][::-1]
+
+
+def _place_label(spots: np.ndarray, wh: tuple[float, float], gap: float, size, taken: list, dy: int) -> tuple | None:
+    """Where a label of size wh goes: (left, top, right, bottom), at the first of a curve's spots where it lies
+    wholly on the picture and clear of the labels placed already (`taken`). dy: 1 below the curve, -1 above it.
+    With no clear spot, the first one on the picture; None for a curve that isn't on it."""
+    (w, h), (W, H) = wh, size
+    first = None
+    for x, y in spots:
+        for left in (x + gap, x - gap - w):
+            for top in ((y + gap, y - gap - h) if dy > 0 else (y - gap - h, y + gap)):
+                box = (left, top, left + w, top + h)
+                if left < 0 or top < 0 or box[2] > W or box[3] > H:
+                    continue
+                if not any(box[0] < t[2] + gap and t[0] < box[2] + gap and box[1] < t[3] + gap
+                           and t[1] < box[3] + gap for t in taken):
+                    return box
+                first = first or box
+    return first
+
+
+def _draw_curves(d, curves: dict, px, colour, lw: int, size, font, label, dy: int, taken: list) -> None:
+    """Draw each curve (sky offsets, turned into pixels by px) and label it near its last point on the picture,
+    below it (dy 1) or above it (-1); each label's box is added to `taken`."""
+    placed = []
     for key, pts in curves.items():
         p = [px(o) for o in pts]
         d.line(p, fill=colour, width=lw)
-        end = next((q for q in reversed(p) if 0 <= q[0] < W and 0 <= q[1] < H), None)
-        if end:
-            d.text((end[0] + 3, end[1] + dy), label(key), fill=colour, font=font)
+        text = label(key)
+        x0, y0, x1, y1 = d.textbbox((0, 0), text, font=font)
+        box = _place_label(_on_picture(p, size, max(2.0, (y1 - y0) / 2)), (x1 - x0, y1 - y0), 3 + lw, size, taken, dy)
+        if box:
+            taken.append(box)
+            placed.append(((box[0] - x0, box[1] - y0), text))
+    for at, text in placed:                                  # over all the lines
+        d.text(at, text, fill=colour, font=font)
 
 
 def draw_tail_model(path: Path, img01: np.ndarray, xy: tuple[float, float], tm: dict, sky: dict, scale: float,
@@ -509,9 +544,11 @@ def draw_tail_model(path: Path, img01: np.ndarray, xy: tuple[float, float], tm: 
     def px(off):
         return tuple(x0 + (off[0] * ue + off[1] * un) / scale)
     lw = max(1, W // 1200)
-    _draw_curves(d, tm["syndynes"], px, (255, 170, 60), lw, (W, H), font, lambda b: f"beta {b:g}", 3)
-    _draw_curves(d, tm["synchrones"], px, (90, 220, 255), lw, (W, H), font, lambda days: f"-{days:g} d", -fsz - 3)
-    d.text((fsz, fsz), "dust tail model: orange syndynes (beta = radiation pressure / gravity), "
-                       "cyan synchrones (days since release)", fill=(230, 230, 230), font=font)
+    caption = ("dust tail model: orange syndynes (beta = radiation pressure / gravity), "
+               "cyan synchrones (days since release)")
+    taken = [d.textbbox((fsz, fsz), caption, font=font)]     # no label over the caption or another label
+    _draw_curves(d, tm["syndynes"], px, (255, 170, 60), lw, (W, H), font, lambda b: f"beta {b:g}", 1, taken)
+    _draw_curves(d, tm["synchrones"], px, (90, 220, 255), lw, (W, H), font, lambda days: f"-{days:g} d", -1, taken)
+    d.text((fsz, fsz), caption, fill=(230, 230, 230), font=font)
     im.save(path, quality=quality)
     return str(path)
