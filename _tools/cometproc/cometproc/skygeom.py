@@ -62,14 +62,35 @@ def plate_solve(settings, ref, group, cal_dir, out, library, rep, expected, ra=N
     return w.scaled(2.0, 0.5), "solved", (2 * lum.shape[0], 2 * lum.shape[1])
 
 
+def fits_zone(path: str | Path) -> str | None:
+    """The time zone of a FITS or XISF frame's times, from its header: 'UTC' when it has only DATE-OBS (which
+    is UTC), 'UTC-6:00' and the like when it has the local time (DATE-LOC, the one the frame's time is
+    taken from) beside it, as N.I.N.A. writes them. None when the header doesn't say."""
+    from astrocore import readers
+    if readers.fits_clock_is_utc(Path(path)):
+        return "UTC"
+    try:
+        hdr = readers.read_header(path)
+        local, utc = (dt.datetime.fromisoformat(str(hdr[k]).strip()[:19]) for k in ("DATE-LOC", "DATE-OBS"))
+    except (OSError, ValueError, KeyError):
+        return None
+    minutes = 15 * round((local - utc).total_seconds() / 900)          # every zone is a quarter hour's multiple
+    if abs(minutes) > 14 * 60:
+        return None
+    return f"UTC{'-' if minutes < 0 else '+'}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
+
+
 def site_and_clock(settings: dict, ref: str, rep, quiet: bool = False) -> tuple[dict, str]:
-    """The observing site (settings, else the frame's GPS/FITS header) and the camera clock's zone."""
+    """The observing site (settings, else the frame's GPS/FITS header) and the camera clock's zone
+    (settings, else what a FITS header says, else this computer's)."""
     from astrocore import readers
     site = dict(settings["site"])
-    if readers.frame_format(ref) == "fits" and readers.fits_clock_is_utc(Path(ref)) and \
-            str(site.get("timezone", "local")).lower() == "local":
-        site["timezone"] = "UTC"                       # FITS DATE-OBS is UTC
-        note = "UTC (FITS DATE-OBS)"
+    zone = None
+    if readers.frame_format(ref) == "fits" and str(site.get("timezone", "local")).lower() == "local":
+        zone = fits_zone(ref)
+    if zone is not None:
+        site["timezone"] = zone
+        note = "UTC (FITS DATE-OBS)" if zone == "UTC" else f"{zone} (FITS DATE-LOC and DATE-OBS)"
     else:
         note = site.get("timezone")
     if site.get("latitude") is None or site.get("longitude") is None:
@@ -123,9 +144,10 @@ def _ephemeris(es, good, library, out, out_d, ref, rep, session, settings, site,
                                  magnitude=row.get("tmag"), r_au=row.get("r"), delta_au=row.get("delta"),
                                  sky_motion_arcsec_min=mo["speed_arcsec_min"], motion_pa_deg=mo["pa_deg"],
                                  antisolar_pa_deg=row.get("psang"), neg_velocity_pa_deg=row.get("psamv"))
+                    tmag = row.get("tmag")
                     rep.info(f"{q['target']}: {mo['speed_arcsec_min']:.2f}\"/min towards PA {mo['pa_deg']:.0f} deg, "
-                             f"{row.get('delta', float('nan')):.3f} au from Earth, "
-                             f"magnitude {row.get('tmag', float('nan')):.1f}")
+                             f"{row.get('delta', float('nan')):.3f} au from Earth"
+                             + (f", predicted magnitude {tmag:.1f}" if tmag is not None and np.isfinite(tmag) else ""))
     return mo, row, target
 
 
@@ -158,15 +180,24 @@ def _pixel_um(co: dict, ref) -> float | None:
     return pu
 
 
-def _check_comet_place(out_d: dict, wcs, shape, row: dict, comet_xy, settings, target: str, rep) -> None:
-    """Where the ephemeris puts the comet on the solved frame, against the bright object that was tracked."""
+def _check_comet_place(out_d: dict, wcs, shape, row: dict, comet_xy, settings, target: str, rep,
+                       clock_min: float | None = None) -> None:
+    """Where the ephemeris puts the comet on the solved frame, against the bright object that was tracked.
+    clock_min: the clock error the sky checks found, which explains the distance."""
     h, w_ = shape
     pred = wcs.world2pix([row["ra"], row["dec"]])[0]
     off = float(np.hypot(*(pred - np.asarray(comet_xy)))) * wcs.scale_arcsec / 60
     out_d.update(comet_predicted_px=[float(pred[0]), float(pred[1])], comet_offset_arcmin=off)
     inside = 0 <= pred[0] < w_ and 0 <= pred[1] < h
     lim = float(settings.get("platesolve", {}).get("max_offset_arcmin", 3))
-    if not inside:
+    if clock_min is not None:
+        from .skycheck import clock_words
+        dist = f"{off:.1f}'" if off >= 1 else f'{off * 60:.0f}"'
+        msg = (f"{target} is {dist} from where the ephemeris puts it at the camera's times: the camera clock "
+               f"looks {clock_words(clock_min)}")
+        out_d["warning"] = msg
+        rep.warning(msg)
+    elif not inside:
         msg = (f"{target} should be at pixel ({pred[0]:.0f}, {pred[1]:.0f}), outside this frame "
                f"({off:.1f}' from the bright object that was tracked): the comet is not in the field")
         out_d["warning"] = msg
@@ -182,7 +213,7 @@ def _check_comet_place(out_d: dict, wcs, shape, row: dict, comet_xy, settings, t
 
 
 def _solved_geometry(out_d: dict, wcs, shape, co: dict, pu, focal: float, expected, row, mo, motion,
-                     comet_xy, settings, target: str, rep) -> None:
+                     comet_xy, settings, target: str, rep, clock_min: float | None = None) -> None:
     """Scale and orientation from the plate solve, and whether the comet is where it should be."""
     h, w_ = shape
     centre = np.array([w_ / 2.0, h / 2.0])
@@ -200,7 +231,7 @@ def _solved_geometry(out_d: dict, wcs, shape, co: dict, pu, focal: float, expect
         rep.info(f"the plate solve says the image is {'' if wcs.mirrored else 'not '}mirrored "
                  "(the gear setup's mirroring is overridden)")
     if row is not None and comet_xy is not None:
-        _check_comet_place(out_d, wcs, shape, row, comet_xy, settings, target, rep)
+        _check_comet_place(out_d, wcs, shape, row, comet_xy, settings, target, rep, clock_min)
     north = wcs.north_deg(comet_xy if comet_xy is not None else centre)
     _orient(out_d, north, wcs.mirrored, row)
     out_d["orientation_from"] = "plate solve"
@@ -246,9 +277,9 @@ def _motion_geometry(out_d: dict, co: dict, pu, focal: float, expected, row: dic
 
 
 def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, library, rep,
-                 cal_dir=None, comet_xy=None, pre_solve=None) -> dict:
+                 cal_dir=None, comet_xy=None, pre_solve=None, clock_min: float | None = None) -> dict:
     """Horizons ephemeris and (with ASTAP) a plate solve; from them, or from the comet's measured
-    motion: the image scale and where north is."""
+    motion: the image scale and where north is. clock_min: the clock error the sky checks found."""
     es = settings["ephemeris"]
     site, out_note_clock = site_and_clock(settings, ref, rep)
     from . import gearcheck
@@ -267,7 +298,7 @@ def sky_geometry(settings, session, meta, ref, tmin, t0, motion, good, out, libr
     out_d["plate_solve"] = ps_msg
     if wcs is not None:
         _solved_geometry(out_d, wcs, shape, co, pu, focal, expected, row, mo, motion, comet_xy, settings, target,
-                         rep)
+                         rep, clock_min)
         return out_d
     if row is None:
         if es["enabled"] and "ephemeris" in out_d:

@@ -94,3 +94,21 @@ def test_series_shows_a_moving_knot(tmp_path):
         other = knots[(i + 2) % len(knots)]
         away = frames[i][117:124, int(180 - other) - 2:int(180 - other) + 3].mean()
         assert away < 0.5, (i, away)                                  # ... and not where it was/will be
+
+
+def test_an_uneven_sky_stays_dark_and_faint_light_keeps_its_colour():
+    """The sky model leaves a little unevenness and a small difference between the colours (#1392): the first
+    isn't a tail, and the second doesn't tint the faint coma."""
+    rng = np.random.default_rng(2)
+    h, w = 300, 400
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - 180, yy - 120) + 2
+    waves = 1.2 * np.sin(xx / 23.0) * np.cos(yy / 31.0)
+    img = (3000 / r * np.exp(-r / 40) + waves)[..., None] + np.array([-0.5, 0.4, 0.1]) + rng.normal(0, 0.3, (h, w, 3))
+    valid = np.ones((h, w), bool)
+    ts = {"sharp_radius": 1.0, "max_smooth_px": 12.0, "noise_steps": 3.0}
+    look = tail.tail_look(img.astype(np.float32), valid, 180, 120, tail.tail_params(img.astype(np.float32), valid, 180, 120, 15.0, 0.3, ts))
+    lum = look.mean(axis=2)
+    assert (lum[r > 200] > 0).mean() < 0.2                           # half of it with one threshold for a smooth sky
+    faint = look[(r > 40) & (r < 60)].mean(axis=0)
+    assert faint.min() > 0.2 and np.ptp(faint) / faint.mean() < 0.02
