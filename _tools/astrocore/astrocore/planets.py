@@ -86,6 +86,13 @@ def helio(body: str, T: float) -> tuple[float, float, float]:
     return x, y, z
 
 
+def equatorial(v):
+    """An ecliptic (J2000) vector as a numpy one on the Earth's equator (J2000)."""
+    import numpy as np
+    co, so = math.cos(OBLIQUITY), math.sin(OBLIQUITY)
+    return np.array([v[0], v[1] * co - v[2] * so, v[1] * so + v[2] * co])
+
+
 def geocentric(planet: str, t: dt.datetime) -> tuple[float, float, float]:
     """Geocentric equatorial (J2000) vector to the planet in au (light time ignored)."""
     T = (jd(t) - 2451545.0) / 36525.0
