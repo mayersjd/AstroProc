@@ -1,5 +1,5 @@
 """planetproc on the sample library's Jupiter (sample_data/library): the finished picture shows the
-belts as horizontal bands, and no bright rim with a dark ring inside it at the limb (the
+belts as horizontal bands, its whole limb, and no bright rim with a dark ring inside it there (the
 old sample had almost no fine detail, so the fit sharpened it hard and the limb rang into circles).
 
 `python -m pytest tests/test_sample_jupiter.py`. About 2 s.
@@ -44,9 +44,20 @@ def _finish(out: Path) -> np.ndarray:
                ASTRO_SITE=str(SAMPLES / "sample_site.json"), PYTHONUTF8="1")
     subprocess.run([sys.executable, str(TOOL / "planetproc_main.py"), "file", str(SER), "--out", str(out),
                     "--overwrite"], check=True, capture_output=True, env=env, cwd=str(TOOL))
-    img = cv2.imread(str(out / "final.tif"), cv2.IMREAD_UNCHANGED).astype(np.float64)
-    lum = img.mean(axis=2) if img.ndim == 3 else img
+    return _luminance(out / "final.tif")
+
+
+def _luminance(path: Path) -> np.ndarray:
+    """A picture's luminance as a share of its brightest value."""
+    lum = _tones(path)
     return lum / lum.max()
+
+
+def _tones(path: Path) -> np.ndarray:
+    """A picture's luminance as a share of full scale."""
+    img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    x = img.astype(np.float64) / np.iinfo(img.dtype).max
+    return x.mean(axis=2) if x.ndim == 3 else x
 
 
 def _measure(lum: np.ndarray) -> dict:
@@ -63,16 +74,22 @@ def _measure(lum: np.ndarray) -> dict:
     yy, xx = np.mgrid[0:lum.shape[0], 0:lum.shape[1]]
     rr = np.hypot(yy - cy, xx - cx) / r
     prof = [lum[(rr >= a) & (rr < a + 0.05)].mean() for a in np.arange(0, 1.0, 0.05)]
+    middle = float(np.median(prof[4:12]))
     return {"belts": len(belts), "horizontal": rows.std() / box.mean(axis=0).std(),
-            "rim": max(prof[15:]) / float(np.median(prof[4:12]))}
+            "rim": max(prof[15:]) / middle, "limb": prof[18] / middle}
 
 
 def test_sample_jupiter_has_horizontal_belts_and_no_limb_rings():
     with tempfile.TemporaryDirectory() as tmp:
         m = _measure(_finish(Path(tmp) / "out"))
+        tones = _tones(Path(tmp) / "out" / "final.tif")
     assert m["belts"] >= 2, m                 # the two equatorial belts at least
-    assert m["horizontal"] > 5, m
+    assert m["horizontal"] > 4, m             # with the belts as dark as Jupiter's; 7 with the near-black ones before #1281
     assert m["rim"] < 1.15, m                 # the old sample: 1.54
+    # #1281: a disc bright enough to look at, seen to its edge (before: 0.30, and 0.25 at the limb)
+    middle = float(np.median(tones[tones > 0.1]))
+    assert 0.42 <= middle <= 0.55, middle
+    assert m["limb"] > 0.4, m
 
 
 def _cut_short(ser: Path, dst: Path, keep: int) -> Path:

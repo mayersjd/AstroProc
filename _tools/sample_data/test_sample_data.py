@@ -51,6 +51,35 @@ def test_sample_library_builds(tmp_path):
     assert site["sites"][0]["name"].startswith("Royal Observatory") and "Reykjavik" in site["sites"][-1]["name"]
 
 
+# Jupiter's reflectivity (I/F) along its central meridian in the R, V and B bands, the mean over each band of
+# latitudes: Mendikoa et al. (2017), A&A 607, A72, table A1
+MEASURED = {"EZ": ((-6, 6), (0.829, 0.880, 0.753)), "NEB": ((8, 16), (0.701, 0.692, 0.542)),
+            "SEB": ((-18, -9), (0.670, 0.676, 0.538))}
+
+
+def test_jupiters_belts_are_as_dark_as_measured():
+    """#1281: the belts beside the Equatorial Zone, in each colour, against published reflectivities."""
+    import cv2
+    import make_sample_data as M
+    r, n = 150.0, 400
+    sky = M.jupiter_truth(M.JUP_T0, n, n, r)                      # B, G, R; the axis turned by its position angle
+    look = M.jupiter_look(M.JUP_T0)
+    turn = cv2.getRotationMatrix2D(((n - 1) / 2, (n - 1) / 2), -look.pole_pa, 1.0)
+    upright = cv2.warpAffine(sky, turn, (n, n), flags=cv2.INTER_LINEAR)[..., ::-1]
+    y = (n - 1) / 2 - np.arange(n)
+    lat = np.degrees(np.arcsin(np.clip(y / (r * 0.935), -1, 1))) + look.tilt
+    strip = upright[:, n // 2 - 25:n // 2 + 25].mean(axis=1)
+
+    def band(name):
+        lo, hi = MEASURED[name][0]
+        return strip[(lat > lo) & (lat < hi)].mean(axis=0)
+    for belt in ("NEB", "SEB"):
+        got = band(belt) / band("EZ")
+        want = np.array(MEASURED[belt][1]) / np.array(MEASURED["EZ"][1])
+        assert np.all(np.abs(got - want) < 0.25), (belt, got, want)      # the map as a picture has it; 0.5 off with a power of 2.2
+        assert got[0] > got[2] and want[0] > want[2], (belt, got)        # brown: darkest in blue
+
+
 def test_dng_reads_as_a_camera_raw(tmp_path):
     """dng.py's files read through astrocore's raw readers (rawpy, exifread) exactly as written."""
     from dng import write_dng
