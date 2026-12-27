@@ -296,9 +296,19 @@ settle()
 bar = hp.browser.verticalScrollBar()
 bar.setValue(0)
 if anchors:
+    check(not hp.back_btn.isEnabled(), "a page just opened: Back is greyed")
+    bar.setValue(bar.maximum() // 3)                     # reading somewhere in the text
+    settle()
+    reading = bar.value()
     hp.follow("#" + anchors[-1])
     settle()
-    check(bar.value() > 0, f"a citation link scrolls to its reference ({anchors[-1]})")
+    check(bar.value() > 0 and bar.value() != reading, f"a citation link scrolls to its reference ({anchors[-1]})")
+    check(hp.back_btn.isEnabled(), "after a citation jump, Back can be pressed (#1273)")
+    hp.back_btn.click()
+    settle()
+    check(bar.value() == reading,
+          f"Back returns to the sentence that was being read ({bar.value()} against {reading})")
+    check(not hp.back_btn.isEnabled(), "and then, with no page before, Back is greyed again")
 else:
     print("SKIP: the user guide has no references to follow")
 names = [hp.list.item(i).text() for i in range(hp.list.count())] if hasattr(hp, "list") else []
