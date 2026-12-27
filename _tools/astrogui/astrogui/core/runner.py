@@ -237,7 +237,7 @@ class JobProcess:
         """The commands this job runs, in order; a tool run's config file is written first."""
         job = self.job
         if job.command == SETUP_ALL:
-            return setup_all_steps(self.tool.folder)
+            return [*[list(a) for a in job.before], *setup_all_steps(self.tool.folder)]
         if job.command == "setup":
             return setup_steps(self.tool)
         job.config_path = write_config(job, run_dir)
