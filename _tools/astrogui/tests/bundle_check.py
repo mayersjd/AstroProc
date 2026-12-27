@@ -100,6 +100,12 @@ check(d["site_lat"] is None and d["site_from_gps"] == "auto" and d["libration_la
       "JSON: unset values, the GPS mode, libration and ordinary settings stay")
 check(d["odd"] == [REMOVED, 2.5] and r"<library>\M42" in d, "JSON: a stray coordinate and a path in a key go")
 
+v = Scrubber()
+v.learn({"site": {"lat": 1.5, "lon": 47.61}})
+said = v.text("astrogui 1.50.0, deepskyproc 47.61.2 at 1.50, 47.61 and 1.50.")
+check("1.50.0" in said and "47.61.2" in said and said.count(REMOVED) == 3,
+      f"a version isn't taken for a coordinate, and coordinates still go ({said})")
+
 # ---------------------------------------------------------------- a whole bundle
 base = Path(tempfile.mkdtemp(prefix="bundle_"))
 lib = base / "Astro Library"

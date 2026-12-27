@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0
+
+- `frame --filter NAME`, and the Planner tab's Framing view, show what a filter does to a deep-sky target's colours: the
+sky picture without and with it (approximate), over the filter's light curve, the camera's colours and the lines of
+nebulae and street lamps. In words: what it keeps and dims, how much longer an exposure can get, and how much better
+the target stands out. Framings without a filter are as before. Results are unchanged.
+
 ## 1.5.0
 
 - `astroplan highlights` lists the coming weeks (`--ahead`, 45 days by default) seen from your site: close pairs of the Moon and the planets, oppositions, Mercury's and Venus's greatest elongations, meteor shower peaks, eclipses and comets forecast to be bright, each with whether and when it can be seen in the dark. It works offline and has `--json`; new settings in `highlights` (#1251). Results are unchanged.

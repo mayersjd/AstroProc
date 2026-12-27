@@ -32,7 +32,7 @@ _NAME_KEYS = {"site_name"}
 
 _SEP = r"(?:\\\\|\\|/)"
 _NUMBER = r"[-+]?\d+(?:\.\d+)?"
-_DECIMAL = re.compile(r"(?<![\w.])[-+]?\d{1,3}\.\d{2,}(?![\d])")
+_DECIMAL = re.compile(r"(?<![\w.])[-+]?\d{1,3}\.\d{2,}(?!\d|\.\d)")      # not the start of a version, 1.50.0 (#1348)
 _PAIR = re.compile(r"(?<![\w.])([-+]?\d{1,3}\.\d{3,})(\s*(?:,|%2C)\s*)([-+]?\d{1,3}\.\d{3,})(?!\d)", re.I)
 _HEMI = re.compile(r"\d{1,3}(?:\.\d+)?\s*°?\s*[NS]\b[\s,;/]+\d{1,3}(?:\.\d+)?\s*°?\s*[EW]\b")
 _ASSIGN = re.compile(r"(?i)(?<![A-Za-z])((?:site_?)?(?:lat|lon|lng|latitude|longitude|elevation_m|height_m|site_h)"
