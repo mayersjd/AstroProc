@@ -149,8 +149,9 @@ else:
     for _ in range(20):
         app.processEvents()
     report = (out4 / "report.txt").read_text(encoding="utf-8")
-    check(bool(asked) and "a question: Something new: 'Shall I?', answered No" in report
-          and QApplication.activeModalWidget() is None and rc == 0,
+    noted = "a question: Something new: 'Shall I?', answered No" in report
+    print(f"      asked: {len(asked)}, noted: {noted}, still open: {[b.isVisible() for b in asked]}, exit code: {rc}")
+    check(bool(asked) and noted and not any(b.isVisible() for b in asked) and rc == 0,
           "a question nobody expected is noted, answered with its default button, and the check goes on")
 
 print("ALL OK" if not fails else f"{len(fails)} FAILED")
